@@ -1,0 +1,12 @@
+node_modules/
+coverage/
+test-results/
+playwright-report/
+dist/
+.DS_Store
+.env
+.env.*
+!.env.example
+*.log
+.claude/settings.local.json
+.claude/worktrees/
