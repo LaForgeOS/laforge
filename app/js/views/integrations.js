@@ -65,26 +65,26 @@ const IntegrationsView = (() => {
      the OAuth callback redirects back here. Adding a new provider is
      a single new row, not another duplicated if-block. */
   const OAUTH_RETURN_TOASTS = {
-    google_connected:    { title: 'Google Connected',       message: 'Your Google account is now linked. Agents can access Gmail, Calendar, and Drive.' },
-    microsoft_connected: { title: 'Microsoft 365 Connected', message: 'Your Microsoft account is now linked. Agents can access Outlook, Calendar, Contacts, and OneDrive.' },
-    hubspot_connected:   { title: 'HubSpot Connected',      message: 'Your HubSpot account is now linked. Agents can read and update contacts, deals, and companies.' },
-    github_connected:    { title: 'GitHub Connected',       message: 'Your GitHub account is now linked. Agents can read repos, issues, pull requests, and Actions.' },
-    slack_connected:     { title: 'Slack Connected',        message: 'Your Slack workspace is now linked. Agents can read messages, channels, threads, canvases, and users.' },
-    linear_connected:    { title: 'Linear Connected',       message: 'Your Linear workspace is now linked. Agents can read issues, projects, comments, teams, and cycles.' },
-    notion_connected:    { title: 'Notion Connected',       message: 'Your Notion workspace is now linked. Agents can search and read pages, databases, blocks, and comments.' },
-    stripe_connected:    { title: 'Stripe Connected',       message: 'Your Stripe account is now linked. Agents can read customers, charges, subscriptions, invoices, and products.' },
-    atlassian_connected: { title: 'Atlassian Connected',    message: 'Your Atlassian site is now linked. Agents can search Jira issues, read Confluence pages, and pull Compass components.' },
-    cloudflare_connected:{ title: 'Cloudflare Connected',   message: 'Your Cloudflare account is now linked. Agents can list Workers, KV, R2, D1, and Hyperdrive resources, and query D1 databases.' },
-    cf_browser_connected:{ title: 'Cloudflare Browser Connected', message: 'Browser Rendering is now linked. Agents can fetch HTML, convert pages to Markdown, and capture screenshots from public URLs.' },
-    cf_observability_connected:{ title: 'Cloudflare Observability Connected', message: 'Workers Observability is now linked. Agents can query logs, metrics, and field values for your Workers.' },
-    cf_builds_connected:{ title: 'Cloudflare Builds Connected', message: 'Workers Builds is now linked. Agents can list builds, read build details, and fetch build logs for your Workers.' },
-    sentry_connected:    { title: 'Sentry Connected',       message: 'Your Sentry organization is now linked. Agents can read issues, events, projects, releases, and run Seer analysis.' },
+    google_connected:    { title: 'Google Connected',       message: 'Your Google account is now linked.' },
+    microsoft_connected: { title: 'Microsoft 365 Connected', message: 'Your Microsoft account is now linked.' },
+    hubspot_connected:   { title: 'HubSpot Connected',      message: 'Your HubSpot account is now linked.' },
+    github_connected:    { title: 'GitHub Connected',       message: 'Your GitHub account is now linked.' },
+    slack_connected:     { title: 'Slack Connected',        message: 'Your Slack workspace is now linked.' },
+    linear_connected:    { title: 'Linear Connected',       message: 'Your Linear workspace is now linked.' },
+    notion_connected:    { title: 'Notion Connected',       message: 'Your Notion workspace is now linked.' },
+    stripe_connected:    { title: 'Stripe Connected',       message: 'Your Stripe account is now linked.' },
+    atlassian_connected: { title: 'Atlassian Connected',    message: 'Your Atlassian site is now linked.' },
+    cloudflare_connected:{ title: 'Cloudflare Connected',   message: 'Your Cloudflare account is now linked.' },
+    cf_browser_connected:{ title: 'Cloudflare Browser Connected', message: 'Browser Rendering is now linked.' },
+    cf_observability_connected:{ title: 'Cloudflare Observability Connected', message: 'Workers Observability is now linked.' },
+    cf_builds_connected:{ title: 'Cloudflare Builds Connected', message: 'Workers Builds is now linked.' },
+    sentry_connected:    { title: 'Sentry Connected',       message: 'Your Sentry organization is now linked.' },
     zapier_connected:    { title: 'Zapier Connected',       message: 'Your Zapier MCP server is now linked. Visit mcp.zapier.com to enable specific actions across 9,000+ apps.' },
-    airtable_connected:  { title: 'Airtable Connected',     message: 'Your Airtable workspace is now linked. Agents can list bases, read records, and search.' },
-    monday_connected:    { title: 'monday.com Connected',   message: 'Your monday.com workspace is now linked. Agents can read boards, items, sub-items, updates, and documents.' },
-    klaviyo_connected:   { title: 'Klaviyo Connected',      message: 'Your Klaviyo account is now linked. Agents can read profiles, lists, segments, campaigns, flows, and metrics.' },
-    miro_connected:      { title: 'Miro Connected',         message: 'Your Miro account is now linked. Agents can read boards, items, connectors, and tags.' },
-    replicate_connected: { title: 'Replicate Connected',    message: 'Your Replicate account is now linked. Agents can search models and generate images, video, and audio.' },
+    airtable_connected:  { title: 'Airtable Connected',     message: 'Your Airtable workspace is now linked.' },
+    monday_connected:    { title: 'monday.com Connected',   message: 'Your monday.com workspace is now linked.' },
+    klaviyo_connected:   { title: 'Klaviyo Connected',      message: 'Your Klaviyo account is now linked.' },
+    miro_connected:      { title: 'Miro Connected',         message: 'Your Miro account is now linked.' },
+    replicate_connected: { title: 'Replicate Connected',    message: 'Your Replicate account is now linked.' },
   };
 
   let _oauthHandled = false;
@@ -668,7 +668,7 @@ const IntegrationsView = (() => {
 
     const announce = (conn) => {
       _setConns([..._conns(), conn]);
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'MCP Connected', message: `${catalog.name} is now available to all your agents.`, type: 'system' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'MCP Connected', message: `${catalog.name} is now connected to your account.`, type: 'system' });
     };
 
     // No account to persist against: keep a local-only row. There is no DB
@@ -797,7 +797,7 @@ const IntegrationsView = (() => {
           <h3 class="modal-title" id="disconnect-title">Disconnect ${_esc(_cardName(connId, catalogId))}?</h3>
         </div>
         <div class="modal-body">
-          <p class="intg-confirm-text" id="disconnect-desc">Your agents lose its tools right away. You can connect it again at any time.</p>
+          <p class="intg-confirm-text" id="disconnect-desc">La Forge loses access to it right away. You can connect it again at any time.</p>
           <div class="intg-confirm-actions">
             <button type="button" class="btn" id="disconnect-cancel">Cancel</button>
             <button type="button" class="btn btn-danger" id="disconnect-confirm"><span class="status-dot dot-r"></span> Disconnect</button>
@@ -889,7 +889,7 @@ const IntegrationsView = (() => {
     if (gone.size < rows.length) {
       Notify.send({ title: 'Disconnect failed', message: `Could not disconnect ${name}. It is still active, please try again.`, type: 'error' });
     } else {
-      Notify.send({ title: `${name} disconnected`, message: 'Your agents no longer have its tools.', type: 'system' });
+      Notify.send({ title: `${name} disconnected`, message: 'La Forge no longer has access to it.', type: 'system' });
     }
   }
 
@@ -907,7 +907,7 @@ const IntegrationsView = (() => {
       _setConns([..._conns(), conn]);
       document.getElementById('modal-add-mcp')?.classList.remove('open');
       document.getElementById('mcp-custom-form')?.reset();
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Custom MCP Connected', message: `${name} is now available to all your agents.`, type: 'system' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Custom MCP Connected', message: `${name} is now connected to your account.`, type: 'system' });
     };
 
     const user = State.get('user');
