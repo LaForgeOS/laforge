@@ -7,9 +7,9 @@ const DataIO = (() => {
   const PREFIX_KEYS = ['nice-', 'ns-'];
   // The signed-in session (supabase.js storageKey) never leaves the device:
   // it holds a live refresh token. Import skips it too.
-  const NEVER = new Set(['nice-auth']);
+  const _session = (key) => key === 'nice-auth' || key.startsWith('nice-auth-');
   const STATE_KEYS = ['notifications'];
-  const _portable = (key) => !NEVER.has(key) && PREFIX_KEYS.some(p => key.startsWith(p));
+  const _portable = (key) => !_session(key) && PREFIX_KEYS.some(p => key.startsWith(p));
 
   /**
    * Export all NICE data as a downloadable JSON file.
@@ -32,7 +32,7 @@ const DataIO = (() => {
     const user = State.get('user');
     const envelope = {
       version: '1.0',
-      app: 'NICE',
+      app: 'La Forge',
       exportDate: new Date().toISOString(),
       userEmail: user?.email || null,
       localStorage: lsData,
