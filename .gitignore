@@ -10,3 +10,5 @@ dist/
 *.log
 .claude/settings.local.json
 .claude/worktrees/
+app/js/nice.bundle.js
+app/js/nice.bundle.min.js

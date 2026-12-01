@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+// Builds what laforgeos.com serves into dist/: the front page (site/) at the
+// root and the app at /app/, with the headers and redirects at the root.
+// Nothing else in the repository is published. Cloudflare Pages runs it as
+// the build command (output directory dist).
+const { cpSync, rmSync, mkdirSync, existsSync, readFileSync, writeFileSync } = require('fs');
+const { resolve, relative, sep, basename } = require('path');
+
+const ROOT = resolve(__dirname, '..');
+const OUT = resolve(ROOT, 'dist');
+
+const SKIP = new Set([
+  'site/_headers',
+  'app/js/__tests__', 'app/icons/generate-icons.html', 'app/js/nice.bundle.js', 'app/js/nice.bundle.min.js',
+]);
+
+function keep(src) {
+  const rel = relative(ROOT, src).split(sep).join('/');
+  if (SKIP.has(rel)) return false;
+  return !basename(src).startsWith('.');
+}
+
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT);
+
+cpSync(resolve(ROOT, 'site'), OUT, { recursive: true, filter: keep });
+for (const d of ['app', 'public', 'assets']) {
+  cpSync(resolve(ROOT, d), resolve(OUT, d), { recursive: true, filter: keep });
+}
+for (const f of ['_headers', '_redirects']) cpSync(resolve(ROOT, f), resolve(OUT, f));
+
+// Each deploy gets its own cache keys: the service worker's cache name and
+// the ?v= on the app's scripts and styles, so no browser keeps old files.
+const stamp = String(Date.now());
+const sw = resolve(OUT, 'app/sw.js');
+writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const CACHE_VERSION = \d+/, `const CACHE_VERSION = ${stamp}`));
+const page = resolve(OUT, 'app/index.html');
+writeFileSync(page, readFileSync(page, 'utf8').replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
+
+for (const must of ['index.html', '404.html', 'app/index.html', 'app/sw.js', 'app/js/nice.js', '_headers']) {
+  if (!existsSync(resolve(OUT, must))) {
+    console.error(`build-site: dist/${must} is missing`);
+    process.exit(1);
+  }
+}
+console.log(`build-site: wrote dist/ (version ${stamp})`);
