@@ -1,0 +1,185 @@
+/**
+ * Security shows only what La Forge really holds for the account: how you
+ * sign in, the apps you connected, your own API keys (desktop), what Code may
+ * do and where chats are kept. No sample threats, score or checklist.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
+
+const mocks = installViewMocks();
+loadModule('views/security.js');
+
+const USER = {
+  id: 'u1', email: 'founder@example.com', last_sign_in_at: '2026-11-30T18:00:00Z',
+  app_metadata: { provider: 'google', providers: ['google'] },
+};
+const mount = (state) => mountView(SecurityView, { state });
+const flush = () => new Promise((r) => setTimeout(r));
+
+function stubOwnKeys(groups) {
+  const g = new Map(groups);
+  vi.stubGlobal('OwnKeys', {
+    EVENT: 'nice:own-keys', available: () => true, groups: () => g,
+    load: vi.fn(() => Promise.resolve(g)), openKeys: vi.fn(),
+  });
+  return g;
+}
+
+beforeEach(() => {
+  window.location.hash = '#/security';
+  vi.stubGlobal('NICE', { signOut: vi.fn().mockResolvedValue(undefined) });
+  vi.stubGlobal('DataIO', { exportData: vi.fn() });
+});
+afterEach(() => {
+  SecurityView.destroy();
+  vi.unstubAllGlobals();
+});
+
+describe('SecurityView', () => {
+  it('has no sample threats, score or checklist', async () => {
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    expect(el.textContent).not.toMatch(/203\.0\.113|Threat|Checklist|Posture|\/100/);
+    expect(el.querySelector('input[type="checkbox"]')).toBeNull();
+  });
+
+  it('shows the account email, sign-in method and last sign-in', async () => {
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    const signin = el.querySelector('#sec-signin').textContent;
+    expect(signin).toContain('founder@example.com');
+    expect(signin).toContain('Signed in with Google');
+    expect(signin).toContain('Last sign-in');
+  });
+
+  it('escapes the email', async () => {
+    const { el } = await mount({ user: { ...USER, email: '<img src=x onerror=alert(1)>' }, mcp_connections: [] });
+    expect(el.querySelector('#sec-signin img')).toBeNull();
+  });
+
+  it('signs out of every device after confirming', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    el.querySelector('#sec-signout-everywhere').click();
+    await flush();
+    expect(NICE.signOut).toHaveBeenCalledWith({ scope: 'global' });
+  });
+
+  it('asks a signed-out visitor to sign in and offers no sign-out or delete', async () => {
+    const { el } = await mount({ user: null });
+    expect(el.querySelector('#sec-signin').textContent).toContain('Not signed in');
+    expect(el.querySelector('#sec-signout-everywhere')).toBeNull();
+    expect(el.querySelector('#sec-data').textContent).not.toContain('Delete your account');
+  });
+
+  it('lists connected apps and marks a broken one', async () => {
+    const { el } = await mount({ user: USER, mcp_connections: [
+      { id: 'a', name: 'GitHub', status: 'connected', created_at: '2026-11-01T00:00:00Z' },
+      { id: 'b', name: 'Slack', status: 'error' },
+    ] });
+    const rows = el.querySelectorAll('#sec-connections .settings-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('GitHub');
+    expect(rows[0].querySelector('.dot-g')).toBeTruthy();
+    expect(rows[1].textContent).toContain('Stopped working');
+    expect(rows[1].querySelector('.dot-r')).toBeTruthy();
+  });
+
+  it('repaints when the connections arrive', async () => {
+    const { el } = await mount({ user: USER });
+    expect(el.querySelector('#sec-connections').textContent).toContain('Loading');
+    mocks.State.set('mcp_connections', []);
+    expect(el.querySelector('#sec-connections').textContent).toContain('No apps connected');
+  });
+
+  it('stops listening once it is destroyed', async () => {
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    SecurityView.destroy();
+    mocks.State.set('mcp_connections', [{ id: 'a', name: 'GitHub', status: 'connected' }]);
+    expect(el.textContent).not.toContain('GitHub');
+  });
+
+  it('on the website, says own keys and Code live in the desktop app', async () => {
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    expect(el.querySelector('#sec-keys').textContent).toContain('Only in the desktop app');
+    expect(el.querySelector('#sec-code')).toBeNull();
+    expect(el.querySelector('#sec-data').textContent).toContain('saved in this browser');
+  });
+
+  it('in the desktop app, lists the providers with a key and opens API keys', async () => {
+    stubOwnKeys([['anthropic', { label: 'Anthropic', models: [], error: null }], ['openai', { label: 'OpenAI', models: [], error: 'Invalid key' }]]);
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush();
+    const keys = el.querySelector('#sec-keys').textContent;
+    expect(keys).toContain('Anthropic');
+    expect(keys).toContain('The key no longer works: Invalid key');
+    expect(el.querySelector('#sec-code')).toBeTruthy();
+    el.querySelector('#sec-manage-keys').click();
+    expect(OwnKeys.openKeys).toHaveBeenCalled();
+  });
+
+  it('says it is checking keys until they have loaded, not that there are none', async () => {
+    stubOwnKeys([]);
+    let finish;
+    OwnKeys.load = vi.fn(() => new Promise((r) => { finish = r; }));
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    expect(el.querySelector('#sec-keys').textContent).toContain('Checking your keys');
+    finish(new Map());
+    await flush();
+    expect(el.querySelector('#sec-keys').textContent).toContain('No keys saved');
+  });
+
+  it('keeps the Manage API keys button the same element when keys or the account change', async () => {
+    const g = stubOwnKeys([]);
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush();
+    const btn = el.querySelector('#sec-manage-keys');
+    g.set('anthropic', { label: 'Anthropic', models: [], error: null });
+    document.dispatchEvent(new CustomEvent(OwnKeys.EVENT, { detail: { kind: 'keys' } }));
+    mocks.State.set('user', { ...USER });
+    mocks.State.set('mcp_connections', [{ id: 'a', name: 'GitHub', status: 'connected' }]);
+    expect(el.querySelector('#sec-manage-keys')).toBe(btn);
+    expect(el.querySelector('#sec-keys').textContent).toContain('Anthropic');
+  });
+
+  it('stops listening for key changes once it is destroyed', async () => {
+    const g = stubOwnKeys([]);
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush();
+    SecurityView.destroy();
+    g.set('anthropic', { label: 'Anthropic', models: [], error: null });
+    document.dispatchEvent(new CustomEvent(OwnKeys.EVENT, { detail: { kind: 'keys' } }));
+    expect(el.textContent).not.toContain('Anthropic');
+  });
+
+  it('escapes connection names and provider errors', async () => {
+    stubOwnKeys([['openai', { label: 'OpenAI', models: [], error: '<img src=x onerror=alert(2)>' }]]);
+    const { el } = await mount({ user: USER, mcp_connections: [{ id: 'a', name: '<img src=x onerror=alert(1)>', status: 'connected' }] });
+    await flush();
+    expect(el.querySelector('img')).toBeNull();
+  });
+
+  it('does not promise Code asks before reading pages', async () => {
+    stubOwnKeys([]);
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    const code = el.querySelector('#sec-code').textContent;
+    expect(code).toContain('reads the pages in its browser');
+    expect(code).toContain('Bypass permissions covers everything');
+  });
+
+  it('turns the sign-out button back on and says why when it fails', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    NICE.signOut.mockRejectedValueOnce(new Error('Network down'));
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    const btn = el.querySelector('#sec-signout-everywhere');
+    btn.click();
+    await flush();
+    expect(btn.disabled).toBe(false);
+    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ message: 'Network down', type: 'error' }));
+  });
+
+  it('exports data through DataIO', async () => {
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    el.querySelector('#sec-export').click();
+    expect(DataIO.exportData).toHaveBeenCalled();
+  });
+});

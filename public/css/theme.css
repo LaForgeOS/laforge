@@ -455,7 +455,6 @@ html:not([data-theme]),
 }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .integ-card:hover,
 :is([data-theme="nice"],[data-theme="nice-dark"]) .spaceship-card:hover,
-:is([data-theme="nice"],[data-theme="nice-dark"]) .security-card:hover,
 :is([data-theme="nice"],[data-theme="nice-dark"]) .settings-section:hover {
   border-color: var(--border-hi);
   transform: translateY(-1px);
@@ -487,7 +486,6 @@ html:not([data-theme]),
 [data-theme="nice-dark"] .mc-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
 [data-theme="nice-dark"] .integ-card:hover,
 [data-theme="nice-dark"] .spaceship-card:hover,
-[data-theme="nice-dark"] .security-card:hover,
 [data-theme="nice-dark"] .settings-section:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
 
 

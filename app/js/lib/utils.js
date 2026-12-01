@@ -158,7 +158,6 @@ const Utils = (() => {
     ephemeralSession: 'nice-ephemeral-session',
     utmFirst: 'nice-utm-first',
     utmLast: 'nice-utm-last',
-    securityChecklist: 'nice-security-checklist',
 
     /* ── Per-resource key factories ──
        Some keys carry an id suffix (per nav button, per user). Expose them

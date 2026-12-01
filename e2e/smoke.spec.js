@@ -282,7 +282,8 @@ test.describe('Connections', () => {
 
     await navigateTo(page, '#/security', 'Security');
     await expect(page.locator('.security-tab')).toHaveCount(0);
-    await expect(page.locator('#sec-tab-content')).not.toBeEmpty();
+    await expect(page.locator('#sec-signin')).toBeVisible();
+    await expect(page.locator('#sec-data')).toBeVisible();
 
     for (const [from, to] of [
       ['#/security?tab=models', /#\/connections\?tab=models$/],

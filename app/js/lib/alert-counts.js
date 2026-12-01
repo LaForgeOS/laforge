@@ -2,12 +2,11 @@
    Alert Counts (SSOT for "needs attention" indicators)
 
    One source of truth for the alert dots on the account menu items
-   (integrations / wallet / security); the gear aggregates them while the
+   (integrations / wallet); the gear aggregates them while the
    menu is closed. An item shows a dot when its count > 0; a collapsed
    parent shows the sum of its children.
 
-   Buckets read State directly and synchronously. The security count is
-   computed by security.js and stashed in State; this layer only projects.
+   Buckets read State directly and synchronously.
 ═══════════════════════════════════════════════════════════════════ */
 
 const AlertCounts = (() => {
@@ -50,20 +49,13 @@ const AlertCounts = (() => {
     }).length;
   }
 
-  // Security: open compliance-checklist items. security.js owns the item list
-  // and publishes the open count to State on load + on every toggle; this
-  // layer only projects it.
-  function security() {
-    return _num('compliance_open');
-  }
-
   // Keys grouped by their aggregating parent, so a surface can ask for "all
   // the Settings dots" without hardcoding the list.
   const GROUPS = {
-    settings: ['integrations', 'wallet', 'security'],
+    settings: ['integrations', 'wallet'],
   };
 
-  const _BUCKETS = { integrations, wallet, security };
+  const _BUCKETS = { integrations, wallet };
 
   // Count for a single key (0 if unknown).
   function count(key) {
