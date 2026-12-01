@@ -1,0 +1,8 @@
+name = "laforge-api"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+# Deploying creates the api.laforgeos.com DNS record and certificate.
+routes = [{ pattern = "api.laforgeos.com", custom_domain = true }]
