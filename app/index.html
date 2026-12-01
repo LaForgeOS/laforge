@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="nice">
+<head>
+  <meta charset="UTF-8" />
+  <base href="/app/" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="description" content="La Forge: the open-source app where AI models work together. Chat with many models in NICE, build with them in Code." />
+  <meta property="og:title" content="La Forge" />
+  <meta property="og:description" content="La Forge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://laforgeos.com/app/" />
+  <meta property="og:image" content="https://laforgeos.com/assets/laforge-icon-512.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:site_name" content="La Forge" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@nicespaceship" />
+  <meta name="twitter:title" content="La Forge" />
+  <meta name="twitter:description" content="La Forge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
+  <meta name="twitter:image" content="https://laforgeos.com/assets/laforge-icon-512.png" />
+  <title>La Forge</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="/assets/laforge/laforge-mark-dark.svg" type="image/svg+xml" /><link rel="icon" href="/assets/laforge/laforge-mark-light.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="dns-prefetch" href="https://zacllshbgmnwsmliteqx.supabase.co" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=Figtree:wght@700&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&family=Fira+Code:wght@300;400;500&family=Share+Tech+Mono&family=Antonio:wght@400;700&family=Space+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600&family=Press+Start+2P&family=Exo+2:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=EB+Garamond:wght@400;500;600;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../public/css/theme.css?v=55" />
+  <link rel="stylesheet" href="./css/app.css?v=55" />
+</head>
+<body>
+
+<!-- SVG ICON SYMBOLS -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="icon-home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></symbol>
+  <symbol id="icon-agent" viewBox="0 0 24 24"><rect x="7" y="8" width="10" height="8" rx="2" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 2h6M12 2v6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M9 16v2M15 16v2M3 12h4M17 12h4" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="icon-spaceship" viewBox="0 0 3904 3379.96"><path fill="currentColor" stroke="none" d="M3904,3379.96l-1953.37-614.82L0,3379.96l1507.93-1383.04L1946.66,16.66l9.29-16.66,442.33,1995.71,1505.7,1384.25ZM2120.63,1879.39L1959.98,90.02l-7.93-53.99-168.82,1843.2c-125.13,53.5-228.34,189.67-239.17,326.83-1.51,19.1,4.52,81.65-4.09,91.91L32.02,3359.96l1678.05-772.27c44.36,24.24,85.06,48.51,134.8,61.44,108.54,28.22,204.01,14.13,303.22-35.04,17.15-8.5,36.89-29.62,55.95-24.35l1667.93,770.23-1511.26-1064.72c20.11-172.37-79.84-348.94-240.08-415.86Z"/><path fill="currentColor" stroke="none" d="M1781.4,2422.6c-212.47-214.36,91.23-547.83,322.65-356.65,260.72,215.38-90.31,591.06-322.65,356.65Z"/></symbol>
+  <symbol id="icon-laforge" viewBox="-100 -100 200 200" fill="currentColor"><path d="M-86.6025 -50L0 -100L28.8675 -83.3333L-57.735 -33.3333L-57.735 66.6667L-86.6025 50ZM57.735 -66.6667L86.6025 -50L86.6025 50L0 100L-28.8675 83.3333L-28.8675 50L0 66.6667L43.3013 41.6667L43.3013 8.3333L0 33.3333L-28.8675 16.6667L-28.8675 -16.6667L0 0L43.3013 -25L14.4338 -41.6667Z"/></symbol>
+  <symbol id="icon-nice" viewBox="0 0 79 64" fill="currentColor"><path fill-rule="evenodd" d="M11 0H68A11 11 0 0 1 79 11V53A11 11 0 0 1 68 64H11A11 11 0 0 1 0 53V11A11 11 0 0 1 11 0ZM11.11 64L11.11 0L24.19 0L55.45 42.97L55.45 0L67.89 0L67.89 64L55.45 64L23.64 20.21L23.64 64Z"/></symbol>
+  <symbol id="icon-profile" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="icon-task" viewBox="0 0 24 24"><rect x="3" y="5" width="16" height="16" rx="2"/><path d="M7 13l3 3 7-7"/><path d="M8 3v4M16 3v4"/></symbol>
+  <symbol id="icon-library" viewBox="0 0 24 24"><rect x="4" y="5" width="11" height="15" rx="2"/><path d="M9 3.5h9a2 2 0 0 1 2 2v12"/></symbol>
+  <symbol id="icon-collapse" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m15.5 10-2 2 2 2"/></symbol>
+  <symbol id="icon-blueprint" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18" stroke-opacity="0.5"/><rect x="9" y="9" width="6" height="6" stroke-opacity="0.9"/></symbol>
+  <symbol id="icon-analytics" viewBox="0 0 24 24"><path d="M3 20h18"/><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="16" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="icon-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+  <symbol id="icon-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></symbol>
+  <symbol id="icon-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="icon-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+  <symbol id="icon-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="icon-alert" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+  <symbol id="icon-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></symbol>
+  <symbol id="icon-comms" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20"/><path d="M12 6a6 6 0 1 0 0 12"/><path d="M12 10a2 2 0 1 0 0 4"/><line x1="12" y1="2" x2="12" y2="22"/><path d="M2 12h4M18 12h4"/></symbol>
+  <symbol id="icon-network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="4" cy="19" r="3"/><circle cx="20" cy="19" r="3"/><path d="M12 8v4M12 12l-5.5 5M12 12l5.5 5"/></symbol>
+  <symbol id="icon-key" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></symbol>
+  <symbol id="icon-dollar" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></symbol>
+  <symbol id="icon-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><polyline points="6,8 10,12 14,9 18,13"/></symbol>
+  <symbol id="icon-chat" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z"/></symbol>
+  <symbol id="icon-space" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+  <symbol id="icon-ship" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+  <symbol id="icon-build" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+  <symbol id="icon-arrow-left" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+  <symbol id="icon-menu" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+  <symbol id="icon-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="icon-gauge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12V7"/><path d="M8 4.5l.5 1M16 4.5l-.5 1"/></symbol>
+  <symbol id="icon-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.5v.2"/><path d="M12 16.5h.01"/></symbol>
+  <symbol id="icon-message" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-4.2 17L3 21l1-4.8A9 9 0 0 1 12 3z"/></symbol>
+  <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></symbol>
+  <symbol id="icon-plans" viewBox="0 0 24 24"><path d="M3 6l1.5 1.5L7.5 4.5"/><circle cx="5" cy="17" r="2"/><path d="M11 6h10M11 17h10"/></symbol>
+  <symbol id="icon-devices" viewBox="0 0 24 24"><rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="16" y="9" width="6" height="11" rx="1.5"/></symbol>
+  <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="icon-chevron-right" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"/></symbol>
+  <symbol id="icon-chevron-left" viewBox="0 0 24 24"><polyline points="15 6 9 12 15 18"/></symbol>
+  <symbol id="icon-orchestrate" viewBox="0 0 24 24"><path d="M12 8.8 14.77 10.4V13.6L12 15.2 9.23 13.6V10.4Z"/><path d="M12 8.8V5.4M12 15.2V18.6M14.77 10.4 17.72 8.7M14.77 13.6 17.72 15.3M9.23 10.4 6.28 8.7M9.23 13.6 6.28 15.3"/><g fill="currentColor" stroke="none"><circle cx="12" cy="4.4" r="1.5"/><circle cx="12" cy="19.6" r="1.5"/><circle cx="18.6" cy="8.2" r="1.5"/><circle cx="18.6" cy="15.8" r="1.5"/><circle cx="5.4" cy="8.2" r="1.5"/><circle cx="5.4" cy="15.8" r="1.5"/></g></symbol>
+  <symbol id="icon-code" viewBox="0 0 24 24"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="13.5" y1="5" x2="10.5" y2="19"/></symbol>
+  <symbol id="icon-chevron-down" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
+  <symbol id="icon-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+  <symbol id="icon-star" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+  <symbol id="icon-palette" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="8" cy="10" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="7" r="1.5" fill="currentColor" stroke="none"/><circle cx="16" cy="10" r="1.5" fill="currentColor" stroke="none"/><circle cx="8" cy="14" r="1.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="icon-workflow" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="9" y="15" width="6" height="6" rx="1"/><path d="M6 9v3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V9"/><path d="M12 15v-3"/></symbol>
+  <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="icon-stations" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="icon-log" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></symbol>
+  <symbol id="icon-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></symbol>
+  <symbol id="icon-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="icon-zap" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></symbol>
+  <symbol id="icon-pointer" viewBox="0 0 24 24"><path d="M5 3l14 7-6 2-2 6z"/></symbol>
+  <symbol id="icon-refresh" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></symbol>
+  <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="icon-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></symbol>
+  <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></symbol>
+  <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <!-- Font Awesome 6.5.1 solid moon + sun, inlined so the app can match the
+       marketing site's CORE toggle without pulling in the full FA stylesheet.
+       Used by Theme._updateDarkLightIcon() for the nice / nice-dark themes;
+       Office variants keep the Feather-style outline icons above. -->
+  <symbol id="icon-moon-fa" viewBox="0 0 384 512"><path fill="currentColor" stroke="none" d="M223.5 32C100 32 0 132.3 0 256S100 480 223.5 480c60.6 0 115.5-24.2 155.8-63.4c5-4.9 6.3-12.5 3.1-18.7s-10.1-9.7-17-8.5c-9.8 1.7-19.8 2.6-30.1 2.6c-96.9 0-175.5-78.8-175.5-176c0-65.8 36-123.1 89.3-153.3c6.1-3.5 9.2-10.5 7.7-17.3s-7.3-11.9-14.3-12.5c-6.3-.5-12.6-.8-19-.8z"/></symbol>
+  <symbol id="icon-sun-fa" viewBox="0 0 512 512"><path fill="currentColor" stroke="none" d="M361.5 1.2c5 2.1 8.6 6.6 9.6 11.9L391 121l107.9 19.8c5.3 1 9.8 4.6 11.9 9.6s1.5 10.7-1.6 15.2L446.9 256l62.3 90.3c3.1 4.5 3.7 10.2 1.6 15.2s-6.6 8.6-11.9 9.6L391 391 371.1 498.9c-1 5.3-4.6 9.8-9.6 11.9s-10.7 1.5-15.2-1.6L256 446.9l-90.3 62.3c-4.5 3.1-10.2 3.7-15.2 1.6s-8.6-6.6-9.6-11.9L121 391 13.1 371.1c-5.3-1-9.8-4.6-11.9-9.6s-1.5-10.7 1.6-15.2L65.1 256 2.8 165.7c-3.1-4.5-3.7-10.2-1.6-15.2s6.6-8.6 11.9-9.6L121 121 140.9 13.1c1-5.3 4.6-9.8 9.6-11.9s10.7-1.5 15.2 1.6L256 65.1 346.3 2.8c4.5-3.1 10.2-3.7 15.2-1.6zM160 256a96 96 0 1 1 192 0 96 96 0 1 1 -192 0zm224 0a128 128 0 1 0 -256 0 128 128 0 1 0 256 0z"/></symbol>
+  <symbol id="icon-wallet" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="2"/><path d="M2 10h20"/><circle cx="17" cy="15" r="1.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="icon-integrations" viewBox="0 0 24 24"><path d="M12 2v6M8 4v4M16 4v4"/><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M8 16v4M16 16v4M12 16v6"/></symbol>
+  <!-- Brand logos (multi-color; explicit path-level fill overrides outer SVG fill="none") -->
+  <symbol id="icon-brand-google" viewBox="0 0 24 24">
+    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+  </symbol>
+  <symbol id="icon-brand-microsoft" viewBox="0 0 24 24">
+    <rect fill="#F25022" x="2" y="2" width="9.5" height="9.5"/>
+    <rect fill="#7FBA00" x="12.5" y="2" width="9.5" height="9.5"/>
+    <rect fill="#00A4EF" x="2" y="12.5" width="9.5" height="9.5"/>
+    <rect fill="#FFB900" x="12.5" y="12.5" width="9.5" height="9.5"/>
+  </symbol>
+  <symbol id="icon-brand-hubspot" viewBox="0 0 24 24">
+    <path fill="#FF7A59" d="M18.164 7.93V5.084a2.198 2.198 0 001.267-1.978v-.067A2.2 2.2 0 0017.238.845h-.067a2.2 2.2 0 00-2.193 2.193v.067a2.196 2.196 0 001.252 1.973l.013.006v2.852a6.22 6.22 0 00-2.969 1.31l.012-.01-7.828-6.095A2.497 2.497 0 104.3 4.656l-.012.006 7.697 5.991a6.176 6.176 0 00-1.038 3.446c0 1.343.425 2.588 1.147 3.607l-.013-.02-2.342 2.343a1.968 1.968 0 00-.58-.095h-.002a2.033 2.033 0 102.033 2.033 1.978 1.978 0 00-.1-.595l.005.014 2.317-2.317a6.247 6.247 0 104.782-11.134l-.036-.005zm-.964 9.378a3.206 3.206 0 113.215-3.207v.002a3.206 3.206 0 01-3.207 3.207z"/>
+  </symbol>
+  <symbol id="icon-brand-github" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+  </symbol>
+  <symbol id="icon-brand-slack" viewBox="0 0 24 24">
+    <path fill="#36C5F0" d="M5.042 15.165a2.528 2.528 0 0 1-2.52 2.523A2.528 2.528 0 0 1 0 15.165a2.527 2.527 0 0 1 2.522-2.52h2.52v2.52zM6.313 15.165a2.527 2.527 0 0 1 2.521-2.52 2.527 2.527 0 0 1 2.521 2.52v6.313A2.528 2.528 0 0 1 8.834 24a2.528 2.528 0 0 1-2.521-2.522v-6.313z"/>
+    <path fill="#E01E5A" d="M8.834 5.042a2.528 2.528 0 0 1-2.521-2.52A2.528 2.528 0 0 1 8.834 0a2.528 2.528 0 0 1 2.521 2.522v2.52H8.834zM8.834 6.313a2.528 2.528 0 0 1 2.521 2.521 2.528 2.528 0 0 1-2.521 2.521H2.522A2.528 2.528 0 0 1 0 8.834a2.528 2.528 0 0 1 2.522-2.521h6.312z"/>
+    <path fill="#2EB67D" d="M18.956 8.834a2.528 2.528 0 0 1 2.522-2.521A2.528 2.528 0 0 1 24 8.834a2.528 2.528 0 0 1-2.522 2.521h-2.522V8.834zM17.688 8.834a2.528 2.528 0 0 1-2.523 2.521 2.527 2.527 0 0 1-2.52-2.521V2.522A2.527 2.527 0 0 1 15.165 0a2.528 2.528 0 0 1 2.523 2.522v6.312z"/>
+    <path fill="#ECB22E" d="M15.165 18.956a2.528 2.528 0 0 1 2.523 2.522A2.528 2.528 0 0 1 15.165 24a2.527 2.527 0 0 1-2.52-2.522v-2.522h2.52zM15.165 17.688a2.527 2.527 0 0 1-2.52-2.523 2.526 2.526 0 0 1 2.52-2.52h6.313A2.527 2.527 0 0 1 24 15.165a2.528 2.528 0 0 1-2.522 2.523h-6.313z"/>
+  </symbol>
+  <symbol id="icon-brand-linear" viewBox="0 0 24 24">
+    <path fill="#5E6AD2" d="M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z"/>
+  </symbol>
+  <symbol id="icon-brand-notion" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.055-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21 19s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.082.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.447-1.632z"/>
+  </symbol>
+  <symbol id="icon-brand-stripe" viewBox="0 0 24 24">
+    <path fill="#635BFF" d="M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z"/>
+  </symbol>
+  <symbol id="icon-brand-atlassian" viewBox="0 0 24 24">
+    <path fill="#2684FF" d="M5.94 11.93a.62.62 0 0 0-.88-.16c-.04.03-.07.07-.1.11L.16 21.65a.65.65 0 0 0 .59.95h6.66c.21.01.4-.13.46-.34l.04-.07c1.43-2.96.55-7.43-1.97-10.26zM11.5 1.5a14.71 14.71 0 0 0-.86 14.49l3.27 6.55a.65.65 0 0 0 .59.36h6.66a.65.65 0 0 0 .59-.95L12.69 1.5a.66.66 0 0 0-1.19 0z"/>
+  </symbol>
+  <symbol id="icon-brand-cloudflare" viewBox="0 0 24 24">
+    <path fill="#F38020" d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/>
+  </symbol>
+  <symbol id="icon-brand-sentry" viewBox="0 0 24 24">
+    <path fill="#362D59" d="M13.91 2.505c-.873-1.448-2.972-1.448-3.844 0L6.904 7.92a15.478 15.478 0 0 1 8.53 12.811h-2.221A13.301 13.301 0 0 0 5.784 9.814l-2.926 5.06a7.65 7.65 0 0 1 4.435 5.848H2.194a.365.365 0 0 1-.298-.534l1.413-2.402a5.16 5.16 0 0 0-1.614-.913L.296 19.275a2.182 2.182 0 0 0 .812 2.999 2.24 2.24 0 0 0 1.086.288h6.983a9.322 9.322 0 0 0-3.845-8.318l1.11-1.922a11.47 11.47 0 0 1 4.95 10.24h5.915a17.242 17.242 0 0 0-7.885-15.28l2.244-3.845a.37.37 0 0 1 .504-.13c.255.14 9.75 16.708 9.928 16.9a.365.365 0 0 1-.327.543h-2.287c.029.612.029 1.223 0 1.831h2.297a2.206 2.206 0 0 0 1.922-3.31z"/>
+  </symbol>
+  <symbol id="icon-brand-zapier" viewBox="0 0 24 24">
+    <g fill="#FF4F00">
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5"/>
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5" transform="rotate(45 12 12)"/>
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5" transform="rotate(90 12 12)"/>
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5" transform="rotate(135 12 12)"/>
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5" transform="rotate(180 12 12)"/>
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5" transform="rotate(225 12 12)"/>
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5" transform="rotate(270 12 12)"/>
+      <rect x="10" y="1" width="4" height="7.5" rx="0.5" transform="rotate(315 12 12)"/>
+    </g>
+  </symbol>
+  <symbol id="icon-brand-airtable" viewBox="0 0 24 24">
+    <path fill="#FCB400" d="M11.992 1.966c-.434 0-.87.086-1.28.257L1.779 5.917c-.503.208-.49.908.012 1.116l8.982 3.558a3.266 3.266 0 0 0 2.454 0l8.982-3.558c.503-.196.503-.908.012-1.116l-8.957-3.694a3.255 3.255 0 0 0-1.272-.257z"/>
+    <path fill="#18BFFF" d="M23.4 8.056a.589.589 0 0 0-.222.045l-10.012 3.877a.612.612 0 0 0-.38.564v8.896a.6.6 0 0 0 .821.552L23.62 18.1a.583.583 0 0 0 .38-.551V8.653a.6.6 0 0 0-.6-.596z"/>
+    <path fill="#F82B60" d="M.676 8.095a.644.644 0 0 0-.48.19C.086 8.396 0 8.53 0 8.69v8.355c0 .442.515.737.908.54l6.27-3.006.307-.147 2.969-1.436c.466-.22.43-.908-.061-1.092L.883 8.138a.57.57 0 0 0-.207-.044z"/>
+  </symbol>
+  <symbol id="icon-brand-monday" viewBox="0 -50 256 256" preserveAspectRatio="xMidYMid meet">
+    <path fill="#F62B54" d="M31.8458633,153.488694 C20.3244423,153.513586 9.68073708,147.337265 3.98575204,137.321731 C-1.62714067,127.367831 -1.29055839,115.129325 4.86093879,105.498969 L62.2342919,15.4033556 C68.2125882,5.54538256 79.032489,-0.333585033 90.5563073,0.0146553508 C102.071737,0.290611552 112.546041,6.74705604 117.96667,16.9106216 C123.315033,27.0238906 122.646488,39.1914174 116.240607,48.6847625 L58.9037201,138.780375 C52.9943022,147.988884 42.7873202,153.537154 31.8458633,153.488694 Z"/>
+    <path fill="#FFCC00" d="M130.25575,153.488484 C118.683837,153.488484 108.035731,147.301291 102.444261,137.358197 C96.8438154,127.431292 97.1804475,115.223704 103.319447,105.620522 L160.583402,15.7315506 C166.47539,5.73210989 177.327374,-0.284878136 188.929728,0.0146553508 C200.598885,0.269918151 211.174058,6.7973526 216.522421,17.0078646 C221.834319,27.2183766 221.056375,39.4588356 214.456008,48.9278699 L157.204209,138.816842 C151.313487,147.985468 141.153618,153.5168 130.25575,153.488484 Z"/>
+    <ellipse fill="#00CA72" cx="226.465527" cy="125.324379" rx="29.5375538" ry="28.9176274"/>
+  </symbol>
+  <symbol id="icon-brand-klaviyo" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M3 5h17l-7 7 7 7H3z"/>
+  </symbol>
+  <symbol id="icon-brand-miro" viewBox="0 0 24 24">
+    <path fill="#FFD02F" d="M17.392 0H13.9L17 4.808 10.444 0H6.949l3.102 6.3L3.494 0H0l3.05 8.131L0 24h3.494L10.05 6.985 6.949 24h3.494L17 5.494 13.899 24h3.493L24 3.672 17.392 0z"/>
+  </symbol>
+  <symbol id="icon-brand-asana" viewBox="0 0 24 24">
+    <path fill="#F06A6A" d="M18.78 12.653c-2.882 0-5.22 2.336-5.22 5.22s2.338 5.22 5.22 5.22 5.22-2.34 5.22-5.22-2.336-5.22-5.22-5.22zm-13.56 0c-2.88 0-5.22 2.337-5.22 5.22s2.338 5.22 5.22 5.22 5.22-2.338 5.22-5.22-2.336-5.22-5.22-5.22zm12-6.525c0 2.883-2.337 5.22-5.22 5.22-2.882 0-5.22-2.337-5.22-5.22 0-2.88 2.338-5.22 5.22-5.22 2.883 0 5.22 2.34 5.22 5.22z"/>
+  </symbol>
+  <symbol id="icon-brand-vercel" viewBox="0 0 24 24">
+    <path fill="currentColor" d="m12 1.608 12 20.784H0Z"/>
+  </symbol>
+  <symbol id="icon-brand-figma" viewBox="0 0 24 24">
+    <path fill="#0ACF83" d="M8 24a4 4 0 0 0 4-4v-4H8a4 4 0 0 0 0 8z"/>
+    <path fill="#A259FF" d="M4 12a4 4 0 0 1 4-4h4v8H8a4 4 0 0 1-4-4z"/>
+    <path fill="#F24E1E" d="M4 4a4 4 0 0 1 4-4h4v8H8a4 4 0 0 1-4-4z"/>
+    <path fill="#FF7262" d="M12 0h4a4 4 0 0 1 0 8h-4V0z"/>
+    <path fill="#1ABCFE" d="M20 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/>
+  </symbol>
+  <symbol id="icon-brand-replicate" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M24 10.262v2.712h-9.518V24h-3.034V10.262zm0-5.131v2.717H8.755V24H5.722V5.131zM24 0v2.717H3.034V24H0V0z"/>
+  </symbol>
+  <symbol id="icon-brand-docusign" viewBox="0 0 24 24">
+    <path fill="#FFCC22" d="M9.517 3.31h4.966v6.621h3.31L12 16.552 6.207 9.931h3.31V3.31zM0 19.034h24v1.655H0v-1.655z"/>
+  </symbol>
+  <!-- File type icons -->
+  <symbol id="icon-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
+  <symbol id="icon-file-code" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="10 15 8 13 10 11"/><polyline points="14 11 16 13 14 15"/></symbol>
+  <symbol id="icon-file-text" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="icon-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></symbol>
+  <!-- Status/state icons -->
+  <symbol id="icon-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></symbol>
+  <symbol id="icon-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z"/></symbol>
+  <symbol id="icon-bot" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><circle cx="8" cy="16" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></symbol>
+  <symbol id="icon-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="icon-rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></symbol>
+  <symbol id="icon-gift" viewBox="0 0 24 24"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></symbol>
+  <symbol id="icon-credit-card" viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></symbol>
+  <symbol id="icon-webhook" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+  <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+  <symbol id="icon-bar-chart" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></symbol>
+  <symbol id="icon-cpu" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+  <symbol id="icon-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="icon-hash" viewBox="0 0 24 24"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/><line x1="10" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="14" y2="21"/></symbol>
+  <symbol id="icon-type" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></symbol>
+  <symbol id="icon-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+</svg>
+
+<!-- Skip to content (a11y) -->
+<a href="#app-view" class="skip-to-content">Skip to main content</a>
+
+<!-- Google's OAuth verification reads the served homepage, without running JS,
+     for a privacy policy link. With JS, signed-out visitors get the same links
+     in the guest banner. -->
+<noscript>
+  <p class="noscript-legal">La Forge runs in your browser and needs JavaScript. <a href="https://nicespaceship.com/privacy">Privacy Policy</a> · <a href="https://nicespaceship.com/terms">Terms of Service</a></p>
+</noscript>
+
+<!-- MATRIX RAIN CANVAS -->
+<canvas id="matrix-canvas"></canvas>
+<!-- TRON GRID FLOOR -->
+<div id="tron-grid"></div>
+<!-- TRON CITYSCAPE (horizon silhouette) -->
+<div id="tron-city"></div>
+<!-- TRON LIGHT CYCLES (separate from grid to avoid perspective warp) -->
+<div id="tron-cycles"><i class="tron-dot tron-c1"></i><i class="tron-dot tron-c2"></i><i class="tron-dot tron-c3"></i><i class="tron-dot tron-c4"></i><i class="tron-dot tron-c5"></i><i class="tron-dot tron-c6"></i></div>
+<!-- GUNDAM MINOVSKY PARTICLES -->
+<canvas id="gundam-canvas"></canvas>
+<!-- 16-BIT STARFIELD CANVAS -->
+<canvas id="snes-canvas"></canvas>
+
+<!-- Hidden page title for router / screen readers -->
+<span id="app-page-title" class="sr-only" aria-live="polite">La Forge</span>
+
+<!-- ═══ SIDEBAR (Full-height, Claude/ChatGPT style) ═══ -->
+<aside class="app-sidebar" id="app-sidebar" role="navigation" aria-label="Main navigation">
+  <!-- Sidebar header, laid out like Claude's: the open / close toggle and
+       back / forward on the left, the NICE / Code switch as two icons on the
+       right, each naming itself on hover (data-tip). Collapsed, only the
+       toggle shows. Themes (#btn-hud, in the
+       account menu) opens the HUD panel above the footer. -->
+  <div class="side-header">
+    <div class="side-header-nav">
+      <button type="button" class="side-theme-btn" id="app-sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="Close sidebar" data-tip="Close sidebar">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-collapse"/></svg>
+      </button>
+      <button type="button" class="side-theme-btn side-history-btn" id="app-nav-back" aria-label="Back" data-tip="Back">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-left"/></svg>
+      </button>
+      <button type="button" class="side-theme-btn side-history-btn" id="app-nav-forward" aria-label="Forward" data-tip="Forward">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-right"/></svg>
+      </button>
+    </div>
+    <div class="app-mode" role="group" aria-label="Switch between NICE and Code">
+      <a href="#/" class="app-mode-btn is-on" data-home-link data-mode="nice" aria-label="NICE" data-tip="NICE">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-orchestrate"/></svg>
+      </a>
+      <a href="#/code" class="app-mode-btn" id="app-mode-code" data-mode="code" aria-label="Code" data-tip="Code">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-code"/></svg>
+      </a>
+    </div>
+  </div>
+
+  <!-- Search, as at the top of Claude's sidebar (a new chat or project is
+       the + beside its heading). NICE only for now: Code's sidebar lists its
+       folders. -->
+  <nav class="side-actions" aria-label="Chat actions">
+    <button type="button" class="side-link side-action" id="side-search" aria-label="Search" data-tip="Search">
+      <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><use href="#icon-search"/></svg>
+      <span>Search</span>
+    </button>
+  </nav>
+
+  <!-- What the open mode lists, rendered by nice.js: NICE's projects and
+       chats, or Code's recent folders. -->
+  <div class="side-ships" id="side-ships"></div>
+
+  <div id="sidebar-favorites" class="sidebar-favorites"></div>
+  <!-- Theme HUD panel: in-flow at the foot of the sidebar, right above the
+       account button. Themes in the account menu opens it upward from
+       there and the project list above gives way. -->
+  <div class="app-hud-panel" id="app-hud-panel" role="region" aria-label="Themes">
+    <div class="hud-row" style="justify-content:space-between">
+      <span class="dock-lbl"><span id="active-theme-name" class="dock-lbl-val" style="text-transform:uppercase"></span></span>
+      <button class="app-hdr-btn" id="btn-darklight" aria-label="Toggle dark/light mode" title="Toggle dark/light mode">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-sun"/></svg>
+      </button>
+    </div>
+    <div class="hud-row" id="theme-dock-btns">
+      <!-- Rendered dynamically by Theme.renderDock() -->
+    </div>
+    <div class="hud-row-sep"></div>
+    <div class="hud-row">
+      <span class="dock-lbl">FONT</span>
+      <button class="fb fb-auto"  data-fid="auto"  data-tip="Auto"    aria-label="Auto">A</button>
+      <button class="fb fb-clean" data-fid="clean" data-tip="Inter"   aria-label="Inter">A</button>
+      <button class="fb fb-space" data-fid="space" data-tip="Orbitron" aria-label="Orbitron">A</button>
+      <button class="fb fb-tac"   data-fid="tac"   data-tip="Rajdhani" aria-label="Rajdhani">A</button>
+      <button class="fb fb-code"  data-fid="code"  data-tip="Fira"    aria-label="Fira Code">A</button>
+      <button class="fb fb-serif" data-fid="serif" data-tip="Playfair" aria-label="Playfair">A</button>
+      <button class="fb fb-mono"  data-fid="mono"  data-tip="Share"   aria-label="Share Tech">A</button>
+      <button class="fb fb-pixel" data-fid="pixel" data-tip="Pixel"   aria-label="Pixel">A</button>
+    </div>
+  </div>
+
+  <div class="side-footer">
+    <div id="sidebar-presence"></div>
+    <button type="button" class="side-account" id="side-more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="side-popover">
+      <span class="side-account-avatar" id="hdr-user" aria-hidden="true"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-profile"/></svg></span>
+      <span class="side-account-text"><span class="hdr-username" id="hdr-username">Profile</span><span class="side-account-plan" id="side-account-plan" hidden></span></span>
+      <span class="nav-alert-dot" id="gear-alert-dot" hidden></span>
+      <svg class="icon icon-xs side-account-chev" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-down"/></svg>
+    </button>
+    <div class="side-popover side-menu" id="side-popover" role="menu" aria-label="Account">
+      <a href="#/profile" class="side-menu-id" id="side-menu-id" role="menuitem">Sign in</a>
+      <a href="#/settings" class="side-popover-item" role="menuitem" data-view="settings">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-settings"/></svg>
+        <span>Settings</span>
+      </a>
+      <a href="#/wallet" class="side-popover-item" role="menuitem" data-view="wallet">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-gauge"/></svg>
+        <span>Usage</span>
+        <span class="nav-alert-dot" id="alert-dot-wallet" hidden></span>
+      </a>
+      <button type="button" class="side-popover-item" role="menuitem" data-soon>
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-globe"/></svg>
+        <span>Language</span>
+      </button>
+      <a href="#/docs" class="side-popover-item" role="menuitem" data-view="docs">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-help"/></svg>
+        <span>Get help</span>
+      </a>
+      <div class="side-menu-sep" role="separator"></div>
+      <button type="button" class="side-popover-item" role="menuitem" id="btn-hud" aria-expanded="false" aria-controls="app-hud-panel">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-palette"/></svg>
+        <span>Themes</span>
+      </button>
+      <a href="#/connections" class="side-popover-item" role="menuitem" data-view="connections">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-integrations"/></svg>
+        <span>Connections</span>
+        <span class="nav-alert-dot" id="alert-dot-integrations" hidden></span>
+      </a>
+      <a href="#/security" class="side-popover-item" role="menuitem" data-view="security">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-lock"/></svg>
+        <span>Security</span>
+        <span class="nav-alert-dot" id="alert-dot-security" hidden></span>
+      </a>
+      <div class="side-menu-sep" role="separator"></div>
+      <button type="button" class="side-popover-item" role="menuitem" id="btn-logout">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-logout"/></svg>
+        <span>Log out</span>
+      </button>
+    </div>
+  </div>
+</aside>
+
+<script>
+  // Open the docked desktop sidebar before first paint, so a page load
+  // doesn't show the collapsed rail and then slide open. nice.js owns the
+  // state after boot. Key mirrors Utils.KEYS.sidebarCollapsed (Utils loads
+  // later, deferred).
+  (function () {
+    try {
+      if (!window.matchMedia('(max-width:768px)').matches &&
+          localStorage.getItem('nice-sidebar-collapsed') !== '1') {
+        document.getElementById('app-sidebar').classList.add('open');
+      }
+    } catch (e) { /* storage blocked: nice.js applies the default */ }
+  })();
+</script>
+
+<!-- Sidebar overlay for mobile -->
+<div class="app-sidebar-overlay" id="sidebar-overlay"></div>
+
+<!-- Icon rail (desktop/tablet — hidden on mobile) -->
+<!-- Mobile top bar (hidden on desktop). The La Forge mark goes Home, as it does
+     on the desktop sidebar and rail; the menu has its own button. -->
+<div class="app-mobile-bar" id="app-mobile-bar">
+  <div class="mobile-bar-left">
+    <a href="#/" class="mobile-bar-btn mobile-bar-btn-nice" data-home-link aria-label="Home">
+      <svg class="mobile-bar-nice-logo" aria-hidden="true"><use href="#icon-laforge"/></svg>
+    </a>
+  </div>
+  <span class="app-brand-text">La Forge</span>
+  <span class="mobile-bar-theme" id="mobile-bar-theme"></span>
+  <button type="button" class="mobile-bar-btn" id="mobile-sidebar-toggle" aria-label="Open menu">
+    <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><use href="#icon-menu"/></svg>
+  </button>
+</div>
+
+<!-- ═══ MAIN CONTENT ═══ -->
+<main class="app-main" role="main">
+  <div id="app-fixed-tabs"></div>
+  <div class="app-view-content" id="app-view" aria-live="polite">
+    <!-- Views rendered here by router -->
+  </div>
+</main>
+
+
+<!-- ═══ BOTTOM TAB BAR (Mobile) ═══ -->
+<nav class="app-tabbar" id="app-tabbar" aria-label="Main navigation">
+  <a href="#/" class="tab" data-tab="chats">
+    <svg class="icon icon-tab" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-orchestrate"/></svg>
+    <span>Chats</span>
+  </a>
+  <a href="#/connections" class="tab" data-tab="connections">
+    <svg class="icon icon-tab" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-integrations"/></svg>
+    <span>Connections</span>
+  </a>
+</nav>
+
+<!-- ═══ AUTH MODAL ═══ -->
+<div class="modal-overlay" id="modal-auth" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+  <div class="modal-box">
+    <div class="modal-hdr">
+      <h3 class="modal-title" id="auth-modal-title">Sign In</h3>
+      <button class="modal-close" id="auth-modal-close-btn" aria-label="Close">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="auth-modal-body">
+      <!-- Auth form rendered by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SCRIPTS ═══ -->
+<script>
+  // Disable browser scroll restoration so reloads start at the top of the
+  // SPA shell. Otherwise Chrome Regular (and Safari with prior session
+  // state) restores the previous scrollTop on the schematic-stack-rows
+  // OL's internal scroller, which leaves the agent list mid-scroll and
+  // pushes the Bridge tabs off-screen. Safari Regular and Chrome
+  // Incognito have no stored scrollTop so they paint correctly.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.addEventListener('load', () => { window.scrollTo(0, 0); });
+</script>
+<!-- supabase-js, pinned and served from here (was the CDN's floating @2). -->
+<script src="./vendor/supabase-js-2.119.2.js"></script>
+<script defer src="./js/lib/state.js?v=55"></script>
+<script defer src="./js/lib/utils.js?v=55"></script>
+<script defer src="./js/lib/markdown.js?v=55"></script>
+<script defer src="./js/lib/cselect.js?v=55"></script>
+<script defer src="./js/lib/attachment-utils.js?v=55"></script>
+<script defer src="./js/lib/terminology.js?v=55"></script>
+<script defer src="./js/lib/skin.js?v=55"></script>
+<script defer src="./js/lib/supabase.js?v=55"></script>
+<script defer src="./js/lib/offline-queue.js?v=55"></script>
+<script defer src="./js/lib/router.js?v=55"></script>
+<script defer src="./js/lib/docs-content.js?v=55"></script>
+<script defer src="./js/lib/model-catalog.js?v=55"></script>
+<script defer src="./js/lib/own-keys.js?v=55"></script>
+<script defer src="./js/lib/chat-store.js?v=55"></script>
+<script defer src="./js/views/nice-chat.js?v=55"></script>
+<script defer src="./js/views/code.js?v=55"></script>
+<script defer src="./js/views/profile.js?v=55"></script>
+<script defer src="./js/views/alerts.js?v=55"></script>
+<script defer src="./js/views/vault.js?v=55"></script>
+<script defer src="./js/views/integrations.js?v=55"></script>
+<script defer src="./js/views/security.js?v=55"></script>
+<script defer src="./js/views/connections.js?v=55"></script>
+<script defer src="./js/views/settings.js?v=55"></script>
+<script defer src="./js/views/wallet.js?v=55"></script>
+<script defer src="./js/views/theme-creator.js?v=55"></script>
+<script defer src="./js/lib/audit-log.js?v=55"></script>
+<script defer src="./js/lib/consent-prompt.js?v=55"></script>
+<script defer src="./js/lib/data-io.js?v=55"></script>
+<script defer src="./js/lib/quick-notes.js?v=55"></script>
+<script defer src="./js/lib/favorites.js?v=55"></script>
+<script defer src="./js/lib/notify.js?v=55"></script>
+<script defer src="./js/lib/command-palette.js?v=55"></script>
+<script defer src="./js/lib/keyboard.js?v=55"></script>
+<script defer src="./js/lib/token-config.js?v=55"></script>
+<script defer src="./js/lib/stripe-config.js?v=55"></script>
+<script defer src="./js/lib/llm-config.js?v=55"></script>
+<script defer src="./js/lib/prompt-builder.js?v=55"></script>
+<script defer src="./js/lib/safe-expr.js?v=55"></script>
+<script defer src="./js/lib/tool-registry.js?v=55"></script>
+<script defer src="./js/lib/code-tools.js?v=55"></script>
+<script defer src="./js/lib/browser-panel.js?v=55"></script>
+<script defer src="./js/lib/nav-commands.js?v=55"></script>
+<script defer src="./js/lib/browser-tools.js?v=55"></script>
+<script defer src="./js/lib/chat-browse.js?v=55"></script>
+<script defer src="./js/lib/mcp-bridge.js?v=55"></script>
+<script defer src="./js/lib/agent-executor.js?v=55"></script>
+<script defer src="./js/lib/subscription.js?v=55"></script>
+<script defer src="./js/lib/upgrade-modal.js?v=55"></script>
+<script defer src="./js/lib/alert-counts.js?v=55"></script>
+<script defer src="./js/views/docs.js?v=55"></script>
+<script defer src="./js/lib/auth-modal.js?v=55"></script>
+<script defer src="./js/nice.js?v=55"></script>
+
+<!-- Screen reader announcer (a11y) -->
+<div id="sr-announcer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
+</body>
+</html>

@@ -1,0 +1,584 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+/**
+ * La Forge E2E Smoke Tests
+ *
+ * Routes:
+ *   #/            → NiceChatView ('Chat') — NICE: start a chat; #/project/:id and #/chat/:id
+ *   #/code        → CodeView ('Code') — the desktop app's coding agent; on the website it says so
+ *   #/connections → ConnectionsView ('Connections') — Connections | Models
+ *   #/security    → SecurityView ('Security')
+ *   #/settings    → SettingsView ('Settings')
+ *   #/wallet      → WalletView ('Wallet')
+ *   #/docs        → DocsView ('Documentation')
+ *   #/theme-editor → ThemeCreatorView ('Theme Editor')
+ *
+ * Redirects:
+ *   #/integrations, #/vault → #/connections (?tab=integrations / ?tab=models)
+ *   #/security?tab=integrations|models|vault → #/connections, ?tab=wallet → #/wallet
+ */
+
+/** Wait for the app to fully bootstrap (all 40+ scripts loaded + first render) */
+async function waitForApp(page) {
+  await page.goto('./');
+  await page.waitForFunction(
+    () => typeof State !== 'undefined' && typeof Router !== 'undefined',
+    { timeout: 30000 }
+  );
+  // Wait for initial render to complete
+  await page.locator('#app-view').waitFor({ state: 'visible', timeout: 15000 });
+}
+
+/** Navigate to a hash route and wait for the router to process it */
+async function navigateTo(page, hash, expectedTitle) {
+  await page.evaluate((h) => { window.location.hash = h; }, hash);
+  if (expectedTitle) {
+    // Wait for document.title to update (set by Router on every navigation)
+    await page.waitForFunction(
+      (t) => document.title.includes(t),
+      expectedTitle,
+      { timeout: 15000 }
+    );
+  } else {
+    await page.waitForTimeout(1000);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Smoke Tests — verify the app loads and basic navigation works
+// ═══════════════════════════════════════════════════════════════════
+
+test.describe('Smoke Tests', () => {
+  test('app loads and renders', async ({ page }) => {
+    await waitForApp(page);
+    await expect(page.locator('#app-view')).toBeVisible();
+    await expect(page.locator('#app-page-title')).toBeAttached();
+  });
+
+  test('sidebar navigation works', async ({ page }) => {
+    await waitForApp(page);
+    const sidebar = page.locator('#app-sidebar');
+    await expect(sidebar).toBeVisible();
+    // Desktop opens with the sidebar docked: the projects, and nothing else.
+    // The sidebar has no logo; NICE in its header is Home.
+    await expect(sidebar).toHaveClass(/\bopen\b/);
+    await expect(sidebar.locator('use[href="#icon-nice"]')).toHaveCount(0);
+    const nice = page.locator('.side-header .app-mode-btn[aria-label="NICE"]');
+    await expect(nice).toHaveAttribute('href', '#/');
+    // Icon-only, named on hover; back and forward sit beside the toggle.
+    await expect(nice.locator('use[href="#icon-orchestrate"]')).toHaveCount(1);
+    await expect(page.locator('#app-mode-code')).toHaveAttribute('data-tip', 'Code');
+    await expect(page.locator('#app-nav-back')).toBeVisible();
+    await expect(page.locator('#app-nav-forward')).toBeVisible();
+    await expect(page.locator('#side-search')).toBeVisible();
+    await expect(page.locator('#app-mode-code')).toBeVisible();
+    await expect(page.locator('.side-primary')).toHaveCount(0);
+    await expect(page.locator('#side-ships')).toBeAttached();
+    await expect(page.locator('#side-chats-folder')).toHaveCount(0);
+    // Themes is a row in the account menu, right above Connections.
+    await expect(page.locator('.side-header #btn-hud')).toHaveCount(0);
+    await page.locator('#side-more-btn').click();
+    const rows = await page.locator('#side-popover .side-popover-item span:first-of-type').allTextContents();
+    expect(rows).not.toContain('Blueprints');
+    expect(rows.indexOf('Themes')).toBe(rows.indexOf('Connections') - 1);
+    // Themes closes the menu and opens the theme panel; a swatch switches.
+    await page.locator('#side-popover .side-popover-item', { hasText: 'Themes' }).click();
+    await expect(page.locator('#side-popover')).toBeHidden();
+    await expect(page.locator('#app-hud-panel')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#btn-hud')).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('#app-hud-panel .db[data-theme-id="matrix"]').click();
+    expect(await page.getAttribute('html', 'data-theme')).toBe('matrix');
+    await page.evaluate(() => Theme.set('nice'));
+    await page.locator('#app-main, .app-main').first().click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('#app-hud-panel')).not.toHaveClass(/\bopen\b/);
+    // By keyboard: focus lands on the current theme's swatch; Escape closes
+    // the panel and returns focus to the account button.
+    await page.locator('#side-more-btn').click();
+    await page.locator('#btn-hud').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#app-hud-panel')).toHaveClass(/\bopen\b/);
+    expect(await page.evaluate(() => document.getElementById('app-hud-panel').contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#app-hud-panel')).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#side-more-btn')).toBeFocused();
+    await navigateTo(page, '#/settings', 'Settings');
+    // The header's toggle collapses the sidebar to the rail, where only the
+    // toggle stays, and opens it again. NICE goes Home; Code is not ready.
+    const toggle = page.locator('#app-sidebar-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await toggle.click();
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toHaveAttribute('aria-label', 'Open sidebar');
+    await expect(nice).toBeHidden();
+    await toggle.click();
+    await nice.click();
+    await page.waitForFunction(() => location.hash === '#/');
+    // Code opens #/code; on the website it says Code runs in the desktop app.
+    await page.locator('#app-mode-code').click();
+    await page.waitForFunction(() => location.hash === '#/code');
+    await expect(page.locator('.code-empty-title')).toHaveText('Code runs in the La Forge desktop app');
+    await expect(page.locator('#app-mode-code')).toHaveClass(/\bis-on\b/);
+    await expect(nice).not.toHaveClass(/\bis-on\b/);
+    await expect(page.locator('#nice-ai-panel, .nice-ai').first()).toBeHidden();
+    await nice.click();
+    await page.waitForFunction(() => location.hash === '#/');
+    await expect(nice).toHaveClass(/\bis-on\b/);
+    await expect(sidebar).toHaveClass(/\bopen\b/);
+  });
+
+  test('main views render without error', async ({ page }) => {
+    await waitForApp(page);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    for (const hash of ['#/', '#/code', '#/connections', '#/security', '#/settings', '#/wallet', '#/docs', '#/theme-editor']) {
+      await page.evaluate((h) => { window.location.hash = h; }, hash);
+      await page.waitForTimeout(2000); // Let router + view render complete
+      await expect(page.locator('#app-view')).toBeVisible();
+    }
+
+    expect(errors.length).toBe(0);
+  });
+
+  test('documentation opens a section from its link and switches sections', async ({ page }) => {
+    await waitForApp(page);
+    await page.evaluate(() => { window.location.hash = '#/docs?s=models'; });
+    await expect(page.locator('.docs-nav-btn.active[data-section="models"]')).toBeVisible();
+    await page.locator('.docs-nav-btn[data-section="keyboard"]').click();
+    await page.waitForFunction(() => location.hash === '#/docs?s=keyboard');
+    // One scroller per view: the docs page scrolls in .app-view-content.
+    expect(await page.locator('#docs-content').evaluate(el => getComputedStyle(el).overflowY)).toBe('visible');
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa'])
+      .disableRules(['color-contrast'])
+      .analyze();
+    expect(results.violations.filter(v => v.impact === 'critical')).toHaveLength(0);
+    // axe files these under best-practice, so they run by name.
+    const landmarks = await new AxeBuilder({ page })
+      .withRules(['landmark-no-duplicate-main', 'landmark-main-is-top-level'])
+      .analyze();
+    expect(landmarks.violations.map(v => v.id)).toEqual([]);
+  });
+
+  test('command palette opens and closes', async ({ page }) => {
+    await waitForApp(page);
+    // Open via JS API (keyboard shortcuts unreliable in headless CI)
+    const opened = await page.evaluate(() => {
+      if (typeof CommandPalette === 'undefined') return false;
+      CommandPalette.open();
+      return document.getElementById('cmd-palette')?.classList.contains('open') || false;
+    });
+    if (opened) {
+      await expect(page.locator('#cmd-palette.open')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  });
+
+  test('theme switching works', async ({ page }) => {
+    await waitForApp(page);
+    await page.evaluate(() => { Theme.set('grid'); });
+    expect(await page.getAttribute('html', 'data-theme')).toBe('grid');
+    await page.evaluate(() => { Theme.set('nice'); });
+    expect(await page.getAttribute('html', 'data-theme')).toBe('nice');
+  });
+
+  test('responsive layout at mobile width', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await waitForApp(page);
+    await expect(page.locator('#app-view')).toBeVisible();
+    await expect(page.locator('#app-mobile-bar')).toBeVisible();
+    // Phones navigate with the bottom tab bar; the sidebar is a closed drawer.
+    const tabbar = page.locator('#app-tabbar');
+    await expect(tabbar).toBeVisible();
+    await expect(tabbar.locator('.tab')).toHaveCount(2);
+    for (const label of ['Chats', 'Connections']) {
+      await expect(tabbar.locator('.tab', { hasText: label })).toBeVisible();
+    }
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    // The NICE mark top left is Home here too; the menu has its own button.
+    await expect(page.locator('#app-mobile-bar .mobile-bar-btn-nice')).toHaveAttribute('href', '#/');
+    await page.locator('#mobile-sidebar-toggle').click();
+    await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
+    // In the drawer, NICE goes Home and closes the drawer; the header's
+    // toggle closes it too.
+    await page.evaluate(() => { location.hash = '#/settings'; });
+    await page.waitForFunction(() => location.hash === '#/settings');
+    await page.locator('#app-sidebar .app-mode-btn[aria-label="NICE"]').click();
+    await page.waitForFunction(() => location.hash === '#/');
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    await page.locator('#mobile-sidebar-toggle').click();
+    await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
+    await page.locator('#app-sidebar-toggle').click();
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// Route Tests — verify navigation between views
+// ═══════════════════════════════════════════════════════════════════
+
+test.describe('Route Tests', () => {
+  test('hash navigation renders correct views', async ({ page }) => {
+    await waitForApp(page);
+    await navigateTo(page, '#/security', 'Security');
+    await navigateTo(page, '#/settings', 'Settings');
+    await navigateTo(page, '#/', 'Chat');
+    await navigateTo(page, '#/connections', 'Connections');
+    await navigateTo(page, '#/code', 'Code');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// Accessibility — WCAG 2.1 AA checks
+// ═══════════════════════════════════════════════════════════════════
+
+test.describe('Accessibility', () => {
+  test('skip-to-content link exists', async ({ page }) => {
+    await waitForApp(page);
+    await expect(page.locator('.skip-to-content')).toHaveCount(1);
+  });
+
+  test('home view passes critical a11y checks', async ({ page }) => {
+    await waitForApp(page);
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa'])
+      .disableRules(['color-contrast'])
+      .analyze();
+    const critical = results.violations.filter(v => v.impact === 'critical');
+    expect(critical).toHaveLength(0);
+  });
+
+  test('ARIA landmarks exist', async ({ page }) => {
+    await waitForApp(page);
+    expect(await page.locator('[role="navigation"], nav').count()).toBeGreaterThan(0);
+  });
+
+  test('sidebar links are keyboard navigable', async ({ page }) => {
+    await waitForApp(page);
+    // The sidebar header's toggle is the first control; Tab moves on.
+    const toggle = page.locator('#app-sidebar-toggle');
+    await toggle.focus();
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => document.activeElement?.tagName);
+    expect(focused).toBeTruthy();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// Connections — its own page; Security and Wallet are pages of their own
+// ═══════════════════════════════════════════════════════════════════
+
+test.describe('Connections', () => {
+  test('opens on its Connections tab with Models beside it, and old links land on the right page', async ({ page }) => {
+    await waitForApp(page);
+    await navigateTo(page, '#/connections', 'Connections');
+    await expect(page.locator('[data-conn-tab]')).toHaveText(['Connections', 'Models']);
+    await expect(page.locator('[data-conn-tab="integrations"]')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('[data-conn-tab="models"]').click();
+    await expect(page).toHaveURL(/#\/connections\?tab=models$/);
+    await expect(page.locator('#conn-tab-content')).not.toBeEmpty();
+
+    await navigateTo(page, '#/security', 'Security');
+    await expect(page.locator('.security-tab')).toHaveCount(0);
+    await expect(page.locator('#sec-tab-content')).not.toBeEmpty();
+
+    for (const [from, to] of [
+      ['#/security?tab=models', /#\/connections\?tab=models$/],
+      ['#/security?tab=integrations', /#\/connections\?tab=integrations$/],
+      ['#/security?tab=wallet', /#\/wallet$/],
+      ['#/integrations', /#\/connections\?tab=integrations$/],
+      ['#/vault', /#\/connections\?tab=models$/],
+    ]) {
+      await page.evaluate((h) => { window.location.hash = h; }, from);
+      await expect(page).toHaveURL(to);
+    }
+  });
+
+  test('a sign-in that returns to the old Security address reaches Connections with its query', async ({ page }) => {
+    await waitForApp(page);
+    await page.evaluate(() => { window.location.hash = '#/security?google_connected=true'; });
+    await expect(page.locator('[data-conn-tab]').first()).toBeVisible();
+    // Connections reads the flag, then drops it from the address.
+    await expect(page).toHaveURL(/#\/connections$/);
+  });
+
+  test('the tab bar has no fade over its last tab on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await waitForApp(page);
+    await navigateTo(page, '#/connections', 'Connections');
+    await expect(page.locator('.security-tabs')).toHaveClass(/scroll-end/);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// Auth Flow — verify unauthenticated behavior
+// ═══════════════════════════════════════════════════════════════════
+
+test.describe('Auth Flow', () => {
+  test('unauthenticated users can navigate without errors', async ({ page }) => {
+    await waitForApp(page);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    await navigateTo(page, '#/connections', 'Connections');
+    await navigateTo(page, '#/security', 'Security');
+    await navigateTo(page, '#/settings', 'Settings');
+
+    expect(errors.length).toBe(0);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// Dashboard & Agentic Features
+// ═══════════════════════════════════════════════════════════════════
+
+test.describe('Dashboard', () => {
+  test('the account button opens the account menu', async ({ page }) => {
+    await waitForApp(page);
+    await page.evaluate(() => { Theme.set('nice'); });
+    const button = page.locator('#side-more-btn');
+    const menu = page.locator('#side-popover');
+    await expect(button).toContainText('Profile');
+    await expect(menu).toBeHidden();
+    await button.click();
+    await expect(menu).toBeVisible();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    // Signed out: the identity line offers sign-in, and there is nothing to log out of.
+    await expect(menu.locator('#side-menu-id')).toHaveText('Sign in');
+    await expect(menu.locator('#btn-logout')).toBeHidden();
+    for (const label of ['Settings', 'Usage', 'Language', 'Get help', 'Connections', 'Security']) {
+      await expect(menu.locator('.side-popover-item', { hasText: label }).first()).toBeVisible();
+    }
+    await expect(menu.locator('.side-popover-item', { hasText: 'Get apps and extensions' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(button).toBeFocused();
+    // A row NICE does not have yet says so and closes the menu.
+    await button.click();
+    for (const gone of ['Keyboard shortcuts', 'Send feedback', 'Learn more', 'View all plans', 'Share guest passes', 'View changelog', 'Get API keys']) {
+      await expect(menu.locator('.side-popover-item', { hasText: gone })).toHaveCount(0);
+    }
+    await menu.locator('.side-popover-item', { hasText: 'Language' }).click();
+    await expect(menu).toBeHidden();
+    await expect(page.locator('#notify-container')).toContainText('not available yet');
+    // A real row navigates.
+    await button.click();
+    await menu.locator('.side-popover-item', { hasText: 'Settings' }).click();
+    await expect(page).toHaveTitle(/Settings/);
+  });
+
+  test('the plan shows only after that account\'s subscription has loaded', async ({ page }) => {
+    await waitForApp(page);
+    const plan = page.locator('#side-account-plan');
+    await expect(plan).toBeHidden();
+    await page.evaluate(() => { State.set('user', { id: 'acct-a', email: 'a@example.com' }); });
+    await expect(page.locator('#hdr-username')).toHaveText('a');
+    await expect(plan).toBeHidden();
+    // Another account's subscription landing must not label this one.
+    await page.evaluate(() => { document.dispatchEvent(new CustomEvent('nice:subscription-change', { detail: { userId: 'acct-b' } })); });
+    await expect(plan).toBeHidden();
+    await page.evaluate(() => { document.dispatchEvent(new CustomEvent('nice:subscription-change', { detail: { userId: 'acct-a' } })); });
+    await expect(plan).toHaveText(/· (Free|Pro)/);
+    await page.evaluate(() => { State.set('user', { id: 'acct-b', email: 'b@example.com' }); });
+    await expect(plan).toBeHidden();
+  });
+
+  test('the shortcuts the account menu advertises work', async ({ page }) => {
+    await waitForApp(page);
+    await navigateTo(page, '#/', 'Chat');
+    await page.keyboard.press('Control+,');
+    await expect(page).toHaveTitle(/Settings/);
+    // On layouts where that physical key types "-", Ctrl+minus stays the browser's zoom-out.
+    const taken = await page.evaluate(() => {
+      const e = new KeyboardEvent('keydown', { key: '-', code: 'Slash', ctrlKey: true, bubbles: true, cancelable: true });
+      document.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(taken).toBe(false);
+    await expect(page.locator('#shortcut-help')).toBeHidden();
+    await page.keyboard.press('Control+/');
+    await expect(page.locator('#shortcut-help')).toBeVisible();
+  });
+
+  test('Code lists its recent folders in the sidebar instead of projects', async ({ page }) => {
+    await waitForApp(page);
+    await page.evaluate(() => {
+      Theme.set('nice');
+      let folders = [
+        { id: 'f1', root: '/Users/me/site', name: 'site', current: true },
+        { id: 'f2', root: '/Users/me/api', name: 'api', current: false },
+        { id: 'f3', root: '/Users/me/x" onmouseover="window.__pwned=1', name: 'x" onmouseover="window.__pwned=1 <b>', current: false },
+      ];
+      window.__calls = [];
+      window.NiceDesktop = { code: {
+        workspace: async () => null,
+        recent: async () => folders,
+        openRecent: async (id) => { window.__calls.push(['open', id]); return null; },
+        forgetRecent: async (id) => { window.__calls.push(['forget', id]); folders = folders.filter(f => f.id !== id); return true; },
+        revealRecent: async (id) => { window.__calls.push(['reveal', id]); return true; },
+      } };
+    });
+    await navigateTo(page, '#/code', 'Code');
+    const rows = page.locator('#side-ships .side-folder');
+    const names = page.locator('#side-ships .side-folder span');
+    await expect(names).toHaveText(['site', 'api', 'x" onmouseover="window.__pwned=1 <b>']);
+    // A quote in a folder's name or path stays inside its attribute.
+    expect(await page.evaluate(() => document.querySelectorAll('#side-ships [onmouseover], #side-ships b b').length)).toBe(0);
+    expect(await page.locator('#side-ships .side-folder[data-folder="f3"]').getAttribute('title')).toBe('/Users/me/x" onmouseover="window.__pwned=1');
+    await expect(page.locator('#side-ships .side-ship')).toHaveCount(0);
+    await expect(rows.first()).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('#side-ships .side-folder-open')).toHaveText('Open folder');
+    await rows.nth(1).click();
+    await expect.poll(() => page.evaluate(() => window.__calls)).toEqual([['open', 'f2']]);
+    await expect(page).toHaveURL(/#\/code$/);
+    const row = page.locator('#side-ships .side-ship-row', { hasText: 'api' });
+    await row.hover();
+    await row.locator('.side-ship-more').click();
+    const menu = page.locator('#side-ship-menu');
+    await expect(menu.getByRole('menuitem')).toHaveText([/^Show in (Finder|folder)$/, 'Remove from list']);
+    await menu.getByRole('menuitem', { name: /^Show in/ }).click();
+    await expect.poll(() => page.evaluate(() => window.__calls.at(-1))).toEqual(['reveal', 'f2']);
+    await row.hover();
+    await row.locator('.side-ship-more').click();
+    await menu.getByRole('menuitem', { name: 'Remove from list' }).click();
+    await expect(names).toHaveText(['site', 'x" onmouseover="window.__pwned=1 <b>']);
+    expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
+    await navigateTo(page, '#/', 'Chat');
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats']);
+    await expect(page.locator('#side-ships .side-folder')).toHaveCount(0);
+    await page.evaluate(() => { delete window.NiceDesktop; });
+  });
+
+  test('NICE opens on a chat, with its projects and chats in the sidebar', async ({ page }) => {
+    await waitForApp(page);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.evaluate(() => { Theme.set('nice-dark'); });
+    await navigateTo(page, '#/', 'Chat');
+    await expect(page.locator('.nc-greeting')).toHaveText(/^Good (morning|afternoon|evening)/);
+    await expect(page.locator('#nc-input')).toHaveAttribute('placeholder', 'Ask NICE…');
+    await expect(page.locator('#nice-ai')).toBeHidden();
+    // The switch: NICE on, and the sidebar lists Projects and Chats.
+    await expect(page.locator('.app-mode-btn[data-mode="nice"]')).toHaveClass(/\bis-on\b/);
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats']);
+    await expect(page.locator('#side-ships .side-empty')).toHaveText(['No projects yet', 'No chats yet']);
+    // A new project opens its page with its name ready to type in place.
+    await page.locator('#side-ships .side-group-add[data-new="project"]').click();
+    const rename = page.locator('#side-ships .side-rename');
+    // The project page draws after the router's swap; the box keeps focus through it.
+    await expect(page.locator('.nc.nc-project')).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(rename).toBeFocused();
+    await rename.fill('Launch "Q1" <b>');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#side-ships .side-project span')).toHaveText(['Launch "Q1" <b>']);
+    await expect(page.locator('.nc-greeting')).toHaveText('Launch "Q1" <b>');
+    await expect(page.locator('#nc-input')).toHaveAttribute('placeholder', 'Start a chat in this project…');
+    // A signed-out send asks for a sign-in and keeps the text.
+    await page.locator('#nc-input').fill('Plan the launch');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.auth-modal-overlay.open .auth-sub')).toHaveText('Sign in to chat with Gemini 3.5 Flash-Lite');
+    await page.locator('.auth-modal-overlay.open .auth-modal-close').click();
+    await expect(page.locator('#nc-input')).toHaveValue('Plan the launch');
+    // A chat in the project shows under it, and opens with its messages.
+    const chatId = await page.evaluate(() => {
+      const p = ChatStore.projects()[0];
+      const c = ChatStore.createChat({ projectId: p.id });
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hello <i>there</i>' });
+      ChatStore.addMessage(c.id, { role: 'assistant', text: 'Hi **back**', model: 'gemini-2-5-flash' });
+      return c.id;
+    });
+    const chatRow = page.locator('#side-ships .side-chat-row.is-nested .side-chat');
+    await expect(chatRow).toHaveText('Hello <i>there</i>');
+    await chatRow.click();
+    await page.waitForFunction((id) => location.hash === '#/chat/' + id, chatId);
+    await expect(chatRow).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.nc-bubble')).toHaveText('Hello <i>there</i>');
+    await expect(page.locator('.nc-msg-assistant .nc-who')).toHaveText('Gemini 3.5 Flash-Lite');
+    await expect(page.locator('.nc-msg-assistant strong')).toHaveText('back');
+    // Its menu deletes it, and the chat page goes back to NICE.
+    await page.evaluate(() => { window.confirm = () => true; });
+    const row = page.locator('#side-ships .side-chat-row');
+    await row.hover();
+    await row.locator('.side-ship-more').click();
+    await expect(page.locator('#side-ship-menu').getByRole('menuitem')).toHaveText(['Rename', 'Delete']);
+    await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Delete' }).click();
+    await page.waitForFunction(() => location.hash === '#/');
+    await expect(page.locator('#side-ships .side-chat')).toHaveCount(0);
+    // The switch holds NICE and Code only.
+    await expect(page.locator('.app-mode .app-mode-btn')).toHaveCount(2);
+    await expect(page.locator('.app-mode .app-mode-btn').nth(0)).toHaveAttribute('aria-label', 'NICE');
+    await expect(page.locator('.app-mode .app-mode-btn').nth(1)).toHaveAttribute('aria-label', 'Code');
+    // Settings keeps the mode it was opened from.
+    await navigateTo(page, '#/settings', 'Settings');
+    await expect(page.locator('.app-mode-btn[data-mode="nice"]')).toHaveClass(/\bis-on\b/);
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats']);
+    await page.evaluate(() => { Theme.set('nice'); });
+    expect(errors).toEqual([]);
+  });
+
+  test('NICE chat passes critical a11y checks', async ({ page }) => {
+    await waitForApp(page);
+    await navigateTo(page, '#/', 'Chat');
+    await expect(page.locator('#nc-input')).toBeVisible();
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa'])
+      .disableRules(['color-contrast'])
+      .analyze();
+    expect(results.violations.filter(v => v.impact === 'critical')).toHaveLength(0);
+  });
+
+  test('home view has no JS errors', async ({ page }) => {
+    const errors = [];
+    // Playwright blocks service workers (playwright.config.js) with a script
+    // it runs in every frame; in the sandboxed preview frame (no
+    // allow-same-origin) that script's own serviceWorker read throws. It is
+    // the harness's error, not the app's.
+    page.on('pageerror', (e) => { if (!/serviceWorker.*sandboxed/.test(e.message)) errors.push(e.message); });
+    await waitForApp(page);
+    await page.waitForTimeout(2000);
+    expect(errors.length).toBe(0);
+  });
+});
+
+test.describe('Agentic Features', () => {
+  test('AgentExecutor.converse is available', async ({ page }) => {
+    await waitForApp(page);
+    const hasConverse = await page.evaluate(() => typeof AgentExecutor?.converse === 'function');
+    expect(hasConverse).toBe(true);
+  });
+
+  test('ToolRegistry.deregister is available', async ({ page }) => {
+    await waitForApp(page);
+    const hasDeregister = await page.evaluate(() => typeof ToolRegistry?.deregister === 'function');
+    expect(hasDeregister).toBe(true);
+  });
+
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// Performance — load time and navigation speed
+// ═══════════════════════════════════════════════════════════════════
+
+test.describe('Performance', () => {
+  test('app loads within 5 seconds', async ({ page }) => {
+    const start = Date.now();
+    await waitForApp(page);
+    expect(Date.now() - start).toBeLessThan(5000);
+  });
+
+  test('no JS errors during rapid navigation', async ({ page }) => {
+    await waitForApp(page);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    for (const hash of ['#/connections', '#/code', '#/security', '#/wallet', '#/settings', '#/docs', '#/theme-editor', '#/']) {
+      await page.evaluate((h) => { window.location.hash = h; }, hash);
+      await page.waitForTimeout(500);
+    }
+
+    expect(errors.length).toBe(0);
+  });
+});

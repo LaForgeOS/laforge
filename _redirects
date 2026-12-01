@@ -1,0 +1,2 @@
+# The app is a single page at /app/; the front page is static at /.
+/app/* /app/index.html 200

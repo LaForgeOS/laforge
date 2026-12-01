@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Pinned: Playwright 1.58 has no Chromium build for ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Build the site
+        run: node scripts/build-site.js
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: npx playwright test
+
+      - name: Upload E2E report
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+      - name: Check bundle size
+        run: |
+          npm run build
+          SIZE=$(wc -c < app/js/nice.bundle.min.js)
+          echo "Minified bundle: $SIZE bytes (budget 1048576)"
+          if [ "$SIZE" -gt 1048576 ]; then
+            echo "::error::Minified bundle exceeds the 1MB budget ($SIZE bytes)"
+            exit 1
+          fi
