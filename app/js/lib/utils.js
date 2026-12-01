@@ -170,7 +170,7 @@ const Utils = (() => {
   // app (whose page lives at nice://app, which nobody else can open).
   function publicOrigin() {
     return (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop)
-      ? 'https://nicespaceship.ai'
+      ? 'https://laforgeos.com'
       : window.location.origin;
   }
 

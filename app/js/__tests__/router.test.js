@@ -211,7 +211,7 @@ describe('Router hashQuery parsing', () => {
   });
 
   it('should parse a referral code from the hash query (#/?ref=)', () => {
-    // The referral link profile.js emits is nicespaceship.ai/#/?ref=<8hex>,
+    // The referral link profile.js emits is <origin>/app/#/?ref=<8hex>,
     // so the ref lives in the hash query, not the search string.
     expect(parseHashQuery('#/?ref=abcd1234')).toEqual({ ref: 'abcd1234' });
   });
