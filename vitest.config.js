@@ -7,6 +7,7 @@ export default defineConfig({
     include: [
       'app/js/__tests__/**/*.test.js',
       'desktop/**/*.test.js',
+      'workers/**/*.test.js',
     ],
     setupFiles: ['app/js/__tests__/setup.js'],
     coverage: {
