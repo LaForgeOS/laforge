@@ -1,11 +1,15 @@
 /* ═══════════════════════════════════════════════════════════════════
-   NICE — Data Import / Export
-   Backup and restore all NICE data as JSON.
+   Data Import / Export
+   Backup and restore this device's La Forge data (chats, settings) as JSON.
 ═══════════════════════════════════════════════════════════════════ */
 
 const DataIO = (() => {
   const PREFIX_KEYS = ['nice-', 'ns-'];
-  const STATE_KEYS = ['agents', 'missions', 'spaceships', 'notifications'];
+  // The signed-in session (supabase.js storageKey) never leaves the device:
+  // it holds a live refresh token. Import skips it too.
+  const NEVER = new Set(['nice-auth']);
+  const STATE_KEYS = ['notifications'];
+  const _portable = (key) => !NEVER.has(key) && PREFIX_KEYS.some(p => key.startsWith(p));
 
   /**
    * Export all NICE data as a downloadable JSON file.
@@ -14,7 +18,7 @@ const DataIO = (() => {
     const lsData = {};
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (PREFIX_KEYS.some(p => key.startsWith(p))) {
+      if (_portable(key)) {
         lsData[key] = localStorage.getItem(key);
       }
     }
@@ -68,13 +72,14 @@ const DataIO = (() => {
           return;
         }
 
-        const count = Object.keys(envelope.localStorage).length;
+        const entries = Object.entries(envelope.localStorage).filter(([key]) => _portable(key));
+        const count = entries.length;
         const date = envelope.exportDate ? new Date(envelope.exportDate).toLocaleDateString() : 'unknown';
         if (!confirm(`Import La Forge data from ${date}?\n\n${count} settings will be restored.\nThe page will reload after import.`)) return;
 
         // Restore localStorage
-        Object.entries(envelope.localStorage).forEach(([key, val]) => {
-          localStorage.setItem(key, val);
+        entries.forEach(([key, val]) => {
+          localStorage.setItem(key, String(val));
         });
 
         // Restore State data
