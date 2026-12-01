@@ -2425,7 +2425,7 @@ const NICE = (() => {
 
     // Account menu alert indicators
     _updateAlertIndicators();
-    ['mcp_connections', 'token_balance', 'compliance_open']
+    ['mcp_connections', 'token_balance']
       .forEach(k => State.on(k, _updateAlertIndicators));
 
     // Re-render current view when skin changes
@@ -2466,14 +2466,13 @@ const NICE = (() => {
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced
-  // from the AlertCounts SSOT: the account menu items (integrations, wallet,
-  // security) each show their own dot; the gear aggregates them, but only
+  // from the AlertCounts SSOT: the account menu items (integrations, wallet)
+  // each show their own dot; the gear aggregates them, but only
   // while the menu is closed, since once open the item dots are visible.
   function _updateAlertIndicators() {
     if (typeof AlertCounts === 'undefined') return;
     _setDot('alert-dot-integrations', AlertCounts.count('integrations'));
     _setDot('alert-dot-wallet',       AlertCounts.count('wallet'));
-    _setDot('alert-dot-security',     AlertCounts.count('security'));
     const popoverOpen = document.getElementById('side-popover')?.classList.contains('open');
     _setDot('gear-alert-dot', popoverOpen ? 0 : AlertCounts.sum('settings'));
   }

@@ -11,11 +11,11 @@ describe('AlertCounts', () => {
     expect(typeof AlertCounts.get).toBe('function');
     expect(typeof AlertCounts.count).toBe('function');
     expect(typeof AlertCounts.sum).toBe('function');
-    expect(AlertCounts.GROUPS.settings).toEqual(['integrations', 'wallet', 'security']);
+    expect(AlertCounts.GROUPS.settings).toEqual(['integrations', 'wallet']);
   });
 
   it('reports zero counts with empty state', () => {
-    expect(AlertCounts.get()).toEqual({ integrations: 0, wallet: 0, security: 0 });
+    expect(AlertCounts.get()).toEqual({ integrations: 0, wallet: 0 });
     expect(AlertCounts.sum('settings')).toBe(0);
   });
 
@@ -28,14 +28,6 @@ describe('AlertCounts', () => {
         { id: 'm4', status: 'error' },
       ]);
       expect(AlertCounts.count('integrations')).toBe(2);
-    });
-  });
-
-  describe('security', () => {
-    it('projects the stashed open-checklist count, defaults to 0', () => {
-      expect(AlertCounts.count('security')).toBe(0);
-      State.set('compliance_open', 4);
-      expect(AlertCounts.count('security')).toBe(4);
     });
   });
 
@@ -72,21 +64,21 @@ describe('AlertCounts', () => {
 
   describe('sum', () => {
     it('aggregates the settings group', () => {
-      State.set('mcp_connections', [{ status: 'error' }]);
-      State.set('compliance_open', 5);
-      // integrations 1 + wallet 0 + security 5
-      expect(AlertCounts.sum('settings')).toBe(6);
+      State.set('mcp_connections', [{ status: 'error' }, { status: 'error' }]);
+      State.set('token_balance', { pools: { claude: { allowance: 500, used: 480, purchased: 0 } } });
+      expect(AlertCounts.sum('settings')).toBe(3);
     });
 
     it('accepts an explicit key list', () => {
       State.set('mcp_connections', [{ status: 'error' }]);
-      State.set('compliance_open', 2);
       expect(AlertCounts.sum(['integrations'])).toBe(1);
-      expect(AlertCounts.sum(['security', 'wallet'])).toBe(2);
+      expect(AlertCounts.sum(['wallet'])).toBe(0);
     });
   });
 
-  it('count() returns 0 for an unknown key', () => {
+  it('count() returns 0 for an unknown key, including the old security checklist', () => {
     expect(AlertCounts.count('nope')).toBe(0);
+    State.set('compliance_open', 4);
+    expect(AlertCounts.count('security')).toBe(0);
   });
 });
