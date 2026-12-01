@@ -2,13 +2,16 @@
    TwoStep — two-step sign-in with an authenticator app (Supabase TOTP)
 
    Turning it on adds a TOTP factor to the account; once it is verified,
-   La Forge asks for a code after every sign-in before it lets the
-   account in (nice.js calls needsCode and ask). The Security page
-   turns it on and off.
+   this app asks for a code after every sign-in before it lets the
+   account in: nice.js runs every session it gets through gate. The
+   Security page turns it on and off.
 
-   needsCode reads the session it is given and never calls Supabase, so
-   it is safe inside onAuthStateChange, where awaiting the client would
-   wait on the auth lock forever.
+   The server does not require the code yet (no aal2 check in RLS or the
+   edge functions), so this guards the app, not the account's data.
+
+   gate and needsCode read the session they are given and never await
+   Supabase, so they are safe inside onAuthStateChange, where awaiting the
+   client would wait on the auth lock forever.
 ═══════════════════════════════════════════════════════════════════ */
 
 const TwoStep = (() => {
@@ -42,8 +45,13 @@ const TwoStep = (() => {
     return (data && data.totp && data.totp[0]) || null;
   }
 
+  // GoTrue's own words for a session that has not given its code.
+  const _plain = (err) => (err && /aal2/i.test(err.message || '')) ? new Error('Enter your code first: reload the page and sign in again.') : err;
+
   async function _verify(factorId, code) {
-    const { error } = await _mfa().challengeAndVerify({ factorId, code: String(code).replace(/\s+/g, '') });
+    const mfa = _mfa();
+    if (!mfa) throw new Error('Sign-in is not available right now.');
+    const { error } = await mfa.challengeAndVerify({ factorId, code: String(code).replace(/\s+/g, '') });
     if (error) throw error;
   }
 
@@ -66,8 +74,10 @@ const TwoStep = (() => {
   async function finish(factorId, code) { await _verify(factorId, code); _emit(); }
 
   async function turnOff(factorId) {
-    const { error } = await _mfa().unenroll({ factorId });
-    if (error) throw error;
+    const mfa = _mfa();
+    if (!mfa) throw new Error('Sign-in is not available right now.');
+    const { error } = await mfa.unenroll({ factorId });
+    if (error) throw _plain(error);
     _emit();
   }
 
@@ -109,8 +119,8 @@ const TwoStep = (() => {
 
   const _codeField = (id) => `
     <label class="two-step-label" for="${id}">Code from your authenticator app</label>
-    <input class="two-step-code" id="${id}" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="8" required>
-    <p class="two-step-error" role="alert"></p>`;
+    <input class="two-step-code" id="${id}" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="8" required aria-describedby="${id}-error">
+    <p class="two-step-error" id="${id}-error" role="alert"></p>`;
 
   function _wire(dlg, run) {
     const form = dlg.querySelector('form');
@@ -137,7 +147,7 @@ const TwoStep = (() => {
     const s = await start();
     const dlg = _open('two-step-setup', 'Turn on two-step sign-in', `
       <form class="two-step-form" novalidate>
-        <p class="settings-row-desc">Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
+        <p class="settings-row-desc">This app will ask for a code from your authenticator each time you sign in. Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
         <img class="two-step-qr" src="${Utils.escAttr(s.qr)}" alt="QR code for your authenticator app" width="180" height="180">
         <p class="settings-row-desc">Or type this setup key into the app: <code class="two-step-secret">${_esc(s.secret)}</code>. Keep it somewhere safe: it adds La Forge to a new phone.</p>
         ${_codeField('two-step-setup-code')}
@@ -150,7 +160,7 @@ const TwoStep = (() => {
     _wire(dlg, async (code) => {
       await finish(s.id, code);
       _close(dlg);
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in is on', message: 'La Forge will ask for a code each time you sign in.', type: 'success' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in is on', message: 'This app will ask for a code each time you sign in.', type: 'success' });
     });
   }
 
@@ -174,11 +184,42 @@ const TwoStep = (() => {
             <button type="submit" class="btn btn-sm btn-primary">Continue</button>
           </div>
         </form>`);
-      dlg.querySelector('[data-signout]').addEventListener('click', () => { _close(dlg); resolve(false); });
-      _wire(dlg, async (code) => { await _verify(factorId, code); _close(dlg); resolve(true); });
-    }).finally(() => { _pending = null; });
+      _settle = (ok) => { _close(dlg); resolve(ok); };
+      dlg.querySelector('[data-signout]').addEventListener('click', () => _settle(false));
+      _wire(dlg, async (code) => { await _verify(factorId, code); _settle(true); });
+    }).finally(() => { _pending = null; _settle = null; });
     return _pending;
   }
+  let _settle = null;
 
-  return { EVENT, needsCode, factor, start, finish, turnOff, openSetup, ask, _test: { aal: _aal } };
+  /** Closes an open code dialog as answered: the session got its code some
+      other way (another tab), or no longer needs one. */
+  function dismiss() { if (_settle) _settle(true); }
+
+  /* ── The gate: nice.js hands it every session it gets ──
+     Returns { hold: true } while the session must wait for its code, else
+     { hold: false, event }. A sign-in held back for a code is reported as
+     SIGNED_IN when it is let in, so the app treats it as the fresh sign-in
+     it was. Choosing Sign out in the dialog calls onSignOut once. */
+  let _held = false;
+  let _heldSignIn = false;
+  let _onSignOut = () => {};
+
+  function onSignOut(fn) { _onSignOut = fn; }
+
+  function gate(session, event) {
+    if (session && session.user && needsCode(session)) {
+      if (!_held) { _held = true; _heldSignIn = event === 'SIGNED_IN'; }
+      if (!_pending) ask(session).then(ok => { if (!ok) _onSignOut(); });
+      return { hold: true };
+    }
+    dismiss();
+    const out = (_held && _heldSignIn && session && session.user) ? 'SIGNED_IN' : event;
+    _held = false;
+    _heldSignIn = false;
+    return { hold: false, event: out };
+  }
+
+  return { EVENT, needsCode, gate, onSignOut, dismiss, factor, start, finish, turnOff, openSetup, ask,
+    _test: { aal: _aal, reset: () => { _held = false; _heldSignIn = false; _onSignOut = () => {}; } } };
 })();

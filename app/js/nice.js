@@ -1541,18 +1541,22 @@ const NICE = (() => {
     // opened) and drops them when the account changes.
     if (typeof McpBridge !== 'undefined') McpBridge.watchAccount();
 
-    // An account with two-step sign-in stays out until its code is given:
-    // the code turns the session into aal2 and Supabase fires
-    // MFA_CHALLENGE_VERIFIED, which then counts as the sign-in it held back.
-    let heldSignIn = false;
+    // An account with two-step sign-in stays out until its code is given
+    // (TwoStep.gate). Holding back an account that was already in also stops
+    // what was streaming for it.
+    const twoStep = typeof TwoStep !== 'undefined';
+    const hold = () => {
+      if (State.get('user')) _teardownAccount();
+      State.set('user', null);
+    };
+    if (twoStep) TwoStep.onSignOut(() => signOut().catch(() => window.location.reload()));
+
     SB.auth.onAuthChange((user, session, event) => {
-      if (user && typeof TwoStep !== 'undefined' && TwoStep.needsCode(session)) {
-        if (event === 'SIGNED_IN') heldSignIn = true;
-        State.set('user', null);
-        TwoStep.ask(session).then(ok => { if (!ok) signOut().catch(() => window.location.reload()); });
-        return;
+      if (twoStep) {
+        const g = TwoStep.gate(user ? session : null, event);
+        if (g.hold) { hold(); return; }
+        event = g.event;
       }
-      if (event === 'MFA_CHALLENGE_VERIFIED' && heldSignIn) { event = 'SIGNED_IN'; heldSignIn = false; }
       State.set('user', user);
       if (user) {
         // Send the user back to where they were before signing in, if a
@@ -1587,9 +1591,7 @@ const NICE = (() => {
         // PWA badge survive a reload (the store was previously session-only).
         if (typeof Notify !== 'undefined' && Notify.load) Notify.load(user);
       } else {
-        // Tear down the notifications realtime channel on sign-out so we stop
-        // streaming a signed-out session's rows.
-        if (typeof Notify !== 'undefined' && Notify.teardownRealtime) Notify.teardownRealtime();
+        _teardownAccount();
       }
       // Handle session expiry — prompt re-login
       if (event === 'TOKEN_REFRESHED' && !user) {
@@ -1608,10 +1610,13 @@ const NICE = (() => {
     // shows the toggle only to someone who already opted in.
 
     // Check initial session
+    // The stored session can be older than the account: two-step sign-in
+    // may have been turned on elsewhere. Check again with the fresh user; a
+    // session that cannot be read counts as one without its code.
     SB.auth.getUser().then(async user => {
-      if (user && typeof TwoStep !== 'undefined') {
+      if (user && twoStep) {
         const session = await SB.auth.getSession();
-        if (session && TwoStep.needsCode(Object.assign({}, session, { user }))) return;
+        if (TwoStep.gate(Object.assign({}, session || {}, { user }), 'INITIAL_SESSION').hold) { hold(); return; }
       }
       State.set('user', user);
       if (user) { _loadTokenBalance(user); _loadAdminFlag(user); }
@@ -1660,6 +1665,17 @@ const NICE = (() => {
 
   /* ── Token Balance ── */
   let _tokenBalanceSub = null;
+
+  // Stops what streams for an account once it is out: notifications and
+  // the token balance.
+  function _teardownAccount() {
+    if (typeof Notify !== 'undefined' && Notify.teardownRealtime) Notify.teardownRealtime();
+    if (_tokenBalanceSub) {
+      try { SB.client.removeChannel(_tokenBalanceSub); } catch { /* already gone */ }
+      _tokenBalanceSub = null;
+    }
+    State.set('token_balance', null);
+  }
 
   async function _loadTokenBalance(user) {
     if (!user || !SB.isReady()) return;

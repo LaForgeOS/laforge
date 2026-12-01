@@ -24,7 +24,7 @@ function stubMfa(overrides = {}) {
 const type = (v) => { const i = document.querySelector('.two-step-code'); i.value = v; };
 const submit = async () => { document.querySelector('.two-step-form').dispatchEvent(new Event('submit', { cancelable: true })); await flush(); };
 
-beforeEach(() => { document.body.innerHTML = ''; });
+beforeEach(() => { TwoStep.dismiss(); document.body.innerHTML = ''; TwoStep._test.reset(); });
 
 describe('TwoStep.needsCode', () => {
   it('is true for an aal1 session on an account with a verified authenticator', () => {
@@ -129,5 +129,100 @@ describe('TwoStep.ask', () => {
 
   it('resolves false with no authenticator to ask for', async () => {
     await expect(TwoStep.ask({ user: { factors: [] } })).resolves.toBe(false);
+  });
+});
+
+describe('TwoStep.gate', () => {
+  const aal1 = { access_token: jwt({ aal: 'aal1' }), user: { id: 'u1', factors: [VERIFIED] } };
+  const aal2 = { access_token: jwt({ aal: 'aal2' }), user: { id: 'u1', factors: [VERIFIED] } };
+  const plain = { access_token: jwt({ aal: 'aal1' }), user: { id: 'u1', factors: [] } };
+
+  it('lets in an account without two-step, keeping the event', () => {
+    stubMfa();
+    expect(TwoStep.gate(plain, 'SIGNED_IN')).toEqual({ hold: false, event: 'SIGNED_IN' });
+    expect(document.getElementById('two-step-ask')).toBeNull();
+  });
+
+  it('holds an aal1 sign-in and asks for the code once, however many events arrive', () => {
+    stubMfa();
+    expect(TwoStep.gate(aal1, 'SIGNED_IN')).toEqual({ hold: true });
+    expect(TwoStep.gate(aal1, 'TOKEN_REFRESHED')).toEqual({ hold: true });
+    expect(TwoStep.gate(aal1, 'INITIAL_SESSION')).toEqual({ hold: true });
+    expect(document.querySelectorAll('#two-step-ask')).toHaveLength(1);
+  });
+
+  it('reports the held sign-in as SIGNED_IN once the code is given', async () => {
+    stubMfa();
+    TwoStep.gate(aal1, 'SIGNED_IN');
+    type('123456');
+    await submit();
+    expect(TwoStep.gate(aal2, 'MFA_CHALLENGE_VERIFIED')).toEqual({ hold: false, event: 'SIGNED_IN' });
+    // Only once: the next event is itself.
+    expect(TwoStep.gate(aal2, 'TOKEN_REFRESHED')).toEqual({ hold: false, event: 'TOKEN_REFRESHED' });
+  });
+
+  it('a reload held for a code is not turned into a fresh sign-in, even if SIGNED_IN arrives while held', async () => {
+    stubMfa();
+    TwoStep.gate(aal1, 'INITIAL_SESSION');
+    TwoStep.gate(aal1, 'SIGNED_IN');
+    type('123456');
+    await submit();
+    expect(TwoStep.gate(aal2, 'MFA_CHALLENGE_VERIFIED')).toEqual({ hold: false, event: 'MFA_CHALLENGE_VERIFIED' });
+  });
+
+  it('closes the dialog when the code was given in another tab, without signing out', async () => {
+    stubMfa();
+    const out = vi.fn();
+    TwoStep.onSignOut(out);
+    TwoStep.gate(aal1, 'SIGNED_IN');
+    expect(TwoStep.gate(aal2, 'SIGNED_IN')).toEqual({ hold: false, event: 'SIGNED_IN' });
+    await flush();
+    expect(document.getElementById('two-step-ask')).toBeNull();
+    expect(out).not.toHaveBeenCalled();
+  });
+
+  it('signs out once when the person chooses Sign out', async () => {
+    stubMfa();
+    const out = vi.fn();
+    TwoStep.onSignOut(out);
+    TwoStep.gate(aal1, 'SIGNED_IN');
+    TwoStep.gate(aal1, 'TOKEN_REFRESHED');
+    document.querySelector('[data-signout]').click();
+    await flush();
+    expect(out).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a fresh user whose factor the stored session did not know about', () => {
+    stubMfa();
+    // The first-load check: stored token, fresh user from the server.
+    expect(TwoStep.gate({ access_token: jwt({ aal: 'aal1' }), user: { id: 'u1', factors: [VERIFIED] } }, 'INITIAL_SESSION').hold).toBe(true);
+  });
+
+  it('holds when there is a verified factor but no readable session', () => {
+    stubMfa();
+    expect(TwoStep.gate({ user: { id: 'u1', factors: [VERIFIED] } }, 'INITIAL_SESSION').hold).toBe(true);
+  });
+
+  it('a signed-out event is let through', () => {
+    expect(TwoStep.gate(null, 'SIGNED_OUT')).toEqual({ hold: false, event: 'SIGNED_OUT' });
+  });
+});
+
+describe('TwoStep.factor and turnOff', () => {
+  it('factor returns the verified authenticator, and throws on error', async () => {
+    stubMfa({ listFactors: vi.fn(async () => ({ data: { all: [VERIFIED], totp: [VERIFIED] }, error: null })) });
+    await expect(TwoStep.factor()).resolves.toEqual(VERIFIED);
+    stubMfa({ listFactors: vi.fn(async () => ({ data: null, error: new Error('offline') })) });
+    await expect(TwoStep.factor()).rejects.toThrow('offline');
+  });
+
+  it('turnOff puts GoTrue\'s aal2 error in plain words', async () => {
+    stubMfa({ unenroll: vi.fn(async () => ({ data: null, error: new Error('AAL2 required to unenroll verified factor') })) });
+    await expect(TwoStep.turnOff('f1')).rejects.toThrow('Enter your code first');
+  });
+
+  it('start reports an enroll failure', async () => {
+    stubMfa({ enroll: vi.fn(async () => ({ data: null, error: new Error('MFA is disabled') })) });
+    await expect(TwoStep.start()).rejects.toThrow('MFA is disabled');
   });
 });
