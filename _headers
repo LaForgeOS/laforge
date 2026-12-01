@@ -23,7 +23,7 @@
 /app/*
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com 'unsafe-inline'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.nicespaceship.ai https://cloudflareinsights.com; img-src 'self' data: https:; media-src 'self' blob:; frame-src 'self' https:; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com 'unsafe-inline'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.nicespaceship.ai https://api.laforgeos.com https://cloudflareinsights.com; img-src 'self' data: https:; media-src 'self' blob:; frame-src 'self' https:; frame-ancestors 'self'
 
 /app/index.html
   Cache-Control: no-cache, no-store, must-revalidate

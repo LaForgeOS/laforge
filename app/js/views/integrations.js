@@ -558,11 +558,14 @@ const IntegrationsView = (() => {
 
   /* ── MCP Actions ──────────────────────────────────────────────── */
 
-  /** OAuth functions are served from the NICE custom domain.
-   *  Keeps the URL the user sees during the redirect on api.nicespaceship.ai
-   *  rather than the bare Supabase project host. The Supabase function URL
-   *  still works as a fallback. */
-  const NICE_API_BASE = 'https://api.nicespaceship.ai';
+  /** OAuth functions are served from the API host on the app's own site:
+   *  api.laforgeos.com (the workers/api Worker) for La Forge, api.nicespaceship.ai
+   *  otherwise. The sign-in cookie /start sets is SameSite=Lax, so it only
+   *  comes back on the provider's redirect when that host is same-site with
+   *  the page. */
+  const NICE_API_BASE = /(^|\.)laforgeos\.com$/.test(window.location.hostname)
+    ? 'https://api.laforgeos.com'
+    : 'https://api.nicespaceship.ai';
   const GOOGLE_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/google-oauth`;
   const MICROSOFT_OAUTH_URL = `${NICE_API_BASE}/functions/v1/microsoft-oauth`;
   const HUBSPOT_OAUTH_URL   = `${NICE_API_BASE}/functions/v1/hubspot-oauth`;
