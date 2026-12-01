@@ -16,6 +16,7 @@ const SecurityView = (() => {
   let _offs = [];
   let _keysLoaded = false;
   let _twoStep = { state: 'loading', factor: null };
+  let _codes = { state: 'loading', left: 0, total: 0 };
 
   const _esc = (s) => Utils.esc(s);
   const _desktop = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
@@ -54,9 +55,22 @@ const SecurityView = (() => {
     const f = _twoStep.factor;
     if (f) {
       const since = f.created_at ? ' Added ' + _esc(Utils.formatDate(f.created_at)) + '.' : '';
-      return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'Each sign-in asks for a code from your authenticator app. Until you enter it, La Forge\'s servers keep your account\'s data locked, on every device.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>');
+      return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'Each sign-in asks for a code from your authenticator app. Until you enter it, La Forge\'s servers keep your account\'s data locked, on every device.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>')
+        + _codesRow();
     }
     return _row('Off', 'Ask for a code from an authenticator app each time you sign in, so a password alone can\'t open your account.', '<button class="btn btn-sm" id="sec-two-step-btn" data-action="on">Turn on</button>');
+  }
+
+  function _codesRow() {
+    if (_codes.state === 'loading') return _row('Recovery codes', 'Checking…');
+    if (_codes.state === 'error') return _row('Recovery codes', 'Could not check your recovery codes. Reload the page to try again.');
+    if (!_codes.total) {
+      return _row('<span class="status-dot dot-a" aria-hidden="true"></span> No recovery codes', 'Make recovery codes so a lost phone does not lock you out of your account.', '<button class="btn btn-sm" id="sec-codes-btn">Make codes</button>');
+    }
+    const low = _codes.left <= 2;
+    const name = `${low ? '<span class="status-dot dot-a" aria-hidden="true"></span> ' : ''}${_codes.left} of ${_codes.total} recovery codes left`;
+    const desc = (_codes.left ? 'Each code works once if you lose your phone. ' : 'You have used every code. ') + 'New codes replace the old ones.';
+    return _row(name, desc, '<button class="btn btn-sm" id="sec-codes-btn" data-replace="1">New codes</button>');
   }
 
   function _connectionsBody(user) {
@@ -157,6 +171,26 @@ const SecurityView = (() => {
       }
       if (btn.isConnected) btn.disabled = false;
     });
+    box?.querySelector('#sec-codes-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn.dataset.replace && !confirm('Make new recovery codes? Your old codes stop working.')) return;
+      btn.disabled = true;
+      try {
+        await TwoStep.showCodes(await TwoStep.newCodes());
+        _loadCodes();
+      } catch (err) {
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Recovery codes', message: err?.message || 'Could not make recovery codes. Try again.', type: 'error' });
+      }
+      if (btn.isConnected) btn.disabled = false;
+    });
+  }
+
+  function _loadCodes() {
+    const mine = _el;
+    if (!_twoStep.factor || typeof TwoStep === 'undefined') return;
+    Promise.resolve().then(() => TwoStep.recoveryStatus())
+      .then(r => { if (_el === mine) { _codes = { state: 'ready', left: r.left || 0, total: r.total || 0 }; _paintTwoStep(); } })
+      .catch(() => { if (_el === mine) { _codes = { state: 'error', left: 0, total: 0 }; _paintTwoStep(); } });
   }
 
   function _loadTwoStep() {
@@ -164,7 +198,7 @@ const SecurityView = (() => {
     _paintTwoStep();
     if (!State.get(State.KEYS.user) || typeof TwoStep === 'undefined') { _twoStep = { state: 'ready', factor: null }; _paintTwoStep(); return; }
     TwoStep.factor()
-      .then(factor => { if (_el === mine) { _twoStep = { state: 'ready', factor }; _paintTwoStep(); } })
+      .then(factor => { if (_el === mine) { _twoStep = { state: 'ready', factor }; _codes = { state: 'loading', left: 0, total: 0 }; _paintTwoStep(); _loadCodes(); } })
       .catch(() => { if (_el === mine) { _twoStep = { state: 'error', factor: null }; _paintTwoStep(); } });
   }
 
@@ -221,6 +255,7 @@ const SecurityView = (() => {
     _el = null;
     _keysLoaded = false;
     _twoStep = { state: 'loading', factor: null };
+    _codes = { state: 'loading', left: 0, total: 0 };
   }
 
   return { title, render, destroy };
