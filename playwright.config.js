@@ -6,14 +6,14 @@ export default defineConfig({
   expect: { timeout: 15000 },
   retries: 1,
   use: {
-    baseURL: 'http://localhost:3000/app/',
+    baseURL: 'http://localhost:3300/app/',
     headless: true,
     screenshot: 'only-on-failure',
     serviceWorkers: 'block',
   },
   webServer: {
-    command: 'npx serve . -l 3000',
-    port: 3000,
+    command: 'npx serve . -l 3300 --no-clipboard',
+    port: 3300,
     reuseExistingServer: true,
   },
 });

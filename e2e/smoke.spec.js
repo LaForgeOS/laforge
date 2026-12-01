@@ -2,31 +2,24 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 /**
- * NICE™ E2E Smoke Tests
+ * La Forge E2E Smoke Tests
  *
  * Routes:
- *   #/           → NiceChatView ('Chat') — NICE: start a chat; #/project/:id and #/chat/:id
- *   #/blueprints/home → HomeView ('Home') — what needs you, your projects (Blueprints in the switch)
- *   #/space      → ChatView ('Space') — model cards above the prompt; the prompt goes to the selected cards
- *   #/crew       → CrewView ('Team') — one project's crew as cards, recent runs, approvals
- *   #/ship       → OutboxView ('Ship') — results waiting for review, approved, rejected; week view
- *   #/blueprints → BlueprintsView on its Blueprints tab
- *   #/bridge     → BlueprintsView ('Dashboard') — Schematic | Blueprints | Missions | Operations | Log
+ *   #/            → NiceChatView ('Chat') — NICE: start a chat; #/project/:id and #/chat/:id
+ *   #/code        → CodeView ('Code') — the desktop app's coding agent; on the website it says so
  *   #/connections → ConnectionsView ('Connections') — Connections | Models
- *   #/security   → SecurityView ('Security')
- *   #/settings   → SettingsView ('Settings')
+ *   #/security    → SecurityView ('Security')
+ *   #/settings    → SettingsView ('Settings')
+ *   #/wallet      → WalletView ('Wallet')
+ *   #/docs        → DocsView ('Documentation')
  *   #/theme-editor → ThemeCreatorView ('Theme Editor')
  *
  * Redirects:
- *   #/chat → #/space, #/outbox → #/ship, #/library → #/blueprints (query kept)
- *   #/dock → #/bridge
- *   #/missions → #/bridge?tab=missions
- *   #/log → #/bridge?tab=operations&sub=log
  *   #/integrations, #/vault → #/connections (?tab=integrations / ?tab=models)
  *   #/security?tab=integrations|models|vault → #/connections, ?tab=wallet → #/wallet
  */
 
-/** Wait for NICE app to fully bootstrap (all 40+ scripts loaded + first render) */
+/** Wait for the app to fully bootstrap (all 40+ scripts loaded + first render) */
 async function waitForApp(page) {
   await page.goto('./');
   await page.waitForFunction(
@@ -68,8 +61,7 @@ test.describe('Smoke Tests', () => {
     const sidebar = page.locator('#app-sidebar');
     await expect(sidebar).toBeVisible();
     // Desktop opens with the sidebar docked: the projects, and nothing else.
-    // The sidebar has no logo; NICE in its header is Home, and Blueprints
-    // lives in the account menu.
+    // The sidebar has no logo; NICE in its header is Home.
     await expect(sidebar).toHaveClass(/\bopen\b/);
     await expect(sidebar.locator('use[href="#icon-nice"]')).toHaveCount(0);
     const nice = page.locator('.side-header .app-mode-btn[aria-label="NICE"]');
@@ -84,15 +76,12 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.side-primary')).toHaveCount(0);
     await expect(page.locator('#side-ships')).toBeAttached();
     await expect(page.locator('#side-chats-folder')).toHaveCount(0);
-    for (const gone of ['#/space', '#/ship']) {
-      await expect(sidebar.locator(`a[href="${gone}"]`)).toHaveCount(0);
-    }
-    // Themes and Blueprints are rows in the account menu, above Connections.
+    // Themes is a row in the account menu, right above Connections.
     await expect(page.locator('.side-header #btn-hud')).toHaveCount(0);
     await page.locator('#side-more-btn').click();
     const rows = await page.locator('#side-popover .side-popover-item span:first-of-type').allTextContents();
-    expect(rows.indexOf('Themes')).toBe(rows.indexOf('Blueprints') - 1);
-    expect(rows.indexOf('Blueprints')).toBe(rows.indexOf('Connections') - 1);
+    expect(rows).not.toContain('Blueprints');
+    expect(rows.indexOf('Themes')).toBe(rows.indexOf('Connections') - 1);
     // Themes closes the menu and opens the theme panel; a swatch switches.
     await page.locator('#side-popover .side-popover-item', { hasText: 'Themes' }).click();
     await expect(page.locator('#side-popover')).toBeHidden();
@@ -113,9 +102,7 @@ test.describe('Smoke Tests', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#app-hud-panel')).not.toHaveClass(/\bopen\b/);
     await expect(page.locator('#side-more-btn')).toBeFocused();
-    await page.locator('#side-more-btn').click();
-    await page.locator('#side-popover .side-popover-item', { hasText: 'Blueprints' }).click();
-    await page.waitForFunction(() => location.hash === '#/blueprints');
+    await navigateTo(page, '#/settings', 'Settings');
     // The header's toggle collapses the sidebar to the rail, where only the
     // toggle stays, and opens it again. NICE goes Home; Code is not ready.
     const toggle = page.locator('#app-sidebar-toggle');
@@ -146,7 +133,7 @@ test.describe('Smoke Tests', () => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
-    for (const hash of ['#/', '#/space', '#/ship', '#/blueprints', '#/crew', '#/bridge', '#/security', '#/settings', '#/theme-editor']) {
+    for (const hash of ['#/', '#/code', '#/connections', '#/security', '#/settings', '#/wallet', '#/docs', '#/theme-editor']) {
       await page.evaluate((h) => { window.location.hash = h; }, hash);
       await page.waitForTimeout(2000); // Let router + view render complete
       await expect(page.locator('#app-view')).toBeVisible();
@@ -155,21 +142,12 @@ test.describe('Smoke Tests', () => {
     expect(errors.length).toBe(0);
   });
 
-  test('old names of the main destinations still land, query and all', async ({ page }) => {
+  test('documentation opens a section from its link and switches sections', async ({ page }) => {
     await waitForApp(page);
-    for (const [from, to] of [['#/chat', '#/space'], ['#/outbox?tab=approved', '#/ship?tab=approved'], ['#/library?tab=spaceship', '#/blueprints?tab=spaceship']]) {
-      await page.evaluate((h) => { window.location.hash = h; }, from);
-      await page.waitForFunction((h) => location.hash === h, to);
-    }
-  });
-
-  test('documentation has its own page and old bridge links land on it', async ({ page }) => {
-    await waitForApp(page);
-    await page.evaluate(() => { window.location.hash = '#/bridge?tab=documentation&s=missions'; });
-    await page.waitForFunction(() => location.hash === '#/docs?s=missions');
-    await expect(page.locator('.docs-nav-btn.active[data-section="missions"]')).toBeVisible();
-    await page.locator('.docs-nav-btn[data-section="agents"]').click();
-    await page.waitForFunction(() => location.hash === '#/docs?s=agents');
+    await page.evaluate(() => { window.location.hash = '#/docs?s=models'; });
+    await expect(page.locator('.docs-nav-btn.active[data-section="models"]')).toBeVisible();
+    await page.locator('.docs-nav-btn[data-section="keyboard"]').click();
+    await page.waitForFunction(() => location.hash === '#/docs?s=keyboard');
     // One scroller per view: the docs page scrolls in .app-view-content.
     expect(await page.locator('#docs-content').evaluate(el => getComputedStyle(el).overflowY)).toBe('visible');
     const results = await new AxeBuilder({ page })
@@ -182,16 +160,6 @@ test.describe('Smoke Tests', () => {
       .withRules(['landmark-no-duplicate-main', 'landmark-main-is-top-level'])
       .analyze();
     expect(landmarks.violations.map(v => v.id)).toEqual([]);
-  });
-
-  test('ship has its own page and old bridge links land on it', async ({ page }) => {
-    await waitForApp(page);
-    await page.evaluate(() => { window.location.hash = '#/bridge?tab=outbox'; });
-    await page.waitForFunction(() => location.hash === '#/ship');
-    await expect(page.locator('.ob-signin')).toBeVisible();
-    await page.evaluate(() => { window.location.hash = '#/bridge'; });
-    await expect(page.locator('.bp-type-tab[data-tab="missions"]')).toBeVisible();
-    await expect(page.locator('.bp-type-tab[data-tab="outbox"]')).toHaveCount(0);
   });
 
   test('command palette opens and closes', async ({ page }) => {
@@ -225,7 +193,7 @@ test.describe('Smoke Tests', () => {
     const tabbar = page.locator('#app-tabbar');
     await expect(tabbar).toBeVisible();
     await expect(tabbar.locator('.tab')).toHaveCount(2);
-    for (const label of ['Team', 'Blueprints']) {
+    for (const label of ['Chats', 'Connections']) {
       await expect(tabbar.locator('.tab', { hasText: label })).toBeVisible();
     }
     await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
@@ -235,8 +203,8 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
     // In the drawer, NICE goes Home and closes the drawer; the header's
     // toggle closes it too.
-    await page.evaluate(() => { location.hash = '#/blueprints'; });
-    await page.waitForFunction(() => location.hash === '#/blueprints');
+    await page.evaluate(() => { location.hash = '#/settings'; });
+    await page.waitForFunction(() => location.hash === '#/settings');
     await page.locator('#app-sidebar .app-mode-btn[aria-label="NICE"]').click();
     await page.waitForFunction(() => location.hash === '#/');
     await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
@@ -257,8 +225,8 @@ test.describe('Route Tests', () => {
     await navigateTo(page, '#/security', 'Security');
     await navigateTo(page, '#/settings', 'Settings');
     await navigateTo(page, '#/', 'Chat');
-    await navigateTo(page, '#/blueprints/home', 'Home');
-    await navigateTo(page, '#/space', 'Space');
+    await navigateTo(page, '#/connections', 'Connections');
+    await navigateTo(page, '#/code', 'Code');
   });
 });
 
@@ -354,7 +322,7 @@ test.describe('Auth Flow', () => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
-    await navigateTo(page, '#/bridge', 'Dashboard');
+    await navigateTo(page, '#/connections', 'Connections');
     await navigateTo(page, '#/security', 'Security');
     await navigateTo(page, '#/settings', 'Settings');
 
@@ -367,24 +335,6 @@ test.describe('Auth Flow', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 test.describe('Dashboard', () => {
-  test('home view greets new users and points them to a project', async ({ page }) => {
-    await waitForApp(page);
-    await navigateTo(page, '#/blueprints/home', 'Home');
-    const title = page.locator('.home-title');
-    await expect(title).toBeVisible();
-    expect(await title.textContent()).toMatch(/Good (morning|afternoon|evening)/);
-    // No project yet: Home offers Blueprints and both ways to start.
-    await expect(page.locator('.home-empty a[href="#/blueprints?tab=spaceship"]')).toHaveText('Choose a project');
-    await expect(page.locator('#home-ships-title')).toHaveText('Your projects');
-    await expect(page.locator('.home-start[href="#/space"]')).toBeVisible();
-  });
-
-  test('crew view points a new visitor to a project', async ({ page }) => {
-    await waitForApp(page);
-    await navigateTo(page, '#/crew', 'Team');
-    await expect(page.locator('.crew-empty a[href="#/blueprints?tab=spaceship"]')).toHaveText('Choose a project');
-  });
-
   test('the account button opens the account menu', async ({ page }) => {
     await waitForApp(page);
     await page.evaluate(() => { Theme.set('nice'); });
@@ -398,7 +348,6 @@ test.describe('Dashboard', () => {
     // Signed out: the identity line offers sign-in, and there is nothing to log out of.
     await expect(menu.locator('#side-menu-id')).toHaveText('Sign in');
     await expect(menu.locator('#btn-logout')).toBeHidden();
-    await expect(menu.locator('.admin-only')).toBeHidden();
     for (const label of ['Settings', 'Usage', 'Language', 'Get help', 'Connections', 'Security']) {
       await expect(menu.locator('.side-popover-item', { hasText: label }).first()).toBeVisible();
     }
@@ -453,56 +402,10 @@ test.describe('Dashboard', () => {
     await expect(page.locator('#shortcut-help')).toBeVisible();
   });
 
-  test('the default look says project and sci-fi themes say spaceship', async ({ page }) => {
-    await waitForApp(page);
-    await page.evaluate(() => { Theme.set('nice'); });
-    await navigateTo(page, '#/blueprints/home', 'Home');
-    const sideAdd = page.locator('#side-ships .side-ship-new span');
-    await expect(sideAdd).toHaveText('Add a project');
-    await page.evaluate(() => { Theme.set('matrix'); });
-    await expect(sideAdd).toHaveText('Add a spaceship');
-    await expect(page.locator('#home-ships-title')).toHaveText('Your spaceships');
-    await page.evaluate(() => { Theme.set('nice'); });
-    await expect(sideAdd).toHaveText('Add a project');
-    await expect(page.locator('#home-ships-title')).toHaveText('Your projects');
-  });
-
-  test('a project row opens a menu of actions for that project', async ({ page }) => {
-    await waitForApp(page);
-    await page.evaluate(() => { Theme.set('nice'); State.set('spaceships', [{ id: 'e2e-ship', name: 'Bakery' }, { id: 'e2e-quote', name: 'Q" onmouseover="window.__pwned=1' }]); });
-    await navigateTo(page, '#/blueprints/home', 'Home');
-    const row = page.locator('#side-ships .side-ship-row', { hasText: 'Bakery' });
-    await expect(row).toBeVisible();
-    // A project name with a quote stays inside its attributes.
-    expect(await page.evaluate(() => document.querySelectorAll('#side-ships [onmouseover]').length)).toBe(0);
-    expect(await page.locator('#side-ships .side-ship[data-ship="e2e-quote"]').getAttribute('title')).toBe('Q" onmouseover="window.__pwned=1');
-    await expect(page.locator('#side-ships .sidebar-section-label')).toHaveCount(0);
-    const more = row.locator('.side-ship-more');
-    await row.hover();
-    await more.click();
-    const menu = page.locator('#side-ship-menu');
-    await expect(menu).toBeVisible();
-    await expect(more).toHaveAttribute('aria-expanded', 'true');
-    await expect(menu.getByRole('menuitem')).toHaveText(['Diagram', 'Project details', 'Remove']);
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
-    await expect(more).toBeFocused();
-    await page.evaluate(() => { Theme.set('matrix'); });
-    await row.hover();
-    await more.click();
-    await expect(menu.getByRole('menuitem').nth(1)).toHaveText('Spaceship details');
-    await menu.getByRole('menuitem', { name: 'Diagram' }).click();
-    await expect(menu).toBeHidden();
-    await expect(page).toHaveURL(/#\/bridge\?tab=schematic/);
-    expect(await page.evaluate(() => localStorage.getItem(Utils.KEYS.mcShip))).toBe('e2e-ship');
-    await page.evaluate(() => { Theme.set('nice'); });
-  });
-
   test('Code lists its recent folders in the sidebar instead of projects', async ({ page }) => {
     await waitForApp(page);
     await page.evaluate(() => {
       Theme.set('nice');
-      State.set('spaceships', [{ id: 'e2e-ship', name: 'Bakery' }]);
       let folders = [
         { id: 'f1', root: '/Users/me/site', name: 'site', current: true },
         { id: 'f2', root: '/Users/me/api', name: 'api', current: false },
@@ -542,8 +445,8 @@ test.describe('Dashboard', () => {
     await menu.getByRole('menuitem', { name: 'Remove from list' }).click();
     await expect(names).toHaveText(['site', 'x" onmouseover="window.__pwned=1 <b>']);
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
-    await navigateTo(page, '#/blueprints/home', 'Home');
-    await expect(page.locator('#side-ships .side-ship span')).toHaveText(['Bakery']);
+    await navigateTo(page, '#/', 'Chat');
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats']);
     await expect(page.locator('#side-ships .side-folder')).toHaveCount(0);
     await page.evaluate(() => { delete window.NiceDesktop; });
   });
@@ -604,18 +507,14 @@ test.describe('Dashboard', () => {
     await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Delete' }).click();
     await page.waitForFunction(() => location.hash === '#/');
     await expect(page.locator('#side-ships .side-chat')).toHaveCount(0);
-    // The switch holds NICE and Code only; a Blueprints page still shows the
-    // spaceships in the sidebar, and lights neither button.
+    // The switch holds NICE and Code only.
     await expect(page.locator('.app-mode .app-mode-btn')).toHaveCount(2);
     await expect(page.locator('.app-mode .app-mode-btn').nth(0)).toHaveAttribute('aria-label', 'NICE');
     await expect(page.locator('.app-mode .app-mode-btn').nth(1)).toHaveAttribute('aria-label', 'Code');
-    await navigateTo(page, '#/blueprints/home', 'Home');
-    await expect(page.locator('#side-ships .side-group')).toHaveCount(0);
-    await expect(page.locator('#side-ships .side-ship-new')).toBeVisible();
-    await expect(page.locator('.app-mode .app-mode-btn.is-on')).toHaveCount(0);
     // Settings keeps the mode it was opened from.
     await navigateTo(page, '#/settings', 'Settings');
-    await expect(page.locator('#side-ships .side-ship-new')).toBeVisible();
+    await expect(page.locator('.app-mode-btn[data-mode="nice"]')).toHaveClass(/\bis-on\b/);
+    await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats']);
     await page.evaluate(() => { Theme.set('nice'); });
     expect(errors).toEqual([]);
   });
@@ -629,110 +528,6 @@ test.describe('Dashboard', () => {
       .disableRules(['color-contrast'])
       .analyze();
     expect(results.violations.filter(v => v.impact === 'critical')).toHaveLength(0);
-  });
-
-  test('the default look says team and sci-fi themes say crew', async ({ page }) => {
-    await waitForApp(page);
-    await page.evaluate(() => { Theme.set('nice'); });
-    await navigateTo(page, '#/crew', 'Team');
-    await page.evaluate(() => { Theme.set('matrix'); });
-    await expect(page).toHaveTitle(/Crew/);
-    await expect(page.locator('.tab[data-tab="crew"] [data-term="crew"]')).toHaveText('Crew');
-    await page.evaluate(() => { Theme.set('nice'); });
-    await expect(page).toHaveTitle(/Team/);
-  });
-
-  test('the default look says activate and sci-fi themes say deploy', async ({ page }) => {
-    await waitForApp(page);
-    await page.evaluate(() => { Theme.set('nice'); });
-    await navigateTo(page, '#/blueprints', 'Blueprints');
-    const button = page.locator('.bp-deploy-ship-btn:not(.bp-activated)').first();
-    await expect(button).toHaveText('Activate');
-    await page.evaluate(() => { Theme.set('matrix'); });
-    await expect(page.locator('.bp-deploy-ship-btn:not(.bp-activated)').first()).toHaveText('Deploy');
-    await page.evaluate(() => { Theme.set('nice'); });
-    await expect(page.locator('.bp-deploy-ship-btn:not(.bp-activated)').first()).toHaveText('Activate');
-  });
-
-  test('crew view shows a card per crew member once a project is active', async ({ page }) => {
-    await waitForApp(page);
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await page.waitForFunction(() => (Blueprints.listSpaceships() || []).some(s => s.name === 'Bakery'), null, { timeout: 15000 });
-    await page.evaluate(() => {
-      const bakery = Blueprints.listSpaceships().find(s => s.name === 'Bakery');
-      Blueprints.activateShip(bakery.id);
-    });
-    await navigateTo(page, '#/crew', 'Team');
-    await expect(page.locator('.crew-card:not(.crew-card-open)').first()).toBeVisible();
-    expect(await page.locator('.crew-card:not(.crew-card-open)').count()).toBeGreaterThan(1);
-    await expect(page.locator('.crew-runs')).toBeVisible();
-    expect(errors.length).toBe(0);
-  });
-
-  test('Space shows the free model as the one selected card', async ({ page }) => {
-    await waitForApp(page);
-    await navigateTo(page, '#/space', 'Space');
-    const gemini = page.locator('.space-card[data-model="gemini-2-5-flash"]');
-    await expect(gemini).toBeVisible();
-    await expect(gemini).toHaveClass(/\bis-selected\b/);
-    await expect(page.locator('.space-card.is-selected')).toHaveCount(1);
-    await expect(page.locator('.space-card[data-model="nice-auto"]')).toHaveCount(0);
-    await expect(page.locator('a.space-link[href="#/connections?tab=models"]')).toBeVisible();
-    // The cards replace Compare and the model dropdown on Space.
-    await expect(page.locator('#nice-ai-compare')).toHaveCount(0);
-    await expect(page.locator('#nice-ai-targets')).toHaveText('To Gemini 3.5 Flash-Lite');
-    await expect(page.locator('#nice-ai-model')).toBeHidden();
-    await navigateTo(page, '#/crew', 'Team');
-    await expect(page.locator('#nice-ai-targets')).toBeHidden();
-  });
-
-  test('a card click adds it to the prompt and keeps the choice', async ({ page }) => {
-    await waitForApp(page);
-    await navigateTo(page, '#/space', 'Space');
-    // A Pro plan with Grok switched on gives a second card.
-    await page.evaluate(() => {
-      Subscription.isPro = () => true;
-      State.set('enabled_models', { 'gemini-2-5-flash': true, 'grok-4-3': true });
-    });
-    const grok = page.locator('.space-card[data-model="grok-4-3"]');
-    await expect(grok).toBeVisible();
-    await expect(grok).not.toHaveClass(/\bis-selected\b/);
-    await grok.locator('.space-card-body').click();
-    await expect(grok).toHaveClass(/\bis-selected\b/);
-    await expect(grok.locator('.space-card-head')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('#nice-ai-targets')).toHaveText('To 2 models');
-    // The last selected card stays selected: the prompt always has a target.
-    await grok.locator('.space-card-head').click();
-    await page.locator('.space-card[data-model="gemini-2-5-flash"] .space-card-head').click();
-    await expect(page.locator('.space-card.is-selected')).toHaveCount(1);
-    await navigateTo(page, '#/', 'Chat');
-    await navigateTo(page, '#/space', 'Space');
-    await expect(page.locator('.space-card.is-selected')).toHaveCount(1);
-  });
-
-  test('Space keeps the prompt at the bottom, below the cards', async ({ page }) => {
-    await waitForApp(page);
-    await navigateTo(page, '#/space', 'Space');
-    const panel = page.locator('#nice-ai');
-    await expect(panel).toBeVisible();
-    const viewport = page.viewportSize();
-    const panelBox = await panel.boundingBox();
-    const cardBox = await page.locator('.space-card').first().boundingBox();
-    expect(panelBox.y + panelBox.height).toBeGreaterThan(viewport.height - 40);
-    expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(panelBox.y);
-  });
-
-  test('Space passes critical a11y checks', async ({ page }) => {
-    await waitForApp(page);
-    await navigateTo(page, '#/space', 'Space');
-    await expect(page.locator('.space-card').first()).toBeVisible();
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa'])
-      .disableRules(['color-contrast'])
-      .analyze();
-    const critical = results.violations.filter(v => v.impact === 'critical');
-    expect(critical).toHaveLength(0);
   });
 
   test('home view has no JS errors', async ({ page }) => {
@@ -761,51 +556,6 @@ test.describe('Agentic Features', () => {
     expect(hasDeregister).toBe(true);
   });
 
-  test('delegate tool is registered', async ({ page }) => {
-    await waitForApp(page);
-    const hasDelegateTool = await page.evaluate(() => ToolRegistry?.get('delegate') !== null);
-    expect(hasDelegateTool).toBe(true);
-  });
-
-  test('AgentMemory API is available', async ({ page }) => {
-    await waitForApp(page);
-    const apis = await page.evaluate(() => ({
-      getMemory: typeof AgentMemory?.getMemory === 'function',
-      learn: typeof AgentMemory?.learn === 'function',
-      buildPromptContext: typeof AgentMemory?.buildPromptContext === 'function',
-    }));
-    expect(apis.getMemory).toBe(true);
-    expect(apis.learn).toBe(true);
-    expect(apis.buildPromptContext).toBe(true);
-  });
-
-  test('ShipBehaviors enforces budget', async ({ page }) => {
-    await waitForApp(page);
-    const result = await page.evaluate(() => {
-      const shipId = 'e2e-test-ship';
-      ShipBehaviors.setBehavior(shipId, 'dailyBudget', 1000);
-      ShipBehaviors.setBehavior(shipId, 'budgetUsedToday', 900);
-      const canSpend = ShipBehaviors.checkBudget(shipId, 50);
-      const cantSpend = ShipBehaviors.checkBudget(shipId, 200);
-      return { canSpend, cantSpend };
-    });
-    expect(result.canSpend).toBe(true);
-    expect(result.cantSpend).toBe(false);
-  });
-});
-
-test.describe('Blueprint Filters', () => {
-  test('category filter dropdown exists on bridge view', async ({ page }) => {
-    await waitForApp(page);
-    await navigateTo(page, '#/bridge', 'Dashboard');
-    await page.waitForTimeout(1500);
-    // The tier filter was removed in #565 — it filtered by default
-    // llm_engine, but every catalog ship defaults to the same free
-    // model so the dropdown was a one-sided no-op. Asserting against
-    // the category filter (which is real and stable) instead.
-    const categoryFilter = page.locator('#bp-category');
-    await expect(categoryFilter).toBeAttached();
-  });
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -824,81 +574,11 @@ test.describe('Performance', () => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
-    for (const hash of ['#/bridge', '#/space', '#/ship', '#/security', '#/blueprints', '#/settings', '#/crew', '#/theme-editor', '#/']) {
+    for (const hash of ['#/connections', '#/code', '#/security', '#/wallet', '#/settings', '#/docs', '#/theme-editor', '#/']) {
       await page.evaluate((h) => { window.location.hash = h; }, hash);
       await page.waitForTimeout(500);
     }
 
     expect(errors.length).toBe(0);
-  });
-});
-
-// ═══════════════════════════════════════════════════════════════════
-// Front page — the static index.html at the site root
-// ═══════════════════════════════════════════════════════════════════
-
-test.describe('Front Page', () => {
-  test('renders for signed-out visitors and links into the app', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('h1')).toHaveText('Mission control for your AI crew.');
-    await expect(page.locator('a[href="/app/"]').first()).toBeVisible();
-    await expect(page.locator('a[href="https://nicespaceship.com/privacy"]')).toBeAttached();
-  });
-
-  test('passes critical a11y checks', async ({ page }) => {
-    await page.goto('/');
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-    const serious = results.violations.filter(v => v.impact === 'critical' || v.impact === 'serious');
-    expect(serious).toEqual([]);
-  });
-
-  test('jumps to the Codex search with / and repaints the app window per theme', async ({ page }) => {
-    await page.goto('/');
-    await page.keyboard.press('/');
-    await expect(page.locator('#codex-search')).toBeFocused();
-    await page.locator('.lp-skins-list button', { hasText: 'The Office' }).click();
-    await expect(page.locator('.lp-window')).toHaveClass(/\bis-light\b/);
-    await expect(page.locator('.lp-skins-list button', { hasText: 'The Office' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  test('opens a Codex entry from its link and searches the Codex', async ({ page }) => {
-    await page.goto('/#codex/space');
-    const entry = page.locator('#codex-space');
-    await expect(entry).toBeVisible();
-    await expect(page.locator('#codex-what-is-nice')).toBeHidden();
-    await page.locator('#codex-search').fill('approve');
-    await expect(page.locator('.lp-codex-nav button[data-entry="ship"]')).toBeVisible();
-    await expect(page.locator('.lp-codex-nav button[data-entry="themes"]')).toHaveCount(0);
-  });
-
-  test('keeps old Codex and section links working after the renames', async ({ page }) => {
-    await page.goto('/#codex/outbox');
-    await expect(page.locator('#codex-ship')).toBeVisible();
-    await expect(page).toHaveURL(/#codex\/ship$/);
-    await page.goto('/#codex/compare');
-    await expect(page.locator('#codex-space')).toBeVisible();
-    // An Object member name is not a renamed entry.
-    await page.goto('/#codex/constructor');
-    await expect(page).toHaveURL(/#codex\/constructor$/);
-    await page.goto('/#library');
-    await expect(page).toHaveURL(/#blueprints$/);
-    await expect(page.locator('#blueprints')).toBeInViewport();
-  });
-
-  test('forwards app deep links to /app/', async ({ page }) => {
-    await page.goto('/#/bridge?tab=missions');
-    await page.waitForURL('**/app/#/bridge?tab=missions');
-  });
-
-  test('keeps its own anchors and campaign links', async ({ page }) => {
-    await page.goto('/?utm_source=test#how');
-    await expect(page.locator('h1')).toBeVisible();
-    expect(new URL(page.url()).pathname).toBe('/');
-  });
-
-  test('forwards signed-in visitors to /app/', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('nice-auth', '{}'));
-    await page.goto('/');
-    await page.waitForURL('**/app/**');
   });
 });
