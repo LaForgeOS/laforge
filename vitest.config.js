@@ -6,7 +6,6 @@ export default defineConfig({
     globals: true,
     include: [
       'app/js/__tests__/**/*.test.js',
-      'tools/**/*.test.js',
       'desktop/**/*.test.js',
     ],
     setupFiles: ['app/js/__tests__/setup.js'],

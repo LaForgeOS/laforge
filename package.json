@@ -1,18 +1,20 @@
 {
-  "name": "nice-spaceship",
-  "version": "3.5.0",
+  "name": "laforge",
+  "version": "0.1.0",
   "private": true,
-  "description": "NICE — Mission Control for AI Agent Fleets",
+  "description": "La Forge: an open-source workspace for AI models",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LaForgeOS/laforge.git"
+  },
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "serve": "npx serve . -l 3000",
+    "dev": "node scripts/dev-server.js",
     "build": "node scripts/build.js",
-    "build:docs": "node scripts/build-docs.mjs",
-    "build:pricing": "node scripts/build-pricing.mjs",
-    "build:og": "node scripts/render-og-image.mjs",
-    "build:marketing": "npm run build:docs && npm run build:pricing"
+    "build:site": "node scripts/build-site.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.11.1",
