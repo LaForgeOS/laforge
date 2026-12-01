@@ -23,39 +23,37 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["productivity", "utilities", "business"],
+  "categories": [
+    "productivity",
+    "utilities",
+    "business"
+  ],
   "lang": "en",
   "dir": "ltr",
   "shortcuts": [
     {
-      "name": "Dashboard",
-      "short_name": "Dashboard",
-      "description": "Browse blueprints and manage your agents",
-      "url": "/app/#/bridge",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+      "name": "New chat",
+      "short_name": "New chat",
+      "description": "Start a chat in NICE",
+      "url": "/app/#/",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
-      "name": "New Agent",
-      "short_name": "New Agent",
-      "description": "Create a new AI agent",
-      "url": "/app/#/bridge/agents/new",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
-    },
-    {
-      "name": "Missions",
-      "short_name": "Missions",
-      "description": "View and run missions",
-      "url": "/app/#/bridge?tab=missions",
-      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+      "name": "Connections",
+      "short_name": "Connections",
+      "description": "Connect apps and choose models",
+      "url": "/app/#/connections",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
-  ],
-  "share_target": {
-    "action": "/app/#/bridge",
-    "method": "GET",
-    "params": {
-      "title": "title",
-      "text": "text",
-      "url": "url"
-    }
-  }
+  ]
 }

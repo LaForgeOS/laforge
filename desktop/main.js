@@ -365,9 +365,8 @@ function createTray() {
     { type: 'separator' },
     { label: 'Status: Online', enabled: false },
     { type: 'separator' },
-    { label: 'New Agent', click: () => navigateTo('#/blueprints/agents/new') },
-    { label: 'Missions', click: () => navigateTo('#/missions') },
-    { label: 'Workflows', click: () => navigateTo('#/workflows') },
+    { label: 'New Chat', click: () => navigateTo('#/') },
+    { label: 'Code', click: () => navigateTo('#/code') },
     { type: 'separator' },
     { label: 'Quit La Forge', click: () => app.quit() },
   ]);

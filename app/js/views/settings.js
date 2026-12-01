@@ -278,7 +278,7 @@ const SettingsView = (() => {
               </button>
             </div>
             <div class="modal-body">
-              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your connections and billing records. <strong>This cannot be undone.</strong> Chats saved on this device stay here until you clear them.</p>
+              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your connections and billing records. <strong>This cannot be undone.</strong> Chats saved in this browser stay in it.</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>
@@ -332,11 +332,11 @@ const SettingsView = (() => {
   }
 
   function _bindEvents(el) {
-    // Done — settings auto-save on change, so this just returns the user to
-    // the Bridge schematic (the app's home surface) rather than committing.
+    // Done: settings save on change, so this just returns the user to the
+    // NICE chat.
     document.getElementById('btn-settings-done')?.addEventListener('click', () => {
-      if (typeof Router !== 'undefined') Router.navigate('#/bridge?tab=schematic');
-      else location.hash = '#/bridge?tab=schematic';
+      if (typeof Router !== 'undefined') Router.navigate('#/');
+      else location.hash = '#/';
     });
 
     // Toggles

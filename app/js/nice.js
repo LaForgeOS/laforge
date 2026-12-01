@@ -1592,9 +1592,9 @@ const NICE = (() => {
       }
     });
 
-    // One-time training-data consent ask (NICE-1 Phase 0). Subscribes to
-    // State.on('user') and shows an affirmative opt-in after the user settles.
-    if (typeof ConsentPrompt !== 'undefined') ConsentPrompt.init();
+    // The one-time training-data consent ask (ConsentPrompt.init) is off:
+    // its wording covers missions, which La Forge does not have. Settings
+    // keeps the toggle for anyone who already answered.
 
     // Check initial session
     SB.auth.getUser().then(user => {
@@ -2266,7 +2266,7 @@ const NICE = (() => {
   function _guestBannerHTML() {
     // The legal links keep a privacy link visible on the homepage for signed-out
     // visitors, which Google's OAuth verification requires.
-    return `Browse freely &mdash; <a href="#/profile" class="guest-banner-link">Sign in</a> to use La Forge's models and connect your apps.`
+    return `Browse freely. <a href="#/profile" class="guest-banner-link">Sign in</a> to use La Forge's models and connect your apps.`
       + ` <span class="guest-banner-legal"><a href="https://nicespaceship.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://nicespaceship.com/terms" target="_blank" rel="noopener">Terms</a></span>`;
   }
 
@@ -2407,9 +2407,6 @@ const NICE = (() => {
     State.on('user', _updateHeaderUser);
     document.addEventListener('nice:theme-change', _updateHeaderUser);
 
-    // Role vocabulary (SSOT for role → required capability tags).
-    // Boots from `public.roles`; SEED fallback already populated
-    // synchronously inside the module so sync getters never see null.
     // Start router. A fresh launch lands on the NICE chat (#/).
     const appView = document.getElementById('app-view');
     Router.init(appView);

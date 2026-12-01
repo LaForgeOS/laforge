@@ -1,6 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Documentation Hub
-   Route: #/docs (old #/bridge?tab=documentation links forward here)
 
    The view module — handles render, search, navigation, and dynamic
    model-table substitution. Content lives in app/js/lib/docs-content.js
