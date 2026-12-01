@@ -181,6 +181,19 @@ describe('TwoStep.gate', () => {
     expect(out).not.toHaveBeenCalled();
   });
 
+  it('settles once when the code is verified and Supabase reports aal2 mid-verify', async () => {
+    const mfa = stubMfa();
+    mfa.challengeAndVerify.mockImplementation(async () => { TwoStep.gate(aal2, 'MFA_CHALLENGE_VERIFIED'); return { data: {}, error: null }; });
+    const out = vi.fn();
+    TwoStep.onSignOut(out);
+    const p = TwoStep.ask(aal1);
+    type('123456');
+    await submit();
+    await expect(p).resolves.toBe(true);
+    expect(document.getElementById('two-step-ask')).toBeNull();
+    expect(out).not.toHaveBeenCalled();
+  });
+
   it('signs out once when the person chooses Sign out', async () => {
     stubMfa();
     const out = vi.fn();

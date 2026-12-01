@@ -1689,6 +1689,8 @@ const NICE = (() => {
       // populates State once the webhook creates one on first subscribe.
       // UI reads `balance.pools` with optional chaining, so a missing row
       // renders the zero-state correctly without a fabricated fallback.
+      // The account may have been held back for its code meanwhile.
+      if ((State.get('user') || {}).id !== user.id) return;
       if (data) State.set('token_balance', data);
     } catch (err) {
       console.warn('[NICE] Failed to load token balance:', err.message);

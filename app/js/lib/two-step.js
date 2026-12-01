@@ -147,7 +147,7 @@ const TwoStep = (() => {
     const s = await start();
     const dlg = _open('two-step-setup', 'Turn on two-step sign-in', `
       <form class="two-step-form" novalidate>
-        <p class="settings-row-desc">This app will ask for a code from your authenticator each time you sign in. Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
+        <p class="settings-row-desc">This app will ask for a code from your authenticator each time you sign in. La Forge's servers do not check for the code yet, so it guards the app, not your account's data. Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
         <img class="two-step-qr" src="${Utils.escAttr(s.qr)}" alt="QR code for your authenticator app" width="180" height="180">
         <p class="settings-row-desc">Or type this setup key into the app: <code class="two-step-secret">${_esc(s.secret)}</code>. Keep it somewhere safe: it adds La Forge to a new phone.</p>
         ${_codeField('two-step-setup-code')}
@@ -184,9 +184,13 @@ const TwoStep = (() => {
             <button type="submit" class="btn btn-sm btn-primary">Continue</button>
           </div>
         </form>`);
-      _settle = (ok) => { _close(dlg); resolve(ok); };
-      dlg.querySelector('[data-signout]').addEventListener('click', () => _settle(false));
-      _wire(dlg, async (code) => { await _verify(factorId, code); _settle(true); });
+      // Supabase fires MFA_CHALLENGE_VERIFIED inside _verify, so the gate may
+      // already have dismissed this dialog when _verify returns.
+      let done = false;
+      const settle = (ok) => { if (done) return; done = true; _close(dlg); resolve(ok); };
+      _settle = settle;
+      dlg.querySelector('[data-signout]').addEventListener('click', () => settle(false));
+      _wire(dlg, async (code) => { await _verify(factorId, code); settle(true); });
     }).finally(() => { _pending = null; _settle = null; });
     return _pending;
   }

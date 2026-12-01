@@ -56,7 +56,7 @@ const SecurityView = (() => {
       const since = f.created_at ? ' Added ' + _esc(Utils.formatDate(f.created_at)) + '.' : '';
       return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'This app asks for a code from your authenticator app each time you sign in. La Forge\'s servers do not check for the code yet, so it guards the app, not your account\'s data.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>');
     }
-    return _row('Off', 'Have this app ask for a code from an authenticator app each time you sign in, however you sign in.', '<button class="btn btn-sm" id="sec-two-step-btn" data-action="on">Turn on</button>');
+    return _row('Off', 'Have this app ask for a code from an authenticator app each time you sign in.', '<button class="btn btn-sm" id="sec-two-step-btn" data-action="on">Turn on</button>');
   }
 
   function _connectionsBody(user) {
