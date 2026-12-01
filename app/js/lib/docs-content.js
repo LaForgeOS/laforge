@@ -1,19 +1,9 @@
 /* ═══════════════════════════════════════════════════════════════════
-   NICE — Documentation Content (SSOT)
+   Documentation Content (SSOT)
 
-   Single source of truth for documentation content. Consumed by:
-     • app/js/views/docs.js — renders the in-app Documentation hub
-     • scripts/build-docs.mjs — generates www/docs/*.html marketing pages
-
-   Edit content here, then run `npm run build:docs` to regenerate the
-   marketing pages. The app picks up changes on next page load — no
-   build step needed for the in-app surface.
-
-   Content uses plain semantic HTML (<h1>, <h2>, <p>, <ul>, <table>…)
-   so the same fragment renders correctly in both surfaces. The docs
-   say "project" for a spaceship (the default-look noun) in plain words:
-   the marketing build runs in Node, where Terminology is not loaded. Each
-   surface scopes typography under .docs-content via CSS.
+   Single source of truth for the in-app Documentation hub (docs.js).
+   Content uses plain semantic HTML (<h1>, <h2>, <p>, <ul>, <table>…),
+   scoped under .docs-content via CSS.
 
    UMD wrapper: works as a browser <script> (assigns DocsContent global)
    and as a Node.js require() (returns the module).
@@ -46,39 +36,7 @@
       label: 'Getting Started',
       icon: 'play',
       marketingIcon: 'fa-play',
-      description: 'Sign in, browse the catalog, and run your first mission in under five minutes.',
-    },
-    {
-      id: 'agents',
-      slug: 'agents',
-      label: 'Agents',
-      icon: 'bot',
-      marketingIcon: 'fa-robot',
-      description: 'AI workers with specialized skills. Activate from the catalog or build your own in the Workshop.',
-    },
-    {
-      id: 'spaceships',
-      slug: 'spaceships',
-      label: 'Projects',
-      icon: 'rocket',
-      marketingIcon: 'fa-rocket',
-      get description() { return _say('A team of agents working toward one goal. The unit that runs every Mission.', 'A crew of agents working toward one goal. The unit that runs every Mission.'); },
-    },
-    {
-      id: 'missions',
-      slug: 'missions',
-      label: 'Missions',
-      icon: 'task',
-      marketingIcon: 'fa-list-check',
-      description: 'Reusable templates: which project runs what plan, on what schedule, toward what outcome.',
-    },
-    {
-      id: 'workflows',
-      slug: 'workflows',
-      label: 'Workflows',
-      icon: 'workflow',
-      marketingIcon: 'fa-diagram-project',
-      description: 'The DAG of steps a Mission executes — triage, pipeline, parallel, quality-loop, and more.',
+      description: 'Sign in, start a chat, and find your way around La Forge.',
     },
     {
       id: 'integrations',
@@ -86,7 +44,7 @@
       label: 'Connections',
       icon: 'integrations',
       marketingIcon: 'fa-plug',
-      description: 'Connect Google Workspace, Microsoft 365, and any custom MCP server to your projects.',
+      description: 'Connect Google Workspace, Microsoft 365, and any custom MCP server to your account.',
     },
     {
       id: 'models',
@@ -94,7 +52,7 @@
       label: 'AI Models',
       icon: 'cpu',
       marketingIcon: 'fa-microchip',
-      description: 'La Forge is your AI provider: turn models on or off, with no API keys to manage.',
+      description: 'Turn La Forge\'s models on or off, or add models on your own API keys.',
     },
     {
       id: 'tokens',
@@ -123,181 +81,34 @@
 
     get 'getting-started'() { return `
       <h1>Getting Started</h1>
-      <p class="docs-lead">${_say('Welcome to La Forge, the open-source app where AI models work together. Chat with many models in NICE, build with them in Code, and run teams of AI agents from one place.', 'Welcome to La Forge. Build, deploy, and manage AI agent fleets from a single dashboard.')}</p>
+      <p class="docs-lead">Welcome to La Forge, an open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer.</p>
 
       <h2>Quick Start</h2>
       <ol>
         <li><strong>Sign in</strong>: create an account or sign in with Google. Gemini 3.5 Flash-Lite is unlimited and always free, with no API keys and no token meter.</li>
-        <li><strong>${_say('Browse Blueprints', 'Browse the Bridge')}</strong>: explore hundreds of pre-built blueprints in the catalog. Filter by category, rarity, or search by name.</li>
-        <li><strong>Activate your first agent</strong>: click any agent card and hit <kbd>Activate</kbd>. ${_say('The agent joins your agents list.', 'The agent appears in your fleet.')}</li>
-        <li><strong>Run a mission</strong>: type into the prompt panel ("Ask NICE…") at the bottom of the screen, or open an agent's detail page for a dedicated chat. Responses stream in real-time.</li>
-        <li><strong>Start a project</strong>: activate a project blueprint to create a multi-agent team. Assign agents to ${_say('team', 'crew')} slots and let them collaborate through the shared ${_say('team', 'crew')} log.</li>
+        <li><strong>Start a chat</strong>: type into "Ask NICE…" and press Enter. The menu under the box picks the model for that chat.</li>
+        <li><strong>Keep work in projects</strong>: the + beside Projects in the sidebar makes one, and its chats sit under it.</li>
+        <li><strong>Search the web</strong>: the globe under the box lets the model search, and the pages it cited show under its reply.</li>
+        <li><strong>Open Code</strong>: in the desktop app, Code works in a folder on your computer. It reads the folder on its own and asks before it edits a file or runs a command.</li>
       </ol>
-
-      <h2>Core Concepts</h2>
-      <div class="docs-grid">
-        <div class="docs-card">
-          <h3>Agents</h3>
-          <p>Individual AI workers with specific skills — writing, coding, research, design, and more. Each has a system prompt, tools, and a preferred model.</p>
-        </div>
-        <div class="docs-card">
-          <h3>Projects</h3>
-          <p>A ${_say('team', 'crew')} of agents working toward one goal. A project is the unit that runs a mission: it routes the prompt to the right ${_say('team', 'crew')} member through the WorkflowEngine.</p>
-        </div>
-        <div class="docs-card">
-          <h3>Missions</h3>
-          <p>Reusable templates: which project runs what plan, on what schedule, toward what outcome. Each execution is a Run with its own state.</p>
-        </div>
-        <div class="docs-card">
-          <h3>Blueprints</h3>
-          <p>Templates for agents and projects. The catalog has hundreds of pre-built blueprints. You can also build custom ones in the Workshop.</p>
-        </div>
-      </div>
 
       <h2>Interface Overview</h2>
       <dl>
         <dt>Sidebar</dt>
-        <dd>Your projects. At the top, the left button opens or closes the sidebar, and NICE opens Home (Code is not available yet). The account card at the bottom opens a menu with Settings, Usage, Get help, Themes, Blueprints, Connections, and Security.</dd>
-        <dt>${_say('Dashboard', 'Bridge')}</dt>
-        <dd>Your main hub: ${_say('Diagram', 'Schematic')} (active project), Blueprints (catalog and Workshop), Missions, Operations, and ${_say('Activity log', 'Captain\'s Log')}. Finished work waiting for your review is on the Ship page, counted on Home.</dd>
-        <dt>Prompt Panel</dt>
-        <dd>The "Ask NICE…" input pinned at the bottom of every screen. Talk to your agents from anywhere. Press <kbd>Cmd+K</kbd> for the command palette.</dd>
+        <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Usage, Get help, Themes, Connections, and Security.</dd>
+        <dt>Connections</dt>
+        <dd>Connect your apps, and choose the models you use: La Forge's, or ones on your own API keys.</dd>
         <dt>Themes</dt>
-        <dd>Themes in the account menu opens a panel at the top of the sidebar to pick a look, switch light or dark, and choose a font.</dd>
-      </dl>
-    `; },
-
-    get 'agents'() { return `
-      <h1>Agents</h1>
-      <p class="docs-lead">Agents are AI workers with specialized skills. Each agent has a system prompt that defines its personality, knowledge, and capabilities.</p>
-
-      <h2>Activating Agents</h2>
-      <p>Browse the catalog on the ${_say('Dashboard', 'Bridge')} (Blueprints → Agents) and click <kbd>Activate</kbd> on any card. ${_say('Activated agents appear in your agents list and can receive missions.', 'Activated agents appear in your fleet and can receive missions.')}</p>
-      <p>Every blueprint and every ${_say('team', 'crew')} slot is open from day one. Free accounts run one active project at a time; <strong>NICE Pro</strong> runs as many as you need.</p>
-
-      <h2>Building Custom Agents</h2>
-      <p>Open the ${_say('Dashboard', 'Bridge')} → Blueprints → Workshop and click <strong>+ Create</strong> to launch the Agent Builder. Configure:</p>
-      <ul>
-        <li><strong>Name &amp; description</strong>: how the agent appears in the catalog</li>
-        <li><strong>System prompt</strong>: instructions that shape the agent's behavior</li>
-        <li><strong>Model</strong>: preferred LLM (Gemini, Claude, GPT, Grok, DeepSeek, Kimi, Nemotron). NICE Auto picks the best available if unset.</li>
-        <li><strong>Tools</strong>: capabilities like web browsing, image/video generation, file operations, or MCP connections</li>
-        <li><strong>Category &amp; tags</strong>: for organization and search</li>
-      </ul>
-
-      <h2>Agent Categories</h2>
-      <div class="docs-grid">
-        <div class="docs-card"><h3>Writing</h3><p>Content creation, editing, copywriting, technical writing</p></div>
-        <div class="docs-card"><h3>Coding</h3><p>Software development, debugging, code review, DevOps</p></div>
-        <div class="docs-card"><h3>Research</h3><p>Web research, data analysis, competitive intelligence</p></div>
-        <div class="docs-card"><h3>Design</h3><p>UI/UX, image generation, brand design</p></div>
-        <div class="docs-card"><h3>Business</h3><p>Strategy, finance, marketing, operations</p></div>
-        <div class="docs-card"><h3>Productivity</h3><p>Email, calendar, task management, automation</p></div>
-      </div>
-    `; },
-
-    get 'spaceships'() { return `
-      <h1>Projects</h1>
-      <p class="docs-lead">A project is a ${_say('team', 'crew')} of agents working toward one goal. It's the unit that runs a Mission: every Run belongs to a project, even when the ${_say('team', 'crew')} is just one agent.</p>
-
-      <h2>How projects work</h2>
-      <ol>
-        <li><strong>Activate a project</strong> from the catalog or build one in the Workshop</li>
-        <li><strong>${_say('Assign the team', 'Assign crew')}</strong>: drop agents into the project's ${_say('team', 'crew')} slots in the ${_say('Diagram', 'Schematic')} view</li>
-        <li><strong>Send a mission</strong>: by default the project runs a <em>triage</em> step, where an LLM router reads your prompt + the ${_say('team', 'crew')} manifest and dispatches to the best-fit agent</li>
-        <li><strong>Agents collaborate</strong> through the shared ${_say('team', 'crew')} log, a conversation context every ${_say('team', 'crew')} member can read and append to</li>
-      </ol>
-
-      <h2>Project classes</h2>
-      <table>
-        <thead><tr><th>Class</th><th>${_say('Team size', 'Crew Size')}</th><th>Best For</th></tr></thead>
-        <tbody>
-          <tr><td>Scout</td><td>1–2 agents</td><td>Simple focused tasks</td></tr>
-          <tr><td>Cruiser</td><td>3–5 agents</td><td>Multi-domain projects</td></tr>
-          <tr><td>Dreadnought</td><td>6–10 agents</td><td>Complex operations</td></tr>
-          <tr><td>Flagship</td><td>11+ agents</td><td>Enterprise-scale orchestration</td></tr>
-        </tbody>
-      </table>
-
-      <h2>MCPs connect at the project level</h2>
-      <p>External integrations (Google Workspace, Microsoft 365, custom MCP servers) connect to the project, not to individual agents. Every ${_say('team', 'crew')} member on the project inherits the connections, so a single OAuth grant covers the whole ${_say('team', 'crew')}.</p>
-
-      <h2>${_say('Team Designer', 'Crew Designer')}</h2>
-      <p>Press <kbd>Cmd+K</kbd> and choose <strong>${_say('Team Designer', 'Crew Designer')}</strong> to describe your business in plain English. NICE proposes a project: it fills the slots with agents whose roles match what you described, and lets you adjust before you ${_say('activate it', 'deploy')}.</p>
-    `; },
-
-    get 'missions'() { return `
-      <h1>Missions</h1>
-      <p class="docs-lead">A Mission is a reusable template: which project runs what plan, on what schedule, toward what outcome. Each execution is a <strong>Run</strong> with its own state.</p>
-
-      <h2>Running Missions</h2>
-      <ul>
-        <li><strong>Project chat</strong>: open a project's ${_say('Diagram', 'Schematic')} view and chat. The project runs your prompt as a Run with full audit, cancel, and analytics.</li>
-        <li><strong>Agent chat</strong>: visit an agent's detail page for a request-response conversation (no Run lifecycle, lighter for casual use).</li>
-        <li><strong>Top-level NICE chat</strong>: the prompt on Space (<strong>Ask anything</strong> on Home). Ephemeral, no persistence beyond your local message history.</li>
-        <li><strong>Scheduled Mission</strong>: save a Mission with a cron schedule and the project fires Runs automatically.</li>
-      </ul>
-
-      <h2>Run States</h2>
-      <dl>
-        <dt>Queued</dt><dd>Waiting to be picked up by the executor</dd>
-        <dt>Running</dt><dd>The project is actively executing the plan</dd>
-        <dt>Review</dt><dd>An <code>approval_gate</code> node is waiting for your decision (used in approval-mode workflows)</dd>
-        <dt>Completed</dt><dd>Run finished successfully — results stored in <code>node_results</code></dd>
-        <dt>Failed</dt><dd>Something went wrong — check the error details and retry</dd>
-        <dt>Cancelled</dt><dd>You stopped the Run mid-flight via the cancel button</dd>
-      </dl>
-
-      <h2>Streaming</h2>
-      <p>Run results stream in real-time via Server-Sent Events. Tokens appear as the model generates them — no waiting for the full response. Tool calls and observations from a ReAct agent stream in the same channel.</p>
-
-      <h2>Plans &amp; Workflows</h2>
-      <p>Every Run executes a <em>plan</em>: a JSONB graph of nodes stored on the Mission as <code>missions.plan</code>. A single-agent project runs a 1-node plan; a complex orchestration uses multiple nodes connected as a DAG. See the <strong>Workflows</strong> section for the full node-type catalog (triage, pipeline, parallel, quality_loop, approval_gate, condition, branch, loop, delay, webhook, notify, output).</p>
-
-      <h2>Default: Triage</h2>
-      <p>When you chat with a multi-agent project, the default plan is a single <strong>triage</strong> node: an LLM router reads your prompt + the ${_say('team', 'crew')} manifest and picks the single best-fit agent to handle the task. To use a different orchestration pattern (pipeline, parallel, quality-loop, etc.), build a Mission with that plan in the Workshop.</p>
-    `; },
-
-    get 'workflows'() { return `
-      <h1>Workflows</h1>
-      <p class="docs-lead">A workflow is the DAG of steps a Mission executes. Workflows are not standalone primitives — they live inside a Mission as <code>missions.plan</code> JSONB. Single-agent missions are 1-node workflows; complex orchestrations chain many nodes.</p>
-
-      <h2>Node Types</h2>
-      <table>
-        <thead><tr><th>Node</th><th>Purpose</th></tr></thead>
-        <tbody>
-          <tr><td>agent</td><td>Run a prompt through a specific agent (full ReAct loop with tools)</td></tr>
-          <tr><td>triage</td><td>LLM router picks the single best-fit ${_say('team', 'crew')} member from the manifest</td></tr>
-          <tr><td>pipeline</td><td>Sequential assembly line: agent 1 → 2 → 3, each refining the prior output</td></tr>
-          <tr><td>parallel</td><td>Run the same prompt across multiple agents simultaneously, then merge</td></tr>
-          <tr><td>quality_loop</td><td>Agent runs → reviewer scores 1–10 → if below threshold, retry with feedback (up to 3 iterations)</td></tr>
-          <tr><td>approval_gate</td><td>Pause the Run in <em>review</em> state until you approve or reject</td></tr>
-          <tr><td>condition</td><td>Pass or block downstream nodes based on an expression about <code>result</code> (<code>result.text</code>, <code>result.length</code>, <code>result.success</code>), such as <code>result.text.includes("APPROVED")</code></td></tr>
-          <tr><td>branch</td><td>Route to different paths based on conditions</td></tr>
-          <tr><td>loop</td><td>Iterate over lines or JSON arrays, fanning out to a sub-plan per item</td></tr>
-          <tr><td>delay</td><td>Pause execution for a set time</td></tr>
-          <tr><td>webhook</td><td>POST data to an external URL</td></tr>
-          <tr><td>notify</td><td>Send a notification (toast, email, etc.)</td></tr>
-          <tr><td>output</td><td>Format and capture the final result</td></tr>
-        </tbody>
-      </table>
-
-      <h2>The WorkflowEngine</h2>
-      <p>The WorkflowEngine is the sole executor for plans. It walks the DAG, dispatches each node to its handler (agents go through <code>AgentExecutor</code>, the rest are inline), persists results to <code>mission_runs.node_results</code>, and emits stream events. There is no parallel router or competing dispatcher.</p>
-
-      <h2>Triggers</h2>
-      <dl>
-        <dt>Manual</dt><dd>Run on demand from the prompt panel, project chat, or Mission detail page</dd>
-        <dt>Scheduled</dt><dd>Stored as <code>missions.schedule</code> JSONB (<code>{ cron, tz, enabled }</code>) — fired by the <code>tick_mission_schedules</code> pg_cron job every minute</dd>
+        <dd>Themes in the account menu opens a panel at the foot of the sidebar to pick a look, switch light or dark, and choose a font.</dd>
       </dl>
     `; },
 
     get 'integrations'() { return `
       <h1>Connections</h1>
-      <p class="docs-lead">Connect external services via MCP (Model Context Protocol) so your agents can read and write the tools you already use. Connections attach to a project, and every ${_say('team', 'crew')} member inherits the connection through a single OAuth grant.</p>
+      <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account and signs in once, with the service's own sign-in.</p>
 
       <h2>Wired integrations</h2>
-      <p>19 services are connected and ready to use today. All run through <code>mcp-gateway</code>, which auto-refreshes OAuth tokens before every tool call. Write tools are gated by the project's approval mode: in <em>review</em> mode, side-effect tools (send, create, delete) trigger an inline approval prompt.</p>
+      <p>19 services are connected and ready to use today. All run through <code>mcp-gateway</code>, which refreshes OAuth tokens before every tool call.</p>
 
       <h3>Workspace &amp; communications</h3>
       <ul>
@@ -348,7 +159,7 @@
        attribute `data-models-table` is what docs.js targets. */
     get 'models'() { return `
       <h1>AI Models</h1>
-      <p class="docs-lead">La Forge is your AI provider, so you never need API keys. Turn models on or off under <strong>Security → Models</strong>, and agents use whichever you enable.</p>
+      <p class="docs-lead">La Forge hosts its models, so you never need an API key. Turn them on or off under <strong>Connections → Models</strong>, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys.</p>
 
       <h2>Available Models</h2>
       <table data-models-table>
@@ -372,9 +183,8 @@
       <h2>How Model Selection Works</h2>
       <ul>
         <li><strong>Default:</strong> Gemini 3.5 Flash-Lite (free for everyone)</li>
-        <li><strong>Per-agent:</strong> Set a preferred model in the Agent Builder</li>
-        <li><strong>NICE Auto:</strong> Routes each chat message to the best enabled model. Your active stack's routing wins when you run one; otherwise code goes to a coding model, long documents to a long-context model, and casual chat stays on free Gemini Flash</li>
-        <li><strong>Model Intel:</strong> Over time, La Forge learns which models perform best for each agent and optimizes automatically</li>
+        <li><strong>Per chat:</strong> Pick a model in the menu under the box; the chat keeps it, and the next new chat starts on it</li>
+        <li><strong>Your own keys:</strong> Models on your own API keys join the menus in the desktop app; the provider bills you, not La Forge</li>
       </ul>
 
       <h2>Paid Models</h2>
@@ -423,33 +233,25 @@
         <tbody>
           <tr><td><kbd>Cmd/Ctrl + K</kbd></td><td>Command Palette</td></tr>
           <tr><td><kbd>Cmd/Ctrl + Shift + O</kbd></td><td>New Chat</td></tr>
-          <tr><td><kbd>Cmd/Ctrl + Shift + P</kbd></td><td>Toggle Preview Panel</td></tr>
           <tr><td><kbd>?</kbd></td><td>Show Shortcuts overlay</td></tr>
         </tbody>
       </table>
 
       <h2>Navigation Chords</h2>
-      <p>Two-key sequences with a 500ms window between presses. Tap <kbd>G</kbd> then a letter (release between presses) to navigate, <kbd>N</kbd> + letter to create.</p>
+      <p>Two-key sequences with a 500ms window between presses. Tap <kbd>G</kbd> then a letter (release between presses) to navigate.</p>
       <table>
         <thead><tr><th>Chord</th><th>Action</th></tr></thead>
         <tbody>
           <tr><td><kbd>G  H</kbd></td><td>Go Home</td></tr>
-          <tr><td><kbd>G  A</kbd></td><td>Go Agents</td></tr>
-          <tr><td><kbd>G  S</kbd></td><td>Go Projects</td></tr>
-          <tr><td><kbd>G  M</kbd></td><td>Go Missions</td></tr>
-          <tr><td><kbd>G  B</kbd></td><td>Go Blueprints</td></tr>
-          <tr><td><kbd>G  N</kbd></td><td>Go Operations</td></tr>
           <tr><td><kbd>G  C</kbd></td><td>${_say('Go Alerts', 'Go Comms')}</td></tr>
           <tr><td><kbd>G  V</kbd></td><td>Go Models</td></tr>
           <tr><td><kbd>G  P</kbd></td><td>Go Profile</td></tr>
           <tr><td><kbd>G  T</kbd></td><td>Go Settings</td></tr>
-          <tr><td><kbd>G  L</kbd></td><td>${_say('Go Activity log', 'Go Captain\'s Log')}</td></tr>
-          <tr><td><kbd>N  A</kbd></td><td>New Agent</td></tr>
         </tbody>
       </table>
 
       <h2>Command Palette</h2>
-      <p>Press <kbd>Cmd+K</kbd> to open the command palette. Type to fuzzy-search across agents, views, actions, and settings. Hit Enter to execute.</p>
+      <p>Press <kbd>Cmd+K</kbd> to open the command palette. Type to fuzzy-search across chats, pages, actions, and settings. Hit Enter to execute.</p>
     `; },
 
   };
