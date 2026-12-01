@@ -73,7 +73,10 @@ const SecurityView = (() => {
   }
 
   function _dataBody(user) {
-    return _row('Chats stay on this device', 'Your projects and chats are saved in this ' + (_desktop() ? 'app' : 'browser') + ' only, not in your account. To answer, a message goes through La Forge\'s servers to the model\'s provider.')
+    const route = _desktop()
+      ? 'A message to one of La Forge\'s models goes through its servers to the provider; one on your own key goes straight to that provider.'
+      : 'To answer, a message goes through La Forge\'s servers to the model\'s provider.';
+    return _row('Chats stay on this device', 'Your projects and chats are saved in this ' + (_desktop() ? 'app' : 'browser') + ' only, not in your account. ' + route)
       + _row('Export your data', 'Download this device\'s chats and settings as a JSON file.', '<button class="btn btn-sm" id="sec-export">Export</button>')
       + (user ? _row('Delete your account', 'You can delete your account in Settings.', '<a class="btn btn-sm btn-danger" href="#/settings">Open Settings</a>') : '');
   }
@@ -93,7 +96,7 @@ const SecurityView = (() => {
          <div class="settings-actions"><button class="btn btn-sm" id="sec-manage-keys">Manage API keys</button></div>`
       : _row('Only in the desktop app', 'The desktop app can use your own API keys. It stores them encrypted on your computer and sends each one only to its provider.');
     const code = desktop ? _section('sec-code', 'Code',
-      _row('What it asks about', 'Code reads and searches the folder you open, and reads the pages in its browser, on its own. It asks before it edits or writes a file, runs a command, or opens, clicks or types on a web page, unless the permission mode you picked covers it. Bypass permissions covers everything.')
+      _row('What it asks about', 'Code reads and searches the folder you open, and reads the pages in its browser, on its own. It asks before it edits or writes a file, runs a command, or opens, clicks, types or presses keys on a web page, unless the permission mode you picked covers it. Bypass permissions covers everything.')
       + _row('Nothing carries over', 'The permission mode and every "Always allow" go back to Ask when you open another folder.')) : '';
     _el.innerHTML = `
       <div class="settings-wrap">
