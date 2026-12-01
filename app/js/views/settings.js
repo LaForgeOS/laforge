@@ -14,24 +14,36 @@ const SettingsView = (() => {
   const DEFAULTS = {
     notifications: true,
     sound: false,
-    autoRefresh: true,
-    compactMode: false,
-    defaultModel: 'gemini-2-5-flash',
-    defaultTemp: 0.7,
-    budgetAlert: 80,
   };
 
+  // Signed out, Settings asks for a sign-in instead of drawing the page.
+  function _authPrompt(el) {
+    const useModal = typeof AuthModal !== 'undefined';
+    el.innerHTML = `
+      <div class="app-empty">
+        <svg class="app-empty-icon" fill="none" stroke="currentColor" stroke-width="1.2"><use href="#icon-profile"/></svg>
+        <h2>Sign In Required</h2>
+        <p>Sign in to access settings.</p>
+        <div class="app-empty-acts">
+          ${useModal
+            ? '<button type="button" class="btn btn-primary btn-sm" data-auth-prompt>Sign In</button>'
+            : '<a href="#/profile" class="btn btn-primary btn-sm">Sign In</a>'}
+        </div>
+      </div>
+    `;
+    el.querySelector('[data-auth-prompt]')?.addEventListener('click', () => {
+      AuthModal.open('Sign in to access settings');
+    });
+  }
+
   function render(el) {
-    // Settings never shows the reactor and is always scrollable. Assert both on
-    // every render (not just the router's route-change cleanup), so a post-sign-in
-    // re-render that skips the router can't leave the reactor visible or the
-    // scroll locked. `view-no-scroll` leaks in from a transient Home render
-    // (home.js sets it when there are no chat messages) during the login flow.
-    if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
+    // Settings is always scrollable. Assert it on every render (not just the
+    // router's route-change cleanup), so a post-sign-in re-render that skips
+    // the router can't leave the scroll locked.
     el.classList.remove('view-no-scroll');
 
     const user = State.get('user');
-    if (!user) return _authPrompt(el, 'settings');
+    if (!user) return _authPrompt(el);
 
     const settings = _getSettings();
 
@@ -55,7 +67,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Push Notifications</span>
-              <span class="settings-row-desc">Receive alerts for agent events, tasks, and budget.</span>
+              <span class="settings-row-desc">Receive La Forge's alerts on this device.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} />
@@ -65,7 +77,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sound Effects</span>
-              <span class="settings-row-desc">Play sounds on task completion and errors.</span>
+              <span class="settings-row-desc">Play a sound for alerts and errors.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-sound" ${settings.sound ? 'checked' : ''} />
@@ -78,11 +90,6 @@ const SettingsView = (() => {
         <div class="settings-section">
           <h3 class="settings-section-title">Notification Categories</h3>
           ${[
-            { key:'agent_error', label:'Agent Errors', desc:'Alerts when an agent encounters an error.' },
-            { key:'task_complete', label:'Task Complete', desc:'When a task or blueprint setup finishes.' },
-            { key:'task_failed', label:'Task Failed', desc:'When a task fails or times out.' },
-            { key:'fleet_deployed', label:`${Terminology.label('spaceship')} ${Terminology.pick('active', 'Launched')}`, desc:`When ${Terminology.article('spaceship')} ${Terminology.label('spaceship', { lowercase: true })} ${Terminology.pick('becomes active', 'is deployed')}.` },
-            { key:'budget_alert', label:'Budget Alerts', desc:'Spend threshold warnings.' },
             { key:'system', label:'System', desc:'General system notifications.' },
           ].map(cat => {
             const enabled = (settings.notifCategories || {})[cat.key] !== false;
@@ -115,26 +122,6 @@ const SettingsView = (() => {
           <h3 class="settings-section-title">Display</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Auto-Refresh Data</span>
-              <span class="settings-row-desc">Automatically refresh agent and task data via realtime.</span>
-            </div>
-            <label class="settings-switch">
-              <input type="checkbox" id="set-refresh" ${settings.autoRefresh ? 'checked' : ''} />
-              <span class="settings-slider"></span>
-            </label>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Compact Mode</span>
-              <span class="settings-row-desc">Reduce spacing and use smaller cards for denser views.</span>
-            </div>
-            <label class="settings-switch">
-              <input type="checkbox" id="set-compact" ${settings.compactMode ? 'checked' : ''} />
-              <span class="settings-slider"></span>
-            </label>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
               <span class="settings-row-name">High Contrast Mode</span>
               <span class="settings-row-desc">Increase contrast for better readability (WCAG AAA).</span>
             </div>
@@ -142,34 +129,6 @@ const SettingsView = (() => {
               <input type="checkbox" id="set-high-contrast" ${document.documentElement.getAttribute('data-contrast') === 'high' ? 'checked' : ''} />
               <span class="settings-slider"></span>
             </label>
-          </div>
-        </div>
-
-        <!-- Agent Defaults -->
-        <div class="settings-section">
-          <h3 class="settings-section-title">Agent Defaults</h3>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Default Model</span>
-              <span class="settings-row-desc">LLM engine for new agents.</span>
-            </div>
-            <select id="set-model" class="filter-select">
-              ${(typeof VaultView !== 'undefined' && VaultView.MODEL_CATALOG
-                ? VaultView.MODEL_CATALOG.map(m => ({ id: m.id, label: m.name, available: true }))
-                : typeof _getAvailableModels === 'function' ? _getAvailableModels()
-                : [{ id: 'gemini-2.5-flash', label: 'Gemini 3.5 Flash-Lite', available: true }]
-              ).map(m => `<option value="${m.id}" ${!m.available ? 'disabled' : ''} ${settings.defaultModel === m.id ? 'selected' : ''}>${m.label}${!m.available ? ' (no key)' : ''}</option>`).join('')}
-            </select>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Default Temperature</span>
-              <span class="settings-row-desc">Creativity level for new agents.</span>
-            </div>
-            <div class="settings-range-group">
-              <input type="range" id="set-temp" min="0" max="1" step="0.1" value="${settings.defaultTemp}" class="builder-range" />
-              <span class="builder-range-val" id="set-temp-val">${settings.defaultTemp}</span>
-            </div>
           </div>
         </div>
 
@@ -198,7 +157,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Upgrade Plan</span>
-              <span class="settings-row-desc">Get more tokens, agents, and ${Utils.esc(Terminology.label('spaceship', { plural: true, lowercase: true }))}.</span>
+              <span class="settings-row-desc">Get more tokens and more models.</span>
             </div>
             <button class="btn btn-sm btn-primary" id="btn-upgrade-plan">Upgrade</button>
           </div>
@@ -217,24 +176,9 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Buy Tokens</span>
-              <span class="settings-row-desc">Purchase tokens to power your AI agent missions.</span>
+              <span class="settings-row-desc">Buy tokens for the paid models.</span>
             </div>
             <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Buy Tokens</button>
-          </div>
-        </div>
-
-        <!-- Budget -->
-        <div class="settings-section">
-          <h3 class="settings-section-title">Budget</h3>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Alert Threshold</span>
-              <span class="settings-row-desc">Get notified when spend reaches this % of budget.</span>
-            </div>
-            <div class="settings-range-group">
-              <input type="range" id="set-budget-alert" min="50" max="100" step="5" value="${settings.budgetAlert}" class="builder-range" />
-              <span class="builder-range-val" id="set-budget-val">${settings.budgetAlert}%</span>
-            </div>
           </div>
         </div>
 
@@ -271,7 +215,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Export Data</span>
-              <span class="settings-row-desc">Download all La Forge settings, agents, and missions as JSON.</span>
+              <span class="settings-row-desc">Download your chats and settings from this device as JSON.</span>
             </div>
             <button class="btn btn-sm" id="btn-export-data">Export</button>
           </div>
@@ -334,7 +278,7 @@ const SettingsView = (() => {
               </button>
             </div>
             <div class="modal-body">
-              <p class="settings-row-desc">This permanently deletes your account, agents, ${Utils.esc(Terminology.label('spaceship', { plural: true, lowercase: true }))}, missions, integrations, and billing records. <strong>This cannot be undone.</strong> Blueprints you published to the community stay available but are no longer linked to you.</p>
+              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your connections and billing records. <strong>This cannot be undone.</strong> Chats saved on this device stay here until you clear them.</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>
@@ -396,10 +340,10 @@ const SettingsView = (() => {
     });
 
     // Toggles
-    ['set-notif', 'set-sound', 'set-refresh', 'set-compact'].forEach(id => {
+    ['set-notif', 'set-sound'].forEach(id => {
       document.getElementById(id)?.addEventListener('change', (e) => {
         const s = _getSettings();
-        const key = { 'set-notif': 'notifications', 'set-sound': 'sound', 'set-refresh': 'autoRefresh', 'set-compact': 'compactMode' }[id];
+        const key = { 'set-notif': 'notifications', 'set-sound': 'sound' }[id];
         s[key] = e.target.checked;
         _saveSettings(s);
         // Turning Push Notifications on is a user gesture, the only moment we
@@ -437,38 +381,6 @@ const SettingsView = (() => {
       const s = _getSettings();
       s.toastDuration = parseInt(e.target.value, 10);
       _saveSettings(s);
-    });
-
-    // Model select
-    document.getElementById('set-model')?.addEventListener('change', (e) => {
-      const s = _getSettings();
-      s.defaultModel = e.target.value;
-      _saveSettings(s);
-    });
-
-    // Temperature slider
-    document.getElementById('set-temp')?.addEventListener('input', (e) => {
-      const val = parseFloat(e.target.value);
-      const label = document.getElementById('set-temp-val');
-      if (label) label.textContent = val;
-      const s = _getSettings();
-      s.defaultTemp = val;
-      _saveSettings(s);
-    });
-
-    // Budget alert slider
-    document.getElementById('set-budget-alert')?.addEventListener('input', (e) => {
-      const val = parseInt(e.target.value, 10);
-      const label = document.getElementById('set-budget-val');
-      if (label) label.textContent = val + '%';
-      const s = _getSettings();
-      s.budgetAlert = val;
-      _saveSettings(s);
-
-      // Also update budget settings
-      const budget = JSON.parse(localStorage.getItem(Utils.KEYS.budget) || '{"limit":50,"alert":80}');
-      budget.alert = val;
-      localStorage.setItem(Utils.KEYS.budget, JSON.stringify(budget));
     });
 
     // Training-data consent — write straight to the profiles row.
@@ -517,10 +429,7 @@ const SettingsView = (() => {
     // Clear cache
     document.getElementById('btn-clear-cache')?.addEventListener('click', () => {
       if (!confirm('Clear all cached data? This will not affect your account.')) return;
-      [Utils.KEYS.settings, Utils.KEYS.budget, Utils.KEYS.theme, Utils.KEYS.font].forEach(k => localStorage.removeItem(k));
-      State.set('agents', []);
-      State.set('missions', []);
-      State.set('spaceships', []);
+      [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font].forEach(k => localStorage.removeItem(k));
       render(el);
     });
 

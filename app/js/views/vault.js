@@ -58,31 +58,11 @@ const VaultView = (() => {
     const userAddons = typeof Subscription !== 'undefined' && Subscription.getAddons ? Subscription.getAddons() : [];
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
-    // Resolve the active stack (or pick a default for the user)
-    if (typeof Stacks !== 'undefined' && !Stacks.activeStack()) {
-      const def = Stacks.defaultStackForUser({ pro: isPro, addons: userAddons });
-      Stacks.applyStack(def);
-    }
-    const activeStackId = typeof Stacks !== 'undefined' ? Stacks.activeStack() : null;
-    const advancedOpen = localStorage.getItem(Utils.KEYS.vaultAdvanced) === '1';
-
     el.innerHTML = `
       <div class="vault-wrap">
 
         <!-- Token Balance Bars (one per active pool) -->
         ${_renderBalanceBars(pools, isPro, userAddons)}
-
-        <!-- Stack Picker (primary UX) -->
-        <div class="vault-section vault-stacks-section">
-          <div class="vault-section-hdr">
-            <h3 class="vault-section-title">Choose a Stack</h3>
-            <span class="vault-section-badge tier-standard">Bundled model presets · Switch anytime</span>
-          </div>
-          <p class="vault-stacks-intro">Pick the stack that matches what you're doing. Each stack pre-configures 4–6 models so NICE Auto can route every task to the right one. You can also fine-tune individual models below.</p>
-          <div class="vault-stack-grid">
-            ${typeof Stacks !== 'undefined' ? Stacks.listStacks().map(s => _renderStackCard(s, activeStackId, isPro, userAddons)).join('') : ''}
-          </div>
-        </div>
 
         ${typeof OwnKeys !== 'undefined' && OwnKeys.available() ? `
         <!-- Models on the user's own keys (desktop app) -->
@@ -91,17 +71,16 @@ const VaultView = (() => {
             <h3 class="vault-section-title">Your own API keys</h3>
             <button class="btn btn-sm" id="vault-own-keys">API keys</button>
           </div>
-          <p class="vault-stacks-intro">Use models on your own provider keys in the desktop app. The provider bills you, not La Forge. Switch on the ones you want in API keys: they join Space as cards and the chat model menu, and your agents can run on them.</p>
+          <p class="vault-stacks-intro">Use models on your own provider keys in the desktop app. The provider bills you, not La Forge. Switch on the ones you want in API keys: they join the model menus in the chat and in Code.</p>
         </div>` : ''}
 
         <!-- Advanced model toggles (collapsed by default) -->
         <div class="vault-section">
           <div class="vault-section-hdr">
-            <h3 class="vault-section-title">Advanced — individual models</h3>
-            <button class="btn btn-sm" id="vault-advanced-toggle">${advancedOpen ? 'Hide' : 'Show'}</button>
+            <h3 class="vault-section-title">La Forge's models</h3>
           </div>
-          <p class="vault-stacks-intro">Override the active stack by toggling specific models. Useful for power users who want to mix-and-match across stacks.</p>
-          <div class="vault-advanced-body" ${advancedOpen ? '' : 'hidden'}>
+          <p class="vault-stacks-intro">Switch on the models you want in the chat and Code. Your plan decides which ones can run.</p>
+          <div class="vault-advanced-body">
             <!-- Free Tier (always available) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Free</h4>
@@ -140,55 +119,11 @@ const VaultView = (() => {
             <span class="vault-stat-num">${MODEL_CATALOG.length}</span>
             <span class="vault-stat-label">Models in catalog</span>
           </div>
-          <div class="vault-stat">
-            <span class="status-dot dot-g"></span>
-            <span class="vault-stat-num">NICE Auto</span>
-            <span class="vault-stat-label">Routes to the best model in your active stack</span>
-          </div>
         </div>
       </div>
     `;
 
     _bindEvents(el);
-  }
-
-  /* ── Stack card ────────────────────────────────────────────── */
-  function _renderStackCard(stack, activeStackId, isPro, addons) {
-    const unlocked = Stacks.isStackUnlocked(stack.id, { pro: isPro, addons });
-    const isActive = stack.id === activeStackId;
-    const lockReason = unlocked ? null : Stacks.lockReason(stack.id, { pro: isPro, addons });
-
-    const modelChips = stack.models.map(id => {
-      const m = MODEL_CATALOG.find(x => x.id === id);
-      const name = m?.name || id;
-      const w = TokenConfig.weightFor(id);
-      const wLabel = w === 0 ? 'free' : `${w}t`;
-      return `<span class="vault-stack-chip" title="${Utils.escAttr(wLabel)}">${_esc(name)}</span>`;
-    }).join('');
-
-    let cta;
-    if (isActive) {
-      cta = `<button class="btn btn-sm" disabled>Active</button>`;
-    } else if (unlocked) {
-      cta = `<button class="btn btn-sm btn-primary" data-activate-stack="${stack.id}">Activate</button>`;
-    } else {
-      cta = `<button class="btn btn-sm" data-unlock-stack="${stack.id}">${_esc(lockReason)}</button>`;
-    }
-
-    return `
-      <div class="vault-stack-card ${isActive ? 'vault-stack-active' : ''} ${unlocked ? '' : 'vault-stack-locked'}" data-stack="${stack.id}">
-        <div class="vault-stack-hdr">
-          <span class="vault-stack-icon">${stack.icon}</span>
-          <div class="vault-stack-name-wrap">
-            <span class="vault-stack-name">${_esc(stack.name)}</span>
-            <span class="vault-stack-tagline">${_esc(stack.tagline)}</span>
-          </div>
-        </div>
-        <p class="vault-stack-desc">${_esc(stack.description)}</p>
-        <div class="vault-stack-chips">${modelChips}</div>
-        <div class="vault-stack-actions">${cta}</div>
-      </div>
-    `;
   }
 
   /* ── Balance bars ─────────────────────────────────────────────── */
@@ -305,58 +240,12 @@ const VaultView = (() => {
         if (typeof Notify !== 'undefined') {
           Notify.send({
             title: cb.checked ? 'Model Enabled' : 'Model Disabled',
-            message: `${model.name} is now ${cb.checked ? 'available' : 'disabled'} for your agents.`,
+            message: `${model.name} is now ${cb.checked ? 'on' : 'off'} in the chat and Code.`,
             type: 'system',
           });
         }
       });
     });
-
-    // Stack activation
-    el.querySelectorAll('[data-activate-stack]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.activateStack;
-        if (typeof Stacks === 'undefined') return;
-        if (!Stacks.applyStack(id)) return;
-        const stack = Stacks.getStack(id);
-        if (typeof Notify !== 'undefined' && stack) {
-          Notify.send({
-            title: stack.name + ' activated',
-            message: stack.tagline + ' · ' + stack.models.length + ' models enabled',
-            type: 'system',
-          });
-        }
-        // Re-render to reflect the new active state
-        render(el);
-      });
-    });
-
-    // Locked stack → upsell
-    el.querySelectorAll('[data-unlock-stack]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (typeof UpgradeModal !== 'undefined') UpgradeModal.open();
-        else if (typeof Router !== 'undefined') Router.navigate('/wallet');
-      });
-    });
-
-    // Advanced toggle (show/hide individual model grid)
-    const advBtn = el.querySelector('#vault-advanced-toggle');
-    if (advBtn) {
-      advBtn.addEventListener('click', () => {
-        const body = el.querySelector('.vault-advanced-body');
-        if (!body) return;
-        const isHidden = body.hasAttribute('hidden');
-        if (isHidden) {
-          body.removeAttribute('hidden');
-          advBtn.textContent = 'Hide';
-          localStorage.setItem(Utils.KEYS.vaultAdvanced, '1');
-        } else {
-          body.setAttribute('hidden', '');
-          advBtn.textContent = 'Show';
-          localStorage.removeItem(Utils.KEYS.vaultAdvanced);
-        }
-      });
-    }
 
     // Upgrade-to-Pro CTA (visible to free users)
     const upgradeBtn = el.querySelector('#vault-upgrade');

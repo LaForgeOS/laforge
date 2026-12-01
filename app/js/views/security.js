@@ -154,7 +154,6 @@ const SecurityView = (() => {
     const score = _computeScore(checklist);
     const grade = _scoreGrade(score);
     const color = _scoreColor(score);
-    const agents = State.get('agents') || [];
     const circumference = 2 * Math.PI * 54;
     const dashOffset = circumference - (score / 100) * circumference;
 
@@ -165,11 +164,6 @@ const SecurityView = (() => {
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-lock"/></svg>
               <span class="security-stat-num">${CHECKLIST_ITEMS.filter(c => checklist[c.id]).length}/${CHECKLIST_ITEMS.length}</span>
               <span class="security-stat-label">Checklist Complete</span>
-            </div>
-            <div class="security-stat">
-              <span class="status-dot dot-g"></span>
-              <span class="security-stat-num">${agents.length}</span>
-              <span class="security-stat-label">Agents Monitored</span>
             </div>
             <div class="security-stat">
               <span class="status-dot ${_getThreats().filter(t=>t.severity==='high').length ? 'dot-r' : 'dot-g'}"></span>
@@ -202,46 +196,6 @@ const SecurityView = (() => {
               <span class="score-tag" style="background:${score >= 70 && score < 80 ? 'var(--mono, #e8a32e)' : 'var(--border)'}; color:${score >= 70 && score < 80 ? 'var(--mono-ink, #fff)' : 'var(--text)'}">C — Fair (70-79)</span>
               <span class="score-tag" style="background:${score < 70 ? 'var(--mono, #e74c3c)' : 'var(--border)'}; color:${score < 70 ? 'var(--mono-ink, #fff)' : 'var(--text)'}">D/F — Needs Work (&lt;70)</span>
             </div>
-          </div>
-        </div>
-
-        <!-- Agent Permissions -->
-        <div class="security-section">
-          <h3 class="security-section-title">
-            <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-agent"/></svg>
-            Agent Permissions
-          </h3>
-          <p class="text-muted" style="margin:0 0 12px">Control what each agent can access and do.</p>
-          <div class="intg-toolbar">
-            <div class="search-box" style="flex:1;max-width:260px">
-              <svg class="icon icon-sm search-icon" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
-              <input type="text" class="search-input" id="sec-agent-search" placeholder="Search agents..." style="width:100%">
-            </div>
-            <div class="bp-rarity-filters">
-              <button class="bp-rarity-btn active" data-status="all" id="sec-status-all">All</button>
-              <button class="bp-rarity-btn" data-status="active" id="sec-status-active">Active</button>
-              <button class="bp-rarity-btn" data-status="idle" id="sec-status-idle">Idle</button>
-            </div>
-          </div>
-          <div class="security-grid" id="sec-agent-grid">
-            ${agents.length ? agents.map(a => `
-              <div class="security-card">
-                <div class="security-card-header">
-                  <strong>${a.name || 'Unnamed Agent'}</strong>
-                  <span class="badge badge-sm ${a.status === 'active' ? 'badge-ok' : 'badge-warn'}">${a.status || 'idle'}</span>
-                </div>
-                <div class="security-card-body">
-                  <div class="perm-row"><span class="perm-label">Data Scope</span><span class="perm-val">Read-only</span></div>
-                  <div class="perm-row"><span class="perm-label">Tool Access</span><span class="perm-val">Execute</span></div>
-                  <div class="perm-row"><span class="perm-label">Rate Limit</span><span class="perm-val">60 req/min</span></div>
-                  <div class="perm-row"><span class="perm-label">Auto-Revoke</span><span class="perm-val">30 days</span></div>
-                </div>
-              </div>
-            `).join('') : `
-              <div class="security-card security-card-empty">
-                <p class="text-muted">No agents found. Create agents in the <a href="#/bridge/agents">Agents</a> view to manage permissions.</p>
-              </div>
-            `}
           </div>
         </div>
 

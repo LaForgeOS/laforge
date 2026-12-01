@@ -29,10 +29,9 @@ afterEach(() => {
 
 describe('SettingsView — sign out of all devices', () => {
   it('appears only for a signed-in user', async () => {
-    // Signed out, Settings renders the shared sign-in prompt instead of the page.
-    vi.stubGlobal('_authPrompt', vi.fn());
-    await mount(null);
-    expect(_authPrompt).toHaveBeenCalled();
+    // Signed out, Settings renders a sign-in prompt instead of the page.
+    const { el } = await mount(null);
+    expect(el.textContent).toContain('Sign in to access settings.');
     expect(button()).toBeNull();
   });
 
