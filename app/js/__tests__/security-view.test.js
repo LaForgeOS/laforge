@@ -177,6 +177,49 @@ describe('SecurityView', () => {
     expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ message: 'Network down', type: 'error' }));
   });
 
+  it('two-step sign-in: offers to turn it on when off', async () => {
+    vi.stubGlobal('TwoStep', { EVENT: 'nice:two-step', factor: vi.fn(async () => null), openSetup: vi.fn(async () => {}), turnOff: vi.fn() });
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush();
+    const btn = el.querySelector('#sec-two-step-btn');
+    expect(el.querySelector('#sec-two-step').textContent).toContain('Off');
+    expect(btn.textContent).toBe('Turn on');
+    btn.click();
+    await flush();
+    expect(TwoStep.openSetup).toHaveBeenCalled();
+  });
+
+  it('two-step sign-in: shows it on and turns it off after confirming', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('TwoStep', { EVENT: 'nice:two-step', factor: vi.fn(async () => ({ id: 'f1', created_at: '2026-12-01T00:00:00Z' })), openSetup: vi.fn(), turnOff: vi.fn(async () => {}) });
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush();
+    expect(el.querySelector('#sec-two-step .dot-g')).toBeTruthy();
+    el.querySelector('#sec-two-step-btn').click();
+    await flush();
+    expect(TwoStep.turnOff).toHaveBeenCalledWith('f1');
+  });
+
+  it('two-step sign-in: rechecks when it changes, and says so when it cannot check', async () => {
+    let on = false;
+    vi.stubGlobal('TwoStep', { EVENT: 'nice:two-step', factor: vi.fn(async () => (on ? { id: 'f1' } : null)), openSetup: vi.fn(), turnOff: vi.fn() });
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush();
+    on = true;
+    document.dispatchEvent(new CustomEvent('nice:two-step'));
+    await flush();
+    expect(el.querySelector('#sec-two-step-btn').textContent).toBe('Turn off');
+    TwoStep.factor.mockRejectedValueOnce(new Error('offline'));
+    document.dispatchEvent(new CustomEvent('nice:two-step'));
+    await flush();
+    expect(el.querySelector('#sec-two-step').textContent).toContain('Could not check');
+  });
+
+  it('two-step sign-in: signed out, there is nothing to turn on', async () => {
+    const { el } = await mount({ user: null });
+    expect(el.querySelector('#sec-two-step-btn')).toBeNull();
+  });
+
   it('exports data through DataIO', async () => {
     const { el } = await mount({ user: USER, mcp_connections: [] });
     el.querySelector('#sec-export').click();

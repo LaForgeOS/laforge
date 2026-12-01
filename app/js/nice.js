@@ -1541,7 +1541,18 @@ const NICE = (() => {
     // opened) and drops them when the account changes.
     if (typeof McpBridge !== 'undefined') McpBridge.watchAccount();
 
-    SB.auth.onAuthChange((user, _session, event) => {
+    // An account with two-step sign-in stays out until its code is given:
+    // the code turns the session into aal2 and Supabase fires
+    // MFA_CHALLENGE_VERIFIED, which then counts as the sign-in it held back.
+    let heldSignIn = false;
+    SB.auth.onAuthChange((user, session, event) => {
+      if (user && typeof TwoStep !== 'undefined' && TwoStep.needsCode(session)) {
+        if (event === 'SIGNED_IN') heldSignIn = true;
+        State.set('user', null);
+        TwoStep.ask(session).then(ok => { if (!ok) signOut().catch(() => window.location.reload()); });
+        return;
+      }
+      if (event === 'MFA_CHALLENGE_VERIFIED' && heldSignIn) { event = 'SIGNED_IN'; heldSignIn = false; }
       State.set('user', user);
       if (user) {
         // Send the user back to where they were before signing in, if a
@@ -1597,7 +1608,11 @@ const NICE = (() => {
     // shows the toggle only to someone who already opted in.
 
     // Check initial session
-    SB.auth.getUser().then(user => {
+    SB.auth.getUser().then(async user => {
+      if (user && typeof TwoStep !== 'undefined') {
+        const session = await SB.auth.getSession();
+        if (session && TwoStep.needsCode(Object.assign({}, session, { user }))) return;
+      }
       State.set('user', user);
       if (user) { _loadTokenBalance(user); _loadAdminFlag(user); }
     }).catch(() => {
