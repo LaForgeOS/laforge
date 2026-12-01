@@ -189,21 +189,6 @@ describe('ToolRegistry', () => {
     });
   });
 
-  describe('delegate tool', () => {
-    it('registers delegate tool with correct schema', () => {
-      const tool = ToolRegistry.get('delegate');
-      expect(tool).toBeTruthy();
-      expect(tool.name).toBe('Delegate to Agent');
-      expect(tool.schema.required).toContain('task');
-    });
-
-    it('resolves delegate aliases', () => {
-      expect(ToolRegistry.resolve('hand off')?.id).toBe('delegate');
-      expect(ToolRegistry.resolve('assign')?.id).toBe('delegate');
-      expect(ToolRegistry.resolve('ask agent')?.id).toBe('delegate');
-    });
-  });
-
   describe('execute via alias', () => {
     it('executes a tool when called by display name', async () => {
       const result = await ToolRegistry.execute('Calculator', { expression: '10 / 2' });

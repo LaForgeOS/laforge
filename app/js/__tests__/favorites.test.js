@@ -20,7 +20,6 @@ const code = readFileSync(resolve(__dir, '../lib/favorites.js'), 'utf-8')
 eval(code);
 
 const KEY = Utils.KEYS.favorites;
-const BP_KEY = Utils.KEYS.bpFavorites;
 const stored = () => JSON.parse(localStorage.getItem(KEY) || '[]');
 
 describe('Favorites.getAll', () => {

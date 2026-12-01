@@ -555,62 +555,6 @@ const ToolRegistry = (() => {
     },
   });
 
-  /* ── delegate: Invoke another agent by role or name ── */
-  register({
-    id:          'delegate',
-    name:        'Delegate to Agent',
-    description: 'Delegate a subtask to another agent on the same project by role (e.g. "Research", "Content") or by name. The other agent executes the subtask and returns the result.',
-    schema: {
-      type: 'object',
-      properties: {
-        role:   { type: 'string', description: 'Role of the agent to delegate to (e.g. "Research", "Engineering", "Content", "Marketing")' },
-        name:   { type: 'string', description: 'Exact name of the agent (alternative to role)' },
-        task:   { type: 'string', description: 'The subtask to delegate — be specific about what output you need' },
-      },
-      required: ['task'],
-    },
-    execute: async (input) => {
-      if (!input || !input.task) throw new Error('task is required');
-      const agents = (typeof State !== 'undefined' ? State.get('agents') : null) || [];
-      if (!agents.length) throw new Error('No agents available to delegate to');
-
-      // Find target agent by name or role
-      let target = null;
-      if (input.name) {
-        target = agents.find(a => (a.name || '').toLowerCase() === input.name.toLowerCase());
-      }
-      if (!target && input.role) {
-        target = agents.find(a => {
-          const r = (a.config?.role || a.role || a.category || '').toLowerCase();
-          return r === input.role.toLowerCase();
-        });
-      }
-      if (!target) {
-        // Fallback: pick the first agent with a matching keyword in name
-        const keyword = (input.role || input.name || '').toLowerCase();
-        target = agents.find(a => (a.name || '').toLowerCase().includes(keyword));
-      }
-      if (!target) throw new Error('No agent found matching role "' + (input.role || '') + '" or name "' + (input.name || '') + '"');
-
-      // Build a minimal blueprint for the delegate
-      const bp = {
-        id: target.id,
-        name: target.name,
-        config: target.config || { role: target.role || 'General', tools: [], llm_engine: 'gemini-2.5-flash' },
-        description: target.description || '',
-        flavor: '',
-      };
-
-      // Execute via ShipLog (single-shot, no nested tool loops to prevent runaway)
-      if (typeof ShipLog !== 'undefined') {
-        const result = await ShipLog.execute('delegation', bp, input.task);
-        return result ? result.content : 'No response from delegate agent.';
-      }
-
-      throw new Error('ShipLog not available for delegation');
-    },
-  });
-
   /* ═══ Alias Registrations ═══
      Map human-readable labels used by blueprints to actual tool ids.
      Auto-normalized lookup also handles case and spacing variants, but
@@ -647,11 +591,6 @@ const ToolRegistry = (() => {
   registerAlias('now',              'current-time');
   registerAlias('datetime',         'current-time');
   registerAlias('clock',            'current-time');
-
-  // Delegate variants
-  registerAlias('hand off',         'delegate');
-  registerAlias('assign',           'delegate');
-  registerAlias('ask agent',        'delegate');
 
   return { register, registerAlias, deregister, get, resolve, list, execute, getSchemas, isSideEffect };
 })();
