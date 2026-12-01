@@ -4675,6 +4675,7 @@ html:not([data-theme]) .app-main,
   border-radius:var(--radius); padding:18px; display:flex; flex-direction:column; gap:4px;
   transition:border-color .2s, box-shadow .2s, transform .15s;
 }
+.settings-section[hidden] { display:none; }
 .settings-section-title {
   font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-bold);
   color:var(--text); margin:0 0 8px 0;

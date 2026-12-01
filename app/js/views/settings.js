@@ -194,13 +194,15 @@ const SettingsView = (() => {
           </div>
         </div>
 
-        <!-- Privacy & Data -->
-        <div class="settings-section">
+        <!-- Privacy & Data: shown only to someone who already opted in, so
+             they can opt out. The offer itself waits for wording that fits
+             La Forge (it described missions). -->
+        <div class="settings-section" id="set-privacy-section" hidden>
           <h3 class="settings-section-title">Privacy & Data</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Help improve La Forge</span>
-              <span class="settings-row-desc">Let La Forge learn from your missions to build faster, cheaper models. Off by default. Turn off anytime.</span>
+              <span class="settings-row-desc">You chose to let NICE SPACESHIP learn from your use to build faster, cheaper models. Turn it off anytime.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-training-consent" />
@@ -394,7 +396,7 @@ const SettingsView = (() => {
         if (typeof Notify !== 'undefined') {
           Notify.send({
             title: on ? 'Thanks for helping improve La Forge' : 'Data sharing off',
-            message: on ? 'La Forge will learn from your missions.' : 'La Forge will no longer learn from your missions.',
+            message: on ? 'Sharing is back on.' : 'NICE SPACESHIP will no longer learn from your use.',
             type: 'system',
           });
         }
@@ -500,6 +502,7 @@ const SettingsView = (() => {
     try {
       const profile = await SB.db('profiles').get(user.id);
       cb.checked = !!(profile && profile.training_consent);
+      if (cb.checked) document.getElementById('set-privacy-section')?.removeAttribute('hidden');
     } catch (e) { /* leave unchecked (opt-in default) on read failure */ }
   }
 

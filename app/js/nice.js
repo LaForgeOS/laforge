@@ -1594,7 +1594,7 @@ const NICE = (() => {
 
     // The one-time training-data consent ask (ConsentPrompt.init) is off:
     // its wording covers missions, which La Forge does not have. Settings
-    // keeps the toggle for anyone who already answered.
+    // shows the toggle only to someone who already opted in.
 
     // Check initial session
     SB.auth.getUser().then(user => {
