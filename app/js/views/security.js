@@ -54,9 +54,9 @@ const SecurityView = (() => {
     const f = _twoStep.factor;
     if (f) {
       const since = f.created_at ? ' Added ' + _esc(Utils.formatDate(f.created_at)) + '.' : '';
-      return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'This app asks for a code from your authenticator app each time you sign in. La Forge\'s servers do not check for the code yet, so it guards the app, not your account\'s data.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>');
+      return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'Each sign-in asks for a code from your authenticator app. Until you enter it, La Forge\'s servers keep your account\'s data locked, on every device.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>');
     }
-    return _row('Off', 'Have this app ask for a code from an authenticator app each time you sign in.', '<button class="btn btn-sm" id="sec-two-step-btn" data-action="on">Turn on</button>');
+    return _row('Off', 'Ask for a code from an authenticator app each time you sign in, so a password alone can\'t open your account.', '<button class="btn btn-sm" id="sec-two-step-btn" data-action="on">Turn on</button>');
   }
 
   function _connectionsBody(user) {
@@ -151,7 +151,7 @@ const SecurityView = (() => {
       btn.disabled = true;
       try {
         if (btn.dataset.action === 'on') await TwoStep.openSetup();
-        else if (confirm('Turn off two-step sign-in? This app will stop asking for a code when you sign in.')) await TwoStep.turnOff(_twoStep.factor.id);
+        else if (confirm('Turn off two-step sign-in? La Forge will stop asking for a code when you sign in.')) await TwoStep.turnOff(_twoStep.factor.id);
       } catch (err) {
         if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in', message: err?.message || 'Something went wrong. Try again.', type: 'error' });
       }

@@ -2,12 +2,13 @@
    TwoStep — two-step sign-in with an authenticator app (Supabase TOTP)
 
    Turning it on adds a TOTP factor to the account; once it is verified,
-   this app asks for a code after every sign-in before it lets the
-   account in: nice.js runs every session it gets through gate. The
-   Security page turns it on and off.
+   a sign-in owes a code before it reaches the account: nice.js runs every
+   session it gets through gate, which asks for it. The Security page
+   turns it on and off.
 
-   The server does not require the code yet (no aal2 check in RLS or the
-   edge functions), so this guards the app, not the account's data.
+   The server enforces it: row security (the mfa_required policy) and the
+   edge functions refuse an aal1 session on an account with a verified
+   factor. This module only asks for the code.
 
    gate and needsCode read the session they are given and never await
    Supabase, so they are safe inside onAuthStateChange, where awaiting the
@@ -147,7 +148,7 @@ const TwoStep = (() => {
     const s = await start();
     const dlg = _open('two-step-setup', 'Turn on two-step sign-in', `
       <form class="two-step-form" novalidate>
-        <p class="settings-row-desc">This app will ask for a code from your authenticator each time you sign in. La Forge's servers do not check for the code yet, so it guards the app, not your account's data. Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
+        <p class="settings-row-desc">Each time you sign in, La Forge will ask for a code from your authenticator app, and your account's data stays locked until you enter it. Scan this with an authenticator app, such as Google Authenticator, 1Password or Authy.</p>
         <img class="two-step-qr" src="${Utils.escAttr(s.qr)}" alt="QR code for your authenticator app" width="180" height="180">
         <p class="settings-row-desc">Or type this setup key into the app: <code class="two-step-secret">${_esc(s.secret)}</code>. Keep it somewhere safe: it adds La Forge to a new phone.</p>
         ${_codeField('two-step-setup-code')}
@@ -160,7 +161,7 @@ const TwoStep = (() => {
     _wire(dlg, async (code) => {
       await finish(s.id, code);
       _close(dlg);
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in is on', message: 'This app will ask for a code each time you sign in.', type: 'success' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in is on', message: 'La Forge will ask for a code each time you sign in.', type: 'success' });
     });
   }
 
