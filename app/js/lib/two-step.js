@@ -10,6 +10,12 @@
    edge functions refuse an aal1 session on an account with a verified
    factor. This module only asks for the code.
 
+   Recovery codes: Supabase Auth has none for app accounts, so the
+   mfa-recovery edge function keeps ten single-use codes per account,
+   made when two-step is turned on. Using one turns two-step off and signs
+   out the account's other sessions; Supabase can't otherwise let in a
+   session that has no code.
+
    gate and needsCode read the session they are given and never await
    Supabase, so they are safe inside onAuthStateChange, where awaiting the
    client would wait on the auth lock forever.
@@ -74,6 +80,34 @@ const TwoStep = (() => {
 
   async function finish(factorId, code) { await _verify(factorId, code); _emit(); }
 
+  async function _recovery(action, extra) {
+    const fns = typeof SB !== 'undefined' && SB.client && SB.client.functions;
+    if (!fns) throw new Error('Sign-in is not available right now.');
+    const { data, error } = await fns.invoke('mfa-recovery', { body: Object.assign({ action }, extra || {}) });
+    if (error) {
+      let msg = '';
+      try { msg = (await error.context.json()).error || ''; } catch { /* not JSON */ }
+      throw new Error(msg || 'Something went wrong. Try again.');
+    }
+    return data || {};
+  }
+
+  /** { left, total } recovery codes for the signed-in account. */
+  function recoveryStatus() { return _recovery('status'); }
+
+  /** Ten new recovery codes; the old ones stop working. */
+  async function newCodes() { return (await _recovery('generate')).codes || []; }
+
+  /* Spends a recovery code for a session that owes its code: two-step goes
+     off, so the refreshed session no longer needs one and the gate lets it
+     in on the auth event the refresh fires. */
+  async function useCode(code) {
+    await _recovery('use', { code: String(code) });
+    const auth = SB.client && SB.client.auth;
+    if (auth && auth.refreshSession) await auth.refreshSession();
+    _emit();
+  }
+
   async function turnOff(factorId) {
     const mfa = _mfa();
     if (!mfa) throw new Error('Sign-in is not available right now.');
@@ -100,7 +134,7 @@ const TwoStep = (() => {
     const dlg = document.getElementById(id);
     dlg.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
-      const f = [...dlg.querySelectorAll('button, input, a[href]')].filter(x => !x.disabled);
+      const f = [...dlg.querySelectorAll('button, input, a[href]')].filter(x => !x.disabled && !x.closest('[hidden]'));
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -116,6 +150,43 @@ const TwoStep = (() => {
     if (back) back.focus();
     _returnTo = null;
     _returnId = '';
+  }
+
+  /* Shows new recovery codes once, with Copy and Download. Resolves when
+     the person closes it. */
+  function showCodes(codes) {
+    return new Promise((resolve) => {
+      const list = codes.map(c => `<li>${_esc(c)}</li>`).join('');
+      const dlg = _open('two-step-codes', 'Save your recovery codes', `
+        <div class="two-step-form">
+          <p class="settings-row-desc">If you lose your phone, a recovery code gets you back in. Each one works once, and using one turns two-step sign-in off until you set it up again. Keep them somewhere safe, like a password manager. You won't see them again.</p>
+          <ul class="two-step-codes">${list}</ul>
+          <p class="two-step-error" role="status" aria-live="polite"></p>
+          <div class="two-step-actions">
+            <button type="button" class="btn btn-sm" data-copy>Copy</button>
+            <button type="button" class="btn btn-sm" data-download>Download</button>
+            <button type="button" class="btn btn-sm btn-primary" data-done>Done</button>
+          </div>
+        </div>`);
+      const text = 'La Forge recovery codes\n\n' + codes.join('\n') + '\n';
+      const note = dlg.querySelector('.two-step-error');
+      dlg.querySelector('[data-copy]').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(text); note.textContent = 'Copied.'; }
+        catch { note.textContent = 'Could not copy. Select the codes and copy them yourself.'; }
+      });
+      dlg.querySelector('[data-download]').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+        a.download = 'la-forge-recovery-codes.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 0);
+      });
+      const done = dlg.querySelector('[data-done]');
+      done.addEventListener('click', () => { _close(dlg); resolve(); });
+      done.focus();
+    });
   }
 
   const _codeField = (id) => `
@@ -161,7 +232,14 @@ const TwoStep = (() => {
     _wire(dlg, async (code) => {
       await finish(s.id, code);
       _close(dlg);
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in is on', message: 'La Forge will ask for a code each time you sign in.', type: 'success' });
+      let codes = [];
+      try { codes = await newCodes(); } catch { /* told below */ }
+      if (codes.length) { await showCodes(codes); _emit(); }
+      if (typeof Notify !== 'undefined') {
+        Notify.send(codes.length
+          ? { title: 'Two-step sign-in is on', message: 'La Forge will ask for a code each time you sign in.', type: 'success' }
+          : { title: 'Two-step sign-in is on', message: 'Recovery codes could not be made. Make them in Security, so a lost phone does not lock you out.', type: 'warning' });
+      }
     });
   }
 
@@ -181,8 +259,19 @@ const TwoStep = (() => {
           <p class="settings-row-desc">Two-step sign-in is on for this account. Open your authenticator app and enter the code it shows for La Forge.</p>
           ${_codeField('two-step-ask-code')}
           <div class="two-step-actions">
+            <button type="button" class="btn btn-sm two-step-alt" data-recover>Use a recovery code</button>
             <button type="button" class="btn btn-sm" data-signout>Sign out</button>
             <button type="submit" class="btn btn-sm btn-primary">Continue</button>
+          </div>
+        </form>
+        <form class="two-step-form two-step-recover" novalidate hidden>
+          <p class="settings-row-desc">Enter one of the recovery codes you saved when you turned on two-step sign-in. It turns two-step sign-in off and signs you out everywhere else, so set it up again afterwards.</p>
+          <label class="two-step-label" for="two-step-recover-code">Recovery code</label>
+          <input class="two-step-code" id="two-step-recover-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" required aria-describedby="two-step-recover-code-error">
+          <p class="two-step-error" id="two-step-recover-code-error" role="alert"></p>
+          <div class="two-step-actions">
+            <button type="button" class="btn btn-sm" data-back>Back</button>
+            <button type="submit" class="btn btn-sm btn-primary">Use code</button>
           </div>
         </form>`);
       // Supabase fires MFA_CHALLENGE_VERIFIED inside _verify, so the gate may
@@ -192,6 +281,32 @@ const TwoStep = (() => {
       _settle = settle;
       dlg.querySelector('[data-signout]').addEventListener('click', () => settle(false));
       _wire(dlg, async (code) => { await _verify(factorId, code); settle(true); });
+      const [askForm, recoverForm] = dlg.querySelectorAll('form');
+      const swap = (toRecover) => {
+        askForm.hidden = toRecover;
+        recoverForm.hidden = !toRecover;
+        (toRecover ? recoverForm : askForm).querySelector('input').focus();
+      };
+      dlg.querySelector('[data-recover]').addEventListener('click', () => swap(true));
+      dlg.querySelector('[data-back]').addEventListener('click', () => swap(false));
+      const rInput = recoverForm.querySelector('input');
+      const rErr = recoverForm.querySelector('.two-step-error');
+      const rSubmit = recoverForm.querySelector('[type="submit"]');
+      recoverForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (rInput.value.replace(/[^0-9a-z]/gi, '').length !== 16) { rErr.textContent = 'A recovery code has 16 letters and numbers.'; rInput.focus(); return; }
+        rSubmit.disabled = true;
+        rErr.textContent = '';
+        try {
+          await useCode(rInput.value);
+          settle(true);
+          if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in is off', message: 'You used a recovery code. Turn two-step sign-in on again in Security.', type: 'warning' });
+        } catch (x) {
+          rSubmit.disabled = false;
+          rErr.textContent = (x && x.message) || 'That recovery code did not work.';
+          rInput.select();
+        }
+      });
     }).finally(() => { _pending = null; _settle = null; });
     return _pending;
   }
@@ -226,5 +341,6 @@ const TwoStep = (() => {
   }
 
   return { EVENT, needsCode, gate, onSignOut, dismiss, factor, start, finish, turnOff, openSetup, ask,
+    recoveryStatus, newCodes, useCode, showCodes,
     _test: { aal: _aal, reset: () => { _held = false; _heldSignIn = false; _onSignOut = () => {}; } } };
 })();
