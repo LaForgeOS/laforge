@@ -10,18 +10,18 @@
   <meta name="theme-color" content="#ffffff" />
   <meta name="description" content="La Forge: the open-source app where AI models work together. Chat with many models in NICE, build with them in Code." />
   <meta property="og:title" content="La Forge" />
-  <meta property="og:description" content="Build, deploy, and manage your AI agent fleet. Hundreds of blueprints, multi-agent orchestration, real-time missions." />
+  <meta property="og:description" content="La Forge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://nicespaceship.ai" />
-  <meta property="og:image" content="https://nicespaceship.ai/assets/og-image.png" />
+  <meta property="og:url" content="https://laforgeos.com/app/" />
+  <meta property="og:image" content="https://laforgeos.com/assets/laforge-icon-512.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:site_name" content="NICE SPACESHIP" />
+  <meta property="og:site_name" content="La Forge" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:site" content="@nicespaceship" />
   <meta name="twitter:title" content="La Forge" />
-  <meta name="twitter:description" content="Build, deploy, and manage your AI agent fleet. Hundreds of blueprints, multi-agent orchestration." />
-  <meta name="twitter:image" content="https://nicespaceship.ai/assets/og-image.png" />
+  <meta name="twitter:description" content="La Forge: the open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer." />
+  <meta name="twitter:image" content="https://laforgeos.com/assets/laforge-icon-512.png" />
   <title>La Forge</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="/assets/laforge/laforge-mark-dark.svg" type="image/svg+xml" /><link rel="icon" href="/assets/laforge/laforge-mark-light.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)" />
@@ -251,9 +251,8 @@
 <aside class="app-sidebar" id="app-sidebar" role="navigation" aria-label="Main navigation">
   <!-- Sidebar header, laid out like Claude's: the open / close toggle and
        back / forward on the left, the NICE / Code switch as two icons on the
-       right, each naming itself on hover (data-tip). Blueprints is off the
-       switch while it is reworked (Ben, 2026-11-28); the account menu still
-       opens it. Collapsed, only the toggle shows. Themes (#btn-hud, in the
+       right, each naming itself on hover (data-tip). Collapsed, only the
+       toggle shows. Themes (#btn-hud, in the
        account menu) opens the HUD panel above the footer. -->
   <div class="side-header">
     <div class="side-header-nav">
@@ -288,7 +287,7 @@
   </nav>
 
   <!-- What the open mode lists, rendered by nice.js: NICE's projects and
-       chats, Code's recent folders, or the spaceships in Blueprints. -->
+       chats, or Code's recent folders. -->
   <div class="side-ships" id="side-ships"></div>
 
   <div id="sidebar-favorites" class="sidebar-favorites"></div>
@@ -351,10 +350,6 @@
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-palette"/></svg>
         <span>Themes</span>
       </button>
-      <a href="#/blueprints" class="side-popover-item" role="menuitem" data-view="blueprints">
-        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-blueprint"/></svg>
-        <span>Blueprints</span>
-      </a>
       <a href="#/connections" class="side-popover-item" role="menuitem" data-view="connections">
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-integrations"/></svg>
         <span>Connections</span>
@@ -364,11 +359,6 @@
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-lock"/></svg>
         <span>Security</span>
         <span class="nav-alert-dot" id="alert-dot-security" hidden></span>
-      </a>
-      <a href="#/moderation" class="side-popover-item admin-only" role="menuitem" data-view="moderation" hidden>
-        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-alert"/></svg>
-        <span>Moderation</span>
-        <span class="nav-alert-dot" id="alert-dot-moderation" hidden></span>
       </a>
       <div class="side-menu-sep" role="separator"></div>
       <button type="button" class="side-popover-item" role="menuitem" id="btn-logout">
@@ -419,74 +409,18 @@
   <div class="app-view-content" id="app-view" aria-live="polite">
     <!-- Views rendered here by router -->
   </div>
-  <!-- Monitor: AI response overlay that takes over the viewport -->
-  <div class="nice-monitor" id="nice-monitor" aria-live="polite">
-    <div class="nice-monitor-inner">
-      <button class="nice-monitor-back" id="nice-monitor-back" aria-label="Back to dashboard">&larr; Back</button>
-      <div class="nice-monitor-content" id="nice-monitor-content"></div>
-    </div>
-  </div>
 </main>
 
-<!-- ═══ PREVIEW PANEL (slide-out right) ═══ -->
-<div class="preview-drag-handle" id="preview-drag-handle" title="Drag to resize"></div>
-<div class="preview-panel" id="preview-panel">
-  <div class="preview-header">
-    <div class="preview-tabs">
-      <button class="preview-tab active" data-tab="browser">Browser</button>
-      <button class="preview-tab" data-tab="output">Output</button>
-      <button class="preview-tab" data-tab="console">Console</button>
-    </div>
-    <div class="preview-actions">
-      <button class="preview-nav-btn" id="preview-back" aria-label="Back" title="Back">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-      </button>
-      <button class="preview-nav-btn" id="preview-forward" aria-label="Forward" title="Forward">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 6 15 12 9 18"/></svg>
-      </button>
-      <button class="preview-nav-btn" id="preview-refresh" aria-label="Refresh" title="Refresh">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-      </button>
-      <input class="preview-url" id="preview-url" type="text" placeholder="Enter URL..." autocomplete="off" />
-      <div class="preview-viewport-group">
-        <button class="preview-viewport-btn" data-viewport="mobile" title="Mobile (375px)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>
-        </button>
-        <button class="preview-viewport-btn" data-viewport="tablet" title="Tablet (768px)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>
-        </button>
-        <button class="preview-viewport-btn active" data-viewport="desktop" title="Desktop (100%)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        </button>
-      </div>
-      <button class="preview-close" id="preview-close" aria-label="Close preview">&times;</button>
-    </div>
-  </div>
-  <div class="preview-body">
-    <div class="preview-iframe-wrap">
-      <iframe class="preview-iframe" id="preview-iframe" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Preview"></iframe>
-    </div>
-    <div class="preview-output" id="preview-output" style="display:none"></div>
-    <div class="preview-console" id="preview-console" style="display:none">
-      <div class="preview-console-header">
-        <span>Console</span>
-        <button class="preview-console-clear-btn" id="preview-console-clear">Clear</button>
-      </div>
-      <div class="preview-console-list"></div>
-    </div>
-  </div>
-</div>
 
 <!-- ═══ BOTTOM TAB BAR (Mobile) ═══ -->
 <nav class="app-tabbar" id="app-tabbar" aria-label="Main navigation">
-  <a href="#/crew" class="tab" data-tab="crew">
-    <svg class="icon icon-tab" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-agent"/></svg>
-    <span data-term="crew">Team</span>
-    <span class="nav-alert-dot nav-alert-dot--corner" id="tab-crew-alert-dot" hidden></span>
+  <a href="#/" class="tab" data-tab="chats">
+    <svg class="icon icon-tab" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-orchestrate"/></svg>
+    <span>Chats</span>
   </a>
-  <a href="#/blueprints" class="tab" data-tab="blueprints">
-    <svg class="icon icon-tab" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-blueprint"/></svg>
-    <span>Blueprints</span>
+  <a href="#/connections" class="tab" data-tab="connections">
+    <svg class="icon icon-tab" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><use href="#icon-integrations"/></svg>
+    <span>Connections</span>
   </a>
 </nav>
 
@@ -521,83 +455,40 @@
 <script defer src="./js/lib/state.js?v=55"></script>
 <script defer src="./js/lib/utils.js?v=55"></script>
 <script defer src="./js/lib/markdown.js?v=55"></script>
-<script defer src="./js/lib/cost-utils.js?v=55"></script>
 <script defer src="./js/lib/cselect.js?v=55"></script>
 <script defer src="./js/lib/attachment-utils.js?v=55"></script>
 <script defer src="./js/lib/terminology.js?v=55"></script>
 <script defer src="./js/lib/skin.js?v=55"></script>
-<script defer src="./js/lib/rate-limiter.js?v=55"></script>
 <script defer src="./js/lib/supabase.js?v=55"></script>
 <script defer src="./js/lib/offline-queue.js?v=55"></script>
 <script defer src="./js/lib/router.js?v=55"></script>
-<script defer src="./js/lib/blueprint-utils.js?v=55"></script>
-<script defer src="./js/lib/roles.js?v=55"></script>
 <script defer src="./js/lib/docs-content.js?v=55"></script>
 <script defer src="./js/lib/model-catalog.js?v=55"></script>
 <script defer src="./js/lib/own-keys.js?v=55"></script>
-<script defer src="./js/lib/space-cards.js?v=55"></script>
 <script defer src="./js/lib/chat-store.js?v=55"></script>
-<script defer src="./js/lib/crew-matcher.js?v=55"></script>
-<script defer src="./js/lib/card-renderer.js?v=55"></script>
-<script defer src="./js/lib/jarvis-hud.js?v=55"></script>
-<script defer src="./js/lib/hal-core.js?v=55"></script>
-<script defer src="./js/lib/default-core.js?v=55"></script>
-<script defer src="./js/lib/core-reactor.js?v=55"></script>
-<script defer src="./js/lib/core-voice.js?v=55"></script>
-<script defer src="./js/views/home.js?v=55"></script>
-<script defer src="./js/views/chat.js?v=55"></script>
 <script defer src="./js/views/nice-chat.js?v=55"></script>
 <script defer src="./js/views/code.js?v=55"></script>
-<script defer src="./js/views/crew.js?v=55"></script>
-<script defer src="./js/views/outbox.js?v=55"></script>
 <script defer src="./js/views/profile.js?v=55"></script>
 <script defer src="./js/views/alerts.js?v=55"></script>
-<script defer src="./js/views/agents.js?v=55"></script>
 <script defer src="./js/views/vault.js?v=55"></script>
-<script defer src="./js/views/agent-builder.js?v=55"></script>
-<script defer src="./js/views/spaceship-builder.js?v=55"></script>
-<script defer src="./js/views/missions.js?v=55"></script>
-<script defer src="./js/views/mission-composer.js?v=55"></script>
-<script defer src="./js/views/spaceships.js?v=55"></script>
-<script defer src="./js/views/schematic.js?v=55"></script>
-<script defer src="./js/views/blueprints.js?v=55"></script>
-<script defer src="./js/views/analytics.js?v=55"></script>
-<script defer src="./js/views/cost.js?v=55"></script>
 <script defer src="./js/views/integrations.js?v=55"></script>
 <script defer src="./js/views/security.js?v=55"></script>
 <script defer src="./js/views/connections.js?v=55"></script>
-<script defer src="./js/views/moderation.js?v=55"></script>
 <script defer src="./js/views/settings.js?v=55"></script>
 <script defer src="./js/views/wallet.js?v=55"></script>
-<script defer src="./js/views/audit-log.js?v=55"></script>
 <script defer src="./js/views/theme-creator.js?v=55"></script>
-<script defer src="./js/lib/preview-panel.js?v=55"></script>
-<script defer src="./js/views/prompt-panel.js?v=55"></script>
-<script defer src="./js/views/ship-log-view.js?v=55"></script>
 <script defer src="./js/lib/audit-log.js?v=55"></script>
-<script defer src="./js/lib/onboarding.js?v=55"></script>
 <script defer src="./js/lib/consent-prompt.js?v=55"></script>
 <script defer src="./js/lib/data-io.js?v=55"></script>
-<script defer src="./js/lib/activity-feed.js?v=55"></script>
 <script defer src="./js/lib/quick-notes.js?v=55"></script>
 <script defer src="./js/lib/favorites.js?v=55"></script>
 <script defer src="./js/lib/notify.js?v=55"></script>
 <script defer src="./js/lib/command-palette.js?v=55"></script>
 <script defer src="./js/lib/keyboard.js?v=55"></script>
-<script defer src="./js/lib/blueprint-markdown.js?v=55"></script>
-<script defer src="./js/lib/crew-generator.js?v=55"></script>
-<script defer src="./js/lib/ship-slots.js?v=55"></script>
-<script defer src="./js/lib/blueprints.js?v=55"></script>
-<script defer src="./js/lib/community-publish.js?v=55"></script>
 <script defer src="./js/lib/token-config.js?v=55"></script>
 <script defer src="./js/lib/stripe-config.js?v=55"></script>
-<script defer src="./js/lib/stacks.js?v=55"></script>
 <script defer src="./js/lib/llm-config.js?v=55"></script>
-<script defer src="./js/lib/model-intel.js?v=55"></script>
 <script defer src="./js/lib/prompt-builder.js?v=55"></script>
-<script defer src="./js/lib/agent-memory.js?v=55"></script>
-<script defer src="./js/lib/quality-gate.js?v=55"></script>
-<script defer src="./js/lib/ship-templates.js?v=55"></script>
 <script defer src="./js/lib/safe-expr.js?v=55"></script>
 <script defer src="./js/lib/tool-registry.js?v=55"></script>
 <script defer src="./js/lib/code-tools.js?v=55"></script>
@@ -606,22 +497,10 @@
 <script defer src="./js/lib/browser-tools.js?v=55"></script>
 <script defer src="./js/lib/chat-browse.js?v=55"></script>
 <script defer src="./js/lib/mcp-bridge.js?v=55"></script>
-<script defer src="./js/lib/agent-activity.js?v=55"></script>
-<script defer src="./js/lib/llm-activity.js?v=55"></script>
 <script defer src="./js/lib/agent-executor.js?v=55"></script>
-<script defer src="./js/lib/ship-log.js?v=55"></script>
-<script defer src="./js/lib/ship-behaviors.js?v=55"></script>
-<script defer src="./js/lib/mission-runner.js?v=55"></script>
-<script defer src="./js/lib/workflow-engine.js?v=55"></script>
 <script defer src="./js/lib/subscription.js?v=55"></script>
 <script defer src="./js/lib/upgrade-modal.js?v=55"></script>
-<script defer src="./js/lib/setup-wizard.js?v=55"></script>
-<script defer src="./js/lib/ship-setup-wizard.js?v=55"></script>
-<script defer src="./js/lib/crew-designer.js?v=55"></script>
-<script defer src="./js/lib/content-queue.js?v=55"></script>
 <script defer src="./js/lib/alert-counts.js?v=55"></script>
-<script defer src="./js/lib/media-tools.js?v=55"></script>
-<script defer src="./js/lib/virtual-fs.js?v=55"></script>
 <script defer src="./js/views/docs.js?v=55"></script>
 <script defer src="./js/lib/auth-modal.js?v=55"></script>
 <script defer src="./js/nice.js?v=55"></script>
@@ -629,9 +508,5 @@
 <!-- Screen reader announcer (a11y) -->
 <div id="sr-announcer" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
 
-<div class="side-picker-popup" id="bp-create-picker">
-  <a href="#/bridge/agents/new" class="side-picker-item">Agent</a>
-  <a href="#/bridge/spaceships/new" class="side-picker-item" data-term="spaceship">Project</a>
-</div>
 </body>
 </html>

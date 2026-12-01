@@ -8,37 +8,21 @@ const Keyboard = (() => {
   let _timer = null;
   const CHORD_TIMEOUT = 500;
 
-  // Chord handlers are static; the `label` for theme-aware entries (e.g.
-  // Missions → Assignments under Office) is a factory so the help overlay
-  // picks up the active theme's vocabulary each time it's opened. Non-
-  // themed labels stay as plain strings.
-  const _goMissions = () => `Go ${Terminology.label('mission', { plural: true })}`;
-  const _goShips = () => `Go ${Terminology.label('spaceship', { plural: true })}`;
-  // The chord opens Alerts; only the sci-fi themes call that Comms.
+  // The chord opens Alerts; only the sci-fi themes call that Comms. A
+  // label factory picks up the active theme each time the help opens.
   const _goAlerts = () => Terminology.pick('Go Alerts', 'Go Comms');
-  const _goLog = () => Terminology.pick('Go Activity log', 'Go Captain\'s Log');
   const SHORTCUTS = [
     // Navigation chords: G + letter
     { chord: ['g', 'h'], label: 'Go Home', action: () => Router.navigate('#/') },
-    { chord: ['g', 'a'], label: 'Go Agents',       action: () => Router.navigate('#/bridge/agents') },
-    { chord: ['g', 's'], label: _goShips,          action: () => Router.navigate('#/bridge/spaceships') },
-    { chord: ['g', 'm'], label: _goMissions,       action: () => Router.navigate('#/missions') },
-    { chord: ['g', 'b'], label: 'Go Blueprints',   action: () => Router.navigate('#/blueprints') },
-    { chord: ['g', 'n'], label: 'Go Operations',   action: () => Router.navigate('#/analytics') },
     { chord: ['g', 'c'], label: _goAlerts,         action: () => Router.navigate('#/alerts') },
     { chord: ['g', 'v'], label: 'Go Models',       action: () => Router.navigate('#/connections?tab=models') },
     { chord: ['g', 'p'], label: 'Go Profile',      action: () => Router.navigate('#/profile') },
     { chord: ['g', 't'], label: 'Go Settings',     action: () => Router.navigate('#/settings') },
-    { chord: ['g', 'r'], label: _goMissions,       action: () => Router.navigate('#/missions') },
-    { chord: ['g', 'l'], label: _goLog, action: () => Router.navigate('#/bridge?tab=operations&sub=log') },
-    // Creation chords: N + letter
-    { chord: ['n', 'a'], label: 'New Agent',        action: () => Router.navigate('#/bridge/agents/new') },
     // Single key
     { chord: ['?'],      label: 'Show Shortcuts',   action: () => Keyboard.showHelp() },
     // Modifier shortcuts (handled separately in _handleKey, listed here for help overlay)
     { chord: ['⌘',','],     label: 'Settings',        action: () => {} },
     { chord: ['⌘','/'],     label: 'Show Shortcuts',  action: () => {} },
-    { chord: ['⌘','⇧','P'], label: 'Toggle Preview',  action: () => {} },
     { chord: ['⌘','⇧','O'], label: 'New Chat',        action: () => {} },
   ];
 
@@ -48,13 +32,6 @@ const Keyboard = (() => {
   }
 
   function _handleKey(e) {
-    // Cmd/Ctrl+Shift+P → toggle preview panel
-    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
-      e.preventDefault();
-      if (typeof PreviewPanel !== 'undefined') PreviewPanel.toggle();
-      return;
-    }
-
     // Cmd/Ctrl+Shift+O → new chat (Claude/ChatGPT convention)
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();

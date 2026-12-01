@@ -110,36 +110,23 @@ globalThis.State = (() => {
 // Load real IIFE modules into global scope (order matters for dependencies)
 loadScriptGlobal('lib/utils.js');
 loadScriptGlobal('lib/markdown.js'); // reply rendering for the chat, Code, Space and crew cards
-loadScriptGlobal('lib/cost-utils.js'); // cost.js + analytics.js share these helpers; loadCostData reads State/SB at call-time
 loadScriptGlobal('lib/attachment-utils.js'); // pure leaf; agent-executor + ship-log call AttachmentUtils.buildUserContent
 loadScriptGlobal('lib/terminology.js');   // noun SSOT; command-palette + views read this
 loadScriptGlobal('lib/audit-log.js');
-loadScriptGlobal('lib/onboarding.js');  // Depends on AuditLog + State (both already available)
-loadScriptGlobal('lib/content-queue.js'); // Depends on Utils + State
 loadScriptGlobal('lib/alert-counts.js');  // Depends on State + ContentQueue
 loadScriptGlobal('lib/notify.js');
 loadScriptGlobal('lib/llm-config.js');  // BlueprintUtils.calcAgentRarity calls LLMConfig.canonicalize
 loadScriptGlobal('lib/token-config.js'); // SSOT for token pools
 loadScriptGlobal('lib/data-io.js');
 loadScriptGlobal('lib/command-palette.js');
-loadScriptGlobal('lib/blueprint-markdown.js');
 loadScriptGlobal('lib/prompt-builder.js');
 loadScriptGlobal('lib/safe-expr.js');      // calculator + workflow conditions evaluate through it
 loadScriptGlobal('lib/tool-registry.js');
 loadScriptGlobal('lib/own-keys.js');       // models on the user's own keys (desktop app)
 loadScriptGlobal('lib/code-tools.js');     // the Code agent's tools (desktop host)
 loadScriptGlobal('lib/nav-commands.js');  // bus Phase 2 nav/UI verbs; registers on init()
-loadScriptGlobal('lib/virtual-fs.js');
 loadScriptGlobal('lib/browser-tools.js');
-loadScriptGlobal('lib/blueprint-utils.js');
-loadScriptGlobal('lib/crew-matcher.js');
-loadScriptGlobal('lib/card-renderer.js');
-loadScriptGlobal('lib/agent-memory.js');
-loadScriptGlobal('lib/ship-behaviors.js');
 loadScriptGlobal('lib/mcp-bridge.js');
-loadScriptGlobal('lib/model-intel.js');
-loadScriptGlobal('lib/agent-activity.js');
-loadScriptGlobal('lib/llm-activity.js');
 // AgentExecutor reads vision flags for tool screenshots. A UMD module: under
 // vitest it exports instead of setting the global.
 globalThis.ModelCatalog = createRequire(import.meta.url)('../lib/model-catalog.js');

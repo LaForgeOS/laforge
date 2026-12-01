@@ -11,15 +11,10 @@ const Favorites = (() => {
   // Icon map for known routes
   const ICONS = {
     '/':             '#icon-home',
-    '/missions':     '#icon-task',
-    '/blueprints':   '#icon-blueprint',
-    '/analytics':    '#icon-analytics',
-    '/cost':         '#icon-dollar',
-    '/comms':        '#icon-comms',
-    '/vault':        '#icon-lock',
+    '/connections':  '#icon-integrations',
+    '/wallet':       '#icon-dollar',
     '/profile':      '#icon-profile',
     '/settings':     '#icon-settings',
-    '/log':          '#icon-log',
     '/theme-editor': '#icon-palette',
     '/theme-creator':'#icon-palette',
   };
@@ -140,33 +135,5 @@ const Favorites = (() => {
     btn.title = isFav ? 'Remove from favorites' : 'Add to favorites';
   }
 
-  /* ── Blueprint Favorites ── */
-  const BP_KEY = Utils.KEYS.bpFavorites;
-
-  function _loadBpFavs() {
-    try { return JSON.parse(localStorage.getItem(BP_KEY)) || []; } catch { return []; }
-  }
-
-  function addBlueprint(bpId) {
-    const favs = _loadBpFavs();
-    if (favs.includes(bpId)) return false;
-    favs.push(bpId);
-    localStorage.setItem(BP_KEY, JSON.stringify(favs));
-    return true;
-  }
-
-  function removeBlueprint(bpId) {
-    const favs = _loadBpFavs().filter(id => id !== bpId);
-    localStorage.setItem(BP_KEY, JSON.stringify(favs));
-  }
-
-  function isBlueprintFavorite(bpId) {
-    return _loadBpFavs().includes(bpId);
-  }
-
-  function getBlueprintFavorites() {
-    return _loadBpFavs();
-  }
-
-  return { init, add, remove, isFavorite, toggleCurrent, getAll, render, addBlueprint, removeBlueprint, isBlueprintFavorite, getBlueprintFavorites };
+  return { init, add, remove, isFavorite, toggleCurrent, getAll, render };
 })();

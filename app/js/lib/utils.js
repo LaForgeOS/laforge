@@ -91,15 +91,6 @@ const Utils = (() => {
       d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   }
 
-  /** Captain's Log stardate: "SD <year>.<day-of-year>", e.g. "SD 2026.301". */
-  function toStardate(ts) {
-    if (!ts) return '';
-    const d = new Date(ts);
-    const year = d.getFullYear();
-    const dayOfYear = Math.floor((d - new Date(year, 0, 0)) / 86400000);
-    return `SD ${year}.${String(dayOfYear).padStart(3, '0')}`;
-  }
-
   /**
    * Sanitize a user-provided callsign before it's interpolated into the
    * system prompt. The callsign is user-controlled (stored in localStorage,
@@ -125,10 +116,8 @@ const Utils = (() => {
    * `await SB.auth.getSession()` for render-path gates.
    *
    * Used by any surface that reads per-user state from localStorage (chat
-   * history, conversations, agent memory) so that an anonymous visit on a
-   * shared browser doesn't render the previous account's data. Surfaced here
-   * (instead of a private fn inside one view) because the leak has bitten in
-   * two surfaces already — PromptPanel (#390) and ChatView's feed.
+   * history) so that an anonymous visit on a shared browser doesn't render
+   * the previous account's data.
    */
   function hasAuthSession() {
     try {
@@ -146,28 +135,14 @@ const Utils = (() => {
   /** Central localStorage key registry — prevents typos and enables grep */
   const KEYS = {
     theme: 'ns-theme',
-    darkTheme: 'ns-dark-theme',
     font: 'ns-font',
     enabledModels: 'nice-enabled-models',
-    activeStack: 'nice-active-stack',
     auditLog: 'nice-audit-log',
-    workflows: 'nice-workflows',
-    mcpConnections: 'nice-mcp-connections',
-    budget: 'nice-budget',
-    bpActivated: 'nice-bp-activated',
-    bpActivatedShips: 'nice-bp-activated-ships',
-    shipState: 'nice-ship-state',
     favorites: 'nice-favorites',
-    aiMessages: 'nice-ai-messages',
-    spaceCards: 'nice-space-cards',
     codePanel: 'nice-code-panel',
     codeModel: 'nice-code-model',
     chatModel: 'nice-chat-model',
     ownModels: 'nice-own-models',
-    customAgents: 'nice-custom-agents',
-    customShips: 'nice-custom-ships',
-    contentQueue: 'nice-content-queue',
-    onboarded: 'nice-onboarded',
     consentPrompted: 'nice-consent-prompted',
     plan: 'nice-plan',
     stripeMode: 'nice-stripe-mode',
@@ -175,48 +150,20 @@ const Utils = (() => {
     hudDockThemes: 'nice-hud-dock-themes',
     guiSettings: 'nice-gui-settings',
     customThemes: 'nice-custom-themes',
-    missionsFolder: 'nice-missions-folder',
-    modelIntel: 'nice-model-intel',
-    skinInventory: 'nice-skin-inventory',
-    shipBehaviors: 'nice-ship-behaviors',
-    ideProjects: 'nice-ide-projects',
-    ideLastProject: 'nice-ide-last-project',
-    ideLayout: 'nice-ide-layout',
-    agentMemories: 'nice-agent-memories',
     quickNotes: 'nice-quick-notes',
-    bpCustomLabels: 'nice-bp-custom-labels',
-    bpView: 'nice-bp-view',
-    bpRatings: 'nice-bp-ratings',
-    agentTemplates: 'nice-agent-templates',
-    agentsView: 'nice-agents-view',
-    tokens: 'nice-tokens',
     avatarUrl: 'nice-avatar-url',
-    bpFavorites: 'nice-bp-favorites',
-    callsign: 'nice-callsign',
     highContrast: 'nice-high-contrast',
     sidebarOrder: 'nice-sidebar-order',
     sidebarCollapsed: 'nice-sidebar-collapsed',
-    mcShip: 'nice-mc-ship',
-    mcSlots: 'nice-mc-slots',
-    conversations: 'nice-conversations',
-    activeConv: 'nice-active-conv',
     ephemeralSession: 'nice-ephemeral-session',
     utmFirst: 'nice-utm-first',
     utmLast: 'nice-utm-last',
-    importBp: 'nice-import-bp',
-    generatedImages: 'nice-generated-images',
     securityChecklist: 'nice-security-checklist',
-    shipProfiles: 'nice-ship-profiles',
-    voiceOff: 'nice-voice-off',
-    voiceSample: 'nice-voice-sample',
-    vaultAdvanced: 'nice-vault-advanced',
 
     /* ── Per-resource key factories ──
        Some keys carry an id suffix (per nav button, per user). Expose them
        as functions so callers don't reach for raw `'nice-foo-' + id` strings
        and bypass this SSOT. */
-    mcMigrated:      (userId) => 'nice-mc-migrated-' + userId,
-    onboardedLegacy: (userId) => 'nice-onboarded-' + userId,
     chats:           (userId) => 'nice-chats-' + (userId || 'guest'),
   };
 
@@ -228,5 +175,5 @@ const Utils = (() => {
       : window.location.origin;
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, toStardate, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, KEYS };
+  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, KEYS };
 })();

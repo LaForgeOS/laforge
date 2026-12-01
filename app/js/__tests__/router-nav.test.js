@@ -45,26 +45,22 @@ describe('Router on a route with no view', () => {
   beforeEach(() => {
     reduced = true;
     window.matchMedia = () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} });
-    globalThis.CoreReactor = { setVisible: vi.fn() };
-    document.body.insertAdjacentHTML('beforeend', '<div id="app-fixed-tabs"><button>Schematic</button></div><h1 id="app-page-title"></h1>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="app-fixed-tabs"><button>Tab</button></div><h1 id="app-page-title"></h1>');
     host = document.createElement('div');
     document.body.appendChild(host);
     spaceView.render.mockClear();
     spaceView.destroy.mockClear();
   });
-  afterEach(() => { delete globalThis.CoreReactor; });
 
   it('tears down the previous view and clears its page furniture before Page Not Found', () => {
     history.replaceState(null, '', '#/space');
     RealRouter.init(host);
     expect(host.textContent).toBe('space');
-    CoreReactor.setVisible.mockClear();
     history.replaceState(null, '', '#/no-such-place');
     RealRouter.refresh();
     expect(spaceView.destroy).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain('Page Not Found');
     expect(document.getElementById('app-fixed-tabs').children).toHaveLength(0);
-    expect(CoreReactor.setVisible).toHaveBeenCalledWith(false);
     expect(document.title).toBe('Page Not Found — La Forge');
     expect(document.getElementById('app-page-title').textContent).toBe('Page Not Found');
     expect(current()).toEqual([]);

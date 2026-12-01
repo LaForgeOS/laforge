@@ -57,12 +57,8 @@ const State = (() => {
   /** State key registry — prevents magic strings and enables grep */
   const KEYS = {
     user: 'user',
-    agents: 'agents',
-    missions: 'missions',
-    spaceships: 'spaceships',
     enabledModels: 'enabled_models',
     notifications: 'notifications',
-    blueprints: 'blueprints',
     activeSkin: 'active_skin',
     mcpConnections: 'mcp_connections',
     tokenBalance: 'token_balance',

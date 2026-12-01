@@ -21,7 +21,7 @@ const Router = (() => {
   let _currentView = null;
   let _el = null;
 
-  /* Register a route: Router.on('/agents/:id', AgentDetailView) */
+  /* Register a route: Router.on('/chat/:id', NiceChatView) */
   function on(pattern, view) {
     const keys = [];
     const regex = new RegExp(
@@ -156,11 +156,6 @@ const Router = (() => {
     // Clean up view-specific state from previous render
     _el.classList.remove('view-no-scroll');
     document.getElementById('app-fixed-tabs')?.replaceChildren();
-
-    // Reactor is opt-in per view. Default-hide before each render; views
-    // that want it (Home / Schematic / SpaceshipDetail) call
-    // CoreReactor.setVisible(true) in their render hook.
-    if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
 
     if (reducedMotion || !hasContent || !match) {
       // Instant swap (first render, reduced motion, or the not-found page)

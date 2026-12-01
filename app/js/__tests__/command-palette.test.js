@@ -68,51 +68,6 @@ describe('CommandPalette fuzzyScore', () => {
   });
 });
 
-describe('CommandPalette data-result routing', () => {
-  beforeEach(() => State._reset());
-
-  it('routes agent results to the registered /bridge/agents/:id detail route', () => {
-    State.set('agents', [{ id: 'a1', name: 'Marketing Agent', role: 'Marketing' }]);
-    const hit = CommandPalette._search('marketing').find(r => r.label === 'Marketing Agent');
-    expect(hit).toBeDefined();
-    expect(hit.path).toBe('/bridge/agents/a1');
-  });
-
-  it('routes spaceship results to the registered /bridge/spaceships/:id detail route', () => {
-    State.set('spaceships', [{ id: 's1', name: 'Galley' }]);
-    const hit = CommandPalette._search('galley').find(r => r.label === 'Galley');
-    expect(hit).toBeDefined();
-    expect(hit.path).toBe('/bridge/spaceships/s1');
-  });
-
-  it('never emits unregistered /blueprints/*/:id paths that resolve to Page Not Found', () => {
-    State.set('agents', [{ id: 'a1', name: 'Ops Agent', role: 'Ops' }]);
-    State.set('spaceships', [{ id: 's1', name: 'Ops Ship' }]);
-    const results = CommandPalette._search('ops');
-    expect(results.every(r => !/^\/blueprints\/(agents|spaceships)\/[^/]+$/.test(r.path || ''))).toBe(true);
-  });
-});
-
-describe('CommandPalette Space and Ship entries', () => {
-  const labels = (q) => CommandPalette._search(q).map(r => r.label);
-
-  it('lists Space first for "space" and Ship first for "ship"', () => {
-    CommandPalette.init();
-    expect(labels('space')[0]).toBe('Space');
-    expect(labels('ship')[0]).toBe('Ship');
-    expect(labels('outbox')[0]).toBe('Ship');
-    expect(labels('chat')[0]).toBe('Space');
-    expect(labels('models')[0]).toBe('Space');
-    expect(labels('approvals')[0]).toBe('Ship');
-  });
-
-  it('still finds them from the first letters', () => {
-    CommandPalette.init();
-    expect(labels('spa')).toContain('Space');
-    expect(labels('shi')).toContain('Ship');
-  });
-});
-
 describe('CommandPalette NICE chats and projects', () => {
   // ChatStore is not part of the shared setup; a stand-in with the same API.
   const data = {

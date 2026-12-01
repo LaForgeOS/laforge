@@ -95,31 +95,6 @@ const CommandPalette = (() => {
 
     _chatResults(q).forEach(r => items.push(r));
 
-    // Live data search — only when there's a query
-    if (q && typeof State !== 'undefined') {
-      (State.get('agents') || []).forEach(agent => {
-        const score = _fuzzyScore(q, (agent.name || '') + ' ' + (agent.role || ''));
-        if (score > 0) items.push({
-          label: agent.name || 'Unnamed Agent', path: '/bridge/agents/' + agent.id,
-          icon: '#icon-agent', score: score - 1, type: 'data', meta: agent.role || 'Agent'
-        });
-      });
-      (State.get('missions') || []).forEach(m => {
-        const score = _fuzzyScore(q, m.title || '');
-        if (score > 0) items.push({
-          label: m.title || 'Untitled', path: '/missions',
-          icon: '#icon-task', score: score - 1, type: 'data', meta: m.status || Terminology.label('mission')
-        });
-      });
-      (State.get('spaceships') || []).forEach(s => {
-        const score = _fuzzyScore(q, s.name || '');
-        if (score > 0) items.push({
-          label: s.name || `Unnamed ${Terminology.label('spaceship', { lowercase: true })}`, path: '/bridge/spaceships/' + s.id,
-          icon: '#icon-spaceship', score: score - 1, type: 'data', meta: Terminology.label('spaceship')
-        });
-      });
-    }
-
     items.sort((a, b) => b.score - a.score);
     _results = items.slice(0, 12);
     _selectedIdx = 0;
