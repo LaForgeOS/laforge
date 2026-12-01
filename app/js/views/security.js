@@ -15,6 +15,7 @@ const SecurityView = (() => {
   let _el = null;
   let _offs = [];
   let _keysLoaded = false;
+  let _twoStep = { state: 'loading', factor: null };
 
   const _esc = (s) => Utils.esc(s);
   const _desktop = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
@@ -44,6 +45,18 @@ const SecurityView = (() => {
     const last = user.last_sign_in_at ? Utils.formatDateTime(user.last_sign_in_at) : '';
     return _row(_esc(user.email || 'Your account'), 'Signed in with ' + _esc(_methods(user)) + (last ? '. Last sign-in ' + _esc(last) + '.' : '.'))
       + _row('Sign out of all devices', 'End every session on your account, on every device and browser, including this one. Use it if you lose a device or forget to sign out somewhere.', '<button class="btn btn-sm btn-danger" id="sec-signout-everywhere">Sign out</button>');
+  }
+
+  function _twoStepBody(user) {
+    if (!user) return _row('Off', 'Sign in to turn on two-step sign-in.');
+    if (_twoStep.state === 'loading') return _row('Checking…', '');
+    if (_twoStep.state === 'error') return _row('Could not check two-step sign-in', 'Reload the page to try again.');
+    const f = _twoStep.factor;
+    if (f) {
+      const since = f.created_at ? ' Added ' + _esc(Utils.formatDate(f.created_at)) + '.' : '';
+      return _row('<span class="status-dot dot-g" aria-hidden="true"></span> On', 'This app asks for a code from your authenticator app each time you sign in. La Forge\'s servers do not check for the code yet, so it guards the app, not your account\'s data.' + since, '<button class="btn btn-sm" id="sec-two-step-btn" data-action="off">Turn off</button>');
+    }
+    return _row('Off', 'Have this app ask for a code from an authenticator app each time you sign in.', '<button class="btn btn-sm" id="sec-two-step-btn" data-action="on">Turn on</button>');
   }
 
   function _connectionsBody(user) {
@@ -101,6 +114,7 @@ const SecurityView = (() => {
     _el.innerHTML = `
       <div class="settings-wrap">
         ${_section('sec-signin', 'Sign-in', '<div data-body="signin"></div>')}
+        ${_section('sec-two-step', 'Two-step sign-in', '<div data-body="twostep"></div>')}
         ${_section('sec-connections', 'Connected apps', '<div data-body="connections"></div><div class="settings-actions"><a class="btn btn-sm" href="#/connections">Manage connections</a></div>')}
         ${_section('sec-keys', 'Your API keys', keys)}
         ${code}
@@ -128,6 +142,30 @@ const SecurityView = (() => {
         if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign out failed', message: err?.message || 'Could not sign out of all devices. Try again.', type: 'error' });
       }
     });
+  }
+
+  function _paintTwoStep() {
+    const box = _fill('twostep', _twoStepBody(State.get(State.KEYS.user)));
+    box?.querySelector('#sec-two-step-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        if (btn.dataset.action === 'on') await TwoStep.openSetup();
+        else if (confirm('Turn off two-step sign-in? This app will stop asking for a code when you sign in.')) await TwoStep.turnOff(_twoStep.factor.id);
+      } catch (err) {
+        if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in', message: err?.message || 'Something went wrong. Try again.', type: 'error' });
+      }
+      if (btn.isConnected) btn.disabled = false;
+    });
+  }
+
+  function _loadTwoStep() {
+    const mine = _el;
+    _paintTwoStep();
+    if (!State.get(State.KEYS.user) || typeof TwoStep === 'undefined') { _twoStep = { state: 'ready', factor: null }; _paintTwoStep(); return; }
+    TwoStep.factor()
+      .then(factor => { if (_el === mine) { _twoStep = { state: 'ready', factor }; _paintTwoStep(); } })
+      .catch(() => { if (_el === mine) { _twoStep = { state: 'error', factor: null }; _paintTwoStep(); } });
   }
 
   function _paintConnections() { _fill('connections', _connectionsBody(State.get(State.KEYS.user))); }
@@ -159,10 +197,14 @@ const SecurityView = (() => {
     destroy();
     _el = el;
     _shell();
-    const onUser = () => { _paintSignIn(); _paintConnections(); _paintData(); };
+    const onUser = () => { _paintSignIn(); _loadTwoStep(); _paintConnections(); _paintData(); };
     State.on(State.KEYS.user, onUser);
     State.on(State.KEYS.mcpConnections, _paintConnections);
     _offs.push(() => State.off(State.KEYS.user, onUser), () => State.off(State.KEYS.mcpConnections, _paintConnections));
+    if (typeof TwoStep !== 'undefined') {
+      document.addEventListener(TwoStep.EVENT, _loadTwoStep);
+      _offs.push(() => document.removeEventListener(TwoStep.EVENT, _loadTwoStep));
+    }
     if (_desktop()) {
       document.addEventListener(OwnKeys.EVENT, _paintKeys);
       _offs.push(() => document.removeEventListener(OwnKeys.EVENT, _paintKeys));
@@ -178,6 +220,7 @@ const SecurityView = (() => {
     _offs = [];
     _el = null;
     _keysLoaded = false;
+    _twoStep = { state: 'loading', factor: null };
   }
 
   return { title, render, destroy };
