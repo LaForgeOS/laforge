@@ -1,0 +1,35 @@
+{
+  "name": "nice-spaceship-desktop",
+  "version": "3.5.0",
+  "description": "La Forge desktop app: AI models working together, and Code for your own folders",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --mac --win --linux"
+  },
+  "dependencies": {
+    "electron": "^32.0.0"
+  },
+  "devDependencies": {
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.nicespaceship.app",
+    "productName": "NICE",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app-protocol.js",
+      "code-host.js",
+      "llm-host.js",
+      "browser-host.js",
+      "recent-folders.js",
+      "search-worker.js",
+      "../app/**/*",
+      "../public/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity"
+    }
+  }
+}
