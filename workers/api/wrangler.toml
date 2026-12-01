@@ -1,5 +1,6 @@
 name = "laforge-api"
 main = "index.js"
+account_id = "6db892ffa02a0ffe4de5ac5b490483ea" # La Forge
 compatibility_date = "2026-12-01"
 workers_dev = false
 preview_urls = false
