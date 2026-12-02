@@ -54,7 +54,7 @@ const AuthModal = (() => {
             Sign in with GitHub
           </button>
           <button type="button" class="auth-link" id="am-forgot-btn">Forgot password?</button>
-          <p class="auth-consent-note">By continuing, you agree to the <a href="https://nicespaceship.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://nicespaceship.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
+          <p class="auth-consent-note">By continuing, you agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
         </form>
 
         <form class="auth-form" id="am-form-signup" style="display:none">
@@ -72,7 +72,7 @@ const AuthModal = (() => {
           </div>
           <label class="auth-accept">
             <input type="checkbox" id="am-su-accept" required />
-            <span>I agree to the <a href="https://nicespaceship.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://nicespaceship.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
+            <span>I agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
           </label>
           <div class="auth-error" id="am-su-error"></div>
           <button type="submit" class="auth-submit" id="am-su-btn">Create Account</button>

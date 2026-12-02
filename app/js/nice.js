@@ -2301,7 +2301,7 @@ const NICE = (() => {
     // The legal links keep a privacy link visible on the homepage for signed-out
     // visitors, which Google's OAuth verification requires.
     return `Browse freely. <a href="#/profile" class="guest-banner-link">Sign in</a> to use La Forge's models and connect your apps.`
-      + ` <span class="guest-banner-legal"><a href="https://nicespaceship.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://nicespaceship.com/terms" target="_blank" rel="noopener">Terms</a></span>`;
+      + ` <span class="guest-banner-legal"><a href="https://laforgeos.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://laforgeos.com/terms" target="_blank" rel="noopener">Terms</a></span>`;
   }
 
   function _showGuestBanner() {
