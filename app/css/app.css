@@ -7947,9 +7947,14 @@ html:has(.space-reactor) .jv-pp-reactor {
 .two-step-codes li { user-select:all; }
 @media (max-width: 480px) { .two-step-codes { grid-template-columns:1fr; } }
 .security-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:24px; }
+/* The tab bar is as tall as the sidebar's NICE / Code switch (36px: a 1px
+   border, 2px inset, 30px tabs), and the view's top padding centers it on
+   the 52px sidebar header row, so the two sit on one line. Phones zero the
+   padding for the sticky bar (the max-width:640px block below). */
+.app-view-content:has(.security-tabs) { padding-top:8px; }
 .security-tabs {
-  display: inline-flex; gap: 4px;
-  padding: 4px;
+  display: inline-flex; gap: 2px;
+  padding: 2px;
   overflow-x: auto; max-width: 100%;
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
   background: var(--bg2, #18181b);
@@ -7960,7 +7965,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .security-tabs::-webkit-scrollbar { display: none; }
 .security-tab {
   display: flex; align-items: center; gap: 6px;
-  padding: 8px 18px;
+  height: 30px; padding: 0 16px;
   white-space: nowrap; flex-shrink: 0;
   background: none; border: none;
   color: var(--text-muted, #888);
