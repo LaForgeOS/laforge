@@ -127,17 +127,16 @@ const IntegrationsView = (() => {
 
     el.innerHTML = `
       <div class="integrations-wrap">
-        <!-- Stats Bar -->
-        <div class="integrations-stats">${_statsHTML()}</div>
         <p class="intg-load-error" role="alert"${_loadFailed && _pending() ? '' : ' hidden'}>Your connections did not load. <button type="button" class="btn btn-xs intg-retry-btn">Try again</button></p>
 
         <!-- ═══ MCP Servers Section ═══ -->
         <div class="integrations-section">
           <div class="intg-toolbar">
-            <div class="search-box" style="flex:1;max-width:280px">
+            <div class="search-box intg-search">
               <svg class="icon icon-sm search-icon" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
-              <input type="text" class="search-input" id="intg-mcp-search" placeholder="Search MCP servers..." style="width:100%">
+              <input type="text" class="search-input" id="intg-mcp-search" placeholder="Search connections" aria-label="Search connections">
             </div>
+            <p class="integrations-stats">${_statsHTML()}</p>
             <div class="intg-view-toggle">
               <button class="bp-rarity-btn active" data-view="grid" id="mcp-view-grid" title="Grid view">
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -263,25 +262,14 @@ const IntegrationsView = (() => {
     const wait = _pending();
     const num = (n) => (wait ? '…' : n);
     const errors = mcps.filter(m => m.status === 'error').length;
-    return `
-          <div class="intg-stat">
-            <span class="intg-stat-num">${num(mcps.length)}</span>
-            <span class="intg-stat-label">Connections</span>
-          </div>
-          <div class="intg-stat">
-            <span class="intg-stat-num">${num(mcps.reduce((sum, c) => sum + (c.available_tools || []).length, 0))}</span>
-            <span class="intg-stat-label">Tools</span>
-          </div>
-          <div class="intg-stat">
-            <span class="status-dot dot-g"></span>
-            <span class="intg-stat-num">${num(mcps.filter(m => m.status === 'connected').length)}</span>
-            <span class="intg-stat-label">Online</span>
-          </div>
-          ${errors ? `<div class="intg-stat" title="Connections whose OAuth token was rejected by the provider. Click Reconnect on the card to re-authorize.">
-            <span class="status-dot dot-r"></span>
-            <span class="intg-stat-num">${errors}</span>
-            <span class="intg-stat-label">Reconnect</span>
-          </div>` : ''}`;
+    const tools = mcps.reduce((sum, c) => sum + (c.available_tools || []).length, 0);
+    if (!wait && !mcps.length) return '';
+    const stat = (n, label) => `<span class="intg-stat"><span class="intg-stat-num">${n}</span> ${label}</span>`;
+    return [
+      stat(num(mcps.filter(m => m.status === 'connected').length), 'connected'),
+      stat(num(tools), tools === 1 ? 'tool' : 'tools'),
+      errors ? `<span class="intg-stat" title="The provider rejected these connections' sign-in. Click Reconnect on the card to sign in again."><span class="status-dot dot-r"></span><span class="intg-stat-num">${errors}</span> to reconnect</span>` : '',
+    ].filter(Boolean).join('<span class="intg-stat-sep" aria-hidden="true">·</span>');
   }
 
   // Redraw what depends on the connections (stats, cards) and nothing else,
