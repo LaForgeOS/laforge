@@ -12,3 +12,6 @@ dist/
 .claude/worktrees/
 app/js/nice.bundle.js
 app/js/nice.bundle.min.js
+
+# Edge-function source lives in a private repository, not here
+supabase/functions/
