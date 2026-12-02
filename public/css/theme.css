@@ -692,15 +692,6 @@ html:not([data-theme]),
 [data-theme="hal-9000"] ::-webkit-scrollbar-thumb { background:#2a2a2a; border-radius:4px; }
 [data-theme="hal-9000"] ::-webkit-scrollbar-thumb:hover { background:#8a8a90; }
 
-/* ── Security tabs ── */
-[data-theme="hal-9000"] .security-tabs {
-  border:1px solid #2a2a2a; border-radius:6px; background:#0a0a0a; padding:2px;
-}
-[data-theme="hal-9000"] .security-tab { border-radius:4px; border:none; color:#8a8a90; }
-[data-theme="hal-9000"] .security-tab.security-tab--active {
-  color:#f5f5f5; background:#1a1a1a; box-shadow:inset 0 0 0 1px #2a2a2a;
-}
-
 /* ── Progress bars ── */
 [data-theme="hal-9000"] progress,
 [data-theme="hal-9000"] .progress-bar {
@@ -1862,18 +1853,6 @@ html:not([data-theme]),
 
 /* ── 8. CRT overlay now replaced by vertical lightcycles above ── */
 
-/* ── 9. Security Tabs — energy segments ── */
-[data-theme="grid"] .security-tabs {
-  border:1px solid rgba(0,229,255,0.15); border-radius:2px;
-  background:rgba(2,9,15,0.9);
-}
-[data-theme="grid"] .security-tab { border-radius:2px; }
-[data-theme="grid"] .security-tab.security-tab--active {
-  background:rgba(0,229,255,0.12); color:#00e5ff;
-  box-shadow:0 0 10px rgba(0,229,255,0.2);
-  text-shadow:0 0 8px rgba(0,229,255,0.4);
-}
-
 /* ── 11. Progress Bars — energy conduit ── */
 [data-theme="grid"] progress,
 [data-theme="grid"] .progress-bar {
@@ -2959,10 +2938,6 @@ html:not([data-theme]),
   border-color: rgba(230,74,25,0.4);
   box-shadow: 0 0 6px rgba(230,74,25,0.12);
 }
-[data-theme="jarvis"] .security-tab.security-tab--active {
-  border-color: rgba(230,74,25,0.5);
-  box-shadow: 0 0 10px rgba(230,74,25,0.2);
-}
 [data-theme="jarvis"] .side-link.active {
   border-color: rgba(230,74,25,0.25);
   box-shadow: inset 0 0 10px rgba(230,74,25,0.06), 0 0 8px rgba(230,74,25,0.08);
@@ -3744,10 +3719,6 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   content:''; position:absolute; bottom:-1px; left:20px; right:20px; height:1px;
   background:linear-gradient(90deg, transparent, rgba(0,229,255,0.12), transparent);
 }
-[data-theme="jarvis"] .security-tabs {
-  border:1px solid rgba(0,229,255,0.12); border-radius:3px;
-  background:rgba(7,13,26,0.6);
-}
 
 /* ── 9. Heading accents — HUD markers ── */
 [data-theme="jarvis"] .app-view-content h1::after,
@@ -3832,17 +3803,6 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   background:rgba(14,26,46,0.7);
   box-shadow:0 0 12px rgba(0,229,255,0.05);
 }
-/* ── 16. Security tabs ── */
-[data-theme="jarvis"] .security-tab {
-  border-radius:3px; font-family:'Exo 2', sans-serif;
-  font-weight:var(--fw-medium);
-}
-[data-theme="jarvis"] .security-tab.security-tab--active {
-  background:rgba(0,229,255,0.15); color:#e0f7fa;
-  border-color:rgba(0,229,255,0.5);
-  box-shadow:0 0 10px rgba(0,229,255,0.15);
-}
-
 /* Ship picker — default rule uses --accent which is JARVIS pure cyan,
    making the trigger fight the arc reactor on the Schematic. Mirror
    the existing .bp-sub-tab.active pattern (translucent cyan + cyan
@@ -4105,13 +4065,6 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 [data-theme="cyberpunk"] .mc-card-running { border-left:3px solid #ff2d6f; }
 [data-theme="cyberpunk"] .mc-card-completed { border-left:3px solid #00fff5; }
 
-/* Security tabs */
-[data-theme="cyberpunk"] .security-tab { border-radius:2px; }
-[data-theme="cyberpunk"] .security-tab.security-tab--active { background:rgba(255,45,111,0.12); color:#ff2d6f; }
-[data-theme="cyberpunk"] .security-tabs {
-  clip-path:polygon(0 4px, 4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px));
-}
-
 /* Sidebar — dark with neon accents */
 [data-theme="cyberpunk"] .app-sidebar {
   border-right:1px solid rgba(255,45,111,0.15);
@@ -4182,8 +4135,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 
 /* ── 14. Hazard Stripe Accents — diagonal stripes on active elements ── */
 @keyframes cp-hazard-scroll { 0% { background-position:0 0; } 100% { background-position:20px 0; } }
-[data-theme="cyberpunk"] .bp-type-tab.active,
-[data-theme="cyberpunk"] .security-tab.security-tab--active {
+[data-theme="cyberpunk"] .bp-type-tab.active {
   border-bottom:3px solid transparent;
   border-image:repeating-linear-gradient(
     -45deg, #ff2d6f 0 4px, transparent 4px 8px
@@ -4220,8 +4172,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   -webkit-mask-image:linear-gradient(to top, black 0%, transparent 100%);
 }
 /* ── 16. Deeper Notch Clips — aggressive angular panels ── */
-[data-theme="cyberpunk"] .bp-type-tabs,
-[data-theme="cyberpunk"] .security-tabs {
+[data-theme="cyberpunk"] .bp-type-tabs {
   clip-path:polygon(
     0 6px, 6px 0, calc(100% - 12px) 0, 100% 12px,
     100% calc(100% - 6px), calc(100% - 6px) 100%, 12px 100%, 0 calc(100% - 12px)
@@ -4331,8 +4282,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   [data-theme="cyberpunk"] .widget-card:hover::after { animation:none; }
   [data-theme="cyberpunk"] .bg-grid::before,
   [data-theme="cyberpunk"] .bg-grid::after { animation:none; }
-  [data-theme="cyberpunk"] .bp-type-tab.active,
-  [data-theme="cyberpunk"] .security-tab.security-tab--active { animation:none; }
+  [data-theme="cyberpunk"] .bp-type-tab.active { animation:none; }
   [data-theme="cyberpunk"] .side-header::after { animation:none; }
 }
 
