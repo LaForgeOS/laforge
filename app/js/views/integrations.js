@@ -119,15 +119,11 @@ const IntegrationsView = (() => {
     // Handle OAuth return redirect
     _handleOAuthReturn(el);
 
-    // A fresh mount starts from the default toolbar, so the filter state
-    // matches what the markup below shows.
-    _mcpView = 'grid'; _mcpCat = 'all'; _mcpQ = '';
+    // A fresh mount starts from the default toolbar, so the search and view
+    // state match what the markup below shows.
+    _mcpView = 'grid'; _mcpQ = '';
     _closeDisconnect();
     if (_pending()) _loadMcps();
-
-    /* Derive unique categories */
-    const mcpCats = [...new Set(MCP_CATALOG.map(m => m.cat))];
-    const catLabels = { llm:'LLM', payments:'Payments', cloud:'Cloud', comms:Terminology.pick('Communication', 'Comms'), data:'Data', crm:'CRM', dev:'DevOps', auto:'Automation', other:'Other', workspace:'Workspace', design:'Design', pm:'Project Mgmt', ops:'Monitoring', media:'Media' };
 
     el.innerHTML = `
       <div class="integrations-wrap">
@@ -141,10 +137,6 @@ const IntegrationsView = (() => {
             <div class="search-box" style="flex:1;max-width:280px">
               <svg class="icon icon-sm search-icon" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
               <input type="text" class="search-input" id="intg-mcp-search" placeholder="Search MCP servers..." style="width:100%">
-            </div>
-            <div class="intg-filters" id="intg-mcp-filters">
-              <button class="bp-rarity-btn active" data-cat="all">All</button>
-              ${mcpCats.map(c => `<button class="bp-rarity-btn" data-cat="${c}">${catLabels[c] || c}</button>`).join('')}
             </div>
             <div class="intg-view-toggle">
               <button class="bp-rarity-btn active" data-view="grid" id="mcp-view-grid" title="Grid view">
@@ -293,7 +285,7 @@ const IntegrationsView = (() => {
   }
 
   // Redraw what depends on the connections (stats, cards) and nothing else,
-  // so the search text, the filter and the grid or list choice stay put.
+  // so the search text and the grid or list choice stay put.
   function _paint(el) {
     const stats = el.querySelector('.integrations-stats');
     if (stats) stats.innerHTML = _statsHTML();
@@ -449,11 +441,10 @@ const IntegrationsView = (() => {
   }
 
   /* ── Filter & View Logic ─────────────────────────────────────── */
-  let _mcpView = 'grid', _mcpCat = 'all', _mcpQ = '';
+  let _mcpView = 'grid', _mcpQ = '';
 
   function _applyFilters(el) {
     let filtered = MCP_CATALOG;
-    if (_mcpCat !== 'all') filtered = filtered.filter(m => m.cat === _mcpCat);
     if (_mcpQ) filtered = filtered.filter(m => (m.name + ' ' + m.desc).toLowerCase().includes(_mcpQ));
     const grid = el.querySelector('#intg-mcp-grid');
     if (grid) {
@@ -513,15 +504,6 @@ const IntegrationsView = (() => {
     // MCP search
     document.getElementById('intg-mcp-search')?.addEventListener('input', (e) => {
       _mcpQ = e.target.value.toLowerCase().trim();
-      _applyFilters(el);
-    });
-
-    // MCP category filter pills
-    document.getElementById('intg-mcp-filters')?.addEventListener('click', (e) => {
-      const btn = e.target.closest('.bp-rarity-btn');
-      if (!btn) return;
-      _mcpCat = btn.dataset.cat;
-      el.querySelectorAll('#intg-mcp-filters .bp-rarity-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === _mcpCat));
       _applyFilters(el);
     });
 
