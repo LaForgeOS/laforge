@@ -10,7 +10,7 @@ const ConnectionsView = (() => {
   const title = 'Connections';
   const TABS = [
     { id: 'integrations', label: 'Connections', icon: 'icon-integrations' },
-    { id: 'models', label: 'Models', icon: 'icon-stations' },
+    { id: 'models', label: 'Models', icon: 'icon-brain' },
   ];
   let _activeTab = 'integrations';
 
