@@ -9,11 +9,11 @@ BEGIN;
 
 DO $unschedule$
 DECLARE
-  job text;
+  job_name text;
 BEGIN
-  FOREACH job IN ARRAY ARRAY['tick_mission_schedules', 'drain_mission_runs'] LOOP
-    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = job) THEN
-      PERFORM cron.unschedule(job);
+  FOREACH job_name IN ARRAY ARRAY['tick_mission_schedules', 'drain_mission_runs'] LOOP
+    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = job_name) THEN
+      PERFORM cron.unschedule(job_name);
     END IF;
   END LOOP;
 END
