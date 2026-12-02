@@ -26,7 +26,9 @@ protocol.registerSchemesAsPrivileged([
 // the user is in other apps, so NICE's window keeps drawing when covered.
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
-const SITE_ORIGIN = 'https://nicespaceship.ai';
+// The origin the edge functions answer with when they don't recognise the
+// caller's: nicespaceship.ai today, laforgeos.com once their fallback moves.
+const SITE_ORIGINS = ['https://nicespaceship.ai', 'https://laforgeos.com'];
 const APP_PAGE = AppProtocol.ORIGIN + '/app/';
 // Links NICE opens in the user's own apps: the web, mail and phone.
 const EXTERNAL = /^(https?|mailto|tel):/i;
@@ -75,7 +77,7 @@ function serveApp() {
   ses.webRequest.onHeadersReceived({ urls: AppProtocol.API_HOSTS.map(h => 'https://' + h + '/*') }, (details, callback) => {
     const headers = details.responseHeaders || {};
     const key = Object.keys(headers).find(k => k.toLowerCase() === 'access-control-allow-origin');
-    if (key && headers[key] && headers[key][0] === SITE_ORIGIN) headers[key] = [AppProtocol.ORIGIN];
+    if (key && headers[key] && SITE_ORIGINS.includes(headers[key][0])) headers[key] = [AppProtocol.ORIGIN];
     callback({ responseHeaders: headers });
   });
 }

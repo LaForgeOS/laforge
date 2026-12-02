@@ -44,7 +44,7 @@ const MIME = {
 const crypto = require('crypto');
 
 const SUPABASE_HOST = 'zacllshbgmnwsmliteqx.supabase.co';
-const API_HOSTS = ['api.nicespaceship.ai', SUPABASE_HOST];
+const API_HOSTS = ['api.laforgeos.com', 'api.nicespaceship.ai', SUPABASE_HOST];
 
 /* Only NICE's own scripts run: its files, plus the inline scripts written
    into the page it serves (allowed by hash, so a script injected later
