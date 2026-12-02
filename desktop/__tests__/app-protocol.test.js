@@ -133,6 +133,7 @@ describe('the page policy', () => {
   it('connects only to NICE\'s own API hosts', () => {
     const connect = CSP.split('; ').find(d => d.startsWith('connect-src'));
     expect(connect).not.toContain('*');
+    expect(connect).toContain('https://api.laforgeos.com');
     expect(connect).toContain('https://api.nicespaceship.ai');
     expect(connect).toContain('https://zacllshbgmnwsmliteqx.supabase.co');
   });
