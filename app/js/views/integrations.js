@@ -27,6 +27,7 @@ const IntegrationsView = (() => {
     { id:'cf-observability', name:'Cloudflare Observability', desc:'Workers logs, metrics, field discovery — read-only debugging for production Workers', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','query_worker_observability','observability_keys','observability_values'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-builds',  name:'Cloudflare Builds',        desc:'Workers Builds CI/CD — list builds, fetch details, pull logs — read-only',          icon:'brand-cloudflare', tools:['accounts_list','set_active_account','workers_builds_set_active_worker','workers_builds_list_builds','workers_builds_get_build','workers_builds_get_build_logs'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'sentry',    name:'Sentry',            desc:'Issues, events, projects, releases, Seer analysis — read-only',     icon:'brand-sentry', tools:['find_organizations','find_projects','find_teams','find_releases','find_dsns','get_issue_details','get_event_details','get_trace_details','get_doc_url','search_issues','search_events','analyze_issue_with_seer','get_seer_run_state','whoami'], transport:'streamable-http', auth:'oauth', cat:'dev' },
+    { id:'calendly',  name:'Calendly',          desc:'Scheduling: event types, availability, booked meetings', icon:'brand-calendly', tools:[], transport:'streamable-http', auth:'oauth', cat:'workspace' },
     { id:'zapier',    name:'Zapier',            desc:'Discover and run any of 9,000+ Zapier-connected apps — actions you enable surface as tools', icon:'brand-zapier', tools:['discover_zapier_actions','enable_zapier_action','list_enabled_zapier_actions','execute_zapier_read_action'], transport:'streamable-http', auth:'none', cat:'automation' },
     { id:'airtable',  name:'Airtable',          desc:'Workspaces, bases, tables, records, comments — read-only',           icon:'brand-airtable', tools:['list_workspaces','list_bases','get_base_schema','list_tables','list_records','search_records','get_record','list_record_comments'], transport:'streamable-http', auth:'oauth', cat:'docs' },
     { id:'monday',    name:'monday.com',        desc:'Boards, items, sub-items, updates, documents — pending monday.com public-app review',           icon:'brand-monday', tools:['monday-list-boards','monday-get-board-groups','monday-list-items-in-groups','monday-list-subitems-in-items','monday-get-board-by-id','monday-get-item-by-id','monday-get-update','monday-list-documents','monday-get-document-content'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
@@ -79,6 +80,7 @@ const IntegrationsView = (() => {
     cf_observability_connected:{ title: 'Cloudflare Observability Connected', message: 'Workers Observability is now linked.' },
     cf_builds_connected:{ title: 'Cloudflare Builds Connected', message: 'Workers Builds is now linked.' },
     sentry_connected:    { title: 'Sentry Connected',       message: 'Your Sentry organization is now linked.' },
+    calendly_connected:  { title: 'Calendly Connected',     message: 'Your Calendly account is now linked.' },
     zapier_connected:    { title: 'Zapier Connected',       message: 'Your Zapier MCP server is now linked. Visit mcp.zapier.com to enable specific actions across 9,000+ apps.' },
     airtable_connected:  { title: 'Airtable Connected',     message: 'Your Airtable workspace is now linked.' },
     monday_connected:    { title: 'monday.com Connected',   message: 'Your monday.com workspace is now linked.' },
@@ -580,6 +582,7 @@ const IntegrationsView = (() => {
   const CF_OBSERVABILITY_OAUTH_URL = `${NICE_API_BASE}/functions/v1/cf-observability-oauth`;
   const CF_BUILDS_OAUTH_URL = `${NICE_API_BASE}/functions/v1/cf-builds-oauth`;
   const SENTRY_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/sentry-oauth`;
+  const CALENDLY_OAUTH_URL  = `${NICE_API_BASE}/functions/v1/calendly-oauth`;
   const AIRTABLE_OAUTH_URL  = `${NICE_API_BASE}/functions/v1/airtable-oauth`;
   const MONDAY_OAUTH_URL    = `${NICE_API_BASE}/functions/v1/monday-oauth`;
   const KLAVIYO_OAUTH_URL   = `${NICE_API_BASE}/functions/v1/klaviyo-oauth`;
@@ -645,6 +648,9 @@ const IntegrationsView = (() => {
     }
     if (catalog.auth === 'oauth' && catalogId === 'sentry') {
       return _initiateSentryOAuth();
+    }
+    if (catalog.auth === 'oauth' && catalogId === 'calendly') {
+      return _initiateCalendlyOAuth();
     }
     if (catalogId === 'zapier') {
       return _openZapierConnect();
@@ -755,6 +761,7 @@ const IntegrationsView = (() => {
   function _initiateAtlassianOAuth()  { _initiateOAuthGeneric('Atlassian', ATLASSIAN_OAUTH_URL); }
   function _initiateCloudflareOAuth() { _initiateOAuthGeneric('Cloudflare', CLOUDFLARE_OAUTH_URL); }
   function _initiateSentryOAuth()   { _initiateOAuthGeneric('Sentry',     SENTRY_OAUTH_URL); }
+  function _initiateCalendlyOAuth() { _initiateOAuthGeneric('Calendly',   CALENDLY_OAUTH_URL); }
   function _initiateAirtableOAuth() { _initiateOAuthGeneric('Airtable',   AIRTABLE_OAUTH_URL); }
   function _initiateMondayOAuth()   { _initiateOAuthGeneric('monday.com', MONDAY_OAUTH_URL); }
   function _initiateKlaviyoOAuth()  { _initiateOAuthGeneric('Klaviyo',    KLAVIYO_OAUTH_URL); }
