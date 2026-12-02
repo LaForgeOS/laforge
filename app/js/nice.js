@@ -1718,10 +1718,11 @@ const NICE = (() => {
     Router.on('/project/:id', NiceChatView);         // A NICE project: its chats, start one in it
     Router.on('/chat/:id', NiceChatView);            // One NICE chat
     Router.on('/code', CodeView);                    // Code: one agent on a folder (desktop app)
-    Router.on('/connections', ConnectionsView);
-    // Connections' tabs by their old names, so OAuth returns and links land.
-    Router.on('/integrations', { title: 'Connections', render: () => { location.replace('#/connections?tab=integrations'); } });
-    Router.on('/vault', { title: 'Models', render: () => { location.replace('#/connections?tab=models'); } });
+    Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
+    Router.on('/models', VaultView);                 // Models
+    // Old names, so OAuth returns and saved links land.
+    Router.on('/integrations', { title: 'Connectors', render: () => { location.replace('#/connections'); } });
+    Router.on('/vault', { title: 'Models', render: () => { location.replace('#/models'); } });
     Router.on('/security', SecurityView);
     Router.on('/profile', ProfileView);
     Router.on('/alerts', AlertsView);

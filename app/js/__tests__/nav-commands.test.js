@@ -26,7 +26,7 @@ describe('NavCommands', () => {
     });
 
     it('points every nav command at a page the app has', () => {
-      const pages = ['/', '/wallet', '/vault', '/connections', '/security', '/profile', '/settings', '/theme-editor'];
+      const pages = ['/', '/wallet', '/models', '/connections', '/security', '/profile', '/settings', '/theme-editor'];
       NavCommands.COMMANDS.filter(c => c.kind === 'nav').forEach(c => expect(pages).toContain(c.route));
     });
 
@@ -95,7 +95,7 @@ describe('NavCommands', () => {
       const byId = Object.fromEntries(NavCommands.list().map(c => [c.id, c.label]));
       expect(byId['open-home']).toBe('Home');
       expect(byId['open-vault']).toBe('Models');
-      expect(byId['open-connections']).toBe('Connections');
+      expect(byId['open-connections']).toBe('Connectors');
     });
   });
 });

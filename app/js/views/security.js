@@ -4,7 +4,7 @@
    sign in, the apps you connected, your own API keys, what Code may do
    and where your chats are saved. Everything here is read from the
    account or this device; nothing is a sample or a self-reported score.
-   Connections and Models are ConnectionsView; Wallet is WalletView.
+   Connectors is ConnectionsView, Models is VaultView; Wallet is WalletView.
 ═══════════════════════════════════════════════════════════════════ */
 
 const SecurityView = (() => {
@@ -87,7 +87,7 @@ const SecurityView = (() => {
         const since = c.created_at ? 'Connected ' + _esc(Utils.formatDate(c.created_at)) + '.' : 'Connected.';
         return _row(`<span class="status-dot dot-g" aria-hidden="true"></span> ${name}`, since);
       }
-      if (c.status === 'error') return _row(`<span class="status-dot dot-r" aria-hidden="true"></span> ${name}`, 'Stopped working. Reconnect it in Connections.');
+      if (c.status === 'error') return _row(`<span class="status-dot dot-r" aria-hidden="true"></span> ${name}`, 'Stopped working. Reconnect it in Connectors.');
       return _row(name, 'Not connected.');
     }).join('');
   }
@@ -129,7 +129,7 @@ const SecurityView = (() => {
       <div class="settings-wrap">
         ${_section('sec-signin', 'Sign-in', '<div data-body="signin"></div>')}
         ${_section('sec-two-step', 'Two-step sign-in', '<div data-body="twostep"></div>')}
-        ${_section('sec-connections', 'Connected apps', '<div data-body="connections"></div><div class="settings-actions"><a class="btn btn-sm" href="#/connections">Manage connections</a></div>')}
+        ${_section('sec-connections', 'Connected apps', '<div data-body="connections"></div><div class="settings-actions"><a class="btn btn-sm" href="#/connections">Manage connectors</a></div>')}
         ${_section('sec-keys', 'Your API keys', keys)}
         ${code}
         ${_section('sec-data', 'Your data', '<div data-body="data"></div>')}
@@ -211,7 +211,7 @@ const SecurityView = (() => {
 
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
-    // Connections and Models moved to their own page, and Wallet was
+    // Connectors and Models moved to pages of their own, and Wallet was
     // always one (Ben, 2026-11-30): old ?tab= links land there.
     const query = (window.location.hash || '').split('?')[1] || '';
     const q = new URLSearchParams(query);
@@ -223,7 +223,7 @@ const SecurityView = (() => {
       return;
     }
     if (tabParam === 'integrations' || tabParam === 'models' || tabParam === 'vault') {
-      location.replace('#/connections?tab=' + (tabParam === 'integrations' ? 'integrations' : 'models'));
+      location.replace(tabParam === 'integrations' ? '#/connections' : '#/models');
       return;
     }
     if (tabParam === 'wallet') { location.replace('#/wallet'); return; }

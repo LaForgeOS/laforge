@@ -41,7 +41,7 @@
     {
       id: 'integrations',
       slug: 'integrations',
-      label: 'Connections',
+      label: 'Connectors',
       icon: 'integrations',
       marketingIcon: 'fa-plug',
       description: 'Connect Google Workspace, Microsoft 365, and any custom MCP server to your account.',
@@ -95,16 +95,18 @@
       <h2>Interface Overview</h2>
       <dl>
         <dt>Sidebar</dt>
-        <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Usage, Get help, Themes, Connections, and Security.</dd>
-        <dt>Connections</dt>
-        <dd>Connect your apps, and choose the models you use: La Forge's, or ones on your own API keys.</dd>
+        <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Usage, Get help, Themes, Connectors, Models, and Security.</dd>
+        <dt>Connectors</dt>
+        <dd>Connect your apps and MCP servers.</dd>
+        <dt>Models</dt>
+        <dd>Choose the models you use: La Forge's, or ones on your own API keys.</dd>
         <dt>Themes</dt>
         <dd>Themes in the account menu opens a panel at the foot of the sidebar to pick a look, switch light or dark, and choose a font.</dd>
       </dl>
     `; },
 
     get 'integrations'() { return `
-      <h1>Connections</h1>
+      <h1>Connectors</h1>
       <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account and signs in once, with the service's own sign-in.</p>
 
       <h2>Wired integrations</h2>
@@ -149,7 +151,7 @@
       <p>Five more integrations are pending partner approval: monday.com, Vercel, Asana, Figma, and DocuSign.</p>
 
       <h2>Adding Custom MCPs</h2>
-      <p>Any MCP-compatible server can be connected. Open <strong>Connections</strong> from the account menu, click <strong>Add Custom MCP</strong>, provide the server URL, select the transport (Streamable HTTP or SSE), and configure authentication.</p>
+      <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, click <strong>Add Custom MCP</strong>, provide the server URL, select the transport (Streamable HTTP or SSE), and configure authentication.</p>
     `; },
 
     /* The 'models' section has dynamic content in-app: docs.js replaces
@@ -159,7 +161,7 @@
        attribute `data-models-table` is what docs.js targets. */
     get 'models'() { return `
       <h1>AI Models</h1>
-      <p class="docs-lead">La Forge hosts its models, so you never need an API key. Turn them on or off under <strong>Connections → Models</strong>, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys.</p>
+      <p class="docs-lead">La Forge hosts its models, so you never need an API key. Turn them on or off under <strong>Models</strong> in the account menu, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys.</p>
 
       <h2>Available Models</h2>
       <table data-models-table>

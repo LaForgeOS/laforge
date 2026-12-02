@@ -15,7 +15,7 @@ const Keyboard = (() => {
     // Navigation chords: G + letter
     { chord: ['g', 'h'], label: 'Go Home', action: () => Router.navigate('#/') },
     { chord: ['g', 'c'], label: _goAlerts,         action: () => Router.navigate('#/alerts') },
-    { chord: ['g', 'v'], label: 'Go Models',       action: () => Router.navigate('#/connections?tab=models') },
+    { chord: ['g', 'v'], label: 'Go Models',       action: () => Router.navigate('#/models') },
     { chord: ['g', 'p'], label: 'Go Profile',      action: () => Router.navigate('#/profile') },
     { chord: ['g', 't'], label: 'Go Settings',     action: () => Router.navigate('#/settings') },
     // Single key

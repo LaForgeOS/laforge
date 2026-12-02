@@ -1,11 +1,11 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Integrations View
    Combined API keys + MCP server connections management.
-   The Connections tab of ConnectionsView (#/connections).
+   The Connectors page (ConnectionsView, #/connections).
 ═══════════════════════════════════════════════════════════════════ */
 
 const IntegrationsView = (() => {
-  const title = 'Connections';
+  const title = 'Connectors';
   const _esc = Utils.esc;
 
   /* ── MCP Server Catalog ───────────────────────────────────────── */
@@ -134,7 +134,7 @@ const IntegrationsView = (() => {
           <div class="intg-toolbar">
             <div class="search-box intg-search">
               <svg class="icon icon-sm search-icon" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
-              <input type="text" class="search-input" id="intg-mcp-search" placeholder="Search connections" aria-label="Search connections">
+              <input type="text" class="search-input" id="intg-mcp-search" placeholder="Search connectors" aria-label="Search connectors">
             </div>
             <p class="integrations-stats">${_statsHTML()}</p>
             <div class="intg-view-toggle">
