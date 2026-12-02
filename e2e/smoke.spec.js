@@ -100,7 +100,8 @@ test.describe('Smoke Tests', () => {
     await page.locator('#btn-hud').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('#app-hud-panel')).toHaveClass(/\bopen\b/);
-    expect(await page.evaluate(() => document.getElementById('app-hud-panel').contains(document.activeElement))).toBe(true);
+    // Focus moves in after the panel opens, so wait for it rather than read it once.
+    await expect.poll(() => page.evaluate(() => document.getElementById('app-hud-panel').contains(document.activeElement))).toBe(true);
     await page.keyboard.press('Escape');
     await expect(page.locator('#app-hud-panel')).not.toHaveClass(/\bopen\b/);
     await expect(page.locator('#side-more-btn')).toBeFocused();
