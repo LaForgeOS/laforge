@@ -17,7 +17,8 @@ const SKIP = new Set([
 function keep(src) {
   const rel = relative(ROOT, src).split(sep).join('/');
   if (SKIP.has(rel)) return false;
-  return !basename(src).startsWith('.');
+  // Dotfiles stay out, except site/.well-known (domain verification files).
+  return rel === 'site/.well-known' || !basename(src).startsWith('.');
 }
 
 rmSync(OUT, { recursive: true, force: true });
