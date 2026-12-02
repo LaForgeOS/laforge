@@ -12,6 +12,7 @@ const Favorites = (() => {
   const ICONS = {
     '/':             '#icon-home',
     '/connections':  '#icon-integrations',
+    '/models':       '#icon-brain',
     '/wallet':       '#icon-dollar',
     '/profile':      '#icon-profile',
     '/settings':     '#icon-settings',

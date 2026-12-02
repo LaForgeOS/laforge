@@ -7,7 +7,8 @@ import AxeBuilder from '@axe-core/playwright';
  * Routes:
  *   #/            → NiceChatView ('Chat') — NICE: start a chat; #/project/:id and #/chat/:id
  *   #/code        → CodeView ('Code') — the desktop app's coding agent; on the website it says so
- *   #/connections → ConnectionsView ('Connections') — Connections | Models
+ *   #/connections → ConnectionsView ('Connectors')
+ *   #/models      → VaultView ('Models')
  *   #/security    → SecurityView ('Security')
  *   #/settings    → SettingsView ('Settings')
  *   #/wallet      → WalletView ('Wallet')
@@ -15,8 +16,8 @@ import AxeBuilder from '@axe-core/playwright';
  *   #/theme-editor → ThemeCreatorView ('Theme Editor')
  *
  * Redirects:
- *   #/integrations, #/vault → #/connections (?tab=integrations / ?tab=models)
- *   #/security?tab=integrations|models|vault → #/connections, ?tab=wallet → #/wallet
+ *   #/integrations → #/connections; #/vault and #/connections?tab=models → #/models
+ *   #/security?tab=integrations → #/connections, ?tab=models|vault → #/models, ?tab=wallet → #/wallet
  */
 
 /** Wait for the app to fully bootstrap (all 40+ scripts loaded + first render) */
@@ -76,12 +77,13 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.side-primary')).toHaveCount(0);
     await expect(page.locator('#side-ships')).toBeAttached();
     await expect(page.locator('#side-chats-folder')).toHaveCount(0);
-    // Themes is a row in the account menu, right above Connections.
+    // Themes is a row in the account menu, right above Connectors and Models.
     await expect(page.locator('.side-header #btn-hud')).toHaveCount(0);
     await page.locator('#side-more-btn').click();
     const rows = await page.locator('#side-popover .side-popover-item span:first-of-type').allTextContents();
     expect(rows).not.toContain('Blueprints');
-    expect(rows.indexOf('Themes')).toBe(rows.indexOf('Connections') - 1);
+    expect(rows.indexOf('Themes')).toBe(rows.indexOf('Connectors') - 1);
+    expect(rows.indexOf('Models')).toBe(rows.indexOf('Connectors') + 1);
     // Themes closes the menu and opens the theme panel; a swatch switches.
     await page.locator('#side-popover .side-popover-item', { hasText: 'Themes' }).click();
     await expect(page.locator('#side-popover')).toBeHidden();
@@ -193,7 +195,7 @@ test.describe('Smoke Tests', () => {
     const tabbar = page.locator('#app-tabbar');
     await expect(tabbar).toBeVisible();
     await expect(tabbar.locator('.tab')).toHaveCount(2);
-    for (const label of ['Chats', 'Connections']) {
+    for (const label of ['Chats', 'Connectors']) {
       await expect(tabbar.locator('.tab', { hasText: label })).toBeVisible();
     }
     await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
@@ -225,7 +227,8 @@ test.describe('Route Tests', () => {
     await navigateTo(page, '#/security', 'Security');
     await navigateTo(page, '#/settings', 'Settings');
     await navigateTo(page, '#/', 'Chat');
-    await navigateTo(page, '#/connections', 'Connections');
+    await navigateTo(page, '#/connections', 'Connectors');
+    await navigateTo(page, '#/models', 'Models');
     await navigateTo(page, '#/code', 'Code');
   });
 });
@@ -267,49 +270,40 @@ test.describe('Accessibility', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// Connections — its own page; Security and Wallet are pages of their own
+// Connectors and Models — pages of their own, as are Security and Wallet
 // ═══════════════════════════════════════════════════════════════════
 
-test.describe('Connections', () => {
-  test('opens on its Connections tab with Models beside it, and old links land on the right page', async ({ page }) => {
+test.describe('Connectors and Models', () => {
+  test('each has its own page, and old links land on the right one', async ({ page }) => {
     await waitForApp(page);
-    await navigateTo(page, '#/connections', 'Connections');
-    await expect(page.locator('[data-conn-tab]')).toHaveText(['Connections', 'Models']);
-    await expect(page.locator('[data-conn-tab="integrations"]')).toHaveAttribute('aria-selected', 'true');
-    await page.locator('[data-conn-tab="models"]').click();
-    await expect(page).toHaveURL(/#\/connections\?tab=models$/);
-    await expect(page.locator('#conn-tab-content')).not.toBeEmpty();
+    await navigateTo(page, '#/connections', 'Connectors');
+    await expect(page.locator('#intg-mcp-search')).toBeVisible();
+    await navigateTo(page, '#/models', 'Models');
+    await expect(page.locator('.vault-wrap')).toBeVisible();
 
     await navigateTo(page, '#/security', 'Security');
-    await expect(page.locator('.security-tab')).toHaveCount(0);
     await expect(page.locator('#sec-signin')).toBeVisible();
     await expect(page.locator('#sec-data')).toBeVisible();
 
     for (const [from, to] of [
-      ['#/security?tab=models', /#\/connections\?tab=models$/],
-      ['#/security?tab=integrations', /#\/connections\?tab=integrations$/],
+      ['#/security?tab=models', /#\/models$/],
+      ['#/security?tab=integrations', /#\/connections$/],
       ['#/security?tab=wallet', /#\/wallet$/],
-      ['#/integrations', /#\/connections\?tab=integrations$/],
-      ['#/vault', /#\/connections\?tab=models$/],
+      ['#/integrations', /#\/connections$/],
+      ['#/vault', /#\/models$/],
+      ['#/connections?tab=models', /#\/models$/],
     ]) {
       await page.evaluate((h) => { window.location.hash = h; }, from);
       await expect(page).toHaveURL(to);
     }
   });
 
-  test('a sign-in that returns to the old Security address reaches Connections with its query', async ({ page }) => {
+  test('a sign-in that returns to the old Security address reaches Connectors with its query', async ({ page }) => {
     await waitForApp(page);
     await page.evaluate(() => { window.location.hash = '#/security?google_connected=true'; });
-    await expect(page.locator('[data-conn-tab]').first()).toBeVisible();
-    // Connections reads the flag, then drops it from the address.
+    await expect(page.locator('#intg-mcp-search')).toBeVisible();
+    // Connectors reads the flag, then drops it from the address.
     await expect(page).toHaveURL(/#\/connections$/);
-  });
-
-  test('the tab bar has no fade over its last tab on a phone', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await waitForApp(page);
-    await navigateTo(page, '#/connections', 'Connections');
-    await expect(page.locator('.security-tabs')).toHaveClass(/scroll-end/);
   });
 });
 
@@ -323,7 +317,8 @@ test.describe('Auth Flow', () => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
 
-    await navigateTo(page, '#/connections', 'Connections');
+    await navigateTo(page, '#/connections', 'Connectors');
+    await navigateTo(page, '#/models', 'Models');
     await navigateTo(page, '#/security', 'Security');
     await navigateTo(page, '#/settings', 'Settings');
 
@@ -349,7 +344,7 @@ test.describe('Dashboard', () => {
     // Signed out: the identity line offers sign-in, and there is nothing to log out of.
     await expect(menu.locator('#side-menu-id')).toHaveText('Sign in');
     await expect(menu.locator('#btn-logout')).toBeHidden();
-    for (const label of ['Settings', 'Usage', 'Language', 'Get help', 'Connections', 'Security']) {
+    for (const label of ['Settings', 'Usage', 'Language', 'Get help', 'Connectors', 'Models', 'Security']) {
       await expect(menu.locator('.side-popover-item', { hasText: label }).first()).toBeVisible();
     }
     await expect(menu.locator('.side-popover-item', { hasText: 'Get apps and extensions' })).toHaveCount(0);
