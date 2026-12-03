@@ -19,7 +19,7 @@ const WalletView = (() => {
   const _esc = Utils.esc;
   const _fmt = (n) => Math.round(n).toLocaleString();
   const _tokens = (n) => `${_fmt(n)} ${n === 1 ? 'token' : 'tokens'}`;
-  const _usd = (cents) => (cents < 100 ? `${Math.max(1, Math.round(cents))}¢` : `$${(cents / 100).toFixed(2)}`);
+  const _usd = (cents) => (cents < 100 ? `${Math.max(1, Math.round(cents))}¢` : `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
   const POOL = 'standard'; // the one balance (TokenConfig.POOLS)
 
   // Pool ids as a person reads them; old ledger rows may still name the
@@ -126,7 +126,8 @@ const WalletView = (() => {
         <section class="wallet-section">
           <div class="wallet-card">
             <div class="wallet-card-head"><h3 class="wallet-section-title">Buy tokens</h3><span class="wallet-label">Bigger buys cost less a token</span></div>
-            <input type="range" class="wallet-slider" id="wallet-slider" min="${TokenConfig.TOKENS_MIN}" max="${TokenConfig.TOKENS_MAX}" step="${TokenConfig.TOKENS_STEP}" value="${start}" aria-label="Tokens to buy">
+            <input type="range" class="wallet-slider" id="wallet-slider" min="0" max="${TokenConfig.BUY_STOPS.length - 1}" step="1" value="${_stopFor(start)}" aria-label="Tokens to buy" aria-valuetext="${_fmt(start)} tokens">
+            <div class="wallet-slider-ends" aria-hidden="true"><span>${_fmt(TokenConfig.TOKENS_MIN)}</span><span>${_fmt(TokenConfig.TOKENS_MAX)} tokens, ${_usd(TokenConfig.packPrice(TokenConfig.TOKENS_MAX))}</span></div>
             <div class="wallet-buy-readout">
               <span><span class="wallet-big" id="wallet-buy-tokens">${_fmt(start)}</span> <span class="wallet-label">tokens</span></span>
               <span class="wallet-buy-price"><span class="wallet-big" id="wallet-buy-price">${_usd(TokenConfig.packPrice(start))}</span> <span class="wallet-label" id="wallet-buy-rate"></span> <span class="wallet-save" id="wallet-buy-save" hidden></span></span>
@@ -221,6 +222,15 @@ const WalletView = (() => {
   }
 
   /* ── The slider ────────────────────────────────────────────── */
+  // The slider moves along TokenConfig.BUY_STOPS: its value is a stop's
+  // index, so small amounts stay easy to pick on a range up to $1,000.
+  const _stopFor = (tokens) => {
+    const stops = TokenConfig.BUY_STOPS;
+    const i = stops.findIndex(n => n >= tokens);
+    return i < 0 ? stops.length - 1 : i;
+  };
+  const _tokensAt = (slider) => TokenConfig.BUY_STOPS[Number(slider.value)] || TokenConfig.TOKENS_MIN;
+
   // How long `n` tokens last at your pace, in words.
   function _lasts(n, perDay) {
     const d = n / perDay;
@@ -237,6 +247,8 @@ const WalletView = (() => {
     const rate = TokenConfig.rateCents(n);
     const save = Math.round((1 - rate / TokenConfig.rateCents(TokenConfig.TOKENS_MIN)) * 100);
     q('wallet-buy-tokens').textContent = _fmt(n);
+    const slider = q('wallet-slider');
+    if (slider) slider.setAttribute('aria-valuetext', `${_fmt(n)} tokens`);
     q('wallet-buy-price').textContent = _usd(TokenConfig.packPrice(n));
     q('wallet-buy-rate').textContent = `${rate.toFixed(1)}¢ a token`;
     const saveEl = q('wallet-buy-save');
@@ -272,9 +284,9 @@ const WalletView = (() => {
   /* ── Events ───────────────────────────────────────────────────── */
   function _bindEvents(el) {
     const slider = el.querySelector('#wallet-slider');
-    if (slider) slider.addEventListener('input', () => _paintBuy(el, Number(slider.value)));
+    if (slider) slider.addEventListener('input', () => _paintBuy(el, _tokensAt(slider)));
     el.querySelectorAll('.wallet-pack').forEach(b => b.addEventListener('click', () => {
-      slider.value = b.dataset.tokens;
+      slider.value = String(_stopFor(Number(b.dataset.tokens)));
       _paintBuy(el, Number(b.dataset.tokens));
     }));
     // One checkout per intent: the button stays off while it opens, and a
@@ -283,7 +295,7 @@ const WalletView = (() => {
     if (buy) buy.addEventListener('click', () => {
       if (buy.disabled || typeof Subscription === 'undefined' || !Subscription.buyTokens) return;
       buy.disabled = true;
-      Promise.resolve(Subscription.buyTokens(Number(slider.value))).catch(() => {})
+      Promise.resolve(Subscription.buyTokens(_tokensAt(slider))).catch(() => {})
         .finally(() => setTimeout(() => { buy.disabled = false; }, 1200));
     });
     ['#wallet-task-model', '#wallet-task-kind'].forEach(sel => {
@@ -441,7 +453,7 @@ const WalletView = (() => {
     _personal = spend.length >= 5 && perDay > 0 ? { perDay, top } : null;
     const view = document.querySelector('.wallet-wrap');
     const slider = document.getElementById('wallet-slider');
-    if (view && slider) _paintBuy(view.parentElement || view, Number(slider.value));
+    if (view && slider) _paintBuy(view.parentElement || view, _tokensAt(slider));
   }
 
   function _modelName(row) {

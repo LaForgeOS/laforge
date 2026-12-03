@@ -209,9 +209,20 @@ const TokenConfig = (() => {
   /* The price rule for a purchase. Mirrors nice-functions'
      _shared/token-packs.ts, which charges and credits it, so the slider
      shows exactly what Stripe will take. Tokens come in hundreds from 100
-     to 5,000; 2.5¢ a token up to 400, falling in straight lines through
-     the packs to 2¢ from 2,500 on. */
-  const TOKENS_MIN = 100, TOKENS_MAX = 5000, TOKENS_STEP = 100;
+     to 50,000 ($1,000); 2.5¢ a token up to 400, falling in straight lines
+     through the packs to 2¢ from 2,500 on. */
+  const TOKENS_MIN = 100, TOKENS_MAX = 50000, TOKENS_STEP = 100;
+
+  /* The amounts the Billing slider stops at: every 100 up to 5,000, every
+     500 up to 20,000, every 1,000 up to 50,000. Fine where most people buy,
+     and still a short drag to $1,000. Each is a valid purchase. */
+  const BUY_STOPS = (() => {
+    const out = [];
+    for (let n = 100; n <= 5000; n += 100) out.push(n);
+    for (let n = 5500; n <= 20000; n += 500) out.push(n);
+    for (let n = 21000; n <= TOKENS_MAX; n += 1000) out.push(n);
+    return out;
+  })();
   const PACKS = [{ tokens: 400, cents: 1000 }, { tokens: 1100, cents: 2500 }, { tokens: 2500, cents: 5000 }];
   const RATE_POINTS = [[400, 2.5], [1100, 25 / 11], [2500, 2.0]];
 
@@ -242,7 +253,7 @@ const TokenConfig = (() => {
     monthlyAllowance, requiredAddon,
     remainingInPool, messagesRemainingFor, canRunModel, previewDebit,
     initialPools, defaultEnabledModels,
-    TOKENS_MIN, TOKENS_MAX, TOKENS_STEP, PACKS, validTokens, rateCents, packPrice,
+    TOKENS_MIN, TOKENS_MAX, TOKENS_STEP, BUY_STOPS, PACKS, validTokens, rateCents, packPrice,
   };
 })();
 
