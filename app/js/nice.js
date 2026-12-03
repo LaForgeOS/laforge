@@ -1730,7 +1730,7 @@ const NICE = (() => {
     Router.on('/wallet', WalletView);
     Router.on('/theme-editor', ThemeCreatorView);
     Router.on('/theme-creator', ThemeCreatorView);
-    Router.on('/docs', DocsView);                    // Documentation ("Get help" in the account menu)
+    Router.on('/docs', DocsView);                    // Documentation ("Documentation" in the account menu)
   }
 
   /* ── Modal helpers ── */
