@@ -118,7 +118,7 @@ describe('NiceChatView', () => {
 
   it('makes a chat from Home, opens it, and shows the reply', async () => {
     mount('/');
-    replies = [{ text: 'Hi **there**', done: true }];
+    replies = [{ text: 'Hi **there**', done: true, calls: [{ model: 'gemini-2-5-flash', downgraded: false }] }];
     type('Hello');
     send();
     await flush();
@@ -129,7 +129,9 @@ describe('NiceChatView', () => {
     expect(calls[0].opts.history).toEqual([]);
     expect(calls[0].opts.tools).toEqual([]);
     expect(calls[0].blueprint.config.llm_engine).toBe('gemini-2-5-flash');
-    expect(el.querySelector('.nc-msg-assistant .nc-who').textContent).toBe('Gemini 2.5 Flash');
+    expect(el.querySelector('.nc-msg-assistant .nc-who').firstChild.textContent).toBe('Gemini 2.5 Flash');
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('Free');
+    expect(ChatStore.messages(chat.id).at(-1).cost).toBe(0);
     expect(el.querySelector('.nc-msg-assistant .nc-md').textContent).toBe('Hi there');
     expect(el.querySelector('.nc-msg-assistant .nc-md strong').textContent).toBe('there');
   });
@@ -164,6 +166,42 @@ describe('NiceChatView', () => {
     ]);
     expect(calls[0].prompt).toBe('two\n\nthree');
     expect(calls[0].blueprint.config.llm_engine).toBe('grok-4-3');
+  });
+
+  it('prices a reply by the model that answered, not the one picked', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    // The balance ran out: nice-ai answered on the free model instead.
+    replies = [{ text: 'Hi', done: true, calls: [{ model: 'gemini-2-5-flash', downgraded: true }] }];
+    type('Hello');
+    send();
+    await flush();
+    const [chat] = ChatStore.chats();
+    const reply = ChatStore.messages(chat.id).at(-1);
+    expect(reply.cost).toBe(0);
+    expect(reply.model).toBe('gemini-2-5-flash');
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('Free');
+  });
+
+  it('shows no price when the turn reports no calls', async () => {
+    mount('/');
+    replies = [{ text: 'Hi', done: true }];
+    type('Hello');
+    send();
+    await flush();
+    expect(el.querySelector('.nc-msg-assistant .nc-cost')).toBeNull();
+  });
+
+  it('shows what a reply on a paid model cost, and none while it is pending or failed', async () => {
+    const chat = ChatStore.createChat({ model: 'grok-4-3' });
+    ChatStore.addMessage(chat.id, { role: 'user', text: 'Hi' });
+    const done = ChatStore.addMessage(chat.id, { role: 'assistant', text: 'Hello', model: 'grok-4-3' });
+    ChatStore.updateMessage(chat.id, done.id, { cost: TokenConfig.weightFor('grok-4-3') });
+    ChatStore.addMessage(chat.id, { role: 'assistant', text: '', model: 'grok-4-3', status: 'error' });
+    mount('/chat/' + chat.id, { id: chat.id });
+    await flush();
+    const costs = [...el.querySelectorAll('.nc-msg-assistant .nc-cost')].map(n => n.textContent);
+    expect(costs).toEqual([`${TokenConfig.weightFor('grok-4-3')} tokens`]);
   });
 
   it('says why a reply failed and retries it in place', async () => {
@@ -281,7 +319,7 @@ describe('NiceChatView', () => {
       expect(root.querySelector('.bp-cselect-info').textContent).toBe('None of your models are open-weight, so all of them show.');
       const opt = root.querySelector('.bp-cselect-option[data-value="gemini-2-5-flash"]');
       expect(opt.getAttribute('aria-disabled')).toBeNull();
-      expect(opt.querySelector('.bp-cselect-note')).toBeNull();
+      expect(opt.querySelector('.bp-cselect-note').textContent).toBe('Free'); // its price, not a reason it's hidden
     });
 
     it('starts a new chat on a model the filter shows', () => {

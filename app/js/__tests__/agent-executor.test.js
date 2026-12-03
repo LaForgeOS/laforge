@@ -1591,6 +1591,26 @@ describe('AgentExecutor — _callLLM fallback', () => {
     expect(_invokeCalls).toEqual(['claude-4-7-opus', 'claude-4-6-sonnet']);
     expect(result.error).not.toBe(true);
     expect(result.text).toContain('ok');
+    // The turn reports the model that answered, so a reply is priced by it.
+    expect(result.calls).toEqual([{ model: 'claude-4-6-sonnet', downgraded: false }]);
+  });
+
+  it('reports the free model nice-ai switched to when the user couldn\'t pay', async () => {
+    globalThis.SB = {
+      functions: {
+        invoke: async (_n, opts) => {
+          _invokeCalls.push(opts.body.model);
+          return { data: { content: 'Final Answer: ok', stop_reason: 'end_turn', downgraded: { from: 'claude-4-7-opus', to: 'gemini-2.5-flash', reason: 'insufficient_tokens' } }, error: null };
+        },
+      },
+    };
+    globalThis.LLMConfig.canonicalize = (id) => (id === 'gemini-2.5-flash' ? 'gemini-2-5-flash' : id);
+    const controller = AgentExecutor.converse(
+      { id: 'a-dg', name: 'X', config: { role: 'Assistant', llm_engine: 'claude-4-7-opus' } },
+      { spaceshipId: 'ship-fb-dg' },
+    );
+    const result = await controller.send('hello');
+    expect(result.calls).toEqual([{ model: 'gemini-2-5-flash', downgraded: true }]);
   });
 
   it('does NOT fall back on 402 (billing)', async () => {

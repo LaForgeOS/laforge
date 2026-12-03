@@ -530,6 +530,16 @@ describe('LLMConfig: the models this user can use', () => {
     });
   });
 
+  describe('LLMConfig.cost and costLabel', () => {
+    it('prices a message by the model\'s weight, in plain words', () => {
+      expect(LLMConfig.cost('gemini-2-5-flash')).toBe(0);
+      expect(LLMConfig.costLabel('gemini-2-5-flash')).toBe('Free');
+      expect(LLMConfig.cost('claude-4-7-opus')).toBe(TokenConfig.weightFor('claude-4-7-opus'));
+      expect(LLMConfig.costLabel('claude-4-7-opus')).toBe(`${TokenConfig.weightFor('claude-4-7-opus')} tokens a message`);
+      expect(LLMConfig.costLabel('gpt-5-mini')).toBe('1 token a message');
+    });
+  });
+
   describe('open-weight / closed filter', () => {
     beforeEach(() => localStorage.removeItem('nice-model-kind'));
 

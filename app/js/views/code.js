@@ -376,6 +376,15 @@ const CodeView = (() => {
   // (LLMConfig.kind) hides models here too. When it leaves nothing, every
   // model shows, and a line at the top says why.
   const _fits = (id) => typeof LLMConfig === 'undefined' || !LLMConfig.fitsKind || LLMConfig.fitsKind(id);
+  // A hosted model's name with what each step of a turn costs: the agent
+  // calls the model once per step, and nice-ai charges every call.
+  function _priced(m) {
+    const name = m.label || m.id;
+    if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
+    const n = LLMConfig.cost(m.id);
+    return n ? `${name} (${n} ${n === 1 ? 'token' : 'tokens'} a step)` : `${name} (free)`;
+  }
+
   function _modelOptions(current) {
     const groupsAll = typeof OwnKeys !== 'undefined' ? [...OwnKeys.groups()] : [];
     let hosted = _models().filter(m => _fits(m.id));
@@ -402,7 +411,7 @@ const CodeView = (() => {
     const opt = (id, label) => `<option value="${_attr(id)}"${id === pick ? ' selected' : ''}>${_esc(label)}</option>`;
     return (note ? `<option disabled>${_esc(note)}</option>` : '')
       + (kept ? `<optgroup label="In use (hidden by your filter)">${opt(kept.id, kept.label || kept.id)}</optgroup>` : '')
-      + (hosted.length ? `<optgroup label="La Forge">${hosted.map(m => opt(m.id, m.label || m.id)).join('')}</optgroup>` : '')
+      + (hosted.length ? `<optgroup label="La Forge">${hosted.map(m => opt(m.id, _priced(m))).join('')}</optgroup>` : '')
       + groups.map(([p, g]) => g.models.length
         ? `<optgroup label="${_attr(g.label + ' (your key)')}">${g.models.map(m => opt(OwnKeys.idFor(p, m.id), m.label)).join('')}</optgroup>`
         : '').join('');

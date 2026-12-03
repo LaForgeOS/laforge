@@ -219,7 +219,7 @@ const NiceChatView = (() => {
       const bubble = m.text ? `<div class="nc-bubble">${_esc(m.text)}</div>` : '';
       return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}</div>`;
     }
-    const who = `<div class="nc-who">${_esc(_label(m.model || _chatModel(chat)))}</div>`;
+    const who = `<div class="nc-who">${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m)}</div>`;
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     let body;
@@ -228,6 +228,27 @@ const NiceChatView = (() => {
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p><button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     else body = `<div class="nc-md">${_md(m.text)}</div>${_searchHTML(m)}`;
     return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
+  }
+
+  // What nice-ai charged for a reply, from the calls it made: each priced
+  // by the model that answered (a fallback, or the free model nice-ai
+  // switched to when the balance ran out, which it doesn't charge). That
+  // model is the reply's name too. No calls reported, or the user's own
+  // key: no price, rather than a guess.
+  function _priced(model, calls) {
+    if (_ownKey(model) || !Array.isArray(calls) || !calls.length) return {};
+    const cost = calls.reduce((n, c) => n + (c.downgraded ? 0 : LLMConfig.cost(c.model)), 0);
+    const by = calls[calls.length - 1].model;
+    return { cost, ...(by && by !== model ? { model: by } : {}) };
+  }
+
+  // What a finished reply cost, beside the model's name: "Free", or the
+  // tokens nice-ai took for it. Replies from before prices were kept, and
+  // own-key replies, show none.
+  function _costHTML(m) {
+    if (m.status || typeof m.cost !== 'number') return '';
+    const text = m.cost ? `${m.cost.toLocaleString()} ${m.cost === 1 ? 'token' : 'tokens'}` : 'Free';
+    return `<span class="nc-cost" title="What this reply cost from your balance">${_esc(text)}</span>`;
   }
 
   function _fileIcon(kind) {
@@ -250,7 +271,7 @@ const NiceChatView = (() => {
     // (Code's picker does the same).
     const none = !shown.length;
     const ids = none ? _allModels() : shown;
-    const options = ids.map(id => ({ value: id, label: _label(id), tag: _isOpen(id) ? 'Open' : '' }));
+    const options = ids.map(id => ({ value: id, label: _label(id), tag: _isOpen(id) ? 'Open' : '', note: LLMConfig.costLabel(id) }));
     if (none) {
       const word = LLMConfig.kind && LLMConfig.kind() === 'open' ? 'open-weight' : 'closed';
       options.unshift({ info: `None of your models are ${word}, so all of them show.` });
@@ -1137,7 +1158,7 @@ const NiceChatView = (() => {
 
   async function _reply(chatId, model, replyId) {
     const pending = replyId
-      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [] })
+      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
     if (!pending) return;
     const turn = { stop: false };
@@ -1186,6 +1207,7 @@ const NiceChatView = (() => {
       const steps = (ChatStore.messages(chatId).find(m => m.id === pending.id) || {}).steps || [];
       ChatStore.updateMessage(chatId, pending.id, {
         status: null, text: result.text,
+        ..._priced(model, result.calls),
         sources, suggest: found.suggestions || null, searchNote: note,
         ...(search && !note && sources.length ? { steps: [{ kind: 'search', title: 'Searched the web' }, ...steps] } : {}),
       });

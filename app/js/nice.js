@@ -2480,6 +2480,8 @@ const NICE = (() => {
     _updateAlertIndicators();
     ['mcp_connections', 'token_balance']
       .forEach(k => State.on(k, _updateAlertIndicators));
+    _paintMenuBalance();
+    State.on('token_balance', _paintMenuBalance);
 
     // Re-render current view when skin changes
     State.on('skin', () => {
@@ -2516,6 +2518,18 @@ const NICE = (() => {
         _hideGuestBanner();
       }
     });
+  }
+
+  // The Billing row shows the tokens left, so the balance is one click from
+  // anywhere; the title spells it out pool by pool.
+  function _paintMenuBalance() {
+    const el = document.getElementById('menu-balance');
+    if (!el || typeof WalletView === 'undefined' || !WalletView.balanceParts) return;
+    const parts = WalletView.balanceParts(State.get('token_balance'));
+    el.hidden = !parts.length;
+    if (!parts.length) { el.textContent = ''; el.removeAttribute('title'); return; }
+    el.textContent = parts.reduce((n, p) => n + p.left, 0).toLocaleString();
+    el.title = parts.map(p => `${p.label}: ${p.left.toLocaleString()} tokens left`).join(', ');
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced
