@@ -4631,7 +4631,8 @@ html:not([data-theme]) .app-main,
 }
 .vault-model-card:hover { transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,.15); }
 .vault-model-card.active { border-color:var(--accent); }
-.vault-model-card:not(.active) { opacity:.5; }
+/* A model that is switched off stays at full strength: only a locked one
+   (.vault-model-locked, a plan or add-on it needs) dims, so the two read apart. */
 .vault-model-card.tier-free.active { border-color:var(--color-success); box-shadow:0 0 12px rgba(34,197,94,.08); }
 .vault-model-card.tier-premium.active { box-shadow:0 0 12px rgba(168,85,247,.08); }
 
