@@ -87,6 +87,7 @@ const LLMConfig = (() => {
     { id: 'kimi-k2-6',         tier: 'standard', noTools: false },
     { id: 'deepseek-v4-flash', tier: 'standard', noTools: false },
     { id: 'nemotron-3-super',  tier: 'standard', noTools: false },
+    { id: 'gemma-4-31b',       tier: 'free',     noTools: false },
     { id: 'gemini-2-5-flash',  tier: 'free',     noTools: false },
   ];
 
@@ -310,7 +311,10 @@ const LLMConfig = (() => {
     enabled = enabled || {};
     const on = new Set(Object.keys(enabled).filter(id => enabled[id]).map(_canonicalize));
     const own = typeof OwnKeys !== 'undefined' ? OwnKeys.switchedOn() : [];
-    return [..._catalog().map(m => m.id).filter(id => id !== AUTO_ID && on.has(id) && planAllows(id)), ...own];
+    // A free model is always on (its switch can't turn off): one added after a
+    // user saved their switches still reaches them.
+    const free = (id) => typeof TokenConfig !== 'undefined' && TokenConfig.isFreeModel && TokenConfig.isFreeModel(id);
+    return [..._catalog().map(m => m.id).filter(id => id !== AUTO_ID && (on.has(id) || free(id)) && planAllows(id)), ...own];
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,

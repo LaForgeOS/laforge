@@ -48,6 +48,9 @@
     // `was` keeps the old names, which saved replies carry as their label.
     // ── Free tier (Gemini 3.5 Flash-Lite, included for everyone)
     { id: 'gemini-2-5-flash', name: 'Gemini 3.5 Flash-Lite', provider: 'Google', speed: 'fastest', quality: 'good',     desc: 'High-volume scaling. Best-in-class economics. Always free.', icon: 'circle', vision: true,  pdf: true,  audio: true,  video: true, search: true, was: ['Gemini 2.5 Flash'] },
+    // Gemma 4 31B: Google's open-weight model, free on the Gemini API (upstream
+    // gemma-4-31b-it). Google offers it no Search grounding.
+    { id: 'gemma-4-31b',      name: 'Gemma 4 31B',       provider: 'Google',    speed: 'fast',    quality: 'good',      desc: 'Google\'s open-weight model. Free for everyone, and it reads images.', icon: 'circle', vision: true,  pdf: false, audio: false, video: false, open: true, docs: 'https://ai.google.dev/gemma/docs' },
 
     // ── Standard pool (Pro)
     { id: 'gpt-5-mini',       name: 'GPT-6 Luna',        provider: 'OpenAI',    speed: 'fast',    quality: 'good',      desc: 'Low-cost, reliable general intelligence. 1M context.',        icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['GPT-5 mini'] },

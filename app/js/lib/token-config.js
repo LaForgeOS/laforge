@@ -72,6 +72,7 @@ const TokenConfig = (() => {
   const MODELS = {
     // ── Free tier (no pool, always free)
     'gemini-2-5-flash':   { pool: null,       weight: 0,  tier: 'free',     pricing: { input: 0.30,  output: 2.50   } },
+    'gemma-4-31b':        { pool: null,       weight: 0,  tier: 'free',     pricing: { input: 0,     output: 0      } },
 
     // ── Standard pool (Pro plan, no add-on)
     'gpt-5-mini':         { pool: 'standard', weight: 1,  tier: 'standard', pricing: { input: 0.10,  output: 0.50   } },

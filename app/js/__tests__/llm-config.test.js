@@ -488,24 +488,29 @@ describe('LLMConfig: the models this user can use', () => {
   afterEach(() => { delete globalThis.Subscription; State.set('token_balance', null); });
 
   describe('LLMConfig.available', () => {
-    it('gives a free user only the free card', () => {
-      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash']);
+    it('gives a free user only the free cards', () => {
+      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash', 'gemma-4-31b']);
     });
 
     it('adds the models a Pro plan and its add-ons can run, in catalog order, never NICE Auto', () => {
       pro(['claude']);
-      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash', 'grok-4-3', 'deepseek-v4-flash', 'claude-4-6-sonnet']);
+      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash', 'gemma-4-31b', 'grok-4-3', 'deepseek-v4-flash', 'claude-4-6-sonnet']);
     });
 
     it('leaves out models switched off in Settings', () => {
       pro(['claude', 'premium']);
       State.set('enabled_models', { 'gemini-2-5-flash': true, 'grok-4-3': false, 'gpt-5-4-pro': true });
-      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash', 'gpt-5-4-pro']);
+      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash', 'gemma-4-31b', 'gpt-5-4-pro']);
+    });
+
+    it('keeps a free model on even when the saved switches predate it', () => {
+      State.set('enabled_models', { 'gemini-2-5-flash': true });
+      expect(LLMConfig.available()).toContain('gemma-4-31b');
     });
 
     it('reads retired model ids under their current names', () => {
       State.set('enabled_models', { 'gemini-2.5-flash': true });
-      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash']);
+      expect(LLMConfig.available()).toEqual(['gemini-2-5-flash', 'gemma-4-31b']);
     });
 
     it('keeps a card whose pool ran dry: the 402 explains it on the card', () => {
