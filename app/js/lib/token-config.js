@@ -87,6 +87,8 @@ const TokenConfig = (() => {
     // ── Claude pool (Claude add-on)
     'claude-4-6-sonnet':  { pool: 'claude',   weight: 2,  tier: 'claude',   pricing: { input: 2.00,  output: 10.00  } },
     'claude-4-7-opus':    { pool: 'claude',   weight: 8,  tier: 'claude',   pricing: { input: 4.00,  output: 20.00  } },
+    // Fable costs twice Opus per token, so it weighs twice Opus per message.
+    'claude-5-2-fable':   { pool: 'claude',   weight: 16, tier: 'claude',   pricing: { input: 8.00,  output: 40.00  } },
 
     // ── Premium pool (Premium add-on)
     // 2026-11-28: the ids now run GPT-6.2 Astra, GPT-6.2 Sol and Gemini 4

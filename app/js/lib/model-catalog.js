@@ -68,6 +68,7 @@
     // ── Claude pool (Claude add-on)
     { id: 'claude-4-6-sonnet', name: 'Claude Sonnet 5.5', provider: 'Anthropic', speed: 'fast',    quality: 'excellent', desc: 'Best balance of speed, cost, and intelligence. Production default.', icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true, was: ['Claude 4.6 Sonnet'] },
     { id: 'claude-4-7-opus',   name: 'Claude Opus 5.5',   provider: 'Anthropic', speed: 'slow',    quality: 'best',      desc: 'Expert writing and nuanced synthesis. Premium flagship.',            icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true, was: ['Claude 4.7 Opus'] },
+    { id: 'claude-5-2-fable',  name: 'Claude Fable 5.2',  provider: 'Anthropic', speed: 'slow',    quality: 'best',      desc: 'Anthropic\'s most capable model, for the hardest reasoning and long agent work.', icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
 
     // ── Premium pool (Premium add-on)
     { id: 'gpt-5-4-pro',      name: 'GPT-6.2 Astra',     provider: 'OpenAI',    speed: 'medium',  quality: 'best',      desc: 'Complex reasoning and coding, multimodal. OpenAI\'s flagship.',           icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['GPT-5.4 Pro'] },

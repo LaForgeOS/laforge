@@ -69,6 +69,7 @@ const LLMConfig = (() => {
   // we walk down to the next model the user has enabled.
   // noTools: true — provider tool-use schema not compatible; strip tools on fallback.
   const CAPABILITY_CHAIN = [
+    { id: 'claude-5-2-fable',  tier: 'premium',  noTools: false },
     { id: 'openai-o3',         tier: 'premium',  noTools: false },
     { id: 'claude-4-7-opus',   tier: 'premium',  noTools: false },
     { id: 'gpt-5-4-pro',       tier: 'premium',  noTools: false },
