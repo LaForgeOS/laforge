@@ -15,7 +15,7 @@
 
    An option is { value, label } plus, optionally, `tag` (a small label
    after the name), `note` (a line under it) and `disabled` (shown, not
-   pickable); { info } is a line of text among them. `extra.head` = { label, value, items: [{ value, label }] }
+   pickable); { info } is a line of text shown above them (menus with a head row). `extra.head` = { label, value, items: [{ value, label }] }
    puts a row of buttons above the options (a filter); pressing one calls
    onHead(value) and leaves the menu open.
 
@@ -28,9 +28,7 @@ const CSelect = (() => {
   const _attr = (s) => (typeof Utils !== 'undefined' && Utils.escAttr) ? Utils.escAttr(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   function _optionsHTML(options, value) {
-    return options.map(o => {
-      // A line of text among the options, not one of them.
-      if (o.info) return `<p class="bp-cselect-info">${_esc(o.info)}</p>`;
+    return options.filter(o => !o.info).map(o => {
       const extra = o.tag || o.note;
       const body = extra
         ? `<span class="bp-cselect-opt-label">${_esc(o.label)}</span>${o.tag ? `<span class="bp-cselect-tag">${_esc(o.tag)}</span>` : ''}${o.note ? `<span class="bp-cselect-note">${_esc(o.note)}</span>` : ''}`
@@ -44,6 +42,10 @@ const CSelect = (() => {
       `<button type="button" data-head="${_attr(i.value)}" aria-pressed="${i.value === head.value}">${_esc(i.label)}</button>`).join('')}</div>`;
   }
 
+  // An { info } entry is a line of text, not an option: it sits between the
+  // head row and the listbox, where screen readers read it.
+  const _infoHTML = (options) => options.filter(o => o.info).map(o => `<p class="bp-cselect-info">${_esc(o.info)}</p>`).join('');
+
   const _optLabel = (opt) => (opt.querySelector('.bp-cselect-opt-label') || opt).textContent;
 
   function html(id, ariaLabel, options, value, extra = {}) {
@@ -51,7 +53,7 @@ const CSelect = (() => {
     const opts = _optionsHTML(options, value);
     // With a head row the menu holds two parts, and only the options are the listbox.
     const menu = extra.head
-      ? `<div class="bp-cselect-menu has-head" hidden>${_headHTML(extra.head)}<div class="bp-cselect-list" role="listbox" aria-label="${_attr(ariaLabel)}">${opts}</div></div>`
+      ? `<div class="bp-cselect-menu has-head" hidden>${_headHTML(extra.head)}<div class="bp-cselect-infos">${_infoHTML(options)}</div><div class="bp-cselect-list" role="listbox" aria-label="${_attr(ariaLabel)}">${opts}</div></div>`
       : `<div class="bp-cselect-menu" role="listbox" aria-label="${_attr(ariaLabel)}" hidden>${opts}</div>`;
     return `<div id="${id}" class="bp-cselect" data-value="${_attr(value)}">
       <button type="button" class="bp-cselect-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="${_attr(ariaLabel)}">
@@ -69,6 +71,8 @@ const CSelect = (() => {
     if (!list) return;
     const wasIn = list.contains(document.activeElement);
     list.innerHTML = _optionsHTML(options, value);
+    const infos = root.querySelector('.bp-cselect-infos');
+    if (infos) infos.innerHTML = _infoHTML(options);
     root.dataset.value = value;
     const opt = [...list.querySelectorAll('.bp-cselect-option')].find(o => o.dataset.value === value);
     const label = root.querySelector('.bp-cselect-label');
