@@ -55,7 +55,7 @@
     // llama-4-scout on 2026-06-17 and recommends this as the migration
     // target. Open-weights OpenAI model served on Groq hardware with the
     // GROQ_API_KEY; vision stays false (no image support on this host).
-    { id: 'gpt-oss-120b',     name: 'GPT-OSS 120B',      provider: 'OpenAI',    speed: 'fastest', quality: 'good',      desc: 'Open-weights frontier reasoning on Groq silicon. 128K context.',     icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, open: true },
+    { id: 'gpt-oss-120b',     name: 'GPT-OSS 120B',      provider: 'OpenAI',    speed: 'fastest', quality: 'good',      desc: 'Open-weights frontier reasoning on Groq silicon. 128K context.',     icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, open: true, docs: 'https://openai.com/open-models/' },
     // xAI supports vision upstream, but it is not smoke-tested through
     // nice-ai's OpenAI-compat translator yet; flip once verified.
     { id: 'grok-4-3',         name: 'Grok 4.7',          provider: 'xAI',       speed: 'fast',    quality: 'excellent', desc: '1M token context and always-on reasoning. Real-time research.',      icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, was: ['Grok 4.3'] },
@@ -134,6 +134,21 @@
     return PROVIDER_ICONS[provider] || null;
   }
 
+  // Where each maker documents its models (a model's own `docs` wins).
+  const PROVIDER_DOCS = {
+    'Google':      'https://aistudio.google.com/docs/models',
+    'Anthropic':   'https://platform.claude.com/docs/en/models/overview',
+    'OpenAI':      'https://developers.openai.com/api/docs/models',
+    'xAI':         'https://docs.grok.com/developers/models',
+    'DeepSeek':    'https://api-docs.deepseek.com/',
+    'Moonshot AI': 'https://platform.kimi.ai/docs/introduction',
+    'NVIDIA':      'https://build.nvidia.com/models',
+  };
+  function docsUrl(id) {
+    const m = getById(id);
+    return m ? (m.docs || PROVIDER_DOCS[m.provider] || null) : null;
+  }
+
   // Providers of models on the user's own keys ('byo:<provider>:<model>'),
   // by the desktop app's provider id. Groq hosts other makers' models.
   const OWN_KEY_PROVIDERS = {
@@ -167,5 +182,5 @@
     return { id: providerId(p), name: p, icon: model?.icon || '🤖', color: '#666', url: '' };
   });
 
-  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor, providerIcon };
+  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor, providerIcon, docsUrl };
 }));

@@ -23,7 +23,7 @@ function loadUMD(rel) {
   new Function('module', 'exports', code)(mod, mod.exports); // CommonJS branch
   return mod.exports;
 }
-const { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor, providerIcon } = loadUMD('../lib/model-catalog.js');
+const { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor, providerIcon, docsUrl } = loadUMD('../lib/model-catalog.js');
 
 describe('ModelCatalog.MODEL_CATALOG — shape', () => {
   it('gives every entry the required presentation + capability fields', () => {
@@ -192,5 +192,13 @@ describe('ModelCatalog.providerIcon', () => {
     }
     expect(providerIcon('OpenAI')).toBe('brand-openai');
     expect(providerIcon('xAI')).toBeNull();
+  });
+});
+
+describe('ModelCatalog.docsUrl', () => {
+  it('gives every catalog model an https docs link, a model\'s own first', () => {
+    for (const m of MODEL_CATALOG) expect(docsUrl(m.id)).toMatch(/^https:\/\//);
+    expect(docsUrl('gpt-oss-120b')).toBe('https://openai.com/open-models/');
+    expect(docsUrl('no-such-model')).toBeNull();
   });
 });
