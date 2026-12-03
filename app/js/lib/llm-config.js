@@ -69,12 +69,15 @@ const LLMConfig = (() => {
   // we walk down to the next model the user has enabled.
   // noTools: true — provider tool-use schema not compatible; strip tools on fallback.
   const CAPABILITY_CHAIN = [
+    { id: 'claude-5-2-fable',  tier: 'premium',  noTools: false },
     { id: 'openai-o3',         tier: 'premium',  noTools: false },
     { id: 'claude-4-7-opus',   tier: 'premium',  noTools: false },
     { id: 'gpt-5-4-pro',       tier: 'premium',  noTools: false },
     { id: 'gemini-2-5-pro',    tier: 'premium',  noTools: false },
     { id: 'claude-4-6-sonnet', tier: 'standard', noTools: false },
+    { id: 'gpt-6-1-terra',     tier: 'standard', noTools: false },
     { id: 'gpt-5-mini',        tier: 'standard', noTools: false },
+    { id: 'claude-5-5-haiku',  tier: 'standard', noTools: false },
     // All five open/standard models passed a live TOOL-CALL smoke through
     // nice-ai's translator on 2026-08-02 (Ben's Pro session, both legs:
     // tool_use emission + tool_result round trip, grounded final answer),

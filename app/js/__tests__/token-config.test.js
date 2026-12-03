@@ -124,10 +124,12 @@ describe('TokenConfig — model → pool mapping', () => {
     expect(standard).toContain('gpt-5-mini');
     expect(standard).toContain('grok-4-3');
     expect(standard).toContain('gpt-oss-120b');
+    expect(standard).toContain('claude-5-5-haiku');
+    expect(standard).toContain('gpt-6-1-terra');
     expect(standard).not.toContain('claude-4-6-sonnet');
 
     const claude = TokenConfig.modelsInPool('claude');
-    expect(claude).toEqual(expect.arrayContaining(['claude-4-6-sonnet', 'claude-4-7-opus']));
+    expect(claude).toEqual(expect.arrayContaining(['claude-4-6-sonnet', 'claude-4-7-opus', 'claude-5-2-fable']));
     expect(claude).not.toContain('gpt-5-mini');
 
     const premium = TokenConfig.modelsInPool('premium');
@@ -303,11 +305,16 @@ describe('TokenConfig — pricing', () => {
     expect(TokenConfig.pricingFor('grok')).toBeNull();
   });
 
-  it('claude-4-7-opus is the most expensive Anthropic model (Opus > Sonnet on both axes)', () => {
+  it('Anthropic models price in order: Fable > Opus > Sonnet on both axes, and weigh the same way', () => {
+    const fable = TokenConfig.pricingFor('claude-5-2-fable');
     const opus = TokenConfig.pricingFor('claude-4-7-opus');
     const sonnet = TokenConfig.pricingFor('claude-4-6-sonnet');
+    expect(fable.input).toBeGreaterThan(opus.input);
+    expect(fable.output).toBeGreaterThan(opus.output);
     expect(opus.input).toBeGreaterThan(sonnet.input);
     expect(opus.output).toBeGreaterThan(sonnet.output);
+    expect(TokenConfig.weightFor('claude-5-2-fable')).toBeGreaterThan(TokenConfig.weightFor('claude-4-7-opus'));
+    expect(TokenConfig.poolFor('claude-5-2-fable')).toBe('claude');
   });
 
   it('premium-pool models cost more on output than the standard-pool default (gpt-5-mini)', () => {
@@ -367,6 +374,7 @@ describe('TokenConfig — defaultEnabledModels (SSOT for boot + Vault default)',
     expect(d['gpt-5-mini']).toBe(true);
     expect(d['gpt-oss-120b']).toBe(true);
     expect(d['grok-4-3']).toBe(true);
+    expect(d['claude-5-5-haiku']).toBe(true);
     expect(d['claude-4-6-sonnet']).toBe(false);
     expect(d['gpt-5-4-pro']).toBe(false);
   });
@@ -375,6 +383,7 @@ describe('TokenConfig — defaultEnabledModels (SSOT for boot + Vault default)',
     const d = TokenConfig.defaultEnabledModels({ pro: true, addons: ['claude'] });
     expect(d['claude-4-6-sonnet']).toBe(true);
     expect(d['claude-4-7-opus']).toBe(true);
+    expect(d['claude-5-2-fable']).toBe(true);
     expect(d['gpt-5-4-pro']).toBe(false);
     expect(d['openai-o3']).toBe(false);
   });

@@ -63,11 +63,14 @@
     // Kimi supports visual input upstream, but the image passthrough is
     // not smoke-tested through nice-ai yet. Flip vision once verified.
     { id: 'kimi-k2-6',        name: 'Kimi K3.1 Pro',     provider: 'Moonshot AI', speed: 'slow',   quality: 'excellent', desc: 'Agentic open-source model built for long-horizon tool work.',        icon: 'circle', vision: false, pdf: false, audio: false, video: false, was: ['Kimi K2.6'] },
+    { id: 'gpt-6-1-terra',    name: 'GPT-6.1 Terra',     provider: 'OpenAI',    speed: 'fast',    quality: 'excellent', desc: 'OpenAI\'s mid-range model, between Luna and Sol. Coding and computer use.', icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true },
+    { id: 'claude-5-5-haiku', name: 'Claude Haiku 5.5',  provider: 'Anthropic', speed: 'fastest', quality: 'good',      desc: 'Anthropic\'s fastest model. Quick answers and everyday tasks.',      icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
     { id: 'nemotron-3-super', name: 'Nemotron 3.5 Super', provider: 'NVIDIA',    speed: 'fast',    quality: 'good',      desc: 'Efficient open reasoning. 120B parameters, 12B active per pass.',    icon: 'circle', vision: false, pdf: false, audio: false, video: false },
 
     // ── Claude pool (Claude add-on)
     { id: 'claude-4-6-sonnet', name: 'Claude Sonnet 5.5', provider: 'Anthropic', speed: 'fast',    quality: 'excellent', desc: 'Best balance of speed, cost, and intelligence. Production default.', icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true, was: ['Claude 4.6 Sonnet'] },
     { id: 'claude-4-7-opus',   name: 'Claude Opus 5.5',   provider: 'Anthropic', speed: 'slow',    quality: 'best',      desc: 'Expert writing and nuanced synthesis. Premium flagship.',            icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true, was: ['Claude 4.7 Opus'] },
+    { id: 'claude-5-2-fable',  name: 'Claude Fable 5.2',  provider: 'Anthropic', speed: 'slow',    quality: 'best',      desc: 'Anthropic\'s most capable model, for the hardest reasoning and long agent work.', icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
 
     // ── Premium pool (Premium add-on)
     { id: 'gpt-5-4-pro',      name: 'GPT-6.2 Astra',     provider: 'OpenAI',    speed: 'medium',  quality: 'best',      desc: 'Complex reasoning and coding, multimodal. OpenAI\'s flagship.',           icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['GPT-5.4 Pro'] },
