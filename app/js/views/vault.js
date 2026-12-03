@@ -83,12 +83,8 @@ const VaultView = (() => {
 
         ${slot ? '' : _renderKindPicker()}
 
-        <!-- Advanced model toggles (collapsed by default) -->
+        <!-- La Forge's models, by plan -->
         <div class="vault-section">
-          <div class="vault-section-hdr">
-            <h3 class="vault-section-title">La Forge's models</h3>
-          </div>
-          <p class="vault-stacks-intro">Switch on the models you want in the chat and Code. Your plan decides which ones can run.</p>
           <div class="vault-advanced-body">
             <!-- Free Tier (always available) -->
             <div class="vault-subsection">
