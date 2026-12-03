@@ -51,7 +51,7 @@ const VaultView = (() => {
     // sidebar's; drawn on its own (a test), it stays in the page. The token
     // balance and top-ups are the Wallet's.
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
-    if (slot) slot.innerHTML = _renderKindGroup();
+    if (slot) slot.innerHTML = _renderKindGroup() + _renderViewBar();
 
     el.innerHTML = `
       <div class="vault-wrap">
@@ -75,29 +75,29 @@ const VaultView = (() => {
             <!-- Free Tier (always available) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Free</h4>
-              <div class="mcp-catalog-grid vault-model-grid">
-                ${_freeModels().map(m => _renderModelCard(m, enabled, true)).join('')}
+              <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
+                ${_freeModels().map(m => _renderModelCard(m, enabled, true, _view)).join('')}
               </div>
             </div>
             <!-- Standard Pool (Pro plan) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Standard ${_sectionBadge('standard', isPro, userAddons)}</h4>
-              <div class="mcp-catalog-grid vault-model-grid">
-                ${_modelsByPool('standard').map(m => _renderModelCard(m, enabled, isPro)).join('')}
+              <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
+                ${_modelsByPool('standard').map(m => _renderModelCard(m, enabled, isPro, _view)).join('')}
               </div>
             </div>
             <!-- Claude Pool (Claude add-on) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Claude ${_sectionBadge('claude', isPro, userAddons)}</h4>
-              <div class="mcp-catalog-grid vault-model-grid">
-                ${_modelsByPool('claude').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('claude'))).join('')}
+              <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
+                ${_modelsByPool('claude').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('claude'), _view)).join('')}
               </div>
             </div>
             <!-- Premium Pool (Premium add-on) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Premium ${_sectionBadge('premium', isPro, userAddons)}</h4>
-              <div class="mcp-catalog-grid vault-model-grid">
-                ${_modelsByPool('premium').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('premium'))).join('')}
+              <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
+                ${_modelsByPool('premium').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('premium'), _view)).join('')}
               </div>
             </div>
           </div>
@@ -170,7 +170,28 @@ const VaultView = (() => {
   }
 
   /* ── Model Card ─────────────────────────────────────────────── */
-  function _renderModelCard(model, enabled, available) {
+  /* The header's counts and grid / list switch, as on Connectors. The
+     counts follow the kind picker: what this page shows. */
+  function _renderViewBar() {
+    const btn = (v, label, svg) => `<button class="bp-rarity-btn${_view === v ? ' active' : ''}" data-view="${v}" title="${label}" aria-label="${label}" aria-pressed="${_view === v}">${svg}</button>`;
+    return `
+      <p class="integrations-stats vault-counts"></p>
+      <div class="intg-view-toggle">
+        ${btn('grid', 'Grid view', '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>')}
+        ${btn('list', 'List view', '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>')}
+      </div>`;
+  }
+
+  function _paintCounts(el, head) {
+    const box = head?.querySelector('.vault-counts');
+    if (!box) return;
+    const shown = [...el.querySelectorAll('.vault-model-card[data-model]')].filter(c => !c.hidden);
+    const on = shown.filter(c => c.classList.contains('active')).length;
+    const stat = (n, label) => `<span class="intg-stat"><span class="intg-stat-num">${n}</span> ${label}</span>`;
+    box.innerHTML = stat(on, 'on') + '<span class="intg-stat-sep" aria-hidden="true">·</span>' + stat(shown.length, shown.length === 1 ? 'model' : 'models');
+  }
+
+  function _renderModelCard(model, enabled, available, view = 'grid') {
     const isFree = TokenConfig.isFreeModel(model.id);
     const pool = TokenConfig.poolFor(model.id);
     const weight = TokenConfig.weightFor(model.id);
@@ -183,6 +204,27 @@ const VaultView = (() => {
     // theme: the maker's logo, the name over a short line, a footer.
     const icon = ModelCatalog.providerIcon ? ModelCatalog.providerIcon(model.provider) : null;
     const docs = ModelCatalog.docsUrl ? ModelCatalog.docsUrl(model.id) : null;
+    const open = ModelCatalog.isOpen && ModelCatalog.isOpen(model.id);
+    const toggle = `<label class="vault-toggle">
+            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
+            <span class="vault-toggle-slider"></span>
+          </label>`;
+    if (view === 'list') {
+      // A Connectors list row: logo, name, maker, description, cost, docs, switch.
+      const mark = icon
+        ? `<svg class="intg-list-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
+        : `<span class="vault-model-mark vault-model-mark--sm" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
+      return `
+      <div class="intg-list-row vault-model-card vault-model-row ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}">
+        <div class="intg-list-icon">${mark}</div>
+        <span class="intg-list-name vault-model-row-name">${_esc(model.name)}${open ? ' <span class="vault-model-open">Open</span>' : ''}</span>
+        <span class="vault-model-row-maker">${_esc(model.provider)}</span>
+        <span class="intg-list-desc">${_esc(model.desc)}</span>
+        <span class="intg-list-transport vault-model-row-cost">${_esc(weightLabel)}</span>
+        ${docs ? `<a class="vault-model-docs" href="${Utils.escAttr(docs)}" target="_blank" rel="noopener noreferrer" aria-label="${Utils.escAttr(model.provider + ' docs for ' + model.name)}">Docs <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-external"/></svg></a>` : ''}
+        ${toggle}
+      </div>`;
+    }
     const logo = icon
       ? `<svg class="mcp-catalog-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
       : `<span class="vault-model-mark" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
@@ -192,12 +234,9 @@ const VaultView = (() => {
           <div class="mcp-catalog-icon">${logo}</div>
           <div class="mcp-catalog-info">
             <span class="mcp-catalog-name vault-model-name" title="${Utils.escAttr(model.name)}">${_esc(model.name)}</span>
-            <span class="mcp-catalog-desc vault-model-maker">${_esc(model.provider)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
+            <span class="mcp-catalog-desc vault-model-maker">${_esc(model.provider)}${open ? ' <span class="vault-model-open">Open</span>' : ''}</span>
           </div>
-          <label class="vault-toggle">
-            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
-            <span class="vault-toggle-slider"></span>
-          </label>
+          ${toggle}
         </div>
         <p class="vault-model-desc">${_esc(model.desc)}</p>
         <div class="mcp-catalog-tools" aria-label="What it can read">
@@ -233,6 +272,7 @@ const VaultView = (() => {
     el.querySelectorAll('.vault-subsection').forEach(sec => {
       sec.hidden = !sec.querySelector('.vault-model-card:not([hidden])');
     });
+    _paintCounts(el, typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null);
   }
 
   /* ── Events ─────────────────────────────────────────────────── */
@@ -254,6 +294,11 @@ const VaultView = (() => {
       document.addEventListener(LLMConfig.KIND_EVENT, onKind);
     }
     _filterCards(el);
+    head?.querySelectorAll('.intg-view-toggle [data-view]').forEach(b => b.addEventListener('click', () => {
+      if (_view === b.dataset.view) return;
+      _view = b.dataset.view;
+      render(el);
+    }));
     const ownKeys = el.querySelector('#vault-own-keys');
     if (ownKeys) ownKeys.addEventListener('click', () => { OwnKeys.load(); OwnKeys.openKeys(ownKeys); });
     el.querySelectorAll('.vault-toggle input[type="checkbox"]').forEach(cb => {
@@ -269,6 +314,7 @@ const VaultView = (() => {
 
         const card = cb.closest('.vault-model-card');
         if (card) card.classList.toggle('active', cb.checked);
+        _paintCounts(el, head);
 
         if (typeof Notify !== 'undefined') {
           Notify.send({
@@ -304,6 +350,7 @@ const VaultView = (() => {
   /* The plan loads after the page can open (a reload on #/models): draw
      again when it changes what this page showed. */
   let _el = null, _drawn = '';
+  let _view = 'grid'; // grid or list, for this visit to the app
   function _planKey() {
     const sub = typeof Subscription !== 'undefined';
     return JSON.stringify([

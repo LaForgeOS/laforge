@@ -1475,6 +1475,7 @@ html:not([data-app-mode="nice"]) .side-actions { display:none; }
 .page-head .integrations-stats { margin:0; }
 /* The menus' kind picker on the same gray track as the sidebar's NICE / Code switch. */
 .page-head .vault-kind { background:var(--surface2, var(--surface)); }
+.page-head .vault-counts { margin:0; }
 /* A phone: the actions sit on rows under the name, so they start at its left edge. */
 @media (max-width:600px) {
   .page-head-actions, .page-head .intg-toolbar { justify-content:flex-start; }
@@ -4654,6 +4655,12 @@ html:not([data-theme]) .app-main,
    a plan or add-on it needs) dims, so the two read apart. */
 .vault-model-card.active { border-color:var(--accent); }
 .vault-model-card[hidden], .vault-subsection[hidden] { display:none; }
+/* List view: a Connectors row (.intg-list-row) with a model's columns. */
+.vault-model-row-name { flex:0 0 200px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vault-model-row-maker { flex:0 0 96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-xs); color:var(--text-muted); }
+.vault-model-row-cost { flex:0 0 auto; min-width:80px; text-align:right; }
+.vault-model-row .vault-model-docs { flex-shrink:0; }
+.vault-model-mark.vault-model-mark--sm { box-sizing:border-box; width:24px; height:24px; line-height:1; font-size:var(--text-3xs); }
 .vault-model-card .mcp-catalog-info { flex:1; min-width:0; }
 /* Every card the same shape: the name on one line, the maker and its Open
    tag on the next, then the description, what it reads, speed and quality,
@@ -8120,6 +8127,9 @@ html:has(.space-reactor) .jv-pp-reactor {
 @media (max-width:600px) {
   .mcp-catalog-grid { grid-template-columns:1fr; }
   .vault-model-desc { min-height:0; } /* one card a row: nothing to line up with */
+  /* A phone's list row: logo, name, docs and switch. */
+  .vault-model-row :is(.vault-model-row-maker, .intg-list-desc, .vault-model-row-cost) { display:none; }
+  .vault-model-row-name { flex:1 1 auto; }
   /* Search on its own row, the counts and the view toggle under it */
   .intg-toolbar .intg-search { flex-basis:100%; max-width:none; }
   .integrations-stats { margin-left:0; }
