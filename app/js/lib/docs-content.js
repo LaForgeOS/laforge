@@ -95,7 +95,7 @@
       <h2>Interface Overview</h2>
       <dl>
         <dt>Sidebar</dt>
-        <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Usage, Get help, Themes, Connectors, Models, and Security.</dd>
+        <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Usage, Documentation, Themes, Connectors, Models, and Security.</dd>
         <dt>Connectors</dt>
         <dd>Connect your apps and MCP servers.</dd>
         <dt>Models</dt>
