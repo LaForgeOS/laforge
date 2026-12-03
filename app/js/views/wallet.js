@@ -1,8 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Billing (#/billing; #/wallet forwards)
-   One page for money: the plan and add-ons, what's left in each token
-   pool and the top-ups that refill it, the last 30 days of spend by
-   model, and the purchase / grant / refund history.
+   One page for money, on one token balance bought in packs (no plans or
+   add-ons since 2026-12-03): what's left and how long it lasts, a slider
+   to buy any amount at TokenConfig.packPrice with what it buys, what a
+   task costs on each model, every model's price, the last 30 days of
+   spend by model, and the purchase history.
 
    Self-hosters with `window.NICE_CONFIG = { paywallEnabled: false }`
    see a banner explaining that billing is disabled.
@@ -12,19 +14,21 @@ const WalletView = (() => {
   const title = 'Billing';
   let _offBalance = null;
   const _esc = Utils.esc;
+  const _fmt = (n) => Math.round(n).toLocaleString();
+  const _tokens = (n) => `${_fmt(n)} ${n === 1 ? 'token' : 'tokens'}`;
+  const _usd = (cents) => (cents < 100 ? `${Math.max(1, Math.round(cents))}¢` : `$${(cents / 100).toFixed(2)}`);
+  const POOL = 'standard'; // the one balance (TokenConfig.POOLS)
 
-  // Capitalize a pool id for display ("standard" → "Standard"). Use everywhere
-  // the pool name is shown to the user so balance cards, top-up cards, and
-  // transaction rows stay in sync.
+  // Pool ids as a person reads them; old ledger rows may still name the
+  // retired claude / premium pools.
   const _poolLabel = (pool) => {
-    const id = String(pool || 'standard');
-    return id.charAt(0).toUpperCase() + id.slice(1);
+    const id = String(pool || POOL);
+    return (TokenConfig.POOLS[id] && TokenConfig.POOLS[id].label) || id.charAt(0).toUpperCase() + id.slice(1);
   };
 
   /* ── Wait for State.token_balance to populate ──
-     Fetched by nice.js on startup; wallet first paint needs to wait
-     for that or the pools render as zeros. Resolves as soon as the
-     key appears, or after 3s to avoid blocking the UI indefinitely. */
+     Fetched by nice.js on startup; the first paint waits for it or the
+     balance reads zero. Resolves as soon as it appears, or after 3s. */
   function _awaitBalance() {
     return new Promise((resolve) => {
       if (typeof State === 'undefined') return resolve();
@@ -39,94 +43,114 @@ const WalletView = (() => {
     });
   }
 
-  /* ── Top-up Packages — sourced from StripeConfig SSOT ────────
-     All 6 packs live in app/js/lib/stripe-config.js with real
-     live-mode product/price/payment-link IDs. Wallet just renders
-     whatever StripeConfig exposes. */
-  function _getTopUps() {
-    if (typeof StripeConfig === 'undefined') return [];
-    return StripeConfig.listTopUps().map(t => ({
-      id: t.id,
-      pool: t.pool,
-      name: t.name,
-      tokens: t.tokens,
-      price: '$' + t.price.toFixed(2),
-      desc: t.desc,
-      badge: t.badge || '',
-      url: t.paymentLinkUrl,
-    }));
+  const _left = () => TokenConfig.remainingInPool((State.get('token_balance') || {}).pools || {}, POOL);
+
+  // The models a person compares prices on: La Forge's own, cheapest first.
+  function _priced() {
+    const all = (typeof ModelCatalog !== 'undefined' && ModelCatalog.MODEL_CATALOG) || [];
+    return all.map(m => ({ id: m.id, name: m.name, cost: LLMConfig.cost(m.id) }))
+      .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
   }
+
+  // "That's about…" under the slider: what a purchase buys, in things a
+  // person does. Each is [label, tokens it costs].
+  function _examples() {
+    const w = (id) => TokenConfig.weightFor(id) || 1;
+    return [
+      ['GPT-6 Luna messages', w('gpt-5-mini')],
+      ['Claude Sonnet 5.5 messages', w('claude-4-6-sonnet')],
+      ['Claude Opus 5.5 messages', w('claude-4-7-opus')],
+      ['Code tasks on Sonnet (about 8 steps)', w('claude-4-6-sonnet') * 8],
+    ];
+  }
+
+  // Tasks for "What a task costs": [label, model calls it takes]. A chat
+  // reply is one call however long; Code calls the model at every step.
+  const TASKS = [
+    ['A question in the chat', 1],
+    ['A long report in the chat', 1],
+    ['A small Code task (about 8 steps)', 8],
+    ['A bigger Code task (about 25 steps)', 25],
+  ];
+  // The rate the cent figures use: the middle pack's.
+  const SHOWN_RATE = () => TokenConfig.rateCents(1100);
 
   /* ── Render ─────────────────────────────────────────────────── */
   async function render(el) {
-    // Await subscription + balance before first paint so token pools and
-    // plan gating reflect the actual server state. On a fresh reload
-    // State.token_balance is empty until nice.js finishes loading; the
-    // wallet used to paint zeros before the fetch landed. Same story for
-    // subscription — without the await, isPro() returned false on reload
-    // and everything rendered as "Pro required".
-    let sub = null;
-    if (typeof Subscription !== 'undefined' && Subscription.getSubscription) {
-      try { sub = await Subscription.getSubscription(); } catch { /* ignore */ }
-    }
     try { await _awaitBalance(); } catch { /* ignore */ }
+    if (typeof UpgradeModal !== 'undefined' && UpgradeModal.checkReturn) UpgradeModal.checkReturn();
 
     const user = State.get('user');
-    const balance = State.get('token_balance') || {};
-    const pools = balance.pools || {};
-    const isPro = typeof Subscription !== 'undefined' && Subscription.isPro && Subscription.isPro();
-    const userAddons = typeof Subscription !== 'undefined' && Subscription.getAddons ? Subscription.getAddons() : [];
     const paywallEnabled = typeof Subscription !== 'undefined' && Subscription.paywallEnabled ? Subscription.paywallEnabled() : true;
-    // A past_due subscriber aggregates to plan='free', so isPro() is false and
-    // the only billing-portal control (Cancel Pro) would never render — leaving
-    // them no way to fix their card. Surface a dedicated recovery banner.
-    const pastDue = !!(sub && sub.status === 'past_due');
+    const left = _left();
+    const start = (TokenConfig.PACKS[1] || { tokens: 1100 }).tokens;
+    const models = _priced();
+    const sonnet = models.find(m => m.id === 'claude-4-6-sonnet') ? 'claude-4-6-sonnet' : (models[0] && models[0].id);
 
     el.innerHTML = `
       <div class="wallet-wrap">
-
         ${!paywallEnabled ? `
         <div class="wallet-self-host-banner">
-          <strong>Self-hosted:</strong> Billing is disabled via <code>window.NICE_CONFIG.paywallEnabled = false</code>.
-          Every user has full Pro access with both add-ons. Stripe checkout buttons are decorative.
-        </div>
-        ` : ''}
-
-        ${pastDue ? `
-        <div class="wallet-past-due-banner">
-          <span><strong>Payment failed.</strong> Your last NICE Pro payment didn't go through, so Pro features are paused. Update your card to restore them.</span>
-          <button class="btn btn-sm btn-primary" data-action="fix-billing">Update payment method</button>
-        </div>
-        ` : ''}
+          <strong>Self-hosted:</strong> Billing is off (<code>window.NICE_CONFIG.paywallEnabled = false</code>), so every model runs without tokens and the buttons here do nothing.
+        </div>` : ''}
 
         <section class="wallet-section">
-          <h3 class="wallet-section-title">Plan</h3>
-          <div class="wallet-plan-grid">
-            ${_renderPlanCard('free', isPro)}
-            ${_renderPlanCard('pro', isPro)}
-            ${_renderAddonCard('claude', isPro, userAddons)}
-            ${_renderAddonCard('premium', isPro, userAddons)}
+          <div class="wallet-card wallet-balance">
+            ${user ? `
+            <div class="wallet-balance-top">
+              <div><span class="wallet-label">Your balance</span><span class="wallet-big">${_tokens(left)}</span></div>
+              <div class="wallet-balance-used"><span class="wallet-label">Used in the last 30 days</span><span class="wallet-mid" id="wallet-used">…</span></div>
+            </div>
+            <div class="wallet-meter" aria-hidden="true"><span id="wallet-meter-fill" style="width:${left > 0 ? 100 : 0}%"></span></div>
+            <p class="wallet-note"><span class="wallet-balance-pace" data-pace="${Utils.escAttr(POOL)}"></span> Tokens never expire.</p>
+            ` : `
+            <p class="wallet-signin">The free models need no tokens. Sign in to buy tokens for the others and see your balance here.</p>
+            <button type="button" class="btn btn-sm btn-primary" data-action="sign-in">Sign in</button>
+            `}
           </div>
         </section>
 
         <section class="wallet-section">
-          <h3 class="wallet-section-title">Balance</h3>
-          ${isPro ? `
-            <div class="wallet-balance-grid">
-              ${_renderPoolBalance('standard', pools)}
-              ${userAddons.includes('claude')  ? _renderPoolBalance('claude',  pools) : ''}
-              ${userAddons.includes('premium') ? _renderPoolBalance('premium', pools) : ''}
+          <div class="wallet-card">
+            <div class="wallet-card-head"><h3 class="wallet-section-title">Buy tokens</h3><span class="wallet-label">Bigger buys cost less a token</span></div>
+            <input type="range" class="wallet-slider" id="wallet-slider" min="${TokenConfig.TOKENS_MIN}" max="${TokenConfig.TOKENS_MAX}" step="${TokenConfig.TOKENS_STEP}" value="${start}" aria-label="Tokens to buy">
+            <div class="wallet-buy-readout">
+              <span><span class="wallet-big" id="wallet-buy-tokens">${_fmt(start)}</span> <span class="wallet-label">tokens</span></span>
+              <span class="wallet-buy-price"><span class="wallet-big" id="wallet-buy-price">${_usd(TokenConfig.packPrice(start))}</span> <span class="wallet-label" id="wallet-buy-rate"></span></span>
             </div>
-            <h4 class="wallet-subtitle">Buy more tokens</h4>
-            <div class="wallet-topup-grid">
-              ${_getTopUps().filter(t => _topupVisibleForUser(t, userAddons)).map(t => _renderTopUp(t)).join('')}
+            <div class="wallet-packs">
+              ${TokenConfig.PACKS.map(p => `<button type="button" class="btn btn-sm wallet-pack" data-tokens="${p.tokens}">${_fmt(p.tokens)} for ${_usd(p.cents)}</button>`).join('')}
             </div>
-          ` : `
-            <p class="wallet-locked-note">${pastDue
-              ? 'Your balance and top-ups come back once your payment goes through.'
-              : `The free models are unlimited and use no tokens. Upgrade to Pro for ${TokenConfig.monthlyAllowance('standard').toLocaleString()} Standard tokens a month and token top-ups.`}</p>
-          `}
-          <p class="wallet-note">${_esc(_howTokensWork())}</p>
+            <p class="wallet-label wallet-buys-intro">That's about</p>
+            <div class="wallet-buys" id="wallet-buys"></div>
+            <button type="button" class="btn btn-primary wallet-buy" id="wallet-buy">Buy ${_fmt(start)} tokens</button>
+          </div>
+        </section>
+
+        <section class="wallet-section">
+          <div class="wallet-card">
+            <h3 class="wallet-section-title">What a task costs</h3>
+            <div class="wallet-task-pick">
+              <select id="wallet-task-model" aria-label="Model">${models.map(m => `<option value="${Utils.escAttr(m.id)}"${m.id === sonnet ? ' selected' : ''}>${_esc(m.name)}</option>`).join('')}</select>
+              <select id="wallet-task-kind" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
+            </div>
+            <div class="wallet-task-out"><span class="wallet-big" id="wallet-task-cost"></span> <span class="wallet-label" id="wallet-task-usd"></span></div>
+            <p class="wallet-note">A chat reply costs its model's price once, however long it is. Code charges at every step its agent takes.</p>
+          </div>
+        </section>
+
+        <section class="wallet-section">
+          <div class="wallet-card">
+            <div class="wallet-card-head"><h3 class="wallet-section-title">Price per message</h3><span class="wallet-label">Cents at the ${_usd(TokenConfig.packPrice(1100))} pack's rate</span></div>
+            <div class="wallet-prices" role="table" aria-label="Price per message on each model">
+              ${models.map(m => `
+                <div class="wallet-price-row" role="row">
+                  <span role="cell">${_esc(m.name)}</span>
+                  <span class="wallet-usage-num" role="cell">${m.cost ? _tokens(m.cost) : 'Free'}</span>
+                  <span class="wallet-usage-num wallet-label" role="cell">${m.cost ? 'about ' + _usd(m.cost * SHOWN_RATE()) : ''}</span>
+                </div>`).join('')}
+            </div>
+          </div>
         </section>
 
         ${user ? `
@@ -140,7 +164,7 @@ const WalletView = (() => {
 
         <section class="wallet-section">
           <h3 class="wallet-section-title">History</h3>
-          <p class="wallet-section-sub">Purchases, monthly allowances and refunds.</p>
+          <p class="wallet-section-sub">Tokens you bought, and any refunds.</p>
           <div class="wallet-transactions" id="wallet-transactions">
             <p class="wallet-empty">Loading history…</p>
           </div>
@@ -150,196 +174,85 @@ const WalletView = (() => {
     `;
 
     _paintHeadBalance();
-    // A reply elsewhere or a top-up landing moves the balance: keep the
+    // A reply elsewhere or a purchase landing moves the balance: keep the
     // header in step with the account menu's count.
     if (typeof State !== 'undefined' && State.on) {
       if (_offBalance) _offBalance();
       State.on('token_balance', _paintHeadBalance);
       _offBalance = () => { State.off && State.off('token_balance', _paintHeadBalance); _offBalance = null; };
     }
-    if (user) _loadTransactions();
     _bindEvents(el);
+    _paintBuy(el, start);
+    _paintTask(el);
+    if (user) _loadTransactions();
   }
 
   /* ── Balance at a glance ───────────────────────────────────────
-     The pools a user holds tokens in (Pro's Standard, and each add-on's),
-     with what's left in each. Shared with the account menu's count. */
+     The balance, for the header here and the account menu's count. */
   function balanceParts(balance) {
     const pools = (balance && balance.pools) || {};
-    return Object.keys(TokenConfig.POOLS || {})
-      .filter(id => pools[id] && ((pools[id].allowance || 0) > 0 || (pools[id].purchased || 0) > 0))
-      .map(id => ({ pool: id, label: _poolLabel(id), left: TokenConfig.remainingInPool(pools, id) }));
+    if (!pools[POOL]) return [];
+    return [{ pool: POOL, label: _poolLabel(POOL), left: TokenConfig.remainingInPool(pools, POOL) }];
   }
 
-  // Top right of the Billing header: what's left, pool by pool.
+  // Top right of the Billing header: the balance, for anyone signed in.
   function _paintHeadBalance() {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (!slot) return;
-    const parts = balanceParts(State.get('token_balance'));
-    if (!parts.length) { slot.innerHTML = ''; return; }
-    const fmt = (n) => n.toLocaleString();
-    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Token balance">${parts.length === 1
-      ? `<span class="wallet-head-part"><span class="wallet-head-num">${fmt(parts[0].left)}</span> tokens left</span>`
-      : parts.map(p => `<span class="wallet-head-part">${_esc(p.label)} <span class="wallet-head-num">${fmt(p.left)}</span></span>`).join('<span class="wallet-head-sep" aria-hidden="true">·</span>')}</span>`;
+    // The big figure on the page follows the balance too.
+    const big = document.querySelector('.wallet-balance .wallet-big');
+    if (big) big.textContent = _tokens(_left());
+    if (!State.get('user')) { slot.innerHTML = ''; return; }
+    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Token balance"><span class="wallet-head-part"><span class="wallet-head-num">${_fmt(_left())}</span> tokens</span></span>`;
   }
 
-  /* ── One line on what a token is ──────────────────────────────── */
-  function _howTokensWork() {
-    const w = (id) => TokenConfig.weightFor(id);
-    return `Most standard models cost 1 token a message and larger ones cost more: Sonnet ${w('claude-4-6-sonnet')}, Opus ${w('claude-4-7-opus')}, Fable ${w('claude-5-2-fable')}. Your monthly allowance is used first, and top-ups never expire.`;
+  /* ── The slider ────────────────────────────────────────────── */
+  function _paintBuy(el, n) {
+    const q = (id) => el.querySelector('#' + id);
+    if (!q('wallet-buy-tokens')) return;
+    q('wallet-buy-tokens').textContent = _fmt(n);
+    q('wallet-buy-price').textContent = _usd(TokenConfig.packPrice(n));
+    q('wallet-buy-rate').textContent = `${TokenConfig.rateCents(n).toFixed(1)}¢ a token`;
+    q('wallet-buy').textContent = `Buy ${_fmt(n)} tokens`;
+    q('wallet-buys').innerHTML = _examples().map(([label, cost]) =>
+      `<div class="wallet-buys-item"><span class="wallet-mid">${_fmt(Math.floor(n / cost))}</span><span class="wallet-label">${_esc(label)}</span></div>`).join('');
+    el.querySelectorAll('.wallet-pack').forEach(b => b.classList.toggle('active', Number(b.dataset.tokens) === n));
   }
 
-  /* ── Plan / Add-on cards ──────────────────────────────────────── */
-  function _renderPlanCard(planId, isPro) {
-    const plan = Subscription?.PLANS?.[planId] || {};
-    const isCurrent = (planId === 'pro' && isPro) || (planId === 'free' && !isPro);
-    const price = plan.price === 0 ? 'Free' : `$${plan.price}/mo`;
-    const capacity = plan.ships || '';
-    // Free card is purely informational — no button. Current plan is
-    // indicated by the highlighted border (wallet-plan-current).
-    // Pro card shows either Cancel (for Pro users) or Upgrade (for Free).
-    let button = '';
-    if (planId === 'pro') {
-      if (isPro) {
-        button = `<button class="btn btn-sm btn-primary" data-action="cancel-pro">Cancel Pro</button>`;
-      } else {
-        button = `<button class="btn btn-sm btn-primary" data-action="subscribe-pro">Upgrade to Pro</button>`;
-      }
-    }
-    return `
-      <div class="wallet-plan-card ${isCurrent ? 'wallet-plan-current' : ''}" data-plan="${planId}">
-        ${plan.icon ? `<div class="wallet-plan-icon">${plan.icon}</div>` : ''}
-        <div class="wallet-plan-name">${_esc(plan.label || planId)}</div>
-        <div class="wallet-plan-price">${price}</div>
-        <div class="wallet-plan-slots">${_esc(capacity)}</div>
-        <p class="wallet-plan-desc">${_esc(plan.desc || '')}</p>
-        ${button}
-      </div>
-    `;
-  }
-
-  function _renderAddonCard(addonId, isPro, userAddons) {
-    const addon = Subscription?.ADDONS?.[addonId] || {};
-    const isActive = userAddons.includes(addonId);
-    // Each add-on owns its own cancel button when active, since each
-    // is a separate Stripe subscription. Inactive add-on shows Add.
-    let action = '';
-    let label  = 'Pro required';
-    // Check isActive first: an active add-on is its own Stripe subscription, so
-    // it stays cancelable even after Pro lapses (the orphan state). Gating it
-    // behind isPro trapped the user, billed for an add-on with no in-app cancel.
-    if (isActive) {
-      action = 'cancel-' + addonId; label = 'Cancel add-on';
-    } else if (!isPro) {
-      action = ''; label = 'Pro required';
-    } else {
-      action = 'add-' + addonId; label = 'Add ($' + addon.price + '/mo)';
-    }
-    const disabled = !action;
-    return `
-      <div class="wallet-plan-card wallet-addon-card ${isActive ? 'wallet-plan-current' : ''}" data-addon="${addonId}">
-        ${addon.icon ? `<div class="wallet-plan-icon">${addon.icon}</div>` : ''}
-        <div class="wallet-plan-name">${_esc(addon.label || addonId)} add-on</div>
-        <div class="wallet-plan-price">+$${addon.price}/mo</div>
-        <div class="wallet-plan-slots">${_esc('Add-on for Pro')}</div>
-        <p class="wallet-plan-desc">${_esc(addon.desc || '')}</p>
-        <button class="btn btn-sm btn-primary" data-action="${action}" ${disabled ? 'disabled' : ''}>
-          ${_esc(label)}
-        </button>
-      </div>
-    `;
-  }
-
-  /* ── Per-pool balance row ──────────────────────────────────────── */
-  function _renderPoolBalance(poolId, pools) {
-    const p = pools?.[poolId] || { allowance: 0, used: 0, purchased: 0 };
-    const allowanceLeft = Math.max(0, (p.allowance || 0) - (p.used || 0));
-    const total = allowanceLeft + (p.purchased || 0);
-    const allowance = TokenConfig.monthlyAllowance(poolId);
-    const pct = allowance > 0 ? Math.min(100, Math.round((allowanceLeft / allowance) * 100)) : 0;
-    const label = _poolLabel(poolId);
-    return `
-      <div class="wallet-balance-card">
-        <div class="wallet-balance-main">
-          <span class="wallet-balance-label">${_esc(label)} tokens</span>
-          <span class="wallet-balance-num">${total.toLocaleString()}</span>
-        </div>
-        <div class="wallet-balance-bar">
-          <div class="wallet-balance-fill" style="width:${pct}%"></div>
-        </div>
-        <div class="wallet-balance-breakdown">
-          <span>${allowanceLeft.toLocaleString()} / ${allowance.toLocaleString()} allowance</span>
-          <span>+ ${(p.purchased || 0).toLocaleString()} purchased</span>
-        </div>
-        <p class="wallet-balance-pace" data-pace="${Utils.escAttr(poolId)}"></p>
-      </div>
-    `;
-  }
-
-  /* ── Top-up card ──────────────────────────────────────────────── */
-  function _topupVisibleForUser(t, addons) {
-    if (t.pool === 'standard') return true;          // every Pro user sees standard top-ups
-    if (t.pool === 'claude')   return addons.includes('claude');
-    if (t.pool === 'premium')  return addons.includes('premium');
-    return false;
-  }
-
-  function _renderTopUp(t) {
-    // Route through Subscription.buyTopUp so client_reference_id +
-    // prefilled_email get attached to the Stripe URL. A raw <a href>
-    // would leave the webhook no way to map the purchase to a user
-    // without an email-match fallback.
-    return `
-      <div class="wallet-package wallet-package--${t.pool}">
-        ${t.badge ? `<span class="wallet-package-badge">${_esc(t.badge)}</span>` : ''}
-        <span class="wallet-package-name">${_esc(t.name)}</span>
-        <span class="wallet-package-tokens">${t.tokens.toLocaleString()}</span>
-        <span class="wallet-package-tokens-label">${_esc(_poolLabel(t.pool))} tokens</span>
-        <span class="wallet-package-price">${_esc(t.price)}</span>
-        <p class="wallet-package-desc">${_esc(t.desc)}</p>
-        <button type="button" class="btn btn-sm btn-primary wallet-buy-btn" data-topup-id="${Utils.escAttr(t.id)}">Buy</button>
-      </div>
-    `;
+  /* ── What a task costs ─────────────────────────────────────── */
+  function _paintTask(el) {
+    const model = el.querySelector('#wallet-task-model');
+    const kind = el.querySelector('#wallet-task-kind');
+    if (!model || !kind) return;
+    const calls = (TASKS[Number(kind.value)] || TASKS[0])[1];
+    const cost = LLMConfig.cost(model.value) * calls;
+    el.querySelector('#wallet-task-cost').textContent = cost ? _tokens(cost) : 'Free';
+    el.querySelector('#wallet-task-usd').textContent = cost ? `about ${_usd(cost * SHOWN_RATE())}` : 'No tokens used';
   }
 
   /* ── Events ───────────────────────────────────────────────────── */
   function _bindEvents(el) {
-    // Each billing button opens a Stripe checkout/portal (a new tab or a full
-    // navigation). A fast double-click would fire two — two checkout tabs, a
-    // double-charge risk. Disable the clicked button for the action plus a short
-    // grace beat so one intent maps to one checkout.
-    const _guard = (btn, fn) => {
-      if (btn.disabled) return;
-      btn.disabled = true;
-      Promise.resolve(fn()).catch(() => {}).finally(() => setTimeout(() => { btn.disabled = false; }, 1200));
-    };
-
-    el.querySelectorAll('button[data-action]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const action = btn.dataset.action;
-        if (!action) return;
-        _guard(btn, () => {
-          if (action === 'subscribe-pro' && Subscription?.subscribe) {
-            return Subscription.subscribe('pro');
-          } else if ((action === 'cancel-pro' || action === 'fix-billing') && Subscription?.openBillingPortal) {
-            return Subscription.openBillingPortal('pro');
-          } else if (action === 'cancel-claude' && Subscription?.openBillingPortal) {
-            return Subscription.openBillingPortal('claude');
-          } else if (action === 'cancel-premium' && Subscription?.openBillingPortal) {
-            return Subscription.openBillingPortal('premium');
-          } else if (action.startsWith('add-') && Subscription?.setAddon) {
-            return Subscription.setAddon(action.slice(4), true);
-          }
-        });
-      });
+    const slider = el.querySelector('#wallet-slider');
+    if (slider) slider.addEventListener('input', () => _paintBuy(el, Number(slider.value)));
+    el.querySelectorAll('.wallet-pack').forEach(b => b.addEventListener('click', () => {
+      slider.value = b.dataset.tokens;
+      _paintBuy(el, Number(b.dataset.tokens));
+    }));
+    // One checkout per intent: the button stays off while it opens, and a
+    // beat after, so a fast double-click can't start two.
+    const buy = el.querySelector('#wallet-buy');
+    if (buy) buy.addEventListener('click', () => {
+      if (buy.disabled || typeof Subscription === 'undefined' || !Subscription.buyTokens) return;
+      buy.disabled = true;
+      Promise.resolve(Subscription.buyTokens(Number(slider.value))).catch(() => {})
+        .finally(() => setTimeout(() => { buy.disabled = false; }, 1200));
     });
-
-    el.querySelectorAll('button[data-topup-id]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.topupId;
-        if (id && Subscription?.buyTopUp) _guard(btn, () => Subscription.buyTopUp(id));
-      });
+    ['#wallet-task-model', '#wallet-task-kind'].forEach(sel => {
+      const s = el.querySelector(sel);
+      if (s) s.addEventListener('change', () => _paintTask(el));
     });
+    const signIn = el.querySelector('[data-action="sign-in"]');
+    if (signIn) signIn.addEventListener('click', () => { if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open(); });
   }
 
   /* ── Usage + history from the token ledger ─────────────────────
@@ -413,14 +326,19 @@ const WalletView = (() => {
     return `At this pace, it lasts until about ${end}.`;
   }
 
+  // The balance card from the last 30 days of spend: tokens used, the
+  // meter (what's left of what you had a month ago) and the pace line.
+  // Old rows from the retired pools count too: it's all one balance now.
   function _paintPace(spend) {
-    const pools = (State.get('token_balance') || {}).pools || {};
+    const left = _left();
+    const spent = spend.reduce((n, r) => n + Math.abs(Number(r.amount) || 0), 0);
+    const firstAt = spend.reduce((t, r) => { const at = new Date(r.created_at).getTime(); return Number.isFinite(at) ? Math.min(t, at) : t; }, Date.now());
+    const used = document.getElementById('wallet-used');
+    if (used) used.textContent = _fmt(spent);
+    const fill = document.getElementById('wallet-meter-fill');
+    if (fill) fill.style.width = `${left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0}%`;
     document.querySelectorAll('.wallet-balance-pace[data-pace]').forEach(el => {
-      const pool = el.dataset.pace;
-      const rows = spend.filter(r => (r.pool || 'standard') === pool);
-      const spent = rows.reduce((n, r) => n + Math.abs(Number(r.amount) || 0), 0);
-      const firstAt = rows.reduce((t, r) => { const at = new Date(r.created_at).getTime(); return Number.isFinite(at) ? Math.min(t, at) : t; }, Date.now());
-      el.textContent = paceText(TokenConfig.remainingInPool(pools, pool), spent, firstAt);
+      el.textContent = paceText(left, spent, firstAt);
     });
   }
 
@@ -452,7 +370,7 @@ const WalletView = (() => {
       <div class="wallet-usage-summary">
         <span class="wallet-usage-total">${fmt(total)}</span>
         <span class="wallet-usage-total-label">tokens over ${fmt(spend.length)} ${spend.length === 1 ? 'request' : 'requests'}</span>
-        <span class="wallet-usage-pools">${Object.entries(byPool).map(([p, n]) => `${_esc(_poolLabel(p))} ${fmt(n)}`).join(' · ')}</span>
+        ${Object.keys(byPool).length > 1 ? `<span class="wallet-usage-pools">${Object.entries(byPool).map(([p, n]) => `${_esc(_poolLabel(p))} ${fmt(n)}`).join(' · ')}</span>` : ''}
       </div>
       <div class="wallet-usage-list" role="table" aria-label="Tokens by model, last ${USAGE_DAYS} days">
         <div class="wallet-usage-row wallet-usage-head" role="row">
@@ -482,9 +400,9 @@ const WalletView = (() => {
           const poolName = _poolLabel(tx.pool);
           const isRefund = tx.type === 'refund';
           const icon = tx.type === 'subscription_grant' ? 'gift' : isRefund ? 'refresh' : 'credit-card';
-          const label = tx.type === 'topup' ? `Top-up (${poolName})`
-            : tx.type === 'subscription_grant' ? `${poolName} monthly allowance`
-            : isRefund ? `Refund (${poolName})`
+          const label = tx.type === 'topup' ? 'Bought tokens'
+            : tx.type === 'subscription_grant' ? `${poolName} monthly allowance (old plan)`
+            : isRefund ? 'Refund'
             : `${poolName} tokens`;
           const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
           const amt = Math.abs(Number(tx.amount) || 0).toLocaleString();

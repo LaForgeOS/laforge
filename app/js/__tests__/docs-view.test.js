@@ -23,17 +23,16 @@ describe('DocsView AI Models table', () => {
       [...tr.querySelectorAll('td')].map(td => td.textContent.trim()));
   }
 
-  it('labels each model with the pool that pays for it', () => {
+  it('prices each model in tokens a message', () => {
     const byName = Object.fromEntries(rows().map(r => [r[0], r]));
     expect(byName['Gemini 3.5 Flash-Lite'][2]).toBe('Free');
-    expect(byName['GPT-6 Luna'][2]).toBe('Standard');
-    expect(byName['Claude Sonnet 5.5'][2]).toBe('Claude');
-    expect(byName['GPT-6.2 Sol'][2]).toBe('Premium');
+    expect(byName['GPT-6 Luna'][2]).toBe('1 token a message');
+    expect(byName['Claude Sonnet 5.5'][2]).toBe(`${TokenConfig.weightFor('claude-4-6-sonnet')} tokens a message`);
   });
 
-  it('has a pool for every catalog model except the free ones', () => {
+  it('has a price for every catalog model except the free ones', () => {
     ModelCatalogList().filter(m => !TokenConfig.isFreeModel(m.id))
-      .forEach(m => expect(TokenConfig.poolFor(m.id), m.id).toBeTruthy());
+      .forEach(m => expect(TokenConfig.weightFor(m.id), m.id).toBeGreaterThan(0));
   });
 
   it('fills the notes column from the catalog', () => {

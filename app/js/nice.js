@@ -1420,10 +1420,9 @@ const NICE = (() => {
     // never reads "Free" for a paying user or carries over from another account.
     const planEl = document.getElementById('side-account-plan');
     if (planEl) {
-      const paywall = !(window.NICE_CONFIG && window.NICE_CONFIG.paywallEnabled === false);
-      const known = !!user && paywall && _planUserId === user.id && typeof Subscription !== 'undefined';
-      planEl.textContent = known ? ` · ${Subscription.isPro() ? 'Pro' : 'Free'}` : '';
-      planEl.hidden = !known;
+      // No plans since 2026-12-03: the menu's Billing row shows the balance.
+      planEl.textContent = '';
+      planEl.hidden = true;
     }
     const idEl = document.getElementById('side-menu-id');
     if (idEl) idEl.textContent = user?.email || 'Sign in';

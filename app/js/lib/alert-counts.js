@@ -13,7 +13,7 @@ const AlertCounts = (() => {
 
   // A pool is "low" once its remaining balance drops below this fraction of
   // its monthly allowance — early enough to top up before it bites mid-task.
-  const WALLET_LOW_FRACTION = 0.1;
+  const WALLET_LOW_TOKENS = 50; // about two dozen messages on a mid-priced model
 
   function _state(key) {
     return (typeof State !== 'undefined' && State.get(key)) || [];
@@ -33,21 +33,17 @@ const AlertCounts = (() => {
     return _state('mcp_connections').filter(m => m.status === 'error').length;
   }
 
-  // Wallet: token pools running low. Free tier (Gemini Flash, no pool) never
-  // qualifies — only a pool with a monthly allowance can run low. A pool is
-  // counted when its remaining (allowance left + purchased) drops below the
-  // low-water mark. Reads token_balance.pools directly, so untouched /
-  // non-entitled pools (remaining == full allowance) never trip it.
+  // Billing: the token balance running low. One balance, bought in packs
+  // (2026-12-03): it counts once someone has bought tokens and has fewer
+  // than WALLET_LOW_TOKENS left, so a free user who never bought sees no dot.
   function wallet() {
-    const pools = ((typeof State !== 'undefined' && State.get('token_balance')) || {}).pools || {};
-    return Object.keys(pools).filter(id => {
-      const p = pools[id] || {};
-      const allowance = p.allowance || 0;
-      if (allowance <= 0) return false;
-      const remaining = Math.max(0, allowance - (p.used || 0)) + (p.purchased || 0);
-      return remaining < allowance * WALLET_LOW_FRACTION;
-    }).length;
+    const bal = (typeof State !== 'undefined' && State.get('token_balance')) || {};
+    if (!(Number(bal.lifetime_purchased) > 0)) return 0;
+    const p = (bal.pools || {}).standard || {};
+    const left = Math.max(0, (p.allowance || 0) - (p.used || 0)) + (p.purchased || 0);
+    return left < WALLET_LOW_TOKENS ? 1 : 0;
   }
+
 
   // Keys grouped by their aggregating parent, so a surface can ask for "all
   // the Settings dots" without hardcoding the list.

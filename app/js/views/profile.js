@@ -144,8 +144,8 @@ const ProfileView = (() => {
         <div class="profile-section">
           <h3 class="profile-section-title">Account</h3>
           <div class="profile-row">
-            <span class="profile-row-label">Plan</span>
-            <span class="profile-row-val">${typeof Subscription !== 'undefined' ? Subscription.getPlanTier(Subscription.getCurrentPlan()).label : 'Free'}</span>
+            <span class="profile-row-label">Tokens</span>
+            <span class="profile-row-val">${typeof TokenConfig !== 'undefined' ? TokenConfig.remainingInPool((State.get('token_balance') || {}).pools || {}, 'standard').toLocaleString() : '0'}</span>
           </div>
           <div class="profile-row">
             <span class="profile-row-label">Member Since</span>
