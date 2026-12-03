@@ -77,6 +77,7 @@ const LLMConfig = (() => {
     { id: 'claude-4-6-sonnet', tier: 'standard', noTools: false },
     { id: 'gpt-6-1-terra',     tier: 'standard', noTools: false },
     { id: 'gpt-5-mini',        tier: 'standard', noTools: false },
+    { id: 'mistral-large-4',   tier: 'standard', noTools: false },
     { id: 'claude-5-5-haiku',  tier: 'standard', noTools: false },
     // All five open/standard models passed a live TOOL-CALL smoke through
     // nice-ai's translator on 2026-08-02 (Ben's Pro session, both legs:
@@ -87,6 +88,7 @@ const LLMConfig = (() => {
     { id: 'kimi-k2-6',         tier: 'standard', noTools: false },
     { id: 'deepseek-v4-flash', tier: 'standard', noTools: false },
     { id: 'nemotron-3-super',  tier: 'standard', noTools: false },
+    { id: 'mistral-small-4',   tier: 'standard', noTools: false },
     { id: 'gemma-4-31b',       tier: 'free',     noTools: false },
     { id: 'gemini-2-5-flash',  tier: 'free',     noTools: false },
   ];

@@ -94,7 +94,7 @@ describe('ModelCatalog.listProviders', () => {
   });
 
   it('matches the current provider roster', () => {
-    expect([...listProviders()].sort()).toEqual(['Anthropic', 'DeepSeek', 'Google', 'Moonshot AI', 'NVIDIA', 'OpenAI', 'xAI']);
+    expect([...listProviders()].sort()).toEqual(['Anthropic', 'DeepSeek', 'Google', 'Mistral AI', 'Moonshot AI', 'NVIDIA', 'OpenAI', 'xAI']);
   });
 });
 
@@ -164,7 +164,7 @@ describe('ModelCatalog.LLM_MODELS / LLM_PROVIDERS — the registry shape', () =>
 describe('ModelCatalog.isOpen — open-weight models', () => {
   it('flags exactly the catalog models with published weights', () => {
     expect(MODEL_CATALOG.filter(m => isOpen(m.id)).map(m => m.id).sort())
-      .toEqual(['deepseek-v4-flash', 'gemma-4-31b', 'gpt-oss-120b', 'kimi-k2-6', 'nemotron-3-super']);
+      .toEqual(['deepseek-v4-flash', 'gemma-4-31b', 'gpt-oss-120b', 'kimi-k2-6', 'mistral-large-4', 'mistral-small-4', 'nemotron-3-super']);
   });
 
   it('judges own-key models by model, not only provider', () => {
