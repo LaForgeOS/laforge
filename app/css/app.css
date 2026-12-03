@@ -1460,7 +1460,7 @@ html:not([data-app-mode="nice"]) .side-actions { display:none; }
    sidebar takes 280px of it). The chat and Code draw their own (ownHead). */
 .page-head {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:12px; row-gap:8px;
-  flex-shrink:0; min-width:0; min-height:52px; padding:8px 16px 8px 24px;
+  flex-shrink:0; min-width:0; min-height:52px; padding:8px 24px; /* the content's inset (.app-view-content), so both edges line up */
   border-bottom:1px solid var(--border); background:var(--bg);
 }
 .page-head[hidden] { display:none; }
@@ -1473,10 +1473,16 @@ html:not([data-app-mode="nice"]) .side-actions { display:none; }
 .page-head .intg-toolbar { flex:1 1 auto; justify-content:flex-end; margin:0; }
 .page-head .intg-toolbar .intg-search { flex:1 1 200px; min-width:180px; }
 .page-head .integrations-stats { margin:0; }
+/* The menus' kind picker on the same gray track as the sidebar's NICE / Code switch. */
+.page-head .vault-kind { background:var(--surface2, var(--surface)); margin-right:12px; }
 .vault-head-balance { display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; }
 .vault-head-pool { display:flex; align-items:baseline; gap:6px; white-space:nowrap; color:var(--text-muted); font-size:var(--text-sm); }
 .vault-head-num { color:var(--text); font-weight:var(--fw-bold); font-size:var(--text-base); }
 .vault-head-sep { color:var(--text-dim, var(--text-muted)); }
+/* A phone: the actions sit on rows under the name, so they start at its left edge. */
+@media (max-width:600px) {
+  .page-head-actions, .page-head .intg-toolbar { justify-content:flex-start; }
+}
 
 /* CORE theme — darker canvas + zero hairline borders so white panels
    (sidebar, prompt bar, cards, dropdowns, drawers) float on the
@@ -1782,7 +1788,6 @@ html:not([data-theme]) .app-main,
 
 @media (max-width:768px) {
   .app-mobile-bar { display:flex; }
-  .page-head { padding:10px 12px; }
   .app-sidebar { width:280px; transform:translateX(-100%); transition:transform .3s ease; top:var(--app-banner-height, 0px); z-index:302; }
   .app-sidebar.open { width:280px; transform:translateX(0); }
   .app-mobile-bar { transition:transform .3s ease; }
@@ -4651,32 +4656,21 @@ html:not([data-theme]) .app-main,
 .vault-balance-label { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-xs); color:var(--text-muted); }
 .vault-balance-num { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-lg); font-weight:var(--fw-bold); color:var(--accent); }
 
-.vault-model-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
-.vault-model-card {
-  background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px);
-  padding:1rem 1.1rem; display:flex; flex-direction:column; gap:.5rem;
-  transition:border-color .2s, opacity .2s, transform .2s, box-shadow .2s;
-}
-.vault-model-card:hover { transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,.15); }
+/* Model cards are Connectors cards (.mcp-catalog-card, .mcp-catalog-grid);
+   these add what a model has that a connection doesn't. A model that is
+   switched off stays at full strength: only a locked one (.vault-model-locked,
+   a plan or add-on it needs) dims, so the two read apart. */
 .vault-model-card.active { border-color:var(--accent); }
-/* A model that is switched off stays at full strength: only a locked one
-   (.vault-model-locked, a plan or add-on it needs) dims, so the two read apart. */
-.vault-model-card.tier-free.active { border-color:var(--color-success); box-shadow:0 0 12px rgba(34,197,94,.08); }
-.vault-model-card.tier-premium.active { box-shadow:0 0 12px rgba(168,85,247,.08); }
-
-.vault-model-hdr { display:flex; align-items:center; gap:.6rem; }
-.vault-model-icon { font-size:1.3rem; flex-shrink:0; }
-.vault-model-name-wrap { flex:1; min-width:0; }
-.vault-model-name { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-base); font-weight:var(--fw-medium); display:block; }
-.vault-model-provider { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-xs); color:var(--text-muted); }
-.vault-model-desc { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-sm); color:var(--text-muted); margin:0; line-height:var(--lh-snug); }
-
-.vault-model-meta { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:4px; }
-.vault-model-tier { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-xs); font-weight:var(--fw-medium); letter-spacing:var(--tracking-caps); padding:2px 8px; border-radius:9999px; }
-.vault-model-tier.tier-free { background:color-mix(in srgb, var(--mono, #22c55e) 12%, transparent); color:var(--color-success); }
-.vault-model-tier.tier-premium { background:color-mix(in srgb, var(--mono, #a855f7) 12%, transparent); color:var(--mono, #a855f7); }
-.vault-model-tier.tier-budget { background:color-mix(in srgb, var(--mono, #eab308) 12%, transparent); color:var(--mono, #eab308); }
+.vault-model-card .mcp-catalog-info { flex:1; min-width:0; }
+.vault-model-desc { margin:0; font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); }
+.vault-model-bars { display:flex; align-items:center; gap:10px; }
 .vault-model-speed, .vault-model-quality { font-family:var(--font-m, monospace); font-size:var(--text-xs); color:var(--text-muted); }
+/* A maker with no logo in the sprite yet: its name in a 36px tile, the logo's size. */
+.vault-model-mark {
+  display:flex; align-items:center; justify-content:center; width:36px; height:36px;
+  border:1px solid var(--border-hi, var(--border)); border-radius:var(--radius);
+  font-family:var(--font-b); font-size:var(--text-2xs); font-weight:var(--fw-bold); color:var(--text);
+}
 
 /* Toggle switch */
 .vault-toggle { position:relative; width:36px; height:20px; flex-shrink:0; }
@@ -4697,16 +4691,10 @@ html:not([data-theme]) .app-main,
 /* Vault responsive */
 @media (max-width:768px) {
   .vault-wrap { gap:16px; }
-  .vault-model-grid { grid-template-columns:1fr; gap:10px; }
   .vault-balance-bar { flex-direction:column; align-items:stretch; gap:10px; padding:.75rem 1rem; }
   .vault-balance-actions { display:flex; }
   .vault-balance-actions .btn { flex:1; justify-content:center; }
   .vault-stats { flex-direction:column; gap:10px; }
-  .vault-model-card { padding:.85rem 1rem; }
-  .vault-model-meta { gap:6px; }
-}
-@media (min-width:769px) and (max-width:1024px) {
-  .vault-model-grid { grid-template-columns:repeat(2, 1fr); }
 }
 
 /* ── Agent Certificates ── */
@@ -6858,6 +6846,7 @@ html:has(.space-reactor) .jv-pp-reactor {
   }
   .bp-sub-tab { padding: 4px 10px; font-size: var(--text-xs); }
   .app-view-content { padding: 4px; }
+  .page-head { padding-left:4px; padding-right:4px; } /* level with the content's inset */
   /* Picker row matches the chat box's ≤380 inset: app-view-content 4px +
      .bridge-hero-content 12px = 16px. Paired with the 381–640 rule below;
      non-overlapping so source order is irrelevant. */
@@ -9227,9 +9216,6 @@ html:has(.space-reactor) .jv-pp-reactor {
 .vault-section-badge.tier-premium  { background: color-mix(in srgb, var(--mono, #10b981) 12%, transparent); color: var(--mono, #10b981);     border: 1px solid color-mix(in srgb, var(--mono, #10b981) 25%, transparent); }
 .vault-section-badge.tier-locked   { background: rgba(255,255,255,.05); color: var(--text-muted); border: 1px dashed var(--border); }
 
-.vault-model-card.tier-standard.active { box-shadow: 0 0 12px rgba(99,102,241,.08); }
-.vault-model-card.tier-claude.active   { box-shadow: 0 0 12px rgba(205,127,50,.08); }
-.vault-model-card.tier-premium.active  { box-shadow: 0 0 12px rgba(16,185,129,.08); }
 
 .vault-model-locked {
   opacity: .45 !important;

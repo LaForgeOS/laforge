@@ -145,6 +145,25 @@ describe('VaultView balance in the page header', () => {
     Router.navigate = nav;
   });
 
+  it('puts the menus\' kind picker in the header, not the page', async () => {
+    const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
+    expect(el.querySelector('.vault-kind')).toBeNull();
+    const group = slot.querySelector('.vault-kind');
+    expect(group.getAttribute('aria-label')).toBe('Show in model menus');
+    expect([...group.querySelectorAll('[data-kind]')].map(b => b.textContent)).toEqual(['All', 'Open-weight', 'Closed']);
+  });
+
+  it('draws again when the plan loads after the page opened', async () => {
+    globalThis.Subscription = { isPro: () => false, getAddons: () => [] };
+    const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
+    expect(slot.textContent).toContain('Free plan');
+    globalThis.Subscription = { isPro: () => true, getAddons: () => [] };
+    document.dispatchEvent(new CustomEvent('nice:subscription-change'));
+    expect(slot.textContent).not.toContain('Free plan');
+    expect(slot.textContent).toContain('Standard tokens');
+    expect(el.querySelector('.vault-wrap')).not.toBeNull();
+  });
+
   it('offers Upgrade to Pro there on the free plan', async () => {
     globalThis.Subscription = { isPro: () => false, getAddons: () => [] };
     globalThis.UpgradeModal = { open: vi.fn() };

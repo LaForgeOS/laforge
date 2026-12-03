@@ -52,16 +52,19 @@ const VaultView = (() => {
 
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
+    _el = el;
     const balance = State.get('token_balance') || {};
     const pools = balance.pools || {};
     const isPro = typeof Subscription !== 'undefined' && Subscription.isPro && Subscription.isPro();
     const userAddons = typeof Subscription !== 'undefined' && Subscription.getAddons ? Subscription.getAddons() : [];
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
-    // The balance goes in the page's header row, level with the sidebar's;
-    // drawn on their own (a test), the full bars stay in the page.
+    _drawn = _planKey();
+
+    // The menus' kind and the balance go in the page's header row, level
+    // with the sidebar's; drawn on their own (a test), they stay in the page.
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
-    if (slot) slot.innerHTML = _renderHeadBalance(pools, isPro, userAddons);
+    if (slot) slot.innerHTML = _renderKindGroup() + _renderHeadBalance(pools, isPro, userAddons);
 
     el.innerHTML = `
       <div class="vault-wrap">
@@ -78,7 +81,7 @@ const VaultView = (() => {
           <p class="vault-stacks-intro">Use models on your own provider keys in the desktop app. The provider bills you, not La Forge. Switch on the ones you want in API keys: they join the model menus in the chat and in Code.</p>
         </div>` : ''}
 
-        ${_renderKindPicker()}
+        ${slot ? '' : _renderKindPicker()}
 
         <!-- Advanced model toggles (collapsed by default) -->
         <div class="vault-section">
@@ -90,28 +93,28 @@ const VaultView = (() => {
             <!-- Free Tier (always available) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Free</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_freeModels().map(m => _renderModelCard(m, enabled, true)).join('')}
               </div>
             </div>
             <!-- Standard Pool (Pro plan) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Standard ${_sectionBadge('standard', isPro, userAddons)}</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_modelsByPool('standard').map(m => _renderModelCard(m, enabled, isPro)).join('')}
               </div>
             </div>
             <!-- Claude Pool (Claude add-on) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Claude ${_sectionBadge('claude', isPro, userAddons)}</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_modelsByPool('claude').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('claude'))).join('')}
               </div>
             </div>
             <!-- Premium Pool (Premium add-on) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Premium ${_sectionBadge('premium', isPro, userAddons)}</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_modelsByPool('premium').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('premium'))).join('')}
               </div>
             </div>
@@ -138,18 +141,27 @@ const VaultView = (() => {
     { value: 'open', label: 'Open-weight' },
     { value: 'closed', label: 'Closed' },
   ];
-  function _renderKindPicker() {
+  const KIND_HELP = 'Open-weight models have published weights, so anyone can run them; closed ones run only on their maker\'s servers. This picks which kind the chat and Code menus offer. A chat keeps the model it already has.';
+
+  function _renderKindGroup() {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.kind) return '';
     const k = LLMConfig.kind();
+    return `
+            <div class="vault-kind" role="group" aria-label="Show in model menus" title="${Utils.escAttr(KIND_HELP)}">
+              ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-pressed="${c.value === k}">${_esc(c.label)}</button>`).join('')}
+            </div>`;
+  }
+
+  function _renderKindPicker() {
+    const group = _renderKindGroup();
+    if (!group) return '';
     return `
         <div class="vault-section">
           <div class="vault-section-hdr">
             <h3 class="vault-section-title">Show in model menus</h3>
-            <div class="vault-kind" role="group" aria-label="Show in model menus">
-              ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-pressed="${c.value === k}">${_esc(c.label)}</button>`).join('')}
-            </div>
+            ${group}
           </div>
-          <p class="vault-stacks-intro">Open-weight models have published weights, so anyone can run them; closed ones run only on their maker's servers. This picks which kind the chat and Code menus offer. A chat keeps the model it already has.</p>
+          <p class="vault-stacks-intro">${_esc(KIND_HELP)}</p>
         </div>`;
   }
 
@@ -249,24 +261,32 @@ const VaultView = (() => {
     const tierClass = isFree ? 'tier-free' : `tier-${pool}`;
     const weightLabel = isFree ? 'Free' : weight === 1 ? '1 token/msg' : `${weight} tokens/msg`;
 
+    // The Connectors card (mcp-catalog-*), so the two pages match in every
+    // theme: the maker's logo, the name over a short line, a footer.
+    const icon = ModelCatalog.providerIcon ? ModelCatalog.providerIcon(model.provider) : null;
+    const logo = icon
+      ? `<svg class="mcp-catalog-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
+      : `<span class="vault-model-mark" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
     return `
-      <div class="vault-model-card ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}" title="${weightLabel}">
-        <div class="vault-model-hdr">
-          <span class="vault-model-icon"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-${model.icon}"/></svg></span>
-          <div class="vault-model-name-wrap">
-            <span class="vault-model-name">${_esc(model.name)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
-            <span class="vault-model-provider">${_esc(model.provider)}</span>
+      <div class="mcp-catalog-card vault-model-card ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}">
+        <div class="mcp-catalog-top">
+          <div class="mcp-catalog-icon">${logo}</div>
+          <div class="mcp-catalog-info">
+            <span class="mcp-catalog-name">${_esc(model.name)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
+            <span class="mcp-catalog-desc">${_esc(model.provider)}</span>
           </div>
           <label class="vault-toggle">
-            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}">
+            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
             <span class="vault-toggle-slider"></span>
           </label>
         </div>
         <p class="vault-model-desc">${_esc(model.desc)}</p>
-        <div class="vault-model-meta">
-          <span class="vault-model-tier ${tierClass}">${_esc(weightLabel)}</span>
-          <span class="vault-model-speed" title="Speed">${SPEED_BARS[model.speed] || ''}</span>
-          <span class="vault-model-quality" title="Quality">${QUALITY_BARS[model.quality] || ''}</span>
+        <div class="mcp-catalog-footer">
+          <span class="mcp-catalog-transport">${_esc(weightLabel)}</span>
+          <span class="vault-model-bars">
+            <span class="vault-model-speed" title="Speed">${SPEED_BARS[model.speed] || ''}</span>
+            <span class="vault-model-quality" title="Quality">${QUALITY_BARS[model.quality] || ''}</span>
+          </span>
         </div>
       </div>
     `;
@@ -274,7 +294,8 @@ const VaultView = (() => {
 
   /* ── Events ─────────────────────────────────────────────────── */
   function _bindEvents(el) {
-    const kindBox = el.querySelector('.vault-kind');
+    const head = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
+    const kindBox = el.querySelector('.vault-kind') || head?.querySelector('.vault-kind');
     if (kindBox) {
       const paint = () => kindBox.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === LLMConfig.kind())));
       kindBox.addEventListener('click', (e) => {
@@ -313,7 +334,6 @@ const VaultView = (() => {
     });
 
     // Upgrade-to-Pro CTA (visible to free users)
-    const head = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     const upgradeBtn = el.querySelector('#vault-upgrade') || head?.querySelector('#vault-upgrade');
     if (upgradeBtn) {
       upgradeBtn.addEventListener('click', () => {
@@ -350,6 +370,24 @@ const VaultView = (() => {
     // hydration in nice.js so the two never diverge.
     return TokenConfig.defaultEnabledModels();
   }
+
+  /* The plan and the balance load after the page can open (a reload on
+     #/models): draw again when either changes what this page showed. */
+  let _el = null, _drawn = '';
+  function _planKey() {
+    const sub = typeof Subscription !== 'undefined';
+    return JSON.stringify([
+      sub && Subscription.isPro ? Subscription.isPro() : false,
+      sub && Subscription.getAddons ? Subscription.getAddons() : [],
+      (typeof State !== 'undefined' && State.get('token_balance')?.pools) || null,
+    ]);
+  }
+  function _onPlan() {
+    if (!_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
+    if (_planKey() !== _drawn) render(_el);
+  }
+  if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
+  if (typeof State !== 'undefined' && State.on) State.on('token_balance', _onPlan);
 
   return { title, render, MODEL_CATALOG };
 })();
