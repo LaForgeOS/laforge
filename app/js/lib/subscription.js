@@ -449,7 +449,7 @@ const Subscription = (() => {
     _openPaymentLink(_withUserRef(cfg.paymentLinkUrl, user));
   }
 
-  /** Buy `tokens` La Forge tokens (100 to 5,000, in hundreds) at
+  /** Buy `tokens` La Forge tokens (100 to 50,000, in hundreds) at
       TokenConfig.packPrice. The stripe-tokens function prices the purchase
       itself and returns a Stripe Checkout URL; the webhook credits the
       balance once it's paid. Resolves false when it couldn't start. */

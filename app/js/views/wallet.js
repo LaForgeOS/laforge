@@ -17,7 +17,7 @@ const WalletView = (() => {
   // again (another account, or signed out) paints nothing.
   let _renders = 0;
   const _esc = Utils.esc;
-  const _fmt = (n) => Math.round(n).toLocaleString();
+  const _fmt = (n) => Math.round(n).toLocaleString('en-US'); // same separators as _usd
   const _tokens = (n) => `${_fmt(n)} ${n === 1 ? 'token' : 'tokens'}`;
   const _usd = (cents) => (cents < 100 ? `${Math.max(1, Math.round(cents))}¢` : `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
   const POOL = 'standard'; // the one balance (TokenConfig.POOLS)
