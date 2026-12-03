@@ -171,3 +171,75 @@ describe('Router.syncNav', () => {
     expect(seen.mock.calls[0][0].detail.path).toBe('/crew');
   });
 });
+
+describe('Router page header', () => {
+  const chatView = { title: 'Chat', ownHead: true, render: (el) => { el.innerHTML = '<p>chat</p>'; } };
+  const modelsView = { title: 'Models', render: (el) => {
+    el.innerHTML = '<p>models</p>';
+    RealRouter.headActions().innerHTML = '<button id="buy">Buy more</button>';
+  } };
+  const plainView = { title: 'Settings', render: (el) => { el.innerHTML = '<p>settings</p>'; } };
+  const brokenView = { title: 'Broken', render: () => {
+    RealRouter.headActions().innerHTML = '<button id="stray">Stray</button>';
+    throw new Error('boom');
+  } };
+  RealRouter.on('/head-chat', chatView);
+  RealRouter.on('/head-models', modelsView);
+  RealRouter.on('/head-settings', plainView);
+  RealRouter.on('/head-broken', brokenView);
+  let host;
+  beforeEach(() => {
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    document.body.insertAdjacentHTML('beforeend', `
+      <span id="app-page-title" class="sr-only"></span>
+      <header id="app-page-head" hidden><h1 id="app-page-head-title"></h1><div id="app-page-actions"></div></header>
+      <div id="app-fixed-tabs"></div>`);
+    host = document.createElement('div');
+    document.body.appendChild(host);
+  });
+  const head = () => document.getElementById('app-page-head');
+
+  it('shows the page name, hides for a view with its own header and clears the actions', () => {
+    history.replaceState(null, '', '#/head-models');
+    RealRouter.init(host);
+    expect(head().hidden).toBe(false);
+    expect(document.getElementById('app-page-head-title').textContent).toBe('Models');
+    expect(document.getElementById('app-page-title').textContent).toBe('Models');
+    expect(document.getElementById('buy')).not.toBeNull();
+
+    history.replaceState(null, '', '#/head-settings');
+    RealRouter.refresh();
+    expect(head().hidden).toBe(false);
+    expect(document.getElementById('app-page-head-title').textContent).toBe('Settings');
+    expect(document.getElementById('app-page-actions').children).toHaveLength(0);
+
+    history.replaceState(null, '', '#/head-chat');
+    RealRouter.refresh();
+    expect(head().hidden).toBe(true);
+  });
+
+  it('names the new page for screen readers before an animated swap draws it', () => {
+    vi.useFakeTimers();
+    try {
+      history.replaceState(null, '', '#/head-settings');
+      RealRouter.init(host);
+      window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      history.replaceState(null, '', '#/head-models');
+      RealRouter.refresh();
+      expect(document.getElementById('app-page-title').textContent).toBe('Models');
+      expect(document.getElementById('app-page-head-title').textContent).toBe('Settings');
+      vi.advanceTimersByTime(200);
+      expect(document.getElementById('app-page-head-title').textContent).toBe('Models');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears actions a view left before it failed', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    history.replaceState(null, '', '#/head-broken');
+    RealRouter.init(host);
+    expect(document.getElementById('stray')).toBeNull();
+    err.mockRestore();
+  });
+});

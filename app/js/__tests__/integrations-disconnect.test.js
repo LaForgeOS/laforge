@@ -790,3 +790,27 @@ describe('IntegrationsView cards follow the loaded connections', () => {
     expect(node.querySelector('.mcp-disconnect-btn')).toBeNull();
   });
 });
+
+describe('IntegrationsView toolbar in the page header', () => {
+  let slot;
+  beforeEach(() => {
+    slot = document.createElement('div');
+    document.body.appendChild(slot);
+    Router.headActions = () => slot;
+  });
+  afterEach(() => { delete Router.headActions; });
+
+  it('draws the search, counts and grid/list switch in the header and keeps them working', () => {
+    signIn();
+    IntegrationsView.render(el());
+    expect(el().querySelector('.intg-toolbar')).toBeNull();
+    expect(slot.querySelector('#intg-mcp-search')).not.toBeNull();
+
+    slot.querySelector('#mcp-view-list').click();
+    expect(slot.querySelector('#mcp-view-list').classList.contains('active')).toBe(true);
+    expect(slot.querySelector('#mcp-view-grid').classList.contains('active')).toBe(false);
+
+    seed([{ id: UUID, catalog_id: 'teststd', name: 'Test Std', status: 'connected', available_tools: ['t1', 't2'] }]);
+    expect(slot.querySelector('.integrations-stats').textContent).toMatch(/1\s*connected/);
+  });
+});

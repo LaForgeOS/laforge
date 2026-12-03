@@ -58,11 +58,15 @@ const VaultView = (() => {
     const userAddons = typeof Subscription !== 'undefined' && Subscription.getAddons ? Subscription.getAddons() : [];
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
+    // The balance goes in the page's header row, level with the sidebar's;
+    // drawn on their own (a test), the full bars stay in the page.
+    const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
+    if (slot) slot.innerHTML = _renderHeadBalance(pools, isPro, userAddons);
+
     el.innerHTML = `
       <div class="vault-wrap">
 
-        <!-- Token Balance Bars (one per active pool) -->
-        ${_renderBalanceBars(pools, isPro, userAddons)}
+        ${slot ? '' : _renderBalanceBars(pools, isPro, userAddons)}
 
         ${typeof OwnKeys !== 'undefined' && OwnKeys.available() ? `
         <!-- Models on the user's own keys (desktop app) -->
@@ -170,6 +174,32 @@ const VaultView = (() => {
     if (userAddons.includes('claude'))  bars.push(_oneBalanceBar('claude',  _poolStats(pools, 'claude'),  'Claude'));
     if (userAddons.includes('premium')) bars.push(_oneBalanceBar('premium', _poolStats(pools, 'premium'), 'Premium'));
     return bars.join('');
+  }
+
+  /* The header row's compact balance: each pool's tokens left (the split
+     between allowance and purchases on hover) and one Buy more, since every
+     pool's top-up is on the Wallet page. */
+  function _renderHeadBalance(pools, isPro, userAddons) {
+    if (!isPro) {
+      return `
+        <div class="vault-head-balance">
+          <span class="vault-head-pool"><span class="vault-head-label">Free plan</span> Gemini 3.5 Flash-Lite only</span>
+          <button class="btn btn-sm btn-primary" id="vault-upgrade">Upgrade to Pro</button>
+        </div>`;
+    }
+    const shown = [['standard', 'Standard']];
+    if (userAddons.includes('claude'))  shown.push(['claude', 'Claude']);
+    if (userAddons.includes('premium')) shown.push(['premium', 'Premium']);
+    const items = shown.map(([id, label]) => {
+      const s = _poolStats(pools, id);
+      const tip = `${s.allowanceLeft.toLocaleString()} allowance + ${s.purchased.toLocaleString()} purchased`;
+      return `<span class="vault-head-pool" title="${Utils.escAttr(tip)}"><span class="vault-head-label">${_esc(label)} tokens</span> <span class="vault-head-num">${s.total.toLocaleString()}</span></span>`;
+    }).join('<span class="vault-head-sep" aria-hidden="true">·</span>');
+    return `
+      <div class="vault-head-balance">
+        ${items}
+        <button class="btn btn-sm" data-buy-pool="standard">Buy more</button>
+      </div>`;
   }
 
   function _oneBalanceBar(poolId, stats, label) {
@@ -283,7 +313,8 @@ const VaultView = (() => {
     });
 
     // Upgrade-to-Pro CTA (visible to free users)
-    const upgradeBtn = el.querySelector('#vault-upgrade');
+    const head = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
+    const upgradeBtn = el.querySelector('#vault-upgrade') || head?.querySelector('#vault-upgrade');
     if (upgradeBtn) {
       upgradeBtn.addEventListener('click', () => {
         if (typeof UpgradeModal !== 'undefined') UpgradeModal.open();
@@ -298,7 +329,7 @@ const VaultView = (() => {
     });
 
     // Buy-more buttons (deep-link to wallet with pool query)
-    el.querySelectorAll('[data-buy-pool]').forEach(btn => {
+    [...el.querySelectorAll('[data-buy-pool]'), ...(head ? head.querySelectorAll('[data-buy-pool]') : [])].forEach(btn => {
       btn.addEventListener('click', () => {
         if (typeof Router !== 'undefined') {
           Router.navigate('/wallet');

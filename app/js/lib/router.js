@@ -131,10 +131,11 @@ const Router = (() => {
       State.destroyScoped();
     }
 
-    // Update page title in header
+    // The screen-reader title (nice.js and Favorites read it on hashchange)
+    // changes now; the visible header changes with the view (_drawHead).
     const title = view.title || 'La Forge';
-    const titleEl = document.getElementById('app-page-title');
-    if (titleEl) titleEl.textContent = title;
+    const srTitle = document.getElementById('app-page-title');
+    if (srTitle) srTitle.textContent = title;
     document.title = `${title} — La Forge`;
 
     // Announce route change to screen readers
@@ -162,6 +163,7 @@ const Router = (() => {
       _el.innerHTML = '';
       _el.scrollTop = 0;
       _currentView = view;
+      _drawHead(view, title);
       try {
         if (view.render) view.render(_el, params);
       } catch (err) {
@@ -177,6 +179,7 @@ const Router = (() => {
         _el.scrollTop = 0;
         _el.classList.remove('view-exit');
         _currentView = view;
+        _drawHead(view, title);
         try {
           if (view.render) view.render(_el, params);
         } catch (err) {
@@ -191,7 +194,24 @@ const Router = (() => {
     }
   }
 
+  /* The page's header row: its name, and an empty actions slot the view
+     fills (headActions). Drawn with the view, not before it, so the old
+     page keeps its header while it fades out. */
+  function _drawHead(view, title) {
+    const head = document.getElementById('app-page-head');
+    if (head) head.hidden = !!view.ownHead;
+    const titleEl = document.getElementById('app-page-head-title');
+    if (titleEl) titleEl.textContent = title;
+    document.getElementById('app-page-actions')?.replaceChildren();
+  }
+
+  function headActions() {
+    return document.getElementById('app-page-actions');
+  }
+
   function _showError(path, err) {
+    // A view that threw may already have filled the header's actions.
+    document.getElementById('app-page-actions')?.replaceChildren();
     _el.innerHTML = _renderError(path, err);
     // Retry draws the current route again; the hash usually has not changed,
     // so navigating to it would do nothing.
@@ -294,5 +314,5 @@ const Router = (() => {
     _render();
   }
 
-  return { on, navigate, path, query, hashQuery, init, refresh, syncNav, drawn };
+  return { on, navigate, path, query, hashQuery, init, refresh, syncNav, drawn, headActions };
 })();

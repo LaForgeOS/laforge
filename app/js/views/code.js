@@ -1141,7 +1141,7 @@ const CodeView = (() => {
   }
 
   return {
-    title, render, destroy, openFolder: _openFolder, openRecent, FOLDER_EVENT,
+    title, ownHead: true, render, destroy, openFolder: _openFolder, openRecent, FOLDER_EVENT,
     _test: { reset: _resetAll, pathOf: (row) => (_rowInfo.get(row) || {}).path },
   };
 })();

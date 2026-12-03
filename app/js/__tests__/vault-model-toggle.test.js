@@ -10,7 +10,7 @@
  * ModelCatalog + TokenConfig rather than hardcoded, so it tracks the catalog.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -120,5 +120,37 @@ describe('VaultView own API keys', () => {
     await new Promise(r => setTimeout(r, 10));
     expect(document.getElementById('own-keys-dialog')).not.toBeNull();
     OwnKeys.closeKeys();
+  });
+});
+
+describe('VaultView balance in the page header', () => {
+  let slot, prevHeadActions;
+  beforeEach(() => {
+    slot = document.createElement('div');
+    document.body.appendChild(slot);
+    prevHeadActions = Router.headActions;
+    Router.headActions = () => slot;
+  });
+  afterEach(() => { Router.headActions = prevHeadActions; slot.remove(); });
+
+  it('puts each pool and one Buy more in the header, not the page', async () => {
+    const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: { standard: { allowance: 1000, used: 3, purchased: 0 } } } } });
+    expect(el.querySelector('.vault-balance-bar')).toBeNull();
+    const pools = [...slot.querySelectorAll('.vault-head-pool')].map(p => p.textContent.replace(/\s+/g, ' ').trim());
+    expect(pools).toEqual(['Standard tokens 997', 'Claude tokens 0', 'Premium tokens 0']);
+    expect(slot.querySelector('.vault-head-pool').getAttribute('title')).toBe('997 allowance + 0 purchased');
+    const nav = Router.navigate; Router.navigate = vi.fn();
+    slot.querySelector('[data-buy-pool]').click();
+    expect(Router.navigate).toHaveBeenCalledWith('/wallet');
+    Router.navigate = nav;
+  });
+
+  it('offers Upgrade to Pro there on the free plan', async () => {
+    globalThis.Subscription = { isPro: () => false, getAddons: () => [] };
+    globalThis.UpgradeModal = { open: vi.fn() };
+    await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
+    slot.querySelector('#vault-upgrade').click();
+    expect(UpgradeModal.open).toHaveBeenCalled();
+    delete globalThis.UpgradeModal;
   });
 });

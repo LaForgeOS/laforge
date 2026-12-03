@@ -1539,5 +1539,5 @@ const NiceChatView = (() => {
 
   function _resetForTest() { _turns.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); }
 
-  return { title, render, destroy, newProject, newChat, _chatMarkdown, _resetForTest };
+  return { title, ownHead: true, render, destroy, newProject, newChat, _chatMarkdown, _resetForTest };
 })();
