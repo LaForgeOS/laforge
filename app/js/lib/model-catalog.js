@@ -123,7 +123,7 @@
   // Providers of models on the user's own keys ('byo:<provider>:<model>'),
   // by the desktop app's provider id. Groq hosts other makers' models.
   const OWN_KEY_PROVIDERS = {
-    anthropic: 'Anthropic', gemini: 'Google', openai: 'OpenAI', xai: 'xAI',
+    anthropic: 'Anthropic', google: 'Google', openai: 'OpenAI', xai: 'xAI',
     deepseek: 'DeepSeek', moonshot: 'Moonshot AI', nvidia: 'NVIDIA',
   };
 

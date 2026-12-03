@@ -121,7 +121,7 @@ describe('ModelCatalog ↔ TokenConfig.MODELS join (SSOT invariant)', () => {
 describe('ModelCatalog.providerColor — models on the user\'s own key', () => {
   it('frames an own-key model in its maker\'s color', () => {
     expect(providerColor('byo:anthropic:claude-x')).toBe(PROVIDER_COLORS.Anthropic);
-    expect(providerColor('byo:gemini:gemini-3-pro')).toBe(PROVIDER_COLORS.Google);
+    expect(providerColor('byo:google:gemini-3-pro')).toBe(PROVIDER_COLORS.Google);
     expect(providerColor('byo:moonshot:kimi-k2')).toBe(PROVIDER_COLORS['Moonshot AI']);
   });
 
