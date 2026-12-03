@@ -4663,9 +4663,22 @@ html:not([data-theme]) .app-main,
 .vault-model-card.active { border-color:var(--accent); }
 .vault-model-card[hidden], .vault-subsection[hidden] { display:none; }
 .vault-model-card .mcp-catalog-info { flex:1; min-width:0; }
-.vault-model-desc { margin:0; font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); }
-.vault-model-bars { display:flex; align-items:center; gap:10px; }
+/* Every card the same shape: the name on one line, the maker and its Open
+   tag on the next, then the description, what it reads, speed and quality,
+   and the footer pinned to the bottom. */
+.vault-model-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.vault-model-maker { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.vault-model-maker .vault-model-open { margin-left:0; }
+.vault-model-desc { margin:0; min-height:calc(2em * var(--lh-base)); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); } /* two lines kept, so the rows below line up across a row of cards */
+.vault-model-bars { display:flex; align-items:center; gap:16px; }
+.vault-model-bar { display:inline-flex; align-items:center; gap:6px; }
+.vault-model-bar-label { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); }
 .vault-model-speed, .vault-model-quality { font-family:var(--font-m, monospace); font-size:var(--text-xs); color:var(--text-muted); }
+.vault-model-docs { display:inline-flex; align-items:center; gap:4px; font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); text-decoration:none; }
+.vault-model-docs:hover { color:var(--text); text-decoration:underline; }
+.vault-model-docs .icon { width:12px; height:12px; }
+/* A locked card ignores the pointer (its switch can't change), but its docs link still opens. */
+.vault-model-locked .vault-model-docs { pointer-events:auto; }
 /* A maker with no logo in the sprite yet: its name in a 36px tile, the logo's size. */
 .vault-model-mark {
   display:flex; align-items:center; justify-content:center; width:36px; height:36px;
@@ -8117,6 +8130,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 
 @media (max-width:600px) {
   .mcp-catalog-grid { grid-template-columns:1fr; }
+  .vault-model-desc { min-height:0; } /* one card a row: nothing to line up with */
   /* Search on its own row, the counts and the view toggle under it */
   .intg-toolbar .intg-search { flex-basis:100%; max-width:none; }
   .integrations-stats { margin-left:0; }

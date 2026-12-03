@@ -83,12 +83,8 @@ const VaultView = (() => {
 
         ${slot ? '' : _renderKindPicker()}
 
-        <!-- Advanced model toggles (collapsed by default) -->
+        <!-- La Forge's models, by plan -->
         <div class="vault-section">
-          <div class="vault-section-hdr">
-            <h3 class="vault-section-title">La Forge's models</h3>
-          </div>
-          <p class="vault-stacks-intro">Switch on the models you want in the chat and Code. Your plan decides which ones can run.</p>
           <div class="vault-advanced-body">
             <!-- Free Tier (always available) -->
             <div class="vault-subsection">
@@ -264,6 +260,7 @@ const VaultView = (() => {
     // The Connectors card (mcp-catalog-*), so the two pages match in every
     // theme: the maker's logo, the name over a short line, a footer.
     const icon = ModelCatalog.providerIcon ? ModelCatalog.providerIcon(model.provider) : null;
+    const docs = ModelCatalog.docsUrl ? ModelCatalog.docsUrl(model.id) : null;
     const logo = icon
       ? `<svg class="mcp-catalog-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
       : `<span class="vault-model-mark" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
@@ -272,8 +269,8 @@ const VaultView = (() => {
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon">${logo}</div>
           <div class="mcp-catalog-info">
-            <span class="mcp-catalog-name">${_esc(model.name)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
-            <span class="mcp-catalog-desc">${_esc(model.provider)}</span>
+            <span class="mcp-catalog-name vault-model-name" title="${Utils.escAttr(model.name)}">${_esc(model.name)}</span>
+            <span class="mcp-catalog-desc vault-model-maker">${_esc(model.provider)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
           </div>
           <label class="vault-toggle">
             <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
@@ -281,15 +278,27 @@ const VaultView = (() => {
           </label>
         </div>
         <p class="vault-model-desc">${_esc(model.desc)}</p>
+        <div class="mcp-catalog-tools" aria-label="What it can read">
+          ${_inputs(model).map(t => `<span class="mcp-tool-pill">${_esc(t)}</span>`).join('')}
+        </div>
+        <div class="vault-model-bars">
+          <span class="vault-model-bar"><span class="vault-model-bar-label">Speed</span> <span class="vault-model-speed">${SPEED_BARS[model.speed] || ''}</span></span>
+          <span class="vault-model-bar"><span class="vault-model-bar-label">Quality</span> <span class="vault-model-quality">${QUALITY_BARS[model.quality] || ''}</span></span>
+        </div>
         <div class="mcp-catalog-footer">
           <span class="mcp-catalog-transport">${_esc(weightLabel)}</span>
-          <span class="vault-model-bars">
-            <span class="vault-model-speed" title="Speed">${SPEED_BARS[model.speed] || ''}</span>
-            <span class="vault-model-quality" title="Quality">${QUALITY_BARS[model.quality] || ''}</span>
-          </span>
+          ${docs ? `<a class="vault-model-docs" href="${Utils.escAttr(docs)}" target="_blank" rel="noopener noreferrer">${_esc(model.provider)} docs <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-external"/></svg></a>` : ''}
         </div>
       </div>
     `;
+  }
+
+  /* What a model takes in, from the catalog's capability flags (the same
+     ones the prompt's attachment check reads). */
+  function _inputs(model) {
+    return ['Text',
+      model.vision && 'Images', model.pdf && 'PDFs', model.audio && 'Audio', model.video && 'Video',
+      model.search && 'Web search'].filter(Boolean);
   }
 
   /* The picker filters this page too: only the kind of model it shows in
