@@ -104,7 +104,7 @@ const TokenConfig = (() => {
     // at a loss; it must stay the highest premium weight.
     'gpt-5-4-pro':        { pool: 'premium',  weight: 12, tier: 'premium',  pricing: { input: 8.00,  output: 40.00  } },
     'openai-o3':          { pool: 'premium',  weight: 3,  tier: 'premium',  pricing: { input: 2.00,  output: 10.00  } },
-    'gemini-2-5-pro':     { pool: 'premium',  weight: 3,  tier: 'premium',  pricing: { input: 2.00,  output: 10.00  } },
+    'gemini-2-5-pro':     { pool: 'premium',  weight: 3,  tier: 'premium',  pricing: { input: 4.00,  output: 20.00  } },
   };
 
   /* Retired ids that still appear in usage history (fuel_usage rows,
