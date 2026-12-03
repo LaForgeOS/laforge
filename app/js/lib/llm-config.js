@@ -262,6 +262,21 @@ const LLMConfig = (() => {
     return (pool && TokenConfig.POOLS[pool] && TokenConfig.POOLS[pool].label) || 'Paid';
   }
 
+  /* What one message on a model costs, in La Forge tokens: 0 for the free
+     models and for the user's own keys (their provider bills them), else
+     the model's weight, which is what nice-ai debits for a reply. */
+  function cost(id) {
+    if (_own(id) || typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 0;
+    return TokenConfig.weightFor(id) || 0;
+  }
+
+  /* The same in words, for model cards and menus. */
+  function costLabel(id) {
+    if (_own(id)) return 'Your own key';
+    const n = cost(id);
+    return n ? `${n} ${n === 1 ? 'token' : 'tokens'} a message` : 'Free';
+  }
+
   /* The plan can run the model: free models always, paid ones with Pro plus
      the pool's add-on. The token balance is left out on purpose: an empty
      pool keeps its card, and the server's 402 says so on that card. */
@@ -320,5 +335,5 @@ const LLMConfig = (() => {
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,
-    available, planAllows, label, provider, poolLabel, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
+    available, planAllows, label, provider, poolLabel, cost, costLabel, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
 })();

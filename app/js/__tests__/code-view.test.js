@@ -194,7 +194,7 @@ describe('CodeView in the desktop app', () => {
     expect(el.querySelector('#code-input').getAttribute('placeholder')).toBe('Ask Code to do something in ' + ws.name);
     const option = el.querySelector('#code-model option');
     expect(option.value).toBe('m"1');
-    expect(option.textContent).toBe('M <1>');
+    expect(option.textContent).toBe('M <1> (free)'); // a hosted model's name with its price
 
     dirRow.click();
     await flush();

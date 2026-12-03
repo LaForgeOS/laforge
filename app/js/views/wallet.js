@@ -10,6 +10,7 @@
 
 const WalletView = (() => {
   const title = 'Billing';
+  let _offBalance = null;
   const _esc = Utils.esc;
 
   // Capitalize a pool id for display ("standard" → "Standard"). Use everywhere
@@ -148,8 +149,38 @@ const WalletView = (() => {
       </div>
     `;
 
+    _paintHeadBalance();
+    // A reply elsewhere or a top-up landing moves the balance: keep the
+    // header in step with the account menu's count.
+    if (typeof State !== 'undefined' && State.on) {
+      if (_offBalance) _offBalance();
+      State.on('token_balance', _paintHeadBalance);
+      _offBalance = () => { State.off && State.off('token_balance', _paintHeadBalance); _offBalance = null; };
+    }
     if (user) _loadTransactions();
     _bindEvents(el);
+  }
+
+  /* ── Balance at a glance ───────────────────────────────────────
+     The pools a user holds tokens in (Pro's Standard, and each add-on's),
+     with what's left in each. Shared with the account menu's count. */
+  function balanceParts(balance) {
+    const pools = (balance && balance.pools) || {};
+    return Object.keys(TokenConfig.POOLS || {})
+      .filter(id => pools[id] && ((pools[id].allowance || 0) > 0 || (pools[id].purchased || 0) > 0))
+      .map(id => ({ pool: id, label: _poolLabel(id), left: TokenConfig.remainingInPool(pools, id) }));
+  }
+
+  // Top right of the Billing header: what's left, pool by pool.
+  function _paintHeadBalance() {
+    const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
+    if (!slot) return;
+    const parts = balanceParts(State.get('token_balance'));
+    if (!parts.length) { slot.innerHTML = ''; return; }
+    const fmt = (n) => n.toLocaleString();
+    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Token balance">${parts.length === 1
+      ? `<span class="wallet-head-part"><span class="wallet-head-num">${fmt(parts[0].left)}</span> tokens left</span>`
+      : parts.map(p => `<span class="wallet-head-part">${_esc(p.label)} <span class="wallet-head-num">${fmt(p.left)}</span></span>`).join('<span class="wallet-head-sep" aria-hidden="true">·</span>')}</span>`;
   }
 
   /* ── One line on what a token is ──────────────────────────────── */
@@ -240,6 +271,7 @@ const WalletView = (() => {
           <span>${allowanceLeft.toLocaleString()} / ${allowance.toLocaleString()} allowance</span>
           <span>+ ${(p.purchased || 0).toLocaleString()} purchased</span>
         </div>
+        <p class="wallet-balance-pace" data-pace="${Utils.escAttr(poolId)}"></p>
       </div>
     `;
   }
@@ -348,6 +380,7 @@ const WalletView = (() => {
         if (!data || data.length < PAGE) break;
       }
       usageEl.innerHTML = _renderUsage(spend);
+      _paintPace(spend);
     } catch {
       usageEl.innerHTML = '<p class="wallet-empty">Could not load your usage.</p>';
     }
@@ -362,6 +395,33 @@ const WalletView = (() => {
     } catch {
       historyEl.innerHTML = '<p class="wallet-empty">Could not load your history.</p>';
     }
+  }
+
+  // Under each balance: how long it lasts at the last 30 days' pace. A
+  // newer spender's pace counts from their first charge in the window, so
+  // one busy day doesn't read as a month.
+  function paceText(left, spent, firstAt, now = Date.now()) {
+    if (left <= 0) return 'All of it is used.';
+    if (!spent) return `No tokens spent in the last ${USAGE_DAYS} days.`;
+    const since = Number.isFinite(firstAt) ? firstAt : now - USAGE_DAYS * 86400000;
+    const days = Math.min(USAGE_DAYS, Math.max(1, (now - since) / 86400000));
+    const daysLeft = left / (spent / days);
+    if (daysLeft < 1) return 'At this pace, it runs out within a day.';
+    if (daysLeft > 365) return 'At this pace, it lasts over a year.';
+    const endAt = new Date(now + daysLeft * 86400000);
+    const end = endAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(endAt.getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } : {}) });
+    return `At this pace, it lasts until about ${end}.`;
+  }
+
+  function _paintPace(spend) {
+    const pools = (State.get('token_balance') || {}).pools || {};
+    document.querySelectorAll('.wallet-balance-pace[data-pace]').forEach(el => {
+      const pool = el.dataset.pace;
+      const rows = spend.filter(r => (r.pool || 'standard') === pool);
+      const spent = rows.reduce((n, r) => n + Math.abs(Number(r.amount) || 0), 0);
+      const firstAt = rows.reduce((t, r) => { const at = new Date(r.created_at).getTime(); return Number.isFinite(at) ? Math.min(t, at) : t; }, Date.now());
+      el.textContent = paceText(TokenConfig.remainingInPool(pools, pool), spent, firstAt);
+    });
   }
 
   function _modelName(row) {
@@ -444,5 +504,7 @@ const WalletView = (() => {
     `;
   }
 
-  return { title, render };
+  function destroy() { if (_offBalance) _offBalance(); }
+
+  return { title, render, destroy, balanceParts, paceText };
 })();

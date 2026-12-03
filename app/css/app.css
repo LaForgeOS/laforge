@@ -4654,7 +4654,9 @@ html:not([data-theme]) .app-main,
 /* List view: a Connectors row (.intg-list-row) with a model's columns. */
 .vault-model-row-name { flex:0 0 200px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vault-model-row-maker { flex:0 0 96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-xs); color:var(--text-muted); }
-.vault-model-row-cost { flex:0 0 auto; min-width:80px; text-align:right; }
+.vault-model-row-cost { flex:0 0 auto; min-width:120px; text-align:right; }
+/* A model's price: the plain number users choose by, so it reads as text, not chrome. */
+.vault-model-card .vault-model-cost { font-size:var(--text-xs); color:var(--text); font-weight:var(--fw-medium); }
 .vault-model-row .vault-model-docs { flex-shrink:0; }
 .vault-model-mark.vault-model-mark--sm { box-sizing:border-box; width:24px; height:24px; line-height:1; font-size:var(--text-3xs); }
 .vault-model-card .mcp-catalog-info { flex:1; min-width:0; }
@@ -9207,6 +9209,18 @@ html:has(.space-reactor) .jv-pp-reactor {
   border-radius: var(--radius, 10px);
 }
 
+/* ── Billing: balance in the header and the account menu ───── */
+.wallet-balance-pace { font-size: var(--text-xs); color: var(--text-muted); text-align: center; margin: 10px 0 0; }
+.wallet-balance-pace:empty { display: none; }
+/* Top right, even where the header's actions sit left (phones). */
+.wallet-head-balance { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; font-size: var(--text-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.wallet-head-part { white-space: nowrap; }
+.wallet-head-num { color: var(--text); font-weight: var(--fw-medium); }
+.wallet-head-sep { margin: 0 8px; }
+.side-popover-count { margin-left: auto; font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.side-popover-count[hidden] { display: none; }
+.side-popover-count + .nav-alert-dot { margin-left: 8px; }
+
 /* ── Billing: section notes, usage table ───────────────────── */
 .wallet-section-title:has(+ .wallet-section-sub) { margin-bottom: 4px; }
 .wallet-section-sub { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; }
@@ -11459,6 +11473,8 @@ body.preview-active .nice-ai {
   background:var(--surface, var(--bg2)); white-space:pre-wrap;
 }
 .nc-who { margin-bottom:4px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
+.nc-cost { font-weight:var(--fw-regular); }
+.nc-cost::before { content:'·'; margin:0 6px; }
 .nc-md > :first-child { margin-top:0; }
 .nc-md > :last-child { margin-bottom:0; }
 .nc-md pre { overflow-x:auto; }

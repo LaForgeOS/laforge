@@ -195,6 +195,17 @@ describe('ChatStore web search and steps', () => {
   });
 });
 
+describe('ChatStore reply cost', () => {
+  it('keeps a whole-number cost and drops a bad one', () => {
+    const c = ChatStore.createChat();
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: 'x' });
+    ChatStore.updateMessage(c.id, m.id, { cost: 8 });
+    expect(ChatStore.messages(c.id)[0].cost).toBe(8);
+    ChatStore.updateMessage(c.id, m.id, { cost: -1 });
+    expect(ChatStore.messages(c.id)[0].cost).toBeUndefined();
+  });
+});
+
 describe('ChatStore moving and forking a chat', () => {
   it('moves a chat into a project and out again, ignoring an unknown project', () => {
     const p = ChatStore.createProject('Launch');

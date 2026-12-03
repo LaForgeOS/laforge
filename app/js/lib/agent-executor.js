@@ -349,6 +349,10 @@ const AgentExecutor = (() => {
     } = params;
 
     let stepIdx = 0;
+    // Every model call that came back, in order: which model answered and
+    // whether nice-ai switched it to the free one, so the caller can say
+    // what the turn cost.
+    const calls = [];
     // The caller can call the run off (the chat it answers moved on): it
     // stops before the next model call and before the next tool, so nothing
     // more runs for an answer nobody will see.
@@ -368,6 +372,7 @@ const AgentExecutor = (() => {
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
       }
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+      calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded });
 
       tokensRef.value += llmResponse.tokensUsed || 0;
 
@@ -616,7 +621,7 @@ const AgentExecutor = (() => {
       steps.push(step);
       if (onStep) onStep(step);
 
-      return { finalAnswer, stepsUsed: stepIdx, ...(llmResponse.search ? { search: llmResponse.search } : {}) };
+      return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.search ? { search: llmResponse.search } : {}) };
     }
 
     return { finalAnswer: null, stepsUsed: maxSteps, maxStepsReached: true };
@@ -1056,10 +1061,20 @@ const AgentExecutor = (() => {
         ...(data.web_search && data.web_search.note ? { note: String(data.web_search.note) } : {}),
       } : null;
 
+      // The model that answered, by its La Forge id: a fallback's, or the
+      // free model nice-ai switched to when the user couldn't pay for this
+      // one. Callers price a reply by it (nice-ai debits nothing on a
+      // downgrade).
+      const answeredBy = data.downgraded && data.downgraded.to
+        ? (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize ? LLMConfig.canonicalize(data.downgraded.to) : data.downgraded.to)
+        : prevModel;
+
       return {
         content:    rawContent,
         stopReason: data.stop_reason || 'end_turn',
         model:      data.model || llmConfig.model,
+        answeredBy,
+        downgraded: !!data.downgraded,
         tokensUsed,
         ...(search ? { search } : {}),
       };
@@ -1454,7 +1469,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.search ? { search: loop.search } : {}) };
+        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls ? { calls: loop.calls } : {}), ...(loop.search ? { search: loop.search } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }

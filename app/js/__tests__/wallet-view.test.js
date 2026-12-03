@@ -158,6 +158,43 @@ describe('WalletView', () => {
     });
   });
 
+  describe('balance at a glance', () => {
+    it('lists only the pools the user holds tokens in', () => {
+      const parts = WalletView.balanceParts(BAL({
+        standard: { allowance: 1000, used: 200, purchased: 50 },
+        claude: { allowance: 0, used: 0, purchased: 0 },
+      }));
+      expect(parts).toEqual([{ pool: 'standard', label: 'Standard', left: 850 }]);
+      expect(WalletView.balanceParts(null)).toEqual([]);
+    });
+
+    it('puts the balance in the page header', async () => {
+      configureSub({ isPro: true });
+      const slot = document.createElement('div');
+      Router.headActions = () => slot;
+      try {
+        await mountView(WalletView, { state: { token_balance: BAL({ standard: { allowance: 1000, used: 0, purchased: 0 } }) } });
+        expect(slot.textContent).toContain('1,000');
+        expect(slot.textContent).toContain('tokens left');
+      } finally {
+        delete Router.headActions;
+      }
+    });
+
+    it('says how long the balance lasts at the recent pace', () => {
+      const now = Date.parse('2026-12-03T12:00:00Z');
+      expect(WalletView.paceText(100, 0, now, now)).toContain('No tokens spent');
+      expect(WalletView.paceText(0, 40, now - 86400000, now)).toBe('All of it is used.');
+      expect(WalletView.paceText(100, 50, NaN, now)).toContain('At this pace');
+      expect(WalletView.paceText(5, 300, now - 30 * 86400000, now)).toContain('within a day');
+      expect(WalletView.paceText(100000, 1, now - 30 * 86400000, now)).toContain('over a year');
+      // 300 left at 10 a day (300 over 30 days) lasts 30 days: early January.
+      expect(WalletView.paceText(300, 300, now - 30 * 86400000, now)).toBe('At this pace, it lasts until about Jan 2, 2027.'); // next year, so it says which
+      // One busy day counts as a day, not as a thirtieth of a month.
+      expect(WalletView.paceText(100, 50, now - 3600000, now)).toBe('At this pace, it lasts until about Dec 5.');
+    });
+  });
+
   describe('banners', () => {
     it('shows the past-due recovery banner for a past_due subscriber', async () => {
       configureSub({ isPro: false, sub: { status: 'past_due' } });
