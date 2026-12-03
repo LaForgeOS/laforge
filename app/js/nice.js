@@ -1573,7 +1573,7 @@ const NICE = (() => {
           // on an actual sign-in event; INITIAL_SESSION on refresh leaves the
           // current route alone.)
           const ret = _authPopReturn();
-          const utility = /^#\/(settings|security|profile|wallet|theme-editor)\b/;
+          const utility = /^#\/(settings|security|profile|billing|wallet|theme-editor)\b/;
           const dest = (ret && !utility.test(ret)) ? ret : '#/';
           if (location.hash !== dest) location.hash = dest;
         }
@@ -1727,7 +1727,8 @@ const NICE = (() => {
     Router.on('/profile', ProfileView);
     Router.on('/alerts', AlertsView);
     Router.on('/settings', SettingsView);
-    Router.on('/wallet', WalletView);
+    Router.on('/billing', WalletView);
+    Router.on('/wallet', { title: 'Billing', render: () => { location.replace('#/billing'); } });
     Router.on('/theme-editor', ThemeCreatorView);
     Router.on('/theme-creator', ThemeCreatorView);
     Router.on('/docs', DocsView);                    // Documentation ("Documentation" in the account menu)

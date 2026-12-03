@@ -13,7 +13,7 @@ const Favorites = (() => {
     '/':             '#icon-home',
     '/connections':  '#icon-integrations',
     '/models':       '#icon-brain',
-    '/wallet':       '#icon-dollar',
+    '/billing':      '#icon-credit-card',
     '/profile':      '#icon-profile',
     '/settings':     '#icon-settings',
     '/theme-editor': '#icon-palette',

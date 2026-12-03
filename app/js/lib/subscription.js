@@ -297,7 +297,7 @@ const Subscription = (() => {
 
     let title   = 'Payment required';
     let message = body.error || 'Something went wrong.';
-    let action  = 'Open Wallet';
+    let action  = 'Open Billing';
     switch (body.code) {
       case 'subscription_required':
         title   = 'NICE Pro required';
@@ -317,7 +317,7 @@ const Subscription = (() => {
         break;
       case 'past_due':
         title   = 'Payment failed';
-        message = body.error || 'Update your card in Wallet to continue.';
+        message = body.error || 'Update your card on the Billing page to continue.';
         action  = 'Update card';
         break;
     }
@@ -327,7 +327,7 @@ const Subscription = (() => {
     Notify.send({
       title, message, type: 'budget_alert', persistent: true,
       actionLabel: action,
-      undo: () => { if (typeof Router !== 'undefined') Router.navigate('/wallet'); },
+      undo: () => { if (typeof Router !== 'undefined') Router.navigate('/billing'); },
     });
     return true;
   }

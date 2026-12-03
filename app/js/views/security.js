@@ -226,7 +226,7 @@ const SecurityView = (() => {
       location.replace(tabParam === 'integrations' ? '#/connections' : '#/models');
       return;
     }
-    if (tabParam === 'wallet') { location.replace('#/wallet'); return; }
+    if (tabParam === 'wallet') { location.replace('#/billing'); return; }
 
     destroy();
     _el = el;

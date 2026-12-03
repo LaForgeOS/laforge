@@ -550,17 +550,17 @@ const SettingsView = (() => {
       tokenBar.className = 'cost-budget-fill';
     }
 
-    // Billing history lives in the Wallet (token_transactions is the SSOT);
+    // Billing history lives on the Billing page (token_transactions is the SSOT);
     // the old hardcoded "No billing history yet." lied to paying users.
     const historyEl = document.getElementById('set-billing-history');
     if (historyEl) {
-      historyEl.innerHTML = '<a href="#/wallet" class="link">View transactions in the Wallet</a>';
+      historyEl.innerHTML = '<a href="#/billing" class="link">See your history on the Billing page</a>';
     }
 
-    // Upgrade button — navigate to Wallet for plan management
+    // Upgrade button — plans are managed on the Billing page
     document.getElementById('btn-upgrade-plan')?.addEventListener('click', () => {
-      if (typeof Router !== 'undefined') Router.navigate('#/wallet');
-      else location.hash = '#/wallet';
+      if (typeof Router !== 'undefined') Router.navigate('#/billing');
+      else location.hash = '#/billing';
     });
   }
 

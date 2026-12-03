@@ -50,7 +50,7 @@ const NavCommands = (() => {
   const COMMANDS = [
     // ── Navigation ──
     { id: 'open-home',              name: 'Home',              kind: 'nav', route: '/',                      icon: '#icon-home',      skinKey: 'titles.home',       keywords: 'home chat new nice',                                     desc: 'Open the NICE chat.' },
-    { id: 'open-wallet',            name: 'Wallet',            kind: 'nav', route: '/wallet',                icon: '#icon-dollar',    skinKey: null,                keywords: 'wallet balance credits payment billing purchase',        desc: 'Open your Wallet.' },
+    { id: 'open-wallet',            name: 'Billing',           kind: 'nav', route: '/billing',               icon: '#icon-credit-card', skinKey: null,              keywords: 'billing wallet usage balance tokens credits plan payment purchase', desc: 'Open Billing.' },
     { id: 'open-vault',             name: 'Models',            kind: 'nav', route: '/models',                icon: '#icon-brain',     skinKey: 'nav.vault',         keywords: 'models vault keys api own',                               desc: 'Open your models.' },
     { id: 'open-connections',       name: 'Connectors',        kind: 'nav', route: '/connections',           icon: '#icon-integrations', skinKey: null,             keywords: 'connectors connections integrations', search: 'apps mcp servers plugins', desc: 'Open Connectors.' },
     { id: 'open-security',          name: 'Security',          kind: 'nav', route: '/security',              icon: '#icon-lock',      skinKey: null,                keywords: 'security sign-in sessions sign out api keys privacy data', desc: 'Open Security.' },
