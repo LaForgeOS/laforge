@@ -141,13 +141,13 @@ const VaultView = (() => {
     { value: 'open', label: 'Open-weight' },
     { value: 'closed', label: 'Closed' },
   ];
-  const KIND_HELP = 'Open-weight models have published weights, so anyone can run them; closed ones run only on their maker\'s servers. This picks which kind the chat and Code menus offer. A chat keeps the model it already has.';
+  const KIND_HELP = 'Open-weight models have published weights, so anyone can run them; closed ones run only on their maker\'s servers. This picks which kind this page and the chat and Code menus show. A chat keeps the model it already has.';
 
   function _renderKindGroup() {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.kind) return '';
     const k = LLMConfig.kind();
     return `
-            <div class="vault-kind" role="group" aria-label="Show in model menus" title="${Utils.escAttr(KIND_HELP)}">
+            <div class="vault-kind" role="group" aria-label="Which models to show" title="${Utils.escAttr(KIND_HELP)}">
               ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-pressed="${c.value === k}">${_esc(c.label)}</button>`).join('')}
             </div>`;
   }
@@ -292,12 +292,27 @@ const VaultView = (() => {
     `;
   }
 
+  /* The picker filters this page too: only the kind of model it shows in
+     the menus, and a plan section with none of that kind goes. */
+  function _filterCards(el) {
+    if (typeof LLMConfig === 'undefined' || !LLMConfig.fitsKind) return;
+    el.querySelectorAll('.vault-model-card[data-model]').forEach(card => {
+      card.hidden = !LLMConfig.fitsKind(card.dataset.model);
+    });
+    el.querySelectorAll('.vault-subsection').forEach(sec => {
+      sec.hidden = !sec.querySelector('.vault-model-card:not([hidden])');
+    });
+  }
+
   /* ── Events ─────────────────────────────────────────────────── */
   function _bindEvents(el) {
     const head = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     const kindBox = el.querySelector('.vault-kind') || head?.querySelector('.vault-kind');
     if (kindBox) {
-      const paint = () => kindBox.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === LLMConfig.kind())));
+      const paint = () => {
+        kindBox.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === LLMConfig.kind())));
+        _filterCards(el);
+      };
       kindBox.addEventListener('click', (e) => {
         const b = e.target.closest('[data-kind]');
         if (b) LLMConfig.setKind(b.dataset.kind);
@@ -307,6 +322,7 @@ const VaultView = (() => {
       const onKind = () => { if (!kindBox.isConnected) { document.removeEventListener(LLMConfig.KIND_EVENT, onKind); return; } paint(); };
       document.addEventListener(LLMConfig.KIND_EVENT, onKind);
     }
+    _filterCards(el);
     const ownKeys = el.querySelector('#vault-own-keys');
     if (ownKeys) ownKeys.addEventListener('click', () => { OwnKeys.load(); OwnKeys.openKeys(ownKeys); });
     el.querySelectorAll('.vault-toggle input[type="checkbox"]').forEach(cb => {

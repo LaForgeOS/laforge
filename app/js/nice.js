@@ -1783,13 +1783,31 @@ const NICE = (() => {
     banner.innerHTML = '<span>A new version of La Forge is ready.</span>'
       + '<button type="button" class="btn btn-xs btn-primary update-banner-reload">Reload</button>'
       + '<button type="button" class="update-banner-dismiss" aria-label="Dismiss">&times;</button>';
-    banner.querySelector('.update-banner-reload').addEventListener('click', () => {
-      _updateAccepted = true;
-      worker.postMessage({ type: 'SKIP_WAITING' });
+    banner.querySelector('.update-banner-reload').addEventListener('click', (e) => {
+      e.currentTarget.disabled = true;
+      e.currentTarget.textContent = 'Reloading…';
+      _applySWUpdate();
     });
     banner.querySelector('.update-banner-dismiss').addEventListener('click', () => _removeBanner('update-banner'));
     _bannerStack().append(banner);
     _updateBannerHeight();
+  }
+
+  /* Activate the update that is waiting now, not the one the banner was put
+     up for: a later deploy replaces that worker, and a message to a replaced
+     worker goes nowhere, so Reload did nothing. With none waiting (another
+     tab activated it), or if the switch never lands, reload anyway: the page
+     fetches its files fresh either way. */
+  async function _applySWUpdate() {
+    let waiting = null;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      waiting = reg && reg.waiting;
+    } catch (_) { /* no registration: reload below */ }
+    if (!waiting) { window.location.reload(); return; }
+    _updateAccepted = true;
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    setTimeout(() => { if (_updateAccepted) window.location.reload(); }, 3000);
   }
 
   function _registerSW() {
