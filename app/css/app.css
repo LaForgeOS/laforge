@@ -4661,6 +4661,7 @@ html:not([data-theme]) .app-main,
    switched off stays at full strength: only a locked one (.vault-model-locked,
    a plan or add-on it needs) dims, so the two read apart. */
 .vault-model-card.active { border-color:var(--accent); }
+.vault-model-card[hidden], .vault-subsection[hidden] { display:none; }
 .vault-model-card .mcp-catalog-info { flex:1; min-width:0; }
 .vault-model-desc { margin:0; font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); }
 .vault-model-bars { display:flex; align-items:center; gap:10px; }

@@ -149,8 +149,34 @@ describe('VaultView balance in the page header', () => {
     const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
     expect(el.querySelector('.vault-kind')).toBeNull();
     const group = slot.querySelector('.vault-kind');
-    expect(group.getAttribute('aria-label')).toBe('Show in model menus');
+    expect(group.getAttribute('aria-label')).toBe('Which models to show');
     expect([...group.querySelectorAll('[data-kind]')].map(b => b.textContent)).toEqual(['All', 'Open-weight', 'Closed']);
+  });
+
+  it('filters the cards to the kind the picker shows', async () => {
+    let kind = 'all';
+    const open = new Set(['gpt-oss-120b']);
+    globalThis.LLMConfig = {
+      KIND_EVENT: 'nice:model-kind',
+      kind: () => kind,
+      setKind: (k) => { kind = k; document.dispatchEvent(new CustomEvent('nice:model-kind')); },
+      fitsKind: (id, k = kind) => k === 'all' || (k === 'open') === open.has(id),
+    };
+    try {
+      const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
+      const shown = () => [...el.querySelectorAll('.vault-model-card')].filter(c => !c.hidden).map(c => c.dataset.model);
+      expect(shown().length).toBeGreaterThan(1);
+      slot.querySelector('[data-kind="open"]').click();
+      expect(shown()).toEqual(['gpt-oss-120b']);
+      expect(slot.querySelector('[data-kind="open"]').getAttribute('aria-pressed')).toBe('true');
+      // A plan section with none of that kind goes.
+      const visibleSections = [...el.querySelectorAll('.vault-subsection')].filter(s => !s.hidden);
+      expect(visibleSections).toHaveLength(1);
+      slot.querySelector('[data-kind="all"]').click();
+      expect(shown().length).toBeGreaterThan(1);
+    } finally {
+      delete globalThis.LLMConfig;
+    }
   });
 
   it('draws again when the plan loads after the page opened', async () => {
