@@ -524,4 +524,34 @@ describe('LLMConfig: the models this user can use', () => {
       expect(LLMConfig.label('not-a-model')).toBe('not-a-model');
     });
   });
+
+  describe('open-weight / closed filter', () => {
+    beforeEach(() => localStorage.removeItem('nice-model-kind'));
+
+    it('defaults to all and ignores values it does not know', () => {
+      expect(LLMConfig.kind()).toBe('all');
+      localStorage.setItem('nice-model-kind', 'weird');
+      expect(LLMConfig.kind()).toBe('all');
+    });
+
+    it('saves a choice and tells the page', () => {
+      const seen = [];
+      const on = (e) => seen.push(e.detail.kind);
+      document.addEventListener(LLMConfig.KIND_EVENT, on);
+      LLMConfig.setKind('open');
+      LLMConfig.setKind('open');
+      LLMConfig.setKind('nope');
+      document.removeEventListener(LLMConfig.KIND_EVENT, on);
+      expect(LLMConfig.kind()).toBe('open');
+      expect(seen).toEqual(['open']);
+    });
+
+    it('fits models to the choice by ModelCatalog.isOpen', () => {
+      expect(LLMConfig.fitsKind('gpt-oss-120b', 'open')).toBe(true);
+      expect(LLMConfig.fitsKind('grok-4-3', 'open')).toBe(false);
+      expect(LLMConfig.fitsKind('grok-4-3', 'closed')).toBe(true);
+      expect(LLMConfig.fitsKind('gpt-oss-120b', 'closed')).toBe(false);
+      expect(LLMConfig.fitsKind('grok-4-3', 'all')).toBe(true);
+    });
+  });
 });

@@ -239,6 +239,47 @@ describe('NiceChatView', () => {
     expect(localStorage.getItem('nice-chat-model')).toBe('grok-4-3');
   });
 
+  describe('open-weight / closed filter', () => {
+    const was = LLMConfig.available;
+    beforeEach(() => { LLMConfig.available = () => ['gemini-2-5-flash', 'grok-4-3', 'gpt-oss-120b']; });
+    afterEach(() => { LLMConfig.available = was; });
+    const shown = () => [...el.querySelectorAll('#nc-model .bp-cselect-option')].map(o => o.dataset.value);
+
+    it('tags open-weight models and filters the menu from its head row, leaving it open', () => {
+      mount('/');
+      const root = el.querySelector('#nc-model');
+      root.querySelector('.bp-cselect-trigger').click();
+      expect(root.querySelector('.bp-cselect-option[data-value="gpt-oss-120b"] .bp-cselect-tag').textContent).toBe('Open');
+      expect(root.querySelector('.bp-cselect-option[data-value="grok-4-3"] .bp-cselect-tag')).toBeNull();
+      root.querySelector('[data-head="closed"]').click();
+      expect(LLMConfig.kind()).toBe('closed');
+      expect(shown()).toEqual(['gemini-2-5-flash', 'grok-4-3']);
+      expect(root.querySelector('.bp-cselect-menu').hidden).toBe(false);
+      expect(root.querySelector('[data-head="closed"]').getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('keeps a chat on its model when the filter hides it, greyed with a note', () => {
+      const c = ChatStore.createChat({ model: 'grok-4-3' });
+      mount('/chat/' + c.id, { id: c.id });
+      LLMConfig.setKind('open');
+      const root = el.querySelector('#nc-model');
+      expect(root.dataset.value).toBe('grok-4-3');
+      const kept = root.querySelector('.bp-cselect-option[data-value="grok-4-3"]');
+      expect(kept.getAttribute('aria-disabled')).toBe('true');
+      expect(kept.querySelector('.bp-cselect-note').textContent).toBe('Closed model, hidden by your filter');
+      expect(shown()).toEqual(['grok-4-3', 'gpt-oss-120b']);
+      kept.click();
+      expect(ChatStore.chat(c.id).model).toBe('grok-4-3');
+    });
+
+    it('starts a new chat on a model the filter shows', () => {
+      localStorage.setItem('nice-chat-model', 'grok-4-3');
+      LLMConfig.setKind('open');
+      mount('/');
+      expect(el.querySelector('#nc-model').dataset.value).toBe('gpt-oss-120b');
+    });
+  });
+
   it('escapes what the user and the model wrote', async () => {
     const c = ChatStore.createChat();
     ChatStore.addMessage(c.id, { role: 'user', text: '<img src=x onerror=alert(1)> "q"' });

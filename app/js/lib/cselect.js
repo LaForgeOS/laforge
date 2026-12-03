@@ -7,9 +7,17 @@
    landing. See feedback_native_select_macos.md.
 
    API:
-     CSelect.html(id, ariaLabel, options, value)   — emit the markup
-     CSelect.mount(id, onChange)                   — bind events
+     CSelect.html(id, ariaLabel, options, value, extra) — emit the markup
+     CSelect.mount(id, onChange, { onHead })      — bind events
      CSelect.set(id, value)                        — programmatic update
+     CSelect.setOptions(id, options, value)        — swap the options, open or not
+     CSelect.setHead(id, value)                    — press one of the head buttons
+
+   An option is { value, label } plus, optionally, `tag` (a small label
+   after the name), `note` (a line under it) and `disabled` (shown, not
+   pickable). `extra.head` = { label, value, items: [{ value, label }] }
+   puts a row of buttons above the options (a filter); pressing one calls
+   onHead(value) and leaves the menu open.
 
    Originally lived as private helpers inside BlueprintsView; extracted
    2026-05-23 so Operations / Outbox / Missions / etc. can use it too.
@@ -19,18 +27,58 @@ const CSelect = (() => {
   const _esc = (s) => (typeof Utils !== 'undefined' && Utils.esc) ? Utils.esc(s) : String(s == null ? '' : s);
   const _attr = (s) => (typeof Utils !== 'undefined' && Utils.escAttr) ? Utils.escAttr(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-  function html(id, ariaLabel, options, value) {
+  function _optionsHTML(options, value) {
+    return options.map(o => {
+      const extra = o.tag || o.note;
+      const body = extra
+        ? `<span class="bp-cselect-opt-label">${_esc(o.label)}</span>${o.tag ? `<span class="bp-cselect-tag">${_esc(o.tag)}</span>` : ''}${o.note ? `<span class="bp-cselect-note">${_esc(o.note)}</span>` : ''}`
+        : _esc(o.label);
+      return `<button type="button" class="bp-cselect-option${extra ? ' has-extra' : ''}" role="option" data-value="${_attr(o.value)}" aria-selected="${o.value === value}"${o.disabled ? ' aria-disabled="true"' : ''}>${body}</button>`;
+    }).join('');
+  }
+
+  function _headHTML(head) {
+    return `<div class="bp-cselect-head" role="group" aria-label="${_attr(head.label)}">${head.items.map(i =>
+      `<button type="button" data-head="${_attr(i.value)}" aria-pressed="${i.value === head.value}">${_esc(i.label)}</button>`).join('')}</div>`;
+  }
+
+  const _optLabel = (opt) => (opt.querySelector('.bp-cselect-opt-label') || opt).textContent;
+
+  function html(id, ariaLabel, options, value, extra = {}) {
     const current = options.find(o => o.value === value) || options[0];
-    const opts = options.map(o =>
-      `<button type="button" class="bp-cselect-option" role="option" data-value="${_attr(o.value)}" aria-selected="${o.value === value}">${_esc(o.label)}</button>`
-    ).join('');
+    const opts = _optionsHTML(options, value);
+    // With a head row the menu holds two parts, and only the options are the listbox.
+    const menu = extra.head
+      ? `<div class="bp-cselect-menu has-head" hidden>${_headHTML(extra.head)}<div class="bp-cselect-list" role="listbox" aria-label="${_attr(ariaLabel)}">${opts}</div></div>`
+      : `<div class="bp-cselect-menu" role="listbox" aria-label="${_attr(ariaLabel)}" hidden>${opts}</div>`;
     return `<div id="${id}" class="bp-cselect" data-value="${_attr(value)}">
       <button type="button" class="bp-cselect-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="${_attr(ariaLabel)}">
         <span class="bp-cselect-label">${_esc(current.label)}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4.5l3 3 3-3"/></svg>
       </button>
-      <div class="bp-cselect-menu" role="listbox" aria-label="${_attr(ariaLabel)}" hidden>${opts}</div>
+      ${menu}
     </div>`;
+  }
+
+  function setOptions(id, options, value) {
+    const root = document.getElementById(id);
+    if (!root) return;
+    const list = root.querySelector('.bp-cselect-list') || root.querySelector('.bp-cselect-menu');
+    if (!list) return;
+    const wasIn = list.contains(document.activeElement);
+    list.innerHTML = _optionsHTML(options, value);
+    root.dataset.value = value;
+    const opt = [...list.querySelectorAll('.bp-cselect-option')].find(o => o.dataset.value === value);
+    const label = root.querySelector('.bp-cselect-label');
+    if (label && opt) label.textContent = _optLabel(opt);
+    if (typeof root._cselectReflow === 'function') root._cselectReflow();
+    if (wasIn) (opt || list.querySelector('.bp-cselect-option'))?.focus();
+  }
+
+  function setHead(id, value) {
+    const root = document.getElementById(id);
+    if (!root) return;
+    root.querySelectorAll('.bp-cselect-head [data-head]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.head === value)));
   }
 
   function set(id, value) {
@@ -40,10 +88,10 @@ const CSelect = (() => {
     const opt = root.querySelector(`.bp-cselect-option[data-value="${CSS.escape(value)}"]`);
     root.querySelectorAll('.bp-cselect-option').forEach(o => o.setAttribute('aria-selected', String(o === opt)));
     const label = root.querySelector('.bp-cselect-label');
-    if (label && opt) label.textContent = opt.textContent;
+    if (label && opt) label.textContent = _optLabel(opt);
   }
 
-  function mount(id, onChange) {
+  function mount(id, onChange, { onHead } = {}) {
     const root = document.getElementById(id);
     if (!root || root._cselectBound) return;
     root._cselectBound = true;
@@ -60,6 +108,7 @@ const CSelect = (() => {
     const _inSheet = !!trigger.closest('.bp-filter-controls');
 
     const reposition = () => {
+      if (menu.hidden) return;
       if (_inSheet && _sheetMQ.matches) {
         // Let CSS place it; drop any inline coords a prior desktop layout set,
         // since the stale min-width forced the sheet body to overflow.
@@ -108,25 +157,32 @@ const CSelect = (() => {
       if (!root.isConnected) { window.removeEventListener('scroll', onReflow, true); window.removeEventListener('resize', onReflow); return; }
       if (!menu.hidden) reposition();
     };
+    root._cselectReflow = reposition;
     document.addEventListener('click', onDocClick);
     document.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onReflow, true);
     window.addEventListener('resize', onReflow);
 
-    opts().forEach(opt => {
-      opt.addEventListener('click', () => {
-        const v = opt.dataset.value;
-        if (root.dataset.value !== v) {
-          root.dataset.value = v;
-          labelEl.textContent = opt.textContent;
-          opts().forEach(o => o.setAttribute('aria-selected', String(o === opt)));
-          onChange(v);
-        }
-        hide();
-        trigger.focus();
-      });
+    // One listener for the whole menu, so options swapped in by setOptions work.
+    menu.addEventListener('click', (e) => {
+      const head = e.target.closest('[data-head]');
+      if (head && menu.contains(head)) {
+        if (onHead) onHead(head.dataset.head);
+        return;
+      }
+      const opt = e.target.closest('.bp-cselect-option');
+      if (!opt || !menu.contains(opt) || opt.getAttribute('aria-disabled') === 'true') return;
+      const v = opt.dataset.value;
+      if (root.dataset.value !== v) {
+        root.dataset.value = v;
+        labelEl.textContent = _optLabel(opt);
+        opts().forEach(o => o.setAttribute('aria-selected', String(o === opt)));
+        onChange(v);
+      }
+      hide();
+      trigger.focus();
     });
   }
 
-  return { html, mount, set };
+  return { html, mount, set, setOptions, setHead };
 })();

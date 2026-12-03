@@ -264,6 +264,7 @@ const CodeView = (() => {
     _renderPanel();
     // Adding it again is a no-op: the same listener is registered once.
     document.addEventListener(_ownKeysEvent(), _onOwnKeys);
+    if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.addEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     if (typeof OwnKeys !== 'undefined') OwnKeys.load();
   }
 
@@ -371,15 +372,36 @@ const CodeView = (() => {
 
   // NICE's models first, then one group per provider the user has a key for
   // (OwnKeys): Code offers every model on the user's own keys.
+  // The open-weight / closed filter the chat's menu and the Models page set
+  // (LLMConfig.kind) hides models here too. When it leaves nothing, every
+  // model shows, and a line at the top says why.
+  const _fits = (id) => typeof LLMConfig === 'undefined' || !LLMConfig.fitsKind || LLMConfig.fitsKind(id);
   function _modelOptions() {
-    const hosted = _models();
-    const groups = typeof OwnKeys !== 'undefined' ? [...OwnKeys.groups()] : [];
+    const groupsAll = typeof OwnKeys !== 'undefined' ? [...OwnKeys.groups()] : [];
+    let hosted = _models().filter(m => _fits(m.id));
+    let groups = groupsAll.map(([p, g]) => [p, { ...g, models: g.models.filter(m => _fits(OwnKeys.idFor(p, m.id))) }]);
+    const kind = typeof LLMConfig !== 'undefined' && LLMConfig.kind ? LLMConfig.kind() : 'all';
+    const word = kind === 'open' ? 'open-weight' : 'closed';
+    let note = kind === 'all' ? '' : `Showing ${word} models only. Change this in the chat's model menu or Models.`;
+    if (!hosted.length && !groups.some(([, g]) => g.models.length)) {
+      hosted = _models();
+      groups = groupsAll;
+      note = `None of your models are ${word}, so all of them show.`;
+    }
     const own = groups.flatMap(([p, g]) => g.models.map(m => OwnKeys.idFor(p, m.id)));
     let saved = null;
     try { saved = localStorage.getItem(MODEL_KEY); } catch {}
-    const pick = hosted.some(m => m.id === saved) || own.includes(saved) ? saved : hosted[0].id;
+    // The conversation's model stays in the list when the filter hides it,
+    // so changing the filter never switches it.
+    const allHosted = _models();
+    const allOwn = groupsAll.flatMap(([p, g]) => g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label })));
+    const shown = hosted.some(m => m.id === saved) || own.includes(saved);
+    const kept = !shown && saved ? (allHosted.find(m => m.id === saved) || allOwn.find(m => m.id === saved)) : null;
+    const pick = shown || kept ? saved : (hosted[0] ? hosted[0].id : own[0]);
     const opt = (id, label) => `<option value="${_attr(id)}"${id === pick ? ' selected' : ''}>${_esc(label)}</option>`;
-    return `<optgroup label="La Forge">${hosted.map(m => opt(m.id, m.label || m.id)).join('')}</optgroup>`
+    return (note ? `<option disabled>${_esc(note)}</option>` : '')
+      + (kept ? `<optgroup label="In use (hidden by your filter)">${opt(kept.id, kept.label || kept.id)}</optgroup>` : '')
+      + (hosted.length ? `<optgroup label="La Forge">${hosted.map(m => opt(m.id, m.label || m.id)).join('')}</optgroup>` : '')
       + groups.map(([p, g]) => g.models.length
         ? `<optgroup label="${_attr(g.label + ' (your key)')}">${g.models.map(m => opt(OwnKeys.idFor(p, m.id), m.label)).join('')}</optgroup>`
         : '').join('');
@@ -1094,6 +1116,7 @@ const CodeView = (() => {
     document.removeEventListener('keydown', _onShortcut);
     if (typeof OwnKeys !== 'undefined') OwnKeys.closeKeys();
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
+    if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;
   }
 
@@ -1103,6 +1126,7 @@ const CodeView = (() => {
     _resetForFolder(null);
     if (typeof OwnKeys !== 'undefined') OwnKeys.closeKeys();
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
+    if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;
     _turn = null;
     _mode = 'ask';
