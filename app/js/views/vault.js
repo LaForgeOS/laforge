@@ -103,14 +103,6 @@ const VaultView = (() => {
           </div>
         </div>
 
-        <!-- Stats footer -->
-        <div class="vault-stats">
-          <div class="vault-stat">
-            <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-cpu"/></svg>
-            <span class="vault-stat-num">${MODEL_CATALOG.length}</span>
-            <span class="vault-stat-label">Models in catalog</span>
-          </div>
-        </div>
       </div>
     `;
 
