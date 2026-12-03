@@ -190,13 +190,13 @@
       <p>Every paid model has a price in tokens a message, shown on its card in Models, in the model menus and on the Billing page. A chat reply costs its model's price once, however long it is. In Code, the agent calls the model at every step of a task, and each step costs the model's price. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
 
       <h2>Buying tokens</h2>
-      <p>On the Billing page, pick any amount from 100 to 5,000 tokens with the slider. Bigger buys cost less a token:</p>
+      <p>On the Billing page, pick any amount from 100 to 50,000 tokens ($1,000) with the slider. Bigger buys cost less a token:</p>
       <table>
         <thead><tr><th>Tokens</th><th>Price</th><th>A token</th></tr></thead>
         <tbody>
           <tr><td>100 to 400</td><td>$2.50 to $10</td><td>2.5¢</td></tr>
           <tr><td>1,100</td><td>$25</td><td>about 2.3¢</td></tr>
-          <tr><td>2,500 or more</td><td>$50 for 2,500</td><td>2¢</td></tr>
+          <tr><td>2,500 to 50,000</td><td>$50 to $1,000</td><td>2¢</td></tr>
         </tbody>
       </table>
       <p>The Billing page shows what an amount buys, what a task costs on each model, how long your balance lasts at your recent pace, and your usage by model.</p>

@@ -28,6 +28,8 @@ function configureSub({ paywall = true } = {}) {
 // A token_balance must exist in State or render's _awaitBalance polls for 3s.
 const BAL = (purchased = 0) => ({ pools: { standard: { allowance: 0, used: 0, purchased } } });
 const USER = { id: 'u1' };
+// The slider's value is an index into TokenConfig.BUY_STOPS.
+const at = (tokens) => String(TokenConfig.BUY_STOPS.indexOf(tokens));
 
 beforeEach(() => {
   configureSub();
@@ -89,7 +91,7 @@ describe('WalletView', () => {
   describe('buying tokens', () => {
     it('starts on the middle pack, priced by TokenConfig', async () => {
       const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
-      expect(el.querySelector('#wallet-slider').value).toBe('1100');
+      expect(el.querySelector('#wallet-slider').value).toBe(at(1100));
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$25.00');
       expect(el.querySelector('#wallet-buy').textContent).toBe('Buy 1,100 tokens');
     });
@@ -97,7 +99,7 @@ describe('WalletView', () => {
     it('reprices as the slider moves, and says what the amount buys', async () => {
       const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
       const slider = el.querySelector('#wallet-slider');
-      slider.value = '2500';
+      slider.value = at(2500);
       slider.dispatchEvent(new Event('input'));
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$50.00');
       expect(el.querySelector('#wallet-buy-rate').textContent).toBe('2.0¢ a token');
@@ -110,18 +112,29 @@ describe('WalletView', () => {
       const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
       const slider = el.querySelector('#wallet-slider');
       const save = el.querySelector('#wallet-buy-save');
-      slider.value = '2500'; slider.dispatchEvent(new Event('input'));
+      slider.value = at(2500); slider.dispatchEvent(new Event('input'));
       expect(save.hidden).toBe(false);
       expect(save.textContent).toBe('Save 20%');
-      slider.value = '300'; slider.dispatchEvent(new Event('input'));
+      slider.value = at(300); slider.dispatchEvent(new Event('input'));
       expect(save.hidden).toBe(true);
       expect(el.querySelector('.wallet-pack[data-tokens="2500"] .wallet-best').textContent).toBe('Best value');
+    });
+
+    it('reaches $1,000 at the far end', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      const slider = el.querySelector('#wallet-slider');
+      slider.value = slider.max;
+      slider.dispatchEvent(new Event('input'));
+      expect(el.querySelector('#wallet-buy-tokens').textContent).toBe('50,000');
+      expect(el.querySelector('#wallet-buy-price').textContent).toBe('$1,000.00');
+      el.querySelector('#wallet-buy').click();
+      expect(Subscription.buyTokens).toHaveBeenCalledWith(50000);
     });
 
     it('jumps to a pack and marks it', async () => {
       const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
       el.querySelector('.wallet-pack[data-tokens="400"]').click();
-      expect(el.querySelector('#wallet-slider').value).toBe('400');
+      expect(el.querySelector('#wallet-slider').value).toBe(at(400));
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$10.00');
       expect(el.querySelector('.wallet-pack.active').dataset.tokens).toBe('400');
     });

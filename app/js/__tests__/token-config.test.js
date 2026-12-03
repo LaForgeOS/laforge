@@ -94,12 +94,26 @@ describe('TokenConfig — buying tokens', () => {
     }
   });
 
-  it('sells whole hundreds from 100 to 5,000', () => {
+  it('sells whole hundreds from 100 to 50,000 ($1,000)', () => {
     expect(TokenConfig.validTokens(100)).toBe(true);
     expect(TokenConfig.validTokens(5000)).toBe(true);
+    expect(TokenConfig.validTokens(50000)).toBe(true);
+    expect(TokenConfig.packPrice(50000)).toBe(100000);
     expect(TokenConfig.validTokens(150)).toBe(false);
     expect(TokenConfig.validTokens(0)).toBe(false);
-    expect(TokenConfig.validTokens(5100)).toBe(false);
+    expect(TokenConfig.validTokens(50100)).toBe(false);
+  });
+});
+
+describe('TokenConfig — the slider\'s stops', () => {
+  it('runs from 100 to 50,000, fine at the low end, every stop a valid buy', () => {
+    const stops = TokenConfig.BUY_STOPS;
+    expect(stops[0]).toBe(100);
+    expect(stops.at(-1)).toBe(50000);
+    expect(stops.slice(0, 3)).toEqual([100, 200, 300]);
+    for (let i = 1; i < stops.length; i++) expect(stops[i]).toBeGreaterThan(stops[i - 1]);
+    for (const n of stops) expect(TokenConfig.validTokens(n), n).toBe(true);
+    for (const p of TokenConfig.PACKS) expect(stops).toContain(p.tokens);
   });
 });
 
