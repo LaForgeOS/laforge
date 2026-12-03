@@ -90,6 +90,7 @@ const IntegrationsView = (() => {
   };
 
   let _oauthHandled = false;
+  let _bar = null; // where the toolbar is drawn: the page's header row, or the view
   function _handleOAuthReturn(el) {
     if (_oauthHandled) return;
     const hashParts = window.location.hash.split('?');
@@ -125,12 +126,11 @@ const IntegrationsView = (() => {
     _closeDisconnect();
     if (_pending()) _loadMcps();
 
-    el.innerHTML = `
-      <div class="integrations-wrap">
-        <p class="intg-load-error" role="alert"${_loadFailed && _pending() ? '' : ' hidden'}>Your connections did not load. <button type="button" class="btn btn-xs intg-retry-btn">Try again</button></p>
-
-        <!-- ═══ MCP Servers Section ═══ -->
-        <div class="integrations-section">
+    // The search, counts and grid/list switch go in the page's header row,
+    // level with the sidebar's; drawn on their own (a test), they stay here.
+    const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
+    _bar = slot || el;
+    const toolbar = `
           <div class="intg-toolbar">
             <div class="search-box intg-search">
               <svg class="icon icon-sm search-icon" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
@@ -145,7 +145,16 @@ const IntegrationsView = (() => {
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
               </button>
             </div>
-          </div>
+          </div>`;
+    if (slot) slot.innerHTML = toolbar;
+
+    el.innerHTML = `
+      <div class="integrations-wrap">
+        <p class="intg-load-error" role="alert"${_loadFailed && _pending() ? '' : ' hidden'}>Your connections did not load. <button type="button" class="btn btn-xs intg-retry-btn">Try again</button></p>
+
+        <!-- ═══ MCP Servers Section ═══ -->
+        <div class="integrations-section">
+          ${_bar === el ? toolbar : ''}
           <div class="mcp-catalog-grid" id="intg-mcp-grid">
             ${_renderMcpCards(MCP_CATALOG, _conns(), 'grid')}
           </div>
@@ -275,7 +284,7 @@ const IntegrationsView = (() => {
   // Redraw what depends on the connections (stats, cards) and nothing else,
   // so the search text and the grid or list choice stay put.
   function _paint(el) {
-    const stats = el.querySelector('.integrations-stats');
+    const stats = _bar?.querySelector('.integrations-stats');
     if (stats) stats.innerHTML = _statsHTML();
     const note = el.querySelector('.intg-load-error');
     if (note) note.hidden = !(_loadFailed && _pending());
@@ -496,8 +505,8 @@ const IntegrationsView = (() => {
     });
 
     // View toggle (grid/list)
-    document.getElementById('mcp-view-grid')?.addEventListener('click', () => { _mcpView = 'grid'; _toggleViewBtns('mcp', el); _applyFilters(el); });
-    document.getElementById('mcp-view-list')?.addEventListener('click', () => { _mcpView = 'list'; _toggleViewBtns('mcp', el); _applyFilters(el); });
+    document.getElementById('mcp-view-grid')?.addEventListener('click', () => { _mcpView = 'grid'; _toggleViewBtns('mcp'); _applyFilters(el); });
+    document.getElementById('mcp-view-list')?.addEventListener('click', () => { _mcpView = 'list'; _toggleViewBtns('mcp'); _applyFilters(el); });
     // Custom MCP modal
     document.getElementById('btn-add-custom-mcp')?.addEventListener('click', () => {
       document.getElementById('modal-add-mcp')?.classList.add('open');
@@ -523,9 +532,9 @@ const IntegrationsView = (() => {
 
   }
 
-  function _toggleViewBtns(section, el) {
-    el.querySelector(`#${section}-view-grid`)?.classList.toggle('active', _mcpView === 'grid');
-    el.querySelector(`#${section}-view-list`)?.classList.toggle('active', _mcpView === 'list');
+  function _toggleViewBtns(section) {
+    _bar?.querySelector(`#${section}-view-grid`)?.classList.toggle('active', _mcpView === 'grid');
+    _bar?.querySelector(`#${section}-view-list`)?.classList.toggle('active', _mcpView === 'list');
   }
 
   /* ── MCP Actions ──────────────────────────────────────────────── */

@@ -22,7 +22,6 @@ const AlertsView = (() => {
     el.innerHTML = `
       <div class="alerts-view">
         <div class="alerts-header">
-          <h2 class="alerts-title">Alerts</h2>
           ${notifs.some(n => !n.read) ? '<button class="btn btn-sm" id="alerts-mark-all">Mark all read</button>' : ''}
         </div>
         <div class="alerts-list" id="alerts-list">

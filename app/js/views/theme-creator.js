@@ -179,7 +179,6 @@ const ThemeCreatorView = (() => {
       <div class="tc-wrap">
         <div class="tc-header">
           <div>
-            <h1 class="tc-title">Theme Editor</h1>
             <p class="tc-sub">Design your own custom theme with live preview.</p>
           </div>
         </div>

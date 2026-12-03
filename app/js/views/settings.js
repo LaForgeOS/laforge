@@ -49,7 +49,6 @@ const SettingsView = (() => {
 
     el.innerHTML = `
       <div class="settings-wrap">
-        <h1 class="settings-title">Settings</h1>
         <p class="settings-sub">App preferences, notifications, and defaults.</p>
 
         <!-- Appearance -->

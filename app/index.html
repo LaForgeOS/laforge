@@ -413,6 +413,12 @@
 
 <!-- ═══ MAIN CONTENT ═══ -->
 <main class="app-main" role="main">
+  <!-- A page's header row, level with the sidebar's: its name and main
+       actions. Views that draw their own (the chat, Code) set ownHead. -->
+  <header class="page-head" id="app-page-head" hidden>
+    <h1 class="page-head-title" id="app-page-head-title"></h1>
+    <div class="page-head-actions" id="app-page-actions"></div>
+  </header>
   <div id="app-fixed-tabs"></div>
   <div class="app-view-content" id="app-view" aria-live="polite">
     <!-- Views rendered here by router -->
