@@ -31,8 +31,8 @@ describe('DocsView AI Models table', () => {
     expect(byName['GPT-6.2 Sol'][2]).toBe('Premium');
   });
 
-  it('has a pool for every catalog model except the free one', () => {
-    ModelCatalogList().filter(m => m.id !== 'gemini-2-5-flash')
+  it('has a pool for every catalog model except the free ones', () => {
+    ModelCatalogList().filter(m => !TokenConfig.isFreeModel(m.id))
       .forEach(m => expect(TokenConfig.poolFor(m.id), m.id).toBeTruthy());
   });
 
