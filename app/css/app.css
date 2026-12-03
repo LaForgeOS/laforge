@@ -1474,11 +1474,7 @@ html:not([data-app-mode="nice"]) .side-actions { display:none; }
 .page-head .intg-toolbar .intg-search { flex:1 1 200px; min-width:180px; }
 .page-head .integrations-stats { margin:0; }
 /* The menus' kind picker on the same gray track as the sidebar's NICE / Code switch. */
-.page-head .vault-kind { background:var(--surface2, var(--surface)); margin-right:12px; }
-.vault-head-balance { display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; }
-.vault-head-pool { display:flex; align-items:baseline; gap:6px; white-space:nowrap; color:var(--text-muted); font-size:var(--text-sm); }
-.vault-head-num { color:var(--text); font-weight:var(--fw-bold); font-size:var(--text-base); }
-.vault-head-sep { color:var(--text-dim, var(--text-muted)); }
+.page-head .vault-kind { background:var(--surface2, var(--surface)); }
 /* A phone: the actions sit on rows under the name, so they start at its left edge. */
 @media (max-width:600px) {
   .page-head-actions, .page-head .intg-toolbar { justify-content:flex-start; }
@@ -4651,10 +4647,6 @@ html:not([data-theme]) .app-main,
 .vault-section-badge.premium { background:color-mix(in srgb, var(--mono, #a855f7) 12%, transparent); color:var(--mono, #a855f7); border:1px solid color-mix(in srgb, var(--mono, #a855f7) 25%, transparent); }
 .vault-section-badge.budget { background:color-mix(in srgb, var(--mono, #eab308) 12%, transparent); color:var(--mono, #eab308); border:1px solid color-mix(in srgb, var(--mono, #eab308) 25%, transparent); }
 
-.vault-balance-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px); padding:.85rem 1.25rem; flex-wrap:wrap; }
-.vault-balance-info { display:flex; align-items:center; gap:10px; }
-.vault-balance-label { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-xs); color:var(--text-muted); }
-.vault-balance-num { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-lg); font-weight:var(--fw-bold); color:var(--accent); }
 
 /* Model cards are Connectors cards (.mcp-catalog-card, .mcp-catalog-grid);
    these add what a model has that a connection doesn't. A model that is
@@ -4705,9 +4697,6 @@ html:not([data-theme]) .app-main,
 /* Vault responsive */
 @media (max-width:768px) {
   .vault-wrap { gap:16px; }
-  .vault-balance-bar { flex-direction:column; align-items:stretch; gap:10px; padding:.75rem 1rem; }
-  .vault-balance-actions { display:flex; }
-  .vault-balance-actions .btn { flex:1; justify-content:center; }
   .vault-stats { flex-direction:column; gap:10px; }
 }
 
@@ -9219,13 +9208,6 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 
 /* ── Vault pool gating ─────────────────────────────────────── */
-.vault-balance-sub {
-  display: block;
-  font-family: var(--font-b, Inter, sans-serif);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  margin-top: 4px;
-}
 .vault-section-badge.tier-standard { background: color-mix(in srgb, var(--mono, #6366f1) 12%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--mono, #6366f1) 25%, transparent); }
 .vault-section-badge.tier-claude   { background: color-mix(in srgb, var(--mono, #cd7f32) 12%, transparent); color: var(--mono, #cd7f32);     border: 1px solid color-mix(in srgb, var(--mono, #cd7f32) 25%, transparent); }
 .vault-section-badge.tier-premium  { background: color-mix(in srgb, var(--mono, #10b981) 12%, transparent); color: var(--mono, #10b981);     border: 1px solid color-mix(in srgb, var(--mono, #10b981) 25%, transparent); }

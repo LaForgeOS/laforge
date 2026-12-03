@@ -123,7 +123,7 @@ describe('VaultView own API keys', () => {
   });
 });
 
-describe('VaultView balance in the page header', () => {
+describe('VaultView header row', () => {
   let slot, prevHeadActions;
   beforeEach(() => {
     slot = document.createElement('div');
@@ -133,16 +133,10 @@ describe('VaultView balance in the page header', () => {
   });
   afterEach(() => { Router.headActions = prevHeadActions; slot.remove(); });
 
-  it('puts each pool and one Buy more in the header, not the page', async () => {
+  it('leaves the token balance to the Wallet', async () => {
     const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: { standard: { allowance: 1000, used: 3, purchased: 0 } } } } });
-    expect(el.querySelector('.vault-balance-bar')).toBeNull();
-    const pools = [...slot.querySelectorAll('.vault-head-pool')].map(p => p.textContent.replace(/\s+/g, ' ').trim());
-    expect(pools).toEqual(['Standard tokens 997', 'Claude tokens 0', 'Premium tokens 0']);
-    expect(slot.querySelector('.vault-head-pool').getAttribute('title')).toBe('997 allowance + 0 purchased');
-    const nav = Router.navigate; Router.navigate = vi.fn();
-    slot.querySelector('[data-buy-pool]').click();
-    expect(Router.navigate).toHaveBeenCalledWith('/wallet');
-    Router.navigate = nav;
+    expect(slot.textContent).not.toMatch(/tokens|Buy more/);
+    expect(el.textContent).not.toMatch(/Buy more|allowance/);
   });
 
   it('puts the menus\' kind picker in the header, not the page', async () => {
@@ -182,20 +176,10 @@ describe('VaultView balance in the page header', () => {
   it('draws again when the plan loads after the page opened', async () => {
     globalThis.Subscription = { isPro: () => false, getAddons: () => [] };
     const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
-    expect(slot.textContent).toContain('Free plan');
+    const locked = () => el.querySelector('.vault-model-card[data-model="gpt-5-mini"]').classList.contains('vault-model-locked');
+    expect(locked()).toBe(true);
     globalThis.Subscription = { isPro: () => true, getAddons: () => [] };
     document.dispatchEvent(new CustomEvent('nice:subscription-change'));
-    expect(slot.textContent).not.toContain('Free plan');
-    expect(slot.textContent).toContain('Standard tokens');
-    expect(el.querySelector('.vault-wrap')).not.toBeNull();
-  });
-
-  it('offers Upgrade to Pro there on the free plan', async () => {
-    globalThis.Subscription = { isPro: () => false, getAddons: () => [] };
-    globalThis.UpgradeModal = { open: vi.fn() };
-    await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
-    slot.querySelector('#vault-upgrade').click();
-    expect(UpgradeModal.open).toHaveBeenCalled();
-    delete globalThis.UpgradeModal;
+    expect(locked()).toBe(false);
   });
 });
