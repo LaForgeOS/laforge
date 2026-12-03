@@ -83,6 +83,8 @@ const TokenConfig = (() => {
     'deepseek-v4-flash':  { pool: 'standard', weight: 1,  tier: 'standard', pricing: { input: 0.15,  output: 0.60   } },
     'kimi-k2-6':          { pool: 'standard', weight: 3,  tier: 'standard', pricing: { input: 0.24,  output: 8.40   } },
     'nemotron-3-super':   { pool: 'standard', weight: 1,  tier: 'standard', pricing: { input: 0.09,  output: 0.45   } },
+    // Haiku's rate for prompts up to 100K tokens; longer prompts cost 5x.
+    'claude-5-5-haiku':   { pool: 'standard', weight: 1,  tier: 'standard', pricing: { input: 0.10,  output: 0.50   } },
 
     // ── Claude pool (Claude add-on)
     'claude-4-6-sonnet':  { pool: 'claude',   weight: 2,  tier: 'claude',   pricing: { input: 2.00,  output: 10.00  } },

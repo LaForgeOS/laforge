@@ -124,6 +124,7 @@ describe('TokenConfig — model → pool mapping', () => {
     expect(standard).toContain('gpt-5-mini');
     expect(standard).toContain('grok-4-3');
     expect(standard).toContain('gpt-oss-120b');
+    expect(standard).toContain('claude-5-5-haiku');
     expect(standard).not.toContain('claude-4-6-sonnet');
 
     const claude = TokenConfig.modelsInPool('claude');
@@ -372,6 +373,7 @@ describe('TokenConfig — defaultEnabledModels (SSOT for boot + Vault default)',
     expect(d['gpt-5-mini']).toBe(true);
     expect(d['gpt-oss-120b']).toBe(true);
     expect(d['grok-4-3']).toBe(true);
+    expect(d['claude-5-5-haiku']).toBe(true);
     expect(d['claude-4-6-sonnet']).toBe(false);
     expect(d['gpt-5-4-pro']).toBe(false);
   });
