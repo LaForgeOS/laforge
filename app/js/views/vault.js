@@ -37,39 +37,25 @@ const VaultView = (() => {
     return MODEL_CATALOG.filter(m => TokenConfig.isFreeModel(m.id));
   }
 
-  /** Returns { remaining, allowance, used, purchased } for a pool. */
-  function _poolStats(pools, poolId) {
-    const p = pools?.[poolId] || { allowance: 0, used: 0, purchased: 0 };
-    const allowanceLeft = Math.max(0, (p.allowance || 0) - (p.used || 0));
-    return {
-      allowanceLeft,
-      allowance: p.allowance || 0,
-      used: p.used || 0,
-      purchased: p.purchased || 0,
-      total: allowanceLeft + (p.purchased || 0),
-    };
-  }
 
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
     _el = el;
-    const balance = State.get('token_balance') || {};
-    const pools = balance.pools || {};
     const isPro = typeof Subscription !== 'undefined' && Subscription.isPro && Subscription.isPro();
     const userAddons = typeof Subscription !== 'undefined' && Subscription.getAddons ? Subscription.getAddons() : [];
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
     _drawn = _planKey();
 
-    // The menus' kind and the balance go in the page's header row, level
-    // with the sidebar's; drawn on their own (a test), they stay in the page.
+    // The menus' kind goes in the page's header row, level with the
+    // sidebar's; drawn on its own (a test), it stays in the page. The token
+    // balance and top-ups are the Wallet's.
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
-    if (slot) slot.innerHTML = _renderKindGroup() + _renderHeadBalance(pools, isPro, userAddons);
+    if (slot) slot.innerHTML = _renderKindGroup();
 
     el.innerHTML = `
       <div class="vault-wrap">
 
-        ${slot ? '' : _renderBalanceBars(pools, isPro, userAddons)}
 
         ${typeof OwnKeys !== 'undefined' && OwnKeys.available() ? `
         <!-- Models on the user's own keys (desktop app) -->
@@ -159,70 +145,6 @@ const VaultView = (() => {
           </div>
           <p class="vault-stacks-intro">${_esc(KIND_HELP)}</p>
         </div>`;
-  }
-
-  /* ── Balance bars ─────────────────────────────────────────────── */
-  function _renderBalanceBars(pools, isPro, userAddons) {
-    if (!isPro) {
-      return `
-        <div class="vault-balance-bar">
-          <div class="vault-balance-info">
-            <span class="vault-balance-label">Free plan</span>
-            <span class="vault-balance-num">Gemini 3.5 Flash-Lite only</span>
-          </div>
-          <div class="vault-balance-actions">
-            <button class="btn btn-sm btn-primary" id="vault-upgrade">Upgrade to Pro</button>
-          </div>
-        </div>
-      `;
-    }
-
-    const bars = [];
-    bars.push(_oneBalanceBar('standard', _poolStats(pools, 'standard'), 'Standard'));
-    if (userAddons.includes('claude'))  bars.push(_oneBalanceBar('claude',  _poolStats(pools, 'claude'),  'Claude'));
-    if (userAddons.includes('premium')) bars.push(_oneBalanceBar('premium', _poolStats(pools, 'premium'), 'Premium'));
-    return bars.join('');
-  }
-
-  /* The header row's compact balance: each pool's tokens left (the split
-     between allowance and purchases on hover) and one Buy more, since every
-     pool's top-up is on the Wallet page. */
-  function _renderHeadBalance(pools, isPro, userAddons) {
-    if (!isPro) {
-      return `
-        <div class="vault-head-balance">
-          <span class="vault-head-pool"><span class="vault-head-label">Free plan</span> Gemini 3.5 Flash-Lite only</span>
-          <button class="btn btn-sm btn-primary" id="vault-upgrade">Upgrade to Pro</button>
-        </div>`;
-    }
-    const shown = [['standard', 'Standard']];
-    if (userAddons.includes('claude'))  shown.push(['claude', 'Claude']);
-    if (userAddons.includes('premium')) shown.push(['premium', 'Premium']);
-    const items = shown.map(([id, label]) => {
-      const s = _poolStats(pools, id);
-      const tip = `${s.allowanceLeft.toLocaleString()} allowance + ${s.purchased.toLocaleString()} purchased`;
-      return `<span class="vault-head-pool" title="${Utils.escAttr(tip)}"><span class="vault-head-label">${_esc(label)} tokens</span> <span class="vault-head-num">${s.total.toLocaleString()}</span></span>`;
-    }).join('<span class="vault-head-sep" aria-hidden="true">·</span>');
-    return `
-      <div class="vault-head-balance">
-        ${items}
-        <button class="btn btn-sm" data-buy-pool="standard">Buy more</button>
-      </div>`;
-  }
-
-  function _oneBalanceBar(poolId, stats, label) {
-    return `
-      <div class="vault-balance-bar">
-        <div class="vault-balance-info">
-          <span class="vault-balance-label">${_esc(label)} tokens</span>
-          <span class="vault-balance-num">${stats.total.toLocaleString()}</span>
-          <span class="vault-balance-sub">${stats.allowanceLeft.toLocaleString()} allowance + ${stats.purchased.toLocaleString()} purchased</span>
-        </div>
-        <div class="vault-balance-actions">
-          <button class="btn btn-sm" data-buy-pool="${poolId}">Buy more</button>
-        </div>
-      </div>
-    `;
   }
 
   /* ── Section badge (status of pool entitlement) ────────────────── */
@@ -358,27 +280,10 @@ const VaultView = (() => {
       });
     });
 
-    // Upgrade-to-Pro CTA (visible to free users)
-    const upgradeBtn = el.querySelector('#vault-upgrade') || head?.querySelector('#vault-upgrade');
-    if (upgradeBtn) {
-      upgradeBtn.addEventListener('click', () => {
-        if (typeof UpgradeModal !== 'undefined') UpgradeModal.open();
-      });
-    }
-
     // Upsell unlock buttons
     el.querySelectorAll('[id^="vault-upsell-"]').forEach(btn => {
       btn.addEventListener('click', () => {
         if (typeof UpgradeModal !== 'undefined') UpgradeModal.open();
-      });
-    });
-
-    // Buy-more buttons (deep-link to wallet with pool query)
-    [...el.querySelectorAll('[data-buy-pool]'), ...(head ? head.querySelectorAll('[data-buy-pool]') : [])].forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (typeof Router !== 'undefined') {
-          Router.navigate('/wallet');
-        }
       });
     });
   }
@@ -396,15 +301,14 @@ const VaultView = (() => {
     return TokenConfig.defaultEnabledModels();
   }
 
-  /* The plan and the balance load after the page can open (a reload on
-     #/models): draw again when either changes what this page showed. */
+  /* The plan loads after the page can open (a reload on #/models): draw
+     again when it changes what this page showed. */
   let _el = null, _drawn = '';
   function _planKey() {
     const sub = typeof Subscription !== 'undefined';
     return JSON.stringify([
       sub && Subscription.isPro ? Subscription.isPro() : false,
       sub && Subscription.getAddons ? Subscription.getAddons() : [],
-      (typeof State !== 'undefined' && State.get('token_balance')?.pools) || null,
     ]);
   }
   function _onPlan() {
@@ -412,7 +316,6 @@ const VaultView = (() => {
     if (_planKey() !== _drawn) render(_el);
   }
   if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
-  if (typeof State !== 'undefined' && State.on) State.on('token_balance', _onPlan);
 
   return { title, render, MODEL_CATALOG };
 })();
