@@ -346,7 +346,7 @@ test.describe('Dashboard', () => {
     // Signed out: the identity line offers sign-in, and there is nothing to log out of.
     await expect(menu.locator('#side-menu-id')).toHaveText('Sign in');
     await expect(menu.locator('#btn-logout')).toBeHidden();
-    for (const label of ['Settings', 'Usage', 'Language', 'Documentation', 'Connectors', 'Models', 'Security']) {
+    for (const label of ['Settings', 'Billing', 'Language', 'Documentation', 'Connectors', 'Models', 'Security']) {
       await expect(menu.locator('.side-popover-item', { hasText: label }).first()).toBeVisible();
     }
     await expect(menu.locator('.side-popover-item', { hasText: 'Get apps and extensions' })).toHaveCount(0);
