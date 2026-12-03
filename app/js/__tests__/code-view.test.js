@@ -830,6 +830,25 @@ describe('CodeView in the desktop app', () => {
     expect(send).toHaveBeenLastCalledWith('two');
   });
 
+  it('keeps the model in use when the open-weight filter hides it, even one never picked', async () => {
+    globalThis.LLM_MODELS = [{ id: 'closed1', label: 'Closed one' }, { id: 'open1', label: 'Open one' }];
+    const hadCatalog = 'ModelCatalog' in globalThis;
+    const catalog = globalThis.ModelCatalog;
+    globalThis.ModelCatalog = { ...(catalog || {}), isOpen: (id) => id === 'open1', getById: () => null };
+    try {
+      const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' }, enabled_models: { closed1: true, open1: true } } });
+      const select = el.querySelector('#code-model');
+      expect(select.value).toBe('closed1');
+      LLMConfig.setKind('open');
+      expect(select.value).toBe('closed1');
+      expect([...select.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['In use (hidden by your filter)', 'La Forge']);
+      expect(select.querySelector('option[disabled]').textContent).toMatch(/open-weight models only/);
+    } finally {
+      localStorage.removeItem(Utils.KEYS.modelKind);
+      if (hadCatalog) globalThis.ModelCatalog = catalog; else delete globalThis.ModelCatalog;
+    }
+  });
+
   it('drops a reply that arrives after the folder changed', async () => {
     const model = slowModel();
     const { host, el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });

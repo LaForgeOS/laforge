@@ -376,7 +376,7 @@ const CodeView = (() => {
   // (LLMConfig.kind) hides models here too. When it leaves nothing, every
   // model shows, and a line at the top says why.
   const _fits = (id) => typeof LLMConfig === 'undefined' || !LLMConfig.fitsKind || LLMConfig.fitsKind(id);
-  function _modelOptions() {
+  function _modelOptions(current) {
     const groupsAll = typeof OwnKeys !== 'undefined' ? [...OwnKeys.groups()] : [];
     let hosted = _models().filter(m => _fits(m.id));
     let groups = groupsAll.map(([p, g]) => [p, { ...g, models: g.models.filter(m => _fits(OwnKeys.idFor(p, m.id))) }]);
@@ -389,8 +389,9 @@ const CodeView = (() => {
       note = `None of your models are ${word}, so all of them show.`;
     }
     const own = groups.flatMap(([p, g]) => g.models.map(m => OwnKeys.idFor(p, m.id)));
-    let saved = null;
-    try { saved = localStorage.getItem(MODEL_KEY); } catch {}
+    // The model in use: what the picker shows now, else the one saved last.
+    let saved = current || null;
+    if (!saved) { try { saved = localStorage.getItem(MODEL_KEY); } catch {} }
     // The conversation's model stays in the list when the filter hides it,
     // so changing the filter never switches it.
     const allHosted = _models();
@@ -413,7 +414,7 @@ const CodeView = (() => {
     const select = _el && _el.querySelector('#code-model');
     if (!select) return;
     const was = select.value;
-    select.innerHTML = _modelOptions();
+    select.innerHTML = _modelOptions(was);
     if (_busyNow() && [...select.options].some(o => o.value === was)) select.value = was;
   }
 

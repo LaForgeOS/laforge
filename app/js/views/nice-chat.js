@@ -245,8 +245,16 @@ const NiceChatView = (() => {
   // with a note saying why.
   function _modelOptions(chat) {
     const current = _chatModel(chat);
-    const ids = _models();
+    const shown = _models();
+    // Nothing fits the filter: every model shows, and a line says why
+    // (Code's picker does the same).
+    const none = !shown.length;
+    const ids = none ? _allModels() : shown;
     const options = ids.map(id => ({ value: id, label: _label(id), tag: _isOpen(id) ? 'Open' : '' }));
+    if (none) {
+      const word = LLMConfig.kind && LLMConfig.kind() === 'open' ? 'open-weight' : 'closed';
+      options.unshift({ info: `None of your models are ${word}, so all of them show.` });
+    }
     if (!ids.includes(current)) {
       const hidden = !_fits(current);
       options.unshift({

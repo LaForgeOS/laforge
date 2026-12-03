@@ -272,6 +272,18 @@ describe('NiceChatView', () => {
       expect(ChatStore.chat(c.id).model).toBe('grok-4-3');
     });
 
+    it('shows every model, pickable, with a line saying why, when none fits the filter', () => {
+      LLMConfig.available = () => ['gemini-2-5-flash'];
+      LLMConfig.setKind('open');
+      mount('/');
+      const root = el.querySelector('#nc-model');
+      expect(root.dataset.value).toBe('gemini-2-5-flash');
+      expect(root.querySelector('.bp-cselect-info').textContent).toBe('None of your models are open-weight, so all of them show.');
+      const opt = root.querySelector('.bp-cselect-option[data-value="gemini-2-5-flash"]');
+      expect(opt.getAttribute('aria-disabled')).toBeNull();
+      expect(opt.querySelector('.bp-cselect-note')).toBeNull();
+    });
+
     it('starts a new chat on a model the filter shows', () => {
       localStorage.setItem('nice-chat-model', 'grok-4-3');
       LLMConfig.setKind('open');

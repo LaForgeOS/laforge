@@ -15,7 +15,7 @@
 
    An option is { value, label } plus, optionally, `tag` (a small label
    after the name), `note` (a line under it) and `disabled` (shown, not
-   pickable). `extra.head` = { label, value, items: [{ value, label }] }
+   pickable); { info } is a line of text among them. `extra.head` = { label, value, items: [{ value, label }] }
    puts a row of buttons above the options (a filter); pressing one calls
    onHead(value) and leaves the menu open.
 
@@ -29,6 +29,8 @@ const CSelect = (() => {
 
   function _optionsHTML(options, value) {
     return options.map(o => {
+      // A line of text among the options, not one of them.
+      if (o.info) return `<p class="bp-cselect-info">${_esc(o.info)}</p>`;
       const extra = o.tag || o.note;
       const body = extra
         ? `<span class="bp-cselect-opt-label">${_esc(o.label)}</span>${o.tag ? `<span class="bp-cselect-tag">${_esc(o.tag)}</span>` : ''}${o.note ? `<span class="bp-cselect-note">${_esc(o.note)}</span>` : ''}`
@@ -45,7 +47,7 @@ const CSelect = (() => {
   const _optLabel = (opt) => (opt.querySelector('.bp-cselect-opt-label') || opt).textContent;
 
   function html(id, ariaLabel, options, value, extra = {}) {
-    const current = options.find(o => o.value === value) || options[0];
+    const current = options.find(o => !o.info && o.value === value) || options.find(o => !o.info) || { label: '' };
     const opts = _optionsHTML(options, value);
     // With a head row the menu holds two parts, and only the options are the listbox.
     const menu = extra.head
@@ -134,7 +136,8 @@ const CSelect = (() => {
       menu.hidden = false;
       reposition();
       trigger.setAttribute('aria-expanded', 'true');
-      (opts().find(o => o.getAttribute('aria-selected') === 'true') || opts()[0])?.focus();
+      const pickable = opts().filter(o => o.getAttribute('aria-disabled') !== 'true');
+      (pickable.find(o => o.getAttribute('aria-selected') === 'true') || pickable[0] || opts()[0])?.focus();
     };
 
     trigger.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden ? show() : hide(); });
@@ -149,7 +152,9 @@ const CSelect = (() => {
       if (e.key === 'Escape') { hide(); trigger.focus(); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        const list = opts(); const i = list.indexOf(document.activeElement);
+        // Greyed options aren't pickable, so the arrows pass over them.
+        const list = opts().filter(o => o.getAttribute('aria-disabled') !== 'true' || o === document.activeElement);
+        const i = list.indexOf(document.activeElement);
         list[e.key === 'ArrowDown' ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1)]?.focus();
       }
     };
