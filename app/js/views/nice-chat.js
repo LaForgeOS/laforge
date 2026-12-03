@@ -47,9 +47,16 @@ const NiceChatView = (() => {
   const _turns = new Map();
 
   /* ── Models ── */
-  function _models() {
+  function _allModels() {
     const list = LLMConfig.available();
     return list.length ? list : [DEFAULT_MODEL];
+  }
+
+  // The models the menu offers: the user's, through the open-weight / closed
+  // filter (LLMConfig.kind). The filter only hides models: a chat keeps its own.
+  const _fits = (id) => !LLMConfig.fitsKind || LLMConfig.fitsKind(id);
+  function _models() {
+    return _allModels().filter(_fits);
   }
 
   const _label = (id) => LLMConfig.label(id);
@@ -60,7 +67,8 @@ const NiceChatView = (() => {
 
   // The model for a new chat: the one picked last, while it can still run.
   function _defaultModel() {
-    const models = _models();
+    const shown = _models();
+    const models = shown.length ? shown : _allModels();
     let saved = null;
     try { saved = localStorage.getItem(Utils.KEYS.chatModel); } catch {}
     if (saved && models.includes(_canon(saved))) return _canon(saved);
@@ -115,6 +123,7 @@ const NiceChatView = (() => {
     // account's record, not the guest's, so the page draws again once it does.
     State.onScoped('user', () => { if (_shown !== 'page') _show(); else _onModels(); });
     if (typeof OwnKeys !== 'undefined' && OwnKeys.EVENT) document.addEventListener(OwnKeys.EVENT, _onModels);
+    if (LLMConfig.KIND_EVENT) document.addEventListener(LLMConfig.KIND_EVENT, _onKindChange);
   }
 
   let _shown = null; // 'page' | 'missing' | 'waiting'
@@ -229,13 +238,43 @@ const NiceChatView = (() => {
     return (_files[_place()] || []).map(f => `<span class="nc-file${f.reading ? ' is-reading' : ''}">${_fileIcon(f.kind)}<span class="nc-file-name">${_esc(f.name)}</span><button type="button" class="nc-file-x" data-act="unfile" data-id="${_attr(f.id)}" aria-label="Remove ${_attr(f.name)}">${Utils.icon('x', 'icon-xs')}</button></span>`).join('');
   }
 
-  function _modelPickHTML(chat) {
+  const _isOpen = (id) => !!(LLMConfig.isOpen && LLMConfig.isOpen(id));
+  const KIND_LABELS = { all: 'All', open: 'Open', closed: 'Closed' };
+
+  // The menu's options. A chat's own model the filter hides stays, greyed,
+  // with a note saying why.
+  function _modelOptions(chat) {
     const current = _chatModel(chat);
-    const ids = _models();
-    const list = ids.includes(current) ? ids : [current, ...ids];
-    const options = list.map(id => ({ value: id, label: _label(id) }));
+    const shown = _models();
+    // Nothing fits the filter: every model shows, and a line says why
+    // (Code's picker does the same).
+    const none = !shown.length;
+    const ids = none ? _allModels() : shown;
+    const options = ids.map(id => ({ value: id, label: _label(id), tag: _isOpen(id) ? 'Open' : '' }));
+    if (none) {
+      const word = LLMConfig.kind && LLMConfig.kind() === 'open' ? 'open-weight' : 'closed';
+      options.unshift({ info: `None of your models are ${word}, so all of them show.` });
+    }
+    if (!ids.includes(current)) {
+      const hidden = !_fits(current);
+      options.unshift({
+        value: current, label: _label(current), tag: _isOpen(current) ? 'Open' : '',
+        disabled: hidden,
+        note: hidden ? (_isOpen(current) ? 'Open-weight model, hidden by your filter' : 'Closed model, hidden by your filter') : '',
+      });
+    }
+    return { options, current };
+  }
+
+  function _kindHead() {
+    const kinds = LLMConfig.KINDS || ['all', 'open', 'closed'];
+    return { label: 'Show models', value: LLMConfig.kind ? LLMConfig.kind() : 'all', items: kinds.map(k => ({ value: k, label: KIND_LABELS[k] })) };
+  }
+
+  function _modelPickHTML(chat) {
+    const { options, current } = _modelOptions(chat);
     if (typeof CSelect === 'undefined') return `<span class="nc-model-name">${_esc(_label(current))}</span>`;
-    return CSelect.html('nc-model', 'Model', options, current);
+    return CSelect.html('nc-model', 'Model', options, current, LLMConfig.kind ? { head: _kindHead() } : {});
   }
 
   function _promptHTML(chat) {
@@ -310,7 +349,18 @@ const NiceChatView = (() => {
       _rememberModel(value);
       if (_route.kind === 'chat') ChatStore.setChatModel(_route.id, value);
       _paintBrowse(value);
-    });
+    }, { onHead: (k) => LLMConfig.setKind && LLMConfig.setKind(k) });
+  }
+
+  // The filter changed (here, on the Models page or in another tab): the
+  // menu redraws in place, open or not.
+  function _onKindChange() {
+    if (!_el || typeof CSelect === 'undefined' || !_el.querySelector('#nc-model')) return;
+    const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    const { options, current } = _modelOptions(chat);
+    CSelect.setHead('nc-model', LLMConfig.kind());
+    CSelect.setOptions('nc-model', options, current);
+    _paintBrowse(current);
   }
 
   // The address follows the page until the user types in it; Escape puts
@@ -1478,6 +1528,7 @@ const NiceChatView = (() => {
     if (_onStore) document.removeEventListener(ChatStore.EVENT, _onStore);
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_onModels && typeof OwnKeys !== 'undefined' && OwnKeys.EVENT) document.removeEventListener(OwnKeys.EVENT, _onModels);
+    if (LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onKindChange);
     if (_el) { _el.removeEventListener('input', _onAddressInput); _el.removeEventListener('keydown', _onAddressKey); _el.removeEventListener('submit', _onSubmit); _el.removeEventListener('click', _onClick); _el.classList.remove('view-no-scroll'); }
     _onStore = null;
     _onModels = null;

@@ -55,17 +55,17 @@
     // llama-4-scout on 2026-06-17 and recommends this as the migration
     // target. Open-weights OpenAI model served on Groq hardware with the
     // GROQ_API_KEY; vision stays false (no image support on this host).
-    { id: 'gpt-oss-120b',     name: 'GPT-OSS 120B',      provider: 'OpenAI',    speed: 'fastest', quality: 'good',      desc: 'Open-weights frontier reasoning on Groq silicon. 128K context.',     icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true },
+    { id: 'gpt-oss-120b',     name: 'GPT-OSS 120B',      provider: 'OpenAI',    speed: 'fastest', quality: 'good',      desc: 'Open-weights frontier reasoning on Groq silicon. 128K context.',     icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, open: true },
     // xAI supports vision upstream, but it is not smoke-tested through
     // nice-ai's OpenAI-compat translator yet; flip once verified.
     { id: 'grok-4-3',         name: 'Grok 4.7',          provider: 'xAI',       speed: 'fast',    quality: 'excellent', desc: '1M token context and always-on reasoning. Real-time research.',      icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, was: ['Grok 4.3'] },
-    { id: 'deepseek-v4-flash', name: 'DeepSeek V4.1 Flash', provider: 'DeepSeek',  speed: 'fast',    quality: 'excellent', desc: 'Frontier open-source intelligence at commodity prices. 1M context.', icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, was: ['DeepSeek V4 Flash'] },
+    { id: 'deepseek-v4-flash', name: 'DeepSeek V4.1 Flash', provider: 'DeepSeek',  speed: 'fast',    quality: 'excellent', desc: 'Frontier open-source intelligence at commodity prices. 1M context.', icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, was: ['DeepSeek V4 Flash'], open: true },
     // Kimi supports visual input upstream, but the image passthrough is
     // not smoke-tested through nice-ai yet. Flip vision once verified.
-    { id: 'kimi-k2-6',        name: 'Kimi K3.1 Pro',     provider: 'Moonshot AI', speed: 'slow',   quality: 'excellent', desc: 'Agentic open-source model built for long-horizon tool work.',        icon: 'circle', vision: false, pdf: false, audio: false, video: false, was: ['Kimi K2.6'] },
+    { id: 'kimi-k2-6',        name: 'Kimi K3.1 Pro',     provider: 'Moonshot AI', speed: 'slow',   quality: 'excellent', desc: 'Agentic open-source model built for long-horizon tool work.',        icon: 'circle', vision: false, pdf: false, audio: false, video: false, was: ['Kimi K2.6'], open: true },
     { id: 'gpt-6-1-terra',    name: 'GPT-6.1 Terra',     provider: 'OpenAI',    speed: 'fast',    quality: 'excellent', desc: 'OpenAI\'s mid-range model, between Luna and Sol. Coding and computer use.', icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true },
     { id: 'claude-5-5-haiku', name: 'Claude Haiku 5.5',  provider: 'Anthropic', speed: 'fastest', quality: 'good',      desc: 'Anthropic\'s fastest model. Quick answers and everyday tasks.',      icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
-    { id: 'nemotron-3-super', name: 'Nemotron 3.5 Super', provider: 'NVIDIA',    speed: 'fast',    quality: 'good',      desc: 'Efficient open reasoning. 120B parameters, 12B active per pass.',    icon: 'circle', vision: false, pdf: false, audio: false, video: false },
+    { id: 'nemotron-3-super', name: 'Nemotron 3.5 Super', provider: 'NVIDIA',    speed: 'fast',    quality: 'good',      desc: 'Efficient open reasoning. 120B parameters, 12B active per pass.',    icon: 'circle', vision: false, pdf: false, audio: false, video: false, open: true },
 
     // ── Claude pool (Claude add-on)
     { id: 'claude-4-6-sonnet', name: 'Claude Sonnet 5.5', provider: 'Anthropic', speed: 'fast',    quality: 'excellent', desc: 'Best balance of speed, cost, and intelligence. Production default.', icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true, was: ['Claude 4.6 Sonnet'] },
@@ -80,6 +80,25 @@
 
   function getById(id) {
     return MODEL_CATALOG.find(m => m.id === id) || null;
+  }
+
+  /* Open-weight: the maker publishes the model's weights, so anyone can run
+     it. The catalog's are flagged `open`. On the user's own keys it goes by
+     model: Groq, DeepSeek and NVIDIA serve only open models, Moonshot's Kimi
+     K models are open and its older moonshot-v1 ones aren't, and Google's
+     Gemma models are open where Gemini isn't. */
+  function isOpen(id) {
+    if (typeof id === 'string' && id.startsWith('byo:')) {
+      const rest = id.slice(4), at = rest.indexOf(':');
+      const provider = rest.slice(0, at), model = rest.slice(at + 1).toLowerCase();
+      if (at <= 0 || !model) return false;
+      if (provider === 'groq' || provider === 'deepseek' || provider === 'nvidia') return true;
+      if (provider === 'moonshot') return /^kimi-k\d/.test(model);
+      if (provider === 'google') return /^gemma/.test(model);
+      return false;
+    }
+    const m = getById(id);
+    return !!(m && m.open);
   }
 
   function listProviders() {
@@ -134,5 +153,5 @@
     return { id: providerId(p), name: p, icon: model?.icon || '🤖', color: '#666', url: '' };
   });
 
-  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, listProviders, providerColor };
+  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor };
 }));

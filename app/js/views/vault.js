@@ -74,6 +74,8 @@ const VaultView = (() => {
           <p class="vault-stacks-intro">Use models on your own provider keys in the desktop app. The provider bills you, not La Forge. Switch on the ones you want in API keys: they join the model menus in the chat and in Code.</p>
         </div>` : ''}
 
+        ${_renderKindPicker()}
+
         <!-- Advanced model toggles (collapsed by default) -->
         <div class="vault-section">
           <div class="vault-section-hdr">
@@ -124,6 +126,27 @@ const VaultView = (() => {
     `;
 
     _bindEvents(el);
+  }
+
+  /* ── Which models the menus show (LLMConfig.kind) ────────────── */
+  const KIND_CHOICES = [
+    { value: 'all', label: 'All' },
+    { value: 'open', label: 'Open-weight' },
+    { value: 'closed', label: 'Closed' },
+  ];
+  function _renderKindPicker() {
+    if (typeof LLMConfig === 'undefined' || !LLMConfig.kind) return '';
+    const k = LLMConfig.kind();
+    return `
+        <div class="vault-section">
+          <div class="vault-section-hdr">
+            <h3 class="vault-section-title">Show in model menus</h3>
+            <div class="vault-kind" role="group" aria-label="Show in model menus">
+              ${KIND_CHOICES.map(c => `<button type="button" data-kind="${c.value}" aria-pressed="${c.value === k}">${_esc(c.label)}</button>`).join('')}
+            </div>
+          </div>
+          <p class="vault-stacks-intro">Open-weight models have published weights, so anyone can run them; closed ones run only on their maker's servers. This picks which kind the chat and Code menus offer. A chat keeps the model it already has.</p>
+        </div>`;
   }
 
   /* ── Balance bars ─────────────────────────────────────────────── */
@@ -201,7 +224,7 @@ const VaultView = (() => {
         <div class="vault-model-hdr">
           <span class="vault-model-icon"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-${model.icon}"/></svg></span>
           <div class="vault-model-name-wrap">
-            <span class="vault-model-name">${_esc(model.name)}</span>
+            <span class="vault-model-name">${_esc(model.name)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
             <span class="vault-model-provider">${_esc(model.provider)}</span>
           </div>
           <label class="vault-toggle">
@@ -221,6 +244,18 @@ const VaultView = (() => {
 
   /* ── Events ─────────────────────────────────────────────────── */
   function _bindEvents(el) {
+    const kindBox = el.querySelector('.vault-kind');
+    if (kindBox) {
+      const paint = () => kindBox.querySelectorAll('[data-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === LLMConfig.kind())));
+      kindBox.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-kind]');
+        if (b) LLMConfig.setKind(b.dataset.kind);
+      });
+      // Set here, in the chat's menu or in another tab; the listener goes
+      // once this page is gone.
+      const onKind = () => { if (!kindBox.isConnected) { document.removeEventListener(LLMConfig.KIND_EVENT, onKind); return; } paint(); };
+      document.addEventListener(LLMConfig.KIND_EVENT, onKind);
+    }
     const ownKeys = el.querySelector('#vault-own-keys');
     if (ownKeys) ownKeys.addEventListener('click', () => { OwnKeys.load(); OwnKeys.openKeys(ownKeys); });
     el.querySelectorAll('.vault-toggle input[type="checkbox"]').forEach(cb => {

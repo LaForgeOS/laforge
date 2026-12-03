@@ -272,6 +272,34 @@ const LLMConfig = (() => {
     return !addon || addons.includes(addon);
   }
 
+  /* Which models the menus show: every one, only open-weight ones or only
+     closed ones (ModelCatalog.isOpen). A preference on this device, set from
+     the chat's model menu or the Models page; KIND_EVENT tells both, and a
+     change in another tab does too. It only hides models from the menus: a
+     chat keeps the model it has. */
+  const KINDS = ['all', 'open', 'closed'];
+  const KIND_EVENT = 'nice:model-kind';
+  function kind() {
+    let k = null;
+    try { k = localStorage.getItem(Utils.KEYS.modelKind); } catch {}
+    return KINDS.includes(k) ? k : 'all';
+  }
+  function _kindChanged() {
+    if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent(KIND_EVENT, { detail: { kind: kind() } }));
+  }
+  function setKind(k) {
+    if (!KINDS.includes(k) || k === kind()) return;
+    try { localStorage.setItem(Utils.KEYS.modelKind, k); } catch {}
+    _kindChanged();
+  }
+  const isOpen = (id) => typeof ModelCatalog !== 'undefined' && !!ModelCatalog.isOpen && ModelCatalog.isOpen(id);
+  function fitsKind(id, k = kind()) {
+    return k === 'all' || (k === 'open') === isOpen(id);
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (e) => { if (e.key === Utils.KEYS.modelKind) _kindChanged(); });
+  }
+
   /* The models the user can pick, in catalog order: the ones switched on in
      Settings that the plan can run, then the ones on the user's own keys
      switched on in API keys (desktop app). NICE Auto routes between models
@@ -286,5 +314,5 @@ const LLMConfig = (() => {
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,
-    available, planAllows, label, provider, poolLabel };
+    available, planAllows, label, provider, poolLabel, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
 })();

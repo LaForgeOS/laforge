@@ -23,7 +23,7 @@ function loadUMD(rel) {
   new Function('module', 'exports', code)(mod, mod.exports); // CommonJS branch
   return mod.exports;
 }
-const { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, listProviders, providerColor } = loadUMD('../lib/model-catalog.js');
+const { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor } = loadUMD('../lib/model-catalog.js');
 
 describe('ModelCatalog.MODEL_CATALOG — shape', () => {
   it('gives every entry the required presentation + capability fields', () => {
@@ -158,5 +158,26 @@ describe('ModelCatalog.LLM_MODELS / LLM_PROVIDERS — the registry shape', () =>
     expect(root.ModelCatalog.MODEL_CATALOG).toHaveLength(MODEL_CATALOG.length);
     expect(root.LLM_MODELS).toBe(root.ModelCatalog.LLM_MODELS);
     expect(root.LLM_PROVIDERS).toBe(root.ModelCatalog.LLM_PROVIDERS);
+  });
+});
+
+describe('ModelCatalog.isOpen — open-weight models', () => {
+  it('flags exactly the catalog models with published weights', () => {
+    expect(MODEL_CATALOG.filter(m => isOpen(m.id)).map(m => m.id).sort())
+      .toEqual(['deepseek-v4-flash', 'gpt-oss-120b', 'kimi-k2-6', 'nemotron-3-super']);
+  });
+
+  it('judges own-key models by model, not only provider', () => {
+    expect(isOpen('byo:groq:llama-4-maverick')).toBe(true);
+    expect(isOpen('byo:deepseek:deepseek-chat')).toBe(true);
+    expect(isOpen('byo:nvidia:nvidia/nemotron-3-super')).toBe(true);
+    expect(isOpen('byo:moonshot:kimi-k2-turbo')).toBe(true);
+    expect(isOpen('byo:moonshot:moonshot-v1-8k')).toBe(false);
+    expect(isOpen('byo:google:gemma-3-27b-it')).toBe(true);
+    expect(isOpen('byo:google:gemini-3.5-flash')).toBe(false);
+    expect(isOpen('byo:anthropic:claude-opus-5-5')).toBe(false);
+    expect(isOpen('byo:openai:gpt-6-luna')).toBe(false);
+    expect(isOpen('byo:broken')).toBe(false);
+    expect(isOpen('unknown-model')).toBe(false);
   });
 });

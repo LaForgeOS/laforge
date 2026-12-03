@@ -40,4 +40,34 @@ describe('CSelect', () => {
     const menu = mountAt(740);
     expect(menu.style.top).toBe(740 - 4 - 120 + 'px');
   });
+
+  it('runs a head row without closing, greys disabled options and swaps options in place', () => {
+    document.body.innerHTML = CSelect.html('ch', 'Model', [
+      { value: 'a', label: 'A', tag: 'Open' },
+      { value: 'b', label: 'B', disabled: true, note: 'Hidden' },
+    ], 'a', { head: { label: 'Show', value: 'all', items: [{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }] } });
+    const heads = [];
+    const picks = [];
+    CSelect.mount('ch', (v) => picks.push(v), { onHead: (v) => heads.push(v) });
+    const root = document.getElementById('ch');
+    const menu = root.querySelector('.bp-cselect-menu');
+    expect(menu.getAttribute('role')).toBeNull();
+    expect(root.querySelector('.bp-cselect-list').getAttribute('role')).toBe('listbox');
+    expect(root.querySelector('.bp-cselect-label').textContent).toBe('A');
+    root.querySelector('.bp-cselect-trigger').click();
+    root.querySelector('[data-head="open"]').click();
+    expect(heads).toEqual(['open']);
+    expect(menu.hidden).toBe(false);
+    root.querySelector('.bp-cselect-option[data-value="b"]').click();
+    expect(picks).toEqual([]);
+    CSelect.setHead('ch', 'open');
+    expect(root.querySelector('[data-head="open"]').getAttribute('aria-pressed')).toBe('true');
+    CSelect.setOptions('ch', [{ value: 'c', label: 'C' }], 'c');
+    expect(root.dataset.value).toBe('c');
+    expect(root.querySelector('.bp-cselect-label').textContent).toBe('C');
+    root.querySelector('.bp-cselect-trigger').click();
+    root.querySelector('.bp-cselect-trigger').click();
+    root.querySelector('.bp-cselect-option[data-value="c"]').click();
+    expect(picks).toEqual([]);
+  });
 });
