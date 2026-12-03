@@ -75,6 +75,7 @@ const LLMConfig = (() => {
     { id: 'gpt-5-4-pro',       tier: 'premium',  noTools: false },
     { id: 'gemini-2-5-pro',    tier: 'premium',  noTools: false },
     { id: 'claude-4-6-sonnet', tier: 'standard', noTools: false },
+    { id: 'gpt-6-1-terra',     tier: 'standard', noTools: false },
     { id: 'gpt-5-mini',        tier: 'standard', noTools: false },
     { id: 'claude-5-5-haiku',  tier: 'standard', noTools: false },
     // All five open/standard models passed a live TOOL-CALL smoke through

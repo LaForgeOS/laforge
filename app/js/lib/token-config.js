@@ -85,6 +85,8 @@ const TokenConfig = (() => {
     'nemotron-3-super':   { pool: 'standard', weight: 1,  tier: 'standard', pricing: { input: 0.09,  output: 0.45   } },
     // Haiku's rate for prompts up to 100K tokens; longer prompts cost 5x.
     'claude-5-5-haiku':   { pool: 'standard', weight: 1,  tier: 'standard', pricing: { input: 0.10,  output: 0.50   } },
+    // Terra costs ten times Luna on output, about Grok 4.7's rate, hence weight 3.
+    'gpt-6-1-terra':      { pool: 'standard', weight: 3,  tier: 'standard', pricing: { input: 1.00,  output: 5.00   } },
 
     // ── Claude pool (Claude add-on)
     'claude-4-6-sonnet':  { pool: 'claude',   weight: 2,  tier: 'claude',   pricing: { input: 2.00,  output: 10.00  } },

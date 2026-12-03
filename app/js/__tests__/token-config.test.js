@@ -125,6 +125,7 @@ describe('TokenConfig — model → pool mapping', () => {
     expect(standard).toContain('grok-4-3');
     expect(standard).toContain('gpt-oss-120b');
     expect(standard).toContain('claude-5-5-haiku');
+    expect(standard).toContain('gpt-6-1-terra');
     expect(standard).not.toContain('claude-4-6-sonnet');
 
     const claude = TokenConfig.modelsInPool('claude');
