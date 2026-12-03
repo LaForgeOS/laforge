@@ -399,6 +399,10 @@ html:not([data-theme]),
 :is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .fb { border-color: var(--border); color: var(--text-muted); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .fb.active { background: var(--tint); color: var(--accent); border-color: var(--accent); }
 
+/* Off switches: --border is transparent in NICE light, so the white knob
+   vanished into the card. --border-hi is a mid gray in both. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .vault-toggle-slider { background: var(--border-hi); }
+
 /* Scrollbar */
 :is([data-theme="nice"],[data-theme="nice-dark"]) ::-webkit-scrollbar { width: 5px; }
 :is([data-theme="nice"],[data-theme="nice-dark"]) ::-webkit-scrollbar-track { background: transparent; }
