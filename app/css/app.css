@@ -1460,7 +1460,7 @@ html:not([data-app-mode="nice"]) .side-actions { display:none; }
    sidebar takes 280px of it). The chat and Code draw their own (ownHead). */
 .page-head {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:12px; row-gap:8px;
-  flex-shrink:0; min-width:0; min-height:52px; padding:8px 16px 8px 24px;
+  flex-shrink:0; min-width:0; min-height:52px; padding:8px 24px; /* the content's inset (.app-view-content), so both edges line up */
   border-bottom:1px solid var(--border); background:var(--bg);
 }
 .page-head[hidden] { display:none; }
@@ -1473,10 +1473,16 @@ html:not([data-app-mode="nice"]) .side-actions { display:none; }
 .page-head .intg-toolbar { flex:1 1 auto; justify-content:flex-end; margin:0; }
 .page-head .intg-toolbar .intg-search { flex:1 1 200px; min-width:180px; }
 .page-head .integrations-stats { margin:0; }
+/* The menus' kind picker on the same gray track as the sidebar's NICE / Code switch. */
+.page-head .vault-kind { background:var(--surface2, var(--surface)); margin-right:12px; }
 .vault-head-balance { display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; }
 .vault-head-pool { display:flex; align-items:baseline; gap:6px; white-space:nowrap; color:var(--text-muted); font-size:var(--text-sm); }
 .vault-head-num { color:var(--text); font-weight:var(--fw-bold); font-size:var(--text-base); }
 .vault-head-sep { color:var(--text-dim, var(--text-muted)); }
+/* A phone: the actions sit on rows under the name, so they start at its left edge. */
+@media (max-width:600px) {
+  .page-head-actions, .page-head .intg-toolbar { justify-content:flex-start; }
+}
 
 /* CORE theme — darker canvas + zero hairline borders so white panels
    (sidebar, prompt bar, cards, dropdowns, drawers) float on the
@@ -1782,7 +1788,6 @@ html:not([data-theme]) .app-main,
 
 @media (max-width:768px) {
   .app-mobile-bar { display:flex; }
-  .page-head { padding:10px 12px; }
   .app-sidebar { width:280px; transform:translateX(-100%); transition:transform .3s ease; top:var(--app-banner-height, 0px); z-index:302; }
   .app-sidebar.open { width:280px; transform:translateX(0); }
   .app-mobile-bar { transition:transform .3s ease; }
@@ -6858,6 +6863,7 @@ html:has(.space-reactor) .jv-pp-reactor {
   }
   .bp-sub-tab { padding: 4px 10px; font-size: var(--text-xs); }
   .app-view-content { padding: 4px; }
+  .page-head { padding-left:4px; padding-right:4px; } /* level with the content's inset */
   /* Picker row matches the chat box's ≤380 inset: app-view-content 4px +
      .bridge-hero-content 12px = 16px. Paired with the 381–640 rule below;
      non-overlapping so source order is irrelevant. */
