@@ -8822,17 +8822,10 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-package-price { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-md); font-weight:var(--fw-medium); margin-bottom:8px; }
 .wallet-buy-btn { width:100%; text-align:center; }
 
-/* Info cards */
-.wallet-info-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; }
-.wallet-info-card { background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px); padding:1rem; text-align:center; transition:border-color .2s; }
-.wallet-info-card:hover { border-color:var(--border-hi, #71717a); }
-.wallet-info-icon { font-size:1.4rem; display:block; margin-bottom:6px; }
-.wallet-info-title { display:block; font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-sm); font-weight:var(--fw-medium); margin-bottom:4px; }
-.wallet-info-desc { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-xs); color:var(--text-muted); line-height:var(--lh-snug); }
-
 /* Transaction history */
-.wallet-tx-list { display:flex; flex-direction:column; gap:1px; }
-.wallet-tx-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); }
+.wallet-tx-list { display:flex; flex-direction:column; background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px); overflow:hidden; }
+.wallet-tx-row { display:flex; align-items:center; gap:10px; padding:10px 14px; border-top:1px solid var(--border); }
+.wallet-tx-row:first-child { border-top:0; }
 .wallet-tx-icon { flex-shrink:0; display:inline-flex; align-items:center; color:var(--text-muted); }
 .wallet-tx-icon svg { width:16px; height:16px; }
 .wallet-tx-info { flex:1; min-width:0; }
@@ -8959,13 +8952,11 @@ html:has(.space-reactor) .jv-pp-reactor {
   .wallet-cards { grid-template-columns: 1fr; }
   .wallet-packages { grid-template-columns: 1fr; }
   .wallet-tiers { grid-template-columns: 1fr 1fr; }
-  .wallet-info-grid { grid-template-columns: 1fr 1fr; }
   .wallet-txn-table { font-size:var(--text-xs); }
   .wallet-txn-table th, .wallet-txn-table td { padding:6px 4px; }
 }
 @media (max-width: 480px) {
   .wallet-tiers { grid-template-columns: 1fr; }
-  .wallet-info-grid { grid-template-columns: 1fr; }
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -9142,11 +9133,15 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-past-due-banner span { flex: 1 1 260px; }
 .wallet-past-due-banner .btn { margin-left: auto; flex-shrink: 0; }
 
-/* ── Plan card grid (Free, Pro, Claude add-on, Premium add-on) */
+/* ── Plan card grid (Free, Pro, Claude add-on, Premium add-on):
+   two by two, or one row of four on wide screens, never three and one. */
 .wallet-plan-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+@media (min-width: 1440px) {
+  .wallet-plan-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .wallet-plan-card {
   background: var(--panel-bg);
@@ -9211,6 +9206,30 @@ html:has(.space-reactor) .jv-pp-reactor {
   border: 1px dashed var(--border);
   border-radius: var(--radius, 10px);
 }
+
+/* ── Billing: section notes, usage table ───────────────────── */
+.wallet-section-title:has(+ .wallet-section-sub) { margin-bottom: 4px; }
+.wallet-section-sub { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; }
+.wallet-subtitle { font-family: var(--font-b, Inter, sans-serif); font-size: var(--text-sm); font-weight: var(--fw-medium); margin: 20px 0 12px; }
+.wallet-note { font-size: var(--text-xs); color: var(--text-muted); line-height: var(--lh-base); margin: 12px 0 0; }
+.wallet-empty { font-size: var(--text-sm); color: var(--text-muted); margin: 0; }
+
+.wallet-usage-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; }
+.wallet-usage-total { font-family: var(--font-b, Inter, sans-serif); font-size: var(--text-xl); font-weight: var(--fw-bold); }
+.wallet-usage-total-label { font-size: var(--text-sm); color: var(--text-muted); }
+.wallet-usage-pools { font-size: var(--text-xs); color: var(--text-muted); margin-left: auto; }
+.wallet-usage-list { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius, 10px); overflow: hidden; }
+.wallet-usage-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 88px 88px; align-items: center; gap: 12px;
+  padding: 10px 14px; border-top: 1px solid var(--border); font-size: var(--text-sm);
+}
+.wallet-usage-row:first-child { border-top: 0; }
+.wallet-usage-head { font-size: var(--text-xs); color: var(--text-muted); padding-top: 8px; padding-bottom: 8px; }
+.wallet-usage-head span:not(:first-child), .wallet-usage-num { text-align: right; font-variant-numeric: tabular-nums; }
+.wallet-usage-model { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wallet-usage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-usage-bar { display: block; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.wallet-usage-bar span { display: block; height: 100%; background: var(--accent); }
 
 /* ── Vault pool gating ─────────────────────────────────────── */
 .vault-section-badge.tier-standard { background: color-mix(in srgb, var(--mono, #6366f1) 12%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--mono, #6366f1) 25%, transparent); }
@@ -9336,6 +9355,9 @@ html:has(.space-reactor) .jv-pp-reactor {
 @media (max-width: 768px) {
   .wallet-plan-grid, .wallet-balance-grid { grid-template-columns: 1fr; }
   .wallet-topup-grid { grid-template-columns: 1fr 1fr; }
+  .wallet-usage-row, .wallet-tx-row { padding-left: 12px; padding-right: 12px; }
+  .wallet-usage-row { grid-template-columns: minmax(0, 1fr) 64px 72px; gap: 8px; }
+  .wallet-usage-pools { margin-left: 0; width: 100%; }
   .upgrade-compare { font-size: .72rem; }
   .upgrade-compare th, .upgrade-compare td { padding: 6px 8px; }
   .upgrade-compare tbody th { width: 35%; }

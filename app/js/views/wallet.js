@@ -1,15 +1,15 @@
 /* ═══════════════════════════════════════════════════════════════════
-   NICE — Wallet View
-   Subscription cards (Pro, Claude add-on, Premium add-on),
-   per-pool token balances, top-up packages (Pro-only),
-   transaction history. Rendered as a tab inside Security.
+   NICE — Billing (#/billing; #/wallet forwards)
+   One page for money: the plan and add-ons, what's left in each token
+   pool and the top-ups that refill it, the last 30 days of spend by
+   model, and the purchase / grant / refund history.
 
    Self-hosters with `window.NICE_CONFIG = { paywallEnabled: false }`
    see a banner explaining that billing is disabled.
 ═══════════════════════════════════════════════════════════════════ */
 
 const WalletView = (() => {
-  const title = 'Wallet';
+  const title = 'Billing';
   const _esc = Utils.esc;
 
   // Capitalize a pool id for display ("standard" → "Standard"). Use everywhere
@@ -98,76 +98,64 @@ const WalletView = (() => {
         </div>
         ` : ''}
 
-        <!-- Plan Cards: Free / Pro / Pro+Claude / Pro+Premium -->
-        <div class="wallet-section">
-          <h3 class="wallet-section-title">Plans</h3>
+        <section class="wallet-section">
+          <h3 class="wallet-section-title">Plan</h3>
           <div class="wallet-plan-grid">
             ${_renderPlanCard('free', isPro)}
             ${_renderPlanCard('pro', isPro)}
             ${_renderAddonCard('claude', isPro, userAddons)}
             ${_renderAddonCard('premium', isPro, userAddons)}
           </div>
-        </div>
+        </section>
 
-        <!-- Per-pool Token Balances (Pro users only) -->
-        ${isPro ? `
-        <div class="wallet-section">
-          <h3 class="wallet-section-title">Token Balance</h3>
-          <div class="wallet-balance-grid">
-            ${_renderPoolBalance('standard', pools, true)}
-            ${userAddons.includes('claude')  ? _renderPoolBalance('claude',  pools, true) : ''}
-            ${userAddons.includes('premium') ? _renderPoolBalance('premium', pools, true) : ''}
-          </div>
-        </div>
-        ` : ''}
-
-        <!-- Top-up Packages (Pro only) -->
-        <div class="wallet-section">
-          <h3 class="wallet-section-title">Token Top-ups</h3>
-          ${!isPro ? `
-            <p class="wallet-locked-note">🔒 Subscribe to Pro to buy token top-ups.</p>
-          ` : `
+        <section class="wallet-section">
+          <h3 class="wallet-section-title">Balance</h3>
+          ${isPro ? `
+            <div class="wallet-balance-grid">
+              ${_renderPoolBalance('standard', pools)}
+              ${userAddons.includes('claude')  ? _renderPoolBalance('claude',  pools) : ''}
+              ${userAddons.includes('premium') ? _renderPoolBalance('premium', pools) : ''}
+            </div>
+            <h4 class="wallet-subtitle">Buy more tokens</h4>
             <div class="wallet-topup-grid">
               ${_getTopUps().filter(t => _topupVisibleForUser(t, userAddons)).map(t => _renderTopUp(t)).join('')}
             </div>
+          ` : `
+            <p class="wallet-locked-note">${pastDue
+              ? 'Your balance and top-ups come back once your payment goes through.'
+              : `The free models are unlimited and use no tokens. Upgrade to Pro for ${TokenConfig.monthlyAllowance('standard').toLocaleString()} Standard tokens a month and token top-ups.`}</p>
           `}
-        </div>
-
-        <!-- How It Works -->
-        <div class="wallet-section">
-          <h3 class="wallet-section-title">How Tokens Work</h3>
-          <div class="wallet-info-grid">
-            <div class="wallet-info-card">
-              <span class="wallet-info-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" style="width:24px;height:24px"><use href="#icon-sparkle"/></svg></span>
-              <span class="wallet-info-title">Free models</span>
-              <span class="wallet-info-desc">Gemini 3.5 Flash-Lite is always free. No tokens consumed.</span>
-            </div>
-            <div class="wallet-info-card">
-              <span class="wallet-info-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" style="width:24px;height:24px"><use href="#icon-zap"/></svg></span>
-              <span class="wallet-info-title">Weighted by model</span>
-              <span class="wallet-info-desc">1 token ≈ 1 standard message. Sonnet = ${TokenConfig.weightFor('claude-4-6-sonnet')} tokens. Opus = ${TokenConfig.weightFor('claude-4-7-opus')}. GPT-6.2 Sol = ${TokenConfig.weightFor('openai-o3')}.</span>
-            </div>
-            <div class="wallet-info-card">
-              <span class="wallet-info-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" style="width:24px;height:24px"><use href="#icon-bot"/></svg></span>
-              <span class="wallet-info-title">Allowance + top-ups</span>
-              <span class="wallet-info-desc">Monthly allowance burns first. Top-ups never expire.</span>
-            </div>
-          </div>
-        </div>
+          <p class="wallet-note">${_esc(_howTokensWork())}</p>
+        </section>
 
         ${user ? `
-        <div class="wallet-section">
-          <h3 class="wallet-section-title">Recent Activity</h3>
-          <div class="wallet-transactions" id="wallet-transactions">
-            <p class="text-muted" style="font-size:.75rem">Loading transactions...</p>
+        <section class="wallet-section">
+          <h3 class="wallet-section-title">Usage</h3>
+          <p class="wallet-section-sub">Tokens spent in the last 30 days. The free models aren't counted.</p>
+          <div class="wallet-usage" id="wallet-usage">
+            <p class="wallet-empty">Loading usage…</p>
           </div>
-        </div>
+        </section>
+
+        <section class="wallet-section">
+          <h3 class="wallet-section-title">History</h3>
+          <p class="wallet-section-sub">Purchases, monthly allowances and refunds.</p>
+          <div class="wallet-transactions" id="wallet-transactions">
+            <p class="wallet-empty">Loading history…</p>
+          </div>
+        </section>
         ` : ''}
       </div>
     `;
 
     if (user) _loadTransactions();
     _bindEvents(el);
+  }
+
+  /* ── One line on what a token is ──────────────────────────────── */
+  function _howTokensWork() {
+    const w = (id) => TokenConfig.weightFor(id);
+    return `Most standard models cost 1 token a message and larger ones cost more: Sonnet ${w('claude-4-6-sonnet')}, Opus ${w('claude-4-7-opus')}, Fable ${w('claude-5-2-fable')}. Your monthly allowance is used first, and top-ups never expire.`;
   }
 
   /* ── Plan / Add-on cards ──────────────────────────────────────── */
@@ -232,7 +220,7 @@ const WalletView = (() => {
   }
 
   /* ── Per-pool balance row ──────────────────────────────────────── */
-  function _renderPoolBalance(poolId, pools, _entitled) {
+  function _renderPoolBalance(poolId, pools) {
     const p = pools?.[poolId] || { allowance: 0, used: 0, purchased: 0 };
     const allowanceLeft = Math.max(0, (p.allowance || 0) - (p.used || 0));
     const total = allowanceLeft + (p.purchased || 0);
@@ -322,68 +310,138 @@ const WalletView = (() => {
     });
   }
 
-  /* ── Load Transactions from DB ──────────────────────────────── */
+  /* ── Usage + history from the token ledger ─────────────────────
+     Row security scopes both reads to the user. Spend rows ('debit',
+     'usage') from the last 30 days become the Usage table, grouped by
+     model; everything else (top-ups, monthly grants, refunds) is the
+     History list. */
+  const SPEND = new Set(['debit', 'usage']);
+  const USAGE_DAYS = 30;
+  const PAGE = 1000;
+  const USAGE_MAX_PAGES = 20;
+
   async function _loadTransactions() {
-    const container = document.getElementById('wallet-transactions');
-    if (!container) return;
+    const usageEl = document.getElementById('wallet-usage');
+    const historyEl = document.getElementById('wallet-transactions');
+    if (!usageEl || !historyEl) return;
+    const say = (msg) => { usageEl.innerHTML = historyEl.innerHTML = `<p class="wallet-empty">${_esc(msg)}</p>`; };
+
+    if (typeof SB === 'undefined' || !SB.client) return say('Sign in to see your usage and history.');
+
+    const since = new Date(Date.now() - USAGE_DAYS * 86400000).toISOString();
+    const ledger = () => SB.client.from('token_transactions')
+      .select('type, pool, amount, balance_after, model, metadata, created_at');
+
+    // Spend is read in pages of 1,000 (the server's row cap) so a busy month
+    // is counted in full; history is its own short query, so a month of
+    // spending never pushes the purchases out of view.
+    try {
+      const spend = [];
+      for (let page = 0; page < USAGE_MAX_PAGES; page++) {
+        const { data, error } = await ledger()
+          .in('type', [...SPEND])
+          .gte('created_at', since)
+          .order('created_at', { ascending: false })
+          .range(page * PAGE, page * PAGE + PAGE - 1);
+        if (error) throw error;
+        spend.push(...(data || []));
+        if (!data || data.length < PAGE) break;
+      }
+      usageEl.innerHTML = _renderUsage(spend);
+    } catch {
+      usageEl.innerHTML = '<p class="wallet-empty">Could not load your usage.</p>';
+    }
 
     try {
-      if (typeof SB === 'undefined' || !SB.client) {
-        container.innerHTML = '<p class="text-muted" style="font-size:.75rem">Sign in to view transaction history.</p>';
-        return;
-      }
-
-      const { data, error } = await SB.client
-        .from('token_transactions')
-        .select('type, pool, amount, balance_after, model, metadata, created_at')
+      const { data, error } = await ledger()
+        .not('type', 'in', `(${[...SPEND].join(',')})`)
         .order('created_at', { ascending: false })
         .limit(20);
-
-      if (error || !data || data.length === 0) {
-        container.innerHTML = '<p class="text-muted" style="font-size:.75rem">No transactions yet. Start using your agents!</p>';
-        return;
-      }
-
-      container.innerHTML = `
-        <div class="wallet-tx-list">
-          ${data.map(tx => {
-            // The ledger writer uses these types:
-            //   'topup'            — one-time pool credit (Stripe payment link)
-            //   'subscription_grant'  — monthly subscription grant
-            //   'debit'            — per-model use by nice-ai OR voice clip by nice-tts
-            // Voice debits are tagged with `metadata.source = 'nice-tts'`
-            // so they can be surfaced separately from LLM debits — needed
-            // for multiplier verification (compare TTS rows to ElevenLabs
-            // dashboard credits and recalibrate MODEL_MULTIPLIERS).
-            const isCredit = tx.type !== 'debit';
-            const isTts = tx.type === 'debit' && tx.metadata?.source === 'nice-tts';
-            const icon = isTts ? 'mic'
-              : tx.type === 'topup' ? 'credit-card'
-              : tx.type === 'subscription_grant' ? 'gift'
-              : 'bot';
-            const poolName = _poolLabel(tx.pool);
-            const label = isTts ? `Voice (${tx.model || 'tts'})`
-              : tx.type === 'topup' ? `Top-up (${poolName})`
-              : tx.type === 'subscription_grant' ? `${poolName} allowance`
-              : tx.model ? `${tx.model}` : 'Agent usage';
-            const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-            const display = isCredit ? '+' + tx.amount.toLocaleString() : '-' + tx.amount.toLocaleString();
-            return `
-              <div class="wallet-tx-row">
-                <span class="wallet-tx-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${icon}"/></svg></span>
-                <div class="wallet-tx-info">
-                  <span class="wallet-tx-label">${_esc(label)}</span>
-                  <span class="wallet-tx-date">${date} · ${_esc(poolName)}</span>
-                </div>
-                <span class="wallet-tx-amount ${isCredit ? 'tx-credit' : 'tx-debit'}">${display}</span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
+      if (error) throw error;
+      historyEl.innerHTML = _renderHistory(data || []);
     } catch {
-      container.innerHTML = '<p class="text-muted" style="font-size:.75rem">Could not load transactions.</p>';
+      historyEl.innerHTML = '<p class="wallet-empty">Could not load your history.</p>';
     }
+  }
+
+  function _modelName(row) {
+    if (row.metadata?.source === 'nice-tts') return 'Voice';
+    if (!row.model) return 'Other';
+    return typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(row.model) : row.model;
+  }
+
+  function _renderUsage(spend) {
+    if (!spend.length) return '<p class="wallet-empty">No tokens spent in the last 30 days.</p>';
+    const byModel = new Map();
+    const byPool = {};
+    let total = 0;
+    for (const r of spend) {
+      const amt = Math.abs(Number(r.amount) || 0);
+      const name = _modelName(r);
+      const m = byModel.get(name) || { name, requests: 0, tokens: 0 };
+      m.requests += 1;
+      m.tokens += amt;
+      byModel.set(name, m);
+      byPool[r.pool || 'standard'] = (byPool[r.pool || 'standard'] || 0) + amt;
+      total += amt;
+    }
+    const models = [...byModel.values()].sort((a, b) => b.tokens - a.tokens);
+    const top = models[0].tokens || 1;
+    const fmt = (n) => n.toLocaleString();
+    return `
+      <div class="wallet-usage-summary">
+        <span class="wallet-usage-total">${fmt(total)}</span>
+        <span class="wallet-usage-total-label">tokens over ${fmt(spend.length)} ${spend.length === 1 ? 'request' : 'requests'}</span>
+        <span class="wallet-usage-pools">${Object.entries(byPool).map(([p, n]) => `${_esc(_poolLabel(p))} ${fmt(n)}`).join(' · ')}</span>
+      </div>
+      <div class="wallet-usage-list" role="table" aria-label="Tokens by model, last ${USAGE_DAYS} days">
+        <div class="wallet-usage-row wallet-usage-head" role="row">
+          <span role="columnheader">Model</span>
+          <span role="columnheader">Requests</span>
+          <span role="columnheader">Tokens</span>
+        </div>
+        ${models.map(m => `
+          <div class="wallet-usage-row" role="row">
+            <span class="wallet-usage-model" role="cell">
+              <span class="wallet-usage-name">${_esc(m.name)}</span>
+              <span class="wallet-usage-bar" aria-hidden="true"><span style="width:${Math.max(2, Math.round((m.tokens / top) * 100))}%"></span></span>
+            </span>
+            <span class="wallet-usage-num" role="cell">${fmt(m.requests)}</span>
+            <span class="wallet-usage-num" role="cell">${fmt(m.tokens)}</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function _renderHistory(rows) {
+    if (!rows.length) return '<p class="wallet-empty">No purchases or allowances yet.</p>';
+    return `
+      <div class="wallet-tx-list">
+        ${rows.map(tx => {
+          const poolName = _poolLabel(tx.pool);
+          const isRefund = tx.type === 'refund';
+          const icon = tx.type === 'subscription_grant' ? 'gift' : isRefund ? 'refresh' : 'credit-card';
+          const label = tx.type === 'topup' ? `Top-up (${poolName})`
+            : tx.type === 'subscription_grant' ? `${poolName} monthly allowance`
+            : isRefund ? `Refund (${poolName})`
+            : `${poolName} tokens`;
+          const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+          const amt = Math.abs(Number(tx.amount) || 0).toLocaleString();
+          const display = isRefund ? '-' + amt : '+' + amt;
+          return `
+            <div class="wallet-tx-row">
+              <span class="wallet-tx-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${icon}"/></svg></span>
+              <div class="wallet-tx-info">
+                <span class="wallet-tx-label">${_esc(label)}</span>
+                <span class="wallet-tx-date">${_esc(date)}</span>
+              </div>
+              <span class="wallet-tx-amount ${isRefund ? 'tx-debit' : 'tx-credit'}">${display}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
   }
 
   return { title, render };

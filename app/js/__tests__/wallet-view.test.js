@@ -18,6 +18,8 @@ import { installViewMocks, loadModule, mountView } from './helpers/view-harness.
 const mocks = installViewMocks();
 loadModule('lib/stripe-config.js'); // real top-up catalog
 loadModule('lib/subscription.js');  // real PLANS / ADDONS
+loadModule('lib/model-catalog.js'); // real model names for the usage table
+loadModule('lib/llm-config.js');
 loadModule('views/wallet.js');
 
 /** Override the controllable surface of the real Subscription lib. */
@@ -41,8 +43,8 @@ beforeEach(() => {
 });
 
 describe('WalletView', () => {
-  it('exposes the title "Wallet"', () => {
-    expect(WalletView.title).toBe('Wallet');
+  it('exposes the title "Billing"', () => {
+    expect(WalletView.title).toBe('Billing');
   });
 
   it('renders the wallet shell without throwing (free user)', async () => {
@@ -187,40 +189,99 @@ describe('WalletView', () => {
       expect(r.el.querySelector('#wallet-transactions')).toBeTruthy();
     });
 
-    it('renders ledger rows from the DB with credit/debit signs', async () => {
-      configureSub({ isPro: true });
-      globalThis.SB.client = {
-        from: () => ({
-          select: () => ({
-            order: () => ({
-              limit: async () => ({
-                data: [
-                  { type: 'topup', pool: 'standard', amount: 1000, balance_after: 1000, model: null, metadata: {}, created_at: '2026-06-01T10:00:00Z' },
-                  { type: 'debit', pool: 'standard', amount: 3, balance_after: 997, model: 'claude-4-6-sonnet', metadata: {}, created_at: '2026-06-02T10:00:00Z' },
-                ],
-                error: null,
-              }),
-            }),
-          }),
-        }),
+    const LEDGER = [
+      { type: 'topup', pool: 'standard', amount: 1000, balance_after: 1000, model: null, metadata: {}, created_at: new Date(Date.now() - 5 * 86400000).toISOString() },
+      { type: 'debit', pool: 'standard', amount: 3, balance_after: 997, model: 'claude-4-6-sonnet', metadata: {}, created_at: new Date(Date.now() - 86400000).toISOString() },
+      { type: 'debit', pool: 'standard', amount: 3, balance_after: 994, model: 'claude-4-6-sonnet', metadata: {}, created_at: new Date(Date.now() - 3600000).toISOString() },
+      { type: 'debit', pool: 'standard', amount: 1, balance_after: 993, model: null, metadata: { source: 'nice-tts' }, created_at: new Date().toISOString() },
+      { type: 'debit', pool: 'standard', amount: 9, balance_after: 0, model: 'gpt-5-mini', metadata: {}, created_at: new Date(Date.now() - 40 * 86400000).toISOString() },
+      { type: 'refund', pool: 'standard', amount: 500, balance_after: 493, model: null, metadata: {}, created_at: new Date().toISOString() },
+    ];
+    // A chainable stand-in for the Supabase query builder: records the
+    // filters, then answers like PostgREST (row cap included) when awaited.
+    function fakeLedger(rows, { cap = 1000 } = {}) {
+      return {
+        from: () => {
+          const q = { types: null, notTypes: null, since: null, range: null, lim: null };
+          const b = {
+            select: () => b,
+            in: (_c, v) => { q.types = v; return b; },
+            not: (_c, _op, v) => { q.notTypes = v.replace(/[()]/g, '').split(','); return b; },
+            gte: (_c, v) => { q.since = v; return b; },
+            order: () => b,
+            range: (a, z) => { q.range = [a, z]; return b; },
+            limit: (n) => { q.lim = n; return b; },
+            then: (res, rej) => {
+              let out = rows
+                .filter(r => !q.types || q.types.includes(r.type))
+                .filter(r => !q.notTypes || !q.notTypes.includes(r.type))
+                .filter(r => !q.since || r.created_at >= q.since)
+                .sort((x, y) => (x.created_at < y.created_at ? 1 : -1));
+              out = q.range ? out.slice(q.range[0], q.range[1] + 1) : out;
+              out = out.slice(0, Math.min(q.lim ?? cap, cap));
+              return Promise.resolve({ data: out, error: null }).then(res, rej);
+            },
+          };
+          return b;
+        },
       };
+    }
+    const withLedger = async (fn, rows = LEDGER) => {
+      globalThis.SB.client = fakeLedger(rows);
       try {
         const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: BAL() } });
         await new Promise(r => setTimeout(r, 0)); // _loadTransactions is fire-and-forget
-        const rows = el.querySelectorAll('.wallet-tx-row');
-        expect(rows.length).toBe(2);
-        expect(el.querySelector('.tx-credit').textContent).toContain('+');
-        expect(el.querySelector('.tx-debit').textContent).toContain('-');
-        expect(el.innerHTML).toContain('claude-4-6-sonnet');
+        await new Promise(r => setTimeout(r, 0));
+        await fn(el);
       } finally {
         globalThis.SB.client = null;
       }
+    };
+
+    it('groups the last 30 days of spend by model', async () => {
+      configureSub({ isPro: true });
+      await withLedger(async (el) => {
+        const usage = el.querySelector('#wallet-usage');
+        const rows = usage.querySelectorAll('.wallet-usage-row:not(.wallet-usage-head)');
+        expect(rows.length).toBe(2); // Sonnet + Voice; the 40-day-old GPT debit is out of range
+        expect(rows[0].textContent).toContain('Claude Sonnet 5.5');
+        expect(rows[0].textContent).toContain('6');
+        expect(usage.textContent).toContain('Voice');
+        expect(usage.querySelector('.wallet-usage-total').textContent).toBe('7');
+        expect(usage.textContent).not.toContain('gpt-5-mini');
+      });
+    });
+
+    it('counts a month past the 1,000-row cap and still shows the purchases', async () => {
+      configureSub({ isPro: true });
+      const busy = Array.from({ length: 1500 }, (_, i) => ({
+        type: 'debit', pool: 'standard', amount: 1, model: 'gpt-5-mini', metadata: {},
+        created_at: new Date(Date.now() - i * 60000).toISOString(),
+      }));
+      busy.push({ type: 'topup', pool: 'standard', amount: 2500, model: null, metadata: {}, created_at: new Date(Date.now() - 10 * 86400000).toISOString() });
+      await withLedger(async (el) => {
+        expect(el.querySelector('#wallet-usage .wallet-usage-total').textContent).toBe('1,500');
+        expect(el.querySelectorAll('#wallet-transactions .wallet-tx-row').length).toBe(1);
+        expect(el.querySelector('#wallet-transactions').textContent).toContain('Top-up');
+      }, busy);
+    });
+
+    it('lists purchases, allowances and refunds in History, not spend', async () => {
+      configureSub({ isPro: true });
+      await withLedger(async (el) => {
+        const rows = el.querySelectorAll('#wallet-transactions .wallet-tx-row');
+        expect(rows.length).toBe(2); // top-up + refund
+        expect(el.querySelector('#wallet-transactions .tx-credit').textContent).toBe('+1,000');
+        expect(el.querySelector('#wallet-transactions .tx-debit').textContent).toBe('-500');
+        expect(el.querySelector('#wallet-transactions').textContent).not.toContain('Sonnet');
+      });
     });
 
     it('shows the offline note when there is no DB client', async () => {
       const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: BAL() } });
       await new Promise(r => setTimeout(r, 0));
-      expect(el.querySelector('#wallet-transactions').textContent).toContain('Sign in to view');
+      expect(el.querySelector('#wallet-transactions').textContent).toContain('Sign in to see');
+      expect(el.querySelector('#wallet-usage').textContent).toContain('Sign in to see');
     });
   });
 

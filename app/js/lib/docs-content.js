@@ -190,7 +190,7 @@
       </ul>
 
       <h2>Paid Models</h2>
-      <p>Paid models spend tokens from the pool in their Tier column: Standard (with Pro), Claude, or Premium. The free model (Gemini 3.5 Flash-Lite) is unlimited. See your balance under <strong>Usage</strong> in the account menu.</p>
+      <p>Paid models spend tokens from the pool in their Tier column: Standard (with Pro), Claude, or Premium. The free model (Gemini 3.5 Flash-Lite) is unlimited. See your balance under <strong>Billing</strong> in the account menu.</p>
     `; },
 
     get 'tokens'() { return `
