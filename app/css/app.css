@@ -9093,6 +9093,7 @@ html:has(.space-reactor) .jv-pp-reactor {
   align-items: center;
   gap: 10px;
 }
+.vault-subsection-note { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; }
 
 @media (max-width: 768px) {
   .vault-stack-grid { grid-template-columns: 1fr; }
@@ -9207,6 +9208,41 @@ html:has(.space-reactor) .jv-pp-reactor {
   background: var(--panel-bg);
   border: 1px dashed var(--border);
   border-radius: var(--radius, 10px);
+}
+
+/* ── Billing: cards, the buy slider, the task calculator ───── */
+.wallet-card { background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px); padding:16px 20px; }
+.wallet-card-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+.wallet-card-head .wallet-section-title { margin:0; }
+.wallet-label { font-size:var(--text-sm); color:var(--text-muted); }
+.wallet-big { font-size:var(--text-xl); font-weight:var(--fw-bold); color:var(--text); font-variant-numeric:tabular-nums; }
+.wallet-mid { font-size:var(--text-md); font-weight:var(--fw-medium); color:var(--text); font-variant-numeric:tabular-nums; }
+.wallet-balance-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
+.wallet-balance-top > div { display:flex; flex-direction:column; gap:2px; }
+.wallet-balance-used { text-align:right; }
+.wallet-meter { height:6px; border-radius:3px; background:var(--border); overflow:hidden; margin:14px 0 10px; }
+.wallet-meter span { display:block; height:100%; background:var(--accent); transition:width .3s; }
+.wallet-signin { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0 0 12px; }
+.wallet-slider { width:100%; margin:4px 0 12px; accent-color:var(--accent); }
+.wallet-buy-readout { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+.wallet-packs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+.wallet-pack { border:1px solid var(--border); }
+.wallet-pack.active { border-color:var(--accent); color:var(--text); font-weight:var(--fw-medium); }
+.wallet-buys-intro { margin:0 0 8px; }
+.wallet-buys { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:16px; }
+.wallet-buys-item { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:var(--radius, 10px); background:var(--tint, var(--bg-alt)); }
+.wallet-buy { width:100%; }
+.wallet-task-pick { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.wallet-task-pick select { flex:1 1 200px; min-width:0; }
+.wallet-task-out { display:flex; align-items:baseline; gap:8px; }
+.wallet-prices { display:flex; flex-direction:column; }
+.wallet-price-row { display:grid; grid-template-columns:minmax(0, 1fr) 100px 90px; gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:var(--text-sm); }
+.wallet-price-row:first-child { border-top:0; }
+@media (max-width: 480px) {
+  .wallet-card { padding:14px 14px; }
+  .wallet-balance-used { text-align:left; }
+  .wallet-price-row { grid-template-columns:minmax(0, 1fr) 80px 72px; gap:8px; }
+  .wallet-task-pick select { font-size:16px; } /* iOS zooms into smaller fields */
 }
 
 /* ── Billing: balance in the header and the account menu ───── */

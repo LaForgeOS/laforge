@@ -37,13 +37,8 @@ const fireChange = (cb, checked) => {
   cb.dispatchEvent(new window.Event('change', { bubbles: true }));
 };
 
-beforeEach(() => {
-  // Pro so paid-model toggles render enabled (not locked).
-  globalThis.Subscription = { isPro: () => true, getAddons: () => ['claude', 'premium'] };
-});
-afterEach(() => { delete globalThis.Subscription; });
-
-const mount = () => mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
+// Signed in, so paid-model toggles render enabled (they run on the token balance).
+const mount = () => mountView(VaultView, { state: { user: { id: 'u1' }, enabled_models: {}, token_balance: { pools: {} } } });
 
 describe('VaultView render', () => {
   it('renders the model selector with model cards', async () => {
@@ -69,7 +64,7 @@ describe('VaultView model toggle', () => {
     const { el } = await mount();
     const id = paidModel().id;
     const cb = toggleFor(el, id);
-    expect(cb.disabled).toBe(false); // available as Pro
+    expect(cb.disabled).toBe(false); // signed in: paid models can be switched on
     fireChange(cb, true);
 
     expect(mocks.State.get('enabled_models')[id]).toBe(true);
@@ -173,13 +168,20 @@ describe('VaultView header row', () => {
     }
   });
 
-  it('draws again when the plan loads after the page opened', async () => {
-    globalThis.Subscription = { isPro: () => false, getAddons: () => [] };
+  it('unlocks the paid models when the user signs in', async () => {
     const { el } = await mountView(VaultView, { state: { enabled_models: {}, token_balance: { pools: {} } } });
     const locked = () => el.querySelector('.vault-model-card[data-model="gpt-5-mini"]').classList.contains('vault-model-locked');
     expect(locked()).toBe(true);
-    globalThis.Subscription = { isPro: () => true, getAddons: () => [] };
+    mocks.State.set('user', { id: 'u1' });
+    // The app announces a sign-in's account load with this event.
     document.dispatchEvent(new CustomEvent('nice:subscription-change'));
     expect(locked()).toBe(false);
+  });
+
+  it('groups the paid models as one, with no plan or add-on badges', async () => {
+    const { el } = await mount();
+    const titles = [...el.querySelectorAll('.vault-subsection-title')].map(t => t.textContent.trim());
+    expect(titles).toEqual(['Free', 'Uses tokens']);
+    expect(el.textContent).not.toMatch(/Included in Pro|add-on/i);
   });
 });

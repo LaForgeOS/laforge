@@ -277,17 +277,14 @@ const LLMConfig = (() => {
     return n ? `${n} ${n === 1 ? 'token' : 'tokens'} a message` : 'Free';
   }
 
-  /* The plan can run the model: free models always, paid ones with Pro plus
-     the pool's add-on. The token balance is left out on purpose: an empty
-     pool keeps its card, and the server's 402 says so on that card. */
+  /* The user can run the model: free models always, paid ones once signed
+     in (they draw on the token balance, which nice-ai checks per message;
+     an empty balance keeps the model, and the reply says so). */
   function planAllows(id) {
-    // The user's own key: their provider bills them, not a NICE plan.
+    // The user's own key: their provider bills them, not La Forge.
     if (_own(id)) return true;
     if (typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return true;
-    if (typeof Subscription === 'undefined' || !Subscription.isPro || !Subscription.isPro()) return false;
-    const addon = TokenConfig.requiredAddon(TokenConfig.poolFor(id));
-    const addons = Subscription.getAddons ? Subscription.getAddons() : [];
-    return !addon || addons.includes(addon);
+    return !!(typeof State !== 'undefined' && State.get && State.get('user'));
   }
 
   /* Which models the menus show: every one, only open-weight ones or only

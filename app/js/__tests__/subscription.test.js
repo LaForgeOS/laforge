@@ -60,43 +60,24 @@ describe('Subscription.handleBillingError', () => {
     expect(Notify.send).not.toHaveBeenCalled();
   });
 
-  it('renders an upgrade CTA for subscription_required', () => {
-    Subscription.handleBillingError({ code: 'subscription_required', error: 'Pro required' });
+  it('says it is out of tokens, in the server words, with no plan to buy', () => {
+    Subscription.handleBillingError({ code: 'insufficient_tokens', error: 'This model costs 8 tokens a message and you have 3 left.', pool: 'standard', weight: 8, remaining: 3 });
     expect(Notify.send).toHaveBeenCalledTimes(1);
     const arg = Notify.send.mock.calls[0][0];
-    expect(arg.title).toMatch(/Pro/i);
-    expect(arg.message).toContain('Pro');
+    expect(arg.title).toBe('Not enough tokens');
+    expect(arg.message).toContain('8 tokens a message');
+    expect(arg.actionLabel).toBe('Buy tokens');
+    expect(`${arg.title} ${arg.message}`).not.toMatch(/\bPro\b|add-on|standard/i);
   });
 
-  it('renders the add-on name for addon_required', () => {
-    Subscription.handleBillingError({
-      code: 'addon_required',
-      error: 'Needs claude add-on',
-      required_addon: 'claude',
-    });
-    expect(Notify.send).toHaveBeenCalledTimes(1);
-    const arg = Notify.send.mock.calls[0][0];
-    expect(arg.title).toMatch(/Claude/i);
-  });
-
-  it('surfaces the pool name for insufficient_tokens', () => {
-    Subscription.handleBillingError({
-      code: 'insufficient_tokens',
-      error: 'Out of tokens',
-      pool: 'premium',
-      weight: 15,
-      remaining: 3,
-    });
-    expect(Notify.send).toHaveBeenCalledTimes(1);
-    const arg = Notify.send.mock.calls[0][0];
-    expect(arg.title).toMatch(/premium/);
-  });
-
-  it('renders an update-card CTA for past_due', () => {
-    Subscription.handleBillingError({ code: 'past_due' });
-    expect(Notify.send).toHaveBeenCalledTimes(1);
-    const arg = Notify.send.mock.calls[0][0];
-    expect(arg.title).toMatch(/Payment/i);
+  it('reads an old plan code from a stale server the same way', () => {
+    for (const code of ['subscription_required', 'addon_required', 'past_due']) {
+      Notify.send.mockClear();
+      Subscription.handleBillingError({ code });
+      const arg = Notify.send.mock.calls[0][0];
+      expect(arg.title).toBe('Not enough tokens');
+      expect(arg.message).not.toMatch(/\bPro\b|add-on|subscribe/i);
+    }
   });
 
   it('attaches a persistent Wallet CTA the user can act on', () => {
@@ -331,10 +312,10 @@ describe('Subscription auto-enable hydrates State on repeat init', () => {
     delete window.NICE_CONFIG;
   });
 
-  it('widens the entitlement set when fingerprint changes (free → pro)', async () => {
-    // Represents an upgrade: last session was free, this session is pro.
-    // The function should expand the set to include newly-entitled
-    // models and update the fingerprint.
+  it('switches every model on once for an account last seen under a plan', async () => {
+    // One token balance since 2026-12-03: an account from the plan days
+    // (fingerprint 'free|') gets every model on, and the fingerprint moves
+    // to 'tokens' so its own switches stand afterwards.
 
     window.NICE_CONFIG = { paywallEnabled: false };
     localStorage._s['nice-subscription-last-entitlement'] = 'free|';
@@ -347,7 +328,8 @@ describe('Subscription auto-enable hydrates State on repeat init', () => {
     const afterInit = State.get('enabled_models');
     expect(afterInit['gpt-5-mini']).toBe(true);
     expect(afterInit['claude-4-6-sonnet']).toBe(true);
-    expect(localStorage._s['nice-subscription-last-entitlement']).toBe('pro|claude,premium');
+    expect(afterInit['claude-5-2-fable']).toBe(true);
+    expect(localStorage._s['nice-subscription-last-entitlement']).toBe('tokens');
 
     delete window.NICE_CONFIG;
   });
@@ -356,7 +338,7 @@ describe('Subscription auto-enable hydrates State on repeat init', () => {
     window.NICE_CONFIG = { paywallEnabled: false };
     const pristine = { 'gemini-2-5-flash': true, 'gpt-5-mini': true };
     State.set('enabled_models', pristine);
-    localStorage._s['nice-subscription-last-entitlement'] = 'pro|claude,premium';
+    localStorage._s['nice-subscription-last-entitlement'] = 'tokens';
     localStorage._s['nice-enabled-models'] = JSON.stringify(pristine);
 
     await Subscription.init();

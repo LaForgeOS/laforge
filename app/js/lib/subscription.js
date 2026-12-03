@@ -295,35 +295,13 @@ const Subscription = (() => {
     if (!body || !body.code) return false;
     if (typeof Notify === 'undefined') return true;
 
-    let title   = 'Payment required';
-    let message = body.error || 'Something went wrong.';
-    let action  = 'Open Billing';
-    switch (body.code) {
-      case 'subscription_required':
-        title   = 'NICE Pro required';
-        message = body.error || 'Upgrade to NICE Pro to use this model.';
-        action  = 'Upgrade to Pro';
-        break;
-      case 'addon_required':
-        title   = ((body.required_addon || 'Add-on') + ' add-on required')
-                    .replace(/^\w/, (c) => c.toUpperCase());
-        message = body.error || 'Enable the add-on to use this model.';
-        action  = 'Get add-on';
-        break;
-      case 'insufficient_tokens':
-        title   = 'Out of ' + (body.pool || '') + ' tokens';
-        message = body.error || 'Top up your balance or switch to the free Gemini model.';
-        action  = 'Buy tokens';
-        break;
-      case 'past_due':
-        title   = 'Payment failed';
-        message = body.error || 'Update your card on the Billing page to continue.';
-        action  = 'Update card';
-        break;
-    }
-    // Persistent + a Wallet CTA. A billing block the user can't act on is the
-    // bug this fixes: the toast routes to the Wallet, where every pool's
-    // top-ups, the add-on cards, and (when past_due) the update-card path live.
+    // One token balance since 2026-12-03: every block is "not enough
+    // tokens", and the way out is the Billing page. Old plan codes from a
+    // stale server read the same way.
+    const title   = 'Not enough tokens';
+    const message = body.error || "You're out of tokens. Buy tokens on the Billing page, or switch to a free model.";
+    const action  = 'Buy tokens';
+    // Persistent, with a way to act on it: Billing, where tokens are bought.
     Notify.send({
       title, message, type: 'budget_alert', persistent: true,
       actionLabel: action,
@@ -339,34 +317,18 @@ const Subscription = (() => {
   /** Surface a single toast per (from) model when nice-ai's auto_downgrade
       kicked in. Body shape from nice-ai v85:
         { from, to, reason, message }
-      Reason mirrors BillingErrorCode (subscription_required | addon_required |
-      insufficient_tokens | past_due). */
+      Reason is insufficient_tokens now that there are no plans. */
   function handleDowngrade(downgraded) {
     if (!downgraded || typeof downgraded.from !== 'string') return false;
     if (typeof Notify === 'undefined') return false;
     if (_downgradeNotified.has(downgraded.from)) return false;
     _downgradeNotified.add(downgraded.from);
 
-    let title = 'Switched to Gemini Flash';
-    switch (downgraded.reason) {
-      case 'subscription_required':
-        title = downgraded.from.startsWith('claude')
-          ? 'Claude add-on required'
-          : 'NICE Pro required';
-        break;
-      case 'addon_required':
-        title = 'Add-on required';
-        break;
-      case 'insufficient_tokens':
-        title = 'Out of tokens';
-        break;
-      case 'past_due':
-        title = 'Payment failed';
-        break;
-    }
-    const fromShort = downgraded.from.replace(/-/g, ' ');
-    const message = (downgraded.message || 'Running on free Gemini Flash for this session.')
-      + ' Subscribe to use ' + fromShort + '.';
+    // The balance didn't cover the model, so nice-ai answered on the free
+    // model instead.
+    const name = typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(downgraded.from) : downgraded.from;
+    const title = 'Switched to a free model';
+    const message = `Your balance didn't cover ${name}, so a free model answered. Buy tokens on the Billing page to use ${name} again.`;
     Notify.send({ title, message, type: 'budget_alert' });
     return true;
   }
@@ -487,6 +449,31 @@ const Subscription = (() => {
     _openPaymentLink(_withUserRef(cfg.paymentLinkUrl, user));
   }
 
+  /** Buy `tokens` La Forge tokens (100 to 5,000, in hundreds) at
+      TokenConfig.packPrice. The stripe-tokens function prices the purchase
+      itself and returns a Stripe Checkout URL; the webhook credits the
+      balance once it's paid. Resolves false when it couldn't start. */
+  async function buyTokens(tokens) {
+    const user = typeof State !== 'undefined' ? State.get('user') : null;
+    if (!user) {
+      if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open();
+      else if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in to buy tokens', message: 'Sign in first, then buy tokens.', type: 'warning' });
+      return false;
+    }
+    if (typeof TokenConfig === 'undefined' || !TokenConfig.validTokens(tokens)) return false;
+    if (typeof SB === 'undefined' || !SB.isReady || !SB.isReady()) return false;
+    const mode = (typeof StripeConfig !== 'undefined' && StripeConfig.activeMode) ? StripeConfig.activeMode() : 'live';
+    try {
+      const { data, error } = await SB.client.functions.invoke('stripe-tokens', { body: { tokens, mode } });
+      if (error || !data || !data.url) throw error || new Error('no checkout');
+      _openPaymentLink(data.url);
+      return true;
+    } catch {
+      if (typeof Notify !== 'undefined') Notify.send({ title: "Couldn't start checkout", message: 'Try again in a moment.', type: 'error' });
+      return false;
+    }
+  }
+
   /** Legacy: kept for the upgrade modal in case it's still wired through
       a per-spaceship class upgrade path. New code should use subscribe(). */
   async function upgradeSpaceship(planId, spaceshipId, fromClass) {
@@ -560,9 +547,11 @@ const Subscription = (() => {
 
   function _autoEnableEntitled() {
     if (typeof TokenConfig === 'undefined' || !TokenConfig.MODELS) return;
-    const pro = isPro();
-    const addons = getAddons().slice().sort();
-    const fingerprint = (pro ? 'pro' : 'free') + '|' + addons.join(',');
+    // One token balance since 2026-12-03: every model is open to everyone,
+    // so the fingerprint is the same for all. An account last seen under a
+    // plan (or never) gets every model switched on once; after that its own
+    // switches stand.
+    const fingerprint = 'tokens';
 
     let previous = null;
     try { previous = localStorage.getItem(_AUTO_ENABLE_KEY); } catch { /* ignore */ }
@@ -599,12 +588,7 @@ const Subscription = (() => {
         next[modelId] = true;
         continue;
       }
-      const requiredAddon = (TokenConfig.POOLS?.[meta.pool] || {}).requiresAddon || null;
-      const entitled = pro && (!requiredAddon || addons.includes(requiredAddon));
-      if (entitled) next[modelId] = true;
-      // Not entitled → leave the existing value untouched. Flipping
-      // off would erase a user's explicit preference and is beyond
-      // this helper's scope.
+      next[modelId] = true;
     }
 
     if (typeof State !== 'undefined') State.set('enabled_models', next);
@@ -650,6 +634,7 @@ const Subscription = (() => {
     subscribe,
     setAddon,
     buyTopUp,
+    buyTokens,
     upgradeSpaceship,
     openBillingPortal,
     handleBillingError,

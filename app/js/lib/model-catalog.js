@@ -74,12 +74,12 @@
     { id: 'mistral-large-4',  name: 'Mistral Large 4',   provider: 'Mistral AI', speed: 'medium', quality: 'excellent', desc: 'Mistral\'s open-weight flagship. Long context, and it reads images.', icon: 'circle', vision: true,  pdf: false, audio: false, video: false, open: true },
     { id: 'mistral-small-4',  name: 'Mistral Small 4',   provider: 'Mistral AI', speed: 'fast',   quality: 'good',      desc: 'Mistral\'s small open model. Quick and inexpensive, and it reads images.', icon: 'circle', vision: true,  pdf: false, audio: false, video: false, open: true },
 
-    // ── Claude pool (Claude add-on)
+    // ── Claude (paid, from the token balance)
     { id: 'claude-4-6-sonnet', name: 'Claude Sonnet 5.5', provider: 'Anthropic', speed: 'fast',    quality: 'excellent', desc: 'Best balance of speed, cost, and intelligence. Production default.', icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true, was: ['Claude 4.6 Sonnet'] },
     { id: 'claude-4-7-opus',   name: 'Claude Opus 5.5',   provider: 'Anthropic', speed: 'slow',    quality: 'best',      desc: 'Expert writing and nuanced synthesis. Premium flagship.',            icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true, was: ['Claude 4.7 Opus'] },
     { id: 'claude-5-2-fable',  name: 'Claude Fable 5.2',  provider: 'Anthropic', speed: 'slow',    quality: 'best',      desc: 'Anthropic\'s most capable model, for the hardest reasoning and long agent work.', icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
 
-    // ── Premium pool (Premium add-on)
+    // ── Flagships (paid, from the token balance)
     { id: 'gpt-5-4-pro',      name: 'GPT-6.2 Astra',     provider: 'OpenAI',    speed: 'medium',  quality: 'best',      desc: 'Complex reasoning and coding, multimodal. OpenAI\'s flagship.',           icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['GPT-5.4 Pro'] },
     { id: 'openai-o3',        name: 'GPT-6.2 Sol',       provider: 'OpenAI',    speed: 'medium',  quality: 'best',      desc: 'Frontier reasoning and STEM solving at a working price.',       icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['OpenAI o3'] },
     { id: 'gemini-2-5-pro',   name: 'Gemini 4 Carbon',   provider: 'Google',    speed: 'medium',  quality: 'excellent', desc: 'Native multimodal synthesis. 1M+ token context window.',             icon: 'circle', vision: true,  pdf: true,  audio: true,  video: true, search: true, was: ['Gemini 2.5 Pro'] },

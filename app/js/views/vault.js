@@ -1,11 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Vault View (Models)
-   AI Model selector. NICE is the LLM provider — users toggle which
-   models their agents can use, gated by their plan + add-ons.
-     - Free models: always on, no tokens consumed (Gemini 3.5 Flash-Lite)
-     - Standard pool: included in Pro
-     - Claude pool: requires Claude add-on
-     - Premium pool: requires Premium add-on
+   AI Model selector. La Forge hosts the models; users toggle which ones
+   the chat, Code and agents offer.
+     - Free models: always on, no tokens used
+     - Paid models: each message costs its price from the one token
+       balance (bought on Billing); anyone signed in can switch them on
 ═══════════════════════════════════════════════════════════════════ */
 
 const VaultView = (() => {
@@ -19,30 +18,28 @@ const VaultView = (() => {
      for legacy callers (agent-builder, settings, docs). */
   const MODEL_CATALOG = ModelCatalog.MODEL_CATALOG;
 
-  const POOL_LABELS = { standard: 'Standard', claude: 'Claude', premium: 'Premium' };
-  const POOL_BADGES = {
-    standard: { label: 'Included in Pro', cls: 'tier-standard' },
-    claude:   { label: 'Claude add-on',   cls: 'tier-claude'   },
-    premium:  { label: 'Premium add-on',  cls: 'tier-premium'  },
-  };
   const SPEED_BARS = { fastest: '●●●●○', fast: '●●●○○', medium: '●●○○○', slow: '●○○○○' };
   const QUALITY_BARS = { best: '●●●●●', excellent: '●●●●○', good: '●●●○○', basic: '●●○○○' };
 
   /* ── Pool helpers ─────────────────────────────────────────────── */
-  function _modelsByPool(poolId) {
-    return MODEL_CATALOG.filter(m => TokenConfig.poolFor(m.id) === poolId);
-  }
 
   function _freeModels() {
     return MODEL_CATALOG.filter(m => TokenConfig.isFreeModel(m.id));
+  }
+
+  // The models that draw on the balance, cheapest first.
+  function _paidModels() {
+    return MODEL_CATALOG.filter(m => !TokenConfig.isFreeModel(m.id))
+      .sort((a, b) => (TokenConfig.weightFor(a.id) || 0) - (TokenConfig.weightFor(b.id) || 0));
   }
 
 
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
     _el = el;
-    const isPro = typeof Subscription !== 'undefined' && Subscription.isPro && Subscription.isPro();
-    const userAddons = typeof Subscription !== 'undefined' && Subscription.getAddons ? Subscription.getAddons() : [];
+    // Paid models run on the token balance: anyone signed in can switch
+    // them on, and each message draws its price (nice-ai checks).
+    const signedIn = !!(typeof State !== 'undefined' && State.get('user'));
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
     _drawn = _planKey();
@@ -79,25 +76,14 @@ const VaultView = (() => {
                 ${_freeModels().map(m => _renderModelCard(m, enabled, true, _view)).join('')}
               </div>
             </div>
-            <!-- Standard Pool (Pro plan) -->
+            <!-- Paid: one token balance, cheapest first -->
             <div class="vault-subsection">
-              <h4 class="vault-subsection-title">Standard ${_sectionBadge('standard', isPro, userAddons)}</h4>
+              <h4 class="vault-subsection-title">Uses tokens</h4>
+              <p class="vault-subsection-note">${signedIn
+                ? 'Each message costs the price on its card, from your token balance. <a href="#/billing">Buy tokens on the Billing page</a>.'
+                : 'Each message costs the price on its card, from a token balance. Sign in to buy tokens and switch these on.'}</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
-                ${_modelsByPool('standard').map(m => _renderModelCard(m, enabled, isPro, _view)).join('')}
-              </div>
-            </div>
-            <!-- Claude Pool (Claude add-on) -->
-            <div class="vault-subsection">
-              <h4 class="vault-subsection-title">Claude ${_sectionBadge('claude', isPro, userAddons)}</h4>
-              <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
-                ${_modelsByPool('claude').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('claude'), _view)).join('')}
-              </div>
-            </div>
-            <!-- Premium Pool (Premium add-on) -->
-            <div class="vault-subsection">
-              <h4 class="vault-subsection-title">Premium ${_sectionBadge('premium', isPro, userAddons)}</h4>
-              <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
-                ${_modelsByPool('premium').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('premium'), _view)).join('')}
+                ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>
             </div>
           </div>
@@ -137,29 +123,6 @@ const VaultView = (() => {
           </div>
           <p class="vault-stacks-intro">${_esc(KIND_HELP)}</p>
         </div>`;
-  }
-
-  /* ── Section badge (status of pool entitlement) ────────────────── */
-  function _sectionBadge(poolId, isPro, addons) {
-    const badge = POOL_BADGES[poolId];
-    if (!badge) return '';
-    const requiredAddon = TokenConfig.requiredAddon(poolId);
-    const entitled = isPro && (requiredAddon === null || addons.includes(requiredAddon));
-    // What the section needs, in plain words; prices and token allowances
-    // are the Wallet's. A plan you don't have reads dashed.
-    const cls = entitled ? badge.cls : 'tier-locked';
-    return `<span class="vault-section-badge ${cls}">${_esc(badge.label)}</span>`;
-  }
-
-  /* ── Upsell banner shown under a locked section ────────────────── */
-  function _upsellBanner(name, copy) {
-    return `
-      <div class="vault-upsell">
-        <span class="vault-upsell-icon">🔒</span>
-        <p class="vault-upsell-copy">${_esc(copy)}</p>
-        <button class="btn btn-sm btn-primary" id="vault-upsell-${_esc(name).toLowerCase().replace(/[^a-z0-9]+/g, '-')}">Unlock</button>
-      </div>
-    `;
   }
 
   /* ── Model Card ─────────────────────────────────────────────── */
@@ -318,12 +281,6 @@ const VaultView = (() => {
       });
     });
 
-    // Upsell unlock buttons
-    el.querySelectorAll('[id^="vault-upsell-"]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (typeof UpgradeModal !== 'undefined') UpgradeModal.open();
-      });
-    });
   }
 
   /* ── Defaults ───────────────────────────────────────────────── */
@@ -333,8 +290,7 @@ const VaultView = (() => {
       if (saved) return saved;
     } catch { /* ignore */ }
 
-    // No saved toggles — defer to the TokenConfig SSOT (free models on,
-    // everything else off). Single source of truth shared with the boot
+    // No saved toggles — defer to the TokenConfig SSOT (every model on). Single source of truth shared with the boot
     // hydration in nice.js so the two never diverge.
     return TokenConfig.defaultEnabledModels();
   }
@@ -344,17 +300,14 @@ const VaultView = (() => {
   let _el = null, _drawn = '';
   let _view = 'grid'; // grid or list, for this visit to the app
   function _planKey() {
-    const sub = typeof Subscription !== 'undefined';
-    return JSON.stringify([
-      sub && Subscription.isPro ? Subscription.isPro() : false,
-      sub && Subscription.getAddons ? Subscription.getAddons() : [],
-    ]);
+    return JSON.stringify([!!(typeof State !== 'undefined' && State.get('user'))]);
   }
   function _onPlan() {
     if (!_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
     if (_planKey() !== _drawn) render(_el);
   }
   if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
+  if (typeof State !== 'undefined' && State.on) State.on('user', _onPlan);
 
   return { title, render, MODEL_CATALOG };
 })();

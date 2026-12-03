@@ -1,44 +1,36 @@
 /**
- * WalletView render tests — first consumer of the view-harness helper.
+ * Billing (WalletView) render tests.
  *
- * Pins the billing surface that real money flows through: plan/add-on cards,
- * Pro-gated token-balance + top-up sections, the past-due and self-host
- * banners, per-pool balance math, the transaction ledger, and that each
- * billing button dispatches the right Subscription call.
+ * Pins the page money flows through, on one token balance bought in packs:
+ * the balance and its pace, the buy slider (price from TokenConfig.packPrice,
+ * what it buys, one checkout per click), what a task costs, every model's
+ * price, and the usage and history from the token ledger.
  *
- * Loads the REAL Subscription + StripeConfig libs (so PLANS / ADDONS / top-up
- * data never drift from production) and overrides only the methods a test
- * needs to control (isPro / getAddons / paywallEnabled / getSubscription) plus
- * spies on the action methods.
+ * Loads the REAL Subscription, TokenConfig, ModelCatalog and LLMConfig libs
+ * so prices never drift, and spies only on Subscription.buyTokens.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 const mocks = installViewMocks();
-loadModule('lib/stripe-config.js'); // real top-up catalog
-loadModule('lib/subscription.js');  // real PLANS / ADDONS
-loadModule('lib/model-catalog.js'); // real model names for the usage table
+loadModule('lib/stripe-config.js');
+loadModule('lib/subscription.js');
+loadModule('lib/model-catalog.js'); // real model names
 loadModule('lib/llm-config.js');
 loadModule('views/wallet.js');
 
-/** Override the controllable surface of the real Subscription lib. */
-function configureSub({ isPro = false, addons = [], paywall = true, sub = null } = {}) {
-  Subscription.isPro = () => isPro;
-  Subscription.getAddons = () => addons;
+function configureSub({ paywall = true } = {}) {
   Subscription.paywallEnabled = () => paywall;
-  Subscription.getSubscription = async () => sub;
-  Subscription.subscribe = vi.fn(async () => {});
-  Subscription.openBillingPortal = vi.fn(async () => {});
-  Subscription.setAddon = vi.fn(async () => {});
-  Subscription.buyTopUp = vi.fn(async () => {});
+  Subscription.buyTokens = vi.fn(async () => true);
 }
 
 // A token_balance must exist in State or render's _awaitBalance polls for 3s.
-const BAL = (pools = {}) => ({ pools });
+const BAL = (purchased = 0) => ({ pools: { standard: { allowance: 0, used: 0, purchased } } });
+const USER = { id: 'u1' };
 
 beforeEach(() => {
-  configureSub();              // default: free user, paywall on
+  configureSub();
   globalThis.SB.client = null; // offline by default
 });
 
@@ -47,174 +39,120 @@ describe('WalletView', () => {
     expect(WalletView.title).toBe('Billing');
   });
 
-  it('renders the wallet shell without throwing (free user)', async () => {
-    const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-    expect(el.querySelector('.wallet-wrap')).toBeTruthy();
-    expect(el.innerHTML.length).toBeGreaterThan(0);
+  it('shows no plans or add-ons anywhere', async () => {
+    const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(10) } });
+    expect(el.textContent).not.toMatch(/NICE Pro|Upgrade to Pro|Cancel Pro|add-on/i); // Kimi K3.1 Pro is a model's name
+    expect(el.querySelector('.wallet-plan-card')).toBeNull();
   });
 
-  it('always renders the four plan + add-on cards', async () => {
-    const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-    expect(el.querySelectorAll('.wallet-plan-card').length).toBe(4);
-    expect(el.querySelector('[data-plan="free"]')).toBeTruthy();
-    expect(el.querySelector('[data-plan="pro"]')).toBeTruthy();
-    expect(el.querySelector('[data-addon="claude"]')).toBeTruthy();
-    expect(el.querySelector('[data-addon="premium"]')).toBeTruthy();
-  });
+  describe('balance', () => {
+    it('shows the balance for a signed-in user', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(1842) } });
+      expect(el.querySelector('.wallet-balance .wallet-big').textContent).toBe('1,842 tokens');
+    });
 
-  describe('free user', () => {
-    beforeEach(() => configureSub({ isPro: false }));
-
-    it('offers "Upgrade to Pro" and hides "Cancel Pro"', async () => {
+    it('asks a guest to sign in, and says the free models need no tokens', async () => {
       const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('[data-action="subscribe-pro"]')).toBeTruthy();
-      expect(el.querySelector('[data-action="cancel-pro"]')).toBeNull();
+      expect(el.querySelector('.wallet-signin').textContent).toContain('free models need no tokens');
+      expect(el.querySelector('[data-action="sign-in"]')).toBeTruthy();
+      expect(el.querySelector('#wallet-usage')).toBeNull();
     });
 
-    it('hides the token-balance section (Pro-gated)', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('.wallet-balance-grid')).toBeNull();
-    });
-
-    it('locks top-ups behind a Pro note instead of a grid', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('.wallet-locked-note')).toBeTruthy();
-      expect(el.querySelector('.wallet-topup-grid')).toBeNull();
-    });
-
-    it('disables the add-on buttons with "Pro required"', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      const claudeBtn = el.querySelector('[data-addon="claude"] button');
-      expect(claudeBtn.disabled).toBe(true);
-      expect(claudeBtn.textContent).toContain('Pro required');
-    });
-  });
-
-  describe('Pro user (no add-ons)', () => {
-    beforeEach(() => configureSub({ isPro: true, addons: [] }));
-
-    it('offers "Cancel Pro" and hides "Upgrade"', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('[data-action="cancel-pro"]')).toBeTruthy();
-      expect(el.querySelector('[data-action="subscribe-pro"]')).toBeNull();
-    });
-
-    it('renders the standard pool balance only', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      const cards = el.querySelectorAll('.wallet-balance-card');
-      expect(cards.length).toBe(1);
-      // Scope to the balance labels — the add-on card desc ("500 Claude
-      // tokens/month") always renders and would falsely match innerHTML.
-      const labels = [...el.querySelectorAll('.wallet-balance-label')].map(n => n.textContent);
-      expect(labels).toContain('Standard tokens');
-      expect(labels).not.toContain('Claude tokens');
-    });
-
-    it('shows standard top-ups but not claude/premium ones', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      const packs = el.querySelectorAll('.wallet-package');
-      expect(packs.length).toBeGreaterThan(0);
-      expect(el.querySelector('.wallet-package--standard')).toBeTruthy();
-      expect(el.querySelector('.wallet-package--claude')).toBeNull();
-    });
-
-    it('offers to add the Claude add-on', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      const btn = el.querySelector('[data-action="add-claude"]');
-      expect(btn).toBeTruthy();
-      expect(btn.disabled).toBe(false);
-    });
-
-    it('computes pool totals from allowance − used + purchased', async () => {
-      const pools = { standard: { allowance: 1000, used: 200, purchased: 50 } };
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL(pools) } });
-      const num = el.querySelector('.wallet-balance-num');
-      expect(num.textContent).toBe('850'); // (1000-200) + 50
-      expect(el.querySelector('.wallet-balance-breakdown').textContent).toContain('800');
-    });
-  });
-
-  describe('Pro user with the Claude add-on', () => {
-    beforeEach(() => configureSub({ isPro: true, addons: ['claude'] }));
-
-    it('renders the claude pool balance', async () => {
-      const pools = { standard: {}, claude: { allowance: 500, used: 0, purchased: 0 } };
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL(pools) } });
-      const labels = [...el.querySelectorAll('.wallet-balance-label')].map(n => n.textContent);
-      expect(labels).toContain('Claude tokens'); // the pool-balance card, not the add-on desc
-      expect(el.querySelectorAll('.wallet-balance-card').length).toBe(2); // standard + claude
-    });
-
-    it('offers to cancel the claude add-on (own Stripe subscription)', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      const btn = el.querySelector('[data-action="cancel-claude"]');
-      expect(btn).toBeTruthy();
-      expect(btn.textContent).toContain('Cancel add-on');
-    });
-
-    it('surfaces claude top-up packages', async () => {
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('.wallet-package--claude')).toBeTruthy();
-    });
-  });
-
-  describe('balance at a glance', () => {
-    it('lists only the pools the user holds tokens in', () => {
-      const parts = WalletView.balanceParts(BAL({
-        standard: { allowance: 1000, used: 200, purchased: 50 },
-        claude: { allowance: 0, used: 0, purchased: 0 },
-      }));
-      expect(parts).toEqual([{ pool: 'standard', label: 'Standard', left: 850 }]);
-      expect(WalletView.balanceParts(null)).toEqual([]);
-    });
-
-    it('puts the balance in the page header', async () => {
-      configureSub({ isPro: true });
+    it('puts the balance in the page header for a signed-in user', async () => {
       const slot = document.createElement('div');
       Router.headActions = () => slot;
       try {
-        await mountView(WalletView, { state: { token_balance: BAL({ standard: { allowance: 1000, used: 0, purchased: 0 } }) } });
-        expect(slot.textContent).toContain('1,000');
-        expect(slot.textContent).toContain('tokens left');
+        await mountView(WalletView, { state: { user: USER, token_balance: BAL(300) } });
+        expect(slot.textContent).toBe('300 tokens');
       } finally {
         delete Router.headActions;
       }
+    });
+
+    it('gives the account menu one balance', () => {
+      expect(WalletView.balanceParts(BAL(850))).toEqual([{ pool: 'standard', label: 'Tokens', left: 850 }]);
+      expect(WalletView.balanceParts(null)).toEqual([]);
     });
 
     it('says how long the balance lasts at the recent pace', () => {
       const now = Date.parse('2026-12-03T12:00:00Z');
       expect(WalletView.paceText(100, 0, now, now)).toContain('No tokens spent');
       expect(WalletView.paceText(0, 40, now - 86400000, now)).toBe('All of it is used.');
-      expect(WalletView.paceText(100, 50, NaN, now)).toContain('At this pace');
       expect(WalletView.paceText(5, 300, now - 30 * 86400000, now)).toContain('within a day');
       expect(WalletView.paceText(100000, 1, now - 30 * 86400000, now)).toContain('over a year');
-      // 300 left at 10 a day (300 over 30 days) lasts 30 days: early January.
-      expect(WalletView.paceText(300, 300, now - 30 * 86400000, now)).toBe('At this pace, it lasts until about Jan 2, 2027.'); // next year, so it says which
-      // One busy day counts as a day, not as a thirtieth of a month.
+      expect(WalletView.paceText(300, 300, now - 30 * 86400000, now)).toBe('At this pace, it lasts until about Jan 2, 2027.');
       expect(WalletView.paceText(100, 50, now - 3600000, now)).toBe('At this pace, it lasts until about Dec 5.');
+      expect(WalletView.paceText(100, 50, NaN, now)).toContain('At this pace');
     });
   });
 
-  describe('banners', () => {
-    it('shows the past-due recovery banner for a past_due subscriber', async () => {
-      configureSub({ isPro: false, sub: { status: 'past_due' } });
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('.wallet-past-due-banner')).toBeTruthy();
-      expect(el.querySelector('[data-action="fix-billing"]')).toBeTruthy();
+  describe('buying tokens', () => {
+    it('starts on the middle pack, priced by TokenConfig', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      expect(el.querySelector('#wallet-slider').value).toBe('1100');
+      expect(el.querySelector('#wallet-buy-price').textContent).toBe('$25.00');
+      expect(el.querySelector('#wallet-buy').textContent).toBe('Buy 1,100 tokens');
     });
 
-    it('shows the self-host banner when the paywall is disabled', async () => {
-      configureSub({ isPro: true, addons: ['claude', 'premium'], paywall: false });
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('.wallet-self-host-banner')).toBeTruthy();
+    it('reprices as the slider moves, and says what the amount buys', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      const slider = el.querySelector('#wallet-slider');
+      slider.value = '2500';
+      slider.dispatchEvent(new Event('input'));
+      expect(el.querySelector('#wallet-buy-price').textContent).toBe('$50.00');
+      expect(el.querySelector('#wallet-buy-rate').textContent).toBe('2.0¢ a token');
+      const buys = el.querySelector('#wallet-buys').textContent;
+      expect(buys).toContain('2,500GPT-6 Luna messages');
+      expect(buys).toContain(`${Math.floor(2500 / TokenConfig.weightFor('claude-4-7-opus'))}Claude Opus 5.5 messages`);
     });
 
-    it('omits both banners in the normal Pro case', async () => {
-      configureSub({ isPro: true });
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      expect(el.querySelector('.wallet-past-due-banner')).toBeNull();
-      expect(el.querySelector('.wallet-self-host-banner')).toBeNull();
+    it('jumps to a pack and marks it', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      el.querySelector('.wallet-pack[data-tokens="400"]').click();
+      expect(el.querySelector('#wallet-slider').value).toBe('400');
+      expect(el.querySelector('#wallet-buy-price').textContent).toBe('$10.00');
+      expect(el.querySelector('.wallet-pack.active').dataset.tokens).toBe('400');
     });
+
+    it('buys the slider\'s amount once per click', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      const buy = el.querySelector('#wallet-buy');
+      buy.click();
+      buy.click(); // second click while it opens is a no-op
+      expect(Subscription.buyTokens).toHaveBeenCalledTimes(1);
+      expect(Subscription.buyTokens).toHaveBeenCalledWith(1100);
+    });
+  });
+
+  describe('what things cost', () => {
+    it('prices a task: a chat reply once, a Code task at every step', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      const model = el.querySelector('#wallet-task-model');
+      const kind = el.querySelector('#wallet-task-kind');
+      expect(model.value).toBe('claude-4-6-sonnet');
+      const w = TokenConfig.weightFor('claude-4-6-sonnet');
+      expect(el.querySelector('#wallet-task-cost').textContent).toBe(`${w} tokens`);
+      kind.value = '2'; // a small Code task, about 8 steps
+      kind.dispatchEvent(new Event('change'));
+      expect(el.querySelector('#wallet-task-cost').textContent).toBe(`${w * 8} tokens`);
+      model.value = 'gemini-2-5-flash';
+      model.dispatchEvent(new Event('change'));
+      expect(el.querySelector('#wallet-task-cost').textContent).toBe('Free');
+    });
+
+    it('lists every model with its price, cheapest first', async () => {
+      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
+      const rows = [...el.querySelectorAll('.wallet-price-row')].map(r => r.children[1].textContent);
+      expect(rows.length).toBe(ModelCatalog.MODEL_CATALOG.length);
+      expect(rows[0]).toBe('Free');
+      expect(rows.at(-1)).toBe('16 tokens');
+    });
+  });
+
+  it('shows the self-host banner when the paywall is disabled', async () => {
+    configureSub({ paywall: false });
+    const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
+    expect(el.querySelector('.wallet-self-host-banner')).toBeTruthy();
   });
 
   describe('transaction ledger', () => {
@@ -276,7 +214,6 @@ describe('WalletView', () => {
     };
 
     it('groups the last 30 days of spend by model', async () => {
-      configureSub({ isPro: true });
       await withLedger(async (el) => {
         const usage = el.querySelector('#wallet-usage');
         const rows = usage.querySelectorAll('.wallet-usage-row:not(.wallet-usage-head)');
@@ -290,7 +227,6 @@ describe('WalletView', () => {
     });
 
     it('counts a month past the 1,000-row cap and still shows the purchases', async () => {
-      configureSub({ isPro: true });
       const busy = Array.from({ length: 1500 }, (_, i) => ({
         type: 'debit', pool: 'standard', amount: 1, model: 'gpt-5-mini', metadata: {},
         created_at: new Date(Date.now() - i * 60000).toISOString(),
@@ -299,12 +235,11 @@ describe('WalletView', () => {
       await withLedger(async (el) => {
         expect(el.querySelector('#wallet-usage .wallet-usage-total').textContent).toBe('1,500');
         expect(el.querySelectorAll('#wallet-transactions .wallet-tx-row').length).toBe(1);
-        expect(el.querySelector('#wallet-transactions').textContent).toContain('Top-up');
+        expect(el.querySelector('#wallet-transactions').textContent).toContain('Bought tokens');
       }, busy);
     });
 
-    it('lists purchases, allowances and refunds in History, not spend', async () => {
-      configureSub({ isPro: true });
+    it('lists purchases and refunds in History, not spend', async () => {
       await withLedger(async (el) => {
         const rows = el.querySelectorAll('#wallet-transactions .wallet-tx-row');
         expect(rows.length).toBe(2); // top-up + refund
@@ -322,38 +257,4 @@ describe('WalletView', () => {
     });
   });
 
-  describe('billing actions', () => {
-    it('subscribe-pro click calls Subscription.subscribe("pro")', async () => {
-      configureSub({ isPro: false });
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      el.querySelector('[data-action="subscribe-pro"]').click();
-      expect(Subscription.subscribe).toHaveBeenCalledWith('pro');
-    });
-
-    it('cancel-pro click opens the pro billing portal', async () => {
-      configureSub({ isPro: true });
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      el.querySelector('[data-action="cancel-pro"]').click();
-      expect(Subscription.openBillingPortal).toHaveBeenCalledWith('pro');
-    });
-
-    it('buy-topup click calls Subscription.buyTopUp with the pack id', async () => {
-      configureSub({ isPro: true });
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      const buyBtn = el.querySelector('.wallet-buy-btn[data-topup-id]');
-      const id = buyBtn.dataset.topupId;
-      buyBtn.click();
-      expect(Subscription.buyTopUp).toHaveBeenCalledWith(id);
-    });
-
-    it('guards against double-click double-charge by disabling the button', async () => {
-      configureSub({ isPro: false });
-      const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
-      const btn = el.querySelector('[data-action="subscribe-pro"]');
-      btn.click();
-      btn.click(); // second click while disabled is a no-op
-      expect(btn.disabled).toBe(true);
-      expect(Subscription.subscribe).toHaveBeenCalledTimes(1);
-    });
-  });
 });

@@ -11,45 +11,25 @@
    a single round-number credit unit ("1,000 tokens remaining") that
    maps cleanly to mission count. See fuelToMessages() below.
 
-   POOLS:
-     standard  — included in Pro. Covers GPT-6 Luna, GPT-OSS 120B,
-                 Grok 4.7, DeepSeek, Kimi, and Nemotron.
-     claude    — Claude add-on. Covers Claude Sonnet 5.5 and Opus 5.5.
-                 Expensive models have higher weights so Opus can't
-                 drain a month's allowance in a dozen messages.
-     premium   — Premium add-on. Covers GPT-6.2 Astra, GPT-6.2 Sol,
-                 and Gemini 4 Carbon.
-
-   Adding a new flagship family later is a config change: add a pool,
-   add the models with weights, and ship an add-on in subscription.js.
+   ONE BALANCE (2026-12-03): La Forge sells tokens in packs, with no plans
+   or add-ons. Every paid model draws on one balance, the `standard` pool
+   (the id stays; users just see "tokens"), and runs while the balance
+   covers its weight. Purchased tokens never expire. packPrice() is the
+   price rule for a purchase, mirrored by nice-functions'
+   _shared/token-packs.ts, which charges and credits it.
 ═══════════════════════════════════════════════════════════════════ */
 
 const TokenConfig = (() => {
-  /* ── Pool definitions ─────────────────────────────────────── */
-  /* Each pool has its own monthly allowance and is unlocked by the
-     base Pro plan or by an add-on. Adding a new flagship family is
-     a config change here plus a new entry in the MODELS map below. */
+  /* ── The balance ──────────────────────────────────────────── */
+  /* One pool: the token balance. Kept as a map so code that walks pools
+     keeps working; nothing refills it monthly and no add-on unlocks it. */
   const POOLS = {
     standard: {
       id: 'standard',
-      label: 'Standard',
-      description: 'Pro plan models: GPT-6 Luna, GPT-OSS, Grok, DeepSeek, Kimi, and Nemotron.',
-      monthlyAllowance: 1000,       // Pro plan grants this every billing cycle
-      requiresAddon: null,          // no add-on needed; included in Pro
-    },
-    claude: {
-      id: 'claude',
-      label: 'Claude',
-      description: 'Claude add-on: Sonnet 5.5, Opus 5.5.',
-      monthlyAllowance: 500,        // Claude add-on grants this every billing cycle
-      requiresAddon: 'claude',
-    },
-    premium: {
-      id: 'premium',
-      label: 'Premium',
-      description: 'Premium add-on: GPT-6.2 Astra, GPT-6.2 Sol, Gemini 4 Carbon.',
-      monthlyAllowance: 500,        // Premium add-on grants this every billing cycle
-      requiresAddon: 'premium',
+      label: 'Tokens',
+      description: 'Your token balance. Every paid model draws on it.',
+      monthlyAllowance: 0,
+      requiresAddon: null,
     },
   };
 
@@ -74,7 +54,9 @@ const TokenConfig = (() => {
     'gemini-2-5-flash':   { pool: null,       weight: 0,  tier: 'free',     pricing: { input: 0.30,  output: 2.50   } },
     'gemma-4-31b':        { pool: null,       weight: 0,  tier: 'free',     pricing: { input: 0,     output: 0      } },
 
-    // ── Standard pool (Pro plan, no add-on)
+    // ── Paid models: all draw on the one balance. Weights are tokens a
+    // message, set so a long message (about 15K tokens in, 3K out) still
+    // covers the provider's cost at 2¢ a token, the cheapest pack rate.
     'gpt-5-mini':         { pool: 'standard', weight: 1,  tier: 'standard', pricing: { input: 0.10,  output: 0.50   } },
     // Rates below are the 2026-11-28 lineup's (OpenRouter's list prices for
     // the model each id now runs; see model-catalog.js). Grok 4.7 and Kimi
@@ -91,20 +73,16 @@ const TokenConfig = (() => {
     // Terra costs ten times Luna on output, about Grok 4.7's rate, hence weight 3.
     'gpt-6-1-terra':      { pool: 'standard', weight: 3,  tier: 'standard', pricing: { input: 1.00,  output: 5.00   } },
 
-    // ── Claude pool (Claude add-on)
-    'claude-4-6-sonnet':  { pool: 'claude',   weight: 2,  tier: 'claude',   pricing: { input: 2.00,  output: 10.00  } },
-    'claude-4-7-opus':    { pool: 'claude',   weight: 8,  tier: 'claude',   pricing: { input: 4.00,  output: 20.00  } },
+    'claude-4-6-sonnet':  { pool: 'standard', weight: 4,  tier: 'standard', pricing: { input: 2.00,  output: 10.00  } },
+    'claude-4-7-opus':    { pool: 'standard', weight: 8,  tier: 'standard', pricing: { input: 4.00,  output: 20.00  } },
     // Fable costs twice Opus per token, so it weighs twice Opus per message.
-    'claude-5-2-fable':   { pool: 'claude',   weight: 16, tier: 'claude',   pricing: { input: 8.00,  output: 40.00  } },
+    'claude-5-2-fable':   { pool: 'standard', weight: 16, tier: 'standard', pricing: { input: 8.00,  output: 40.00  } },
 
-    // ── Premium pool (Premium add-on)
-    // 2026-11-28: the ids now run GPT-6.2 Astra, GPT-6.2 Sol and Gemini 4
-    // Carbon (nice-ai's model maps). Astra is the priciest model in the
-    // catalog, so its weight keeps the 500 premium allowance from draining
-    // at a loss; it must stay the highest premium weight.
-    'gpt-5-4-pro':        { pool: 'premium',  weight: 12, tier: 'premium',  pricing: { input: 8.00,  output: 40.00  } },
-    'openai-o3':          { pool: 'premium',  weight: 3,  tier: 'premium',  pricing: { input: 2.00,  output: 10.00  } },
-    'gemini-2-5-pro':     { pool: 'premium',  weight: 3,  tier: 'premium',  pricing: { input: 4.00,  output: 20.00  } },
+    // 2026-11-28: these ids run GPT-6.2 Astra, GPT-6.2 Sol and Gemini 4
+    // Carbon (nice-ai's model maps). Astra ties Fable as the priciest.
+    'gpt-5-4-pro':        { pool: 'standard', weight: 16, tier: 'standard', pricing: { input: 8.00,  output: 40.00  } },
+    'openai-o3':          { pool: 'standard', weight: 4,  tier: 'standard', pricing: { input: 2.00,  output: 10.00  } },
+    'gemini-2-5-pro':     { pool: 'standard', weight: 6,  tier: 'standard', pricing: { input: 4.00,  output: 20.00  } },
   };
 
   /* Retired ids that still appear in usage history (fuel_usage rows,
@@ -210,41 +188,52 @@ const TokenConfig = (() => {
     return { pool: poolFor(modelId), amount: weightFor(modelId) };
   }
 
-  /** SSOT for the default `enabled_models` map: which models are toggled
-      on for a user at a given entitlement. Free models are always on;
-      paid models are on iff the user is entitled (Pro + any required
-      add-on). With no args (anonymous / pre-auth) this yields the
-      free-only map. Both the boot hydration (nice.js) and the Vault
-      default (vault.js) consume this so there is ONE definition of
-      "which models default on", not two divergent ones. */
-  function defaultEnabledModels({ pro = false, addons = [] } = {}) {
+  /** SSOT for the default `enabled_models` map. With one token balance
+      and no plans, every model starts on: free ones always, paid ones run
+      while the balance covers them (nice-ai checks). The arguments are
+      left from the plan days and ignored. */
+  function defaultEnabledModels() {
     const out = {};
-    for (const [modelId, meta] of Object.entries(MODELS)) {
-      if (!meta || meta.pool === null || meta.weight === 0) {
-        out[modelId] = true; // free model — always on
-        continue;
-      }
-      const addon = POOLS[meta.pool]?.requiresAddon || null;
-      out[modelId] = pro && (addon === null || addons.includes(addon));
-    }
+    for (const modelId of Object.keys(MODELS)) out[modelId] = true;
     return out;
   }
 
-  /** Return a fresh empty pools object with allowances filled in
-      for whichever pools the user currently has access to. Called
-      on signup and on billing-cycle rollover. */
-  function initialPools({ pro = false, addons = [] } = {}) {
+  /** A fresh empty balance: one pool, nothing in it. */
+  function initialPools() {
     const out = {};
-    for (const poolId of Object.keys(POOLS)) {
-      const addon = POOLS[poolId].requiresAddon;
-      const entitled = pro && (addon === null || addons.includes(addon));
-      out[poolId] = {
-        allowance: entitled ? POOLS[poolId].monthlyAllowance : 0,
-        used: 0,
-        purchased: 0,
-      };
-    }
+    for (const poolId of Object.keys(POOLS)) out[poolId] = { allowance: 0, used: 0, purchased: 0 };
     return out;
+  }
+
+  /* ── Buying tokens ────────────────────────────────────────── */
+  /* The price rule for a purchase. Mirrors nice-functions'
+     _shared/token-packs.ts, which charges and credits it, so the slider
+     shows exactly what Stripe will take. Tokens come in hundreds from 100
+     to 5,000; 2.5¢ a token up to 400, falling in straight lines through
+     the packs to 2¢ from 2,500 on. */
+  const TOKENS_MIN = 100, TOKENS_MAX = 5000, TOKENS_STEP = 100;
+  const PACKS = [{ tokens: 400, cents: 1000 }, { tokens: 1100, cents: 2500 }, { tokens: 2500, cents: 5000 }];
+  const RATE_POINTS = [[400, 2.5], [1100, 25 / 11], [2500, 2.0]];
+
+  function validTokens(n) {
+    return Number.isInteger(n) && n >= TOKENS_MIN && n <= TOKENS_MAX && n % TOKENS_STEP === 0;
+  }
+
+  /** Cents a token at a purchase of `n` tokens. */
+  function rateCents(n) {
+    const [first, ...rest] = RATE_POINTS;
+    if (n <= first[0]) return first[1];
+    let prev = first;
+    for (const pt of rest) {
+      if (n <= pt[0]) return prev[1] + (n - prev[0]) / (pt[0] - prev[0]) * (pt[1] - prev[1]);
+      prev = pt;
+    }
+    return prev[1];
+  }
+
+  /** What `n` tokens cost, in whole cents. */
+  function packPrice(n) {
+    return Math.round(n * rateCents(n));
   }
 
   return {
@@ -253,6 +242,7 @@ const TokenConfig = (() => {
     monthlyAllowance, requiredAddon,
     remainingInPool, messagesRemainingFor, canRunModel, previewDebit,
     initialPools, defaultEnabledModels,
+    TOKENS_MIN, TOKENS_MAX, TOKENS_STEP, PACKS, validTokens, rateCents, packPrice,
   };
 })();
 

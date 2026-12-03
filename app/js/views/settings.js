@@ -131,53 +131,22 @@ const SettingsView = (() => {
           </div>
         </div>
 
-        <!-- Subscription -->
+        <!-- Tokens -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Subscription</h3>
+          <h3 class="settings-section-title">Tokens</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Current Plan</span>
-              <span class="settings-row-desc" id="set-plan-name">Loading...</span>
+              <span class="settings-row-name">Balance</span>
+              <span class="settings-row-desc" id="set-plan-name">The free models need no tokens.</span>
             </div>
-            <span class="settings-row-val" id="set-plan-badge" style="font-family:var(--font-m);font-size:.75rem;padding:4px 10px;border:1px solid var(--accent);border-radius:var(--radius);color:var(--accent);text-transform:uppercase;">—</span>
+            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Buy tokens</button>
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">AI Models</span>
-              <span class="settings-row-desc" id="set-token-desc">Models enabled in the Vault</span>
-            </div>
-            <div style="width:180px;">
-              <div class="cost-budget-bar" style="height:8px;margin-bottom:4px;">
-                <div class="cost-budget-fill" id="set-token-bar" style="width:0%"></div>
-              </div>
-              <span style="font-size:.68rem;color:var(--text-muted);" id="set-token-label">0 / 1,000</span>
-            </div>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Upgrade Plan</span>
-              <span class="settings-row-desc">Get more tokens and more models.</span>
-            </div>
-            <button class="btn btn-sm btn-primary" id="btn-upgrade-plan">Upgrade</button>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Billing History</span>
-              <span class="settings-row-desc">View past token purchases.</span>
+              <span class="settings-row-name">Billing history</span>
+              <span class="settings-row-desc">Tokens you bought, and what you spent them on.</span>
             </div>
             <div id="set-billing-history" style="font-size:.75rem;color:var(--text-muted);">Loading...</div>
-          </div>
-        </div>
-
-        <!-- Billing & Tokens -->
-        <div class="settings-section">
-          <h3 class="settings-section-title">Billing & Tokens</h3>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Buy Tokens</span>
-              <span class="settings-row-desc">Buy tokens for the paid models.</span>
-            </div>
-            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Buy Tokens</button>
           </div>
         </div>
 
@@ -509,45 +478,11 @@ const SettingsView = (() => {
     const user = State.get('user');
     if (!user) return;
 
-    // Plan info from the Subscription SSOT. The old hardcoded tier map only
-    // knew 'free' and the retired 'starpass', so paying Pro subscribers saw
-    // "Free" on the one page they open to verify their plan.
-    let plan = 'free';
-    let addons = [];
-    if (typeof Subscription !== 'undefined') {
-      const loadedFor = State.get('user')?.id;
-      await Subscription.init();
-      document.dispatchEvent(new CustomEvent('nice:subscription-change', { detail: { userId: loadedFor } }));
-      plan = Subscription.getCurrentPlan();
-      addons = Subscription.getAddons();
-    }
-
-    const tier = typeof Subscription !== 'undefined' ? Subscription.getPlanTier(plan) : { label: 'Free', price: 0, color: '#94a3b8' };
-    const addonNames = { claude: 'Claude add-on', premium: 'Premium add-on' };
-    const planLabel = tier.label
-      + (tier.price ? ` ($${tier.price}/mo)` : '')
-      + (addons.length ? ' + ' + addons.map(a => addonNames[a] || a).join(' + ') : '');
-
+    // The token balance (one balance, bought in packs).
     const planNameEl = document.getElementById('set-plan-name');
-    const planBadgeEl = document.getElementById('set-plan-badge');
-    if (planNameEl) planNameEl.textContent = planLabel;
-    if (planBadgeEl) {
-      planBadgeEl.textContent = tier.label;
-      planBadgeEl.style.color = `var(--mono, ${tier.color})`;
-      planBadgeEl.style.borderColor = `var(--mono, ${tier.color})`;
-    }
-
-    // LLM connections
-    const tokenLabel = document.getElementById('set-token-label');
-    const tokenBar = document.getElementById('set-token-bar');
-    const enabledMdls = State.get('enabled_models') || {};
-    const connections = Object.keys(enabledMdls).filter(k => enabledMdls[k]).length;
-    const totalModels = typeof VaultView !== 'undefined' && VaultView.MODEL_CATALOG ? VaultView.MODEL_CATALOG.length : 10;
-    if (tokenLabel) tokenLabel.textContent = `${connections} of ${totalModels} AI models enabled`;
-    if (tokenBar) {
-      const pct = (connections / totalModels) * 100;
-      tokenBar.style.width = pct + '%';
-      tokenBar.className = 'cost-budget-fill';
+    if (planNameEl && typeof TokenConfig !== 'undefined') {
+      const left = TokenConfig.remainingInPool((State.get('token_balance') || {}).pools || {}, 'standard');
+      planNameEl.textContent = `${left.toLocaleString()} ${left === 1 ? 'token' : 'tokens'} left. The free models need none.`;
     }
 
     // Billing history lives on the Billing page (token_transactions is the SSOT);
@@ -557,11 +492,6 @@ const SettingsView = (() => {
       historyEl.innerHTML = '<a href="#/billing" class="link">See your history on the Billing page</a>';
     }
 
-    // Upgrade button — plans are managed on the Billing page
-    document.getElementById('btn-upgrade-plan')?.addEventListener('click', () => {
-      if (typeof Router !== 'undefined') Router.navigate('#/billing');
-      else location.hash = '#/billing';
-    });
   }
 
   function destroy() {

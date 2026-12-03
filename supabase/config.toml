@@ -393,6 +393,10 @@ verify_jwt = false
 [functions.stripe-subscribe]
 verify_jwt = false
 
+# Checkout for token packs (2026-12-03); validates the user itself.
+[functions.stripe-tokens]
+verify_jwt = false
+
 [functions.browser-proxy]
 verify_jwt = false
 

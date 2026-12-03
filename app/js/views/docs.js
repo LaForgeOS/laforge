@@ -164,12 +164,13 @@ const DocsView = (() => {
     return body;
   }
 
-  // The tier is the token pool that pays for the model (none for the free one).
-  const _POOL_LABELS = { standard: 'Standard', claude: 'Claude', premium: 'Premium' };
+  // The price is what a message costs in tokens, from the one balance (none
+  // for the free models).
   function _renderLiveModelRows() {
     return VaultView.MODEL_CATALOG.map(m => {
-      const pool = typeof TokenConfig !== 'undefined' ? TokenConfig.poolFor(m.id) : null;
-      const tier = pool ? (_POOL_LABELS[pool] || pool) : 'Free';
+      const n = typeof TokenConfig !== 'undefined' && !TokenConfig.isFreeModel(m.id) ? TokenConfig.weightFor(m.id) : 0;
+      const pool = n > 0;
+      const tier = n ? `${n} ${n === 1 ? 'token' : 'tokens'} a message` : 'Free';
       return `
       <tr>
         <td>${_esc(m.name)}</td>
