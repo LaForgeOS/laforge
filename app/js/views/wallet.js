@@ -13,6 +13,9 @@
 const WalletView = (() => {
   const title = 'Billing';
   let _offBalance = null;
+  // Counts renders, so a usage query that comes back after the page drew
+  // again (another account, or signed out) paints nothing.
+  let _renders = 0;
   const _esc = Utils.esc;
   const _fmt = (n) => Math.round(n).toLocaleString();
   const _tokens = (n) => `${_fmt(n)} ${n === 1 ? 'token' : 'tokens'}`;
@@ -77,6 +80,10 @@ const WalletView = (() => {
 
   /* ── Render ─────────────────────────────────────────────────── */
   async function render(el) {
+    // Nothing learnt from an earlier render carries over: it may have been
+    // another account's, or a balance that has since moved.
+    _personal = null; _low = false; _pace = null;
+    const seq = ++_renders;
     try { await _awaitBalance(); } catch { /* ignore */ }
     if (typeof UpgradeModal !== 'undefined' && UpgradeModal.checkReturn) UpgradeModal.checkReturn();
 
@@ -102,7 +109,13 @@ const WalletView = (() => {
               <div class="wallet-balance-used"><span class="wallet-label">Used in the last 30 days</span><span class="wallet-mid" id="wallet-used">…</span></div>
             </div>
             <div class="wallet-meter" aria-hidden="true"><span id="wallet-meter-fill" style="width:${left > 0 ? 100 : 0}%"></span></div>
+            <p class="wallet-label wallet-meter-caption" id="wallet-meter-caption"></p>
             <p class="wallet-note"><span class="wallet-balance-pace" data-pace="${Utils.escAttr(POOL)}"></span> Tokens never expire.</p>
+            <div class="wallet-low" id="wallet-low" hidden>
+              <span class="status-dot dot-a" aria-hidden="true"></span>
+              <span id="wallet-low-text"></span>
+              <button type="button" class="btn btn-sm btn-primary" data-action="buy-more">Buy tokens</button>
+            </div>
             ` : `
             <p class="wallet-signin">The free models need no tokens. Sign in to buy tokens for the others and see your balance here.</p>
             <button type="button" class="btn btn-sm btn-primary" data-action="sign-in">Sign in</button>
@@ -116,11 +129,12 @@ const WalletView = (() => {
             <input type="range" class="wallet-slider" id="wallet-slider" min="${TokenConfig.TOKENS_MIN}" max="${TokenConfig.TOKENS_MAX}" step="${TokenConfig.TOKENS_STEP}" value="${start}" aria-label="Tokens to buy">
             <div class="wallet-buy-readout">
               <span><span class="wallet-big" id="wallet-buy-tokens">${_fmt(start)}</span> <span class="wallet-label">tokens</span></span>
-              <span class="wallet-buy-price"><span class="wallet-big" id="wallet-buy-price">${_usd(TokenConfig.packPrice(start))}</span> <span class="wallet-label" id="wallet-buy-rate"></span></span>
+              <span class="wallet-buy-price"><span class="wallet-big" id="wallet-buy-price">${_usd(TokenConfig.packPrice(start))}</span> <span class="wallet-label" id="wallet-buy-rate"></span> <span class="wallet-save" id="wallet-buy-save" hidden></span></span>
             </div>
             <div class="wallet-packs">
-              ${TokenConfig.PACKS.map(p => `<button type="button" class="btn btn-sm wallet-pack" data-tokens="${p.tokens}">${_fmt(p.tokens)} for ${_usd(p.cents)}</button>`).join('')}
+              ${TokenConfig.PACKS.map((p, i, all) => `<button type="button" class="btn btn-sm wallet-pack" data-tokens="${p.tokens}">${_fmt(p.tokens)} for ${_usd(p.cents)}${i === all.length - 1 ? ' <span class="wallet-best">Best value</span>' : ''}</button>`).join('')}
             </div>
+            <p class="wallet-buys-pace" id="wallet-buys-pace" hidden></p>
             <p class="wallet-label wallet-buys-intro">That's about</p>
             <div class="wallet-buys" id="wallet-buys"></div>
             <button type="button" class="btn btn-primary wallet-buy" id="wallet-buy">Buy ${_fmt(start)} tokens</button>
@@ -178,13 +192,13 @@ const WalletView = (() => {
     // header in step with the account menu's count.
     if (typeof State !== 'undefined' && State.on) {
       if (_offBalance) _offBalance();
-      State.on('token_balance', _paintHeadBalance);
-      _offBalance = () => { State.off && State.off('token_balance', _paintHeadBalance); _offBalance = null; };
+      State.on('token_balance', _onBalance);
+      _offBalance = () => { State.off && State.off('token_balance', _onBalance); _offBalance = null; };
     }
     _bindEvents(el);
     _paintBuy(el, start);
     _paintTask(el);
-    if (user) _loadTransactions();
+    if (user) _loadTransactions(seq);
   }
 
   /* ── Balance at a glance ───────────────────────────────────────
@@ -197,24 +211,49 @@ const WalletView = (() => {
 
   // Top right of the Billing header: the balance, for anyone signed in.
   function _paintHeadBalance() {
-    const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
-    if (!slot) return;
     // The big figure on the page follows the balance too.
     const big = document.querySelector('.wallet-balance .wallet-big');
     if (big) big.textContent = _tokens(_left());
+    const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
+    if (!slot) return;
     if (!State.get('user')) { slot.innerHTML = ''; return; }
-    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Token balance"><span class="wallet-head-part"><span class="wallet-head-num">${_fmt(_left())}</span> tokens</span></span>`;
+    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Token balance${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_fmt(_left())}</span> tokens</span></span>`;
   }
 
   /* ── The slider ────────────────────────────────────────────── */
+  // How long `n` tokens last at your pace, in words.
+  function _lasts(n, perDay) {
+    const d = n / perDay;
+    if (d < 1) return 'less than a day';
+    if (d < 14) return `about ${Math.round(d)} ${Math.round(d) === 1 ? 'day' : 'days'}`;
+    if (d < 60) return `about ${Math.round(d / 7)} weeks`;
+    if (d < 730) return `about ${Math.round(d / 30)} months`;
+    return 'over two years';
+  }
+
   function _paintBuy(el, n) {
     const q = (id) => el.querySelector('#' + id);
     if (!q('wallet-buy-tokens')) return;
+    const rate = TokenConfig.rateCents(n);
+    const save = Math.round((1 - rate / TokenConfig.rateCents(TokenConfig.TOKENS_MIN)) * 100);
     q('wallet-buy-tokens').textContent = _fmt(n);
     q('wallet-buy-price').textContent = _usd(TokenConfig.packPrice(n));
-    q('wallet-buy-rate').textContent = `${TokenConfig.rateCents(n).toFixed(1)}¢ a token`;
+    q('wallet-buy-rate').textContent = `${rate.toFixed(1)}¢ a token`;
+    const saveEl = q('wallet-buy-save');
+    if (saveEl) { saveEl.textContent = save >= 5 ? `Save ${save}%` : ''; saveEl.hidden = save < 5; }
     q('wallet-buy').textContent = `Buy ${_fmt(n)} tokens`;
-    q('wallet-buys').innerHTML = _examples().map(([label, cost]) =>
+    // Your own pace and models once there's enough usage to go on; the
+    // common examples otherwise.
+    const p = _personal;
+    const pace = q('wallet-buys-pace');
+    if (pace) {
+      pace.hidden = !p;
+      pace.textContent = p ? `At your pace (about ${_tokens(Math.max(1, Math.round(p.perDay)))} a day), that lasts ${_lasts(n, p.perDay)}.` : '';
+    }
+    const items = p && p.top.length
+      ? [...p.top.map(m => [`${m.name} messages`, m.cost]), ..._examples().filter(([label]) => !p.top.some(m => label.startsWith(m.name)))].slice(0, 4)
+      : _examples();
+    q('wallet-buys').innerHTML = items.map(([label, cost]) =>
       `<div class="wallet-buys-item"><span class="wallet-mid">${_fmt(Math.floor(n / cost))}</span><span class="wallet-label">${_esc(label)}</span></div>`).join('');
     el.querySelectorAll('.wallet-pack').forEach(b => b.classList.toggle('active', Number(b.dataset.tokens) === n));
   }
@@ -251,6 +290,10 @@ const WalletView = (() => {
       const s = el.querySelector(sel);
       if (s) s.addEventListener('change', () => _paintTask(el));
     });
+    const more = el.querySelector('[data-action="buy-more"]');
+    if (more) more.addEventListener('click', () => {
+      if (slider) { slider.scrollIntoView({ block: 'center', behavior: 'smooth' }); slider.focus(); }
+    });
     const signIn = el.querySelector('[data-action="sign-in"]');
     if (signIn) signIn.addEventListener('click', () => { if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open(); });
   }
@@ -265,7 +308,7 @@ const WalletView = (() => {
   const PAGE = 1000;
   const USAGE_MAX_PAGES = 20;
 
-  async function _loadTransactions() {
+  async function _loadTransactions(seq = _renders) {
     const usageEl = document.getElementById('wallet-usage');
     const historyEl = document.getElementById('wallet-transactions');
     if (!usageEl || !historyEl) return;
@@ -292,6 +335,7 @@ const WalletView = (() => {
         spend.push(...(data || []));
         if (!data || data.length < PAGE) break;
       }
+      if (seq !== _renders) return;
       usageEl.innerHTML = _renderUsage(spend);
       _paintPace(spend);
     } catch {
@@ -326,20 +370,78 @@ const WalletView = (() => {
     return `At this pace, it lasts until about ${end}.`;
   }
 
-  // The balance card from the last 30 days of spend: tokens used, the
-  // meter (what's left of what you had a month ago) and the pace line.
+  // The balance card from the last 30 days of spend: tokens used, the meter
+  // (what's left of what you had 30 days ago) with a caption saying so, the
+  // pace line, and a prompt when the balance runs out within LOW_DAYS. It
+  // also learns your pace and favourite models for "That's about".
   // Old rows from the retired pools count too: it's all one balance now.
+  const LOW_DAYS = 7;
+  let _personal = null; // { perDay, top: [{ id, name, cost }] } once usage loads
+  let _low = false;
+  let _pace = null;     // { spent, perDay } from the last 30 days, once loaded
+
+  // Under a week left at this pace, or spent and empty: the card's prompt
+  // and the header's dot. Recomputed whenever the balance moves.
+  function _paintLow() {
+    const left = _left();
+    const p = _pace;
+    const daysLeft = p && p.perDay ? left / p.perDay : Infinity;
+    _low = !!State.get('user') && !!p && p.spent > 0 && daysLeft < LOW_DAYS;
+    const low = document.getElementById('wallet-low');
+    if (low) {
+      low.hidden = !_low;
+      const text = document.getElementById('wallet-low-text');
+      const n = Math.max(1, Math.round(daysLeft));
+      if (text) text.textContent = left <= 0 ? "You're out of tokens."
+        : `Running low: at this pace, about ${n} ${n === 1 ? 'day' : 'days'} left.`;
+    }
+  }
+
+  // The balance moved (a reply elsewhere, a purchase landing).
+  function _onBalance() {
+    _paintLow();
+    _paintHeadBalance();
+  }
+
   function _paintPace(spend) {
     const left = _left();
     const spent = spend.reduce((n, r) => n + Math.abs(Number(r.amount) || 0), 0);
     const firstAt = spend.reduce((t, r) => { const at = new Date(r.created_at).getTime(); return Number.isFinite(at) ? Math.min(t, at) : t; }, Date.now());
+    const days = Math.min(USAGE_DAYS, Math.max(1, (Date.now() - firstAt) / 86400000));
+    const perDay = spent ? spent / days : 0;
+
     const used = document.getElementById('wallet-used');
-    if (used) used.textContent = _fmt(spent);
+    if (used) used.textContent = spent ? _fmt(spent) : 'No usage yet';
+    const pct = left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0;
     const fill = document.getElementById('wallet-meter-fill');
-    if (fill) fill.style.width = `${left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0}%`;
+    if (fill) fill.style.width = `${pct}%`;
+    const caption = document.getElementById('wallet-meter-caption');
+    if (caption) caption.textContent = spent
+      ? `${pct}% left of what you had 30 days ago, after ${_tokens(spent)} used.`
+      : 'Your balance is all there: nothing spent in the last 30 days.';
     document.querySelectorAll('.wallet-balance-pace[data-pace]').forEach(el => {
       el.textContent = paceText(left, spent, firstAt);
     });
+
+    _pace = { spent, perDay };
+    _paintLow();
+    _paintHeadBalance();
+
+    // Your own models and pace, for "That's about". Voice and unknown rows
+    // don't name a model to buy for.
+    const byModel = new Map();
+    for (const r of spend) {
+      if (!r.model || (r.metadata && r.metadata.source === 'nice-tts')) continue;
+      const cost = TokenConfig.weightFor(r.model);
+      if (!cost) continue;
+      byModel.set(r.model, (byModel.get(r.model) || 0) + Math.abs(Number(r.amount) || 0));
+    }
+    const top = [...byModel.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2)
+      .map(([id]) => ({ id, name: _modelName({ model: id }), cost: TokenConfig.weightFor(id) }));
+    _personal = spend.length >= 5 && perDay > 0 ? { perDay, top } : null;
+    const view = document.querySelector('.wallet-wrap');
+    const slider = document.getElementById('wallet-slider');
+    if (view && slider) _paintBuy(view.parentElement || view, Number(slider.value));
   }
 
   function _modelName(row) {
@@ -393,26 +495,29 @@ const WalletView = (() => {
   }
 
   function _renderHistory(rows) {
-    if (!rows.length) return '<p class="wallet-empty">No purchases or allowances yet.</p>';
+    if (!rows.length) return '<p class="wallet-empty">No purchases yet.</p>';
     return `
       <div class="wallet-tx-list">
         ${rows.map(tx => {
           const poolName = _poolLabel(tx.pool);
           const isRefund = tx.type === 'refund';
           const icon = tx.type === 'subscription_grant' ? 'gift' : isRefund ? 'refresh' : 'credit-card';
-          const label = tx.type === 'topup' ? 'Bought tokens'
+          const amt = Math.abs(Number(tx.amount) || 0).toLocaleString();
+          const paid = Number(tx.metadata && tx.metadata.cents);
+          const label = tx.type === 'topup' ? `Bought ${amt} tokens`
             : tx.type === 'subscription_grant' ? `${poolName} monthly allowance (old plan)`
             : isRefund ? 'Refund'
             : `${poolName} tokens`;
           const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-          const amt = Math.abs(Number(tx.amount) || 0).toLocaleString();
           const display = isRefund ? '-' + amt : '+' + amt;
+          // What a purchase cost, so History reads as receipts.
+          const meta = [date, tx.type === 'topup' && paid > 0 ? _usd(paid) : ''].filter(Boolean).join(' · ');
           return `
             <div class="wallet-tx-row">
               <span class="wallet-tx-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${icon}"/></svg></span>
               <div class="wallet-tx-info">
                 <span class="wallet-tx-label">${_esc(label)}</span>
-                <span class="wallet-tx-date">${_esc(date)}</span>
+                <span class="wallet-tx-date">${_esc(meta)}</span>
               </div>
               <span class="wallet-tx-amount ${isRefund ? 'tx-debit' : 'tx-credit'}">${display}</span>
             </div>

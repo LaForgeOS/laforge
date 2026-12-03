@@ -106,6 +106,18 @@ describe('WalletView', () => {
       expect(buys).toContain(`${Math.floor(2500 / TokenConfig.weightFor('claude-4-7-opus'))}Claude Opus 5.5 messages`);
     });
 
+    it('spells out the saving on bigger buys, and marks the best value', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      const slider = el.querySelector('#wallet-slider');
+      const save = el.querySelector('#wallet-buy-save');
+      slider.value = '2500'; slider.dispatchEvent(new Event('input'));
+      expect(save.hidden).toBe(false);
+      expect(save.textContent).toBe('Save 20%');
+      slider.value = '300'; slider.dispatchEvent(new Event('input'));
+      expect(save.hidden).toBe(true);
+      expect(el.querySelector('.wallet-pack[data-tokens="2500"] .wallet-best').textContent).toBe('Best value');
+    });
+
     it('jumps to a pack and marks it', async () => {
       const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
       el.querySelector('.wallet-pack[data-tokens="400"]').click();
@@ -235,8 +247,84 @@ describe('WalletView', () => {
       await withLedger(async (el) => {
         expect(el.querySelector('#wallet-usage .wallet-usage-total').textContent).toBe('1,500');
         expect(el.querySelectorAll('#wallet-transactions .wallet-tx-row').length).toBe(1);
-        expect(el.querySelector('#wallet-transactions').textContent).toContain('Bought tokens');
+        expect(el.querySelector('#wallet-transactions').textContent).toContain('Bought 2,500 tokens');
       }, busy);
+    });
+
+    it('shows what a purchase cost in History', async () => {
+      const rows = [{ type: 'topup', pool: 'standard', amount: 1100, model: null, metadata: { kind: 'tokens', tokens: 1100, cents: 2500 }, created_at: new Date().toISOString() }];
+      await withLedger(async (el) => {
+        const hist = el.querySelector('#wallet-transactions').textContent;
+        expect(hist).toContain('Bought 1,100 tokens');
+        expect(hist).toContain('$25.00');
+      }, rows);
+    });
+
+    it('says when the balance is running low, in the card and the header', async () => {
+      const slot = document.createElement('div');
+      Router.headActions = () => slot;
+      const rows = Array.from({ length: 6 }, (_, i) => ({ type: 'debit', pool: 'standard', amount: 8, model: 'claude-4-7-opus', metadata: {}, created_at: new Date(Date.now() - i * 86400000).toISOString() }));
+      globalThis.SB.client = fakeLedger(rows);
+      try {
+        const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: BAL(20) } });
+        await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+        expect(el.querySelector('#wallet-low').hidden).toBe(false);
+        expect(el.querySelector('#wallet-low-text').textContent).toContain('Running low');
+        expect(slot.querySelector('.status-dot')).toBeTruthy();
+      } finally {
+        globalThis.SB.client = null;
+        delete Router.headActions;
+      }
+    });
+
+    it('clears the low prompt when a purchase lands while the page is open', async () => {
+      const rows = Array.from({ length: 6 }, (_, i) => ({ type: 'debit', pool: 'standard', amount: 8, model: 'claude-4-7-opus', metadata: {}, created_at: new Date(Date.now() - i * 86400000).toISOString() }));
+      globalThis.SB.client = fakeLedger(rows);
+      try {
+        const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: BAL(20) } });
+        await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+        expect(el.querySelector('#wallet-low').hidden).toBe(false);
+        State.set('token_balance', BAL(2500));
+        expect(el.querySelector('#wallet-low').hidden).toBe(true);
+        expect(el.querySelector('.wallet-balance .wallet-big').textContent).toBe('2,500 tokens');
+      } finally {
+        globalThis.SB.client = null;
+        WalletView.destroy();
+      }
+    });
+
+    it("never shows one account's pace or models to the next, or to a guest", async () => {
+      const rows = Array.from({ length: 10 }, (_, i) => ({ type: 'debit', pool: 'standard', amount: 3, model: 'grok-4-3', metadata: {}, created_at: new Date(Date.now() - i * 86400000).toISOString() }));
+      await withLedger(async (el) => {
+        expect(el.querySelector('#wallet-buys-pace').hidden).toBe(false);
+      }, rows);
+      const slot = document.createElement('div');
+      Router.headActions = () => slot;
+      try {
+        const { el } = await mountView(WalletView, { state: { token_balance: BAL() } }); // signed out
+        expect(el.querySelector('#wallet-buys-pace').hidden).toBe(true);
+        expect(el.querySelector('#wallet-buys').textContent).not.toContain('Grok');
+        expect(slot.querySelector('.status-dot')).toBeNull();
+      } finally {
+        delete Router.headActions;
+      }
+    });
+
+    it('keeps quiet with a healthy balance, and says when nothing was spent', async () => {
+      await withLedger(async (el) => {
+        expect(el.querySelector('#wallet-low').hidden).toBe(true);
+        expect(el.querySelector('#wallet-used').textContent).toBe('No usage yet');
+      }, []);
+    });
+
+    it('tells you how long a buy lasts at your pace, with your own models first', async () => {
+      const rows = Array.from({ length: 10 }, (_, i) => ({ type: 'debit', pool: 'standard', amount: 3, model: 'grok-4-3', metadata: {}, created_at: new Date(Date.now() - i * 86400000).toISOString() }));
+      await withLedger(async (el) => {
+        const pace = el.querySelector('#wallet-buys-pace');
+        expect(pace.hidden).toBe(false);
+        expect(pace.textContent).toMatch(/At your pace .* that lasts about/);
+        expect(el.querySelector('#wallet-buys .wallet-buys-item').textContent).toContain('Grok 4.7 messages');
+      }, rows);
     });
 
     it('lists purchases and refunds in History, not spend', async () => {
