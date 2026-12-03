@@ -93,28 +93,28 @@ const VaultView = (() => {
             <!-- Free Tier (always available) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Free</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_freeModels().map(m => _renderModelCard(m, enabled, true)).join('')}
               </div>
             </div>
             <!-- Standard Pool (Pro plan) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Standard ${_sectionBadge('standard', isPro, userAddons)}</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_modelsByPool('standard').map(m => _renderModelCard(m, enabled, isPro)).join('')}
               </div>
             </div>
             <!-- Claude Pool (Claude add-on) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Claude ${_sectionBadge('claude', isPro, userAddons)}</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_modelsByPool('claude').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('claude'))).join('')}
               </div>
             </div>
             <!-- Premium Pool (Premium add-on) -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title">Premium ${_sectionBadge('premium', isPro, userAddons)}</h4>
-              <div class="vault-model-grid">
+              <div class="mcp-catalog-grid vault-model-grid">
                 ${_modelsByPool('premium').map(m => _renderModelCard(m, enabled, isPro && userAddons.includes('premium'))).join('')}
               </div>
             </div>
@@ -261,24 +261,32 @@ const VaultView = (() => {
     const tierClass = isFree ? 'tier-free' : `tier-${pool}`;
     const weightLabel = isFree ? 'Free' : weight === 1 ? '1 token/msg' : `${weight} tokens/msg`;
 
+    // The Connectors card (mcp-catalog-*), so the two pages match in every
+    // theme: the maker's logo, the name over a short line, a footer.
+    const icon = ModelCatalog.providerIcon ? ModelCatalog.providerIcon(model.provider) : null;
+    const logo = icon
+      ? `<svg class="mcp-catalog-icon-svg" role="img" aria-label="${Utils.escAttr(model.provider)}"><use href="#icon-${icon}"/></svg>`
+      : `<span class="vault-model-mark" role="img" aria-label="${Utils.escAttr(model.provider)}">${_esc(model.provider)}</span>`;
     return `
-      <div class="vault-model-card ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}" title="${weightLabel}">
-        <div class="vault-model-hdr">
-          <span class="vault-model-icon"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-${model.icon}"/></svg></span>
-          <div class="vault-model-name-wrap">
-            <span class="vault-model-name">${_esc(model.name)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
-            <span class="vault-model-provider">${_esc(model.provider)}</span>
+      <div class="mcp-catalog-card vault-model-card ${isOn && available ? 'active' : ''} ${tierClass} ${lockedCls}" data-model="${model.id}">
+        <div class="mcp-catalog-top">
+          <div class="mcp-catalog-icon">${logo}</div>
+          <div class="mcp-catalog-info">
+            <span class="mcp-catalog-name">${_esc(model.name)}${ModelCatalog.isOpen && ModelCatalog.isOpen(model.id) ? ' <span class="vault-model-open">Open</span>' : ''}</span>
+            <span class="mcp-catalog-desc">${_esc(model.provider)}</span>
           </div>
           <label class="vault-toggle">
-            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}">
+            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
             <span class="vault-toggle-slider"></span>
           </label>
         </div>
         <p class="vault-model-desc">${_esc(model.desc)}</p>
-        <div class="vault-model-meta">
-          <span class="vault-model-tier ${tierClass}">${_esc(weightLabel)}</span>
-          <span class="vault-model-speed" title="Speed">${SPEED_BARS[model.speed] || ''}</span>
-          <span class="vault-model-quality" title="Quality">${QUALITY_BARS[model.quality] || ''}</span>
+        <div class="mcp-catalog-footer">
+          <span class="mcp-catalog-transport">${_esc(weightLabel)}</span>
+          <span class="vault-model-bars">
+            <span class="vault-model-speed" title="Speed">${SPEED_BARS[model.speed] || ''}</span>
+            <span class="vault-model-quality" title="Quality">${QUALITY_BARS[model.quality] || ''}</span>
+          </span>
         </div>
       </div>
     `;

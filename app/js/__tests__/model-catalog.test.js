@@ -23,7 +23,7 @@ function loadUMD(rel) {
   new Function('module', 'exports', code)(mod, mod.exports); // CommonJS branch
   return mod.exports;
 }
-const { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor } = loadUMD('../lib/model-catalog.js');
+const { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor, providerIcon } = loadUMD('../lib/model-catalog.js');
 
 describe('ModelCatalog.MODEL_CATALOG — shape', () => {
   it('gives every entry the required presentation + capability fields', () => {
@@ -179,5 +179,18 @@ describe('ModelCatalog.isOpen — open-weight models', () => {
     expect(isOpen('byo:openai:gpt-6-luna')).toBe(false);
     expect(isOpen('byo:broken')).toBe(false);
     expect(isOpen('unknown-model')).toBe(false);
+  });
+});
+
+describe('ModelCatalog.providerIcon', () => {
+  const sprite = readFileSync(resolve(__dir, '../../index.html'), 'utf-8');
+  it('names a logo that exists in the icon sprite for every maker that has one', () => {
+    const makers = [...new Set(MODEL_CATALOG.map(m => m.provider))];
+    for (const p of makers) {
+      const icon = providerIcon(p);
+      if (icon) expect(sprite).toContain(`<symbol id="icon-${icon}"`);
+    }
+    expect(providerIcon('OpenAI')).toBe('brand-openai');
+    expect(providerIcon('xAI')).toBeNull();
   });
 });

@@ -120,6 +120,20 @@
   };
   const FALLBACK_COLOR = '#94a3b8';
 
+  // Each maker's logo in the app's icon sprite (#icon-<name> in index.html).
+  // xAI has none there yet, so its cards show a lettered mark.
+  const PROVIDER_ICONS = {
+    'Google':      'brand-google',
+    'Anthropic':   'brand-anthropic',
+    'OpenAI':      'brand-openai',
+    'DeepSeek':    'brand-deepseek',
+    'Moonshot AI': 'brand-moonshot',
+    'NVIDIA':      'brand-nvidia',
+  };
+  function providerIcon(provider) {
+    return PROVIDER_ICONS[provider] || null;
+  }
+
   // Providers of models on the user's own keys ('byo:<provider>:<model>'),
   // by the desktop app's provider id. Groq hosts other makers' models.
   const OWN_KEY_PROVIDERS = {
@@ -153,5 +167,5 @@
     return { id: providerId(p), name: p, icon: model?.icon || '🤖', color: '#666', url: '' };
   });
 
-  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor };
+  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor, providerIcon };
 }));
