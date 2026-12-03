@@ -21,9 +21,9 @@ const VaultView = (() => {
 
   const POOL_LABELS = { standard: 'Standard', claude: 'Claude', premium: 'Premium' };
   const POOL_BADGES = {
-    standard: { label: 'Included in Pro',          cls: 'tier-standard' },
-    claude:   { label: 'Claude add-on +$9.99/mo',  cls: 'tier-claude'   },
-    premium:  { label: 'Premium add-on +$9.99/mo', cls: 'tier-premium'  },
+    standard: { label: 'Included in Pro', cls: 'tier-standard' },
+    claude:   { label: 'Claude add-on',   cls: 'tier-claude'   },
+    premium:  { label: 'Premium add-on',  cls: 'tier-premium'  },
   };
   const SPEED_BARS = { fastest: '●●●●○', fast: '●●●○○', medium: '●●○○○', slow: '●○○○○' };
   const QUALITY_BARS = { best: '●●●●●', excellent: '●●●●○', good: '●●●○○', basic: '●●○○○' };
@@ -153,9 +153,10 @@ const VaultView = (() => {
     if (!badge) return '';
     const requiredAddon = TokenConfig.requiredAddon(poolId);
     const entitled = isPro && (requiredAddon === null || addons.includes(requiredAddon));
+    // What the section needs, in plain words; prices and token allowances
+    // are the Wallet's. A plan you don't have reads dashed.
     const cls = entitled ? badge.cls : 'tier-locked';
-    const label = entitled ? `Active — ${TokenConfig.monthlyAllowance(poolId)} tokens/mo` : badge.label;
-    return `<span class="vault-section-badge ${cls}">${_esc(label)}</span>`;
+    return `<span class="vault-section-badge ${cls}">${_esc(badge.label)}</span>`;
   }
 
   /* ── Upsell banner shown under a locked section ────────────────── */
