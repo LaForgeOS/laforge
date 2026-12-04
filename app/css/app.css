@@ -4561,7 +4561,9 @@ html:not([data-theme]) .app-main,
    drawn in that theme's own colors and fonts (inline, from Theme.THEMES),
    so every theme shows as itself whatever the page's own theme is. */
 .themes-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:28px; padding:8px 0; }
-.themes-tools { display:flex; justify-content:flex-end; }
+.themes-tools { display:flex; justify-content:flex-end; align-items:center; gap:12px; }
+.themes-auto { display:inline-flex; align-items:center; gap:8px; font-size:var(--text-sm); color:var(--text-muted); cursor:pointer; white-space:nowrap; }
+.themes-tone button svg { display:block; }
 .themes-section-hdr { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .themes-section-title { font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium); margin:0; }
 .themes-section-note { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0; }

@@ -59,6 +59,11 @@ const DataIO = (() => {
    * Import NICE data from a JSON file.
    * @param {File} file — JSON file from <input type="file">
    */
+  // In the app's own notices: window.alert, like confirm, can be swallowed unseen.
+  function _fail(message) {
+    if (typeof Notify !== 'undefined') Notify.send({ title: 'Could not import', message, type: 'error' });
+  }
+
   function importData(file) {
     if (!file) return;
     const reader = new FileReader();
@@ -68,7 +73,7 @@ const DataIO = (() => {
         const envelope = JSON.parse(e.target.result);
 
         if (!envelope.version || !envelope.localStorage) {
-          alert('That file is not a La Forge export. It is missing required fields.');
+          _fail('That file is not a La Forge export. It is missing required fields.');
           return;
         }
 
@@ -95,7 +100,7 @@ const DataIO = (() => {
 
         setTimeout(() => location.reload(), 500);
       } catch (err) {
-        alert('Failed to parse import file: ' + err.message);
+        _fail('The file could not be read: ' + err.message);
       }
     };
 

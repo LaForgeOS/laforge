@@ -27,7 +27,15 @@ const THEMES = [
 let current;
 beforeEach(() => {
   current = 'nice';
-  globalThis.Theme = { list: () => [...THEMES], current: () => current, set: vi.fn((id) => { current = id; }) };
+  let auto = false;
+  const PAIRS = { nice: 'nice-dark', office: 'office-dark' };
+  globalThis.Theme = {
+    list: () => [...THEMES], current: () => current, set: vi.fn((id) => { current = id; }),
+    followsSystem: () => auto,
+    setFollowSystem: vi.fn((on) => { auto = on; }),
+    pairOf: (id) => PAIRS[id] ? { light: id, dark: PAIRS[id] } : (Object.keys(PAIRS).find(k => PAIRS[k] === id) ? { light: Object.keys(PAIRS).find(k => PAIRS[k] === id), dark: id } : null),
+  };
+  window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {} })); // the system is light
   globalThis.Font = { current: () => 'auto', set: vi.fn() };
 });
 
@@ -92,6 +100,41 @@ describe('ThemesView', () => {
     expect(card(el, 'nice').classList.contains('mcp-catalog-card')).toBe(true);
     card(el, 'matrix').querySelector('.themes-use').click();
     expect(Theme.set).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Light and Dark as a sun and a moon', async () => {
+    const { el } = await mountView(ThemesView);
+    const q = (sel) => el.querySelector(sel) || document.querySelector(sel);
+    expect(q('.themes-tone [data-tone="light"] use').getAttribute('href')).toBe('#icon-sun');
+    expect(q('.themes-tone [data-tone="dark"] use').getAttribute('href')).toBe('#icon-moon');
+    expect(q('.themes-tone [data-tone="dark"]').getAttribute('aria-label')).toBe('Dark');
+  });
+
+  it('turns Match system on from the header switch', async () => {
+    const { el } = await mountView(ThemesView);
+    const sw = el.querySelector('.themes-auto-input') || document.querySelector('.themes-auto-input');
+    expect(sw.checked).toBe(false);
+    sw.checked = true;
+    sw.dispatchEvent(new window.Event('change', { bubbles: true }));
+    expect(Theme.setFollowSystem).toHaveBeenCalledWith(true);
+    expect(card(el, 'nice').textContent).toContain('Matches your system');
+    expect(card(el, 'matrix').textContent).not.toContain('Matches your system');
+  });
+
+  it('turns Match system off when the user picks the other half of a pair', async () => {
+    Theme.followsSystem = () => true;
+    const { el } = await mountView(ThemesView);
+    card(el, 'nice-dark').querySelector('.themes-use').click(); // the system is light
+    expect(Theme.setFollowSystem).toHaveBeenCalledWith(false);
+    expect(Theme.set).toHaveBeenCalledWith('nice-dark');
+  });
+
+  it('leaves Match system on for a theme with one look', async () => {
+    Theme.followsSystem = () => true;
+    const { el } = await mountView(ThemesView);
+    card(el, 'matrix').querySelector('.themes-use').click();
+    expect(Theme.setFollowSystem).not.toHaveBeenCalled();
+    expect(Theme.set).toHaveBeenCalledWith('matrix');
   });
 
   it('filters to light or dark themes', async () => {
