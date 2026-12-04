@@ -5,33 +5,12 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --mac --win --linux"
-  },
-  "dependencies": {
-    "electron": "^45.6.1"
+    "build": "electron-builder --config electron-builder.config.js --mac --win --linux",
+    "build:mac": "electron-builder --config electron-builder.config.js --mac"
   },
   "devDependencies": {
+    "electron": "^45.6.1",
     "electron-builder": "^26.18.1"
-  },
-  "build": {
-    "appId": "com.nicespaceship.app",
-    "productName": "NICE",
-    "files": [
-      "main.js",
-      "preload.js",
-      "app-protocol.js",
-      "code-host.js",
-      "llm-host.js",
-      "browser-host.js",
-      "recent-folders.js",
-      "search-worker.js",
-      "icons/**/*",
-      "../app/**/*",
-      "../public/**/*"
-    ],
-    "mac": {
-      "category": "public.app-category.productivity"
-    }
   },
   "overrides": {
     "tar": "^8.1.2",

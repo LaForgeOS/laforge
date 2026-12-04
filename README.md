@@ -25,6 +25,19 @@ npm run test:e2e     # end-to-end tests
 npm run build:site   # what laforgeos.com serves, in dist/
 ```
 
+The desktop app:
+
+```bash
+cd desktop
+npm ci
+npm start            # run it from the repository
+npm run build:mac    # La Forge.app as a .dmg and .zip in desktop/dist/, unsigned
+```
+
+To sign and notarize the Mac build, set `MAC_SIGN_IDENTITY` (a Developer ID Application certificate in your keychain) and either `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`, or `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. See `desktop/electron-builder.config.js`.
+
+The built app keeps its data where `npm start` does (`~/Library/Application Support/nice-spaceship-desktop` on a Mac), so sign-in and saved API keys carry over, and only one of the two runs at a time. An unsigned build asks for Keychain access the first time it reads a saved key; each new unsigned build asks again.
+
 ## History
 
 The app moved here from NICE SPACESHIP's earlier repository, [nicespaceship/nice](https://github.com/nicespaceship/nice), with its history. Pull request numbers in older commits refer to that repository. Blueprints (agent and project templates, crews and missions) stayed behind there.
