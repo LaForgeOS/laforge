@@ -1100,7 +1100,11 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    Equal specificity to per-theme rules; appears after them in source
    so it wins via cascade order. */
 [data-theme] .app-sidebar { border-right:none; }
-.app-sidebar.open { width:280px; }
+/* The open sidebar's width on desktop and tablet: 280px, or what the user
+   dragged it to (Resizer sets --sidebar-w), never so wide that the page
+   beside it drops under 480px. Phones keep their 280px drawer. */
+:root { --side-w:min(var(--sidebar-w, 280px), max(200px, 100vw - 480px)); }
+.app-sidebar.open { width:var(--side-w); }
 /* Sidebar backdrop — visibility is derived from the sidebar's own state
    so the two can never desync. Previously had its own .open class that
    could be left toggled by code paths that closed the sidebar via other
@@ -1111,7 +1115,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   background:rgba(0,0,0,.5);
 }
 /* Backdrop scrim is only meaningful in the mobile drawer pattern. On
-   desktop the sidebar docks at the side (280px open, no room closed) —
+   desktop the sidebar docks at the side (--side-w open, no room closed) —
    a fullscreen scrim there sits ABOVE the sidebar (z=299
    > z=200) and steals every nav click for the overlay's close handler. */
 @media (max-width:768px) {
@@ -1387,7 +1391,40 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   overflow:hidden; overflow-x:hidden;
   display:flex; flex-direction:column;
 }
-.app-sidebar.open ~ .app-main { margin-left:280px; }
+.app-sidebar.open ~ .app-main { margin-left:var(--side-w); }
+
+/* ── Dividers (Resizer) ──
+   An 8px hit area over the hairline between two columns; a 2px line
+   shows on hover (after a beat, so passing over it stays quiet), while
+   dragging and on keyboard focus. Desktop and tablet only. */
+.pane-resizer { display:none; }
+@media (min-width:769px) {
+  .pane-resizer {
+    display:block; position:absolute; top:0; bottom:0; left:-7px; width:8px; z-index:6;
+    cursor:col-resize; touch-action:none;
+  }
+  /* Mostly outside a panel's edge: the desktop app draws its browser page
+     over the panel, from its left edge in, and would cover the rest. */
+  .pane-resizer::after {
+    content:''; position:absolute; top:0; bottom:0; left:6px; width:2px;
+    background:transparent; transition:background-color .15s ease 0s;
+  }
+  .pane-resizer:focus-visible { outline:none; }
+  .pane-resizer.is-dragging::after { background:var(--border-hi, var(--text-muted)); }
+  .pane-resizer:focus-visible::after { background:var(--accent); }
+  .app-sidebar.open ~ .side-resizer {
+    position:fixed; top:var(--app-banner-height, 0px); left:calc(var(--side-w) - 7px); z-index:201;
+  }
+  .side-resizer { display:none; }
+  .app-sidebar.open ~ .side-resizer { display:block; }
+  .nc-side, .code-panel { position:relative; }
+  html.is-resizing, html.is-resizing * { cursor:col-resize; user-select:none; -webkit-user-select:none; }
+  html.is-resizing :is(.app-sidebar, .app-main, .nice-ai, .side-resizer) { transition:none; }
+}
+@media (min-width:769px) and (hover:hover) {
+  .pane-resizer:hover::after { background:var(--border-hi, var(--text-muted)); transition-delay:.15s; }
+}
+.desktop-mac .pane-resizer { -webkit-app-region:no-drag; }
 
 /* ── Page header row ──
    Level with the sidebar's header (the NICE / Code switch): the same 52px
@@ -1395,7 +1432,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
    page starts at the same height. The page's main actions sit on the right
    (Router.headActions); when they don't fit beside the name they wrap to a
    row of their own, judged by the page's width, not the window's (the
-   sidebar takes 280px of it). The chat and Code draw their own (ownHead). */
+   sidebar takes --side-w of it). The chat and Code draw their own (ownHead). */
 .page-head {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:12px; row-gap:8px;
   flex-shrink:0; min-width:0; min-height:52px; padding:8px 24px; /* the content's inset (.app-view-content), so both edges line up */
@@ -5101,12 +5138,12 @@ html:not([data-theme]) .app-main,
   padding:0 24px 12px;
   transition:left .3s ease, width .3s ease;
 }
-.app-sidebar.open ~ .nice-ai { left:calc(50% + 140px); width:calc(100% - 328px); }
+.app-sidebar.open ~ .nice-ai { left:calc(50% + var(--side-w) / 2); width:calc(100% - var(--side-w) - 48px); }
 /* The fixed-position reactor anchors on the visible content area, not
-   the raw viewport. The open sidebar takes 280px from the left (none when
+   the raw viewport. The open sidebar takes --side-w from the left (none when
    closed), so the reactor's default x-anchor shifts by half of that to
    stay visually centered with the tabs above and the prompt panel below.
-   Mirrors the .nice-ai pattern directly above (same 140 offset, same
+   Mirrors the .nice-ai pattern directly above (same half-sidebar offset, same
    `.app-sidebar.open ~` trigger).
    Scoped to the desktop layout (>768px) because mobile's sidebar is a
    drawer that overlays content instead of displacing it; the mobile
@@ -5117,7 +5154,7 @@ html:not([data-theme]) .app-main,
    detail surfaces where the JS never runs. */
 @media (min-width:769px) {
   html { --reactor-x:50%; }
-  html:has(.app-sidebar.open) { --reactor-x:calc(50% + 140px); }
+  html:has(.app-sidebar.open) { --reactor-x:calc(50% + var(--side-w) / 2); }
 }
 /* All interactive children need pointer-events restored */
 .nice-ai-input-area { pointer-events:auto; }
@@ -11071,7 +11108,9 @@ body.preview-active .nice-ai {
 ═══════════════════════════════════════════════════════════════════ */
 .app-main:has(.code-view) .app-view-content { overflow:hidden; padding:0; }
 .code-view {
-  display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,44%);
+  /* The panel: 44%, or what the user dragged it to (--code-panel-w),
+     always leaving the conversation 360px. */
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(320px, min(var(--code-panel-w, 44%), 100% - 360px));
   height:100%; min-height:0;
 }
 .code-view.code-panel-closed { grid-template-columns:minmax(0,1fr); }
@@ -11301,12 +11340,13 @@ body.preview-active .nice-ai {
   .code-view { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0,45%); }
   .code-view.code-panel-closed { grid-template-rows:minmax(0,1fr); }
   .code-panel { border-left:0; border-top:1px solid var(--border); }
+  .code-panel > .pane-resizer { display:none; }
 }
 /* Short landscape: a smaller panel minimum leaves the chat the wider
    column down to 568px, and tighter gaps keep the prompt inside it at
    320px tall. */
 @media (max-height:500px) and (orientation:landscape) {
-  .code-view { grid-template-columns:minmax(0,1fr) minmax(240px,44%); }
+  .code-view { grid-template-columns:minmax(0,1fr) minmax(240px, min(var(--code-panel-w, 44%), 100% - 360px)); }
   .code-thread { padding:12px 16px 4px; }
   .code-prompt { margin:4px 12px 8px; }
 }
@@ -11500,7 +11540,7 @@ body.preview-active .nice-ai {
   background:transparent; color:var(--text-muted); cursor:pointer;
 }
 .nc-head-btn:hover, .nc-head-btn[aria-pressed="true"] { color:var(--text); background:var(--tint, var(--surface)); }
-.nc-side { display:flex; flex-direction:column; flex-shrink:0; width:min(46%, 640px); min-width:320px; border-left:1px solid var(--border); background:var(--bg); }
+.nc-side { display:flex; flex-direction:column; flex-shrink:0; width:var(--nc-side-w, min(46%, 640px)); min-width:320px; max-width:max(320px, 100% - 360px); border-left:1px solid var(--border); background:var(--bg); }
 /* The Browser panel as a browser: a tab strip over the address bar. */
 .nc-side-tabs { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-shrink:0; padding:6px 8px; border-bottom:1px solid var(--border); background:var(--bg2, var(--bg)); }
 .nc-side-tab {
@@ -11553,7 +11593,7 @@ body.preview-active .nice-ai {
   .nc-head { padding:10px 12px; }
   .nc .nc-prompt textarea.nc-input, .nc-title-input, .nc-side .web-pane .web-pane-bar input { font-size:16px; } /* iOS zooms into smaller inputs */
   /* The Browser panel covers the chat on a phone; its close button returns. */
-  .nc-side { position:absolute; inset:0; z-index:5; width:auto; min-width:0; border-left:0; }
+  .nc-side { position:absolute; inset:0; z-index:5; width:auto; min-width:0; max-width:none; border-left:0; }
   .nc-split { position:relative; }
 }
 

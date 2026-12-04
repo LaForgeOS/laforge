@@ -922,7 +922,8 @@ describe('Code CSS', () => {
 
   it('leaves the chat the wider column in a 568px short landscape window', () => {
     const cols = rule('.code-view', LANDSCAPE).style.getPropertyValue('grid-template-columns');
-    const [, min, pct] = cols.match(/minmax\(0,\s*1fr\)\s+minmax\((\d+)px,\s*(\d+)%\)/);
+    // The panel's default (no width dragged): minmax(min, 44%).
+    const [, min, pct] = cols.match(/minmax\(0,\s*1fr\)\s+minmax\((\d+)px,\s*min\(var\(--code-panel-w,\s*(\d+)%\)/);
     const panel = Math.max(Number(min), 568 * Number(pct) / 100);
     expect(568 - panel).toBeGreaterThan(panel);
   });

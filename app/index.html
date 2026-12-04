@@ -374,6 +374,9 @@
 <!-- Sidebar overlay for mobile -->
 <div class="app-sidebar-overlay" id="sidebar-overlay"></div>
 
+<!-- The open sidebar's edge on desktop and tablet: drag to resize (Resizer). -->
+<div class="pane-resizer side-resizer" data-resize="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" aria-controls="app-sidebar" aria-valuenow="280" tabindex="0"></div>
+
 <!-- Mobile top bar (hidden on desktop): just the La Forge mark, which opens
      and closes the sidebar, where the chats and the account menu live. -->
 <div class="app-mobile-bar" id="app-mobile-bar">
@@ -479,6 +482,7 @@
 <script defer src="./js/lib/tool-registry.js?v=55"></script>
 <script defer src="./js/lib/code-tools.js?v=55"></script>
 <script defer src="./js/lib/browser-panel.js?v=55"></script>
+<script defer src="./js/lib/resizer.js?v=55"></script>
 <script defer src="./js/lib/nav-commands.js?v=55"></script>
 <script defer src="./js/lib/browser-tools.js?v=55"></script>
 <script defer src="./js/lib/chat-browse.js?v=55"></script>

@@ -244,6 +244,7 @@ const CodeView = (() => {
           </form>
         </section>
         <aside class="code-panel" aria-label="${_browser() ? 'Files, terminal and browser' : 'Files and terminal'}">
+          ${typeof Resizer !== 'undefined' ? Resizer.handle('code-panel', 'Resize the panel') : ''}
           <div class="code-panel-hdr">
             <div class="code-panel-tabs" role="tablist" aria-label="Panel">
               <button type="button" role="tab" class="code-panel-tab" id="code-tab-files" data-tab="files" aria-controls="code-panel-body">Files</button>
@@ -259,6 +260,7 @@ const CodeView = (() => {
       </div>`;
     _bind(el);
     _paintPanelState();
+    if (typeof Resizer !== 'undefined') Resizer.sync(el);
     _paintSend();
     _renderThread();
     _renderPanel();
