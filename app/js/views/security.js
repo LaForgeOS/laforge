@@ -119,7 +119,7 @@ const SecurityView = (() => {
     const keys = desktop
       ? `<p class="settings-row-desc">Keys are stored encrypted on this computer. The desktop app sends each one only to its provider, never to La Forge's servers.</p>
          <div data-body="keys"></div>
-         <div class="settings-actions"><a class="btn btn-sm" href="#/models?show=keys">Manage API keys</a></div>`
+         <div class="settings-actions"><a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Manage API keys</a></div>`
       : _row('Only in the desktop app', 'The desktop app can use your own API keys. It stores them encrypted on your computer and sends each one only to its provider.');
     const code = desktop ? _section('sec-code', 'Code',
       _row('What it asks about', 'Code reads and searches the folder you open, and reads the pages in its browser, on its own. It asks before it edits or writes a file, runs a command, or opens, clicks, types or presses keys on a web page, unless the permission mode you picked covers it. Bypass permissions covers everything.')

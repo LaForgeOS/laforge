@@ -310,7 +310,7 @@ describe('adding a key on the Models page', () => {
     ask.click();
     const input = card('claude-4-7-opus').querySelector('.vault-key-form input');
     expect(input.type).toBe('password');
-    expect(input.getAttribute('autocomplete')).toBe('off');
+    expect(input.getAttribute('autocomplete')).toBe('new-password');
     expect(document.activeElement).toBe(input);
     input.value = 'sk-good-secret-999';
     submit(input.form);
@@ -321,6 +321,27 @@ describe('adding a key on the Models page', () => {
     expect(el.innerHTML).not.toContain('sk-good-secret-999');
     // Every card of that maker now offers the key without asking.
     expect(card('claude-4-6-sonnet').querySelector('[data-pay="key"]').dataset.payAsk).toBeUndefined();
+  });
+
+  it('lets a signed-out user pick their key, but not switch on a model they would pay for in tokens', async () => {
+    window.NiceDesktop = { llm: keyHost() };
+    await OwnKeys.load();
+    VaultView.render(el); // signed out (no user in State)
+    const c = card('claude-4-7-opus');
+    expect(c.classList.contains('vault-model-locked')).toBe(false);
+    expect(c.querySelector('.vault-toggle input').disabled).toBe(true);
+    expect(c.querySelector('[data-pay="key"]')).toBeTruthy();
+  });
+
+  it('opens the key field from a card left on a key that was since removed', async () => {
+    window.NiceDesktop = { llm: keyHost() };
+    await OwnKeys.load();
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    VaultView.render(el);
+    const key = card('claude-4-7-opus').querySelector('[data-pay="key"]');
+    expect(key.getAttribute('aria-pressed')).toBe('true');
+    key.click();
+    expect(card('claude-4-7-opus').querySelector('.vault-key-form input')).toBeTruthy();
   });
 
   it('says why a key was refused, in the card, and leaves it on tokens', async () => {

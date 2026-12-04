@@ -36,6 +36,8 @@ const VaultView = (() => {
 
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
+    // A new visit (not a redraw) opens no key field.
+    if (el !== _el || !el.querySelector('.vault-wrap')) _pasteFor = null;
     _el = el;
     // Paid models run on the token balance: anyone signed in can switch
     // them on, and each message draws its price (nice-ai checks).
@@ -140,7 +142,7 @@ const VaultView = (() => {
     return `<form class="vault-key-form" data-provider="${Utils.escAttr(provider)}"${modelId ? ` data-for-model="${Utils.escAttr(modelId)}"` : ''}>
           <label class="vault-key-label${modelId ? '' : ' sr-only'}" for="${id}">Your ${_esc(label)} API key</label>
           <div class="vault-key-line">
-            <input type="password" id="${id}" name="key" autocomplete="off" spellcheck="false" placeholder="Paste your ${Utils.escAttr(label)} key">
+            <input type="password" id="${id}" name="key" autocomplete="new-password" spellcheck="false" placeholder="Paste your ${Utils.escAttr(label)} key">
             <button type="submit" class="btn btn-sm">Save</button>
             ${modelId ? '<button type="button" class="btn btn-sm" data-key-cancel>Cancel</button>' : ''}
           </div>
@@ -170,7 +172,9 @@ const VaultView = (() => {
         <div class="vault-section">
           <div class="vault-section-hdr"><h3 class="vault-section-title">Your API keys</h3></div>
           <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not La Forge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or La Forge tokens.</p>
-          ${OwnKeys.checked() ? `<div class="vault-key-list">${rows}</div>` : '<p class="vault-subsection-note">Reading your keys…</p>'}
+          ${!OwnKeys.checked() ? '<p class="vault-subsection-note">Reading your keys…</p>'
+            : rows ? `<div class="vault-key-list">${rows}</div>`
+            : '<p class="vault-subsection-note"><span class="status-dot dot-r" aria-hidden="true"></span> The desktop app didn\'t say which keys it has. Reload the page to try again.</p>'}
         </div>`;
   }
 
@@ -261,12 +265,12 @@ const VaultView = (() => {
     const isFree = TokenConfig.isFreeModel(model.id);
     const pool = TokenConfig.poolFor(model.id);
     const isOn = !!enabled[model.id] || isFree;
-    // Paid with the user's own key, a model needs no sign-in; and a card
-    // that offers the key stays open to it (a locked card takes no clicks).
+    // Paid with the user's own key, a model needs no sign-in. Its switch
+    // follows whether it can run; a card that offers "Pay with" isn't
+    // locked (a locked card takes no clicks), so the key can be picked.
     if (!available && typeof LLMConfig !== 'undefined' && LLMConfig.planAllows) available = LLMConfig.planAllows(model.id);
     const pay = _payHTML(model);
-    if (!available && /data-pay=/.test(pay)) available = true;
-    const lockedCls = available ? '' : 'vault-model-locked';
+    const lockedCls = available || /data-pay=/.test(pay) ? '' : 'vault-model-locked';
     const tierClass = isFree ? 'tier-free' : `tier-${pool}`;
     const weightLabel = typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(model.id) : '';
 
@@ -377,15 +381,17 @@ const VaultView = (() => {
     }));
     el.querySelectorAll('.vault-pay').forEach(group => group.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pay]');
-      if (!b || b.getAttribute('aria-pressed') === 'true') return;
+      if (!b) return;
       const id = group.dataset.payModel, how = b.dataset.pay;
-      // "My key" with no key for the maker: a field for one, in this card.
-      if (how === 'key' && b.dataset.payAsk) {
+      // "My key" with no key for the maker: a field for one, in this card
+      // (also when the card was left on a key since removed).
+      if (how === 'key' && b.dataset.payAsk && _pasteFor !== id) {
         _pasteFor = id;
         render(el);
         _formFor(el, id)?.querySelector('input')?.focus();
         return;
       }
+      if (b.getAttribute('aria-pressed') === 'true') return;
       if (_pasteFor === id) _pasteFor = null;
       OwnKeys.setPayWith(id, how);
       render(el);
@@ -498,14 +504,14 @@ const VaultView = (() => {
     if (_planKey() !== _drawn) render(_el);
   }
   if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
-  // The key lists loaded or changed (a key added or removed in API keys):
+  // The key lists loaded or changed (a key added or removed under Keys):
   // what the cards can pay with changes.
   if (typeof document !== 'undefined' && typeof OwnKeys !== 'undefined') {
     document.addEventListener(OwnKeys.EVENT, (e) => {
       if (!e.detail || !_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
       // Not while a key is being typed: the redraw would empty the field.
       if (e.detail.kind === 'models' && !_typingKey()) render(_el);
-      // Switched in API keys: the switches here follow, without a redraw.
+      // Switched elsewhere: the switches here follow, without a redraw.
       else if (e.detail.kind === 'switched') _el.querySelectorAll('input[data-own-model]').forEach(cb => { cb.checked = OwnKeys.isOn(cb.dataset.ownModel); });
     });
   }

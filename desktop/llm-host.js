@@ -635,7 +635,7 @@ function _prepare(store, body) {
   const { provider, model } = parseModel(body.model);
   const p = PROVIDERS[provider];
   const key = store.get(provider);
-  if (!key) fail('ENOKEY', 'There is no ' + p.label + ' key. Add one in API keys.');
+  if (!key) fail('ENOKEY', 'There is no ' + p.label + ' key. Add one on the Models page, under Keys.');
   if (p.sees && !p.sees(model)) body = _withoutImages(body, model);
   const auth = { method: 'POST', headers: _authHeaders(p, key), key, label: p.label };
   return { body, provider, model, p, key, auth };

@@ -21,7 +21,7 @@ function stubOwnKeys(groups) {
   const g = new Map(groups);
   vi.stubGlobal('OwnKeys', {
     EVENT: 'nice:own-keys', available: () => true, groups: () => g,
-    load: vi.fn(() => Promise.resolve(g)), openKeys: vi.fn(),
+    load: vi.fn(() => Promise.resolve(g)), openKeys: vi.fn(), KEYS_ROUTE: '#/models?show=keys',
   });
   return g;
 }

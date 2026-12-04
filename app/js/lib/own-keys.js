@@ -7,7 +7,7 @@
 
    Ids are 'byo:<provider>:<model>'. Code offers every own-key model in its
    model menu. Space and the prompt panel's model menu offer the ones the
-   user switches on in API keys ("In Space, chat and agents"), kept in
+   user switches on under "From your keys" on the Models page, kept in
    Utils.KEYS.ownModels on this computer only, like the keys.
 
    Keys are added and removed on the Models page: in a model's card or
@@ -60,7 +60,7 @@ const OwnKeys = (() => {
 
   /* The models of every provider the user has a key for. A provider whose
      list does not load keeps its group with no models and the error (its
-     key may have been revoked; API keys shows it). A failed read of the
+     key may have been revoked; Models › Keys shows it). A failed read of the
      providers is not cached: the next call tries again. */
   function load(force) {
     const llm = _llm();
@@ -202,7 +202,7 @@ const OwnKeys = (() => {
     const maker = twinMaker(id) || 'provider';
     const g = typeof ModelCatalog !== 'undefined' && ModelCatalog.ownTwin && ModelCatalog.ownTwin(id) ? _groups.get(ModelCatalog.ownTwin(id).provider) : null;
     const why = !g ? `there is no ${maker} key on this computer` : g.error ? `your ${maker} key's models didn't load (${g.error})` : `your ${maker} key doesn't list this model`;
-    return `This model is set to pay with your own ${maker} key, but ${why}. Check API keys, or switch it to La Forge tokens on the Models page.`;
+    return `This model is set to pay with your own ${maker} key, but ${why}. Check Models › Keys, or switch it to La Forge tokens on its card.`;
   }
 
   /** Waits for the key lists, so resolve() sees them, when a choice could depend on them. */

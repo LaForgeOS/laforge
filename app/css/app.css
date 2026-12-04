@@ -11339,9 +11339,6 @@ body.preview-active .nice-ai {
 .vault-key-hd { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-md); }
 .vault-key-name { flex:1; min-width:0; font-size:var(--text-sm); font-weight:var(--fw-medium); color:var(--text); }
 .vault-key-status { display:flex; align-items:center; gap:6px; color:var(--text-muted); font-size:var(--text-xs); }
-@media (max-width:768px) {
-  .vault-key-line input { font-size:16px; } /* iOS zooms into smaller inputs */
-}
 .code-empty {
   display:flex; flex-direction:column; align-items:center; gap:12px;
   max-width:480px; margin:12vh auto 0; padding:0 24px; text-align:center;
