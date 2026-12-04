@@ -1,0 +1,54 @@
+/* electron-builder's config for the La Forge desktop app.
+
+   The app's own files go in its asar archive. The web app it serves through
+   nice://app/ (app/, public/ and assets/, app-protocol.js SERVED_DIRS) goes
+   beside it in Resources/web, which main.js reads when packaged, without
+   tests, bundles or source-only files (as scripts/build-site.js leaves them
+   out of the website).
+
+   Signing and notarizing are off unless their environment is set:
+     MAC_SIGN_IDENTITY   the Developer ID Application certificate's name in
+                         the keychain, e.g. "Developer ID Application: Name (TEAMID)"
+     APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+                         notarize with an Apple ID (or APPLE_API_KEY,
+                         APPLE_API_KEY_ID, APPLE_API_ISSUER for an API key)
+   A signed build is notarized too, and fails if those are missing or half
+   set, rather than quietly shipping unnotarized.  */
+const signing = !!process.env.MAC_SIGN_IDENTITY;
+
+// Dotfiles stay out (a local .env), as on the website.
+const WEB_SKIP = ['**/__tests__/**', '**/*.test.js', 'js/nice.bundle.js', 'js/nice.bundle.min.js', 'icons/generate-icons.html', '**/.*', '**/.*/**'];
+const web = (dir) => ({ from: '../' + dir, to: 'web/' + dir, filter: ['**/*', ...WEB_SKIP.map(p => '!' + p)] });
+
+module.exports = {
+  appId: 'com.laforgeos.desktop',
+  productName: 'La Forge',
+  directories: { output: 'dist' },
+  files: [
+    'package.json',
+    'main.js',
+    'preload.js',
+    'app-protocol.js',
+    'code-host.js',
+    'llm-host.js',
+    'browser-host.js',
+    'recent-folders.js',
+    'search-worker.js',
+    'icons/**/*',
+  ],
+  extraResources: [web('app'), web('public'), web('assets')],
+  mac: {
+    category: 'public.app-category.productivity',
+    icon: '../assets/laforge/laforge-icon-1024.png',
+    target: [{ target: 'dmg' }, { target: 'zip' }],
+    // null: build unsigned. Set MAC_SIGN_IDENTITY to sign.
+    identity: signing ? process.env.MAC_SIGN_IDENTITY : null,
+    hardenedRuntime: signing,
+    entitlements: 'build/entitlements.mac.plist',
+    entitlementsInherit: 'build/entitlements.mac.plist',
+    notarize: signing,
+    extendInfo: {
+      NSMicrophoneUsageDescription: 'La Forge uses the microphone only when you hold the mic button to speak into the prompt.',
+    },
+  },
+};

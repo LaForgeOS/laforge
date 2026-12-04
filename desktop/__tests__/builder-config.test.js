@@ -1,0 +1,51 @@
+// @vitest-environment node
+import { describe, it, expect, afterEach } from 'vitest';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const PATH = '../electron-builder.config.js';
+const ENV = ['MAC_SIGN_IDENTITY'];
+const load = (env = {}) => {
+  for (const k of ENV) delete process.env[k];
+  Object.assign(process.env, env);
+  delete require.cache[require.resolve(PATH)];
+  return require(PATH);
+};
+afterEach(() => { for (const k of ENV) delete process.env[k]; delete require.cache[require.resolve(PATH)]; });
+
+describe('the desktop build config', () => {
+  it('builds unsigned, with no hardened runtime or notarizing, when no identity is set', () => {
+    const { mac } = load();
+    expect(mac.identity).toBeNull();
+    expect(mac.hardenedRuntime).toBe(false);
+    expect(mac.notarize).toBe(false);
+  });
+
+  it('signs, hardens and notarizes with an identity, with the microphone entitlement', () => {
+    const { mac } = load({ MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' });
+    expect(mac.identity).toBe('Developer ID Application: Test (ABC123)');
+    expect(mac.hardenedRuntime).toBe(true);
+    expect(mac.notarize).toBe(true);
+    const plist = require('fs').readFileSync(require('path').join(__dirname, '..', mac.entitlements), 'utf8');
+    expect(plist).toContain('com.apple.security.device.audio-input');
+  });
+
+  it('ships every folder nice://app/ serves, without tests, bundles or dotfiles', () => {
+    const { SERVED_DIRS } = require('../app-protocol.js');
+    const c = load();
+    expect(c.extraResources.map(r => r.to)).toEqual(SERVED_DIRS.map(d => 'web/' + d));
+    for (const r of c.extraResources) {
+      expect(r.filter).toEqual(expect.arrayContaining(['!**/__tests__/**', '!js/nice.bundle.js', '!**/.*']));
+    }
+  });
+
+  it('packs every desktop file main.js loads, and electron only as a dev dependency', () => {
+    const c = load();
+    const pkg = require('../package.json');
+    expect(pkg.dependencies).toBeUndefined();
+    expect(pkg.devDependencies.electron).toBeTruthy();
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../main.js'), 'utf8');
+    for (const [, f] of src.matchAll(/require\('\.\/([\w-]+)'\)/g)) expect(c.files).toContain(f + '.js');
+    expect(c.files).toContain('search-worker.js');
+  });
+});

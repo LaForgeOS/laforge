@@ -12,8 +12,30 @@ const { createLlmHost } = require('./llm-host');
 const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 
-// The repo root: nice://app/app/… and nice://app/public/… are served from here.
-const ROOT = path.join(__dirname, '..');
+// The app's data (sign-in, saved keys, recent folders) and the Keychain
+// item that encrypts its saved keys are named after app.getName(). The
+// development app has always used the package name, so the built app, shown
+// as La Forge, keeps it: both read and write the same folder and keys.
+// Before anything reads a path or the key store.
+const DATA_NAME = 'nice-spaceship-desktop';
+app.setName(DATA_NAME);
+// --user-data-dir (a throwaway profile for testing) still wins.
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), DATA_NAME));
+app.setAboutPanelOptions({ applicationName: 'La Forge', applicationVersion: require('./package.json').version });
+// One app per data folder: the built app and `npm start` share it, and two
+// at once would fight over its sign-in and saved files. A second launch
+// shows the first one's window instead.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
+
+// nice://app/app/…, /public/… and /assets/… are served from the repository
+// root, or from Resources/web in the built app (electron-builder.config.js).
+const ROOT = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..');
 
 // Must run before the app is ready: nice:// behaves like https (a real
 // origin for storage, fetch and the CSP) instead of an opaque file page.
@@ -458,7 +480,31 @@ function showDesktopNotification(title, body) {
 }
 
 // App lifecycle
+// The Mac menu, with the app's name: Electron's own would say
+// nice-spaceship-desktop (app.getName() keeps that for the data folder).
+function setAppMenu() {
+  if (process.platform !== 'darwin') return;
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'La Forge', submenu: [
+      { role: 'about', label: 'About La Forge' },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide', label: 'Hide La Forge' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit', label: 'Quit La Forge' },
+    ] },
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+  ]));
+}
+
 app.whenReady().then(() => {
+  setAppMenu();
   serveApp();
   createWindow();
   createTray();
