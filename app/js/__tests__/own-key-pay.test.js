@@ -235,6 +235,34 @@ describe('effort and streaming on the key', () => {
     expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual([]);
   });
 
+  it('offers Max on the key for the OpenAI models that take xhigh, and only there', async () => {
+    const llm = streamingLlm();
+    llm.providers = vi.fn(async () => ['openai', 'google'].map(id => ({ id, label: id, hasKey: true })));
+    llm.models = vi.fn(async (p) => (p === 'openai'
+      ? ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra'].map(id => ({ id, label: id }))
+      : [{ id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' }]));
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    const on = { streamed: true };
+    // On tokens: no Max for OpenAI, whatever the key could do.
+    for (const id of ['gpt-5-mini', 'gpt-6-1-terra']) expect(LLMConfig.effortChoices(id, on)).not.toContain('max');
+    for (const id of ['gpt-5-mini', 'gpt-6-1-terra', 'openai-o3', 'gpt-5-4-pro', 'gemini-2-5-pro']) OwnKeys.setPayWith(id, 'key');
+    // On the key: Luna and Terra take xhigh; Sol and Astra aren't confirmed; Gemini has nothing above High.
+    expect(LLMConfig.effortChoices('gpt-5-mini', on)).toEqual(['low', 'medium', 'high', 'max']);
+    expect(LLMConfig.effortChoices('gpt-6-1-terra', on)).toEqual(['low', 'medium', 'high', 'max']);
+    expect(LLMConfig.effortChoices('openai-o3', on)).toEqual(['low', 'medium', 'high']);
+    expect(LLMConfig.effortChoices('gpt-5-4-pro', on)).toEqual(['low', 'medium', 'high']);
+    expect(LLMConfig.effortChoices('gemini-2-5-pro', on)).toEqual(['low', 'medium', 'high']);
+    expect(LLMConfig.costLabel('gpt-5-mini', 'max')).toBe('Your own key');
+    // Not streamed (a web search reply): no Max.
+    expect(LLMConfig.effortChoices('gpt-5-mini', { streamed: false })).toEqual(['low', 'medium', 'high']);
+    // Token prices are untouched.
+    expect(TokenConfig.effortLevels('gpt-5-mini', on)).not.toContain('max');
+    // An older desktop app that doesn't stream: no levels at all.
+    delete llm.chatStream;
+    expect(LLMConfig.effortChoices('gpt-5-mini', on)).toEqual([]);
+  });
+
   it('streams the reply, with the effort level, and never through nice-ai', async () => {
     const llm = streamingLlm();
     window.NiceDesktop = { llm };
