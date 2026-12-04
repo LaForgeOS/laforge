@@ -231,6 +231,7 @@ const NiceChatView = (() => {
     _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}">${body}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
     _wire();
     if (side) _mountSide();
+    if (side && typeof Resizer !== 'undefined') Resizer.sync(_el);
     if (_route.kind === 'chat') _scrollToEnd();
   }
 
@@ -1148,6 +1149,7 @@ const NiceChatView = (() => {
         ${url && /^https?:\/\//i.test(url) ? `<a class="web-pane-btn" href="${_attr(url)}" target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab">${Utils.icon('external', 'icon-sm')}</a>` : ''}
       </form>`;
     return `<aside class="nc-side" aria-label="Browser">
+      ${typeof Resizer !== 'undefined' ? Resizer.handle('chat-side', 'Resize the browser panel') : ''}
       <div class="nc-side-tabs">
         <div class="nc-side-tab" title="${_attr(tabTitle)}">${Utils.icon('globe', 'icon-sm')}<span>${_esc(tabTitle)}</span></div>
         <div class="nc-side-acts">${views}<button type="button" class="web-pane-btn" data-act="side-close" aria-label="Close the browser" title="Close">${Utils.icon('x', 'icon-sm')}</button></div>
@@ -1236,6 +1238,7 @@ const NiceChatView = (() => {
     if (!side) return;
     const typed = _typedAddress();
     side.outerHTML = _sideHTML();
+    if (typeof Resizer !== 'undefined') Resizer.sync(_el);
     _restoreAddress(typed);
   }
 
