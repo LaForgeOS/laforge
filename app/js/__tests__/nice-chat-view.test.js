@@ -1538,7 +1538,7 @@ describe('NiceChatView effort', () => {
     expect(ChatStore.messages(c.id)[1].status == null).toBe(true);
   });
 
-  it('shows a long message\'s price beside Send, and never lets it cost more than shown', async () => {
+  it('shows a long message\'s price beside Send, and caps the send at it', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3'); // 3 tokens, an 8K block
     mount('/');
     const input = el.querySelector('#nc-input');
@@ -1552,7 +1552,54 @@ describe('NiceChatView effort', () => {
     expect(line().textContent).toBe('Long message: 3 × 3 tokens = 9 tokens');
     send();
     await flush();
-    expect(calls[0].opts.maxBlocks).toBe(3);
+    expect(calls[0].opts.maxCharge).toBe(9);
+  });
+
+  it('shows the new price when a reply lands, and caps the send at it', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    const input = el.querySelector('#nc-input');
+    input.value = 'y'.repeat(8000 * 4 - 100); // one block, shown as the plain price
+    input.dispatchEvent(new Event('input'));
+    expect(el.querySelector('#nc-long').hidden).toBe(true);
+    // A long reply lands in the conversation before the user presses Enter:
+    // the line shows the new price at once.
+    ChatStore.addMessage(c.id, { role: 'user', text: 'earlier' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'z'.repeat(8000 * 4), model: 'grok-4-3' });
+    expect(el.querySelector('#nc-long').textContent).toBe('Long message: 2 × 3 tokens = 6 tokens');
+    send();
+    await flush();
+    expect(calls[0].opts.maxCharge).toBe(6);
+  });
+
+  it("holds a send whose price was never shown (the line hadn't caught up), and shows it", async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    const input = el.querySelector('#nc-input');
+    input.value = 'y'.repeat(8000 * 4 * 2 + 10); // typed with no input event (pasted by script)
+    send();
+    await flush();
+    expect(calls).toHaveLength(0);
+    expect(el.querySelector('#nc-long').textContent).toBe('Long message: 3 × 3 tokens = 9 tokens');
+    send();
+    await flush();
+    expect(calls[0].opts.maxCharge).toBe(9);
+  });
+
+  it('asks before retrying a long message, at its price', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const ask = vi.fn(async () => true);
+    globalThis.Confirm = { ask };
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'y'.repeat(8000 * 4 * 2 + 10) });
+    const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'quota', status: 'error', model: 'grok-4-3' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="retry"]`).click();
+    await flush();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ message: 'It costs 3 × 3 tokens = 9 tokens.' }));
+    expect(calls[0].opts.maxCharge).toBe(9);
+    delete globalThis.Confirm;
   });
 
   it('exports a stopped reply with what it said and that it stopped', () => {

@@ -292,7 +292,6 @@ const TokenConfig = (() => {
     return prev[1];
   }
 
-  /** What `n` tokens cost, in whole cents. */
   /* ── Price by size ──
      A message's price covers its input up to the model's block; each
      further block, or part of one, adds the price again (same model, same
@@ -351,6 +350,7 @@ const TokenConfig = (() => {
   /** The model's block in tokens, or 0 when it has none (free, or unknown). */
   const blockTokens = (modelId) => BLOCK_TOKENS[modelId] || 0;
 
+  /** What `n` tokens cost, in whole cents. */
   function packPrice(n) {
     return Math.round(n * rateCents(n));
   }

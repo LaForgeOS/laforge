@@ -230,6 +230,7 @@ const NiceChatView = (() => {
     const side = _route.kind === 'chat' && _sideOpen;
     _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}">${body}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
     _wire();
+    _paintLong();
     if (side) _mountSide();
     if (side && typeof Resizer !== 'undefined') Resizer.sync(_el);
     if (_route.kind === 'chat') _scrollToEnd();
@@ -318,11 +319,6 @@ const NiceChatView = (() => {
     return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
   }
 
-  // What nice-ai charged for a reply, from the calls it made: each priced
-  // by the model that answered (a fallback, or the free model nice-ai
-  // switched to when the balance ran out, which it doesn't charge). That
-  // model is the reply's name too. No calls reported, or the user's own
-  // key: no price, rather than a guess.
   /* Price by size: what a message on this model costs before it goes, from
      the conversation it would send (the same history the send builds) and
      its text and files: { base, blocks, total }, or null when it isn't
@@ -352,12 +348,21 @@ const NiceChatView = (() => {
     const model = _pickedModel();
     const input = _el.querySelector('#nc-input');
     const q = _quoteFor(chatId, model, _chatEffort(chat, model), input ? input.value : '', _files[_place()]);
+    // What this place's message was shown to cost: the send never pays more.
+    _lastShown[_place()] = q ? { model, total: q.total } : null;
     const text = q && q.blocks > 1 ? `Long message: ${q.blocks} × ${q.base} tokens = ${q.total} tokens` : '';
+    if (box.textContent === text) return; // (a live region: only real changes)
     box.textContent = text;
     box.hidden = !text;
     box.title = text ? 'A message\'s price covers its conversation up to a size; each further part of that size costs the price again.' : '';
   }
+  const _lastShown = {};
 
+  // What nice-ai charged for a reply, from the calls it made: each priced
+  // by the model that answered (a fallback, or the free model nice-ai
+  // switched to when the balance ran out, which it doesn't charge). That
+  // model is the reply's name too. No calls reported, or the user's own
+  // key: no price, rather than a guess.
   function _priced(model, calls, effort) {
     // What was called, not the choice now: the pay choice may have changed mid-reply.
     if (!Array.isArray(calls) || !calls.length || calls.some(c => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(c.model))) return {};
@@ -448,12 +453,12 @@ const NiceChatView = (() => {
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draft[_place()] || '')}</textarea>
+        <p class="nc-long" id="nc-long" aria-live="polite" hidden></p>
         <div class="nc-toolbar">
           <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
           <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <span class="nc-toolbar-gap"></span>
-          <span class="nc-long" id="nc-long" aria-live="polite" hidden></span>
           <span class="nc-pick">
             <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
             <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
@@ -805,7 +810,8 @@ const NiceChatView = (() => {
       return;
     }
     if (_route.kind === 'chat') {
-      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); return; }
+      // A reply landing grows the conversation: a long message's price follows.
+      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintLong(); return; }
       // Its own rename or model pick changes only its title; nothing about
       // other chats shows here. A move changes its project, so it redraws,
       // as does a store reloaded from another tab.
@@ -918,6 +924,16 @@ const NiceChatView = (() => {
     // A model that can't read a file says so before anything goes out.
     const cant = _unreadable(model, files);
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
+    // Price by size: the price now against the one shown. Higher (a reply
+    // landed, a draft came back): show it and let the user send again.
+    const chatNow = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    const quote = _quoteFor(chatNow ? chatNow.id : null, model, _chatEffort(chatNow, model), text, files);
+    const shown = _lastShown[place];
+    if (quote && (!shown || shown.model !== model || quote.total > shown.total)) {
+      _paintLong();
+      if (quote.blocks > 1) { _tell('This message costs more now', `Long message: ${quote.blocks} × ${quote.base} tokens = ${quote.total} tokens. Send again to pay that.`); return; }
+    }
+    const maxCharge = quote ? quote.total : null;
     let chatId = _route.kind === 'chat' ? _route.id : null;
     delete _draft[place];
     delete _files[place];
@@ -933,7 +949,7 @@ const NiceChatView = (() => {
     }
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
     if (sent && files.length) _sentFiles.set(sent.id, files);
-    _reply(chatId, model);
+    _reply(chatId, model, null, { maxCharge });
     if (_route.kind !== 'chat') Router.navigate('#/chat/' + encodeURIComponent(chatId));
   }
 
@@ -1359,7 +1375,8 @@ const NiceChatView = (() => {
     if (!_sideLive) _paintSide();
   }
 
-  async function _reply(chatId, model, replyId) {
+  // maxCharge: the most this reply may cost, as shown to the user (price by size).
+  async function _reply(chatId, model, replyId, { maxCharge = null } = {}) {
     const pending = replyId
       ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
@@ -1387,15 +1404,12 @@ const NiceChatView = (() => {
       const linked = browse ? await _readLinked(chatId, pending.id, asked, prompt, turn) : _pagesBlock(asked && asked.pages);
       if (!turn.stop) {
         effort = _chatEffort(chat, model);
-        // The most this send may cost: the blocks the box showed for it (the
-        // pages a web search linked aren't in that count, so not here either).
-        const q = _quoteOn(model, effort, history, prompt, attachments);
-        const shown = q ? q.blocks : null;
+
         const convo = AgentExecutor.converse(
           { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: _systemPrompt(search) } },
           {
             tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
-            ...(shown ? { maxBlocks: shown } : {}),
+            ...(Number.isInteger(maxCharge) ? { maxCharge } : {}),
             // Shown as it is written (a web search reply comes whole).
             // nice-ai's first word on a streamed reply: a downgrade, the price.
             onMeta: (m) => { meta = m; },
@@ -1560,7 +1574,7 @@ const NiceChatView = (() => {
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
   }
 
-  function _retry(chatId, replyId) {
+  async function _retry(chatId, replyId) {
     if (!chatId || _turns.has(chatId)) return;
     const model = _pickedModel();
     if (!_onKey(model) && !_signedIn()) {
@@ -1575,7 +1589,16 @@ const NiceChatView = (() => {
     }
     const cant = _unreadable(model, asked && _sentFiles.get(asked.id));
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then retry.'); return; }
-    _reply(chatId, model, replyId);
+    // Price by size: a long message's price is asked for before it goes again.
+    const chat = ChatStore.chat(chatId);
+    const quote = _quoteOn(model, _chatEffort(chat, model), _history(chatId, asked ? asked.id : replyId, null), asked ? asked.text : '', asked && _sentFiles.get(asked.id));
+    if (quote && quote.blocks > 1) {
+      const ok = typeof Confirm !== 'undefined' && Confirm.ask
+        ? await Confirm.ask({ title: 'Retry this long message?', message: `It costs ${quote.blocks} × ${quote.base} tokens = ${quote.total} tokens.`, confirm: 'Retry' })
+        : true;
+      if (!ok || _turns.has(chatId)) return;
+    }
+    _reply(chatId, model, replyId, { maxCharge: quote ? quote.total : null });
   }
 
   /* ── Projects ── */

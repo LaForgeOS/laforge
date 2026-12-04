@@ -365,7 +365,7 @@ const AgentExecutor = (() => {
       try {
         llmResponse = await _callLLM(
           agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, maxBlocks: opts && opts.maxBlocks, shouldStop: stopped }
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, maxCharge: opts && opts.maxCharge, shouldStop: stopped }
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
@@ -1001,9 +1001,10 @@ const AgentExecutor = (() => {
       ? { onDelta: callOpts.onDelta, onMeta: callOpts.onMeta, shouldStop: callOpts.shouldStop }
       : null;
     if (streamOpts && !ownKey) requestBody.stream = true;
-    // Price by size: the blocks this message's input takes, so nice-ai never
-    // takes more than that (at most what the caller showed, maxBlocks).
-    if (!ownKey) { const q = _quote(primaryModel, apiMessages, callOpts && callOpts.maxBlocks); if (q) requestBody.blocks = q; }
+    // Price by size: a caller that showed the user a price (the chat) caps
+    // the charge at it; nice-ai refuses a message that would cost more.
+    const maxCharge = callOpts && Number.isInteger(callOpts.maxCharge) && callOpts.maxCharge >= 0 ? callOpts.maxCharge : null;
+    if (!ownKey && maxCharge !== null) requestBody.max_charge = maxCharge;
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
       // noTools models (tool passthrough unverified through nice-ai's
       // translator) get no native schema on the PRIMARY call either — the
@@ -1041,8 +1042,6 @@ const AgentExecutor = (() => {
           ? { ...requestBody, model: fb.id, tools: undefined }
           : { ...requestBody, model: fb.id, tools: _capToolsForModel(fb.id, toolsSchema) };
         fbBody.messages = _prepToolImages(apiMessages, fb.id);
-        const fq = _quote(fb.id, apiMessages, callOpts && callOpts.maxBlocks);
-        if (fq) fbBody.blocks = fq; else delete fbBody.blocks;
         const fbRes = await _invokeWithBackoff(fbBody, streamOpts);
         data  = fbRes.data;
         error = fbRes.error;
@@ -1157,14 +1156,6 @@ const AgentExecutor = (() => {
 
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
      overload (up to 3 attempts: immediate, +600ms, +1200ms). */
-  // The block count to quote nice-ai for a message on this model, or null
-  // (a free model, or no TokenConfig): capped at what the caller showed.
-  function _quote(model, messages, cap) {
-    if (typeof TokenConfig === 'undefined' || !TokenConfig.inputBlocks || !TokenConfig.blockTokens(model)) return null;
-    const n = TokenConfig.inputBlocks(model, messages);
-    return Number.isInteger(cap) && cap >= 1 ? Math.min(n, cap) : n;
-  }
-
   async function _invokeWithBackoff(body, streamOpts) {
     // A streamed reply on the user's key is never sent twice: each attempt
     // is billed to their key, and one that broke part way is an error.

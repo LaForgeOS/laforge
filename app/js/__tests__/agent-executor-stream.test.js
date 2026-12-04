@@ -230,35 +230,36 @@ describe('AgentExecutor streaming, meta for the caller', () => {
 });
 
 describe('AgentExecutor price by size', () => {
-  it('quotes the blocks its input takes (system prompt left out), and reads the total nice-ai charged', async () => {
+  it('caps the charge at what the caller showed, and reads the total nice-ai charged', async () => {
     let sent;
     globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([ev('meta', { price: { base: 8, blocks: 3, total: 24 } }), delta('ok')]); });
-    const long = 'y'.repeat(8000 * 4 * 2 + 10); // a little over two blocks
     const turn = await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x'.repeat(100000) } },
-      { tools: [], maxSteps: 1, onDelta: () => {} },
-    ).send(long);
-    expect(sent.blocks).toBe(3);
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 24 },
+    ).send('y'.repeat(8000 * 4 * 2 + 10));
+    expect(sent.max_charge).toBe(24);
+    expect(sent.blocks).toBeUndefined();
     expect(turn.calls[0].price).toBe(24);
   });
 
-  it('never quotes more than the caller showed', async () => {
+  it('sends no cap when the caller showed none (Code, agents): nice-ai charges its count', async () => {
     let sent;
     globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
     await AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, maxBlocks: 2 },
-    ).send('y'.repeat(8000 * 4 * 5));
-    expect(sent.blocks).toBe(2);
+      { tools: [], maxSteps: 1, onDelta: () => {} },
+    ).send('Hi');
+    expect(sent.max_charge).toBeUndefined();
   });
 
-  it('sends no quote for a free model', async () => {
-    SB.functions.invoke.mockClear();
-    await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'gemini-2-5-flash', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1 },
-    ).send('y'.repeat(1000000));
-    expect(SB.functions.invoke.mock.calls[0][1].body.blocks).toBeUndefined();
+  it("shows nice-ai's refusal of a message over the price shown", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'This message costs 24 tokens (3 × 8), more than the 8 shown. Send it again to pay that.', code: 'price_changed' }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 8 },
+    ).send('Hi');
+    expect(turn.error).toBeTruthy();
+    expect(String(turn.text)).toMatch(/more than the 8 shown/);
   });
 
   it('reads the total from a whole reply too', async () => {
