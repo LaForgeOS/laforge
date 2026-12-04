@@ -86,14 +86,16 @@ const NiceChatView = (() => {
   /* ── Effort: how hard the chat's model thinks ──
      A chat keeps its own level; a new chat starts on the last one picked.
      Only the levels the model offers count (none on the free models and
-     own keys, and no Max while replies aren't streamed: LLMConfig.
-     effortChoices). With none picked nothing is sent and the model runs at
-     its own default, at its usual price. */
+     own keys, and no Max with web search on, the one reply that isn't
+     streamed: LLMConfig.effortChoices). With none picked nothing is sent
+     and the model runs at its own default, at its usual price. */
   const EFFORT_NAMES = { low: 'Low', medium: 'Medium', high: 'High', max: 'Max' };
   const EFFORT_HELP = 'Higher effort thinks longer before it answers: slower, and on some models more tokens.';
 
-  function _effortChoices(model) {
-    return LLMConfig.effortChoices ? LLMConfig.effortChoices(model) : [];
+  // Replies stream, so Max is offered, except with web search on: nice-ai
+  // can't stream a search reply and would run Max as High.
+  function _effortChoices(model, chat) {
+    return LLMConfig.effortChoices ? LLMConfig.effortChoices(model, { streamed: !_browseOn(chat) }) : [];
   }
 
   function _savedEffort() {
@@ -110,11 +112,11 @@ const NiceChatView = (() => {
   // The level a message in this chat (or a new one) is sent with, or null.
   function _chatEffort(chat, model) {
     const pick = chat ? chat.effort : _savedEffort();
-    return pick && _effortChoices(model).includes(pick) ? pick : null;
+    return pick && _effortChoices(model, chat).includes(pick) ? pick : null;
   }
 
   function _effortOptions(chat, model) {
-    const levels = _effortChoices(model);
+    const levels = _effortChoices(model, chat);
     const def = typeof TokenConfig !== 'undefined' && TokenConfig.effortDefault ? TokenConfig.effortDefault(model) : null;
     const known = def && levels.includes(def);
     const options = [{ info: EFFORT_HELP }];
@@ -271,6 +273,25 @@ const NiceChatView = (() => {
 
   const _md = Markdown.render;
 
+  // A reply being written: its text so far, by message id, drawn in place of
+  // "Thinking…" until it is done (the store keeps it pending till then).
+  // Each entry is { turn, text }: a retry reuses the message id, so only the
+  // turn that wrote an entry may change or clear it.
+  const _live = new Map();
+  let _liveFrame = 0;
+  function _streamInto(turn, id, text) {
+    _live.set(id, { turn, text });
+    if (typeof requestAnimationFrame !== 'function') { _paintLive(); return; }
+    if (!_liveFrame) _liveFrame = requestAnimationFrame(() => { _liveFrame = 0; _paintLive(); });
+  }
+  function _liveText(id) { const e = _live.get(id); return e ? e.text : ''; }
+  function _clearLive(id, turn) { const e = _live.get(id); if (e && (!turn || e.turn === turn)) _live.delete(id); }
+  // Paints whichever chat is on screen, so two chats streaming at once
+  // never skip the one being read.
+  function _paintLive() {
+    if (_el && _route && _route.kind === 'chat' && _shown === 'page') _paintThread();
+  }
+
   function _msgHTML(chat, m) {
     if (m.role === 'user') {
       const files = (m.files || []).length
@@ -283,7 +304,8 @@ const NiceChatView = (() => {
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     let body;
-    if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
+    if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live">${_md(_liveText(m.id))}</div>`;
+    else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
     else if (m.status === 'stopped') body = `<p class="nc-note">Stopped.</p>`;
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p><button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     else body = `<div class="nc-md">${_md(m.text)}</div>${_searchHTML(m)}`;
@@ -954,6 +976,7 @@ const NiceChatView = (() => {
     else if (on) _browseDraft[_place()] = true;
     else delete _browseDraft[_place()];
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    _paintEffort(); // Max comes and goes with it
   }
 
   function _stepHTML(s) {
@@ -1277,13 +1300,18 @@ const NiceChatView = (() => {
         effort = _chatEffort(chat, model);
         const convo = AgentExecutor.converse(
           { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: _systemPrompt(search) } },
-          { tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}) },
+          {
+            tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
+            // Shown as it is written (a web search reply comes whole).
+            onDelta: (text) => { if (!turn.stop) _streamInto(turn, pending.id, text); },
+          },
         );
         result = await convo.send(prompt + linked, attachments || undefined);
       }
     } catch (e) { failure = e; }
 
     if (_turns.get(chatId) === turn) _turns.delete(chatId);
+    _clearLive(pending.id, turn);
     // Stop already marked this reply; a retry may own the message by now.
     if (turn.stop || !ChatStore.chat(chatId)) return;
     if (result && result.stopped) {
@@ -1380,10 +1408,12 @@ const NiceChatView = (() => {
     const turn = _turns.get(chatId);
     if (!turn) return;
     turn.stop = true;
-    // The call already sent can't be cut off; its reply is dropped when it
-    // lands. Each send reads the chat afresh, so the next one needn't wait.
+    // A streamed reply stops reading at once; a whole one (web search)
+    // can't be cut off, and its reply is dropped when it lands. Each send
+    // reads the chat afresh, so the next one needn't wait.
     _turns.delete(chatId);
     const last = ChatStore.messages(chatId).filter(m => m.status === 'pending').pop();
+    if (last) _clearLive(last.id);
     if (last) ChatStore.updateMessage(chatId, last.id, { status: 'stopped', text: '' });
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
   }
@@ -1666,7 +1696,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _turns.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); }
+  function _resetForTest() { _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, _chatMarkdown, _resetForTest };
 })();

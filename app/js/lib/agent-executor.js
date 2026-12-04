@@ -365,7 +365,7 @@ const AgentExecutor = (() => {
       try {
         llmResponse = await _callLLM(
           agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null }
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, shouldStop: stopped }
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
@@ -981,6 +981,15 @@ const AgentExecutor = (() => {
       // the reply by it and says which level ran and what it cost.
       ...(!ownKey && callOpts && callOpts.effort ? { effort: callOpts.effort } : {}),
     };
+    // A plain reply (no tools, no web search, which nice-ai can't stream) to
+    // a caller that shows it as it is written comes streamed: the text
+    // arrives in pieces through onDelta, and Max can run (nice-ai runs it as
+    // High on a reply that isn't streamed).
+    const streamOpts = (!ownKey && callOpts && typeof callOpts.onDelta === 'function'
+      && !requestBody.web_search && !(Array.isArray(toolsSchema) && toolsSchema.length))
+      ? { onDelta: callOpts.onDelta, shouldStop: callOpts.shouldStop }
+      : null;
+    if (streamOpts) requestBody.stream = true;
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
       // noTools models (tool passthrough unverified through nice-ai's
       // translator) get no native schema on the PRIMARY call either — the
@@ -1000,7 +1009,7 @@ const AgentExecutor = (() => {
     let _activityTokens = 0;
 
     try {
-      let { data, error } = await _invokeWithBackoff(requestBody);
+      let { data, error } = await _invokeWithBackoff(requestBody, streamOpts);
 
       // Walk LLMConfig.fallbackChain on retryable errors (503/429/404 — see
       // _isRetryableError). Stops on success, non-retryable error, or cap.
@@ -1018,7 +1027,7 @@ const AgentExecutor = (() => {
           ? { ...requestBody, model: fb.id, tools: undefined }
           : { ...requestBody, model: fb.id, tools: _capToolsForModel(fb.id, toolsSchema) };
         fbBody.messages = _prepToolImages(apiMessages, fb.id);
-        const fbRes = await _invokeWithBackoff(fbBody);
+        const fbRes = await _invokeWithBackoff(fbBody, streamOpts);
         data  = fbRes.data;
         error = fbRes.error;
         prevModel = fb.id;
@@ -1096,6 +1105,7 @@ const AgentExecutor = (() => {
            a paying user to a model on a different pool),
            400/401/403 (validation/auth — same problem on every model). */
   function _isRetryableError(error, data) {
+    if (error && error.final) return false; // charged already: see _invokeStream
     const httpStatus = error?.context?.status;
     if (httpStatus === 402 || httpStatus === 400 || httpStatus === 401 || httpStatus === 403) return false;
     if (httpStatus === 404 || httpStatus === 429 || httpStatus === 503) return true;
@@ -1118,6 +1128,7 @@ const AgentExecutor = (() => {
      free-tier Gemini Flash). 404/unknown-model is not transient (needs a model
      swap) so it skips straight to fallback. Keep in sync with ship-log.js. */
   function _isTransientOverload(error, data) {
+    if (error && error.final) return false;
     const httpStatus = error?.context?.status;
     if (httpStatus === 503 || httpStatus === 429) return true;
     if (httpStatus === 404) return false;
@@ -1128,8 +1139,10 @@ const AgentExecutor = (() => {
 
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
      overload (up to 3 attempts: immediate, +600ms, +1200ms). */
-  async function _invokeWithBackoff(body) {
-    const invoke = _isOwnKeyModel(body.model) ? _invokeOwnKey : (b) => SB.functions.invoke('nice-ai', { body: b });
+  async function _invokeWithBackoff(body, streamOpts) {
+    const invoke = _isOwnKeyModel(body.model) ? _invokeOwnKey
+      : streamOpts ? (b) => _invokeStream(b, streamOpts)
+      : (b) => SB.functions.invoke('nice-ai', { body: b });
     let res = await invoke(body);
     for (let i = 1; i <= 2; i++) {
       if (!((res.error || res.data?.error) && _isTransientOverload(res.error, res.data))) break;
@@ -1137,6 +1150,122 @@ const AgentExecutor = (() => {
       res = await invoke(body);
     }
     return res;
+  }
+
+  /* A streamed reply from nice-ai, read as it comes and handed back in the
+     shape SB.functions.invoke gives, so the retry, fallback and billing
+     handling above apply unchanged: a refusal (not 2xx) comes back as
+     { error } with the response as `context`, like a FunctionsHttpError.
+     nice-ai's stream is Server-Sent Events: Anthropic's own events for
+     Claude, its normalized ones (content_block_delta, usage, message_stop)
+     for the rest, a first `meta` event (downgraded, effort) and comment
+     lines as a heartbeat. onDelta gets the whole text so far; shouldStop
+     ends the read at once (checked on a timer too, as a long think can be
+     quiet), keeping what arrived.
+
+     nice-ai charges once a stream starts. So a failure inside the stream
+     (an error event, a broken read, after text or before any) comes back
+     as a final error, never retried or handed to a fallback: each new
+     attempt would be charged again. A reply cut off part way is an error
+     too, not a finished reply. */
+  async function _invokeStream(body, { onDelta, shouldStop } = {}) {
+    let res;
+    try {
+      const client = SB.client || {};
+      const { data: { session } = {} } = client.auth ? await client.auth.getSession() : { data: {} };
+      const key = client.supabaseKey;
+      const base = client.functionsUrl ? String(client.functionsUrl.href || client.functionsUrl).replace(/\/$/, '') : '';
+      res = await fetch(base + '/nice-ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + ((session && session.access_token) || key || ''),
+          ...(key ? { apikey: key } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    } catch (err) {
+      return { data: null, error: { message: (err && err.message) || 'Network error' } };
+    }
+    if (!res.ok) return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: res } };
+    if (!res.body || !String(res.headers.get('Content-Type') || '').includes('text/event-stream')) {
+      // Answered whole after all: read it as invoke would.
+      try { return { data: await res.json(), error: null }; } catch { return { data: null, error: { message: 'Empty response' } }; }
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let stopped = false;
+    const stopTimer = shouldStop ? setInterval(() => {
+      if (!stopped && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
+    }, 250) : null;
+    const final = (message) => ({ data: null, error: { message, final: true } });
+    let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null;
+    const meta = {};
+    const handle = (raw) => {
+      let event = 'message', data = '';
+      for (const line of raw.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trim();
+      }
+      if (!data) return;
+      let p;
+      try { p = JSON.parse(data); } catch { return; }
+      if (event === 'meta') { Object.assign(meta, p); return; }
+      if (p.type === 'content_block_delta' && p.delta && p.delta.type === 'text_delta' && typeof p.delta.text === 'string') {
+        text += p.delta.text;
+        if (onDelta) onDelta(text);
+      } else if (p.type === 'message_start' && p.message && p.message.usage) {
+        inTok = Math.max(inTok, p.message.usage.input_tokens || 0);
+        outTok = Math.max(outTok, p.message.usage.output_tokens || 0);
+      } else if (p.type === 'message_delta') {
+        if (p.usage) outTok = Math.max(outTok, p.usage.output_tokens || 0);
+        if (p.delta && p.delta.stop_reason) stop = p.delta.stop_reason;
+      } else if (p.type === 'usage' && p.usage) {
+        inTok = Math.max(inTok, p.usage.input_tokens || 0);
+        outTok = Math.max(outTok, p.usage.output_tokens || 0);
+      } else if (p.type === 'message_stop') {
+        ended = true;
+      } else if (p.type === 'error' || event === 'error') {
+        failure = _coerceErrorMessage(p.error) || p.message || 'The model stopped with an error.';
+      }
+    };
+    let ended = false; // a message_stop came, so the reply is whole
+    try {
+      for (;;) {
+        if (shouldStop && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); break; }
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+        let cut;
+        while ((cut = buf.indexOf('\n\n')) !== -1) {
+          handle(buf.slice(0, cut));
+          buf = buf.slice(cut + 2);
+        }
+      }
+      if (buf.trim()) handle(buf);
+    } catch (err) {
+      if (!stopped) failure = failure || (err && err.message) || 'The reply was cut off.';
+    } finally {
+      if (stopTimer) clearInterval(stopTimer);
+    }
+    if (stopped) {
+      // Stopped by the caller: what arrived, for it to drop or keep.
+    } else if (failure) {
+      return final(text ? `The reply was cut off: ${failure}` : failure);
+    } else if (!ended && !text) {
+      return final('The model sent back an empty reply.');
+    }
+    return {
+      data: {
+        content: [{ type: 'text', text }],
+        stop_reason: stop,
+        model: body.model,
+        usage: { input_tokens: inTok, output_tokens: outTok },
+        ...(meta.downgraded ? { downgraded: meta.downgraded } : {}),
+        ...(meta.effort !== undefined ? { effort: meta.effort } : {}),
+      },
+      error: null,
+    };
   }
 
   /* Models on the user's own API keys are named 'byo:<provider>:<model>'
@@ -1309,6 +1438,8 @@ const AgentExecutor = (() => {
    *   - effort: how hard the model thinks ('low' | 'medium' | 'high' |
    *     'max', TokenConfig's levels); nice-ai prices the reply by it, and the
    *     turn's `calls` carry what each call cost (`price`)
+   *   - onDelta: (textSoFar) => void; a reply with no tools and no web
+   *     search then streams, and this gets its text as it is written
    *   - webSearch: the model searches the web with its own provider's tool
    *     (nice-ai's web_search, or the desktop host's for an own-key model).
    *     The turn result then carries

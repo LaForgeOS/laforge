@@ -1253,10 +1253,10 @@ describe('NiceChatView effort', () => {
     expect(el.querySelector('#nc-effort')).toBeNull();
   });
 
-  it('offers a paid model its levels with their prices, never Max, the default recommended', () => {
+  it('offers a paid model its levels with their prices, the default recommended', () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
-    expect(effortValues()).toEqual(['low', 'medium', 'high']); // Grok has Max, but replies aren't streamed
+    expect(effortValues()).toEqual(['low', 'medium', 'high', 'max']); // replies stream, so Max runs
     const high = el.querySelector('#nc-effort .bp-cselect-option[data-value="high"]');
     expect(high.textContent).toContain('Recommended');
     expect(high.textContent).toContain('3 tokens a message');
@@ -1338,10 +1338,36 @@ describe('NiceChatView effort', () => {
     expect(el.querySelector('#nc-effort')).toBeNull();
   });
 
+  it('hides Max while web search is on (a search reply is not streamed)', () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    el.querySelector('#nc-browse').click();
+    expect(effortValues()).toEqual(['low', 'medium', 'high']);
+    el.querySelector('#nc-browse').click();
+    expect(effortValues()).toEqual(['low', 'medium', 'high', 'max']);
+  });
+
+  it('streams the reply into the page as it is written', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    release = 'hold';
+    type('Hello');
+    send();
+    await flush();
+    calls[0].opts.onDelta('Hel');
+    await new Promise(r => setTimeout(r, 30));
+    expect(el.querySelector('.nc-msg-assistant .nc-md.is-live').textContent).toContain('Hel');
+    expect(calls[0].opts.webSearch).toBe(false);
+    release();
+    await settle();
+    expect(el.querySelector('.nc-msg-assistant .is-live')).toBeNull();
+  });
+
   it('ignores a saved level the model does not offer', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     localStorage.setItem('nice-chat-effort', 'max');
     mount('/');
+    el.querySelector('#nc-browse').click(); // web search on: no Max
     type('Hello');
     send();
     await flush();
