@@ -191,6 +191,27 @@ describe('AgentExecutor streaming, stopped before the first chunk', () => {
     ).send('Hi');
     expect(turn.stopped).toBe(true);
     expect(cancelled).toBe(true);
-    expect(Date.now() - t).toBeLessThan(4000);
+    expect(Date.now() - t).toBeLessThan(2500);
+  });
+});
+
+describe('AgentExecutor streaming, meta in pieces', () => {
+  it('keeps reading an early Stop until the first event is whole', async () => {
+    let stop = false;
+    const text = ev('meta', { downgraded: { from: 'claude-4-7-opus', to: 'gemini-2-5-flash' } });
+    const mid = Math.floor(text.length / 2);
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(text.slice(0, mid)));
+        setTimeout(() => c.enqueue(new TextEncoder().encode(text.slice(mid))), 50);
+      },
+    });
+    globalThis.fetch = vi.fn(async () => { stop = true; return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }); });
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, shouldStop: () => stop },
+    ).send('Hi');
+    expect(turn.stopped).toBe(true);
+    expect(turn.calls[0].downgraded).toBeTruthy();
   });
 });

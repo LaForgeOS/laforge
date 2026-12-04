@@ -1218,7 +1218,7 @@ const AgentExecutor = (() => {
     const t0 = Date.now();
     const first = reader.read().finally(() => { firstDone = true; });
     const stopTimer = shouldStop ? setInterval(() => {
-      if (!stopped && (firstDone || Date.now() - t0 > FIRST_READ_MS) && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
+      if (!stopped && ((firstDone && (sawEvent || !buf)) || Date.now() - t0 > FIRST_READ_MS) && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
     }, 250) : null;
     const final = (message) => ({ data: null, error: { message, final: true } });
     let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null;
@@ -1252,19 +1252,23 @@ const AgentExecutor = (() => {
       }
     };
     let ended = false; // a message_stop came, so the reply is whole
+    let sawEvent = false; // a whole event has been read
     try {
+      // Within the first FIRST_READ_MS, a Stop waits for the first whole
+      // event (meta), even if it comes in pieces; after that, Stop is at once.
+      const inTime = (read) => {
+        const left = FIRST_READ_MS - (Date.now() - t0);
+        if (left <= 0) return Promise.resolve(null);
+        let wait;
+        return Promise.race([read, new Promise(r => { wait = setTimeout(() => r(null), left); })]).finally(() => clearTimeout(wait));
+      };
       for (let n = 0; ; n++) {
         let chunk;
-        if (n === 0) {
-          const asked = shouldStop && shouldStop();
-          let wait;
-          chunk = asked ? await Promise.race([first, new Promise(r => { wait = setTimeout(() => r(null), FIRST_READ_MS); })]) : await first;
-          clearTimeout(wait);
-          if (!chunk) { stopped = true; reader.cancel().catch(() => {}); break; }
-        } else {
-          if (shouldStop && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); break; }
-          chunk = await reader.read();
-        }
+        const asked = shouldStop && shouldStop();
+        if (asked && (n > 0 && (sawEvent || !buf))) { stopped = true; reader.cancel().catch(() => {}); break; }
+        const read = n === 0 ? first : reader.read();
+        chunk = asked ? await inTime(read) : await read;
+        if (!chunk) { stopped = true; reader.cancel().catch(() => {}); break; }
         const { done, value } = chunk;
         if (done) break;
         buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
@@ -1272,6 +1276,7 @@ const AgentExecutor = (() => {
         while ((cut = buf.indexOf('\n\n')) !== -1) {
           handle(buf.slice(0, cut));
           buf = buf.slice(cut + 2);
+          sawEvent = true;
         }
       }
       if (buf.trim()) handle(buf);
