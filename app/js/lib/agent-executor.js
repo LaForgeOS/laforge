@@ -1218,8 +1218,8 @@ const AgentExecutor = (() => {
 
   /* What a stopped reply in dollars was charged: the charge row nice-ai
      writes for its hold (named in the stream's meta event) once the stream
-     is cut. The server's own charge, never an estimate; null when it hasn't
-     settled in time, or the reply was charged nothing. */
+     is cut. The server's own charge (a $0 one too), never an estimate; null
+     when no row comes in time (not settled yet, or the hold was released). */
   async function _settledCost(holdId) {
     const client = SB.client;
     if (!holdId || !client || typeof client.from !== 'function') return null;
@@ -1358,7 +1358,8 @@ const AgentExecutor = (() => {
       // Stopped by the caller: what arrived, for it to drop or keep. A reply
       // in dollars is still charged for what it used (nice-ai settles it
       // when the stream is cut), so read that charge to show it.
-      if (!meta.cost && typeof meta.hold === 'string') {
+      // A reply moved to the free model is priced free; nothing to read.
+      if (!meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
         const cost = await _settledCost(meta.hold);
         if (cost) meta.cost = cost;
       }

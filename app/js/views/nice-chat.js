@@ -324,9 +324,9 @@ const NiceChatView = (() => {
      text and files, and room for a long reply (TokenConfig.estimateMicros). null
      when it costs nothing here (free, or on the user's own key). */
   function _quoteFor(chatId, model, text, files) {
-    return _quoteOn(model, chatId ? _history(chatId, null, null) : [], text, files);
+    return _quoteOn(model, chatId ? _history(chatId, null, null) : [], text, files, chatId);
   }
-  function _quoteOn(model, history, text, files) {
+  function _quoteOn(model, history, text, files, chatId) {
     if (!LLMConfig.cost(model) || typeof TokenConfig === 'undefined' || !TokenConfig.estimateMicros) return null;
     // As the send builds it: the files named after the text ("(Attached: …)"
     // from _history) and a text file in its wrapper (AttachmentUtils).
@@ -337,9 +337,11 @@ const NiceChatView = (() => {
       else if (f.kind === 'text') parts.push({ type: 'text', text: 'Attached file `' + f.name + '`:\n```\n' + String(f.text || '') + '\n```' });
       else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
     }
-    // With the system prompt the send gives it (_systemPrompt), as the chat
-    // is now: web search on and a model that searches.
-    const chat = _route && _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    // With the system prompt the send gives it (_systemPrompt), as that chat
+    // is now: web search on and a model that searches. The send's built
+    // prompt (PromptBuilder) adds a date and a name line, about 25 tokens,
+    // which INPUT_MARGIN covers.
+    const chat = chatId ? ChatStore.chat(chatId) : null;
     const system = _systemPrompt(_browseOn(chat) && _canSearch(model));
     return TokenConfig.estimateMicros(model, [{ role: 'system', content: system }, ...history, { role: 'user', content: parts }]);
   }
@@ -1635,7 +1637,7 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then retry.'); return; }
     // A retry that would pass 5¢ says about what it costs first.
     const chat = ChatStore.chat(chatId);
-    const micros = _quoteOn(model, _history(chatId, asked ? asked.id : replyId, null), asked ? asked.text : '', asked && _sentFiles.get(asked.id));
+    const micros = _quoteOn(model, _history(chatId, asked ? asked.id : replyId, null), asked ? asked.text : '', asked && _sentFiles.get(asked.id), chatId);
     if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS) {
       const ok = typeof Confirm !== 'undefined' && Confirm.ask
         ? await Confirm.ask({ title: 'Retry this long message?', message: `It costs about ${TokenConfig.formatDollars(micros)}.`, confirm: 'Retry' })

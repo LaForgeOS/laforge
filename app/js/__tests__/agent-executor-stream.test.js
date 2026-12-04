@@ -226,6 +226,14 @@ describe('AgentExecutor streaming, stopped: the cost of what it wrote', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('reads nothing for a stopped reply moved to the free model', async () => {
+    const book = ledger([[]]);
+    Object.assign(globalThis.SB.client, { from: book.from });
+    const turn = await stoppedTurn({ hold: 'h-3', downgraded: { from: 'claude-4-7-opus', to: 'gemini-2-5-flash' } });
+    expect(turn.stopped).toBe(true);
+    expect(book.calls.length).toBe(0);
+  });
+
   it('reads nothing for a stopped reply with no hold (token billing, own key)', async () => {
     const book = ledger([[]]);
     Object.assign(globalThis.SB.client, { from: book.from });

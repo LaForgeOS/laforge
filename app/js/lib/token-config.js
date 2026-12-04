@@ -213,7 +213,8 @@ const TokenConfig = (() => {
 
   /** About what a message costs on a model, in micros, erring a little
       high: what it sends (estimateSendTokens) and a reply allowance. */
-  function estimateMicros(modelId, messages, { tools, outputTokens = REPLY_ALLOWANCE_TOKENS } = {}) {
+  function estimateMicros(modelId, messages, opts) {
+    const { tools, outputTokens = REPLY_ALLOWANCE_TOKENS } = opts || {};
     return costMicros(modelId, estimateSendTokens(messages, { tools }), outputTokens);
   }
 
