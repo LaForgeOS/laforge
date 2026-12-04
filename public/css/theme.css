@@ -437,6 +437,9 @@ html:not([data-theme]),
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* The search box fills the palette's own framed row, which already shows
+   where typing goes: no second frame inside it. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .cmd-palette-input:focus-visible { outline: none; }
 
 /* Cards — subtle inner glow on hover */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .mc-card:hover {
