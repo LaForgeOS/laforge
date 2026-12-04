@@ -203,6 +203,7 @@ const WalletView = (() => {
     `;
 
     _paintHeadBalance();
+    _paintMoreTokens();
     // A reply elsewhere or a purchase landing moves the balance: keep the
     // header in step with the account menu.
     if (typeof State !== 'undefined' && State.on) {

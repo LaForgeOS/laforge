@@ -90,7 +90,8 @@ describe('WalletView', () => {
       const slot = document.createElement('div');
       Router.headActions = () => slot;
       try {
-        const credit = 27_500_000;
+        // The slider starts at $25; its credit is what the card shows.
+        const credit = 25 * 1_000_000 + TokenConfig.bonusCents(25) * 10_000;
         const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(credit), credit_usage: { tokensIn: 10, tokensOut: 10, micros: 5, replies: 1, lastModel: 'gpt-5-mini' } } });
         const n = TokenConfig.formatTokens(TokenConfig.tokensFor('gpt-5-mini', credit));
         expect(slot.textContent).toContain(`${n} tokens`);
@@ -98,17 +99,6 @@ describe('WalletView', () => {
       } finally {
         delete Router.headActions;
       }
-    });
-
-    it('prices tokens left at the latest model once the page is gone', async () => {
-      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(5_000_000), credit_usage: { tokensIn: 10, tokensOut: 10, micros: 5, replies: 1, lastModel: 'gpt-5-mini' } } });
-      expect(WalletView.tokensLeft().name).toBe('GPT-6 Luna');
-      WalletView.destroy();
-      State.set('credit_usage', { tokensIn: 10, tokensOut: 10, micros: 5, replies: 1, lastModel: 'claude-4-7-opus' });
-      expect(WalletView.tokensLeft()).toEqual({ n: TokenConfig.tokensFor('claude-4-7-opus', 5_000_000), name: 'Claude Opus 5.5' });
-      State.set('credit_usage', null);
-      expect(WalletView.tokensLeft()).toBeNull();
-      el.remove();
     });
 
     it('shows no token count before a paid reply, whatever the chat model', async () => {
@@ -320,6 +310,18 @@ describe('WalletView', () => {
         globalThis.SB.client = null;
       }
     };
+
+    it('prices tokens left at the shared usage, never the page\'s own read', async () => {
+      // The page's read says Sonnet last; the account's (State) says Luna.
+      await withLedger(async () => {
+        State.set('credit_usage', { tokensIn: 10, tokensOut: 10, micros: 5, replies: 1, lastModel: 'gpt-5-mini' });
+        expect(WalletView.tokensLeft().name).toBe('GPT-6 Luna');
+        State.set('credit_usage', null);
+        expect(WalletView.tokensLeft().name).toBe('Claude Sonnet 5.5'); // the open page's own read
+        WalletView.destroy();
+        expect(WalletView.tokensLeft()).toBeNull(); // gone with the page
+      }, LEDGER, BAL(5_000_000));
+    });
 
     it('groups the last 30 days of charges by model, with their tokens and cost', async () => {
       await withLedger(async (el) => {

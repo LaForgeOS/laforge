@@ -1673,6 +1673,8 @@ const NICE = (() => {
     }
     State.set('token_balance', null);
     State.set('credit_usage', null);
+    clearTimeout(_usageTimer);
+    _usageSeq++; // a read still in flight belongs to the old account
   }
 
   /* The last 30 days of spend (TokenConfig.summarizeUsage of the
@@ -1713,8 +1715,11 @@ const NICE = (() => {
     _usageTimer = setTimeout(() => _loadCreditUsage(user), 2000);
   }
 
+  let _usageUser = null;
   async function _loadTokenBalance(user) {
     if (!user || !SB.isReady()) return;
+    // Another account's usage must not price this one's balance meanwhile.
+    if (_usageUser !== user.id) { State.set('credit_usage', null); _usageUser = user.id; }
     _loadCreditUsage(user);
     try {
       // The dollar balance (billing by real tokens): { balance_micros,
