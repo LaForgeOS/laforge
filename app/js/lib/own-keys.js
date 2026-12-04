@@ -223,6 +223,19 @@ const OwnKeys = (() => {
     return !!p && EFFORT_PROVIDERS.includes(p.provider);
   }
 
+  /* Upstream models that take OpenAI's top level, "xhigh" (the app's Max;
+     desktop/llm-host.js sends it on a streamed reply). Their model pages
+     list it (checked 2026-12-04); GPT-6.2 Sol and Astra's pages list no
+     levels, so they stop at High until it's confirmed. La Forge's token
+     prices have no OpenAI Max (TokenConfig), so this is for the key only. */
+  const MAX_ON_KEY = new Set(['openai:gpt-6-luna', 'openai:gpt-6.1-terra']);
+  /** Whether a model on the key offers Max beyond its token levels. */
+  function maxOnKey(id) {
+    if (!effortOnKey(id)) return false;
+    const p = parse(resolve(id));
+    return !!p && MAX_ON_KEY.has(p.provider + ':' + p.model);
+  }
+
   let _streamSeq = 0;
   /* A streamed reply from the desktop app: onDelta gets the whole text so
      far as pieces arrive. shouldStop is checked on a timer (a long think
@@ -314,7 +327,7 @@ const OwnKeys = (() => {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, saveKey, removeKey, providerList, KEYS_ROUTE,
     payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
-    canStream, effortOnKey, chatStream,
+    canStream, effortOnKey, maxOnKey, chatStream,
     _test: { reset: _reset },
   };
 })();

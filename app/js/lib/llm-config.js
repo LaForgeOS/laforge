@@ -293,7 +293,11 @@ const LLMConfig = (() => {
     // model's twin where the desktop app sends them (OwnKeys.effortOnKey).
     if (_own(id) && !(typeof OwnKeys !== 'undefined' && OwnKeys.effortOnKey && OwnKeys.effortOnKey(id))) return [];
     if (typeof TokenConfig === 'undefined' || !TokenConfig.effortLevels || TokenConfig.isFreeModel(id)) return [];
-    return TokenConfig.effortLevels(id, { streamed });
+    const levels = TokenConfig.effortLevels(id, { streamed });
+    // On the key, Max where the maker's model takes it though La Forge
+    // doesn't sell it on tokens (OwnKeys.maxOnKey).
+    if (streamed && !levels.includes('max') && _own(id) && OwnKeys.maxOnKey && OwnKeys.maxOnKey(id)) return [...levels, 'max'];
+    return levels;
   }
 
   /* The same in words, for model cards, menus and Help. Priced by size, a
