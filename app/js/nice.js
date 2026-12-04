@@ -1719,7 +1719,16 @@ const NICE = (() => {
   async function _loadTokenBalance(user) {
     if (!user || !SB.isReady()) return;
     // Another account's usage must not price this one's balance meanwhile.
-    if (_usageUser !== user.id) { State.set('credit_usage', null); _usageUser = user.id; }
+    if (_usageUser !== user.id) {
+      State.set('credit_usage', null);
+      clearTimeout(_usageTimer);
+      // The balance feed listens for one account only.
+      if (_tokenBalanceSub) {
+        try { SB.client.removeChannel(_tokenBalanceSub); } catch { /* already gone */ }
+        _tokenBalanceSub = null;
+      }
+      _usageUser = user.id;
+    }
     _loadCreditUsage(user);
     try {
       // The dollar balance (billing by real tokens): { balance_micros,

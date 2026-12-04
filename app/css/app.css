@@ -9195,7 +9195,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 @media (max-width: 480px) {
   .wallet-card { padding:14px 14px; }
   .wallet-balance-used { text-align:left; }
-  .wallet-price-row { gap:8px; }
+  .wallet-prices { column-gap:8px; }
   .wallet-task-pick select { font-size:16px; } /* iOS zooms into smaller fields */
 }
 
