@@ -11538,6 +11538,8 @@ body.preview-active .nice-ai {
   .nc-pick { order:-1; flex:1 0 100%; }
   .nc-pick .nc-model { flex:1 1 auto; }
   .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:100%; justify-content:space-between; }
+  /* The ring starts the row here: its words open to the right of it. */
+  .nc-ctx-tip { right:auto; left:0; }
 }
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
 /* The context window meter: a ring left of the model, ink on a gray track,
