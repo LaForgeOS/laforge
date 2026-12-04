@@ -13,7 +13,7 @@ const AlertCounts = (() => {
 
   // A pool is "low" once its remaining balance drops below this fraction of
   // its monthly allowance — early enough to top up before it bites mid-task.
-  const WALLET_LOW_TOKENS = 50; // about two dozen messages on a mid-priced model
+  const WALLET_LOW_MICROS = 1_000_000; // $1: a few dozen messages on a mid-priced model
 
   function _state(key) {
     return (typeof State !== 'undefined' && State.get(key)) || [];
@@ -33,15 +33,14 @@ const AlertCounts = (() => {
     return _state('mcp_connections').filter(m => m.status === 'error').length;
   }
 
-  // Billing: the token balance running low. One balance, bought in packs
-  // (2026-12-03): it counts once someone has bought tokens and has fewer
-  // than WALLET_LOW_TOKENS left, so a free user who never bought sees no dot.
+  // Billing: the credit running low. It counts once someone has bought
+  // credit and has less than WALLET_LOW_MICROS available, so a free user who
+  // never bought sees no dot.
   function wallet() {
     const bal = (typeof State !== 'undefined' && State.get('token_balance')) || {};
-    if (!(Number(bal.lifetime_purchased) > 0)) return 0;
-    const p = (bal.pools || {}).standard || {};
-    const left = Math.max(0, (p.allowance || 0) - (p.used || 0)) + (p.purchased || 0);
-    return left < WALLET_LOW_TOKENS ? 1 : 0;
+    if (!(Number(bal.lifetime_purchased_micros) > 0)) return 0;
+    const left = Math.max(0, (Number(bal.balance_micros) || 0) - (Number(bal.held_micros) || 0));
+    return left < WALLET_LOW_MICROS ? 1 : 0;
   }
 
 

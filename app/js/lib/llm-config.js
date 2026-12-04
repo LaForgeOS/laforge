@@ -270,19 +270,19 @@ const LLMConfig = (() => {
     return (pool && TokenConfig.POOLS[pool] && TokenConfig.POOLS[pool].label) || 'Paid';
   }
 
-  /* What one message on a model costs, in La Forge tokens: 0 for the free
-     models and for the user's own keys (their provider bills them), else
-     the model's weight, which is what nice-ai debits for a reply (at an
-     effort level, that level's price). */
-  function cost(id, effort) {
-    return _own(id) ? 0 : tokenCost(id, effort);
+  /* What a short message on a model costs, in micros: 0 for the free models
+     and for the user's own keys (their provider bills them). A reply is
+     charged the tokens it really used (TokenConfig); this shows at a glance
+     what a model costs. */
+  function cost(id) {
+    return _own(id) ? 0 : listCost(id);
   }
 
-  /* La Forge's own price for a model, whatever this user pays it with:
-     for price lists (the Wallet). */
-  function tokenCost(id, effort) {
+  /* La Forge's own short-message cost for a model, whatever this user pays
+     it with: for price lists (the Billing page). */
+  function listCost(id) {
     if (_isOwn(id) || typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 0;
-    return TokenConfig.weightFor(id, effort) || 0;
+    return TokenConfig.shortMessageMicros(id);
   }
 
   /* The effort levels to offer for a model: none for the free models and
@@ -300,14 +300,15 @@ const LLMConfig = (() => {
     return levels;
   }
 
-  /* The same in words, for model cards, menus and Help. Priced by size, a
-     long message takes the price again for each further block (TokenConfig). */
-  function costLabel(id, effort) {
+  /* The price in words, for model cards, menus and Help: the rate per 1M
+     tokens in and out, and about what a short message costs. */
+  function costLabel(id) {
     if (_own(id)) return 'Your own key';
-    const n = cost(id, effort);
+    const n = cost(id);
     if (!n) return 'Free';
-    const bySize = typeof TokenConfig !== 'undefined' && TokenConfig.blockTokens && TokenConfig.blockTokens(id);
-    return `${n} ${n === 1 ? 'token' : 'tokens'} a message` + (bySize ? ', more for long ones' : '');
+    const r = TokenConfig.rateFor(id);
+    const d = (v) => '$' + Number(v.toFixed(2));
+    return `${d(r.input)} / ${d(r.output)} per 1M tokens · about ${TokenConfig.formatDollars(n)} a short message`;
   }
 
   /* The user can run the model: free models always, paid ones once signed
@@ -365,5 +366,5 @@ const LLMConfig = (() => {
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,
-    available, planAllows, label, provider, poolLabel, cost, tokenCost, costLabel, effortChoices, resolve, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
+    available, planAllows, label, provider, poolLabel, cost, listCost, costLabel, effortChoices, resolve, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
 })();

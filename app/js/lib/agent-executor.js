@@ -326,33 +326,22 @@ const AgentExecutor = (() => {
   }
 
   /* ── Long steps ──
-     A step's input is the whole conversation so far, and nice-ai charges a
-     paid model's price once per block of it (TokenConfig.inputBlocks). A
-     step of up to ASK_ABOVE_BLOCKS blocks goes out capped at that many; a
-     longer one goes out only once opts.onCostAsk({ model, base, blocks,
-     total, stepIndex }) resolves true, capped at the total it showed. With
-     no onCostAsk a longer step is refused by nice-ai, never charged.
-     nice-ai's own count wins: a step it counts higher comes back with its
-     price (`counted`), which is asked about again. Returns the cap, null for
-     no cap (free models, the user's own key), or false to stop. */
-  const ASK_ABOVE_BLOCKS = 2;
-
-  async function _stepCap(agentBlueprint, messages, opts, stepIndex, counted) {
-    if (typeof LLMConfig === 'undefined' || !LLMConfig.cost || typeof TokenConfig === 'undefined' || !TokenConfig.inputBlocks) return null;
+     A step's input is the whole conversation so far, and a paid reply is
+     charged the tokens it uses (TokenConfig). A step whose estimate (its
+     input and a typical reply) passes TokenConfig.ESTIMATE_LINE_MICROS (5¢)
+     goes out only once opts.onCostAsk({ model, micros, stepIndex })
+     resolves true; with no onCostAsk it goes out (the chat shows its
+     estimate before it sends). Returns null to go on, or false to stop. */
+  async function _stepCap(agentBlueprint, messages, opts, stepIndex) {
+    if (typeof TokenConfig === 'undefined' || !TokenConfig.estimateMicros) return null;
     const picked = agentBlueprint && agentBlueprint.config && agentBlueprint.config.llm_engine;
-    const model = LLMConfig.resolve ? LLMConfig.resolve(picked) : picked;
-    if (!model || _isOwnKeyModel(model)) return null;
-    const base = (counted && Number.isInteger(counted.base) && counted.base > 0) ? counted.base : LLMConfig.cost(model, (opts && opts.effort) || null);
-    if (!base) return null;
-    const blocks = (counted && Number.isInteger(counted.blocks) && counted.blocks > 0)
-      ? counted.blocks
-      : TokenConfig.inputBlocks(model, _prepToolImages(messages, model));
-    const total = (counted && Number.isInteger(counted.total) && counted.total > 0) ? counted.total : base * blocks;
-    if (blocks <= ASK_ABOVE_BLOCKS && !counted) return base * ASK_ABOVE_BLOCKS;
-    if (!opts || typeof opts.onCostAsk !== 'function') return counted ? null : base * ASK_ABOVE_BLOCKS;
+    const model = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(picked) : picked;
+    if (!model || _isOwnKeyModel(model) || TokenConfig.isFreeModel(model)) return null;
+    const micros = TokenConfig.estimateMicros(model, _prepToolImages(messages, model));
+    if (micros <= TokenConfig.ESTIMATE_LINE_MICROS || !opts || typeof opts.onCostAsk !== 'function') return null;
     let ok = false;
-    try { ok = await opts.onCostAsk({ model, base, blocks, total, stepIndex }); } catch { ok = false; }
-    return ok ? total : false;
+    try { ok = await opts.onCostAsk({ model, micros, stepIndex }); } catch { ok = false; }
+    return ok ? null : false;
   }
 
   /* ── Shared ReAct loop body ──
@@ -389,42 +378,25 @@ const AgentExecutor = (() => {
     const shouldStop = (opts && typeof opts.shouldStop === 'function') ? opts.shouldStop : null;
     const stopped = () => !!(shouldStop && shouldStop());
 
-    // A caller that priced the message itself (the chat) sends its cap;
-    // otherwise each step is priced here (_stepCap).
-    const fixedCap = opts && Number.isInteger(opts.maxCharge) && opts.maxCharge >= 0 ? opts.maxCharge : null;
-
     while (stepIdx < maxSteps) {
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
-      let maxCharge = fixedCap;
-      if (maxCharge === null) {
-        const cap = await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx, null);
-        if (stopped() || cap === false) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls, ...(cap === false ? { costDeclined: true } : {}) };
-        maxCharge = cap;
+      // A long step asks first (_stepCap); the chat shows its estimate itself.
+      if (await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx) === false || stopped()) {
+        return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls, ...(stopped() ? {} : { costDeclined: true }) };
       }
       let llmResponse;
-      // nice-ai counts the step itself and refuses one over the cap with its
-      // price (err.priceChanged): asked about once more, at that price.
-      for (let attempt = 0; ; attempt++) {
-        try {
-          llmResponse = await _callLLM(
-            agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-            { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, maxCharge: maxCharge === null ? undefined : maxCharge, shouldStop: stopped }
-          );
-          break;
-        } catch (err) {
-          if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
-          const price = err && err.priceChanged;
-          if (price && fixedCap === null && attempt === 0) {
-            const cap = await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx, price);
-            if (stopped() || cap === false) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls, ...(cap === false ? { costDeclined: true } : {}) };
-            if (cap !== null && cap > (maxCharge === null ? -1 : maxCharge)) { maxCharge = cap; continue; }
-          }
-          return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), ...(price ? { priceChanged: price } : {}) };
-        }
+      try {
+        llmResponse = await _callLLM(
+          agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped }
+        );
+      } catch (err) {
+        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
+        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
       }
       // The call happened (nice-ai charges a reply once it starts), so it
       // counts even when Stop came while it ran: the caller shows its price.
-      calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded, ...(typeof llmResponse.price === 'number' ? { price: llmResponse.price } : {}), ...(llmResponse.inputTokens ? { inputTokens: llmResponse.inputTokens } : {}) });
+      calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded, ...(llmResponse.cost ? { cost: llmResponse.cost } : {}), ...(llmResponse.inputTokens ? { inputTokens: llmResponse.inputTokens } : {}) });
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
 
       tokensRef.value += llmResponse.tokensUsed || 0;
@@ -1054,8 +1026,6 @@ const AgentExecutor = (() => {
     if (streamOpts && !ownKey) requestBody.stream = true;
     // Price by size: a caller that showed the user a price (the chat) caps
     // the charge at it; nice-ai refuses a message that would cost more.
-    const maxCharge = callOpts && Number.isInteger(callOpts.maxCharge) && callOpts.maxCharge >= 0 ? callOpts.maxCharge : null;
-    if (!ownKey && maxCharge !== null) requestBody.max_charge = maxCharge;
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
       // noTools models (tool passthrough unverified through nice-ai's
       // translator) get no native schema on the PRIMARY call either — the
@@ -1105,15 +1075,8 @@ const AgentExecutor = (() => {
         if (error.context && typeof error.context.json === 'function') {
           try { body = await error.context.json(); } catch { /* not JSON */ }
         }
-        // A message over the price shown isn't a billing problem: the caller
-        // gets nice-ai's price (err.priceChanged) to ask about and send again.
-        if (body && body.code && body.code !== 'price_changed' && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
+        if (body && body.code && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
           Subscription.handleBillingError(body);
-        }
-        if (body && body.code === 'price_changed' && body.price) {
-          const e = new Error(_coerceErrorMessage(body.error) || 'This message costs more than shown.');
-          e.priceChanged = body.price;
-          throw e;
         }
         // body.error can be a nested object ({message, code, details}) when an
         // upstream provider error gets forwarded as-is. `new Error(obj)` would
@@ -1160,11 +1123,9 @@ const AgentExecutor = (() => {
         model:      data.model || llmConfig.model,
         answeredBy,
         downgraded: !!data.downgraded,
-        // What nice-ai charged: the message's total (its price × the blocks
-        // its input took), else at the effort level asked for (it can run a
-        // lower level than asked, e.g. Max as High when not streamed).
-        ...(data.price && typeof data.price.total === 'number' ? { price: data.price.total }
-          : data.effort && typeof data.effort.price === 'number' ? { price: data.effort.price } : {}),
+        // What nice-ai charged, in dollars, for the tokens the reply used:
+        // { micros, tokens_in, tokens_out, cached, thinking, searches }.
+        ...(data.cost && typeof data.cost.micros === 'number' ? { cost: data.cost } : {}),
         tokensUsed,
         // The input the provider counted (the context window used), when it said.
         ...(data.usage && data.usage.input_tokens > 0 ? { inputTokens: data.usage.input_tokens } : {}),
@@ -1300,10 +1261,11 @@ const AgentExecutor = (() => {
       try { p = JSON.parse(data); } catch { return; }
       if (event === 'meta') {
         Object.assign(meta, p);
-        // The caller learns what this reply costs as soon as nice-ai says.
         if (onMeta) { try { onMeta({ ...meta }); } catch { /* the caller's own */ } }
         return;
       }
+      // nice-ai's last word on a streamed reply: what it cost.
+      if (event === 'cost' && p && p.cost) { meta.cost = p.cost; return; }
       if (p.type === 'content_block_delta' && p.delta && p.delta.type === 'text_delta' && typeof p.delta.text === 'string') {
         text += p.delta.text;
         if (onDelta) onDelta(text);
@@ -1374,6 +1336,7 @@ const AgentExecutor = (() => {
         usage: { input_tokens: inTok, output_tokens: outTok },
         ...(meta.downgraded ? { downgraded: meta.downgraded } : {}),
         ...(meta.effort !== undefined ? { effort: meta.effort } : {}),
+        ...(meta.cost ? { cost: meta.cost } : {}),
         ...(meta.price ? { price: meta.price } : {}),
       },
       error: null,
@@ -1560,11 +1523,9 @@ const AgentExecutor = (() => {
    *   - onTurn: function(turnResult) callback per turn
    *   - approvalMode: 'review' | 'autonomous' (gates side-effect tools)
    *   - onApprovalNeeded: ({tool, input, thought, stepIndex}) => Promise<bool>
-   *   - onCostAsk: ({model, base, blocks, total, stepIndex}) => Promise<bool>;
-   *     asked before a step longer than ASK_ABOVE_BLOCKS blocks (see
+   *   - onCostAsk: ({model, micros, stepIndex}) => Promise<bool>; asked
+   *     before a step estimated over TokenConfig.ESTIMATE_LINE_MICROS (see
    *     _stepCap); false ends the turn (`stopped`, `costDeclined`)
-   *   - maxCharge: the most the message may cost, when the caller priced
-   *     it itself (one-step chat); otherwise each step is priced here
    *   - keepToolTurns: keep each turn's tool calls and results in the
    *     history, not only its answer
    *   - shouldStop: () => bool; true calls the turn off before its next
@@ -1714,7 +1675,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, ...(loop.priceChanged ? { priceChanged: loop.priceChanged } : {}) };
+        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }
@@ -1802,5 +1763,5 @@ const AgentExecutor = (() => {
     else if (_IDLE_EVENTS.has(ev)) AgentActivity.markIdle(agentId);
   }
 
-  return { execute, converse, ASK_ABOVE_BLOCKS, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages };
+  return { execute, converse, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages };
 })();

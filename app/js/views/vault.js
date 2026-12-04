@@ -2,9 +2,9 @@
    NICE — Vault View (Models)
    AI Model selector. La Forge hosts the models; users toggle which ones
    the chat, Code and agents offer.
-     - Free models: always on, no tokens used
-     - Paid models: each message costs its price from the one token
-       balance (bought on Billing); anyone signed in can switch them on
+     - Free models: always on, free
+     - Paid models: each reply costs the tokens it uses, from the one
+       balance in dollars (added on Billing); anyone signed in can switch them on
 ═══════════════════════════════════════════════════════════════════ */
 
 const VaultView = (() => {
@@ -30,7 +30,7 @@ const VaultView = (() => {
   // The models that draw on the balance, cheapest first.
   function _paidModels() {
     return MODEL_CATALOG.filter(m => !TokenConfig.isFreeModel(m.id))
-      .sort((a, b) => (TokenConfig.weightFor(a.id) || 0) - (TokenConfig.weightFor(b.id) || 0));
+      .sort((a, b) => TokenConfig.shortMessageMicros(a.id) - TokenConfig.shortMessageMicros(b.id));
   }
 
 
@@ -73,10 +73,10 @@ const VaultView = (() => {
             </div>
             <!-- Paid: one token balance, cheapest first -->
             <div class="vault-subsection">
-              <h4 class="vault-subsection-title">Uses tokens</h4>
+              <h4 class="vault-subsection-title">Uses credit</h4>
               <p class="vault-subsection-note">${signedIn
-                ? 'Each message costs the price on its card, from your token balance. <a href="#/billing">Buy tokens on the Billing page</a>.'
-                : 'Each message costs the price on its card, from a token balance. Sign in to buy tokens and switch these on.'} The price covers a message's conversation up to a size; each further part of that size, from a long chat or large files, costs the price again. The chat shows the total before you send.</p>
+                ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Billing page</a>.'
+                : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply; the chat shows about what a message costs before it goes once that passes 5¢.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>
@@ -121,7 +121,7 @@ const VaultView = (() => {
     return `<div class="vault-pay-row">
           <span class="vault-pay-label" id="vault-pay-${Utils.escAttr(model.id)}">Pay with</span>
           <div class="vault-pay" role="group" aria-labelledby="vault-pay-${Utils.escAttr(model.id)}" data-pay-model="${Utils.escAttr(model.id)}">
-            ${btn('tokens', 'La Forge tokens')}${btn('key', 'My ' + maker + ' key')}
+            ${btn('tokens', 'La Forge credit')}${btn('key', 'My ' + maker + ' key')}
           </div>
         </div>
         ${asking ? _keyFormHTML(provider, maker, model.id)
@@ -171,7 +171,7 @@ const VaultView = (() => {
     return `
         <div class="vault-section">
           <div class="vault-section-hdr"><h3 class="vault-section-title">Your API keys</h3></div>
-          <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not La Forge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or La Forge tokens.</p>
+          <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not La Forge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or La Forge credit.</p>
           ${!OwnKeys.checked() ? '<p class="vault-subsection-note">Reading your keys…</p>'
             : rows ? `<div class="vault-key-list">${rows}</div>`
             : '<p class="vault-subsection-note"><span class="status-dot dot-r" aria-hidden="true"></span> The desktop app didn\'t say which keys it has. Reload the page to try again.</p>'}
@@ -201,7 +201,7 @@ const VaultView = (() => {
             <h3 class="vault-section-title">From your keys</h3>
             <a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Keys</a>
           </div>
-          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of tokens: pick "Pay with" on its card, and the maker bills you. These are the other models your keys unlock; switch on the ones you want in the chat and Code.</p>
+          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys unlock; switch on the ones you want in the chat and Code.</p>
           ${rows ? `<div class="intg-list-container vault-own-list">${rows}</div>`
             : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on La Forge\'s list above.' : 'Add a key under Keys, or with "Pay with" on a model\'s card, to use models on your own account.'}</p>`}
         </div>`;
@@ -470,7 +470,7 @@ const VaultView = (() => {
     const p = OwnKeys.providerList().find(x => x.id === provider);
     const label = p ? p.label : provider;
     const ok = typeof Confirm !== 'undefined' && Confirm.ask
-      ? await Confirm.ask({ title: `Remove your ${label} key?`, message: `It is deleted from this computer. Models set to pay with it stop until you add a key again or switch them to La Forge tokens.`, confirm: 'Remove', danger: true })
+      ? await Confirm.ask({ title: `Remove your ${label} key?`, message: `It is deleted from this computer. Models set to pay with it stop until you add a key again or switch them to La Forge credit.`, confirm: 'Remove', danger: true })
       : false;
     if (!ok) return;
     try { await OwnKeys.removeKey(provider); } catch { /* the redraw shows what is saved */ }

@@ -65,7 +65,7 @@ const CodeView = (() => {
   // Permissions, for this session
   let _mode = 'ask';
   let _allowEdits = false;            // "Always allow" on an edit or write
-  const _allowLong = new Set();       // "Always allow" on long steps, per model and price (_costKey)
+  const _allowLong = new Set();       // "Always allow" on long steps, per model (_costKey)
   const _allowCmds = new Set();       // command prefixes allowed for the session
   const _allowSites = new Set();      // websites (host:port) allowed for the session
   let _pending = null;                // { gen, d, input, resolve } while a prompt waits
@@ -392,17 +392,17 @@ const CodeView = (() => {
   // model shows, and a line at the top says why.
   const KEYS_OPTION = '__keys';
   const _fits = (id) => typeof LLMConfig === 'undefined' || !LLMConfig.fitsKind || LLMConfig.fitsKind(id);
-  // A hosted model's name with what each step of a turn costs: the agent
-  // calls the model once per step, and nice-ai charges every call.
+  // A hosted model's name with its price: the agent calls the model once per
+  // step, each step is charged the tokens it uses, and a step estimated over
+  // 5¢ asks first (AgentExecutor's onCostAsk).
   function _priced(m) {
     const name = m.label || m.id;
     if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
     if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return `${name} (your own key)`;
-    const n = LLMConfig.cost(m.id);
-    // Price by size: a step whose conversation runs long costs the price
-    // again per block, up to ASK_ABOVE_BLOCKS blocks; a longer one asks.
-    const most = n * ((typeof AgentExecutor !== 'undefined' && AgentExecutor.ASK_ABOVE_BLOCKS) || 2);
-    return n ? `${name} (${n}–${most} tokens a step, asks before more)` : `${name} (free)`;
+    if (!LLMConfig.cost(m.id)) return `${name} (free)`;
+    const r = TokenConfig.rateFor(m.id);
+    const d = (v) => '$' + Number(v.toFixed(2));
+    return `${name} (${d(r.input)} / ${d(r.output)} per 1M tokens, asks above 5¢ a step)`;
   }
 
   function _modelOptions(current) {
@@ -617,15 +617,15 @@ const CodeView = (() => {
     return ok;
   }
 
-  // What an "Always allow" on long steps covers: this model at this price a
-  // block, so switching to a pricier model (or effort) asks again.
-  const _costKey = (d) => `${d.model}|${d.base}`;
+  // What an "Always allow" on long steps covers: this model, so switching
+  // to another model asks again.
+  const _costKey = (d) => d.model;
 
-  // AgentExecutor's ask before a step longer than its blocks allow
-  // unasked: resolves true to send it at the price shown.
+  // AgentExecutor's ask before a step estimated over 5¢: resolves true to
+  // send it.
   async function _askCost(info, gen) {
     if (gen !== _gen || !info) return false;
-    const d = { kind: 'cost', model: info.model, base: info.base, blocks: info.blocks, total: info.total };
+    const d = { kind: 'cost', model: info.model, micros: info.micros };
     if (_preapproved(d)) return true;
     _answer(false);
     return new Promise(resolve => {
@@ -659,7 +659,7 @@ const CodeView = (() => {
 
   // The question a permission prompt asks, as HTML.
   function _askQuestionHTML(d) {
-    if (d.kind === 'cost') return _esc(`This step is long: ${d.blocks} × ${d.base} tokens = ${d.total} tokens.`);
+    if (d.kind === 'cost') return _esc(`This step costs about ${TokenConfig.formatDollars(d.micros)}.`);
     if (d.kind === 'run') return 'Allow Code to run this command?';
     if (d.kind === 'edit' || d.kind === 'write') return _esc(d.kind === 'edit' ? 'Allow Code to edit ' : 'Allow Code to write ') + `<code>${_esc(d.path || '')}</code>?`;
     if (d.kind === 'browse') return 'Allow Code to open this page?';
@@ -671,9 +671,7 @@ const CodeView = (() => {
 
   function _askBodyHTML(d, input) {
     if (d.kind === 'cost') {
-      const block = typeof TokenConfig !== 'undefined' && TokenConfig.blockTokens ? TokenConfig.blockTokens(d.model) : 0;
-      const size = block ? ` of ${Math.round(block / 1000)}K tokens` : '';
-      return `<p class="code-ask-note">${_esc(`Each step sends the conversation so far, with the files and output Code has read. This one takes ${d.blocks} blocks${size}, and the model's price counts once per block.`)}</p>`;
+      return `<p class="code-ask-note">${_esc('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input and a typical reply.')}</p>`;
     }
     if (d.kind === 'run') return `<pre class="code-ask-pre"><code>$ ${_esc(d.command || '')}</code></pre>`;
     if (d.kind === 'browse') return `<pre class="code-ask-pre"><code>${_esc(d.url || '')}</code></pre>`;

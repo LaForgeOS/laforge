@@ -148,7 +148,7 @@ const SettingsView = (() => {
               <span class="settings-row-name">Balance</span>
               <span class="settings-row-desc" id="set-plan-name">The free models need no tokens.</span>
             </div>
-            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Buy tokens</button>
+            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Add credit</button>
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
@@ -487,11 +487,11 @@ const SettingsView = (() => {
     const user = State.get('user');
     if (!user) return;
 
-    // The token balance (one balance, bought in packs).
+    // The credit left, in dollars (billing by real tokens).
     const planNameEl = document.getElementById('set-plan-name');
     if (planNameEl && typeof TokenConfig !== 'undefined') {
-      const left = TokenConfig.remainingInPool((State.get('token_balance') || {}).pools || {}, 'standard');
-      planNameEl.textContent = `${left.toLocaleString()} ${left === 1 ? 'token' : 'tokens'} left. The free models need none.`;
+      const left = TokenConfig.formatDollars(TokenConfig.availableMicros(State.get('token_balance')));
+      planNameEl.textContent = `${left} of credit left. The free models need none.`;
     }
 
     // Billing history lives on the Billing page (token_transactions is the SSOT);

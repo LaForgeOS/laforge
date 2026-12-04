@@ -1677,15 +1677,15 @@ const NICE = (() => {
   async function _loadTokenBalance(user) {
     if (!user || !SB.isReady()) return;
     try {
+      // The dollar balance (billing by real tokens): { balance_micros,
+      // held_micros }. A user who never bought credit has no row; the
+      // realtime subscription below fills State when a purchase creates it,
+      // and a missing row reads as $0.00 (TokenConfig.availableMicros).
       const { data } = await SB.client
-        .from('token_balances')
-        .select('*')
+        .from('credit_balances')
+        .select('balance_micros, held_micros, lifetime_purchased_micros, updated_at')
         .eq('user_id', user.id)
         .maybeSingle();
-      // New free users have no row yet — the realtime subscription below
-      // populates State once the webhook creates one on first subscribe.
-      // UI reads `balance.pools` with optional chaining, so a missing row
-      // renders the zero-state correctly without a fabricated fallback.
       // The account may have been held back for its code meanwhile.
       if ((State.get('user') || {}).id !== user.id) return;
       if (data) State.set('token_balance', data);
@@ -1696,11 +1696,11 @@ const NICE = (() => {
     // Subscribe to realtime balance updates (e.g. after Stripe webhook credits)
     if (!_tokenBalanceSub) {
       _tokenBalanceSub = SB.client
-        .channel('token-balance')
+        .channel('credit-balance')
         .on('postgres_changes', {
           event: '*',
           schema: 'public',
-          table: 'token_balances',
+          table: 'credit_balances',
           filter: `user_id=eq.${user.id}`,
         }, (payload) => {
           if (payload.new) State.set('token_balance', payload.new);
@@ -2518,16 +2518,17 @@ const NICE = (() => {
     });
   }
 
-  // The Billing row shows the tokens left, so the balance is one click from
-  // anywhere; the title spells it out pool by pool.
+  // The Billing row shows the credit left, so the balance is one click from
+  // anywhere. Nothing shows until there is a balance.
   function _paintMenuBalance() {
     const el = document.getElementById('menu-balance');
-    if (!el || typeof WalletView === 'undefined' || !WalletView.balanceParts) return;
-    const parts = WalletView.balanceParts(State.get('token_balance'));
-    el.hidden = !parts.length;
-    if (!parts.length) { el.textContent = ''; el.removeAttribute('title'); return; }
-    el.textContent = parts.reduce((n, p) => n + p.left, 0).toLocaleString();
-    el.title = parts.map(p => `${p.label}: ${p.left.toLocaleString()} tokens left`).join(', ');
+    if (!el || typeof TokenConfig === 'undefined') return;
+    const bal = State.get('token_balance');
+    el.hidden = !bal;
+    if (!bal) { el.textContent = ''; el.removeAttribute('title'); return; }
+    const left = TokenConfig.formatDollars(TokenConfig.availableMicros(bal));
+    el.textContent = left;
+    el.title = `${left} of credit left`;
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced

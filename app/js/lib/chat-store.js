@@ -338,6 +338,12 @@ const ChatStore = (() => {
     if ('pages' in patch) { const pg = _pages(patch.pages); if (pg.length) m.pages = pg; else delete m.pages; _trimPages(data); }
     // No cost (null) clears it: Number(null) is 0, which would read "Free".
     if ('cost' in patch) { const n = patch.cost == null ? NaN : Math.floor(Number(patch.cost)); if (n >= 0 && n < 1e6) m.cost = n; else delete m.cost; }
+    // Billing by real tokens: what the reply cost in micros, and the tokens it used.
+    for (const k of ['costMicros', 'tokensIn', 'tokensOut']) {
+      if (!(k in patch)) continue;
+      const n = patch[k] == null ? NaN : Math.floor(Number(patch[k]));
+      if (n >= 0 && n < 1e12) m[k] = n; else delete m[k];
+    }
     // The input its provider counted: how full the model's context window was (ContextMeter).
     if ('inputTokens' in patch) { const n = Math.floor(Number(patch.inputTokens)); if (n > 0 && n < 1e8) m.inputTokens = n; else delete m.inputTokens; }
     if ('searchNote' in patch) { if (patch.searchNote) m.searchNote = String(patch.searchNote).slice(0, 20); else delete m.searchNote; }
@@ -416,19 +422,19 @@ const ChatStore = (() => {
     for (const [id, v] of [..._open]) {
       const m = _storedReply(v, id, seen);
       if (!m || m.status !== 'pending') { _open.delete(id); delete drafts(v.key)[id]; continue; }
-      drafts(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab, ...(typeof v.cost === 'number' ? { cost: v.cost } : {}), ...(v.model ? { model: v.model } : {}) };
+      drafts(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab, ...(typeof v.costMicros === 'number' ? { costMicros: v.costMicros } : {}), ...(v.model ? { model: v.model } : {}) };
     }
     for (const [key, d] of byKey) _writeDrafts(d, key);
     if (!_open.size) _stopBeat();
   }
   function _stopBeat() { if (_beat) { clearInterval(_beat); _beat = 0; } }
-  /** The text so far of a reply on its way ('' before any), kept so a reload finds it and other tabs leave it be. `extra.cost`: what it was charged, once known. */
+  /** The text so far of a reply on its way ('' before any), kept so a reload finds it and other tabs leave it be. `extra.costMicros`: what it cost, once known (0 when moved to the free model); `extra.model`: the model that answered, when a downgrade changed it. */
   function saveDraft(chatId, id, text, extra = {}) {
     if (!id || typeof text !== 'string') return;
     const was = _open.get(id);
-    const cost = typeof extra.cost === 'number' ? extra.cost : (was ? was.cost : undefined);
+    const costMicros = typeof extra.costMicros === 'number' ? extra.costMicros : (was ? was.costMicros : undefined);
     const model = typeof extra.model === 'string' ? extra.model : (was ? was.model : undefined);
-    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(typeof cost === 'number' ? { cost } : {}), ...(model ? { model } : {}) });
+    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(typeof costMicros === 'number' ? { costMicros } : {}), ...(model ? { model } : {}) });
     if (!was) _flushDrafts(); // at once: other tabs see it is open
     else if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
     if (!_beat && typeof setInterval === 'function') _beat = setInterval(_flushDrafts, DRAFT_BEAT_MS);
@@ -467,9 +473,12 @@ const ChatStore = (() => {
       if (d && d.tab !== tab && now - (Number(d.at) || 0) < DRAFT_STALE_MS) { pending.add(m.id); waiting = true; return; }
       m.status = 'stopped';
       if (d && typeof d.text === 'string' && d.text.trim()) m.text = d.text.slice(0, DRAFT_MAX);
-      // It was charged once it started: the price comes back with it.
-      const n = d ? Math.floor(Number(d.cost)) : NaN;
-      if (n >= 0 && n < 1e6) m.cost = n;
+      // A cost known before the page went (a reply moved to the free model)
+      // comes back with it; one charged in dollars is on the ledger.
+      const n = d ? Math.floor(Number(d.costMicros)) : NaN;
+      if (n >= 0 && n < 1e12) m.costMicros = n;
+      const t = d ? Math.floor(Number(d.cost)) : NaN;
+      if (t >= 0 && t < 1e6) m.cost = t;
       // The model that answered, when a downgrade changed it.
       if (d && typeof d.model === 'string' && d.model) m.model = d.model.slice(0, 120);
       changed = true;
