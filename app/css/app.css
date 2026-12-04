@@ -1166,14 +1166,16 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    the header rows start after them instead. Header rows move the window,
    as a title bar does; what is clickable in them stays clickable. */
 .desktop-mac .side-header, .desktop-mac .app-sidebar.open .side-header { padding-left:80px; }
+.app-drag-strip { display:none; }
 @media (min-width:769px) {
   .desktop-mac .app-sidebar:not(.open) ~ .app-float-toggle { left:80px; -webkit-app-region:no-drag; }
   .desktop-mac .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr) { padding-left:124px; }
   /* A page with none of those rows (the chat's start, a project, Code's
      folder screen) still moves the window by its top strip, as the
-     closed sidebar's header once did. */
-  .desktop-mac .app-sidebar:not(.open) ~ .app-main:not(:has(.page-head:not([hidden]), .nc-head, .code-chat-hdr))::before {
-    content:''; position:absolute; top:0; left:0; right:0; height:52px; z-index:2;
+     closed sidebar's header once did. An element of its own (index.html):
+     Electron ignored the region on a ::before. */
+  .desktop-mac .app-sidebar:not(.open) ~ .app-main:not(:has(.page-head:not([hidden]), .nc-head, .code-chat-hdr)) > .app-drag-strip {
+    display:block; position:absolute; top:0; left:0; right:0; height:52px; z-index:2;
     -webkit-app-region:drag;
   }
 }
