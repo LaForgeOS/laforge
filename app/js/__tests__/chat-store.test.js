@@ -371,3 +371,40 @@ describe('ChatStore archive', () => {
     expect(ChatStore.archiveChat(c.id, false)).toBe(false);
   });
 });
+
+describe('ChatStore drafts of replies that went away elsewhere', () => {
+  it('stops writing a draft once its chat is deleted in another tab', () => {
+    vi.useFakeTimers();
+    try {
+      const c = ChatStore.createChat();
+      const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+      ChatStore.saveDraft(c.id, m.id, 'Half');
+      // Another tab deletes the chat: the record changes under this tab.
+      const data = JSON.parse(localStorage.getItem('nice-chats-u1'));
+      data.chats = []; data.messages = {};
+      localStorage.setItem('nice-chats-u1', JSON.stringify(data));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'nice-chats-u1' }));
+      const set = vi.spyOn(localStorage, 'setItem');
+      vi.advanceTimersByTime(10000);
+      expect(set.mock.calls.filter(c => c[0] === 'nice-chat-drafts-u1')).toHaveLength(0);
+      expect(localStorage.getItem('nice-chat-drafts-u1')).toBeNull();
+      set.mockRestore();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('stops writing the old account\'s draft after a switch, once its reply ends', () => {
+    vi.useFakeTimers();
+    try {
+      const c = ChatStore.createChat();
+      const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+      ChatStore.saveDraft(c.id, m.id, 'Half');
+      State.set('user', { id: 'u2' });
+      // The reply ends while the other account is in: its message isn't there.
+      expect(ChatStore.updateMessage(c.id, m.id, { status: null, text: 'Whole' })).toBeNull();
+      const set = vi.spyOn(localStorage, 'setItem');
+      vi.advanceTimersByTime(10000);
+      expect(set.mock.calls.filter(c => String(c[0]).startsWith('nice-chat-drafts-'))).toHaveLength(0);
+      set.mockRestore();
+    } finally { vi.useRealTimers(); State.set('user', { id: 'u1' }); }
+  });
+});

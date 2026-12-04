@@ -320,7 +320,8 @@ const ChatStore = (() => {
   function updateMessage(chatId, id, patch) {
     const data = _read();
     const m = (data.messages[chatId] || []).find(x => x.id === id);
-    if (!m) return null;
+    // Gone (deleted, maybe in another tab): a reply ending here lets its draft go.
+    if (!m) { if ('status' in patch && patch.status !== 'pending') _dropDraft(id); return null; }
     if ('text' in patch) m.text = String(patch.text == null ? '' : patch.text);
     if ('model' in patch) m.model = patch.model || null;
     if ('status' in patch) {
@@ -363,8 +364,8 @@ const ChatStore = (() => {
   const DRAFT_BEAT_MS = 2000;  // an open reply's draft is refreshed this often, text or not
   const DRAFT_STALE_MS = 6000; // a draft this old has no tab writing it
   const DRAFT_MAX = 200000;
-  const _open = new Map();     // reply id → { chatId, text, key }: this tab's replies on their way
-  let _dirty = false, _draftTimer = 0, _beat = 0, _recheck = 0;
+  const _open = new Map();     // reply id → { chatId, text, key, chats }: this tab's replies on their way
+  let _draftTimer = 0, _beat = 0, _recheck = 0;
   let _tab = null;
   function _tabId() {
     if (_tab) return _tab;
@@ -388,26 +389,37 @@ const ChatStore = (() => {
       else localStorage.removeItem(key);
     } catch { /* storage full: the draft is lost, the reply still finishes */ }
   }
+  // The reply as stored under the account it began in, or null.
+  function _storedReply(v, id) {
+    let data;
+    if (v.chats === _key()) data = _read();
+    else { try { data = JSON.parse(localStorage.getItem(v.chats) || 'null'); } catch { data = null; } }
+    const list = data && data.messages && data.messages[v.chatId];
+    return (Array.isArray(list) && list.find(m => m.id === id)) || null;
+  }
   // Writes this tab's open replies, each under the account it began in.
+  // One no longer on its way (finished, or its chat or message deleted,
+  // here or in another tab) is let go, so nothing writes it again.
   function _flushDrafts() {
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
-    _dirty = false;
     if (!_open.size) return;
     const at = Date.now(), tab = _tabId();
     const byKey = new Map();
-    for (const [id, v] of _open) {
-      if (!byKey.has(v.key)) byKey.set(v.key, _readDrafts(v.key));
-      byKey.get(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab };
+    const drafts = (key) => { if (!byKey.has(key)) byKey.set(key, _readDrafts(key)); return byKey.get(key); };
+    for (const [id, v] of [..._open]) {
+      const m = _storedReply(v, id);
+      if (!m || m.status !== 'pending') { _open.delete(id); delete drafts(v.key)[id]; continue; }
+      drafts(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab };
     }
     for (const [key, d] of byKey) _writeDrafts(d, key);
+    if (!_open.size) _stopBeat();
   }
   function _stopBeat() { if (_beat) { clearInterval(_beat); _beat = 0; } }
   /** The text so far of a reply on its way ('' before any), kept so a reload finds it and other tabs leave it be. */
   function saveDraft(chatId, id, text) {
     if (!id || typeof text !== 'string') return;
     const was = _open.get(id);
-    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey() });
-    _dirty = true;
+    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key() });
     if (!was) _flushDrafts(); // at once: other tabs see it is open
     else if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
     if (!_beat && typeof setInterval === 'function') _beat = setInterval(_flushDrafts, DRAFT_BEAT_MS);
@@ -487,7 +499,7 @@ const ChatStore = (() => {
   }
 
   function _reset() {
-    _cache = null; _cacheKey = null; _open.clear(); _dirty = false; _tab = null;
+    _cache = null; _cacheKey = null; _open.clear(); _tab = null;
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
     if (_recheck) { clearTimeout(_recheck); _recheck = 0; }
     _stopBeat();
