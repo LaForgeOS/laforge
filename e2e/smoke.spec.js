@@ -180,18 +180,22 @@ test.describe('Smoke Tests', () => {
     await waitForApp(page);
     await expect(page.locator('#app-view')).toBeVisible();
     await expect(page.locator('#app-mobile-bar')).toBeVisible();
-    // Phones navigate with the bottom tab bar; the sidebar is a closed drawer.
-    const tabbar = page.locator('#app-tabbar');
-    await expect(tabbar).toBeVisible();
-    await expect(tabbar.locator('.tab')).toHaveCount(2);
-    for (const label of ['Chats', 'Connectors']) {
-      await expect(tabbar.locator('.tab', { hasText: label })).toBeVisible();
-    }
+    // No bottom tab bar: the top bar is just the La Forge mark, which opens
+    // the sidebar drawer, where the chats and the account menu live.
+    await expect(page.locator('#app-tabbar')).toHaveCount(0);
+    await expect(page.locator('#app-mobile-bar').getByRole('button')).toHaveCount(1);
+    await expect(page.locator('#app-mobile-bar')).toHaveText('');
     await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
-    // The NICE mark top left is Home here too; the menu has its own button.
-    await expect(page.locator('#app-mobile-bar .mobile-bar-btn-nice')).toHaveAttribute('href', '#/');
-    await page.locator('#mobile-sidebar-toggle').click();
+    const mark = page.locator('#mobile-sidebar-toggle');
+    await expect(mark).toHaveAttribute('aria-label', 'Open menu');
+    await expect(mark).toHaveAttribute('aria-expanded', 'false');
+    await mark.click();
     await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
+    await expect(mark).toHaveAttribute('aria-expanded', 'true');
+    // Connectors is in the account menu, inside the drawer.
+    await page.locator('#side-more-btn').click();
+    await expect(page.locator('#side-popover .side-popover-item', { hasText: 'Connectors' })).toBeVisible();
+    await page.keyboard.press('Escape');
     // In the drawer, NICE goes Home and closes the drawer; the header's
     // toggle closes it too.
     await page.evaluate(() => { location.hash = '#/settings'; });

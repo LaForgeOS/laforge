@@ -234,11 +234,6 @@ const Theme = (() => {
       localStorage.setItem(_K_THEME, name);
     }
 
-    // The mobile top bar names the active theme.
-    const themeLabel = (t ? t.name : name).toUpperCase();
-    const mobileLabel = document.getElementById('mobile-bar-theme');
-    if (mobileLabel) mobileLabel.textContent = themeLabel;
-
     // Update theme-color meta for PWA
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
@@ -882,10 +877,34 @@ const NICE = (() => {
     window.addEventListener('hashchange', syncMode);
     syncMode();
 
+    // On a phone the La Forge mark in the top bar opens and closes the
+    // sidebar; its label and state follow the drawer however it moves.
     const mobileToggle = document.getElementById('mobile-sidebar-toggle');
     if (mobileToggle) {
       mobileToggle.addEventListener('click', () => {
         sidebar.classList.toggle('open');
+      });
+      // While open the mark is hidden (the sidebar has its own close
+      // button), so focus moves into the drawer on open, and back to the
+      // mark on close if it was inside; Escape closes it.
+      let wasOpen = sidebar.classList.contains('open');
+      const syncToggle = () => {
+        const open = sidebar.classList.contains('open');
+        mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        mobileToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        if (!_isMobile() || open === wasOpen) { wasOpen = open; return; }
+        wasOpen = open;
+        if (open && document.activeElement === mobileToggle) document.getElementById('app-sidebar-toggle')?.focus();
+        else if (!open && sidebar.contains(document.activeElement)) mobileToggle.focus();
+      };
+      new MutationObserver(syncToggle).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
+      syncToggle();
+      sidebar.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !_isMobile() || !sidebar.classList.contains('open') || e.defaultPrevented) return;
+        // Escape belongs to what is open inside first: the account menu, or
+        // a name being typed (a rename).
+        if (document.querySelector('#side-popover.open') || e.target.closest('input, textarea, [contenteditable="true"]')) return;
+        sidebar.classList.remove('open');
       });
     }
 

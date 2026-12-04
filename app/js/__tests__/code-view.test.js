@@ -915,11 +915,9 @@ describe('Code CSS', () => {
     expect(scroller.style.getPropertyValue('scroll-padding-bottom')).toBe(foot.getPropertyValue('height'));
   });
 
-  it('stops the view at the top of the landscape tab bar on phones', () => {
-    const tabbar = rule('.app-tabbar', LANDSCAPE).style.getPropertyValue('height');
-    const inset = rule('.app-main:has(.code-view)', '(max-width:768px) and ' + LANDSCAPE).style.getPropertyValue('padding-bottom');
-    expect(tabbar).toBe('52px');
-    expect(inset).toBe(tabbar);
+  it('runs the view to the foot of the screen on phones, clear of the home indicator', () => {
+    const inset = rule('.app-main:has(.code-view)', '(max-width:768px)').style.getPropertyValue('padding-bottom');
+    expect(inset).toBe('env(safe-area-inset-bottom, 0px)');
   });
 
   it('leaves the chat the wider column in a 568px short landscape window', () => {
