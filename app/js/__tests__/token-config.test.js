@@ -206,3 +206,29 @@ describe('TokenConfig — defaultEnabledModels', () => {
     for (const id of Object.keys(TokenConfig.MODELS)) expect(d[id], id).toBe(true);
   });
 });
+
+describe('TokenConfig price by size', () => {
+  // The same vectors as nice-functions' _shared/blocks.test.ts: the app and
+  // nice-ai must count a message the same way.
+  const long = (n) => 'x'.repeat(n);
+  it('estimates input at 4 characters a token, leaving the system prompt out', () => {
+    expect(TokenConfig.estimateInputTokens([{ role: 'system', content: long(40000) }, { role: 'user', content: long(400) }])).toBe(100);
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'text', text: long(10) }, { type: 'image_url', image_url: { url: 'data:' } }] }])).toBe(3 + 1600);
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'document', document: { url: 'data:' } }] }])).toBe(3000);
+    expect(TokenConfig.estimateInputTokens(null)).toBe(0);
+  });
+  it('prices a message by blocks: one up to the block, one more for each further block or part', () => {
+    const opus = TokenConfig.BLOCK_TOKENS['claude-4-7-opus'];
+    expect(TokenConfig.inputBlocks('claude-4-7-opus', [{ role: 'user', content: long(opus * 4) }])).toBe(1);
+    expect(TokenConfig.inputBlocks('claude-4-7-opus', [{ role: 'user', content: long(opus * 4 + 1) }])).toBe(2);
+    expect(TokenConfig.inputBlocks('claude-4-7-opus', [{ role: 'user', content: long(opus * 4 * 3) }])).toBe(3);
+    expect(TokenConfig.inputBlocks('claude-4-7-opus', [])).toBe(1);
+  });
+  it('keeps free and unknown models at one block, and gives every paid model a block', () => {
+    expect(TokenConfig.inputBlocks('gemini-2-5-flash', [{ role: 'user', content: long(10000000) }])).toBe(1);
+    expect(TokenConfig.inputBlocks('nope', [{ role: 'user', content: long(10000000) }])).toBe(1);
+    for (const id of Object.keys(TokenConfig.MODELS)) {
+      if (!TokenConfig.isFreeModel(id)) expect(TokenConfig.blockTokens(id), id).toBeGreaterThan(0);
+    }
+  });
+});

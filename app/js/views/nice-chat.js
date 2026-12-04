@@ -323,6 +323,41 @@ const NiceChatView = (() => {
   // switched to when the balance ran out, which it doesn't charge). That
   // model is the reply's name too. No calls reported, or the user's own
   // key: no price, rather than a guess.
+  /* Price by size: what a message on this model costs before it goes, from
+     the conversation it would send (the same history the send builds) and
+     its text and files: { base, blocks, total }, or null when it isn't
+     priced in tokens (free, or on the user's own key). */
+  function _quoteFor(chatId, model, effort, text, files) {
+    return _quoteOn(model, effort, chatId ? _history(chatId, null, null) : [], text, files);
+  }
+  function _quoteOn(model, effort, history, text, files) {
+    const base = LLMConfig.cost(model, effort);
+    if (!base || typeof TokenConfig === 'undefined' || !TokenConfig.inputBlocks) return null;
+    const parts = [{ type: 'text', text: String(text || '') }];
+    for (const f of files || []) {
+      if (f.kind === 'image') parts.push({ type: 'image_url', image_url: { url: '' } });
+      else if (f.kind === 'text') parts.push({ type: 'text', text: String(f.text || '') });
+      else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
+    }
+    const blocks = TokenConfig.inputBlocks(model, [...history, { role: 'user', content: parts }]);
+    return { base, blocks, total: base * blocks };
+  }
+
+  // Beside Send, for a message that takes more than one block.
+  function _paintLong() {
+    const box = _el && _el.querySelector('#nc-long');
+    if (!box) return;
+    const chatId = _route.kind === 'chat' ? _route.id : null;
+    const chat = chatId ? ChatStore.chat(chatId) : null;
+    const model = _pickedModel();
+    const input = _el.querySelector('#nc-input');
+    const q = _quoteFor(chatId, model, _chatEffort(chat, model), input ? input.value : '', _files[_place()]);
+    const text = q && q.blocks > 1 ? `Long message: ${q.blocks} × ${q.base} tokens = ${q.total} tokens` : '';
+    box.textContent = text;
+    box.hidden = !text;
+    box.title = text ? 'A message\'s price covers its conversation up to a size; each further part of that size costs the price again.' : '';
+  }
+
   function _priced(model, calls, effort) {
     // What was called, not the choice now: the pay choice may have changed mid-reply.
     if (!Array.isArray(calls) || !calls.length || calls.some(c => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(c.model))) return {};
@@ -342,7 +377,9 @@ const NiceChatView = (() => {
     // nice-ai names the free model by its upstream id; the app's id, as a finished reply has.
     const raw = down && typeof down === 'object' && down.to ? down.to : null;
     const by = raw ? (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize ? LLMConfig.canonicalize(raw) : raw) : to;
-    const call = { model: by, downgraded: !!down, ...(meta && meta.effort && typeof meta.effort.price === 'number' ? { price: meta.effort.price } : {}) };
+    const total = meta && meta.price && typeof meta.price.total === 'number' ? meta.price.total
+      : meta && meta.effort && typeof meta.effort.price === 'number' ? meta.effort.price : null;
+    const call = { model: by, downgraded: !!down, ...(total != null ? { price: total } : {}) };
     return _priced(model, [call], effort);
   }
 
@@ -416,6 +453,7 @@ const NiceChatView = (() => {
           <input type="file" id="nc-file" multiple hidden>
           <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <span class="nc-toolbar-gap"></span>
+          <span class="nc-long" id="nc-long" aria-live="polite" hidden></span>
           <span class="nc-pick">
             <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
             <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
@@ -439,7 +477,7 @@ const NiceChatView = (() => {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _submit(); }
     });
-    input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); });
+    input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); _paintLong(); });
     _el.querySelector('#nc-stop')?.addEventListener('click', () => _stop(_route.id));
     const picker = _el.querySelector('#nc-file');
     _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
@@ -479,6 +517,7 @@ const NiceChatView = (() => {
       if (_route.kind === 'chat') ChatStore.setChatModel(_route.id, value);
       _paintBrowse(value);
       _paintEffort();
+      _paintLong();
     }, { onHead: (k) => LLMConfig.setKind && LLMConfig.setKind(k) });
     _mountEffort();
   }
@@ -497,6 +536,7 @@ const NiceChatView = (() => {
     CSelect.mount('nc-effort', (value) => {
       _rememberEffort(value);
       if (_route.kind === 'chat') ChatStore.setChatEffort(_route.id, value || null);
+      _paintLong();
     });
   }
 
@@ -633,6 +673,7 @@ const NiceChatView = (() => {
   function _paintFiles() {
     const box = _el && _el.querySelector('#nc-files');
     if (box) box.innerHTML = _filesHTML();
+    _paintLong();
   }
 
   const _KIND_WORDS = { image: 'images', pdf: 'PDFs', audio: 'audio', video: 'video' };
@@ -1346,10 +1387,15 @@ const NiceChatView = (() => {
       const linked = browse ? await _readLinked(chatId, pending.id, asked, prompt, turn) : _pagesBlock(asked && asked.pages);
       if (!turn.stop) {
         effort = _chatEffort(chat, model);
+        // The most this send may cost: the blocks the box showed for it (the
+        // pages a web search linked aren't in that count, so not here either).
+        const q = _quoteOn(model, effort, history, prompt, attachments);
+        const shown = q ? q.blocks : null;
         const convo = AgentExecutor.converse(
           { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: _systemPrompt(search) } },
           {
             tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
+            ...(shown ? { maxBlocks: shown } : {}),
             // Shown as it is written (a web search reply comes whole).
             // nice-ai's first word on a streamed reply: a downgrade, the price.
             onMeta: (m) => { meta = m; },

@@ -1538,6 +1538,23 @@ describe('NiceChatView effort', () => {
     expect(ChatStore.messages(c.id)[1].status == null).toBe(true);
   });
 
+  it('shows a long message\'s price beside Send, and never lets it cost more than shown', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3'); // 3 tokens, an 8K block
+    mount('/');
+    const input = el.querySelector('#nc-input');
+    const line = () => el.querySelector('#nc-long');
+    input.value = 'Hi';
+    input.dispatchEvent(new Event('input'));
+    expect(line().hidden).toBe(true);
+    input.value = 'y'.repeat(8000 * 4 * 2 + 10); // a little over two blocks
+    input.dispatchEvent(new Event('input'));
+    expect(line().hidden).toBe(false);
+    expect(line().textContent).toBe('Long message: 3 × 3 tokens = 9 tokens');
+    send();
+    await flush();
+    expect(calls[0].opts.maxBlocks).toBe(3);
+  });
+
   it('exports a stopped reply with what it said and that it stopped', () => {
     const c = ChatStore.createChat({ title: 'T' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });

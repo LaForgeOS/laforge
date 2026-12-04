@@ -11465,6 +11465,8 @@ body.preview-active .nice-ai {
 .nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); }
 /* Under the text a reply had when it was stopped. */
 .nc-stopped { margin-top:var(--space-sm); font-size:var(--text-xs); }
+/* Beside Send: what a long message will cost (price by size). */
+.nc-long { color:var(--text-muted); font-size:var(--text-xs); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .nc-retry {
   margin-top:8px; padding:4px 12px; border:1px solid var(--border); border-radius:calc(var(--radius) * .8);
   background:transparent; color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); cursor:pointer;

@@ -76,7 +76,7 @@ const VaultView = (() => {
               <h4 class="vault-subsection-title">Uses tokens</h4>
               <p class="vault-subsection-note">${signedIn
                 ? 'Each message costs the price on its card, from your token balance. <a href="#/billing">Buy tokens on the Billing page</a>.'
-                : 'Each message costs the price on its card, from a token balance. Sign in to buy tokens and switch these on.'}</p>
+                : 'Each message costs the price on its card, from a token balance. Sign in to buy tokens and switch these on.'} The price covers a message's conversation up to a size; each further part of that size, from a long chat or large files, costs the price again. The chat shows the total before you send.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>
@@ -272,7 +272,10 @@ const VaultView = (() => {
     const pay = _payHTML(model);
     const lockedCls = available || /data-pay=/.test(pay) ? '' : 'vault-model-locked';
     const tierClass = isFree ? 'tier-free' : `tier-${pool}`;
-    const weightLabel = typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(model.id) : '';
+    const priceLabel = typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(model.id) : '';
+    // Priced by size: a long conversation or a large file takes more (TokenConfig blocks).
+    const bySize = /tokens? a message$/.test(priceLabel) && TokenConfig.blockTokens && TokenConfig.blockTokens(model.id);
+    const weightLabel = priceLabel + (bySize ? ', more for long messages' : '');
 
     // The Connectors card (mcp-catalog-*), so the two pages match in every
     // theme: the maker's logo, the name over a short line, a footer.

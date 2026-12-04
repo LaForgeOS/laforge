@@ -228,3 +228,45 @@ describe('AgentExecutor streaming, meta for the caller', () => {
     expect(seen[1]).toEqual(['text', 'Hi']);
   });
 });
+
+describe('AgentExecutor price by size', () => {
+  it('quotes the blocks its input takes (system prompt left out), and reads the total nice-ai charged', async () => {
+    let sent;
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([ev('meta', { price: { base: 8, blocks: 3, total: 24 } }), delta('ok')]); });
+    const long = 'y'.repeat(8000 * 4 * 2 + 10); // a little over two blocks
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x'.repeat(100000) } },
+      { tools: [], maxSteps: 1, onDelta: () => {} },
+    ).send(long);
+    expect(sent.blocks).toBe(3);
+    expect(turn.calls[0].price).toBe(24);
+  });
+
+  it('never quotes more than the caller showed', async () => {
+    let sent;
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
+    await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, maxBlocks: 2 },
+    ).send('y'.repeat(8000 * 4 * 5));
+    expect(sent.blocks).toBe(2);
+  });
+
+  it('sends no quote for a free model', async () => {
+    SB.functions.invoke.mockClear();
+    await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'gemini-2-5-flash', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1 },
+    ).send('y'.repeat(1000000));
+    expect(SB.functions.invoke.mock.calls[0][1].body.blocks).toBeUndefined();
+  });
+
+  it('reads the total from a whole reply too', async () => {
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: 'whole' }], price: { base: 8, blocks: 2, total: 16 } }, error: null }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1 },
+    ).send('Hi');
+    expect(turn.calls[0].price).toBe(16);
+  });
+});
