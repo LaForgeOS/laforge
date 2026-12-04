@@ -167,6 +167,18 @@ const ChatStore = (() => {
     return c;
   }
 
+  // How hard this chat's model thinks (TokenConfig effort level); null for
+  // the model's own default.
+  function setChatEffort(id, level) {
+    const data = _read();
+    const c = data.chats.find(x => x.id === id);
+    const next = level || null;
+    if (!c || (c.effort || null) === next) return c || null;
+    if (next) c.effort = next; else delete c.effort;
+    _write(data, { type: 'chat', id });
+    return c;
+  }
+
   // Web search and page reading for this chat (ChatBrowse), off by default.
   function setChatBrowse(id, on) {
     const data = _read();
@@ -199,7 +211,7 @@ const ChatStore = (() => {
     if (!c) return null;
     const now = _now();
     const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
-    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}) };
+    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.effort ? { effort: c.effort } : {}) };
     data.chats.push(f);
     data.messages[f.id] = (data.messages[id] || [])
       .filter(m => m.status !== 'pending')
@@ -368,7 +380,7 @@ const ChatStore = (() => {
     EVENT, TITLE_MAX, NAME_MAX,
     init, projects, project, createProject, renameProject, deleteProject,
     archiveProject, archiveChat, archived,
-    chats, chat, createChat, renameChat, setChatModel, setChatBrowse, moveChat, forkChat, deleteChat,
+    chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, removeMessage,
     _reset,
   };

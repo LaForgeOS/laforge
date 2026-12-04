@@ -3267,7 +3267,7 @@ html:not([data-theme]) .app-main,
   flex-basis:100%; color:var(--text-muted); font-size:var(--text-2xs); font-weight:var(--fw-regular);
   white-space:normal; line-height:var(--lh-snug);
 }
-.bp-cselect-info { margin:0; padding:6px 10px; color:var(--text-muted); font-size:var(--text-2xs); line-height:var(--lh-snug); white-space:normal; }
+.bp-cselect-info { margin:0; padding:6px 10px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); white-space:normal; }
 .bp-cselect-option[aria-disabled="true"] { cursor:default; }
 .bp-cselect-option[aria-disabled="true"] .bp-cselect-opt-label { color:var(--text-muted); }
 .bp-cselect-option[aria-disabled="true"]:hover { background:transparent; }
@@ -3280,6 +3280,8 @@ html:not([data-theme]) .app-main,
   height:min(360px, calc(100vh - 16px)); max-height:none;
 }
 .bp-cselect-menu.has-head .bp-cselect-list { flex:1 1 auto; }
+/* A menu with a line of text above its options (no filter row). */
+.bp-cselect-menu.has-info { padding:0; gap:0; overflow:hidden; width:260px; max-width:calc(100vw - 16px); }
 .bp-cselect-list { display:flex; flex-direction:column; gap:1px; padding:4px; overflow-y:auto; min-height:0; }
 .vault-kind {
   display:inline-flex; gap:2px; padding:2px;
@@ -11524,6 +11526,15 @@ body.preview-active .nice-ai {
 .nc-mic { touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .nc-mic.is-rec { background:var(--accent); border-color:var(--accent); color:var(--on-accent, #fff); }
 .nc-model .bp-cselect-trigger { height:30px; font-size:var(--text-sm); }
+/* The model's name gives way on a narrow bar: one line, cut short, never
+   wrapped (the Effort menu beside it keeps its word). */
+.nc-model .bp-cselect { min-width:0; max-width:100%; display:inline-flex; }
+.nc-model .bp-cselect-trigger { min-width:0; max-width:100%; }
+.nc-model .bp-cselect-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* Effort sits right after the model, quieter, as "Model · Medium" reads. */
+.nc-effort { flex-shrink:0; }
+.nc-effort:empty { display:none; }
+.nc-effort .bp-cselect-trigger { height:30px; font-size:var(--text-sm); color:var(--text-muted); }
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
 .nc-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;

@@ -83,6 +83,55 @@ const NiceChatView = (() => {
     try { localStorage.setItem(Utils.KEYS.chatModel, id); } catch {}
   }
 
+  /* ── Effort: how hard the chat's model thinks ──
+     A chat keeps its own level; a new chat starts on the last one picked.
+     Only the levels the model offers count (none on the free models and
+     own keys, and no Max while replies aren't streamed: LLMConfig.
+     effortChoices). With none picked nothing is sent and the model runs at
+     its own default, at its usual price. */
+  const EFFORT_NAMES = { low: 'Low', medium: 'Medium', high: 'High', max: 'Max' };
+  const EFFORT_HELP = 'Higher effort thinks longer before it answers: slower, and on some models more tokens.';
+
+  function _effortChoices(model) {
+    return LLMConfig.effortChoices ? LLMConfig.effortChoices(model) : [];
+  }
+
+  function _savedEffort() {
+    try { return localStorage.getItem(Utils.KEYS.chatEffort); } catch { return null; }
+  }
+
+  function _rememberEffort(level) {
+    try {
+      if (level) localStorage.setItem(Utils.KEYS.chatEffort, level);
+      else localStorage.removeItem(Utils.KEYS.chatEffort);
+    } catch {}
+  }
+
+  // The level a message in this chat (or a new one) is sent with, or null.
+  function _chatEffort(chat, model) {
+    const pick = chat ? chat.effort : _savedEffort();
+    return pick && _effortChoices(model).includes(pick) ? pick : null;
+  }
+
+  function _effortOptions(chat, model) {
+    const levels = _effortChoices(model);
+    const def = typeof TokenConfig !== 'undefined' && TokenConfig.effortDefault ? TokenConfig.effortDefault(model) : null;
+    const known = def && levels.includes(def);
+    const options = [{ info: EFFORT_HELP }];
+    // A model whose own default isn't one of the levels offered here (its
+    // provider doesn't say, or it is Max) keeps a "Default" choice.
+    if (!known) options.push({ value: '', label: 'Default', note: LLMConfig.costLabel(model) });
+    for (const l of levels) options.push({ value: l, label: EFFORT_NAMES[l], tag: l === def ? 'Recommended' : '', note: LLMConfig.costLabel(model, l) });
+    return { options, levels, current: _chatEffort(chat, model) || (known ? def : '') };
+  }
+
+  function _effortPickHTML(chat) {
+    const model = _chatModel(chat);
+    const { options, levels, current } = _effortOptions(chat, model);
+    if (!levels.length || typeof CSelect === 'undefined') return '';
+    return CSelect.html('nc-effort', 'Effort', options, current);
+  }
+
   /* ── Greeting ── */
   function _greeting() {
     const h = new Date().getHours();
@@ -246,9 +295,11 @@ const NiceChatView = (() => {
   // switched to when the balance ran out, which it doesn't charge). That
   // model is the reply's name too. No calls reported, or the user's own
   // key: no price, rather than a guess.
-  function _priced(model, calls) {
+  function _priced(model, calls, effort) {
     if (_ownKey(model) || !Array.isArray(calls) || !calls.length) return {};
-    const cost = calls.reduce((n, c) => n + (c.downgraded ? 0 : LLMConfig.cost(c.model)), 0);
+    // nice-ai says what it charged when an effort was asked for; else the
+    // model's price at that level.
+    const cost = calls.reduce((n, c) => n + (c.downgraded ? 0 : typeof c.price === 'number' ? c.price : LLMConfig.cost(c.model, effort)), 0);
     const by = calls[calls.length - 1].model;
     return { cost, ...(by && by !== model ? { model: by } : {}) };
   }
@@ -323,6 +374,7 @@ const NiceChatView = (() => {
           <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <span class="nc-toolbar-gap"></span>
           <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
+          <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
           ${_speech() ? `<button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Record (press and hold)" aria-pressed="false" title="Press and hold to record">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
           ${busy
             ? `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`
@@ -381,7 +433,26 @@ const NiceChatView = (() => {
       _rememberModel(value);
       if (_route.kind === 'chat') ChatStore.setChatModel(_route.id, value);
       _paintBrowse(value);
+      _paintEffort();
     }, { onHead: (k) => LLMConfig.setKind && LLMConfig.setKind(k) });
+    _mountEffort();
+  }
+
+  // The Effort menu follows the model: its levels and prices, or nothing.
+  function _paintEffort() {
+    const wrap = _el && _el.querySelector('#nc-effort-wrap');
+    if (!wrap) return;
+    const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    wrap.innerHTML = _effortPickHTML(chat);
+    _mountEffort();
+  }
+
+  function _mountEffort() {
+    if (typeof CSelect === 'undefined' || !_el.querySelector('#nc-effort')) return;
+    CSelect.mount('nc-effort', (value) => {
+      _rememberEffort(value);
+      if (_route.kind === 'chat') ChatStore.setChatEffort(_route.id, value || null);
+    });
   }
 
   // The filter changed (here, on the Models page or in another tab): the
@@ -393,6 +464,7 @@ const NiceChatView = (() => {
     CSelect.setHead('nc-model', LLMConfig.kind());
     CSelect.setOptions('nc-model', options, current);
     _paintBrowse(current);
+    _paintEffort();
   }
 
   // The address follows the page until the user types in it; Escape puts
@@ -717,6 +789,9 @@ const NiceChatView = (() => {
     wrap.innerHTML = _modelPickHTML(chat);
     _mountModel();
     _paintBrowse(_chatModel(chat));
+    // The model may have changed under the bar (switched off, a sign-in):
+    // Effort follows it, so it never shows another model's prices.
+    _paintEffort();
   }
 
   /* ── Sending ── */
@@ -754,6 +829,8 @@ const NiceChatView = (() => {
     if (!chatId) {
       const chat = ChatStore.createChat({ projectId: _route.kind === 'project' ? _route.id : null, model });
       chatId = chat.id;
+      const effort = _chatEffort(null, model);
+      if (effort) ChatStore.setChatEffort(chatId, effort);
       if (_browseDraft[place]) ChatStore.setChatBrowse(chatId, true);
       delete _browseDraft[place];
     }
@@ -1185,7 +1262,7 @@ const NiceChatView = (() => {
     const attachments = asked ? _sentFiles.get(asked.id) : null;
     const history = _history(chatId, pending.id, asked && asked.id);
     const prompt = history.length && history[history.length - 1].role === 'user' ? history.pop().content : '';
-    let result = null, failure = null, search = false;
+    let result = null, failure = null, search = false, effort = null;
     try {
       const chat = ChatStore.chat(chatId);
       const browse = !!(chat && chat.browse);
@@ -1197,9 +1274,10 @@ const NiceChatView = (() => {
       // while it was on still go with it, as they do with later questions.
       const linked = browse ? await _readLinked(chatId, pending.id, asked, prompt, turn) : _pagesBlock(asked && asked.pages);
       if (!turn.stop) {
+        effort = _chatEffort(chat, model);
         const convo = AgentExecutor.converse(
           { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: _systemPrompt(search) } },
-          { tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop },
+          { tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}) },
         );
         result = await convo.send(prompt + linked, attachments || undefined);
       }
@@ -1223,7 +1301,7 @@ const NiceChatView = (() => {
       const steps = (ChatStore.messages(chatId).find(m => m.id === pending.id) || {}).steps || [];
       ChatStore.updateMessage(chatId, pending.id, {
         status: null, text: result.text,
-        ..._priced(model, result.calls),
+        ..._priced(model, result.calls, effort),
         sources, suggest: found.suggestions || null, searchNote: note,
         ...(search && !note && sources.length ? { steps: [{ kind: 'search', title: 'Searched the web' }, ...steps] } : {}),
       });

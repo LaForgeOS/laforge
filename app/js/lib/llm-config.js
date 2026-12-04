@@ -271,6 +271,14 @@ const LLMConfig = (() => {
     return TokenConfig.weightFor(id, effort) || 0;
   }
 
+  /* The effort levels to offer for a model: none for the free models and
+     the user's own keys, and no Max while replies aren't streamed (the
+     server would run it as High). Lowest first. */
+  function effortChoices(id, { streamed = false } = {}) {
+    if (_own(id) || typeof TokenConfig === 'undefined' || !TokenConfig.effortLevels || TokenConfig.isFreeModel(id)) return [];
+    return TokenConfig.effortLevels(id, { streamed });
+  }
+
   /* The same in words, for model cards and menus. */
   function costLabel(id, effort) {
     if (_own(id)) return 'Your own key';
@@ -333,5 +341,5 @@ const LLMConfig = (() => {
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,
-    available, planAllows, label, provider, poolLabel, cost, costLabel, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
+    available, planAllows, label, provider, poolLabel, cost, costLabel, effortChoices, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
 })();

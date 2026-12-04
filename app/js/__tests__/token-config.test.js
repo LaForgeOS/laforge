@@ -84,7 +84,9 @@ describe('TokenConfig — effort levels', () => {
   });
 
   it('offers only priced levels, and none on the free models', () => {
-    expect(TokenConfig.effortLevels('kimi-k2-6')).toEqual(['low', 'high', 'max']);
+    expect(TokenConfig.effortLevels('kimi-k2-6')).toEqual(['low', 'high']); // Max only on a streamed reply
+    expect(TokenConfig.effortLevels('kimi-k2-6', { streamed: true })).toEqual(['low', 'high', 'max']);
+    expect(TokenConfig.effortLevels('claude-4-7-opus')).toEqual(['low', 'medium', 'high']);
     expect(TokenConfig.effortLevels('gpt-6-1-terra')).toEqual(['low', 'medium', 'high']);
     expect(TokenConfig.effortLevels('gemini-2-5-flash')).toEqual([]);
     expect(TokenConfig.effortDefault('kimi-k2-6')).toBe('max');

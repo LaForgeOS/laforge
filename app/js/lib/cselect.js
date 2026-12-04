@@ -15,7 +15,7 @@
 
    An option is { value, label } plus, optionally, `tag` (a small label
    after the name), `note` (a line under it) and `disabled` (shown, not
-   pickable); { info } is a line of text shown above them (menus with a head row). `extra.head` = { label, value, items: [{ value, label }] }
+   pickable); { info } is a line of text shown above them. `extra.head` = { label, value, items: [{ value, label }] }
    puts a row of buttons above the options (a filter); pressing one calls
    onHead(value) and leaves the menu open.
 
@@ -52,9 +52,13 @@ const CSelect = (() => {
     const current = options.find(o => !o.info && o.value === value) || options.find(o => !o.info) || { label: '' };
     const opts = _optionsHTML(options, value);
     // With a head row the menu holds two parts, and only the options are the listbox.
+    // A line of text above the options without a head row (`info` entries)
+    // takes the same two parts, so the line stays out of the listbox.
     const menu = extra.head
       ? `<div class="bp-cselect-menu has-head" hidden>${_headHTML(extra.head)}<div class="bp-cselect-infos">${_infoHTML(options)}</div><div class="bp-cselect-list" role="listbox" aria-label="${_attr(ariaLabel)}">${opts}</div></div>`
-      : `<div class="bp-cselect-menu" role="listbox" aria-label="${_attr(ariaLabel)}" hidden>${opts}</div>`;
+      : options.some(o => o.info)
+        ? `<div class="bp-cselect-menu has-info" hidden><div class="bp-cselect-infos">${_infoHTML(options)}</div><div class="bp-cselect-list" role="listbox" aria-label="${_attr(ariaLabel)}">${opts}</div></div>`
+        : `<div class="bp-cselect-menu" role="listbox" aria-label="${_attr(ariaLabel)}" hidden>${opts}</div>`;
     return `<div id="${id}" class="bp-cselect" data-value="${_attr(value)}">
       <button type="button" class="bp-cselect-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="${_attr(ariaLabel)}">
         <span class="bp-cselect-label">${_esc(current.label)}</span>
