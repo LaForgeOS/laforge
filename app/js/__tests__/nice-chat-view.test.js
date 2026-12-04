@@ -1241,6 +1241,26 @@ describe('NiceChatView chat header and menu', () => {
   });
 });
 
+describe('NiceChatView new chat', () => {
+  it('makes a chat at once and opens it, reusing an empty one', () => {
+    mount('/', {});
+    NiceChatView.newChat(null);
+    const made = ChatStore.chats(null);
+    expect(made).toHaveLength(1);
+    expect(Router.navigate).toHaveBeenLastCalledWith('#/chat/' + encodeURIComponent(made[0].id));
+    NiceChatView.newChat(null);
+    expect(ChatStore.chats(null)).toHaveLength(1);
+  });
+
+  it('makes one inside a project when asked from the project', () => {
+    const p = ChatStore.createProject('Side');
+    mount('/', {});
+    NiceChatView.newChat(p.id);
+    expect(ChatStore.chats(p.id)).toHaveLength(1);
+    expect(ChatStore.chats(null)).toHaveLength(0);
+  });
+});
+
 describe('NiceChatView focus', () => {
   it('focuses the prompt when the page first draws, and a repaint never moves focus', () => {
     mount('/');

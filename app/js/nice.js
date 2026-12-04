@@ -1010,7 +1010,28 @@ const NICE = (() => {
      highlights the open one. */
   let _renaming = null; // { kind, id } while a row is being renamed
   let _chatListShown = null;
-  let _archivedOpen = false; // the Archived list, folded until opened
+  // Which sidebar groups are folded, kept on this device. Archived starts folded.
+  function _folded(id) {
+    try {
+      const f = JSON.parse(localStorage.getItem(Utils.KEYS.sideFolded) || '{}');
+      return id in f ? !!f[id] : id === 'archived';
+    } catch { return id === 'archived'; }
+  }
+  function _setFolded(id, on) {
+    let f = {};
+    try { f = JSON.parse(localStorage.getItem(Utils.KEYS.sideFolded) || '{}') || {}; } catch {}
+    f[id] = !!on;
+    try { localStorage.setItem(Utils.KEYS.sideFolded, JSON.stringify(f)); } catch {}
+  }
+
+  // One heading for every group: a chevron that folds it, the name, a count
+  // when it has one, and a + when the group can make something.
+  function _groupHdr(id, label, { count = null, add = null } = {}) {
+    const open = !_folded(id);
+    const plus = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><use href="#icon-plus"/></svg>';
+    const chev = '<svg class="icon icon-xs side-group-chev" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-right"/></svg>';
+    return `<div class="side-group-hdr"><h2 id="side-group-${id}"><button type="button" class="side-group-toggle" data-group="${id}" aria-expanded="${open}" aria-controls="side-group-${id}-list">${chev}${Utils.esc(label)}${count != null ? ` <span class="side-group-count">${count}</span>` : ''}</button></h2>${add ? `<button type="button" class="side-group-add" data-new="${add.kind}" aria-label="${Utils.escAttr(add.label)}" title="${Utils.escAttr(add.label)}">${plus}</button>` : ''}</div>`;
+  }
   const _chatListKey = () => {
     const a = ChatStore.archived();
     return JSON.stringify([
@@ -1048,11 +1069,10 @@ const NICE = (() => {
     const a = ChatStore.archived();
     const n = a.projects.length + a.chats.length;
     if (!n) return '';
-    const chev = `<svg class="icon icon-xs side-archived-chev" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-right"/></svg>`;
     return `
-      <section class="side-group side-archived${_archivedOpen ? ' is-open' : ''}" aria-labelledby="side-group-archived">
-        <div class="side-group-hdr"><h2 id="side-group-archived"><button type="button" class="side-archived-toggle" aria-expanded="${_archivedOpen}" aria-controls="side-archived-list">${chev}Archived <span class="side-archived-count">${n}</span></button></h2></div>
-        <div id="side-archived-list"${_archivedOpen ? '' : ' hidden'}>
+      <section class="side-group side-archived${_folded('archived') ? '' : ' is-open'}" aria-labelledby="side-group-archived">
+        ${_groupHdr('archived', 'Archived', { count: n })}
+        <div class="side-group-list" id="side-group-archived-list"${_folded('archived') ? ' hidden' : ''}>
           ${a.projects.map(p => _projectRowHTML(p, true)).join('')}
           ${a.chats.map(c => _chatRowHTML(c, false, true)).join('')}
         </div>
@@ -1063,30 +1083,33 @@ const NICE = (() => {
     const el = document.getElementById('side-ships');
     if (!el || typeof ChatStore === 'undefined') return;
     if (_renaming && el.querySelector('.side-rename')) return; // redraws after the rename
-    const esc = Utils.esc, attr = Utils.escAttr;
-    const plus = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><use href="#icon-plus"/></svg>';
     const projects = ChatStore.projects();
     const loose = ChatStore.chats(null);
     _chatListShown = _chatListKey();
     const refocus = _menuFocus('project') || _menuFocus('chat');
     _closeShipMenu();
     el.innerHTML = `
-      <section class="side-group" aria-labelledby="side-group-projects">
-        <div class="side-group-hdr"><h2 id="side-group-projects">Projects</h2><button type="button" class="side-group-add" data-new="project" aria-label="New project" title="New project">${plus}</button></div>
+      <section class="side-group${_folded('projects') ? '' : ' is-open'}" aria-labelledby="side-group-projects">
+        ${_groupHdr('projects', 'Projects', { add: { kind: 'project', label: 'New project' } })}
+        <div class="side-group-list" id="side-group-projects-list"${_folded('projects') ? ' hidden' : ''}>
         ${projects.map(p => _projectRowHTML(p, false) + ChatStore.chats(p.id).map(c => _chatRowHTML(c, true)).join('')).join('')}
         ${projects.length ? '' : '<p class="side-empty">No projects yet</p>'}
+        </div>
       </section>
-      <section class="side-group" aria-labelledby="side-group-chats">
-        <div class="side-group-hdr"><h2 id="side-group-chats">Chats</h2><button type="button" class="side-group-add" data-new="chat" aria-label="New chat" title="New chat">${plus}</button></div>
+      <section class="side-group${_folded('chats') ? '' : ' is-open'}" aria-labelledby="side-group-chats">
+        ${_groupHdr('chats', 'Chats', { add: { kind: 'chat', label: 'New chat' } })}
+        <div class="side-group-list" id="side-group-chats-list"${_folded('chats') ? ' hidden' : ''}>
         ${loose.map(c => _chatRowHTML(c, false)).join('')}
         ${loose.length ? '' : '<p class="side-empty">No chats yet</p>'}
+        </div>
       </section>${_archivedHTML()}`;
     if (refocus) el.querySelector(`.side-ship-more[data-project="${CSS.escape(refocus)}"], .side-ship-more[data-chat="${CSS.escape(refocus)}"]`)?.focus();
-    el.querySelector('.side-archived-toggle')?.addEventListener('click', () => {
-      _archivedOpen = !_archivedOpen;
+    el.querySelectorAll('.side-group-toggle').forEach(t => t.addEventListener('click', () => {
+      const id = t.dataset.group;
+      _setFolded(id, !_folded(id));
       _renderSidebarChats();
-      el.querySelector('.side-archived-toggle')?.focus();
-    });
+      el.querySelector(`.side-group-toggle[data-group="${id}"]`)?.focus();
+    }));
     if (typeof Router !== 'undefined' && Router.syncNav) Router.syncNav();
     if (_renaming) _startRename(_renaming.kind, _renaming.id);
   }
