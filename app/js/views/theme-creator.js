@@ -191,8 +191,8 @@ const ThemeCreatorView = (() => {
               <div class="tc-field">
                 <label class="tc-label">${v.label}</label>
                 <div class="tc-color-row">
-                  <input type="color" class="tc-color" data-var="${v.key}" value="${_liveValues[v.key] || v.default}" />
-                  <input type="text" class="tc-hex" data-var="${v.key}" value="${_liveValues[v.key] || v.default}" maxlength="7" />
+                  <input type="color" class="tc-color" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" />
+                  <input type="text" class="tc-hex" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" maxlength="7" />
                 </div>
               </div>
             `).join('')}
@@ -252,7 +252,7 @@ const ThemeCreatorView = (() => {
         <!-- Settings Code -->
         <div class="tc-section">
           <h2 class="tc-panel-title">Settings Code</h2>
-          <p class="tc-sub" style="margin:0 0 10px">Active code: <code class="mono" id="tc-active-code" style="user-select:all;cursor:pointer;font-size:11px;opacity:.7">${_generateCode()}</code></p>
+          <p class="tc-sub" style="margin:0 0 10px">Active code: <code class="mono" id="tc-active-code" style="user-select:all;cursor:pointer;font-size:11px;opacity:.7">${_esc(_generateCode())}</code></p>
           <div class="tc-code-row">
             <input type="text" class="tc-code-input" id="tc-code" placeholder="Paste a code or generate one..." spellcheck="false" />
             <button class="btn btn-xs btn-primary" id="tc-code-gen" title="Generate code from current settings">Generate</button>

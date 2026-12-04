@@ -167,7 +167,7 @@ const Router = (() => {
       try {
         if (view.render) view.render(_el, params);
       } catch (err) {
-        console.error('[NICE] View render error on ' + p + ':', err);
+        console.error('[NICE] View render error on %s:', p, err);
         _showError(p, err);
       }
     } else {
@@ -183,7 +183,7 @@ const Router = (() => {
         try {
           if (view.render) view.render(_el, params);
         } catch (err) {
-          console.error('[NICE] View render error on ' + p + ':', err);
+          console.error('[NICE] View render error on %s:', p, err);
           _showError(p, err);
         }
         requestAnimationFrame(() => {
