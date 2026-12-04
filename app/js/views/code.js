@@ -65,6 +65,7 @@ const CodeView = (() => {
   // Permissions, for this session
   let _mode = 'ask';
   let _allowEdits = false;            // "Always allow" on an edit or write
+  let _allowLong = false;             // "Always allow" on a long step's price
   const _allowCmds = new Set();       // command prefixes allowed for the session
   const _allowSites = new Set();      // websites (host:port) allowed for the session
   let _pending = null;                // { gen, d, input, resolve } while a prompt waits
@@ -201,6 +202,7 @@ const CodeView = (() => {
     _answer(false);
     _mode = 'ask';
     _allowEdits = false;
+    _allowLong = false;
     _allowCmds.clear();
     _allowSites.clear();
     _agentRun = null;
@@ -397,8 +399,10 @@ const CodeView = (() => {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
     if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return `${name} (your own key)`;
     const n = LLMConfig.cost(m.id);
-    // Price by size: a step whose conversation runs long costs the price again per block.
-    return n ? `${name} (${n} ${n === 1 ? 'token' : 'tokens'} a step, more for long steps)` : `${name} (free)`;
+    // Price by size: a step whose conversation runs long costs the price
+    // again per block, up to ASK_ABOVE_BLOCKS blocks; a longer one asks.
+    const most = n * ((typeof AgentExecutor !== 'undefined' && AgentExecutor.ASK_ABOVE_BLOCKS) || 2);
+    return n ? `${name} (${n}–${most} tokens a step, asks before more)` : `${name} (free)`;
   }
 
   function _modelOptions(current) {
@@ -521,6 +525,7 @@ const CodeView = (() => {
         tools, maxSteps: MAX_STEPS, keepToolTurns: true,
         approvalMode: 'review',
         onApprovalNeeded: (req) => _ask(req, gen),
+        onCostAsk: (info) => _askCost(info, gen),
         onStep: (step) => _onStep(step, gen),
         shouldStop: () => gen !== _gen || !!(_turn && _turn.gen === gen && _turn.stopAsked),
       });
@@ -548,7 +553,8 @@ const CodeView = (() => {
     // converse keeps one history and one shouldStop, so a second turn
     // started now would read this one's prompt as its own and could let
     // the late answer into the history.
-    if (turnState.stopAsked || (turn && turn.stopped)) _addMsg({ role: 'note', text: 'Stopped.' });
+    if (turn && turn.costDeclined && !turnState.stopAsked) _addMsg({ role: 'note', text: 'Stopped before the long step. It was not charged.' });
+    else if (turnState.stopAsked || (turn && turn.stopped)) _addMsg({ role: 'note', text: 'Stopped.' });
     else if (failure) _addMsg({ role: 'note', text: 'Something went wrong: ' + (failure.message || String(failure)) });
     else if (turn && turn.error) _addMsg({ role: 'note', text: String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ') });
     else _addMsg({ role: 'assistant', text: (turn && turn.text) || '' });
@@ -572,6 +578,8 @@ const CodeView = (() => {
 
   // Whether the mode or an "Always allow" answer covers a call already.
   function _preapproved(d) {
+    // A long step's price is money, not file safety: no mode covers it.
+    if (d.kind === 'cost') return _allowLong;
     if (_mode === 'bypass') return true;
     if (d.kind === 'edit' || d.kind === 'write') return _mode === 'edits' || _allowEdits;
     if (d.kind === 'run') return [..._allowCmds].some(p => CodeTools.prefixCovers(p, d.command));
@@ -609,6 +617,19 @@ const CodeView = (() => {
     return ok;
   }
 
+  // AgentExecutor's ask before a step longer than its blocks allow
+  // unasked: resolves true to send it at the price shown.
+  async function _askCost(info, gen) {
+    if (gen !== _gen || !info) return false;
+    const d = { kind: 'cost', model: info.model, base: info.base, blocks: info.blocks, total: info.total };
+    if (_preapproved(d)) return true;
+    _answer(false);
+    return new Promise(resolve => {
+      _pending = { gen, d, input: {}, resolve };
+      _paintAsk(true);
+    });
+  }
+
   function _answer(ok, always) {
     const p = _pending;
     if (!p) return;
@@ -616,6 +637,7 @@ const CodeView = (() => {
     if (ok && always) {
       if (p.d.kind === 'run') { if (CodeTools.canRemember(p.d.command)) _allowCmds.add(CodeTools.commandPrefix(p.d.command)); }
       else if (p.d.kind === 'browse' || p.d.kind === 'page') { if (p.d.site) _allowSites.add(p.d.site); }
+      else if (p.d.kind === 'cost') _allowLong = true;
       else _allowEdits = true;
     }
     p.resolve(!!ok);
@@ -623,6 +645,7 @@ const CodeView = (() => {
   }
 
   function _alwaysLabel(d) {
+    if (d.kind === 'cost') return 'Always allow for this conversation';
     if (d.kind === 'run') {
       return CodeTools.canRemember(d.command) ? 'Always allow ' + CodeTools.commandPrefix(d.command) : null;
     }
@@ -632,6 +655,7 @@ const CodeView = (() => {
 
   // The question a permission prompt asks, as HTML.
   function _askQuestionHTML(d) {
+    if (d.kind === 'cost') return _esc(`This step is long: ${d.blocks} × ${d.base} tokens = ${d.total} tokens.`);
     if (d.kind === 'run') return 'Allow Code to run this command?';
     if (d.kind === 'edit' || d.kind === 'write') return _esc(d.kind === 'edit' ? 'Allow Code to edit ' : 'Allow Code to write ') + `<code>${_esc(d.path || '')}</code>?`;
     if (d.kind === 'browse') return 'Allow Code to open this page?';
@@ -642,6 +666,11 @@ const CodeView = (() => {
   const _lines = (t) => String(t == null ? '' : t).split('\n');
 
   function _askBodyHTML(d, input) {
+    if (d.kind === 'cost') {
+      const block = typeof TokenConfig !== 'undefined' && TokenConfig.blockTokens ? TokenConfig.blockTokens(d.model) : 0;
+      const size = block ? ` of ${Math.round(block / 1000)}K tokens` : '';
+      return `<p class="code-ask-note">${_esc(`Each step sends the conversation so far, with the files and output Code has read. This one takes ${d.blocks} blocks${size}, and the model's price counts once per block.`)}</p>`;
+    }
     if (d.kind === 'run') return `<pre class="code-ask-pre"><code>$ ${_esc(d.command || '')}</code></pre>`;
     if (d.kind === 'browse') return `<pre class="code-ask-pre"><code>${_esc(d.url || '')}</code></pre>`;
     if (d.kind === 'page') {
@@ -682,13 +711,14 @@ const CodeView = (() => {
     }
     if (old) old.remove();
     const always = _alwaysLabel(p.d);
-    const html = `<div class="code-ask" role="group" aria-label="Permission">
+    const cost = p.d.kind === 'cost';
+    const html = `<div class="code-ask" role="group" aria-label="${cost ? 'Price' : 'Permission'}">
         <div class="code-ask-q"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_askQuestionHTML(p.d)}</span></div>
         ${_askBodyHTML(p.d, p.input)}
         <div class="code-ask-btns">
-          <button type="button" class="btn btn-primary btn-sm" data-answer="once">Allow</button>
+          <button type="button" class="btn btn-primary btn-sm" data-answer="once">${cost ? 'Continue' : 'Allow'}</button>
           ${always ? `<button type="button" class="btn btn-sm" data-answer="always">${_esc(always)}</button>` : ''}
-          <button type="button" class="btn btn-sm" data-answer="deny">Deny</button>
+          <button type="button" class="btn btn-sm" data-answer="deny">${cost ? 'Stop' : 'Deny'}</button>
         </div>
       </div>`;
     const working = box.querySelector('.code-msg-working');

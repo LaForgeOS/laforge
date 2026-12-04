@@ -152,7 +152,7 @@ const WalletView = (() => {
               <select id="wallet-task-kind" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
             </div>
             <div class="wallet-task-out"><span class="wallet-big" id="wallet-task-cost"></span> <span class="wallet-label" id="wallet-task-usd"></span></div>
-            <p class="wallet-note">A chat message costs its model's price; a long message costs more, and the total shows before you send. Code charges at every step its agent takes, more for long steps.</p>
+            <p class="wallet-note">A chat message costs its model's price; a long message costs more, and the total shows before you send. Code charges at every step its agent takes, up to twice the price on its own, and asks before a longer step.</p>
           </div>
         </section>
 

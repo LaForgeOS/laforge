@@ -325,6 +325,36 @@ const AgentExecutor = (() => {
     return tool && allowedTools.ids.has(tool.id) ? tool.id : null;
   }
 
+  /* ── Long steps ──
+     A step's input is the whole conversation so far, and nice-ai charges a
+     paid model's price once per block of it (TokenConfig.inputBlocks). A
+     step of up to ASK_ABOVE_BLOCKS blocks goes out capped at that many; a
+     longer one goes out only once opts.onCostAsk({ model, base, blocks,
+     total, stepIndex }) resolves true, capped at the total it showed. With
+     no onCostAsk a longer step is refused by nice-ai, never charged.
+     nice-ai's own count wins: a step it counts higher comes back with its
+     price (`counted`), which is asked about again. Returns the cap, null for
+     no cap (free models, the user's own key), or false to stop. */
+  const ASK_ABOVE_BLOCKS = 2;
+
+  async function _stepCap(agentBlueprint, messages, opts, stepIndex, counted) {
+    if (typeof LLMConfig === 'undefined' || !LLMConfig.cost || typeof TokenConfig === 'undefined' || !TokenConfig.inputBlocks) return null;
+    const picked = agentBlueprint && agentBlueprint.config && agentBlueprint.config.llm_engine;
+    const model = LLMConfig.resolve ? LLMConfig.resolve(picked) : picked;
+    if (!model || _isOwnKeyModel(model)) return null;
+    const base = (counted && Number.isInteger(counted.base) && counted.base > 0) ? counted.base : LLMConfig.cost(model, (opts && opts.effort) || null);
+    if (!base) return null;
+    const blocks = (counted && Number.isInteger(counted.blocks) && counted.blocks > 0)
+      ? counted.blocks
+      : TokenConfig.inputBlocks(model, _prepToolImages(messages, model));
+    const total = (counted && Number.isInteger(counted.total) && counted.total > 0) ? counted.total : base * blocks;
+    if (blocks <= ASK_ABOVE_BLOCKS && !counted) return base * ASK_ABOVE_BLOCKS;
+    if (!opts || typeof opts.onCostAsk !== 'function') return counted ? null : base * ASK_ABOVE_BLOCKS;
+    let ok = false;
+    try { ok = await opts.onCostAsk({ model, base, blocks, total, stepIndex }); } catch { ok = false; }
+    return ok ? total : false;
+  }
+
   /* ── Shared ReAct loop body ──
      Iterates LLM call → tool execution → tool_result, mutating
      `conversationMessages` and `steps` in place. Both execute() and
@@ -359,17 +389,38 @@ const AgentExecutor = (() => {
     const shouldStop = (opts && typeof opts.shouldStop === 'function') ? opts.shouldStop : null;
     const stopped = () => !!(shouldStop && shouldStop());
 
+    // A caller that priced the message itself (the chat) sends its cap;
+    // otherwise each step is priced here (_stepCap).
+    const fixedCap = opts && Number.isInteger(opts.maxCharge) && opts.maxCharge >= 0 ? opts.maxCharge : null;
+
     while (stepIdx < maxSteps) {
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
+      let maxCharge = fixedCap;
+      if (maxCharge === null) {
+        const cap = await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx, null);
+        if (stopped() || cap === false) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls, ...(cap === false ? { costDeclined: true } : {}) };
+        maxCharge = cap;
+      }
       let llmResponse;
-      try {
-        llmResponse = await _callLLM(
-          agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, maxCharge: opts && opts.maxCharge, shouldStop: stopped }
-        );
-      } catch (err) {
-        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
-        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), ...(err && err.priceChanged ? { priceChanged: err.priceChanged } : {}) };
+      // nice-ai counts the step itself and refuses one over the cap with its
+      // price (err.priceChanged): asked about once more, at that price.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          llmResponse = await _callLLM(
+            agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
+            { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, maxCharge: maxCharge === null ? undefined : maxCharge, shouldStop: stopped }
+          );
+          break;
+        } catch (err) {
+          if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
+          const price = err && err.priceChanged;
+          if (price && fixedCap === null && attempt === 0) {
+            const cap = await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx, price);
+            if (stopped() || cap === false) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls, ...(cap === false ? { costDeclined: true } : {}) };
+            if (cap !== null && cap > (maxCharge === null ? -1 : maxCharge)) { maxCharge = cap; continue; }
+          }
+          return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), ...(price ? { priceChanged: price } : {}) };
+        }
       }
       // The call happened (nice-ai charges a reply once it starts), so it
       // counts even when Stop came while it ran: the caller shows its price.
@@ -1507,6 +1558,11 @@ const AgentExecutor = (() => {
    *   - onTurn: function(turnResult) callback per turn
    *   - approvalMode: 'review' | 'autonomous' (gates side-effect tools)
    *   - onApprovalNeeded: ({tool, input, thought, stepIndex}) => Promise<bool>
+   *   - onCostAsk: ({model, base, blocks, total, stepIndex}) => Promise<bool>;
+   *     asked before a step longer than ASK_ABOVE_BLOCKS blocks (see
+   *     _stepCap); false ends the turn (`stopped`, `costDeclined`)
+   *   - maxCharge: the most the message may cost, when the caller priced
+   *     it itself (one-step chat); otherwise each step is priced here
    *   - keepToolTurns: keep each turn's tool calls and results in the
    *     history, not only its answer
    *   - shouldStop: () => bool; true calls the turn off before its next
@@ -1641,7 +1697,7 @@ const AgentExecutor = (() => {
           total_tokens: tokensRef.value,
         });
         // What the calls that ran cost goes back too: they were charged.
-        const turnResult = { text: '', steps, done: false, stopped: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls && loop.calls.length ? { calls: loop.calls } : {}) };
+        const turnResult = { text: '', steps, done: false, stopped: true, totalTokens, duration: Date.now() - startMs, ...(loop.costDeclined ? { costDeclined: true } : {}), ...(loop.calls && loop.calls.length ? { calls: loop.calls } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }
@@ -1744,5 +1800,5 @@ const AgentExecutor = (() => {
     else if (_IDLE_EVENTS.has(ev)) AgentActivity.markIdle(agentId);
   }
 
-  return { execute, converse, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages };
+  return { execute, converse, ASK_ABOVE_BLOCKS, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages };
 })();
