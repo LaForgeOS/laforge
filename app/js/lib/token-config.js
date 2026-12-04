@@ -82,8 +82,42 @@ const TokenConfig = (() => {
     // Carbon (nice-ai's model maps). Astra ties Fable as the priciest.
     'gpt-5-4-pro':        { pool: 'standard', weight: 16, tier: 'standard', pricing: { input: 8.00,  output: 40.00  } },
     'openai-o3':          { pool: 'standard', weight: 4,  tier: 'standard', pricing: { input: 2.00,  output: 10.00  } },
-    'gemini-2-5-pro':     { pool: 'standard', weight: 6,  tier: 'standard', pricing: { input: 4.00,  output: 20.00  } },
+    // Its thinking tokens went uncounted when 6 was set; measured, its
+    // default level (medium) costs 8.
+    'gemini-2-5-pro':     { pool: 'standard', weight: 8,  tier: 'standard', pricing: { input: 4.00,  output: 20.00  } },
   };
+
+  /* Effort: how hard a model thinks, on La Forge's scale low / medium /
+     high / max. Mirrors nice-ai's _shared/effort.ts (nice-functions), which
+     is what charges: `prices` is each level's price in tokens a message, and
+     only priced levels are offered. `default` is the level the model runs at
+     when none is chosen (its provider's default; null when the provider
+     doesn't say). Set 2026-12-03 from 544 measured calls: a long message
+     costs well under its price at 2¢ a token. Max thinks several times
+     longer on the Claude models, so it costs more there. A reply that isn't
+     streamed runs Max as High, at High's price (Max can outlast the
+     server's time limit); the reply's own `effort` says what ran and cost. */
+  const LMH = ['low', 'medium', 'high'];
+  const _flat = (w, levels) => Object.fromEntries(levels.map(l => [l, w]));
+  const EFFORT = {
+    'claude-4-6-sonnet': { default: 'high',   prices: { ..._flat(4, LMH), max: 10 } },
+    'claude-4-7-opus':   { default: 'medium', prices: { ..._flat(8, LMH), max: 16 } },
+    'claude-5-2-fable':  { default: 'high',   prices: { ..._flat(16, LMH), max: 24 } },
+    'claude-5-5-haiku':  { default: 'medium', prices: { ..._flat(1, LMH), max: 2 } },
+    'gpt-5-mini':        { default: 'medium', prices: _flat(1, LMH) },
+    'gpt-6-1-terra':     { default: 'medium', prices: _flat(3, LMH) },
+    'openai-o3':         { default: null,     prices: _flat(4, LMH) },
+    'gpt-5-4-pro':       { default: null,     prices: _flat(16, LMH) },
+    'gemini-2-5-pro':    { default: 'medium', prices: { low: 6, medium: 8, high: 10 } },
+    'grok-4-3':          { default: 'high',   prices: _flat(3, [...LMH, 'max']) },
+    'gpt-oss-120b':      { default: null,     prices: _flat(1, LMH) },
+    'deepseek-v4-flash': { default: 'high',   prices: _flat(1, ['low', 'high', 'max']) },
+    'kimi-k2-6':         { default: 'max',    prices: _flat(3, ['low', 'high', 'max']) },
+    'nemotron-3-super':  { default: 'high',   prices: _flat(1, LMH) },
+    'mistral-large-4':   { default: 'high',   prices: _flat(2, LMH) },
+    'mistral-small-4':   { default: null,     prices: _flat(1, ['low', 'high']) },
+  };
+  const EFFORT_LEVELS = ['low', 'medium', 'high', 'max'];
 
   /* Retired ids that still appear in usage history (fuel_usage rows,
      token_transactions, trailing-window burn math). poolFor/weightFor keep
@@ -112,9 +146,23 @@ const TokenConfig = (() => {
     return (MODELS[modelId] || LEGACY_MODELS[modelId])?.pool || null;
   }
 
-  /** Returns the message weight for a model, or 0 if free/unknown. */
-  function weightFor(modelId) {
+  /** Returns the message weight for a model, or 0 if free/unknown. With an
+      effort level the model offers, that level's price. */
+  function weightFor(modelId, level) {
+    const p = level && EFFORT[modelId]?.prices[level];
+    if (p) return p;
     return (MODELS[modelId] || LEGACY_MODELS[modelId])?.weight || 0;
+  }
+
+  /** The effort levels a model offers, lowest first ([] for none). */
+  function effortLevels(modelId) {
+    const e = EFFORT[modelId];
+    return e ? EFFORT_LEVELS.filter(l => l in e.prices) : [];
+  }
+
+  /** The level a model runs at when none is chosen, or null. */
+  function effortDefault(modelId) {
+    return EFFORT[modelId]?.default || null;
   }
 
   /** Returns true if this model never debits any pool. */
@@ -250,6 +298,7 @@ const TokenConfig = (() => {
   return {
     POOLS, MODELS,
     getModel, poolFor, weightFor, isFreeModel, modelsInPool, pricingFor,
+    EFFORT_LEVELS, effortLevels, effortDefault,
     monthlyAllowance, requiredAddon,
     remainingInPool, messagesRemainingFor, canRunModel, previewDebit,
     initialPools, defaultEnabledModels,
