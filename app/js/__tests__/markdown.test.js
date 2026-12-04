@@ -31,3 +31,86 @@ describe('Markdown.render links', () => {
     expect(box.textContent).toContain('[bad](javascript:alert(1))');
   });
 });
+
+describe('Markdown.render bullets', () => {
+  const items = (html, sel = 'li') => {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    return box;
+  };
+
+  it('makes a list of - and * bullets, bold first word or not', () => {
+    for (const b of ['-', '*', '+']) {
+      const box = items(Markdown.render(`Inner planets:\n${b} **Mercury**: closest\n${b} Venus`));
+      expect(box.querySelectorAll('ul > li')).toHaveLength(2);
+      expect(box.querySelector('li strong').textContent).toBe('Mercury');
+      expect(box.querySelector('em')).toBeNull();
+      expect(box.innerHTML).not.toContain('<br><ul>');
+    }
+  });
+
+  it('takes the wide spacing models use after a bullet', () => {
+    const box = items(Markdown.render('*   **Mercury**\n*   Venus'));
+    expect([...box.querySelectorAll('li')].map(li => li.textContent)).toEqual(['Mercury', 'Venus']);
+  });
+
+  it('keeps *italics* as italics, on one line only', () => {
+    expect(Markdown.render('a *word* here')).toContain('<em>word</em>');
+    expect(Markdown.render('a *b\nc* d')).not.toContain('<em>');
+  });
+
+  it('nests an indented list inside its item', () => {
+    const box = items(Markdown.render('- Planets\n  - Mercury\n  - Venus\n- Moons\n\n1. One\n   * Sub\n2. Two'));
+    const top = box.querySelector('ul');
+    expect([...top.children].map(li => li.firstChild.textContent)).toEqual(['Planets', 'Moons']);
+    expect([...top.querySelectorAll(':scope > li:first-child > ul > li')].map(li => li.textContent)).toEqual(['Mercury', 'Venus']);
+    const ol = box.querySelector('ol');
+    expect(ol.children).toHaveLength(2);
+    expect(ol.querySelector('li > ul > li').textContent).toBe('Sub');
+  });
+});
+
+describe('Markdown.render addresses with parentheses', () => {
+  const links = (text) => {
+    const box = document.createElement('div');
+    box.innerHTML = Markdown.render(text);
+    return { box, a: [...box.querySelectorAll('a')] };
+  };
+
+  it('keeps balanced parentheses in a [text](url) link', () => {
+    const { box, a } = links('[Mercury on Wikipedia](https://en.wikipedia.org/wiki/Mercury_(planet)) is first.');
+    expect(a).toHaveLength(1);
+    expect(a[0].getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Mercury_(planet)');
+    expect(a[0].textContent).toBe('Mercury on Wikipedia');
+    expect(box.textContent).toBe('Mercury on Wikipedia is first.');
+  });
+
+  it('keeps balanced parentheses in a bare address', () => {
+    const { a } = links('See https://en.wikipedia.org/wiki/Mercury_(planet) for more.');
+    expect(a[0].getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Mercury_(planet)');
+  });
+
+  it('leaves a closing parenthesis outside a bare address in brackets', () => {
+    const { box, a } = links('The probe (https://science.nasa.gov/mission/messenger) mapped it.');
+    expect(a[0].getAttribute('href')).toBe('https://science.nasa.gov/mission/messenger');
+    expect(box.textContent).toBe('The probe (https://science.nasa.gov/mission/messenger) mapped it.');
+  });
+
+  it('leaves a sentence\'s full stop and an escaped > outside the address', () => {
+    expect(links('Go to https://a.com/x.').a[0].getAttribute('href')).toBe('https://a.com/x');
+    expect(links('Go to <https://a.com/x>').a[0].getAttribute('href')).toBe('https://a.com/x');
+  });
+
+  it('still links only http and https, and escapes quotes in the address', () => {
+    const { a } = links('[x](javascript:alert(1)) and [y](https://a.com/(b"onmouseover="alert(1)))');
+    expect(a).toHaveLength(1);
+    expect(a[0].getAttribute('href')).toBe('https://a.com/(b"onmouseover="alert(1))');
+    expect(a[0].getAttribute('onmouseover')).toBeNull();
+  });
+
+  it('leaves an unclosed [text](url as text', () => {
+    const { box, a } = links('[x](https://a.com/(b');
+    expect(box.textContent).toContain('[x](');
+    expect(a).toHaveLength(1);
+  });
+});
