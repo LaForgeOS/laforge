@@ -285,6 +285,11 @@
       <button type="button" class="side-theme-btn side-history-btn" id="app-nav-forward" aria-label="Forward" data-tip="Forward">
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-right"/></svg>
       </button>
+      <!-- Search opens the command palette, so it is an icon that names
+           itself on hover like the buttons beside it. -->
+      <button type="button" class="side-theme-btn side-history-btn side-search-btn" id="side-search" aria-label="Search" data-tip="Search">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><use href="#icon-search"/></svg>
+      </button>
     </div>
     <div class="app-mode" role="group" aria-label="Switch between NICE and Code">
       <a href="#/" class="app-mode-btn is-on" data-home-link data-mode="nice" aria-label="NICE" data-tip="NICE">
@@ -295,16 +300,6 @@
       </a>
     </div>
   </div>
-
-  <!-- Search, as at the top of Claude's sidebar (a new chat or project is
-       the + beside its heading). NICE only for now: Code's sidebar lists its
-       folders. -->
-  <nav class="side-actions" aria-label="Chat actions">
-    <button type="button" class="side-link side-action" id="side-search" aria-label="Search" data-tip="Search">
-      <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><use href="#icon-search"/></svg>
-      <span>Search</span>
-    </button>
-  </nav>
 
   <!-- What the open mode lists, rendered by nice.js: NICE's projects and
        chats, or Code's recent folders. -->
