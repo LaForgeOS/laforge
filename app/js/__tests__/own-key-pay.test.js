@@ -7,6 +7,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { loadModule } from './helpers/view-harness.js';
+
+loadModule('views/vault.js');
 
 function fakeLlm(models = { anthropic: [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' }] }) {
   return {
@@ -112,5 +115,66 @@ describe('paying with my key', () => {
       expect(body.stream).toBeUndefined();
       expect(turn.text).toBe('from my key');
     } finally { globalThis.SB = savedSB; }
+  });
+});
+
+describe('when the key can\'t take a model set to it', () => {
+  it("fails closed: no tokens spent, a reason given, and no token price shown", async () => {
+    const llm = fakeLlm({ anthropic: new Error('Invalid key') });
+    llm.models = vi.fn(async () => { throw { code: 'EKEY', message: 'Invalid key' }; });
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(true);
+    expect(OwnKeys.unavailable('claude-4-7-opus')).toMatch(/Anthropic key's models didn't load \(Invalid key\)/);
+    expect(LLMConfig.costLabel('claude-4-7-opus')).toBe('Your own key');
+    // La Forge's own price list still says what it costs in tokens.
+    expect(LLMConfig.tokenCost('claude-4-7-opus')).toBeGreaterThan(0);
+
+    const invoke = vi.fn();
+    const savedSB = globalThis.SB;
+    globalThis.SB = { ...savedSB, functions: { invoke } };
+    try {
+      const turn = await AgentExecutor.converse(
+        { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+        { tools: [], maxSteps: 1 },
+      ).send('Hi');
+      expect(invoke).not.toHaveBeenCalled();
+      expect(llm.chat).not.toHaveBeenCalled();
+      expect(turn.error).toBeTruthy();
+      expect(String(turn.text)).toMatch(/pay with your own Anthropic key/);
+    } finally { globalThis.SB = savedSB; }
+  });
+
+  it('says so when the key was removed', async () => {
+    window.NiceDesktop = { llm: fakeLlm({ openai: [{ id: 'gpt-6-luna' }] }) };
+    await OwnKeys.load();
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    expect(OwnKeys.unavailable('claude-4-7-opus')).toMatch(/no Anthropic key on this computer/);
+  });
+});
+
+describe('the Models page', () => {
+  it('offers Pay with on a card whose twin the key lists, and points the website to the desktop app', async () => {
+    window.NiceDesktop = { llm: fakeLlm() };
+    await OwnKeys.load();
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    VaultView.render(el);
+    const group = el.querySelector('.vault-pay[data-pay-model="claude-4-7-opus"]');
+    expect(group).toBeTruthy();
+    expect(group.getAttribute('role')).toBe('group');
+    expect([...group.querySelectorAll('button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['La Forge tokens', 'true'], ['My Anthropic key', 'false']]);
+    expect(el.querySelector('.vault-pay[data-pay-model="claude-4-6-sonnet"]')).toBeNull(); // not on this key's list
+    group.querySelector('[data-pay="key"]').click();
+    expect(OwnKeys.payWith('claude-4-7-opus')).toBe('key');
+    expect(el.querySelector('.vault-model-card[data-model="claude-4-7-opus"] .vault-model-cost').textContent).toBe('Your own key');
+    expect(el.querySelector('.vault-own-list').textContent).toContain('Claude Haiku 4.5');
+
+    delete window.NiceDesktop;
+    VaultView.render(el);
+    expect(el.querySelector('.vault-pay')).toBeNull();
+    expect(el.querySelector('.vault-model-card[data-model="claude-4-7-opus"] .vault-pay-note').textContent).toBe('Use your own Anthropic key in the desktop app');
+    el.remove();
   });
 });

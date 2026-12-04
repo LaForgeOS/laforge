@@ -950,6 +950,7 @@ const AgentExecutor = (() => {
     // .resolve); the blueprint keeps the catalog id.
     const picked = blueprint && blueprint.config && blueprint.config.llm_engine;
     if (picked && typeof OwnKeys !== 'undefined' && OwnKeys.ready) { try { await OwnKeys.ready(picked); } catch {} }
+    if (picked && typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(picked)) throw new Error(OwnKeys.unavailable(picked));
     const engine = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(picked) : picked;
     const ownKey = _isOwnKeyModel(engine);
     if (!ownKey && (typeof SB === 'undefined' || !SB.functions)) {

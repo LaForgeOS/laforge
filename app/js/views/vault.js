@@ -54,7 +54,6 @@ const VaultView = (() => {
       <div class="vault-wrap">
 
 
-        ${_renderOwnSection()}
 
         ${slot ? '' : _renderKindPicker()}
 
@@ -81,18 +80,19 @@ const VaultView = (() => {
           </div>
         </div>
 
+        ${_renderOwnSection()}
+
       </div>
     `;
 
     _bindEvents(el);
     // The key lists say which cards can pay with a key: draw again once
     // they are in (a no-op when already loaded).
-    if (_hasOwnKeys() && !_ownLoaded) { _ownLoaded = true; OwnKeys.load(); }
+    if (_hasOwnKeys()) OwnKeys.load(); // cached once loaded
   }
 
   /* ── Paying with the user's own key (desktop app, OwnKeys) ───── */
   const _hasOwnKeys = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
-  let _ownLoaded = false;
   const OWN_LIMITS = 'On your key the reply arrives all at once, with no effort levels.';
 
   /* Under a card's switch: in the desktop app with a key for its maker,
@@ -103,7 +103,8 @@ const VaultView = (() => {
     if (typeof OwnKeys === 'undefined' || !ModelCatalog.ownTwin || !ModelCatalog.ownTwin(model.id)) return '';
     const maker = OwnKeys.twinMaker(model.id);
     if (!_hasOwnKeys()) return `<p class="vault-pay-note">Use your own ${_esc(maker)} key in the desktop app</p>`;
-    if (!OwnKeys.twin(model.id)) return '';
+    const blocked = OwnKeys.blocked(model.id);
+    if (!OwnKeys.twin(model.id) && !blocked) return '';
     const key = OwnKeys.payWith(model.id) === 'key';
     const btn = (how, label) => `<button type="button" data-pay="${how}" aria-pressed="${(how === 'key') === key}">${_esc(label)}</button>`;
     return `<div class="vault-pay-row">
@@ -112,7 +113,8 @@ const VaultView = (() => {
             ${btn('tokens', 'La Forge tokens')}${btn('key', 'My ' + maker + ' key')}
           </div>
         </div>
-        ${key ? `<p class="vault-pay-note">${_esc(OWN_LIMITS)}</p>` : ''}`;
+        ${blocked ? `<p class="vault-pay-note vault-pay-blocked"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(OwnKeys.unavailable(model.id))}</p>`
+          : key ? `<p class="vault-pay-note">${_esc(OWN_LIMITS)}</p>` : ''}`;
   }
 
   /* The models the user's keys unlock that La Forge doesn't list (a key's
@@ -313,9 +315,12 @@ const VaultView = (() => {
     el.querySelectorAll('.vault-pay').forEach(group => group.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pay]');
       if (!b || b.getAttribute('aria-pressed') === 'true') return;
-      OwnKeys.setPayWith(group.dataset.payModel, b.dataset.pay);
+      const id = group.dataset.payModel, how = b.dataset.pay;
+      OwnKeys.setPayWith(id, how);
       render(el);
-      el.querySelector(`.vault-pay[data-pay-model="${CSS.escape(group.dataset.payModel)}"] [data-pay="${b.dataset.pay}"]`)?.focus();
+      // Focus stays on the choice just made, in the redrawn card.
+      const again = [...el.querySelectorAll('.vault-pay')].find(g => g.dataset.payModel === id);
+      again?.querySelector(`[data-pay="${how}"]`)?.focus();
     }));
     el.querySelectorAll('input[data-own-model]').forEach(cb => cb.addEventListener('change', () => OwnKeys.setOn(cb.dataset.ownModel, cb.checked)));
     el.querySelectorAll('.vault-toggle input[type="checkbox"]').forEach(cb => {
@@ -373,8 +378,10 @@ const VaultView = (() => {
   // what the cards can pay with changes.
   if (typeof document !== 'undefined' && typeof OwnKeys !== 'undefined') {
     document.addEventListener(OwnKeys.EVENT, (e) => {
-      if (!e.detail || e.detail.kind !== 'models') return;
-      if (_el && _el.isConnected && _el.querySelector('.vault-wrap')) render(_el);
+      if (!e.detail || !_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
+      if (e.detail.kind === 'models') render(_el);
+      // Switched in API keys: the switches here follow, without a redraw.
+      else if (e.detail.kind === 'switched') _el.querySelectorAll('input[data-own-model]').forEach(cb => { cb.checked = OwnKeys.isOn(cb.dataset.ownModel); });
     });
   }
   if (typeof State !== 'undefined' && State.on) State.on('user', _onPlan);

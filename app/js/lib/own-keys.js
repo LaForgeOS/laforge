@@ -181,6 +181,20 @@ const OwnKeys = (() => {
     return twin(id) || id;
   }
 
+  /* Set to the key, in the desktop app, but the key can't take it now (it
+     was removed, its list didn't load, or no longer lists the model). Such
+     a model never falls back to tokens the user chose not to spend: the
+     request fails and says why (unavailable), and the card shows it. */
+  const blocked = (id) => available() && !isOwnKey(id) && payWith(id) === 'key' && !twin(id);
+
+  /** Why a model set to the key can't run on it, in words. */
+  function unavailable(id) {
+    const maker = twinMaker(id) || 'provider';
+    const g = typeof ModelCatalog !== 'undefined' && ModelCatalog.ownTwin && ModelCatalog.ownTwin(id) ? _groups.get(ModelCatalog.ownTwin(id).provider) : null;
+    const why = !g ? `there is no ${maker} key on this computer` : g.error ? `your ${maker} key's models didn't load (${g.error})` : `your ${maker} key doesn't list this model`;
+    return `This model is set to pay with your own ${maker} key, but ${why}. Check API keys, or switch it to La Forge tokens on the Models page.`;
+  }
+
   /** Waits for the key lists, so resolve() sees them, when a choice could depend on them. */
   function ready(id) {
     return available() && payWith(id) === 'key' ? load() : Promise.resolve(_groups);
@@ -388,7 +402,7 @@ const OwnKeys = (() => {
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, closeKeys,
-    payWith, setPayWith, twin, twinMaker, resolve, ready,
+    payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable,
     _test: { reset: _reset },
   };
 })();

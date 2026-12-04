@@ -319,7 +319,8 @@ const NiceChatView = (() => {
   // model is the reply's name too. No calls reported, or the user's own
   // key: no price, rather than a guess.
   function _priced(model, calls, effort) {
-    if (_ownKey(model) || !Array.isArray(calls) || !calls.length) return {};
+    // What was called, not the choice now: the pay choice may have changed mid-reply.
+    if (!Array.isArray(calls) || !calls.length || calls.some(c => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(c.model))) return {};
     // nice-ai says what it charged when an effort was asked for; else the
     // model's price at that level.
     const cost = calls.reduce((n, c) => n + (c.downgraded ? 0 : typeof c.price === 'number' ? c.price : LLMConfig.cost(c.model, effort)), 0);
@@ -927,7 +928,8 @@ const NiceChatView = (() => {
   // Whether a model searches the web itself: NICE's models whose provider
   // has a search tool (ModelCatalog's `search`, nice-ai's SEARCH_PROVIDERS),
   // and own-key ones the desktop app can search with (OwnKeys.canSearch).
-  function _canSearch(model) {
+  function _canSearch(picked) {
+    const model = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(picked) : picked;
     if (!model) return false;
     if (/^byo:/.test(model)) return typeof OwnKeys !== 'undefined' && typeof OwnKeys.canSearch === 'function' && OwnKeys.canSearch(model);
     if (typeof ModelCatalog === 'undefined' || !ModelCatalog.MODEL_CATALOG) return false;

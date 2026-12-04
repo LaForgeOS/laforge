@@ -388,6 +388,7 @@ const CodeView = (() => {
   function _priced(m) {
     const name = m.label || m.id;
     if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
+    if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return `${name} (your own key)`;
     const n = LLMConfig.cost(m.id);
     return n ? `${name} (${n} ${n === 1 ? 'token' : 'tokens'} a step)` : `${name} (free)`;
   }
