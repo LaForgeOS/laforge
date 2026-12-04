@@ -264,16 +264,17 @@ const LLMConfig = (() => {
 
   /* What one message on a model costs, in La Forge tokens: 0 for the free
      models and for the user's own keys (their provider bills them), else
-     the model's weight, which is what nice-ai debits for a reply. */
-  function cost(id) {
+     the model's weight, which is what nice-ai debits for a reply (at an
+     effort level, that level's price). */
+  function cost(id, effort) {
     if (_own(id) || typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 0;
-    return TokenConfig.weightFor(id) || 0;
+    return TokenConfig.weightFor(id, effort) || 0;
   }
 
   /* The same in words, for model cards and menus. */
-  function costLabel(id) {
+  function costLabel(id, effort) {
     if (_own(id)) return 'Your own key';
-    const n = cost(id);
+    const n = cost(id, effort);
     return n ? `${n} ${n === 1 ? 'token' : 'tokens'} a message` : 'Free';
   }
 

@@ -46,7 +46,7 @@ describe('TokenConfig — prices a message', () => {
       'gpt-5-mini': 1, 'gpt-oss-120b': 1, 'deepseek-v4-flash': 1, 'nemotron-3-super': 1,
       'mistral-small-4': 1, 'claude-5-5-haiku': 1, 'mistral-large-4': 2,
       'grok-4-3': 3, 'kimi-k2-6': 3, 'gpt-6-1-terra': 3,
-      'claude-4-6-sonnet': 4, 'openai-o3': 4, 'gemini-2-5-pro': 6,
+      'claude-4-6-sonnet': 4, 'openai-o3': 4, 'gemini-2-5-pro': 8,
       'claude-4-7-opus': 8, 'claude-5-2-fable': 16, 'gpt-5-4-pro': 16,
     };
     for (const [id, w] of Object.entries(want)) expect(TokenConfig.weightFor(id), id).toBe(w);
@@ -70,6 +70,43 @@ describe('TokenConfig — prices a message', () => {
   it('previews a debit from the one balance', () => {
     expect(TokenConfig.previewDebit('claude-4-7-opus')).toEqual({ pool: 'standard', amount: 8 });
     expect(TokenConfig.previewDebit('gemini-2-5-flash')).toBeNull();
+  });
+});
+
+describe('TokenConfig — effort levels', () => {
+  it('prices each level, Max more where it thinks much longer (measured 2026-12-03)', () => {
+    expect(TokenConfig.weightFor('claude-4-7-opus', 'medium')).toBe(8);
+    expect(TokenConfig.weightFor('claude-4-7-opus', 'max')).toBe(16);
+    expect(TokenConfig.weightFor('claude-4-6-sonnet', 'max')).toBe(10);
+    expect(TokenConfig.weightFor('claude-5-2-fable', 'max')).toBe(24);
+    expect(TokenConfig.weightFor('gemini-2-5-pro', 'low')).toBe(6);
+    expect(TokenConfig.weightFor('gemini-2-5-pro', 'high')).toBe(10);
+  });
+
+  it('offers only priced levels, and none on the free models', () => {
+    expect(TokenConfig.effortLevels('kimi-k2-6')).toEqual(['low', 'high', 'max']);
+    expect(TokenConfig.effortLevels('gpt-6-1-terra')).toEqual(['low', 'medium', 'high']);
+    expect(TokenConfig.effortLevels('gemini-2-5-flash')).toEqual([]);
+    expect(TokenConfig.effortDefault('kimi-k2-6')).toBe('max');
+    expect(TokenConfig.effortDefault('gpt-5-4-pro')).toBeNull();
+  });
+
+  it('falls back to the model price for a level it lacks', () => {
+    expect(TokenConfig.weightFor('gemini-2-5-pro', 'max')).toBe(8);
+    expect(TokenConfig.weightFor('claude-4-7-opus')).toBe(8);
+  });
+
+  it('covers a long message at every priced level, at the cheapest pack rate', () => {
+    // A long message: about 15K tokens in, plus the most output measured at
+    // that level (90th percentile) on the 2026-12-03 run.
+    const p90 = { 'claude-4-6-sonnet': { max: 5861 }, 'claude-4-7-opus': { max: 4811 }, 'claude-5-2-fable': { max: 3364 }, 'gemini-2-5-pro': { high: 2436, medium: 1937 } };
+    for (const [id, levels] of Object.entries(p90)) {
+      const m = TokenConfig.MODELS[id];
+      for (const [level, out] of Object.entries(levels)) {
+        const costCents = (15000 * m.pricing.input + out * m.pricing.output) / 1e6 * 100;
+        expect(TokenConfig.weightFor(id, level) * 2 * 0.65, `${id} ${level}`).toBeGreaterThanOrEqual(costCents);
+      }
+    }
   });
 });
 
