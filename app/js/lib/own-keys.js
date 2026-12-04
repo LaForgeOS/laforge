@@ -211,6 +211,49 @@ const OwnKeys = (() => {
     return available() && payWith(id) === 'key' ? load() : Promise.resolve(_groups);
   }
 
+  /* The desktop app streams replies and takes effort levels for these
+     makers' models (desktop/llm-host.js STREAMS); an older desktop app
+     (no chatStream) does neither. */
+  const EFFORT_PROVIDERS = ['anthropic', 'openai', 'google'];
+  const canStream = () => { const llm = _llm(); return !!(llm && typeof llm.chatStream === 'function'); };
+  /** Whether a model on a key takes effort levels: a La Forge model's twin, on one of those makers, in a desktop app that streams. */
+  function effortOnKey(id) {
+    if (!canStream() || isOwnKey(id)) return false;
+    const to = resolve(id);
+    const p = to !== id && parse(to);
+    return !!p && EFFORT_PROVIDERS.includes(p.provider);
+  }
+
+  let _streamSeq = 0;
+  /* A streamed reply from the desktop app: onDelta gets the whole text so
+     far as pieces arrive. shouldStop is checked on a timer (a long think
+     can be quiet) and stops the request in the desktop app; the text that
+     arrived comes back as the reply, as nice-ai's streamed path keeps it.
+     A stream that breaks rejects (ECUTOFF), never a finished reply. */
+  async function chatStream(body, { onDelta, shouldStop } = {}) {
+    const llm = _llm();
+    if (!llm || typeof llm.chatStream !== 'function') return chat(body);
+    const id = 'k' + Date.now().toString(36) + '-' + (++_streamSeq);
+    let text = '', stopping = false;
+    const timer = typeof shouldStop === 'function' ? setInterval(() => {
+      if (!stopping && shouldStop()) { stopping = true; Promise.resolve(llm.stop(id)).catch(() => {}); }
+    }, 200) : null;
+    try {
+      return await llm.chatStream(id, body, (piece) => {
+        if (stopping) return;
+        text += piece;
+        if (onDelta) onDelta(text);
+      });
+    } catch (e) {
+      if (stopping && e && e.code === 'ESTOPPED') {
+        return { content: text ? [{ type: 'text', text }] : [], stop_reason: 'end_turn', usage: { input_tokens: 0, output_tokens: 0 }, model: body.model, stopped: true };
+      }
+      throw e;
+    } finally {
+      if (timer) clearInterval(timer);
+    }
+  }
+
   /** A nice-ai-shaped request ({ model: 'byo:…', messages, … }) answered by the desktop app. Rejects with { code, message }. */
   function chat(body) {
     const llm = _llm();
@@ -415,6 +458,7 @@ const OwnKeys = (() => {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, closeKeys,
     payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
+    canStream, effortOnKey, chatStream,
     _test: { reset: _reset },
   };
 })();

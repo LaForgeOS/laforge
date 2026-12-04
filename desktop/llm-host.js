@@ -17,6 +17,17 @@
  *        content is a string or parts: text, tool_use, tool_result, image_url
  *   out: { content: [text | tool_use parts], stop_reason, usage, model }
  *
+ * effort: 'low' | 'medium' | 'high' | 'max' asks Anthropic, OpenAI and Google
+ * models to think that hard, with the value each provider takes for it
+ * (nice-ai's _shared/effort.ts). Max runs only on a streamed reply, as on
+ * nice-ai; a reply that isn't streamed runs it as High.
+ *
+ * chatStream(body, { onText, signal }) answers the same request with the
+ * reply's text handed over as it is written (Anthropic, OpenAI and Google;
+ * a reply with tools or a web search comes whole). A stream that breaks,
+ * or ends without its provider's finish, is an error (ECUTOFF), never a
+ * finished reply; a stop (signal) is ESTOPPED.
+ *
  * web_search: true (with no tools) has the model search the web with its
  * provider's own tool, as nice-ai does for NICE's models, on the user's
  * key and bill; the reply then also carries citations: [{ url, title }],
@@ -28,6 +39,22 @@ const path = require('path');
 
 const ANTHROPIC_VERSION = '2023-06-01';
 const TIMEOUT_MS = 5 * 60 * 1000;
+// A streamed reply at Max can think for a long time before it writes.
+const STREAM_TIMEOUT_MS = 15 * 60 * 1000;
+const LEVELS = ['low', 'medium', 'high', 'max'];
+
+/* A level as the provider names it, or null to send none: Anthropic takes
+   the app's names; OpenAI calls Max "xhigh"; Gemini's levels are capitals
+   and it has none above High. Other providers get none. */
+function _effortValue(provider, level) {
+  if (!LEVELS.includes(level)) return null;
+  if (provider === 'anthropic') return level;
+  if (provider === 'openai') return level === 'max' ? 'xhigh' : level;
+  if (provider === 'google') return level === 'max' ? null : level.toUpperCase();
+  return null;
+}
+// Max needs a streamed reply (it can think past a whole reply's time limit).
+const _level = (body, streamed) => (body.effort === 'max' && !streamed ? 'high' : body.effort);
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_MODELS = 300;
 
@@ -75,6 +102,9 @@ class LlmHostError extends Error {
     if (status) this.status = status;
   }
 }
+
+// Each entry knows its own id (effort and the tool rules depend on it).
+for (const [id, p] of Object.entries(PROVIDERS)) p.id = id;
 
 const fail = (code, message, status) => { throw new LlmHostError(code, message, status); };
 
@@ -278,12 +308,14 @@ function _splitSystem(messages) {
   return { system: system.filter(Boolean).join('\n\n'), messages: rest };
 }
 
-function _anthropicBody(model, body) {
+function _anthropicBody(model, body, { streamed = false } = {}) {
   const { system, messages } = _splitSystem(body.messages);
+  const effort = _effortValue('anthropic', _level(body, streamed));
   const out = {
     model,
-    // Claude 3 models stop at 4096 output tokens; later ones take more.
-    max_tokens: body.max_tokens || (/^claude-3-(haiku|opus|sonnet)/.test(model) ? 4096 : 8192),
+    // Claude 3 models stop at 4096 output tokens; later ones take more, and
+    // thinking at High or Max spends from the same budget.
+    max_tokens: body.max_tokens || (/^claude-3-(haiku|opus|sonnet)/.test(model) ? 4096 : effort === 'max' ? 32000 : effort === 'high' ? 16000 : 8192),
     messages: messages.map(m => ({
       role: m.role,
       content: _parts(m.content).map(p => {
@@ -299,6 +331,8 @@ function _anthropicBody(model, body) {
     })).filter(m => m.content.length),
   };
   if (system) out.system = system;
+  if (effort) out.output_config = { effort };
+  if (streamed) out.stream = true;
   // Opus 4.7 and the Claude 5.x models refuse a temperature.
   if (typeof body.temperature === 'number' && !/^claude-(opus-4-7|[a-z]+-5)/.test(String(model || ''))) out.temperature = body.temperature;
   if (Array.isArray(body.tools) && body.tools.length) {
@@ -323,7 +357,11 @@ const _reasoning = (p, model) => !!p.newParams && /^(o\d|gpt-[5-9])/.test(model)
 // models stop at 4096.
 const _maxOut = (p, model, body) => body.max_tokens || (_reasoning(p, model) ? 32000 : /^gpt-(3\.5|4)(-turbo|-\d|$)/.test(model) ? 4096 : 8192);
 
-function _openaiBody(p, model, body) {
+// OpenAI's chat endpoint refuses function tools alongside reasoning on these
+// (nice-ai's OPENAI_TOOLS_WITHOUT_REASONING): their tool calls go without it.
+const OPENAI_TOOLS_WITHOUT_REASONING = /^gpt-6(-luna|\.1-terra)(-|$)/;
+
+function _openaiBody(p, model, body, { streamed = false } = {}) {
   const { system, messages } = _splitSystem(body.messages);
   const out = [];
   if (system) out.push({ role: 'system', content: system });
@@ -356,9 +394,13 @@ function _openaiBody(p, model, body) {
   const reasoning = _reasoning(p, model);
   req[p.newParams ? 'max_completion_tokens' : 'max_tokens'] = _maxOut(p, model, body);
   if (typeof body.temperature === 'number' && !reasoning && !p.noTemperature) req.temperature = body.temperature;
+  const effort = p.id === 'openai' ? _effortValue('openai', _level(body, streamed)) : null;
+  if (effort) req.reasoning_effort = effort;
   if (Array.isArray(body.tools) && body.tools.length) {
     req.tools = body.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } } }));
+    if (p.id === 'openai' && OPENAI_TOOLS_WITHOUT_REASONING.test(model)) req.reasoning_effort = 'none';
   }
+  if (streamed) { req.stream = true; req.stream_options = { include_usage: true }; }
   return req;
 }
 
@@ -379,7 +421,7 @@ function _openaiReply(r) {
   return { content, stop_reason: stop, usage: { input_tokens: u.prompt_tokens || 0, output_tokens: u.completion_tokens || 0 }, model: r.model };
 }
 
-function _geminiBody(body, model) {
+function _geminiBody(body, model, { streamed = false } = {}) {
   const { system, messages } = _splitSystem(body.messages);
   // Gemini answers a function call by its name, not an id.
   const names = new Map();
@@ -407,6 +449,8 @@ function _geminiBody(body, model) {
   if (typeof body.temperature === 'number' && !/^gemini-([3-9]|\d\d)/.test(String(model || ''))) out.generationConfig.temperature = body.temperature;
   // Thinking models (2.5 and later) spend from the same budget as the answer.
   out.generationConfig.maxOutputTokens = body.max_tokens || (/^gemini-(2\.5|[3-9])/.test(String(model || '')) ? 32768 : 8192);
+  const effort = _effortValue('google', _level(body, streamed));
+  if (effort) out.generationConfig.thinkingConfig = { thinkingLevel: effort };
   if (Array.isArray(body.tools) && body.tools.length) {
     out.tools = [{ functionDeclarations: body.tools.map(t => ({ name: t.name, description: t.description || '', ...(t.parameters ? { parameters: t.parameters } : {}) })) }];
   }
@@ -584,7 +628,8 @@ function _withoutImages(body, model) {
   };
 }
 
-async function chat(fetchFn, store, body) {
+/** The checked request, its provider and model, and how to call it. */
+function _prepare(store, body) {
   if (!body || typeof body !== 'object' || !Array.isArray(body.messages)) fail('EINVAL', 'A chat request needs messages.');
   if (Buffer.byteLength(JSON.stringify(body)) > MAX_BODY_BYTES) fail('ETOOBIG', 'This conversation is too large to send.');
   const { provider, model } = parseModel(body.model);
@@ -593,6 +638,13 @@ async function chat(fetchFn, store, body) {
   if (!key) fail('ENOKEY', 'There is no ' + p.label + ' key. Add one in API keys.');
   if (p.sees && !p.sees(model)) body = _withoutImages(body, model);
   const auth = { method: 'POST', headers: _authHeaders(p, key), key, label: p.label };
+  return { body, provider, model, p, key, auth };
+}
+
+async function chat(fetchFn, store, request) {
+  const prepared = _prepare(store, request);
+  const { provider, model, p, auth } = prepared;
+  let body = prepared.body;
   if (body.web_search === true) {
     // A reply with tools of its own doesn't search (as on nice-ai).
     if (Array.isArray(body.tools) && body.tools.length) return _plainChat(fetchFn, p, auth, model, body);
@@ -628,6 +680,134 @@ async function _plainChat(fetchFn, p, auth, model, body) {
   return _openaiReply(await _request(fetchFn, p.base + '/chat/completions', { ...auth, body: _openaiBody(p, model, body) }));
 }
 
+/* ── Streaming ─────────────────────────────────────────────────────── */
+
+// The providers whose replies come streamed; the rest answer whole.
+const STREAMS = new Set(['anthropic', 'openai', 'google']);
+
+/* Server-Sent Events from a response, one parsed `data:` JSON at a time
+   (with its `event:` name), until the body ends. `[DONE]` comes as null. */
+async function* _events(res, signal) {
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  const onAbort = () => { reader.cancel().catch(() => {}); };
+  if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let cut;
+      while ((cut = buf.indexOf('\n\n')) !== -1) {
+        const raw = buf.slice(0, cut);
+        buf = buf.slice(cut + 2);
+        let event = 'message', data = '';
+        for (const line of raw.split('\n')) {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          else if (line.startsWith('data:')) data += line.slice(5).trim();
+        }
+        if (!data) continue;
+        if (data === '[DONE]') { yield { event, data: null }; continue; }
+        let parsed;
+        try { parsed = JSON.parse(data); } catch { continue; }
+        yield { event, data: parsed };
+      }
+    }
+  } finally {
+    if (signal) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/* A request whose reply is read as a stream: the response once it is
+   accepted, or the provider's refusal as an error. `signal` stops it. */
+async function _openStream(fetchFn, url, { headers = {}, body, key, label, signal }) {
+  const signals = [AbortSignal.timeout(STREAM_TIMEOUT_MS), ...(signal ? [signal] : [])];
+  let res;
+  try {
+    res = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.any(signals),
+    });
+  } catch (e) {
+    if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
+    const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(e && e.message, key));
+  }
+  if (!res.ok) throw _errorFor(res.status, await res.text(), key, label);
+  if (!res.body) fail('EPROVIDER', label + ' sent no reply.');
+  return res;
+}
+
+/* One provider's stream, read into a reply in nice-ai's shape. onText gets
+   each new piece of the answer (not thinking). A stream that ends without
+   the provider's finish, or carries an error, throws ECUTOFF. */
+async function _readStream(kind, res, { onText, signal, label, key, model }) {
+  let text = '', stop = null, inTok = 0, outTok = 0, finished = false, version = null;
+  const add = (t) => { if (typeof t === 'string' && t) { text += t; if (onText) onText(t); } };
+  const cut = (why) => fail('ECUTOFF', 'The reply was cut off' + (why ? ': ' + _redact(why, key) : '.'));
+  try {
+    for await (const { event, data } of _events(res, signal)) {
+      if (kind === 'anthropic') {
+        if (!data) continue;
+        if (event === 'error' || data.type === 'error') cut((data.error && data.error.message) || 'the provider sent an error');
+        if (data.type === 'message_start' && data.message) { inTok = (data.message.usage && data.message.usage.input_tokens) || 0; version = data.message.model || null; }
+        else if (data.type === 'content_block_delta' && data.delta && data.delta.type === 'text_delta') add(data.delta.text);
+        else if (data.type === 'message_delta') {
+          if (data.delta && data.delta.stop_reason) stop = data.delta.stop_reason;
+          if (data.usage && data.usage.output_tokens) outTok = data.usage.output_tokens;
+        } else if (data.type === 'message_stop') finished = true;
+      } else if (kind === 'openai') {
+        if (data === null) { finished = finished || !!stop; continue; }
+        if (data.error) cut(data.error.message || 'the provider sent an error');
+        const ch = (data.choices || [])[0];
+        if (ch) {
+          if (ch.delta && typeof ch.delta.content === 'string') add(ch.delta.content);
+          if (ch.finish_reason) { stop = ch.finish_reason; finished = true; }
+        }
+        if (data.usage) { inTok = data.usage.prompt_tokens || inTok; outTok = data.usage.completion_tokens || outTok; }
+        if (data.model) version = data.model;
+      } else {
+        if (!data) continue;
+        if (data.error) cut(data.error.message || 'the provider sent an error');
+        const cand = (data.candidates || [])[0] || {};
+        for (const part of (cand.content && cand.content.parts) || []) if (!part.thought) add(part.text);
+        if (data.usageMetadata) { inTok = data.usageMetadata.promptTokenCount || inTok; outTok = data.usageMetadata.candidatesTokenCount || outTok; }
+        if (data.modelVersion) version = data.modelVersion;
+        if (cand.finishReason) {
+          stop = cand.finishReason;
+          finished = true;
+          if (!text && stop !== 'STOP' && stop !== 'MAX_TOKENS') fail('EPROVIDER', label + ' stopped without an answer (' + stop + ').');
+        }
+      }
+    }
+  } catch (e) {
+    if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
+    if (e instanceof LlmHostError) throw e;
+    cut(e && e.message);
+  }
+  if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
+  if (!finished) cut();
+  const max = stop === 'max_tokens' || stop === 'length' || stop === 'MAX_TOKENS';
+  return { content: text ? [{ type: 'text', text }] : [], stop_reason: max ? 'max_tokens' : 'end_turn', usage: { input_tokens: inTok, output_tokens: outTok }, model: version || model };
+}
+
+async function chatStream(fetchFn, store, request, { onText, signal } = {}) {
+  const { body, provider, model, p, key, auth } = _prepare(store, request);
+  // Tools and web searches come whole, as on nice-ai; so do the providers
+  // this doesn't stream yet.
+  if (body.web_search === true || (Array.isArray(body.tools) && body.tools.length) || !STREAMS.has(provider)) return chat(fetchFn, store, request);
+  if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
+  const opts = { headers: auth.headers, key, label: p.label, signal };
+  let res;
+  if (p.kind === 'anthropic') res = await _openStream(fetchFn, p.base + '/messages', { ...opts, body: _anthropicBody(model, body, { streamed: true }) });
+  else if (p.kind === 'gemini') res = await _openStream(fetchFn, p.base + '/models/' + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', { ...opts, body: _geminiBody(body, model, { streamed: true }) });
+  else res = await _openStream(fetchFn, p.base + '/chat/completions', { ...opts, body: _openaiBody(p, model, body, { streamed: true }) });
+  return _readStream(p.kind, res, { onText, signal, label: p.label, key, model });
+}
+
 /* ── The host the IPC handlers call ────────────────────────────────── */
 
 function createLlmHost({ file, safeStorage, fetch: fetchFn = globalThis.fetch }) {
@@ -654,7 +834,9 @@ function createLlmHost({ file, safeStorage, fetch: fetchFn = globalThis.fetch })
       return listModels(fetchFn, providerId, key);
     },
     chat: (body) => chat(fetchFn, store, body),
+    /** The same, the reply's text handed to onText as it comes; signal stops it (ESTOPPED). */
+    chatStream: (body, opts) => chatStream(fetchFn, store, body, opts),
   };
 }
 
-module.exports = { createLlmHost, searchKind, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply };
+module.exports = { createLlmHost, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply };
