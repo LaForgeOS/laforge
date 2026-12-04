@@ -108,7 +108,7 @@ const ThemesView = (() => {
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
-    if (slot) slot.innerHTML = _renderToneGroup() + _renderViewBar();
+    if (slot) slot.innerHTML = _renderAuto() + _renderToneGroup() + _renderViewBar();
 
     const all = _themes();
     const named = new Set(SECTIONS.flatMap(s => s.ids || []));
@@ -117,7 +117,7 @@ const ThemesView = (() => {
 
     el.innerHTML = `
       <div class="themes-wrap">
-        ${slot ? '' : `<div class="themes-tools">${_renderToneGroup()}</div>`}
+        ${slot ? '' : `<div class="themes-tools">${_renderAuto()}${_renderToneGroup()}</div>`}
         ${SECTIONS.map(s => {
           const list = s.ids ? s.ids.map(id => all.find(t => t.id === id)).filter(Boolean) : all.filter(t => !named.has(t.id));
           if (!list.length) return '';
@@ -158,7 +158,7 @@ const ThemesView = (() => {
       const { top, id } = _restore;
       _restore = null;
       el.scrollTop = top;
-      const used = [...el.querySelectorAll('.theme-card[data-theme-card]')].find(c => c.dataset.themeCard === id);
+      const used = id && [...el.querySelectorAll('.theme-card[data-theme-card]')].find(c => c.dataset.themeCard === id);
       if (used) { used.setAttribute('tabindex', '-1'); used.focus({ preventScroll: true }); }
     }
   }
@@ -184,7 +184,8 @@ const ThemesView = (() => {
 
   function _pills(t) {
     const voice = t.voice && t.voice.label ? `Voice: ${t.voice.label}` : '';
-    return [isDark(t) ? 'Dark' : 'Light', wording(t), voice].filter(Boolean);
+    const auto = _followsSystem() && Theme.pairOf && Theme.pairOf(t.id) ? 'Matches your system' : '';
+    return [auto || (isDark(t) ? 'Dark' : 'Light'), wording(t), voice].filter(Boolean);
   }
 
   function _action(t, inUse) {
@@ -226,16 +227,37 @@ const ThemesView = (() => {
 
   /* ── Header: tone filter, counts, grid / list ─────────────────── */
   const TONES = [
-    { value: 'all', label: 'All' },
-    { value: 'light', label: 'Light' },
-    { value: 'dark', label: 'Dark' },
+    { value: 'all', label: 'All', icon: null },
+    { value: 'light', label: 'Light', icon: '#icon-sun' },
+    { value: 'dark', label: 'Dark', icon: '#icon-moon' },
   ];
 
   function _renderToneGroup() {
     return `
       <div class="vault-kind themes-tone" role="group" aria-label="Light or dark themes">
-        ${TONES.map(o => `<button type="button" data-tone="${o.value}" aria-pressed="${o.value === _tone}">${_esc(o.label)}</button>`).join('')}
+        ${TONES.map(o => `<button type="button" data-tone="${o.value}" aria-pressed="${o.value === _tone}"${o.icon ? ` aria-label="${o.label}" title="${o.label}"` : ''}>${o.icon
+          ? `<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="${o.icon}"/></svg>`
+          : _esc(o.label)}</button>`).join('')}
       </div>`;
+  }
+
+  const AUTO_HELP = 'NICE and The Office switch between light and dark with your device.';
+
+  function _followsSystem() {
+    return typeof Theme !== 'undefined' && Theme.followsSystem ? Theme.followsSystem() : false;
+  }
+
+  function _renderAuto() {
+    if (typeof Theme === 'undefined' || !Theme.setFollowSystem) return '';
+    return `
+      <label class="themes-auto" title="${_attr(AUTO_HELP)}">
+        <span>Match system</span>
+        <span class="settings-switch">
+          <input type="checkbox" class="themes-auto-input" aria-describedby="themes-auto-help"${_followsSystem() ? ' checked' : ''} />
+          <span class="settings-slider"></span>
+        </span>
+        <span id="themes-auto-help" class="sr-only">${_esc(AUTO_HELP)}</span>
+      </label>`;
   }
 
   function _renderViewBar() {
@@ -263,6 +285,12 @@ const ThemesView = (() => {
     box.innerHTML = stat(shown, shown === 1 ? 'theme' : 'themes');
   }
 
+  // Whether `id` is the half of its pair the system is not showing.
+  function _matchesOther(pair, id) {
+    const dark = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return id !== (dark ? pair.dark : pair.light);
+  }
+
   /* ── Events ─────────────────────────────────────────────────── */
   function _bind(el, head) {
     // Theme.set redraws the open page (Router.refresh), so the check moves.
@@ -270,8 +298,16 @@ const ThemesView = (() => {
     el.querySelector('.themes-wrap').addEventListener('click', (e) => {
       const use = e.target.closest('.themes-use[data-theme-id]');
       if (use) {
-        _restore = { top: el.scrollTop, id: use.dataset.themeId };
-        Theme.set(use.dataset.themeId);
+        const id = use.dataset.themeId;
+        _restore = { top: el.scrollTop, id };
+        // Picking the other half of a pair than the system shows means the
+        // user wants that one: Match system goes off so it stays.
+        const pair = _followsSystem() && Theme.pairOf && Theme.pairOf(id);
+        if (pair && _matchesOther(pair, id)) {
+          Theme.setFollowSystem(false);
+          if (typeof Notify !== 'undefined' && Notify.toast) Notify.toast('Match system is off', `${displayName(Theme.list().find(t => t.id === id) || { id, name: id })} stays on until you change it.`);
+        }
+        Theme.set(id);
         return;
       }
       const font = e.target.closest('.themes-font[data-font]');
@@ -279,6 +315,15 @@ const ThemesView = (() => {
         Font.set(font.dataset.font);
         el.querySelectorAll('.themes-font').forEach(b => b.setAttribute('aria-pressed', String(b === font)));
       }
+    });
+    const auto = el.querySelector('.themes-auto-input') || (head && head.querySelector('.themes-auto-input'));
+    if (auto) auto.addEventListener('change', () => {
+      const before = _current();
+      _restore = { top: el.scrollTop, id: null };
+      Theme.setFollowSystem(auto.checked);
+      // A theme that changed redraws the page itself (Router.refresh); one
+      // that already matched only needs its pills redrawn.
+      if (_current() === before) render(el);
     });
     const tones = el.querySelector('.themes-tone') || (head && head.querySelector('.themes-tone'));
     if (tones) tones.addEventListener('click', (e) => {
