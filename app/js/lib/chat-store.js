@@ -320,7 +320,11 @@ const ChatStore = (() => {
     if (!m) return null;
     if ('text' in patch) m.text = String(patch.text == null ? '' : patch.text);
     if ('model' in patch) m.model = patch.model || null;
-    if ('status' in patch) { if (patch.status) m.status = patch.status; else delete m.status; }
+    if ('status' in patch) {
+      if (patch.status) m.status = patch.status; else delete m.status;
+      // Finished, stopped or failed: its draft has served.
+      if (patch.status !== 'pending') _dropDraft(id);
+    }
     if ('steps' in patch) { const st = _steps(patch.steps); if (st.length) m.steps = st; else delete m.steps; }
     if ('sources' in patch) { const so = _sources(patch.sources); if (so.length) m.sources = so; else delete m.sources; }
     if ('suggest' in patch) {
@@ -344,18 +348,92 @@ const ChatStore = (() => {
     return true;
   }
 
+  /* ── Drafts: the text of a reply still streaming ──
+     Kept apart from the chats (Utils.KEYS.chatDrafts, small, one per
+     account), written at most every DRAFT_MS and when the page is hidden,
+     so a reload or a closed page keeps what had streamed in. Each draft
+     names the tab that writes it (sessionStorage, which a reload keeps), so
+     a tab still streaming in another window is told apart from this one's
+     last page. A draft goes when its reply finishes, stops or fails. */
+  const DRAFT_MS = 500;
+  const DRAFT_STALE_MS = 4000; // a draft this old has no tab writing it
+  const DRAFT_MAX = 200000;
+  const _drafts = new Map();   // reply id → { chatId, text } not yet written
+  let _draftTimer = 0;
+  let _tab = null;
+  function _tabId() {
+    if (_tab) return _tab;
+    try { _tab = sessionStorage.getItem('nice-chat-tab'); } catch {}
+    if (!_tab) {
+      _tab = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      try { sessionStorage.setItem('nice-chat-tab', _tab); } catch {}
+    }
+    return _tab;
+  }
+  const _draftKey = () => Utils.KEYS.chatDrafts(_userId());
+  function _readDrafts() {
+    try {
+      const d = JSON.parse(localStorage.getItem(_draftKey()) || '{}');
+      return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+    } catch { return {}; }
+  }
+  function _writeDrafts(d) {
+    try {
+      if (Object.keys(d).length) localStorage.setItem(_draftKey(), JSON.stringify(d));
+      else localStorage.removeItem(_draftKey());
+    } catch { /* storage full: the draft is lost, the reply still finishes */ }
+  }
+  function _flushDrafts() {
+    if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
+    if (!_drafts.size) return;
+    const d = _readDrafts();
+    const at = Date.now(), tab = _tabId();
+    for (const [id, v] of _drafts) d[id] = { ...v, at, tab };
+    _drafts.clear();
+    _writeDrafts(d);
+  }
+  /** The text so far of a reply still streaming, kept so a reload finds it. */
+  function saveDraft(chatId, id, text) {
+    if (!id || typeof text !== 'string') return;
+    _drafts.set(id, { chatId, text: text.slice(0, DRAFT_MAX) });
+    if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
+  }
+  function _dropDraft(id) {
+    _drafts.delete(id);
+    const d = _readDrafts();
+    if (id in d) { delete d[id]; _writeDrafts(d); }
+  }
+
   // A reply still on its way when the page went away never comes back:
-  // it reads as stopped next time instead of waiting forever.
+  // it reads as stopped next time instead of waiting forever, with the text
+  // it had streamed. One another tab is still writing (a fresh draft of
+  // another tab's) is left to it; a later pass looks again.
   function _settleStale(data) {
-    let changed = false;
+    let changed = false, waiting = false;
+    const drafts = _readDrafts();
+    const now = Date.now(), tab = _tabId();
+    const pending = new Set();
     Object.values(data.messages).forEach(list => (list || []).forEach(m => {
-      if (m.status === 'pending') { m.status = 'stopped'; changed = true; }
+      if (m.status !== 'pending') return;
+      const d = drafts[m.id];
+      if (d && d.tab !== tab && now - (Number(d.at) || 0) < DRAFT_STALE_MS) { pending.add(m.id); waiting = true; return; }
+      m.status = 'stopped';
+      if (d && typeof d.text === 'string' && d.text.trim()) m.text = d.text.slice(0, DRAFT_MAX);
+      changed = true;
     }));
+    // What's left is a draft of a reply that is gone or settled.
+    const kept = Object.fromEntries(Object.entries(drafts).filter(([id]) => pending.has(id)));
+    if (Object.keys(kept).length !== Object.keys(drafts).length) _writeDrafts(kept);
+    if (waiting && typeof setTimeout === 'function') {
+      setTimeout(() => { const again = _read(); if (_settleStale(again)) _write(again, { type: 'external' }); }, DRAFT_STALE_MS + 500);
+    }
     return changed;
   }
 
   function init() {
     if (typeof window !== 'undefined') {
+      // Closing or reloading: the latest streamed text is written now.
+      window.addEventListener('pagehide', _flushDrafts);
       window.addEventListener('storage', (e) => {
         if (e.key !== _key()) return;
         _cache = null;
@@ -375,14 +453,14 @@ const ChatStore = (() => {
     if (_settleStale(data)) _write(data, { type: 'external' });
   }
 
-  function _reset() { _cache = null; _cacheKey = null; }
+  function _reset() { _cache = null; _cacheKey = null; _drafts.clear(); if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; } _tab = null; }
 
   return {
     EVENT, TITLE_MAX, NAME_MAX,
     init, projects, project, createProject, renameProject, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
-    messages, addMessage, updateMessage, removeMessage,
-    _reset,
+    messages, addMessage, updateMessage, removeMessage, saveDraft,
+    _reset, _flushDrafts,
   };
 })();

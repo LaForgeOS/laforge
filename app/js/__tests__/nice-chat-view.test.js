@@ -1446,6 +1446,29 @@ describe('NiceChatView effort', () => {
     State.set('user', null);
   });
 
+  it('keeps what had streamed after a reload mid-reply, shown as stopped with Retry', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Write');
+    send();
+    await flush();
+    calls[0].opts.onDelta('Before the reload');
+    ChatStore._flushDrafts(); // the page is hidden
+    // The page reloads: the old call never comes back.
+    release = null;
+    ChatStore._reset();
+    ChatStore.init();
+    mount('/chat/' + c.id, { id: c.id });
+    const reply = ChatStore.messages(c.id)[1];
+    expect(reply).toMatchObject({ status: 'stopped', text: 'Before the reload' });
+    const msg = el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"]`);
+    expect(msg.querySelector('.nc-md').textContent).toContain('Before the reload');
+    expect(msg.querySelector('.nc-stopped')).toBeTruthy();
+    expect(msg.querySelector('[data-act="retry"]')).toBeTruthy();
+  });
+
   it('exports a stopped reply with what it said and that it stopped', () => {
     const c = ChatStore.createChat({ title: 'T' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });

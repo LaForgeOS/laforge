@@ -103,6 +103,65 @@ describe('ChatStore', () => {
     expect(ChatStore.messages(c.id)[0].status).toBe('stopped');
   });
 
+  it('keeps what a reply had streamed when the page reloads, as stopped', () => {
+    const c = ChatStore.createChat();
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+    ChatStore.saveDraft(c.id, m.id, 'The first');
+    ChatStore.saveDraft(c.id, m.id, 'The first paragraph');
+    ChatStore._flushDrafts(); // the page is hidden
+    ChatStore._reset();       // the same tab, reloaded
+    ChatStore.init();
+    expect(ChatStore.messages(c.id)[0]).toMatchObject({ status: 'stopped', text: 'The first paragraph' });
+    expect(localStorage.getItem('nice-chat-drafts-u1')).toBeNull();
+  });
+
+  it('writes streamed text to its own small record, at most every half second', () => {
+    vi.useFakeTimers();
+    try {
+      const c = ChatStore.createChat();
+      const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+      const set = vi.spyOn(localStorage, 'setItem');
+      for (let i = 1; i <= 50; i++) ChatStore.saveDraft(c.id, m.id, 'x'.repeat(i));
+      expect(set).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(500);
+      expect(set.mock.calls.map(c => c[0])).toEqual(['nice-chat-drafts-u1']);
+      expect(JSON.parse(localStorage.getItem('nice-chat-drafts-u1'))[m.id].text).toBe('x'.repeat(50));
+      set.mockRestore();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('drops the draft once the reply finishes, stops or fails', () => {
+    const c = ChatStore.createChat();
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+    ChatStore.saveDraft(c.id, m.id, 'Half');
+    ChatStore._flushDrafts();
+    ChatStore.updateMessage(c.id, m.id, { status: null, text: 'Whole' });
+    expect(localStorage.getItem('nice-chat-drafts-u1')).toBeNull();
+    ChatStore._reset();
+    ChatStore.init();
+    expect(ChatStore.messages(c.id)[0]).toMatchObject({ text: 'Whole' });
+    expect(ChatStore.messages(c.id)[0].status).toBeUndefined();
+  });
+
+  it("leaves a reply another tab is still streaming to that tab, then settles it once it goes quiet", () => {
+    vi.useFakeTimers();
+    try {
+      const c = ChatStore.createChat();
+      const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+      ChatStore.saveDraft(c.id, m.id, 'Streaming in the other tab');
+      ChatStore._flushDrafts();
+      // A new tab opens.
+      sessionStorage.clear();
+      ChatStore._reset();
+      ChatStore.init();
+      expect(ChatStore.messages(c.id)[0].status).toBe('pending');
+      expect(ChatStore.messages(c.id)[0].text).toBe('');
+      // The other tab never writes again (it was closed).
+      vi.advanceTimersByTime(5000);
+      expect(ChatStore.messages(c.id)[0]).toMatchObject({ status: 'stopped', text: 'Streaming in the other tab' });
+    } finally { vi.useRealTimers(); }
+  });
+
   it('starts empty when the saved record is broken', () => {
     localStorage.setItem('nice-chats-u1', '{not json');
     expect(ChatStore.projects()).toEqual([]);

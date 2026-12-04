@@ -1332,7 +1332,12 @@ const NiceChatView = (() => {
           {
             tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
             // Shown as it is written (a web search reply comes whole).
-            onDelta: (text) => { if (!turn.stop) _streamInto(turn, pending.id, text); },
+            onDelta: (text) => {
+              if (turn.stop) return;
+              _streamInto(turn, pending.id, text);
+              // Kept too, so a reload or a closed page doesn't lose it.
+              ChatStore.saveDraft(chatId, pending.id, text);
+            },
           },
         );
         result = await convo.send(prompt + linked, attachments || undefined);
