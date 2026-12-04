@@ -102,6 +102,16 @@ describe('reading a stream, wherever its chunks break', () => {
     }
   });
 
+  it('keeps a character whose bytes are split across chunks', async () => {
+    const { fetch, host } = await hostFor('openai');
+    const bytes = new TextEncoder().encode('data: {"choices":[{"delta":{"content":"café 🚀"},"finish_reason":"stop"}]}\n\n');
+    for (let at = 1; at < bytes.length; at++) {
+      fetch.mockImplementation(async () => ({ ok: true, status: 200, body: new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, at)); c.enqueue(bytes.slice(at)); c.close(); } }) }));
+      const out = await host.chatStream({ model: 'byo:openai:gpt-6.2-sol', messages: msgs }, {});
+      expect(out.content[0].text, 'split at byte ' + at).toBe('café 🚀');
+    }
+  });
+
   it('calls an event it cannot read a cut-off reply, not a shorter one', async () => {
     const { fetch, host } = await hostFor('google');
     fetch.mockImplementation(async () => splitAt('data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\ndata: {not json\n\ndata: {"candidates":[{"finishReason":"STOP"}]}\n\n', 10));
