@@ -48,6 +48,21 @@ describe('NICE runs without inline script or eval', () => {
     expect(html.match(/<script(?![^>]*\ssrc=)\s[^>]*>/g) || []).toEqual([]);
   });
 
+  it('allows each inline <script> block by hash on the website, with no unsafe-inline', () => {
+    const html = readFileSync(join(APP, 'index.html'), 'utf8');
+    const { inlineScriptHashes, appPolicy } = createRequire(import.meta.url)('../../../scripts/csp-hashes.js');
+    const policy = appPolicy(readFileSync(resolve(APP, '../_headers'), 'utf8'));
+    const scriptSrc = policy.split(/;\s*/).find(d => d.startsWith('script-src')) || '';
+    const hashes = inlineScriptHashes(html);
+    expect(hashes.length).toBeGreaterThan(0);
+    for (const h of hashes) expect(scriptSrc).toContain(h);
+    // No stale hashes either: every hash in the policy is a block on the page.
+    expect(scriptSrc.match(/'sha256-[^']+'/g)).toEqual(hashes);
+    expect(scriptSrc).not.toMatch(/unsafe-(inline|eval|hashes)/);
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("base-uri 'self'");
+  });
+
   it('never builds code from strings', () => {
     const hits = sources.flatMap(({ p, s }) => (s.match(/new Function\s*\(|(?<![\w.])eval\s*\(|setTimeout\s*\(\s*['"`]|setInterval\s*\(\s*['"`]/g) || []).map(m => p + ': ' + m));
     expect(hits).toEqual([]);

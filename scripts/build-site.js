@@ -38,6 +38,16 @@ writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const CACHE_VERSION = \d+/, 
 const page = resolve(OUT, 'app/index.html');
 writeFileSync(page, readFileSync(page, 'utf8').replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 
+// The app's policy runs its inline scripts by hash: check them on the page
+// as it ships, after the stamp above.
+const { inlineScriptHashes, appPolicy } = require('./csp-hashes');
+const policy = appPolicy(readFileSync(resolve(OUT, '_headers'), 'utf8'));
+const missing = inlineScriptHashes(readFileSync(page, 'utf8')).filter(h => !policy.includes(h));
+if (!policy || missing.length) {
+  console.error(`build-site: _headers does not allow app/index.html's inline scripts ${missing.join(' ') || '(no /app/* policy)'}`);
+  process.exit(1);
+}
+
 for (const must of ['index.html', '404.html', 'app/index.html', 'app/sw.js', 'app/js/nice.js', '_headers']) {
   if (!existsSync(resolve(OUT, must))) {
     console.error(`build-site: dist/${must} is missing`);
