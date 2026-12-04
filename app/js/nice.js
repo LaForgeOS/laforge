@@ -1681,8 +1681,10 @@ const NICE = (() => {
      Billing header. Read again a moment after the balance moves. */
   const USAGE_DAYS = 30;
   let _usageTimer = 0;
+  let _usageSeq = 0;
   async function _loadCreditUsage(user) {
     if (!user || !SB.isReady() || typeof TokenConfig === 'undefined' || !TokenConfig.summarizeUsage) return;
+    const seq = ++_usageSeq;
     const since = new Date(Date.now() - USAGE_DAYS * 86400000).toISOString();
     const rows = [];
     try {
@@ -1700,7 +1702,8 @@ const NICE = (() => {
       console.warn('[NICE] Failed to load credit usage:', err.message);
       return;
     }
-    if ((State.get('user') || {}).id !== user.id) return;
+    // A later read has started (or the account changed): this one is stale.
+    if (seq !== _usageSeq || (State.get('user') || {}).id !== user.id) return;
     State.set('credit_usage', TokenConfig.summarizeUsage(rows));
   }
   function _reloadCreditUsageSoon() {

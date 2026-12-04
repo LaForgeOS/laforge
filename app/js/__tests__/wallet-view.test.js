@@ -86,6 +86,41 @@ describe('WalletView', () => {
       }
     });
 
+    it('gives the header and the example card the same tokens for the same credit and model', async () => {
+      const slot = document.createElement('div');
+      Router.headActions = () => slot;
+      try {
+        const credit = 27_500_000;
+        const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(credit), credit_usage: { tokensIn: 10, tokensOut: 10, micros: 5, replies: 1, lastModel: 'gpt-5-mini' } } });
+        const n = TokenConfig.formatTokens(TokenConfig.tokensFor('gpt-5-mini', credit));
+        expect(slot.textContent).toContain(`${n} tokens`);
+        expect(el.querySelector('#wallet-buys').textContent).toContain(`${n} tokenson GPT-6 Luna`);
+      } finally {
+        delete Router.headActions;
+      }
+    });
+
+    it('prices tokens left at the latest model once the page is gone', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(5_000_000), credit_usage: { tokensIn: 10, tokensOut: 10, micros: 5, replies: 1, lastModel: 'gpt-5-mini' } } });
+      expect(WalletView.tokensLeft().name).toBe('GPT-6 Luna');
+      WalletView.destroy();
+      State.set('credit_usage', { tokensIn: 10, tokensOut: 10, micros: 5, replies: 1, lastModel: 'claude-4-7-opus' });
+      expect(WalletView.tokensLeft()).toEqual({ n: TokenConfig.tokensFor('claude-4-7-opus', 5_000_000), name: 'Claude Opus 5.5' });
+      State.set('credit_usage', null);
+      expect(WalletView.tokensLeft()).toBeNull();
+      el.remove();
+    });
+
+    it('shows no token count before a paid reply, whatever the chat model', async () => {
+      localStorage.setItem(Utils.KEYS.chatModel, 'claude-4-7-opus');
+      try {
+        await mountView(WalletView, { state: { user: USER, token_balance: BAL(5_000_000), credit_usage: null } });
+        expect(WalletView.tokensLeft()).toBeNull();
+      } finally {
+        localStorage.removeItem(Utils.KEYS.chatModel);
+      }
+    });
+
     it('shows the balance alone when no paid model has been used', async () => {
       const slot = document.createElement('div');
       Router.headActions = () => slot;
@@ -129,11 +164,12 @@ describe('WalletView', () => {
       const credit = 50 * 1_000_000 + TokenConfig.bonusCents(50) * 10_000;
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$62.50');
       const buys = el.querySelector('#wallet-buys').textContent;
-      // Led by text tokens (400 a short message), the messages under them.
-      const tok = (id) => TokenConfig.formatTokens(Math.floor(credit / TokenConfig.shortMessageMicros(id)) * 400);
+      // Led by text tokens at the same blend as the header and the menu
+      // (TokenConfig.tokensFor), the messages under them.
+      const tok = (id) => TokenConfig.formatTokens(TokenConfig.tokensFor(id, credit));
       expect(buys).toContain(`${tok('gpt-5-mini')} tokenson GPT-6 Luna \u00b7 about 195,000 messages`);
       expect(buys).toContain(`${tok('claude-4-7-opus')} tokenson Claude Opus 5.5 \u00b7 about 4,880 messages`);
-      expect(tok('gpt-5-mini')).toBe('78.1M');
+      expect(tok('gpt-5-mini')).toBe('156.3M');
     });
 
     it('shows the bonus only past $10, and marks the pack with the most', async () => {

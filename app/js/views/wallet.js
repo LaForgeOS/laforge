@@ -52,16 +52,17 @@ const WalletView = (() => {
 
   // "That's about…" under the slider: what a purchase buys, led by text
   // tokens (as model makers count them) with the everyday unit under it.
-  // Each is { where, unit, cost: micros one unit costs, tokens: text tokens
-  // in one unit }. A short message is TokenConfig.SHORT_MESSAGE.
-  const SHORT_TOKENS = 400;
+  // Each is { where, unit, cost: micros one unit costs } plus either model
+  // (its tokens are TokenConfig.tokensFor, the same blend as the header and
+  // the menu) or tokens: text tokens in one unit (a Code task, which reads
+  // far more than it writes). A short message is TokenConfig.SHORT_MESSAGE.
   function _examples() {
     const short = (id) => TokenConfig.shortMessageMicros(id) || 1;
     const [, steps, input, output] = TASKS[2];
     return [
-      { where: 'GPT-6 Luna', unit: 'messages', cost: short('gpt-5-mini'), tokens: SHORT_TOKENS },
-      { where: 'Claude Sonnet 5.5', unit: 'messages', cost: short('claude-4-6-sonnet'), tokens: SHORT_TOKENS },
-      { where: 'Claude Opus 5.5', unit: 'messages', cost: short('claude-4-7-opus'), tokens: SHORT_TOKENS },
+      { where: 'GPT-6 Luna', model: 'gpt-5-mini', unit: 'messages', cost: short('gpt-5-mini') },
+      { where: 'Claude Sonnet 5.5', model: 'claude-4-6-sonnet', unit: 'messages', cost: short('claude-4-6-sonnet') },
+      { where: 'Claude Opus 5.5', model: 'claude-4-7-opus', unit: 'messages', cost: short('claude-4-7-opus') },
       { where: 'Code on Sonnet', unit: 'tasks of about 8 steps', cost: _taskMicros('claude-4-6-sonnet', 2), tokens: steps * (input + output) },
     ];
   }
@@ -216,19 +217,17 @@ const WalletView = (() => {
     if (user) _loadTransactions(seq);
   }
 
-  // The last 30 days' usage: this page's own read once it has loaded, else
-  // the one nice.js keeps for the account menu (State credit_usage).
+  // The last 30 days' usage: the one nice.js keeps current for the account
+  // menu (State credit_usage), else this page's own read while it is open.
   let _summary = null;
-  const _usage = () => _summary || (typeof State !== 'undefined' && State.get('credit_usage')) || null;
+  const _usage = () => (typeof State !== 'undefined' && State.get('credit_usage')) || _summary || null;
 
-  // About how many more text tokens the credit buys on the model you used
-  // last (or the chat's model), at a typical 3:1 mix of input to output.
+  // About how many more text tokens the credit buys on the paid model you
+  // used last, at a typical 3:1 mix of input to output. None before a paid
+  // reply: the chat's model can change without a repaint here.
   function _moreTokens() {
     const u = _usage();
-    let model = u && u.lastModel;
-    if (!model || TokenConfig.isFreeModel(model)) {
-      try { model = localStorage.getItem(Utils.KEYS.chatModel); } catch { model = null; }
-    }
+    const model = u && u.lastModel;
     const n = model && !TokenConfig.isFreeModel(model) ? TokenConfig.tokensFor(model, _left()) : 0;
     return n ? { n, name: _modelName({ model }) } : null;
   }
@@ -305,7 +304,7 @@ const WalletView = (() => {
     const items = [...mine, ..._examples().filter(x => !mine.some(m => x.where.startsWith(m.where)))].slice(0, 4);
     q('wallet-buys').innerHTML = items.map(x => {
       const count = Math.floor(credit / Math.max(1, x.cost));
-      const total = x.total != null ? x.total : count * x.tokens;
+      const total = x.total != null ? x.total : x.model ? TokenConfig.tokensFor(x.model, credit) : count * x.tokens;
       return `<div class="wallet-buys-item"><span class="wallet-mid">${_esc(TokenConfig.formatTokens(total))} tokens</span><span class="wallet-label">on ${_esc(x.where)} \u00b7 about ${_esc(_about(count))} ${_esc(x.unit)}</span></div>`;
     }).join('');
     el.querySelectorAll('.wallet-pack').forEach(b => b.classList.toggle('active', Number(b.dataset.dollars) === dollars));
@@ -547,7 +546,7 @@ const WalletView = (() => {
         <div class="wallet-usage-row wallet-usage-head" role="row">
           <span role="columnheader">Model</span>
           <span role="columnheader">Replies</span>
-          <span role="columnheader">Tokens</span>
+          <span class="wallet-usage-tokens" role="columnheader">Tokens</span>
           <span role="columnheader">Cost</span>
         </div>
         ${models.map(m => `
@@ -557,7 +556,7 @@ const WalletView = (() => {
               <span class="wallet-usage-bar" aria-hidden="true"><span style="width:${Math.max(2, Math.round((m.micros / top) * 100))}%"></span></span>
             </span>
             <span class="wallet-usage-num" role="cell">${_fmt(m.requests)}</span>
-            <span class="wallet-usage-num" role="cell">${_esc(TokenConfig.formatTokens(m.tokensIn))} in · ${_esc(TokenConfig.formatTokens(m.tokensOut))} out</span>
+            <span class="wallet-usage-num wallet-usage-tokens" role="cell">${_esc(TokenConfig.formatTokens(m.tokensIn))} in · ${_esc(TokenConfig.formatTokens(m.tokensOut))} out</span>
             <span class="wallet-usage-num" role="cell">${_esc(_usd(m.micros))}</span>
           </div>
         `).join('')}
@@ -596,7 +595,7 @@ const WalletView = (() => {
     `;
   }
 
-  function destroy() { if (_offBalance) _offBalance(); }
+  function destroy() { if (_offBalance) _offBalance(); _summary = null; }
 
   return { title, render, destroy, paceText, tokensLeft: _moreTokens };
 })();

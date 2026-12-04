@@ -9380,6 +9380,11 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 @media (max-width: 480px) {
   .wallet-topup-grid { grid-template-columns: 1fr; }
+  /* The tokens go on a line of their own under the model, so the name
+     keeps its room. */
+  .wallet-usage-row { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 4px; }
+  .wallet-usage-row .wallet-usage-tokens { grid-column: 1 / -1; grid-row: 2; text-align: left; color: var(--text-muted); font-size: var(--text-xs); }
+  .wallet-usage-head .wallet-usage-tokens { display: none; }
 }
 
 /* ════════════════════════════════════════════════════════════
