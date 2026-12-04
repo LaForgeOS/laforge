@@ -67,8 +67,9 @@ const ChatStore = (() => {
   const _byRecent = (a, b) => String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at));
 
   /* ── Projects ── */
+  // Archived projects and chats leave the lists; archived() lists them.
   function projects() {
-    return _read().projects.slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    return _read().projects.filter(p => !p.archived_at).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   }
 
   function project(id) { return _read().projects.find(p => p.id === id) || null; }
@@ -107,7 +108,31 @@ const ChatStore = (() => {
   function chats(projectId) {
     const all = _read().chats;
     const list = projectId === undefined ? all : all.filter(c => (c.project_id || null) === (projectId || null));
-    return list.slice().sort(_byRecent);
+    return list.filter(c => !c.archived_at).sort(_byRecent);
+  }
+
+  /* ── Archive ── */
+  // A project archives whole: its chats go with it and come back with it.
+  function _setArchived(kind, id, on) {
+    const data = _read();
+    const list = kind === 'project' ? data.projects : data.chats;
+    const x = list.find(y => y.id === id);
+    if (!x || !!x.archived_at === !!on) return false;
+    if (on) x.archived_at = _now(); else delete x.archived_at;
+    _write(data, { type: kind, id, archived: !!on });
+    return true;
+  }
+  function archiveProject(id, on = true) { return _setArchived('project', id, on); }
+  function archiveChat(id, on = true) { return _setArchived('chat', id, on); }
+
+  // What the user archived, most recent first.
+  function archived() {
+    const data = _read();
+    const byArchived = (a, b) => String(b.archived_at).localeCompare(String(a.archived_at));
+    return {
+      projects: data.projects.filter(p => p.archived_at).sort(byArchived),
+      chats: data.chats.filter(c => c.archived_at).sort(byArchived),
+    };
   }
 
   function chat(id) { return _read().chats.find(c => c.id === id) || null; }
@@ -342,6 +367,7 @@ const ChatStore = (() => {
   return {
     EVENT, TITLE_MAX, NAME_MAX,
     init, projects, project, createProject, renameProject, deleteProject,
+    archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatBrowse, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, removeMessage,
     _reset,

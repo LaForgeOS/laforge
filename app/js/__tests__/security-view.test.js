@@ -57,7 +57,7 @@ describe('SecurityView', () => {
   });
 
   it('signs out of every device after confirming', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
     const { el } = await mount({ user: USER, mcp_connections: [] });
     el.querySelector('#sec-signout-everywhere').click();
     await flush();
@@ -167,7 +167,7 @@ describe('SecurityView', () => {
   });
 
   it('turns the sign-out button back on and says why when it fails', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
     NICE.signOut.mockRejectedValueOnce(new Error('Network down'));
     const { el } = await mount({ user: USER, mcp_connections: [] });
     const btn = el.querySelector('#sec-signout-everywhere');
@@ -190,7 +190,7 @@ describe('SecurityView', () => {
   });
 
   it('two-step sign-in: shows it on and turns it off after confirming', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
     vi.stubGlobal('TwoStep', { EVENT: 'nice:two-step', factor: vi.fn(async () => ({ id: 'f1', created_at: '2026-12-01T00:00:00Z' })), openSetup: vi.fn(), turnOff: vi.fn(async () => {}) });
     const { el } = await mount({ user: USER, mcp_connections: [] });
     await flush();
@@ -216,7 +216,7 @@ describe('SecurityView', () => {
   });
 
   it('recovery codes: shows how many are left and makes new ones after confirming', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
     vi.stubGlobal('TwoStep', {
       EVENT: 'nice:two-step', factor: vi.fn(async () => ({ id: 'f1' })), openSetup: vi.fn(), turnOff: vi.fn(),
       recoveryStatus: vi.fn(async () => ({ left: 2, total: 10 })), newCodes: vi.fn(async () => ['AAAA-BBBB-CCCC-DDDD']), showCodes: vi.fn(async () => {}),
@@ -229,13 +229,13 @@ describe('SecurityView', () => {
     TwoStep.recoveryStatus.mockResolvedValueOnce({ left: 10, total: 10 });
     el.querySelector('#sec-codes-btn').click();
     await flush(); await flush();
-    expect(confirm).toHaveBeenCalled();
+    expect(Confirm.ask).toHaveBeenCalled();
     expect(TwoStep.showCodes).toHaveBeenCalledWith(['AAAA-BBBB-CCCC-DDDD']);
     expect(el.querySelector('#sec-two-step').textContent).toContain('10 of 10 recovery codes left');
   });
 
   it('recovery codes: offers to make them when there are none, without asking first', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
     vi.stubGlobal('TwoStep', {
       EVENT: 'nice:two-step', factor: vi.fn(async () => ({ id: 'f1' })), openSetup: vi.fn(), turnOff: vi.fn(),
       recoveryStatus: vi.fn(async () => ({ left: 0, total: 0 })), newCodes: vi.fn(async () => ['X']), showCodes: vi.fn(async () => {}),
@@ -246,7 +246,7 @@ describe('SecurityView', () => {
     expect(btn.textContent).toBe('Make codes');
     btn.click();
     await flush();
-    expect(confirm).not.toHaveBeenCalled();
+    expect(Confirm.ask).not.toHaveBeenCalled();
     expect(TwoStep.newCodes).toHaveBeenCalled();
   });
 

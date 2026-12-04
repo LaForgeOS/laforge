@@ -431,9 +431,9 @@ const ThemeCreatorView = (() => {
 
     // Delete saved theme buttons
     el.querySelectorAll('.tc-del-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const name = btn.dataset.name;
-        if (!confirm(`Delete preset "${name}"?`)) return;
+        if (!await Confirm.ask({ title: `Delete the preset "${name}"?`, confirm: 'Delete', danger: true })) return;
         _deleteSavedTheme(name);
         render(el.closest('#app-content') || el.closest('.settings-collapse-body') || el);
       });

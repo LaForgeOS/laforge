@@ -405,6 +405,7 @@ html:not([data-theme]),
 }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-menu-id { padding: 6px 10px; }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-menu-sep { margin: 6px 10px; background: var(--border-hi); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .side-popover .side-divider { background: var(--border-hi); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-popover-item:hover { background: var(--tint); color: var(--text); }
 
 /* ── Extended polish ── */

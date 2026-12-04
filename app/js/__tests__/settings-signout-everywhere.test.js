@@ -36,22 +36,22 @@ describe('SettingsView — sign out of all devices', () => {
   });
 
   it('does nothing when the user cancels the confirmation', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => false));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => false) });
     await mount();
     await click(button());
-    expect(confirm).toHaveBeenCalled();
+    expect(Confirm.ask).toHaveBeenCalled();
     expect(NICE.signOut).not.toHaveBeenCalled();
   });
 
   it('ends every session on the account when confirmed', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
     await mount();
     await click(button());
     expect(NICE.signOut).toHaveBeenCalledWith({ scope: 'global' });
   });
 
   it('reports a failure and re-enables the button', async () => {
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
     NICE.signOut.mockRejectedValue(new Error('Network down'));
     await mount();
     await click(button());

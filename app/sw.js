@@ -26,6 +26,7 @@ const PRECACHE_ASSETS = [
   '/app/js/lib/two-step.js',
   '/app/js/lib/router.js',
   '/app/js/lib/notify.js',
+  '/app/js/lib/confirm.js',
   '/app/js/lib/command-palette.js',
   '/app/js/lib/keyboard.js',
   '/app/js/lib/audit-log.js',
