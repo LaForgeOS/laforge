@@ -127,6 +127,7 @@ const CSelect = (() => {
       }
       const r = trigger.getBoundingClientRect();
       const vw = window.innerWidth;
+      menu.style.minWidth = r.width + 'px';
       const menuW = Math.max(r.width, menu.offsetWidth || r.width);
       // Below the trigger, unless it would run off the bottom and fits above
       // (a prompt bar at the foot of the screen).
@@ -134,9 +135,13 @@ const CSelect = (() => {
       const room = window.innerHeight - 8;
       const up = r.bottom + 4 + h > room && r.top - 4 - h >= 8;
       menu.style.top = (up ? r.top - 4 - h : r.bottom + 4) + 'px';
-      menu.style.minWidth = r.width + 'px';
-      if (r.left + menuW > vw - 8) { menu.style.left = 'auto'; menu.style.right = Math.max(8, vw - r.right) + 'px'; }
-      else { menu.style.right = 'auto'; menu.style.left = r.left + 'px'; }
+      // Lined up with the trigger's left edge, or its right edge when that
+      // runs off the screen, and always kept on screen: a menu wider than
+      // the room beside its trigger (a phone) slides in rather than off.
+      let left = r.left + menuW > vw - 8 ? r.right - menuW : r.left;
+      left = Math.max(8, Math.min(left, vw - menuW - 8));
+      menu.style.right = 'auto';
+      menu.style.left = Math.round(left) + 'px';
     };
     const hide = () => { menu.hidden = true; trigger.setAttribute('aria-expanded', 'false'); };
     const show = () => {

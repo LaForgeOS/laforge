@@ -395,8 +395,10 @@ const NiceChatView = (() => {
           <input type="file" id="nc-file" multiple hidden>
           <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <span class="nc-toolbar-gap"></span>
-          <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
-          <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
+          <span class="nc-pick">
+            <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
+            <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
+          </span>
           ${_speech() ? `<button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Record (press and hold)" aria-pressed="false" title="Press and hold to record">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
           ${busy
             ? `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`

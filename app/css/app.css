@@ -11535,6 +11535,16 @@ body.preview-active .nice-ai {
 .nc-effort { flex-shrink:0; }
 .nc-effort:empty { display:none; }
 .nc-effort .bp-cselect-trigger { height:30px; font-size:var(--text-sm); color:var(--text-muted); }
+/* The model and its Effort: side by side in the toolbar, and on a phone a
+   row of their own above the buttons, the model taking what Effort leaves,
+   so both stay readable. */
+.nc-pick { display:flex; align-items:center; gap:8px; min-width:0; }
+@media (max-width:480px) {
+  .nc-toolbar { flex-wrap:wrap; }
+  .nc-pick { order:-1; flex:1 0 100%; }
+  .nc-pick .nc-model { flex:1 1 auto; }
+  .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:100%; justify-content:space-between; }
+}
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
 .nc-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
