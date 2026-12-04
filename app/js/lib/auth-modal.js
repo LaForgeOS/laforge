@@ -179,6 +179,7 @@ const AuthModal = (() => {
     const errEl = document.getElementById('am-su-error');
     const btn   = document.getElementById('am-su-btn');
 
+    errEl.style.color = '';
     errEl.textContent = '';
     if (pass.length < MIN_PASSWORD) { errEl.textContent = MIN_PASSWORD_TEXT; return; }
     btn.disabled = true;

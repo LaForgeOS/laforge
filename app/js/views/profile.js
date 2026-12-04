@@ -290,6 +290,7 @@ const ProfileView = (() => {
     const errEl = document.getElementById('su-error');
     const btn   = document.getElementById('su-btn');
 
+    errEl.style.color = '';
     errEl.textContent = '';
     if (pass.length < _minPass()) { errEl.textContent = `Use at least ${_minPass()} characters.`; return; }
     btn.disabled = true;

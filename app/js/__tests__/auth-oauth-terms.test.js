@@ -203,7 +203,31 @@ describe('AuthModal — the heading and the password minimum', () => {
   });
 });
 
+describe('AuthModal — the new-password form', () => {
+  it('asks for 8 characters before it checks the two match, and never calls the server', async () => {
+    AuthModal.close();
+    document.body.innerHTML = '';
+    SB.client.auth.updateUser.mockClear();
+    AuthModal.openPasswordReset();
+    document.getElementById('am-rs-pass').value = 'short12';
+    document.getElementById('am-rs-pass2').value = 'other12';
+    document.getElementById('am-form-reset').dispatchEvent(new Event('submit', { cancelable: true }));
+    await Promise.resolve();
+    expect(document.getElementById('am-rs-error').textContent).toBe('Use at least 8 characters.');
+    expect(SB.client.auth.updateUser).not.toHaveBeenCalled();
+    AuthModal.close();
+  });
+});
+
 describe('ProfileView — the heading and the password minimum', () => {
+  it('stops a short sign-up password before the server', async () => {
+    document.body.innerHTML = `<form id="form-signup"><input id="su-name" value="A"><input id="su-email" value="a@b.co"><input id="su-pass" value="short12"><div id="su-error"></div><button id="su-btn"></button></form>`;
+    SB.auth.signUp.mockClear();
+    await ProfileView._handleSignUp({ preventDefault() {} });
+    expect(document.getElementById('su-error').textContent).toBe('Use at least 8 characters.');
+    expect(SB.auth.signUp).not.toHaveBeenCalled();
+  });
+
   it('switches its heading with the tab', () => {
     document.body.innerHTML = '<h2 id="profile-auth-title">Sign in to La Forge</h2><form id="form-signin"></form><form id="form-signup"></form>';
     ProfileView._switchTab('signup');
