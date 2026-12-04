@@ -332,25 +332,22 @@ test.describe('Dashboard', () => {
     // Signed out: the identity line offers sign-in, and there is nothing to log out of.
     await expect(menu.locator('#side-menu-id')).toHaveText('Sign in');
     await expect(menu.locator('#btn-logout')).toBeHidden();
-    for (const label of ['Settings', 'Billing', 'Language', 'Documentation', 'Connectors', 'Models', 'Security']) {
+    for (const label of ['Settings', 'Billing', 'Documentation', 'Connectors', 'Models', 'Security']) {
       await expect(menu.locator('.side-popover-item', { hasText: label }).first()).toBeVisible();
     }
     await expect(menu.locator('.side-popover-item', { hasText: 'Get apps and extensions' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(button).toBeFocused();
-    // A row NICE does not have yet says so and closes the menu.
+    // Rows NICE does not have are gone; Language lives in Settings.
     await button.click();
-    for (const gone of ['Keyboard shortcuts', 'Send feedback', 'Learn more', 'View all plans', 'Share guest passes', 'View changelog', 'Get API keys']) {
+    for (const gone of ['Keyboard shortcuts', 'Send feedback', 'Learn more', 'View all plans', 'Share guest passes', 'View changelog', 'Get API keys', 'Language']) {
       await expect(menu.locator('.side-popover-item', { hasText: gone })).toHaveCount(0);
     }
-    await menu.locator('.side-popover-item', { hasText: 'Language' }).click();
-    await expect(menu).toBeHidden();
-    await expect(page.locator('#notify-container')).toContainText('not available yet');
-    // A real row navigates.
-    await button.click();
+    // A row navigates and closes the menu.
     await menu.locator('.side-popover-item', { hasText: 'Settings' }).click();
     await expect(page).toHaveTitle(/Settings/);
+    await expect(menu).toBeHidden();
   });
 
   test('the account menu names no plan (tokens replaced plans)', async ({ page }) => {

@@ -121,6 +121,15 @@ const SettingsView = (() => {
           <h3 class="settings-section-title">Display</h3>
           <div class="settings-row">
             <div class="settings-row-info">
+              <span class="settings-row-name">Language</span>
+              <span class="settings-row-desc">La Forge is in English for now.</span>
+            </div>
+            <select id="set-language" class="filter-select" aria-label="Language">
+              <option value="en" selected>English</option>
+            </select>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-info">
               <span class="settings-row-name">High Contrast Mode</span>
               <span class="settings-row-desc">Increase contrast for better readability (WCAG AAA).</span>
             </div>

@@ -910,15 +910,9 @@ const NICE = (() => {
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && popover.classList.contains('open')) { setMenu(false); moreBtn.focus(); }
       });
-      // Any row closes the menu. Rows marked data-soon are not built yet.
+      // Any row closes the menu.
       popover.addEventListener('click', (e) => {
-        const row = e.target.closest('.side-popover-item, .side-menu-id');
-        if (!row) return;
-        setMenu(false);
-        // A plain toast: nothing is saved to Alerts for a row that does nothing yet.
-        if (row.hasAttribute('data-soon') && typeof Notify !== 'undefined' && Notify.toast) {
-          Notify.toast(row.querySelector('span')?.textContent || 'Not available', 'This is not available yet.');
-        }
+        if (e.target.closest('.side-popover-item, .side-menu-id')) setMenu(false);
       });
       // Export data button
       const exportBtn = document.getElementById('btn-export-data');
