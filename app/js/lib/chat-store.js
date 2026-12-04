@@ -414,7 +414,7 @@ const ChatStore = (() => {
     for (const [id, v] of [..._open]) {
       const m = _storedReply(v, id, seen);
       if (!m || m.status !== 'pending') { _open.delete(id); delete drafts(v.key)[id]; continue; }
-      drafts(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab, ...(typeof v.cost === 'number' ? { cost: v.cost } : {}) };
+      drafts(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab, ...(typeof v.cost === 'number' ? { cost: v.cost } : {}), ...(v.model ? { model: v.model } : {}) };
     }
     for (const [key, d] of byKey) _writeDrafts(d, key);
     if (!_open.size) _stopBeat();
@@ -425,7 +425,8 @@ const ChatStore = (() => {
     if (!id || typeof text !== 'string') return;
     const was = _open.get(id);
     const cost = typeof extra.cost === 'number' ? extra.cost : (was ? was.cost : undefined);
-    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(typeof cost === 'number' ? { cost } : {}) });
+    const model = typeof extra.model === 'string' ? extra.model : (was ? was.model : undefined);
+    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(typeof cost === 'number' ? { cost } : {}), ...(model ? { model } : {}) });
     if (!was) _flushDrafts(); // at once: other tabs see it is open
     else if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
     if (!_beat && typeof setInterval === 'function') _beat = setInterval(_flushDrafts, DRAFT_BEAT_MS);
@@ -467,6 +468,8 @@ const ChatStore = (() => {
       // It was charged once it started: the price comes back with it.
       const n = d ? Math.floor(Number(d.cost)) : NaN;
       if (n >= 0 && n < 1e6) m.cost = n;
+      // The model that answered, when a downgrade changed it.
+      if (d && typeof d.model === 'string' && d.model) m.model = d.model.slice(0, 120);
       changed = true;
     }));
     // What's left is a draft of a reply that is gone or settled.
@@ -489,7 +492,6 @@ const ChatStore = (() => {
       // Closing, reloading or put away (a phone may end a hidden page
       // without pagehide): the latest streamed text is written now.
       window.addEventListener('pagehide', _flushDrafts);
-      window.addEventListener('beforeunload', _flushDrafts);
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _flushDrafts(); });
       window.addEventListener('storage', (e) => {
         if (e.key !== _key()) return;

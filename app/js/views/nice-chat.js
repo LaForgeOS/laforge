@@ -324,11 +324,14 @@ const NiceChatView = (() => {
   // model is the reply's name too. No calls reported, or the user's own
   // key: no price, rather than a guess.
   // What a streaming reply is being charged, from nice-ai's meta (or the
-  // model's price when it sent none), as _priced reads a finished one.
+  // model's price when it sent none), as _priced reads a finished one: the
+  // cost, and the model that answered when a downgrade changed it.
   function _draftCost(model, meta, effort) {
     const to = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(model) : model;
-    const call = { model: to, downgraded: !!(meta && meta.downgraded), ...(meta && meta.effort && typeof meta.effort.price === 'number' ? { price: meta.effort.price } : {}) };
-    return _priced(model, [call], effort).cost;
+    const down = meta && meta.downgraded;
+    const by = down && typeof down === 'object' && down.to ? down.to : to;
+    const call = { model: by, downgraded: !!down, ...(meta && meta.effort && typeof meta.effort.price === 'number' ? { price: meta.effort.price } : {}) };
+    return _priced(model, [call], effort);
   }
 
   function _priced(model, calls, effort) {
@@ -1353,7 +1356,7 @@ const NiceChatView = (() => {
               _streamInto(turn, pending.id, text);
               // Kept too, so a reload or a closed page doesn't lose it. Text
               // means it was charged: its price goes with it.
-              ChatStore.saveDraft(chatId, pending.id, text, { cost: _draftCost(model, meta, effort) });
+              ChatStore.saveDraft(chatId, pending.id, text, _draftCost(model, meta, effort));
             },
           },
         );
@@ -1376,7 +1379,9 @@ const NiceChatView = (() => {
       return;
     }
     // Cut off by the page going: left as it is for the next load to settle.
-    if (_leaving) return;
+    // A reply that finished still saves.
+    const failed = failure || !result || result.error;
+    if (_leaving && failed) return;
     if (result && result.stopped) {
       ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || '') });
     } else if (failure || !result || result.error || !String(result.text || '').trim()) {
@@ -1472,15 +1477,21 @@ const NiceChatView = (() => {
   const _stoppedBy = new Map();
 
   /* The page is going (a reload, a closed window): the browser cuts the
-     replies on their way, and their failure ("network error") must not
+     replies on their way, and that failure ("network error") must not
      overwrite them. They stay pending, with their drafts, and the next load
-     brings them back as stopped (ChatStore). If the page stays after all,
-     this clears. */
+     brings them back as stopped (ChatStore). pagehide only: beforeunload
+     also fires for a link the desktop app opens outside (checkout, sign-in)
+     while the page stays. A page kept and shown again (back/forward cache)
+     clears it. */
   let _leaving = false;
+  let _leaveTimer = 0;
   if (typeof window !== 'undefined') {
-    const leave = () => { _leaving = true; setTimeout(() => { _leaving = false; }, 3000); };
-    window.addEventListener('beforeunload', leave);
-    window.addEventListener('pagehide', leave);
+    window.addEventListener('pagehide', () => {
+      _leaving = true;
+      clearTimeout(_leaveTimer);
+      _leaveTimer = setTimeout(() => { _leaving = false; }, 3000);
+    });
+    window.addEventListener('pageshow', () => { _leaving = false; clearTimeout(_leaveTimer); });
   }
 
   function _stop(chatId) {

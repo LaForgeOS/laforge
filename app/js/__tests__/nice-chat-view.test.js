@@ -1494,6 +1494,25 @@ describe('NiceChatView effort', () => {
     ChatStore._reset();
     ChatStore.init();
     expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'stopped', text: 'Streamed before the reload', cost: 4 });
+    window.dispatchEvent(new Event('pageshow')); // (the page in this test stays)
+  });
+
+  it('saves a reply that finishes after a link the app opened outside (beforeunload, but the page stays)', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Hi');
+    send();
+    await flush();
+    window.dispatchEvent(new Event('beforeunload')); // checkout opened in the browser
+    const done = release;
+    release = null;
+    replies = [{ text: 'Whole answer', done: true }];
+    done();
+    await flush();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ text: 'Whole answer' });
+    expect(ChatStore.messages(c.id)[1].status == null).toBe(true);
   });
 
   it('exports a stopped reply with what it said and that it stopped', () => {
