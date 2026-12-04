@@ -842,14 +842,8 @@ const NICE = (() => {
       tip.style.setProperty('--tip-y', Math.round(top) + 'px');
     };
     const hideTip = () => { tip.hidden = true; };
-    // Only the header's buttons, and Search on the rail (open,
-    // they show their own words). The Themes panel draws its own labels.
-    const tipTarget = (node) => {
-      const el = node && node.closest && node.closest('.side-header [data-tip], .side-actions [data-tip]');
-      if (!el) return null;
-      if (el.closest('.side-actions') && sidebar.classList.contains('open')) return null;
-      return el;
-    };
+    // Only the header's icon buttons, Search among them.
+    const tipTarget = (node) => (node && node.closest && node.closest('.side-header [data-tip]')) || null;
     sidebar.addEventListener('pointerover', (e) => {
       const el = tipTarget(e.target);
       if (el && e.pointerType === 'mouse') showTip(el);
