@@ -358,7 +358,7 @@
 
 <script>
   // Open the docked desktop sidebar before first paint, so a page load
-  // doesn't show the collapsed rail and then slide open. nice.js owns the
+  // doesn't show it closed and then slide open. nice.js owns the
   // state after boot. Key mirrors Utils.KEYS.sidebarCollapsed (Utils loads
   // later, deferred).
   (function () {
@@ -374,7 +374,6 @@
 <!-- Sidebar overlay for mobile -->
 <div class="app-sidebar-overlay" id="sidebar-overlay"></div>
 
-<!-- Icon rail (desktop/tablet — hidden on mobile) -->
 <!-- Mobile top bar (hidden on desktop): just the La Forge mark, which opens
      and closes the sidebar, where the chats and the account menu live. -->
 <div class="app-mobile-bar" id="app-mobile-bar">
@@ -396,6 +395,15 @@
     <!-- Views rendered here by router -->
   </div>
 </main>
+
+<!-- Desktop and tablet with the sidebar closed: no rail, just the La Forge
+     mark floating top left. Hovered or focused it turns into the
+     open-sidebar icon; it opens the sidebar. After <main>, so in the Mac
+     app its no-drag area outranks the header rows' drag areas under it. -->
+<button type="button" class="app-float-toggle" id="app-float-toggle" aria-label="Open sidebar" aria-controls="app-sidebar" aria-expanded="false">
+  <svg class="app-float-mark" aria-hidden="true"><use href="#icon-laforge"/></svg>
+  <svg class="icon icon-sm app-float-open" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-collapse"/></svg>
+</button>
 
 
 

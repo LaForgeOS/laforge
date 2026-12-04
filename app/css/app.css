@@ -1089,7 +1089,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    SIDEBAR (Desktop always visible, mobile drawer)
 ───────────────────────────────────────────────────────────────── */
 .app-sidebar {
-  position:fixed; top:var(--app-banner-height, 0px); left:0; bottom:0; width:56px;
+  position:fixed; top:var(--app-banner-height, 0px); left:0; bottom:0; width:0;
   background:var(--nav-bg); backdrop-filter:blur(18px);
   color:var(--nav-text, var(--text));
   display:flex; flex-direction:column;
@@ -1111,15 +1111,15 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   background:rgba(0,0,0,.5);
 }
 /* Backdrop scrim is only meaningful in the mobile drawer pattern. On
-   desktop the sidebar lives at the side at all times (56px collapsed,
-   280px open) — a fullscreen scrim there sits ABOVE the sidebar (z=299
+   desktop the sidebar docks at the side (280px open, no room closed) —
+   a fullscreen scrim there sits ABOVE the sidebar (z=299
    > z=200) and steals every nav click for the overlay's close handler. */
 @media (max-width:768px) {
   .app-sidebar.open ~ .app-sidebar-overlay { display:block; }
 }
 
 /* Sidebar header — the open / close toggle on the left, the NICE / Code
-   switch on the right. Collapsed to the rail, only the toggle shows.
+   switch on the right. Closed on desktop, the floating mark stands in.
    Per-theme decorations (LCARS elbow, JARVIS reactor pulse, Cyberpunk
    light strip — see theme.css) anchor on it. */
 .side-header {
@@ -1127,22 +1127,51 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   display:flex; align-items:center; justify-content:space-between; gap:8px;
   background:var(--nav-bg-dk, transparent);
 }
-/* Collapsed to the rail (tablet and desktop): only the toggle, its arrow
-   turned to point out. */
+/* Closed on desktop and tablet: no rail. The sidebar takes no room and
+   leaves the tab order once it has slid shut; the La Forge mark floats top
+   left over the page instead, and turns into the open-sidebar icon when
+   hovered or focused. Header rows in that corner start after it, so it
+   never covers a title or a toolbar. */
+.app-float-toggle { display:none; }
 @media (min-width:769px) {
-  .app-sidebar:not(.open) .side-header { justify-content:center; padding:0; }
-  .app-sidebar:not(.open) .app-mode,
-  .app-sidebar:not(.open) .side-history-btn { display:none; }
-  .app-sidebar:not(.open) #app-sidebar-toggle .icon { transform:scaleX(-1); }
+  .app-sidebar:not(.open) { visibility:hidden; overflow:hidden; transition:width .3s ease, visibility 0s linear .3s; }
+  .app-sidebar:not(.open) ~ .app-float-toggle {
+    display:inline-flex; align-items:center; justify-content:center;
+    position:fixed; top:calc(var(--app-banner-height, 0px) + 10px); left:12px; z-index:210;
+    width:32px; height:32px; padding:0; border:0; border-radius:var(--radius);
+    background:transparent; color:var(--text); cursor:pointer;
+  }
+  .app-float-toggle:focus-visible { background:var(--tint, var(--surface2)); outline:2px solid var(--accent); outline-offset:2px; }
+  .app-float-mark { width:22px; height:22px; fill:currentColor; display:block; }
+  .app-float-open { display:none; transform:scaleX(-1); }
+  .app-float-toggle:focus-visible .app-float-mark { display:none; }
+  .app-float-toggle:focus-visible .app-float-open { display:block; }
+}
+/* The hover swap only where a pointer hovers: on a touch tablet a tap
+   would set a sticky hover and could spend the first tap on it. */
+@media (min-width:769px) and (hover:hover) {
+  .app-float-toggle:hover { background:var(--tint, var(--surface2)); }
+  .app-float-toggle:hover .app-float-mark { display:none; }
+  .app-float-toggle:hover .app-float-open { display:block; }
+  .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr) { padding-left:56px; }
 }
 /* The Mac desktop app: its window buttons sit at the top-left of the
    sidebar header (main.js trafficLightPosition), so the toggle starts after
-   them, or, on the narrow rail, below them (themes pad it too, LCARS
-   more strongly, hence the .open selector). Header rows move the window, as
-   a title bar does; what is clickable in them stays clickable. */
+   them (themes pad it too, LCARS more strongly, hence the .open selector).
+   With the sidebar closed they sit over the page, so the floating mark and
+   the header rows start after them instead. Header rows move the window,
+   as a title bar does; what is clickable in them stays clickable. */
 .desktop-mac .side-header, .desktop-mac .app-sidebar.open .side-header { padding-left:80px; }
 @media (min-width:769px) {
-  .desktop-mac .app-sidebar:not(.open) .side-header { height:auto; padding:44px 0 4px; }
+  .desktop-mac .app-sidebar:not(.open) ~ .app-float-toggle { left:80px; -webkit-app-region:no-drag; }
+  .desktop-mac .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr) { padding-left:124px; }
+  /* A page with none of those rows (the chat's start, a project, Code's
+     folder screen) still moves the window by its top strip, as the
+     closed sidebar's header once did. */
+  .desktop-mac .app-sidebar:not(.open) ~ .app-main:not(:has(.page-head:not([hidden]), .nc-head, .code-chat-hdr))::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:52px; z-index:2;
+    -webkit-app-region:drag;
+  }
 }
 .desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs) { -webkit-app-region:drag; }
 .desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs) :is(a, button, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region:no-drag; }
@@ -1345,7 +1374,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
    MAIN CONTENT
 ───────────────────────────────────────────────────────────────── */
 .app-main {
-  margin-top:var(--app-banner-height, 0px); margin-left:56px;
+  margin-top:var(--app-banner-height, 0px); margin-left:0;
   position:relative; z-index:1;
   transition:margin-left .3s ease;
   /* dvh tracks the visible viewport on iOS/iPadOS Safari, where the URL bar
@@ -1618,31 +1647,6 @@ html:not([data-theme]) .app-main,
    universal rule above takes off, as in the April 2026 look. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .app-sidebar { border-right:1px solid var(--border); }
 
-/* ── Sidebar collapsed state ── */
-.app-sidebar:not(.open) .side-link span,
-.app-sidebar:not(.open) .side-footer .hdr-username,
-.app-sidebar:not(.open) .side-footer .side-popover,
-.app-sidebar:not(.open) .side-footer #sidebar-presence,
-.app-sidebar:not(.open) .sidebar-favorites,
-.app-sidebar:not(.open) .side-divider { display:none; }
-
-/* Collapsed sidebar: a narrow rail; only icon-level controls (projects,
-   favorites, footer) center on it. */
-.app-sidebar:not(.open) .side-link { justify-content:center; padding:10px 0; }
-.app-sidebar:not(.open) .side-link svg { margin:0; }
-.app-sidebar:not(.open) .side-footer { padding:8px; border-top:none; }
-/* Collapsed footer: only the avatar shows. There the account button is a
-   quick Settings shortcut; the menu needs the expanded width (see nice.js). */
-.app-sidebar:not(.open) .side-account { justify-content:center; padding:4px 0; }
-.app-sidebar:not(.open) .side-account-text,
-.app-sidebar:not(.open) .side-account-chev { display:none; }
-/* On the rail the dot sits on the avatar's corner instead of taking a column. */
-.app-sidebar:not(.open) .side-account .nav-alert-dot { position:absolute; top:2px; right:8px; margin:0; }
-/* On the rail a project shows only its mark: no menu button, and its dot
-   moves onto the mark's corner. */
-.app-sidebar:not(.open) .side-ship-more { display:none; }
-.app-sidebar:not(.open) .side-ship-row > .side-link { padding-right:0; position:relative; }
-.app-sidebar:not(.open) .side-ship-row .side-ship-dot { position:absolute; top:6px; right:14px; margin:0; }
 
 /* ── Mobile top bar (hidden by default, shown on mobile) ── */
 .app-mobile-bar {
@@ -1681,9 +1685,6 @@ html:not([data-theme]) .app-main,
   .app-sidebar.open ~ .app-main { margin-left:0; transform:translateX(280px); transition:transform .3s ease; }
   .app-main { margin-left:0; margin-top:calc(48px + var(--app-banner-height, 0px)); }
   .app-sidebar.open ~ .nice-ai { left:50%; width:calc(100% - 48px); }
-  .app-sidebar:not(.open) .side-link span,
-  .app-sidebar:not(.open) .side-footer { display:initial; }
-  .app-sidebar:not(.open) .side-link { justify-content:initial; padding:10px 16px; }
   .app-main { padding:0; }
   /* Room at the foot of a scrolling page, so its last row clears the
      home indicator and a thumb. */
@@ -5085,8 +5086,8 @@ html:not([data-theme]) .app-main,
 
 /* ── Floating prompt bar ── */
 .nice-ai {
-  position:fixed; bottom:10px; left:calc(50% + 28px); transform:translateX(-50%);
-  z-index:200; width:calc(100% - 104px); max-width:820px;
+  position:fixed; bottom:10px; left:50%; transform:translateX(-50%);
+  z-index:200; width:calc(100% - 48px); max-width:820px;
   display:flex; flex-direction:column;
   pointer-events:none;
   padding:0 24px 12px;
@@ -5094,11 +5095,11 @@ html:not([data-theme]) .app-main,
 }
 .app-sidebar.open ~ .nice-ai { left:calc(50% + 140px); width:calc(100% - 328px); }
 /* The fixed-position reactor anchors on the visible content area, not
-   the raw viewport. The sidebar takes 56px collapsed / 280px open from
-   the left, so the reactor's default x-anchor shifts by half the sidebar
-   width to stay visually centered with the tabs above and the prompt
-   panel below. Mirrors the .nice-ai pattern directly above (same
-   28 / 140 offsets, same `.app-sidebar.open ~` trigger).
+   the raw viewport. The open sidebar takes 280px from the left (none when
+   closed), so the reactor's default x-anchor shifts by half of that to
+   stay visually centered with the tabs above and the prompt panel below.
+   Mirrors the .nice-ai pattern directly above (same 140 offset, same
+   `.app-sidebar.open ~` trigger).
    Scoped to the desktop layout (>768px) because mobile's sidebar is a
    drawer that overlays content instead of displacing it; the mobile
    @media block above keeps the anchor at viewport-center for that case.
@@ -5107,7 +5108,7 @@ html:not([data-theme]) .app-main,
    this rule covers the empty-state default + the Home + Spaceship-
    detail surfaces where the JS never runs. */
 @media (min-width:769px) {
-  html { --reactor-x:calc(50% + 28px); }
+  html { --reactor-x:50%; }
   html:has(.app-sidebar.open) { --reactor-x:calc(50% + 140px); }
 }
 /* All interactive children need pointer-events restored */
@@ -11592,8 +11593,4 @@ body.preview-active .nice-ai {
   width:100%; height:34px; padding:0 10px; margin:1px 0;
   border:1px solid var(--border-hi, var(--accent)); border-radius:var(--radius);
   background:var(--bg); color:var(--text); font-family:var(--font-b); font-size:var(--text-sm);
-}
-/* The rail has no room for names: the groups show only on the open sidebar. */
-@media (min-width:769px) {
-  .app-sidebar:not(.open) .side-group { display:none; }
 }

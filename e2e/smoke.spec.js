@@ -94,16 +94,26 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.theme-card[data-theme-card="matrix"] .themes-in-use')).toBeVisible();
     await page.evaluate(() => Theme.set('nice'));
     await navigateTo(page, '#/settings', 'Settings');
-    // The header's toggle collapses the sidebar to the rail, where only the
-    // toggle stays, and opens it again. NICE goes Home; Code is not ready.
+    // The header's toggle closes the sidebar: no rail is left, only the La
+    // Forge mark floating top left, which opens it again (it takes keyboard
+    // focus, and the page's header row starts after it). NICE goes Home.
     const toggle = page.locator('#app-sidebar-toggle');
+    const float = page.locator('#app-float-toggle');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(float).toBeHidden();
     await toggle.click();
     await expect(sidebar).not.toHaveClass(/\bopen\b/);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toHaveAttribute('aria-label', 'Open sidebar');
     await expect(nice).toBeHidden();
-    await toggle.click();
+    await expect(float).toBeVisible();
+    await expect(float).toHaveAttribute('aria-label', 'Open sidebar');
+    await expect(float).toHaveAttribute('aria-expanded', 'false');
+    const mark = await float.boundingBox();
+    const head = await page.locator('#app-page-head-title').boundingBox();
+    expect(head.x).toBeGreaterThanOrEqual(mark.x + mark.width);
+    await float.focus();
+    await page.keyboard.press('Enter');
+    await expect(sidebar).toHaveClass(/\bopen\b/);
+    await expect(float).toBeHidden();
     await nice.click();
     await page.waitForFunction(() => location.hash === '#/');
     // Code opens #/code; on the website it says Code runs in the desktop app.

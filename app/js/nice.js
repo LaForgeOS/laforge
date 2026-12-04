@@ -747,9 +747,10 @@ const StarField16 = (() => {
 const NICE = (() => {
 
   /* ── Sidebar ──
-     Desktop: a docked sidebar, open by default, that the user can collapse
-     to an icon rail (remembered). Phones: a drawer over the page, opened
-     from the mobile bar, with the bottom tab bar as the main nav. */
+     Desktop: a docked sidebar, open by default, that the user can close
+     (remembered); closed, only the La Forge mark floats top left to open
+     it. Phones: a drawer over the page, opened from the mark in the
+     mobile bar. */
   const _mobileMQ = window.matchMedia('(max-width:768px)');
   function _isMobile() { return _mobileMQ.matches; }
 
@@ -765,8 +766,8 @@ const NICE = (() => {
     _applySidebarDefault(sidebar);
     _mobileMQ.addEventListener('change', () => _applySidebarDefault(sidebar));
 
-    // Sidebar header toggle: collapses the sidebar to the rail or opens it
-    // again (and remembers the choice); on phones it closes the drawer.
+    // Sidebar header toggle: closes the sidebar (and remembers the choice);
+    // on phones it closes the drawer.
     const toggle = document.getElementById('app-sidebar-toggle');
     const syncToggle = () => {
       if (!toggle) return;
@@ -788,6 +789,25 @@ const NICE = (() => {
       });
       new MutationObserver(syncToggle).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
       syncToggle();
+    }
+    // Desktop and tablet: closed, the sidebar takes no room and the La Forge
+    // mark floats top left to open it. Focus follows the sidebar in and out.
+    const floatBtn = document.getElementById('app-float-toggle');
+    if (floatBtn) {
+      floatBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sidebar.classList.add('open');
+        localStorage.removeItem(Utils.KEYS.sidebarCollapsed);
+        // The mark hides as the sidebar opens: focus goes to its toggle.
+        toggle?.focus({ preventScroll: true });
+      });
+      let wasOpen = sidebar.classList.contains('open');
+      new MutationObserver(() => {
+        const open = sidebar.classList.contains('open');
+        floatBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (!open && wasOpen && !_isMobile() && sidebar.contains(document.activeElement)) floatBtn.focus();
+        wasOpen = open;
+      }).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
     }
     // Back and forward walk this page's own history. With the Navigation
     // API they switch off where the next step would leave the app (the tab's
@@ -952,11 +972,6 @@ const NICE = (() => {
       };
       moreBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        // The collapsed rail has no room for the menu, so the button goes to Settings.
-        if (!sidebar.classList.contains('open')) {
-          window.location.hash = '#/settings';
-          return;
-        }
         setMenu(!popover.classList.contains('open'));
       });
       document.addEventListener('click', (e) => {
