@@ -1177,8 +1177,14 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
     -webkit-app-region:drag;
   }
 }
-.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs) { -webkit-app-region:drag; }
-.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs) :is(a, button, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region:no-drag; }
+.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr) { -webkit-app-region:drag; }
+.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr, .code-panel-hdr) :is(a, button, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region:no-drag; }
+/* Code's panel header sits beside the conversation's at the top of the
+   window, except where the panel stacks under it (the narrow-window rule
+   in the CODE section): there it is mid-window, so it doesn't move it. */
+@media (min-width:901px), (max-height:500px) and (orientation:landscape) {
+  .desktop-mac .code-panel-hdr { -webkit-app-region:drag; }
+}
 /* A drag region ignores what is drawn over it, so menus and dialogs that
    open over a header row cut themselves out of it. Closed, they must leave
    the page (display:none or removed): one only faded out would still cut
