@@ -15,6 +15,7 @@
 
 const Resizer = (() => {
   const STEP = 16, BIG_STEP = 64;
+  const SLOP = 3; // px a press may wobble and still be a click, not a drag
 
   // grow: +1 when dragging right widens it (the sidebar's right edge),
   // -1 when dragging left does (a panel's left edge). max() keeps the
@@ -23,8 +24,10 @@ const Resizer = (() => {
     sidebar: {
       key: () => Utils.KEYS.sidebarWidth, prop: '--sidebar-w', grow: 1, guess: 280,
       target: () => document.getElementById('app-sidebar'),
-      min: () => _headerNeeds(),
-      max: () => Math.max(_headerNeeds(), Math.min(480, window.innerWidth - 480)),
+      // The same bounds the CSS puts on --side-w, so what is asked for is
+      // what is drawn.
+      min: () => Math.min(_headerNeeds(), _sidebarMax()),
+      max: () => _sidebarMax(),
     },
     'chat-side': {
       key: () => Utils.KEYS.chatSideWidth, prop: '--nc-side-w', grow: -1, guess: 560,
@@ -53,6 +56,8 @@ const Resizer = (() => {
     return Math.max(200, Math.ceil(sum + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)));
   }
 
+  const _sidebarMax = () => Math.min(480, Math.max(200, window.innerWidth - 480));
+
   const _shortLandscape = () => typeof matchMedia === 'function' && matchMedia('(max-height:500px) and (orientation:landscape)').matches;
   // What the container can give the panel while leaving `keep` beside it.
   function _room(el, container, keep, floor) {
@@ -76,8 +81,10 @@ const Resizer = (() => {
     try { w == null ? localStorage.removeItem(s.key()) : localStorage.setItem(s.key(), String(w)); } catch {}
   }
 
-  function _aria(h, s, el) {
-    const w = Math.round(el.getBoundingClientRect().width);
+  // `asked`: the width just set, for when the drawn one is still easing
+  // there (the sidebar animates a key press or a reset).
+  function _aria(h, s, el, asked) {
+    const w = Math.round(asked || el.getBoundingClientRect().width);
     if (!w) return; // not on screen (a closed panel, a phone): keep what it had
     h.setAttribute('aria-valuemin', String(s.min(el)));
     h.setAttribute('aria-valuemax', String(s.max(el)));
@@ -116,18 +123,26 @@ const Resizer = (() => {
     if (!t) return;
     e.preventDefault();
     try { h.setPointerCapture(e.pointerId); } catch {}
-    _drag = { h, ...t, x: e.clientX, w: t.el.getBoundingClientRect().width, id: e.pointerId };
-    h.classList.add('is-dragging');
-    document.documentElement.classList.add('is-resizing');
+    _drag = { h, ...t, x: e.clientX, w: t.el.getBoundingClientRect().width, id: e.pointerId, moved: false };
   }
 
   function _move(e) {
     if (!_drag || e.pointerId !== _drag.id) return;
+    // The button came up where the page never heard it (another app took
+    // the pointer): the drag is over.
+    if (!(e.buttons & 1)) return _up();
     const { s, el, h } = _drag;
-    const w = _clamp(s, _drag.w + s.grow * (e.clientX - _drag.x), el);
+    const dx = e.clientX - _drag.x;
+    if (!_drag.moved) {
+      if (Math.abs(dx) < SLOP) return;
+      _drag.moved = true;
+      h.classList.add('is-dragging');
+      document.documentElement.classList.add('is-resizing');
+    }
+    const w = _clamp(s, _drag.w + s.grow * dx, el);
     _set(s, w);
     _drag.last = w;
-    _aria(h, s, el);
+    _aria(h, s, el, w);
   }
 
   function _up(e) {
@@ -147,6 +162,8 @@ const Resizer = (() => {
     _set(t.s, null);
     _save(t.s, null);
     _aria(h, t.s, t.el);
+    // The sidebar eases back to its default: read it once it is there.
+    t.el.addEventListener('transitionend', () => _aria(h, t.s, t.el), { once: true });
   }
 
   function _key(e) {
@@ -170,7 +187,7 @@ const Resizer = (() => {
     w = _clamp(s, w, el);
     _set(s, w);
     _save(s, w);
-    _aria(h, s, el);
+    _aria(h, s, el, w);
   }
 
   function _focus(e) {
@@ -190,6 +207,7 @@ const Resizer = (() => {
     document.addEventListener('dblclick', _reset);
     document.addEventListener('keydown', _key);
     document.addEventListener('focusin', _focus);
+    window.addEventListener('blur', () => _up());
     const first = () => sync();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', first, { once: true });
     else first();

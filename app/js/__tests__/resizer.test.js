@@ -29,8 +29,8 @@ function chatPanel({ split = 1200, panel = 500 } = {}) {
   return { h: side.querySelector('.pane-resizer'), side };
 }
 
-function pointer(el, type, x, id = 1) {
-  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0 });
+function pointer(el, type, x, id = 1, buttons = type === 'pointerup' ? 0 : 1) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0, buttons });
   Object.defineProperty(e, 'pointerId', { value: id });
   el.dispatchEvent(e);
 }
@@ -53,8 +53,8 @@ describe('Resizer', () => {
   it('widens a right-hand panel as its edge is dragged left, and saves the width', () => {
     const { h } = chatPanel();
     pointer(h, 'pointerdown', 700);
-    expect(document.documentElement.classList.contains('is-resizing')).toBe(true);
     pointer(h, 'pointermove', 600);
+    expect(document.documentElement.classList.contains('is-resizing')).toBe(true);
     expect(root().getPropertyValue('--nc-side-w')).toBe('600px');
     expect(h.getAttribute('aria-valuenow')).toBe('600');
     pointer(h, 'pointerup', 600);
@@ -68,6 +68,34 @@ describe('Resizer', () => {
     expect(root().getPropertyValue('--nc-side-w')).toBe('840px');
     pointer(h, 'pointerdown', 360); pointer(h, 'pointermove', 5000); pointer(h, 'pointerup', 5000);
     expect(root().getPropertyValue('--nc-side-w')).toBe('320px');
+  });
+
+  it('takes a press that barely moves for a click, not a drag', () => {
+    const { h } = chatPanel();
+    pointer(h, 'pointerdown', 700); pointer(h, 'pointermove', 698); pointer(h, 'pointerup', 698);
+    expect(root().getPropertyValue('--nc-side-w')).toBe('');
+    expect(localStorage.getItem(Utils.KEYS.chatSideWidth)).toBeNull();
+  });
+
+  it('ends a drag the page lost: the window blurred, or the button came up elsewhere', () => {
+    const { h } = chatPanel();
+    pointer(h, 'pointerdown', 700); pointer(h, 'pointermove', 650);
+    window.dispatchEvent(new Event('blur'));
+    expect(document.documentElement.classList.contains('is-resizing')).toBe(false);
+    pointer(h, 'pointermove', 400);
+    expect(root().getPropertyValue('--nc-side-w')).toBe('550px');
+
+    pointer(h, 'pointerdown', 700); pointer(h, 'pointermove', 650);
+    pointer(h, 'pointermove', 400, 1, 0);
+    expect(document.documentElement.classList.contains('is-resizing')).toBe(false);
+    expect(root().getPropertyValue('--nc-side-w')).toBe('600px');
+  });
+
+  it('says the width a key asked for, not the one still easing there', () => {
+    const { h, side } = chatPanel();
+    side.getBoundingClientRect = () => ({ left: 0, top: 0, right: 500, bottom: 400, width: 500, height: 400 });
+    key(h, 'ArrowLeft');
+    expect(h.getAttribute('aria-valuenow')).toBe('516');
   });
 
   it('ignores another pointer while one drags', () => {

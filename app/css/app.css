@@ -1115,7 +1115,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   background:rgba(0,0,0,.5);
 }
 /* Backdrop scrim is only meaningful in the mobile drawer pattern. On
-   desktop the sidebar docks at the side (280px open, no room closed) —
+   desktop the sidebar docks at the side (--side-w open, no room closed) —
    a fullscreen scrim there sits ABOVE the sidebar (z=299
    > z=200) and steals every nav click for the overlay's close handler. */
 @media (max-width:768px) {
@@ -1400,18 +1400,20 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 .pane-resizer { display:none; }
 @media (min-width:769px) {
   .pane-resizer {
-    display:block; position:absolute; top:0; bottom:0; left:-5px; width:8px; z-index:6;
-    cursor:col-resize; touch-action:none; outline:none;
+    display:block; position:absolute; top:0; bottom:0; left:-7px; width:8px; z-index:6;
+    cursor:col-resize; touch-action:none;
   }
+  /* Mostly outside a panel's edge: the desktop app draws its browser page
+     over the panel, from its left edge in, and would cover the rest. */
   .pane-resizer::after {
-    content:''; position:absolute; top:0; bottom:0; left:4px; width:2px;
+    content:''; position:absolute; top:0; bottom:0; left:6px; width:2px;
     background:transparent; transition:background-color .15s ease 0s;
   }
   .pane-resizer:focus-visible { outline:none; }
   .pane-resizer.is-dragging::after { background:var(--border-hi, var(--text-muted)); }
   .pane-resizer:focus-visible::after { background:var(--accent); }
   .app-sidebar.open ~ .side-resizer {
-    position:fixed; top:var(--app-banner-height, 0px); left:calc(var(--side-w) - 4px); z-index:201;
+    position:fixed; top:var(--app-banner-height, 0px); left:calc(var(--side-w) - 7px); z-index:201;
   }
   .side-resizer { display:none; }
   .app-sidebar.open ~ .side-resizer { display:block; }
@@ -1430,7 +1432,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
    page starts at the same height. The page's main actions sit on the right
    (Router.headActions); when they don't fit beside the name they wrap to a
    row of their own, judged by the page's width, not the window's (the
-   sidebar takes 280px of it). The chat and Code draw their own (ownHead). */
+   sidebar takes --side-w of it). The chat and Code draw their own (ownHead). */
 .page-head {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:12px; row-gap:8px;
   flex-shrink:0; min-width:0; min-height:52px; padding:8px 24px; /* the content's inset (.app-view-content), so both edges line up */
@@ -5138,10 +5140,10 @@ html:not([data-theme]) .app-main,
 }
 .app-sidebar.open ~ .nice-ai { left:calc(50% + var(--side-w) / 2); width:calc(100% - var(--side-w) - 48px); }
 /* The fixed-position reactor anchors on the visible content area, not
-   the raw viewport. The open sidebar takes 280px from the left (none when
+   the raw viewport. The open sidebar takes --side-w from the left (none when
    closed), so the reactor's default x-anchor shifts by half of that to
    stay visually centered with the tabs above and the prompt panel below.
-   Mirrors the .nice-ai pattern directly above (same 140 offset, same
+   Mirrors the .nice-ai pattern directly above (same half-sidebar offset, same
    `.app-sidebar.open ~` trigger).
    Scoped to the desktop layout (>768px) because mobile's sidebar is a
    drawer that overlays content instead of displacing it; the mobile
