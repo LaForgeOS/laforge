@@ -598,5 +598,5 @@ const WalletView = (() => {
 
   function destroy() { if (_offBalance) _offBalance(); }
 
-  return { title, render, destroy, paceText };
+  return { title, render, destroy, paceText, tokensLeft: _moreTokens };
 })();

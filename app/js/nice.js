@@ -2560,9 +2560,9 @@ const NICE = (() => {
     });
   }
 
-  // The Billing row shows the credit left and the text tokens used in the
-  // last 30 days, so both are one click from anywhere. Nothing shows until
-  // there is a balance.
+  // The Billing row shows the credit left and about how many tokens it buys
+  // at the rate of the model used last, as the Billing header does. Nothing
+  // shows until there is a balance.
   function _paintMenuBalance() {
     const el = document.getElementById('menu-balance');
     if (!el || typeof TokenConfig === 'undefined') return;
@@ -2570,10 +2570,9 @@ const NICE = (() => {
     el.hidden = !bal;
     if (!bal) { el.textContent = ''; el.removeAttribute('title'); return; }
     const left = TokenConfig.formatDollars(TokenConfig.availableMicros(bal));
-    const u = State.get('credit_usage');
-    const used = u ? u.tokensIn + u.tokensOut : null;
-    el.textContent = used === null ? left : `${left} · ${TokenConfig.formatTokens(used)} tokens`;
-    el.title = `${left} of credit left` + (used === null ? '' : `; ${TokenConfig.formatTokens(used)} text tokens used in the last 30 days (${TokenConfig.formatTokens(u.tokensIn)} in, ${TokenConfig.formatTokens(u.tokensOut)} out)`);
+    const more = typeof WalletView !== 'undefined' && WalletView.tokensLeft ? WalletView.tokensLeft() : null;
+    el.textContent = more ? `${left} · ${TokenConfig.formatTokens(more.n)} tokens` : left;
+    el.title = `${left} of credit left` + (more ? `, about ${TokenConfig.formatTokens(more.n)} tokens at ${more.name}'s rate` : '');
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced
