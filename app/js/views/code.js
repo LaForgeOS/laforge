@@ -65,7 +65,7 @@ const CodeView = (() => {
   // Permissions, for this session
   let _mode = 'ask';
   let _allowEdits = false;            // "Always allow" on an edit or write
-  let _allowLong = false;             // "Always allow" on a long step's price
+  const _allowLong = new Set();       // "Always allow" on long steps, per model and price (_costKey)
   const _allowCmds = new Set();       // command prefixes allowed for the session
   const _allowSites = new Set();      // websites (host:port) allowed for the session
   let _pending = null;                // { gen, d, input, resolve } while a prompt waits
@@ -202,7 +202,7 @@ const CodeView = (() => {
     _answer(false);
     _mode = 'ask';
     _allowEdits = false;
-    _allowLong = false;
+    _allowLong.clear();
     _allowCmds.clear();
     _allowSites.clear();
     _agentRun = null;
@@ -579,7 +579,7 @@ const CodeView = (() => {
   // Whether the mode or an "Always allow" answer covers a call already.
   function _preapproved(d) {
     // A long step's price is money, not file safety: no mode covers it.
-    if (d.kind === 'cost') return _allowLong;
+    if (d.kind === 'cost') return _allowLong.has(_costKey(d));
     if (_mode === 'bypass') return true;
     if (d.kind === 'edit' || d.kind === 'write') return _mode === 'edits' || _allowEdits;
     if (d.kind === 'run') return [..._allowCmds].some(p => CodeTools.prefixCovers(p, d.command));
@@ -617,6 +617,10 @@ const CodeView = (() => {
     return ok;
   }
 
+  // What an "Always allow" on long steps covers: this model at this price a
+  // block, so switching to a pricier model (or effort) asks again.
+  const _costKey = (d) => `${d.model}|${d.base}`;
+
   // AgentExecutor's ask before a step longer than its blocks allow
   // unasked: resolves true to send it at the price shown.
   async function _askCost(info, gen) {
@@ -637,7 +641,7 @@ const CodeView = (() => {
     if (ok && always) {
       if (p.d.kind === 'run') { if (CodeTools.canRemember(p.d.command)) _allowCmds.add(CodeTools.commandPrefix(p.d.command)); }
       else if (p.d.kind === 'browse' || p.d.kind === 'page') { if (p.d.site) _allowSites.add(p.d.site); }
-      else if (p.d.kind === 'cost') _allowLong = true;
+      else if (p.d.kind === 'cost') _allowLong.add(_costKey(p.d));
       else _allowEdits = true;
     }
     p.resolve(!!ok);

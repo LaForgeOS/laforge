@@ -1182,7 +1182,7 @@ const AgentExecutor = (() => {
   function _isRetryableError(error, data) {
     if (error && error.final) return false; // charged already: see _invokeStream
     const httpStatus = error?.context?.status;
-    if (httpStatus === 402 || httpStatus === 400 || httpStatus === 401 || httpStatus === 403) return false;
+    if (httpStatus === 402 || httpStatus === 400 || httpStatus === 401 || httpStatus === 403 || httpStatus === 409) return false;
     if (httpStatus === 404 || httpStatus === 429 || httpStatus === 503) return true;
     const msg = String(
       _coerceErrorMessage(data?.error) ||

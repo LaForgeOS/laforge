@@ -1063,6 +1063,18 @@ describe('CodeView agent tools', () => {
       expect(ask(el).textContent).toContain('Allow Code to edit');
     });
 
+    it('asks again on a pricier model after Always allow', async () => {
+      const { el, opts } = await started();
+      const first = opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', base: 1, total: 3 });
+      await flush();
+      click(el, 'always');
+      await expect(first).resolves.toBe(true);
+      await expect(opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', base: 1, blocks: 6, total: 6 })).resolves.toBe(true);
+      opts.onCostAsk(long);
+      await flush();
+      expect(ask(el).textContent).toContain('3 × 8 tokens = 24 tokens');
+    });
+
     it('still asks in Bypass permissions: it is money, not file safety', async () => {
       const { el, opts } = await started();
       const mode = el.querySelector('#code-mode');
