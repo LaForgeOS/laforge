@@ -167,6 +167,38 @@ describe('ModelCatalog.isOpen — open-weight models', () => {
       .toEqual(['deepseek-v4-flash', 'gemma-4-31b', 'gpt-oss-120b', 'kimi-k2-6', 'mistral-large-4', 'mistral-small-4', 'nemotron-3-super']);
   });
 
+  it("judges a Groq or NVIDIA model by its maker, as checked on each model card (2026-12-04)", () => {
+    // Every chat model either host listed that day: all publish their weights.
+    const listed = {
+      nvidia: [
+        'google/gemma-3-12b-it', 'google/gemma-3-4b-it', 'minimaxai/minimax-m3.1-flash', 'mistralai/mistral-large-4-1t-a52b',
+        'moonshotai/kimi-k3.1-pro', 'nvidia/cosmos-reason2-8b', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+        'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3.5-bolt-e4b', 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        'nvidia/nemotron-3.5-super-vl-120b-a12b', 'poolside/laguna-xs-2.1', 'stepfun-ai/step-5-preview',
+        'thinkingmachines/inkling-2-small', 'z-ai/glm-5.3-flash',
+      ],
+      groq: [
+        'llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b',
+        'meta-models/muse-spark-open', 'minimaxai/minimax-m2.7', 'qwen/qwen3.8-27b',
+      ],
+    };
+    for (const [host, ids] of Object.entries(listed)) for (const m of ids) expect(isOpen(`byo:${host}:${m}`), `${host} ${m}`).toBe(true);
+    // A maker not checked, or a closed model from a maker of both, is not.
+    expect(isOpen('byo:nvidia:acme/secret-model')).toBe(false);
+    expect(isOpen('byo:nvidia:google/gemini-3.5-flash')).toBe(false);
+    expect(isOpen('byo:groq:openai/gpt-6-luna')).toBe(false);
+    expect(isOpen('byo:groq:compound-beta')).toBe(false);
+    // Makers of both: only their open families.
+    expect(isOpen('byo:nvidia:mistralai/mistral-medium-3-instruct')).toBe(false);
+    expect(isOpen('byo:groq:mistral-saba-24b')).toBe(false);
+    expect(isOpen('byo:nvidia:mistralai/mixtral-8x22b-instruct-v0.1')).toBe(true);
+    expect(isOpen('byo:nvidia:meta-models/muse-spark-816b')).toBe(false);
+    expect(isOpen('byo:groq:meta-llama/llama-4-scout-17b-16e-instruct')).toBe(true);
+    // Case and extra slashes.
+    expect(isOpen('byo:groq:Meta-Llama/Llama-4-Scout')).toBe(true);
+    expect(isOpen('byo:nvidia:nvidia/llama-3.1-nemotron/variant:latest')).toBe(true);
+  });
+
   it('judges own-key models by model, not only provider', () => {
     expect(isOpen('byo:groq:llama-4-maverick')).toBe(true);
     expect(isOpen('byo:deepseek:deepseek-chat')).toBe(true);
