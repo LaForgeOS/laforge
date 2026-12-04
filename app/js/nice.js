@@ -1672,20 +1672,74 @@ const NICE = (() => {
       _tokenBalanceSub = null;
     }
     State.set('token_balance', null);
+    State.set('credit_usage', null);
+    clearTimeout(_usageTimer);
+    _usageSeq++; // a read still in flight belongs to the old account
   }
 
+  /* The last 30 days of spend (TokenConfig.summarizeUsage of the
+     credit_transactions 'charge' rows): text tokens in and out, dollars,
+     replies and the newest reply's model, for the account menu and the
+     Billing header. Read again a moment after the balance moves. */
+  const USAGE_DAYS = 30;
+  let _usageTimer = 0;
+  let _usageSeq = 0;
+  async function _loadCreditUsage(user) {
+    if (!user || !SB.isReady() || typeof TokenConfig === 'undefined' || !TokenConfig.summarizeUsage) return;
+    const seq = ++_usageSeq;
+    const since = new Date(Date.now() - USAGE_DAYS * 86400000).toISOString();
+    const rows = [];
+    try {
+      for (let page = 0; page < 20; page++) {
+        const { data, error } = await SB.client.from('credit_transactions')
+          .select('type, model, tokens_in, tokens_out, amount_micros, created_at')
+          .eq('type', 'charge').gte('created_at', since)
+          .order('created_at', { ascending: false })
+          .range(page * 1000, page * 1000 + 999);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+    } catch (err) {
+      console.warn('[NICE] Failed to load credit usage:', err.message);
+      return;
+    }
+    // A later read has started (or the account changed): this one is stale.
+    if (seq !== _usageSeq || (State.get('user') || {}).id !== user.id) return;
+    State.set('credit_usage', TokenConfig.summarizeUsage(rows));
+  }
+  function _reloadCreditUsageSoon() {
+    const user = State.get('user');
+    if (!user) return;
+    clearTimeout(_usageTimer);
+    _usageTimer = setTimeout(() => _loadCreditUsage(user), 2000);
+  }
+
+  let _usageUser = null;
   async function _loadTokenBalance(user) {
     if (!user || !SB.isReady()) return;
+    // Another account's usage must not price this one's balance meanwhile.
+    if (_usageUser !== user.id) {
+      State.set('credit_usage', null);
+      clearTimeout(_usageTimer);
+      // The balance feed listens for one account only.
+      if (_tokenBalanceSub) {
+        try { SB.client.removeChannel(_tokenBalanceSub); } catch { /* already gone */ }
+        _tokenBalanceSub = null;
+      }
+      _usageUser = user.id;
+    }
+    _loadCreditUsage(user);
     try {
+      // The dollar balance (billing by real tokens): { balance_micros,
+      // held_micros }. A user who never bought credit has no row; the
+      // realtime subscription below fills State when a purchase creates it,
+      // and a missing row reads as $0.00 (TokenConfig.availableMicros).
       const { data } = await SB.client
-        .from('token_balances')
-        .select('*')
+        .from('credit_balances')
+        .select('balance_micros, held_micros, lifetime_purchased_micros, updated_at')
         .eq('user_id', user.id)
         .maybeSingle();
-      // New free users have no row yet — the realtime subscription below
-      // populates State once the webhook creates one on first subscribe.
-      // UI reads `balance.pools` with optional chaining, so a missing row
-      // renders the zero-state correctly without a fabricated fallback.
       // The account may have been held back for its code meanwhile.
       if ((State.get('user') || {}).id !== user.id) return;
       if (data) State.set('token_balance', data);
@@ -1696,14 +1750,18 @@ const NICE = (() => {
     // Subscribe to realtime balance updates (e.g. after Stripe webhook credits)
     if (!_tokenBalanceSub) {
       _tokenBalanceSub = SB.client
-        .channel('token-balance')
+        .channel('credit-balance')
         .on('postgres_changes', {
           event: '*',
           schema: 'public',
-          table: 'token_balances',
+          table: 'credit_balances',
           filter: `user_id=eq.${user.id}`,
         }, (payload) => {
-          if (payload.new) State.set('token_balance', payload.new);
+          // A deleted row (the account going) clears the balance, not $0.00.
+          if (payload.eventType === 'DELETE') State.set('token_balance', null);
+          else if (payload.new) State.set('token_balance', payload.new);
+          // A reply was charged, or credit added: the 30-day usage moves too.
+          _reloadCreditUsageSoon();
         })
         .subscribe();
     }
@@ -2480,6 +2538,7 @@ const NICE = (() => {
       .forEach(k => State.on(k, _updateAlertIndicators));
     _paintMenuBalance();
     State.on('token_balance', _paintMenuBalance);
+    State.on('credit_usage', _paintMenuBalance);
 
     // Re-render current view when skin changes
     State.on('skin', () => {
@@ -2518,16 +2577,20 @@ const NICE = (() => {
     });
   }
 
-  // The Billing row shows the tokens left, so the balance is one click from
-  // anywhere; the title spells it out pool by pool.
+  // The Billing row shows about how many tokens the credit buys at the rate
+  // of the model used last (the credit itself before any paid model has
+  // been used; the title always has both). Nothing shows until there is a
+  // balance.
   function _paintMenuBalance() {
     const el = document.getElementById('menu-balance');
-    if (!el || typeof WalletView === 'undefined' || !WalletView.balanceParts) return;
-    const parts = WalletView.balanceParts(State.get('token_balance'));
-    el.hidden = !parts.length;
-    if (!parts.length) { el.textContent = ''; el.removeAttribute('title'); return; }
-    el.textContent = parts.reduce((n, p) => n + p.left, 0).toLocaleString();
-    el.title = parts.map(p => `${p.label}: ${p.left.toLocaleString()} tokens left`).join(', ');
+    if (!el || typeof TokenConfig === 'undefined') return;
+    const bal = State.get('token_balance');
+    el.hidden = !bal;
+    if (!bal) { el.textContent = ''; el.removeAttribute('title'); return; }
+    const left = TokenConfig.formatDollars(TokenConfig.availableMicros(bal));
+    const more = typeof WalletView !== 'undefined' && WalletView.tokensLeft ? WalletView.tokensLeft() : null;
+    el.textContent = more ? `${TokenConfig.formatTokens(more.n)} tokens` : left;
+    el.title = `${left} of credit left` + (more ? `, about ${TokenConfig.formatTokens(more.n)} tokens at ${more.name}'s rate` : '');
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced

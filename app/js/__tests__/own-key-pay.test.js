@@ -2,7 +2,7 @@
  * Paying for a La Forge model with the user's own key (desktop app): the
  * per-model choice (OwnKeys.payWith), the twin it resolves to
  * (ModelCatalog.ownTwin, mirroring nice-ai's *_MODEL_MAPs), and what
- * follows from it: no token price, no effort levels, no sign-in, and the
+ * follows from it: no credit price, no effort levels, no sign-in, and the
  * request going to the desktop app instead of nice-ai.
  */
 
@@ -77,10 +77,10 @@ describe('paying with my key', () => {
     OwnKeys.setPayWith('claude-4-7-opus', 'key');
     expect(OwnKeys.twin('claude-4-7-opus')).toBeNull();
     expect(LLMConfig.resolve('claude-4-7-opus')).toBe('claude-4-7-opus');
-    expect(LLMConfig.costLabel('claude-4-7-opus')).toMatch(/tokens a message/);
+    expect(LLMConfig.costLabel('claude-4-7-opus')).toBe('$8 / $40 per 1M tokens · about $0.0128 a short message');
   });
 
-  it('shows no token price, no effort levels and needs no sign-in on the key', async () => {
+  it('shows no credit price, no effort levels and needs no sign-in on the key', async () => {
     window.NiceDesktop = { llm: fakeLlm() };
     await OwnKeys.load();
     OwnKeys.setPayWith('claude-4-7-opus', 'key');
@@ -90,8 +90,8 @@ describe('paying with my key', () => {
     expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual([]);
     expect(LLMConfig.planAllows('claude-4-7-opus')).toBe(true);
     expect(LLMConfig.label('claude-4-7-opus')).toBe('Claude Opus 5.5');
-    // The same model on tokens keeps its price.
-    expect(LLMConfig.costLabel('claude-4-6-sonnet')).toMatch(/tokens a message/);
+    // A model on La Forge credit keeps its price.
+    expect(LLMConfig.costLabel('claude-4-6-sonnet')).toMatch(/^\$4 \/ \$20 per 1M tokens · about \$0\.0064 a short message$/);
   });
 
   it('sends the request to the desktop app, not nice-ai, whole on an older desktop app', async () => {
@@ -118,7 +118,7 @@ describe('paying with my key', () => {
 });
 
 describe('when the key can\'t take a model set to it', () => {
-  it("fails closed: no tokens spent, a reason given, and no token price shown", async () => {
+  it("fails closed: no credit spent, a reason given, and no credit price shown", async () => {
     const llm = fakeLlm({ anthropic: new Error('Invalid key') });
     llm.models = vi.fn(async () => { throw { code: 'EKEY', message: 'Invalid key' }; });
     window.NiceDesktop = { llm };
@@ -127,8 +127,9 @@ describe('when the key can\'t take a model set to it', () => {
     expect(OwnKeys.blocked('claude-4-7-opus')).toBe(true);
     expect(OwnKeys.unavailable('claude-4-7-opus')).toMatch(/Anthropic key's models didn't load \(Invalid key\)/);
     expect(LLMConfig.costLabel('claude-4-7-opus')).toBe('Your own key');
-    // La Forge's own price list still says what it costs in tokens.
-    expect(LLMConfig.tokenCost('claude-4-7-opus')).toBeGreaterThan(0);
+    // La Forge's own price list still says what it costs on credit.
+    expect(LLMConfig.cost('claude-4-7-opus')).toBe(0);
+    expect(LLMConfig.listCost('claude-4-7-opus')).toBe(TokenConfig.shortMessageMicros('claude-4-7-opus'));
 
     const invoke = vi.fn();
     const savedSB = globalThis.SB;
@@ -185,7 +186,7 @@ describe('the Models page', () => {
     const group = el.querySelector('.vault-pay[data-pay-model="claude-4-7-opus"]');
     expect(group).toBeTruthy();
     expect(group.getAttribute('role')).toBe('group');
-    expect([...group.querySelectorAll('button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['La Forge tokens', 'true'], ['My Anthropic key', 'false']]);
+    expect([...group.querySelectorAll('button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['La Forge credit', 'true'], ['My Anthropic key', 'false']]);
     expect(el.querySelector('.vault-pay[data-pay-model="claude-4-6-sonnet"]')).toBeNull(); // not on this key's list
     group.querySelector('[data-pay="key"]').click();
     expect(OwnKeys.payWith('claude-4-7-opus')).toBe('key');

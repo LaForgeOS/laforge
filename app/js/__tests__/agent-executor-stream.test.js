@@ -1,7 +1,7 @@
 /**
  * AgentExecutor streams a plain reply (no tools, no web search) to a caller
  * that passes onDelta: it reads nice-ai's Server-Sent Events, hands the text
- * over as it comes, and reports what the level cost from the `meta` event.
+ * over as it comes, and reports what the reply cost from the last `cost` event.
  * A refusal goes through the same error handling as a whole reply.
  */
 
@@ -48,30 +48,33 @@ const chat = (model = 'claude-4-7-opus') => AgentExecutor.converse(
   { tools: [], maxSteps: 1, effort: 'max', onDelta: (t) => seen.push(t) },
 );
 let seen;
+const COST = { micros: 1600, tokens_in: 12, tokens_out: 40, cached: 0, thinking: 0, searches: 0 };
 
 describe('AgentExecutor streaming', () => {
-  it('streams a plain reply, hands the text over as it comes, and reports the price', async () => {
+  it('streams a plain reply, hands the text over as it comes, and reports its cost', async () => {
     seen = [];
     globalThis.fetch = vi.fn(async (url, init) => {
       requests.push({ url, body: JSON.parse(init.body), auth: init.headers.Authorization });
       return sse([
-        ev('meta', { effort: { level: 'max', price: 16 } }),
+        ev('meta', { effort: { level: 'max' } }),
         ': keepalive\n\n',
         ev('message_start', { type: 'message_start', message: { usage: { input_tokens: 12, output_tokens: 1 } } }),
         delta('Hel'), delta('lo'),
         ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 40 } }),
         ev('message_stop', { type: 'message_stop' }),
+        ev('cost', { type: 'cost', cost: COST }),
       ]);
     });
     const turn = await chat().send('Hi');
     expect(requests[0].url).toBe('https://x.supabase.co/functions/v1/nice-ai');
     expect(requests[0].body).toMatchObject({ stream: true, effort: 'max', model: 'claude-4-7-opus' });
+    expect(requests[0].body.max_charge).toBeUndefined();
     expect(requests[0].auth).toBe('Bearer jwt');
     expect(SB.functions.invoke).not.toHaveBeenCalled();
     expect(seen).toEqual(['Hel', 'Hello']);
     expect(turn.text).toBe('Hello');
     // The input the provider counted goes with the call (the chat's context meter).
-    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, price: 16, inputTokens: 12 }]);
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST, inputTokens: 12 }]);
   });
 
   it('reads the normalized stream other providers send', async () => {
@@ -146,11 +149,11 @@ describe('AgentExecutor streaming', () => {
 });
 
 describe('AgentExecutor streaming, stopped', () => {
-  it('reports the price of a call that was stopped part way (nice-ai charged it)', async () => {
+  it('counts a call that was stopped part way (it pays for what it wrote), with no cost before its end', async () => {
     let stop = false;
     const body = new ReadableStream({
       start(c) {
-        c.enqueue(new TextEncoder().encode(ev('meta', { effort: { level: 'high', price: 8 } }) + delta('Part')));
+        c.enqueue(new TextEncoder().encode(ev('meta', { effort: { level: 'high' } }) + delta('Part')));
       },
     });
     globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
@@ -159,7 +162,85 @@ describe('AgentExecutor streaming, stopped', () => {
       { tools: [], maxSteps: 1, effort: 'high', onDelta: () => { stop = true; }, shouldStop: () => stop },
     ).send('Hi');
     expect(turn.stopped).toBe(true);
-    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, price: 8 }]);
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false }]);
+  });
+});
+
+describe('AgentExecutor streaming, stopped: the cost of what it wrote', () => {
+  // The cost event comes last and Stop cancels the reader, so a stopped
+  // reply in dollars reads what nice-ai charged its hold instead: the
+  // charge row in credit_transactions, written when the cut stream settles.
+  function ledger(rowsByCall) {
+    const calls = [];
+    return {
+      calls,
+      from: (table) => {
+        const q = { table, filters: {} };
+        const b = {
+          select: () => b,
+          eq: (k, v) => { q.filters[k] = v; return b; },
+          limit: () => { calls.push(q); const rows = rowsByCall[Math.min(calls.length - 1, rowsByCall.length - 1)]; return Promise.resolve({ data: rows, error: null }); },
+        };
+        return b;
+      },
+    };
+  }
+  const stoppedTurn = async (meta) => {
+    let stop = false;
+    const body = new ReadableStream({
+      start(c) { c.enqueue(enc.encode(ev('meta', meta) + delta('Part'))); },
+    });
+    globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    return AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => { stop = true; }, shouldStop: () => stop },
+    ).send('Hi');
+  };
+
+  it("reports a stopped reply's real charge, read by its hold once it settles", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const book = ledger([[], [{ amount_micros: -1600, tokens_in: 12, tokens_out: 40, tokens_cached: 0, tokens_thinking: 0, searches: 0 }]]);
+      Object.assign(globalThis.SB.client, { from: book.from });
+      const p = stoppedTurn({ hold: 'h-1' });
+      await vi.advanceTimersByTimeAsync(6000);
+      const turn = await p;
+      expect(turn.stopped).toBe(true);
+      expect(turn.calls[0].cost).toEqual(COST);
+      expect(book.calls.length).toBe(2); // not settled yet, then the charge
+      expect(book.calls[0]).toEqual({ table: 'credit_transactions', filters: { type: 'charge', hold_id: 'h-1' } });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('shows no cost when the charge has not settled in time, and never an estimate', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const book = ledger([[]]);
+      Object.assign(globalThis.SB.client, { from: book.from });
+      const p = stoppedTurn({ hold: 'h-2' });
+      await vi.advanceTimersByTimeAsync(6000);
+      const turn = await p;
+      expect(turn.stopped).toBe(true);
+      expect(turn.calls[0].cost).toBeUndefined();
+      expect(book.calls.length).toBe(5);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('reads nothing for a stopped reply moved to the free model', async () => {
+    const book = ledger([[]]);
+    Object.assign(globalThis.SB.client, { from: book.from });
+    const turn = await stoppedTurn({ hold: 'h-3', downgraded: { from: 'claude-4-7-opus', to: 'gemini-2-5-flash' } });
+    expect(turn.stopped).toBe(true);
+    expect(book.calls.length).toBe(0);
+  });
+
+  it('reads nothing for a stopped reply with no hold (token billing, own key)', async () => {
+    const book = ledger([[]]);
+    Object.assign(globalThis.SB.client, { from: book.from });
+    const turn = await stoppedTurn({ effort: { level: 'high' } });
+    expect(turn.stopped).toBe(true);
+    expect(turn.calls[0].cost).toBeUndefined();
+    expect(book.calls.length).toBe(0);
   });
 });
 
@@ -220,132 +301,99 @@ describe('AgentExecutor streaming, meta in pieces', () => {
 describe('AgentExecutor streaming, meta for the caller', () => {
   it("hands nice-ai's meta to onMeta before the text", async () => {
     const seen = [];
-    globalThis.fetch = vi.fn(async () => sse([ev('meta', { effort: { level: 'low', price: 4 } }), delta('Hi')]));
+    globalThis.fetch = vi.fn(async () => sse([ev('meta', { effort: { level: 'low' } }), delta('Hi')]));
     await AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
       { tools: [], maxSteps: 1, onMeta: (m) => seen.push(['meta', m]), onDelta: (t) => seen.push(['text', t]) },
     ).send('Hi');
-    expect(seen[0]).toEqual(['meta', { effort: { level: 'low', price: 4 } }]);
+    expect(seen[0]).toEqual(['meta', { effort: { level: 'low' } }]);
     expect(seen[1]).toEqual(['text', 'Hi']);
   });
 });
 
-describe('AgentExecutor price by size', () => {
-  it('caps the charge at what the caller showed, and reads the total nice-ai charged', async () => {
+describe('AgentExecutor billing by real tokens', () => {
+  // Opus at $8 / $40 per 1M tokens (×2): a typical 500-token reply is 2¢,
+  // so a step passes 5¢ once its input passes 3,750 tokens (15,000 chars).
+  const LONG = 'y'.repeat(20000);
+  const opus = () => ({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } });
+
+  it('sends no cap and reads the cost from a stream\'s last event', async () => {
     let sent;
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([ev('meta', { price: { base: 8, blocks: 3, total: 24 } }), delta('ok')]); });
-    const turn = await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 24 },
-    ).send('y'.repeat(8000 * 4 * 2 + 10));
-    expect(sent.max_charge).toBe(24);
-    expect(sent.blocks).toBeUndefined();
-    expect(turn.calls[0].price).toBe(24);
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok'), ev('cost', { type: 'cost', cost: COST })]); });
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {} }).send('Hi');
+    expect(sent.max_charge).toBeUndefined();
+    expect(turn.calls[0].cost).toEqual(COST);
   });
 
-  it('caps a short step at two blocks without asking', async () => {
-    let sent;
+  it('reads the cost from a whole reply too', async () => {
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: 'whole' }], cost: COST }, error: null }));
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1 }).send('Hi');
+    expect(turn.calls[0].cost).toEqual(COST);
+    expect(SB.functions.invoke.mock.calls[0][1].body.max_charge).toBeUndefined();
+  });
+
+  it('leaves the cost off a whole reply that names none', async () => {
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1 }).send('Hi');
+    expect(turn.calls[0]).not.toHaveProperty('cost');
+  });
+
+  it('does not ask under 5¢', async () => {
     const onCostAsk = vi.fn(async () => true);
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
-    await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk },
-    ).send('Hi');
-    expect(sent.max_charge).toBe(16);
+    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send('Hi');
     expect(onCostAsk).not.toHaveBeenCalled();
+    expect(turn.text).toBe('ok');
   });
 
-  it('asks before a step longer than two blocks and caps it at the total shown', async () => {
-    let sent;
+  it('asks before a step estimated over 5¢, in micros, and Continue sends it', async () => {
     const onCostAsk = vi.fn(async () => true);
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
-    await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk },
-    ).send('y'.repeat(8000 * 4 * 2 + 10));
-    expect(onCostAsk).toHaveBeenCalledWith(expect.objectContaining({ model: 'claude-4-7-opus', base: 8, blocks: 3, total: 24 }));
-    expect(sent.max_charge).toBe(24);
+    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send(LONG);
+    expect(onCostAsk).toHaveBeenCalledTimes(1);
+    const asked = onCostAsk.mock.calls[0][0];
+    expect(asked).toMatchObject({ model: 'claude-4-7-opus', stepIndex: 0 });
+    // The system prompt the step sends counts too, so it is above the
+    // conversation's own estimate.
+    expect(asked.micros).toBeGreaterThan(TokenConfig.estimateMicros('claude-4-7-opus', [{ role: 'user', content: LONG }]));
+    expect(asked.micros).toBeGreaterThan(TokenConfig.ESTIMATE_LINE_MICROS);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(turn.text).toBe('ok');
   });
 
   it('sends nothing when the long step is stopped', async () => {
     globalThis.fetch = vi.fn();
-    const turn = await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk: async () => false },
-    ).send('y'.repeat(8000 * 4 * 2 + 10));
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk: async () => false }).send(LONG);
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(turn.stopped).toBe(true);
     expect(turn.costDeclined).toBe(true);
   });
 
-  it('with no one to ask, a long step goes out capped at two blocks (nice-ai refuses it)', async () => {
-    let sent;
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
-    await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {} },
-    ).send('y'.repeat(8000 * 4 * 2 + 10));
-    expect(sent.max_charge).toBe(16);
-  });
-
-  it("asks again at nice-ai's count when it counts the step higher, and sends it at that price", async () => {
-    const bodies = [];
-    const onCostAsk = vi.fn(async () => true);
-    globalThis.fetch = vi.fn(async (url, init) => {
-      bodies.push(JSON.parse(init.body));
-      if (bodies.length === 1) return new Response(JSON.stringify({ error: 'more than shown', code: 'price_changed', price: { base: 8, blocks: 4, total: 32 } }), { status: 409, headers: { 'Content-Type': 'application/json' } });
-      return sse([delta('ok')]);
-    });
-    const turn = await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk },
-    ).send('Hi');
-    expect(onCostAsk).toHaveBeenCalledWith(expect.objectContaining({ base: 8, blocks: 4, total: 32 }));
-    expect(bodies.map(b => b.max_charge)).toEqual([16, 32]);
+  it('with no one to ask, a long step goes out (the chat shows its estimate itself)', async () => {
+    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {} }).send(LONG);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     expect(turn.text).toBe('ok');
   });
 
-  it('puts no cap on a free model', async () => {
+  it('never asks about a free model', async () => {
+    const onCostAsk = vi.fn(async () => true);
     let sent;
     globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
     await AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'gemini-2-5-flash', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {} },
+      { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk },
     ).send('y'.repeat(100000));
+    expect(onCostAsk).not.toHaveBeenCalled();
     expect(sent.max_charge).toBeUndefined();
   });
 
-  it("hands back nice-ai's price on a refusal over the price shown, with no out-of-tokens toast", async () => {
-    const handleBillingError = vi.fn();
-    globalThis.Subscription = { handleBillingError };
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'This message costs 24 tokens (3 × 8), more than the 8 shown.', code: 'price_changed', price: { base: 8, blocks: 3, total: 24 } }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
-    const turn = await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 8 },
-    ).send('Hi');
+  it('shows a 409 as an error, with no price to re-ask at', async () => {
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'Conflict', code: 'price_changed', price: { total: 24 } }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
+    const onCostAsk = vi.fn(async () => true);
+    const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send('Hi');
     expect(turn.error).toBeTruthy();
-    expect(turn.priceChanged).toEqual({ base: 8, blocks: 3, total: 24 });
-    expect(handleBillingError).not.toHaveBeenCalled();
-    delete globalThis.Subscription;
-  });
-
-  it("shows nice-ai's refusal of a message over the price shown", async () => {
-    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'This message costs 24 tokens (3 × 8), more than the 8 shown. Send it again to pay that.', code: 'price_changed' }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
-    const turn = await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 8 },
-    ).send('Hi');
-    expect(turn.error).toBeTruthy();
-    expect(String(turn.text)).toMatch(/more than the 8 shown/);
-    expect(turn.priceChanged).toBeUndefined(); // (this 409 carried no price)
-  });
-
-  it('reads the total from a whole reply too', async () => {
-    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: 'whole' }], price: { base: 8, blocks: 2, total: 16 } }, error: null }));
-    const turn = await AgentExecutor.converse(
-      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
-      { tools: [], maxSteps: 1 },
-    ).send('Hi');
-    expect(turn.calls[0].price).toBe(16);
+    expect(turn.priceChanged).toBeUndefined();
+    expect(onCostAsk).not.toHaveBeenCalled();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });

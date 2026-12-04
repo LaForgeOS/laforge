@@ -24,19 +24,36 @@ describe('DocsView AI Models table', () => {
       [...tr.querySelectorAll('td')].map(td => td.textContent.trim()));
   }
 
-  it('prices each model in tokens a message, more for long ones', () => {
+  it('prices each model per 1M tokens, with about what a short message costs', () => {
     const byName = Object.fromEntries(rows().map(r => [r[0], r]));
     expect(byName['Gemini 3.5 Flash-Lite'][2]).toBe('Free');
-    expect(byName['GPT-6 Luna'][2]).toBe('1 token a message, more for long ones');
-    expect(byName['Claude Sonnet 5.5'][2]).toBe(`${TokenConfig.weightFor('claude-4-6-sonnet')} tokens a message, more for long ones`);
+    expect(byName['GPT-6 Luna'][2]).toBe('$0.20 / $1 per 1M tokens · about $0.0003 a short message');
+    expect(byName['Claude Sonnet 5.5'][2]).toBe(LLMConfig.costLabel('claude-4-6-sonnet'));
+    expect(byName['Claude Sonnet 5.5'][2]).toBe('$4 / $20 per 1M tokens · about $0.0064 a short message');
   });
 
   it('has a price for every catalog model except the free ones', () => {
     ModelCatalogList().filter(m => !TokenConfig.isFreeModel(m.id))
-      .forEach(m => expect(TokenConfig.weightFor(m.id), m.id).toBeGreaterThan(0));
+      .forEach(m => expect(TokenConfig.shortMessageMicros(m.id), m.id).toBeGreaterThan(0));
   });
 
   it('fills the notes column from the catalog', () => {
     rows().forEach(r => expect(r[3]).not.toBe(''));
+  });
+});
+
+describe('DocsView Pricing page', () => {
+  it('states the bonus the purchase code gives', () => {
+    const el = document.createElement('div');
+    window.location.hash = '#/docs?s=tokens';
+    DocsView.render(el);
+    const text = el.textContent;
+    expect(text).toContain('$5 to $1,000');
+    // $25 gets $27.50 and $50 gets $62.50 (bonusCents).
+    expect(25 + TokenConfig.bonusCents(25) / 100).toBe(27.5);
+    expect(text).toContain('$27.50');
+    expect(50 + TokenConfig.bonusCents(50) / 100).toBe(62.5);
+    expect(text).toContain('$62.50 to $1,250');
+    expect(1000 + TokenConfig.bonusCents(1000) / 100).toBe(1250);
   });
 });

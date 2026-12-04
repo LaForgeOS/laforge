@@ -718,6 +718,30 @@ describe('CodeView in the desktop app', () => {
     expect(sendLabel(el)).toBe('Send');
   });
 
+  it('adds what the turn used in tokens and dollars when nice-ai said what its steps cost', async () => {
+    const calls = [
+      { cost: { micros: 30_000, tokens_in: 10_000, tokens_out: 700 } },
+      { tool: 'read_file' },
+      { cost: { micros: 12_000, tokens_in: 2_400, tokens_out: 503 } },
+    ];
+    const send = vi.fn(async () => ({ text: 'Done', done: true, calls }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes).toContain('3 steps · 12.4K in · 1,203 out · $0.042');
+  });
+
+  it('adds no usage line when no step said what it cost (own key)', async () => {
+    const send = vi.fn(async () => ({ text: 'Done', done: true, calls: [{ tool: 'read_file' }] }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    expect([...el.querySelectorAll('.code-msg-note')].some(n => / in · .* out · \$/.test(n.textContent))).toBe(false);
+  });
+
   it('appends new messages to a log region instead of repainting the thread', async () => {
     const model = slowModel();
     const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
@@ -806,6 +830,13 @@ describe('CodeView in the desktop app', () => {
     await flush();
     expect(model.send).toHaveBeenLastCalledWith('next');
     expect(el.querySelector('.code-msg-assistant').textContent).toBe('second answer');
+  });
+
+  it('names a paid model with its rates per 1M tokens and the 5¢ line', async () => {
+    globalThis.LLM_MODELS = [{ id: 'claude-4-7-opus', label: 'Opus' }];
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' }, enabled_models: { 'claude-4-7-opus': true } } });
+    const option = el.querySelector('#code-model option[value="claude-4-7-opus"]');
+    expect(option.textContent).toBe('Opus ($8 / $40 per 1M tokens, asks above 5¢ a step)');
   });
 
   it('sends with the model picked in the prompt bar, also after the conversation started', async () => {
@@ -1023,13 +1054,15 @@ describe('CodeView agent tools', () => {
   });
 
   describe('long steps', () => {
-    const long = { model: 'claude-4-7-opus', base: 8, blocks: 3, total: 24, stepIndex: 2 };
+    // 60,000 micros: about 6¢, over the 5¢ line.
+    const long = { model: 'claude-4-7-opus', micros: 60000, stepIndex: 2 };
 
-    it('asks before a long step with its price, and Continue sends it', async () => {
+    it('asks before a long step with its price in dollars, and Continue sends it', async () => {
       const { el, opts } = await started();
       const answer = opts.onCostAsk(long);
       await flush();
-      expect(ask(el).textContent).toContain('This step is long: 3 × 8 tokens = 24 tokens.');
+      expect(ask(el).textContent).toContain('This step costs about $0.06.');
+      expect(ask(el).querySelector('.code-ask-note').textContent).toBe('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input, with Code\'s instructions and tools, and room for a long reply.');
       expect(ask(el).getAttribute('aria-label')).toBe('Price');
       expect(ask(el).querySelector('[data-answer="once"]').textContent).toBe('Continue');
       expect(ask(el).querySelector('[data-answer="deny"]').textContent).toBe('Stop');
@@ -1049,30 +1082,30 @@ describe('CodeView agent tools', () => {
       await expect(answer).resolves.toBe(false);
     });
 
-    it('stops asking for the conversation after Always allow', async () => {
+    it('stops asking for the conversation after Always allow, whatever the step costs on that model', async () => {
       const { el, opts } = await started();
       const first = opts.onCostAsk(long);
       await flush();
-      expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow for this conversation');
+      expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow long steps on Claude Opus 5.5 for this conversation');
       click(el, 'always');
       await expect(first).resolves.toBe(true);
-      await expect(opts.onCostAsk({ ...long, blocks: 5, total: 40 })).resolves.toBe(true);
+      await expect(opts.onCostAsk({ ...long, micros: 400000 })).resolves.toBe(true);
       // Edits still ask.
       opts.onApprovalNeeded(edit);
       await flush();
       expect(ask(el).textContent).toContain('Allow Code to edit');
     });
 
-    it('asks again on a pricier model after Always allow', async () => {
+    it('asks again on another model after Always allow', async () => {
       const { el, opts } = await started();
-      const first = opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', base: 1, total: 3 });
+      const first = opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', micros: 55000 });
       await flush();
       click(el, 'always');
       await expect(first).resolves.toBe(true);
-      await expect(opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', base: 1, blocks: 6, total: 6 })).resolves.toBe(true);
+      await expect(opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', micros: 90000 })).resolves.toBe(true);
       opts.onCostAsk(long);
       await flush();
-      expect(ask(el).textContent).toContain('3 × 8 tokens = 24 tokens');
+      expect(ask(el).textContent).toContain('This step costs about $0.06.');
     });
 
     it('still asks in Bypass permissions: it is money, not file safety', async () => {
@@ -1082,7 +1115,7 @@ describe('CodeView agent tools', () => {
       mode.dispatchEvent(new Event('change', { bubbles: true }));
       opts.onCostAsk(long);
       await flush();
-      expect(ask(el).textContent).toContain('This step is long');
+      expect(ask(el).textContent).toContain('This step costs about $0.06.');
     });
   });
 

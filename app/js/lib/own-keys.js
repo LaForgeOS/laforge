@@ -202,7 +202,7 @@ const OwnKeys = (() => {
     const maker = twinMaker(id) || 'provider';
     const g = typeof ModelCatalog !== 'undefined' && ModelCatalog.ownTwin && ModelCatalog.ownTwin(id) ? _groups.get(ModelCatalog.ownTwin(id).provider) : null;
     const why = !g ? `there is no ${maker} key on this computer` : g.error ? `your ${maker} key's models didn't load (${g.error})` : `your ${maker} key doesn't list this model`;
-    return `This model is set to pay with your own ${maker} key, but ${why}. Check Models › Keys, or switch it to La Forge tokens on its card.`;
+    return `This model is set to pay with your own ${maker} key, but ${why}. Check Models › Keys, or switch it to La Forge credit on its card.`;
   }
 
   /** Waits for the key lists, so resolve() sees them, when a choice could depend on them. */

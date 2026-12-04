@@ -295,13 +295,13 @@ const Subscription = (() => {
     if (!body || !body.code) return false;
     if (typeof Notify === 'undefined') return true;
 
-    // One token balance since 2026-12-03: every block is "not enough
-    // tokens", and the way out is the Billing page. Old plan codes from a
-    // stale server read the same way.
-    const title   = 'Not enough tokens';
-    const message = body.error || "You're out of tokens. Buy tokens on the Billing page, or switch to a free model.";
-    const action  = 'Buy tokens';
-    // Persistent, with a way to act on it: Billing, where tokens are bought.
+    // One balance in dollars (billing by real tokens): every block is "not
+    // enough credit", and the way out is the Billing page. Older codes from
+    // a stale server read the same way.
+    const title   = 'Not enough credit';
+    const message = body.error || "You're out of credit. Add credit on the Billing page, or switch to a free model.";
+    const action  = 'Add credit';
+    // Persistent, with a way to act on it: Billing, where credit is added.
     Notify.send({
       title, message, type: 'budget_alert', persistent: true,
       actionLabel: action,
@@ -317,7 +317,7 @@ const Subscription = (() => {
   /** Surface a single toast per (from) model when nice-ai's auto_downgrade
       kicked in. Body shape from nice-ai v85:
         { from, to, reason, message }
-      Reason is insufficient_tokens now that there are no plans. */
+      Reason is insufficient_credit (insufficient_tokens from an older server). */
   function handleDowngrade(downgraded) {
     if (!downgraded || typeof downgraded.from !== 'string') return false;
     if (typeof Notify === 'undefined') return false;
@@ -328,7 +328,7 @@ const Subscription = (() => {
     // model instead.
     const name = typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(downgraded.from) : downgraded.from;
     const title = 'Switched to a free model';
-    const message = `Your balance didn't cover ${name}, so a free model answered. Buy tokens on the Billing page to use ${name} again.`;
+    const message = `Your balance didn't cover ${name}, so a free model answered. Add credit on the Billing page to use ${name} again.`;
     Notify.send({ title, message, type: 'budget_alert' });
     return true;
   }
@@ -438,7 +438,7 @@ const Subscription = (() => {
   function buyTopUp(topUpId) {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to buy tokens.', type: 'warning' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to add credit.', type: 'warning' });
       return;
     }
     const cfg = typeof StripeConfig !== 'undefined' ? StripeConfig.getTopUp(topUpId) : null;
@@ -449,22 +449,23 @@ const Subscription = (() => {
     _openPaymentLink(_withUserRef(cfg.paymentLinkUrl, user));
   }
 
-  /** Buy `tokens` La Forge tokens (100 to 50,000, in hundreds) at
-      TokenConfig.packPrice. The stripe-tokens function prices the purchase
-      itself and returns a Stripe Checkout URL; the webhook credits the
-      balance once it's paid. Resolves false when it couldn't start. */
-  async function buyTokens(tokens) {
+  /** Add `dollars` of La Forge credit (whole dollars, $5 to $1,000), with
+      its volume bonus (TokenConfig.bonusCents). The stripe-tokens function
+      prices the purchase itself and returns a Stripe Checkout URL; the
+      webhook credits the balance once it's paid. Resolves false when it
+      couldn't start. */
+  async function buyCredit(dollars) {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user) {
       if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open();
-      else if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in to buy tokens', message: 'Sign in first, then buy tokens.', type: 'warning' });
+      else if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in to add credit', message: 'Sign in first, then add credit.', type: 'warning' });
       return false;
     }
-    if (typeof TokenConfig === 'undefined' || !TokenConfig.validTokens(tokens)) return false;
+    if (typeof TokenConfig === 'undefined' || !TokenConfig.validDollars(dollars)) return false;
     if (typeof SB === 'undefined' || !SB.isReady || !SB.isReady()) return false;
     const mode = (typeof StripeConfig !== 'undefined' && StripeConfig.activeMode) ? StripeConfig.activeMode() : 'live';
     try {
-      const { data, error } = await SB.client.functions.invoke('stripe-tokens', { body: { tokens, mode } });
+      const { data, error } = await SB.client.functions.invoke('stripe-tokens', { body: { dollars, mode } });
       if (error || !data || !data.url) throw error || new Error('no checkout');
       _openPaymentLink(data.url);
       return true;
@@ -584,7 +585,7 @@ const Subscription = (() => {
     const next = { ...current };
     for (const [modelId, meta] of Object.entries(TokenConfig.MODELS)) {
       // Free models are always enabled.
-      if (!meta || meta.pool === null || meta.weight === 0) {
+      if (!meta || meta.pool === null) {
         next[modelId] = true;
         continue;
       }
@@ -634,7 +635,7 @@ const Subscription = (() => {
     subscribe,
     setAddon,
     buyTopUp,
-    buyTokens,
+    buyCredit,
     upgradeSpaceship,
     openBillingPortal,
     handleBillingError,
