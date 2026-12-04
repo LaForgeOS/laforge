@@ -1358,7 +1358,8 @@ const AgentExecutor = (() => {
       // Stopped by the caller: what arrived, for it to drop or keep. A reply
       // in dollars is still charged for what it used (nice-ai settles it
       // when the stream is cut), so read that charge to show it.
-      // A reply moved to the free model is priced free; nothing to read.
+      // A reply moved to the free model (nice-ai's auto_downgrade only ever
+      // moves to it) is priced free; nothing to read.
       if (!meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
         const cost = await _settledCost(meta.hold);
         if (cost) meta.cost = cost;

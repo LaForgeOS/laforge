@@ -81,6 +81,7 @@ describe('TokenConfig — prices by real tokens', () => {
     // On Opus ($8 / $40 a million): 13,798 in and 1,000 out.
     expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs)).toBe(13798 * 8 + 1000 * 40);
     expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs, { outputTokens: 0 })).toBe(13798 * 8);
+    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs, null)).toBe(13798 * 8 + 1000 * 40);
     expect(TokenConfig.estimateMicros('gemini-2-5-flash', msgs)).toBe(0);
     // The context meter's count leaves system messages out, as before.
     expect(TokenConfig.estimateInputTokens(msgs)).toBe(1000);
