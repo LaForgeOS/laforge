@@ -3,7 +3,7 @@
  * -webkit-app-region, so these read the stylesheet's text.
  *
  * With the sidebar closed, a page whose header row moves the window gets
- * no extra drag strip (`.app-main::before`), so every header that strip
+ * no extra drag strip (`.app-drag-strip`), so every header that strip
  * skips must be a drag region itself, with its controls cut out.
  */
 
@@ -21,10 +21,10 @@ const regions = (value, text = css) => [...text.matchAll(/([^{}]+)\{[^{}]*-webki
   .map(m => m[1].trim());
 
 // The elements a `.desktop-mac :is(a, b, c)` drag rule names, one by one.
-// The strip rule (`::before`) is left out: its own :not(:has(...)) names
-// the very headers it skips, and must not count as making them draggable.
+// The strip rule is left out: its own :not(:has(...)) names the very
+// headers it skips, and must not count as making them draggable.
 const dragged = (text = css) => regions('drag', text)
-  .filter(sel => !sel.includes('::before'))
+  .filter(sel => !sel.includes('.app-drag-strip'))
   .flatMap(sel => {
     const list = sel.match(/^\.desktop-mac\s+:is\(([^)]*)\)$/);
     return list ? list[1].split(',').map(x => x.trim()) : [sel.replace(/^\.desktop-mac\s+/, '')];
@@ -32,11 +32,18 @@ const dragged = (text = css) => regions('drag', text)
 
 describe('Mac window drag regions', () => {
   it('drags the window from every header the closed sidebar\'s strip skips', () => {
-    const strip = css.match(/\.app-main:not\(:has\(([^{]+)\)\)::before/);
+    const strip = css.match(/\.app-main:not\(:has\(([^{]+)\)\)\s*>\s*\.app-drag-strip/);
     expect(strip, 'the drag strip for pages without a header row').toBeTruthy();
     const skipped = strip[1].split(',').map(s => s.trim().replace(/:not\(\[hidden\]\)/, ''));
     const drag = dragged();
     for (const sel of skipped) expect(drag, sel).toContain(sel);
+  });
+
+  it('draws the strip on its own element, not on .app-main::before (NICE hides that box, other themes draw on it)', () => {
+    expect(regions('drag').some(sel => /::?(before|after)\b/.test(sel)), 'no drag region on a pseudo-element').toBe(false);
+    const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../index.html'), 'utf8');
+    expect(html).toMatch(/<main class="app-main"[^>]*>\s*(<!--[\s\S]*?-->\s*)?<div class="app-drag-strip" aria-hidden="true"><\/div>/);
+    expect(css).toMatch(/(^|\})\s*\.app-drag-strip\s*\{\s*display:\s*none/);
   });
 
   it("drags from both of Code's header rows, keeping their buttons clickable", () => {

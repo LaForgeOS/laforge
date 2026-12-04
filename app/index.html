@@ -387,6 +387,10 @@
 
 <!-- ═══ MAIN CONTENT ═══ -->
 <main class="app-main" role="main">
+  <!-- The Mac app, sidebar closed, a page with no header row: the strip
+       along the top that moves the window (app.css). Its own element:
+       .app-main::before is the themes' (NICE hides it, others draw on it). -->
+  <div class="app-drag-strip" aria-hidden="true"></div>
   <!-- A page's header row, level with the sidebar's: its name and main
        actions. Views that draw their own (the chat, Code) set ownHead. -->
   <header class="page-head" id="app-page-head" hidden>
