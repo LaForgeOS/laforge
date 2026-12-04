@@ -216,3 +216,44 @@ describe('TokenConfig estimates a message', () => {
     expect(TokenConfig.estimateInputTokens(null)).toBe(0);
   });
 });
+
+describe('text tokens beside dollars', () => {
+  it('formats token counts compactly', () => {
+    expect(TokenConfig.formatTokens(0)).toBe('0');
+    expect(TokenConfig.formatTokens(75)).toBe('75');
+    expect(TokenConfig.formatTokens(1231)).toBe('1,231');
+    expect(TokenConfig.formatTokens(9999)).toBe('9,999');
+    expect(TokenConfig.formatTokens(10_000)).toBe('10K');
+    expect(TokenConfig.formatTokens(48_200)).toBe('48.2K');
+    expect(TokenConfig.formatTokens(999_949)).toBe('999.9K');
+    expect(TokenConfig.formatTokens(999_950)).toBe('1M');
+    expect(TokenConfig.formatTokens(1_200_000)).toBe('1.2M');
+    expect(TokenConfig.formatTokens(16_540_000)).toBe('16.5M');
+    expect(TokenConfig.formatTokens(2_000_000_000)).toBe('2B');
+    expect(TokenConfig.formatTokens(-5)).toBe('0');
+    expect(TokenConfig.formatTokens(null)).toBe('0');
+  });
+
+  it('sums the charges of the last 30 days: tokens in and out, dollars, replies, newest model', () => {
+    const rows = [
+      { type: 'charge', model: null, tokens_in: null, tokens_out: null, amount_micros: -1_000 },
+      { type: 'charge', model: 'deepseek-v4-flash', tokens_in: 1000, tokens_out: 50, amount_micros: -200 },
+      { type: 'topup', model: null, amount_micros: 5_000_000 },
+      { type: 'charge', model: 'claude-4-6-sonnet', tokens_in: 156, tokens_out: 25, amount_micros: -100 },
+    ];
+    expect(TokenConfig.summarizeUsage(rows)).toEqual({ tokensIn: 1156, tokensOut: 75, micros: 1_300, replies: 3, lastModel: 'deepseek-v4-flash' });
+    expect(TokenConfig.summarizeUsage(null)).toEqual({ tokensIn: 0, tokensOut: 0, micros: 0, replies: 0, lastModel: null });
+  });
+
+  it('says about how many tokens credit buys at a 3:1 mix of input to output', () => {
+    const r = TokenConfig.rateFor('claude-4-6-sonnet');
+    const perToken = 0.75 * r.input + 0.25 * r.output;
+    expect(TokenConfig.tokensFor('claude-4-6-sonnet', 5_000_000)).toBe(Math.floor(5_000_000 / perToken));
+    // $1 at a blended $1 a million tokens is a million tokens.
+    expect(TokenConfig.tokensFor('claude-4-6-sonnet', perToken * 1_000_000)).toBe(1_000_000);
+    expect(TokenConfig.tokensFor('claude-4-6-sonnet', 0)).toBe(0);
+    expect(TokenConfig.tokensFor('claude-4-6-sonnet', -10)).toBe(0);
+    expect(TokenConfig.tokensFor('gemini-2-5-flash', 5_000_000)).toBe(0);
+    expect(TokenConfig.tokensFor('no-such-model', 5_000_000)).toBe(0);
+  });
+});

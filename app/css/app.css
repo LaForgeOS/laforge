@@ -9216,6 +9216,8 @@ html:has(.space-reactor) .jv-pp-reactor {
 /* Top right, even where the header's actions sit left (phones). */
 .wallet-head-balance { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; font-size: var(--text-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .wallet-head-part { white-space: nowrap; }
+.wallet-used-tokens { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.wallet-more-tokens { margin-top: 4px; }
 .wallet-head-num { color: var(--text); font-weight: var(--fw-medium); }
 .wallet-head-sep { margin: 0 8px; }
 .side-popover-count { margin-left: auto; font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }

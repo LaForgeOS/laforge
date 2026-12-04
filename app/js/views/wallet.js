@@ -80,7 +80,7 @@ const WalletView = (() => {
   async function render(el) {
     // Nothing learnt from an earlier render carries over: it may have been
     // another account's, or a balance that has since moved.
-    _personal = null; _low = false; _pace = null;
+    _personal = null; _low = false; _pace = null; _summary = null;
     const seq = ++_renders;
     try { await _awaitBalance(); } catch { /* ignore */ }
     if (typeof UpgradeModal !== 'undefined' && UpgradeModal.checkReturn) UpgradeModal.checkReturn();
@@ -105,10 +105,11 @@ const WalletView = (() => {
             ${user ? `
             <div class="wallet-balance-top">
               <div><span class="wallet-label">Your credit</span><span class="wallet-big">${_usd(left)}</span></div>
-              <div class="wallet-balance-used"><span class="wallet-label">Used in the last 30 days</span><span class="wallet-mid" id="wallet-used">…</span></div>
+              <div class="wallet-balance-used"><span class="wallet-label">Used in the last 30 days</span><span class="wallet-mid" id="wallet-used">…</span><span class="wallet-label wallet-used-tokens" id="wallet-used-tokens"></span></div>
             </div>
             <div class="wallet-meter" aria-hidden="true"><span id="wallet-meter-fill" style="width:${left > 0 ? 100 : 0}%"></span></div>
             <p class="wallet-label wallet-meter-caption" id="wallet-meter-caption"></p>
+            <p class="wallet-note wallet-more-tokens" id="wallet-more-tokens" hidden></p>
             <p class="wallet-note"><span class="wallet-balance-pace" data-pace="credit"></span> Credit never expires. Each reply is charged for the text tokens it really uses, at its model's rate.</p>
             <div class="wallet-low" id="wallet-low" hidden>
               <span class="status-dot dot-a" aria-hidden="true"></span>
@@ -196,12 +197,33 @@ const WalletView = (() => {
     if (typeof State !== 'undefined' && State.on) {
       if (_offBalance) _offBalance();
       State.on('token_balance', _onBalance);
-      _offBalance = () => { State.off && State.off('token_balance', _onBalance); _offBalance = null; };
+      State.on('credit_usage', _onBalance);
+      _offBalance = () => { if (State.off) { State.off('token_balance', _onBalance); State.off('credit_usage', _onBalance); } _offBalance = null; };
     }
     _bindEvents(el);
     _paintBuy(el, start);
     _paintTask(el);
     if (user) _loadTransactions(seq);
+  }
+
+  // The last 30 days' usage: this page's own read once it has loaded, else
+  // the one nice.js keeps for the account menu (State credit_usage).
+  let _summary = null;
+  const _usage = () => _summary || (typeof State !== 'undefined' && State.get('credit_usage')) || null;
+
+  // About how many more text tokens the credit buys on the model you used
+  // last (or the chat's model), at a typical 3:1 mix of input to output.
+  function _paintMoreTokens() {
+    const el = document.getElementById('wallet-more-tokens');
+    if (!el) return;
+    const u = _usage();
+    let model = u && u.lastModel;
+    if (!model || TokenConfig.isFreeModel(model)) {
+      try { model = localStorage.getItem(Utils.KEYS.chatModel); } catch { model = null; }
+    }
+    const n = model && !TokenConfig.isFreeModel(model) ? TokenConfig.tokensFor(model, _left()) : 0;
+    el.hidden = !n;
+    el.textContent = n ? `About ${TokenConfig.formatTokens(n)} more tokens at ${_modelName({ model })}'s rate.` : '';
   }
 
   // Top right of the Billing header: the credit left, for anyone signed in.
@@ -211,7 +233,9 @@ const WalletView = (() => {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (!slot) return;
     if (!State.get('user')) { slot.innerHTML = ''; return; }
-    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_esc(_usd(_left()))}</span> credit</span></span>`;
+    const u = _usage();
+    const used = u ? `<span class="wallet-head-part"><span class="wallet-head-num">${_esc(TokenConfig.formatTokens(u.tokensIn + u.tokensOut))}</span> tokens used</span>` : '';
+    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_esc(_usd(_left()))}</span> credit</span>${used ? '<span class="wallet-head-sep" aria-hidden="true">·</span>' + used : ''}</span>`;
   }
 
   /* ── The slider ────────────────────────────────────────────── */
@@ -409,6 +433,7 @@ const WalletView = (() => {
   function _onBalance() {
     _paintLow();
     _paintHeadBalance();
+    _paintMoreTokens();
   }
 
   function _paintPace(spend) {
@@ -418,6 +443,12 @@ const WalletView = (() => {
     const days = Math.min(USAGE_DAYS, Math.max(1, (Date.now() - firstAt) / 86400000));
     const perDay = spent ? spent / days : 0;
 
+    _summary = TokenConfig.summarizeUsage(spend);
+    const usedTokens = document.getElementById('wallet-used-tokens');
+    if (usedTokens) {
+      const t = _summary.tokensIn + _summary.tokensOut;
+      usedTokens.textContent = t ? `${TokenConfig.formatTokens(t)} tokens · ${TokenConfig.formatTokens(_summary.tokensIn)} in · ${TokenConfig.formatTokens(_summary.tokensOut)} out` : '';
+    }
     const used = document.getElementById('wallet-used');
     if (used) used.textContent = spent ? _usd(spent) : 'No usage yet';
     const pct = left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0;
@@ -432,6 +463,7 @@ const WalletView = (() => {
     });
 
     _pace = { spent, perDay };
+    _paintMoreTokens();
     _paintLow();
     _paintHeadBalance();
 
@@ -458,6 +490,12 @@ const WalletView = (() => {
     return typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(row.model) : row.model;
   }
 
+  // "1,231 tokens (1,156 in · 75 out)" over the models' rows.
+  function _tokPair(models) {
+    const i = models.reduce((n, m) => n + m.tokensIn, 0), o = models.reduce((n, m) => n + m.tokensOut, 0);
+    return `${TokenConfig.formatTokens(i + o)} tokens (${TokenConfig.formatTokens(i)} in · ${TokenConfig.formatTokens(o)} out)`;
+  }
+
   function _renderUsage(spend) {
     if (!spend.length) return '<p class="wallet-empty">Nothing spent in the last 30 days.</p>';
     const byModel = new Map();
@@ -465,10 +503,11 @@ const WalletView = (() => {
     for (const r of spend) {
       const amt = Math.abs(Number(r.amount_micros) || 0);
       const name = _modelName(r);
-      const m = byModel.get(name) || { name, requests: 0, micros: 0, tokens: 0 };
+      const m = byModel.get(name) || { name, requests: 0, micros: 0, tokensIn: 0, tokensOut: 0 };
       m.requests += 1;
       m.micros += amt;
-      m.tokens += (Number(r.tokens_in) || 0) + (Number(r.tokens_out) || 0);
+      m.tokensIn += Number(r.tokens_in) || 0;
+      m.tokensOut += Number(r.tokens_out) || 0;
       byModel.set(name, m);
       total += amt;
     }
@@ -477,7 +516,7 @@ const WalletView = (() => {
     return `
       <div class="wallet-usage-summary">
         <span class="wallet-usage-total">${_esc(_usd(total))}</span>
-        <span class="wallet-usage-total-label">over ${_fmt(spend.length)} ${spend.length === 1 ? 'reply' : 'replies'}</span>
+        <span class="wallet-usage-total-label">over ${_fmt(spend.length)} ${spend.length === 1 ? 'reply' : 'replies'} · ${_esc(_tokPair(models))}</span>
       </div>
       <div class="wallet-usage-list" role="table" aria-label="Spend by model, last ${USAGE_DAYS} days">
         <div class="wallet-usage-row wallet-usage-head" role="row">
@@ -493,7 +532,7 @@ const WalletView = (() => {
               <span class="wallet-usage-bar" aria-hidden="true"><span style="width:${Math.max(2, Math.round((m.micros / top) * 100))}%"></span></span>
             </span>
             <span class="wallet-usage-num" role="cell">${_fmt(m.requests)}</span>
-            <span class="wallet-usage-num" role="cell">${_fmt(m.tokens)}</span>
+            <span class="wallet-usage-num" role="cell">${_esc(TokenConfig.formatTokens(m.tokensIn))} in · ${_esc(TokenConfig.formatTokens(m.tokensOut))} out</span>
             <span class="wallet-usage-num" role="cell">${_esc(_usd(m.micros))}</span>
           </div>
         `).join('')}

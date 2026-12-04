@@ -437,7 +437,7 @@ const NiceChatView = (() => {
     if (m.status && m.status !== 'stopped') return '';
     let text = '';
     if (typeof m.costMicros === 'number') {
-      const n = (v) => Number(v).toLocaleString('en-US');
+      const n = (v) => TokenConfig.formatTokens(v);
       text = m.costMicros
         ? (typeof m.tokensIn === 'number' ? `${n(m.tokensIn)} in · ${n(m.tokensOut || 0)} out · ` : '') + TokenConfig.formatDollars(m.costMicros)
         : 'Free';

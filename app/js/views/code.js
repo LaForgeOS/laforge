@@ -556,6 +556,10 @@ const CodeView = (() => {
     else if (failure) _addMsg({ role: 'note', text: 'Something went wrong: ' + (failure.message || String(failure)) });
     else if (turn && turn.error) _addMsg({ role: 'note', text: String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ') });
     else _addMsg({ role: 'assistant', text: (turn && turn.text) || '' });
+    // What the turn used, in the model's text tokens and dollars, when
+    // nice-ai said what its steps cost (not on the user's own key).
+    const usage = _turnUsage(turn);
+    if (usage) _addMsg({ role: 'note', text: usage });
     _paintSend();
     _paintWorking();
   }
@@ -613,6 +617,16 @@ const CodeView = (() => {
     // page has moved to another one by the time it runs.
     if (ok && web) CodeTools.approveSite(req.input, d.site);
     return ok;
+  }
+
+  // "3 steps · 12.4K in · 1,203 out · $0.042": a turn's steps nice-ai
+  // charged, added up. null when none said what they cost.
+  function _turnUsage(turn) {
+    const costed = turn && Array.isArray(turn.calls) ? turn.calls.filter(c => c && c.cost && typeof c.cost.micros === 'number') : [];
+    if (!costed.length || typeof TokenConfig === 'undefined') return null;
+    const sum = (k) => costed.reduce((n, c) => n + (Number(c.cost[k]) || 0), 0);
+    const steps = turn.calls.length;
+    return `${steps} ${steps === 1 ? 'step' : 'steps'} · ${TokenConfig.formatTokens(sum('tokens_in'))} in · ${TokenConfig.formatTokens(sum('tokens_out'))} out · ${TokenConfig.formatDollars(sum('micros'))}`;
   }
 
   // What an "Always allow" on long steps covers: this model, so switching

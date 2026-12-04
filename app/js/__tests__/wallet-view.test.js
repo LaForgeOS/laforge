@@ -73,6 +73,17 @@ describe('WalletView', () => {
       }
     });
 
+    it('adds the text tokens used in the last 30 days beside the credit', async () => {
+      const slot = document.createElement('div');
+      Router.headActions = () => slot;
+      try {
+        await mountView(WalletView, { state: { user: USER, token_balance: BAL(5_000_000), credit_usage: { tokensIn: 1156, tokensOut: 75, micros: 300, replies: 2, lastModel: null } } });
+        expect(slot.textContent.replace(/\s+/g, ' ').trim()).toBe('$5.00 credit·1,231 tokens used');
+      } finally {
+        delete Router.headActions;
+      }
+    });
+
     it('says how long the balance lasts at the recent pace', () => {
       const now = Date.parse('2026-12-03T12:00:00Z');
       const $ = (d) => d * 1_000_000;
@@ -247,10 +258,10 @@ describe('WalletView', () => {
         },
       };
     }
-    const withLedger = async (fn, rows = LEDGER) => {
+    const withLedger = async (fn, rows = LEDGER, bal = BAL()) => {
       globalThis.SB.client = fakeLedger(rows);
       try {
-        const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: BAL() } });
+        const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: bal } });
         await new Promise(r => setTimeout(r, 0)); // _loadTransactions is fire-and-forget
         await new Promise(r => setTimeout(r, 0));
         await fn(el);
@@ -265,13 +276,27 @@ describe('WalletView', () => {
         const rows = usage.querySelectorAll('.wallet-usage-row:not(.wallet-usage-head)');
         expect(rows.length).toBe(2); // Sonnet + Other; the 40-day-old GPT charge is out of range
         const cells = (r) => [...r.querySelectorAll('[role="cell"]')].map(c => c.textContent.trim());
-        expect(cells(rows[0])).toEqual(['Claude Sonnet 5.5', '2', '1,200', '$0.0176']);
-        expect(cells(rows[1])).toEqual(['Other', '1', '0', '$0.001']);
+        expect(cells(rows[0])).toEqual(['Claude Sonnet 5.5', '2', '400 in · 800 out', '$0.0176']);
+        expect(cells(rows[1])).toEqual(['Other', '1', '0 in · 0 out', '$0.001']);
         expect(usage.querySelector('.wallet-usage-total').textContent).toBe('$0.0186');
-        expect(usage.querySelector('.wallet-usage-total-label').textContent).toBe('over 3 replies');
+        expect(usage.querySelector('.wallet-usage-total-label').textContent).toBe('over 3 replies · 1,200 tokens (400 in · 800 out)');
+        // The credit card and the header: tokens beside dollars.
+        expect(el.querySelector('#wallet-used-tokens').textContent).toBe('1,200 tokens · 400 in · 800 out');
+        // No credit left: no "about N more tokens" line.
+        expect(el.querySelector('#wallet-more-tokens').hidden).toBe(true);
         expect(usage.textContent).not.toContain('GPT-6 Luna');
         expect(el.querySelector('#wallet-used').textContent).toBe('$0.0186');
       });
+    });
+
+    it('says about how many more tokens the credit buys on the model used last', async () => {
+      await withLedger(async (el) => {
+        const more = el.querySelector('#wallet-more-tokens');
+        expect(more.hidden).toBe(false);
+        const n = TokenConfig.tokensFor('claude-4-6-sonnet', 5_000_000);
+        expect(n).toBeGreaterThan(0);
+        expect(more.textContent).toBe(`About ${TokenConfig.formatTokens(n)} more tokens at Claude Sonnet 5.5's rate.`);
+      }, LEDGER, BAL(5_000_000));
     });
 
     it('counts a month past the 1,000-row cap and still shows the purchases', async () => {
@@ -282,7 +307,7 @@ describe('WalletView', () => {
       busy.push({ type: 'topup', amount_micros: 50_000_000, model: null, metadata: {}, created_at: new Date(Date.now() - 10 * 86400000).toISOString() });
       await withLedger(async (el) => {
         expect(el.querySelector('#wallet-usage .wallet-usage-total').textContent).toBe('$1.50');
-        expect(el.querySelector('#wallet-usage .wallet-usage-total-label').textContent).toBe('over 1,500 replies');
+        expect(el.querySelector('#wallet-usage .wallet-usage-total-label').textContent).toMatch(/^over 1,500 replies · [\d.,]+K? tokens \(/);
         expect(el.querySelectorAll('#wallet-transactions .wallet-tx-row').length).toBe(1);
         expect(el.querySelector('#wallet-transactions').textContent).toContain('Added credit');
       }, busy);

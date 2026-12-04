@@ -1672,10 +1672,47 @@ const NICE = (() => {
       _tokenBalanceSub = null;
     }
     State.set('token_balance', null);
+    State.set('credit_usage', null);
+  }
+
+  /* The last 30 days of spend (TokenConfig.summarizeUsage of the
+     credit_transactions 'charge' rows): text tokens in and out, dollars,
+     replies and the newest reply's model, for the account menu and the
+     Billing header. Read again a moment after the balance moves. */
+  const USAGE_DAYS = 30;
+  let _usageTimer = 0;
+  async function _loadCreditUsage(user) {
+    if (!user || !SB.isReady() || typeof TokenConfig === 'undefined' || !TokenConfig.summarizeUsage) return;
+    const since = new Date(Date.now() - USAGE_DAYS * 86400000).toISOString();
+    const rows = [];
+    try {
+      for (let page = 0; page < 20; page++) {
+        const { data, error } = await SB.client.from('credit_transactions')
+          .select('type, model, tokens_in, tokens_out, amount_micros, created_at')
+          .eq('type', 'charge').gte('created_at', since)
+          .order('created_at', { ascending: false })
+          .range(page * 1000, page * 1000 + 999);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+    } catch (err) {
+      console.warn('[NICE] Failed to load credit usage:', err.message);
+      return;
+    }
+    if ((State.get('user') || {}).id !== user.id) return;
+    State.set('credit_usage', TokenConfig.summarizeUsage(rows));
+  }
+  function _reloadCreditUsageSoon() {
+    const user = State.get('user');
+    if (!user) return;
+    clearTimeout(_usageTimer);
+    _usageTimer = setTimeout(() => _loadCreditUsage(user), 2000);
   }
 
   async function _loadTokenBalance(user) {
     if (!user || !SB.isReady()) return;
+    _loadCreditUsage(user);
     try {
       // The dollar balance (billing by real tokens): { balance_micros,
       // held_micros }. A user who never bought credit has no row; the
@@ -1706,6 +1743,8 @@ const NICE = (() => {
           // A deleted row (the account going) clears the balance, not $0.00.
           if (payload.eventType === 'DELETE') State.set('token_balance', null);
           else if (payload.new) State.set('token_balance', payload.new);
+          // A reply was charged, or credit added: the 30-day usage moves too.
+          _reloadCreditUsageSoon();
         })
         .subscribe();
     }
@@ -2482,6 +2521,7 @@ const NICE = (() => {
       .forEach(k => State.on(k, _updateAlertIndicators));
     _paintMenuBalance();
     State.on('token_balance', _paintMenuBalance);
+    State.on('credit_usage', _paintMenuBalance);
 
     // Re-render current view when skin changes
     State.on('skin', () => {
@@ -2520,8 +2560,9 @@ const NICE = (() => {
     });
   }
 
-  // The Billing row shows the credit left, so the balance is one click from
-  // anywhere. Nothing shows until there is a balance.
+  // The Billing row shows the credit left and the text tokens used in the
+  // last 30 days, so both are one click from anywhere. Nothing shows until
+  // there is a balance.
   function _paintMenuBalance() {
     const el = document.getElementById('menu-balance');
     if (!el || typeof TokenConfig === 'undefined') return;
@@ -2529,8 +2570,10 @@ const NICE = (() => {
     el.hidden = !bal;
     if (!bal) { el.textContent = ''; el.removeAttribute('title'); return; }
     const left = TokenConfig.formatDollars(TokenConfig.availableMicros(bal));
-    el.textContent = left;
-    el.title = `${left} of credit left`;
+    const u = State.get('credit_usage');
+    const used = u ? u.tokensIn + u.tokensOut : null;
+    el.textContent = used === null ? left : `${left} · ${TokenConfig.formatTokens(used)} tokens`;
+    el.title = `${left} of credit left` + (used === null ? '' : `; ${TokenConfig.formatTokens(used)} text tokens used in the last 30 days (${TokenConfig.formatTokens(u.tokensIn)} in, ${TokenConfig.formatTokens(u.tokensOut)} out)`);
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced

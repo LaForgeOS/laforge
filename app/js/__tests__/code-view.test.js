@@ -718,6 +718,30 @@ describe('CodeView in the desktop app', () => {
     expect(sendLabel(el)).toBe('Send');
   });
 
+  it('adds what the turn used in tokens and dollars when nice-ai said what its steps cost', async () => {
+    const calls = [
+      { cost: { micros: 30_000, tokens_in: 10_000, tokens_out: 700 } },
+      { tool: 'read_file' },
+      { cost: { micros: 12_000, tokens_in: 2_400, tokens_out: 503 } },
+    ];
+    const send = vi.fn(async () => ({ text: 'Done', done: true, calls }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes).toContain('3 steps · 12.4K in · 1,203 out · $0.042');
+  });
+
+  it('adds no usage line when no step said what it cost (own key)', async () => {
+    const send = vi.fn(async () => ({ text: 'Done', done: true, calls: [{ tool: 'read_file' }] }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    expect([...el.querySelectorAll('.code-msg-note')].some(n => / in · .* out · \$/.test(n.textContent))).toBe(false);
+  });
+
   it('appends new messages to a log region instead of repainting the thread', async () => {
     const model = slowModel();
     const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });

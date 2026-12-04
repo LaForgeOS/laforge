@@ -228,6 +228,44 @@ const TokenConfig = (() => {
     return `${_rate(r.input)} in · ${_rate(r.output)} out per 1M tokens`;
   }
 
+  /* ── Text tokens, for people ──────────────────────────────── */
+  /* The model's text tokens, as Claude's and OpenAI's usage pages show
+     them: exact under 10,000 ("1,231"), then compact ("48.2K", "1.2M"). */
+  function formatTokens(n) {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    if (v < 10_000) return v.toLocaleString('en-US');
+    const one = (x) => String(Number(x.toFixed(1)));
+    if (v < 999_950) return one(v / 1_000) + 'K';
+    if (v < 999_950_000) return one(v / 1_000_000) + 'M';
+    return one(v / 1_000_000_000) + 'B';
+  }
+
+  /* Usage from credit_transactions 'charge' rows, newest first: the text
+     tokens in and out, what they cost, how many replies, and the model of
+     the newest one. */
+  function summarizeUsage(rows) {
+    const out = { tokensIn: 0, tokensOut: 0, micros: 0, replies: 0, lastModel: null };
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r || (r.type && r.type !== 'charge')) continue;
+      out.tokensIn += Math.max(0, Number(r.tokens_in) || 0);
+      out.tokensOut += Math.max(0, Number(r.tokens_out) || 0);
+      out.micros += Math.abs(Number(r.amount_micros) || 0);
+      out.replies += 1;
+      if (!out.lastModel && r.model) out.lastModel = r.model;
+    }
+    return out;
+  }
+
+  /* About how many more text tokens `micros` buys on a model, at a typical
+     mix of three input tokens to one output (IN_SHARE). 0 for a free model. */
+  const IN_SHARE = 0.75;
+  function tokensFor(modelId, micros) {
+    const r = rateFor(modelId);
+    if (!r) return 0;
+    const perToken = IN_SHARE * r.input + (1 - IN_SHARE) * r.output; // micros a token
+    return perToken > 0 ? Math.floor(Math.max(0, micros) / perToken) : 0;
+  }
+
   /* ── The balance ──────────────────────────────────────────── */
   /* credit_balances: { balance_micros, held_micros }; replies in progress
      hold part of it, so what's available is the difference. */
@@ -287,7 +325,7 @@ const TokenConfig = (() => {
     EFFORT_LEVELS, effortLevels, effortDefault,
     monthlyAllowance, requiredAddon,
     availableMicros, defaultEnabledModels,
-    estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars,
+    estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,
     TYPICAL_REPLY_TOKENS, SHORT_MESSAGE, ESTIMATE_LINE_MICROS,
     DOLLARS_MIN, DOLLARS_MAX, BUY_STOPS, PACKS, validDollars, bonusCents,
   };
