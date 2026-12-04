@@ -215,12 +215,20 @@ const OwnKeys = (() => {
      (no chatStream) does neither. */
   const EFFORT_PROVIDERS = ['anthropic', 'openai', 'google'];
   const canStream = () => { const llm = _llm(); return !!(llm && typeof llm.chatStream === 'function'); };
+  /* The twin a La Forge model set to the key runs on, known from the catalog
+     before the key's model lists load (so the Effort menu is there on first
+     paint); once they have loaded, only if the key lists it. */
+  function _keyTwin(id) {
+    if (isOwnKey(id) || payWith(id) !== 'key' || typeof ModelCatalog === 'undefined' || !ModelCatalog.ownTwin) return null;
+    const t = ModelCatalog.ownTwin(id);
+    if (!t || (_checked && !twin(id))) return null;
+    return t;
+  }
   /** Whether a model on a key takes effort levels: a La Forge model's twin, on one of those makers, in a desktop app that streams. */
   function effortOnKey(id) {
-    if (!canStream() || isOwnKey(id)) return false;
-    const to = resolve(id);
-    const p = to !== id && parse(to);
-    return !!p && EFFORT_PROVIDERS.includes(p.provider);
+    if (!canStream()) return false;
+    const t = _keyTwin(id);
+    return !!t && EFFORT_PROVIDERS.includes(t.provider);
   }
 
   /* Upstream models that take OpenAI's top level, "xhigh" (the app's Max;
@@ -232,8 +240,8 @@ const OwnKeys = (() => {
   /** Whether a model on the key offers Max beyond its token levels. */
   function maxOnKey(id) {
     if (!effortOnKey(id)) return false;
-    const p = parse(resolve(id));
-    return !!p && MAX_ON_KEY.has(p.provider + ':' + p.model);
+    const t = _keyTwin(id);
+    return MAX_ON_KEY.has(t.provider + ':' + t.model);
   }
 
   let _streamSeq = 0;

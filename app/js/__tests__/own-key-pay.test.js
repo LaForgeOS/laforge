@@ -263,6 +263,32 @@ describe('effort and streaming on the key', () => {
     expect(LLMConfig.effortChoices('gpt-5-mini', on)).toEqual([]);
   });
 
+  it('knows a key-paid twin takes effort before the key lists load, and believes the lists once they have', async () => {
+    let release;
+    const llm = streamingLlm();
+    const lists = new Promise(r => { release = r; });
+    llm.providers = vi.fn(async () => { await lists; return [{ id: 'openai', label: 'OpenAI', hasKey: true }]; });
+    llm.models = vi.fn(async () => [{ id: 'gpt-6-luna', label: 'GPT-6 Luna' }]);
+    window.NiceDesktop = { llm };
+    OwnKeys.setPayWith('gpt-5-mini', 'key');
+    OwnKeys.setPayWith('openai-o3', 'key');
+    const loading = OwnKeys.load();
+    // Before the lists: from the catalog's twin alone.
+    expect(OwnKeys.effortOnKey('gpt-5-mini')).toBe(true);
+    expect(LLMConfig.effortChoices('gpt-5-mini', { streamed: true })).toEqual(['low', 'medium', 'high', 'max']);
+    expect(LLMConfig.effortChoices('openai-o3', { streamed: true })).toEqual(['low', 'medium', 'high']);
+    release();
+    await loading;
+    // After: Luna is listed and keeps its levels; Sol isn't, so it can't run on the key and has none.
+    expect(LLMConfig.effortChoices('gpt-5-mini', { streamed: true })).toEqual(['low', 'medium', 'high', 'max']);
+    expect(OwnKeys.effortOnKey('openai-o3')).toBe(false);
+    expect(LLMConfig.effortChoices('openai-o3', { streamed: true })).toEqual([]);
+    // On tokens, the lists play no part.
+    OwnKeys.setPayWith('gpt-5-mini', 'tokens');
+    expect(OwnKeys.effortOnKey('gpt-5-mini')).toBe(false);
+    expect(LLMConfig.effortChoices('gpt-5-mini', { streamed: true })).toEqual(['low', 'medium', 'high']);
+  });
+
   it('streams the reply, with the effort level, and never through nice-ai', async () => {
     const llm = streamingLlm();
     window.NiceDesktop = { llm };

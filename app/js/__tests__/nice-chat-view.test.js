@@ -25,6 +25,9 @@ loadModule('lib/model-catalog.js');
 loadModule('lib/chat-store.js');
 loadModule('views/nice-chat.js');
 
+// The real OwnKeys (setup.js); a test below swaps in a stub and deletes it.
+const RealOwnKeys = globalThis.OwnKeys;
+
 // The models this user can use (LLMConfig, from setup.js), fixed for these tests.
 LLMConfig.available = () => ['gemini-2-5-flash', 'grok-4-3'];
 LLMConfig.label = (id) => ({ 'gemini-2-5-flash': 'Gemini 2.5 Flash', 'grok-4-3': 'Grok 4.3' }[id] || id);
@@ -1339,6 +1342,49 @@ describe('NiceChatView effort', () => {
     LLMConfig.available = () => ['gemini-2-5-flash']; // Grok switched off on the Models page
     State.set('enabled_models', { 'gemini-2-5-flash': true });
     expect(el.querySelector('#nc-effort')).toBeNull();
+  });
+
+  it('shows the Effort menu for a key-paid model on first paint, before the key lists load, and keeps the level', async () => {
+    let release;
+    const lists = new Promise(r => { release = r; });
+    const llm = {
+      providers: vi.fn(async () => { await lists; return [{ id: 'openai', label: 'OpenAI', hasKey: true }]; }),
+      models: vi.fn(async () => [{ id: 'gpt-6-luna', label: 'GPT-6 Luna' }]),
+      chat: vi.fn(), chatStream: vi.fn(),
+    };
+    const had = globalThis.OwnKeys, was = LLMConfig.available;
+    globalThis.OwnKeys = RealOwnKeys;
+    LLMConfig.available = () => ['gemini-2-5-flash', 'gpt-5-mini'];
+    OwnKeys._test.reset();
+    window.NiceDesktop = { llm };
+    onTestFinished(() => {
+      delete window.NiceDesktop; localStorage.removeItem(Utils.KEYS.payWith); RealOwnKeys._test.reset();
+      LLMConfig.available = was;
+      if (had) globalThis.OwnKeys = had; else delete globalThis.OwnKeys;
+    });
+    OwnKeys.setPayWith('gpt-5-mini', 'key');
+    localStorage.setItem('nice-chat-model', 'gpt-5-mini');
+    const loading = OwnKeys.load();
+    mount('/');
+    expect(effortValues()).toEqual(['low', 'medium', 'high', 'max']);
+    pick('nc-effort', 'high');
+    release();
+    await loading;
+    await flush();
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('High');
+    type('Hello');
+    send();
+    await flush();
+    expect(calls[0].opts.effort).toBe('high');
+  });
+
+  it('leaves a token-paid model\'s menu as it was', () => {
+    const was = LLMConfig.available;
+    LLMConfig.available = () => ['gemini-2-5-flash', 'gpt-5-mini'];
+    onTestFinished(() => { LLMConfig.available = was; });
+    localStorage.setItem('nice-chat-model', 'gpt-5-mini');
+    mount('/');
+    expect(effortValues()).toEqual(['low', 'medium', 'high']);
   });
 
   it('hides Max while web search is on (a search reply is not streamed)', () => {
