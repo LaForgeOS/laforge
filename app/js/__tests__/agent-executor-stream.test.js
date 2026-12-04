@@ -215,3 +215,16 @@ describe('AgentExecutor streaming, meta in pieces', () => {
     expect(turn.calls[0].downgraded).toBeTruthy();
   });
 });
+
+describe('AgentExecutor streaming, meta for the caller', () => {
+  it("hands nice-ai's meta to onMeta before the text", async () => {
+    const seen = [];
+    globalThis.fetch = vi.fn(async () => sse([ev('meta', { effort: { level: 'low', price: 4 } }), delta('Hi')]));
+    await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onMeta: (m) => seen.push(['meta', m]), onDelta: (t) => seen.push(['text', t]) },
+    ).send('Hi');
+    expect(seen[0]).toEqual(['meta', { effort: { level: 'low', price: 4 } }]);
+    expect(seen[1]).toEqual(['text', 'Hi']);
+  });
+});

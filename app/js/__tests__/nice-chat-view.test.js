@@ -149,7 +149,7 @@ describe('NiceChatView', () => {
     expect([...el.querySelectorAll('.nc-chat-link span')].map(s => s.textContent)).toEqual(['Plan it']);
   });
 
-  it('sends the finished turns as history, a failed turn riding with the next prompt', async () => {
+  it('sends the finished turns as history, a failed turn saying it has no answer', async () => {
     const c = ChatStore.createChat({ model: 'grok-4-3' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'one' });
     ChatStore.addMessage(c.id, { role: 'assistant', text: 'first', model: 'grok-4-3' });
@@ -159,12 +159,15 @@ describe('NiceChatView', () => {
     type('three');
     send();
     await flush();
-    // The unanswered "two" rides with "three", so the turns still alternate.
+    // "two" got no answer, and the history says so: the model answers
+    // "three", not "two" (a model sent both together answered the first).
     expect(calls[0].opts.history).toEqual([
       { role: 'user', content: 'one' },
       { role: 'assistant', content: 'first' },
+      { role: 'user', content: 'two' },
+      { role: 'assistant', content: '[This reply failed before it gave an answer.]' },
     ]);
-    expect(calls[0].prompt).toBe('two\n\nthree');
+    expect(calls[0].prompt).toBe('three');
     expect(calls[0].blueprint.config.llm_engine).toBe('grok-4-3');
   });
 
@@ -1467,6 +1470,72 @@ describe('NiceChatView effort', () => {
     expect(msg.querySelector('.nc-md').textContent).toContain('Before the reload');
     expect(msg.querySelector('.nc-stopped')).toBeTruthy();
     expect(msg.querySelector('[data-act="retry"]')).toBeTruthy();
+  });
+
+  it('keeps a reply the page cut off on its way out pending, with its text and price, for the next load', async () => {
+    localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Write');
+    send();
+    await flush();
+    calls[0].opts.onMeta({ effort: { level: 'low', price: 4 } });
+    calls[0].opts.onDelta('Streamed before the reload');
+    // The page reloads: pagehide, then the browser cuts the stream.
+    window.dispatchEvent(new Event('pagehide'));
+    const cut = release;
+    release = null;
+    replies = [new Error('network error')];
+    cut();
+    await flush();
+    expect(ChatStore.messages(c.id)[1].status).toBe('pending'); // not "network error"
+    // The next load.
+    ChatStore._reset();
+    ChatStore.init();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'stopped', text: 'Streamed before the reload', cost: 4 });
+    window.dispatchEvent(new Event('pageshow')); // (the page in this test stays)
+  });
+
+  it('names a restored downgraded reply by the free model, in the app\'s own id', async () => {
+    localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Hi');
+    send();
+    await flush();
+    // nice-ai names it by its upstream id.
+    calls[0].opts.onMeta({ downgraded: { from: 'claude-4-6-sonnet', to: 'gemini-2.5-flash' } });
+    calls[0].opts.onDelta('Some text');
+    window.dispatchEvent(new Event('pagehide'));
+    const cut = release;
+    release = null;
+    replies = [new Error('network error')];
+    cut();
+    await flush();
+    ChatStore._reset();
+    ChatStore.init();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'stopped', model: 'gemini-2-5-flash', cost: 0 });
+    window.dispatchEvent(new Event('pageshow'));
+  });
+
+  it('saves a reply that finishes after a link the app opened outside (beforeunload, but the page stays)', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Hi');
+    send();
+    await flush();
+    window.dispatchEvent(new Event('beforeunload')); // checkout opened in the browser
+    const done = release;
+    release = null;
+    replies = [{ text: 'Whole answer', done: true }];
+    done();
+    await flush();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ text: 'Whole answer' });
+    expect(ChatStore.messages(c.id)[1].status == null).toBe(true);
   });
 
   it('exports a stopped reply with what it said and that it stopped', () => {
