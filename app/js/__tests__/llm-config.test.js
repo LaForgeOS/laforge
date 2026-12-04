@@ -536,8 +536,8 @@ describe('LLMConfig: the models this user can use', () => {
       expect(LLMConfig.cost('gemini-2-5-flash')).toBe(0);
       expect(LLMConfig.costLabel('gemini-2-5-flash')).toBe('Free');
       expect(LLMConfig.cost('claude-4-7-opus')).toBe(TokenConfig.weightFor('claude-4-7-opus'));
-      expect(LLMConfig.costLabel('claude-4-7-opus')).toBe(`${TokenConfig.weightFor('claude-4-7-opus')} tokens a message`);
-      expect(LLMConfig.costLabel('gpt-5-mini')).toBe('1 token a message');
+      expect(LLMConfig.costLabel('claude-4-7-opus')).toBe(`${TokenConfig.weightFor('claude-4-7-opus')} tokens a message, more for long ones`);
+      expect(LLMConfig.costLabel('gpt-5-mini')).toBe('1 token a message, more for long ones');
     });
   });
 

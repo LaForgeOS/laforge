@@ -296,11 +296,14 @@ const LLMConfig = (() => {
     return TokenConfig.effortLevels(id, { streamed });
   }
 
-  /* The same in words, for model cards and menus. */
+  /* The same in words, for model cards, menus and Help. Priced by size, a
+     long message takes the price again for each further block (TokenConfig). */
   function costLabel(id, effort) {
     if (_own(id)) return 'Your own key';
     const n = cost(id, effort);
-    return n ? `${n} ${n === 1 ? 'token' : 'tokens'} a message` : 'Free';
+    if (!n) return 'Free';
+    const bySize = typeof TokenConfig !== 'undefined' && TokenConfig.blockTokens && TokenConfig.blockTokens(id);
+    return `${n} ${n === 1 ? 'token' : 'tokens'} a message` + (bySize ? ', more for long ones' : '');
   }
 
   /* The user can run the model: free models always, paid ones once signed
