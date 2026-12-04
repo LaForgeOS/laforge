@@ -289,7 +289,10 @@ const LLMConfig = (() => {
      the user's own keys, and no Max while replies aren't streamed (the
      server would run it as High). Lowest first. */
   function effortChoices(id, { streamed = false } = {}) {
-    if (_own(id) || typeof TokenConfig === 'undefined' || !TokenConfig.effortLevels || TokenConfig.isFreeModel(id)) return [];
+    // On the user's key: the same levels as on tokens, for a La Forge
+    // model's twin where the desktop app sends them (OwnKeys.effortOnKey).
+    if (_own(id) && !(typeof OwnKeys !== 'undefined' && OwnKeys.effortOnKey && OwnKeys.effortOnKey(id))) return [];
+    if (typeof TokenConfig === 'undefined' || !TokenConfig.effortLevels || TokenConfig.isFreeModel(id)) return [];
     return TokenConfig.effortLevels(id, { streamed });
   }
 

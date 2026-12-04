@@ -985,17 +985,20 @@ const AgentExecutor = (() => {
       ...(callOpts && callOpts.webSearch ? { web_search: true } : {}),
       // How hard the model thinks (TokenConfig effort level). nice-ai prices
       // the reply by it and says which level ran and what it cost.
-      ...(!ownKey && callOpts && callOpts.effort ? { effort: callOpts.effort } : {}),
+      // On the user's key the desktop app sends it as the provider names it.
+      ...(callOpts && callOpts.effort ? { effort: callOpts.effort } : {}),
     };
     // A plain reply (no tools, no web search, which nice-ai can't stream) to
     // a caller that shows it as it is written comes streamed: the text
     // arrives in pieces through onDelta, and Max can run (nice-ai runs it as
     // High on a reply that isn't streamed).
-    const streamOpts = (!ownKey && callOpts && typeof callOpts.onDelta === 'function'
+    // On the user's key the desktop app streams it (OwnKeys.chatStream).
+    const canStreamHere = !ownKey || (typeof OwnKeys !== 'undefined' && OwnKeys.canStream && OwnKeys.canStream());
+    const streamOpts = (canStreamHere && callOpts && typeof callOpts.onDelta === 'function'
       && !requestBody.web_search && !(Array.isArray(toolsSchema) && toolsSchema.length))
       ? { onDelta: callOpts.onDelta, shouldStop: callOpts.shouldStop }
       : null;
-    if (streamOpts) requestBody.stream = true;
+    if (streamOpts && !ownKey) requestBody.stream = true;
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
       // noTools models (tool passthrough unverified through nice-ai's
       // translator) get no native schema on the PRIMARY call either — the
@@ -1146,6 +1149,9 @@ const AgentExecutor = (() => {
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
      overload (up to 3 attempts: immediate, +600ms, +1200ms). */
   async function _invokeWithBackoff(body, streamOpts) {
+    // A streamed reply on the user's key is never sent twice: each attempt
+    // is billed to their key, and one that broke part way is an error.
+    if (_isOwnKeyModel(body.model) && streamOpts) return _invokeOwnKey(body, streamOpts);
     const invoke = _isOwnKeyModel(body.model) ? _invokeOwnKey
       : streamOpts ? (b) => _invokeStream(b, streamOpts)
       : (b) => SB.functions.invoke('nice-ai', { body: b });
@@ -1334,10 +1340,11 @@ const AgentExecutor = (() => {
     return out;
   }
 
-  async function _invokeOwnKey(body) {
+  async function _invokeOwnKey(body, streamOpts) {
     const llm = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm;
     if (!llm) return { data: null, error: { message: 'Models on your own API key run in the La Forge desktop app.' } };
     try {
+      if (streamOpts && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream) return { data: await OwnKeys.chatStream(body, streamOpts), error: null };
       return { data: await llm.chat(body), error: null };
     } catch (e) {
       return { data: null, error: { message: (e && e.message) || String(e), code: e && e.code, context: { status: e && e.status } } };

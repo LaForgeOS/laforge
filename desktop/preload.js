@@ -67,6 +67,15 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     models: (provider) => call('llm:models', provider),
     /** A nice-ai-shaped request with model 'byo:<provider>:<model>'; resolves to a nice-ai-shaped reply. */
     chat: (body) => call('llm:chat', body),
+    /** The same, streamed: onText(piece) gets the reply's text as it is
+     *  written. `id` (1-64 of A-Z a-z 0-9 _ -) names the stream for stop(). */
+    chatStream: (id, body, onText) => {
+      const listener = (_e, d) => { if (d && d.id === id && typeof onText === 'function') onText(String(d.text || '')); };
+      ipcRenderer.on('llm:delta', listener);
+      return call('llm:chat-stream', id, body).finally(() => ipcRenderer.removeListener('llm:delta', listener));
+    },
+    /** Stops this page's stream `id`, in the provider request too. */
+    stop: (id) => call('llm:stop', id),
   },
 
   // Code's browser: one web page per window, shared by the user and the

@@ -309,6 +309,48 @@ handle('llm:clear-key', (event, provider) => llm().clearKey(provider));
 handle('llm:models', (event, provider) => llm().models(provider));
 handle('llm:chat', (event, body) => llm().chat(body));
 
+/* A streamed reply: each piece of text goes, as 'llm:delta' { id, text },
+   only to the page that asked, under the id it chose; llm:stop aborts that
+   page's own stream with that id, in the provider request itself. A page
+   that goes (closed, reloaded, navigated) stops its streams. The key never
+   leaves this process. */
+const llmStreams = new Map(); // webContents id → Map(stream id → AbortController)
+const STREAM_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function _llmStreamsOf(sender) {
+  let m = llmStreams.get(sender.id);
+  if (!m) {
+    m = new Map();
+    llmStreams.set(sender.id, m);
+    const stopAll = () => { for (const c of m.values()) c.abort(); m.clear(); };
+    sender.once('destroyed', () => { stopAll(); llmStreams.delete(sender.id); });
+    // A reload, a crash or a new page (not a hash change, nor a link to
+    // another site, which is cancelled and leaves the page), as for Code.
+    AppProtocol.stopWhenPageGoes(sender, stopAll);
+  }
+  return m;
+}
+handle('llm:chat-stream', async (event, id, body) => {
+  if (typeof id !== 'string' || !STREAM_ID.test(id)) throw Object.assign(new Error('A stream needs an id.'), { code: 'EINVAL' });
+  const sender = event.sender;
+  const mine = _llmStreamsOf(sender);
+  if (mine.has(id)) throw Object.assign(new Error('That stream is already running.'), { code: 'EINVAL' });
+  const ctl = new AbortController();
+  mine.set(id, ctl);
+  try {
+    return await llm().chatStream(body, {
+      signal: ctl.signal,
+      onText: (text) => { if (!sender.isDestroyed() && !ctl.signal.aborted) sender.send('llm:delta', { id, text }); },
+    });
+  } finally {
+    if (mine.get(id) === ctl) mine.delete(id);
+  }
+});
+handle('llm:stop', (event, id) => {
+  const ctl = typeof id === 'string' ? (llmStreams.get(event.sender.id) || new Map()).get(id) : null;
+  if (ctl) ctl.abort();
+  return !!ctl;
+});
+
 /* ── Code's browser (browser-host.js) ──
    One per window, made on first use and closed when NICE's page goes. */
 const browsers = new Map();

@@ -94,7 +94,7 @@ describe('paying with my key', () => {
     expect(LLMConfig.costLabel('claude-4-6-sonnet')).toMatch(/tokens a message/);
   });
 
-  it('sends the request to the desktop app, not nice-ai, with no effort level or stream', async () => {
+  it('sends the request to the desktop app, not nice-ai, whole on an older desktop app', async () => {
     const llm = fakeLlm();
     window.NiceDesktop = { llm };
     OwnKeys.setPayWith('claude-4-7-opus', 'key');
@@ -111,7 +111,6 @@ describe('paying with my key', () => {
       expect(llm.chat).toHaveBeenCalledTimes(1);
       const body = llm.chat.mock.calls[0][0];
       expect(body.model).toBe('byo:anthropic:claude-opus-5-5');
-      expect(body.effort).toBeUndefined();
       expect(body.stream).toBeUndefined();
       expect(turn.text).toBe('from my key');
     } finally { globalThis.SB = savedSB; }
@@ -198,5 +197,79 @@ describe('the Models page', () => {
     expect(el.querySelector('.vault-pay')).toBeNull();
     expect(el.querySelector('.vault-model-card[data-model="claude-4-7-opus"] .vault-pay-note').textContent).toBe('Use your own Anthropic key in the desktop app');
     el.remove();
+  });
+});
+
+describe('effort and streaming on the key', () => {
+  // A desktop app that streams: pieces through onText, stop by id.
+  function streamingLlm({ pieces = ['Hel', 'lo'], fail = null, hang = false } = {}) {
+    const llm = fakeLlm();
+    llm.stops = [];
+    llm.stop = vi.fn(async (id) => { llm.stops.push(id); if (llm._reject) llm._reject({ code: 'ESTOPPED', message: 'Stopped.' }); return true; });
+    llm.chatStream = vi.fn((id, body, onText) => new Promise((resolve, reject) => {
+      llm._reject = reject;
+      (async () => {
+        for (const p of pieces) { await new Promise(r => setTimeout(r, 0)); onText(p); }
+        if (hang) return;
+        if (fail) reject(fail);
+        else resolve({ content: [{ type: 'text', text: pieces.join('') }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 2 }, model: body.model });
+      })();
+    }));
+    return llm;
+  }
+  const opus = (opts) => AgentExecutor.converse(
+    { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+    { tools: [], maxSteps: 1, ...opts },
+  );
+
+  it("offers the model's effort levels on a desktop app that streams, and none on an older one", async () => {
+    window.NiceDesktop = { llm: streamingLlm() };
+    await OwnKeys.load();
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual(TokenConfig.effortLevels('claude-4-7-opus', { streamed: true }));
+    expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toContain('max');
+    expect(LLMConfig.costLabel('claude-4-7-opus', 'max')).toBe('Your own key');
+    // A model only on the key (no La Forge twin) has none.
+    expect(LLMConfig.effortChoices('byo:anthropic:claude-haiku-4-5', { streamed: true })).toEqual([]);
+    delete window.NiceDesktop.llm.chatStream;
+    expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual([]);
+  });
+
+  it('streams the reply, with the effort level, and never through nice-ai', async () => {
+    const llm = streamingLlm();
+    window.NiceDesktop = { llm };
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    const seen = [];
+    const turn = await opus({ effort: 'max', onDelta: (t) => seen.push(t) }).send('Hi');
+    expect(llm.chatStream).toHaveBeenCalledTimes(1);
+    expect(llm.chat).not.toHaveBeenCalled();
+    const [id, body] = llm.chatStream.mock.calls[0];
+    expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(body).toMatchObject({ model: 'byo:anthropic:claude-opus-5-5', effort: 'max' });
+    expect(seen).toEqual(['Hel', 'Hello']);
+    expect(turn.text).toBe('Hello');
+  });
+
+  it('never retries a stream that broke, and calls it an error, not a reply', async () => {
+    const llm = streamingLlm({ pieces: ['Half a rep'], fail: { code: 'ECUTOFF', message: 'The reply was cut off: overloaded' } });
+    window.NiceDesktop = { llm };
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    const turn = await opus({ onDelta: () => {} }).send('Hi');
+    expect(llm.chatStream).toHaveBeenCalledTimes(1);
+    expect(turn.error).toBeTruthy();
+    expect(String(turn.text)).toMatch(/cut off/);
+  });
+
+  it('stops the request in the desktop app, keeps what arrived, and drops what comes after', async () => {
+    const llm = streamingLlm({ pieces: ['one '], hang: true });
+    window.NiceDesktop = { llm };
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    let stop = false;
+    const seen = [];
+    const turn = await opus({ onDelta: (t) => { seen.push(t); stop = true; }, shouldStop: () => stop }).send('Hi');
+    expect(llm.stops).toHaveLength(1);
+    expect(llm.stops[0]).toBe(llm.chatStream.mock.calls[0][0]);
+    expect(seen).toEqual(['one ']);
+    expect(turn.error).toBeFalsy();
   });
 });
