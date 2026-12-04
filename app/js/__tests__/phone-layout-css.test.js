@@ -47,3 +47,15 @@ describe('Phone shell CSS', () => {
     }
   });
 });
+
+describe('Page side margin on small phones', () => {
+  it("gives a page's title row the same side margin as its content", () => {
+    const [view] = rulesIn('.app-view-content', '(max-width:380px)');
+    const [head] = rulesIn('.page-head', '(max-width:380px)');
+    for (const side of ['padding-left', 'padding-right']) {
+      expect(head.style.getPropertyValue(side), side).toBe(view.style.getPropertyValue(side));
+    }
+    // Not hugging the screen's edge.
+    expect(parseInt(view.style.getPropertyValue('padding-left'), 10)).toBeGreaterThanOrEqual(12);
+  });
+});
