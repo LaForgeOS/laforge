@@ -134,9 +134,20 @@ const NiceChatView = (() => {
     return true;
   }
 
+  let _focusChat = null; // the chat New chat just opened: its box gets focus once drawn
+
   function _show() {
     if (!_el) return;
-    if (_exists()) { _shown = 'page'; _paint(); return; }
+    if (_exists()) {
+      _shown = 'page';
+      _paint();
+      if (_focusChat && _route.kind === 'chat' && _route.id === _focusChat) {
+        _focusChat = null;
+        const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+        if (!touch) _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+      }
+      return;
+    }
     // A saved session whose user has not loaded yet (undefined: auth has
     // not answered; null means it answered signed out): wait for it instead
     // of saying the chat is gone.
@@ -300,7 +311,7 @@ const NiceChatView = (() => {
 
   function _promptHTML(chat) {
     const busy = chat && _turns.has(chat.id);
-    const where = _route.kind === 'project' ? 'Start a chat in this project…' : chat ? 'Reply…' : 'Ask NICE…';
+    const where = _route.kind === 'project' ? 'Start a chat in this project…' : chat && ChatStore.messages(chat.id).length ? 'Reply…' : 'Ask NICE…';
     return `<div class="nc-dock">
       <form class="nc-prompt" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
@@ -1324,9 +1335,16 @@ const NiceChatView = (() => {
     document.dispatchEvent(new CustomEvent('nice:chat-rename', { detail: { kind: 'project', id: p.id } }));
   }
 
+  // A new chat appears at once, like a new project, and opens. An empty
+  // one already waiting in the same place is reused rather than adding another.
   function newChat(projectId) {
-    Router.navigate(projectId ? '#/project/' + encodeURIComponent(projectId) : '#/');
-    setTimeout(() => _el && _el.querySelector('#nc-input')?.focus(), 0);
+    const pid = projectId && ChatStore.project(projectId) ? projectId : null;
+    const empty = ChatStore.chats(pid).find(c => !c.title && !ChatStore.messages(c.id).length);
+    const c = empty || ChatStore.createChat({ projectId: pid });
+    const hash = '#/chat/' + encodeURIComponent(c.id);
+    if (location.hash === hash) { _el?.querySelector('#nc-input')?.focus({ preventScroll: true }); return; }
+    _focusChat = c.id;
+    Router.navigate(hash);
   }
 
   /* ── The chat's menu (the chevron by its title) ──

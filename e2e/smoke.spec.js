@@ -479,8 +479,8 @@ test.describe('Dashboard', () => {
     await expect(page.locator('#side-ship-menu').getByRole('menuitem')).toHaveText(['Rename', 'Archive', 'Delete']);
     await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Archive' }).click();
     await page.waitForFunction(() => location.hash === '#/');
-    await page.locator('.side-archived-toggle').click();
-    const archivedRow = page.locator('#side-archived-list .side-chat-row');
+    await page.locator('.side-group-toggle[data-group="archived"]').click();
+    const archivedRow = page.locator('#side-group-archived-list .side-chat-row');
     await expect(archivedRow).toHaveCount(1);
     await archivedRow.hover();
     await archivedRow.locator('.side-ship-more').click();

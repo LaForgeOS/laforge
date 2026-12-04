@@ -11604,7 +11604,7 @@ body.preview-active .nice-ai {
 /* ── Sidebar in NICE: Projects and Chats ── */
 .side-group { display:flex; flex-direction:column; gap:2px; }
 .side-group + .side-group { margin-top:16px; }
-.side-group-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 6px 4px 12px; }
+.side-group-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 6px 4px 15px; }
 .side-group-hdr h2 {
   margin:0; color:var(--nav-text-muted, var(--text-muted)); font-size:var(--text-xs); font-weight:var(--fw-bold);
   text-transform:uppercase; letter-spacing:var(--tracking-caps);
@@ -11616,17 +11616,22 @@ body.preview-active .nice-ai {
 }
 .side-group-add:hover { color:var(--nav-text, var(--text)); border-color:var(--border-hi, var(--text-muted)); }
 .side-group-add .icon { width:14px; height:14px; }
-.side-empty { margin:0; padding:4px 12px 6px; color:var(--nav-text-muted, var(--text-muted)); font-size:var(--text-sm); }
-.side-chat-row.is-nested > .side-link { padding-left:36px; }
-.side-archived-toggle {
-  display:inline-flex; align-items:center; gap:4px; margin:0 0 0 -4px; padding:2px 4px; border:0; border-radius:4px;
+.side-empty { margin:0; padding:4px 12px 6px 44px; color:var(--nav-text-muted, var(--text-muted)); font-size:var(--text-sm); }
+/* Every group's heading folds it. The chevron sits in the icon column
+   (as wide as a project's folder icon, in line with it) and every name,
+   heading or row, starts on the same line after it. */
+.side-group-toggle {
+  display:inline-flex; align-items:center; gap:13px; margin:0; padding:2px 0; border:0; border-radius:4px;
   background:transparent; color:inherit; font:inherit; letter-spacing:inherit; text-transform:inherit; cursor:pointer;
 }
-.side-archived-toggle:hover { color:var(--nav-text, var(--text)); }
-.side-archived-toggle:focus-visible { outline:1px solid var(--accent); }
-.side-archived-chev { width:12px; height:12px; transition:transform .15s; }
-.side-archived.is-open .side-archived-chev { transform:rotate(90deg); }
-.side-archived-count { font-weight:var(--fw-regular); }
+.side-group-toggle:hover { color:var(--nav-text, var(--text)); }
+.side-group-toggle:focus-visible { outline:1px solid var(--accent); outline-offset:2px; }
+.side-group-chev { width:18px; height:12px; flex-shrink:0; transition:transform .15s; }
+.side-group.is-open .side-group-chev { transform:rotate(90deg); }
+.side-group-count { font-weight:var(--fw-regular); }
+.side-group-list { display:flex; flex-direction:column; gap:2px; }
+.side-group-list[hidden] { display:none; }
+.side-chat-row > .side-link { padding-left:40px; }
 .side-archived .side-link { color:var(--nav-text-muted, var(--text-muted)); }
 .side-ship-row.is-renaming > .side-link,
 .side-ship-row.is-renaming > .side-ship-more { display:none; }
