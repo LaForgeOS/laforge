@@ -67,7 +67,8 @@ const ContextMeter = (() => {
     return `<button type="button" class="nc-ctx is-${lv}" id="nc-ctx" aria-label="${Utils.escAttr(text)}">`
       + `<svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">`
       + `<circle class="nc-ctx-track" cx="9" cy="9" r="7"/>`
-      + `<circle class="nc-ctx-fill" cx="9" cy="9" r="7" stroke-dasharray="${fill.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 9 9)"/>`
+      // Under about 1% the round-capped arc would draw as a lone dot.
+      + (fill >= 0.5 ? `<circle class="nc-ctx-fill" cx="9" cy="9" r="7" stroke-dasharray="${fill.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 9 9)"/>` : '')
       + `</svg>${lv === 'ok' ? '' : '<span class="nc-ctx-dot" aria-hidden="true"></span>'}`
       + `<span class="nc-ctx-tip" role="tooltip">${Utils.esc(text)}</span></button>`;
   }

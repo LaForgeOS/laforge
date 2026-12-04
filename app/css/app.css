@@ -11554,7 +11554,8 @@ body.preview-active .nice-ai {
 }
 .nc-ctx svg { display:block; }
 .nc-ctx circle { fill:none; stroke-width:2.5; }
-.nc-ctx-track { stroke:var(--border); }
+/* --border is transparent in NICE; the track must still show. */
+.nc-ctx-track { stroke:var(--border-hi, var(--border)); }
 .nc-ctx-fill { stroke:currentColor; stroke-linecap:round; }
 .nc-ctx:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .nc-ctx-dot {
