@@ -8,10 +8,10 @@
     "build": "electron-builder --mac --win --linux"
   },
   "dependencies": {
-    "electron": "^32.0.0"
+    "electron": "^45.6.1"
   },
   "devDependencies": {
-    "electron-builder": "^25.0.0"
+    "electron-builder": "^26.18.1"
   },
   "build": {
     "appId": "com.nicespaceship.app",

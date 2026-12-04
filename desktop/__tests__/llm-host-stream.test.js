@@ -15,9 +15,9 @@ const require = createRequire(import.meta.url);
 const { createLlmHost, _anthropicBody, _openaiBody, _geminiBody, PROVIDERS } = require('../llm-host.js');
 
 const safe = () => ({
-  isEncryptionAvailable: () => true,
-  encryptString: (s) => Buffer.from('enc:' + Buffer.from(s).toString('hex')),
-  decryptString: (b) => Buffer.from(b.toString().slice(4), 'hex').toString(),
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (s) => Buffer.from('enc:' + Buffer.from(s).toString('hex')),
+  decryptStringAsync: async (b) => ({ result: Buffer.from(b.toString().slice(4), 'hex').toString(), shouldReEncrypt: false }),
 });
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(body) });
 

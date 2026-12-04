@@ -715,10 +715,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     });
     ['did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading'].forEach(ev => c.on(ev, _tell));
     c.on('render-process-gone', () => { lastError = 'The page crashed.'; _tell(); });
-    c.on('console-message', (e, level, message, line, sourceId) => {
-      const m = (e && e.message) || message;
-      const lv = (e && e.level) || ['debug', 'info', 'warning', 'error'][level] || 'info';
-      consoleLines.push({ level: lv, message: String(m).slice(0, 2000), source: String((e && e.sourceId) || sourceId || '').slice(0, 300), line: (e && e.lineNumber) || line || 0 });
+    // The details come on the event (the separate arguments are deprecated).
+    c.on('console-message', (e) => {
+      const lv = ['debug', 'info', 'warning', 'error'].includes(e && e.level) ? e.level : 'info';
+      consoleLines.push({ level: lv, message: String((e && e.message) || '').slice(0, 2000), source: String((e && e.sourceId) || '').slice(0, 300), line: (e && e.lineNumber) || 0 });
       if (consoleLines.length > CONSOLE_MAX) consoleLines.shift();
     });
     // Without a listener Electron picks the first Bluetooth device on its
