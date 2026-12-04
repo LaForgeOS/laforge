@@ -165,12 +165,14 @@ const DocsView = (() => {
   }
 
   // The price is what a message costs in tokens, from the one balance (none
-  // for the free models).
+  // for the free models), in the same words as the model menus.
   function _renderLiveModelRows() {
     return VaultView.MODEL_CATALOG.map(m => {
       const n = typeof TokenConfig !== 'undefined' && !TokenConfig.isFreeModel(m.id) ? TokenConfig.weightFor(m.id) : 0;
       const pool = n > 0;
-      const tier = n ? `${n} ${n === 1 ? 'token' : 'tokens'} a message` : 'Free';
+      const tier = !n ? 'Free'
+        : typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(m.id)
+        : `${n} ${n === 1 ? 'token' : 'tokens'} a message`;
       return `
       <tr>
         <td>${_esc(m.name)}</td>

@@ -272,10 +272,7 @@ const VaultView = (() => {
     const pay = _payHTML(model);
     const lockedCls = available || /data-pay=/.test(pay) ? '' : 'vault-model-locked';
     const tierClass = isFree ? 'tier-free' : `tier-${pool}`;
-    const priceLabel = typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(model.id) : '';
-    // Priced by size: a long conversation or a large file takes more (TokenConfig blocks).
-    const bySize = /tokens? a message$/.test(priceLabel) && typeof TokenConfig !== 'undefined' && TokenConfig.blockTokens && TokenConfig.blockTokens(model.id);
-    const weightLabel = priceLabel + (bySize ? ', more for long messages' : '');
+    const weightLabel = typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(model.id) : '';
 
     // The Connectors card (mcp-catalog-*), so the two pages match in every
     // theme: the maker's logo, the name over a short line, a footer.
