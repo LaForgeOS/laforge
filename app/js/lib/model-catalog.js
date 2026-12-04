@@ -94,12 +94,36 @@
      model: Groq, DeepSeek and NVIDIA serve only open models, Moonshot's Kimi
      K models are open and its older moonshot-v1 ones aren't, and Google's
      Gemma models are open where Gemini isn't. */
+  /* Groq and NVIDIA host models from many makers, so a model there is open
+     by its maker, not by the host. Checked 2026-12-04 against each maker's
+     model card (every chat model both list then publishes its weights; one,
+     MiniMax M2.7, only for non-commercial use, which still counts as
+     published weights). A maker not on the list reads as closed until it is
+     checked. Ids are "publisher/model" (NVIDIA, some of Groq's) or bare
+     (Groq's Llama). Google and OpenAI also make closed models: only Gemma
+     and GPT-OSS count. */
+  const OPEN_PUBLISHERS = new Set([
+    'nvidia', 'meta', 'meta-llama', 'meta-models', 'qwen', 'mistralai', 'moonshotai', 'minimaxai',
+    'stepfun-ai', 'poolside', 'thinkingmachines', 'z-ai', 'zai-org', 'deepseek-ai',
+  ]);
+  function _openOnHost(model) {
+    const at = model.indexOf('/');
+    if (at > 0) {
+      const pub = model.slice(0, at), name = model.slice(at + 1);
+      if (pub === 'google') return /^gemma/.test(name);
+      if (pub === 'openai') return /^gpt-oss/.test(name);
+      return OPEN_PUBLISHERS.has(pub);
+    }
+    return /^(llama|gemma|gpt-oss|qwen|mistral|mixtral|deepseek)/.test(model);
+  }
+
   function isOpen(id) {
     if (typeof id === 'string' && id.startsWith('byo:')) {
       const rest = id.slice(4), at = rest.indexOf(':');
       const provider = rest.slice(0, at), model = rest.slice(at + 1).toLowerCase();
       if (at <= 0 || !model) return false;
-      if (provider === 'groq' || provider === 'deepseek' || provider === 'nvidia') return true;
+      if (provider === 'groq' || provider === 'nvidia') return _openOnHost(model);
+      if (provider === 'deepseek') return true;
       if (provider === 'moonshot') return /^kimi-k\d/.test(model);
       if (provider === 'google') return /^gemma/.test(model);
       return false;
