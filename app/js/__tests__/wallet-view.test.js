@@ -73,7 +73,20 @@ describe('WalletView', () => {
       }
     });
 
-    it('shows the balance alone in the header, even with tokens used', async () => {
+    it('shows the balance with the tokens it buys at the last model\'s rate', async () => {
+      const slot = document.createElement('div');
+      Router.headActions = () => slot;
+      try {
+        await mountView(WalletView, { state: { user: USER, token_balance: BAL(5_000_000), credit_usage: { tokensIn: 1156, tokensOut: 75, micros: 300, replies: 2, lastModel: 'claude-4-6-sonnet' } } });
+        const n = TokenConfig.formatTokens(TokenConfig.tokensFor('claude-4-6-sonnet', 5_000_000));
+        expect(slot.textContent.replace(/\s+/g, ' ').trim()).toBe(`$5.00 credit·${n} tokens`);
+        expect(slot.querySelector('[title]').title).toBe("At Claude Sonnet 5.5's rate");
+      } finally {
+        delete Router.headActions;
+      }
+    });
+
+    it('shows the balance alone when no paid model has been used', async () => {
       const slot = document.createElement('div');
       Router.headActions = () => slot;
       try {

@@ -223,17 +223,22 @@ const WalletView = (() => {
 
   // About how many more text tokens the credit buys on the model you used
   // last (or the chat's model), at a typical 3:1 mix of input to output.
-  function _paintMoreTokens() {
-    const el = document.getElementById('wallet-more-tokens');
-    if (!el) return;
+  function _moreTokens() {
     const u = _usage();
     let model = u && u.lastModel;
     if (!model || TokenConfig.isFreeModel(model)) {
       try { model = localStorage.getItem(Utils.KEYS.chatModel); } catch { model = null; }
     }
     const n = model && !TokenConfig.isFreeModel(model) ? TokenConfig.tokensFor(model, _left()) : 0;
-    el.hidden = !n;
-    el.textContent = n ? `About ${TokenConfig.formatTokens(n)} more tokens at ${_modelName({ model })}'s rate.` : '';
+    return n ? { n, name: _modelName({ model }) } : null;
+  }
+
+  function _paintMoreTokens() {
+    const el = document.getElementById('wallet-more-tokens');
+    if (!el) return;
+    const more = _moreTokens();
+    el.hidden = !more;
+    el.textContent = more ? `About ${TokenConfig.formatTokens(more.n)} more tokens at ${more.name}'s rate.` : '';
   }
 
   // Top right of the Billing header: the credit left, for anyone signed in.
@@ -243,8 +248,13 @@ const WalletView = (() => {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (!slot) return;
     if (!State.get('user')) { slot.innerHTML = ''; return; }
-    // The balance alone; tokens used are on the card below.
-    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_esc(_usd(_left()))}</span> credit</span></span>`;
+    // The balance, and about how many tokens it buys at the rate of the
+    // model you used last; tokens used are on the card below.
+    const more = _moreTokens();
+    const tokens = more
+      ? `<span class="wallet-head-sep" aria-hidden="true">·</span><span class="wallet-head-part" title="At ${Utils.escAttr(more.name)}'s rate"><span class="wallet-head-num">${_esc(TokenConfig.formatTokens(more.n))}</span> tokens</span>`
+      : '';
+    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_esc(_usd(_left()))}</span> credit</span>${tokens}</span>`;
   }
 
   /* ── The slider ────────────────────────────────────────────── */
