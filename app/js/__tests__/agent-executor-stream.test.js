@@ -228,3 +228,61 @@ describe('AgentExecutor streaming, meta for the caller', () => {
     expect(seen[1]).toEqual(['text', 'Hi']);
   });
 });
+
+describe('AgentExecutor price by size', () => {
+  it('caps the charge at what the caller showed, and reads the total nice-ai charged', async () => {
+    let sent;
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([ev('meta', { price: { base: 8, blocks: 3, total: 24 } }), delta('ok')]); });
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 24 },
+    ).send('y'.repeat(8000 * 4 * 2 + 10));
+    expect(sent.max_charge).toBe(24);
+    expect(sent.blocks).toBeUndefined();
+    expect(turn.calls[0].price).toBe(24);
+  });
+
+  it('sends no cap when the caller showed none (Code, agents): nice-ai charges its count', async () => {
+    let sent;
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
+    await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {} },
+    ).send('Hi');
+    expect(sent.max_charge).toBeUndefined();
+  });
+
+  it("hands back nice-ai's price on a refusal over the price shown, with no out-of-tokens toast", async () => {
+    const handleBillingError = vi.fn();
+    globalThis.Subscription = { handleBillingError };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'This message costs 24 tokens (3 × 8), more than the 8 shown.', code: 'price_changed', price: { base: 8, blocks: 3, total: 24 } }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 8 },
+    ).send('Hi');
+    expect(turn.error).toBeTruthy();
+    expect(turn.priceChanged).toEqual({ base: 8, blocks: 3, total: 24 });
+    expect(handleBillingError).not.toHaveBeenCalled();
+    delete globalThis.Subscription;
+  });
+
+  it("shows nice-ai's refusal of a message over the price shown", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'This message costs 24 tokens (3 × 8), more than the 8 shown. Send it again to pay that.', code: 'price_changed' }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 8 },
+    ).send('Hi');
+    expect(turn.error).toBeTruthy();
+    expect(String(turn.text)).toMatch(/more than the 8 shown/);
+    expect(turn.priceChanged).toBeUndefined(); // (this 409 carried no price)
+  });
+
+  it('reads the total from a whole reply too', async () => {
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: 'whole' }], price: { base: 8, blocks: 2, total: 16 } }, error: null }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1 },
+    ).send('Hi');
+    expect(turn.calls[0].price).toBe(16);
+  });
+});

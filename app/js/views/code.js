@@ -397,7 +397,8 @@ const CodeView = (() => {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
     if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return `${name} (your own key)`;
     const n = LLMConfig.cost(m.id);
-    return n ? `${name} (${n} ${n === 1 ? 'token' : 'tokens'} a step)` : `${name} (free)`;
+    // Price by size: a step whose conversation runs long costs the price again per block.
+    return n ? `${name} (${n} ${n === 1 ? 'token' : 'tokens'} a step, more for long steps)` : `${name} (free)`;
   }
 
   function _modelOptions(current) {

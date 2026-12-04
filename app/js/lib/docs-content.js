@@ -187,7 +187,7 @@
       <p class="docs-lead">Tokens pay for the paid AI models. You buy them when you need them, and they never expire. There are no plans or subscriptions.</p>
 
       <h2>What a message costs</h2>
-      <p>Every paid model has a price in tokens a message, shown on its card in Models, in the model menus and on the Billing page. A chat reply costs its model's price once, however long it is. In Code, the agent calls the model at every step of a task, and each step costs the model's price. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
+      <p>Every paid model has a price in tokens a message, shown on its card in Models, in the model menus and on the Billing page. The price covers a message's conversation (what it sends the model: the chat so far, its text and its files) up to a size that depends on the model; each further part of that size costs the price again. The chat shows the total beside Send before a long message goes, and never takes more than it showed. How long the reply is doesn't change the price. In Code, the agent calls the model at every step of a task, and each step costs the model's price the same way, so a step whose conversation has grown long costs more. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
 
       <h2>Buying tokens</h2>
       <p>On the Billing page, pick any amount from 100 to 50,000 tokens ($1,000) with the slider. Bigger buys cost less a token:</p>

@@ -365,11 +365,11 @@ const AgentExecutor = (() => {
       try {
         llmResponse = await _callLLM(
           agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped }
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, maxCharge: opts && opts.maxCharge, shouldStop: stopped }
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
-        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
+        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), ...(err && err.priceChanged ? { priceChanged: err.priceChanged } : {}) };
       }
       // The call happened (nice-ai charges a reply once it starts), so it
       // counts even when Stop came while it ran: the caller shows its price.
@@ -1001,6 +1001,10 @@ const AgentExecutor = (() => {
       ? { onDelta: callOpts.onDelta, onMeta: callOpts.onMeta, shouldStop: callOpts.shouldStop }
       : null;
     if (streamOpts && !ownKey) requestBody.stream = true;
+    // Price by size: a caller that showed the user a price (the chat) caps
+    // the charge at it; nice-ai refuses a message that would cost more.
+    const maxCharge = callOpts && Number.isInteger(callOpts.maxCharge) && callOpts.maxCharge >= 0 ? callOpts.maxCharge : null;
+    if (!ownKey && maxCharge !== null) requestBody.max_charge = maxCharge;
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
       // noTools models (tool passthrough unverified through nice-ai's
       // translator) get no native schema on the PRIMARY call either — the
@@ -1050,8 +1054,15 @@ const AgentExecutor = (() => {
         if (error.context && typeof error.context.json === 'function') {
           try { body = await error.context.json(); } catch { /* not JSON */ }
         }
-        if (body && body.code && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
+        // A message over the price shown isn't a billing problem: the caller
+        // gets nice-ai's price (err.priceChanged) to ask about and send again.
+        if (body && body.code && body.code !== 'price_changed' && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
           Subscription.handleBillingError(body);
+        }
+        if (body && body.code === 'price_changed' && body.price) {
+          const e = new Error(_coerceErrorMessage(body.error) || 'This message costs more than shown.');
+          e.priceChanged = body.price;
+          throw e;
         }
         // body.error can be a nested object ({message, code, details}) when an
         // upstream provider error gets forwarded as-is. `new Error(obj)` would
@@ -1098,9 +1109,11 @@ const AgentExecutor = (() => {
         model:      data.model || llmConfig.model,
         answeredBy,
         downgraded: !!data.downgraded,
-        // What nice-ai charged at the effort level asked for (it can run a
+        // What nice-ai charged: the message's total (its price × the blocks
+        // its input took), else at the effort level asked for (it can run a
         // lower level than asked, e.g. Max as High when not streamed).
-        ...(data.effort && typeof data.effort.price === 'number' ? { price: data.effort.price } : {}),
+        ...(data.price && typeof data.price.total === 'number' ? { price: data.price.total }
+          : data.effort && typeof data.effort.price === 'number' ? { price: data.effort.price } : {}),
         tokensUsed,
         ...(search ? { search } : {}),
       };
@@ -1308,6 +1321,7 @@ const AgentExecutor = (() => {
         usage: { input_tokens: inTok, output_tokens: outTok },
         ...(meta.downgraded ? { downgraded: meta.downgraded } : {}),
         ...(meta.effort !== undefined ? { effort: meta.effort } : {}),
+        ...(meta.price ? { price: meta.price } : {}),
       },
       error: null,
     };
@@ -1642,7 +1656,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs };
+        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, ...(loop.priceChanged ? { priceChanged: loop.priceChanged } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }

@@ -292,6 +292,64 @@ const TokenConfig = (() => {
     return prev[1];
   }
 
+  /* ── Price by size ──
+     A message's price covers its input up to the model's block; each
+     further block, or part of one, adds the price again (same model, same
+     effort level). Mirrors nice-ai's _shared/blocks.ts exactly (the same
+     block sizes and the same estimate, checked by the same test vectors):
+     change both together. The estimate: the conversation's messages, the
+     system prompt left out, at 4 characters a token, an image at
+     IMAGE_TOKENS and any other attached file at FILE_TOKENS. */
+  const BLOCK_TOKENS = {
+    'gemini-2-5-pro': 4000,
+    'claude-4-6-sonnet': 8000, 'claude-4-7-opus': 8000, 'claude-5-2-fable': 8000,
+    'gpt-5-4-pro': 8000, 'openai-o3': 8000, 'grok-4-3': 8000,
+    'gpt-6-1-terra': 16000, 'mistral-large-4': 16000, 'gpt-5-3-codex': 16000,
+    'gpt-oss-120b': 32000, 'deepseek-v4-flash': 32000, 'kimi-k2-6': 32000, 'mistral-small-4': 32000,
+    'gpt-5-mini': 64000, 'claude-5-5-haiku': 64000, 'nemotron-3-super': 64000,
+  };
+  const CHARS_PER_TOKEN = 4;
+  const IMAGE_TOKENS = 1600;
+  const FILE_TOKENS = 3000;
+
+  function _partTokens(p) {
+    if (typeof p === 'string') return { chars: p.length, extra: 0 };
+    if (!p || typeof p !== 'object') return { chars: 0, extra: 0 };
+    const t = p.type;
+    if (t === 'text') return { chars: String(p.text == null ? '' : p.text).length, extra: 0 };
+    if (t === 'image_url' || t === 'image') return { chars: 0, extra: IMAGE_TOKENS };
+    if (t === 'document' || t === 'media' || t === 'file' || t === 'input_audio') return { chars: 0, extra: FILE_TOKENS };
+    if (t === 'tool_use') return { chars: JSON.stringify(p.input || {}).length + String(p.name == null ? '' : p.name).length, extra: 0 };
+    if (t === 'tool_result') {
+      const c = p.content;
+      if (Array.isArray(c)) return c.map(_partTokens).reduce((a, b) => ({ chars: a.chars + b.chars, extra: a.extra + b.extra }), { chars: 0, extra: 0 });
+      return { chars: typeof c === 'string' ? c.length : JSON.stringify(c == null ? '' : c).length, extra: 0 };
+    }
+    return { chars: 0, extra: 0 };
+  }
+
+  /** The estimated input tokens of a conversation, its system messages left out. */
+  function estimateInputTokens(messages) {
+    if (!Array.isArray(messages)) return 0;
+    let chars = 0, extra = 0;
+    for (const m of messages) {
+      if (!m || typeof m !== 'object' || m.role === 'system') continue;
+      const parts = Array.isArray(m.content) ? m.content : [m.content];
+      for (const p of parts) { const t = _partTokens(p); chars += t.chars; extra += t.extra; }
+    }
+    return Math.ceil(chars / CHARS_PER_TOKEN) + extra;
+  }
+
+  /** How many of the model's blocks a message's input takes (at least 1). */
+  function inputBlocks(modelId, messages) {
+    const block = BLOCK_TOKENS[modelId];
+    if (!block) return 1;
+    return Math.max(1, Math.ceil(estimateInputTokens(messages) / block));
+  }
+
+  /** The model's block in tokens, or 0 when it has none (free, or unknown). */
+  const blockTokens = (modelId) => BLOCK_TOKENS[modelId] || 0;
+
   /** What `n` tokens cost, in whole cents. */
   function packPrice(n) {
     return Math.round(n * rateCents(n));
@@ -305,6 +363,7 @@ const TokenConfig = (() => {
     remainingInPool, messagesRemainingFor, canRunModel, previewDebit,
     initialPools, defaultEnabledModels,
     TOKENS_MIN, TOKENS_MAX, TOKENS_STEP, BUY_STOPS, PACKS, validTokens, rateCents, packPrice,
+    BLOCK_TOKENS, estimateInputTokens, inputBlocks, blockTokens,
   };
 })();
 

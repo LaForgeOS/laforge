@@ -230,6 +230,7 @@ const NiceChatView = (() => {
     const side = _route.kind === 'chat' && _sideOpen;
     _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}">${body}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
     _wire();
+    _paintLong();
     if (side) _mountSide();
     if (side && typeof Resizer !== 'undefined') Resizer.sync(_el);
     if (_route.kind === 'chat') _scrollToEnd();
@@ -318,6 +319,50 @@ const NiceChatView = (() => {
     return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
   }
 
+  /* Price by size: what a message on this model costs before it goes, from
+     the conversation it would send (the same history the send builds) and
+     its text and files: { base, blocks, total }, or null when it isn't
+     priced in tokens (free, or on the user's own key). */
+  function _quoteFor(chatId, model, effort, text, files) {
+    return _quoteOn(model, effort, chatId ? _history(chatId, null, null) : [], text, files);
+  }
+  function _quoteOn(model, effort, history, text, files) {
+    const base = LLMConfig.cost(model, effort);
+    if (!base || typeof TokenConfig === 'undefined' || !TokenConfig.inputBlocks) return null;
+    // As the send builds it: the files named after the text ("(Attached: …)"
+    // from _history) and a text file in its wrapper (AttachmentUtils). Pages
+    // a web search links are read only as it goes; nice-ai's own count then
+    // decides, and a higher price is asked about before it is paid.
+    const named = (files || []).length ? `\n\n(Attached: ${files.map(f => f.name).join(', ')})` : '';
+    const parts = [{ type: 'text', text: String(text || '') + named }];
+    for (const f of files || []) {
+      if (f.kind === 'image') parts.push({ type: 'image_url', image_url: { url: '' } });
+      else if (f.kind === 'text') parts.push({ type: 'text', text: 'Attached file `' + f.name + '`:\n```\n' + String(f.text || '') + '\n```' });
+      else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
+    }
+    const blocks = TokenConfig.inputBlocks(model, [...history, { role: 'user', content: parts }]);
+    return { base, blocks, total: base * blocks };
+  }
+
+  // Beside Send, for a message that takes more than one block.
+  function _paintLong() {
+    const box = _el && _el.querySelector('#nc-long');
+    if (!box) return;
+    const chatId = _route.kind === 'chat' ? _route.id : null;
+    const chat = chatId ? ChatStore.chat(chatId) : null;
+    const model = _pickedModel();
+    const input = _el.querySelector('#nc-input');
+    const q = _quoteFor(chatId, model, _chatEffort(chat, model), input ? input.value : '', _files[_place()]);
+    // What this place's message was shown to cost: the send never pays more.
+    _lastShown[_place()] = q ? { model, total: q.total } : null;
+    const text = q && q.blocks > 1 ? `Long message: ${q.blocks} × ${q.base} tokens = ${q.total} tokens` : '';
+    if (box.textContent === text) return; // (a live region: only real changes)
+    box.textContent = text;
+    box.hidden = !text;
+    box.title = text ? 'A message\'s price covers its conversation up to a size; each further part of that size costs the price again.' : '';
+  }
+  const _lastShown = {};
+
   // What nice-ai charged for a reply, from the calls it made: each priced
   // by the model that answered (a fallback, or the free model nice-ai
   // switched to when the balance ran out, which it doesn't charge). That
@@ -342,7 +387,9 @@ const NiceChatView = (() => {
     // nice-ai names the free model by its upstream id; the app's id, as a finished reply has.
     const raw = down && typeof down === 'object' && down.to ? down.to : null;
     const by = raw ? (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize ? LLMConfig.canonicalize(raw) : raw) : to;
-    const call = { model: by, downgraded: !!down, ...(meta && meta.effort && typeof meta.effort.price === 'number' ? { price: meta.effort.price } : {}) };
+    const total = meta && meta.price && typeof meta.price.total === 'number' ? meta.price.total
+      : meta && meta.effort && typeof meta.effort.price === 'number' ? meta.effort.price : null;
+    const call = { model: by, downgraded: !!down, ...(total != null ? { price: total } : {}) };
     return _priced(model, [call], effort);
   }
 
@@ -411,6 +458,7 @@ const NiceChatView = (() => {
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draft[_place()] || '')}</textarea>
+        <p class="nc-long" id="nc-long" aria-live="polite" hidden></p>
         <div class="nc-toolbar">
           <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
@@ -439,7 +487,7 @@ const NiceChatView = (() => {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _submit(); }
     });
-    input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); });
+    input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); _paintLong(); });
     _el.querySelector('#nc-stop')?.addEventListener('click', () => _stop(_route.id));
     const picker = _el.querySelector('#nc-file');
     _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
@@ -479,6 +527,7 @@ const NiceChatView = (() => {
       if (_route.kind === 'chat') ChatStore.setChatModel(_route.id, value);
       _paintBrowse(value);
       _paintEffort();
+      _paintLong();
     }, { onHead: (k) => LLMConfig.setKind && LLMConfig.setKind(k) });
     _mountEffort();
   }
@@ -497,6 +546,7 @@ const NiceChatView = (() => {
     CSelect.mount('nc-effort', (value) => {
       _rememberEffort(value);
       if (_route.kind === 'chat') ChatStore.setChatEffort(_route.id, value || null);
+      _paintLong();
     });
   }
 
@@ -633,6 +683,7 @@ const NiceChatView = (() => {
   function _paintFiles() {
     const box = _el && _el.querySelector('#nc-files');
     if (box) box.innerHTML = _filesHTML();
+    _paintLong();
   }
 
   const _KIND_WORDS = { image: 'images', pdf: 'PDFs', audio: 'audio', video: 'video' };
@@ -764,7 +815,8 @@ const NiceChatView = (() => {
       return;
     }
     if (_route.kind === 'chat') {
-      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); return; }
+      // A reply landing grows the conversation: a long message's price follows.
+      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintLong(); return; }
       // Its own rename or model pick changes only its title; nothing about
       // other chats shows here. A move changes its project, so it redraws,
       // as does a store reloaded from another tab.
@@ -877,6 +929,16 @@ const NiceChatView = (() => {
     // A model that can't read a file says so before anything goes out.
     const cant = _unreadable(model, files);
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
+    // Price by size: the price now against the one shown. Higher (a reply
+    // landed, a draft came back): show it and let the user send again.
+    const chatNow = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    const quote = _quoteFor(chatNow ? chatNow.id : null, model, _chatEffort(chatNow, model), text, files);
+    const shown = _lastShown[place];
+    if (quote && (!shown || shown.model !== model || quote.total > shown.total)) {
+      _paintLong();
+      if (quote.blocks > 1) { _tell('This message costs more now', `Long message: ${quote.blocks} × ${quote.base} tokens = ${quote.total} tokens. Send again to pay that.`); return; }
+    }
+    const maxCharge = quote ? quote.total : null;
     let chatId = _route.kind === 'chat' ? _route.id : null;
     delete _draft[place];
     delete _files[place];
@@ -892,7 +954,7 @@ const NiceChatView = (() => {
     }
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
     if (sent && files.length) _sentFiles.set(sent.id, files);
-    _reply(chatId, model);
+    _reply(chatId, model, null, { maxCharge });
     if (_route.kind !== 'chat') Router.navigate('#/chat/' + encodeURIComponent(chatId));
   }
 
@@ -1318,7 +1380,8 @@ const NiceChatView = (() => {
     if (!_sideLive) _paintSide();
   }
 
-  async function _reply(chatId, model, replyId) {
+  // maxCharge: the most this reply may cost, as shown to the user (price by size).
+  async function _reply(chatId, model, replyId, { maxCharge = null } = {}) {
     const pending = replyId
       ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
@@ -1346,10 +1409,12 @@ const NiceChatView = (() => {
       const linked = browse ? await _readLinked(chatId, pending.id, asked, prompt, turn) : _pagesBlock(asked && asked.pages);
       if (!turn.stop) {
         effort = _chatEffort(chat, model);
+
         const convo = AgentExecutor.converse(
           { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: _systemPrompt(search) } },
           {
             tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
+            ...(Number.isInteger(maxCharge) ? { maxCharge } : {}),
             // Shown as it is written (a web search reply comes whole).
             // nice-ai's first word on a streamed reply: a downgrade, the price.
             onMeta: (m) => { meta = m; },
@@ -1379,6 +1444,15 @@ const NiceChatView = (() => {
         if (m && m.status === 'stopped' && typeof priced.cost === 'number') ChatStore.updateMessage(chatId, pending.id, priced);
       }
       return;
+    }
+    // Cost more than shown (nice-ai counted pages or files the estimate
+    // didn't): ask at nice-ai's price, and send it again for that.
+    const raised = result && result.priceChanged;
+    if (raised && Number.isInteger(raised.total) && raised.total >= 0 && !_leaving) {
+      const ok = typeof Confirm !== 'undefined' && Confirm.ask
+        ? await Confirm.ask({ title: 'This message costs more', message: `It costs ${raised.blocks} × ${raised.base} tokens = ${raised.total} tokens.`, confirm: 'Send' })
+        : false;
+      if (ok && ChatStore.chat(chatId) && !_turns.has(chatId)) { _reply(chatId, model, pending.id, { maxCharge: raised.total }); return; }
     }
     // Cut off by the page going: left as it is for the next load to settle.
     // A reply that finished still saves.
@@ -1514,7 +1588,7 @@ const NiceChatView = (() => {
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
   }
 
-  function _retry(chatId, replyId) {
+  async function _retry(chatId, replyId) {
     if (!chatId || _turns.has(chatId)) return;
     const model = _pickedModel();
     if (!_onKey(model) && !_signedIn()) {
@@ -1529,7 +1603,16 @@ const NiceChatView = (() => {
     }
     const cant = _unreadable(model, asked && _sentFiles.get(asked.id));
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then retry.'); return; }
-    _reply(chatId, model, replyId);
+    // Price by size: a long message's price is asked for before it goes again.
+    const chat = ChatStore.chat(chatId);
+    const quote = _quoteOn(model, _chatEffort(chat, model), _history(chatId, asked ? asked.id : replyId, null), asked ? asked.text : '', asked && _sentFiles.get(asked.id));
+    if (quote && quote.blocks > 1) {
+      const ok = typeof Confirm !== 'undefined' && Confirm.ask
+        ? await Confirm.ask({ title: 'Retry this long message?', message: `It costs ${quote.blocks} × ${quote.base} tokens = ${quote.total} tokens.`, confirm: 'Retry' })
+        : true;
+      if (!ok || _turns.has(chatId)) return;
+    }
+    _reply(chatId, model, replyId, { maxCharge: quote ? quote.total : null });
   }
 
   /* ── Projects ── */
