@@ -344,7 +344,7 @@ const NiceChatView = (() => {
     return { base, blocks, total: base * blocks };
   }
 
-  // Beside Send, for a message that takes more than one block.
+  // Above the buttons, for a message that takes more than one block.
   function _paintLong() {
     const box = _el && _el.querySelector('#nc-long');
     if (!box) return;
