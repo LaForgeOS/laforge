@@ -134,7 +134,7 @@ describe('NiceChatView', () => {
     expect(calls[0].blueprint.config.llm_engine).toBe('gemini-2-5-flash');
     expect(el.querySelector('.nc-msg-assistant .nc-who').firstChild.textContent).toBe('Gemini 2.5 Flash');
     expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('Free');
-    expect(ChatStore.messages(chat.id).at(-1).cost).toBe(0);
+    expect(ChatStore.messages(chat.id).at(-1).costMicros).toBe(0);
     expect(el.querySelector('.nc-msg-assistant .nc-md').textContent).toBe('Hi there');
     expect(el.querySelector('.nc-msg-assistant .nc-md strong').textContent).toBe('there');
   });
@@ -184,7 +184,7 @@ describe('NiceChatView', () => {
     await flush();
     const [chat] = ChatStore.chats();
     const reply = ChatStore.messages(chat.id).at(-1);
-    expect(reply.cost).toBe(0);
+    expect(reply.costMicros).toBe(0);
     expect(reply.model).toBe('gemini-2-5-flash');
     expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('Free');
   });
@@ -202,12 +202,23 @@ describe('NiceChatView', () => {
     const chat = ChatStore.createChat({ model: 'grok-4-3' });
     ChatStore.addMessage(chat.id, { role: 'user', text: 'Hi' });
     const done = ChatStore.addMessage(chat.id, { role: 'assistant', text: 'Hello', model: 'grok-4-3' });
-    ChatStore.updateMessage(chat.id, done.id, { cost: TokenConfig.weightFor('grok-4-3') });
+    ChatStore.updateMessage(chat.id, done.id, { costMicros: 1600, tokensIn: 1240, tokensOut: 380 });
+    ChatStore.addMessage(chat.id, { role: 'assistant', text: '', model: 'grok-4-3', status: 'pending' });
     ChatStore.addMessage(chat.id, { role: 'assistant', text: '', model: 'grok-4-3', status: 'error' });
     mount('/chat/' + chat.id, { id: chat.id });
     await flush();
     const costs = [...el.querySelectorAll('.nc-msg-assistant .nc-cost')].map(n => n.textContent);
-    expect(costs).toEqual([`${TokenConfig.weightFor('grok-4-3')} tokens`]);
+    expect(costs).toEqual(['1,240 in · 380 out · $0.0016']);
+  });
+
+  it('still shows a reply charged in tokens before billing by real tokens as its tokens', async () => {
+    const chat = ChatStore.createChat({ model: 'grok-4-3' });
+    ChatStore.addMessage(chat.id, { role: 'user', text: 'Hi' });
+    const old = ChatStore.addMessage(chat.id, { role: 'assistant', text: 'Hello', model: 'grok-4-3' });
+    ChatStore.updateMessage(chat.id, old.id, { cost: 24 });
+    mount('/chat/' + chat.id, { id: chat.id });
+    await flush();
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('24 tokens');
   });
 
   it('says why a reply failed and retries it in place', async () => {
@@ -1288,13 +1299,13 @@ describe('NiceChatView effort', () => {
     expect(el.querySelector('#nc-effort')).toBeNull();
   });
 
-  it('offers a paid model its levels with their prices, the default recommended', () => {
+  it('offers a paid model its levels, the default recommended, with no price notes', () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
     expect(effortValues()).toEqual(['low', 'medium', 'high', 'max']); // replies stream, so Max runs
     const high = el.querySelector('#nc-effort .bp-cselect-option[data-value="high"]');
     expect(high.textContent).toContain('Recommended');
-    expect(high.textContent).toContain('3 tokens a message');
+    for (const o of el.querySelectorAll('#nc-effort .bp-cselect-option')) expect(o.textContent).not.toMatch(/token|\$/);
     expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('High');
     expect(el.querySelector('#nc-effort .bp-cselect-info').textContent).toMatch(/thinks longer/);
   });
@@ -1311,15 +1322,33 @@ describe('NiceChatView effort', () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
     pick('nc-effort', 'low');
-    replies = [{ text: 'Hi', done: true, calls: [{ model: 'grok-4-3', downgraded: false, price: 3 }] }];
+    replies = [{ text: 'Hi', done: true, calls: [{ model: 'grok-4-3', downgraded: false, cost: { micros: 1600, tokens_in: 1240, tokens_out: 380, cached: 0, thinking: 120, searches: 0 } }] }];
     type('Hello');
     send();
     await flush();
     const [chat] = ChatStore.chats();
     expect(calls[0].opts.effort).toBe('low');
+    expect(calls[0].opts.maxCharge).toBeUndefined();
     expect(chat.effort).toBe('low');
     expect(localStorage.getItem('nice-chat-effort')).toBe('low');
-    expect(ChatStore.messages(chat.id).at(-1).cost).toBe(3);
+    const reply = ChatStore.messages(chat.id).at(-1);
+    expect(reply).toMatchObject({ costMicros: 1600, tokensIn: 1240, tokensOut: 380 });
+    expect(reply.cost).toBeUndefined();
+    expect(reply.model).toBe('grok-4-3');
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('1,240 in · 380 out · $0.0016');
+  });
+
+  it('adds up what each call of a reply cost, and names the model that answered last', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    replies = [{ text: 'Hi', done: true, calls: [
+      { model: 'grok-4-3', downgraded: false, cost: { micros: 1000, tokens_in: 1000, tokens_out: 200 } },
+      { model: 'claude-4-6-sonnet', downgraded: false, cost: { micros: 2500, tokens_in: 1100, tokens_out: 300 } },
+    ] }];
+    type('Hello');
+    send();
+    await flush();
+    expect(ChatStore.messages(ChatStore.chats()[0].id).at(-1)).toMatchObject({ costMicros: 3500, tokensIn: 2100, tokensOut: 500, model: 'claude-4-6-sonnet' });
   });
 
   it('sends no level until one is picked', async () => {
@@ -1348,7 +1377,7 @@ describe('NiceChatView effort', () => {
     expect(ChatStore.chats()[0].effort).toBeUndefined();
   });
 
-  it("prices a reply at the level's own price when nice-ai doesn't say", async () => {
+  it("shows no cost on a paid reply when nice-ai doesn't say, rather than a guess", async () => {
     const was = LLMConfig.available;
     LLMConfig.available = () => ['gemini-2-5-flash', 'gemini-2-5-pro'];
     onTestFinished(() => { LLMConfig.available = was; });
@@ -1359,7 +1388,10 @@ describe('NiceChatView effort', () => {
     type('Hello');
     send();
     await flush();
-    expect(ChatStore.messages(ChatStore.chats()[0].id).at(-1).cost).toBe(6); // Low, not the model's 8
+    const reply = ChatStore.messages(ChatStore.chats()[0].id).at(-1);
+    expect(reply.costMicros).toBeUndefined();
+    expect(reply.cost).toBeUndefined();
+    expect(el.querySelector('.nc-msg-assistant .nc-cost')).toBeNull();
   });
 
   it('follows the model when the model list changes under the bar', () => {
@@ -1496,23 +1528,24 @@ describe('NiceChatView effort', () => {
     calls[0].opts.onDelta('Some text');
     el.querySelector('#nc-stop').click();
     const reply = () => ChatStore.messages(c.id)[1];
-    expect(reply().cost == null).toBe(true);
-    // The stopped call comes back with the price nice-ai charged.
+    expect(reply().costMicros == null).toBe(true);
+    // The stopped call comes back with what nice-ai charged.
     const late = release;
     release = null;
-    replies = [{ text: '', done: false, stopped: true, calls: [{ model: 'claude-4-6-sonnet', downgraded: false, price: 4 }] }];
+    replies = [{ text: '', done: false, stopped: true, calls: [{ model: 'claude-4-6-sonnet', downgraded: false, cost: { micros: 4200, tokens_in: 300, tokens_out: 220 } }] }];
     late();
     await flush();
-    expect(reply()).toMatchObject({ status: 'stopped', text: 'Some text', cost: 4 });
+    expect(reply()).toMatchObject({ status: 'stopped', text: 'Some text', costMicros: 4200, tokensIn: 300, tokensOut: 220 });
     const who = el.querySelector(`.nc-msg-assistant[data-id="${reply().id}"] .nc-who`).textContent;
-    expect(who).toContain('4 tokens');
+    expect(who).toContain('300 in · 220 out · $0.0042');
 
     // A second stop: Retry runs, is stopped too, and the first call's late
     // answer (if any) can't put its price on the new reply.
     release = 'hold';
     el.querySelector(`.nc-msg-assistant[data-id="${reply().id}"] [data-act="retry"]`).click();
     await flush();
-    expect(reply().cost == null).toBe(true); // the retry reset it
+    expect(reply().costMicros == null).toBe(true); // the retry reset it
+    expect(reply().tokensIn == null).toBe(true);
     el.querySelector('#nc-stop').click();
     const late2 = release;
     release = null;
@@ -1520,7 +1553,7 @@ describe('NiceChatView effort', () => {
     late2();
     await flush();
     expect(reply().status).toBe('stopped');
-    expect(reply().cost == null).toBe(true); // nothing was called: no price
+    expect(reply().costMicros == null).toBe(true); // nothing was called: no cost
     State.set('user', null);
   });
 
@@ -1547,7 +1580,7 @@ describe('NiceChatView effort', () => {
     expect(msg.querySelector('[data-act="retry"]')).toBeTruthy();
   });
 
-  it('keeps a reply the page cut off on its way out pending, with its text and price, for the next load', async () => {
+  it('keeps a reply the page cut off on its way out pending, with its text, for the next load', async () => {
     localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
     const c = ChatStore.createChat();
     mount('/chat/' + c.id, { id: c.id });
@@ -1555,7 +1588,7 @@ describe('NiceChatView effort', () => {
     type('Write');
     send();
     await flush();
-    calls[0].opts.onMeta({ effort: { level: 'low', price: 4 } });
+    calls[0].opts.onMeta({ effort: { level: 'low' } });
     calls[0].opts.onDelta('Streamed before the reload');
     // The page reloads: pagehide, then the browser cuts the stream.
     window.dispatchEvent(new Event('pagehide'));
@@ -1568,7 +1601,11 @@ describe('NiceChatView effort', () => {
     // The next load.
     ChatStore._reset();
     ChatStore.init();
-    expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'stopped', text: 'Streamed before the reload', cost: 4 });
+    const restored = ChatStore.messages(c.id)[1];
+    expect(restored).toMatchObject({ status: 'stopped', text: 'Streamed before the reload' });
+    // A paid reply's cost comes only at its end (it is on the ledger), so none is guessed.
+    expect(restored.costMicros).toBeUndefined();
+    expect(restored.cost).toBeUndefined();
     window.dispatchEvent(new Event('pageshow')); // (the page in this test stays)
   });
 
@@ -1591,7 +1628,7 @@ describe('NiceChatView effort', () => {
     await flush();
     ChatStore._reset();
     ChatStore.init();
-    expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'stopped', model: 'gemini-2-5-flash', cost: 0 });
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'stopped', model: 'gemini-2-5-flash', costMicros: 0 });
     window.dispatchEvent(new Event('pageshow'));
   });
 
@@ -1613,88 +1650,122 @@ describe('NiceChatView effort', () => {
     expect(ChatStore.messages(c.id)[1].status == null).toBe(true);
   });
 
-  it('shows a long message\'s price beside Send, and caps the send at it', async () => {
-    localStorage.setItem('nice-chat-model', 'grok-4-3'); // 3 tokens, an 8K block
+  // Grok 4.7 at $4 / $12 per 1M tokens (×2): a typical 500-token reply is
+  // 0.6¢, so a message passes 5¢ once its input passes 11,000 tokens.
+  it('shows about what a long message costs above the buttons, and sends no cap', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
     const input = el.querySelector('#nc-input');
     const line = () => el.querySelector('#nc-long');
     input.value = 'Hi';
     input.dispatchEvent(new Event('input'));
     expect(line().hidden).toBe(true);
-    input.value = 'y'.repeat(8000 * 4 * 2 + 10); // a little over two blocks
+    input.value = 'y'.repeat(60000); // 15,000 tokens: $0.06 in, $0.006 out
     input.dispatchEvent(new Event('input'));
     expect(line().hidden).toBe(false);
-    expect(line().textContent).toBe('Long message: 3 × 3 tokens = 9 tokens');
+    expect(line().textContent).toBe('About $0.066 for this message');
+    expect(line().title).toBe('The conversation it sends and a typical reply. The reply is charged for the tokens it really uses.');
     send();
     await flush();
-    expect(calls[0].opts.maxCharge).toBe(9);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].opts.maxCharge).toBeUndefined();
   });
 
-  it('shows the new price when a reply lands, and caps the send at it', async () => {
+  it('shows no estimate on a free model, however long', () => {
+    mount('/');
+    const input = el.querySelector('#nc-input');
+    input.value = 'y'.repeat(400000);
+    input.dispatchEvent(new Event('input'));
+    expect(el.querySelector('#nc-long').hidden).toBe(true);
+  });
+
+  it('shows the estimate when a reply lands that takes the conversation over 5¢', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const c = ChatStore.createChat();
     mount('/chat/' + c.id, { id: c.id });
     const input = el.querySelector('#nc-input');
-    input.value = 'y'.repeat(8000 * 4 - 100); // one block, shown as the plain price
+    input.value = 'y'.repeat(40000); // 10,000 tokens: under 5¢
     input.dispatchEvent(new Event('input'));
     expect(el.querySelector('#nc-long').hidden).toBe(true);
     // A long reply lands in the conversation before the user presses Enter:
-    // the line shows the new price at once.
+    // the line shows the new estimate at once.
     ChatStore.addMessage(c.id, { role: 'user', text: 'earlier' });
-    ChatStore.addMessage(c.id, { role: 'assistant', text: 'z'.repeat(8000 * 4), model: 'grok-4-3' });
-    expect(el.querySelector('#nc-long').textContent).toBe('Long message: 2 × 3 tokens = 6 tokens');
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'z'.repeat(20000), model: 'grok-4-3' });
+    expect(el.querySelector('#nc-long').hidden).toBe(false);
+    expect(el.querySelector('#nc-long').textContent).toBe('About $0.066 for this message');
     send();
     await flush();
-    expect(calls[0].opts.maxCharge).toBe(6);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].opts.maxCharge).toBeUndefined();
   });
 
-  it("holds a send whose price was never shown (the line hadn't caught up), and shows it", async () => {
+  it("sends a long message whose estimate the line hadn't shown yet, with nothing held", async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
     const input = el.querySelector('#nc-input');
-    input.value = 'y'.repeat(8000 * 4 * 2 + 10); // typed with no input event (pasted by script)
+    input.value = 'y'.repeat(60000); // typed with no input event (pasted by script)
     send();
     await flush();
-    expect(calls).toHaveLength(0);
-    expect(el.querySelector('#nc-long').textContent).toBe('Long message: 3 × 3 tokens = 9 tokens');
-    send();
-    await flush();
-    expect(calls[0].opts.maxCharge).toBe(9);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].prompt).toBe('y'.repeat(60000));
   });
 
-  it("asks at nice-ai's price when a message costs more than shown, and sends it again for that", async () => {
+  it('shows a refused reply as its error, with no price to ask about again', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const ask = vi.fn(async () => true);
     globalThis.Confirm = { ask };
     const c = ChatStore.createChat();
     mount('/chat/' + c.id, { id: c.id });
-    // nice-ai counted more (linked pages): refused at the shown price.
-    replies = [
-      { text: 'Error: This message costs 6 tokens (2 × 3), more than the 3 shown.', error: true, priceChanged: { base: 3, blocks: 2, total: 6 } },
-      { text: 'Answer', done: true },
-    ];
+    replies = [{ text: 'Error: Not enough credit.', error: true, priceChanged: { base: 3, blocks: 2, total: 6 } }];
     type('Hi');
     send();
     await settle();
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ message: 'It costs 2 × 3 tokens = 6 tokens.' }));
-    expect(calls).toHaveLength(2);
-    expect(calls[1].opts.maxCharge).toBe(6);
-    expect(ChatStore.messages(c.id)[1]).toMatchObject({ text: 'Answer' });
+    expect(ask).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    expect(ChatStore.messages(c.id)[1].status).toBe('error');
     delete globalThis.Confirm;
   });
 
-  it('asks before retrying a long message, at its price', async () => {
+  it('asks before retrying a message estimated over 5¢, with about what it costs', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const ask = vi.fn(async () => true);
     globalThis.Confirm = { ask };
     const c = ChatStore.createChat();
-    ChatStore.addMessage(c.id, { role: 'user', text: 'y'.repeat(8000 * 4 * 2 + 10) });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'y'.repeat(60000) });
     const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'quota', status: 'error', model: 'grok-4-3' });
     mount('/chat/' + c.id, { id: c.id });
     el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="retry"]`).click();
     await flush();
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ message: 'It costs 3 × 3 tokens = 9 tokens.' }));
-    expect(calls[0].opts.maxCharge).toBe(9);
+    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.066.', confirm: 'Retry' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].opts.maxCharge).toBeUndefined();
+    delete globalThis.Confirm;
+  });
+
+  it('retries nothing when the long retry is turned down, and asks nothing under 5¢', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const ask = vi.fn(async () => false);
+    globalThis.Confirm = { ask };
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'y'.repeat(60000) });
+    const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'quota', status: 'error', model: 'grok-4-3' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="retry"]`).click();
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(0);
+    expect(ChatStore.messages(c.id)[1].status).toBe('error');
+
+    const c2 = ChatStore.createChat();
+    ChatStore.addMessage(c2.id, { role: 'user', text: 'Hi' });
+    const r2 = ChatStore.addMessage(c2.id, { role: 'assistant', text: 'quota', status: 'error', model: 'grok-4-3' });
+    NiceChatView.destroy();
+    el.remove();
+    mount('/chat/' + c2.id, { id: c2.id });
+    el.querySelector(`.nc-msg-assistant[data-id="${r2.id}"] [data-act="retry"]`).click();
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(1);
     delete globalThis.Confirm;
   });
 

@@ -1337,7 +1337,6 @@ const AgentExecutor = (() => {
         ...(meta.downgraded ? { downgraded: meta.downgraded } : {}),
         ...(meta.effort !== undefined ? { effort: meta.effort } : {}),
         ...(meta.cost ? { cost: meta.cost } : {}),
-        ...(meta.price ? { price: meta.price } : {}),
       },
       error: null,
     };

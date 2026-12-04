@@ -204,9 +204,12 @@ const TokenConfig = (() => {
     const d = Math.max(0, Number(micros) || 0) / 1_000_000;
     if (d === 0) return '$0.00';
     if (d >= 1) return '$' + d.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (d >= 0.01) return '$' + d.toFixed(2);
+    if (d >= 0.1) return '$' + d.toFixed(2);
+    // Under 10¢, enough places to tell models apart ($0.0128, not $0.01),
+    // trimmed but never under two ($0.05).
     const places = d >= 0.0001 ? 4 : 6;
-    return '$' + d.toFixed(places).replace(/0+$/, '');
+    const t = d.toFixed(places).replace(/0+$/, '');
+    return '$' + (t.split('.')[1].length < 2 ? Number(t).toFixed(2) : t);
   }
 
   /** A model's price per 1M tokens in words: "$4 in · $20 out per 1M tokens". */

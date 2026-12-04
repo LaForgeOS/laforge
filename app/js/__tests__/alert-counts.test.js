@@ -32,21 +32,26 @@ describe('AlertCounts', () => {
   });
 
   describe('wallet', () => {
-    it('is 0 for someone who never bought tokens', () => {
+    it('is 0 for someone who never bought credit', () => {
       expect(AlertCounts.count('wallet')).toBe(0);
-      State.set('token_balance', { pools: { standard: { allowance: 0, used: 0, purchased: 0 } } });
+      State.set('token_balance', { balance_micros: 0, held_micros: 0, lifetime_purchased_micros: 0 });
       expect(AlertCounts.count('wallet')).toBe(0);
     });
 
-    it('flags a bought balance running low, and not a healthy one', () => {
-      State.set('token_balance', { lifetime_purchased: 1100, pools: { standard: { allowance: 0, used: 0, purchased: 30 } } });
+    it('flags a bought balance under $1 available, and not a healthy one', () => {
+      State.set('token_balance', { balance_micros: 600_000, held_micros: 0, lifetime_purchased_micros: 25_000_000 });
       expect(AlertCounts.count('wallet')).toBe(1);
-      State.set('token_balance', { lifetime_purchased: 1100, pools: { standard: { allowance: 0, used: 0, purchased: 600 } } });
+      State.set('token_balance', { balance_micros: 12_000_000, held_micros: 0, lifetime_purchased_micros: 25_000_000 });
       expect(AlertCounts.count('wallet')).toBe(0);
+    });
+
+    it('counts what replies in progress hold against the balance', () => {
+      State.set('token_balance', { balance_micros: 1_500_000, held_micros: 800_000, lifetime_purchased_micros: 10_000_000 });
+      expect(AlertCounts.count('wallet')).toBe(1);
     });
 
     it('flags an emptied balance', () => {
-      State.set('token_balance', { lifetime_purchased: 400, pools: { standard: { allowance: 0, used: 0, purchased: 0 } } });
+      State.set('token_balance', { balance_micros: 0, held_micros: 0, lifetime_purchased_micros: 10_000_000 });
       expect(AlertCounts.count('wallet')).toBe(1);
     });
   });
@@ -54,7 +59,7 @@ describe('AlertCounts', () => {
   describe('sum', () => {
     it('aggregates the settings group', () => {
       State.set('mcp_connections', [{ status: 'error' }, { status: 'error' }]);
-      State.set('token_balance', { lifetime_purchased: 400, pools: { standard: { allowance: 0, used: 0, purchased: 10 } } });
+      State.set('token_balance', { balance_micros: 200_000, held_micros: 0, lifetime_purchased_micros: 10_000_000 });
       expect(AlertCounts.sum('settings')).toBe(3);
     });
 

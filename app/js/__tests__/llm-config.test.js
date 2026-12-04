@@ -479,7 +479,7 @@ describe('LLMConfig: the models this user can use', () => {
     'gemini-2-5-flash': true, 'grok-4-3': true, 'deepseek-v4-flash': true,
     'claude-4-6-sonnet': true, 'gpt-5-4-pro': true, 'nice-auto': true,
   };
-  // Paid models run on the one token balance: anyone signed in gets them.
+  // Paid models run on the one credit balance: anyone signed in gets them.
   const signIn = () => State.set('user', { id: 'u1' });
 
   beforeEach(() => {
@@ -516,7 +516,7 @@ describe('LLMConfig: the models this user can use', () => {
 
     it('keeps a card when the balance is empty: the reply explains it', () => {
       signIn();
-      State.set('token_balance', { pools: { standard: { allowance: 0, used: 0, purchased: 0 } } });
+      State.set('token_balance', { balance_micros: 0, held_micros: 0, lifetime_purchased_micros: 10_000_000 });
       expect(LLMConfig.available()).toContain('grok-4-3');
     });
   });
@@ -526,18 +526,24 @@ describe('LLMConfig: the models this user can use', () => {
       expect(LLMConfig.label('grok-4-3')).toBe('Grok 4.7');
       expect(LLMConfig.provider('grok-4-3')).toBe('xAI');
       expect(LLMConfig.poolLabel('gemini-2-5-flash')).toBe('Free');
-      expect(LLMConfig.poolLabel('claude-4-6-sonnet')).toBe('Tokens');
+      expect(LLMConfig.poolLabel('claude-4-6-sonnet')).toBe('Credit');
       expect(LLMConfig.label('not-a-model')).toBe('not-a-model');
     });
   });
 
   describe('LLMConfig.cost and costLabel', () => {
-    it('prices a message by the model\'s weight, in plain words', () => {
+    it('prices a short message by the model\'s real rate, in plain words', () => {
       expect(LLMConfig.cost('gemini-2-5-flash')).toBe(0);
       expect(LLMConfig.costLabel('gemini-2-5-flash')).toBe('Free');
-      expect(LLMConfig.cost('claude-4-7-opus')).toBe(TokenConfig.weightFor('claude-4-7-opus'));
-      expect(LLMConfig.costLabel('claude-4-7-opus')).toBe(`${TokenConfig.weightFor('claude-4-7-opus')} tokens a message, more for long ones`);
-      expect(LLMConfig.costLabel('gpt-5-mini')).toBe('1 token a message, more for long ones');
+      expect(LLMConfig.cost('claude-4-7-opus')).toBe(TokenConfig.shortMessageMicros('claude-4-7-opus'));
+      expect(LLMConfig.cost('claude-4-6-sonnet')).toBe(6400);
+      expect(LLMConfig.costLabel('claude-4-6-sonnet')).toBe('$4 / $20 per 1M tokens · about $0.0064 a short message');
+      expect(LLMConfig.costLabel('gpt-5-mini')).toBe('$0.2 / $1 per 1M tokens · about $0.0003 a short message');
+    });
+
+    it('gives the price list La Forge\'s cost, and nothing for a free model', () => {
+      expect(LLMConfig.listCost('claude-4-7-opus')).toBe(TokenConfig.shortMessageMicros('claude-4-7-opus'));
+      expect(LLMConfig.listCost('gemini-2-5-flash')).toBe(0);
     });
   });
 

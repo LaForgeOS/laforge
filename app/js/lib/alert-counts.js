@@ -11,8 +11,8 @@
 
 const AlertCounts = (() => {
 
-  // A pool is "low" once its remaining balance drops below this fraction of
-  // its monthly allowance — early enough to top up before it bites mid-task.
+  // Credit is "low" under this much available: early enough to add more
+  // before it runs out mid-task.
   const WALLET_LOW_MICROS = 1_000_000; // $1: a few dozen messages on a mid-priced model
 
   function _state(key) {

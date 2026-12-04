@@ -37,8 +37,8 @@ const fireChange = (cb, checked) => {
   cb.dispatchEvent(new window.Event('change', { bubbles: true }));
 };
 
-// Signed in, so paid-model toggles render enabled (they run on the token balance).
-const mount = () => mountView(VaultView, { state: { user: { id: 'u1' }, enabled_models: {}, token_balance: { pools: {} } } });
+// Signed in, so paid-model toggles render enabled (they run on the credit balance).
+const mount = () => mountView(VaultView, { state: { user: { id: 'u1' }, enabled_models: {}, token_balance: { balance_micros: 0, held_micros: 0, lifetime_purchased_micros: 0 } } });
 
 describe('VaultView render', () => {
   it('renders the model selector with model cards', async () => {
@@ -181,7 +181,18 @@ describe('VaultView header row', () => {
   it('groups the paid models as one, with no plan or add-on badges', async () => {
     const { el } = await mount();
     const titles = [...el.querySelectorAll('.vault-subsection-title')].map(t => t.textContent.trim());
-    expect(titles).toEqual(['Free', 'Uses tokens']);
+    expect(titles).toEqual(['Free', 'Uses credit']);
     expect(el.textContent).not.toMatch(/Included in Pro|add-on/i);
+    expect(el.textContent).toContain('Add credit on the Billing page');
+  });
+
+  it('lists the paid models cheapest first, by what a short message costs', async () => {
+    const { el } = await mount();
+    const paid = [...el.querySelectorAll('.vault-model-grid')].at(-1);
+    const ids = [...paid.querySelectorAll('input[data-model]')].map(cb => cb.dataset.model);
+    expect(ids.length).toBeGreaterThan(1);
+    ids.forEach(id => expect(TokenConfig.isFreeModel(id), id).toBe(false));
+    const costs = ids.map(id => TokenConfig.shortMessageMicros(id));
+    expect(costs).toEqual([...costs].sort((a, b) => a - b));
   });
 });

@@ -60,32 +60,33 @@ describe('Subscription.handleBillingError', () => {
     expect(Notify.send).not.toHaveBeenCalled();
   });
 
-  it('says it is out of tokens, in the server words, with no plan to buy', () => {
-    Subscription.handleBillingError({ code: 'insufficient_tokens', error: 'This model costs 8 tokens a message and you have 3 left.', pool: 'standard', weight: 8, remaining: 3 });
+  it('says it is out of credit, in the server words, with no plan to buy', () => {
+    Subscription.handleBillingError({ code: 'insufficient_credit', error: 'This message could cost up to $0.08 and you have $0.03 available.' });
     expect(Notify.send).toHaveBeenCalledTimes(1);
     const arg = Notify.send.mock.calls[0][0];
-    expect(arg.title).toBe('Not enough tokens');
-    expect(arg.message).toContain('8 tokens a message');
-    expect(arg.actionLabel).toBe('Buy tokens');
+    expect(arg.title).toBe('Not enough credit');
+    expect(arg.message).toContain('$0.03 available');
+    expect(arg.actionLabel).toBe('Add credit');
     expect(`${arg.title} ${arg.message}`).not.toMatch(/\bPro\b|add-on|standard/i);
   });
 
   it('reads an old plan code from a stale server the same way', () => {
-    for (const code of ['subscription_required', 'addon_required', 'past_due']) {
+    for (const code of ['insufficient_tokens', 'subscription_required', 'addon_required', 'past_due']) {
       Notify.send.mockClear();
       Subscription.handleBillingError({ code });
       const arg = Notify.send.mock.calls[0][0];
-      expect(arg.title).toBe('Not enough tokens');
+      expect(arg.title).toBe('Not enough credit');
+      expect(arg.message).toBe("You're out of credit. Add credit on the Billing page, or switch to a free model.");
       expect(arg.message).not.toMatch(/\bPro\b|add-on|subscribe/i);
     }
   });
 
-  it('attaches a persistent Wallet CTA the user can act on', () => {
+  it('attaches a persistent Billing CTA the user can act on', () => {
     globalThis.Router = { navigate: vi.fn() };
-    Subscription.handleBillingError({ code: 'insufficient_tokens', pool: 'standard' });
+    Subscription.handleBillingError({ code: 'insufficient_credit' });
     const arg = Notify.send.mock.calls[0][0];
     expect(arg.persistent).toBe(true);
-    expect(arg.actionLabel).toBe('Buy tokens');
+    expect(arg.actionLabel).toBe('Add credit');
     expect(typeof arg.undo).toBe('function');
     arg.undo();
     expect(Router.navigate).toHaveBeenCalledWith('/billing');
@@ -93,9 +94,8 @@ describe('Subscription.handleBillingError', () => {
 
   it('passes an explicit error message through as the toast body when provided', () => {
     Subscription.handleBillingError({
-      code: 'insufficient_tokens',
+      code: 'insufficient_credit',
       error: 'Bespoke server message.',
-      pool: 'claude',
     });
     const arg = Notify.send.mock.calls[0][0];
     expect(arg.message).toBe('Bespoke server message.');
@@ -114,7 +114,7 @@ describe('Subscription.handleBillingError', () => {
   it('returns true once it has decided to handle the body', () => {
     expect(Subscription.handleBillingError({ code: 'subscription_required' })).toBe(true);
     expect(Subscription.handleBillingError({ code: 'addon_required' })).toBe(true);
-    expect(Subscription.handleBillingError({ code: 'insufficient_tokens' })).toBe(true);
+    expect(Subscription.handleBillingError({ code: 'insufficient_credit' })).toBe(true);
     expect(Subscription.handleBillingError({ code: 'past_due' })).toBe(true);
   });
 });
@@ -446,6 +446,32 @@ describe('Subscription checkout navigation', () => {
     Subscription.buyTopUp('standard-boost');
     expect(window.location.href).toBe('');
     expect(globalThis.Notify.send).toHaveBeenCalled();
+  });
+
+  it('buyCredit() opens the checkout stripe-tokens returns for a whole-dollar amount', async () => {
+    State.set('user', { id: 'u1', email: 'a@b.c' });
+    const invoke = vi.fn(async () => ({ data: { url: 'https://checkout.stripe.com/c/pay_1' }, error: null }));
+    globalThis.SB = { isReady: () => true, client: { functions: { invoke } } };
+    globalThis.StripeConfig = { activeMode: () => 'test' };
+    expect(await Subscription.buyCredit(25)).toBe(true);
+    expect(invoke).toHaveBeenCalledWith('stripe-tokens', { body: { dollars: 25, mode: 'test' } });
+    expect(window.location.href).toBe('https://checkout.stripe.com/c/pay_1');
+  });
+
+  it('buyCredit() refuses an amount outside $5 to $1,000, or not whole dollars', async () => {
+    State.set('user', { id: 'u1', email: 'a@b.c' });
+    const invoke = vi.fn();
+    globalThis.SB = { isReady: () => true, client: { functions: { invoke } } };
+    for (const d of [4, 1001, 10.5, '25']) expect(await Subscription.buyCredit(d), String(d)).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('buyCredit() says so when checkout cannot start', async () => {
+    State.set('user', { id: 'u1', email: 'a@b.c' });
+    globalThis.SB = { isReady: () => true, client: { functions: { invoke: async () => ({ data: null, error: new Error('down') }) } } };
+    expect(await Subscription.buyCredit(10)).toBe(false);
+    expect(window.location.href).toBe('');
+    expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't start checkout" }));
   });
 
   it('refresh() re-fetches the subscription so a just-purchased Pro reflects', async () => {
