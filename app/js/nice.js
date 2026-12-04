@@ -13,6 +13,11 @@ const Theme = (() => {
   // Local key constants — Theme loads before Utils, so can't use Utils.KEYS
   const _K_THEME = 'ns-theme';
   const _K_FONT  = 'ns-font';
+  const _K_AUTO  = 'ns-theme-auto';
+
+  // The themes that come in light and dark. While "Match system" is on,
+  // either one of a pair follows the device's light or dark setting.
+  const PAIRS = { nice: 'nice-dark', office: 'office-dark' };
 
   // CSS var keys to clear when switching themes
   const VAR_KEYS =['--bg','--bg2','--bg-alt','--surface','--surface2','--border','--border-hi','--accent','--accent2','--text','--fg','--text-muted','--text-dim','--glow','--glow-hi','--panel-bg','--panel-border','--nav-bg','--nav-bg-dk','--nav-text','--nav-text-muted','--nav-text-dim','--nav-border','--nav-surface','--nav-surface2','--font-h','--font-d','--font-b','--font-m','--radius','--scan','--border-width','--hero-grad','--bg-pattern'];
@@ -374,9 +379,46 @@ const Theme = (() => {
 
   function getTheme(id) { return THEMES.find(t => t.id === id) || null; }
 
+  /* ── Match system ── */
+  function _systemDark() {
+    return typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches : false;
+  }
+
+  // The light and dark twin of a theme, or null for a theme with one look.
+  function pairOf(id) {
+    if (PAIRS[id]) return { light: id, dark: PAIRS[id] };
+    const light = Object.keys(PAIRS).find(k => PAIRS[k] === id);
+    return light ? { light, dark: id } : null;
+  }
+
+  function followsSystem() {
+    try { return localStorage.getItem(_K_AUTO) === '1'; } catch { return false; }
+  }
+
+  // The theme to show for `id` right now: its twin for the system's
+  // setting when it has one and Match system is on.
+  function _resolve(id) {
+    const pair = followsSystem() && pairOf(id);
+    return pair ? (_systemDark() ? pair.dark : pair.light) : id;
+  }
+
+  function setFollowSystem(on) {
+    try { localStorage.setItem(_K_AUTO, on ? '1' : '0'); } catch {}
+    const want = _resolve(current());
+    if (want !== current()) set(want);
+    document.dispatchEvent(new CustomEvent('nice:theme-auto', { detail: { on: !!on } }));
+  }
+
   function init() {
     const saved = localStorage.getItem(_K_THEME) || 'nice';
-    set(saved);
+    set(_resolve(saved));
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+        const want = _resolve(current());
+        if (want !== current()) set(want);
+      });
+    }
     // Populate any `data-term` elements that rendered before set() ran.
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
   }
@@ -407,7 +449,7 @@ const Theme = (() => {
     return out;
   }
 
-  return { set, init, list, getTheme, current, rewrite, THEMES, BUILTIN };
+  return { set, init, pairOf, followsSystem, setFollowSystem, list, getTheme, current, rewrite, THEMES, BUILTIN };
 })();
 
 /* ─────────────────────────────────────────────────────────────────
