@@ -384,21 +384,6 @@ html:not([data-theme]),
 /* Schematic */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .schematic-wired .blueprint-card-mini { border-radius: var(--radius); }
 
-/* HUD */
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel {
-  background: rgba(255,255,255,0.95);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .dock-lbl { color: var(--text-muted); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .dock-lbl a { color: var(--accent2); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .dock-lbl-val { color: var(--accent); font-weight: 500; }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .db { border: 2px solid var(--border); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .db.active { border-color: var(--accent); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .fb { border-color: var(--border); color: var(--text-muted); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .app-hud-panel .fb.active { background: var(--tint); color: var(--accent); border-color: var(--accent); }
-
 /* Off switches: --border is transparent in NICE light, so the white knob
    vanished into the card. --border-hi is a mid gray in both. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .vault-toggle-slider { background: var(--border-hi); }
@@ -484,14 +469,12 @@ html:not([data-theme]),
 /* ── CORE Dark — flip the few light-only literals ──────────────────────
    The :is(nice, nice-dark) selectors above share all token-based rules;
    only literals that hardcoded a light value need a dark override here. */
-[data-theme="nice-dark"] .app-hud-panel { background: rgba(20,20,20,0.95); }
 [data-theme="nice-dark"] .widget-card:hover,
 [data-theme="nice-dark"] .detail-section:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
 [data-theme="nice-dark"] .mc-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
 [data-theme="nice-dark"] .integ-card:hover,
 [data-theme="nice-dark"] .spaceship-card:hover,
 [data-theme="nice-dark"] .settings-section:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
-
 
 /* ═══════════════════════════════════════════════════════════════════════
    HAL-9000 — 2001: A Space Odyssey faceplate.
@@ -677,18 +660,6 @@ html:not([data-theme]),
 /* ── Schematic ── */
 [data-theme="hal-9000"] .schematic-wired .blueprint-card-mini { border-radius:4px; border-color:#2a2a2a; }
 [data-theme="hal-9000"] .c-btn { border-radius:4px; }
-
-/* ── HUD panel ── */
-[data-theme="hal-9000"] .app-hud-panel {
-  background:#121212; border:1px solid #2a2a2a; border-radius:4px;
-  box-shadow:0 4px 16px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.03);
-}
-[data-theme="hal-9000"] .app-hud-panel .dock-lbl { color:#8a8a90; }
-[data-theme="hal-9000"] .app-hud-panel .dock-lbl-val { color:#f5f5f5; }
-[data-theme="hal-9000"] .app-hud-panel .db { border:1px solid #2a2a2a; }
-[data-theme="hal-9000"] .app-hud-panel .db.active { border-color:#ef4444; background:rgba(239,68,68,0.08); }
-[data-theme="hal-9000"] .app-hud-panel .fb { border-radius:4px; border-color:#2a2a2a; color:#8a8a90; }
-[data-theme="hal-9000"] .app-hud-panel .fb.active { background:rgba(239,68,68,0.12); color:#f5f5f5; border-color:#ef4444; }
 
 /* ── Scrollbar — minimal ── */
 [data-theme="hal-9000"] ::-webkit-scrollbar { width:4px; }
@@ -1052,8 +1023,7 @@ html:not([data-theme]),
 /* Ship picker — default rule uses --accent which is HAL's pure red,
    making the trigger fight the camera-eye on the Schematic. Match
    HAL's established "active highlight" pattern (subtle red tint +
-   red border on dark surface) used by .db.active / .fb.active /
-   .ship-wizard-mode-card.selected. */
+   red border on dark surface) used by .ship-wizard-mode-card.selected. */
 [data-theme="hal-9000"] .sch-fixed-ship-trigger {
   background:rgba(239,68,68,0.08); color:#f5f5f5;
   border:1px solid #ef4444;
@@ -1636,29 +1606,6 @@ html:not([data-theme]),
   font-weight: 600; text-transform: uppercase; letter-spacing: .1em; font-size: .55rem;
 }
 
-/* HUD panel */
-[data-theme="grid"] .app-hud-panel {
-  background: rgba(2,9,15,0.95);
-  border: 1px solid rgba(24,160,251,0.15); border-radius: 2px;
-  box-shadow: 0 0 15px rgba(24,160,251,0.05);
-}
-[data-theme="grid"] .app-hud-panel .dock-lbl { color: rgba(24,160,251,0.6); }
-[data-theme="grid"] .app-hud-panel .dock-lbl a { color: rgba(24,160,251,0.6); }
-[data-theme="grid"] .app-hud-panel .dock-lbl-val { color: #18a0fb; }
-[data-theme="grid"] .app-hud-panel .db {
-  border: 1px solid rgba(24,160,251,0.15); border-radius: 50%;
-}
-[data-theme="grid"] .app-hud-panel .db.active {
-  border-color: #18a0fb; box-shadow: 0 0 8px rgba(24,160,251,0.3);
-}
-[data-theme="grid"] .app-hud-panel .fb {
-  color: rgba(24,160,251,0.5); border-color: rgba(24,160,251,0.15); border-radius: 2px;
-}
-[data-theme="grid"] .app-hud-panel .fb.active {
-  background: rgba(24,160,251,0.12); color: #18a0fb;
-  box-shadow: 0 0 8px rgba(24,160,251,0.2);
-}
-
 /* Scrollbar — light trail */
 [data-theme="grid"] ::-webkit-scrollbar { width: 6px; }
 [data-theme="grid"] ::-webkit-scrollbar-track { background: #010509; }
@@ -2048,14 +1995,6 @@ html:not([data-theme]),
 [data-theme="matrix"] .blueprint-card .blueprint-card-name-bar {
   text-shadow: 0 0 8px rgba(0,255,65,0.5);
 }
-[data-theme="matrix"] .app-hud-panel { background: rgba(0,4,0,0.95); border-color: rgba(0,255,65,0.15); }
-[data-theme="matrix"] .app-hud-panel .dock-lbl { color: rgba(0,255,65,0.5); }
-[data-theme="matrix"] .app-hud-panel .dock-lbl a { color: #00ff41; }
-[data-theme="matrix"] .app-hud-panel .dock-lbl-val { color: #00aa2a; }
-[data-theme="matrix"] .app-hud-panel .db { border: 1px solid rgba(0,255,65,0.2); border-radius: 0; }
-[data-theme="matrix"] .app-hud-panel .db.active { border-color: #00ff41; box-shadow: 0 0 6px rgba(0,255,65,0.3); }
-[data-theme="matrix"] .app-hud-panel .fb { color: #00ff41; border-color: rgba(0,255,65,0.2); border-radius: 0; }
-[data-theme="matrix"] .app-hud-panel .fb.active { background: rgba(0,255,65,0.1); color: #00ff41; }
 [data-theme="matrix"] .schematic-wired .blueprint-card-mini {
   border-color: rgba(0,255,65,0.2); box-shadow: 0 0 10px rgba(0,255,65,0.08);
 }
@@ -2322,21 +2261,6 @@ html:not([data-theme]),
 
 /* Sidebar favorites */
 [data-theme="lcars"] .sidebar-favorites { padding-top:4px; }
-
-/* HUD panel — LCARS styled. Don't override `position` here — the base
-   rule uses `position:fixed` now that the panel is a body-level element
-   (was `relative` when the panel lived inside the sidebar). */
-[data-theme="lcars"] .app-hud-panel {
-  background:#000; border:2px solid #666688; border-radius:0 0 24px 0;
-}
-[data-theme="lcars"] .app-hud-panel .dock-lbl { color:#ff9966; }
-[data-theme="lcars"] .app-hud-panel .dock-lbl a { color:#ff9966; }
-[data-theme="lcars"] .app-hud-panel .dock-lbl-val { color:#cc99ff; }
-[data-theme="lcars"] .app-hud-panel .db { border-radius:50%; border:2px solid #666688; }
-[data-theme="lcars"] .app-hud-panel .db.active { border-color:#ff9966; }
-[data-theme="lcars"] .app-hud-panel .fb { color:#ff9966; border-color:#666688; border-radius:24px; }
-[data-theme="lcars"] .app-hud-panel .fb.active { background:#ff9966; color:#000; }
-[data-theme="lcars"] .hud-row-sep { border-color:#666688; }
 
 /* Top bar across content area */
 [data-theme="lcars"] .app-topbar {
@@ -3580,20 +3504,6 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   border-radius: 3px; font-family: 'Exo 2', sans-serif;
   font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
 }
-
-/* HUD panel */
-[data-theme="jarvis"] .app-hud-panel {
-  background: rgba(14,26,46,0.85);
-  border: 1px solid rgba(0,229,255,0.15); border-radius: 3px;
-  backdrop-filter: blur(8px);
-}
-[data-theme="jarvis"] .app-hud-panel .dock-lbl { color: rgba(0,229,255,0.6); }
-[data-theme="jarvis"] .app-hud-panel .dock-lbl a { color: rgba(0,229,255,0.6); }
-[data-theme="jarvis"] .app-hud-panel .dock-lbl-val { color: #00e5ff; }
-[data-theme="jarvis"] .app-hud-panel .db { border: 1px solid rgba(0,229,255,0.2); border-radius: 50%; }
-[data-theme="jarvis"] .app-hud-panel .db.active { border-color: #00e5ff; box-shadow: 0 0 6px rgba(0,229,255,0.2); }
-[data-theme="jarvis"] .app-hud-panel .fb { color: rgba(0,229,255,0.6); border-color: rgba(0,229,255,0.15); border-radius: 3px; }
-[data-theme="jarvis"] .app-hud-panel .fb.active { background: rgba(0,229,255,0.1); color: #18ffff; }
 
 /* Scrollbar */
 [data-theme="jarvis"] ::-webkit-scrollbar { width: 6px; }
@@ -4974,7 +4884,6 @@ body {
 .mod-badge { font-family: var(--font-m); font-size: var(--text-3xs); letter-spacing: var(--tracking-caps-wider); text-transform: uppercase; padding: 3px 10px; border: 1px solid var(--accent); color: var(--accent); border-radius: var(--radius); }
 [data-theme="lcars"] .mod-badge { border-radius: 12px; }
 
-
 /* ─────────────────────────────────────────────────────────────────
    MODULE: CONTACT FORM
 ───────────────────────────────────────────────────────────────── */
@@ -5039,37 +4948,6 @@ footer {
   border-radius: 40px;
   transition: background 0.4s, border-color 0.4s, box-shadow 0.4s;
 }
-.dock-lbl {
-  font-family: var(--font-b, Inter, sans-serif); font-size: var(--text-2xs); font-weight: 500; letter-spacing: var(--tracking-caps-wide); text-transform: uppercase;
-  color: var(--text-muted); padding-right: 8px;
-  margin-right: 4px; white-space: nowrap; transition: color 0.4s;
-}
-.dock-lbl-sep { display: none; }
-.dock-lbl a { text-decoration: none; }
-.db {
-  width: 26px; height: 26px; border-radius: 50%;
-  border: 2px solid transparent; cursor: pointer;
-  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; position: relative; flex-shrink: 0;
-}
-.db:hover { transform: scale(1.2); box-shadow: 0 0 8px rgba(255,255,255,0.15); }
-.db.active { border-color: rgba(255,255,255,0.85); transform: scale(1.1); box-shadow: 0 0 12px rgba(255,255,255,0.2); }
-.db::after {
-  content: attr(data-tip);
-  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-  background: var(--panel-bg); border: 1px solid var(--border);
-  color: var(--text); font-family: var(--font-m); font-size: var(--text-3xs);
-  letter-spacing: var(--tracking-caps-wide); padding: 4px 8px; white-space: nowrap;
-  border-radius: 4px; pointer-events: none; opacity: 0; transition: opacity 0.15s;
-}
-.db:hover::after { opacity: 1; }
-.d-sp { background: #0a0a0a url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1240.37 1240.21' fill='white'><path d='M962.08,762.91c-3.6,3.81-23,22.39-23.4,25.12s1.65,9.46,1.81,12.8c6.2,134.27-22.47,251.36-96.57,363.41-10.14,15.32-44.07,64.4-57.7,72.3-10.64,6.16-17.08,4.1-26.74-2.68l-205.91-206.08-2.61-1.47c-13.79,3.14-27.33,7.97-41.2,10.78-12.14,2.46-39.23,7.32-50.52,5.02-5.43-1.11-8.8-8.83-13.02-7.63-56.83,48.42-130.21,76.33-203.49,88.59-23.32,3.9-79.67,11.72-100.43,4.99-28.92-9.37-32.15-31.74-31.74-58.17,1.36-87.99,28.47-185.28,80.14-256.85,2.24-3.1,15.39-18.18,15.71-19.38.7-2.69-7.89-8.08-8.8-14.88-1.33-9.98,3.07-34.86,5.18-45.64,2.91-14.86,7.64-29.47,11.6-44.06L6.97,481.35c-6.58-10.16-9.77-14.46-3.86-25.92,4.89-9.48,28.96-27.24,38.49-34.51,113.03-86.2,243.65-127.64,386.44-121.64,5.01.21,23.34,2.94,26.44,1.52,117.49-117.68,260.78-215.29,420.81-265.18,95.99-29.93,217.05-45.19,316.54-29.13,13.03,2.1,32.43,2.67,37.16,16.84,5.97,17.89,9.64,56.02,10.55,75.45,12,255.12-107.2,483.74-277.46,664.12ZM842.3,261.63c-101.28,8.13-152.88,125.4-90.22,205.62,56.08,71.8,169.37,61.28,211.94-18.9,46.73-88.01-22.45-194.69-121.72-186.72ZM276.84,862.98c-1.02-.92-3.11-5.35-5.37-4.22-.87.43-8.43,11.31-9.79,13.25-32.97,47.21-49,105.67-56.19,162.31,1.77,1.77,42.17-6.13,48.04-7.46,31.2-7.03,64.74-18.77,92.63-34.37,4.52-2.53,34.5-21.3,35.27-23.8.34-1.12-.09-2.12-.89-2.92-35.52-32.96-67.86-70.35-103.71-102.79Z'/></svg>") center/72% no-repeat; }
-.d-iv { background: #f8f8f8; }
-.d-nv { background: #00e5ff; box-shadow: 0 0 8px #00e5ff; }
-.d-sl { background: #ff8c00; box-shadow: 0 0 8px #ff8c00; }
-.d-mx { background: #00ff41; box-shadow: 0 0 8px #00ff41; }
-.d-rt { background: linear-gradient(135deg,#00c8a0,#e86c3a); }
-.d-lc { background: linear-gradient(135deg,#ff9966,#bb88ff); }
-.d-px { background: #ffff00; box-shadow: 0 0 4px #ffff00; }
 
 /* ─────────────────────────────────────────────────────────────────
    MODULE: RESPONSIVE
@@ -5081,7 +4959,6 @@ footer {
   .sec { padding: 48px 18px; }
   .hero-stats { max-width: 100%; }
   .dock { bottom: 14px; }
-  .dock-lbl { display: none; }
 }
 @media (max-width: 480px) {
   .hero-stats { grid-template-columns: 1fr 1fr; }
@@ -6092,49 +5969,6 @@ input:checked + .toggle-slider::before { transform:translateX(18px); background:
   flex-shrink: 0; transition: border-color .2s, color .2s; margin-right: 8px;
 }
 .nav-hud-btn:hover, .nav-hud-btn.active { border-color: var(--border-hi); color: var(--accent); }
-.nav-hud-panel {
-  position: absolute; top: 100%; right: 0;
-  background: var(--nav-bg); border: 1px solid var(--border); border-top: none;
-  backdrop-filter: blur(18px); padding: 10px 14px;
-  display: flex; flex-direction: column; align-items: stretch; gap: 8px; z-index: -1;
-  transform: translateY(-100%); opacity: 0; pointer-events: none;
-  transition: transform 0.25s ease, opacity 0.2s ease;
-}
-.nav-hud-panel.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
-.hud-row { display: flex; align-items: center; gap: 5px; }
-.hud-row-sep { height: 1px; background: var(--border); margin: 0; }
-.nav-hud-panel .dock-lbl { font-size: var(--text-3xs); margin-right: 2px; padding-right: 6px; }
-.nav-hud-panel .db { width: 18px; height: 18px; }
-.nav-hud-panel .fb { width: 18px; height: 18px; font-size: var(--text-3xs); }
-
-/* ── Font switcher buttons ─────────────────────────── */
-.fb {
-  width: 28px; height: 28px;
-  border: 1px solid var(--border); background: transparent;
-  color: var(--text-muted); cursor: pointer; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 6px;
-  transition: all 0.15s; position: relative;
-}
-.fb:hover { border-color: var(--border-hi); color: var(--text); background: rgba(255,255,255,0.03); }
-.fb.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.fb::after {
-  content: attr(data-tip);
-  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-  background: var(--panel-bg); border: 1px solid var(--border);
-  color: var(--text); font-size: var(--text-2xs); font-family: var(--font-m);
-  letter-spacing: .06em; white-space: nowrap; padding: 3px 8px;
-  pointer-events: none; opacity: 0; transition: opacity 0.15s;
-}
-.fb:hover::after { opacity: 1; }
-.fb-auto   { font-family: var(--font-m); font-size: var(--text-2xs); }
-.fb-clean  { font-family: 'Inter', sans-serif; font-size: var(--text-xs); font-weight: 600; }
-.fb-space  { font-family: 'Orbitron', sans-serif; font-size: 7px; font-weight: 700; }
-.fb-tac    { font-family: 'Rajdhani', sans-serif; font-size: var(--text-sm); font-weight: 700; }
-.fb-code   { font-family: 'Fira Code', monospace; font-size: var(--text-3xs); }
-.fb-serif  { font-family: 'Playfair Display', serif; font-size: var(--text-xs); font-style: italic; }
-.fb-mono   { font-family: 'Share Tech Mono', monospace; font-size: var(--text-2xs); }
-.fb-pixel  { font-family: 'Press Start 2P', monospace; font-size: 5px; }
 
 /* ── Font override layer (comes after theme vars — same specificity, wins by order) ── */
 [data-font="clean"]  { --font-h: 'Inter', sans-serif;           --font-b: 'Inter', sans-serif;           --font-m: 'Fira Code', monospace; }

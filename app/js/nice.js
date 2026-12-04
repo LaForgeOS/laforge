@@ -22,7 +22,7 @@ const Theme = (() => {
     // NICE — the default theme. Monochrome: black, white and grays only;
     // color appears only as indicator dots (--dot-* in theme.css). --accent
     // is ink, so CTAs, active nav and selection read black on white.
-    { id:'nice', name:'NICE', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
+    { id:'nice', name:'NICE', desc:'La Forge\'s own look: black on white, with color only in small status dots.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
       data:{ colors:{ '--bg':'#ffffff','--bg2':'#fafafa','--bg-alt':'#fafafa','--surface':'#ffffff','--surface2':'#f5f5f5','--border':'transparent','--border-hi':'#d4d4d4','--accent':'#0a0a0a','--accent2':'#262626','--text':'#0a0a0a','--fg':'#0a0a0a','--text-muted':'#525252','--text-dim':'#a3a3a3','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(255,255,255,0.92)','--panel-border':'transparent' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       // Voice — default voice every new user hears. Refined mid-baritone,
       // calm and articulate. Resolves to ELEVENLABS_NICE_VOICE_ID server-side.
@@ -30,16 +30,14 @@ const Theme = (() => {
         settings:{ stability:0.7, similarity_boost:0.9, style:0, use_speaker_boost:true } },
     },
     // Dark variant of NICE. Same persona, same voice, same monochrome rule:
-    // surfaces flip to near-black and ink flips to near-white. Pairs with the
-    // moon/sun toggle in the HUD dock — `Theme.toggleDarkLight` swaps
-    // nice ↔ nice-dark, same pattern as office ↔ office-dark. builtin:false
-    // keeps it out of the main dock row.
-    { id:'nice-dark', name:'NICE', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
+    // surfaces flip to near-black and ink flips to near-white. The Themes
+    // page (#/themes) shows it beside NICE as "NICE dark".
+    { id:'nice-dark', name:'NICE', desc:'La Forge\'s own look in the dark: white on near-black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
       data:{ colors:{ '--bg':'#0a0a0a','--bg2':'#141414','--bg-alt':'#141414','--surface':'#141414','--surface2':'#1f1f1f','--border':'rgba(255,255,255,0.08)','--border-hi':'#404040','--accent':'#fafafa','--accent2':'#e5e5e5','--text':'#fafafa','--fg':'#fafafa','--text-muted':'#a3a3a3','--text-dim':'#737373','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(20,20,20,0.92)','--panel-border':'rgba(255,255,255,0.08)','--nav-bg':'rgba(10,10,10,0.92)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'elevenlabs', voice:'nice', speed:1.0, model:'eleven_turbo_v2_5', label:'NICE',
         settings:{ stability:0.7, similarity_boost:0.9, style:0, use_speaker_boost:true } },
     },
-    { id:'hal-9000', name:'HAL-9000', persona:{ name:'HAL', callsign:'Dave' }, chips:['Run a full system diagnostic',"What's our mission status?",'Open the pod bay doors'], builtin:true, accent:'#ef4444', preview:['#000000','#ef4444','#8a8a90'],
+    { id:'hal-9000', name:'HAL-9000', desc:'A calm red eye on black, with HAL in the prompt.', persona:{ name:'HAL', callsign:'Dave' }, chips:['Run a full system diagnostic',"What's our mission status?",'Open the pod bay doors'], builtin:true, accent:'#ef4444', preview:['#000000','#ef4444','#8a8a90'],
       data:{ colors:{ '--bg':'#000000','--bg2':'#0a0a0a','--bg-alt':'#121212','--surface':'#121212','--surface2':'#1a1a1a','--border':'#2a2a2a','--border-hi':'#8a8a90','--accent':'#ef4444','--accent2':'#b0b0b6','--text':'#f5f5f5','--text-muted':'#8a8a90','--text-dim':'#555555','--glow':'0 0 12px rgba(239,68,68,0.25)','--panel-bg':'#121212','--panel-border':'#2a2a2a' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'4px' },
       copy:{
         placeholders:{
@@ -51,31 +49,31 @@ const Theme = (() => {
         // Slower than Majel, eerier consistency. Resolves to
         // ELEVENLABS_HAL_VOICE_ID server-side.
         settings:{ stability:0.9, similarity_boost:0.85, style:0, use_speaker_boost:true } } },
-    { id:'grid', name:'The Grid', persona:{ name:'End of Line', callsign:'User' }, chips:['Initialize a new program cycle','Locate the user','Show me the Grid'], builtin:true, accent:'#18a0fb', preview:['#02090f','#18a0fb','#0a6bc4'],
-      data:{ colors:{ '--bg':'#02090f','--bg2':'#041220','--surface':'rgba(24,120,220,0.05)','--surface2':'rgba(24,120,220,0.09)','--border':'rgba(24,160,251,0.25)','--border-hi':'rgba(24,160,251,0.6)','--accent':'#18a0fb','--accent2':'#0a6bc4','--text':'#c0d8f0','--text-muted':'rgba(24,160,251,0.55)','--glow':'0 0 16px rgba(24,160,251,0.22)','--panel-bg':'rgba(2,9,15,0.95)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'2px' },
+    { id:'grid', name:'The Grid', desc:'Electric blue lines on a dark grid, with light cycles racing below.', persona:{ name:'End of Line', callsign:'User' }, chips:['Initialize a new program cycle','Locate the user','Show me the Grid'], builtin:true, accent:'#18a0fb', preview:['#02090f','#18a0fb','#0a6bc4'],
+      data:{ colors:{ '--bg':'#02090f','--bg2':'#041220','--bg-alt':'#041220','--surface':'rgba(24,120,220,0.05)','--surface2':'rgba(24,120,220,0.09)','--border':'rgba(24,160,251,0.25)','--border-hi':'rgba(24,160,251,0.6)','--accent':'#18a0fb','--accent2':'#0a6bc4','--text':'#c0d8f0','--text-muted':'rgba(24,160,251,0.55)','--glow':'0 0 16px rgba(24,160,251,0.22)','--panel-bg':'rgba(2,9,15,0.95)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'2px' },
       voice:{ provider:'elevenlabs', voice:'grid', speed:1.0, model:'eleven_turbo_v2_5', label:'End of Line',
         // ElevenLabs Voice Design — Grid system PA (CLU/End of Line vibe).
         // Resolves to ELEVENLABS_GRID_VOICE_ID server-side. Stability tight
         // for PA-uniformity; faint style for synthetic edge.
         settings:{ stability:0.85, similarity_boost:0.85, style:0.1, use_speaker_boost:true } } },
-    { id:'matrix', name:'The Matrix', persona:{ name:'Morpheus', callsign:'Neo' }, chips:['Show me the truth',"What do you know that I don't?",'Free my mind'], builtin:true, accent:'#00ff41', preview:['#000800','#00ff41','#00aa2a'],
-      data:{ colors:{ '--bg':'#000800','--bg2':'#000c00','--surface':'rgba(0,255,65,0.04)','--surface2':'rgba(0,255,65,0.08)','--border':'rgba(0,255,65,0.2)','--border-hi':'rgba(0,255,65,0.5)','--accent':'#00ff41','--accent2':'#00aa2a','--text':'#00ff41','--text-muted':'rgba(0,255,65,0.5)','--glow':'0 0 12px rgba(0,255,65,0.3)','--panel-bg':'rgba(0,6,0,0.97)' }, fonts:{ '--font-h':"'Fira Code', monospace", '--font-b':"'Fira Code', monospace" }, radius:'0px' },
+    { id:'matrix', name:'The Matrix', desc:'Green code rain on black, in a terminal font.', persona:{ name:'Morpheus', callsign:'Neo' }, chips:['Show me the truth',"What do you know that I don't?",'Free my mind'], builtin:true, accent:'#00ff41', preview:['#000800','#00ff41','#00aa2a'],
+      data:{ colors:{ '--bg':'#000800','--bg2':'#000c00','--bg-alt':'#000c00','--surface':'rgba(0,255,65,0.04)','--surface2':'rgba(0,255,65,0.08)','--border':'rgba(0,255,65,0.2)','--border-hi':'rgba(0,255,65,0.5)','--accent':'#00ff41','--accent2':'#00aa2a','--text':'#00ff41','--text-muted':'rgba(0,255,65,0.5)','--glow':'0 0 12px rgba(0,255,65,0.3)','--panel-bg':'rgba(0,6,0,0.97)' }, fonts:{ '--font-h':"'Fira Code', monospace", '--font-b':"'Fira Code', monospace" }, radius:'0px' },
       voice:{ provider:'elevenlabs', voice:'morpheus', speed:1.0, model:'eleven_turbo_v2_5', label:'Morpheus',
         // Fishburne-style mentor baritone. Resolves to
         // ELEVENLABS_MORPHEUS_VOICE_ID server-side. Style 0.1 unlocks the
         // prophetic emphasis without tipping into theatrical.
         settings:{ stability:0.75, similarity_boost:0.9, style:0.1, use_speaker_boost:true },
         intro:'Welcome, Neo.' } },
-    { id:'lcars', name:'LCARS', persona:{ name:'Computer', callsign:'Captain' }, chips:['Run a level-1 diagnostic','Plot a course to the nearest objective','Locate the captain'], builtin:true, accent:'#ff9966', preview:['#000000','#ff9966','#cc99ff'],
-      data:{ colors:{ '--bg':'#000000','--bg2':'#000000','--surface':'rgba(255,153,102,0.06)','--surface2':'rgba(204,153,255,0.06)','--border':'#cc7744','--border-hi':'#ff9966','--accent':'#ff9966','--accent2':'#cc99ff','--text':'#ff9966','--text-muted':'#cc99ff','--glow':'none','--panel-bg':'#000000' }, fonts:{ '--font-h':"'Antonio', sans-serif", '--font-b':"'Antonio', sans-serif" }, radius:'24px' },
+    { id:'lcars', name:'LCARS', desc:'Rounded console panels in orange and lavender.', persona:{ name:'Computer', callsign:'Captain' }, chips:['Run a level-1 diagnostic','Plot a course to the nearest objective','Locate the captain'], builtin:true, accent:'#ff9966', preview:['#000000','#ff9966','#cc99ff'],
+      data:{ colors:{ '--bg':'#000000','--bg2':'#000000','--bg-alt':'#000000','--surface':'rgba(255,153,102,0.06)','--surface2':'rgba(204,153,255,0.06)','--border':'#cc7744','--border-hi':'#ff9966','--accent':'#ff9966','--accent2':'#cc99ff','--text':'#ff9966','--text-muted':'#cc99ff','--glow':'none','--panel-bg':'#000000' }, fonts:{ '--font-h':"'Antonio', sans-serif", '--font-b':"'Antonio', sans-serif" }, radius:'24px' },
       voice:{ provider:'elevenlabs', voice:'computer', speed:1.0, model:'eleven_turbo_v2_5', label:'Computer',
         // Majel Barrett Roddenberry library voice — defaults locked, so tuning
         // is sent per-request via voice_settings (forwarded by CoreVoice).
         // High stability for the iconic monotone evenness — Computer should
         // sound like a computer.
         settings:{ stability:0.85, similarity_boost:0.85, style:0, use_speaker_boost:true } } },
-    { id:'jarvis', name:'J.A.R.V.I.S.', persona:{ name:'JARVIS', callsign:'Sir' }, chips:['Status report, please','Bring up the schematics',"What's on the agenda, sir?"], builtin:true, accent:'#00e5ff', preview:['#070d1a','#00e5ff','#18ffff'],
-      data:{ colors:{ '--bg':'#070d1a','--bg2':'#0c1829','--surface':'rgba(0,229,255,0.04)','--surface2':'rgba(0,229,255,0.08)','--border':'rgba(0,229,255,0.18)','--border-hi':'rgba(0,229,255,0.5)','--accent':'#00e5ff','--accent2':'#18ffff','--text':'#b2ebf2','--text-muted':'rgba(0,229,255,0.55)','--glow':'0 0 16px rgba(0,229,255,0.2)','--panel-bg':'rgba(7,13,26,0.95)' }, fonts:{ '--font-h':"'Exo 2', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'3px' },
+    { id:'jarvis', name:'J.A.R.V.I.S.', desc:'A holographic blue HUD around an arc reactor.', persona:{ name:'JARVIS', callsign:'Sir' }, chips:['Status report, please','Bring up the schematics',"What's on the agenda, sir?"], builtin:true, accent:'#00e5ff', preview:['#070d1a','#00e5ff','#18ffff'],
+      data:{ colors:{ '--bg':'#070d1a','--bg2':'#0c1829','--bg-alt':'#0c1829','--surface':'rgba(0,229,255,0.04)','--surface2':'rgba(0,229,255,0.08)','--border':'rgba(0,229,255,0.18)','--border-hi':'rgba(0,229,255,0.5)','--accent':'#00e5ff','--accent2':'#18ffff','--text':'#b2ebf2','--text-muted':'rgba(0,229,255,0.55)','--glow':'0 0 16px rgba(0,229,255,0.2)','--panel-bg':'rgba(7,13,26,0.95)' }, fonts:{ '--font-h':"'Exo 2', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'3px' },
       // Personality bundle. `labels` and `placeholders` feed Theme.rewrite
       // + the in-DOM swap.
       // Keys must be full sentences — short fragments would catch chat
@@ -124,23 +122,23 @@ const Theme = (() => {
       // distinctive voiced persona opt in by adding `intro` here.
       voice:{ provider:'elevenlabs', voice:'jarvis', speed:1.0, model:'eleven_turbo_v2_5', label:'J.A.R.V.I.S.',
         intro:'All systems online, sir. Standing by.' } },
-    { id:'cyberpunk', name:'Cyberpunk', persona:{ name:'Delamain', callsign:'V' }, chips:['Where are we going tonight?','Status of the fleet','Brief me on the city'], builtin:true, accent:'#ff2d6f', preview:['#0a0a0f','#ff2d6f','#00fff5'],
-      data:{ colors:{ '--bg':'#0a0a0f','--bg2':'#12121a','--surface':'#1a1a2e','--surface2':'#222240','--border':'#2a2a4a','--border-hi':'#ff2d6f','--accent':'#ff2d6f','--accent2':'#00fff5','--text':'#e0e0ff','--text-muted':'#7a7a9e','--glow':'0 0 15px rgba(255,45,111,0.3)','--glow-hi':'0 0 25px rgba(0,255,245,0.4)','--panel-bg':'rgba(10,10,15,0.97)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Fira Code', monospace" }, radius:'2px' },
+    { id:'cyberpunk', name:'Cyberpunk', desc:'Neon pink and cyan on a city at night.', persona:{ name:'Delamain', callsign:'V' }, chips:['Where are we going tonight?','Status of the fleet','Brief me on the city'], builtin:true, accent:'#ff2d6f', preview:['#0a0a0f','#ff2d6f','#00fff5'],
+      data:{ colors:{ '--bg':'#0a0a0f','--bg2':'#12121a','--bg-alt':'#12121a','--surface':'#1a1a2e','--surface2':'#222240','--border':'#2a2a4a','--border-hi':'#ff2d6f','--accent':'#ff2d6f','--accent2':'#00fff5','--text':'#e0e0ff','--text-muted':'#7a7a9e','--glow':'0 0 15px rgba(255,45,111,0.3)','--glow-hi':'0 0 25px rgba(0,255,245,0.4)','--panel-bg':'rgba(10,10,15,0.97)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Fira Code', monospace" }, radius:'2px' },
       voice:{ provider:'elevenlabs', voice:'delamain', speed:1.0, model:'eleven_v3', label:'Delamain',
         // Cyberpunk 2077 AI taxi-dispatch — calm British butler-AI vibe.
         // Resolves to ELEVENLABS_DELAMAIN_VOICE_ID server-side. Slightly
         // tighter than Morpheus for corporate-AI consistency.
         settings:{ stability:0.8, similarity_boost:0.9, style:0.05, use_speaker_boost:true },
         intro:'Welcome to Night City.' } },
-    { id:'rx-78-2', name:'RX-78-2', persona:{ name:'Operator', callsign:'Pilot' }, chips:['Pilot, system status','Mobile suit launch sequence','Initiate combat protocols'], builtin:true, accent:'#2b4e8c', preview:['#12131a','#2b4e8c','#c0392b'],
-      data:{ colors:{ '--bg':'#12131a','--bg2':'#191b24','--surface':'#1e2030','--surface2':'#252838','--border':'#3a3f55','--border-hi':'#2b4e8c','--accent':'#2b4e8c','--accent2':'#c0392b','--text':'#e0e0e8','--text-muted':'#7a7e94','--glow':'0 0 12px rgba(43,78,140,0.25)','--glow-hi':'0 0 20px rgba(192,57,43,0.3)','--panel-bg':'rgba(18,19,26,0.97)' }, fonts:{ '--font-h':"'Rajdhani', sans-serif", '--font-b':"'Rajdhani', sans-serif" }, radius:'2px' },
+    { id:'rx-78-2', name:'RX-78-2', desc:'Mobile suit blue, red and gold on armored panels.', persona:{ name:'Operator', callsign:'Pilot' }, chips:['Pilot, system status','Mobile suit launch sequence','Initiate combat protocols'], builtin:true, accent:'#2b4e8c', preview:['#12131a','#2b4e8c','#c0392b'],
+      data:{ colors:{ '--bg':'#12131a','--bg2':'#191b24','--bg-alt':'#191b24','--surface':'#1e2030','--surface2':'#252838','--border':'#3a3f55','--border-hi':'#2b4e8c','--accent':'#2b4e8c','--accent2':'#c0392b','--text':'#e0e0e8','--text-muted':'#7a7e94','--glow':'0 0 12px rgba(43,78,140,0.25)','--glow-hi':'0 0 20px rgba(192,57,43,0.3)','--panel-bg':'rgba(18,19,26,0.97)' }, fonts:{ '--font-h':"'Rajdhani', sans-serif", '--font-b':"'Rajdhani', sans-serif" }, radius:'2px' },
       voice:{ provider:'elevenlabs', voice:'operator', speed:1.0, model:'eleven_turbo_v2_5', label:'Operator',
         // Anime-style female mobile suit operator with Japanese-English accent.
         // Resolves to ELEVENLABS_OPERATOR_VOICE_ID server-side. Style 0.15
         // lets the anime cadence + accent shifts come through.
         settings:{ stability:0.7, similarity_boost:0.85, style:0.15, use_speaker_boost:true } } },
-    { id:'16bit', name:'16-BIT', persona:{ name:'Announcer', callsign:'Player One' }, chips:['Insert coin to continue','Player One ready','Show me the high score'], builtin:true, accent:'#e2b714', preview:['#1a1a2e','#e2b714','#2980b9'],
-      data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#8a8070','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', cursive", '--font-b':"'Press Start 2P', cursive" }, radius:'0px' },
+    { id:'16bit', name:'16-BIT', desc:'Retro pixel art in gold and navy, in a pixel font.', persona:{ name:'Announcer', callsign:'Player One' }, chips:['Insert coin to continue','Player One ready','Show me the high score'], builtin:true, accent:'#e2b714', preview:['#1a1a2e','#e2b714','#2980b9'],
+      data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--bg-alt':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#8a8070','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', cursive", '--font-b':"'Press Start 2P', cursive" }, radius:'0px' },
       voice:{ provider:'elevenlabs', voice:'announcer', speed:1.0, model:'eleven_v3', label:'Announcer',
         // Classic 1990s arcade-cabinet announcer — Mortal Kombat / Street
         // Fighter / NBA Jam vibe. Resolves to ELEVENLABS_ANNOUNCER_VOICE_ID
@@ -148,7 +146,7 @@ const Theme = (() => {
         // this is the persona where character IS the value.
         settings:{ stability:0.55, similarity_boost:0.85, style:0.3, use_speaker_boost:true },
         intro:'Player One — ready!' } },
-    { id:'office', name:'The Office', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Run a security audit','Schedule the beet inventory','Identify all unauthorized personnel'], builtin:true, accent:'#0F52BA', preview:['#f0f0f2','#0F52BA','#3b7dd8'],
+    { id:'office', name:'The Office', desc:'A light, warm workspace in plain business words.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Run a security audit','Schedule the beet inventory','Identify all unauthorized personnel'], builtin:true, accent:'#0F52BA', preview:['#f0f0f2','#0F52BA','#3b7dd8'],
       data:{ colors:{ '--bg':'#e8e8ec','--bg2':'#dcdce0','--bg-alt':'#f0f0f2','--surface':'rgba(0,0,0,0.02)','--surface2':'#f5f5f7','--border':'#d4d4d8','--border-hi':'#0F52BA','--accent':'#0F52BA','--accent2':'#3b7dd8','--text':'#18181b','--text-muted':'#52525b','--text-dim':'#a1a1aa','--glow':'0 0 0 1px rgba(15,82,186,0.08)','--glow-hi':'0 0 12px rgba(15,82,186,0.12)','--panel-bg':'#ffffff','--panel-border':'#d4d4d8','--nav-bg':'#7285A5','--nav-bg-dk':'#0E4C92','--nav-bg-hover':'#0a3d78','--nav-text':'#ffffff','--nav-text-muted':'rgba(255,255,255,0.85)','--nav-text-dim':'rgba(255,255,255,0.6)','--nav-border':'rgba(255,255,255,0.15)','--nav-surface':'rgba(255,255,255,0.1)','--nav-surface2':'rgba(255,255,255,0.15)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'elevenlabs', voice:'dwight', speed:1.0, model:'eleven_v3', label:'Dwight',
         // Dwight K. Schrute — declarative, emphatic, ASSISTANT TO the regional
@@ -156,7 +154,7 @@ const Theme = (() => {
         // stability + style 0.2 amplify the stressed-emphasis delivery.
         settings:{ stability:0.55, similarity_boost:0.9, style:0.2, use_speaker_boost:true },
         intro:'Identify yourself.' } },
-    { id:'office-dark', name:'The Office', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Loyalty test all subordinates','Initiate Schrute Farms protocol','Identify all weaknesses'], builtin:false, accent:'#a5b4fc', preview:['#09090b','#a5b4fc','#e0e7ff'],
+    { id:'office-dark', name:'The Office', desc:'The Office after hours: dark surfaces, soft indigo.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Loyalty test all subordinates','Initiate Schrute Farms protocol','Identify all weaknesses'], builtin:false, accent:'#a5b4fc', preview:['#09090b','#a5b4fc','#e0e7ff'],
       data:{ colors:{ '--bg':'#09090b','--bg2':'#18181b','--bg-alt':'#18181b','--surface':'rgba(255,255,255,0.03)','--surface2':'#27272a','--border':'#3f3f46','--border-hi':'#71717a','--accent':'#e0e7ff','--accent2':'#a5b4fc','--text':'#fafafa','--text-muted':'#a1a1aa','--text-dim':'#3f3f46','--glow':'0 0 0 1px rgba(224,231,255,0.06)','--glow-hi':'0 0 12px rgba(224,231,255,0.08)','--panel-bg':'rgba(24,24,27,0.75)','--panel-border':'#3f3f46','--nav-bg':'#111114','--nav-bg-dk':'#3730a3','--nav-bg-hover':'#312e81','--nav-text':'#ffffff','--nav-text-muted':'rgba(255,255,255,0.85)','--nav-text-dim':'rgba(255,255,255,0.6)','--nav-border':'rgba(255,255,255,0.12)','--nav-surface':'rgba(255,255,255,0.06)','--nav-surface2':'rgba(255,255,255,0.1)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'elevenlabs', voice:'dwight', speed:1.0, model:'eleven_v3', label:'Dwight',
         // Drill-sergeant Dwight — slightly tighter than regular Office for the
@@ -231,14 +229,8 @@ const Theme = (() => {
       localStorage.setItem(_K_THEME, name);
     }
 
-    // Highlight active dock button
-    document.querySelectorAll('.db').forEach(b => b.classList.remove('active'));
-    document.querySelector(`.db[data-theme-id="${name}"]`)?.classList.add('active');
-
-    // Update active theme name labels — HUD panel + mobile top bar.
+    // The mobile top bar names the active theme.
     const themeLabel = (t ? t.name : name).toUpperCase();
-    const nameEl = document.getElementById('active-theme-name');
-    if (nameEl) nameEl.textContent = themeLabel;
     const mobileLabel = document.getElementById('mobile-bar-theme');
     if (mobileLabel) mobileLabel.textContent = themeLabel;
 
@@ -261,7 +253,6 @@ const Theme = (() => {
     // tree (guest banner, etc.) listens for `nice:theme-change`.
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
     document.dispatchEvent(new CustomEvent('nice:theme-change', { detail: { theme: name } }));
-    _updateDarkLightIcon();
 
     // Re-render the current view so any theme-specific DOM (Schematic's arc
     // reactor, JARVIS HUD rings, etc.) gets rebuilt against the new theme
@@ -379,78 +370,13 @@ const Theme = (() => {
     if (ph) _swapPlaceholders(ph);
   }
 
-  function toggleDarkLight() {
-    const current = localStorage.getItem(_K_THEME) || 'nice';
-    if (current === 'office') set('office-dark');
-    else if (current === 'office-dark') set('office');
-    else if (current === 'nice') set('nice-dark');
-    else if (current === 'nice-dark') set('nice');
-    // No-op for all other themes — toggle is hidden
-  }
-
-  function _updateDarkLightIcon() {
-    const btn = document.getElementById('btn-darklight');
-    if (!btn) return;
-    const current = localStorage.getItem(_K_THEME) || 'nice';
-    const isOffice = current === 'office' || current === 'office-dark';
-    const isCore = current === 'nice' || current === 'nice-dark';
-    const showToggle = isOffice || isCore;
-    btn.style.display = showToggle ? '' : 'none';
-    if (showToggle) {
-      const isLight = current === 'office' || current === 'nice';
-      // NICE uses the marketing site's FontAwesome solid moon/sun (inlined as
-      // #icon-*-fa); Office keeps the Feather-style outline icons.
-      const iconSuffix = isCore ? '-fa' : '';
-      const icon = (isLight ? '#icon-moon' : '#icon-sun') + iconSuffix;
-      const svgAttrs = isCore
-        ? 'fill="currentColor" stroke="none"'
-        : 'fill="none" stroke="currentColor" stroke-width="1.5"';
-      btn.innerHTML = `<svg class="icon icon-sm" ${svgAttrs}><use href="${icon}"/></svg>`;
-    }
-  }
-
-  function renderDock(filterIds) {
-    const container = document.getElementById('theme-dock-btns');
-    if (!container) return;
-
-    // Use saved selection or show all
-    let dockIds = filterIds;
-    if (!dockIds) {
-      try { dockIds = JSON.parse(localStorage.getItem(Utils.KEYS.hudDockThemes)); } catch {}
-    }
-    const themes = (Array.isArray(dockIds) && dockIds.length)
-      ? THEMES.filter(t => dockIds.includes(t.id))
-      : THEMES.filter(t => BUILTIN.includes(t.id));
-
-    container.innerHTML = themes.map(t => {
-      const accent = t.accent || (t.preview && t.preview[1]) || '#888';
-      const tn = t.name.toUpperCase();
-      return `<button class="db" data-theme-id="${t.id}" data-tip="${tn}" style="background:${accent}" aria-label="${tn}" title="${tn}"></button>`;
-    }).join('');
-    // One delegated listener per container: the dock re-renders often.
-    if (!container.dataset.bound) {
-      container.dataset.bound = '1';
-      container.addEventListener('click', (e) => {
-        const b = e.target.closest('.db[data-theme-id]');
-        if (b) Theme.set(b.dataset.themeId);
-      });
-    }
-
-    // Highlight current
-    const current = localStorage.getItem(_K_THEME) || 'nice';
-    document.querySelectorAll('.db').forEach(b => b.classList.remove('active'));
-    document.querySelector(`.db[data-theme-id="${current}"]`)?.classList.add('active');
-  }
-
   function list() { return [...THEMES]; }
 
   function getTheme(id) { return THEMES.find(t => t.id === id) || null; }
 
   function init() {
     const saved = localStorage.getItem(_K_THEME) || 'nice';
-    renderDock();
     set(saved);
-    _updateDarkLightIcon();
     // Populate any `data-term` elements that rendered before set() ran.
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
   }
@@ -481,7 +407,7 @@ const Theme = (() => {
     return out;
   }
 
-  return { set, init, toggleDarkLight, renderDock, list, getTheme, current, rewrite, THEMES, BUILTIN };
+  return { set, init, list, getTheme, current, rewrite, THEMES, BUILTIN };
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -525,16 +451,15 @@ const Font = (() => {
       root.style.setProperty('--font-d', family);
     }
     localStorage.setItem(_K_FONT, name);
-    document.querySelectorAll('.fb').forEach(b => b.classList.remove('active'));
-    document.querySelector(`.fb[data-fid="${name}"]`)?.classList.add('active');
   }
+
+  function current() { return localStorage.getItem(_K_FONT) || 'auto'; }
 
   function init() {
-    const saved = localStorage.getItem(_K_FONT) || 'auto';
-    set(saved);
+    set(current());
   }
 
-  return { set, init };
+  return { set, init, current };
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -939,13 +864,11 @@ const NICE = (() => {
     document.addEventListener('click', (e) => {
       if (!_isMobile() || !sidebar.classList.contains('open')) return;
       if (sidebar.contains(e.target)) return;
-      if (e.target.closest('#mobile-sidebar-toggle, .preview-panel, .nice-monitor, .app-hud-panel')) return;
+      if (e.target.closest('#mobile-sidebar-toggle, .preview-panel, .nice-monitor')) return;
       sidebar.classList.remove('open');
     });
     sidebar.addEventListener('click', (e) => {
       if (!_isMobile()) return;
-      // Themes opens a panel inside the sidebar, so the drawer stays open.
-      if (e.target.closest('#btn-hud')) return;
       if (e.target.closest('.side-link, [data-home-link], .side-popover-item, .side-menu-id')) sidebar.classList.remove('open');
     });
 
@@ -1459,56 +1382,8 @@ const NICE = (() => {
     });
   }
 
-  /* ── HUD panel toggle ── */
-  function _initHUD() {
-    const btn   = document.getElementById('btn-hud');
-    const panel = document.getElementById('app-hud-panel');
-
-    if (btn && panel) {
-      const sidebarEl = document.getElementById('app-sidebar');
-      const setHUD = (on) => {
-        panel.classList.toggle('open', on);
-        btn.setAttribute('aria-expanded', on ? 'true' : 'false');
-      };
-      // The row lives in the account menu, which hides as it closes, so
-      // focus moves into the panel (the current theme's swatch) on open.
-      const toggleHUD = () => {
-        const on = !panel.classList.contains('open');
-        setHUD(on);
-        if (on) (panel.querySelector('.db.active') || panel.querySelector('button, [tabindex]'))?.focus();
-      };
-      // Escape closes the panel and returns focus to the account button.
-      panel.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        setHUD(false);
-        document.getElementById('side-more-btn')?.focus();
-      });
-      btn.addEventListener('click', toggleHUD);
-      // The sidebar collapses by many paths (overlay, outside-click, nav,
-      // swipe). When it does, reset the panel so it doesn't reopen
-      // pre-expanded and squeeze the project list on the next open.
-      if (sidebarEl) {
-        new MutationObserver(() => {
-          if (!sidebarEl.classList.contains('open') && panel.classList.contains('open')) setHUD(false);
-        }).observe(sidebarEl, { attributes:true, attributeFilter:['class'] });
-      }
-
-      document.addEventListener('click', e => {
-        // Use contains() so inner SVG/USE targets (the logo inside the
-        // button) still register as the trigger rather than an outside click.
-        if (!panel.contains(e.target) && !btn.contains(e.target)) setHUD(false);
-      });
-    }
-
-    // Dark/light toggle (replaces inline onclick)
-    const dlBtn = document.getElementById('btn-darklight');
-    if (dlBtn) dlBtn.addEventListener('click', () => Theme.toggleDarkLight());
-
-    // Font buttons (replaces inline onclick)
-    document.querySelectorAll('.fb[data-fid]').forEach(fb => {
-      fb.addEventListener('click', () => Font.set(fb.dataset.fid));
-    });
-
+  /* ── Shell buttons ── */
+  function _initShellButtons() {
     // Auth modal close (replaces inline onclick)
     const authClose = document.getElementById('auth-modal-close-btn');
     if (authClose) authClose.addEventListener('click', () => NICE.closeModal('modal-auth'));
@@ -1719,6 +1594,7 @@ const NICE = (() => {
     Router.on('/code', CodeView);                    // Code: one agent on a folder (desktop app)
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
     Router.on('/models', VaultView);                 // Models
+    Router.on('/themes', ThemesView);                // Themes (was a pop-up in the sidebar)
     // Old names, so OAuth returns and saved links land.
     Router.on('/integrations', { title: 'Connectors', render: () => { location.replace('#/connections'); } });
     Router.on('/vault', { title: 'Models', render: () => { location.replace('#/models'); } });
@@ -2437,7 +2313,7 @@ const NICE = (() => {
     _initSidebarDnD();
     _initSidebarKeyboard();
     _initScrollToTop();
-    _initHUD();
+    _initShellButtons();
     _initAuth();
     _initAdminSurfaces();
     _initRoutes();

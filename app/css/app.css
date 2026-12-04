@@ -7,7 +7,6 @@
 .view-no-scroll { overflow:hidden !important; }
 .hidden { display:none !important; }
 
-
 /* Spacing scale (4px base) */
 :root {
   /* Historical brand reference — navy is not used on any surface. The
@@ -165,75 +164,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* User info (now in sidebar footer) */
 .hdr-username { font-size:var(--text-sm); font-family:var(--font-b); color:var(--nav-text-muted, var(--text-muted)); white-space:nowrap; }
 
-/* ─────────────────────────────────────────────────────────────────
-   HUD PANEL (inline sidebar, grows upward above the account button)
-───────────────────────────────────────────────────────────────── */
-/* In-flow at the foot of the sidebar, right above the account button,
-   since Themes lives in the account menu. Collapsed to zero height so it
-   adds no space; opening it grows it upward and the project list above
-   (the one flexible row) gives way. Only expands while the sidebar is
-   open (the account menu only shows when open). */
-.app-hud-panel {
-  flex-shrink:0;
-  margin:0 12px;
-  max-height:0; overflow:hidden; opacity:0;
-  padding:0 12px;
-  display:flex; flex-direction:column; gap:10px;
-  transition:max-height .3s ease, opacity .25s ease, padding .3s ease, margin .3s ease;
-  background:var(--bg2, #18181b);
-  color:var(--text);
-  border:0;
-  border-radius:var(--radius, 10px);
-  pointer-events:none;
-}
-.app-sidebar.open .app-hud-panel.open {
-  max-height:340px; opacity:1;
-  margin:8px 12px 0;
-  padding:14px 12px;
-  border:var(--border-width, 1px) solid var(--border);
-  pointer-events:auto;
-}
-
-.hud-row { display:flex; align-items:center; gap:6px; }
-.hud-row-sep { height:1px; background:var(--border); margin:2px 0; opacity:.5; }
-.dock-lbl { font-family:var(--font-b); font-size:var(--text-3xs); letter-spacing:var(--tracking-caps); color:var(--text-muted); margin-right:2px; padding-right:6px; }
-.dock-lbl-val { color:var(--accent); letter-spacing:var(--tracking-caps); }
-
-/* Theme dots */
-.db {
-  width:18px; height:18px; border-radius:50%; border:2px solid transparent;
-  cursor:pointer; flex-shrink:0; transition:border-color .15s, transform .15s;
-}
-.db:hover { transform:scale(1.2); }
-.db.active { border-color:var(--accent); transform:scale(1.15); }
-.d-sp { background:#888; }
-.d-iv { background:#f0f0f0; }
-.d-nv { background:#00e5ff; }
-.d-sl { background:#ff8c00; }
-.d-mx { background:#00ff41; }
-.d-rt { background:#e86c3a; }
-.d-lc { background:#ff9966; }
-.d-px { background:#ffff00; }
-
-/* Font buttons */
-.fb {
-  width:18px; height:18px;
-  border:1px solid var(--border); background:transparent;
-  color:var(--text-muted); cursor:pointer; flex-shrink:0;
-  display:flex; align-items:center; justify-content:center;
-  font-size:9px; transition:border-color .15s, color .15s;
-}
-.fb:hover { border-color:var(--border-hi); color:var(--text); }
-.fb.active { border-color:var(--accent); color:var(--accent); }
-.fb-auto  { font-family:var(--font-m); font-size:10px; }
-.fb-clean { font-family:'Inter', sans-serif; font-size:11px; font-weight:var(--fw-medium); }
-.fb-space { font-family:'Orbitron', sans-serif; font-size:7px; font-weight:var(--fw-bold); }
-.fb-tac   { font-family:'Rajdhani', sans-serif; font-size:12px; font-weight:var(--fw-bold); }
-.fb-code  { font-family:'Fira Code', monospace; font-size:9px; }
-.fb-serif { font-family:'Playfair Display', serif; font-size:11px; font-style:italic; }
-.fb-mono  { font-family:'Share Tech Mono', monospace; font-size:10px; }
-.fb-pixel { font-family:'Press Start 2P', monospace; font-size:5px; }
-
 /* ── Pixel-font scale rescale + per-selector overrides ──
    Press Start 2P renders ~2× larger than prose fonts at the same px size.
    The compressed --text-* scale below lets future rules use tokens and get
@@ -261,8 +191,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-font="pixel"] .nice-ai-chip { font-size:8px; }
 [data-font="pixel"] .nice-ai-disclaimer { font-size:7px; }
 [data-font="pixel"] .app-hdr { font-size:9px; }
-[data-font="pixel"] .hud-row { font-size:8px; }
-[data-font="pixel"] .dock-lbl { font-size:7px; }
 [data-font="pixel"] .topbar-tab { font-size:8px; }
 [data-font="pixel"] .c-btn, [data-font="pixel"] .btn { font-size:9px; }
 [data-font="pixel"] .filter-select, [data-font="pixel"] .search-input { font-size:9px; }
@@ -485,14 +413,11 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn-nice,
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-theme { color: #d4a017; }
 /* Sidebar utility icons — boost contrast against Federation blue background */
-[data-theme="rx-78-2"] .app-sidebar #btn-darklight,
 [data-theme="rx-78-2"] .app-sidebar #app-sidebar-toggle,
 [data-theme="rx-78-2"] .app-sidebar .side-history-btn:not(:disabled) { color: #d4a017; }
 [data-theme="rx-78-2"] .app-sidebar .app-mode-btn:not(.is-on) { color: rgba(255,255,255,0.85); }
-[data-theme="rx-78-2"] .app-sidebar #btn-darklight svg { color: #d4a017; }
-/* Active state for header buttons + font-picker — Gundam gold for contrast */
+/* Active header buttons: Gundam gold for contrast */
 [data-theme="rx-78-2"] .app-hdr-btn.active { color: #d4a017; border-color: #d4a017; background: rgba(212,160,23,0.1); }
-[data-theme="rx-78-2"] .fb.active { color: #d4a017; border-color: #d4a017; }
 /* Ship-picker dropdown — light panel surface needs dark text for readability */
 [data-theme="rx-78-2"] .sch-ship-menu-option { color: #1a1a2a; }
 [data-theme="rx-78-2"] .sch-ship-menu-option.active { color: #2b4e8c; }
@@ -500,8 +425,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    to match LCARS CTAs (black-on-orange convention). */
 [data-theme="lcars"] .sch-fixed-ship-menu { background: #000; border-color: #ff9966; }
 [data-theme="lcars"] .sch-fixed-ship-trigger { color: #000; }
-[data-theme="rx-78-2"] #app-hud-panel .dock-lbl,
-[data-theme="rx-78-2"] #app-hud-panel .dock-lbl-val { color: #d4a017; }
 [data-theme="rx-78-2"] .side-footer,
 [data-theme="rx-78-2"] .side-footer * {
   color: rgba(255,255,255,0.7);
@@ -727,7 +650,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="16bit"] .side-header .app-brand-text { font-size: 8px; }
 [data-theme="16bit"] .nav-link, [data-theme="16bit"] .side-link { font-size: var(--text-sm); }
 [data-theme="16bit"] .badge { font-size: 8px; }
-[data-theme="16bit"] .dock-lbl { font-size: 7px; }
 [data-theme="16bit"] .nice-ai-disclaimer { font-size: 8px; }
 
 /* ── RPG Dialog Box — triple-layer pixel border on panels ── */
@@ -1709,7 +1631,6 @@ html:not([data-theme]) .app-main,
    universal rule above takes off, as in the April 2026 look. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .app-sidebar { border-right:1px solid var(--border); }
 
-
 /* ── Sidebar collapsed state ── */
 .app-sidebar:not(.open) .side-link span,
 .app-sidebar:not(.open) .app-brand-text,
@@ -1804,7 +1725,6 @@ html:not([data-theme]) .app-main,
      them instead of scrolling behind. */
   .app-view-content { padding:8px; padding-bottom:204px; scroll-padding-bottom:204px; }
 }
-
 
 /* ─────────────────────────────────────────────────────────────────
    BOTTOM TAB BAR (Mobile only)
@@ -2137,7 +2057,6 @@ html:not([data-theme]) .app-main,
 }
 .ob-tab[aria-selected="true"] .ob-count { background:var(--accent); color:var(--bg); }
 
-
 .ob-types { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
 .ob-type {
   padding:3px 12px; border:1px solid var(--border); border-radius:999px; background:var(--surface);
@@ -2328,7 +2247,6 @@ html:not([data-theme]) .app-main,
 /* .dot-i is new; on main a .status-dot with no color class drew the accent
    (theme.css), so that is what other themes keep. */
 .dot-i { background:var(--dot-info, var(--accent)); }
-
 
 /* ─────────────────────────────────────────────────────────────────
    BRIDGE VIEW
@@ -3003,7 +2921,6 @@ html:not([data-theme]) .app-main,
   }
 }
 
-
 @media (max-width:768px) {
   .bridge-hero-content { min-height:150px; }
 }
@@ -3107,7 +3024,6 @@ html:not([data-theme]) .app-main,
 }
 .auth-submit:hover { opacity:.9; }
 .auth-submit:disabled { opacity:.5; cursor:not-allowed; }
-
 
 /* Social sign-in buttons */
 .auth-google-btn, .auth-microsoft-btn, .auth-github-btn {
@@ -4634,6 +4550,46 @@ html:not([data-theme]) .app-main,
 ───────────────────────────────────────────────────────────────── */
 .vault-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:24px; padding:8px 0; }
 
+/* Themes page (#/themes): Connectors' cards, each topped by a preview
+   drawn in that theme's own colors and fonts (inline, from Theme.THEMES),
+   so every theme shows as itself whatever the page's own theme is. */
+.themes-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:28px; padding:8px 0; }
+.themes-tools { display:flex; justify-content:flex-end; }
+.themes-section-hdr { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.themes-section-title { font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium); margin:0; }
+.themes-section-note { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0; }
+.theme-card.active { border-color:var(--accent); }
+.theme-preview {
+  display:flex; height:104px; overflow:hidden;
+  border-radius:calc(var(--radius) - 2px); border:1px solid var(--border);
+}
+.theme-preview-side { width:28%; display:flex; flex-direction:column; gap:6px; padding:12px 8px; border-right:1px solid; }
+.theme-preview-line { display:block; height:4px; border-radius:2px; opacity:.45; }
+.theme-preview-line.is-short { width:60%; }
+.theme-preview-main { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:12px; }
+.theme-preview-title { font-size:var(--text-xs); font-weight:var(--fw-bold); line-height:var(--lh-snug); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+.theme-preview-ask {
+  align-self:stretch; padding:5px 8px; border:1px solid; border-radius:8px;
+  font-size:var(--text-2xs); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.theme-preview-btn { padding:3px 8px; border-radius:6px; font-size:var(--text-2xs); font-weight:var(--fw-medium); white-space:nowrap; }
+.theme-swatch { display:flex; align-items:flex-end; justify-content:flex-end; width:24px; height:24px; padding:3px; border:1px solid; border-radius:6px; }
+.theme-swatch span { display:block; width:9px; height:9px; border-radius:50%; }
+.themes-in-use { display:inline-flex; align-items:center; gap:6px; font-size:var(--text-sm); font-weight:var(--fw-medium); }
+.theme-card .themes-use, .theme-card .themes-in-use { margin-left:auto; }
+.themes-fonts { display:flex; flex-wrap:wrap; gap:8px; }
+.themes-font {
+  padding:6px 12px; border:1px solid var(--border-hi, var(--border)); border-radius:var(--radius);
+  background:var(--panel-bg); color:var(--text); font-size:var(--text-sm); cursor:pointer;
+  transition:border-color .15s;
+}
+.themes-font:hover { border-color:var(--accent); }
+.themes-font:focus-visible { outline:1px solid var(--accent); outline-offset:1px; }
+.themes-font[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); border-color:var(--accent); }
+@media (max-width:640px) {
+  .theme-card.intg-list-row { flex-wrap:wrap; }
+  .theme-card.intg-list-row .intg-list-desc { flex-basis:100%; order:5; white-space:normal; }
+}
 
 /* Vault Model Selector */
 .vault-section { margin-bottom:.5rem; }
@@ -4643,7 +4599,6 @@ html:not([data-theme]) .app-main,
 .vault-section-badge.free { background:color-mix(in srgb, var(--color-success) 12%, transparent); color:var(--color-success); border:1px solid color-mix(in srgb, var(--color-success) 25%, transparent); }
 .vault-section-badge.premium { background:color-mix(in srgb, var(--mono, #a855f7) 12%, transparent); color:var(--mono, #a855f7); border:1px solid color-mix(in srgb, var(--mono, #a855f7) 25%, transparent); }
 .vault-section-badge.budget { background:color-mix(in srgb, var(--mono, #eab308) 12%, transparent); color:var(--mono, #eab308); border:1px solid color-mix(in srgb, var(--mono, #eab308) 25%, transparent); }
-
 
 /* Model cards are Connectors cards (.mcp-catalog-card, .mcp-catalog-grid);
    these add what a model has that a connection doesn't. A model that is
@@ -4837,9 +4792,6 @@ html:not([data-theme]) .app-main,
 .bp-confirm-cancel:hover { border-color:var(--text-muted); }
 .bp-confirm-submit { background:var(--color-error)20; color:var(--color-error); border-color:var(--color-error)60; font-weight:var(--fw-medium); }
 .bp-confirm-submit:hover { background:var(--color-error)40; }
-
-
-
 
 /* ─────────────────────────────────────────────────────────────────
    NICE AI — Prompt Interface
@@ -6160,12 +6112,10 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 .widget-card:hover { border-color:var(--border-hi,var(--accent)); }
 
-
 /* ── Collapsible Widget ── */
 
 /* Hero schematic — full-width */
 .mc-hero-schematic { width:100%; }
-
 
 /* Dashboard stats strip */
 .mc-stats-strip { display:flex; gap:12px; width:100%; }
@@ -6570,19 +6520,6 @@ html:has(.space-reactor) .jv-pp-reactor {
 .tc-range { flex:1; accent-color:var(--accent); }
 .tc-range-val { font-family:var(--font-b); font-size:.78rem; color:var(--text-muted); min-width:36px; }
 
-/* HUD Dock selection grid */
-.tc-dock-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
-.tc-dock-item {
-  display:flex; align-items:center; gap:8px; padding:8px 10px;
-  border:1px solid var(--border); border-radius:var(--radius);
-  cursor:pointer; transition:border-color .2s;
-}
-.tc-dock-item:hover { border-color:var(--border-hi); }
-.tc-dock-check { width:14px; height:14px; cursor:pointer; }
-.tc-dock-check:checked + .tc-dock-swatch { box-shadow:0 0 8px currentColor; }
-.tc-dock-swatch { width:16px; height:16px; border-radius:50%; flex-shrink:0; border:1px solid rgba(255,255,255,.1); }
-.tc-dock-name { font-family:var(--font-b); font-size:var(--text-2xs); letter-spacing:var(--tracking-normal); color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-
 .tc-actions {
   display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px;
   padding:12px 16px; border:1px solid var(--border); border-radius:var(--radius);
@@ -6787,7 +6724,6 @@ html:has(.space-reactor) .jv-pp-reactor {
   .cmd-result { min-height:48px; padding:12px 16px; }
 }
 
-
 /* Landscape-specific adjustments */
 @media (max-height:500px) and (orientation:landscape) {
   .side-header { padding:8px 12px; }
@@ -6796,7 +6732,6 @@ html:has(.space-reactor) .jv-pp-reactor {
   .tab { font-size:var(--text-xs); gap:2px; }
   .widget-card { padding:10px; }
 }
-
 
 /* ═══════════════════════════════════════════════════════════════════
    MOBILE RESPONSIVE — Tabs, Cards, Panels
@@ -7073,9 +7008,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .blueprint-card-grid[data-tier="flagship"],
 .blueprint-card-compact[data-tier="flagship"]          { border-color:var(--color-warning)40; box-shadow:0 0 16px rgba(245,158,11,.2); }
 
-
 /* ── Card enhancements — glass, shimmer, glow, hover lift ── */
-
 
 /* Hover elevation + glow */
 .blueprint-card { transition:transform .25s ease, box-shadow .25s ease; min-width:0; perspective:800px; }
@@ -7096,7 +7029,6 @@ html:has(.space-reactor) .jv-pp-reactor {
 .blueprint-card-grid[data-rarity="epic"]:hover       { box-shadow:0 0 24px rgba(168,85,247,.3), 0 12px 40px rgba(0,0,0,.3); }
 .blueprint-card[data-rarity="legendary"]:hover,
 .blueprint-card-grid[data-rarity="legendary"]:hover  { box-shadow:0 0 30px rgba(245,158,11,.4), 0 12px 40px rgba(0,0,0,.3); }
-
 
 /* Foil overlay — static gold sheen for legendary, animated gradient for mythic */
 .blueprint-card[data-rarity="legendary"]::before,
@@ -9302,7 +9234,6 @@ html:has(.space-reactor) .jv-pp-reactor {
 .vault-section-badge.tier-premium  { background: color-mix(in srgb, var(--mono, #10b981) 12%, transparent); color: var(--mono, #10b981);     border: 1px solid color-mix(in srgb, var(--mono, #10b981) 25%, transparent); }
 .vault-section-badge.tier-locked   { background: rgba(255,255,255,.05); color: var(--text-muted); border: 1px dashed var(--border); }
 
-
 .vault-model-locked {
   opacity: .45 !important;
   filter: grayscale(.5);
@@ -9712,7 +9643,6 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 .bp-hangar-add-btn:hover { border-color:var(--accent); color:var(--accent); }
 
-
 /* ── Related Mini Cards (drawer) ── */
 .bp-drawer-related-card {
   flex-shrink:0; width:120px; padding:10px 8px;
@@ -9959,7 +9889,6 @@ body.preview-active .nice-ai {
 .bp-loading { display:flex; align-items:center; justify-content:center; gap:.75rem; padding:4rem; color:var(--text-muted); font-size:.85rem; }
 .bp-spinner { width:18px; height:18px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:bpSpin .6s linear infinite; display:inline-block; }
 @keyframes bpSpin { to { transform:rotate(360deg); } }
-
 
 /* ── Mobile: default compact, better list view ── */
 @media (max-width:768px) {
@@ -10498,7 +10427,6 @@ body.preview-active .nice-ai {
   .mc-toolbar-label { display:none; }
   .mc-toolbar-actions .btn .icon { margin:0; }
 }
-
 
 /* ── Blueprint type tabs: scrollable on mobile ── */
 @media (max-width:640px) {
