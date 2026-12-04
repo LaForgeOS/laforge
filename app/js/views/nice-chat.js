@@ -1345,10 +1345,10 @@ const NiceChatView = (() => {
     if (turn.stop || !ChatStore.chat(chatId)) {
       // What the stopped call cost (nice-ai charges a reply once it starts),
       // onto the reply this turn stopped, if it is still that reply.
-      if (turn.stop && _stoppedBy.get(pending.id) === turn && result && ChatStore.chat(chatId)) {
+      if (_stoppedBy.get(pending.id) === turn) {
         _stoppedBy.delete(pending.id);
-        const m = ChatStore.messages(chatId).find(x => x.id === pending.id);
-        const priced = _priced(model, result.calls, effort);
+        const m = result && ChatStore.chat(chatId) ? ChatStore.messages(chatId).find(x => x.id === pending.id) : null;
+        const priced = m ? _priced(model, result.calls, effort) : {};
         if (m && m.status === 'stopped' && typeof priced.cost === 'number') ChatStore.updateMessage(chatId, pending.id, priced);
       }
       return;

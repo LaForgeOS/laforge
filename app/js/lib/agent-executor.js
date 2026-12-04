@@ -1182,6 +1182,7 @@ const AgentExecutor = (() => {
      as a final error, never retried or handed to a fallback: each new
      attempt would be charged again. A reply cut off part way is an error
      too, not a finished reply. */
+  const FIRST_READ_MS = 1500;
   async function _invokeStream(body, { onDelta, shouldStop } = {}) {
     let res;
     try {
@@ -1209,8 +1210,15 @@ const AgentExecutor = (() => {
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let stopped = false;
+    // The first chunk is read whatever Stop says: nice-ai sends its `meta`
+    // event (a downgrade, the effort level's price) first thing, and has
+    // already charged the reply, so the caller needs it to show the cost.
+    // If none comes within FIRST_READ_MS there is none to wait for.
+    let firstDone = false;
+    const t0 = Date.now();
+    const first = reader.read().finally(() => { firstDone = true; });
     const stopTimer = shouldStop ? setInterval(() => {
-      if (!stopped && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
+      if (!stopped && (firstDone || Date.now() - t0 > FIRST_READ_MS) && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
     }, 250) : null;
     const final = (message) => ({ data: null, error: { message, final: true } });
     let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null;
@@ -1245,9 +1253,19 @@ const AgentExecutor = (() => {
     };
     let ended = false; // a message_stop came, so the reply is whole
     try {
-      for (;;) {
-        if (shouldStop && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); break; }
-        const { done, value } = await reader.read();
+      for (let n = 0; ; n++) {
+        let chunk;
+        if (n === 0) {
+          const asked = shouldStop && shouldStop();
+          let wait;
+          chunk = asked ? await Promise.race([first, new Promise(r => { wait = setTimeout(() => r(null), FIRST_READ_MS); })]) : await first;
+          clearTimeout(wait);
+          if (!chunk) { stopped = true; reader.cancel().catch(() => {}); break; }
+        } else {
+          if (shouldStop && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); break; }
+          chunk = await reader.read();
+        }
+        const { done, value } = chunk;
         if (done) break;
         buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
         let cut;
@@ -1257,6 +1275,9 @@ const AgentExecutor = (() => {
         }
       }
       if (buf.trim()) handle(buf);
+      // Stopped while the first chunk was read: what it held still counts
+      // (its meta), and Stop wins from here.
+      if (!stopped && shouldStop && shouldStop()) stopped = true;
     } catch (err) {
       if (!stopped) failure = failure || (err && err.message) || 'The reply was cut off.';
     } finally {
