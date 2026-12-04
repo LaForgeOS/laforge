@@ -1173,7 +1173,8 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   /* A page with none of those rows (the chat's start, a project, Code's
      folder screen) still moves the window by its top strip, as the
      closed sidebar's header once did. An element of its own (index.html):
-     Electron ignored the region on a ::before. */
+     on .app-main::before it never showed in NICE, which hides that box,
+     and the other themes draw their own art on it. */
   .desktop-mac .app-sidebar:not(.open) ~ .app-main:not(:has(.page-head:not([hidden]), .nc-head, .code-chat-hdr)) > .app-drag-strip {
     display:block; position:absolute; top:0; left:0; right:0; height:52px; z-index:2;
     -webkit-app-region:drag;

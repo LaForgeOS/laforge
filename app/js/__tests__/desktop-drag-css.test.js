@@ -39,7 +39,7 @@ describe('Mac window drag regions', () => {
     for (const sel of skipped) expect(drag, sel).toContain(sel);
   });
 
-  it('draws the strip on a real element, which Electron reads drag regions from', () => {
+  it('draws the strip on its own element, not on .app-main::before (NICE hides that box, other themes draw on it)', () => {
     expect(regions('drag').some(sel => /::?(before|after)\b/.test(sel)), 'no drag region on a pseudo-element').toBe(false);
     const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../index.html'), 'utf8');
     expect(html).toMatch(/<main class="app-main"[^>]*>\s*(<!--[\s\S]*?-->\s*)?<div class="app-drag-strip" aria-hidden="true"><\/div>/);
