@@ -4,7 +4,8 @@
 const { createHash } = require('crypto');
 
 function inlineScriptHashes(html) {
-  return [...String(html).matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  // Any case, and a closing tag a browser accepts (</script >, </SCRIPT>).
+  return [...String(html).matchAll(/<script>([\s\S]*?)<\/script\b[^>]*>/gi)]
     .map(m => "'sha256-" + createHash('sha256').update(m[1], 'utf8').digest('base64') + "'");
 }
 
