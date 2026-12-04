@@ -13,6 +13,12 @@ const AuthModal = (() => {
   // user's route after sign-in instead.
   const RETURN_URL = location.origin + '/app/';
 
+  // The shortest password a new or changed one may be. Supabase Auth's
+  // minimum_password_length is the rule; this only says so before asking.
+  const MIN_PASSWORD = 8;
+  const MIN_PASSWORD_TEXT = `Use at least ${MIN_PASSWORD} characters.`;
+  const HEADINGS = { signin: 'Sign in to La Forge', signup: 'Create your La Forge account' };
+
   function open(message) {
     if (_overlay) { _overlay.classList.add('open'); return; }
 
@@ -21,7 +27,7 @@ const AuthModal = (() => {
     _overlay.innerHTML = `
       <div class="auth-modal">
         <button class="auth-modal-close" aria-label="Close">&times;</button>
-        <h2>Sign in to La Forge</h2>
+        <h2 id="am-heading">${HEADINGS.signin}</h2>
         <p class="auth-sub">${_esc(message || 'Sign in to continue')}</p>
 
         <div class="auth-tabs">
@@ -68,7 +74,7 @@ const AuthModal = (() => {
           </div>
           <div class="auth-field">
             <label for="am-su-pass">Password</label>
-            <input type="password" id="am-su-pass" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters" />
+            <input type="password" id="am-su-pass" required minlength="${MIN_PASSWORD}" autocomplete="new-password" placeholder="At least ${MIN_PASSWORD} characters" />
           </div>
           <label class="auth-accept">
             <input type="checkbox" id="am-su-accept" required />
@@ -112,6 +118,7 @@ const AuthModal = (() => {
         _overlay.querySelectorAll('.auth-tab').forEach(t => t.classList.toggle('active', t === tab));
         document.getElementById('am-form-signin').style.display = tab.dataset.tab === 'signin' ? '' : 'none';
         document.getElementById('am-form-signup').style.display = tab.dataset.tab === 'signup' ? '' : 'none';
+        document.getElementById('am-heading').textContent = HEADINGS[tab.dataset.tab] || HEADINGS.signin;
       });
     });
 
@@ -172,7 +179,9 @@ const AuthModal = (() => {
     const errEl = document.getElementById('am-su-error');
     const btn   = document.getElementById('am-su-btn');
 
+    errEl.style.color = '';
     errEl.textContent = '';
+    if (pass.length < MIN_PASSWORD) { errEl.textContent = MIN_PASSWORD_TEXT; return; }
     btn.disabled = true;
     btn.textContent = 'Creating account...';
 
@@ -277,11 +286,11 @@ const AuthModal = (() => {
         <form class="auth-form" id="am-form-reset">
           <div class="auth-field">
             <label for="am-rs-pass">New password</label>
-            <input type="password" id="am-rs-pass" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters" />
+            <input type="password" id="am-rs-pass" required minlength="${MIN_PASSWORD}" autocomplete="new-password" placeholder="At least ${MIN_PASSWORD} characters" />
           </div>
           <div class="auth-field">
             <label for="am-rs-pass2">Confirm password</label>
-            <input type="password" id="am-rs-pass2" required minlength="6" autocomplete="new-password" placeholder="Re-enter password" />
+            <input type="password" id="am-rs-pass2" required minlength="${MIN_PASSWORD}" autocomplete="new-password" placeholder="Re-enter password" />
           </div>
           <div class="auth-error" id="am-rs-error"></div>
           <button type="submit" class="auth-submit" id="am-rs-btn">Update password</button>
@@ -304,6 +313,7 @@ const AuthModal = (() => {
 
     errEl.style.color = '';
     errEl.textContent = '';
+    if (pass.length < MIN_PASSWORD) { errEl.textContent = MIN_PASSWORD_TEXT; return; }
     if (pass !== pass2) {
       errEl.textContent = 'Passwords do not match.';
       return;
@@ -337,5 +347,5 @@ const AuthModal = (() => {
 
   const _esc = Utils.esc;
 
-  return { open, close, openPasswordReset };
+  return { open, close, openPasswordReset, MIN_PASSWORD };
 })();

@@ -170,3 +170,67 @@ describe('sign-in tab implied-consent note', () => {
     expect(signup.querySelector('.auth-consent-note')).toBeNull();
   });
 });
+
+describe('AuthModal — the heading and the password minimum', () => {
+  beforeEach(() => {
+    AuthModal.close();
+    document.body.innerHTML = '';
+    AuthModal.open();
+    SB.auth.signUp.mockClear();
+  });
+  const tab = (t) => document.querySelector(`.auth-tab[data-tab="${t}"]`).click();
+  const heading = () => document.getElementById('am-heading').textContent;
+
+  it('names what each tab does', () => {
+    expect(heading()).toBe('Sign in to La Forge');
+    tab('signup');
+    expect(heading()).toBe('Create your La Forge account');
+    tab('signin');
+    expect(heading()).toBe('Sign in to La Forge');
+  });
+
+  it('asks for at least 8 characters, and says so before asking the server', async () => {
+    expect(AuthModal.MIN_PASSWORD).toBe(8);
+    const pass = document.getElementById('am-su-pass');
+    expect(pass.getAttribute('minlength')).toBe('8');
+    expect(pass.getAttribute('placeholder')).toBe('At least 8 characters');
+    tab('signup');
+    pass.value = 'short12';
+    document.getElementById('am-form-signup').dispatchEvent(new Event('submit', { cancelable: true }));
+    await Promise.resolve();
+    expect(SB.auth.signUp).not.toHaveBeenCalled();
+    expect(document.getElementById('am-su-error').textContent).toBe('Use at least 8 characters.');
+  });
+});
+
+describe('AuthModal — the new-password form', () => {
+  it('asks for 8 characters before it checks the two match, and never calls the server', async () => {
+    AuthModal.close();
+    document.body.innerHTML = '';
+    SB.client.auth.updateUser.mockClear();
+    AuthModal.openPasswordReset();
+    document.getElementById('am-rs-pass').value = 'short12';
+    document.getElementById('am-rs-pass2').value = 'other12';
+    document.getElementById('am-form-reset').dispatchEvent(new Event('submit', { cancelable: true }));
+    await Promise.resolve();
+    expect(document.getElementById('am-rs-error').textContent).toBe('Use at least 8 characters.');
+    expect(SB.client.auth.updateUser).not.toHaveBeenCalled();
+    AuthModal.close();
+  });
+});
+
+describe('ProfileView — the heading and the password minimum', () => {
+  it('stops a short sign-up password before the server', async () => {
+    document.body.innerHTML = `<form id="form-signup"><input id="su-name" value="A"><input id="su-email" value="a@b.co"><input id="su-pass" value="short12"><div id="su-error"></div><button id="su-btn"></button></form>`;
+    SB.auth.signUp.mockClear();
+    await ProfileView._handleSignUp({ preventDefault() {} });
+    expect(document.getElementById('su-error').textContent).toBe('Use at least 8 characters.');
+    expect(SB.auth.signUp).not.toHaveBeenCalled();
+  });
+
+  it('switches its heading with the tab', () => {
+    document.body.innerHTML = '<h2 id="profile-auth-title">Sign in to La Forge</h2><form id="form-signin"></form><form id="form-signup"></form>';
+    ProfileView._switchTab('signup');
+    expect(document.getElementById('profile-auth-title').textContent).toBe('Create your La Forge account');
+  });
+});
