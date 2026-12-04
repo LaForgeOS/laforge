@@ -204,6 +204,16 @@ describe('ChatStore reply cost', () => {
     ChatStore.updateMessage(c.id, m.id, { cost: -1 });
     expect(ChatStore.messages(c.id)[0].cost).toBeUndefined();
   });
+
+  it('clears the cost for null, rather than calling it free', () => {
+    const c = ChatStore.createChat();
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: 'x' });
+    ChatStore.updateMessage(c.id, m.id, { cost: 4 });
+    ChatStore.updateMessage(c.id, m.id, { cost: null });
+    expect(ChatStore.messages(c.id)[0].cost).toBeUndefined();
+    ChatStore.updateMessage(c.id, m.id, { cost: 0 });
+    expect(ChatStore.messages(c.id)[0].cost).toBe(0);
+  });
 });
 
 describe('ChatStore moving and forking a chat', () => {

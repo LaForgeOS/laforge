@@ -360,7 +360,7 @@ const AgentExecutor = (() => {
     const stopped = () => !!(shouldStop && shouldStop());
 
     while (stepIdx < maxSteps) {
-      if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+      if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
       let llmResponse;
       try {
         llmResponse = await _callLLM(
@@ -368,11 +368,13 @@ const AgentExecutor = (() => {
           { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, shouldStop: stopped }
         );
       } catch (err) {
-        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
       }
-      if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+      // The call happened (nice-ai charges a reply once it starts), so it
+      // counts even when Stop came while it ran: the caller shows its price.
       calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded, ...(typeof llmResponse.price === 'number' ? { price: llmResponse.price } : {}) });
+      if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
 
       tokensRef.value += llmResponse.tokensUsed || 0;
 
@@ -1593,7 +1595,8 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: '', steps, done: false, stopped: true, totalTokens, duration: Date.now() - startMs };
+        // What the calls that ran cost goes back too: they were charged.
+        const turnResult = { text: '', steps, done: false, stopped: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls && loop.calls.length ? { calls: loop.calls } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }

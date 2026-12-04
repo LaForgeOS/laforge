@@ -143,3 +143,21 @@ describe('AgentExecutor streaming', () => {
     expect(cancelled).toBe(true);
   });
 });
+
+describe('AgentExecutor streaming, stopped', () => {
+  it('reports the price of a call that was stopped part way (nice-ai charged it)', async () => {
+    let stop = false;
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(ev('meta', { effort: { level: 'high', price: 8 } }) + delta('Part')));
+      },
+    });
+    globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, effort: 'high', onDelta: () => { stop = true; }, shouldStop: () => stop },
+    ).send('Hi');
+    expect(turn.stopped).toBe(true);
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, price: 8 }]);
+  });
+});

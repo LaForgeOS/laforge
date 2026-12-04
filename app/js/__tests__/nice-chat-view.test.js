@@ -1406,6 +1406,46 @@ describe('NiceChatView effort', () => {
     expect(reply().status == null).toBe(true);
   });
 
+  it('shows what a stopped reply cost, once its call comes back, and never on a retry that took its place', async () => {
+    localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
+    State.set('user', { id: 'u1' });
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Write');
+    send();
+    await flush();
+    calls[0].opts.onDelta('Some text');
+    el.querySelector('#nc-stop').click();
+    const reply = () => ChatStore.messages(c.id)[1];
+    expect(reply().cost == null).toBe(true);
+    // The stopped call comes back with the price nice-ai charged.
+    const late = release;
+    release = null;
+    replies = [{ text: '', done: false, stopped: true, calls: [{ model: 'claude-4-6-sonnet', downgraded: false, price: 4 }] }];
+    late();
+    await flush();
+    expect(reply()).toMatchObject({ status: 'stopped', text: 'Some text', cost: 4 });
+    const who = el.querySelector(`.nc-msg-assistant[data-id="${reply().id}"] .nc-who`).textContent;
+    expect(who).toContain('4 tokens');
+
+    // A second stop: Retry runs, is stopped too, and the first call's late
+    // answer (if any) can't put its price on the new reply.
+    release = 'hold';
+    el.querySelector(`.nc-msg-assistant[data-id="${reply().id}"] [data-act="retry"]`).click();
+    await flush();
+    expect(reply().cost == null).toBe(true); // the retry reset it
+    el.querySelector('#nc-stop').click();
+    const late2 = release;
+    release = null;
+    replies = [{ text: '', done: false, stopped: true, calls: [] }];
+    late2();
+    await flush();
+    expect(reply().status).toBe('stopped');
+    expect(reply().cost == null).toBe(true); // nothing was called: no price
+    State.set('user', null);
+  });
+
   it('exports a stopped reply with what it said and that it stopped', () => {
     const c = ChatStore.createChat({ title: 'T' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
