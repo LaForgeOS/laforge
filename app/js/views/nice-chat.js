@@ -344,6 +344,45 @@ const NiceChatView = (() => {
     return { base, blocks, total: base * blocks };
   }
 
+  /* How full the picked model's context window the next send would be
+     (ContextMeter): the latest reply's reported input for this model, then
+     the reply itself and the draft, estimated; else all of it estimated. */
+  function _contextNow(chat) {
+    if (typeof ContextMeter === 'undefined') return null;
+    const model = _el && _el.querySelector('#nc-model') ? _pickedModel() : _chatModel(chat);
+    const msgs = chat ? ChatStore.messages(chat.id) : [];
+    let at = -1;
+    for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === 'assistant' && !msgs[i].status && msgs[i].inputTokens > 0) { at = i; break; }
+    const reply = at >= 0 ? msgs[at] : null;
+    const reported = reply ? {
+      inputTokens: reply.inputTokens,
+      model: reply.model,
+      after: msgs.slice(at).filter(m => !m.status).map(m => ({ role: m.role, content: m.text || '' })),
+    } : null;
+    const input = _el && _el.querySelector('#nc-input');
+    const text = input ? input.value : (_draft[_place()] || '');
+    const files = _files[_place()] || [];
+    const parts = [{ type: 'text', text }];
+    for (const f of files) {
+      if (f.kind === 'image') parts.push({ type: 'image_url', image_url: { url: '' } });
+      else if (f.kind === 'text') parts.push({ type: 'text', text: String(f.text || '') });
+      else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
+    }
+    return ContextMeter.measure({ model, history: chat ? _history(chat.id, null, null) : [], reported, draft: { role: 'user', content: parts } });
+  }
+
+  function _contextHTML(chat) {
+    return typeof ContextMeter === 'undefined' ? '' : ContextMeter.html(_contextNow(chat));
+  }
+
+  function _paintContext() {
+    const wrap = _el && _el.querySelector('#nc-ctx-wrap');
+    if (!wrap) return;
+    const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    const html = _contextHTML(chat);
+    if (wrap.innerHTML !== html) wrap.innerHTML = html;
+  }
+
   // Above the buttons, for a message that takes more than one block.
   function _paintLong() {
     const box = _el && _el.querySelector('#nc-long');
@@ -355,6 +394,7 @@ const NiceChatView = (() => {
     const q = _quoteFor(chatId, model, _chatEffort(chat, model), input ? input.value : '', _files[_place()]);
     // What this place's message was shown to cost: the send never pays more.
     _lastShown[_place()] = q ? { model, total: q.total } : null;
+    _paintContext();
     const text = q && q.blocks > 1 ? `Long message: ${q.blocks} × ${q.base} tokens = ${q.total} tokens` : '';
     if (box.textContent === text) return; // (a live region: only real changes)
     box.textContent = text;
@@ -376,6 +416,12 @@ const NiceChatView = (() => {
     const cost = calls.reduce((n, c) => n + (c.downgraded ? 0 : typeof c.price === 'number' ? c.price : LLMConfig.cost(c.model, effort)), 0);
     const by = calls[calls.length - 1].model;
     return { cost, ...(by && by !== model ? { model: by } : {}) };
+  }
+
+  // The input the answering call's provider counted, for the context meter.
+  function _reported(calls) {
+    const last = Array.isArray(calls) && calls.length ? calls[calls.length - 1] : null;
+    return last && last.inputTokens > 0 ? { inputTokens: last.inputTokens } : {};
   }
 
   // What a streaming reply is being charged, from nice-ai's meta (or the
@@ -465,6 +511,7 @@ const NiceChatView = (() => {
           <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <span class="nc-toolbar-gap"></span>
           <span class="nc-pick">
+            <span class="nc-ctx-wrap" id="nc-ctx-wrap">${_contextHTML(chat)}</span>
             <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
             <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
           </span>
@@ -886,6 +933,7 @@ const NiceChatView = (() => {
     wrap.innerHTML = _modelPickHTML(chat);
     _mountModel();
     _paintBrowse(_chatModel(chat));
+    _paintContext();
     // The model may have changed under the bar (switched off, a sign-in):
     // Effort follows it, so it never shows another model's prices.
     _paintEffort();
@@ -1474,6 +1522,7 @@ const NiceChatView = (() => {
       ChatStore.updateMessage(chatId, pending.id, {
         status: null, text: result.text,
         ..._priced(model, result.calls, effort),
+        ..._reported(result.calls),
         sources, suggest: found.suggestions || null, searchNote: note,
         ...(search && !note && sources.length ? { steps: [{ kind: 'search', title: 'Searched the web' }, ...steps] } : {}),
       });

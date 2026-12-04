@@ -11538,8 +11538,40 @@ body.preview-active .nice-ai {
   .nc-pick { order:-1; flex:1 0 100%; }
   .nc-pick .nc-model { flex:1 1 auto; }
   .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:100%; justify-content:space-between; }
+  /* The ring starts the row here: its words open to the right of it. */
+  .nc-ctx-tip { right:auto; left:0; }
 }
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
+/* The context window meter: a ring left of the model, ink on a gray track,
+   with a dot past 80% (busy) and 95% (stop). Its text shows on hover and
+   focus, and is its aria-label. */
+.nc-ctx-wrap { display:inline-flex; flex-shrink:0; }
+.nc-ctx-wrap:empty { display:none; }
+.nc-ctx {
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  width:30px; height:30px; padding:0; border:0; border-radius:50%;
+  background:transparent; color:var(--text); cursor:default;
+}
+.nc-ctx svg { display:block; }
+.nc-ctx circle { fill:none; stroke-width:2.5; }
+/* --border is transparent in NICE; the track must still show. */
+.nc-ctx-track { stroke:var(--border-hi, var(--border)); }
+.nc-ctx-fill { stroke:currentColor; stroke-linecap:round; }
+.nc-ctx:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.nc-ctx-dot {
+  position:absolute; top:4px; right:4px; width:6px; height:6px; border-radius:50%;
+  background:var(--dot-busy, var(--color-warning));
+}
+.nc-ctx.is-stop .nc-ctx-dot { background:var(--dot-stop, var(--color-error)); }
+.nc-ctx-tip {
+  position:absolute; bottom:calc(100% + 8px); right:0; z-index:5;
+  width:max-content; max-width:min(320px, 80vw); padding:6px 10px;
+  border:1px solid var(--border); border-radius:calc(var(--radius) * .75);
+  background:var(--bg); color:var(--text); font-size:var(--text-xs); line-height:var(--lh-snug);
+  text-align:left; white-space:normal; pointer-events:none;
+  opacity:0; visibility:hidden; transition:opacity .12s;
+}
+.nc-ctx:hover .nc-ctx-tip, .nc-ctx:focus-visible .nc-ctx-tip { opacity:1; visibility:visible; }
 .nc-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
   width:30px; height:30px; padding:0; border:1px solid var(--border); border-radius:calc(var(--radius) * .75);

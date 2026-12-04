@@ -338,6 +338,8 @@ const ChatStore = (() => {
     if ('pages' in patch) { const pg = _pages(patch.pages); if (pg.length) m.pages = pg; else delete m.pages; _trimPages(data); }
     // No cost (null) clears it: Number(null) is 0, which would read "Free".
     if ('cost' in patch) { const n = patch.cost == null ? NaN : Math.floor(Number(patch.cost)); if (n >= 0 && n < 1e6) m.cost = n; else delete m.cost; }
+    // The input its provider counted: how full the model's context window was (ContextMeter).
+    if ('inputTokens' in patch) { const n = Math.floor(Number(patch.inputTokens)); if (n > 0 && n < 1e8) m.inputTokens = n; else delete m.inputTokens; }
     if ('searchNote' in patch) { if (patch.searchNote) m.searchNote = String(patch.searchNote).slice(0, 20); else delete m.searchNote; }
     _write(data, { type: 'message', chatId, id });
     return m;

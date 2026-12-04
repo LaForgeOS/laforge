@@ -1247,6 +1247,35 @@ describe('NiceChatView chat header and menu', () => {
   });
 });
 
+describe('NiceChatView context meter', () => {
+  const ring = () => el.querySelector('#nc-ctx');
+
+  it('shows how full the window is, as an estimate, and follows the draft', () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    expect(ring().getAttribute('aria-label')).toMatch(/^Context window: about 0% full · about \d+ of 500k text tokens$/);
+    type('x'.repeat(400000));
+    expect(ring().getAttribute('aria-label')).toBe('Context window: about 20% full · about 100k of 500k text tokens');
+    expect(ring().classList.contains('is-ok')).toBe(true);
+    type('x'.repeat(1700000));
+    expect(ring().classList.contains('is-busy')).toBe(true);
+    expect(el.querySelector('.nc-ctx-tip').textContent).toBe(ring().getAttribute('aria-label'));
+  });
+
+  it("keeps the provider's count of a reply's input and starts from it", async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    replies = [{ text: 'Hi there', done: true, calls: [{ model: 'grok-4-3', downgraded: false, price: 3, inputTokens: 480000 }] }];
+    type('Hello');
+    send();
+    await flush();
+    const [chat] = ChatStore.chats();
+    expect(ChatStore.messages(chat.id).at(-1).inputTokens).toBe(480000);
+    expect(ring().getAttribute('aria-label')).toMatch(/^Context window: 96% full · 480k of 500k text tokens$/);
+    expect(ring().classList.contains('is-stop')).toBe(true);
+  });
+});
+
 describe('NiceChatView effort', () => {
   const pick = (id, value) => {
     el.querySelector(`#${id} .bp-cselect-trigger`).click();

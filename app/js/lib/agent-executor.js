@@ -424,7 +424,7 @@ const AgentExecutor = (() => {
       }
       // The call happened (nice-ai charges a reply once it starts), so it
       // counts even when Stop came while it ran: the caller shows its price.
-      calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded, ...(typeof llmResponse.price === 'number' ? { price: llmResponse.price } : {}) });
+      calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded, ...(typeof llmResponse.price === 'number' ? { price: llmResponse.price } : {}), ...(llmResponse.inputTokens ? { inputTokens: llmResponse.inputTokens } : {}) });
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
 
       tokensRef.value += llmResponse.tokensUsed || 0;
@@ -1166,6 +1166,8 @@ const AgentExecutor = (() => {
         ...(data.price && typeof data.price.total === 'number' ? { price: data.price.total }
           : data.effort && typeof data.effort.price === 'number' ? { price: data.effort.price } : {}),
         tokensUsed,
+        // The input the provider counted (the context window used), when it said.
+        ...(data.usage && data.usage.input_tokens > 0 ? { inputTokens: data.usage.input_tokens } : {}),
         ...(search ? { search } : {}),
       };
     } finally {
