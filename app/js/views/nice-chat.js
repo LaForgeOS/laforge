@@ -1306,6 +1306,8 @@ const NiceChatView = (() => {
       ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
     if (!pending) return;
+    // Open at once, before any text: other tabs leave a reply on its way be.
+    ChatStore.saveDraft(chatId, pending.id, '');
     const turn = { stop: false };
     _turns.set(chatId, turn);
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));

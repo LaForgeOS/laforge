@@ -97,8 +97,10 @@ const ChatStore = (() => {
     const data = _read();
     if (!data.projects.some(p => p.id === id)) return false;
     data.projects = data.projects.filter(p => p.id !== id);
-    data.chats.filter(c => c.project_id === id).forEach(c => { delete data.messages[c.id]; });
+    const gone = data.chats.filter(c => c.project_id === id).map(c => c.id);
+    gone.forEach(cid => { delete data.messages[cid]; });
     data.chats = data.chats.filter(c => c.project_id !== id);
+    _dropDraftsOf(gone);
     _write(data, { type: 'project', id, deleted: true });
     return true;
   }
@@ -233,6 +235,7 @@ const ChatStore = (() => {
     if (!data.chats.some(c => c.id === id)) return false;
     data.chats = data.chats.filter(c => c.id !== id);
     delete data.messages[id];
+    _dropDraftsOf([id]);
     _write(data, { type: 'chat', id, deleted: true });
     return true;
   }
@@ -344,6 +347,7 @@ const ChatStore = (() => {
     const list = data.messages[chatId];
     if (!list || !list.some(m => m.id === id)) return false;
     data.messages[chatId] = list.filter(m => m.id !== id);
+    _dropDraft(id);
     _write(data, { type: 'message', chatId, id, deleted: true });
     return true;
   }
@@ -356,52 +360,73 @@ const ChatStore = (() => {
      a tab still streaming in another window is told apart from this one's
      last page. A draft goes when its reply finishes, stops or fails. */
   const DRAFT_MS = 500;
-  const DRAFT_STALE_MS = 4000; // a draft this old has no tab writing it
+  const DRAFT_BEAT_MS = 2000;  // an open reply's draft is refreshed this often, text or not
+  const DRAFT_STALE_MS = 6000; // a draft this old has no tab writing it
   const DRAFT_MAX = 200000;
-  const _drafts = new Map();   // reply id → { chatId, text } not yet written
-  let _draftTimer = 0;
+  const _open = new Map();     // reply id → { chatId, text, key }: this tab's replies on their way
+  let _dirty = false, _draftTimer = 0, _beat = 0, _recheck = 0;
   let _tab = null;
   function _tabId() {
     if (_tab) return _tab;
-    try { _tab = sessionStorage.getItem('nice-chat-tab'); } catch {}
+    try { _tab = sessionStorage.getItem(Utils.KEYS.chatTab); } catch {}
     if (!_tab) {
       _tab = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      try { sessionStorage.setItem('nice-chat-tab', _tab); } catch {}
+      try { sessionStorage.setItem(Utils.KEYS.chatTab, _tab); } catch {}
     }
     return _tab;
   }
   const _draftKey = () => Utils.KEYS.chatDrafts(_userId());
-  function _readDrafts() {
+  function _readDrafts(key = _draftKey()) {
     try {
-      const d = JSON.parse(localStorage.getItem(_draftKey()) || '{}');
+      const d = JSON.parse(localStorage.getItem(key) || '{}');
       return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
     } catch { return {}; }
   }
-  function _writeDrafts(d) {
+  function _writeDrafts(d, key = _draftKey()) {
     try {
-      if (Object.keys(d).length) localStorage.setItem(_draftKey(), JSON.stringify(d));
-      else localStorage.removeItem(_draftKey());
+      if (Object.keys(d).length) localStorage.setItem(key, JSON.stringify(d));
+      else localStorage.removeItem(key);
     } catch { /* storage full: the draft is lost, the reply still finishes */ }
   }
+  // Writes this tab's open replies, each under the account it began in.
   function _flushDrafts() {
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
-    if (!_drafts.size) return;
-    const d = _readDrafts();
+    _dirty = false;
+    if (!_open.size) return;
     const at = Date.now(), tab = _tabId();
-    for (const [id, v] of _drafts) d[id] = { ...v, at, tab };
-    _drafts.clear();
-    _writeDrafts(d);
+    const byKey = new Map();
+    for (const [id, v] of _open) {
+      if (!byKey.has(v.key)) byKey.set(v.key, _readDrafts(v.key));
+      byKey.get(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab };
+    }
+    for (const [key, d] of byKey) _writeDrafts(d, key);
   }
-  /** The text so far of a reply still streaming, kept so a reload finds it. */
+  function _stopBeat() { if (_beat) { clearInterval(_beat); _beat = 0; } }
+  /** The text so far of a reply on its way ('' before any), kept so a reload finds it and other tabs leave it be. */
   function saveDraft(chatId, id, text) {
     if (!id || typeof text !== 'string') return;
-    _drafts.set(id, { chatId, text: text.slice(0, DRAFT_MAX) });
-    if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
+    const was = _open.get(id);
+    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey() });
+    _dirty = true;
+    if (!was) _flushDrafts(); // at once: other tabs see it is open
+    else if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
+    if (!_beat && typeof setInterval === 'function') _beat = setInterval(_flushDrafts, DRAFT_BEAT_MS);
   }
   function _dropDraft(id) {
-    _drafts.delete(id);
+    const was = _open.get(id);
+    _open.delete(id);
+    if (!_open.size) _stopBeat();
+    const key = was ? was.key : _draftKey();
+    const d = _readDrafts(key);
+    if (id in d) { delete d[id]; _writeDrafts(d, key); }
+  }
+  function _dropDraftsOf(chatIds) {
+    const ids = new Set(chatIds);
+    for (const [id, v] of _open) if (ids.has(v.chatId)) _open.delete(id);
+    if (!_open.size) _stopBeat();
     const d = _readDrafts();
-    if (id in d) { delete d[id]; _writeDrafts(d); }
+    const kept = Object.fromEntries(Object.entries(d).filter(([, v]) => !ids.has(v && v.chatId)));
+    if (Object.keys(kept).length !== Object.keys(d).length) _writeDrafts(kept);
   }
 
   // A reply still on its way when the page went away never comes back:
@@ -424,16 +449,24 @@ const ChatStore = (() => {
     // What's left is a draft of a reply that is gone or settled.
     const kept = Object.fromEntries(Object.entries(drafts).filter(([id]) => pending.has(id)));
     if (Object.keys(kept).length !== Object.keys(drafts).length) _writeDrafts(kept);
-    if (waiting && typeof setTimeout === 'function') {
-      setTimeout(() => { const again = _read(); if (_settleStale(again)) _write(again, { type: 'external' }); }, DRAFT_STALE_MS + 500);
+    if (waiting && !_recheck && typeof setTimeout === 'function') {
+      _recheck = setTimeout(() => {
+        _recheck = 0;
+        // From storage, not this tab's copy: the other tab may have finished.
+        _cache = null;
+        const again = _read();
+        if (_settleStale(again)) _write(again, { type: 'external' });
+      }, DRAFT_STALE_MS + 500);
     }
     return changed;
   }
 
   function init() {
     if (typeof window !== 'undefined') {
-      // Closing or reloading: the latest streamed text is written now.
+      // Closing, reloading or put away (a phone may end a hidden page
+      // without pagehide): the latest streamed text is written now.
       window.addEventListener('pagehide', _flushDrafts);
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') _flushDrafts(); });
       window.addEventListener('storage', (e) => {
         if (e.key !== _key()) return;
         _cache = null;
@@ -453,7 +486,12 @@ const ChatStore = (() => {
     if (_settleStale(data)) _write(data, { type: 'external' });
   }
 
-  function _reset() { _cache = null; _cacheKey = null; _drafts.clear(); if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; } _tab = null; }
+  function _reset() {
+    _cache = null; _cacheKey = null; _open.clear(); _dirty = false; _tab = null;
+    if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
+    if (_recheck) { clearTimeout(_recheck); _recheck = 0; }
+    _stopBeat();
+  }
 
   return {
     EVENT, TITLE_MAX, NAME_MAX,
