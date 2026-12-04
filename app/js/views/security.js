@@ -108,8 +108,7 @@ const SecurityView = (() => {
       + (user ? _row('Delete your account', 'You can delete your account in Settings.', '<a class="btn btn-sm btn-danger" href="#/settings">Open Settings</a>') : '');
   }
 
-  /* ── Page shell: drawn once, so a button the API keys dialog
-     returns focus to stays the same element while bodies repaint ── */
+  /* ── Page shell: drawn once; the bodies repaint inside it ── */
 
   function _section(id, heading, inner) {
     return `<div class="settings-section" id="${id}"><h3 class="settings-section-title">${heading}</h3>${inner}</div>`;
@@ -120,7 +119,7 @@ const SecurityView = (() => {
     const keys = desktop
       ? `<p class="settings-row-desc">Keys are stored encrypted on this computer. The desktop app sends each one only to its provider, never to La Forge's servers.</p>
          <div data-body="keys"></div>
-         <div class="settings-actions"><button class="btn btn-sm" id="sec-manage-keys">Manage API keys</button></div>`
+         <div class="settings-actions"><a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Manage API keys</a></div>`
       : _row('Only in the desktop app', 'The desktop app can use your own API keys. It stores them encrypted on your computer and sends each one only to its provider.');
     const code = desktop ? _section('sec-code', 'Code',
       _row('What it asks about', 'Code reads and searches the folder you open, and reads the pages in its browser, on its own. It asks before it edits or writes a file, runs a command, or opens, clicks, types or presses keys on a web page, unless the permission mode you picked covers it. Bypass permissions covers everything.')
@@ -134,7 +133,6 @@ const SecurityView = (() => {
         ${code}
         ${_section('sec-data', 'Your data', '<div data-body="data"></div>')}
       </div>`;
-    _el.querySelector('#sec-manage-keys')?.addEventListener('click', (e) => { OwnKeys.load(); OwnKeys.openKeys(e.currentTarget); });
   }
 
   function _fill(name, html) {

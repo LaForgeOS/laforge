@@ -273,3 +273,127 @@ describe('effort and streaming on the key', () => {
     expect(turn.error).toBeFalsy();
   });
 });
+
+describe('adding a key on the Models page', () => {
+  // A desktop app with an Anthropic key saved or not; setKey accepts keys starting "sk-good".
+  function keyHost({ saved = false } = {}) {
+    const has = { anthropic: saved };
+    const list = { anthropic: [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' }] };
+    return {
+      providers: vi.fn(async () => [{ id: 'anthropic', label: 'Anthropic', hasKey: has.anthropic }, { id: 'openai', label: 'OpenAI', hasKey: false }]),
+      models: vi.fn(async (p) => (has[p] ? list[p] : [])),
+      setKey: vi.fn(async (p, k) => { if (!k.startsWith('sk-good')) throw { code: 'EKEY', message: 'Anthropic refused the key.' }; has[p] = true; return list[p]; }),
+      clearKey: vi.fn(async (p) => { has[p] = false; }),
+      chat: vi.fn(),
+    };
+  }
+  const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
+  let el, savedRouter;
+  beforeEach(() => {
+    savedRouter = globalThis.Router;
+    globalThis.Router = { ...savedRouter, hashQuery: () => (location.hash.includes('show=keys') ? { show: 'keys' } : {}) };
+    el = document.createElement('div');
+    document.body.appendChild(el);
+    location.hash = '#/models';
+  });
+  afterEach(() => { el.remove(); globalThis.Router = savedRouter; delete globalThis.Confirm; });
+  const card = (id) => el.querySelector(`.vault-model-card[data-model="${id}"]`);
+  const submit = (form) => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+  it("asks for the key in the card when the maker has none, and pays with it once it's saved", async () => {
+    const llm = keyHost();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    const ask = card('claude-4-7-opus').querySelector('[data-pay="key"]');
+    expect(ask.textContent).toBe('My Anthropic key');
+    ask.click();
+    const input = card('claude-4-7-opus').querySelector('.vault-key-form input');
+    expect(input.type).toBe('password');
+    expect(input.getAttribute('autocomplete')).toBe('new-password');
+    expect(document.activeElement).toBe(input);
+    input.value = 'sk-good-secret-999';
+    submit(input.form);
+    await flush();
+    expect(llm.setKey).toHaveBeenCalledWith('anthropic', 'sk-good-secret-999');
+    expect(OwnKeys.payWith('claude-4-7-opus')).toBe('key');
+    expect(card('claude-4-7-opus').querySelector('.vault-key-form')).toBeNull();
+    expect(el.innerHTML).not.toContain('sk-good-secret-999');
+    // Every card of that maker now offers the key without asking.
+    expect(card('claude-4-6-sonnet').querySelector('[data-pay="key"]').dataset.payAsk).toBeUndefined();
+  });
+
+  it('lets a signed-out user pick their key, but not switch on a model they would pay for in tokens', async () => {
+    window.NiceDesktop = { llm: keyHost() };
+    await OwnKeys.load();
+    VaultView.render(el); // signed out (no user in State)
+    const c = card('claude-4-7-opus');
+    expect(c.classList.contains('vault-model-locked')).toBe(false);
+    expect(c.querySelector('.vault-toggle input').disabled).toBe(true);
+    expect(c.querySelector('[data-pay="key"]')).toBeTruthy();
+  });
+
+  it('opens the key field from a card left on a key that was since removed', async () => {
+    window.NiceDesktop = { llm: keyHost() };
+    await OwnKeys.load();
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    VaultView.render(el);
+    const key = card('claude-4-7-opus').querySelector('[data-pay="key"]');
+    expect(key.getAttribute('aria-pressed')).toBe('true');
+    key.click();
+    expect(card('claude-4-7-opus').querySelector('.vault-key-form input')).toBeTruthy();
+  });
+
+  it('says why a key was refused, in the card, and leaves it on tokens', async () => {
+    const llm = keyHost();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    card('claude-4-7-opus').querySelector('[data-pay="key"]').click();
+    const input = card('claude-4-7-opus').querySelector('.vault-key-form input');
+    input.value = 'sk-bad';
+    submit(input.form);
+    await flush();
+    expect(card('claude-4-7-opus').querySelector('.vault-key-err').textContent).toBe('Anthropic refused the key.');
+    expect(OwnKeys.payWith('claude-4-7-opus')).toBe('tokens');
+    card('claude-4-7-opus').querySelector('[data-key-cancel]').click();
+    expect(card('claude-4-7-opus').querySelector('.vault-key-form')).toBeNull();
+    expect(card('claude-4-7-opus').querySelector('[data-pay="tokens"]').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lists the makers under Keys, with a field for each missing key and a confirmed Remove', async () => {
+    const llm = keyHost({ saved: true });
+    window.NiceDesktop = { llm };
+    globalThis.Confirm = { ask: vi.fn(async () => false) };
+    await OwnKeys.load();
+    location.hash = '#/models?show=keys';
+    VaultView.render(el);
+    expect(el.querySelector('.vault-model-card')).toBeNull();
+    const row = (p) => [...el.querySelectorAll('.vault-key-row')].find(r => r.dataset.provider === p);
+    expect(row('anthropic').textContent).toContain('Key saved · 2 models');
+    expect(row('openai').querySelector('.vault-key-form input')).toBeTruthy();
+    row('anthropic').querySelector('[data-key-remove]').click();
+    await flush();
+    expect(Confirm.ask).toHaveBeenCalledWith(expect.objectContaining({ danger: true }));
+    expect(llm.clearKey).not.toHaveBeenCalled(); // declined
+    Confirm.ask.mockResolvedValue(true);
+    row('anthropic').querySelector('[data-key-remove]').click();
+    await flush();
+    expect(llm.clearKey).toHaveBeenCalledWith('anthropic');
+    expect(row('anthropic').querySelector('.vault-key-form input')).toBeTruthy();
+  });
+
+  it('keeps provider and model names out of the markup', async () => {
+    const llm = keyHost({ saved: true });
+    llm.providers = vi.fn(async () => [{ id: 'anthropic', label: '<img src=x onerror=alert(1)>', hasKey: true }]);
+    llm.models = vi.fn(async () => [{ id: 'x"><b>', label: '<b>bold</b>' }]);
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    expect(el.querySelector('.vault-own-list b')).toBeNull();
+    expect(el.querySelector('.vault-own-list').textContent).toContain('<b>bold</b>');
+    location.hash = '#/models?show=keys';
+    VaultView.render(el);
+    expect(el.querySelector('.vault-key-list img')).toBeNull();
+  });
+});

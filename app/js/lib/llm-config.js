@@ -343,7 +343,7 @@ const LLMConfig = (() => {
 
   /* The models the user can pick, in catalog order: the ones switched on in
      Settings that the plan can run, then the ones on the user's own keys
-     switched on in API keys (desktop app). NICE Auto routes between models
+     switched on on the Models page (desktop app). NICE Auto routes between models
      and is not one of them. The NICE chat's and Code's model menus. */
   function available() {
     let enabled = typeof State !== 'undefined' ? State.get('enabled_models') : null;
