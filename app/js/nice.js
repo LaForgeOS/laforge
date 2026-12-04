@@ -2560,9 +2560,10 @@ const NICE = (() => {
     });
   }
 
-  // The Billing row shows the credit left and about how many tokens it buys
-  // at the rate of the model used last, as the Billing header does. Nothing
-  // shows until there is a balance.
+  // The Billing row shows about how many tokens the credit buys at the rate
+  // of the model used last (the credit itself before any paid model has
+  // been used; the title always has both). Nothing shows until there is a
+  // balance.
   function _paintMenuBalance() {
     const el = document.getElementById('menu-balance');
     if (!el || typeof TokenConfig === 'undefined') return;
@@ -2571,7 +2572,7 @@ const NICE = (() => {
     if (!bal) { el.textContent = ''; el.removeAttribute('title'); return; }
     const left = TokenConfig.formatDollars(TokenConfig.availableMicros(bal));
     const more = typeof WalletView !== 'undefined' && WalletView.tokensLeft ? WalletView.tokensLeft() : null;
-    el.textContent = more ? `${left} · ${TokenConfig.formatTokens(more.n)} tokens` : left;
+    el.textContent = more ? `${TokenConfig.formatTokens(more.n)} tokens` : left;
     el.title = `${left} of credit left` + (more ? `, about ${TokenConfig.formatTokens(more.n)} tokens at ${more.name}'s rate` : '');
   }
 
