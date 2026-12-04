@@ -52,17 +52,18 @@ const WalletView = (() => {
 
   // "That's about…" under the slider: what a purchase buys, led by text
   // tokens (as model makers count them) with the everyday unit under it.
-  // Each is { where, unit, cost: micros one unit costs } plus either model
-  // (its tokens are TokenConfig.tokensFor, the same blend as the header and
-  // the menu) or tokens: text tokens in one unit (a Code task, which reads
-  // far more than it writes). A short message is TokenConfig.SHORT_MESSAGE.
+  // Each is { where, unit } plus either model (its tokens are
+  // TokenConfig.tokensFor, the same blend as the header and the menu, and a
+  // message is MESSAGE_TOKENS of them) or cost: micros one unit costs and
+  // tokens: text tokens in one unit (a Code task, which reads far more than
+  // it writes).
+  const MESSAGE_TOKENS = 400;
   function _examples() {
-    const short = (id) => TokenConfig.shortMessageMicros(id) || 1;
     const [, steps, input, output] = TASKS[2];
     return [
-      { where: 'GPT-6 Luna', model: 'gpt-5-mini', unit: 'messages', cost: short('gpt-5-mini') },
-      { where: 'Claude Sonnet 5.5', model: 'claude-4-6-sonnet', unit: 'messages', cost: short('claude-4-6-sonnet') },
-      { where: 'Claude Opus 5.5', model: 'claude-4-7-opus', unit: 'messages', cost: short('claude-4-7-opus') },
+      { where: 'GPT-6 Luna', model: 'gpt-5-mini', unit: 'messages' },
+      { where: 'Claude Sonnet 5.5', model: 'claude-4-6-sonnet', unit: 'messages' },
+      { where: 'Claude Opus 5.5', model: 'claude-4-7-opus', unit: 'messages' },
       { where: 'Code on Sonnet', unit: 'tasks of about 8 steps', cost: _taskMicros('claude-4-6-sonnet', 2), tokens: steps * (input + output) },
     ];
   }
@@ -304,8 +305,9 @@ const WalletView = (() => {
       : [];
     const items = [...mine, ..._examples().filter(x => !mine.some(m => x.where.startsWith(m.where)))].slice(0, 4);
     q('wallet-buys').innerHTML = items.map(x => {
-      const count = Math.floor(credit / Math.max(1, x.cost));
-      const total = x.total != null ? x.total : x.model ? TokenConfig.tokensFor(x.model, credit) : count * x.tokens;
+      const tokens = x.model ? TokenConfig.tokensFor(x.model, credit) : null;
+      const count = tokens != null ? Math.floor(tokens / MESSAGE_TOKENS) : Math.floor(credit / Math.max(1, x.cost));
+      const total = x.total != null ? x.total : tokens != null ? tokens : count * x.tokens;
       return `<div class="wallet-buys-item"><span class="wallet-mid">${_esc(TokenConfig.formatTokens(total))} tokens</span><span class="wallet-label">on ${_esc(x.where)} \u00b7 about ${_esc(_about(count))} ${_esc(x.unit)}</span></div>`;
     }).join('');
     el.querySelectorAll('.wallet-pack').forEach(b => b.classList.toggle('active', Number(b.dataset.dollars) === dollars));

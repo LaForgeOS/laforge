@@ -154,11 +154,12 @@ describe('WalletView', () => {
       const credit = 50 * 1_000_000 + TokenConfig.bonusCents(50) * 10_000;
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$62.50');
       const buys = el.querySelector('#wallet-buys').textContent;
-      // Led by text tokens at the same blend as the header and the menu
+      // Led by text tokens at the same blend as the header and the menu, a
+      // message 400 of them
       // (TokenConfig.tokensFor), the messages under them.
       const tok = (id) => TokenConfig.formatTokens(TokenConfig.tokensFor(id, credit));
-      expect(buys).toContain(`${tok('gpt-5-mini')} tokenson GPT-6 Luna \u00b7 about 195,000 messages`);
-      expect(buys).toContain(`${tok('claude-4-7-opus')} tokenson Claude Opus 5.5 \u00b7 about 4,880 messages`);
+      expect(buys).toContain(`${tok('gpt-5-mini')} tokenson GPT-6 Luna \u00b7 about 391,000 messages`);
+      expect(buys).toContain(`${tok('claude-4-7-opus')} tokenson Claude Opus 5.5 \u00b7 about 9,770 messages`);
       expect(tok('gpt-5-mini')).toBe('156.3M');
     });
 
