@@ -5143,7 +5143,6 @@ footer {
 .coord-val   { font-family: var(--font-m); font-size: var(--text-xs); color: var(--accent); }
 @media (max-width: 480px) { .coord-grid { grid-template-columns: repeat(2, 1fr); } }
 
-
 /* ─────────────────────────────────────────────────────────────────
    MODULE: FLEET DASHBOARD
 ───────────────────────────────────────────────────────────────── */

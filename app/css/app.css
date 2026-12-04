@@ -2917,7 +2917,7 @@ html:not([data-theme]) .app-main,
   flex:1; padding:10px; background:none; border:none; cursor:pointer;
   font-family:var(--font-b); font-size:var(--text-sm); letter-spacing:var(--tracking-normal);
   color:var(--text-muted);
-  border-bottom:2px solid transparent; transition:color .2s, border-color .2s;
+  border-bottom:2px solid transparent; margin-bottom:-1px; transition:color .2s, border-color .2s;
 }
 .auth-tab:hover { color:var(--text); }
 .auth-tab.active { color:var(--accent); border-bottom-color:var(--accent); }
@@ -8091,11 +8091,11 @@ html:has(.space-reactor) .jv-pp-reactor {
 .auth-modal .auth-tabs { display:flex; gap:var(--space-xs); margin-bottom:var(--space-lg); }
 .auth-modal .auth-tab {
   flex:1; padding:.5rem; border:1px solid var(--border); border-radius:var(--radius);
-  background:transparent; color:var(--text-muted); cursor:pointer; font-family:var(--font-b);
+  background:transparent; color:var(--text-muted); cursor:pointer; font-family:var(--font-b); margin:0;
   font-size:var(--text-sm); text-align:center; transition:all .2s;
 }
 .auth-modal .auth-tab.active { background:var(--accent)20; border-color:var(--accent); color:var(--accent); }
-.auth-modal .auth-footer { text-align:center; font-size:var(--text-2xs); color:var(--text-muted); font-family:var(--font-b); margin-top:var(--space-lg); letter-spacing:var(--tracking-normal); }
+.auth-modal .auth-footer { text-align:center; font-size:var(--text-2xs); color:var(--text-muted); font-family:var(--font-b); margin-top:var(--space-lg); letter-spacing:var(--tracking-caps); }
 .auth-link { background:none; border:none; color:var(--text-muted); font-size:.75rem; cursor:pointer; padding:.25rem 0; width:100%; text-align:center; font-family:var(--font-b); }
 .auth-link:hover { color:var(--accent); text-decoration:underline; }
 
