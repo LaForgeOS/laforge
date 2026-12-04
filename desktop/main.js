@@ -399,9 +399,10 @@ handle('browser:pick', (event) => _browser(event).pick());
 handle('browser:cancel-pick', (event) => { const b = browsers.get(event.sender.id); return b ? b.cancelPick() : true; });
 
 function createTray() {
-  // Use a simple 16x16 tray icon (placeholder)
-  const iconPath = path.join(__dirname, '..', 'app', 'icons', 'icon-192.png');
-  const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+  // A template image: black on transparent, which macOS tints to suit the
+  // menu bar. The @2x file sits beside it and is picked up on Retina screens.
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'icons', 'trayTemplate.png'));
+  icon.setTemplateImage(true);
   tray = new Tray(icon);
 
   const contextMenu = Menu.buildFromTemplate([

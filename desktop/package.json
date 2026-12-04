@@ -25,6 +25,7 @@
       "browser-host.js",
       "recent-folders.js",
       "search-worker.js",
+      "icons/**/*",
       "../app/**/*",
       "../public/**/*"
     ],
