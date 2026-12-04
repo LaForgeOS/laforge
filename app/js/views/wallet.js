@@ -50,17 +50,27 @@ const WalletView = (() => {
       .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
   }
 
-  // "That's about…" under the slider: what a purchase buys, in things a
-  // person does. Each is [label, micros it costs].
+  // "That's about…" under the slider: what a purchase buys, led by text
+  // tokens (as model makers count them) with the everyday unit under it.
+  // Each is { where, unit, cost: micros one unit costs, tokens: text tokens
+  // in one unit }. A short message is TokenConfig.SHORT_MESSAGE.
+  const SHORT_TOKENS = 400;
   function _examples() {
     const short = (id) => TokenConfig.shortMessageMicros(id) || 1;
+    const [, steps, input, output] = TASKS[2];
     return [
-      ['GPT-6 Luna messages', short('gpt-5-mini')],
-      ['Claude Sonnet 5.5 messages', short('claude-4-6-sonnet')],
-      ['Claude Opus 5.5 messages', short('claude-4-7-opus')],
-      ['Code tasks on Sonnet (about 8 steps)', _taskMicros('claude-4-6-sonnet', 2)],
+      { where: 'GPT-6 Luna', unit: 'messages', cost: short('gpt-5-mini'), tokens: SHORT_TOKENS },
+      { where: 'Claude Sonnet 5.5', unit: 'messages', cost: short('claude-4-6-sonnet'), tokens: SHORT_TOKENS },
+      { where: 'Claude Opus 5.5', unit: 'messages', cost: short('claude-4-7-opus'), tokens: SHORT_TOKENS },
+      { where: 'Code on Sonnet', unit: 'tasks of about 8 steps', cost: _taskMicros('claude-4-6-sonnet', 2), tokens: steps * (input + output) },
     ];
   }
+  // A count for people: three significant figures past 1,000 ("234,000").
+  const _about = (n) => {
+    if (n < 1000) return _fmt(n);
+    const step = Math.pow(10, Math.floor(Math.log10(n)) - 2);
+    return _fmt(Math.round(n / step) * step);
+  };
 
   // Tasks for "What a task costs": [label, steps, input tokens a step on
   // average (each step sends the conversation so far), output tokens a step].
@@ -277,11 +287,17 @@ const WalletView = (() => {
       pace.hidden = !p;
       pace.textContent = p ? `At your pace (about ${_usd(Math.max(1, Math.round(p.perDay)))} a day), that lasts ${_lasts(credit, p.perDay)}.` : '';
     }
-    const items = p && p.top.length
-      ? [...p.top.map(m => [`${m.name} replies like yours`, m.cost]), ..._examples().filter(([label]) => !p.top.some(m => label.startsWith(m.name)))].slice(0, 4)
-      : _examples();
-    q('wallet-buys').innerHTML = items.map(([label, cost]) =>
-      `<div class="wallet-buys-item"><span class="wallet-mid">${_fmt(Math.floor(credit / Math.max(1, cost)))}</span><span class="wallet-label">${_esc(label)}</span></div>`).join('');
+    // Replies like the person's own lead when there are any; their tokens
+    // are the model's blend (TokenConfig.tokensFor), the count their average.
+    const mine = p && p.top.length
+      ? p.top.map(m => ({ where: m.name, unit: 'replies like yours', cost: m.cost, total: TokenConfig.tokensFor(m.id, credit) }))
+      : [];
+    const items = [...mine, ..._examples().filter(x => !mine.some(m => x.where.startsWith(m.where)))].slice(0, 4);
+    q('wallet-buys').innerHTML = items.map(x => {
+      const count = Math.floor(credit / Math.max(1, x.cost));
+      const total = x.total != null ? x.total : count * x.tokens;
+      return `<div class="wallet-buys-item"><span class="wallet-mid">${_esc(TokenConfig.formatTokens(total))} tokens</span><span class="wallet-label">on ${_esc(x.where)} \u00b7 about ${_esc(_about(count))} ${_esc(x.unit)}</span></div>`;
+    }).join('');
     el.querySelectorAll('.wallet-pack').forEach(b => b.classList.toggle('active', Number(b.dataset.dollars) === dollars));
   }
 

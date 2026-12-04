@@ -116,9 +116,11 @@ describe('WalletView', () => {
       const credit = 50 * 1_000_000 + TokenConfig.bonusCents(50) * 10_000;
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$62.50');
       const buys = el.querySelector('#wallet-buys').textContent;
-      const n = (id) => Math.floor(credit / TokenConfig.shortMessageMicros(id)).toLocaleString('en-US');
-      expect(buys).toContain(`${n('gpt-5-mini')}GPT-6 Luna messages`);
-      expect(buys).toContain(`${n('claude-4-7-opus')}Claude Opus 5.5 messages`);
+      // Led by text tokens (400 a short message), the messages under them.
+      const tok = (id) => TokenConfig.formatTokens(Math.floor(credit / TokenConfig.shortMessageMicros(id)) * 400);
+      expect(buys).toContain(`${tok('gpt-5-mini')} tokenson GPT-6 Luna \u00b7 about 195,000 messages`);
+      expect(buys).toContain(`${tok('claude-4-7-opus')} tokenson Claude Opus 5.5 \u00b7 about 4,880 messages`);
+      expect(tok('gpt-5-mini')).toBe('78.1M');
     });
 
     it('shows the bonus only past $10, and marks the pack with the most', async () => {
@@ -406,9 +408,9 @@ describe('WalletView', () => {
         expect(pace.hidden).toBe(false);
         expect(pace.textContent).toMatch(/^At your pace \(about \$[\d.]+ a day\), that lasts (about|over)/);
         const first = el.querySelector('#wallet-buys .wallet-buys-item').textContent;
-        expect(first).toContain('Grok 4.7 replies like yours');
-        // $25 of credit plus its bonus, at 4,000 micros a reply.
-        expect(first).toContain(Math.floor(27_500_000 / 4_000).toLocaleString('en-US'));
+        expect(first).toMatch(/tokenson Grok 4.7 · about [0-9,]+ replies like yours/);
+        // $25 of credit plus its bonus, at 4,000 micros a reply: 6,875, said to three figures.
+        expect(first).toContain('about 6,880 replies like yours');
       }, rows);
     });
 
