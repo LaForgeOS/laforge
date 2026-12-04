@@ -47,3 +47,24 @@ describe('Phone shell CSS', () => {
     }
   });
 });
+
+describe('Page side margin on small phones', () => {
+  it("gives a page's title row the same side margin as its content", () => {
+    const [view] = rulesIn('.app-view-content', '(max-width:380px)');
+    const [head] = rulesIn('.page-head', '(max-width:380px)');
+    for (const side of ['padding-left', 'padding-right']) {
+      expect(head.style.getPropertyValue(side), side).toBe(view.style.getPropertyValue(side));
+    }
+    // Not hugging the screen's edge.
+    expect(parseInt(view.style.getPropertyValue('padding-left'), 10)).toBeGreaterThanOrEqual(12);
+  });
+
+  it("lines the project picker up with the hero under it (the content's margin plus the hero's 12px)", () => {
+    const [view] = rulesIn('.app-view-content', '(max-width:380px)');
+    const [picker] = rulesIn('#app-fixed-tabs:has(.sch-ship-picker)', '(max-width:380px)');
+    expect(picker, 'the picker rule at ≤380px').toBeTruthy();
+    const inset = parseInt(view.style.getPropertyValue('padding-left'), 10) + 12;
+    expect(parseInt(picker.style.getPropertyValue('padding-left'), 10)).toBe(inset);
+    expect(parseInt(picker.style.getPropertyValue('padding-right'), 10)).toBe(inset);
+  });
+});
