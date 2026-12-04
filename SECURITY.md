@@ -4,10 +4,7 @@ La Forge runs AI models with real tools: the desktop app's Code can read and edi
 
 ## Reporting a vulnerability
 
-Please **don't open a public issue**. Report it privately:
-
-- through GitHub: **Security › Report a vulnerability** on this repository, or
-- by email to ben@laforgeos.com.
+Please **don't open a public issue**. Report it privately through GitHub: **Security › Report a vulnerability** on this repository.
 
 Include what you found, how to reproduce it, and what an attacker could do with it. You'll get a reply within a few days. We'll agree on a disclosure date with you, and credit you in the release notes unless you'd rather not be named.
 
