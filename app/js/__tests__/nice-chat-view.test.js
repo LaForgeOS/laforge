@@ -1497,6 +1497,29 @@ describe('NiceChatView effort', () => {
     window.dispatchEvent(new Event('pageshow')); // (the page in this test stays)
   });
 
+  it('names a restored downgraded reply by the free model, in the app\'s own id', async () => {
+    localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Hi');
+    send();
+    await flush();
+    // nice-ai names it by its upstream id.
+    calls[0].opts.onMeta({ downgraded: { from: 'claude-4-6-sonnet', to: 'gemini-2.5-flash' } });
+    calls[0].opts.onDelta('Some text');
+    window.dispatchEvent(new Event('pagehide'));
+    const cut = release;
+    release = null;
+    replies = [new Error('network error')];
+    cut();
+    await flush();
+    ChatStore._reset();
+    ChatStore.init();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'stopped', model: 'gemini-2-5-flash', cost: 0 });
+    window.dispatchEvent(new Event('pageshow'));
+  });
+
   it('saves a reply that finishes after a link the app opened outside (beforeunload, but the page stays)', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const c = ChatStore.createChat();

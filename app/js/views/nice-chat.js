@@ -323,17 +323,6 @@ const NiceChatView = (() => {
   // switched to when the balance ran out, which it doesn't charge). That
   // model is the reply's name too. No calls reported, or the user's own
   // key: no price, rather than a guess.
-  // What a streaming reply is being charged, from nice-ai's meta (or the
-  // model's price when it sent none), as _priced reads a finished one: the
-  // cost, and the model that answered when a downgrade changed it.
-  function _draftCost(model, meta, effort) {
-    const to = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(model) : model;
-    const down = meta && meta.downgraded;
-    const by = down && typeof down === 'object' && down.to ? down.to : to;
-    const call = { model: by, downgraded: !!down, ...(meta && meta.effort && typeof meta.effort.price === 'number' ? { price: meta.effort.price } : {}) };
-    return _priced(model, [call], effort);
-  }
-
   function _priced(model, calls, effort) {
     // What was called, not the choice now: the pay choice may have changed mid-reply.
     if (!Array.isArray(calls) || !calls.length || calls.some(c => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(c.model))) return {};
@@ -342,6 +331,19 @@ const NiceChatView = (() => {
     const cost = calls.reduce((n, c) => n + (c.downgraded ? 0 : typeof c.price === 'number' ? c.price : LLMConfig.cost(c.model, effort)), 0);
     const by = calls[calls.length - 1].model;
     return { cost, ...(by && by !== model ? { model: by } : {}) };
+  }
+
+  // What a streaming reply is being charged, from nice-ai's meta (or the
+  // model's price when it sent none), as _priced reads a finished one: the
+  // cost, and the model that answered when a downgrade changed it.
+  function _draftCost(model, meta, effort) {
+    const to = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(model) : model;
+    const down = meta && meta.downgraded;
+    // nice-ai names the free model by its upstream id; the app's id, as a finished reply has.
+    const raw = down && typeof down === 'object' && down.to ? down.to : null;
+    const by = raw ? (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize ? LLMConfig.canonicalize(raw) : raw) : to;
+    const call = { model: by, downgraded: !!down, ...(meta && meta.effort && typeof meta.effort.price === 'number' ? { price: meta.effort.price } : {}) };
+    return _priced(model, [call], effort);
   }
 
   // What a finished reply cost, beside the model's name: "Free", or the
@@ -1380,11 +1382,11 @@ const NiceChatView = (() => {
     }
     // Cut off by the page going: left as it is for the next load to settle.
     // A reply that finished still saves.
-    const failed = failure || !result || result.error;
+    const failed = !!(failure || !result || result.error);
     if (_leaving && failed) return;
     if (result && result.stopped) {
       ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || '') });
-    } else if (failure || !result || result.error || !String(result.text || '').trim()) {
+    } else if (failed || !String(result.text || '').trim()) {
       const why = failure ? (failure.message || String(failure))
         : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
         : 'The model sent back an empty reply.';
