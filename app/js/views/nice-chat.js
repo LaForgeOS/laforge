@@ -623,6 +623,11 @@ const NiceChatView = (() => {
   function _storeChanged(change) {
     if (!_el) return;
     if (_shown !== 'page') { if (_exists()) _show(); return; }
+    // Archiving the open chat or its project puts it away: back to NICE.
+    if (change.archived === true) {
+      const here = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+      if (change.id === _route.id || (here && here.project_id === change.id)) { Router.navigate('#/'); return; }
+    }
     if (!_exists()) {
       // Deleted here or in another tab goes back to NICE; another account's
       // record (a sign-out) shows its own state.
@@ -1353,6 +1358,7 @@ const NiceChatView = (() => {
       + _menuDivider
       + _menuItem('copy', 'Copy as Markdown', '')
       + _menuDivider
+      + (chat.archived_at ? _menuItem('unarchive', 'Unarchive', 'A') : _menuItem('archive', 'Archive', 'A'))
       + _menuItem('delete', 'Delete', 'D');
     document.body.appendChild(menu);
     _menu = menu;
@@ -1465,15 +1471,16 @@ const NiceChatView = (() => {
     else if (key === 'ArrowLeft' && inSub) { e.preventDefault(); _closeMoveMenu(); _menu.querySelector('[data-act="move"]')?.focus(); }
     else if (key === 'Tab') _closeChatMenu(true);
     else if (!inSub && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const act = { r: 'rename', f: 'fork', d: 'delete' }[key.toLowerCase()];
+      const chat = _route && _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+      const act = { r: 'rename', f: 'fork', d: 'delete', a: chat && chat.archived_at ? 'unarchive' : 'archive' }[key.toLowerCase()];
       if (act) { e.preventDefault(); _chatMenuAction(act); }
     }
   }
 
-  function _chatMenuAction(act, projectId) {
+  async function _chatMenuAction(act, projectId) {
     const id = _route && _route.kind === 'chat' ? _route.id : null;
     const chat = id && ChatStore.chat(id);
-    _closeChatMenu(act !== 'rename' && act !== 'fork' && act !== 'delete');
+    _closeChatMenu(act !== 'rename' && act !== 'fork' && act !== 'delete' && act !== 'archive');
     if (!chat) return;
     if (act === 'rename') _renameInPlace(chat);
     else if (act === 'fork') {
@@ -1481,8 +1488,12 @@ const NiceChatView = (() => {
       if (f) Router.navigate('#/chat/' + encodeURIComponent(f.id));
     } else if (act === 'move-to') { ChatStore.moveChat(id, projectId || null); _el?.querySelector('[data-act="chat-menu"]')?.focus(); }
     else if (act === 'copy') _copyMarkdown(chat);
-    else if (act === 'delete' && window.confirm(`Delete the chat "${chat.title || 'New chat'}"? This can't be undone.`)) ChatStore.deleteChat(id);
-    else if (act === 'delete') _el?.querySelector('[data-act="chat-menu"]')?.focus();
+    else if (act === 'archive') ChatStore.archiveChat(id, true);
+    else if (act === 'unarchive') ChatStore.archiveChat(id, false);
+    else if (act === 'delete') {
+      if (await Confirm.ask({ title: `Delete the chat "${chat.title || 'New chat'}"?`, message: "This can't be undone.", confirm: 'Delete', danger: true })) ChatStore.deleteChat(id);
+      else _el?.querySelector('[data-act="chat-menu"]')?.focus();
+    }
   }
 
   // The title turns into a box where it stands; Enter or leaving keeps the

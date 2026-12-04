@@ -236,3 +236,45 @@ describe('ChatStore moving and forking a chat', () => {
     expect(ChatStore.forkChat('missing')).toBe(null);
   });
 });
+
+describe('ChatStore archive', () => {
+  it('puts a chat away and brings it back', () => {
+    const c = ChatStore.createChat({ title: 'Old' });
+    const seen = vi.fn();
+    document.addEventListener(ChatStore.EVENT, seen);
+    expect(ChatStore.archiveChat(c.id)).toBe(true);
+    expect(seen.mock.calls.at(-1)[0].detail).toMatchObject({ type: 'chat', id: c.id, archived: true });
+    expect(ChatStore.chats(null)).toEqual([]);
+    expect(ChatStore.chat(c.id).title).toBe('Old');
+    expect(ChatStore.archived().chats.map(x => x.id)).toEqual([c.id]);
+    expect(ChatStore.archiveChat(c.id, false)).toBe(true);
+    expect(ChatStore.chats(null).map(x => x.id)).toEqual([c.id]);
+    expect(ChatStore.archived().chats).toEqual([]);
+    document.removeEventListener(ChatStore.EVENT, seen);
+  });
+
+  it('archives a project with its chats inside it', () => {
+    const p = ChatStore.createProject('Side');
+    const c = ChatStore.createChat({ projectId: p.id });
+    ChatStore.archiveProject(p.id);
+    expect(ChatStore.projects()).toEqual([]);
+    expect(ChatStore.archived().projects.map(x => x.id)).toEqual([p.id]);
+    expect(ChatStore.chats(p.id).map(x => x.id)).toEqual([c.id]); // still on its page
+    ChatStore.archiveProject(p.id, false);
+    expect(ChatStore.projects().map(x => x.id)).toEqual([p.id]);
+  });
+
+  it('deletes an archived chat for good', () => {
+    const c = ChatStore.createChat({});
+    ChatStore.archiveChat(c.id);
+    ChatStore.deleteChat(c.id);
+    expect(ChatStore.chat(c.id)).toBeNull();
+    expect(ChatStore.archived().chats).toEqual([]);
+  });
+
+  it('does nothing for an unknown id or no change', () => {
+    expect(ChatStore.archiveChat('nope')).toBe(false);
+    const c = ChatStore.createChat({});
+    expect(ChatStore.archiveChat(c.id, false)).toBe(false);
+  });
+});

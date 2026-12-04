@@ -63,7 +63,7 @@ const DataIO = (() => {
     if (!file) return;
     const reader = new FileReader();
 
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const envelope = JSON.parse(e.target.result);
 
@@ -75,7 +75,7 @@ const DataIO = (() => {
         const entries = Object.entries(envelope.localStorage).filter(([key]) => _portable(key));
         const count = entries.length;
         const date = envelope.exportDate ? new Date(envelope.exportDate).toLocaleDateString() : 'unknown';
-        if (!confirm(`Import La Forge data from ${date}?\n\n${count} settings will be restored.\nThe page will reload after import.`)) return;
+        if (!await Confirm.ask({ title: 'Import La Forge data?', message: `From ${date}: ${count} settings will be restored, and the page reloads after.`, confirm: 'Import' })) return;
 
         // Restore localStorage
         entries.forEach(([key, val]) => {

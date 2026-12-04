@@ -3161,6 +3161,13 @@ html:not([data-theme]) .app-main,
 .modal-close:hover { color:var(--accent); }
 .modal-body { padding:20px; }
 
+/* Confirm (lib/confirm.js): the app's own "are you sure?" box. */
+.confirm-overlay { z-index:400; }
+.confirm-box { max-width:400px; }
+.confirm-box .modal-title { margin-bottom:8px; }
+.confirm-msg { margin:0; font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); }
+.confirm-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+
 /* Mobile top bar — base styles moved before media queries */
 
 /* Mobile top bar — base styles defined above media query so display:flex wins */
@@ -11611,6 +11618,16 @@ body.preview-active .nice-ai {
 .side-group-add .icon { width:14px; height:14px; }
 .side-empty { margin:0; padding:4px 12px 6px; color:var(--nav-text-muted, var(--text-muted)); font-size:var(--text-sm); }
 .side-chat-row.is-nested > .side-link { padding-left:36px; }
+.side-archived-toggle {
+  display:inline-flex; align-items:center; gap:4px; margin:0 0 0 -4px; padding:2px 4px; border:0; border-radius:4px;
+  background:transparent; color:inherit; font:inherit; letter-spacing:inherit; text-transform:inherit; cursor:pointer;
+}
+.side-archived-toggle:hover { color:var(--nav-text, var(--text)); }
+.side-archived-toggle:focus-visible { outline:1px solid var(--accent); }
+.side-archived-chev { width:12px; height:12px; transition:transform .15s; }
+.side-archived.is-open .side-archived-chev { transform:rotate(90deg); }
+.side-archived-count { font-weight:var(--fw-regular); }
+.side-archived .side-link { color:var(--nav-text-muted, var(--text-muted)); }
 .side-ship-row.is-renaming > .side-link,
 .side-ship-row.is-renaming > .side-ship-more { display:none; }
 .app-sidebar .side-rename {

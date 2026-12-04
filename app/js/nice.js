@@ -968,19 +968,53 @@ const NICE = (() => {
      highlights the open one. */
   let _renaming = null; // { kind, id } while a row is being renamed
   let _chatListShown = null;
-  const _chatListKey = () => JSON.stringify([
-    ChatStore.projects().map(p => [p.id, p.name, ChatStore.chats(p.id).map(c => [c.id, c.title])]),
-    ChatStore.chats(null).map(c => [c.id, c.title]),
-  ]);
+  let _archivedOpen = false; // the Archived list, folded until opened
+  const _chatListKey = () => {
+    const a = ChatStore.archived();
+    return JSON.stringify([
+      ChatStore.projects().map(p => [p.id, p.name, ChatStore.chats(p.id).map(c => [c.id, c.title])]),
+      ChatStore.chats(null).map(c => [c.id, c.title]),
+      a.projects.map(p => [p.id, p.name]), a.chats.map(c => [c.id, c.title]),
+    ]);
+  };
 
-  function _chatRowHTML(c, nested) {
+  function _chatRowHTML(c, nested, archived) {
     const title = c.title || 'New chat';
     return `<div class="side-ship-row side-chat-row${nested ? ' is-nested' : ''}" data-row="chat:${Utils.escAttr(c.id)}">
         <a href="#/chat/${encodeURIComponent(c.id)}" class="side-link side-chat" data-chat="${Utils.escAttr(c.id)}" title="${Utils.escAttr(title)}"><span>${Utils.esc(title)}</span></a>
-        <button type="button" class="side-ship-more" data-chat="${Utils.escAttr(c.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${Utils.escAttr(title + ' options')}">
+        <button type="button" class="side-ship-more" data-chat="${Utils.escAttr(c.id)}"${archived ? ' data-archived="1"' : ''} aria-haspopup="menu" aria-expanded="false" aria-label="${Utils.escAttr(title + ' options')}">
           <svg class="icon icon-sm" fill="currentColor" aria-hidden="true"><use href="#icon-more"/></svg>
         </button>
       </div>`;
+  }
+
+  function _projectRowHTML(p, archived) {
+    const attr = Utils.escAttr;
+    return `<div class="side-ship-row side-project-row" data-row="project:${attr(p.id)}">
+            <a href="#/project/${encodeURIComponent(p.id)}" class="side-link side-project" data-project="${attr(p.id)}" title="${attr(p.name)}">
+              <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-folder"/></svg>
+              <span>${Utils.esc(p.name)}</span>
+            </a>
+            <button type="button" class="side-ship-more" data-project="${attr(p.id)}"${archived ? ' data-archived="1"' : ''} aria-haspopup="menu" aria-expanded="false" aria-label="${attr(p.name + ' options')}">
+              <svg class="icon icon-sm" fill="currentColor" aria-hidden="true"><use href="#icon-more"/></svg>
+            </button>
+          </div>`;
+  }
+
+  // Archived projects and chats, under a heading that folds them away.
+  function _archivedHTML() {
+    const a = ChatStore.archived();
+    const n = a.projects.length + a.chats.length;
+    if (!n) return '';
+    const chev = `<svg class="icon icon-xs side-archived-chev" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-right"/></svg>`;
+    return `
+      <section class="side-group side-archived${_archivedOpen ? ' is-open' : ''}" aria-labelledby="side-group-archived">
+        <div class="side-group-hdr"><h2 id="side-group-archived"><button type="button" class="side-archived-toggle" aria-expanded="${_archivedOpen}" aria-controls="side-archived-list">${chev}Archived <span class="side-archived-count">${n}</span></button></h2></div>
+        <div id="side-archived-list"${_archivedOpen ? '' : ' hidden'}>
+          ${a.projects.map(p => _projectRowHTML(p, true)).join('')}
+          ${a.chats.map(c => _chatRowHTML(c, false, true)).join('')}
+        </div>
+      </section>`;
   }
 
   function _renderSidebarChats() {
@@ -997,24 +1031,20 @@ const NICE = (() => {
     el.innerHTML = `
       <section class="side-group" aria-labelledby="side-group-projects">
         <div class="side-group-hdr"><h2 id="side-group-projects">Projects</h2><button type="button" class="side-group-add" data-new="project" aria-label="New project" title="New project">${plus}</button></div>
-        ${projects.map(p => `<div class="side-ship-row side-project-row" data-row="project:${attr(p.id)}">
-            <a href="#/project/${encodeURIComponent(p.id)}" class="side-link side-project" data-project="${attr(p.id)}" title="${attr(p.name)}">
-              <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-folder"/></svg>
-              <span>${esc(p.name)}</span>
-            </a>
-            <button type="button" class="side-ship-more" data-project="${attr(p.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${attr(p.name + ' options')}">
-              <svg class="icon icon-sm" fill="currentColor" aria-hidden="true"><use href="#icon-more"/></svg>
-            </button>
-          </div>
-          ${ChatStore.chats(p.id).map(c => _chatRowHTML(c, true)).join('')}`).join('')}
+        ${projects.map(p => _projectRowHTML(p, false) + ChatStore.chats(p.id).map(c => _chatRowHTML(c, true)).join('')).join('')}
         ${projects.length ? '' : '<p class="side-empty">No projects yet</p>'}
       </section>
       <section class="side-group" aria-labelledby="side-group-chats">
         <div class="side-group-hdr"><h2 id="side-group-chats">Chats</h2><button type="button" class="side-group-add" data-new="chat" aria-label="New chat" title="New chat">${plus}</button></div>
         ${loose.map(c => _chatRowHTML(c, false)).join('')}
         ${loose.length ? '' : '<p class="side-empty">No chats yet</p>'}
-      </section>`;
+      </section>${_archivedHTML()}`;
     if (refocus) el.querySelector(`.side-ship-more[data-project="${CSS.escape(refocus)}"], .side-ship-more[data-chat="${CSS.escape(refocus)}"]`)?.focus();
+    el.querySelector('.side-archived-toggle')?.addEventListener('click', () => {
+      _archivedOpen = !_archivedOpen;
+      _renderSidebarChats();
+      el.querySelector('.side-archived-toggle')?.focus();
+    });
     if (typeof Router !== 'undefined' && Router.syncNav) Router.syncNav();
     if (_renaming) _startRename(_renaming.kind, _renaming.id);
   }
@@ -1053,22 +1083,26 @@ const NICE = (() => {
     input.select();
   }
 
-  function _chatAction(kind, act, id) {
+  async function _chatAction(kind, act, id) {
     if (kind === 'project') {
       const p = ChatStore.project(id);
       if (!p) return;
       if (act === 'new-chat') NiceChatView.newChat(id);
       else if (act === 'rename') _startRename('project', id);
+      else if (act === 'archive') ChatStore.archiveProject(id, true);
+      else if (act === 'unarchive') ChatStore.archiveProject(id, false);
       else if (act === 'delete') {
-        const n = ChatStore.chats(id).length;
+        const n = ChatStore.chats(undefined).concat(ChatStore.archived().chats).filter(c => c.project_id === id).length;
         const also = n ? ` Its ${n === 1 ? 'chat goes' : n + ' chats go'} with it.` : '';
-        if (window.confirm(`Delete the project "${p.name}"?${also} This can't be undone.`)) ChatStore.deleteProject(id);
+        if (await Confirm.ask({ title: `Delete the project "${p.name}"?`, message: `${also.trim()} This can't be undone.`.trim(), confirm: 'Delete', danger: true })) ChatStore.deleteProject(id);
       }
     } else {
       const c = ChatStore.chat(id);
       if (!c) return;
       if (act === 'rename') _startRename('chat', id);
-      else if (act === 'delete' && window.confirm(`Delete the chat "${c.title || 'New chat'}"? This can't be undone.`)) ChatStore.deleteChat(id);
+      else if (act === 'archive') ChatStore.archiveChat(id, true);
+      else if (act === 'unarchive') ChatStore.archiveChat(id, false);
+      else if (act === 'delete' && await Confirm.ask({ title: `Delete the chat "${c.title || 'New chat'}"?`, message: "This can't be undone.", confirm: 'Delete', danger: true })) ChatStore.deleteChat(id);
     }
   }
 
@@ -1178,8 +1212,10 @@ const NICE = (() => {
       menu.dataset.kind = kind;
       menu.dataset.id = id;
       menu.setAttribute('aria-label', `${name} options`);
-      menu.innerHTML = (kind === 'project' ? item('new-chat', 'plus', 'New chat') : '')
-        + item('rename', 'edit', 'Rename') + divider + item('delete', 'x', 'Delete');
+      menu.innerHTML = btn.dataset.archived
+        ? item('unarchive', 'unarchive', 'Unarchive') + divider + item('delete', 'x', 'Delete')
+        : (kind === 'project' ? item('new-chat', 'plus', 'New chat') : '')
+          + item('rename', 'edit', 'Rename') + item('archive', 'archive', 'Archive') + divider + item('delete', 'x', 'Delete');
     } else if (btn.dataset.folder) {
       const id = btn.dataset.folder;
       const name = btn.closest('.side-ship-row')?.querySelector('.side-folder span')?.textContent || 'Folder';

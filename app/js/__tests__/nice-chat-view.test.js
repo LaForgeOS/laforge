@@ -1110,7 +1110,7 @@ describe('NiceChatView chat header and menu', () => {
     menuBtn().click();
     expect(menuBtn().getAttribute('aria-expanded')).toBe('true');
     expect([...menu().querySelectorAll(':scope > [role="menuitem"] > span')].map(s => s.textContent))
-      .toEqual(['Move to project', 'Rename', 'Fork', 'Copy as Markdown', 'Delete']);
+      .toEqual(['Move to project', 'Rename', 'Fork', 'Copy as Markdown', 'Archive', 'Delete']);
     expect(document.activeElement.dataset.act).toBe('move');
     key(document.activeElement, 'ArrowDown');
     expect(document.activeElement.dataset.act).toBe('rename');
@@ -1212,18 +1212,32 @@ describe('NiceChatView chat header and menu', () => {
     expect([...sub.querySelectorAll('[role="menuitemradio"] > span')].map(x => x.textContent)).toContain('<img src=x onerror=alert(1)>');
   });
 
-  it('deletes with D only after confirming', () => {
+  it('deletes with D only after confirming', async () => {
     const { c } = seed();
     mount('/chat/' + c.id, { id: c.id });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const ask = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    vi.stubGlobal('Confirm', { ask });
     menuBtn().click();
     key(document.activeElement, 'd');
+    await Promise.resolve();
     expect(ChatStore.chat(c.id)).not.toBeNull();
     menuBtn().click();
     key(document.activeElement, 'd');
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask.mock.calls[0][0]).toMatchObject({ confirm: 'Delete', danger: true });
     expect(ChatStore.chat(c.id)).toBeNull();
-    confirm.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('archives with A, and leaves the chat for NICE', () => {
+    const { c } = seed();
+    mount('/chat/' + c.id, { id: c.id });
+    menuBtn().click();
+    key(document.activeElement, 'a');
+    expect(ChatStore.chat(c.id).archived_at).toBeTruthy();
+    expect(ChatStore.chats(null).some(x => x.id === c.id)).toBe(false);
+    expect(Router.navigate).toHaveBeenCalledWith('#/');
   });
 });
 
