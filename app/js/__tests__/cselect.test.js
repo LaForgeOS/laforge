@@ -4,7 +4,7 @@
  * prompt bar at the foot of the screen).
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -69,5 +69,41 @@ describe('CSelect', () => {
     root.querySelector('.bp-cselect-trigger').click();
     root.querySelector('.bp-cselect-option[data-value="c"]').click();
     expect(picks).toEqual([]);
+  });
+});
+
+describe('CSelect on a narrow screen', () => {
+  const wasWidth = window.innerWidth;
+  afterEach(() => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: wasWidth }); });
+  function mountWide(left, right, menuW, vw) {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: vw });
+    document.body.innerHTML = CSelect.html('cs', 'Model', [{ value: 'a', label: 'A' }], 'a');
+    const root = document.getElementById('cs');
+    const trigger = root.querySelector('.bp-cselect-trigger');
+    const menu = root.querySelector('.bp-cselect-menu');
+    trigger.getBoundingClientRect = () => ({ top: 100, bottom: 130, left, right, width: right - left, height: 30 });
+    Object.defineProperty(menu, 'offsetHeight', { configurable: true, get: () => (menu.hidden ? 0 : 120) });
+    Object.defineProperty(menu, 'offsetWidth', { configurable: true, get: () => menuW });
+    CSelect.mount('cs', () => {});
+    trigger.click();
+    return menu;
+  }
+
+  it('lines up with the trigger when it fits', () => {
+    const menu = mountWide(100, 200, 160, 1200);
+    expect(menu.style.left).toBe('100px');
+  });
+
+  it("lines up with the trigger's right edge when the left one would run off the screen", () => {
+    const menu = mountWide(1000, 1150, 300, 1200);
+    expect(menu.style.left).toBe('850px');
+  });
+
+  it('slides in to stay on screen when it is wider than the room on either side (a phone)', () => {
+    // A 300px menu from a trigger at 100–200 on a 375px screen: the right
+    // edge would put it at -100, off the left edge; it is kept 8px in.
+    const menu = mountWide(100, 200, 300, 375);
+    expect(menu.style.left).toBe('8px');
+    expect(menu.style.right).toBe('auto');
   });
 });
