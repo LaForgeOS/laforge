@@ -3271,8 +3271,15 @@ html:not([data-theme]) .app-main,
 .bp-cselect-option[aria-disabled="true"] { cursor:default; }
 .bp-cselect-option[aria-disabled="true"] .bp-cselect-opt-label { color:var(--text-muted); }
 .bp-cselect-option[aria-disabled="true"]:hover { background:transparent; }
-/* A menu with a filter row: the row stays put while the options scroll. */
-.bp-cselect-menu.has-head { padding:0; gap:0; overflow:hidden; }
+/* A menu with a filter row: the row stays put while the options scroll.
+   Its size is fixed, so switching the filter (fewer or wider options)
+   never resizes or moves the box; the list scrolls inside it. */
+.bp-cselect-menu.has-head {
+  padding:0; gap:0; overflow:hidden;
+  width:300px; max-width:calc(100vw - 16px);
+  height:min(360px, calc(100vh - 16px)); max-height:none;
+}
+.bp-cselect-menu.has-head .bp-cselect-list { flex:1 1 auto; }
 .bp-cselect-list { display:flex; flex-direction:column; gap:1px; padding:4px; overflow-y:auto; min-height:0; }
 .vault-kind {
   display:inline-flex; gap:2px; padding:2px;
