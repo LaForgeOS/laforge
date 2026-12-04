@@ -91,30 +91,40 @@
 
   /* Open-weight: the maker publishes the model's weights, so anyone can run
      it. The catalog's are flagged `open`. On the user's own keys it goes by
-     model: Groq, DeepSeek and NVIDIA serve only open models, Moonshot's Kimi
-     K models are open and its older moonshot-v1 ones aren't, and Google's
-     Gemma models are open where Gemini isn't. */
-  /* Groq and NVIDIA host models from many makers, so a model there is open
-     by its maker, not by the host. Checked 2026-12-04 against each maker's
-     model card (every chat model both list then publishes its weights; one,
-     MiniMax M2.7, only for non-commercial use, which still counts as
-     published weights). A maker not on the list reads as closed until it is
-     checked. Ids are "publisher/model" (NVIDIA, some of Groq's) or bare
-     (Groq's Llama). Google and OpenAI also make closed models: only Gemma
-     and GPT-OSS count. */
+     model: DeepSeek's are open; Moonshot's Kimi K models are open and its
+     older moonshot-v1 ones aren't; Google's Gemma is open where Gemini isn't.
+     Groq and NVIDIA host models from many makers, so a model there is open
+     by its maker and family, not by the host. Checked 2026-12-04 against
+     each maker's model card (every chat model both listed then publishes its
+     weights; MiniMax M2.7 only for non-commercial use, which still counts).
+     A maker not on the list reads as closed until it is checked. Ids are
+     "publisher/model" (NVIDIA, some of Groq's) or bare (Groq's Llama).
+     Makers of both open and closed models count only for their open
+     families: Google's Gemma, OpenAI's GPT-OSS, Mistral's open ones (not
+     Medium or Saba), Meta's Llama and its Muse "-open" models. */
   const OPEN_PUBLISHERS = new Set([
-    'nvidia', 'meta', 'meta-llama', 'meta-models', 'qwen', 'mistralai', 'moonshotai', 'minimaxai',
-    'stepfun-ai', 'poolside', 'thinkingmachines', 'z-ai', 'zai-org', 'deepseek-ai',
+    'nvidia', 'qwen', 'moonshotai', 'minimaxai', 'stepfun-ai', 'poolside', 'thinkingmachines',
+    'z-ai', 'zai-org', 'deepseek-ai',
   ]);
+  // Mistral's open-weight families (Medium, Saba and the Magistral Medium are API-only).
+  const MISTRAL_OPEN = /^(mistral-(large-4|small|nemo|7b)|mixtral|ministral|devstral|magistral-small|pixtral-12b|codestral-mamba)/;
+  // A maker of both open and closed models: only its open families.
+  const OPEN_FAMILY = {
+    google: /^gemma/,
+    openai: /^gpt-oss/,
+    mistralai: MISTRAL_OPEN,
+    'meta-llama': /^llama/,
+    meta: /^llama/,
+    'meta-models': /(^llama|-open\b)/,
+  };
   function _openOnHost(model) {
     const at = model.indexOf('/');
     if (at > 0) {
       const pub = model.slice(0, at), name = model.slice(at + 1);
-      if (pub === 'google') return /^gemma/.test(name);
-      if (pub === 'openai') return /^gpt-oss/.test(name);
+      if (OPEN_FAMILY[pub]) return OPEN_FAMILY[pub].test(name);
       return OPEN_PUBLISHERS.has(pub);
     }
-    return /^(llama|gemma|gpt-oss|qwen|mistral|mixtral|deepseek)/.test(model);
+    return /^(llama|gemma|gpt-oss|qwen|deepseek)/.test(model) || MISTRAL_OPEN.test(model);
   }
 
   function isOpen(id) {

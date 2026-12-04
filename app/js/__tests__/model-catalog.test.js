@@ -188,6 +188,15 @@ describe('ModelCatalog.isOpen — open-weight models', () => {
     expect(isOpen('byo:nvidia:google/gemini-3.5-flash')).toBe(false);
     expect(isOpen('byo:groq:openai/gpt-6-luna')).toBe(false);
     expect(isOpen('byo:groq:compound-beta')).toBe(false);
+    // Makers of both: only their open families.
+    expect(isOpen('byo:nvidia:mistralai/mistral-medium-3-instruct')).toBe(false);
+    expect(isOpen('byo:groq:mistral-saba-24b')).toBe(false);
+    expect(isOpen('byo:nvidia:mistralai/mixtral-8x22b-instruct-v0.1')).toBe(true);
+    expect(isOpen('byo:nvidia:meta-models/muse-spark-816b')).toBe(false);
+    expect(isOpen('byo:groq:meta-llama/llama-4-scout-17b-16e-instruct')).toBe(true);
+    // Case and extra slashes.
+    expect(isOpen('byo:groq:Meta-Llama/Llama-4-Scout')).toBe(true);
+    expect(isOpen('byo:nvidia:nvidia/llama-3.1-nemotron/variant:latest')).toBe(true);
   });
 
   it('judges own-key models by model, not only provider', () => {
