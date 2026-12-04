@@ -2130,9 +2130,6 @@ html:not([data-theme]),
   border-radius:0 0 40px 0;
   z-index:1;
 }
-/* Closed-state: hide the elbow's bottom curve — without the open-state mode
-   tabs to absorb the overlap zone, it slumps over the NICE rail icon below. */
-[data-theme="lcars"] .app-sidebar:not(.open) .side-header::after { display:none; }
 /* Brand lockup on the lavender header — orange-on-violet pastel mush. Force
    black for clean contrast, same as the closed-state hamburger above. */
 [data-theme="lcars"] .side-hud-cta-logo,
@@ -2190,8 +2187,6 @@ html:not([data-theme]),
   border-radius:0 24px 24px 0;
   min-height:120px;
 }
-/* Hide filler when sidebar collapsed */
-[data-theme="lcars"] .app-sidebar:not(.open) .side-ships::after { display:none; }
 
 /* Bottom elbow */
 [data-theme="lcars"] .side-footer {
