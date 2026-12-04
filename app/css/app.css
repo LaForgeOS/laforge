@@ -11468,6 +11468,8 @@ body.preview-active .nice-ai {
 .nc-md pre { overflow-x:auto; }
 .nc-md :is(ol, ul) { padding-left:1.5em; }
 .nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); }
+/* Under the text a reply had when it was stopped. */
+.nc-stopped { margin-top:var(--space-sm); font-size:var(--text-xs); }
 .nc-retry {
   margin-top:8px; padding:4px 12px; border:1px solid var(--border); border-radius:calc(var(--radius) * .8);
   background:transparent; color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); cursor:pointer;
