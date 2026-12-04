@@ -22,6 +22,7 @@ const OwnKeys = (() => {
   const _attr = (s) => Utils.escAttr(s);
 
   let _groups = new Map();      // provider id → { label, models: [{ id, label }], error }
+  let _checked = false;         // a load has finished (or failed): the lists can be believed
   let _load = null;             // the load in flight
   let _returnTo = null;         // what gets focus back when the dialog closes
   let _paintSeq = 0;
@@ -68,7 +69,13 @@ const OwnKeys = (() => {
     const run = (async () => {
       let providers = [];
       try { providers = await llm.providers(); }
-      catch { if (_load === run) _load = null; return _groups; }
+      catch {
+        if (_load === run) _load = null;
+        // Checked, and found nothing: a model set to a key says so.
+        _checked = true;
+        _emit('models');
+        return _groups;
+      }
       const next = new Map();
       await Promise.all(providers.filter(p => p.hasKey).map(async (p) => {
         try { next.set(p.id, { label: p.label, models: await llm.models(p.id), error: null }); }
@@ -77,6 +84,7 @@ const OwnKeys = (() => {
       if (_load !== run) return _groups;
       // In the provider order the desktop app lists them.
       _groups = new Map(providers.filter(p => next.has(p.id)).map(p => [p.id, next.get(p.id)]));
+      _checked = true;
       _emit('models');
       // An open API keys dialog shows the model counts and switches.
       if (document.getElementById('own-keys-dialog')) _paint();
@@ -134,6 +142,73 @@ const OwnKeys = (() => {
     if (!available()) return [];
     const listed = new Set(models().map(m => m.id));
     return _readOn().filter(id => listed.has(id));
+  }
+
+  /* ── Paid with the user's own key ──
+     A La Forge model can run on its maker's API with the user's key
+     instead of tokens: the same model (ModelCatalog.ownTwin), billed by the
+     maker. The choice is per model, on this computer only (Utils.KEYS
+     .payWith: { [catalog id]: 'key' }; no entry is tokens). */
+
+  function _readPay() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(Utils.KEYS.payWith) || '{}');
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    } catch { return {}; }
+  }
+
+  /** 'key' or 'tokens': what the user chose for a catalog model. */
+  const payWith = (id) => (_readPay()[id] === 'key' ? 'key' : 'tokens');
+
+  function setPayWith(id, how) {
+    const now = _readPay();
+    if (how === 'key') now[id] = 'key'; else delete now[id];
+    try { localStorage.setItem(Utils.KEYS.payWith, JSON.stringify(now)); } catch { /* storage blocked */ }
+    _emit('pay');
+  }
+
+  /** The own-key id of a catalog model's twin, when the user's key for its maker lists it; else null. */
+  function twin(id) {
+    if (!available() || typeof ModelCatalog === 'undefined' || !ModelCatalog.ownTwin) return null;
+    const t = ModelCatalog.ownTwin(id);
+    const g = t && _groups.get(t.provider);
+    return g && g.models.some(m => m.id === t.model) ? idFor(t.provider, t.model) : null;
+  }
+
+  /** The maker's name for a catalog model's twin ("Anthropic"), whether or not there is a key. */
+  function twinMaker(id) {
+    const t = typeof ModelCatalog !== 'undefined' && ModelCatalog.ownTwin ? ModelCatalog.ownTwin(id) : null;
+    return t ? ((ModelCatalog.OWN_KEY_PROVIDERS && ModelCatalog.OWN_KEY_PROVIDERS[t.provider]) || t.provider) : '';
+  }
+
+  /* The model a request goes to: the twin on the user's key when they pay
+     with it and the key lists it, else the id as given. Synchronous, on
+     the key lists as loaded (ready() waits for them). */
+  function resolve(id) {
+    if (isOwnKey(id) || payWith(id) !== 'key') return id;
+    return twin(id) || id;
+  }
+
+  /* Set to the key, in the desktop app, but the key can't take it now (it
+     was removed, its list didn't load, or no longer lists the model). Such
+     a model never falls back to tokens the user chose not to spend: the
+     request fails and says why (unavailable), and the card shows it. */
+  const blocked = (id) => available() && !isOwnKey(id) && payWith(id) === 'key' && !twin(id);
+
+  /** Whether the key lists have been read at least once, so blocked() means it. */
+  const checked = () => _checked;
+
+  /** Why a model set to the key can't run on it, in words. */
+  function unavailable(id) {
+    const maker = twinMaker(id) || 'provider';
+    const g = typeof ModelCatalog !== 'undefined' && ModelCatalog.ownTwin && ModelCatalog.ownTwin(id) ? _groups.get(ModelCatalog.ownTwin(id).provider) : null;
+    const why = !g ? `there is no ${maker} key on this computer` : g.error ? `your ${maker} key's models didn't load (${g.error})` : `your ${maker} key doesn't list this model`;
+    return `This model is set to pay with your own ${maker} key, but ${why}. Check API keys, or switch it to La Forge tokens on the Models page.`;
+  }
+
+  /** Waits for the key lists, so resolve() sees them, when a choice could depend on them. */
+  function ready(id) {
+    return available() && payWith(id) === 'key' ? load() : Promise.resolve(_groups);
   }
 
   /** A nice-ai-shaped request ({ model: 'byo:…', messages, … }) answered by the desktop app. Rejects with { code, message }. */
@@ -320,6 +395,7 @@ const OwnKeys = (() => {
   function _reset() {
     if (typeof window !== 'undefined') window.removeEventListener('hashchange', closeKeys);
     _groups = new Map();
+    _checked = false;
     _load = null;
     _returnTo = null;
     _paintSeq = 0;
@@ -327,9 +403,18 @@ const OwnKeys = (() => {
     if (dlg) dlg.remove();
   }
 
+  // A model paid with a key shows that key's price and menus from the
+  // start: the lists load once the app has, rather than on first use.
+  if (typeof document !== 'undefined' && available() && Object.keys(_readPay()).length) {
+    const start = () => load();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+    else setTimeout(start, 0);
+  }
+
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, closeKeys,
+    payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
     _test: { reset: _reset },
   };
 })();

@@ -3274,18 +3274,28 @@ html:not([data-theme]) .app-main,
 /* A menu with a line of text above its options (no filter row). */
 .bp-cselect-menu.has-info { padding:0; gap:0; overflow:hidden; width:260px; max-width:calc(100vw - 16px); }
 .bp-cselect-list { display:flex; flex-direction:column; gap:1px; padding:4px; overflow-y:auto; min-height:0; }
-.vault-kind {
+.vault-kind, .vault-pay {
   display:inline-flex; gap:2px; padding:2px;
   border:1px solid var(--border); border-radius:var(--radius); background:var(--surface);
 }
-.vault-kind button {
+.vault-kind button, .vault-pay button {
   padding:4px 12px; border:0; border-radius:calc(var(--radius) - 2px);
   background:transparent; color:var(--text-muted); cursor:pointer;
   font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
-.vault-kind button:hover { color:var(--text); }
-.vault-kind button:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
-.vault-kind button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
+.vault-kind button:hover, .vault-pay button:hover { color:var(--text); }
+.vault-kind button:focus-visible, .vault-pay button:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
+.vault-kind button[aria-pressed="true"], .vault-pay button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
+/* A model card's "Pay with": La Forge tokens or the user's own key. */
+.vault-pay-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); }
+.vault-pay-label { font-size:var(--text-xs); color:var(--text-muted); }
+.vault-pay button { padding:2px 10px; font-size:var(--text-xs); }
+.vault-pay-note { margin:0; font-size:var(--text-xs); line-height:var(--lh-snug); color:var(--text-muted); }
+.vault-model-row:has(> .vault-model-row-pay) { flex-wrap:wrap; }
+/* Under the row's name: past its logo column and the row's gap. */
+.vault-model-row-pay { flex-basis:100%; display:flex; flex-direction:column; gap:var(--space-xs); padding-left:calc(24px + var(--space-md)); }
+.vault-pay-blocked { display:flex; align-items:baseline; gap:var(--space-sm); }
+.vault-own-row .intg-list-name { flex:1; min-width:0; }
 .vault-model-open {
   margin-left:6px; padding:0 5px; vertical-align:middle;
   border:1px solid var(--border); border-radius:calc(var(--radius) - 2px);

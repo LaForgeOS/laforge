@@ -945,8 +945,13 @@ const AgentExecutor = (() => {
      fallback) since the fallback chain can cross provider families. */
   async function _callLLM(blueprint, systemPrompt, messages, spaceshipId, toolsSchema, callOpts) {
     // A model on the user's own key (desktop app) is called as given: no
-    // plan check, no NICE fallback chain, no nice-ai.
-    const engine = blueprint && blueprint.config && blueprint.config.llm_engine;
+    // plan check, no NICE fallback chain, no nice-ai. A La Forge model the
+    // user pays for with their key goes to its twin there (LLMConfig
+    // .resolve); the blueprint keeps the catalog id.
+    const picked = blueprint && blueprint.config && blueprint.config.llm_engine;
+    if (picked && typeof OwnKeys !== 'undefined' && OwnKeys.ready) { try { await OwnKeys.ready(picked); } catch {} }
+    if (picked && typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(picked)) throw new Error(OwnKeys.unavailable(picked));
+    const engine = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(picked) : picked;
     const ownKey = _isOwnKeyModel(engine);
     if (!ownKey && (typeof SB === 'undefined' || !SB.functions)) {
       throw new Error('SB.functions not available');
@@ -955,6 +960,7 @@ const AgentExecutor = (() => {
     let llmConfig = {};
     if (ownKey) {
       const cfg = blueprint.config;
+      // (engine, not cfg.llm_engine: it may be the resolved twin.)
       // max_tokens is left to the desktop host, which knows each provider's
       // limits, unless the agent sets one (as LLMConfig.forBlueprint reads it).
       const cap = cfg.model_profile && cfg.model_profile.max_output_tokens;

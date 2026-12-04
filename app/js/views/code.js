@@ -102,7 +102,12 @@ const CodeView = (() => {
   const _host = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.code) || null;
   const _llm = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm) || null;
   const _browser = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.browser) || null;
-  const _isOwnKey = (id) => typeof id === 'string' && id.startsWith('byo:');
+  // On the user's own key: an own-key model, or a La Forge one they pay for
+  // with their key (LLMConfig.resolve).
+  const _isOwnKey = (id) => {
+    const to = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(id) : id;
+    return typeof to === 'string' && to.startsWith('byo:');
+  };
   const _busyNow = () => !!_turn && _turn.gen === _gen;
 
   // Read once and kept in memory: the browser's placement checks it every frame.
@@ -383,6 +388,7 @@ const CodeView = (() => {
   function _priced(m) {
     const name = m.label || m.id;
     if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
+    if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return `${name} (your own key)`;
     const n = LLMConfig.cost(m.id);
     return n ? `${name} (${n} ${n === 1 ? 'token' : 'tokens'} a step)` : `${name} (free)`;
   }

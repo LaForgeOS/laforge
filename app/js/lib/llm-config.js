@@ -252,9 +252,17 @@ const LLMConfig = (() => {
     return (typeof ModelCatalog !== 'undefined' && ModelCatalog.getById) ? ModelCatalog.getById(id) : null;
   }
 
-  const _own = (id) => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(id);
-  function label(id) { return _own(id) ? OwnKeys.label(id) : (_entry(id)?.name || id); }
-  function provider(id) { return _own(id) ? OwnKeys.providerLabel(id) : (_entry(id)?.provider || ''); }
+  /* The model a request on `id` goes to: a La Forge model the user pays
+     for with their own key (OwnKeys.resolve, desktop app) goes to its twin
+     on that key; anything else as given. Prices, effort levels and the
+     sign-in check follow where it goes; its name stays the catalog's. */
+  const resolve = (id) => (typeof OwnKeys !== 'undefined' && OwnKeys.resolve ? OwnKeys.resolve(id) : id);
+  const _isOwn = (id) => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(id);
+  // On the key: resolved to its twin, or set to the key and failing closed
+  // (OwnKeys.blocked): never priced in tokens it won't spend.
+  const _own = (id) => _isOwn(resolve(id)) || (typeof OwnKeys !== 'undefined' && !!OwnKeys.blocked && OwnKeys.blocked(id));
+  function label(id) { return _isOwn(id) ? OwnKeys.label(id) : (_entry(id)?.name || id); }
+  function provider(id) { return _own(id) ? OwnKeys.providerLabel(resolve(id)) : (_entry(id)?.provider || ''); }
   function poolLabel(id) {
     if (_own(id)) return '';
     if (typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 'Free';
@@ -267,7 +275,13 @@ const LLMConfig = (() => {
      the model's weight, which is what nice-ai debits for a reply (at an
      effort level, that level's price). */
   function cost(id, effort) {
-    if (_own(id) || typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 0;
+    return _own(id) ? 0 : tokenCost(id, effort);
+  }
+
+  /* La Forge's own price for a model, whatever this user pays it with:
+     for price lists (the Wallet). */
+  function tokenCost(id, effort) {
+    if (_isOwn(id) || typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 0;
     return TokenConfig.weightFor(id, effort) || 0;
   }
 
@@ -341,5 +355,5 @@ const LLMConfig = (() => {
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,
-    available, planAllows, label, provider, poolLabel, cost, costLabel, effortChoices, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
+    available, planAllows, label, provider, poolLabel, cost, tokenCost, costLabel, effortChoices, resolve, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
 })();

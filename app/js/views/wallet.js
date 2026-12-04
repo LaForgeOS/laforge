@@ -51,7 +51,7 @@ const WalletView = (() => {
   // The models a person compares prices on: La Forge's own, cheapest first.
   function _priced() {
     const all = (typeof ModelCatalog !== 'undefined' && ModelCatalog.MODEL_CATALOG) || [];
-    return all.map(m => ({ id: m.id, name: m.name, cost: LLMConfig.cost(m.id) }))
+    return all.map(m => ({ id: m.id, name: m.name, cost: LLMConfig.tokenCost(m.id) }))
       .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
   }
 
@@ -276,7 +276,7 @@ const WalletView = (() => {
     const kind = el.querySelector('#wallet-task-kind');
     if (!model || !kind) return;
     const calls = (TASKS[Number(kind.value)] || TASKS[0])[1];
-    const cost = LLMConfig.cost(model.value) * calls;
+    const cost = LLMConfig.tokenCost(model.value) * calls;
     el.querySelector('#wallet-task-cost').textContent = cost ? _tokens(cost) : 'Free';
     el.querySelector('#wallet-task-usd').textContent = cost ? `about ${_usd(cost * SHOWN_RATE())}` : 'No tokens used';
   }
