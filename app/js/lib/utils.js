@@ -159,6 +159,7 @@ const Utils = (() => {
     sidebarOrder: 'nice-sidebar-order',
     sidebarCollapsed: 'nice-sidebar-collapsed',
     sidebarWidth: 'nice-sidebar-width',
+    chatTab: 'nice-chat-tab', // sessionStorage: this tab's id, for ChatStore's drafts
     chatSideWidth: 'nice-chat-side-width',
     codePanelWidth: 'nice-code-panel-width',
     ephemeralSession: 'nice-ephemeral-session',
@@ -170,6 +171,7 @@ const Utils = (() => {
        as functions so callers don't reach for raw `'nice-foo-' + id` strings
        and bypass this SSOT. */
     chats:           (userId) => 'nice-chats-' + (userId || 'guest'),
+    chatDrafts:      (userId) => 'nice-chat-drafts-' + (userId || 'guest'),
   };
 
   // Origin for links people share: the site's own, also from the desktop
