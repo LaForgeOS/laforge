@@ -408,3 +408,15 @@ describe('ChatStore drafts of replies that went away elsewhere', () => {
     } finally { vi.useRealTimers(); State.set('user', { id: 'u1' }); }
   });
 });
+
+describe('ChatStore switching accounts mid-reply', () => {
+  it("doesn't stop this tab's own reply when the account switches away and back", () => {
+    const c = ChatStore.createChat();
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+    ChatStore.saveDraft(c.id, m.id, 'Half');
+    State.set('user', { id: 'u2' });
+    State.set('user', { id: 'u1' });
+    expect(ChatStore.messages(c.id)[0].status).toBe('pending');
+    ChatStore.updateMessage(c.id, m.id, { status: null, text: 'Whole' });
+  });
+});

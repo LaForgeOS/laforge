@@ -390,10 +390,14 @@ const ChatStore = (() => {
     } catch { /* storage full: the draft is lost, the reply still finishes */ }
   }
   // The reply as stored under the account it began in, or null.
-  function _storedReply(v, id) {
+  function _storedReply(v, id, seen) {
     let data;
     if (v.chats === _key()) data = _read();
-    else { try { data = JSON.parse(localStorage.getItem(v.chats) || 'null'); } catch { data = null; } }
+    else if (seen && seen.has(v.chats)) data = seen.get(v.chats);
+    else {
+      try { data = JSON.parse(localStorage.getItem(v.chats) || 'null'); } catch { data = null; }
+      if (seen) seen.set(v.chats, data);
+    }
     const list = data && data.messages && data.messages[v.chatId];
     return (Array.isArray(list) && list.find(m => m.id === id)) || null;
   }
@@ -406,8 +410,9 @@ const ChatStore = (() => {
     const at = Date.now(), tab = _tabId();
     const byKey = new Map();
     const drafts = (key) => { if (!byKey.has(key)) byKey.set(key, _readDrafts(key)); return byKey.get(key); };
+    const seen = new Map(); // another account's record, read once a pass
     for (const [id, v] of [..._open]) {
-      const m = _storedReply(v, id);
+      const m = _storedReply(v, id, seen);
       if (!m || m.status !== 'pending') { _open.delete(id); delete drafts(v.key)[id]; continue; }
       drafts(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab };
     }
@@ -452,6 +457,8 @@ const ChatStore = (() => {
     const pending = new Set();
     Object.values(data.messages).forEach(list => (list || []).forEach(m => {
       if (m.status !== 'pending') return;
+      // This tab's own reply still on its way (an account switched back): not stale.
+      if (_open.has(m.id)) { pending.add(m.id); return; }
       const d = drafts[m.id];
       if (d && d.tab !== tab && now - (Number(d.at) || 0) < DRAFT_STALE_MS) { pending.add(m.id); waiting = true; return; }
       m.status = 'stopped';
