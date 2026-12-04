@@ -1210,6 +1210,37 @@ const AgentExecutor = (() => {
      attempt would be charged again. A reply cut off part way is an error
      too, not a finished reply. */
   const FIRST_READ_MS = 1500;
+  // After Stop, how long to look for the charge nice-ai writes when it
+  // settles the stopped reply (ms between reads, about 4.5s in all).
+  const SETTLE_WAITS = [300, 500, 800, 1200, 1700];
+
+  /* What a stopped reply in dollars was charged: the charge row nice-ai
+     writes for its hold (named in the stream's meta event) once the stream
+     is cut. The server's own charge, never an estimate; null when it hasn't
+     settled in time, or the reply was charged nothing. */
+  async function _settledCost(holdId) {
+    const client = SB.client;
+    if (!holdId || !client || typeof client.from !== 'function') return null;
+    for (const ms of SETTLE_WAITS) {
+      await new Promise(r => setTimeout(r, ms));
+      try {
+        const { data, error } = await client.from('credit_transactions')
+          .select('amount_micros, tokens_in, tokens_out, tokens_cached, tokens_thinking, searches')
+          .eq('type', 'charge').eq('hold_id', holdId).limit(1);
+        if (error) return null;
+        const row = Array.isArray(data) ? data[0] : data;
+        if (row) {
+          return {
+            micros: Math.abs(Number(row.amount_micros) || 0),
+            tokens_in: Number(row.tokens_in) || 0, tokens_out: Number(row.tokens_out) || 0,
+            cached: Number(row.tokens_cached) || 0, thinking: Number(row.tokens_thinking) || 0,
+            searches: Number(row.searches) || 0,
+          };
+        }
+      } catch { return null; }
+    }
+    return null;
+  }
   async function _invokeStream(body, { onDelta, shouldStop, onMeta } = {}) {
     let res;
     try {
@@ -1322,7 +1353,13 @@ const AgentExecutor = (() => {
       if (stopTimer) clearInterval(stopTimer);
     }
     if (stopped) {
-      // Stopped by the caller: what arrived, for it to drop or keep.
+      // Stopped by the caller: what arrived, for it to drop or keep. A reply
+      // in dollars is still charged for what it used (nice-ai settles it
+      // when the stream is cut), so read that charge to show it.
+      if (!meta.cost && typeof meta.hold === 'string') {
+        const cost = await _settledCost(meta.hold);
+        if (cost) meta.cost = cost;
+      }
     } else if (failure) {
       return final(text ? `The reply was cut off: ${failure}` : failure);
     } else if (!ended && !text) {

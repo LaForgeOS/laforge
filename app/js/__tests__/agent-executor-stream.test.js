@@ -167,25 +167,72 @@ describe('AgentExecutor streaming, stopped', () => {
 });
 
 describe('AgentExecutor streaming, stopped: the cost of what it wrote', () => {
-  // Skipped: shows a gap. The cost comes only in the stream's last event,
-  // and Stop cancels the reader, so a stopped paid reply never learns what
-  // it cost; NiceChatView's stopped-reply pricing (_priced on result.calls)
-  // then has nothing to show, though nice-ai charged it.
-  it.skip('reports the cost of a paid call stopped part way', async () => {
+  // The cost event comes last and Stop cancels the reader, so a stopped
+  // reply in dollars reads what nice-ai charged its hold instead: the
+  // charge row in credit_transactions, written when the cut stream settles.
+  function ledger(rowsByCall) {
+    const calls = [];
+    return {
+      calls,
+      from: (table) => {
+        const q = { table, filters: {} };
+        const b = {
+          select: () => b,
+          eq: (k, v) => { q.filters[k] = v; return b; },
+          limit: () => { calls.push(q); const rows = rowsByCall[Math.min(calls.length - 1, rowsByCall.length - 1)]; return Promise.resolve({ data: rows, error: null }); },
+        };
+        return b;
+      },
+    };
+  }
+  const stoppedTurn = async (meta) => {
     let stop = false;
     const body = new ReadableStream({
-      start(c) {
-        c.enqueue(enc.encode(delta('Part')));
-        setTimeout(() => { c.enqueue(enc.encode(ev('cost', { type: 'cost', cost: COST }))); c.close(); }, 50);
-      },
+      start(c) { c.enqueue(enc.encode(ev('meta', meta) + delta('Part'))); },
     });
     globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
-    const turn = await AgentExecutor.converse(
+    return AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
       { tools: [], maxSteps: 1, onDelta: () => { stop = true; }, shouldStop: () => stop },
     ).send('Hi');
+  };
+
+  it("reports a stopped reply's real charge, read by its hold once it settles", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const book = ledger([[], [{ amount_micros: -1600, tokens_in: 12, tokens_out: 40, tokens_cached: 0, tokens_thinking: 0, searches: 0 }]]);
+      Object.assign(globalThis.SB.client, { from: book.from });
+      const p = stoppedTurn({ hold: 'h-1' });
+      await vi.advanceTimersByTimeAsync(6000);
+      const turn = await p;
+      expect(turn.stopped).toBe(true);
+      expect(turn.calls[0].cost).toEqual(COST);
+      expect(book.calls.length).toBe(2); // not settled yet, then the charge
+      expect(book.calls[0]).toEqual({ table: 'credit_transactions', filters: { type: 'charge', hold_id: 'h-1' } });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('shows no cost when the charge has not settled in time, and never an estimate', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const book = ledger([[]]);
+      Object.assign(globalThis.SB.client, { from: book.from });
+      const p = stoppedTurn({ hold: 'h-2' });
+      await vi.advanceTimersByTimeAsync(6000);
+      const turn = await p;
+      expect(turn.stopped).toBe(true);
+      expect(turn.calls[0].cost).toBeUndefined();
+      expect(book.calls.length).toBe(5);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('reads nothing for a stopped reply with no hold (token billing, own key)', async () => {
+    const book = ledger([[]]);
+    Object.assign(globalThis.SB.client, { from: book.from });
+    const turn = await stoppedTurn({ effort: { level: 'high' } });
     expect(turn.stopped).toBe(true);
-    expect(turn.calls[0].cost).toEqual(COST);
+    expect(turn.calls[0].cost).toBeUndefined();
+    expect(book.calls.length).toBe(0);
   });
 });
 
