@@ -115,8 +115,10 @@ function _provider(id) {
 
 /* ── Key store ─────────────────────────────────────────────────────── */
 
-function secureStoreAvailable(safe, platform = process.platform) {
-  if (!safe || !safe.isEncryptionAvailable()) return false;
+/* safeStorage's asynchronous calls (the synchronous ones go in Electron 46);
+   they read keys the synchronous ones saved. */
+async function secureStoreAvailable(safe, platform = process.platform) {
+  if (!safe || !(await safe.isAsyncEncryptionAvailable())) return false;
   if (platform === 'linux' && typeof safe.getSelectedStorageBackend === 'function') {
     const backend = safe.getSelectedStorageBackend();
     if (backend === 'basic_text' || backend === 'unknown') return false;
@@ -124,13 +126,29 @@ function secureStoreAvailable(safe, platform = process.platform) {
   return true;
 }
 
+// On Linux the asynchronous store falls back, when no keyring answers, to a
+// key built into Chromium, and marks what it writes 'v10' (a keyring's is
+// 'v11', the Secret portal's later). Windows marks DPAPI's 'v10' too, so this
+// is Linux only.
+const BUILT_IN_KEY_TAG = 'v10';
+
 class KeyStore {
-  constructor(file, safeStorage) {
+  constructor(file, safeStorage, platform = process.platform) {
     this.file = file;
     this.safe = safeStorage;
+    this.platform = platform;
   }
 
-  _available() { return secureStoreAvailable(this.safe); }
+  _available() { return secureStoreAvailable(this.safe, this.platform); }
+
+  /** The key encrypted, as saved; refuses what only Chromium's built-in key protects. */
+  async _encrypt(key) {
+    const buf = Buffer.from(await this.safe.encryptStringAsync(key));
+    if (this.platform === 'linux' && buf.subarray(0, 3).toString('latin1') === BUILT_IN_KEY_TAG) {
+      fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+    }
+    return buf.toString('base64');
+  }
 
   _load() {
     try {
@@ -148,18 +166,32 @@ class KeyStore {
 
   has(provider) { return Object.prototype.hasOwnProperty.call(this._load(), provider); }
 
-  get(provider) {
+  async get(provider) {
     const enc = this._load()[provider];
     if (!enc) return null;
-    if (!this._available()) fail('ENOSTORE', 'This computer\'s key store is not available, so saved keys cannot be read.');
-    try { return this.safe.decryptString(Buffer.from(enc, 'base64')); }
+    if (!(await this._available())) fail('ENOSTORE', 'This computer\'s key store is not available, so saved keys cannot be read.');
+    let out;
+    try { out = await this.safe.decryptStringAsync(Buffer.from(enc, 'base64')); }
     catch { fail('ENOSTORE', 'The saved key could not be read. Add it again.'); }
+    const key = out && typeof out.result === 'string' ? out.result : null;
+    if (!key) fail('ENOSTORE', 'The saved key could not be read. Add it again.');
+    // The store's own key was rotated: save this one again under the new
+    // one, unless the key was removed or replaced while it was being read.
+    if (out.shouldReEncrypt) {
+      try {
+        const fresh = await this._encrypt(key);
+        const data = this._load();
+        if (data[provider] === enc) { data[provider] = fresh; this._save(data); }
+      } catch {}
+    }
+    return key;
   }
 
-  set(provider, key) {
-    if (!this._available()) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+  async set(provider, key) {
+    if (!(await this._available())) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+    const enc = await this._encrypt(key);
     const data = this._load();
-    data[provider] = this.safe.encryptString(key).toString('base64');
+    data[provider] = enc;
     this._save(data);
   }
 
@@ -629,12 +661,12 @@ function _withoutImages(body, model) {
 }
 
 /** The checked request, its provider and model, and how to call it. */
-function _prepare(store, body) {
+async function _prepare(store, body) {
   if (!body || typeof body !== 'object' || !Array.isArray(body.messages)) fail('EINVAL', 'A chat request needs messages.');
   if (Buffer.byteLength(JSON.stringify(body)) > MAX_BODY_BYTES) fail('ETOOBIG', 'This conversation is too large to send.');
   const { provider, model } = parseModel(body.model);
   const p = PROVIDERS[provider];
-  const key = store.get(provider);
+  const key = await store.get(provider);
   if (!key) fail('ENOKEY', 'There is no ' + p.label + ' key. Add one on the Models page, under Keys.');
   if (p.sees && !p.sees(model)) body = _withoutImages(body, model);
   const auth = { method: 'POST', headers: _authHeaders(p, key), key, label: p.label };
@@ -642,7 +674,7 @@ function _prepare(store, body) {
 }
 
 async function chat(fetchFn, store, request) {
-  const prepared = _prepare(store, request);
+  const prepared = await _prepare(store, request);
   const { provider, model, p, auth } = prepared;
   let body = prepared.body;
   if (body.web_search === true) {
@@ -812,7 +844,7 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
 }
 
 async function chatStream(fetchFn, store, request, { onText, signal } = {}) {
-  const { body, provider, model, p, key, auth } = _prepare(store, request);
+  const { body, provider, model, p, key, auth } = await _prepare(store, request);
   // Tools and web searches come whole, as on nice-ai; so do the providers
   // this doesn't stream yet.
   if (body.web_search === true || (Array.isArray(body.tools) && body.tools.length) || !STREAMS.has(provider)) return chat(fetchFn, store, request);
@@ -837,16 +869,16 @@ function createLlmHost({ file, safeStorage, fetch: fetchFn = globalThis.fetch })
       _provider(providerId);
       const k = typeof key === 'string' ? key.trim() : '';
       if (k.length < 8 || k.length > 1024 || /\s/.test(k)) fail('EINVAL', 'That does not look like an API key.');
-      if (!secureStoreAvailable(safeStorage)) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+      if (!(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
       const models = await listModels(fetchFn, providerId, k);
       await _checkKey(fetchFn, providerId, k, models);
-      store.set(providerId, k);
+      await store.set(providerId, k);
       return models;
     },
     clearKey: (providerId) => { _provider(providerId); return store.clear(providerId); },
     async models(providerId) {
       _provider(providerId);
-      const key = store.get(providerId);
+      const key = await store.get(providerId);
       if (!key) fail('ENOKEY', 'There is no ' + PROVIDERS[providerId].label + ' key.');
       return listModels(fetchFn, providerId, key);
     },

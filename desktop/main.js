@@ -228,9 +228,19 @@ async function _openWorkspace(event, dir) {
   return _describe(ws);
 }
 
+// Where the folder dialog starts: beside the folder open now, or the one
+// opened last, else the home folder. Electron starts it in Downloads otherwise.
+function _dialogStart(event) {
+  const ws = workspaces.get(event.sender.id);
+  let root = ws && ws.root;
+  if (!root) { try { root = (recentFolders().list()[0] || {}).root; } catch {} }
+  const dir = root && path.dirname(root);
+  return dir && fs.existsSync(dir) ? dir : app.getPath('home');
+}
+
 handle('code:open-folder', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  const pick = await dialog.showOpenDialog(win, { title: 'Open a folder for Code', properties: ['openDirectory', 'createDirectory'] });
+  const pick = await dialog.showOpenDialog(win, { title: 'Open a folder for Code', defaultPath: _dialogStart(event), properties: ['openDirectory', 'createDirectory'] });
   if (pick.canceled || !pick.filePaths[0]) return null;
   return _openWorkspace(event, pick.filePaths[0]);
 });

@@ -10,9 +10,9 @@ const { createLlmHost, searchKind, parseModel, _redact, secureStoreAvailable, _a
 
 // Stands in for Electron's safeStorage: reversible, but never the plain key.
 const safe = (available = true) => ({
-  isEncryptionAvailable: () => available,
-  encryptString: (s) => Buffer.from('enc:' + Buffer.from(s).toString('hex')),
-  decryptString: (b) => Buffer.from(b.toString().slice(4), 'hex').toString(),
+  isAsyncEncryptionAvailable: async () => available,
+  encryptStringAsync: async (s) => Buffer.from('enc:' + Buffer.from(s).toString('hex')),
+  decryptStringAsync: async (b) => ({ result: Buffer.from(b.toString().slice(4), 'hex').toString(), shouldReEncrypt: false }),
 });
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(body) });
@@ -52,6 +52,66 @@ describe('keys', () => {
     expect(JSON.stringify(list)).not.toContain(KEY);
     expect(host.clearKey('anthropic')).toBe(true);
     expect(host.providers().find(p => p.id === 'anthropic').hasKey).toBe(false);
+  });
+
+  it('saves a key again when the key store asks, after its own key rotated', async () => {
+    const { host } = hostWith(() => json(200, { data: [{ id: 'm' }] }));
+    await host.setKey('openai', 'sk-abcdefgh12345');
+    const before = fs.readFileSync(file, 'utf8');
+    const s = safe();
+    const rotated = {
+      ...s,
+      decryptStringAsync: async (b) => (b.toString().startsWith('new:')
+        ? { result: Buffer.from(b.toString().slice(4), 'hex').toString(), shouldReEncrypt: false }
+        : { ...(await s.decryptStringAsync(b)), shouldReEncrypt: true }),
+      encryptStringAsync: async (k) => Buffer.from('new:' + Buffer.from(k).toString('hex')),
+    };
+    const fetch = vi.fn(async () => json(200, { data: [{ id: 'm' }] }));
+    const again = createLlmHost({ file, safeStorage: rotated, fetch });
+    await again.models('openai');
+    expect(fetch.mock.calls[0][1].headers.authorization).toBe('Bearer sk-abcdefgh12345');
+    const after = fs.readFileSync(file, 'utf8');
+    expect(after).not.toBe(before);
+    expect(Buffer.from(JSON.parse(after).openai, 'base64').toString()).toMatch(/^new:/);
+    await again.models('openai');
+    expect(fetch.mock.calls[1][1].headers.authorization).toBe('Bearer sk-abcdefgh12345');
+  });
+
+  it('does not bring back a key removed while it was being read for a rotation', async () => {
+    const { host } = hostWith(() => json(200, { data: [{ id: 'm' }] }));
+    await host.setKey('openai', 'sk-abcdefgh12345');
+    const s = safe();
+    let release;
+    const gate = new Promise(r => { release = r; });
+    const slow = { ...s, decryptStringAsync: async (b) => { await gate; return { ...(await s.decryptStringAsync(b)), shouldReEncrypt: true }; } };
+    const other = createLlmHost({ file, safeStorage: slow, fetch: vi.fn(async () => json(200, { data: [{ id: 'm' }] })) });
+    const reading = other.models('openai');
+    await new Promise(r => setTimeout(r, 0));
+    expect(host.clearKey('openai')).toBe(true);
+    release();
+    await reading;
+    expect(host.providers().find(p => p.id === 'openai').hasKey).toBe(false);
+  });
+
+  it('on Linux, will not save a key only Chromium\'s built-in key would protect', async () => {
+    const { KeyStore } = require('../llm-host.js');
+    const builtIn = { ...safe(), getSelectedStorageBackend: () => 'gnome_libsecret', encryptStringAsync: async () => Buffer.from('v10abc') };
+    await expect(new KeyStore(file, builtIn, 'linux').set('openai', 'sk-abcdefgh12345')).rejects.toMatchObject({ code: 'ENOSTORE' });
+    expect(fs.existsSync(file)).toBe(false);
+    const keyring = { ...builtIn, encryptStringAsync: async () => Buffer.from('v11abc') };
+    await new KeyStore(file, keyring, 'linux').set('openai', 'sk-abcdefgh12345');
+    expect(fs.existsSync(file)).toBe(true);
+    // Windows marks DPAPI's 'v10' too, and that is a real store.
+    fs.rmSync(file);
+    await new KeyStore(file, builtIn, 'win32').set('openai', 'sk-abcdefgh12345');
+    expect(fs.existsSync(file)).toBe(true);
+  });
+
+  it('says a saved key cannot be read when the store fails to decrypt it', async () => {
+    const { host } = hostWith(() => json(200, { data: [{ id: 'm' }] }));
+    await host.setKey('openai', 'sk-abcdefgh12345');
+    const broken = createLlmHost({ file, safeStorage: { ...safe(), decryptStringAsync: async () => { throw new Error('bad'); } }, fetch: vi.fn() });
+    await expect(broken.models('openai')).rejects.toMatchObject({ code: 'ENOSTORE' });
   });
 
   it('does not save a key the provider refuses', async () => {
@@ -398,12 +458,12 @@ describe('web search', () => {
 });
 
 describe('provider rules', () => {
-  it('refuses Linux\'s built-in-password store', () => {
+  it('refuses Linux\'s built-in-password store', async () => {
     const s = { ...safe(), getSelectedStorageBackend: () => 'basic_text' };
-    expect(secureStoreAvailable(s, 'linux')).toBe(false);
-    expect(secureStoreAvailable({ ...safe(), getSelectedStorageBackend: () => 'gnome_libsecret' }, 'linux')).toBe(true);
-    expect(secureStoreAvailable(s, 'darwin')).toBe(true);
-    expect(secureStoreAvailable(safe(false), 'darwin')).toBe(false);
+    expect(await secureStoreAvailable(s, 'linux')).toBe(false);
+    expect(await secureStoreAvailable({ ...safe(), getSelectedStorageBackend: () => 'gnome_libsecret' }, 'linux')).toBe(true);
+    expect(await secureStoreAvailable(s, 'darwin')).toBe(true);
+    expect(await secureStoreAvailable(safe(false), 'darwin')).toBe(false);
   });
 
   it('leaves out models the chat API cannot run', () => {

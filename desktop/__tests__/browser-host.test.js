@@ -399,7 +399,7 @@ describe('createBrowser', () => {
   it('keeps the page\'s console, and starts it over on a new page', async () => {
     await b.open('example.com');
     const c = f.views[0].webContents;
-    c.emit('console-message', {}, 3, 'boom', 7, 'https://example.com/a.js');
+    c.emit('console-message', { level: 'error', message: 'boom', lineNumber: 7, sourceId: 'https://example.com/a.js' });
     expect(b.console()).toEqual([{ level: 'error', message: 'boom', source: 'https://example.com/a.js', line: 7 }]);
     c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
     expect(b.console()).toEqual([]);
