@@ -30,7 +30,7 @@ const ProfileView = (() => {
           <div class="auth-logo">
             <svg class="auth-logo-svg" viewBox="-100 -100 200 200" fill="currentColor" aria-hidden="true"><path d="M-86.6025 -50L0 -100L28.8675 -83.3333L-57.735 -33.3333L-57.735 66.6667L-86.6025 50ZM57.735 -66.6667L86.6025 -50L86.6025 50L0 100L-28.8675 83.3333L-28.8675 50L0 66.6667L43.3013 41.6667L43.3013 8.3333L0 33.3333L-28.8675 16.6667L-28.8675 -16.6667L0 0L43.3013 -25L14.4338 -41.6667Z"/></svg>
           </div>
-          <h2 class="auth-title">Sign in to La Forge</h2>
+          <h2 class="auth-title" id="profile-auth-title">Sign in to La Forge</h2>
           <p class="auth-sub">Where AI models work together</p>
 
           <div class="auth-tabs">
@@ -82,7 +82,7 @@ const ProfileView = (() => {
             </div>
             <div class="auth-field">
               <label for="su-pass">Password</label>
-              <input type="password" id="su-pass" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters" />
+              <input type="password" id="su-pass" required minlength="${_minPass()}" autocomplete="new-password" placeholder="At least ${_minPass()} characters" />
             </div>
             <label class="auth-accept">
               <input type="checkbox" id="su-accept" required />
@@ -230,7 +230,12 @@ const ProfileView = (() => {
     countEl.textContent = '0 referrals';
   }
 
+  // AuthModal holds the rule; it loads after this view, and before any render.
+  const _minPass = () => (typeof AuthModal !== 'undefined' && AuthModal.MIN_PASSWORD) || 8;
+
   function _switchTab(tab) {
+    const title = document.getElementById('profile-auth-title');
+    if (title) title.textContent = tab === 'signup' ? 'Create your La Forge account' : 'Sign in to La Forge';
     document.querySelectorAll('.auth-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
     document.getElementById('form-signin').style.display = tab === 'signin' ? '' : 'none';
     document.getElementById('form-signup').style.display = tab === 'signup' ? '' : 'none';
@@ -286,6 +291,7 @@ const ProfileView = (() => {
     const btn   = document.getElementById('su-btn');
 
     errEl.textContent = '';
+    if (pass.length < _minPass()) { errEl.textContent = `Use at least ${_minPass()} characters.`; return; }
     btn.disabled = true;
     btn.textContent = 'Creating account...';
 
