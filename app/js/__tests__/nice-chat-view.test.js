@@ -1241,6 +1241,114 @@ describe('NiceChatView chat header and menu', () => {
   });
 });
 
+describe('NiceChatView effort', () => {
+  const pick = (id, value) => {
+    el.querySelector(`#${id} .bp-cselect-trigger`).click();
+    el.querySelector(`#${id} .bp-cselect-option[data-value="${value}"]`).click();
+  };
+  const effortValues = () => [...el.querySelectorAll('#nc-effort .bp-cselect-option')].map(o => o.dataset.value);
+
+  it('shows no Effort menu on a free model', () => {
+    mount('/');
+    expect(el.querySelector('#nc-effort')).toBeNull();
+  });
+
+  it('offers a paid model its levels with their prices, never Max, the default recommended', () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    expect(effortValues()).toEqual(['low', 'medium', 'high']); // Grok has Max, but replies aren't streamed
+    const high = el.querySelector('#nc-effort .bp-cselect-option[data-value="high"]');
+    expect(high.textContent).toContain('Recommended');
+    expect(high.textContent).toContain('3 tokens a message');
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('High');
+    expect(el.querySelector('#nc-effort .bp-cselect-info').textContent).toMatch(/thinks longer/);
+  });
+
+  it('appears when a paid model is picked and goes with a free one', () => {
+    mount('/');
+    pick('nc-model', 'grok-4-3');
+    expect(el.querySelector('#nc-effort')).not.toBeNull();
+    pick('nc-model', 'gemini-2-5-flash');
+    expect(el.querySelector('#nc-effort')).toBeNull();
+  });
+
+  it('sends the level picked, keeps it on the chat and for the next chat, and prices the reply by what nice-ai charged', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    pick('nc-effort', 'low');
+    replies = [{ text: 'Hi', done: true, calls: [{ model: 'grok-4-3', downgraded: false, price: 3 }] }];
+    type('Hello');
+    send();
+    await flush();
+    const [chat] = ChatStore.chats();
+    expect(calls[0].opts.effort).toBe('low');
+    expect(chat.effort).toBe('low');
+    expect(localStorage.getItem('nice-chat-effort')).toBe('low');
+    expect(ChatStore.messages(chat.id).at(-1).cost).toBe(3);
+  });
+
+  it('sends no level until one is picked', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    type('Hello');
+    send();
+    await flush();
+    expect(calls[0].opts.effort).toBeUndefined();
+  });
+
+  it('gives a model with no stated default a Default choice that sends nothing', async () => {
+    const was = LLMConfig.available;
+    LLMConfig.available = () => ['gemini-2-5-flash', 'openai-o3'];
+    onTestFinished(() => { LLMConfig.available = was; });
+    localStorage.setItem('nice-chat-model', 'openai-o3');
+    mount('/');
+    expect(effortValues()).toEqual(['', 'low', 'medium', 'high']);
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('Default');
+    pick('nc-effort', 'high');
+    pick('nc-effort', '');
+    type('Hello');
+    send();
+    await flush();
+    expect(calls[0].opts.effort).toBeUndefined();
+    expect(ChatStore.chats()[0].effort).toBeUndefined();
+  });
+
+  it("prices a reply at the level's own price when nice-ai doesn't say", async () => {
+    const was = LLMConfig.available;
+    LLMConfig.available = () => ['gemini-2-5-flash', 'gemini-2-5-pro'];
+    onTestFinished(() => { LLMConfig.available = was; });
+    localStorage.setItem('nice-chat-model', 'gemini-2-5-pro');
+    mount('/');
+    pick('nc-effort', 'low');
+    replies = [{ text: 'Hi', done: true, calls: [{ model: 'gemini-2-5-pro', downgraded: false }] }];
+    type('Hello');
+    send();
+    await flush();
+    expect(ChatStore.messages(ChatStore.chats()[0].id).at(-1).cost).toBe(6); // Low, not the model's 8
+  });
+
+  it('follows the model when the model list changes under the bar', () => {
+    const was = LLMConfig.available;
+    onTestFinished(() => { LLMConfig.available = was; });
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    expect(el.querySelector('#nc-effort')).not.toBeNull();
+    LLMConfig.available = () => ['gemini-2-5-flash']; // Grok switched off on the Models page
+    State.set('enabled_models', { 'gemini-2-5-flash': true });
+    expect(el.querySelector('#nc-effort')).toBeNull();
+  });
+
+  it('ignores a saved level the model does not offer', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    localStorage.setItem('nice-chat-effort', 'max');
+    mount('/');
+    type('Hello');
+    send();
+    await flush();
+    expect(calls[0].opts.effort).toBeUndefined();
+  });
+});
+
 describe('NiceChatView new chat', () => {
   it('makes a chat at once and opens it, reusing an empty one', () => {
     mount('/', {});

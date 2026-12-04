@@ -154,10 +154,12 @@ const TokenConfig = (() => {
     return (MODELS[modelId] || LEGACY_MODELS[modelId])?.weight || 0;
   }
 
-  /** The effort levels a model offers, lowest first ([] for none). */
-  function effortLevels(modelId) {
+  /** The effort levels a model offers, lowest first ([] for none). Max
+      runs only on a streamed reply (the server runs it as High otherwise),
+      so it is listed only when `streamed` is set. */
+  function effortLevels(modelId, { streamed = false } = {}) {
     const e = EFFORT[modelId];
-    return e ? EFFORT_LEVELS.filter(l => l in e.prices) : [];
+    return e ? EFFORT_LEVELS.filter(l => l in e.prices && (l !== 'max' || streamed)) : [];
   }
 
   /** The level a model runs at when none is chosen, or null. */
@@ -210,30 +212,30 @@ const TokenConfig = (() => {
   }
 
   /** Estimate how many messages of a model a user can still run. */
-  function messagesRemainingFor(pools, modelId) {
+  function messagesRemainingFor(pools, modelId, level) {
     if (isFreeModel(modelId)) return Infinity;
     const pool = poolFor(modelId);
-    const weight = weightFor(modelId);
+    const weight = weightFor(modelId, level);
     if (!pool || weight <= 0) return Infinity;
     return Math.floor(remainingInPool(pools, pool) / weight);
   }
 
   /** Can a user send at least one message on a model right now? */
-  function canRunModel(pools, modelId, addons = []) {
+  function canRunModel(pools, modelId, addons = [], level) {
     if (isFreeModel(modelId)) return true;
     const pool = poolFor(modelId);
     const addon = requiredAddon(pool);
     if (addon && !addons.includes(addon)) return false;
-    return messagesRemainingFor(pools, modelId) >= 1;
+    return messagesRemainingFor(pools, modelId, level) >= 1;
   }
 
   /** Compute the debit that results from sending one message on a model.
       Returns { pool, amount } or null for free models. The actual
       debit against DB state happens in the proprietary nice-ai edge
       function; this helper lets the UI preview costs consistently. */
-  function previewDebit(modelId) {
+  function previewDebit(modelId, level) {
     if (isFreeModel(modelId)) return null;
-    return { pool: poolFor(modelId), amount: weightFor(modelId) };
+    return { pool: poolFor(modelId), amount: weightFor(modelId, level) };
   }
 
   /** SSOT for the default `enabled_models` map. With one token balance

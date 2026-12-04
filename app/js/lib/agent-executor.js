@@ -365,14 +365,14 @@ const AgentExecutor = (() => {
       try {
         llmResponse = await _callLLM(
           agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch) }
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null }
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
       }
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
-      calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded });
+      calls.push({ model: llmResponse.answeredBy, downgraded: !!llmResponse.downgraded, ...(typeof llmResponse.price === 'number' ? { price: llmResponse.price } : {}) });
 
       tokensRef.value += llmResponse.tokensUsed || 0;
 
@@ -977,6 +977,9 @@ const AgentExecutor = (() => {
       // The model searches the web with its own provider's tool (nice-ai, or
       // the desktop host for a model on the user's own key).
       ...(callOpts && callOpts.webSearch ? { web_search: true } : {}),
+      // How hard the model thinks (TokenConfig effort level). nice-ai prices
+      // the reply by it and says which level ran and what it cost.
+      ...(!ownKey && callOpts && callOpts.effort ? { effort: callOpts.effort } : {}),
     };
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
       // noTools models (tool passthrough unverified through nice-ai's
@@ -1075,6 +1078,9 @@ const AgentExecutor = (() => {
         model:      data.model || llmConfig.model,
         answeredBy,
         downgraded: !!data.downgraded,
+        // What nice-ai charged at the effort level asked for (it can run a
+        // lower level than asked, e.g. Max as High when not streamed).
+        ...(data.effort && typeof data.effort.price === 'number' ? { price: data.effort.price } : {}),
         tokensUsed,
         ...(search ? { search } : {}),
       };
@@ -1300,6 +1306,9 @@ const AgentExecutor = (() => {
    *   - spaceshipId: string
    *   - onStep: function(step) callback per step
    *   - toolContext: passed to every tool call as ctx.toolContext (a reply's own state, e.g. ChatBrowse's session)
+   *   - effort: how hard the model thinks ('low' | 'medium' | 'high' |
+   *     'max', TokenConfig's levels); nice-ai prices the reply by it, and the
+   *     turn's `calls` carry what each call cost (`price`)
    *   - webSearch: the model searches the web with its own provider's tool
    *     (nice-ai's web_search, or the desktop host's for an own-key model).
    *     The turn result then carries

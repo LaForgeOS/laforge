@@ -142,6 +142,7 @@ const Utils = (() => {
     codePanel: 'nice-code-panel',
     codeModel: 'nice-code-model',
     chatModel: 'nice-chat-model',
+    chatEffort: 'nice-chat-effort',
     sideFolded: 'nice-side-folded',
     modelKind: 'nice-model-kind',
     ownModels: 'nice-own-models',
