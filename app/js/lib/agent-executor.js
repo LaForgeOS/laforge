@@ -369,7 +369,7 @@ const AgentExecutor = (() => {
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
-        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
+        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), ...(err && err.priceChanged ? { priceChanged: err.priceChanged } : {}) };
       }
       // The call happened (nice-ai charges a reply once it starts), so it
       // counts even when Stop came while it ran: the caller shows its price.
@@ -1054,8 +1054,15 @@ const AgentExecutor = (() => {
         if (error.context && typeof error.context.json === 'function') {
           try { body = await error.context.json(); } catch { /* not JSON */ }
         }
-        if (body && body.code && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
+        // A message over the price shown isn't a billing problem: the caller
+        // gets nice-ai's price (err.priceChanged) to ask about and send again.
+        if (body && body.code && body.code !== 'price_changed' && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
           Subscription.handleBillingError(body);
+        }
+        if (body && body.code === 'price_changed' && body.price) {
+          const e = new Error(_coerceErrorMessage(body.error) || 'This message costs more than shown.');
+          e.priceChanged = body.price;
+          throw e;
         }
         // body.error can be a nested object ({message, code, details}) when an
         // upstream provider error gets forwarded as-is. `new Error(obj)` would
@@ -1649,7 +1656,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs };
+        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, ...(loop.priceChanged ? { priceChanged: loop.priceChanged } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }

@@ -252,6 +252,20 @@ describe('AgentExecutor price by size', () => {
     expect(sent.max_charge).toBeUndefined();
   });
 
+  it("hands back nice-ai's price on a refusal over the price shown, with no out-of-tokens toast", async () => {
+    const handleBillingError = vi.fn();
+    globalThis.Subscription = { handleBillingError };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'This message costs 24 tokens (3 × 8), more than the 8 shown.', code: 'price_changed', price: { base: 8, blocks: 3, total: 24 } }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, maxCharge: 8 },
+    ).send('Hi');
+    expect(turn.error).toBeTruthy();
+    expect(turn.priceChanged).toEqual({ base: 8, blocks: 3, total: 24 });
+    expect(handleBillingError).not.toHaveBeenCalled();
+    delete globalThis.Subscription;
+  });
+
   it("shows nice-ai's refusal of a message over the price shown", async () => {
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'This message costs 24 tokens (3 × 8), more than the 8 shown. Send it again to pay that.', code: 'price_changed' }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
     const turn = await AgentExecutor.converse(
@@ -260,6 +274,7 @@ describe('AgentExecutor price by size', () => {
     ).send('Hi');
     expect(turn.error).toBeTruthy();
     expect(String(turn.text)).toMatch(/more than the 8 shown/);
+    expect(turn.priceChanged).toBeUndefined(); // (this 409 carried no price)
   });
 
   it('reads the total from a whole reply too', async () => {

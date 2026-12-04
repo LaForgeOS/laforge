@@ -1587,6 +1587,27 @@ describe('NiceChatView effort', () => {
     expect(calls[0].opts.maxCharge).toBe(9);
   });
 
+  it("asks at nice-ai's price when a message costs more than shown, and sends it again for that", async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const ask = vi.fn(async () => true);
+    globalThis.Confirm = { ask };
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    // nice-ai counted more (linked pages): refused at the shown price.
+    replies = [
+      { text: 'Error: This message costs 6 tokens (2 × 3), more than the 3 shown.', error: true, priceChanged: { base: 3, blocks: 2, total: 6 } },
+      { text: 'Answer', done: true },
+    ];
+    type('Hi');
+    send();
+    await settle();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ message: 'It costs 2 × 3 tokens = 6 tokens.' }));
+    expect(calls).toHaveLength(2);
+    expect(calls[1].opts.maxCharge).toBe(6);
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ text: 'Answer' });
+    delete globalThis.Confirm;
+  });
+
   it('asks before retrying a long message, at its price', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const ask = vi.fn(async () => true);

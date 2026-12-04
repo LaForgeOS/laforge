@@ -329,10 +329,15 @@ const NiceChatView = (() => {
   function _quoteOn(model, effort, history, text, files) {
     const base = LLMConfig.cost(model, effort);
     if (!base || typeof TokenConfig === 'undefined' || !TokenConfig.inputBlocks) return null;
-    const parts = [{ type: 'text', text: String(text || '') }];
+    // As the send builds it: the files named after the text ("(Attached: …)"
+    // from _history) and a text file in its wrapper (AttachmentUtils). Pages
+    // a web search links are read only as it goes; nice-ai's own count then
+    // decides, and a higher price is asked about before it is paid.
+    const named = (files || []).length ? `\n\n(Attached: ${files.map(f => f.name).join(', ')})` : '';
+    const parts = [{ type: 'text', text: String(text || '') + named }];
     for (const f of files || []) {
       if (f.kind === 'image') parts.push({ type: 'image_url', image_url: { url: '' } });
-      else if (f.kind === 'text') parts.push({ type: 'text', text: String(f.text || '') });
+      else if (f.kind === 'text') parts.push({ type: 'text', text: 'Attached file `' + f.name + '`:\n```\n' + String(f.text || '') + '\n```' });
       else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
     }
     const blocks = TokenConfig.inputBlocks(model, [...history, { role: 'user', content: parts }]);
@@ -1439,6 +1444,15 @@ const NiceChatView = (() => {
         if (m && m.status === 'stopped' && typeof priced.cost === 'number') ChatStore.updateMessage(chatId, pending.id, priced);
       }
       return;
+    }
+    // Cost more than shown (nice-ai counted pages or files the estimate
+    // didn't): ask at nice-ai's price, and send it again for that.
+    const raised = result && result.priceChanged;
+    if (raised && typeof raised.total === 'number' && !_leaving) {
+      const ok = typeof Confirm !== 'undefined' && Confirm.ask
+        ? await Confirm.ask({ title: 'This message costs more', message: `It costs ${raised.blocks} × ${raised.base} tokens = ${raised.total} tokens.`, confirm: 'Send' })
+        : false;
+      if (ok && ChatStore.chat(chatId) && !_turns.has(chatId)) { _reply(chatId, model, pending.id, { maxCharge: raised.total }); return; }
     }
     // Cut off by the page going: left as it is for the next load to settle.
     // A reply that finished still saves.
