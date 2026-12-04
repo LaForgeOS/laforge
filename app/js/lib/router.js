@@ -267,15 +267,7 @@ const Router = (() => {
       _setCurrent(a, href === p || (p.startsWith(href + '/') && href !== '/'));
     });
 
-    // Tab bar tabs — match by first path segment
-    const seg = '/' + (p.split('/')[1] || '');
-    document.querySelectorAll('.app-tabbar .tab').forEach(a => {
-      const href = (a.getAttribute('href') || '').replace('#', '');
-      _setCurrent(a, href === p || href === seg);
-    });
-
-    // Home has no nav item; NICE in the sidebar header links there (and the
-    // NICE mark on the phone bar). It gets aria-current
+    // Home has no nav item; NICE in the sidebar header links there. It gets aria-current
     // only (no .active), so the mark looks the same on every page.
     document.querySelectorAll('[data-home-link]').forEach(a => {
       if (p === '/') a.setAttribute('aria-current', 'page');

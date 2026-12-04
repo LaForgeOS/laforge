@@ -703,32 +703,6 @@ html:not([data-theme]),
 [data-theme="hal-9000"] .ship-wizard-mode-hint { color:#8a8a90; }
 [data-theme="hal-9000"] .modal-box { background:#121212; border-color:#2a2a2a; }
 
-/* Mobile bar HAL 9000 chrome nameplate — same pill treatment as the
-   reactor's inner nameplate so the theme name badge in the top-right
-   of the mobile bar reads as part of the faceplate. */
-[data-theme="hal-9000"] .mobile-bar-theme {
-  font-family:'Inter', sans-serif; font-weight:var(--fw-bold);
-  font-size:var(--text-xs); letter-spacing:.12em;
-  padding:0; background:transparent; color:transparent; text-indent:-9999px;
-  position:absolute; left:50%; transform:translateX(-50%);
-  display:inline-flex; align-items:stretch;
-  height:18px; border:1px solid #8a8a90; border-radius:2px; overflow:hidden;
-  box-shadow:inset 0 0 0 1px #000;
-}
-[data-theme="hal-9000"] .mobile-bar-theme::before,
-[data-theme="hal-9000"] .mobile-bar-theme::after {
-  display:flex; align-items:center; justify-content:center;
-  padding:0 6px; text-indent:0; letter-spacing:.14em;
-  font-size:10px; font-weight:700; font-family:'Inter', sans-serif;
-}
-[data-theme="hal-9000"] .mobile-bar-theme::before {
-  content:'HAL'; background:#4a90c2; color:#fff;
-  border-right:1px solid #000;
-}
-[data-theme="hal-9000"] .mobile-bar-theme::after {
-  content:'9000'; background:#1a1a1a; color:#f5f5f5;
-}
-
 /* ═══════════════════════════════════════════════════════════════════════
    HAL-9000 EYE — The camera lens. CoreReactor centerpiece on every view
    CoreReactor opts into (Home / Bridge / Spaceship-detail), not just
@@ -3819,7 +3793,6 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   96%  { transform:translate(-1px, 2px); opacity:0.8; clip-path:inset(20% 0 40% 0); }
   97%  { transform:translate(2px, -2px); opacity:0.95; clip-path:none; }
 }
-[data-theme="cyberpunk"] .app-brand-text,
 [data-theme="cyberpunk"] .app-hdr-title {
   animation:cp-glitch 4s ease-in-out infinite;
   font-family:'Orbitron', sans-serif;
@@ -3828,8 +3801,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 
 /* ── 6. Monospace Everything ── */
 [data-theme="cyberpunk"] * { font-family:'Fira Code', 'Orbitron', monospace; }
-[data-theme="cyberpunk"] h1, [data-theme="cyberpunk"] h2, [data-theme="cyberpunk"] h3,
-[data-theme="cyberpunk"] .app-brand-text { font-family:'Orbitron', sans-serif; }
+[data-theme="cyberpunk"] h1, [data-theme="cyberpunk"] h2, [data-theme="cyberpunk"] h3 { font-family:'Orbitron', sans-serif; }
 
 /* ── 7. Neon Underline on Active Sidebar Links ── */
 [data-theme="cyberpunk"] .side-link {
@@ -4189,7 +4161,6 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 @media (prefers-reduced-motion:reduce) {
   [data-theme="cyberpunk"] .app-main::after { animation:none; }
   [data-theme="cyberpunk"] .btn-primary { animation:none; }
-  [data-theme="cyberpunk"] .app-brand-text,
   [data-theme="cyberpunk"] .app-hdr-title { animation:none; }
   [data-theme="cyberpunk"] .blueprint-card:hover::after,
   [data-theme="cyberpunk"] .mc-card:hover::after,

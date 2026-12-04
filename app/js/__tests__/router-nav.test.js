@@ -24,11 +24,6 @@ beforeEach(() => {
       <a class="side-link" data-nav="space" href="#/space">Space</a>
       <a class="side-link" data-nav="ship" href="#/ship">Ship</a>
       <a class="side-link side-ship" data-ship="s1" href="#/crew?ship=s1">Bakery</a>
-    </nav>
-    <nav class="app-tabbar">
-      <a class="tab" href="#/space">Space</a>
-      <a class="tab" href="#/crew">Crew</a>
-      <a class="tab" href="#/ship">Ship</a>
     </nav>`;
 });
 
@@ -131,7 +126,7 @@ describe('Router.syncNav', () => {
   it('marks the link for the current path active, with aria-current', () => {
     history.replaceState(null, '', '#/ship');
     RealRouter.syncNav();
-    expect(current()).toEqual(['Ship', 'Ship']);
+    expect(current()).toEqual(['Ship']);
     expect(document.querySelector('[data-nav="ship"]').classList.contains('active')).toBe(true);
     expect(document.querySelector('[data-nav="space"]').classList.contains('active')).toBe(false);
   });
@@ -158,7 +153,7 @@ describe('Router.syncNav', () => {
     history.replaceState(null, '', '#/crew?ship=s1');
     RealRouter.syncNav();
     expect(document.querySelector('[data-ship="s1"]').classList.contains('active')).toBe(false);
-    expect(current()).toEqual(['Crew']);
+    expect(current()).toEqual([]);
   });
 
   it('announces the sync so spaceship links can highlight themselves', () => {
