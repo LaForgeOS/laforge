@@ -307,7 +307,12 @@ const NiceChatView = (() => {
     let body;
     if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live">${_md(_liveText(m.id))}</div>`;
     else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
-    else if (m.status === 'stopped') body = `<p class="nc-note">Stopped.</p>`;
+    else if (m.status === 'stopped') {
+      const retry = `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
+      body = String(m.text || '').trim()
+        ? `<div class="nc-md">${_md(m.text)}</div><p class="nc-note nc-stopped">Stopped</p>${retry}`
+        : `<p class="nc-note">Stopped.</p>${retry}`;
+    }
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p><button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     else body = `<div class="nc-md">${_md(m.text)}</div>${_searchHTML(m)}`;
     return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
@@ -902,7 +907,12 @@ const NiceChatView = (() => {
     }
     for (const m of msgs) {
       if (m.id === uptoId) break;
-      if (m.role === 'assistant' && m.status) continue;
+      // A reply stopped part way goes with what it had said, marked as cut
+      // off; an empty, failed or unfinished one goes not at all.
+      if (m.role === 'assistant' && m.status) {
+        if (m.status === 'stopped' && String(m.text || '').trim()) out.push({ role: 'assistant', content: m.text + '\n\n[The user stopped this reply before it finished.]' });
+        continue;
+      }
       const names = (m.files || []).map(f => f.name).join(', ');
       const named = !names ? ''
         : (m.id === answering && _sentFiles.has(m.id)) ? `(Attached: ${names})`
@@ -1333,7 +1343,7 @@ const NiceChatView = (() => {
     // Stop already marked this reply; a retry may own the message by now.
     if (turn.stop || !ChatStore.chat(chatId)) return;
     if (result && result.stopped) {
-      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: '' });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || '') });
     } else if (failure || !result || result.error || !String(result.text || '').trim()) {
       const why = failure ? (failure.message || String(failure))
         : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
@@ -1431,8 +1441,11 @@ const NiceChatView = (() => {
     // reads the chat afresh, so the next one needn't wait.
     _turns.delete(chatId);
     const last = ChatStore.messages(chatId).filter(m => m.status === 'pending').pop();
+    // What had streamed in stays, marked stopped: never a finished reply.
+    // Pieces that land after this are dropped (onDelta checks turn.stop).
+    const partial = last ? _liveText(last.id) : '';
     if (last) _clearLive(last.id);
-    if (last) ChatStore.updateMessage(chatId, last.id, { status: 'stopped', text: '' });
+    if (last) ChatStore.updateMessage(chatId, last.id, { status: 'stopped', text: partial });
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
   }
 
@@ -1682,7 +1695,8 @@ const NiceChatView = (() => {
       if (m.status === 'pending') continue;
       const who = m.role === 'user' ? 'You' : _label(m.model || _chatModel(chat));
       const files = (m.files || []).map(f => f.name).join(', ');
-      const body = m.status === 'stopped' ? '_Stopped._' : String(m.text || '').trim();
+      const said = String(m.text || '').trim();
+      const body = m.status === 'stopped' ? (said ? said + '\n\n_Stopped._' : '_Stopped._') : said;
       const sources = (m.sources || []).map(c => `- [${(c.title || c.url).replace(/[[\]]/g, '')}](<${c.url.replace(/[<>]/g, encodeURIComponent)}>)`).join('\n');
       out.push(`**${who}:**${files ? ` _(${files})_` : ''}\n\n${body}${sources ? `\n\nSources:\n${sources}` : ''}`);
     }

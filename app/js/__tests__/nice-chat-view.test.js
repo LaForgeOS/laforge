@@ -261,7 +261,7 @@ describe('NiceChatView', () => {
     const msgs = ChatStore.messages(c.id);
     expect(msgs.map(m => [m.role, m.text, m.status || null])).toEqual([
       ['user', 'Hi', null],
-      ['assistant', '', 'stopped'],
+      ['assistant', '', 'stopped'], // nothing had streamed in
       ['user', 'Again', null],
       ['assistant', 'fresh', null],
     ]);
@@ -1361,6 +1361,56 @@ describe('NiceChatView effort', () => {
     release();
     await settle();
     expect(el.querySelector('.nc-msg-assistant .is-live')).toBeNull();
+  });
+
+  it('keeps what had streamed in when Stop is pressed, marked stopped, and lets Retry replace it', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Write an essay');
+    send();
+    await flush();
+    calls[0].opts.onDelta('The first paragraph');
+    el.querySelector('#nc-stop').click();
+    const reply = () => ChatStore.messages(c.id)[1];
+    expect(reply()).toMatchObject({ status: 'stopped', text: 'The first paragraph' });
+    // A piece that lands after Stop is not added.
+    calls[0].opts.onDelta('The first paragraph and more');
+    await new Promise(r => setTimeout(r, 30));
+    expect(reply().text).toBe('The first paragraph');
+    const msg = el.querySelector(`.nc-msg-assistant[data-id="${reply().id}"]`);
+    expect(msg.querySelector('.nc-md').textContent).toContain('The first paragraph');
+    expect(msg.querySelector('.nc-stopped').textContent).toBe('Stopped');
+    expect(msg.querySelector('[data-act="retry"]')).toBeTruthy();
+    expect(msg.querySelector('.is-live')).toBeNull();
+    // The old call finishing later changes nothing.
+    const late = release;
+    release = null;
+    replies = [{ text: 'ignored', done: true }];
+    late();
+    await flush();
+    expect(reply()).toMatchObject({ status: 'stopped', text: 'The first paragraph' });
+    // A follow-up sees what was said, marked as cut off.
+    replies = [{ text: 'Sure.', done: true }];
+    type('Go on');
+    send();
+    await settle();
+    const said = calls.at(-1).opts.history.find(h => h.role === 'assistant');
+    expect(said.content).toBe('The first paragraph\n\n[The user stopped this reply before it finished.]');
+    // Retry replaces the stopped reply with a whole one.
+    replies = [{ text: 'A whole essay.', done: true }];
+    el.querySelector(`.nc-msg-assistant[data-id="${reply().id}"] [data-act="retry"]`).click();
+    await settle();
+    expect(reply()).toMatchObject({ text: 'A whole essay.' });
+    expect(reply().status == null).toBe(true);
+  });
+
+  it('exports a stopped reply with what it said and that it stopped', () => {
+    const c = ChatStore.createChat({ title: 'T' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Half', status: 'stopped', model: 'grok-4-3' });
+    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('Half\n\n_Stopped._');
   });
 
   it('ignores a saved level the model does not offer', async () => {
