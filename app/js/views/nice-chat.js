@@ -822,6 +822,13 @@ const NiceChatView = (() => {
 
   /* ── Sending ── */
   function _signedIn() { return !!State.get('user'); }
+  // Set to run on the user's key, whether or not the key can take it yet:
+  // no sign-in asked for. The send waits for the key lists and then runs on
+  // the key or fails saying why (OwnKeys.blocked), never on tokens.
+  function _onKey(id) {
+    return _ownKey(id) || (typeof OwnKeys !== 'undefined' && !!OwnKeys.blocked && OwnKeys.blocked(id));
+  }
+
   // On the user's own key: an own-key model, or a La Forge one they pay for with their key.
   function _ownKey(id) {
     if (typeof OwnKeys === 'undefined') return false;
@@ -843,7 +850,7 @@ const NiceChatView = (() => {
     if (files.some(f => f.reading)) { _tell('Still reading files', 'Send again in a moment.'); return; }
     const model = _pickedModel();
     // NICE's own models need a sign-in; the text stays in the box for after.
-    if (!_ownKey(model) && !_signedIn()) {
+    if (!_onKey(model) && !_signedIn()) {
       if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
       return;
     }
@@ -1432,7 +1439,7 @@ const NiceChatView = (() => {
   function _retry(chatId, replyId) {
     if (!chatId || _turns.has(chatId)) return;
     const model = _pickedModel();
-    if (!_ownKey(model) && !_signedIn()) {
+    if (!_onKey(model) && !_signedIn()) {
       if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
       return;
     }

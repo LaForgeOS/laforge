@@ -113,7 +113,8 @@ const VaultView = (() => {
             ${btn('tokens', 'La Forge tokens')}${btn('key', 'My ' + maker + ' key')}
           </div>
         </div>
-        ${blocked ? `<p class="vault-pay-note vault-pay-blocked"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(OwnKeys.unavailable(model.id))}</p>`
+        ${blocked && !OwnKeys.checked() ? `<p class="vault-pay-note">Checking your ${_esc(maker)} key…</p>`
+          : blocked ? `<p class="vault-pay-note vault-pay-blocked"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(OwnKeys.unavailable(model.id))}</p>`
           : key ? `<p class="vault-pay-note">${_esc(OWN_LIMITS)}</p>` : ''}`;
   }
 

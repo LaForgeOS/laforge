@@ -146,6 +146,28 @@ describe('when the key can\'t take a model set to it', () => {
     } finally { globalThis.SB = savedSB; }
   });
 
+  it("says it is checking until the key lists have been read", async () => {
+    window.NiceDesktop = { llm: fakeLlm() };
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    expect(OwnKeys.checked()).toBe(false);
+    await OwnKeys.load();
+    expect(OwnKeys.checked()).toBe(true);
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
+  });
+
+  it('counts a failed read of the providers as checked, and tells the page', async () => {
+    const llm = fakeLlm();
+    llm.providers = vi.fn(async () => { throw new Error('host down'); });
+    window.NiceDesktop = { llm };
+    const seen = [];
+    const on = (e) => seen.push(e.detail.kind);
+    document.addEventListener(OwnKeys.EVENT, on);
+    await OwnKeys.load();
+    document.removeEventListener(OwnKeys.EVENT, on);
+    expect(OwnKeys.checked()).toBe(true);
+    expect(seen).toContain('models');
+  });
+
   it('says so when the key was removed', async () => {
     window.NiceDesktop = { llm: fakeLlm({ openai: [{ id: 'gpt-6-luna' }] }) };
     await OwnKeys.load();

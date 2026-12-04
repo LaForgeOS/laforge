@@ -22,6 +22,7 @@ const OwnKeys = (() => {
   const _attr = (s) => Utils.escAttr(s);
 
   let _groups = new Map();      // provider id → { label, models: [{ id, label }], error }
+  let _checked = false;         // a load has finished (or failed): the lists can be believed
   let _load = null;             // the load in flight
   let _returnTo = null;         // what gets focus back when the dialog closes
   let _paintSeq = 0;
@@ -68,7 +69,13 @@ const OwnKeys = (() => {
     const run = (async () => {
       let providers = [];
       try { providers = await llm.providers(); }
-      catch { if (_load === run) _load = null; return _groups; }
+      catch {
+        if (_load === run) _load = null;
+        // Checked, and found nothing: a model set to a key says so.
+        _checked = true;
+        _emit('models');
+        return _groups;
+      }
       const next = new Map();
       await Promise.all(providers.filter(p => p.hasKey).map(async (p) => {
         try { next.set(p.id, { label: p.label, models: await llm.models(p.id), error: null }); }
@@ -77,6 +84,7 @@ const OwnKeys = (() => {
       if (_load !== run) return _groups;
       // In the provider order the desktop app lists them.
       _groups = new Map(providers.filter(p => next.has(p.id)).map(p => [p.id, next.get(p.id)]));
+      _checked = true;
       _emit('models');
       // An open API keys dialog shows the model counts and switches.
       if (document.getElementById('own-keys-dialog')) _paint();
@@ -186,6 +194,9 @@ const OwnKeys = (() => {
      a model never falls back to tokens the user chose not to spend: the
      request fails and says why (unavailable), and the card shows it. */
   const blocked = (id) => available() && !isOwnKey(id) && payWith(id) === 'key' && !twin(id);
+
+  /** Whether the key lists have been read at least once, so blocked() means it. */
+  const checked = () => _checked;
 
   /** Why a model set to the key can't run on it, in words. */
   function unavailable(id) {
@@ -384,6 +395,7 @@ const OwnKeys = (() => {
   function _reset() {
     if (typeof window !== 'undefined') window.removeEventListener('hashchange', closeKeys);
     _groups = new Map();
+    _checked = false;
     _load = null;
     _returnTo = null;
     _paintSeq = 0;
@@ -402,7 +414,7 @@ const OwnKeys = (() => {
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, closeKeys,
-    payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable,
+    payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
     _test: { reset: _reset },
   };
 })();
