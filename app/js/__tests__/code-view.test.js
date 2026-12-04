@@ -1022,6 +1022,70 @@ describe('CodeView agent tools', () => {
     await expect(opts.onApprovalNeeded(run('rm -rf build'))).resolves.toBe(true);
   });
 
+  describe('long steps', () => {
+    const long = { model: 'claude-4-7-opus', base: 8, blocks: 3, total: 24, stepIndex: 2 };
+
+    it('asks before a long step with its price, and Continue sends it', async () => {
+      const { el, opts } = await started();
+      const answer = opts.onCostAsk(long);
+      await flush();
+      expect(ask(el).textContent).toContain('This step is long: 3 × 8 tokens = 24 tokens.');
+      expect(ask(el).getAttribute('aria-label')).toBe('Price');
+      expect(ask(el).querySelector('[data-answer="once"]').textContent).toBe('Continue');
+      expect(ask(el).querySelector('[data-answer="deny"]').textContent).toBe('Stop');
+      click(el, 'once');
+      await expect(answer).resolves.toBe(true);
+      // Continue covers that step only.
+      opts.onCostAsk(long);
+      await flush();
+      expect(ask(el)).not.toBeNull();
+    });
+
+    it('Stop turns the step down', async () => {
+      const { el, opts } = await started();
+      const answer = opts.onCostAsk(long);
+      await flush();
+      click(el, 'deny');
+      await expect(answer).resolves.toBe(false);
+    });
+
+    it('stops asking for the conversation after Always allow', async () => {
+      const { el, opts } = await started();
+      const first = opts.onCostAsk(long);
+      await flush();
+      expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow for this conversation');
+      click(el, 'always');
+      await expect(first).resolves.toBe(true);
+      await expect(opts.onCostAsk({ ...long, blocks: 5, total: 40 })).resolves.toBe(true);
+      // Edits still ask.
+      opts.onApprovalNeeded(edit);
+      await flush();
+      expect(ask(el).textContent).toContain('Allow Code to edit');
+    });
+
+    it('asks again on a pricier model after Always allow', async () => {
+      const { el, opts } = await started();
+      const first = opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', base: 1, total: 3 });
+      await flush();
+      click(el, 'always');
+      await expect(first).resolves.toBe(true);
+      await expect(opts.onCostAsk({ ...long, model: 'claude-5-5-haiku', base: 1, blocks: 6, total: 6 })).resolves.toBe(true);
+      opts.onCostAsk(long);
+      await flush();
+      expect(ask(el).textContent).toContain('3 × 8 tokens = 24 tokens');
+    });
+
+    it('still asks in Bypass permissions: it is money, not file safety', async () => {
+      const { el, opts } = await started();
+      const mode = el.querySelector('#code-mode');
+      mode.value = 'bypass';
+      mode.dispatchEvent(new Event('change', { bubbles: true }));
+      opts.onCostAsk(long);
+      await flush();
+      expect(ask(el).textContent).toContain('This step is long');
+    });
+  });
+
   it('answers a waiting prompt no on Stop', async () => {
     const { el, opts } = await started();
     const waiting = opts.onApprovalNeeded(edit);
