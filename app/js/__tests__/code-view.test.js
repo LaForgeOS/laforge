@@ -1062,7 +1062,7 @@ describe('CodeView agent tools', () => {
       const answer = opts.onCostAsk(long);
       await flush();
       expect(ask(el).textContent).toContain('This step costs about $0.06.');
-      expect(ask(el).querySelector('.code-ask-note').textContent).toBe('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input and a typical reply.');
+      expect(ask(el).querySelector('.code-ask-note').textContent).toBe('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input, with Code\'s instructions and tools, and room for a long reply.');
       expect(ask(el).getAttribute('aria-label')).toBe('Price');
       expect(ask(el).querySelector('[data-answer="once"]').textContent).toBe('Continue');
       expect(ask(el).querySelector('[data-answer="deny"]').textContent).toBe('Stop');

@@ -1660,11 +1660,14 @@ describe('NiceChatView effort', () => {
     input.value = 'Hi';
     input.dispatchEvent(new Event('input'));
     expect(line().hidden).toBe(true);
-    input.value = 'y'.repeat(60000); // 15,000 tokens: $0.06 in, $0.006 out
+    // 60,000 characters and the system prompt: 15,073 tokens, × 1.25 =
+    // 18,842 at $4 a million, and 1,000 out at $12: $0.0874 (it was $0.066,
+    // the text alone and 500 out).
+    input.value = 'y'.repeat(60000);
     input.dispatchEvent(new Event('input'));
     expect(line().hidden).toBe(false);
-    expect(line().textContent).toBe('About $0.066 for this message');
-    expect(line().title).toBe('The conversation it sends and a typical reply. The reply is charged for the tokens it really uses.');
+    expect(line().textContent).toBe('About $0.0874 for this message');
+    expect(line().title).toBe('The conversation it sends and room for a long reply. The reply is charged for the tokens it really uses.');
     send();
     await flush();
     expect(calls).toHaveLength(1);
@@ -1684,15 +1687,15 @@ describe('NiceChatView effort', () => {
     const c = ChatStore.createChat();
     mount('/chat/' + c.id, { id: c.id });
     const input = el.querySelector('#nc-input');
-    input.value = 'y'.repeat(40000); // 10,000 tokens: under 5¢
+    input.value = 'y'.repeat(20000); // about 6,300 tokens with the margin: under 5¢
     input.dispatchEvent(new Event('input'));
     expect(el.querySelector('#nc-long').hidden).toBe(true);
     // A long reply lands in the conversation before the user presses Enter:
     // the line shows the new estimate at once.
     ChatStore.addMessage(c.id, { role: 'user', text: 'earlier' });
-    ChatStore.addMessage(c.id, { role: 'assistant', text: 'z'.repeat(20000), model: 'grok-4-3' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'z'.repeat(40000), model: 'grok-4-3' });
     expect(el.querySelector('#nc-long').hidden).toBe(false);
-    expect(el.querySelector('#nc-long').textContent).toBe('About $0.066 for this message');
+    expect(el.querySelector('#nc-long').textContent).toBe('About $0.0874 for this message');
     send();
     await flush();
     expect(calls).toHaveLength(1);
@@ -1736,7 +1739,7 @@ describe('NiceChatView effort', () => {
     mount('/chat/' + c.id, { id: c.id });
     el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="retry"]`).click();
     await flush();
-    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.066.', confirm: 'Retry' });
+    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.0874.', confirm: 'Retry' });
     expect(calls).toHaveLength(1);
     expect(calls[0].opts.maxCharge).toBeUndefined();
     delete globalThis.Confirm;

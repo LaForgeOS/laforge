@@ -686,7 +686,7 @@ const CodeView = (() => {
 
   function _askBodyHTML(d, input) {
     if (d.kind === 'cost') {
-      return `<p class="code-ask-note">${_esc('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input and a typical reply.')}</p>`;
+      return `<p class="code-ask-note">${_esc('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input, with Code\'s instructions and tools, and room for a long reply.')}</p>`;
     }
     if (d.kind === 'run') return `<pre class="code-ask-pre"><code>$ ${_esc(d.command || '')}</code></pre>`;
     if (d.kind === 'browse') return `<pre class="code-ask-pre"><code>${_esc(d.url || '')}</code></pre>`;

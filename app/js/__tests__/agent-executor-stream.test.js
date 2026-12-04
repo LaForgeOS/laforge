@@ -341,9 +341,13 @@ describe('AgentExecutor billing by real tokens', () => {
     const onCostAsk = vi.fn(async () => true);
     globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send(LONG);
-    const micros = TokenConfig.estimateMicros('claude-4-7-opus', [{ role: 'user', content: LONG }]);
-    expect(micros).toBeGreaterThan(TokenConfig.ESTIMATE_LINE_MICROS);
-    expect(onCostAsk).toHaveBeenCalledWith({ model: 'claude-4-7-opus', micros, stepIndex: 0 });
+    expect(onCostAsk).toHaveBeenCalledTimes(1);
+    const asked = onCostAsk.mock.calls[0][0];
+    expect(asked).toMatchObject({ model: 'claude-4-7-opus', stepIndex: 0 });
+    // The system prompt the step sends counts too, so it is above the
+    // conversation's own estimate.
+    expect(asked.micros).toBeGreaterThan(TokenConfig.estimateMicros('claude-4-7-opus', [{ role: 'user', content: LONG }]));
+    expect(asked.micros).toBeGreaterThan(TokenConfig.ESTIMATE_LINE_MICROS);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     expect(turn.text).toBe('ok');
   });

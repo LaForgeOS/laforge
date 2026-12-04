@@ -146,15 +146,24 @@ const TokenConfig = (() => {
   }
 
   /* ── Estimates ────────────────────────────────────────────── */
-  /* The input a message sends, estimated as nice-ai does: the
-     conversation's messages, the system prompt left out, at 4 characters a
-     token, an image at IMAGE_TOKENS and any other attached file at
-     FILE_TOKENS. The reply's length is unknown until it ends, so an
-     estimate takes a typical reply (TYPICAL_REPLY_TOKENS). */
+  /* The input a conversation holds, at 4 characters a token, an image at
+     IMAGE_TOKENS and any other attached file at FILE_TOKENS
+     (estimateInputTokens, for the context meter: its system messages left
+     out). */
   const CHARS_PER_TOKEN = 4;
   const IMAGE_TOKENS = 1600;
   const FILE_TOKENS = 3000;
-  const TYPICAL_REPLY_TOKENS = 500;
+  /* What a message costs before it goes (estimateMicros) errs a little high,
+     as nice-ai's hold does (_shared/credit.ts creditInputEstimate): it
+     counts everything sent, the system prompt and the tools' schemas too,
+     plus the lines nice-ai adds to every system prompt
+     (SERVER_SYSTEM_CHARS: its house style and the date), with INPUT_MARGIN,
+     since code and other languages take more tokens than prose. The reply
+     is unknown until it ends, so it allows REPLY_ALLOWANCE_TOKENS: more than
+     9 in 10 replies wrote on most paid models (fuel_usage, December 2026). */
+  const INPUT_MARGIN = 1.25;
+  const SERVER_SYSTEM_CHARS = 150;
+  const REPLY_ALLOWANCE_TOKENS = 1000;
   /* A short message, for "about $0.0003 a short message" in the menus. */
   const SHORT_MESSAGE = { input: 100, output: 300 };
   /* Above this a send shows its estimate first ("About $0.08 for this
@@ -189,9 +198,23 @@ const TokenConfig = (() => {
     return Math.ceil(chars / CHARS_PER_TOKEN) + extra;
   }
 
-  /** About what a message costs on a model, in micros: its input and a typical reply. */
-  function estimateMicros(modelId, messages, outputTokens = TYPICAL_REPLY_TOKENS) {
-    return costMicros(modelId, estimateInputTokens(messages), outputTokens);
+  /** The input a send holds, erring high: every message, system ones too,
+      the tools' schemas, nice-ai's own lines, and INPUT_MARGIN. */
+  function estimateSendTokens(messages, { tools } = {}) {
+    let chars = SERVER_SYSTEM_CHARS, extra = 0;
+    for (const m of Array.isArray(messages) ? messages : []) {
+      if (!m || typeof m !== 'object') continue;
+      const parts = Array.isArray(m.content) ? m.content : [m.content];
+      for (const p of parts) { const t = _partTokens(p); chars += t.chars; extra += t.extra; }
+    }
+    if (Array.isArray(tools) && tools.length) chars += JSON.stringify(tools).length;
+    return Math.ceil((Math.ceil(chars / CHARS_PER_TOKEN) + extra) * INPUT_MARGIN);
+  }
+
+  /** About what a message costs on a model, in micros, erring a little
+      high: what it sends (estimateSendTokens) and a reply allowance. */
+  function estimateMicros(modelId, messages, { tools, outputTokens = REPLY_ALLOWANCE_TOKENS } = {}) {
+    return costMicros(modelId, estimateSendTokens(messages, { tools }), outputTokens);
   }
 
   /** About what a short message costs on a model, in micros. */
@@ -326,7 +349,7 @@ const TokenConfig = (() => {
     monthlyAllowance, requiredAddon,
     availableMicros, defaultEnabledModels,
     estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,
-    TYPICAL_REPLY_TOKENS, SHORT_MESSAGE, ESTIMATE_LINE_MICROS,
+    REPLY_ALLOWANCE_TOKENS, INPUT_MARGIN, SERVER_SYSTEM_CHARS, SHORT_MESSAGE, ESTIMATE_LINE_MICROS, estimateSendTokens,
     DOLLARS_MIN, DOLLARS_MAX, BUY_STOPS, PACKS, validDollars, bonusCents,
   };
 })();

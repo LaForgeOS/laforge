@@ -321,7 +321,7 @@ const NiceChatView = (() => {
 
   /* About what a message on this model costs before it goes, in micros:
      the conversation it would send (the same history the send builds), its
-     text and files, and a typical reply (TokenConfig.estimateMicros). null
+     text and files, and room for a long reply (TokenConfig.estimateMicros). null
      when it costs nothing here (free, or on the user's own key). */
   function _quoteFor(chatId, model, text, files) {
     return _quoteOn(model, chatId ? _history(chatId, null, null) : [], text, files);
@@ -337,7 +337,11 @@ const NiceChatView = (() => {
       else if (f.kind === 'text') parts.push({ type: 'text', text: 'Attached file `' + f.name + '`:\n```\n' + String(f.text || '') + '\n```' });
       else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
     }
-    return TokenConfig.estimateMicros(model, [...history, { role: 'user', content: parts }]);
+    // With the system prompt the send gives it (_systemPrompt), as the chat
+    // is now: web search on and a model that searches.
+    const chat = _route && _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    const system = _systemPrompt(_browseOn(chat) && _canSearch(model));
+    return TokenConfig.estimateMicros(model, [{ role: 'system', content: system }, ...history, { role: 'user', content: parts }]);
   }
 
   /* How full the picked model's context window the next send would be
@@ -393,7 +397,7 @@ const NiceChatView = (() => {
     if (box.textContent === text) return; // (a live region: only real changes)
     box.textContent = text;
     box.hidden = !text;
-    box.title = text ? 'The conversation it sends and a typical reply. The reply is charged for the tokens it really uses.' : '';
+    box.title = text ? 'The conversation it sends and room for a long reply. The reply is charged for the tokens it really uses.' : '';
   }
 
   // What nice-ai charged for a reply, from the calls it made: the dollars

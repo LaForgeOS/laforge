@@ -71,13 +71,51 @@ describe('TokenConfig — prices by real tokens', () => {
     expect(TokenConfig.shortMessageMicros('gemini-2-5-flash')).toBe(0);
   });
 
-  it('estimates a message from its input and a typical reply', () => {
+  it('estimates a message from all it sends, erring high, and a reply allowance', () => {
     const msgs = [{ role: 'system', content: 'x'.repeat(40000) }, { role: 'user', content: 'x'.repeat(4000) }];
-    // 1,000 tokens in, 500 out on Opus.
-    expect(TokenConfig.TYPICAL_REPLY_TOKENS).toBe(500);
-    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs)).toBe(1000 * 8 + 500 * 40);
-    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs, 0)).toBe(8000);
+    expect(TokenConfig.REPLY_ALLOWANCE_TOKENS).toBe(1000);
+    expect(TokenConfig.INPUT_MARGIN).toBe(1.25);
+    expect(TokenConfig.SERVER_SYSTEM_CHARS).toBe(150);
+    // The system prompt counts too: (40,000 + 4,000 + 150) chars / 4 = 11,038 tokens, × 1.25.
+    expect(TokenConfig.estimateSendTokens(msgs)).toBe(13798);
+    // On Opus ($8 / $40 a million): 13,798 in and 1,000 out.
+    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs)).toBe(13798 * 8 + 1000 * 40);
+    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs, { outputTokens: 0 })).toBe(13798 * 8);
     expect(TokenConfig.estimateMicros('gemini-2-5-flash', msgs)).toBe(0);
+    // The context meter's count leaves system messages out, as before.
+    expect(TokenConfig.estimateInputTokens(msgs)).toBe(1000);
+  });
+
+  it("counts the tools' schemas and attachments in what a send holds", () => {
+    const tools = [{ name: 'read_file', description: 'Read a file', parameters: { type: 'object', properties: { path: { type: 'string' } } } }];
+    const json = JSON.stringify(tools).length;
+    const msgs = [{ role: 'user', content: [{ type: 'text', text: 'abcd'.repeat(10) }, { type: 'image_url', image_url: { url: 'data:' } }] }];
+    expect(TokenConfig.estimateSendTokens(msgs)).toBe(Math.ceil((Math.ceil((40 + 150) / 4) + 1600) * 1.25));
+    expect(TokenConfig.estimateSendTokens(msgs, { tools })).toBe(Math.ceil((Math.ceil((40 + 150 + json) / 4) + 1600) * 1.25));
+    expect(TokenConfig.estimateSendTokens(null)).toBe(Math.ceil(Math.ceil(150 / 4) * 1.25));
+  });
+
+  /* Before and after, against what a send really holds (measured from
+     the request body AgentExecutor builds, December 2026). A Code step on
+     Opus: a 1,500-character prompt becomes a 4,202-character system message
+     with the tools described in it, and 5,458 characters of tool schemas go
+     beside it; a 20,000-character conversation so far. */
+  it('no longer leaves a Code step\'s system prompt and tools out', () => {
+    const convo = [{ role: 'user', content: 'y'.repeat(20000) }];
+    const sent = [{ role: 'system', content: 's'.repeat(4202) }, ...convo];
+    const tools = [{ name: 't', description: 'd'.repeat(5458 - 31) }];
+    expect(JSON.stringify(tools).length).toBe(5458);
+    // What the step sends, at 4 characters a token, before any margin:
+    // 29,810 characters, 7,453 tokens: 59,624 micros of input on Opus.
+    const sentTokens = Math.ceil((20000 + 4202 + 5458 + 150) / 4);
+    expect(sentTokens).toBe(7453);
+    // Before: the conversation only, 5,000 tokens, and 500 out: 60,000.
+    const before = 5000 * 8 + 500 * 40;
+    expect(before).toBe(60000);
+    // After: all of it with the margin, and 1,000 out.
+    const after = TokenConfig.estimateMicros('claude-4-7-opus', sent, { tools });
+    expect(after).toBe(Math.ceil(7453 * 1.25) * 8 + 1000 * 40);
+    expect(after).toBeGreaterThan(sentTokens * 8 + 1000 * 40);
   });
 
   it('shows an estimate above 5 cents', () => {

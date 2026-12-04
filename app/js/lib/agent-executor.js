@@ -328,16 +328,18 @@ const AgentExecutor = (() => {
   /* ── Long steps ──
      A step's input is the whole conversation so far, and a paid reply is
      charged the tokens it uses (TokenConfig). A step whose estimate (its
-     input and a typical reply) passes TokenConfig.ESTIMATE_LINE_MICROS (5¢)
+     input, its system prompt and tools, and a reply allowance) passes TokenConfig.ESTIMATE_LINE_MICROS (5¢)
      goes out only once opts.onCostAsk({ model, micros, stepIndex })
      resolves true; with no onCostAsk it goes out (the chat shows its
      estimate before it sends). Returns null to go on, or false to stop. */
-  async function _stepCap(agentBlueprint, messages, opts, stepIndex) {
+  async function _stepCap(agentBlueprint, messages, opts, stepIndex, { systemPrompt, toolsSchema } = {}) {
     if (typeof TokenConfig === 'undefined' || !TokenConfig.estimateMicros) return null;
     const picked = agentBlueprint && agentBlueprint.config && agentBlueprint.config.llm_engine;
     const model = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(picked) : picked;
     if (!model || _isOwnKeyModel(model) || TokenConfig.isFreeModel(model)) return null;
-    const micros = TokenConfig.estimateMicros(model, _prepToolImages(messages, model));
+    // All the step sends: the system prompt and the tools' schemas too.
+    const sent = systemPrompt ? [{ role: 'system', content: systemPrompt }, ..._prepToolImages(messages, model)] : _prepToolImages(messages, model);
+    const micros = TokenConfig.estimateMicros(model, sent, { tools: toolsSchema });
     if (micros <= TokenConfig.ESTIMATE_LINE_MICROS || !opts || typeof opts.onCostAsk !== 'function') return null;
     let ok = false;
     try { ok = await opts.onCostAsk({ model, micros, stepIndex }); } catch { ok = false; }
@@ -381,7 +383,7 @@ const AgentExecutor = (() => {
     while (stepIdx < maxSteps) {
       if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
       // A long step asks first (_stepCap); the chat shows its estimate itself.
-      if (await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx) === false || stopped()) {
+      if (await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx, { systemPrompt, toolsSchema }) === false || stopped()) {
         return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls, ...(stopped() ? {} : { costDeclined: true }) };
       }
       let llmResponse;
