@@ -1190,61 +1190,20 @@ describe('CodeView on your own API keys', () => {
     expect(localStorage.getItem(Utils.KEYS.codeModel)).toBe('byo:anthropic:claude-x');
   });
 
-  it('adds a key, then offers its models, and never shows the key again', async () => {
+  it('has no key button: its model menu goes to Models › Keys and keeps the model', async () => {
     const llm = fakeLlm();
     const el = await openWithKeys(llm);
-    el.querySelector('#code-keys').click();
-    await flush();
-    const dlg = document.getElementById('own-keys-dialog');
-    expect(dlg.querySelector('[role="dialog"]').getAttribute('aria-modal')).toBe('true');
-    const row = () => document.querySelector('.own-key-row[data-provider="anthropic"]');
-    const input = row().querySelector('input');
-    expect(input.type).toBe('password');
-    expect(document.activeElement).toBe(input);
-    input.value = 'sk-ant-secret-999';
-    row().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await flush();
-    expect(llm.setKey).toHaveBeenCalledWith('anthropic', 'sk-ant-secret-999');
-    expect(row().querySelector('.own-key-status').textContent).toContain('Key saved, 1 models');
-    expect(document.body.innerHTML).not.toContain('sk-ant-secret-999');
-    expect(options(el).map(g => g[0])).toContain('Anthropic (your key)');
-  });
-
-  it('says why a key was not saved', async () => {
-    const llm = fakeLlm();
-    const el = await openWithKeys(llm);
-    el.querySelector('#code-keys').click();
-    await flush();
-    const row = document.querySelector('.own-key-row[data-provider="anthropic"]');
-    row.querySelector('input').value = 'bad-key-123';
-    row.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await flush();
-    expect(row.querySelector('.own-keys-err').textContent).toBe('Anthropic refused the key.');
-    expect(row.querySelector('input').disabled).toBe(false);
-    expect(llm.saved.anthropic).toBeUndefined();
-  });
-
-  it('removes a key and its models', async () => {
-    const llm = fakeLlm({ keys: { anthropic: true } });
-    const el = await openWithKeys(llm);
-    el.querySelector('#code-keys').click();
-    await flush();
-    document.querySelector('[data-remove="anthropic"]').click();
-    await flush();
-    expect(llm.clearKey).toHaveBeenCalledWith('anthropic');
-    expect(options(el)).toEqual([['La Forge', ['gemini-2-5-flash']]]);
-    expect(document.querySelector('.own-key-row[data-provider="anthropic"] input')).not.toBeNull();
-  });
-
-  it('closes on Escape and gives focus back to the key button', async () => {
-    const el = await openWithKeys(fakeLlm());
-    const btn = el.querySelector('#code-keys');
-    btn.focus();
-    btn.click();
-    await flush();
-    document.getElementById('own-keys-dialog').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(document.getElementById('own-keys-dialog')).toBeNull();
-    expect(document.activeElement).toBe(btn);
+    expect(el.querySelector('#code-keys')).toBeNull();
+    const select = el.querySelector('#code-model');
+    const before = select.value;
+    const last = select.options[select.options.length - 1];
+    expect(last.textContent).toBe('Manage API keys…');
+    location.hash = '#/code';
+    select.value = last.value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(location.hash).toBe('#/models?show=keys');
+    expect(select.value).toBe(before);
+    expect(localStorage.getItem(Utils.KEYS.codeModel)).not.toBe(last.value);
   });
 });
 

@@ -103,18 +103,18 @@ describe('VaultView model toggle', () => {
 describe('VaultView own API keys', () => {
   afterEach(() => { delete window.NiceDesktop; OwnKeys._test.reset(); });
 
-  it('has no own-keys section on the website', async () => {
+  it('has no Keys and no own-keys section on the website', async () => {
     const { el } = await mountView(VaultView);
-    expect(el.querySelector('#vault-own-keys')).toBeNull();
+    expect(el.querySelector('[data-show="keys"]')).toBeNull();
+    expect(el.querySelector('.vault-own-list')).toBeNull();
   });
 
-  it('opens API keys from the desktop app', async () => {
+  it('offers Keys beside the model kinds in the desktop app', async () => {
     window.NiceDesktop = { llm: { providers: async () => [{ id: 'openai', label: 'OpenAI', hasKey: false }], models: async () => [] } };
     const { el } = await mountView(VaultView);
-    el.querySelector('#vault-own-keys').click();
-    await new Promise(r => setTimeout(r, 10));
-    expect(document.getElementById('own-keys-dialog')).not.toBeNull();
-    OwnKeys.closeKeys();
+    const keys = el.querySelector('.vault-kind [data-show="keys"]');
+    expect(keys.textContent).toBe('Keys');
+    expect(keys.getAttribute('aria-pressed')).toBe('false');
   });
 });
 

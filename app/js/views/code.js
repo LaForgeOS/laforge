@@ -229,7 +229,6 @@ const CodeView = (() => {
               <span>${_esc(_ws.name)}</span>
             </button>
             <div class="code-chat-tools">
-              <button type="button" class="code-icon-btn" id="code-keys" aria-label="API keys" title="API keys"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-key"/></svg></button>
               <button type="button" class="code-icon-btn" data-panel="files" aria-label="Files" title="${_attr('Files ' + FILES_KEY.label)}" aria-keyshortcuts="${FILES_KEY.aria}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               <button type="button" class="code-icon-btn" data-panel="terminal" aria-label="Terminal" title="Terminal"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-terminal"/></svg></button>
               ${_browser() ? `<button type="button" class="code-icon-btn" data-panel="browser" aria-label="Browser" title="Browser"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-globe"/></svg></button>` : ''}
@@ -277,7 +276,6 @@ const CodeView = (() => {
 
   function _bind(el) {
     el.querySelector('#code-change-folder').addEventListener('click', _openFolder);
-    el.querySelector('#code-keys').addEventListener('click', (e) => { if (typeof OwnKeys !== 'undefined') OwnKeys.openKeys(e.currentTarget); });
     el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true)));
     document.removeEventListener('keydown', _onShortcut);
     document.addEventListener('keydown', _onShortcut);
@@ -320,6 +318,14 @@ const CodeView = (() => {
       if (_pending && _preapproved(_pending.d)) _answer(true);
     });
     el.querySelector('#code-model').addEventListener('change', (e) => {
+      // The last line goes to Models › Keys; the model stays as it was.
+      if (e.target.value === KEYS_OPTION) {
+        let was = null;
+        try { was = localStorage.getItem(MODEL_KEY); } catch {}
+        e.target.innerHTML = _modelOptions(was);
+        if (typeof OwnKeys !== 'undefined') OwnKeys.openKeys();
+        return;
+      }
       try { localStorage.setItem(MODEL_KEY, e.target.value); } catch {}
     });
   }
@@ -382,6 +388,7 @@ const CodeView = (() => {
   // The open-weight / closed filter the chat's menu and the Models page set
   // (LLMConfig.kind) hides models here too. When it leaves nothing, every
   // model shows, and a line at the top says why.
+  const KEYS_OPTION = '__keys';
   const _fits = (id) => typeof LLMConfig === 'undefined' || !LLMConfig.fitsKind || LLMConfig.fitsKind(id);
   // A hosted model's name with what each step of a turn costs: the agent
   // calls the model once per step, and nice-ai charges every call.
@@ -422,7 +429,9 @@ const CodeView = (() => {
       + (hosted.length ? `<optgroup label="La Forge">${hosted.map(m => opt(m.id, _priced(m))).join('')}</optgroup>` : '')
       + groups.map(([p, g]) => g.models.length
         ? `<optgroup label="${_attr(g.label + ' (your key)')}">${g.models.map(m => opt(OwnKeys.idFor(p, m.id), m.label)).join('')}</optgroup>`
-        : '').join('');
+        : '').join('')
+      // Keys are added on the Models page now (Models › Keys).
+      + (typeof OwnKeys !== 'undefined' && OwnKeys.available() ? `<option value="${KEYS_OPTION}">Manage API keys…</option>` : '');
   }
 
   // A repaint never changes the model of a conversation: the pick is read
@@ -1132,7 +1141,6 @@ const CodeView = (() => {
     // another page; only the DOM goes, and the browser is hidden.
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     document.removeEventListener('keydown', _onShortcut);
-    if (typeof OwnKeys !== 'undefined') OwnKeys.closeKeys();
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;
@@ -1142,7 +1150,6 @@ const CodeView = (() => {
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (typeof BrowserPanel !== 'undefined') BrowserPanel._reset();
     _resetForFolder(null);
-    if (typeof OwnKeys !== 'undefined') OwnKeys.closeKeys();
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;

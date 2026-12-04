@@ -105,7 +105,7 @@ describe('SecurityView', () => {
     expect(el.querySelector('#sec-data').textContent).toContain('saved in this browser');
   });
 
-  it('in the desktop app, lists the providers with a key and opens API keys', async () => {
+  it('in the desktop app, lists the providers with a key and links to Models › Keys', async () => {
     stubOwnKeys([['anthropic', { label: 'Anthropic', models: [], error: null }], ['openai', { label: 'OpenAI', models: [], error: 'Invalid key' }]]);
     const { el } = await mount({ user: USER, mcp_connections: [] });
     await flush();
@@ -113,8 +113,8 @@ describe('SecurityView', () => {
     expect(keys).toContain('Anthropic');
     expect(keys).toContain('The key no longer works: Invalid key');
     expect(el.querySelector('#sec-code')).toBeTruthy();
-    el.querySelector('#sec-manage-keys').click();
-    expect(OwnKeys.openKeys).toHaveBeenCalled();
+    const link = [...el.querySelectorAll('#sec-keys a')].find(a => a.textContent === 'Manage API keys');
+    expect(link.getAttribute('href')).toBe('#/models?show=keys');
   });
 
   it('says it is checking keys until they have loaded, not that there are none', async () => {
