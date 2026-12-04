@@ -79,6 +79,65 @@ describe('effort, as each provider takes it', () => {
   });
 });
 
+// The same events as raw text, cut into two chunks at `at`.
+function splitAt(text, at) {
+  const enc = new TextEncoder();
+  const body = new ReadableStream({ start(c) { c.enqueue(enc.encode(text.slice(0, at))); c.enqueue(enc.encode(text.slice(at))); c.close(); } });
+  return { ok: true, status: 200, body, text: async () => text };
+}
+
+describe('reading a stream, wherever its chunks break', () => {
+  const gemini = [
+    { candidates: [{ content: { parts: [{ text: 'Hi ' }] } }] },
+    { candidates: [{ content: { parts: [{ text: 'there' }] } }] },
+    { candidates: [{ content: { parts: [{ text: '!' }] }, finishReason: 'STOP' }] },
+  ].map(d => 'data: ' + JSON.stringify(d) + '\r\n\r\n').join('');
+
+  it('reads every event of a CRLF stream split at any offset', async () => {
+    const { fetch, host } = await hostFor('google');
+    for (let at = 1; at < gemini.length; at++) {
+      fetch.mockImplementation(async () => splitAt(gemini, at));
+      const out = await host.chatStream({ model: 'byo:google:gemini-4-carbon', messages: msgs }, {});
+      expect(out.content[0].text, 'split at ' + at).toBe('Hi there!');
+    }
+  });
+
+  it('calls an event it cannot read a cut-off reply, not a shorter one', async () => {
+    const { fetch, host } = await hostFor('google');
+    fetch.mockImplementation(async () => splitAt('data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\ndata: {not json\n\ndata: {"candidates":[{"finishReason":"STOP"}]}\n\n', 10));
+    await expect(host.chatStream({ model: 'byo:google:gemini-4-carbon', messages: msgs }, {})).rejects.toMatchObject({ code: 'ECUTOFF' });
+  });
+
+  it('takes a last event with no blank line after it', async () => {
+    const { fetch, host } = await hostFor('openai');
+    fetch.mockImplementation(async () => splitAt('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n', 5));
+    const out = await host.chatStream({ model: 'byo:openai:gpt-6.2-sol', messages: msgs }, {});
+    expect(out.content[0].text).toBe('ok');
+  });
+});
+
+describe('a reply the provider stops part way', () => {
+  it("counts OpenAI's content filter as a refusal, not a finished reply", async () => {
+    const { fetch, host } = await hostFor('openai');
+    fetch.mockImplementation(async () => sse([
+      { data: { choices: [{ delta: { content: 'Part' } }] } },
+      { data: { choices: [{ delta: {}, finish_reason: 'content_filter' }] } },
+    ]));
+    await expect(host.chatStream({ model: 'byo:openai:gpt-6.2-sol', messages: msgs }, {})).rejects.toMatchObject({ code: 'EPROVIDER', message: expect.stringMatching(/content filter/) });
+  });
+
+  it("counts Gemini's safety stop and a blocked prompt as refusals", async () => {
+    const { fetch, host } = await hostFor('google');
+    fetch.mockImplementation(async () => sse([
+      { data: { candidates: [{ content: { parts: [{ text: 'Part' }] } }] } },
+      { data: { candidates: [{ finishReason: 'SAFETY' }] } },
+    ]));
+    await expect(host.chatStream({ model: 'byo:google:gemini-4-carbon', messages: msgs }, {})).rejects.toMatchObject({ code: 'EPROVIDER', message: expect.stringMatching(/SAFETY/) });
+    fetch.mockImplementation(async () => sse([{ data: { promptFeedback: { blockReason: 'OTHER' } } }]));
+    await expect(host.chatStream({ model: 'byo:google:gemini-4-carbon', messages: msgs }, {})).rejects.toMatchObject({ code: 'EPROVIDER', message: expect.stringMatching(/declined/) });
+  });
+});
+
 describe('streamed replies', () => {
   it('reads Anthropic\'s stream, text only, with usage', async () => {
     const { fetch, host } = await hostFor('anthropic');

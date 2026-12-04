@@ -93,8 +93,6 @@ const VaultView = (() => {
 
   /* ── Paying with the user's own key (desktop app, OwnKeys) ───── */
   const _hasOwnKeys = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
-  // An older desktop app streams nothing and sends no effort level.
-  const OWN_LIMITS = 'On your key the reply arrives all at once, with no effort levels. Update the desktop app for both.';
 
   /* Under a card's switch: in the desktop app with a key for its maker,
      "Pay with" La Forge tokens or that key; on the website, where keys
@@ -116,7 +114,7 @@ const VaultView = (() => {
         </div>
         ${blocked && !OwnKeys.checked() ? `<p class="vault-pay-note">Checking your ${_esc(maker)} key…</p>`
           : blocked ? `<p class="vault-pay-note vault-pay-blocked"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(OwnKeys.unavailable(model.id))}</p>`
-          : key && !OwnKeys.canStream() ? `<p class="vault-pay-note">${_esc(OWN_LIMITS)}</p>` : ''}`;
+          : ''}`;
   }
 
   /* The models the user's keys unlock that La Forge doesn't list (a key's

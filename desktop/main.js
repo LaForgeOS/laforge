@@ -323,12 +323,9 @@ function _llmStreamsOf(sender) {
     llmStreams.set(sender.id, m);
     const stopAll = () => { for (const c of m.values()) c.abort(); m.clear(); };
     sender.once('destroyed', () => { stopAll(); llmStreams.delete(sender.id); });
-    // A reload or a new page, not a hash change (the app routes by hash).
-    sender.on('did-start-navigation', (details, _url, inPlace, mainFrame) => {
-      const isMain = details && typeof details.isMainFrame === 'boolean' ? details.isMainFrame : mainFrame;
-      const sameDoc = details && typeof details.isSameDocument === 'boolean' ? details.isSameDocument : inPlace;
-      if (isMain && !sameDoc) stopAll();
-    });
+    // A reload, a crash or a new page (not a hash change, nor a link to
+    // another site, which is cancelled and leaves the page), as for Code.
+    AppProtocol.stopWhenPageGoes(sender, stopAll);
   }
   return m;
 }

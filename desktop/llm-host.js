@@ -690,32 +690,44 @@ const STREAMS = new Set(['anthropic', 'openai', 'google']);
 async function* _events(res, signal) {
   const reader = res.body.getReader();
   const dec = new TextDecoder();
-  let buf = '';
+  let buf = '';     // line ends made \n, ready to split into events
+  let held = '';    // a \r at a chunk's end: it may be half of a \r\n
   const onAbort = () => { reader.cancel().catch(() => {}); };
   if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  const field = (line, name) => { let v = line.slice(name.length + 1); if (v[0] === ' ') v = v.slice(1); return v; };
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let text = held + (done ? dec.decode() : dec.decode(value, { stream: true }));
+      held = '';
+      if (!done && text.endsWith('\r')) { held = '\r'; text = text.slice(0, -1); }
+      buf += text.replace(/\r\n?/g, '\n');
+      // At the end, a last event with no blank line after it still counts.
+      if (done && buf.trim()) buf += '\n\n';
       let cut;
       while ((cut = buf.indexOf('\n\n')) !== -1) {
         const raw = buf.slice(0, cut);
         buf = buf.slice(cut + 2);
-        let event = 'message', data = '';
+        let event = 'message';
+        const data = [];
         for (const line of raw.split('\n')) {
-          if (line.startsWith('event:')) event = line.slice(6).trim();
-          else if (line.startsWith('data:')) data += line.slice(5).trim();
+          if (line.startsWith('event:')) event = field(line, 'event').trim();
+          else if (line.startsWith('data:')) data.push(field(line, 'data'));
         }
-        if (!data) continue;
-        if (data === '[DONE]') { yield { event, data: null }; continue; }
+        if (!data.length) continue;
+        const payload = data.join('\n');
+        if (payload.trim() === '[DONE]') { yield { event, data: null }; continue; }
         let parsed;
-        try { parsed = JSON.parse(data); } catch { continue; }
+        // An event that can't be read means part of the reply is missing.
+        try { parsed = JSON.parse(payload); } catch { fail('ECUTOFF', 'The reply was cut off: part of it could not be read.'); }
         yield { event, data: parsed };
       }
+      if (done) break;
     }
   } finally {
     if (signal) signal.removeEventListener('abort', onAbort);
+    // Thrown part way (an error event, a refusal): close the response now.
+    reader.cancel().catch(() => {});
   }
 }
 
@@ -765,6 +777,7 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
         const ch = (data.choices || [])[0];
         if (ch) {
           if (ch.delta && typeof ch.delta.content === 'string') add(ch.delta.content);
+          if (ch.finish_reason === 'content_filter') fail('EPROVIDER', label + ' stopped the reply (content filter).');
           if (ch.finish_reason) { stop = ch.finish_reason; finished = true; }
         }
         if (data.usage) { inTok = data.usage.prompt_tokens || inTok; outTok = data.usage.completion_tokens || outTok; }
@@ -772,6 +785,9 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
       } else {
         if (!data) continue;
         if (data.error) cut(data.error.message || 'the provider sent an error');
+        if (!(data.candidates || []).length && data.promptFeedback && data.promptFeedback.blockReason) {
+          fail('EPROVIDER', label + ' declined the request (' + data.promptFeedback.blockReason + ').');
+        }
         const cand = (data.candidates || [])[0] || {};
         for (const part of (cand.content && cand.content.parts) || []) if (!part.thought) add(part.text);
         if (data.usageMetadata) { inTok = data.usageMetadata.promptTokenCount || inTok; outTok = data.usageMetadata.candidatesTokenCount || outTok; }
@@ -779,7 +795,8 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
         if (cand.finishReason) {
           stop = cand.finishReason;
           finished = true;
-          if (!text && stop !== 'STOP' && stop !== 'MAX_TOKENS') fail('EPROVIDER', label + ' stopped without an answer (' + stop + ').');
+          // Safety, recitation and the like end the reply part way: not a finished one.
+          if (stop !== 'STOP' && stop !== 'MAX_TOKENS') fail('EPROVIDER', label + ' stopped the reply (' + stop + ').');
         }
       }
     }
