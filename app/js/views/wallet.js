@@ -233,9 +233,8 @@ const WalletView = (() => {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (!slot) return;
     if (!State.get('user')) { slot.innerHTML = ''; return; }
-    const u = _usage();
-    const used = u ? `<span class="wallet-head-part"><span class="wallet-head-num">${_esc(TokenConfig.formatTokens(u.tokensIn + u.tokensOut))}</span> tokens used</span>` : '';
-    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_esc(_usd(_left()))}</span> credit</span>${used ? '<span class="wallet-head-sep" aria-hidden="true">·</span>' + used : ''}</span>`;
+    // The balance alone; tokens used are on the card below.
+    slot.innerHTML = `<span class="wallet-head-balance" aria-label="Credit${_low ? ', running low' : ''}">${_low ? '<span class="status-dot dot-a" aria-hidden="true"></span>' : ''}<span class="wallet-head-part"><span class="wallet-head-num">${_esc(_usd(_left()))}</span> credit</span></span>`;
   }
 
   /* ── The slider ────────────────────────────────────────────── */

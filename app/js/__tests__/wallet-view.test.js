@@ -73,12 +73,12 @@ describe('WalletView', () => {
       }
     });
 
-    it('adds the text tokens used in the last 30 days beside the credit', async () => {
+    it('shows the balance alone in the header, even with tokens used', async () => {
       const slot = document.createElement('div');
       Router.headActions = () => slot;
       try {
         await mountView(WalletView, { state: { user: USER, token_balance: BAL(5_000_000), credit_usage: { tokensIn: 1156, tokensOut: 75, micros: 300, replies: 2, lastModel: null } } });
-        expect(slot.textContent.replace(/\s+/g, ' ').trim()).toBe('$5.00 credit·1,231 tokens used');
+        expect(slot.textContent.replace(/\s+/g, ' ').trim()).toBe('$5.00 credit');
       } finally {
         delete Router.headActions;
       }
