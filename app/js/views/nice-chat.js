@@ -323,6 +323,14 @@ const NiceChatView = (() => {
   // switched to when the balance ran out, which it doesn't charge). That
   // model is the reply's name too. No calls reported, or the user's own
   // key: no price, rather than a guess.
+  // What a streaming reply is being charged, from nice-ai's meta (or the
+  // model's price when it sent none), as _priced reads a finished one.
+  function _draftCost(model, meta, effort) {
+    const to = typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(model) : model;
+    const call = { model: to, downgraded: !!(meta && meta.downgraded), ...(meta && meta.effort && typeof meta.effort.price === 'number' ? { price: meta.effort.price } : {}) };
+    return _priced(model, [call], effort).cost;
+  }
+
   function _priced(model, calls, effort) {
     // What was called, not the choice now: the pay choice may have changed mid-reply.
     if (!Array.isArray(calls) || !calls.length || calls.some(c => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(c.model))) return {};
@@ -909,9 +917,13 @@ const NiceChatView = (() => {
     for (const m of msgs) {
       if (m.id === uptoId) break;
       // A reply stopped part way goes with what it had said, marked as cut
-      // off; an empty, failed or unfinished one goes not at all.
+      // off. One with nothing to show (failed, or stopped before any text)
+      // says so, so the next question isn't read as one with the question it
+      // never answered. One still on its way goes not at all.
       if (m.role === 'assistant' && m.status) {
-        if (m.status === 'stopped' && String(m.text || '').trim()) out.push({ role: 'assistant', content: m.text + '\n\n[The user stopped this reply before it finished.]' });
+        const said = String(m.text || '').trim();
+        if (m.status === 'stopped') out.push({ role: 'assistant', content: said ? m.text + '\n\n[The user stopped this reply before it finished.]' : '[The user stopped this reply before it gave an answer.]' });
+        else if (m.status === 'error') out.push({ role: 'assistant', content: '[This reply failed before it gave an answer.]' });
         continue;
       }
       const names = (m.files || []).map(f => f.name).join(', ');
@@ -1316,7 +1328,7 @@ const NiceChatView = (() => {
     const attachments = asked ? _sentFiles.get(asked.id) : null;
     const history = _history(chatId, pending.id, asked && asked.id);
     const prompt = history.length && history[history.length - 1].role === 'user' ? history.pop().content : '';
-    let result = null, failure = null, search = false, effort = null;
+    let result = null, failure = null, search = false, effort = null, meta = null;
     try {
       const chat = ChatStore.chat(chatId);
       const browse = !!(chat && chat.browse);
@@ -1334,11 +1346,14 @@ const NiceChatView = (() => {
           {
             tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
             // Shown as it is written (a web search reply comes whole).
+            // nice-ai's first word on a streamed reply: a downgrade, the price.
+            onMeta: (m) => { meta = m; },
             onDelta: (text) => {
               if (turn.stop) return;
               _streamInto(turn, pending.id, text);
-              // Kept too, so a reload or a closed page doesn't lose it.
-              ChatStore.saveDraft(chatId, pending.id, text);
+              // Kept too, so a reload or a closed page doesn't lose it. Text
+              // means it was charged: its price goes with it.
+              ChatStore.saveDraft(chatId, pending.id, text, { cost: _draftCost(model, meta, effort) });
             },
           },
         );
@@ -1360,6 +1375,8 @@ const NiceChatView = (() => {
       }
       return;
     }
+    // Cut off by the page going: left as it is for the next load to settle.
+    if (_leaving) return;
     if (result && result.stopped) {
       ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || '') });
     } else if (failure || !result || result.error || !String(result.text || '').trim()) {
@@ -1453,6 +1470,18 @@ const NiceChatView = (() => {
   // The turn each stopped reply was stopped in: only that turn, when its
   // call comes back, may put the price on it (not a retry's turn after).
   const _stoppedBy = new Map();
+
+  /* The page is going (a reload, a closed window): the browser cuts the
+     replies on their way, and their failure ("network error") must not
+     overwrite them. They stay pending, with their drafts, and the next load
+     brings them back as stopped (ChatStore). If the page stays after all,
+     this clears. */
+  let _leaving = false;
+  if (typeof window !== 'undefined') {
+    const leave = () => { _leaving = true; setTimeout(() => { _leaving = false; }, 3000); };
+    window.addEventListener('beforeunload', leave);
+    window.addEventListener('pagehide', leave);
+  }
 
   function _stop(chatId) {
     const turn = _turns.get(chatId);

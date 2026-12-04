@@ -365,7 +365,7 @@ const AgentExecutor = (() => {
       try {
         llmResponse = await _callLLM(
           agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, shouldStop: stopped }
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped }
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
@@ -998,7 +998,7 @@ const AgentExecutor = (() => {
     const canStreamHere = !ownKey || (typeof OwnKeys !== 'undefined' && OwnKeys.canStream && OwnKeys.canStream());
     const streamOpts = (canStreamHere && callOpts && typeof callOpts.onDelta === 'function'
       && !requestBody.web_search && !(Array.isArray(toolsSchema) && toolsSchema.length))
-      ? { onDelta: callOpts.onDelta, shouldStop: callOpts.shouldStop }
+      ? { onDelta: callOpts.onDelta, onMeta: callOpts.onMeta, shouldStop: callOpts.shouldStop }
       : null;
     if (streamOpts && !ownKey) requestBody.stream = true;
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
@@ -1183,7 +1183,7 @@ const AgentExecutor = (() => {
      attempt would be charged again. A reply cut off part way is an error
      too, not a finished reply. */
   const FIRST_READ_MS = 1500;
-  async function _invokeStream(body, { onDelta, shouldStop } = {}) {
+  async function _invokeStream(body, { onDelta, shouldStop, onMeta } = {}) {
     let res;
     try {
       const client = SB.client || {};
@@ -1232,7 +1232,12 @@ const AgentExecutor = (() => {
       if (!data) return;
       let p;
       try { p = JSON.parse(data); } catch { return; }
-      if (event === 'meta') { Object.assign(meta, p); return; }
+      if (event === 'meta') {
+        Object.assign(meta, p);
+        // The caller learns what this reply costs as soon as nice-ai says.
+        if (onMeta) { try { onMeta({ ...meta }); } catch { /* the caller's own */ } }
+        return;
+      }
       if (p.type === 'content_block_delta' && p.delta && p.delta.type === 'text_delta' && typeof p.delta.text === 'string') {
         text += p.delta.text;
         if (onDelta) onDelta(text);
