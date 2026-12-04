@@ -821,7 +821,11 @@ const NiceChatView = (() => {
 
   /* ── Sending ── */
   function _signedIn() { return !!State.get('user'); }
-  function _ownKey(id) { return typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(id); }
+  // On the user's own key: an own-key model, or a La Forge one they pay for with their key.
+  function _ownKey(id) {
+    if (typeof OwnKeys === 'undefined') return false;
+    return OwnKeys.isOwnKey(typeof LLMConfig !== 'undefined' && LLMConfig.resolve ? LLMConfig.resolve(id) : id);
+  }
 
   function _pickedModel() {
     const root = _el && _el.querySelector('#nc-model');

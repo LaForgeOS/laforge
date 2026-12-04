@@ -146,6 +146,7 @@ const Utils = (() => {
     sideFolded: 'nice-side-folded',
     modelKind: 'nice-model-kind',
     ownModels: 'nice-own-models',
+    payWith: 'nice-pay-with',
     consentPrompted: 'nice-consent-prompted',
     plan: 'nice-plan',
     stripeMode: 'nice-stripe-mode',

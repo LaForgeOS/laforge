@@ -54,15 +54,7 @@ const VaultView = (() => {
       <div class="vault-wrap">
 
 
-        ${typeof OwnKeys !== 'undefined' && OwnKeys.available() ? `
-        <!-- Models on the user's own keys (desktop app) -->
-        <div class="vault-section">
-          <div class="vault-section-hdr">
-            <h3 class="vault-section-title">Your own API keys</h3>
-            <button class="btn btn-sm" id="vault-own-keys">API keys</button>
-          </div>
-          <p class="vault-stacks-intro">Use models on your own provider keys in the desktop app. The provider bills you, not La Forge. Switch on the ones you want in API keys: they join the model menus in the chat and in Code.</p>
-        </div>` : ''}
+        ${_renderOwnSection()}
 
         ${slot ? '' : _renderKindPicker()}
 
@@ -93,6 +85,63 @@ const VaultView = (() => {
     `;
 
     _bindEvents(el);
+    // The key lists say which cards can pay with a key: draw again once
+    // they are in (a no-op when already loaded).
+    if (_hasOwnKeys() && !_ownLoaded) { _ownLoaded = true; OwnKeys.load(); }
+  }
+
+  /* ── Paying with the user's own key (desktop app, OwnKeys) ───── */
+  const _hasOwnKeys = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
+  let _ownLoaded = false;
+  const OWN_LIMITS = 'On your key the reply arrives all at once, with no effort levels.';
+
+  /* Under a card's switch: in the desktop app with a key for its maker,
+     "Pay with" La Forge tokens or that key; on the website, where keys
+     can't be kept, a pointer to the desktop app. Nothing for a model with
+     no twin on its maker's API. */
+  function _payHTML(model) {
+    if (typeof OwnKeys === 'undefined' || !ModelCatalog.ownTwin || !ModelCatalog.ownTwin(model.id)) return '';
+    const maker = OwnKeys.twinMaker(model.id);
+    if (!_hasOwnKeys()) return `<p class="vault-pay-note">Use your own ${_esc(maker)} key in the desktop app</p>`;
+    if (!OwnKeys.twin(model.id)) return '';
+    const key = OwnKeys.payWith(model.id) === 'key';
+    const btn = (how, label) => `<button type="button" data-pay="${how}" aria-pressed="${(how === 'key') === key}">${_esc(label)}</button>`;
+    return `<div class="vault-pay-row">
+          <span class="vault-pay-label" id="vault-pay-${Utils.escAttr(model.id)}">Pay with</span>
+          <div class="vault-pay" role="group" aria-labelledby="vault-pay-${Utils.escAttr(model.id)}" data-pay-model="${Utils.escAttr(model.id)}">
+            ${btn('tokens', 'La Forge tokens')}${btn('key', 'My ' + maker + ' key')}
+          </div>
+        </div>
+        ${key ? `<p class="vault-pay-note">${_esc(OWN_LIMITS)}</p>` : ''}`;
+  }
+
+  /* The models the user's keys unlock that La Forge doesn't list (a key's
+     models that are no La Forge model's twin), each with its switch for
+     the chat's and Code's menus (OwnKeys.setOn). Desktop app only. */
+  function _renderOwnSection() {
+    if (!_hasOwnKeys()) return '';
+    const twins = new Set(MODEL_CATALOG.map(m => OwnKeys.twin(m.id)).filter(Boolean));
+    const extra = OwnKeys.models().filter(m => !twins.has(m.id));
+    const rows = extra.map(m => `
+            <div class="intg-list-row vault-own-row">
+              <span class="intg-list-name">${_esc(m.label)}</span>
+              <span class="vault-model-row-maker">${_esc(m.providerLabel)}</span>
+              <label class="vault-toggle">
+                <input type="checkbox" data-own-model="${Utils.escAttr(m.id)}" ${OwnKeys.isOn(m.id) ? 'checked' : ''} aria-label="${Utils.escAttr(m.label + ', ' + m.providerLabel)}">
+                <span class="vault-toggle-slider"></span>
+              </label>
+            </div>`).join('');
+    return `
+        <!-- Models on the user's own keys (desktop app) -->
+        <div class="vault-section">
+          <div class="vault-section-hdr">
+            <h3 class="vault-section-title">From your keys</h3>
+            <button class="btn btn-sm" id="vault-own-keys">API keys</button>
+          </div>
+          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model below can run on its maker's key instead of tokens: pick "Pay with" on its card, and the maker bills you. These are the other models your keys unlock; switch on the ones you want in the chat and Code.</p>
+          ${rows ? `<div class="intg-list-container vault-own-list">${rows}</div>`
+            : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on La Forge\'s list below.' : 'Add a key in API keys to use models on your own account.'}</p>`}
+        </div>`;
   }
 
   /* ── Which models the menus show (LLMConfig.kind) ────────────── */
@@ -151,7 +200,10 @@ const VaultView = (() => {
     const isFree = TokenConfig.isFreeModel(model.id);
     const pool = TokenConfig.poolFor(model.id);
     const isOn = !!enabled[model.id] || isFree;
+    // Paid with the user's own key, a model needs no sign-in.
+    if (!available && typeof LLMConfig !== 'undefined' && LLMConfig.planAllows) available = LLMConfig.planAllows(model.id);
     const lockedCls = available ? '' : 'vault-model-locked';
+    const pay = _payHTML(model);
     const tierClass = isFree ? 'tier-free' : `tier-${pool}`;
     const weightLabel = typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(model.id) : '';
 
@@ -178,6 +230,7 @@ const VaultView = (() => {
         <span class="intg-list-transport vault-model-row-cost vault-model-cost">${_esc(weightLabel)}</span>
         ${docs ? `<a class="vault-model-docs" href="${Utils.escAttr(docs)}" target="_blank" rel="noopener noreferrer" aria-label="${Utils.escAttr(model.provider + ' docs for ' + model.name)}">Docs <svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-external"/></svg></a>` : ''}
         ${toggle}
+        ${pay ? `<div class="vault-model-row-pay">${pay}</div>` : ''}
       </div>`;
     }
     const logo = icon
@@ -197,6 +250,7 @@ const VaultView = (() => {
         <div class="mcp-catalog-tools" aria-label="What it can read">
           ${_inputs(model).map(t => `<span class="mcp-tool-pill">${_esc(t)}</span>`).join('')}
         </div>
+        ${pay}
         <div class="vault-model-bars">
           <span class="vault-model-bar"><span class="vault-model-bar-label">Speed</span> <span class="vault-model-speed">${SPEED_BARS[model.speed] || ''}</span></span>
           <span class="vault-model-bar"><span class="vault-model-bar-label">Quality</span> <span class="vault-model-quality">${QUALITY_BARS[model.quality] || ''}</span></span>
@@ -256,6 +310,14 @@ const VaultView = (() => {
     }));
     const ownKeys = el.querySelector('#vault-own-keys');
     if (ownKeys) ownKeys.addEventListener('click', () => { OwnKeys.load(); OwnKeys.openKeys(ownKeys); });
+    el.querySelectorAll('.vault-pay').forEach(group => group.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pay]');
+      if (!b || b.getAttribute('aria-pressed') === 'true') return;
+      OwnKeys.setPayWith(group.dataset.payModel, b.dataset.pay);
+      render(el);
+      el.querySelector(`.vault-pay[data-pay-model="${CSS.escape(group.dataset.payModel)}"] [data-pay="${b.dataset.pay}"]`)?.focus();
+    }));
+    el.querySelectorAll('input[data-own-model]').forEach(cb => cb.addEventListener('change', () => OwnKeys.setOn(cb.dataset.ownModel, cb.checked)));
     el.querySelectorAll('.vault-toggle input[type="checkbox"]').forEach(cb => {
       cb.addEventListener('change', () => {
         const modelId = cb.dataset.model;
@@ -307,6 +369,14 @@ const VaultView = (() => {
     if (_planKey() !== _drawn) render(_el);
   }
   if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
+  // The key lists loaded or changed (a key added or removed in API keys):
+  // what the cards can pay with changes.
+  if (typeof document !== 'undefined' && typeof OwnKeys !== 'undefined') {
+    document.addEventListener(OwnKeys.EVENT, (e) => {
+      if (!e.detail || e.detail.kind !== 'models') return;
+      if (_el && _el.isConnected && _el.querySelector('.vault-wrap')) render(_el);
+    });
+  }
   if (typeof State !== 'undefined' && State.on) State.on('user', _onPlan);
 
   return { title, render, MODEL_CATALOG };

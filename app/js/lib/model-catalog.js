@@ -161,6 +161,33 @@
 
   // Providers of models on the user's own keys ('byo:<provider>:<model>'),
   // by the desktop app's provider id. Groq hosts other makers' models.
+  /* The same model on the maker's own API, for a user who pays with their
+     own key (desktop app; OwnKeys.resolve). Mirrors nice-ai's
+     ANTHROPIC_ / OPENAI_ / GEMINI_MODEL_MAP: when a client id is pointed at
+     a new upstream model there, point it here too. A twin the key's model
+     list doesn't have is simply not offered, so a stale entry falls back to
+     tokens rather than calling a model that isn't there. No twin: the free
+     models (nothing to save), GPT-5.3 Codex (the desktop app's OpenAI path
+     has no Responses API) and Gemma (not on Gemini's list). */
+  const OWN_KEY_TWINS = {
+    'claude-5-5-haiku':  'anthropic:claude-haiku-5-5',
+    'claude-4-6-sonnet': 'anthropic:claude-sonnet-5-5',
+    'claude-4-7-opus':   'anthropic:claude-opus-5-5',
+    'claude-5-2-fable':  'anthropic:claude-fable-5-2',
+    'gpt-5-mini':        'openai:gpt-6-luna',
+    'gpt-6-1-terra':     'openai:gpt-6.1-terra',
+    'openai-o3':         'openai:gpt-6.2-sol',
+    'gpt-5-4-pro':       'openai:gpt-6.2-astra',
+    'gemini-2-5-pro':    'google:gemini-4-carbon',
+  };
+  /** { provider, model } of a catalog model's twin on its maker's API, or null. */
+  function ownTwin(id) {
+    const t = OWN_KEY_TWINS[id];
+    if (!t) return null;
+    const at = t.indexOf(':');
+    return { provider: t.slice(0, at), model: t.slice(at + 1) };
+  }
+
   const OWN_KEY_PROVIDERS = {
     anthropic: 'Anthropic', google: 'Google', openai: 'OpenAI', xai: 'xAI',
     deepseek: 'DeepSeek', moonshot: 'Moonshot AI', nvidia: 'NVIDIA',
@@ -192,5 +219,5 @@
     return { id: providerId(p), name: p, icon: model?.icon || '🤖', color: '#666', url: '' };
   });
 
-  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, getById, isOpen, listProviders, providerColor, providerIcon, docsUrl };
+  return { MODEL_CATALOG, LLM_MODELS, LLM_PROVIDERS, PROVIDER_COLORS, OWN_KEY_PROVIDERS, getById, isOpen, listProviders, providerColor, providerIcon, docsUrl, ownTwin };
 }));

@@ -1,0 +1,116 @@
+/**
+ * Paying for a La Forge model with the user's own key (desktop app): the
+ * per-model choice (OwnKeys.payWith), the twin it resolves to
+ * (ModelCatalog.ownTwin, mirroring nice-ai's *_MODEL_MAPs), and what
+ * follows from it: no token price, no effort levels, no sign-in, and the
+ * request going to the desktop app instead of nice-ai.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+function fakeLlm(models = { anthropic: [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }, { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5' }] }) {
+  return {
+    providers: vi.fn(async () => Object.keys(models).map(id => ({ id, label: ModelCatalog.OWN_KEY_PROVIDERS[id] || id, hasKey: true }))),
+    models: vi.fn(async (p) => models[p] || []),
+    chat: vi.fn(async () => ({ content: [{ type: 'text', text: 'from my key' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } })),
+  };
+}
+
+beforeEach(() => {
+  OwnKeys._test.reset();
+  localStorage.removeItem(Utils.KEYS.payWith);
+  localStorage.removeItem(Utils.KEYS.ownModels);
+  delete window.NiceDesktop;
+});
+afterEach(() => { delete window.NiceDesktop; });
+
+describe('the twin map', () => {
+  it("points each paid Anthropic, OpenAI and Google model at nice-ai's upstream model", () => {
+    // Mirrors nice-ai's ANTHROPIC_ / OPENAI_ / GEMINI_MODEL_MAP: change both together.
+    const map = Object.fromEntries(ModelCatalog.MODEL_CATALOG.map(m => [m.id, ModelCatalog.ownTwin(m.id)]).filter(([, t]) => t));
+    expect(map).toEqual({
+      'claude-5-5-haiku': { provider: 'anthropic', model: 'claude-haiku-5-5' },
+      'claude-4-6-sonnet': { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+      'claude-4-7-opus': { provider: 'anthropic', model: 'claude-opus-5-5' },
+      'claude-5-2-fable': { provider: 'anthropic', model: 'claude-fable-5-2' },
+      'gpt-5-mini': { provider: 'openai', model: 'gpt-6-luna' },
+      'gpt-6-1-terra': { provider: 'openai', model: 'gpt-6.1-terra' },
+      'openai-o3': { provider: 'openai', model: 'gpt-6.2-sol' },
+      'gpt-5-4-pro': { provider: 'openai', model: 'gpt-6.2-astra' },
+      'gemini-2-5-pro': { provider: 'google', model: 'gemini-4-carbon' },
+    });
+  });
+
+  it('gives no twin to the free models, which cost nothing anyway', () => {
+    for (const m of ModelCatalog.MODEL_CATALOG) {
+      if (TokenConfig.isFreeModel(m.id)) expect(ModelCatalog.ownTwin(m.id), m.id).toBeNull();
+    }
+  });
+});
+
+describe('paying with my key', () => {
+  it('pays with tokens until the user picks their key, and remembers the pick on this computer', () => {
+    expect(OwnKeys.payWith('claude-4-7-opus')).toBe('tokens');
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    expect(OwnKeys.payWith('claude-4-7-opus')).toBe('key');
+    expect(JSON.parse(localStorage.getItem(Utils.KEYS.payWith))).toEqual({ 'claude-4-7-opus': 'key' });
+    OwnKeys.setPayWith('claude-4-7-opus', 'tokens');
+    expect(localStorage.getItem(Utils.KEYS.payWith)).toBe('{}');
+  });
+
+  it("goes to the twin only when the user's key lists it", async () => {
+    window.NiceDesktop = { llm: fakeLlm() };
+    await OwnKeys.load();
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    OwnKeys.setPayWith('claude-5-2-fable', 'key'); // not on this key's list
+    OwnKeys.setPayWith('gpt-5-mini', 'key');       // no OpenAI key
+    expect(LLMConfig.resolve('claude-4-7-opus')).toBe('byo:anthropic:claude-opus-5-5');
+    expect(LLMConfig.resolve('claude-5-2-fable')).toBe('claude-5-2-fable');
+    expect(LLMConfig.resolve('gpt-5-mini')).toBe('gpt-5-mini');
+    expect(LLMConfig.resolve('claude-4-6-sonnet')).toBe('claude-4-6-sonnet'); // tokens
+  });
+
+  it('does nothing on the website, where keys are not kept', () => {
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    expect(OwnKeys.twin('claude-4-7-opus')).toBeNull();
+    expect(LLMConfig.resolve('claude-4-7-opus')).toBe('claude-4-7-opus');
+    expect(LLMConfig.costLabel('claude-4-7-opus')).toMatch(/tokens a message/);
+  });
+
+  it('shows no token price, no effort levels and needs no sign-in on the key', async () => {
+    window.NiceDesktop = { llm: fakeLlm() };
+    await OwnKeys.load();
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    expect(LLMConfig.cost('claude-4-7-opus', 'high')).toBe(0);
+    expect(LLMConfig.costLabel('claude-4-7-opus')).toBe('Your own key');
+    expect(LLMConfig.costLabel('claude-4-7-opus', 'max')).toBe('Your own key');
+    expect(LLMConfig.effortChoices('claude-4-7-opus', { streamed: true })).toEqual([]);
+    expect(LLMConfig.planAllows('claude-4-7-opus')).toBe(true);
+    expect(LLMConfig.label('claude-4-7-opus')).toBe('Claude Opus 5.5');
+    // The same model on tokens keeps its price.
+    expect(LLMConfig.costLabel('claude-4-6-sonnet')).toMatch(/tokens a message/);
+  });
+
+  it('sends the request to the desktop app, not nice-ai, with no effort level or stream', async () => {
+    const llm = fakeLlm();
+    window.NiceDesktop = { llm };
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    const invoke = vi.fn();
+    const savedSB = globalThis.SB;
+    globalThis.SB = { ...savedSB, functions: { invoke } };
+    try {
+      // The key lists aren't loaded yet: the call waits for them.
+      const turn = await AgentExecutor.converse(
+        { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+        { tools: [], maxSteps: 1, effort: 'high', onDelta: () => {} },
+      ).send('Hi');
+      expect(invoke).not.toHaveBeenCalled();
+      expect(llm.chat).toHaveBeenCalledTimes(1);
+      const body = llm.chat.mock.calls[0][0];
+      expect(body.model).toBe('byo:anthropic:claude-opus-5-5');
+      expect(body.effort).toBeUndefined();
+      expect(body.stream).toBeUndefined();
+      expect(turn.text).toBe('from my key');
+    } finally { globalThis.SB = savedSB; }
+  });
+});
