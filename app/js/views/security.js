@@ -146,8 +146,8 @@ const SecurityView = (() => {
   function _paintSignIn() {
     const box = _fill('signin', _signInBody(State.get(State.KEYS.user)));
     box?.querySelector('#sec-signout-everywhere')?.addEventListener('click', async (e) => {
-      if (!confirm('Sign out of all devices? Every session on your account ends, including this one.')) return;
       const btn = e.currentTarget;
+      if (!await Confirm.ask({ title: 'Sign out of all devices?', message: 'Every session on your account ends, including this one.', confirm: 'Sign out everywhere', danger: true })) return;
       btn.disabled = true;
       try {
         await NICE.signOut({ scope: 'global' });
@@ -165,7 +165,7 @@ const SecurityView = (() => {
       btn.disabled = true;
       try {
         if (btn.dataset.action === 'on') await TwoStep.openSetup();
-        else if (confirm('Turn off two-step sign-in? La Forge will stop asking for a code when you sign in.')) await TwoStep.turnOff(_twoStep.factor.id);
+        else if (await Confirm.ask({ title: 'Turn off two-step sign-in?', message: 'La Forge will stop asking for a code when you sign in.', confirm: 'Turn off', danger: true })) await TwoStep.turnOff(_twoStep.factor.id);
       } catch (err) {
         if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in', message: err?.message || 'Something went wrong. Try again.', type: 'error' });
       }
@@ -173,7 +173,7 @@ const SecurityView = (() => {
     });
     box?.querySelector('#sec-codes-btn')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
-      if (btn.dataset.replace && !confirm('Make new recovery codes? Your old codes stop working.')) return;
+      if (btn.dataset.replace && !await Confirm.ask({ title: 'Make new recovery codes?', message: 'Your old codes stop working.', confirm: 'Make new codes', danger: true })) return;
       btn.disabled = true;
       try {
         await TwoStep.showCodes(await TwoStep.newCodes());

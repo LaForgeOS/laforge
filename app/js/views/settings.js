@@ -386,8 +386,8 @@ const SettingsView = (() => {
     });
 
     // Reset
-    document.getElementById('btn-reset-settings')?.addEventListener('click', () => {
-      if (!confirm('Reset all settings to defaults?')) return;
+    document.getElementById('btn-reset-settings')?.addEventListener('click', async () => {
+      if (!await Confirm.ask({ title: 'Reset all settings?', message: 'Every setting on this page goes back to its default.', confirm: 'Reset', danger: true })) return;
       localStorage.removeItem(Utils.KEYS.settings);
       render(el);
     });
@@ -406,8 +406,8 @@ const SettingsView = (() => {
     });
 
     // Clear cache
-    document.getElementById('btn-clear-cache')?.addEventListener('click', () => {
-      if (!confirm('Clear all cached data? This will not affect your account.')) return;
+    document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
+      if (!await Confirm.ask({ title: 'Clear cached data?', message: 'This does not affect your account.', confirm: 'Clear', danger: true })) return;
       [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font].forEach(k => localStorage.removeItem(k));
       render(el);
     });
@@ -415,8 +415,8 @@ const SettingsView = (() => {
     // Every other sign-out ends only this device's session. This one ends them
     // all, for a lost device or a shared computer left signed in.
     document.getElementById('btn-signout-everywhere')?.addEventListener('click', async (e) => {
-      if (!confirm('Sign out of all devices? Every session on your account ends, including this one.')) return;
       const btn = e.currentTarget;
+      if (!await Confirm.ask({ title: 'Sign out of all devices?', message: 'Every session on your account ends, including this one.', confirm: 'Sign out everywhere', danger: true })) return;
       btn.disabled = true;
       try {
         await NICE.signOut({ scope: 'global' });

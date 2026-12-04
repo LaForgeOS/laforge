@@ -474,14 +474,29 @@ test.describe('Dashboard', () => {
     await expect(page.locator('.nc-bubble')).toHaveText('Hello <i>there</i>');
     await expect(page.locator('.nc-msg-assistant .nc-who')).toHaveText('Gemini 3.5 Flash-Lite');
     await expect(page.locator('.nc-msg-assistant strong')).toHaveText('back');
-    // Its menu deletes it, and the chat page goes back to NICE.
-    await page.evaluate(() => { window.confirm = () => true; });
-    const row = page.locator('#side-ships .side-chat-row');
+    // Archive puts it under Archived and leaves for NICE; Unarchive brings it back.
+    const row = page.locator('#side-ships .side-chat-row').first();
     await row.hover();
     await row.locator('.side-ship-more').click();
-    await expect(page.locator('#side-ship-menu').getByRole('menuitem')).toHaveText(['Rename', 'Delete']);
-    await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(page.locator('#side-ship-menu').getByRole('menuitem')).toHaveText(['Rename', 'Archive', 'Delete']);
+    await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Archive' }).click();
     await page.waitForFunction(() => location.hash === '#/');
+    await page.locator('.side-archived-toggle').click();
+    const archivedRow = page.locator('#side-archived-list .side-chat-row');
+    await expect(archivedRow).toHaveCount(1);
+    await archivedRow.hover();
+    await archivedRow.locator('.side-ship-more').click();
+    await expect(page.locator('#side-ship-menu').getByRole('menuitem')).toHaveText(['Unarchive', 'Delete']);
+    await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Unarchive' }).click();
+    await expect(page.locator('.side-archived')).toHaveCount(0);
+    // Delete asks in the app's own box (window.confirm can answer no unseen), then deletes.
+    const back = page.locator('#side-ships .side-chat-row').first();
+    await back.hover();
+    await back.locator('.side-ship-more').click();
+    await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Delete' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText("can't be undone");
+    await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect(page.locator('#side-ships .side-chat')).toHaveCount(0);
     // The switch holds NICE and Code only.
     await expect(page.locator('.app-mode .app-mode-btn')).toHaveCount(2);
