@@ -328,7 +328,8 @@ const ChatStore = (() => {
       else delete m.suggest;
     }
     if ('pages' in patch) { const pg = _pages(patch.pages); if (pg.length) m.pages = pg; else delete m.pages; _trimPages(data); }
-    if ('cost' in patch) { const n = Math.floor(Number(patch.cost)); if (n >= 0 && n < 1e6) m.cost = n; else delete m.cost; }
+    // No cost (null) clears it: Number(null) is 0, which would read "Free".
+    if ('cost' in patch) { const n = patch.cost == null ? NaN : Math.floor(Number(patch.cost)); if (n >= 0 && n < 1e6) m.cost = n; else delete m.cost; }
     if ('searchNote' in patch) { if (patch.searchNote) m.searchNote = String(patch.searchNote).slice(0, 20); else delete m.searchNote; }
     _write(data, { type: 'message', chatId, id });
     return m;

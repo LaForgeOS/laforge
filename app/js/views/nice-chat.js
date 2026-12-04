@@ -337,7 +337,8 @@ const NiceChatView = (() => {
   // tokens nice-ai took for it. Replies from before prices were kept, and
   // own-key replies, show none.
   function _costHTML(m) {
-    if (m.status || typeof m.cost !== 'number') return '';
+    // A stopped reply shows what it cost too: nice-ai charged it when it started.
+    if ((m.status && m.status !== 'stopped') || typeof m.cost !== 'number') return '';
     const text = m.cost ? `${m.cost.toLocaleString()} ${m.cost === 1 ? 'token' : 'tokens'}` : 'Free';
     return `<span class="nc-cost" title="What this reply cost from your balance">${_esc(text)}</span>`;
   }
@@ -1341,7 +1342,17 @@ const NiceChatView = (() => {
     if (_turns.get(chatId) === turn) _turns.delete(chatId);
     _clearLive(pending.id, turn);
     // Stop already marked this reply; a retry may own the message by now.
-    if (turn.stop || !ChatStore.chat(chatId)) return;
+    if (turn.stop || !ChatStore.chat(chatId)) {
+      // What the stopped call cost (nice-ai charges a reply once it starts),
+      // onto the reply this turn stopped, if it is still that reply.
+      if (_stoppedBy.get(pending.id) === turn) {
+        _stoppedBy.delete(pending.id);
+        const m = result && ChatStore.chat(chatId) ? ChatStore.messages(chatId).find(x => x.id === pending.id) : null;
+        const priced = m ? _priced(model, result.calls, effort) : {};
+        if (m && m.status === 'stopped' && typeof priced.cost === 'number') ChatStore.updateMessage(chatId, pending.id, priced);
+      }
+      return;
+    }
     if (result && result.stopped) {
       ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || '') });
     } else if (failure || !result || result.error || !String(result.text || '').trim()) {
@@ -1432,6 +1443,10 @@ const NiceChatView = (() => {
     return null;
   }
 
+  // The turn each stopped reply was stopped in: only that turn, when its
+  // call comes back, may put the price on it (not a retry's turn after).
+  const _stoppedBy = new Map();
+
   function _stop(chatId) {
     const turn = _turns.get(chatId);
     if (!turn) return;
@@ -1445,6 +1460,7 @@ const NiceChatView = (() => {
     // Pieces that land after this are dropped (onDelta checks turn.stop).
     const partial = last ? _liveText(last.id) : '';
     if (last) _clearLive(last.id);
+    if (last) _stoppedBy.set(last.id, turn);
     if (last) ChatStore.updateMessage(chatId, last.id, { status: 'stopped', text: partial });
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
   }

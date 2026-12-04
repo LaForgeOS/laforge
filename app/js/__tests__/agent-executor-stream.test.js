@@ -143,3 +143,75 @@ describe('AgentExecutor streaming', () => {
     expect(cancelled).toBe(true);
   });
 });
+
+describe('AgentExecutor streaming, stopped', () => {
+  it('reports the price of a call that was stopped part way (nice-ai charged it)', async () => {
+    let stop = false;
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(ev('meta', { effort: { level: 'high', price: 8 } }) + delta('Part')));
+      },
+    });
+    globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, effort: 'high', onDelta: () => { stop = true; }, shouldStop: () => stop },
+    ).send('Hi');
+    expect(turn.stopped).toBe(true);
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, price: 8 }]);
+  });
+});
+
+describe('AgentExecutor streaming, stopped before the first chunk', () => {
+  it("still reads nice-ai's meta, so a downgraded reply is priced free", async () => {
+    // Stop is pressed while the request waits for its first bytes.
+    let stop = false;
+    const body = new ReadableStream({
+      start(c) { c.enqueue(new TextEncoder().encode(ev('meta', { downgraded: { from: 'claude-4-7-opus', to: 'gemini-2-5-flash' } }))); },
+    });
+    globalThis.fetch = vi.fn(async () => { stop = true; return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }); });
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, shouldStop: () => stop },
+    ).send('Hi');
+    expect(turn.stopped).toBe(true);
+    expect(turn.calls).toHaveLength(1);
+    expect(turn.calls[0].downgraded).toBeTruthy();
+  });
+
+  it('gives up waiting for a first chunk that does not come, so Stop still works', async () => {
+    let stop = false;
+    let cancelled = false;
+    const body = new ReadableStream({ start() {}, cancel() { cancelled = true; } }); // silent
+    globalThis.fetch = vi.fn(async () => { stop = true; return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }); });
+    const t = Date.now();
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, shouldStop: () => stop },
+    ).send('Hi');
+    expect(turn.stopped).toBe(true);
+    expect(cancelled).toBe(true);
+    expect(Date.now() - t).toBeLessThan(2500);
+  });
+});
+
+describe('AgentExecutor streaming, meta in pieces', () => {
+  it('keeps reading an early Stop until the first event is whole', async () => {
+    let stop = false;
+    const text = ev('meta', { downgraded: { from: 'claude-4-7-opus', to: 'gemini-2-5-flash' } });
+    const mid = Math.floor(text.length / 2);
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(text.slice(0, mid)));
+        setTimeout(() => c.enqueue(new TextEncoder().encode(text.slice(mid))), 50);
+      },
+    });
+    globalThis.fetch = vi.fn(async () => { stop = true; return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }); });
+    const turn = await AgentExecutor.converse(
+      { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+      { tools: [], maxSteps: 1, onDelta: () => {}, shouldStop: () => stop },
+    ).send('Hi');
+    expect(turn.stopped).toBe(true);
+    expect(turn.calls[0].downgraded).toBeTruthy();
+  });
+});
