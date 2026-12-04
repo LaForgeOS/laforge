@@ -1,0 +1,76 @@
+/* ═══════════════════════════════════════════════════════════════════
+   NICE — ContextMeter
+   How full a model's context window the next message would be: the ring
+   beside the NICE chat's model menu. "Used" is what the next send puts in
+   the window. After a reply whose provider reported its input, that
+   figure plus the reply and the new draft (estimated); before one, the
+   whole conversation estimated (TokenConfig.estimateInputTokens, about
+   four characters a token) and labelled as approximate.
+   The tokens here are the model's text tokens, not La Forge's balance.
+═══════════════════════════════════════════════════════════════════ */
+const ContextMeter = (() => {
+  const BUSY_AT = 0.8;
+  const STOP_AT = 0.95;
+
+  /** The model's context window in its own tokens, or 0 when unknown. */
+  function windowFor(id) {
+    if (typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey && OwnKeys.isOwnKey(id)) return 0;
+    const m = typeof ModelCatalog !== 'undefined' && ModelCatalog.getById ? ModelCatalog.getById(id) : null;
+    return m && Number.isFinite(m.context) && m.context > 0 ? m.context : 0;
+  }
+
+  const _est = (messages) => (typeof TokenConfig !== 'undefined' && TokenConfig.estimateInputTokens ? TokenConfig.estimateInputTokens(messages) : 0);
+
+  /* What the next message would put in the window.
+     history: the conversation as it will be sent ({ role, content });
+     reported: { inputTokens, model, after } for the latest reply whose
+     provider reported its input, `after` being that reply and anything
+     since, as messages; draft: the new user message. A reported figure
+     counts only for the model now picked (another counts differently);
+     otherwise the whole conversation is estimated. */
+  function measure({ model, history = [], reported = null, draft = null }) {
+    const window = windowFor(model);
+    if (!window) return null;
+    const exact = !!(reported && reported.inputTokens > 0 && reported.model === model);
+    const rest = exact ? (reported.after || []) : history;
+    const used = (exact ? reported.inputTokens : 0) + _est([...rest, ...(draft ? [draft] : [])]);
+    return { used, window, ratio: used / window, exact };
+  }
+
+  /** 'ok', 'busy' (past 80%) or 'stop' (past 95%). */
+  function level(ratio) {
+    return ratio >= STOP_AT ? 'stop' : ratio >= BUSY_AT ? 'busy' : 'ok';
+  }
+
+  /** 1234 → "1.2k", 375000 → "375k", 1048576 → "1.05M". */
+  function short(n) {
+    const r = (v, d) => String(Number(v.toFixed(d)));
+    if (n >= 1e6) return r(n / 1e6, n >= 1e7 ? 1 : 2) + 'M';
+    if (n >= 1e3) return r(n / 1e3, n >= 1e4 ? 0 : 1) + 'k';
+    return String(Math.round(n));
+  }
+
+  /** "Context window: 79% full · 375k of 475k text tokens", "about" when estimated. */
+  function label(m) {
+    const pct = Math.min(999, Math.round(m.ratio * 100));
+    const about = m.exact ? '' : 'about ';
+    return `Context window: ${about}${pct}% full · ${about}${short(m.used)} of ${short(m.window)} text tokens`;
+  }
+
+  /** The ring: ink on a gray track, with a dot past 80% and 95%. */
+  function html(m) {
+    if (!m) return '';
+    const lv = level(m.ratio);
+    const text = label(m);
+    const C = 2 * Math.PI * 7;
+    const fill = Math.max(0, Math.min(1, m.ratio)) * C;
+    return `<button type="button" class="nc-ctx is-${lv}" id="nc-ctx" aria-label="${Utils.escAttr(text)}">`
+      + `<svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">`
+      + `<circle class="nc-ctx-track" cx="9" cy="9" r="7"/>`
+      + `<circle class="nc-ctx-fill" cx="9" cy="9" r="7" stroke-dasharray="${fill.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 9 9)"/>`
+      + `</svg>${lv === 'ok' ? '' : '<span class="nc-ctx-dot" aria-hidden="true"></span>'}`
+      + `<span class="nc-ctx-tip" role="tooltip">${Utils.esc(text)}</span></button>`;
+  }
+
+  return { BUSY_AT, STOP_AT, windowFor, measure, level, short, label, html };
+})();
