@@ -400,9 +400,7 @@ const CodeView = (() => {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
     if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return `${name} (your own key)`;
     if (!LLMConfig.cost(m.id)) return `${name} (free)`;
-    const r = TokenConfig.rateFor(m.id);
-    const d = (v) => '$' + Number(v.toFixed(2));
-    return `${name} (${d(r.input)} / ${d(r.output)} per 1M tokens, asks above 5¢ a step)`;
+    return `${name} (${TokenConfig.ratePair(m.id)} per 1M tokens, asks above 5¢ a step)`;
   }
 
   function _modelOptions(current) {
@@ -649,7 +647,10 @@ const CodeView = (() => {
   }
 
   function _alwaysLabel(d) {
-    if (d.kind === 'cost') return 'Always allow for this conversation';
+    if (d.kind === 'cost') {
+      const name = typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(d.model) : d.model;
+      return `Always allow long steps on ${name} for this conversation`;
+    }
     if (d.kind === 'run') {
       return CodeTools.canRemember(d.command) ? 'Always allow ' + CodeTools.commandPrefix(d.command) : null;
     }

@@ -61,7 +61,7 @@ describe('TokenConfig — prices by real tokens', () => {
 
   it('names the rate per 1M tokens', () => {
     expect(TokenConfig.rateLabel('claude-4-6-sonnet')).toBe('$4 in · $20 out per 1M tokens');
-    expect(TokenConfig.rateLabel('nemotron-3-super')).toBe('$0.18 in · $0.9 out per 1M tokens');
+    expect(TokenConfig.rateLabel('nemotron-3-super')).toBe('$0.18 in · $0.90 out per 1M tokens');
   });
 
   it('prices a short message at 100 tokens in and 300 out', () => {

@@ -212,12 +212,20 @@ const TokenConfig = (() => {
     return '$' + (t.split('.')[1].length < 2 ? Number(t).toFixed(2) : t);
   }
 
+  /** A rate in $ per 1M tokens: "$4", "$0.20", "$16.80". */
+  const _rate = (v) => '$' + (Number.isInteger(v) ? String(v) : v.toFixed(2));
+
+  /** A model's rates in and out per 1M tokens: "$4 / $20", or null for a free model. */
+  function ratePair(modelId) {
+    const r = rateFor(modelId);
+    return r ? `${_rate(r.input)} / ${_rate(r.output)}` : null;
+  }
+
   /** A model's price per 1M tokens in words: "$4 in · $20 out per 1M tokens". */
   function rateLabel(modelId) {
     const r = rateFor(modelId);
     if (!r) return 'Free';
-    const n = (v) => '$' + Number(v.toFixed(2));
-    return `${n(r.input)} in · ${n(r.output)} out per 1M tokens`;
+    return `${_rate(r.input)} in · ${_rate(r.output)} out per 1M tokens`;
   }
 
   /* ── The balance ──────────────────────────────────────────── */
@@ -275,7 +283,7 @@ const TokenConfig = (() => {
 
   return {
     POOLS, MODELS, MARKUP,
-    getModel, poolFor, isFreeModel, modelsInPool, pricingFor, rateFor, costMicros, rateLabel,
+    getModel, poolFor, isFreeModel, modelsInPool, pricingFor, rateFor, costMicros, ratePair, rateLabel,
     EFFORT_LEVELS, effortLevels, effortDefault,
     monthlyAllowance, requiredAddon,
     availableMicros, defaultEnabledModels,

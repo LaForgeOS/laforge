@@ -27,7 +27,7 @@ describe('DocsView AI Models table', () => {
   it('prices each model per 1M tokens, with about what a short message costs', () => {
     const byName = Object.fromEntries(rows().map(r => [r[0], r]));
     expect(byName['Gemini 3.5 Flash-Lite'][2]).toBe('Free');
-    expect(byName['GPT-6 Luna'][2]).toBe('$0.2 / $1 per 1M tokens · about $0.0003 a short message');
+    expect(byName['GPT-6 Luna'][2]).toBe('$0.20 / $1 per 1M tokens · about $0.0003 a short message');
     expect(byName['Claude Sonnet 5.5'][2]).toBe(LLMConfig.costLabel('claude-4-6-sonnet'));
     expect(byName['Claude Sonnet 5.5'][2]).toBe('$4 / $20 per 1M tokens · about $0.0064 a short message');
   });

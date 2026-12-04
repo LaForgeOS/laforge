@@ -306,13 +306,11 @@ const LLMConfig = (() => {
     if (_own(id)) return 'Your own key';
     const n = cost(id);
     if (!n) return 'Free';
-    const r = TokenConfig.rateFor(id);
-    const d = (v) => '$' + Number(v.toFixed(2));
-    return `${d(r.input)} / ${d(r.output)} per 1M tokens · about ${TokenConfig.formatDollars(n)} a short message`;
+    return `${TokenConfig.ratePair(id)} per 1M tokens · about ${TokenConfig.formatDollars(n)} a short message`;
   }
 
   /* The user can run the model: free models always, paid ones once signed
-     in (they draw on the token balance, which nice-ai checks per message;
+     in (they draw on the credit, which nice-ai holds per reply;
      an empty balance keeps the model, and the reply says so). */
   function planAllows(id) {
     // The user's own key: their provider bills them, not La Forge.

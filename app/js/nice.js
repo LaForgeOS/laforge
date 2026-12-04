@@ -1703,7 +1703,9 @@ const NICE = (() => {
           table: 'credit_balances',
           filter: `user_id=eq.${user.id}`,
         }, (payload) => {
-          if (payload.new) State.set('token_balance', payload.new);
+          // A deleted row (the account going) clears the balance, not $0.00.
+          if (payload.eventType === 'DELETE') State.set('token_balance', null);
+          else if (payload.new) State.set('token_balance', payload.new);
         })
         .subscribe();
     }

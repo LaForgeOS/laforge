@@ -9189,12 +9189,12 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-task-pick select { flex:1 1 200px; min-width:0; }
 .wallet-task-out { display:flex; align-items:baseline; gap:8px; }
 .wallet-prices { display:flex; flex-direction:column; }
-.wallet-price-row { display:grid; grid-template-columns:minmax(0, 1fr) 100px minmax(0, 1fr); gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:var(--text-sm); }
+.wallet-price-row { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:var(--text-sm); }
 .wallet-price-row:first-child { border-top:0; }
 @media (max-width: 480px) {
   .wallet-card { padding:14px 14px; }
   .wallet-balance-used { text-align:left; }
-  .wallet-price-row { grid-template-columns:minmax(0, 1fr) 76px minmax(0, 1fr); gap:8px; }
+  .wallet-price-row { gap:8px; }
   .wallet-task-pick select { font-size:16px; } /* iOS zooms into smaller fields */
 }
 
@@ -9235,7 +9235,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-usage-pools { font-size: var(--text-xs); color: var(--text-muted); margin-left: auto; }
 .wallet-usage-list { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius, 10px); overflow: hidden; }
 .wallet-usage-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 64px 88px 80px; align-items: center; gap: 12px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px;
   padding: 10px 14px; border-top: 1px solid var(--border); font-size: var(--text-sm);
 }
 .wallet-usage-row:first-child { border-top: 0; }
@@ -9370,7 +9370,7 @@ html:has(.space-reactor) .jv-pp-reactor {
   .wallet-plan-grid, .wallet-balance-grid { grid-template-columns: 1fr; }
   .wallet-topup-grid { grid-template-columns: 1fr 1fr; }
   .wallet-usage-row, .wallet-tx-row { padding-left: 12px; padding-right: 12px; }
-  .wallet-usage-row { grid-template-columns: minmax(0, 1fr) 48px 64px 64px; gap: 8px; }
+  .wallet-usage-row { gap: 8px; }
   .wallet-usage-pools { margin-left: 0; width: 100%; }
   .upgrade-compare { font-size: .72rem; }
   .upgrade-compare th, .upgrade-compare td { padding: 6px 8px; }

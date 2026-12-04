@@ -1062,7 +1062,7 @@ describe('CodeView agent tools', () => {
       const { el, opts } = await started();
       const first = opts.onCostAsk(long);
       await flush();
-      expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow for this conversation');
+      expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow long steps on Claude Opus 5.5 for this conversation');
       click(el, 'always');
       await expect(first).resolves.toBe(true);
       await expect(opts.onCostAsk({ ...long, micros: 400000 })).resolves.toBe(true);

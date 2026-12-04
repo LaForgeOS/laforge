@@ -158,12 +158,11 @@ const WalletView = (() => {
             <div class="wallet-card-head"><h3 class="wallet-section-title">Prices</h3><span class="wallet-label">Per 1M text tokens, in and out</span></div>
             <div class="wallet-prices" role="table" aria-label="Price on each model">
               ${models.map(m => {
-                const r = TokenConfig.rateFor(m.id);
-                const d = (v) => '$' + Number(v.toFixed(2));
+                const pair = TokenConfig.ratePair(m.id);
                 return `
                 <div class="wallet-price-row" role="row">
                   <span role="cell">${_esc(m.name)}</span>
-                  <span class="wallet-usage-num" role="cell">${r ? `${d(r.input)} / ${d(r.output)}` : 'Free'}</span>
+                  <span class="wallet-usage-num" role="cell">${_esc(pair || 'Free')}</span>
                   <span class="wallet-usage-num wallet-label" role="cell">${m.cost ? 'about ' + _usd(m.cost) + ' a short message' : ''}</span>
                 </div>`;
               }).join('')}
@@ -356,6 +355,7 @@ const WalletView = (() => {
         .order('created_at', { ascending: false })
         .limit(20);
       if (error) throw error;
+      if (seq !== _renders) return;
       historyEl.innerHTML = _renderHistory(data || []);
     } catch {
       historyEl.innerHTML = '<p class="wallet-empty">Could not load your history.</p>';
