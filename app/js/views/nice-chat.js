@@ -1448,7 +1448,7 @@ const NiceChatView = (() => {
     // Cost more than shown (nice-ai counted pages or files the estimate
     // didn't): ask at nice-ai's price, and send it again for that.
     const raised = result && result.priceChanged;
-    if (raised && typeof raised.total === 'number' && !_leaving) {
+    if (raised && Number.isInteger(raised.total) && raised.total >= 0 && !_leaving) {
       const ok = typeof Confirm !== 'undefined' && Confirm.ask
         ? await Confirm.ask({ title: 'This message costs more', message: `It costs ${raised.blocks} × ${raised.base} tokens = ${raised.total} tokens.`, confirm: 'Send' })
         : false;
