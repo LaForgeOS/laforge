@@ -67,8 +67,10 @@ const WalletView = (() => {
     ];
   }
 
-  // Tasks for "What a task costs": [label, model calls it takes]. A chat
-  // reply is one call however long; Code calls the model at every step.
+  // Tasks for "What a task costs": [label, model calls it takes], each at the
+  // model's price (a message within its block). A chat reply is one call;
+  // Code calls the model at every step. A long message costs more (price by
+  // size), which the note under the result says.
   const TASKS = [
     ['A question in the chat', 1],
     ['A long report in the chat', 1],
@@ -150,13 +152,13 @@ const WalletView = (() => {
               <select id="wallet-task-kind" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
             </div>
             <div class="wallet-task-out"><span class="wallet-big" id="wallet-task-cost"></span> <span class="wallet-label" id="wallet-task-usd"></span></div>
-            <p class="wallet-note">A chat reply costs its model's price once, however long it is. Code charges at every step its agent takes.</p>
+            <p class="wallet-note">A chat message costs its model's price; a long message costs more, and the total shows before you send. Code charges at every step its agent takes, more for long steps.</p>
           </div>
         </section>
 
         <section class="wallet-section">
           <div class="wallet-card">
-            <div class="wallet-card-head"><h3 class="wallet-section-title">Price per message</h3><span class="wallet-label">Cents at the ${_usd(TokenConfig.packPrice(1100))} pack's rate</span></div>
+            <div class="wallet-card-head"><h3 class="wallet-section-title">Price per message</h3><span class="wallet-label">Cents at the ${_usd(TokenConfig.packPrice(1100))} pack's rate; a long message costs more</span></div>
             <div class="wallet-prices" role="table" aria-label="Price per message on each model">
               ${models.map(m => `
                 <div class="wallet-price-row" role="row">
