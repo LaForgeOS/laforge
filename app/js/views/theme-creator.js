@@ -183,15 +183,6 @@ const ThemeCreatorView = (() => {
           </div>
         </div>
 
-        <!-- HUD Dock Selection -->
-        <div class="tc-section">
-          <h2 class="tc-panel-title">HUD Dock Themes <span id="tc-dock-count" style="font-size:.6em;color:var(--text-muted);font-weight:400">${_getDockSelection().length}/11</span></h2>
-          <p class="tc-sub" style="margin:0 0 10px">Select up to 11 themes for the HUD quick-switch dock.</p>
-          <div class="tc-dock-grid" id="tc-dock-grid">
-            ${_renderDockSelection()}
-          </div>
-        </div>
-
         <!-- Colors -->
         <div class="tc-section">
           <h2 class="tc-panel-title">Colors</h2>
@@ -298,7 +289,6 @@ const ThemeCreatorView = (() => {
     `;
 
     _bindEvents(el);
-    _bindDockSelection(el);
   }
 
   function _bindEvents(el) {
@@ -559,59 +549,6 @@ const ThemeCreatorView = (() => {
         document.documentElement.style.setProperty(key, value);
       }
     } catch { /* ignore */ }
-  }
-
-  /* ── HUD Dock Selection ── */
-  const DOCK_STORAGE_KEY = Utils.KEYS.hudDockThemes;
-
-  function _getDockSelection() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(DOCK_STORAGE_KEY));
-      if (Array.isArray(saved) && saved.length) return saved;
-    } catch {}
-    // Default: the built-in themes — same set Theme.renderDock shows with no
-    // filter. Derived from the THEMES SSOT so it can't drift to dead theme ids.
-    return [...Theme.BUILTIN];
-  }
-
-  function _saveDockSelection(ids) {
-    localStorage.setItem(DOCK_STORAGE_KEY, JSON.stringify(ids));
-    // Re-render the HUD dock with only selected themes
-    Theme.renderDock(ids);
-  }
-
-  function _renderDockSelection() {
-    const selected = _getDockSelection();
-    const sorted = [...Theme.THEMES].sort((a, b) => a.name.localeCompare(b.name));
-    return sorted.map(t => {
-      const accent = t.accent || (t.preview && t.preview[1]) || '#888';
-      const checked = selected.includes(t.id) ? 'checked' : '';
-      return `
-        <label class="tc-dock-item" title="${Utils.escAttr(t.name)}">
-          <input type="checkbox" class="tc-dock-check" data-theme-id="${Utils.escAttr(t.id)}" ${checked} />
-          <span class="tc-dock-swatch" style="background:${Utils.escAttr(accent)}"></span>
-          <span class="tc-dock-name">${Utils.esc(t.name)}</span>
-        </label>`;
-    }).join('');
-  }
-
-  function _bindDockSelection(el) {
-    const MAX_DOCK = 11;
-    el.querySelectorAll('.tc-dock-check').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const checked = el.querySelectorAll('.tc-dock-check:checked');
-        if (checked.length > MAX_DOCK) {
-          cb.checked = false;
-          return;
-        }
-        const ids = [];
-        checked.forEach(c => ids.push(c.dataset.themeId));
-        _saveDockSelection(ids);
-        // Update counter
-        const counter = el.querySelector('#tc-dock-count');
-        if (counter) counter.textContent = `${ids.length}/${MAX_DOCK}`;
-      });
-    });
   }
 
   return { title, render, destroy, restoreSaved };

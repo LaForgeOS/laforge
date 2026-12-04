@@ -26,10 +26,10 @@ const NavCommands = (() => {
   // Cycle to the next built-in theme. Owned here because "Toggle Theme" is a
   // bus command now, not a palette-private thunk.
   function _cycleTheme() {
-    const themes = ['nice', 'hal-9000', 'grid', 'solar', 'matrix', 'retro', 'lcars', 'pixel'];
-    const current = document.documentElement.getAttribute('data-theme');
-    const idx = themes.indexOf(current);
-    if (typeof Theme !== 'undefined') Theme.set(themes[(idx + 1) % themes.length]);
+    if (typeof Theme === 'undefined') return;
+    const themes = Theme.BUILTIN;
+    const idx = themes.indexOf(Theme.current());
+    Theme.set(themes[(idx + 1) % themes.length]);
   }
 
   function _navigate(hash) {
@@ -56,6 +56,7 @@ const NavCommands = (() => {
     { id: 'open-security',          name: 'Security',          kind: 'nav', route: '/security',              icon: '#icon-lock',      skinKey: null,                keywords: 'security sign-in sessions sign out api keys privacy data', desc: 'Open Security.' },
     { id: 'open-profile',           name: 'Profile',           kind: 'nav', route: '/profile',               icon: '#icon-profile',   skinKey: 'nav.profile',       keywords: 'profile account user avatar',                            desc: 'Open your Profile.' },
     { id: 'open-settings',          name: 'Settings',          kind: 'nav', route: '/settings',              icon: '#icon-settings',  skinKey: 'nav.settings',      keywords: 'settings preferences config',                            desc: 'Open Settings.' },
+    { id: 'open-themes',            name: 'Themes',            kind: 'nav', route: '/themes',                icon: '#icon-palette',   skinKey: null,                keywords: 'themes look appearance dark light colors font',         desc: 'Open Themes.' },
     { id: 'open-theme-editor',      name: 'Theme Editor',      kind: 'nav', route: '/theme-editor',          icon: '#icon-settings',  skinKey: 'nav.theme-creator', keywords: 'theme editor creator custom colors builder',             desc: 'Open the Theme Editor.' },
     // ── UI actions ──
     { id: 'cycle-theme',       name: 'Toggle Theme',       kind: 'action', icon: '#icon-settings',  keywords: 'theme dark light switch hud',                     desc: 'Cycle to the next theme.',          run: _cycleTheme },

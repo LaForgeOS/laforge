@@ -148,7 +148,6 @@ const Utils = (() => {
     plan: 'nice-plan',
     stripeMode: 'nice-stripe-mode',
     settings: 'nice-settings',
-    hudDockThemes: 'nice-hud-dock-themes',
     guiSettings: 'nice-gui-settings',
     customThemes: 'nice-custom-themes',
     quickNotes: 'nice-quick-notes',

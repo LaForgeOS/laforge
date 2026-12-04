@@ -98,12 +98,6 @@
   <symbol id="icon-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></symbol>
   <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></symbol>
   <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
-  <!-- Font Awesome 6.5.1 solid moon + sun, inlined so the app can match the
-       marketing site's CORE toggle without pulling in the full FA stylesheet.
-       Used by Theme._updateDarkLightIcon() for the nice / nice-dark themes;
-       Office variants keep the Feather-style outline icons above. -->
-  <symbol id="icon-moon-fa" viewBox="0 0 384 512"><path fill="currentColor" stroke="none" d="M223.5 32C100 32 0 132.3 0 256S100 480 223.5 480c60.6 0 115.5-24.2 155.8-63.4c5-4.9 6.3-12.5 3.1-18.7s-10.1-9.7-17-8.5c-9.8 1.7-19.8 2.6-30.1 2.6c-96.9 0-175.5-78.8-175.5-176c0-65.8 36-123.1 89.3-153.3c6.1-3.5 9.2-10.5 7.7-17.3s-7.3-11.9-14.3-12.5c-6.3-.5-12.6-.8-19-.8z"/></symbol>
-  <symbol id="icon-sun-fa" viewBox="0 0 512 512"><path fill="currentColor" stroke="none" d="M361.5 1.2c5 2.1 8.6 6.6 9.6 11.9L391 121l107.9 19.8c5.3 1 9.8 4.6 11.9 9.6s1.5 10.7-1.6 15.2L446.9 256l62.3 90.3c3.1 4.5 3.7 10.2 1.6 15.2s-6.6 8.6-11.9 9.6L391 391 371.1 498.9c-1 5.3-4.6 9.8-9.6 11.9s-10.7 1.5-15.2-1.6L256 446.9l-90.3 62.3c-4.5 3.1-10.2 3.7-15.2 1.6s-8.6-6.6-9.6-11.9L121 391 13.1 371.1c-5.3-1-9.8-4.6-11.9-9.6s-1.5-10.7 1.6-15.2L65.1 256 2.8 165.7c-3.1-4.5-3.7-10.2-1.6-15.2s6.6-8.6 11.9-9.6L121 121 140.9 13.1c1-5.3 4.6-9.8 9.6-11.9s10.7-1.5 15.2 1.6L256 65.1 346.3 2.8c4.5-3.1 10.2-3.7 15.2-1.6zM160 256a96 96 0 1 1 192 0 96 96 0 1 1 -192 0zm224 0a128 128 0 1 0 -256 0 128 128 0 1 0 256 0z"/></symbol>
   <symbol id="icon-wallet" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="15" rx="2"/><path d="M2 10h20"/><circle cx="17" cy="15" r="1.5" fill="currentColor" stroke="none"/></symbol>
   <!-- icon-brain: the outline of Lucide "brain" (lucide.dev, ISC license, Copyright (c) Lucide Contributors), split in two around a chip core -->
   <symbol id="icon-integrations" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="12" r="2.5"/><path d="M7 12H18.2"/><path d="M6.4 10.3C8 6.6 9.8 4.5 13 4.5H18.2"/><path d="M6.4 13.7C8 17.4 9.8 19.5 13 19.5H18.2"/><circle cx="20" cy="4.5" r="1.8"/><circle cx="20" cy="12" r="1.8"/><circle cx="20" cy="19.5" r="1.8"/></symbol>
@@ -276,8 +270,7 @@
   <!-- Sidebar header, laid out like Claude's: the open / close toggle and
        back / forward on the left, the NICE / Code switch as two icons on the
        right, each naming itself on hover (data-tip). Collapsed, only the
-       toggle shows. Themes (#btn-hud, in the
-       account menu) opens the HUD panel above the footer. -->
+       toggle shows. -->
   <div class="side-header">
     <div class="side-header-nav">
       <button type="button" class="side-theme-btn" id="app-sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="Close sidebar" data-tip="Close sidebar">
@@ -315,33 +308,6 @@
   <div class="side-ships" id="side-ships"></div>
 
   <div id="sidebar-favorites" class="sidebar-favorites"></div>
-  <!-- Theme HUD panel: in-flow at the foot of the sidebar, right above the
-       account button. Themes in the account menu opens it upward from
-       there and the project list above gives way. -->
-  <div class="app-hud-panel" id="app-hud-panel" role="region" aria-label="Themes">
-    <div class="hud-row" style="justify-content:space-between">
-      <span class="dock-lbl"><span id="active-theme-name" class="dock-lbl-val" style="text-transform:uppercase"></span></span>
-      <button class="app-hdr-btn" id="btn-darklight" aria-label="Toggle dark/light mode" title="Toggle dark/light mode">
-        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-sun"/></svg>
-      </button>
-    </div>
-    <div class="hud-row" id="theme-dock-btns">
-      <!-- Rendered dynamically by Theme.renderDock() -->
-    </div>
-    <div class="hud-row-sep"></div>
-    <div class="hud-row">
-      <span class="dock-lbl">FONT</span>
-      <button class="fb fb-auto"  data-fid="auto"  data-tip="Auto"    aria-label="Auto">A</button>
-      <button class="fb fb-clean" data-fid="clean" data-tip="Inter"   aria-label="Inter">A</button>
-      <button class="fb fb-space" data-fid="space" data-tip="Orbitron" aria-label="Orbitron">A</button>
-      <button class="fb fb-tac"   data-fid="tac"   data-tip="Rajdhani" aria-label="Rajdhani">A</button>
-      <button class="fb fb-code"  data-fid="code"  data-tip="Fira"    aria-label="Fira Code">A</button>
-      <button class="fb fb-serif" data-fid="serif" data-tip="Playfair" aria-label="Playfair">A</button>
-      <button class="fb fb-mono"  data-fid="mono"  data-tip="Share"   aria-label="Share Tech">A</button>
-      <button class="fb fb-pixel" data-fid="pixel" data-tip="Pixel"   aria-label="Pixel">A</button>
-    </div>
-  </div>
-
   <div class="side-footer">
     <div id="sidebar-presence"></div>
     <button type="button" class="side-account" id="side-more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="side-popover">
@@ -371,10 +337,10 @@
         <span>Documentation</span>
       </a>
       <div class="side-menu-sep" role="separator"></div>
-      <button type="button" class="side-popover-item" role="menuitem" id="btn-hud" aria-expanded="false" aria-controls="app-hud-panel">
+      <a href="#/themes" class="side-popover-item" role="menuitem" data-view="themes">
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-palette"/></svg>
         <span>Themes</span>
-      </button>
+      </a>
       <a href="#/connections" class="side-popover-item" role="menuitem" data-view="connections">
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-integrations"/></svg>
         <span>Connectors</span>
@@ -509,6 +475,7 @@
 <script defer src="./js/views/integrations.js?v=55"></script>
 <script defer src="./js/views/security.js?v=55"></script>
 <script defer src="./js/views/connections.js?v=55"></script>
+<script defer src="./js/views/themes.js?v=55"></script>
 <script defer src="./js/views/settings.js?v=55"></script>
 <script defer src="./js/views/wallet.js?v=55"></script>
 <script defer src="./js/views/theme-creator.js?v=55"></script>

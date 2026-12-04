@@ -46,6 +46,7 @@ const PRECACHE_ASSETS = [
   '/app/js/views/wallet.js',
   '/app/js/views/security.js',
   '/app/js/views/connections.js',
+  '/app/js/views/themes.js',
   // Main orchestrator
   '/app/js/nice.js',
 ];
