@@ -444,11 +444,11 @@ test.describe('Code layout', () => {
       await page.mouse.wheel(0, -120);
       await expect.poll(top).toBeLessThan(at);
       await expect(latest).toBeVisible();
-      // With Ctrl it is a zoom or a pinch: the thread stays.
+      // With Ctrl it is a zoom or a pinch: the thread stays. (Sent as an
+      // event: what a real Ctrl+wheel does besides is the platform's.)
       const here = await rest();
-      await page.keyboard.down('Control');
-      await page.mouse.wheel(0, -120);
-      await page.keyboard.up('Control');
+      const turnWheel = (deltaY, deltaMode, ctrlKey) => latest.evaluate((el, init) => { el.dispatchEvent(new WheelEvent('wheel', init)); }, { deltaY, deltaMode, ctrlKey });
+      await turnWheel(-120, 0, true);
       expect(await rest()).toBe(here);
       // A wheel that counts in lines scrolls by the thread's line, and one
       // that counts in pages by what the thread shows.
@@ -457,7 +457,6 @@ test.describe('Code layout', () => {
         return { line: parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2, high: el.clientHeight };
       });
       expect(line).toBeGreaterThan(10);
-      const turnWheel = (deltaY, deltaMode) => latest.evaluate((el, init) => { el.dispatchEvent(new WheelEvent('wheel', init)); }, { deltaY, deltaMode });
       await turnWheel(-3, 1);
       expect(Math.abs(await top() - (here - 3 * line))).toBeLessThanOrEqual(1);
       await turnWheel(-1, 2);
