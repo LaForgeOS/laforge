@@ -2189,6 +2189,42 @@ describe('CodeView shortcuts', () => {
     expect(seen).toHaveBeenCalledTimes(1);
   });
 
+  it('gives each tab one chord: by the letter typed, by position only on a layout without Latin letters', async () => {
+    const { el } = await openWorkspace({ 'a.js': 'x' });
+    const mac = /Mac/i.test(navigator.platform || '');
+    const selected = () => el.querySelector('.code-panel-tab.active').dataset.tab;
+    const press = (init) => { const e = new KeyboardEvent('keydown', { shiftKey: true, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true, ...init }); document.dispatchEvent(e); return e; };
+    // Dvorak: the key in the F position types U. Only the letter counts.
+    expect(press({ key: 'U', code: 'KeyF' }).defaultPrevented).toBe(false);
+    expect(press({ key: 'd', code: 'KeyH' }).defaultPrevented).toBe(true);
+    await flush();
+    expect(selected()).toBe('diff');
+    // Cyrillic: no Latin letter is typed, so the position stands in.
+    expect(press({ key: 'Е', code: 'KeyT' }).defaultPrevented).toBe(true);
+    await flush();
+    expect(selected()).toBe('terminal');
+  });
+
+  it('leaves the keys to a dialog that has focus, and puts focus on the toggle when a key closes the panel', async () => {
+    const { el } = await openWorkspace({ 'a.js': 'x' });
+    const mac = /Mac/i.test(navigator.platform || '');
+    const press = (target, key) => { const e = new KeyboardEvent('keydown', { key, shiftKey: true, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true }); target.dispatchEvent(e); return e; };
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.innerHTML = '<input id="in-dialog">';
+    document.body.appendChild(dialog);
+    const field = dialog.querySelector('input');
+    field.focus();
+    expect(press(field, 'T').defaultPrevented).toBe(false);
+    expect(el.querySelector('.code-panel-tab.active').dataset.tab).toBe('files');
+    dialog.remove();
+    const refresh = el.querySelector('#code-refresh-files');
+    refresh.focus();
+    press(refresh, 'F');
+    expect(el.querySelector('.code-view').classList.contains('code-panel-closed')).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('[data-panel="files"]'));
+  });
+
   it('stops the turn on Escape in the prompt, once', async () => {
     const model = slowModel();
     const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
@@ -2197,6 +2233,9 @@ describe('CodeView shortcuts', () => {
     expect(escape().defaultPrevented).toBe(false);
     submitPrompt(el, 'go');
     await flush();
+    // Escape that cancels an input method's candidates is not a Stop.
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true }));
+    expect(sendLabel(el)).toBe('Stop');
     expect(escape().defaultPrevented).toBe(true);
     expect(sendLabel(el)).toBe('Stopping');
     expect(model.opts().shouldStop()).toBe(true);

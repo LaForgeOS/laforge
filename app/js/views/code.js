@@ -364,7 +364,8 @@ const CodeView = (() => {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!_busyNow()) _send(); }
       // Escape stops the turn, as the stop button does.
-      else if (e.key === 'Escape' && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
+      // (Not while an input method is composing: there Escape cancels its candidates.)
+      else if (e.key === 'Escape' && !e.isComposing && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
     });
     input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; });
     // Files for the next message: picked with +, dropped on the prompt, or
@@ -418,8 +419,14 @@ const CodeView = (() => {
   function _onShortcut(e) {
     if (!_el || !_el.querySelector('.code-view') || e.repeat || !e.shiftKey || e.altKey) return;
     if (!(MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return;
-    const tab = TABS.find(t => String(e.key).toUpperCase() === TAB_INFO[t].key || e.code === 'Key' + TAB_INFO[t].key);
+    // The letter the key types; its position on the keyboard only where
+    // the layout types no Latin letter there, so each tab has one chord.
+    const letter = /^[a-z]$/i.test(String(e.key)) ? String(e.key).toUpperCase() : String(e.code || '').replace(/^Key/, '');
+    const tab = TABS.find(t => TAB_INFO[t].key === letter);
     if (!tab || (tab === 'browser' && !_browser())) return;
+    // A dialog over the page (a modal, the command palette) keeps its keys.
+    const a = document.activeElement;
+    if (a && !_el.contains(a) && a.closest('[role="dialog"], .modal-overlay, .cmd-palette')) return;
     e.preventDefault();
     e.stopPropagation();
     _showPanel(tab, true, true);
@@ -432,8 +439,12 @@ const CodeView = (() => {
     const s = _panelState();
     if (!_el || !_el.querySelector('.code-view')) return;
     if (toggle && s.open && s.tab === tab) {
+      // Focus inside the panel would be lost with it: it goes to the tab's toggle.
+      const panel = _el.querySelector('.code-panel');
+      const inside = !!panel && panel.contains(document.activeElement);
       _savePanel({ ...s, open: false });
       _paintPanelState();
+      if (inside) { const t = _el.querySelector(`[data-panel="${tab}"]`); if (t) t.focus(); }
       return;
     }
     _savePanel({ open: true, tab });
