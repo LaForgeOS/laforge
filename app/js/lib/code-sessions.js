@@ -21,7 +21,9 @@
    export (and of an import), since a conversation holds command output
    and the folder's path. The whole record stays under BUDGET characters,
    well inside the browser's storage quota that every other saved thing
-   shares: the oldest sessions go first.
+   shares. One session takes a SHARE of it at most, so a very long one
+   gives up its own oldest messages and never the other sessions; past
+   that, the oldest sessions go first.
 ═══════════════════════════════════════════════════════════════════ */
 
 const CodeSessions = (() => {
@@ -34,6 +36,7 @@ const CodeSessions = (() => {
   const DETAIL_MAX = 2000;        // characters of one step's result
   const TITLE_MAX = 60;
   const BUDGET = 1500000;         // characters of the whole record
+  const SHARE = BUDGET / 4;       // characters of it one session may take
 
   const _key = () => Utils.KEYS.codeSessions;
 
@@ -64,6 +67,14 @@ const CodeSessions = (() => {
     return oldest;
   }
 
+  // A thread without its oldest quarter, cut where the user next asked
+  // something, so what is kept starts with a question.
+  function _newer(thread) {
+    const cut = Math.ceil(thread.length / 4);
+    const ask = thread.findIndex((m, i) => i >= cut && m.role === 'user');
+    return thread.slice(ask > 0 ? ask : cut);
+  }
+
   // Makes room: the oldest other session goes, or, when `keep` is the only
   // one left, the oldest quarter of its own messages. False when there is
   // nothing left to drop.
@@ -75,7 +86,7 @@ const CodeSessions = (() => {
       return true;
     }
     if (!keep || keep.thread.length <= 2) return false;
-    keep.thread = keep.thread.slice(Math.ceil(keep.thread.length / 4));
+    keep.thread = _newer(keep.thread);
     return true;
   }
 
@@ -185,6 +196,8 @@ const CodeSessions = (() => {
     // session being saved is the newest, and is never the one dropped.
     s.updatedAt = Math.max(now, ...sessions.filter(x => x !== s).map(x => (x.updatedAt || 0) + 1));
     s.thread = kept;
+    // Its own oldest messages go before any other session does (_write).
+    while (s.thread.length > 2 && JSON.stringify(s.thread).length > SHARE) s.thread = _newer(s.thread);
     data.folders[root] = sessions.sort(_byRecent).slice(0, MAX_SESSIONS);
     // The folders used longest ago go when there are too many.
     const roots = Object.keys(data.folders).filter(r => r !== root).sort((a, b) => (data.folders[b][0].updatedAt || 0) - (data.folders[a][0].updatedAt || 0));
@@ -202,5 +215,5 @@ const CodeSessions = (() => {
     return _write(data);
   }
 
-  return { list, get, latest, save, remove, titleFor, historyOf, limits: { MAX_FOLDERS, MAX_SESSIONS, MAX_THREAD, MAX_HISTORY, TEXT_MAX, DETAIL_MAX, TITLE_MAX, BUDGET } };
+  return { list, get, latest, save, remove, titleFor, historyOf, limits: { MAX_FOLDERS, MAX_SESSIONS, MAX_THREAD, MAX_HISTORY, TEXT_MAX, DETAIL_MAX, TITLE_MAX, BUDGET, SHARE } };
 })();

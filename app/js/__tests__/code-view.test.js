@@ -2151,6 +2151,30 @@ describe('CodeView attachments', () => {
     expect(send.mock.calls[1]).toEqual(['again']);
   });
 
+  it('keeps the files added to the prompt across a session switch, one still being read too', async () => {
+    const { el, send } = await ready();
+    submitPrompt(el, 'first thing');
+    await flush();
+    await pick(el, [file('notes.txt', 'text/plain', 'hello')]);
+    // A second one is picked and the session switched before it is read.
+    const picker = el.querySelector('#code-file');
+    Object.defineProperty(picker, 'files', { configurable: true, value: [file('shot.png', 'image/png')] });
+    picker.dispatchEvent(new Event('change'));
+    el.querySelector('#code-session').click();
+    el.querySelector('#code-session-pop .code-session-new').click();
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    expect(names(el)).toEqual(['notes.txt', 'shot.png']);
+    await flush(); await flush();
+    expect(el.querySelector('#code-files .is-reading')).toBeNull();
+    submitPrompt(el, 'read these');
+    await flush();
+    const [text, files] = send.mock.calls[1];
+    expect(text).toBe('read these\n\n(Attached: notes.txt, shot.png)');
+    expect(files.map(f => f.name)).toEqual(['notes.txt', 'shot.png']);
+    expect(files[1].dataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(names(el)).toEqual([]);
+  });
+
   it('takes an image pasted into the prompt, and leaves pasted text alone', async () => {
     const { el } = await ready();
     const input = el.querySelector('#code-input');
