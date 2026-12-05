@@ -65,11 +65,18 @@ const settled = (page) => page.evaluate(() => new Promise(done => requestAnimati
 const scriptModel = (page, script) => page.evaluate((script) => {
   SB.functions.invoke = async (name, opts) => {
     if (name !== 'nice-ai') return { data: null, error: { message: 'offline test' } };
-    const next = script.shift() || { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
+    const { hold, ...next } = script.shift() || { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
+    // A reply marked `hold` waits for the test to let it go.
+    if (hold) await new Promise(go => { window.__letGo = go; });
     return { data: { ...next, usage: { input_tokens: 10, output_tokens: 10 }, model: opts.body.model }, error: null };
   };
   State.set('user', { id: '00000000-0000-4000-8000-000000000001', email: 'test@example.com' });
 }, script);
+/** Lets the reply the scripted model is holding go. */
+const letGo = async (page) => {
+  await page.waitForFunction(() => typeof window.__letGo === 'function');
+  await page.evaluate(() => { const go = window.__letGo; window.__letGo = null; go(); });
+};
 const taskScript = () => [
   { content: [{ type: 'tool_use', id: 'tu_1', name: 'update_tasks', input: { tasks: Array.from({ length: 8 }, (_, i) => ({ text: 'Task number ' + (i + 1) + ' with a fairly long description', status: i < 2 ? 'done' : 'pending' })) } }], stop_reason: 'tool_use' },
   { content: [{ type: 'text', text: 'Stopping here.' }], stop_reason: 'end_turn' },
@@ -270,6 +277,78 @@ test.describe('Code layout', () => {
     await settled(page);
     expect(await fromFoot(page)).toBeGreaterThan(4);
     await stays(await rest());
+  });
+
+  test('a running turn leaves the reader where they have scrolled to', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
+    await page.locator('#guest-banner').waitFor();
+    await settled(page);
+    const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
+    const rest = async () => { let was = -1, now = await top(); while (now !== was) { await page.waitForTimeout(150); was = now; now = await top(); } return now; };
+    const up = async () => {
+      await page.locator('#code-thread').hover();
+      await page.mouse.wheel(0, -500);
+      await expect.poll(() => fromFoot(page)).toBeGreaterThan(300);
+      return rest();
+    };
+    // Signed out, the message can't go: the reason is shown, and shown
+    // again from wherever the reader is when they try once more.
+    await page.locator('#code-input').fill('Do a job');
+    await page.locator('#code-input').press('Enter');
+    await expect(page.locator('.code-msg-error')).toHaveCount(1);
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    await up();
+    await page.locator('#code-input').press('Enter');
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    await expect(page.locator('.code-msg-error')).toHaveCount(1);
+
+    const long = Array.from({ length: 30 }, (_, i) => 'Line ' + (i + 1) + ' of what was found.').join('\n\n');
+    await scriptModel(page, [
+      { hold: true, content: [{ type: 'text', text: 'Reading the file first.' }, { type: 'tool_use', id: 'tu_1', name: 'read_file', input: { path: 'README.md' } }], stop_reason: 'tool_use' },
+      { hold: true, content: [{ type: 'text', text: 'Now the tests.' }, { type: 'tool_use', id: 'tu_2', name: 'run_command', input: { command: 'npm test' } }], stop_reason: 'tool_use' },
+      { hold: true, content: [{ type: 'text', text: long }], stop_reason: 'end_turn' },
+    ]);
+    // Their own message is shown, and the turn is followed from its foot.
+    await up();
+    await page.locator('#code-input').press('Enter');
+    await expect(page.locator('.code-msg-working')).toBeVisible();
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    // They scroll up to read: a step lands below, and they stay.
+    let at = await up();
+    await letGo(page);
+    await expect(page.locator('#code-thread')).toContainText('Reading the file first.');
+    await expect(page.locator('#code-thread')).toContainText('README.md');
+    await settled(page);
+    expect(await top()).toBe(at);
+    // A question the turn waits on is shown, with the focus on its answer.
+    await letGo(page);
+    await expect(page.locator('.code-ask [data-answer="once"]')).toBeFocused();
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    // Answered from further up: the card going, the step, and the turn's
+    // last message leave them there.
+    at = await up();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.code-ask')).toHaveCount(0);
+    await expect(page.locator('#code-thread')).toContainText('npm test');
+    await settled(page);
+    expect(await top()).toBe(at);
+    await letGo(page);
+    await expect(page.locator('#code-thread')).toContainText('Line 30 of what was found.');
+    await expect(page.locator('.code-msg-working')).toHaveCount(0);
+    await settled(page);
+    expect(await top()).toBe(at);
+    expect(await fromFoot(page)).toBeGreaterThan(600);
+    // Back at the foot by their own scroll, the next turn is followed.
+    await page.locator('#code-thread').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await settled(page);
+    await scriptModel(page, [{ hold: true, content: [{ type: 'text', text: long }], stop_reason: 'end_turn' }]);
+    await page.locator('#code-input').fill('And again');
+    await page.locator('#code-input').press('Enter');
+    await expect(page.locator('.code-msg-working')).toBeVisible();
+    await letGo(page);
+    await expect(page.locator('.code-msg-working')).toHaveCount(0);
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
   });
 
   test('coming back to Code shows the latest message above an open task list', async ({ page }) => {
