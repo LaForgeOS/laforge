@@ -194,7 +194,8 @@ const CodeTools = (() => {
       sideEffect: true,
       description: 'Open a web page in the browser beside the conversation (http or https; "localhost:3000" works for a local dev server). The user sees the page. Returns its URL and title; call browser_read to see what is on it.',
       schema: { type: 'object', properties: { url: { type: 'string', description: 'The address to open' } }, required: ['url'] },
-      run: (h, input) => h.open(input.url, _expect(input)).then(_pageState),
+      // The user may be typing their next message: the keyboard stays there.
+      run: (h, input) => h.open(input.url, { ..._expect(input), keepKeyboard: true }).then(_pageState),
     },
     {
       id: 'code-browser-read',
@@ -278,7 +279,7 @@ const CodeTools = (() => {
       sideEffect: false,
       description: 'Go back to the previous page in the browser.',
       schema: { type: 'object', properties: {} },
-      run: (h) => h.back().then(_pageState),
+      run: (h) => h.back({ keepKeyboard: true }).then(_pageState),
     },
     {
       id: 'code-browser-console',

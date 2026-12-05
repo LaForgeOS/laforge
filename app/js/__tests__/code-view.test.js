@@ -1599,7 +1599,7 @@ describe('CodeView browser', () => {
     await expect(opts.onApprovalNeeded({ tool: 'browser_open', input: open })).resolves.toBe(true);
     const spy = vi.spyOn(br, 'open');
     await ToolRegistry.execute('code-browser-open', open, {});
-    expect(spy).toHaveBeenLastCalledWith('localhost:3000', { expectHost: 'localhost:3000' });
+    expect(spy).toHaveBeenLastCalledWith('localhost:3000', { expectHost: 'localhost:3000', keepKeyboard: true });
   });
 
   it('asks before opening a page, brings the Browser tab up, and remembers a site', async () => {

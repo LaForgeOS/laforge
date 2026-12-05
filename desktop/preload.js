@@ -88,9 +88,10 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     state: () => call('browser:state'),
     /** Bounds in CSS pixels of NICE's page ({ x, y, width, height }), or null to hide it. */
     place: (bounds) => call('browser:place', bounds),
-    /** opts.expectHost: refuse unless the address is on this host:port. */
+    /** opts.expectHost: refuse unless the address is on this host:port.
+     *  opts.keepKeyboard, here and in back(): the keyboard stays where it is (the agent's loads). */
     open: (url, opts) => call('browser:open', url, opts),
-    back: () => call('browser:back'),
+    back: (opts) => call('browser:back', opts),
     forward: () => call('browser:forward'),
     reload: () => call('browser:reload'),
     stop: () => call('browser:stop'),

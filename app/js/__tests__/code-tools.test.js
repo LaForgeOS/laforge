@@ -176,7 +176,10 @@ describe('CodeTools browser', () => {
     window.NiceDesktop = { browser: b };
     const gate = (site) => ({ approvalMode: 'review', onApprovalNeeded: async ({ input }) => { CodeTools.approveSite(input, site); return true; } });
     await ToolRegistry.execute('code-browser-open', { url: 'localhost:3000' }, gate('localhost:3000'));
-    expect(b.open).toHaveBeenCalledWith('localhost:3000', { expectHost: 'localhost:3000' });
+    // The agent's loads leave the keyboard where the user has it.
+    expect(b.open).toHaveBeenCalledWith('localhost:3000', { expectHost: 'localhost:3000', keepKeyboard: true });
+    await ToolRegistry.execute('code-browser-back', {}, gate('localhost:3000'));
+    expect(b.back).toHaveBeenCalledWith({ keepKeyboard: true });
     await ToolRegistry.execute('code-browser-click', { ref: '2' }, gate('example.com'));
     expect(b.click).toHaveBeenCalledWith('2', { expectHost: 'example.com' });
     await ToolRegistry.execute('code-browser-type', { ref: '3', text: 'x' }, gate('example.com'));
