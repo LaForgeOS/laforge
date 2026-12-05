@@ -395,6 +395,76 @@ test.describe('Code layout', () => {
     expect(await fromFoot(page)).toBeLessThanOrEqual(1);
   });
 
+  test('what arrives under a reader further up is offered, one press away', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    const long = Array.from({ length: 30 }, (_, i) => 'Line ' + (i + 1) + ' of what was found.').join('\n\n');
+    const latest = page.locator('#code-latest');
+    const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
+    const up = async () => {
+      await page.locator('#code-thread').hover();
+      await page.mouse.wheel(0, -500);
+      await expect.poll(() => fromFoot(page)).toBeGreaterThan(300);
+      let was = -1, now = await top();
+      while (now !== was) { await page.waitForTimeout(150); was = now; now = await top(); }
+      return now;
+    };
+    for (const [width, height] of [[1280, 800], [800, 600]]) {
+      await openCode(page, { width, height, sessions: [session(1, thread)] });
+      await scriptModel(page, [
+        { hold: true, content: [{ type: 'text', text: 'Reading the file first.' }, { type: 'tool_use', id: 'tu_1', name: 'read_file', input: { path: 'README.md' } }], stop_reason: 'tool_use' },
+        { hold: true, content: [{ type: 'text', text: long }], stop_reason: 'end_turn' },
+      ]);
+      await page.locator('#code-input').fill('Do a job');
+      await page.locator('#code-input').press('Enter');
+      await expect(page.locator('.code-msg-working')).toBeVisible();
+      // Scrolling up alone offers nothing.
+      const at = await up();
+      await expect(latest).toBeHidden();
+      // A step lands below: offered, over the thread's lower edge, inside
+      // the chat column, and the reader has not moved.
+      await letGo(page);
+      await expect(page.locator('#code-thread')).toContainText('Reading the file first.');
+      await expect(latest).toBeVisible();
+      expect(await top()).toBe(at);
+      const box = await latest.boundingBox();
+      const m = await measure(page);
+      const chat = await page.locator('.code-chat').boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(m.thread.top);
+      expect(Math.round(box.y + box.height)).toBeLessThanOrEqual(m.thread.bottom);
+      expect(box.x).toBeGreaterThanOrEqual(chat.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(chat.x + chat.width);
+      expect(box.height).toBeLessThan(40);
+      expect(m.view.room).toBe(0);
+      // One press: the latest line, and the turn is followed again.
+      await latest.click();
+      await expect(latest).toBeHidden();
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+      // Offered again for the turn's last message; from the keyboard the
+      // focus goes on to the prompt box.
+      await up();
+      await letGo(page);
+      await expect(page.locator('#code-thread')).toContainText('Line 30 of what was found.');
+      await expect(latest).toBeVisible();
+      await latest.focus();
+      await page.keyboard.press('Enter');
+      await expect(latest).toBeHidden();
+      await expect(page.locator('#code-input')).toBeFocused();
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+      // Gone, too, when the reader scrolls down to the foot themselves.
+      await scriptModel(page, [{ hold: true, content: [{ type: 'text', text: long }], stop_reason: 'end_turn' }]);
+      await page.locator('#code-input').fill('And again');
+      await page.locator('#code-input').press('Enter');
+      await expect(page.locator('.code-msg-working')).toBeVisible();
+      await up();
+      await letGo(page);
+      await expect(latest).toBeVisible();
+      await page.locator('#code-thread').hover();
+      await page.mouse.wheel(0, 20000);
+      await expect(latest).toBeHidden();
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('coming back to Code shows the latest message above an open task list', async ({ page }) => {
     const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
     await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
