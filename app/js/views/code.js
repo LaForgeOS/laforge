@@ -10,7 +10,9 @@
    prompt bar under it; a closable panel on the right with Files, Terminal
    and Browser tabs. The terminal is the user's own shell in the folder
    (TerminalPanel, desktop/pty-host.js); where the desktop app can't run
-   one, the tab runs single commands instead. The browser is a web page the desktop app draws over
+   one, the tab runs single commands instead. The Diff tab shows what the
+   agent's edits changed, in its last turn or over the session, against
+   what each file held before Code first changed it. The browser is a web page the desktop app draws over
    the Browser tab's viewport (NiceDesktop.browser, desktop/browser-host.js);
    the user and the agent share it.
 
@@ -33,7 +35,8 @@ const CodeView = (() => {
   const _attr = Utils.escAttr;
   const PANEL_KEY = Utils.KEYS.codePanel;   // { open, tab }
   const MODEL_KEY = Utils.KEYS.codeModel;
-  const TABS = ['files', 'terminal', 'browser'];
+  const TABS = ['files', 'terminal', 'diff', 'browser'];
+  const DIFF_MAX_LINES = 1500;      // lines of one file's diff drawn in the Diff tab
   const TERM_MAX_CHARS = 200000;
   const SEND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
   const STOP_ICON = '<span class="code-stop-square" aria-hidden="true"></span>';
@@ -104,6 +107,20 @@ const CodeView = (() => {
   let _treeSeq = 0;              // the latest tree paint wins
   let _readSeq = 0;              // the latest file click wins
 
+
+  // Diff tab. Before an edit or write runs, Code reads what the file holds
+  // (`before`: its text; null: no such file; undefined: it could not be
+  // read; `cut`: a line was too long to come back whole). The record waits
+  // under the path as the agent spelled it, and is kept once the call
+  // lands: per file, the one from the session's first change and the one
+  // from the latest turn that changed it.
+  let _turnNo = 0;
+  const _snapWait = new Map();   // the path as asked → { turn, path, before, cut }, while its call is on its way
+  const _snaps = new Map();      // the file's own path → [first, latest] of those records
+  let _diffScope = 'turn';       // 'turn' | 'session'
+  let _diffSeq = 0;              // the latest diff paint wins
+  let _diffShown = [];           // the paths drawn, in order, for focus and folding
+  const _diffFolded = new Set(); // the paths the user folded
 
   // Terminal tab: the real terminal (TerminalPanel) while the tab shows.
   // What follows it is the fallback that runs one command at a time.
@@ -239,6 +256,11 @@ const CodeView = (() => {
     _expanded.add('.');
     _openFile = null;
     _linkDirs.clear();
+    _turnNo = 0;
+    _snaps.clear();
+    _snapWait.clear();
+    _diffFolded.clear();
+    _diffScope = 'turn';
     _termText = '';
     // No kill from here: by now host.openFolder() has swapped the workspace,
     // so a kill would reach the new folder and find nothing. The
@@ -261,6 +283,7 @@ const CodeView = (() => {
             <div class="code-chat-tools">
               <button type="button" class="code-icon-btn" data-panel="files" aria-label="Files" title="${_attr('Files ' + FILES_KEY.label)}" aria-keyshortcuts="${FILES_KEY.aria}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               <button type="button" class="code-icon-btn" data-panel="terminal" aria-label="Terminal" title="Terminal"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-terminal"/></svg></button>
+              <button type="button" class="code-icon-btn" data-panel="diff" aria-label="Diff" title="Diff"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-diff"/></svg></button>
               ${_browser() ? `<button type="button" class="code-icon-btn" data-panel="browser" aria-label="Browser" title="Browser"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-globe"/></svg></button>` : ''}
             </div>
           </header>
@@ -277,12 +300,13 @@ const CodeView = (() => {
             </div>
           </form>
         </section>
-        <aside class="code-panel" aria-label="${_browser() ? 'Files, terminal and browser' : 'Files and terminal'}">
+        <aside class="code-panel" aria-label="${_browser() ? 'Files, terminal, diff and browser' : 'Files, terminal and diff'}">
           ${typeof Resizer !== 'undefined' ? Resizer.handle('code-panel', 'Resize the panel') : ''}
           <div class="code-panel-hdr">
             <div class="code-panel-tabs" role="tablist" aria-label="Panel">
               <button type="button" role="tab" class="code-panel-tab" id="code-tab-files" data-tab="files" aria-controls="code-panel-body">Files</button>
               <button type="button" role="tab" class="code-panel-tab" id="code-tab-terminal" data-tab="terminal" aria-controls="code-panel-body">Terminal</button>
+              <button type="button" role="tab" class="code-panel-tab" id="code-tab-diff" data-tab="diff" aria-controls="code-panel-body">Diff</button>
               ${_browser() ? '<button type="button" role="tab" class="code-panel-tab" id="code-tab-browser" data-tab="browser" aria-controls="code-panel-body">Browser</button>' : ''}
             </div>
             <button type="button" class="code-icon-btn code-panel-close" id="code-panel-close" aria-label="Close panel" title="Close panel">
@@ -564,6 +588,8 @@ const CodeView = (() => {
     if (files.length) { _attach = []; _paintAttach(); }
     const turnState = { gen: _gen, stopAsked: false };
     _turn = turnState;
+    _turnNo++;
+    _snapWait.clear();
     _lastThought = '';
     _paintSend();
     _paintWorking();
@@ -660,6 +686,14 @@ const CodeView = (() => {
     const d = CodeTools.describe(req.tool, req.input);
     if (d.kind === 'other') return false;
     if (_mode === 'plan') return _planRefusal();
+    if (d.kind === 'edit' || d.kind === 'write') {
+      // The Diff tab compares with what the file holds now. The read takes
+      // a moment, so it comes first: the folder, Plan, Stop, the mode and
+      // the allowances are all judged as they are after it.
+      await _snapshot(d.path);
+      if (gen !== _gen) return false;
+      if (_mode === 'plan') { _snapWait.delete(String(d.path)); return _planRefusal(); }
+    }
     if (d.kind === 'browse') d.site = CodeTools.siteOf(d.url);
     if (d.kind === 'page') {
       // An action on the page is judged by the site it is on now.
@@ -671,6 +705,8 @@ const CodeView = (() => {
       d.url = (st && st.url) || '';
       d.site = CodeTools.siteOf(d.url);
     }
+    // Stopped while a read above was out: nothing more runs.
+    if (_turn && _turn.gen === gen && _turn.stopAsked) return false;
     const web = d.kind === 'browse' || d.kind === 'page';
     if (web) _revealBrowser();
     let ok = _preapproved(d);
@@ -857,6 +893,7 @@ const CodeView = (() => {
     const obs = String(step.observation == null ? '' : step.observation);
     let status = /^Action blocked/.test(obs) && obs.endsWith(PLAN_REFUSAL) ? 'planned' : /^Action blocked/.test(obs) ? 'denied' : /^Stopped:/.test(obs) ? 'stopped' : /^Error:/.test(obs) ? 'error' : 'ok';
     let detail = obs;
+    let named = '';   // the file's path as the desktop app names it
     try {
       const r = JSON.parse(obs);
       if (r && typeof r === 'object') {
@@ -866,6 +903,11 @@ const CodeView = (() => {
           if (failed && status === 'ok') status = 'error';
         }
         else if (d.kind === 'read') detail = r.content || '';
+        // An edit or write that landed shows its change, as its prompt did.
+        else if ((d.kind === 'edit' || d.kind === 'write') && status === 'ok' && !r.error) {
+          detail = _changeText(d.kind, step.actionInput || {}) + (r.replacements > 1 ? `\n(${r.replacements} places)` : '');
+          if (typeof r.path === 'string') named = r.path;
+        }
         else if (d.kind === 'browse' || d.kind === 'page' || d.kind === 'look') {
           if (r.messages != null) detail = r.messages;
           else if (r.url != null) detail = [r.title, r.url].filter(Boolean).join('\n');
@@ -879,16 +921,22 @@ const CodeView = (() => {
     const image = (Array.isArray(step.images) ? step.images : []).find(u => SHOT_URL.test(u)) || null;
     _addMsg({ role: 'tool', title: d.title, status, detail, ...(image ? { image } : {}) });
     if (d.kind === 'run') _agentRun = null;
-    if (status === 'ok' && (d.kind === 'edit' || d.kind === 'write')) _filesChanged(d.path);
+    if (d.kind === 'edit' || d.kind === 'write') {
+      if (status === 'ok') _filesChanged(_landed(d.path, named));
+      else _snapWait.delete(String(d.path));
+    }
     _paintWorking();
   }
 
-  // An edit or write landed: the Files tab lists and shows it again.
+  // An edit or write landed: the Files tab lists the folder and reads the
+  // open file again (also while another tab shows), and the Diff tab
+  // follows.
   function _filesChanged(path) {
     _dirCache.clear();
     if (!_el) return;
     if (_openFile && _openFile.path === path) _onTreeClick({ path, type: 'file', open: false });
     else if (!_openFile) _renderFiles();
+    if (_panelState().tab === 'diff') _renderDiff();
   }
 
   function _paintSend() {
@@ -972,7 +1020,7 @@ const CodeView = (() => {
     // Re-rendering the Browser tab keeps the page placed (no blink).
     if (_webPane) { _webPane.unmount({ keep: tab === 'browser' }); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
-    if (tab === 'terminal') _renderTerminal(); else if (tab === 'browser') _renderBrowser(); else _renderFiles();
+    if (tab === 'terminal') _renderTerminal(); else if (tab === 'browser') _renderBrowser(); else if (tab === 'diff') _renderDiff(); else _renderFiles();
   }
 
   // Browser
@@ -1134,6 +1182,164 @@ const CodeView = (() => {
     if (gen !== _gen || req !== _readSeq) return;
     _openFile = file;
     _renderFiles();
+  }
+
+  // Diff
+
+  // A path without a leading "./": the desktop app's name for a file where
+  // a read or a tool result gave one, else as the agent wrote it.
+  const _snapKey = (p) => String(p == null ? '' : p).replace(/^(\.\/)+/, '');
+
+  // Reads what a file holds right before a call that may change it. The
+  // record waits under the path as the agent spelled it until the call
+  // lands (_landed) or is turned down.
+  async function _snapshot(p) {
+    const asked = String(p == null ? '' : p);
+    if (!asked || !_host()) return;
+    const gen = _gen;
+    const rec = { turn: _turnNo, path: '', before: undefined, cut: false };
+    try {
+      const r = await _host().read(asked);
+      rec.before = r.content;
+      rec.path = typeof r.path === 'string' ? r.path : '';
+      rec.cut = !!r.linesCut;
+    } catch (e) { rec.before = e && e.code === 'ENOENT' ? null : undefined; }
+    if (gen === _gen) _snapWait.set(asked, rec);
+  }
+
+  // The call landed: its record is kept under the file's own path (`named`
+  // by the tool's result), so one file spelled two ways is one file here.
+  // A later change in the same turn keeps the turn's first record. Returns
+  // that path.
+  function _landed(asked, named) {
+    const rec = _snapWait.get(String(asked));
+    _snapWait.delete(String(asked));
+    const key = _snapKey(named || (rec && rec.path) || asked);
+    if (!rec || !key) return key;
+    const list = _snaps.get(key) || [];
+    if (!list.some(r => r.turn === rec.turn)) _snaps.set(key, list.length ? [list[0], rec] : [rec]);
+    return key;
+  }
+
+  // An edit's or a write's change as text, for its step line.
+  function _changeText(kind, input) {
+    if (kind === 'edit') return [..._lines(input.old_text).map(l => '- ' + l), ..._lines(input.new_text).map(l => '+ ' + l)].join('\n');
+    const all = _lines(input.content);
+    return all.slice(0, PREVIEW_LINES).map(l => '+ ' + l).join('\n') + (all.length > PREVIEW_LINES ? `\n… ${all.length - PREVIEW_LINES} more lines` : '');
+  }
+
+  // The files to show: for the last turn that changed any, or the session.
+  function _diffFiles() {
+    const lists = [..._snaps.values()];
+    const last = Math.max(0, ...lists.map(l => l[l.length - 1].turn));
+    const files = [];
+    for (const [path, list] of _snaps) {
+      const rec = _diffScope === 'session' ? list[0] : list.find(r => r.turn === last);
+      if (rec) files.push({ path, before: rec.before, cut: rec.cut });
+    }
+    return files.sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  function _diffFileHTML(f, i) {
+    const count = f.diff && !f.note ? `<span class="code-dv-count">+${f.diff.added} −${f.diff.removed}</span>` : '';
+    const tag = f.before === null ? 'New file' : f.after === null ? 'Deleted' : '';
+    let body;
+    if (f.note) body = `<p class="code-dv-note">${_esc(f.note)}</p>`;
+    else {
+      let drawn = 0, cut = 0;
+      const hunks = f.diff.hunks.map((h, at) => {
+        const rows = h.lines.map(l => {
+          if (drawn >= DIFF_MAX_LINES) { cut++; return ''; }
+          drawn++;
+          const num = l.type === '-' ? l.old : l.new;
+          return `<div class="code-dv-line" data-type="${l.type === '+' ? 'add' : l.type === '-' ? 'del' : 'same'}"><span class="code-dv-num">${num}</span><span class="code-dv-sign">${l.type === ' ' ? ' ' : l.type}</span><span class="code-dv-text">${_esc(l.text)}</span></div>`;
+        }).join('');
+        return (at && rows ? '<div class="code-dv-gap" aria-hidden="true">⋯</div>' : '') + rows;
+      }).join('');
+      body = `<div class="code-dv-hunks"><div class="code-dv-lines">${hunks}</div></div>`
+        + (cut ? `<p class="code-dv-note">${cut} more lines are not shown.</p>` : '')
+        + (f.diff.coarse ? '<p class="code-dv-note">The two versions are far apart, so the changed part is shown as one block removed and one added.</p>' : '');
+    }
+    return `<details class="code-dv-file" data-file="${i}"${_diffFolded.has(f.path) ? '' : ' open'}><summary><span class="code-dv-path">${_esc(f.path)}</span>${tag ? `<span class="code-dv-tag">${tag}</span>` : ''}${count}</summary>${body}</details>`;
+  }
+
+  // One changed file as it is now against the text Code kept. null for a
+  // file that reads the same as before: it was changed back.
+  async function _diffOf(f) {
+    if (f.before === undefined) return { ...f, note: 'Code could not read this file before it changed it, so there is nothing to compare with.' };
+    let after, cut = f.cut;
+    try {
+      const r = await _host().read(f.path);
+      after = r.content;
+      cut = cut || !!r.linesCut;
+    } catch (e) {
+      if (!e || e.code !== 'ENOENT') return { ...f, note: e && e.code === 'EBINARY' ? 'This is a binary file now.' : ((e && e.message) || 'Could not read this file.') };
+      after = null;
+    }
+    const diff = LineDiff.diff(f.before, after);
+    if (diff.hunks.length) return { ...f, after, diff };
+    // No line differs, yet something may have changed.
+    if (cut) return { ...f, after, diff, note: 'This file has lines too long to compare, so a change inside one of them does not show here.' };
+    if (f.before === null && after !== null) return { ...f, after, diff, note: 'An empty file.' };
+    if (after === null && f.before !== null) return { ...f, after, diff, note: 'It was empty, and is gone now.' };
+    if (f.before !== after) return { ...f, after, diff, note: 'Only the end of the file changed: its final newline.' };
+    return null;
+  }
+
+  // What has focus in the Diff tab, to put it back after a repaint.
+  function _diffFocus(body) {
+    const a = document.activeElement;
+    if (!a || !body.contains(a)) return null;
+    if (a.dataset.scope) return { scope: true };
+    if (a.id === 'code-dv-refresh') return { refresh: true };
+    const file = a.closest('.code-dv-file');
+    return file ? { path: _diffShown[Number(file.dataset.file)] } : { scope: true };
+  }
+
+  // Reads each changed file as it is now and draws what differs from the
+  // text Code kept.
+  async function _renderDiff() {
+    const body = _el && _el.querySelector('#code-panel-body');
+    if (!body || _panelState().tab !== 'diff') return;
+    const seq = ++_diffSeq;
+    const gen = _gen;
+    const shown = (await Promise.all(_diffFiles().map(_diffOf))).filter(Boolean);
+    if (!_el || seq !== _diffSeq || gen !== _gen || _panelState().tab !== 'diff') return;
+    const target = _el.querySelector('#code-panel-body');
+    if (!target) return;
+    const added = shown.reduce((n, f) => n + (f.diff ? f.diff.added : 0), 0);
+    const removed = shown.reduce((n, f) => n + (f.diff ? f.diff.removed : 0), 0);
+    const total = shown.length ? `${shown.length} ${shown.length === 1 ? 'file' : 'files'}, +${added} −${removed}` : '';
+    const empty = !_snaps.size ? 'Code has not changed a file in this conversation. Its edits show here, against what each file held before.'
+      : _diffScope === 'turn' ? 'Nothing differs from before Code\'s last turn of edits.' : 'Nothing differs from before Code\'s first edit in this conversation.';
+    const focus = _diffFocus(target);
+    const scope = (id, label) => `<button type="button" class="code-dv-scope-btn" data-scope="${id}" aria-pressed="${_diffScope === id}">${label}</button>`;
+    _diffShown = shown.map(f => f.path);
+    target.innerHTML = `
+      <div class="code-dv-bar">
+        <div class="code-dv-scope" role="group" aria-label="Changes from">${scope('turn', 'Last turn')}${scope('session', 'Session')}</div>
+        <span class="code-dv-total">${_esc(total)}</span>
+        <button type="button" class="btn btn-sm" id="code-dv-refresh">Refresh</button>
+      </div>
+      ${shown.length ? `<div class="code-dv">${shown.map(_diffFileHTML).join('')}</div><p class="code-dv-foot">Each file Code edited, as it is now against how it was before. Later changes to those files show too; files only a command changed are not listed.</p>` : `<div class="code-tree-err">${_esc(empty)}</div>`}`;
+    target.querySelector('.code-dv-scope').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-scope]');
+      if (!b || b.dataset.scope === _diffScope) return;
+      _diffScope = b.dataset.scope === 'session' ? 'session' : 'turn';
+      _renderDiff();
+    });
+    target.querySelector('#code-dv-refresh').addEventListener('click', () => _renderDiff());
+    // `toggle` does not bubble: caught on its way down.
+    target.addEventListener('toggle', (e) => {
+      const file = e.target.closest && e.target.closest('.code-dv-file');
+      const path = file ? _diffShown[Number(file.dataset.file)] : null;
+      if (path == null) return;
+      if (file.open) _diffFolded.delete(path); else _diffFolded.add(path);
+    }, true);
+    if (!focus) return;
+    const at = focus.path != null ? _diffShown.indexOf(focus.path) : -1;
+    const el = at >= 0 ? target.querySelector(`.code-dv-file[data-file="${at}"] summary`) : focus.refresh ? target.querySelector('#code-dv-refresh') : null;
+    (el || target.querySelector(`[data-scope="${_diffScope}"]`)).focus();
   }
 
   // Terminal
