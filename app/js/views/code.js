@@ -20,6 +20,12 @@
    which the desktop app keeps and calls with (NiceDesktop.llm, see
    desktop/llm-host.js); the page only learns which providers have a key.
 
+   A conversation is saved on this computer as a session of its folder
+   (CodeSessions): the latest one comes back after a reload, and the
+   header's session menu starts a new one or reopens an earlier one. A
+   reopened session gives the agent what was said and which tools it
+   used, not what the tools returned.
+
    The agent reads, lists and searches the folder on its own, and asks
    before it edits or writes a file, runs a command, opens a web page or
    clicks, types or presses keys on one (CodeTools). The permission mode in
@@ -71,7 +77,11 @@ const CodeView = (() => {
   // output that come back for an older generation are dropped.
   let _gen = 0;
 
-  // Conversation, kept across visits until the folder changes.
+  // Conversation, kept across visits until the folder changes, and saved
+  // as a session (CodeSessions) from its first message on.
+  let _session = null;       // { id, title } once it is saved
+  let _restored = null;      // a reopened session's turns, for the agent when the conversation starts again
+  let _saveFailed = false;   // storage was full; said once
   let _thread = [];          // { role: 'user'|'assistant'|'note', text }
   let _convo = null;
   let _convoBlueprint = null;
@@ -236,6 +246,29 @@ const CodeView = (() => {
     if (_termPane) { _termPane.unmount(); _termPane = null; }
     if (_ws && typeof TerminalPanel !== 'undefined') TerminalPanel.close(_termKey(_ws));
     _ws = ws;
+    _resetConversation();
+    _dirCache.clear();
+    _expanded.clear();
+    _expanded.add('.');
+    _openFile = null;
+    _linkDirs.clear();
+    _termText = '';
+    // No kill from here: by now host.openFolder() has swapped the workspace,
+    // so a kill would reach the new folder and find nothing. The
+    // code:open-folder handler in desktop/main.js stops the old folder's
+    // commands when it retires that workspace.
+    _termRun = null;
+    // The folder's latest session comes back, as after a reload.
+    if (ws && typeof CodeSessions !== 'undefined') _loadSession(CodeSessions.latest(ws.root));
+  }
+
+  // A clean conversation in the same folder: nothing said, Ask first, and
+  // none of the session's allowances or kept file versions.
+  function _resetConversation() {
+    _gen++;
+    _session = null;
+    _restored = null;
+    _saveFailed = false;
     _thread = [];
     _attach = [];
     _convo = null;
@@ -251,22 +284,146 @@ const CodeView = (() => {
     _allowCmds.clear();
     _allowSites.clear();
     _agentRun = null;
-    _dirCache.clear();
-    _expanded.clear();
-    _expanded.add('.');
-    _openFile = null;
-    _linkDirs.clear();
     _turnNo = 0;
     _snaps.clear();
     _snapWait.clear();
     _diffFolded.clear();
     _diffScope = 'turn';
-    _termText = '';
-    // No kill from here: by now host.openFolder() has swapped the workspace,
-    // so a kill would reach the new folder and find nothing. The
-    // code:open-folder handler in desktop/main.js stops the old folder's
-    // commands when it retires that workspace.
-    _termRun = null;
+  }
+
+  /* ── Sessions ───────────────────────────────────────────────────── */
+
+  const REOPENED_NOTE = 'Reopened. Code has what was said here and which tools each turn used, not the files and output it read then.';
+
+  // Puts a saved session in the (clean) conversation.
+  function _loadSession(s) {
+    if (!s || !Array.isArray(s.thread) || !s.thread.length) return;
+    _session = { id: s.id, title: s.title };
+    _restored = s.history || [];
+    // `temp`: shown now, never saved.
+    _thread = [...s.thread, { role: 'note', text: REOPENED_NOTE, temp: true }];
+  }
+
+  // Saves the conversation from its first message on. A save that fails
+  // never stops the message from being drawn.
+  function _persist() {
+    if (!_ws || typeof CodeSessions === 'undefined' || !_thread.some(m => m.role === 'user')) return;
+    let r;
+    try { r = CodeSessions.save(_ws.root, { id: _session && _session.id, title: _session && _session.title, thread: _thread.filter(m => !m.temp) }); }
+    catch { r = { id: _session && _session.id, title: (_session && _session.title) || '', saved: false }; }
+    const named = !_session || _session.title !== r.title;
+    _session = { id: r.id, title: r.title };
+    if (named) _paintSession();
+    if (!r.saved && !_saveFailed) {
+      _saveFailed = true;
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Conversation not saved', message: 'This computer is out of storage for La Forge, so this conversation will be gone after a reload.', type: 'error' });
+    }
+  }
+
+  const _sessionTitle = () => (_session && _session.title) || 'New session';
+
+  // The menu is a list of buttons: a new session, then the folder's saved
+  // ones, each with its delete beside it. The open one is marked current.
+  function _sessionMenuHTML() {
+    const rows = (typeof CodeSessions !== 'undefined' ? CodeSessions.list(_ws.root) : []).map(s => {
+      const on = !!_session && _session.id === s.id;
+      return `<div class="code-session-row">
+          <button type="button" class="code-session-item" data-session="${_attr(s.id)}"${on ? ' aria-current="true"' : ''}><span class="code-session-name">${_esc(s.title)}</span><span class="code-session-when">${_esc(Utils.timeAgo(s.updatedAt))}</span></button>
+          <button type="button" class="code-icon-btn code-session-x" data-forget="${_attr(s.id)}" aria-label="${_attr('Delete ' + s.title)}" title="Delete">${Utils.icon('x', 'icon-sm')}</button>
+        </div>`;
+    }).join('');
+    return `<button type="button" class="code-session-item code-session-new" data-session="">${Utils.icon('plus', 'icon-sm')}<span class="code-session-name">New session</span></button>
+      ${rows ? `<div class="code-session-heading" id="code-session-heading">Sessions in ${_esc(_ws.name)}</div>${rows}` : ''}`;
+  }
+
+  function _paintSession() {
+    const btn = _el && _el.querySelector('#code-session');
+    if (!btn) return;
+    btn.querySelector('.code-session-title').textContent = _sessionTitle();
+    btn.title = _sessionTitle();
+    btn.setAttribute('aria-label', 'Session: ' + _sessionTitle());
+    const pop = _el.querySelector('#code-session-pop');
+    if (pop && !pop.hidden) pop.innerHTML = _sessionMenuHTML();
+  }
+
+  function _closeSessions(refocus) {
+    const pop = _el && _el.querySelector('#code-session-pop');
+    if (!pop || pop.hidden) return;
+    pop.hidden = true;
+    const btn = _el.querySelector('#code-session');
+    btn.setAttribute('aria-expanded', 'false');
+    if (refocus) btn.focus();
+  }
+
+  function _onDocClickSessions(e) {
+    const wrap = _el && _el.querySelector('.code-session');
+    if (wrap && !wrap.contains(e.target)) _closeSessions();
+  }
+
+  function _bindSessions(el) {
+    const wrap = el.querySelector('.code-session');
+    const btn = el.querySelector('#code-session');
+    const pop = el.querySelector('#code-session-pop');
+    btn.addEventListener('click', () => {
+      if (!pop.hidden) { _closeSessions(); return; }
+      pop.innerHTML = _sessionMenuHTML();
+      pop.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      (pop.querySelector('[aria-current="true"]') || pop.querySelector('.code-session-item')).focus();
+    });
+    pop.addEventListener('click', (e) => {
+      const forget = e.target.closest('[data-forget]');
+      if (forget) { _forgetSession(forget.dataset.forget); return; }
+      const item = e.target.closest('[data-session]');
+      if (item) _switchSession(item.dataset.session);
+    });
+    pop.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _closeSessions(true); return; }
+      const items = [...pop.querySelectorAll('.code-session-item')];
+      const row = document.activeElement.closest('.code-session-row');
+      const at = items.indexOf(row ? row.querySelector('.code-session-item') : document.activeElement);
+      const to = { ArrowDown: Math.min(items.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: items.length - 1 }[e.key];
+      if (to !== undefined && items[to]) { e.preventDefault(); items[to].focus(); }
+    });
+    // Tabbing out closes it, as a click outside does.
+    wrap.addEventListener('focusout', (e) => { if (e.relatedTarget && !wrap.contains(e.relatedTarget)) _closeSessions(); });
+    document.removeEventListener('click', _onDocClickSessions);
+    document.addEventListener('click', _onDocClickSessions);
+  }
+
+  // A reason a session can't be switched or deleted right now: shown, never saved.
+  const _refuse = (text) => { _closeSessions(true); _addMsg({ role: 'note', text, temp: true }); };
+
+  // Opens a saved session, or a new one for ''. Not while a turn runs:
+  // its reply belongs to the conversation on screen. What is typed in the
+  // prompt box stays there.
+  function _switchSession(id) {
+    if (_busyNow()) { _refuse('Code is still working. Stop it first, then switch sessions.'); return; }
+    if (id && _session && _session.id === id) { _closeSessions(true); return; }
+    const s = id ? CodeSessions.get(_ws.root, id) : null;
+    if (id && !s) { _closeSessions(true); return; }
+    const typed = (_el.querySelector('#code-input') || {}).value || '';
+    _resetConversation();
+    _loadSession(s);
+    _renderWorkspace(_el);
+    const input = _el.querySelector('#code-input');
+    if (!input) return;
+    if (typed) { input.value = typed; input.dispatchEvent(new Event('input')); }
+    input.focus();
+  }
+
+  // Deleting can't be undone, so it asks first.
+  async function _forgetSession(id) {
+    const current = !!_session && _session.id === id;
+    if (current && _busyNow()) { _refuse('Code is still working. Stop it first, then delete this session.'); return; }
+    const s = CodeSessions.list(_ws.root).find(x => x.id === id);
+    if (!s) return;
+    const gen = _gen;
+    _closeSessions(true);
+    const ok = typeof Confirm === 'undefined' ? true : await Confirm.ask({ title: 'Delete this session?', message: `"${s.title}" will be gone from this computer. The folder's files are not touched.`, confirm: 'Delete', danger: true });
+    if (!ok || gen !== _gen || !_el) return;
+    CodeSessions.remove(_ws.root, id);
+    if (!!_session && _session.id === id) _switchSession('');
   }
 
   // #app-view is a polite live region. The panel body repaints whole trees,
@@ -280,6 +437,13 @@ const CodeView = (() => {
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-folder"/></svg>
               <span>${_esc(_ws.name)}</span>
             </button>
+            <div class="code-session">
+              <button type="button" class="code-session-btn" id="code-session" aria-haspopup="true" aria-expanded="false" aria-label="${_attr('Session: ' + _sessionTitle())}" title="${_attr(_sessionTitle())}">
+                <span class="code-session-title">${_esc(_sessionTitle())}</span>
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>
+              </button>
+              <div class="code-session-pop" id="code-session-pop" role="group" aria-label="Sessions" hidden></div>
+            </div>
             <div class="code-chat-tools">
               ${TABS.filter(t => t !== 'browser' || _browser()).map(t => `<button type="button" class="code-icon-btn" data-panel="${t}" aria-label="${TAB_INFO[t].label}" title="${_attr(TAB_INFO[t].label + ' ' + _keyLabel(t))}" aria-keyshortcuts="${_keyAria(t)}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${TAB_INFO[t].icon}"/></svg></button>`).join('\n              ')}
             </div>
@@ -329,6 +493,7 @@ const CodeView = (() => {
 
   function _bind(el) {
     el.querySelector('#code-change-folder').addEventListener('click', _openFolder);
+    _bindSessions(el);
     el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true, true)));
     document.removeEventListener('keydown', _onShortcut, true);
     document.addEventListener('keydown', _onShortcut, true);
@@ -672,6 +837,7 @@ const CodeView = (() => {
       const tools = typeof CodeTools !== 'undefined' && CodeTools.register() ? CodeTools.IDS : [];
       _convo = AgentExecutor.converse(_convoBlueprint, {
         tools, maxSteps: MAX_STEPS, keepToolTurns: true,
+        ...(_restored && _restored.length ? { history: _restored } : {}),
         approvalMode: 'review',
         onApprovalNeeded: (req) => _ask(req, gen),
         onCostAsk: (info) => _askCost(info, gen),
@@ -713,7 +879,7 @@ const CodeView = (() => {
     else if (failure) _addMsg({ role: 'note', text: 'Something went wrong: ' + (failure.message || String(failure)) });
     else if (turn && turn.error) _addMsg({ role: 'note', text: String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ') });
     else {
-      _addMsg({ role: 'assistant', text: (turn && turn.text) || '' });
+      _addMsg({ role: 'assistant', text: (turn && turn.text) || '', final: true });
       // The news that Plan is over has reached the history only now: a
       // turn that is stopped or fails can be dropped from it whole, note
       // and all, so until a turn ends well the note goes again.
@@ -1016,7 +1182,7 @@ const CodeView = (() => {
     if (detail.length > STEP_DETAIL_MAX) detail = detail.slice(0, STEP_DETAIL_MAX) + '\n…';
     // A screenshot shows in its step line, as the model saw it.
     const image = (Array.isArray(step.images) ? step.images : []).find(u => SHOT_URL.test(u)) || null;
-    _addMsg({ role: 'tool', title: d.title, status, detail, ...(image ? { image } : {}) });
+    _addMsg({ role: 'tool', kind: d.kind, title: d.title, status, detail, ...(image ? { image } : {}) });
     if (d.kind === 'run') _agentRun = null;
     if (d.kind === 'edit' || d.kind === 'write') {
       if (status === 'ok') _filesChanged(_landed(d.path, named), d.path);
@@ -1085,6 +1251,7 @@ const CodeView = (() => {
 
   function _addMsg(m) {
     _thread.push(m);
+    _persist();
     const box = _threadBox();
     if (!box) return;
     const empty = box.querySelector('.code-thread-empty');
@@ -1616,6 +1783,7 @@ const CodeView = (() => {
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
     document.removeEventListener('keydown', _onShortcut, true);
+    document.removeEventListener('click', _onDocClickSessions);
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;
@@ -1635,6 +1803,8 @@ const CodeView = (() => {
     _treeSeq = 0;
     _readSeq = 0;
     _panel = null;
+    _saveFailed = false;
+    document.removeEventListener('click', _onDocClickSessions);
     try { localStorage.removeItem(PANEL_KEY); localStorage.removeItem(MODEL_KEY); } catch {}
     if (_offRunData) { _offRunData(); _offRunData = null; }
   }

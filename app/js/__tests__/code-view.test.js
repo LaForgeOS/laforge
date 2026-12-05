@@ -9,6 +9,8 @@ const mocks = installViewMocks();
 loadModule('lib/browser-panel.js');
 loadModule('lib/terminal-panel.js');
 loadModule('lib/line-diff.js');
+loadModule('lib/code-sessions.js');
+loadModule('lib/confirm.js');
 loadModule('lib/mode-menu.js');
 loadModule('views/code.js');
 
@@ -98,6 +100,8 @@ function slowModel() {
 
 beforeEach(() => {
   CodeView._test.reset();
+  // Saved conversations (CodeSessions) belong to the test that made them.
+  localStorage.removeItem(Utils.KEYS.codeSessions);
   OwnKeys._test.reset();
   delete window.NiceDesktop;
 });
@@ -886,6 +890,8 @@ describe('CodeView in the desktop app', () => {
     first.el.querySelector('#code-tab-terminal').click();
     CodeView._test.reset();
     expect(localStorage.getItem(Utils.KEYS.codePanel)).toBeNull();
+    // The saved conversation is another matter (CodeView sessions, below).
+    localStorage.removeItem(Utils.KEYS.codeSessions);
 
     const { el } = await openWorkspace({ a: '' });
     expect(sendLabel(el)).toBe('Send');
@@ -1551,6 +1557,219 @@ describe('CodeView on your own API keys', () => {
     expect(location.hash).toBe('#/models?show=keys');
     expect(select.value).toBe(before);
     expect(localStorage.getItem(Utils.KEYS.codeModel)).not.toBe(last.value);
+  });
+});
+
+describe('CodeView sessions', () => {
+  const model = () => {
+    const send = vi.fn(async (text) => ({ text: 'Answer to: ' + String(text).split('\n')[0] }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    return { send, opts: (i = 0) => AgentExecutor.converse.mock.calls[i][1] };
+  };
+  const user = { state: { user: { id: 'u1' } } };
+  const title = (el) => el.querySelector('#code-session .code-session-title').textContent;
+  const texts = (el) => [...el.querySelectorAll('#code-thread > .code-msg')].map(m => m.textContent);
+  const openMenu = (el) => { el.querySelector('#code-session').click(); return el.querySelector('#code-session-pop'); };
+  const rows = (el) => [...el.querySelectorAll('#code-session-pop .code-session-row .code-session-name')].map(n => n.textContent);
+  async function said(el, text) { submitPrompt(el, text); await flush(); }
+  // As after a reload: the module's memory is gone, storage is not.
+  async function reload() {
+    CodeView._test.reset();
+    return openWorkspace({ 'a.js': 'x' }, {}, user);
+  }
+
+  it('titles the session by the first message, and says New session before it', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    expect(title(el)).toBe('New session');
+    await said(el, 'Rename greet to hello');
+    expect(title(el)).toBe('Rename greet to hello');
+    await said(el, 'And update the tests');
+    expect(title(el)).toBe('Rename greet to hello');
+  });
+
+  it('brings the conversation back after a reload, and gives the agent what was said', async () => {
+    const m = model();
+    const first = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(first.el, 'Rename greet');
+    // The second turn uses a tool before it answers.
+    m.send.mockImplementationOnce(async () => {
+      m.opts().onStep({ action: 'edit_file', actionInput: { path: 'a.js', old_text: 'x', new_text: 'y' }, observation: '{"path":"a.js","replacements":1}' });
+      return { text: 'Answer to: Now the tests' };
+    });
+    await said(first.el, 'Now the tests');
+    const { el } = await reload();
+    expect(title(el)).toBe('Rename greet');
+    expect(texts(el)).toEqual(['Rename greet', 'Answer to: Rename greet', 'Now the tests', 'Edit a.js- x\n+ y', 'Answer to: Now the tests',
+      'Reopened. Code has what was said here and which tools each turn used, not the files and output it read then.']);
+    expect(modeOf(el)).toBe('ask');
+    AgentExecutor.converse.mockClear();
+    await said(el, 'Carry on');
+    expect(AgentExecutor.converse.mock.calls[0][1].history).toEqual([
+      { role: 'user', content: 'Rename greet' },
+      { role: 'assistant', content: 'Answer to: Rename greet' },
+      { role: 'user', content: 'Now the tests' },
+      { role: 'assistant', content: 'Answer to: Now the tests\n\n[La Forge note: tools used in this turn: Edit a.js.]' },
+    ]);
+    // The note about reopening is shown, never saved.
+    const again = await reload();
+    expect(texts(again.el).filter(t => t.startsWith('Reopened.')).length).toBe(1);
+    expect(texts(again.el)).toContain('Carry on');
+  });
+
+  it('starts a new session from the menu and lists the earlier one', async () => {
+    const m = model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    setMode(el, 'full');
+    const pop = openMenu(el);
+    expect(pop.hidden).toBe(false);
+    expect(rows(el)).toEqual(['First thing']);
+    expect(pop.querySelector('[aria-current="true"] .code-session-name').textContent).toBe('First thing');
+    expect(el.querySelector('#code-session').getAttribute('aria-label')).toBe('Session: First thing');
+    pop.querySelector('.code-session-new').click();
+    await flush();
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    expect(modeOf(el)).toBe('ask');
+    expect(document.activeElement).toBe(el.querySelector('#code-input'));
+    AgentExecutor.converse.mockClear();
+    await said(el, 'Second thing');
+    expect(AgentExecutor.converse).toHaveBeenCalledTimes(1);
+    expect(AgentExecutor.converse.mock.calls[0][1].history).toBeUndefined();
+    openMenu(el);
+    expect(rows(el)).toEqual(['Second thing', 'First thing']);
+    expect(m.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('reopens an earlier session from the menu', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    await said(el, 'Second thing');
+    const first = [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('First thing'));
+    first.click();
+    await flush();
+    expect(title(el)).toBe('First thing');
+    expect(texts(el).slice(0, 2)).toEqual(['First thing', 'Answer to: First thing']);
+    expect(el.querySelector('#code-session-pop').hidden).toBe(true);
+  });
+
+  it('asks before it deletes a session; deleting the open one starts a new one', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    await said(el, 'Second thing');
+    const forget = (name) => [...openMenu(el).querySelectorAll('.code-session-row')].find(r => r.textContent.includes(name)).querySelector('[data-forget]');
+    const answer = async (yes) => { await flush(); document.querySelector(`.confirm-box [data-answer="${yes ? 'yes' : 'no'}"]`).click(); await flush(); };
+    expect(forget('First thing').getAttribute('aria-label')).toBe('Delete First thing');
+    forget('First thing').click();
+    expect(document.querySelector('.confirm-box').textContent).toContain('"First thing" will be gone from this computer');
+    await answer(false);
+    openMenu(el);
+    expect(rows(el)).toEqual(['Second thing', 'First thing']);
+    el.querySelector('#code-session').click();
+    forget('First thing').click();
+    await answer(true);
+    openMenu(el);
+    expect(rows(el)).toEqual(['Second thing']);
+    expect(title(el)).toBe('Second thing');
+    el.querySelector('#code-session').click();
+    forget('Second thing').click();
+    await answer(true);
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    expect(CodeSessions.list('/Users/me/project')).toEqual([]);
+  });
+
+  it('keeps what is typed in the prompt box across a switch', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    el.querySelector('#code-input').value = 'half typed';
+    openMenu(el).querySelector('.code-session-new').click();
+    await flush();
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('#code-input').value).toBe('half typed');
+  });
+
+  it('gives the agent a stopped turn back too, with the tools it had used', async () => {
+    const m = slowModel();
+    const first = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(first.el, 'Rename greet');
+    m.opts().onStep({ action: 'edit_file', actionInput: { path: 'a.js', old_text: 'x', new_text: 'y' }, observation: '{"path":"a.js","replacements":1}' });
+    // The app goes away before the answer.
+    CodeView._test.reset();
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    expect(texts(el).slice(0, 2)).toEqual(['Rename greet', 'Edit a.js- x\n+ y']);
+    await said(el, 'Where were we?');
+    const history = AgentExecutor.converse.mock.calls[0][1].history;
+    expect(history.map(h => h.role)).toEqual(['user', 'assistant']);
+    expect(history[1].content).toContain('ended before it was answered');
+    expect(history[1].content).toContain('Edit a.js');
+  });
+
+  it('won\'t switch sessions while Code is working', async () => {
+    slowModel();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'Long job');
+    openMenu(el).querySelector('.code-session-new').click();
+    await flush();
+    expect(title(el)).toBe('Long job');
+    expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toBe('Code is still working. Stop it first, then switch sessions.');
+    expect(sendLabel(el)).toBe('Stop');
+    expect(document.activeElement).toBe(el.querySelector('#code-session'));
+    // The refusal is for now: it is not part of the saved conversation.
+    expect(CodeSessions.latest('/Users/me/project').thread.map(x => x.role)).toEqual(['user']);
+  });
+
+  it('keeps each folder\'s sessions with the folder', async () => {
+    model();
+    const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'In project');
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    openMenu(el);
+    expect(rows(el)).toEqual([]);
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/project', name: 'project' });
+    el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(title(el)).toBe('In project');
+  });
+
+  it('closes the menu on Escape and on a click outside, and moves with the arrows', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    const pop = openMenu(el);
+    const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    expect(document.activeElement.textContent).toContain('First thing');
+    key('ArrowUp');
+    expect(document.activeElement.classList.contains('code-session-new')).toBe(true);
+    key('Escape');
+    expect(pop.hidden).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('#code-session'));
+    openMenu(el);
+    el.querySelector('#code-input').click();
+    expect(pop.hidden).toBe(true);
+    // Tabbing out closes it too.
+    openMenu(el);
+    el.querySelector('.code-session').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: el.querySelector('#code-input') }));
+    expect(pop.hidden).toBe(true);
+  });
+
+  it('escapes a title that holds markup', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, '<img src=x onerror=alert(1)> hi');
+    expect(title(el)).toBe('<img src=x onerror=alert(1)> hi');
+    expect(openMenu(el).querySelector('img')).toBeNull();
   });
 });
 
