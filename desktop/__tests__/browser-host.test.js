@@ -667,4 +667,67 @@ describe('the keyboard when a page loads', () => {
     b.destroy();
     expect(page.listenerCount('focus')).toBe(0);
   });
+
+  it('closes after its window has: a closed window no longer answers', () => {
+    Object.defineProperty(f.win, 'webContents', { get() { throw new Error('Object has been destroyed'); } });
+    f.win.isFocused = () => { throw new Error('Object has been destroyed'); };
+    expect(() => b.destroy()).not.toThrow();
+    expect(page.listenerCount('focus')).toBe(0);
+    expect(c.closed).toBe(true);
+  });
+
+  it('keeps it while a page the agent set loading is still arriving, and no longer', () => {
+    vi.useFakeTimers();
+    const started = () => c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    // Going back starts a load: kept past the first moment, until the load stops.
+    c.navigationHistory.goBack = vi.fn(() => { started(); });
+    b.back({ keepKeyboard: true });
+    vi.advanceTimersByTime(5000);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(1);
+    c.emit('did-stop-loading');
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(1);
+    // A load that never stops is given up on.
+    page.emit('focus');
+    b.back({ keepKeyboard: true });
+    vi.advanceTimersByTime(29999);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    // A frame inside the page, or a jump within it, is not a page loading.
+    page.emit('focus');
+    c.navigationHistory.goBack = vi.fn(() => { c.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false }); c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true }); });
+    b.back({ keepKeyboard: true });
+    vi.advanceTimersByTime(1000);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    expect(c.listenerCount('did-start-navigation')).toBe(1);
+  });
+
+  it('stops keeping it when an agent\'s open gives up on a page that never loads', async () => {
+    vi.useFakeTimers();
+    c.loadURL = function (u) { this.url = u; return new Promise(() => {}); };
+    const opening = b.open('localhost:3000', { keepKeyboard: true });
+    await vi.advanceTimersByTimeAsync(29999);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await opening;
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the agent\'s input through when the page cannot say who has the keyboard', async () => {
+    await b.open('localhost:3000');
+    page.emit('focus');
+    c.debugger = { isAttached: () => true, attach: vi.fn(), sendCommand: vi.fn(async () => {}) };
+    c.isFocused = () => { throw new Error('Object has been destroyed'); };
+    await b.key('Enter');
+    expect(c.debugger.sendCommand).toHaveBeenCalled();
+    c.emit('focus');
+    expect(page.focus).not.toHaveBeenCalled();
+  });
 });
