@@ -468,6 +468,7 @@ const CodeView = (() => {
             </div>
           </header>
           <div class="code-thread" id="code-thread" role="log" aria-live="polite" aria-label="Messages"></div>
+          <div class="code-latest-at" aria-live="off"><button type="button" class="code-latest" id="code-latest" aria-label="Jump to the latest message" hidden><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-down"/></svg>Latest</button></div>
           <div class="code-tasks" id="code-tasks" role="group" aria-label="Tasks" aria-live="off" hidden></div>
           <div class="sr-only" id="code-tasks-status" role="status"></div>
           <form class="code-prompt" id="code-prompt">
@@ -1406,14 +1407,44 @@ ${_esc(_draft)}</textarea>
     // When the user last put a hand to it. Forgotten once it is at its
     // foot: a scroll heard next, after a change of size, is not theirs.
     let userAt = -Infinity;
-    const atFoot = () => { _atFoot = true; userAt = -Infinity; };
+    // The way down to what was added under a reader further up: offered
+    // then, and gone once the thread is at its foot. Focus it had goes to
+    // the prompt box, not nowhere.
+    const latest = _el.querySelector('#code-latest'), input = _el.querySelector('#code-input');
+    const offer = (on) => {
+      if (!latest || latest.hidden === !on) return;
+      const had = !on && document.activeElement === latest;
+      latest.hidden = !on;
+      if (had && input) input.focus();
+    };
+    const atFoot = () => { _atFoot = true; userAt = -Infinity; offer(false); };
     const toFoot = () => { box.scrollTop = box.scrollHeight; look(); atFoot(); };
-    const settle = () => { if (_atFoot && box.isConnected) toFoot(); else look(); };
-    _follow = (must) => { if (must) _atFoot = true; settle(); };
+    const settle = () => {
+      if (!box.isConnected) return;
+      if (_atFoot) toFoot();
+      // Moved by the reader, and at its foot all the same (the window grew
+      // around a short thread): it is there.
+      else { look(); if (gap() <= 4) atFoot(); }
+    };
+    _follow = (must) => {
+      if (must) _atFoot = true;
+      else if (!_atFoot && box.scrollHeight > tall) offer(true);
+      settle();
+    };
+    if (latest) latest.addEventListener('click', toFoot);
     toFoot();
     // The wheel, a finger, or a key that scrolls: not a press on a button in it.
     const hand = (e) => { if (e.type !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) userAt = performance.now(); };
     ['wheel', 'touchmove', 'keydown'].forEach(t => box.addEventListener(t, hand, { passive: true }));
+    // The wheel over the button scrolls the thread under it, by what the
+    // wheel counts in: pixels, lines of the thread's text, or pages. With
+    // Ctrl it is a zoom, or a pinch on a trackpad, and scrolls nothing.
+    const lineTall = () => { const s = getComputedStyle(box); return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2 || 16; };
+    if (latest) latest.addEventListener('wheel', (e) => {
+      if (e.ctrlKey) return;
+      hand(e);
+      box.scrollTop += e.deltaY * (e.deltaMode === 1 ? lineTall() : e.deltaMode === 2 ? box.clientHeight : 1);
+    }, { passive: true });
     box.addEventListener('scroll', () => {
       const same = look();
       if (gap() <= 4) atFoot();
@@ -1429,7 +1460,7 @@ ${_esc(_draft)}</textarea>
     // well, and says nothing about where the reader is.
     let byHand = null;
     box.addEventListener('click', (e) => { const sum = e.target.closest ? e.target.closest('summary') : null; byHand = sum ? sum.parentNode : null; }, true);
-    box.addEventListener('toggle', (e) => { if (e.target !== byHand) return; byHand = null; look(); _atFoot = gap() <= 4; }, true);
+    box.addEventListener('toggle', (e) => { if (e.target !== byHand) return; byHand = null; look(); if (gap() <= 4) atFoot(); else _atFoot = false; }, true);
     // A screenshot in a step takes its room when it arrives.
     box.addEventListener('load', settle, true);
     if (typeof ResizeObserver === 'function') {

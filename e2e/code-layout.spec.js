@@ -395,6 +395,130 @@ test.describe('Code layout', () => {
     expect(await fromFoot(page)).toBeLessThanOrEqual(1);
   });
 
+  test('what arrives under a reader further up is offered, one press away', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    const long = Array.from({ length: 30 }, (_, i) => 'Line ' + (i + 1) + ' of what was found.').join('\n\n');
+    const latest = page.locator('#code-latest');
+    const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
+    // Where it comes to rest: a wheel scrolls over several frames.
+    const rest = async () => {
+      let was = -1, now = await top();
+      while (now !== was) { await page.waitForTimeout(150); was = now; now = await top(); }
+      return now;
+    };
+    const up = async () => {
+      await page.locator('#code-thread').hover();
+      await page.mouse.wheel(0, -500);
+      await expect.poll(() => fromFoot(page)).toBeGreaterThan(300);
+      return rest();
+    };
+    for (const [width, height] of [[1280, 800], [800, 600]]) {
+      await openCode(page, { width, height, sessions: [session(1, thread)] });
+      await scriptModel(page, [
+        { hold: true, content: [{ type: 'text', text: 'Reading the file first.' }, { type: 'tool_use', id: 'tu_1', name: 'read_file', input: { path: 'README.md' } }], stop_reason: 'tool_use' },
+        { hold: true, content: [{ type: 'text', text: long }], stop_reason: 'end_turn' },
+      ]);
+      await page.locator('#code-input').fill('Do a job');
+      await page.locator('#code-input').press('Enter');
+      await expect(page.locator('.code-msg-working')).toBeVisible();
+      // Scrolling up alone offers nothing.
+      const at = await up();
+      await expect(latest).toBeHidden();
+      // A step lands below: offered, over the thread's lower edge, inside
+      // the chat column, and the reader has not moved.
+      await letGo(page);
+      await expect(page.locator('#code-thread')).toContainText('Reading the file first.');
+      await expect(latest).toBeVisible();
+      expect(await top()).toBe(at);
+      const box = await latest.boundingBox();
+      const m = await measure(page);
+      const chat = await page.locator('.code-chat').boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(m.thread.top);
+      expect(Math.round(box.y + box.height)).toBeLessThanOrEqual(m.thread.bottom);
+      expect(box.x).toBeGreaterThanOrEqual(chat.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(chat.x + chat.width);
+      expect(box.height).toBeLessThan(40);
+      expect(m.view.room).toBe(0);
+      // The wheel over it scrolls the thread under it.
+      await latest.hover();
+      await page.mouse.wheel(0, -120);
+      await expect.poll(top).toBeLessThan(at);
+      await expect(latest).toBeVisible();
+      // With Ctrl it is a zoom or a pinch: the thread stays. (Sent as an
+      // event: what a real Ctrl+wheel does besides is the platform's.)
+      const here = await rest();
+      const turnWheel = (deltaY, deltaMode, ctrlKey) => latest.evaluate((el, init) => { el.dispatchEvent(new WheelEvent('wheel', init)); }, { deltaY, deltaMode, ctrlKey });
+      await turnWheel(-120, 0, true);
+      expect(await rest()).toBe(here);
+      // A wheel that counts in lines scrolls by the thread's line, and one
+      // that counts in pages by what the thread shows.
+      const { line, high } = await page.locator('#code-thread').evaluate(el => {
+        const s = getComputedStyle(el);
+        return { line: parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2, high: el.clientHeight };
+      });
+      expect(line).toBeGreaterThan(10);
+      await turnWheel(-3, 1);
+      expect(Math.abs(await top() - (here - 3 * line))).toBeLessThanOrEqual(1);
+      await turnWheel(-1, 2);
+      expect(Math.abs(await top() - (here - 3 * line - high))).toBeLessThanOrEqual(1);
+      await expect(latest).toBeVisible();
+      // One press: the latest line, and the turn is followed again.
+      await latest.click();
+      await expect(latest).toBeHidden();
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+      // Offered again for the turn's last message; from the keyboard the
+      // focus goes on to the prompt box.
+      await up();
+      await letGo(page);
+      await expect(page.locator('#code-thread')).toContainText('Line 30 of what was found.');
+      await expect(latest).toBeVisible();
+      await latest.focus();
+      await page.keyboard.press('Enter');
+      await expect(latest).toBeHidden();
+      await expect(page.locator('#code-input')).toBeFocused();
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+      // Gone, too, when the reader scrolls down to the foot themselves.
+      await scriptModel(page, [{ hold: true, content: [{ type: 'text', text: long }], stop_reason: 'end_turn' }]);
+      await page.locator('#code-input').fill('And again');
+      await page.locator('#code-input').press('Enter');
+      await expect(page.locator('.code-msg-working')).toBeVisible();
+      await up();
+      await letGo(page);
+      await expect(latest).toBeVisible();
+      await page.locator('#code-thread').hover();
+      await page.mouse.wheel(0, 20000);
+      await expect(latest).toBeHidden();
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('the way down keeps its fill under the pointer, in every theme', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
+    const themes = await page.evaluate(() => Theme.list().map(t => t.id));
+    expect(themes.length).toBeGreaterThan(8);
+    const latest = page.locator('#code-latest');
+    const fill = () => latest.evaluate(el => getComputedStyle(el).backgroundColor);
+    for (const id of themes) {
+      await page.evaluate((id) => Theme.set(id), id);
+      await settled(page);
+      // Shown by hand over a reader further up: a turn in each theme would
+      // say no more about how it is painted.
+      await page.locator('#code-thread').hover();
+      await page.mouse.wheel(0, -500);
+      await expect.poll(() => fromFoot(page), id).toBeGreaterThan(300);
+      await latest.evaluate(el => { el.hidden = false; });
+      await page.mouse.move(0, 0);
+      const rest = await fill();
+      await latest.hover();
+      // Opaque both ways (an `rgb(`, with no alpha): most themes' hover
+      // wash is see-through, and message text would show through it.
+      expect(rest, id).toMatch(/^rgb\(/);
+      expect(await fill(), id).toBe(rest);
+      expect(await latest.evaluate(el => getComputedStyle(el).backgroundImage), id).not.toBe('none');
+    }
+  });
+
   test('coming back to Code shows the latest message above an open task list', async ({ page }) => {
     const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
     await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });

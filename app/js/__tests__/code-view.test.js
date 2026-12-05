@@ -1251,6 +1251,119 @@ describe('CodeView agent tools', () => {
     }
   });
 
+  it('offers a way down to what a turn adds under a reader further up', async () => {
+    let tall = 400;
+    const real = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get() { return this.id === 'code-thread' ? tall : 0; } });
+    try {
+      const { model, el, opts } = await started();
+      const box = el.querySelector('#code-thread');
+      const latest = el.querySelector('#code-latest');
+      const step = (n) => opts.onStep({ action: 'read_file', actionInput: { path: 'a.js' }, thought: 'Step ' + n, observation: JSON.stringify({ path: 'a.js', content: 'x' }) });
+      const readerTo = (y) => { box.scrollTop = y; box.dispatchEvent(new Event('scroll')); };
+      expect(latest.getAttribute('aria-label')).toBe('Jump to the latest message');
+      expect(latest.textContent).toBe('Latest');
+      // Not while the turn is followed, and not for scrolling up alone.
+      tall = 600;
+      step(1);
+      expect(latest.hidden).toBe(true);
+      readerTo(100);
+      expect(latest.hidden).toBe(true);
+      // The working line painted again adds nothing: still not offered.
+      setMode(el, 'edits');
+      setMode(el, 'ask');
+      expect(latest.hidden).toBe(true);
+      // A step lands under them: it is offered, and they are not moved.
+      tall = 900;
+      step(2);
+      expect(latest.hidden).toBe(false);
+      expect(box.scrollTop).toBe(100);
+      // The wheel over it scrolls the thread under it, and is the reader's.
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 50 }));
+      expect(box.scrollTop).toBe(150);
+      box.dispatchEvent(new Event('scroll'));
+      expect(latest.hidden).toBe(false);
+      // A wheel that counts in lines scrolls by the thread's line, and one
+      // that counts in pages by what the thread shows.
+      box.style.lineHeight = '20px';
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1 }));
+      expect(box.scrollTop).toBe(210);
+      box.style.lineHeight = '';
+      box.style.fontSize = '10px';
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -5, deltaMode: 1 }));
+      expect(box.scrollTop).toBe(150);
+      Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 200 });
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, deltaMode: 2 }));
+      expect(box.scrollTop).toBe(350);
+      delete box.clientHeight;
+      box.style.fontSize = '';
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }));
+      expect(box.scrollTop).toBe(150);
+      // With Ctrl it zooms the page, or is a pinch: the thread stays.
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, ctrlKey: true }));
+      expect(box.scrollTop).toBe(150);
+      // Not announced on its own: the thread's log says what arrived.
+      expect(latest.closest('[aria-live]').getAttribute('aria-live')).toBe('off');
+      // Pressed from the keyboard: the latest line, and the focus to the prompt box.
+      latest.focus();
+      latest.click();
+      expect(box.scrollTop).toBe(900);
+      expect(latest.hidden).toBe(true);
+      expect(document.activeElement).toBe(el.querySelector('#code-input'));
+      // The turn is followed again.
+      tall = 1000;
+      step(3);
+      expect(box.scrollTop).toBe(1000);
+      expect(latest.hidden).toBe(true);
+      // Offered again further up, and gone when they scroll down themselves.
+      readerTo(100);
+      tall = 1100;
+      step(4);
+      expect(latest.hidden).toBe(false);
+      readerTo(600);
+      expect(latest.hidden).toBe(false);
+      readerTo(1100);
+      expect(latest.hidden).toBe(true);
+      // And when the thread comes to its foot around them with no scroll
+      // (the window grows over a short thread): it is there, and followed.
+      readerTo(100);
+      tall = 1150;
+      step('short');
+      expect(latest.hidden).toBe(false);
+      tall = 102;
+      box.dispatchEvent(new Event('load'));
+      expect(latest.hidden).toBe(true);
+      tall = 1180;
+      step('followed');
+      expect(box.scrollTop).toBe(1180);
+      // Gone as well when something that must be seen takes them down: a question.
+      readerTo(100);
+      tall = 1200;
+      step(5);
+      expect(latest.hidden).toBe(false);
+      tall = 1400;
+      const answer = opts.onApprovalNeeded(edit);
+      await flush();
+      expect(box.scrollTop).toBe(1400);
+      expect(latest.hidden).toBe(true);
+      // The turn's last message, under a reader further up, is offered too.
+      readerTo(100);
+      click(el, 'once');
+      await expect(answer).resolves.toBe(true);
+      expect(latest.hidden).toBe(true);
+      tall = 1600;
+      model.reply.resolve({ text: 'Done.' });
+      await flush();
+      expect(latest.hidden).toBe(false);
+      expect(box.scrollTop).toBe(100);
+      // The thread drawn again is at its foot, with nothing offered.
+      const again = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+      expect(again.el.querySelector('#code-latest').hidden).toBe(true);
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', real);
+    }
+  });
+
   it('turns a call down on Deny or Escape', async () => {
     const { el, opts } = await started();
     const first = opts.onApprovalNeeded(edit);
