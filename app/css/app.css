@@ -11237,9 +11237,10 @@ body.preview-active .nice-ai {
 
 /* The agent's task list, between the thread and the prompt. The box is
    the scroller: it takes at most 40% of the chat column and shrinks before
-   the thread does, with its summary held at the top. */
+   the thread does, with its summary held at the top. (Positioned, like
+   the thread, so each task's hidden state text scrolls with it.) */
 .code-tasks {
-  flex:0 1 auto; min-height:0; max-height:40%; overflow-y:auto; margin:4px 16px 0;
+  position:relative; flex:0 1 auto; min-height:0; max-height:40%; overflow-y:auto; margin:4px 16px 0;
   border:1px solid var(--border); border-radius:calc(var(--radius) * 1.2); background:var(--bg); font-size:var(--text-sm);
 }
 .code-tasks-box summary {
