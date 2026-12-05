@@ -1283,6 +1283,25 @@ describe('CodeView agent tools', () => {
       expect(box.scrollTop).toBe(150);
       box.dispatchEvent(new Event('scroll'));
       expect(latest.hidden).toBe(false);
+      // A wheel that counts in lines scrolls by the thread's line, and one
+      // that counts in pages by what the thread shows.
+      box.style.lineHeight = '20px';
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 3, deltaMode: 1 }));
+      expect(box.scrollTop).toBe(210);
+      box.style.lineHeight = '';
+      box.style.fontSize = '10px';
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -5, deltaMode: 1 }));
+      expect(box.scrollTop).toBe(150);
+      Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 200 });
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, deltaMode: 2 }));
+      expect(box.scrollTop).toBe(350);
+      delete box.clientHeight;
+      box.style.fontSize = '';
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }));
+      expect(box.scrollTop).toBe(150);
+      // With Ctrl it zooms the page, or is a pinch: the thread stays.
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, ctrlKey: true }));
+      expect(box.scrollTop).toBe(150);
       // Not announced on its own: the thread's log says what arrived.
       expect(latest.closest('[aria-live]').getAttribute('aria-live')).toBe('off');
       // Pressed from the keyboard: the latest line, and the focus to the prompt box.

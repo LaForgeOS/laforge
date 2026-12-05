@@ -1436,8 +1436,15 @@ ${_esc(_draft)}</textarea>
     // The wheel, a finger, or a key that scrolls: not a press on a button in it.
     const hand = (e) => { if (e.type !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) userAt = performance.now(); };
     ['wheel', 'touchmove', 'keydown'].forEach(t => box.addEventListener(t, hand, { passive: true }));
-    // The wheel over the button scrolls the thread under it.
-    if (latest) latest.addEventListener('wheel', (e) => { hand(e); box.scrollTop += e.deltaY; }, { passive: true });
+    // The wheel over the button scrolls the thread under it, by what the
+    // wheel counts in: pixels, lines of the thread's text, or pages. With
+    // Ctrl it is a zoom, or a pinch on a trackpad, and scrolls nothing.
+    const lineTall = () => { const s = getComputedStyle(box); return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2 || 16; };
+    if (latest) latest.addEventListener('wheel', (e) => {
+      if (e.ctrlKey) return;
+      hand(e);
+      box.scrollTop += e.deltaY * (e.deltaMode === 1 ? lineTall() : e.deltaMode === 2 ? box.clientHeight : 1);
+    }, { passive: true });
     box.addEventListener('scroll', () => {
       const same = look();
       if (gap() <= 4) atFoot();

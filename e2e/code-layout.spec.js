@@ -400,13 +400,17 @@ test.describe('Code layout', () => {
     const long = Array.from({ length: 30 }, (_, i) => 'Line ' + (i + 1) + ' of what was found.').join('\n\n');
     const latest = page.locator('#code-latest');
     const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
+    // Where it comes to rest: a wheel scrolls over several frames.
+    const rest = async () => {
+      let was = -1, now = await top();
+      while (now !== was) { await page.waitForTimeout(150); was = now; now = await top(); }
+      return now;
+    };
     const up = async () => {
       await page.locator('#code-thread').hover();
       await page.mouse.wheel(0, -500);
       await expect.poll(() => fromFoot(page)).toBeGreaterThan(300);
-      let was = -1, now = await top();
-      while (now !== was) { await page.waitForTimeout(150); was = now; now = await top(); }
-      return now;
+      return rest();
     };
     for (const [width, height] of [[1280, 800], [800, 600]]) {
       await openCode(page, { width, height, sessions: [session(1, thread)] });
@@ -439,6 +443,25 @@ test.describe('Code layout', () => {
       await latest.hover();
       await page.mouse.wheel(0, -120);
       await expect.poll(top).toBeLessThan(at);
+      await expect(latest).toBeVisible();
+      // With Ctrl it is a zoom or a pinch: the thread stays.
+      const here = await rest();
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, -120);
+      await page.keyboard.up('Control');
+      expect(await rest()).toBe(here);
+      // A wheel that counts in lines scrolls by the thread's line, and one
+      // that counts in pages by what the thread shows.
+      const { line, high } = await page.locator('#code-thread').evaluate(el => {
+        const s = getComputedStyle(el);
+        return { line: parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2, high: el.clientHeight };
+      });
+      expect(line).toBeGreaterThan(10);
+      const turnWheel = (deltaY, deltaMode) => latest.evaluate((el, init) => { el.dispatchEvent(new WheelEvent('wheel', init)); }, { deltaY, deltaMode });
+      await turnWheel(-3, 1);
+      expect(Math.abs(await top() - (here - 3 * line))).toBeLessThanOrEqual(1);
+      await turnWheel(-1, 2);
+      expect(Math.abs(await top() - (here - 3 * line - high))).toBeLessThanOrEqual(1);
       await expect(latest).toBeVisible();
       // One press: the latest line, and the turn is followed again.
       await latest.click();
