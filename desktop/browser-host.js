@@ -698,14 +698,16 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     const mine = own = _lasting(c, OWN_MS, () => { if (own === mine) own = null; });
   }
   // A page starts loading in the browser.
-  function _onLoadStart(c) {
+  // `picking`: a pick was on, which the load ends. The keyboard was in
+  // the page for the pick only, and goes back to the app's page with it.
+  function _onLoadStart(c, picking) {
     if (own) { own.untilLoaded(); return; }
     if (keeping) { keeping.untilLoaded(); return; }
     // Taken a moment before the load was heard to start (which is heard
     // first is the platform's), with no click of the user's: by the load.
     const early = !!tookAt && Date.now() - tookAt < EARLY_MS;
     tookAt = 0;
-    if (!early) {
+    if (!early && !picking) {
       let theirs = inBrowser;
       try { theirs = theirs || (typeof c.isFocused === 'function' && c.isFocused()); } catch { return; }
       if (theirs) return;
@@ -785,10 +787,21 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     c.on('will-attach-webview', (e) => e.preventDefault());
     c.on('focus', _onBrowserFocus);
     c.on('did-start-navigation', (details) => {
-      if (details && details.isMainFrame && !details.isSameDocument) { lastError = null; consoleLines.length = 0; _endPick(); _onLoadStart(c); }
+      if (details && details.isMainFrame && !details.isSameDocument) {
+        lastError = null; consoleLines.length = 0;
+        const picking = !!_pickEnd;
+        _endPick();
+        _onLoadStart(c, picking);
+      }
     });
-    // The agent's clicks arrive as the user's do; they are told apart as its keys are.
-    c.on('input-event', (e, input) => { if (!_agentInput && input && /^(mouseDown|touchStart|gestureTapDown|pointerDown)$/.test(input.type)) _onUserClick(c); });
+    // The agent's presses arrive as the user's do: each one it sends is
+    // counted, and heard, is not the user's. The user may click while the
+    // agent types.
+    c.on('input-event', (e, input) => {
+      if (!input || !/^(mouseDown|touchStart|gestureTapDown|pointerDown)$/.test(input.type)) return;
+      if (input.type === 'mouseDown' && _agentPresses > 0) { _agentPresses--; return; }
+      _onUserClick(c);
+    });
     // ⇧⌘S (⇧Ctrl+S off the Mac) while the page has the keyboard: the
     // user asks to pick, as from the button by the address bar.
     c.on('before-input-event', (e, input) => {
@@ -946,12 +959,14 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   // reaches the picker: ⇧⌘S from it is not the user's, and while the user
   // picks, the agent's clicks and keys wait for them.
   let _agentInput = 0;
+  let _agentPresses = 0;           // mouse presses it has sent that are yet to be heard
   // Held a little past the call: an event sent with sendInputEvent can
   // reach before-input-event after the call returns.
   async function _asAgent(fn) {
     _notPicking();
     _agentInput++;
-    try { return await fn(); } finally { setTimeout(() => { _agentInput--; }, AGENT_INPUT_HOLD_MS); }
+    // A press of its own that was never heard is not owed for ever.
+    try { return await fn(); } finally { setTimeout(() => { _agentInput--; if (!_agentInput) _agentPresses = 0; }, AGENT_INPUT_HOLD_MS); }
   }
   function _notPicking() {
     if (_pickEnd) throw _err('EBUSY', 'The user is picking something in the page. Wait for them to finish, then try again.');
@@ -968,11 +983,13 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     const d = _cdp(c);
     if (d) {
       await d.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
+      _agentPresses++;
       await d.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
       await d.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
       return;
     }
     c.sendInputEvent({ type: 'mouseMove', x, y });
+    _agentPresses++;
     c.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
     c.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
   }

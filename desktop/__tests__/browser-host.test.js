@@ -712,18 +712,47 @@ describe('the keyboard when a page loads', () => {
     loadsByItself();
     expect(page.focus).toHaveBeenCalledTimes(2);
     expect(c.focus).toHaveBeenCalledTimes(1);
+    // Their click while a click of the agent's is still under way is theirs all the same.
+    page.emit('focus');
+    let release;
+    c.debugger.sendCommand = vi.fn((m, p) => {
+      if (p && p.type === 'mousePressed') c.emit('input-event', {}, { type: 'mouseDown' });
+      return p && p.type === 'mouseReleased' ? new Promise((r) => { release = r; }) : Promise.resolve();
+    });
+    const clicking = b.click('1');
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    starts();
+    userClicks();
+    expect(c.focus).toHaveBeenCalledTimes(2);
+    arrives();
+    expect(page.focus).toHaveBeenCalledTimes(3);
+    release();
+    await clicking;
+    page.emit('focus');
+    page.focus.mockClear();
+    c.focus.mockClear();
+    c.focus();
     // The pointer moving over a page that is loading is not a click.
     page.emit('focus');
     starts();
     c.emit('input-event', {}, { type: 'mouseMove' });
     arrives();
     expect(c.focus).toHaveBeenCalledTimes(1);
-    expect(page.focus).toHaveBeenCalledTimes(4);
+    expect(page.focus).toHaveBeenCalledTimes(2);
     // Their click with no page loading says where they are, and asks for nothing.
     c.emit('input-event', {}, { type: 'mouseDown' });
     expect(c.focus).toHaveBeenCalledTimes(1);
     loadsByItself();
-    expect(page.focus).toHaveBeenCalledTimes(4);
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    // A press of the agent's that was never heard is not held against the user's next one.
+    c.debugger.sendCommand = vi.fn(async () => {});
+    await b.click('1');
+    await new Promise((r) => setTimeout(r, 350));
+    page.emit('focus');
+    c.focus.mockClear();
+    starts();
+    userClicks();
+    expect(c.focus).toHaveBeenCalledTimes(1);
   });
 
   it('lets a tap in the page have it while a page is loading', () => {
@@ -788,8 +817,16 @@ describe('the keyboard when a page loads', () => {
     expect(c.listenerCount('did-stop-loading')).toBe(stops);
     // The new page: the keyboard going to it now is the user's doing.
     page.focus.mockClear();
-    f.views[1].webContents.emit('focus');
+    const next = f.views[1].webContents;
+    next.emit('focus');
     expect(page.focus).not.toHaveBeenCalled();
+    // And where the user was in the old page says nothing of the new one.
+    next.closed = true;
+    b.place(bounds);
+    const third = f.views[2].webContents;
+    third.emit('did-start-navigation', nav);
+    third.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(1);
   });
 
   it('does not raise the window over another app', () => {
@@ -823,6 +860,28 @@ describe('the keyboard when a page loads', () => {
     await b.pick();
     expect(c.focus).toHaveBeenCalledTimes(1);
     expect(page.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a page out that loads during a pick, which it ends', async () => {
+    c.url = 'http://localhost:3000/';
+    const img = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') };
+    c.capturePage = vi.fn(async () => img);
+    c.focus = vi.fn(() => { c.emit('focus'); });
+    c.isFocused = () => true;
+    let picked;
+    c.answer = (code) => (code.includes('pagePick') ? new Promise((res) => { picked = res; }) : true);
+    const picking = b.pick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    expect(page.focus).not.toHaveBeenCalled();
+    // The page moves on by itself: the pick is over, and the page that arrives does not take the keyboard.
+    c.emit('did-start-navigation', nav);
+    await expect(picking).resolves.toEqual({ cancelled: true });
+    c.isFocused = () => false;
+    const back = page.focus.mock.calls.length;
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(back + 1);
+    picked({ cancelled: true });
   });
 
   it('keeps nothing when the page cannot say who has the keyboard', () => {
