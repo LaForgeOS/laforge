@@ -43,6 +43,9 @@ const CodeSessions = (() => {
     let data = null;
     try { data = JSON.parse(localStorage.getItem(_key()) || 'null'); } catch { data = null; }
     const out = { v: VERSION, folders: {} };
+    // A record from a newer build is left as it is: nothing is read from
+    // it, and nothing is written over it (_write).
+    if (data && typeof data.v === 'number' && data.v > VERSION) return { ...out, newer: true };
     if (!data || data.v !== VERSION || !data.folders || typeof data.folders !== 'object' || Array.isArray(data.folders)) return out;
     for (const [root, list] of Object.entries(data.folders)) {
       const good = (Array.isArray(list) ? list : []).filter(s => s && typeof s === 'object' && typeof s.id === 'string' && Array.isArray(s.thread))
@@ -79,6 +82,7 @@ const CodeSessions = (() => {
   // Writes the record within its budget, `keep` (the session being saved)
   // last to go. False when it could not be written.
   function _write(data, keep) {
+    if (data.newer) return false;
     let json = JSON.stringify(data);
     while (json.length > BUDGET) {
       if (!_shrink(data, keep)) return false;
@@ -137,7 +141,8 @@ const CodeSessions = (() => {
       if (!m) continue;
       if (m.role === 'user') { close(null); user = m; tools = []; }
       else if (m.role === 'tool' && user && m.status === 'ok') tools.push(m.title);
-      else if (m.role === 'assistant' && m.final) close(m.text);
+      // (An answer with no words counts as none: providers refuse an empty turn.)
+      else if (m.role === 'assistant' && m.final) close(String(m.text == null ? '' : m.text).trim() ? m.text : null);
     }
     close(null);
     return out.slice(-MAX_HISTORY * 2);

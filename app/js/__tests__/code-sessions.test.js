@@ -115,6 +115,9 @@ describe('CodeSessions', () => {
     expect(h[1].content).toBe('[La Forge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]\n\n[La Forge note: tools used in this turn: Edit b.js.]');
     expect(h[3].content).toBe('Done.');
     expect(h[5].content).toContain('Run npm test');
+    // An answer with no words is no answer: no empty turn goes to a provider.
+    const empty = CodeSessions.historyOf([{ role: 'user', text: 'hello' }, { role: 'assistant', text: '  ', final: true }]);
+    expect(empty[1].content).toContain('ended before it was answered');
   });
 
   it('keeps the latest messages and turns of a very long session', () => {
@@ -210,8 +213,17 @@ describe('CodeSessions', () => {
     } finally { localStorage.setItem = real; }
   });
 
+  it('leaves a record from a newer build alone', () => {
+    const newer = '{"v":2,"folders":{"/Users/me/project":[{"id":"x","thread":[]}]},"extra":true}';
+    localStorage.setItem(Utils.KEYS.codeSessions, newer);
+    expect(CodeSessions.list(ROOT)).toEqual([]);
+    expect(CodeSessions.save(ROOT, { thread: turn('hi', 'ok') }).saved).toBe(false);
+    expect(CodeSessions.remove(ROOT, 'x')).toBe(false);
+    expect(localStorage.getItem(Utils.KEYS.codeSessions)).toBe(newer);
+  });
+
   it('starts over from a record it does not understand', () => {
-    localStorage.setItem(Utils.KEYS.codeSessions, '{"v":99,"folders":[]}');
+    localStorage.setItem(Utils.KEYS.codeSessions, '{"v":0,"folders":[]}');
     expect(CodeSessions.list(ROOT)).toEqual([]);
     localStorage.setItem(Utils.KEYS.codeSessions, 'not json');
     expect(CodeSessions.save(ROOT, { thread: turn('fresh', 'ok') }).saved).toBe(true);

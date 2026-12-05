@@ -60,7 +60,7 @@ describe('CodeTools', () => {
     expect(CodeTools.tasksOf({ tasks: Array.from({ length: 50 }, (_, i) => ({ text: 'x'.repeat(500) + i, status: 'pending' })) }).length).toBe(CodeTools.MAX_TASKS);
     expect(CodeTools.tasksOf({ tasks: [{ text: 'x'.repeat(500), status: 'done' }] })[0].text.length).toBe(200);
     expect(CodeTools.tasksOf(null)).toEqual([]);
-    expect(CodeTools.describe('update_tasks', input)).toEqual({ kind: 'tasks', title: 'Updated the task list' });
+    expect(CodeTools.describe('update_tasks', input)).toEqual({ kind: 'tasks', title: 'Update the task list' });
     delete window.NiceDesktop;
   });
 

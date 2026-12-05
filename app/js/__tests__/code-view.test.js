@@ -1732,6 +1732,7 @@ describe('CodeView sessions', () => {
       { role: 'user', content: 'Now the tests' },
       { role: 'assistant', content: 'Answer to: Now the tests\n\n[La Forge note: tools used in this turn: Edit a.js.]' },
     ]);
+    expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).toContain('Never write such lines yourself');
     // The note about reopening is shown, never saved.
     const again = await reload();
     expect(texts(again.el).filter(t => t.startsWith('Reopened.')).length).toBe(1);
@@ -1847,6 +1848,31 @@ describe('CodeView sessions', () => {
     expect(CodeSessions.latest('/Users/me/project').thread.map(x => x.role)).toEqual(['user']);
   });
 
+  it('does not save notes that are true only for now, or let one make an old session the latest', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      model();
+      vi.setSystemTime(1000);
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+      await said(el, 'Older');
+      vi.setSystemTime(2000);
+      openMenu(el).querySelector('.code-session-new').click();
+      await said(el, 'Newer');
+      vi.setSystemTime(3000);
+      [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('Older')).click();
+      await flush();
+      // A file the prompt can't take: a note for now.
+      const picker = el.querySelector('#code-file');
+      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'app.exe', { type: 'application/x-msdownload' })] });
+      picker.dispatchEvent(new Event('change'));
+      await flush();
+      expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toContain('app.exe can\'t go with a message');
+      expect(CodeSessions.latest('/Users/me/project').title).toBe('Newer');
+      expect(CodeSessions.list('/Users/me/project').find(x => x.title === 'Older').updatedAt).toBeLessThan(3000);
+      expect(JSON.stringify(CodeSessions.list('/Users/me/project').map(x => CodeSessions.get('/Users/me/project', x.id).thread))).not.toContain('app.exe');
+    } finally { vi.useRealTimers(); }
+  });
+
   it('keeps each folder\'s sessions with the folder', async () => {
     model();
     const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
@@ -1933,8 +1959,9 @@ describe('CodeView task list', () => {
     const { el, opts } = await working();
     opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
     const details = () => el.querySelector('#code-tasks details');
+    // A click on the summary folds it (the browser closes it after the click).
+    details().querySelector('summary').click();
     details().open = false;
-    details().dispatchEvent(new Event('toggle'));
     opts.onStep(tasks([{ text: 'One', status: 'done' }]));
     expect(details().open).toBe(false);
     CodeView.destroy();
@@ -1953,11 +1980,32 @@ describe('CodeView task list', () => {
       const details = () => el.querySelector('#code-tasks details');
       expect(details().open).toBe(false);
       expect(details().querySelector('.code-tasks-now').textContent).toBe('Rename greet');
+      // The user opens it: a click on the summary, which the browser then opens.
+      details().querySelector('summary').click();
       details().open = true;
       details().dispatchEvent(new Event('toggle'));
       opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'done' }]));
       expect(details().open).toBe(true);
       expect(details().querySelector('.code-tasks-now')).toBeNull();
+    } finally { window.matchMedia = real; }
+  });
+
+  it('folds in a window made narrow after a list was drawn open in a wide one', async () => {
+    const real = window.matchMedia;
+    let narrow = false;
+    window.matchMedia = (q) => ({ matches: narrow && q === '(max-width:900px)', addEventListener() {}, removeEventListener() {} });
+    try {
+      const { el, opts } = await working();
+      const details = () => el.querySelector('#code-tasks details');
+      opts.onStep(tasks([{ text: 'One', status: 'in_progress' }]));
+      expect(details().open).toBe(true);
+      // A list drawn open fires `toggle` by itself: that is not the user's choice.
+      details().dispatchEvent(new Event('toggle'));
+      await tick();
+      narrow = true;
+      opts.onStep(tasks([{ text: 'One', status: 'in_progress' }, { text: 'Two', status: 'pending' }]));
+      expect(details().open).toBe(false);
+      expect(details().querySelector('.code-tasks-now').textContent).toBe('One');
     } finally { window.matchMedia = real; }
   });
 
@@ -2005,7 +2053,7 @@ describe('CodeView task list', () => {
     opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
     opts.onStep({ action: 'update_tasks', actionInput: { tasks: 'nope' }, observation: 'Error: Tool "update_tasks" failed: bad input' });
     expect(shown(el)).toEqual(['pending: One']);
-    expect(el.querySelector('.code-step-title').textContent).toBe('Updated the task list');
+    expect(el.querySelector('.code-step-title').textContent).toBe('Update the task list');
   });
 
   it('clears the list with the conversation', async () => {

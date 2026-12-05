@@ -382,7 +382,7 @@ const CodeTools = (() => {
     const i = input || {};
     if (!t) return { kind: 'other', title: String(key) };
     switch (t.id) {
-      case 'code-tasks': return { kind: 'tasks', title: 'Updated the task list' };
+      case 'code-tasks': return { kind: 'tasks', title: 'Update the task list' };
       case 'code-read': return { kind: 'read', title: 'Read ' + (i.path || ''), path: i.path };
       case 'code-list': return { kind: 'list', title: 'Listed ' + (i.path || 'the folder'), path: i.path };
       case 'code-search': return { kind: 'search', title: 'Searched for ' + (i.pattern || '') + (i.glob ? ' in ' + i.glob : ''), path: i.path };
