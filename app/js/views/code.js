@@ -1262,7 +1262,12 @@ const CodeView = (() => {
       const cur = box.querySelector('.code-task[data-status="in_progress"]');
       if (cur && typeof cur.scrollIntoView === 'function') cur.scrollIntoView({ block: 'nearest' });
     };
-    box.querySelector('details').addEventListener('toggle', (e) => { _tasksFolded = !e.target.open; if (e.target.open) reveal(); });
+    const details = box.querySelector('details');
+    // The user's choice is what they do to the summary (a click, or Enter
+    // or Space on it, which click it too). `toggle` also fires for a list
+    // this paint drew open, so it only brings the task in hand into view.
+    details.querySelector('summary').addEventListener('click', () => { _tasksFolded = details.open; });
+    details.addEventListener('toggle', () => { if (details.open) reveal(); });
     box.scrollTop = at;
     reveal();
     // One short line for screen readers, not the whole list on every change.

@@ -1838,8 +1838,9 @@ describe('CodeView task list', () => {
     const { el, opts } = await working();
     opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
     const details = () => el.querySelector('#code-tasks details');
+    // A click on the summary folds it (the browser closes it after the click).
+    details().querySelector('summary').click();
     details().open = false;
-    details().dispatchEvent(new Event('toggle'));
     opts.onStep(tasks([{ text: 'One', status: 'done' }]));
     expect(details().open).toBe(false);
     CodeView.destroy();
@@ -1858,11 +1859,32 @@ describe('CodeView task list', () => {
       const details = () => el.querySelector('#code-tasks details');
       expect(details().open).toBe(false);
       expect(details().querySelector('.code-tasks-now').textContent).toBe('Rename greet');
+      // The user opens it: a click on the summary, which the browser then opens.
+      details().querySelector('summary').click();
       details().open = true;
       details().dispatchEvent(new Event('toggle'));
       opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'done' }]));
       expect(details().open).toBe(true);
       expect(details().querySelector('.code-tasks-now')).toBeNull();
+    } finally { window.matchMedia = real; }
+  });
+
+  it('folds in a window made narrow after a list was drawn open in a wide one', async () => {
+    const real = window.matchMedia;
+    let narrow = false;
+    window.matchMedia = (q) => ({ matches: narrow && q === '(max-width:900px)', addEventListener() {}, removeEventListener() {} });
+    try {
+      const { el, opts } = await working();
+      const details = () => el.querySelector('#code-tasks details');
+      opts.onStep(tasks([{ text: 'One', status: 'in_progress' }]));
+      expect(details().open).toBe(true);
+      // A list drawn open fires `toggle` by itself: that is not the user's choice.
+      details().dispatchEvent(new Event('toggle'));
+      await tick();
+      narrow = true;
+      opts.onStep(tasks([{ text: 'One', status: 'in_progress' }, { text: 'Two', status: 'pending' }]));
+      expect(details().open).toBe(false);
+      expect(details().querySelector('.code-tasks-now').textContent).toBe('One');
     } finally { window.matchMedia = real; }
   });
 
@@ -1910,7 +1932,7 @@ describe('CodeView task list', () => {
     opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
     opts.onStep({ action: 'update_tasks', actionInput: { tasks: 'nope' }, observation: 'Error: Tool "update_tasks" failed: bad input' });
     expect(shown(el)).toEqual(['pending: One']);
-    expect(el.querySelector('.code-step-title').textContent).toBe('Updated the task list');
+    expect(el.querySelector('.code-step-title').textContent).toBe('Update the task list');
   });
 
   it('clears the list with the conversation', async () => {
