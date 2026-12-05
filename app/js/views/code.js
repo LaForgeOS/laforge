@@ -468,7 +468,7 @@ const CodeView = (() => {
             </div>
           </header>
           <div class="code-thread" id="code-thread" role="log" aria-live="polite" aria-label="Messages"></div>
-          <div class="code-latest-at"><button type="button" class="code-latest" id="code-latest" aria-label="Jump to the latest message" hidden><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-down"/></svg>Latest</button></div>
+          <div class="code-latest-at" aria-live="off"><button type="button" class="code-latest" id="code-latest" aria-label="Jump to the latest message" hidden><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-down"/></svg>Latest</button></div>
           <div class="code-tasks" id="code-tasks" role="group" aria-label="Tasks" aria-live="off" hidden></div>
           <div class="sr-only" id="code-tasks-status" role="status"></div>
           <form class="code-prompt" id="code-prompt">
@@ -1436,6 +1436,8 @@ ${_esc(_draft)}</textarea>
     // The wheel, a finger, or a key that scrolls: not a press on a button in it.
     const hand = (e) => { if (e.type !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) userAt = performance.now(); };
     ['wheel', 'touchmove', 'keydown'].forEach(t => box.addEventListener(t, hand, { passive: true }));
+    // The wheel over the button scrolls the thread under it.
+    if (latest) latest.addEventListener('wheel', (e) => { hand(e); box.scrollTop += e.deltaY; }, { passive: true });
     box.addEventListener('scroll', () => {
       const same = look();
       if (gap() <= 4) atFoot();

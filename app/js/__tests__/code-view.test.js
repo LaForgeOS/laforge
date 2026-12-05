@@ -1278,6 +1278,13 @@ describe('CodeView agent tools', () => {
       step(2);
       expect(latest.hidden).toBe(false);
       expect(box.scrollTop).toBe(100);
+      // The wheel over it scrolls the thread under it, and is the reader's.
+      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 50 }));
+      expect(box.scrollTop).toBe(150);
+      box.dispatchEvent(new Event('scroll'));
+      expect(latest.hidden).toBe(false);
+      // Not announced on its own: the thread's log says what arrived.
+      expect(latest.closest('[aria-live]').getAttribute('aria-live')).toBe('off');
       // Pressed from the keyboard: the latest line, and the focus to the prompt box.
       latest.focus();
       latest.click();
@@ -1298,6 +1305,18 @@ describe('CodeView agent tools', () => {
       expect(latest.hidden).toBe(false);
       readerTo(1100);
       expect(latest.hidden).toBe(true);
+      // And when the thread comes to its foot around them with no scroll
+      // (the window grows over a short thread): it is there, and followed.
+      readerTo(100);
+      tall = 1150;
+      step('short');
+      expect(latest.hidden).toBe(false);
+      tall = 102;
+      box.dispatchEvent(new Event('load'));
+      expect(latest.hidden).toBe(true);
+      tall = 1180;
+      step('followed');
+      expect(box.scrollTop).toBe(1180);
       // Gone as well when something that must be seen takes them down: a question.
       readerTo(100);
       tall = 1200;
