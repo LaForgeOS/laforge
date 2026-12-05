@@ -39,14 +39,35 @@ describe('TerminalPanel', () => {
     expect(TerminalPanel.available()).toBe(false);
   });
 
-  it('draws the screen, starts a shell at its size and takes focus', async () => {
+  it('draws the screen and starts a shell at its size, leaving focus where it was', async () => {
     const { term, panel } = await mounted();
-    expect(panel.getAttribute('aria-label')).toBe('Terminal in project');
+    expect(panel.getAttribute('aria-label')).toBe('Terminal in project. Shift+Escape leaves the terminal.');
     expect(panel.querySelector('.term-holder .xterm')).not.toBeNull();
     expect(host.open).toHaveBeenCalledWith({ cols: 80, rows: 24 });
     expect(panel.dataset.state).toBe('open');
-    expect(term.focus).toHaveBeenCalled();
+    expect(term.focus).not.toHaveBeenCalled();
     expect(term.options.scrollback).toBeGreaterThan(1000);
+  });
+
+  it('takes the keyboard only when asked to', async () => {
+    const { term } = await mounted({ focus: true });
+    expect(term.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives every key to the shell but Shift+Escape, which leaves the terminal', async () => {
+    const onLeave = vi.fn();
+    const { term, pane } = await mounted({ onLeave });
+    expect(term.press({ key: 'Tab' })).toBe(true);
+    expect(term.press({ key: 'Escape' })).toBe(true);
+    expect(term.press({ key: 'Escape', shiftKey: true, ctrlKey: true })).toBe(true);
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(term.press({ key: 'Escape', shiftKey: true })).toBe(false);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    // With nowhere named to go, focus just leaves.
+    pane.unmount();
+    expect(term.press({ key: 'Escape', shiftKey: true })).toBe(false);
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    expect(term.blur).toHaveBeenCalledTimes(1);
   });
 
   it('sends what is typed to its shell and draws that shell\'s output only', async () => {
@@ -130,6 +151,8 @@ describe('TerminalPanel', () => {
     expect(host.kill).toHaveBeenCalledWith(1);
     expect(term.dispose).toHaveBeenCalled();
     expect(TerminalPanel.has('k')).toBe(false);
+    // A write that was on its way comes back refused: nothing is drawn.
+    term.type('x');
     expect(box.querySelector('.term-holder')).toBeNull();
     host.emitData(1, 'late');
     expect(term.written).toEqual([]);
@@ -160,6 +183,39 @@ describe('TerminalPanel', () => {
     const { term } = await mounted();
     // xterm reads rgba() and hex only; anything else leaves selected text invisible.
     expect(term.options.theme.selectionBackground).toBe('rgba(10, 10, 10, 0.25)');
+  });
+
+  it('falls back to a selection color that shows when the text color is not rgb()', async () => {
+    const real = window.getComputedStyle;
+    window.getComputedStyle = (el) => { const cs = real(el); return el.classList.contains('term-panel') ? { color: 'oklch(0.2 0 0)', backgroundColor: cs.backgroundColor, fontFamily: 'monospace', fontSize: '13px' } : cs; };
+    try {
+      const { term } = await mounted();
+      expect(term.options.theme.selectionBackground).toBe('rgba(128, 128, 128, 0.3)');
+    } finally { window.getComputedStyle = real; }
+  });
+
+  it('refits once after a run of resizes, and not after it has left the page', async () => {
+    const observers = [];
+    globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; observers.push(this); } observe() {} disconnect() { this.gone = true; } };
+    try {
+      const { pane, panel } = await mounted();
+      const holder = panel.querySelector('.term-holder');
+      Object.defineProperty(holder, 'clientWidth', { configurable: true, value: 400 });
+      Object.defineProperty(holder, 'clientHeight', { configurable: true, value: 300 });
+      const fit = xterm.made[0];
+      const fits = () => fit._fit.fits || 0;
+      const before = fits();
+      vi.useFakeTimers();
+      for (let i = 0; i < 20; i++) { observers[0].fn(); vi.advanceTimersByTime(10); }
+      expect(fits()).toBe(before);
+      vi.advanceTimersByTime(100);
+      expect(fits()).toBe(before + 1);
+      observers[0].fn();
+      pane.unmount();
+      vi.advanceTimersByTime(100);
+      expect(fits()).toBe(before + 1);
+      expect(observers[0].gone).toBe(true);
+    } finally { vi.useRealTimers(); delete globalThis.ResizeObserver; }
   });
 
   it('shows a terminal the desktop app ended without a word as ended, on the next key', async () => {
