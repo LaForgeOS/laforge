@@ -11193,8 +11193,10 @@ body.preview-active .nice-ai {
 }
 .code-folder:hover, .code-icon-btn:hover { background:var(--tint, var(--surface)); color:var(--text); }
 
+/* Never under 72px: a tall task list gives way (it scrolls), so the last
+   message, a permission prompt and the working line stay in sight. */
 .code-thread {
-  flex:1; min-height:0; overflow-y:auto;
+  flex:1; min-height:72px; overflow-y:auto;
   display:flex; flex-direction:column; gap:16px; padding:24px 24px 8px;
 }
 .code-thread-empty { margin:auto; max-width:360px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
@@ -11232,6 +11234,35 @@ body.preview-active .nice-ai {
 .code-ask-note { margin:6px 0 0; color:var(--text-muted); font-size:var(--text-xs); }
 .code-diff-del { color:var(--text-muted); }
 .code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+
+/* The agent's task list, between the thread and the prompt. The box is
+   the scroller: it takes at most 40% of the chat column and shrinks before
+   the thread does, with its summary held at the top. (Positioned, like
+   the thread, so each task's hidden state text scrolls with it.) */
+.code-tasks {
+  position:relative; flex:0 1 auto; min-height:0; max-height:40%; overflow-y:auto; margin:4px 16px 0;
+  border:1px solid var(--border); border-radius:calc(var(--radius) * 1.2); background:var(--bg); font-size:var(--text-sm);
+}
+.code-tasks-box summary {
+  position:sticky; top:0; display:flex; align-items:center; gap:8px; padding:8px 14px; cursor:pointer; list-style:none;
+  background:var(--bg); color:var(--text);
+}
+.code-tasks-box summary::-webkit-details-marker { display:none; }
+.code-tasks-box summary::before { content:'▸'; flex-shrink:0; width:1ch; color:var(--text-muted); }
+.code-tasks-box[open] > summary::before { content:'▾'; }
+.code-tasks-title { font-weight:var(--fw-medium); }
+.code-tasks-count { color:var(--text-muted); font-size:var(--text-xs); }
+/* The task in hand, in the summary line of a folded list. */
+.code-tasks-now { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); text-align:right; }
+.code-tasks-box[open] .code-tasks-now { display:none; }
+.code-tasks-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0 14px 10px; list-style:none; }
+/* (The scroll margin keeps a task brought into view clear of the sticky summary.) */
+.code-task { display:flex; align-items:flex-start; gap:8px; color:var(--text); line-height:var(--lh-snug); scroll-margin-top:40px; }
+.code-task[data-status="done"] { color:var(--text-muted); }
+.code-task[data-status="in_progress"] { font-weight:var(--fw-medium); }
+.code-task-mark { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:14px; height:calc(1em * var(--lh-snug)); }
+.code-task-check { width:14px; height:14px; }
+.code-task-todo { width:10px; height:10px; border:1.5px solid var(--text-muted); border-radius:50%; }
 
 .code-prompt {
   flex-shrink:0; margin:8px 16px 16px; padding:10px 10px 8px 14px;

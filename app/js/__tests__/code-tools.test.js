@@ -20,12 +20,48 @@ afterEach(() => { delete window.NiceDesktop; CodeTools._test.reset(); });
 describe('CodeTools', () => {
   it('registers its tools once, with edits, writes, commands and acting on web pages as side effects', () => {
     expect(CodeTools.register()).toBe(true);
-    expect(CodeTools.IDS).toEqual(['code-read', 'code-list', 'code-search', 'code-edit', 'code-write', 'code-run',
+    expect(CodeTools.IDS).toEqual(['code-read', 'code-list', 'code-search', 'code-edit', 'code-write', 'code-run', 'code-tasks',
       'code-browser-open', 'code-browser-read', 'code-browser-click', 'code-browser-type', 'code-browser-key', 'code-browser-shot',
       'code-browser-scroll', 'code-browser-back', 'code-browser-console']);
     const side = CodeTools.IDS.filter(id => ToolRegistry.resolve(id).sideEffect);
     expect(side).toEqual(['code-edit', 'code-write', 'code-run', 'code-browser-open', 'code-browser-click', 'code-browser-type', 'code-browser-key']);
     expect(ToolRegistry.resolve('read_file').id).toBe('code-read');
+  });
+
+  it('takes a task list, cleaned up, and changes nothing', async () => {
+    CodeTools.register();
+    window.NiceDesktop = { code: {} };
+    const input = { tasks: [
+      { text: '  Read   the code ', status: 'done' },
+      { text: 'Rename greet', status: 'in_progress' },
+      { text: 'Run the tests', status: 'whatever' },
+      { text: '   ', status: 'pending' },
+      'not a task',
+    ] };
+    expect(CodeTools.tasksOf(input)).toEqual([
+      { text: 'Read the code', status: 'done' },
+      { text: 'Rename greet', status: 'in_progress' },
+      { text: 'Run the tests', status: 'pending' },
+    ]);
+    expect(await ToolRegistry.execute('update_tasks', input, {})).toEqual({ tasks: 3, done: 1, note: 'A status that is not pending, in_progress or done was taken as pending.' });
+    expect(await ToolRegistry.execute('update_tasks', { tasks: [{ text: 'One', status: 'done' }] }, {})).toEqual({ tasks: 1, done: 1 });
+    expect(await ToolRegistry.execute('update_tasks', { tasks: [] }, {})).toEqual({ tasks: 0, done: 0 });
+    expect(ToolRegistry.resolve('update_tasks').sideEffect).toBe(false);
+    // Never asks, in any mode: it changes nothing.
+    const gate = vi.fn(async () => false);
+    await ToolRegistry.execute('update_tasks', { tasks: [] }, { approvalMode: 'review', onApprovalNeeded: gate });
+    expect(gate).not.toHaveBeenCalled();
+    // A call that isn't a list fails, so a list on screen is never wiped by one.
+    for (const bad of [{ tasks: 'nope' }, { tasks: '[{"text":"x"}]' }, {}, { list: [] }, null]) {
+      await expect(ToolRegistry.execute('update_tasks', bad, {})).rejects.toThrow(/tasks must be a list/);
+    }
+    expect((await ToolRegistry.execute('update_tasks', { tasks: Array.from({ length: 25 }, (_, i) => ({ text: 't' + i, status: 'pending' })) }, {})).note).toBe('Only the first 20 tasks are kept.');
+    expect(CodeTools.tasksOf({ tasks: [{ text: 'x'.repeat(199) + '😀😀', status: 'done' }] })[0].text).toBe('x'.repeat(199) + '😀');
+    expect(CodeTools.tasksOf({ tasks: Array.from({ length: 50 }, (_, i) => ({ text: 'x'.repeat(500) + i, status: 'pending' })) }).length).toBe(CodeTools.MAX_TASKS);
+    expect(CodeTools.tasksOf({ tasks: [{ text: 'x'.repeat(500), status: 'done' }] })[0].text.length).toBe(200);
+    expect(CodeTools.tasksOf(null)).toEqual([]);
+    expect(CodeTools.describe('update_tasks', input)).toEqual({ kind: 'tasks', title: 'Update the task list' });
+    delete window.NiceDesktop;
   });
 
   it('says it needs the desktop app when there is no host', async () => {
