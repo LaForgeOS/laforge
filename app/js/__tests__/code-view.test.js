@@ -1147,6 +1147,74 @@ describe('CodeView agent tools', () => {
     expect(ask(el)).not.toBeNull();
   });
 
+  it('follows a turn to its latest line only while the reader is there', async () => {
+    // jsdom lays nothing out: a thread taller than its box, stood in for.
+    let tall = 400;
+    const real = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get() { return this.id === 'code-thread' ? tall : 0; } });
+    try {
+      const { model, el, opts } = await started();
+      const box = el.querySelector('#code-thread');
+      const step = (n) => opts.onStep({ action: 'read_file', actionInput: { path: 'a.js' }, thought: 'Step ' + n, observation: JSON.stringify({ path: 'a.js', content: 'x' }) });
+      const readerTo = (y) => { box.scrollTop = y; box.dispatchEvent(new Event('scroll')); };
+      // At its foot, each step is followed.
+      tall = 600;
+      step(1);
+      expect(box.scrollTop).toBe(600);
+      // The reader scrolls up: what the turn adds stays below them.
+      readerTo(100);
+      tall = 900;
+      step(2);
+      expect(box.scrollTop).toBe(100);
+      readerTo(150);
+      tall = 1000;
+      step(3);
+      expect(box.scrollTop).toBe(150);
+      // A question the turn waits on is shown, wherever they are.
+      tall = 1200;
+      const answer = opts.onApprovalNeeded(edit);
+      await flush();
+      expect(box.scrollTop).toBe(1200);
+      // Answered from further up, the card going does not move them.
+      readerTo(150);
+      tall = 1100;
+      click(el, 'once');
+      await expect(answer).resolves.toBe(true);
+      expect(box.scrollTop).toBe(150);
+      // A note about what they just did is shown.
+      tall = 1150;
+      el.querySelector('#code-session').click();
+      el.querySelector('#code-session-pop .code-session-new').click();
+      expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toContain('still working');
+      expect(box.scrollTop).toBe(1150);
+      // The turn's last message arrives while they read further up.
+      readerTo(150);
+      tall = 1400;
+      model.reply.resolve({ text: 'Done.' });
+      await flush();
+      expect(el.querySelector('.code-msg-working')).toBeNull();
+      expect(box.scrollTop).toBe(150);
+      // Their own next message is shown, and the turn is followed again.
+      tall = 1500;
+      submitPrompt(el, 'more');
+      expect(box.scrollTop).toBe(1500);
+      tall = 1600;
+      await flush();
+      expect(box.scrollTop).toBe(1600);
+      // Up again and back at the foot by their own scroll: followed too.
+      readerTo(150);
+      tall = 1650;
+      step(4);
+      expect(box.scrollTop).toBe(150);
+      readerTo(1650);
+      tall = 1700;
+      step(5);
+      expect(box.scrollTop).toBe(1700);
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', real);
+    }
+  });
+
   it('turns a call down on Deny or Escape', async () => {
     const { el, opts } = await started();
     const first = opts.onApprovalNeeded(edit);
