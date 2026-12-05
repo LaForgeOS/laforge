@@ -6,6 +6,7 @@ import { installViewMocks, loadModule, mountView } from './helpers/view-harness.
 
 const mocks = installViewMocks();
 loadModule('lib/browser-panel.js');
+loadModule('lib/mode-menu.js');
 loadModule('views/code.js');
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -77,6 +78,8 @@ const runCommand = (el, cmd) => {
   el.querySelector('#code-term-input').value = cmd;
   el.querySelector('#code-term-form').dispatchEvent(new Event('submit', { cancelable: true }));
 };
+const setMode = (el, id) => el.querySelector(`#code-mode .mode-menu-item[data-value="${id}"]`).click();
+const modeOf = (el) => el.querySelector('#code-mode').dataset.value;
 const rowFor = (el, path) => [...el.querySelectorAll('.code-tree-row')].find(r => CodeView._test.pathOf(r) === path);
 const termOut = (el) => el.querySelector('#code-term-out').textContent;
 const termKey = (el, key, init = {}) => el.querySelector('#code-term-input').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
@@ -1007,19 +1010,296 @@ describe('CodeView agent tools', () => {
 
   it('follows the permission mode, and a mode change answers a waiting prompt', async () => {
     const { el, opts } = await started();
-    const mode = el.querySelector('#code-mode');
-    const setMode = (v) => { mode.value = v; mode.dispatchEvent(new Event('change', { bubbles: true })); };
     const waiting = opts.onApprovalNeeded(edit);
     await flush();
-    setMode('edits');
+    setMode(el, 'edits');
     await expect(waiting).resolves.toBe(true);
     await expect(opts.onApprovalNeeded(edit)).resolves.toBe(true);
     const cmd = opts.onApprovalNeeded(run('ls'));
     await flush();
     expect(ask(el)).not.toBeNull();
-    setMode('bypass');
+    setMode(el, 'full');
     await expect(cmd).resolves.toBe(true);
     await expect(opts.onApprovalNeeded(run('rm -rf build'))).resolves.toBe(true);
+  });
+
+  describe('permission mode menu', () => {
+    it('lists the four modes with what each does, Ask first to start', async () => {
+      const { el } = await started();
+      expect(modeOf(el)).toBe('ask');
+      const items = [...el.querySelectorAll('#code-mode .mode-menu-item')];
+      expect(items.map(i => i.querySelector('.mode-menu-name-text').textContent)).toEqual(['Ask first', 'Accept edits', 'Plan', 'Full access']);
+      expect(items.every(i => i.querySelector('.mode-menu-note').textContent.length > 20)).toBe(true);
+      expect(items.map(i => !!i.querySelector('.status-dot.dot-r'))).toEqual([false, false, false, true]);
+      expect(el.querySelector('#code-mode .mode-menu-heading').textContent).toBe('Mode');
+    });
+
+    it('keeps the mode when the view comes back', async () => {
+      const { el } = await started();
+      setMode(el, 'plan');
+      CodeView.destroy();
+      const again = await mountView(CodeView);
+      await flush();
+      expect(modeOf(again.el)).toBe('plan');
+    });
+  });
+
+  describe('Plan mode', () => {
+    const planModel = () => {
+      const send = vi.fn(async () => ({ text: 'The plan:\n1. Edit a.js' }));
+      globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+      return { send, opts: () => AgentExecutor.converse.mock.calls[0][1] };
+    };
+    const planCard = (el) => el.querySelector('.code-plan');
+    async function planned() {
+      const model = planModel();
+      const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+      setMode(el, 'plan');
+      submitPrompt(el, 'rename x');
+      await flush();
+      return { model, host, el };
+    }
+
+    it('refuses side-effect calls with its reason and shows no prompt', async () => {
+      const { el, opts } = await started();
+      setMode(el, 'plan');
+      const answer = await opts.onApprovalNeeded(edit);
+      expect(answer.refuse).toContain('plan mode');
+      expect(ask(el)).toBeNull();
+      const cmd = await opts.onApprovalNeeded(run('npm test'));
+      expect(cmd.refuse).toContain('plan mode');
+    });
+
+    it('refuses a waiting prompt with Plan\'s reason when Plan is picked', async () => {
+      const { el, opts } = await started();
+      const waiting = opts.onApprovalNeeded(edit);
+      await flush();
+      setMode(el, 'plan');
+      expect((await waiting).refuse).toContain('plan mode');
+      expect(ask(el)).toBeNull();
+    });
+
+    it('covers nothing that was allowed before Plan was picked', async () => {
+      const { el, opts } = await started();
+      const first = opts.onApprovalNeeded(edit);
+      await flush();
+      click(el, 'always');
+      await first;
+      const cmd = opts.onApprovalNeeded(run('npm test'));
+      await flush();
+      click(el, 'always');
+      await cmd;
+      setMode(el, 'plan');
+      expect((await opts.onApprovalNeeded(edit)).refuse).toContain('plan mode');
+      expect((await opts.onApprovalNeeded(run('npm test'))).refuse).toContain('plan mode');
+      setMode(el, 'ask');
+      await expect(opts.onApprovalNeeded(edit)).resolves.toBe(true);
+    });
+
+    it('refuses a page action when Plan is picked while the page is asked where it is', async () => {
+      const { el, opts } = await started();
+      const where = deferred();
+      const approve = vi.spyOn(CodeTools, 'approveSite');
+      window.NiceDesktop.browser = { state: vi.fn(() => where.promise) };
+      const waiting = opts.onApprovalNeeded({ tool: 'browser_click', input: { ref: '2' } });
+      await flush();
+      setMode(el, 'plan');
+      where.resolve({ url: 'https://example.com/' });
+      expect((await waiting).refuse).toContain('plan mode');
+      expect(ask(el)).toBeNull();
+      expect(approve).not.toHaveBeenCalled();
+      approve.mockRestore();
+    });
+
+    it('offers the go-ahead when Plan was picked while the turn ran and a call was refused', async () => {
+      const model = slowModel();
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+      submitPrompt(el, 'rename x');
+      await flush();
+      setMode(el, 'plan');
+      await model.opts().onApprovalNeeded(edit);
+      model.reply.resolve({ text: 'The plan:\n1. Edit a.js' });
+      await flush();
+      expect(planCard(el)).not.toBeNull();
+    });
+
+    it('offers no go-ahead under a reply from a turn that never knew of Plan', async () => {
+      const model = slowModel();
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+      submitPrompt(el, 'rename x');
+      await flush();
+      setMode(el, 'plan');
+      model.reply.resolve({ text: 'Renamed it.' });
+      await flush();
+      expect(planCard(el)).toBeNull();
+    });
+
+    it('says Plan is over again when the turn that carried the news was stopped or failed', async () => {
+      const { model, el } = await planned();
+      // converse drops a stopped turn's message from the history, note and all.
+      model.send.mockResolvedValueOnce({ stopped: true });
+      planCard(el).querySelector('[data-plan="ask"]').click();
+      await flush();
+      model.send.mockRejectedValueOnce(new Error('offline'));
+      submitPrompt(el, 'try again');
+      await flush();
+      model.send.mockResolvedValueOnce({ text: 'Error: no credit', error: true });
+      submitPrompt(el, 'and again');
+      await flush();
+      submitPrompt(el, 'once more');
+      await flush();
+      submitPrompt(el, 'done?');
+      await flush();
+      const sent = model.send.mock.calls.map(c => c[0]);
+      expect(sent[1]).toMatch(/^The plan is approved\..*\n\n\(Plan mode is off now\./s);
+      expect(sent[2]).toMatch(/^try again\n\n\(Plan mode is off now\./);
+      expect(sent[3]).toMatch(/^and again\n\n\(Plan mode is off now\./);
+      expect(sent[4]).toMatch(/^once more\n\n\(Plan mode is off now\./);
+      expect(sent[5]).toBe('done?');
+    });
+
+    it('offers no go-ahead under an empty reply', async () => {
+      const model = planModel();
+      model.send.mockResolvedValueOnce({ text: '  ' });
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+      setMode(el, 'plan');
+      submitPrompt(el, 'plan it');
+      await flush();
+      expect(planCard(el)).toBeNull();
+    });
+
+    it('tells the model once that Plan is over when it is left through the menu', async () => {
+      const { model, el } = await planned();
+      setMode(el, 'ask');
+      submitPrompt(el, 'do it');
+      await flush();
+      expect(model.send.mock.calls[1][0]).toMatch(/^do it\n\n\(Plan mode is off now\./);
+      submitPrompt(el, 'and the tests');
+      await flush();
+      expect(model.send.mock.calls[2][0]).toBe('and the tests');
+    });
+
+    it('tells the model Plan is over after a refusal in a turn that started outside Plan', async () => {
+      const model = planModel();
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+      submitPrompt(el, 'rename x');
+      await flush();
+      setMode(el, 'plan');
+      await model.opts().onApprovalNeeded(edit);
+      setMode(el, 'ask');
+      submitPrompt(el, 'go on');
+      await flush();
+      expect(model.send.mock.calls[1][0]).toMatch(/^go on\n\n\(Plan mode is off now\./);
+    });
+
+    it('leaves a long step\'s price waiting when the mode changes', async () => {
+      const { el, opts } = await started();
+      const waiting = opts.onCostAsk({ model: 'claude-4-7-opus', base: 8, blocks: 3, total: 24, stepIndex: 2 });
+      await flush();
+      setMode(el, 'plan');
+      setMode(el, 'full');
+      expect(ask(el).textContent).toContain('This step is long');
+      click(el, 'once');
+      await expect(waiting).resolves.toBe(true);
+    });
+
+    it('tells the model it is planning with each message, and shows the user only their words', async () => {
+      const { model, el } = await planned();
+      expect(model.send.mock.calls[0][0]).toMatch(/^rename x\n\n\(Plan mode is on\./);
+      expect(el.querySelector('.code-msg-user').textContent).toBe('rename x');
+    });
+
+    it('offers the go-ahead under a plan, and Yes, accept edits leaves Plan and says go', async () => {
+      const { model, el } = await planned();
+      expect(planCard(el).textContent).toContain('Go ahead with this plan?');
+      expect(el.querySelector('#code-thread').lastElementChild).toBe(planCard(el));
+      planCard(el).querySelector('[data-plan="edits"]').click();
+      await flush();
+      expect(modeOf(el)).toBe('edits');
+      expect(model.send).toHaveBeenCalledTimes(2);
+      expect(model.send.mock.calls[1][0]).toMatch(/^The plan is approved\. Go ahead and carry it out\.\n\n\(Plan mode is off now\./);
+      expect(el.querySelectorAll('.code-msg-user')[1].textContent).toBe('The plan is approved. Go ahead and carry it out.');
+      expect(document.activeElement).toBe(el.querySelector('#code-input'));
+      expect(planCard(el)).toBeNull();
+      await expect(model.opts().onApprovalNeeded(edit)).resolves.toBe(true);
+    });
+
+    it('goes ahead in Ask first on Yes, ask first', async () => {
+      const { model, el } = await planned();
+      planCard(el).querySelector('[data-plan="ask"]').click();
+      await flush();
+      expect(modeOf(el)).toBe('ask');
+      expect(model.send).toHaveBeenCalledTimes(2);
+      model.opts().onApprovalNeeded(edit);
+      await flush();
+      expect(ask(el)).not.toBeNull();
+    });
+
+    it('stays in Plan on Keep planning, with the prompt box focused', async () => {
+      const { model, el } = await planned();
+      el.querySelector('#code-input').value = 'half typed';
+      planCard(el).querySelector('[data-plan="keep"]').click();
+      await flush();
+      expect(planCard(el)).toBeNull();
+      expect(modeOf(el)).toBe('plan');
+      expect(model.send).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(el.querySelector('#code-input'));
+      expect(el.querySelector('#code-input').value).toBe('half typed');
+    });
+
+    it('keeps what is in the prompt box when a plan is approved', async () => {
+      const { el } = await planned();
+      el.querySelector('#code-input').value = 'half typed';
+      planCard(el).querySelector('[data-plan="edits"]').click();
+      await flush();
+      expect(el.querySelector('#code-input').value).toBe('half typed');
+    });
+
+    it('takes the go-ahead away when the mode is changed by hand', async () => {
+      const { el } = await planned();
+      setMode(el, 'ask');
+      expect(planCard(el)).toBeNull();
+    });
+
+    it('moves the go-ahead under the next plan when a new message goes', async () => {
+      const { el } = await planned();
+      expect(planCard(el)).not.toBeNull();
+      submitPrompt(el, 'also rename y');
+      await flush();
+      expect(el.querySelectorAll('.code-plan').length).toBe(1);
+      expect(el.querySelector('#code-thread').lastElementChild).toBe(planCard(el));
+    });
+
+    it('draws the go-ahead again when the view comes back', async () => {
+      await planned();
+      CodeView.destroy();
+      const { el } = await mountView(CodeView);
+      await flush();
+      expect(planCard(el)).not.toBeNull();
+    });
+
+    it('offers no go-ahead for a reply written outside Plan, or one that failed', async () => {
+      const model = planModel();
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+      submitPrompt(el, 'hello');
+      await flush();
+      expect(planCard(el)).toBeNull();
+      setMode(el, 'plan');
+      model.send.mockResolvedValueOnce({ text: 'Error: no credit', error: true });
+      submitPrompt(el, 'plan it');
+      await flush();
+      expect(planCard(el)).toBeNull();
+    });
+
+    it('labels a call Plan refused as left for the plan', async () => {
+      const { el, opts } = await started();
+      setMode(el, 'plan');
+      const { refuse } = await opts.onApprovalNeeded(edit);
+      opts.onStep({ action: 'edit_file', actionInput: edit.input, observation: 'Action blocked: ' + refuse });
+      const step = el.querySelector('.code-step');
+      expect(step.querySelector('.code-step-title').textContent).toMatch(/^Left for the plan: /);
+      expect(step.querySelector('.code-step-out')).toBeNull();
+    });
   });
 
   describe('long steps', () => {
@@ -1075,11 +1355,9 @@ describe('CodeView agent tools', () => {
       expect(ask(el).textContent).toContain('3 × 8 tokens = 24 tokens');
     });
 
-    it('still asks in Bypass permissions: it is money, not file safety', async () => {
+    it('still asks in Full access: it is money, not file safety', async () => {
       const { el, opts } = await started();
-      const mode = el.querySelector('#code-mode');
-      mode.value = 'bypass';
-      mode.dispatchEvent(new Event('change', { bubbles: true }));
+      setMode(el, 'full');
       opts.onCostAsk(long);
       await flush();
       expect(ask(el).textContent).toContain('This step is long');
@@ -1123,15 +1401,13 @@ describe('CodeView agent tools', () => {
     await expect(again).resolves.toBe(false);
   });
 
-  it('goes back to Ask before edits when the folder changes', async () => {
+  it('goes back to Ask first when the folder changes', async () => {
     const { host, el } = await started();
-    const mode = el.querySelector('#code-mode');
-    mode.value = 'bypass';
-    mode.dispatchEvent(new Event('change', { bubbles: true }));
+    setMode(el, 'full');
     host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
     el.querySelector('#code-change-folder').click();
     await flush();
-    expect(el.querySelector('#code-mode').value).toBe('ask');
+    expect(modeOf(el)).toBe('ask');
     globalThis.AgentExecutor.converse.mockClear();
     submitPrompt(el, 'again');
     await flush();
@@ -1581,7 +1857,7 @@ describe('CodeView browser', () => {
     } finally { delete document.elementFromPoint; cover.remove(); }
   });
 
-  it('binds each approval to the site the page is on, under Always allow and Bypass too', async () => {
+  it('binds each approval to the site the page is on, under Always allow and Full access too', async () => {
     const { br, el, opts } = await withBrowser({ agent: true });
     await br.open('example.com');
     const input = { ref: '2' };
@@ -1593,8 +1869,7 @@ describe('CodeView browser', () => {
     await ToolRegistry.execute('code-browser-click', input, { approvalMode: 'review', onApprovalNeeded: async () => true });
     expect(window.NiceDesktop.browser.click).toHaveBeenCalledWith('2', { expectHost: 'example.com' });
     window.NiceDesktop.browser = br;
-    const mode = el.querySelector('#code-mode');
-    mode.value = 'bypass'; mode.dispatchEvent(new Event('change', { bubbles: true }));
+    setMode(el, 'full');
     const open = { url: 'localhost:3000' };
     await expect(opts.onApprovalNeeded({ tool: 'browser_open', input: open })).resolves.toBe(true);
     const spy = vi.spyOn(br, 'open');
@@ -1636,14 +1911,13 @@ describe('CodeView browser', () => {
     await expect(waiting).resolves.toBe(true);
   });
 
-  it('leaves websites out of Edit automatically, and lets Bypass cover them', async () => {
+  it('leaves websites out of Accept edits, and lets Full access cover them', async () => {
     const { el, opts } = await withBrowser({ agent: true });
-    const mode = el.querySelector('#code-mode');
-    mode.value = 'edits'; mode.dispatchEvent(new Event('change', { bubbles: true }));
+    setMode(el, 'edits');
     const waiting = opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'example.com' } });
     await flush();
     expect(ask(el)).not.toBeNull();
-    mode.value = 'bypass'; mode.dispatchEvent(new Event('change', { bubbles: true }));
+    setMode(el, 'full');
     await expect(waiting).resolves.toBe(true);
   });
 
