@@ -471,6 +471,16 @@ test.describe('Code layout', () => {
       await page.keyboard.up('Control');
       await turnWheel(-120, 0, true);
       expect(await rest()).toBe(here);
+      // The key down before the page could hear it: the pointer says so as it moves.
+      const pointer = (ctrlKey) => page.evaluate((ctrlKey) => { document.body.dispatchEvent(new MouseEvent('mousemove', { ctrlKey, bubbles: true })); }, ctrlKey);
+      await pointer(true);
+      await turnWheel(-120, 0, true);
+      expect(await rest()).toBe(here - 120);
+      await turnWheel(120, 0, true);
+      expect(await rest()).toBe(here);
+      await pointer(false);
+      await turnWheel(-120, 0, true);
+      expect(await rest()).toBe(here);
       await onPlatform(real);
       // By the wheel itself, where the browser is on a Mac.
       if (/Mac/i.test(real)) {

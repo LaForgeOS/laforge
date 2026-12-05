@@ -1331,6 +1331,16 @@ describe('CodeView agent tools', () => {
         latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, ctrlKey: true }));
         expect(box.scrollTop).toBe(150);
         key('keyup', false);
+        // Down before this page could hear it: the pointer says so as it moves.
+        const pointer = (ctrlKey) => document.body.dispatchEvent(new MouseEvent('mousemove', { ctrlKey, bubbles: true }));
+        pointer(true);
+        ctrlWheel();
+        expect(box.scrollTop).toBe(200);
+        pointer(false);
+        ctrlWheel();
+        expect(box.scrollTop).toBe(200);
+        latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -50 }));
+        expect(box.scrollTop).toBe(150);
       } finally {
         Object.defineProperty(Navigator.prototype, 'platform', platform);
       }

@@ -521,7 +521,7 @@ ${_esc(_draft)}</textarea>
     el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true, true)));
     document.removeEventListener('keydown', _onShortcut, true);
     document.addEventListener('keydown', _onShortcut, true);
-    ['keydown', 'keyup'].forEach(t => { document.removeEventListener(t, _onCtrlKey, true); document.addEventListener(t, _onCtrlKey, true); });
+    CTRL_SAYS.forEach(t => { document.removeEventListener(t, _onCtrlKey, true); document.addEventListener(t, _onCtrlKey, true); });
     window.removeEventListener('blur', _onCtrlGone);
     window.addEventListener('blur', _onCtrlGone);
     const tabs = [...el.querySelectorAll('.code-panel-tab')];
@@ -1404,6 +1404,9 @@ ${_esc(_draft)}</textarea>
   // its wheels with no key held; a window that loses the keys may never
   // hear the key come up.
   let _ctrlHeld = false;
+  // A key says, and so does the pointer as it moves or is pressed: the
+  // key may have gone down before this page could hear it.
+  const CTRL_SAYS = ['keydown', 'keyup', 'mousemove', 'mousedown'];
   const _onCtrlKey = (e) => { _ctrlHeld = !!e.ctrlKey; };
   const _onCtrlGone = () => { _ctrlHeld = false; };
   const USER_MS = 1000;   // a scroll this soon after the user's wheel or key is theirs
@@ -2045,7 +2048,7 @@ ${_esc(_draft)}</textarea>
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
     document.removeEventListener('keydown', _onShortcut, true);
-    ['keydown', 'keyup'].forEach(t => document.removeEventListener(t, _onCtrlKey, true));
+    CTRL_SAYS.forEach(t => document.removeEventListener(t, _onCtrlKey, true));
     window.removeEventListener('blur', _onCtrlGone);
     _ctrlHeld = false;
     document.removeEventListener('click', _onDocClickSessions);
