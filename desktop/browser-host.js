@@ -41,6 +41,7 @@ const PICK_HTML_MAX = 6000;            // characters of the picked element's HTM
 const PICK_TEXT_MAX = 600;
 const DEFAULT_SIZE = { width: 1024, height: 768 };
 const OWN_MS = 1000;                   // how long a load the user asked for has to start, to be theirs
+const EARLY_MS = 100;                  // how long before a load is heard to start its page may have taken the keyboard
 const SHOW_WAIT_MS = 3000;             // how long input waits for the browser's first showing
 
 // Addresses typed without a scheme that load over http: this machine.
@@ -660,14 +661,19 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   let own = null;                  // the user's own load is under way
   // The app's own page, read now: a window that has closed no longer says.
   const page = win.webContents;
-  const _onPageFocus = () => { inBrowser = false; };
-  const _onBrowserFocus = () => {
-    if (!keeping || _pickEnd) { inBrowser = true; return; }
+  const _onPageFocus = () => { inBrowser = false; tookAt = 0; };
+  let tookAt = 0;                  // when the browser took it from the app's page, with no click of the user's since
+  const _handBack = () => {
     try {
       // Handing it back raises the window: not over another app.
       if (typeof win.isFocused === 'function' && !win.isFocused()) return;
       if (page && !page.isDestroyed()) page.focus();
     } catch {}
+  };
+  const _onBrowserFocus = () => {
+    if (keeping && !_pickEnd) { _handBack(); return; }
+    if (!inBrowser && !_pickEnd && !own) tookAt = Date.now();
+    inBrowser = true;
   };
   if (page && typeof page.on === 'function') page.on('focus', _onPageFocus);
   // Something that lasts until the page stops loading, and `ms` at most.
@@ -695,16 +701,25 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   function _onLoadStart(c) {
     if (own) { own.untilLoaded(); return; }
     if (keeping) { keeping.untilLoaded(); return; }
-    let theirs = inBrowser;
-    try { theirs = theirs || (typeof c.isFocused === 'function' && c.isFocused()); } catch { return; }
-    if (theirs) return;
+    // Taken a moment before the load was heard to start (which is heard
+    // first is the platform's), with no click of the user's: by the load.
+    const early = !!tookAt && Date.now() - tookAt < EARLY_MS;
+    tookAt = 0;
+    if (!early) {
+      let theirs = inBrowser;
+      try { theirs = theirs || (typeof c.isFocused === 'function' && c.isFocused()); } catch { return; }
+      if (theirs) return;
+    }
+    inBrowser = false;
     const mine = keeping = _lasting(c, LOAD_TIMEOUT_MS, () => { if (keeping === mine) keeping = null; });
     mine.untilLoaded();
+    if (early) _handBack();
   }
   // The user's own click in the page puts the keyboard there, also while
   // a page is loading: handed back a moment ago, it is given to the page.
   function _onUserClick(c) {
     inBrowser = true;
+    tookAt = 0;
     if (!keeping) return;
     keeping.end();
     try { if (typeof c.isFocused !== 'function' || !c.isFocused()) c.focus(); } catch {}
@@ -735,6 +750,11 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // A view whose page crashed for good is replaced, not stacked under the new one.
     if (view) { try { win.contentView.removeChildView(view); } catch {} }
     everShown = false;
+    // What was kept for the old page's loads is over with it.
+    if (keeping) keeping.end();
+    if (own) own.end();
+    inBrowser = false;
+    tookAt = 0;
     view = new WebContentsView({
       webPreferences: {
         session: _guestSession(session),
@@ -768,7 +788,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       if (details && details.isMainFrame && !details.isSameDocument) { lastError = null; consoleLines.length = 0; _endPick(); _onLoadStart(c); }
     });
     // The agent's clicks arrive as the user's do; they are told apart as its keys are.
-    c.on('input-event', (e, input) => { if (!_agentInput && input && input.type === 'mouseDown') _onUserClick(c); });
+    c.on('input-event', (e, input) => { if (!_agentInput && input && /^(mouseDown|touchStart|gestureTapDown|pointerDown)$/.test(input.type)) _onUserClick(c); });
     // ⇧⌘S (⇧Ctrl+S off the Mac) while the page has the keyboard: the
     // user asks to pick, as from the button by the address bar.
     c.on('before-input-event', (e, input) => {

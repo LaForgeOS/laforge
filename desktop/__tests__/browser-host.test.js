@@ -599,6 +599,8 @@ describe('the keyboard when a page loads', () => {
 
   it('lets the user\'s own loads take it, from the address bar and the toolbar', async () => {
     await b.open('localhost:3000');
+    // In the browser now: a page that moves on straight after leaves them there.
+    loadsByItself();
     expect(page.focus).not.toHaveBeenCalled();
     for (const go of [() => b.back(), () => b.forward(), () => b.reload()]) {
       page.emit('focus');
@@ -617,7 +619,7 @@ describe('the keyboard when a page loads', () => {
   });
 
   it('leaves it in the browser when the user had put it there', async () => {
-    c.emit('focus');
+    userClicks();
     await b.open('localhost:3000', { keepKeyboard: true });
     loadsByItself();
     expect(page.focus).not.toHaveBeenCalled();
@@ -724,6 +726,72 @@ describe('the keyboard when a page loads', () => {
     expect(page.focus).toHaveBeenCalledTimes(4);
   });
 
+  it('lets a tap in the page have it while a page is loading', () => {
+    c.focus = vi.fn(() => { c.emit('focus'); });
+    for (const type of ['touchStart', 'gestureTapDown', 'pointerDown']) {
+      page.emit('focus');
+      starts();
+      c.emit('input-event', {}, { type });
+      arrives();
+    }
+    expect(c.focus).toHaveBeenCalledTimes(3);
+    expect(page.focus).toHaveBeenCalledTimes(3);
+  });
+
+  it('hands it back when the page took it just before its load was heard to start', async () => {
+    vi.useFakeTimers();
+    c.emit('focus');
+    vi.advanceTimersByTime(99);
+    c.emit('did-start-navigation', nav);
+    expect(page.focus).toHaveBeenCalledTimes(1);
+    arrives();
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    // It was not the user going to the browser: the next load is kept out too.
+    vi.advanceTimersByTime(500);
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(4);
+    // Longer before, it was the user putting it there.
+    c.emit('focus');
+    vi.advanceTimersByTime(100);
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(4);
+    // So was a click of theirs, however close to the load (a link they
+    // follow): the view takes the keyboard, then the press reaches the page.
+    page.emit('focus');
+    c.emit('focus');
+    c.emit('input-event', {}, { type: 'mouseDown' });
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(4);
+    // And a pick's.
+    page.emit('focus');
+    c.url = 'http://localhost:3000/';
+    c.focus = vi.fn(() => { c.emit('focus'); });
+    b.pick().catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    page.focus.mockClear();
+    c.emit('did-start-navigation', nav);
+    await vi.advanceTimersByTimeAsync(0);
+    // Once, by the pick as it ends; not for the page that loads.
+    expect(page.focus.mock.calls.length).toBeLessThanOrEqual(1);
+    c.emit('focus');
+    expect(page.focus.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('ends what it kept for a page whose view is replaced', () => {
+    const stops = c.listenerCount('did-stop-loading');
+    starts();
+    expect(c.listenerCount('did-stop-loading')).toBe(stops + 1);
+    c.closed = true;
+    b.place(bounds);
+    expect(f.views).toHaveLength(2);
+    expect(c.listenerCount('did-stop-loading')).toBe(stops);
+    // The new page: the keyboard going to it now is the user's doing.
+    page.focus.mockClear();
+    f.views[1].webContents.emit('focus');
+    expect(page.focus).not.toHaveBeenCalled();
+  });
+
   it('does not raise the window over another app', () => {
     f.win.isFocused = () => false;
     loadsByItself();
@@ -732,6 +800,14 @@ describe('the keyboard when a page loads', () => {
     f.win.isFocused = () => true;
     loadsByItself();
     expect(page.focus).toHaveBeenCalledTimes(2);
+    // The same when the page took it just before its load was heard to start.
+    f.win.isFocused = () => false;
+    c.emit('focus');
+    c.emit('did-start-navigation', nav);
+    arrives();
+    f.win.isFocused = () => true;
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(4);
   });
 
   it('lets a pick have it, while a page is still loading too', async () => {
