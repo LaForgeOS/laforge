@@ -1250,23 +1250,26 @@ const CodeView = (() => {
   // put back there from where a reader has moved it.
   let _atFoot = true;
   let _footWatch = null;
-  const USER_MS = 1000;   // a scroll this soon after the user's wheel, key or press is theirs
+  const USER_MS = 1000;   // a scroll this soon after the user's wheel or key is theirs
   function _keepFoot(box) {
     if (_footWatch) _footWatch.disconnect();
     const gap = () => box.scrollHeight - box.scrollTop - box.clientHeight;
     // The thread's sizes when last looked at: true when they are the same.
     let tall = 0, high = 0;
     const look = () => { const same = box.scrollHeight === tall && box.clientHeight === high; tall = box.scrollHeight; high = box.clientHeight; return same; };
-    // When the user last put a hand to it. Forgotten once it is put at its
-    // foot here: the scroll heard next is that one, not theirs.
+    // When the user last put a hand to it. Forgotten once it is at its
+    // foot: a scroll heard next, after a change of size, is not theirs.
     let userAt = -Infinity;
-    const toFoot = () => { box.scrollTop = box.scrollHeight; look(); _atFoot = true; userAt = -Infinity; };
+    const atFoot = () => { _atFoot = true; userAt = -Infinity; };
+    const toFoot = () => { box.scrollTop = box.scrollHeight; look(); atFoot(); };
     const settle = () => { if (_atFoot && box.isConnected) toFoot(); else look(); };
     toFoot();
-    ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(t => box.addEventListener(t, () => { userAt = performance.now(); }, { passive: true }));
+    // The wheel, a finger, or a key that scrolls: not a press on a button in it.
+    const hand = (e) => { if (e.type !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) userAt = performance.now(); };
+    ['wheel', 'touchmove', 'keydown'].forEach(t => box.addEventListener(t, hand, { passive: true }));
     box.addEventListener('scroll', () => {
       const same = look();
-      if (gap() <= 4) _atFoot = true;
+      if (gap() <= 4) atFoot();
       // Off its foot by the user's hand, or with nothing else that can
       // have moved it. Otherwise it is heard after the sizes changed (the
       // browser moves it then, and a scroll made here is heard a frame

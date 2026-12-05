@@ -1712,6 +1712,23 @@ describe('CodeView sessions', () => {
       expect(box.scrollTop).toBe(200);
       box.scrollTop = 1700;
       box.dispatchEvent(new Event('scroll'));
+      // A key that scrolls counts as the wheel does; Enter on a button in
+      // the thread does not.
+      tall = 1710;
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      box.scrollTop = 1650;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1710);
+      tall = 1720;
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }));
+      box.scrollTop = 900;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(900);
+      tall = 1700;
+      box.scrollTop = 1700;
+      box.dispatchEvent(new Event('scroll'));
       // Their wheel is forgotten once the view has put the thread at its
       // foot: a scroll heard after the next change of size is the view's.
       box.dispatchEvent(new Event('wheel'));
