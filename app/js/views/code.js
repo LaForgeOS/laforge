@@ -587,6 +587,7 @@ const CodeView = (() => {
   // place at once, before it is read, so the count holds across quick
   // drops; one removed, or left behind by a folder change, while it reads
   // is dropped.
+  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   async function _addFiles(list) {
     const gen = _gen;
     const max = AttachmentUtils.MAX_COUNT;
@@ -594,7 +595,10 @@ const CodeView = (() => {
     for (const file of list) {
       if (_attach.length >= max) { _addMsg({ role: 'note', text: `Up to ${max} files go with a message. Send these first, or remove one to add another.` }); break; }
       const kind = AttachmentUtils.classify(file);
-      if (kind !== 'image' && kind !== 'text') { _addMsg({ role: 'note', text: `${file.name} can't go with a message in Code. Images and text files can.` }); continue; }
+      // An image of a kind every provider reads. Another kind (SVG, HEIC)
+      // would stay in the kept turns and fail each later call.
+      const ok = kind === 'text' || (kind === 'image' && IMAGE_TYPES.includes(String(file.type).toLowerCase()));
+      if (!ok) { _addMsg({ role: 'note', text: `${file.name} can't go with a message in Code. PNG, JPEG, WebP and GIF images and text files can.` }); continue; }
       const cap = AttachmentUtils.maxBytes(kind);
       if (file.size > cap) { _addMsg({ role: 'note', text: `${file.name} is too large. Files like this can be up to ${Math.round(cap / 1048576)} MB.` }); continue; }
       const f = { id: 'a' + (++_attachSeq), kind, name: file.name || (kind === 'image' ? 'Pasted image' : 'File'), reading: true };
@@ -1004,7 +1008,7 @@ const CodeView = (() => {
     _addMsg({ role: 'tool', title: d.title, status, detail, ...(image ? { image } : {}) });
     if (d.kind === 'run') _agentRun = null;
     if (d.kind === 'edit' || d.kind === 'write') {
-      if (status === 'ok') _filesChanged(_landed(d.path, named));
+      if (status === 'ok') _filesChanged(_landed(d.path, named), d.path);
       else _snapWait.delete(String(d.path));
     }
     _paintWorking();
@@ -1013,12 +1017,18 @@ const CodeView = (() => {
   // An edit or write landed: the Files tab lists the folder and reads the
   // open file again (also while another tab shows), and the Diff tab
   // follows.
-  function _filesChanged(path) {
+  // `path` is the file as the desktop app names it and `asked` as the agent
+  // spelled it. The tree has its own spelling of the open file (always
+  // "/", also on Windows), so the three are compared without their
+  // separators' and "./" differences.
+  function _filesChanged(path, asked) {
     _dirCache.clear();
     if (!_el) return;
-    if (_openFile && _openFile.path === path) _onTreeClick({ path, type: 'file', open: false });
+    const same = (a, b) => _snapKey(String(a).replace(/\\/g, '/')) === _snapKey(String(b).replace(/\\/g, '/'));
+    if (_openFile && (same(_openFile.path, path) || same(_openFile.path, asked == null ? path : asked))) _onTreeClick({ path: _openFile.path, type: 'file', open: false });
     else if (!_openFile) _renderFiles();
-    if (_panelState().tab === 'diff') _renderDiff();
+    const s = _panelState();
+    if (s.open && s.tab === 'diff') _renderDiff();
   }
 
   function _paintSend() {
@@ -1395,11 +1405,11 @@ const CodeView = (() => {
     const empty = !_snaps.size ? 'Code has not changed a file in this conversation. Its edits show here, against what each file held before.'
       : _diffScope === 'turn' ? 'Nothing differs from before Code\'s last turn of edits.' : 'Nothing differs from before Code\'s first edit in this conversation.';
     const focus = _diffFocus(target);
-    const scope = (id, label) => `<button type="button" class="code-dv-scope-btn" data-scope="${id}" aria-pressed="${_diffScope === id}">${label}</button>`;
+    const scope = (id, label, tip) => `<button type="button" class="code-dv-scope-btn" data-scope="${id}" aria-pressed="${_diffScope === id}" title="${tip}">${label}</button>`;
     _diffShown = shown.map(f => f.path);
     target.innerHTML = `
       <div class="code-dv-bar">
-        <div class="code-dv-scope" role="group" aria-label="Changes from">${scope('turn', 'Last turn')}${scope('session', 'Session')}</div>
+        <div class="code-dv-scope" role="group" aria-label="Changes from">${scope('turn', 'Last turn', 'Since before the last turn in which Code changed a file')}${scope('session', 'Session', 'Since before Code first changed a file in this conversation')}</div>
         <span class="code-dv-total">${_esc(total)}</span>
         <button type="button" class="btn btn-sm" id="code-dv-refresh">Refresh</button>
       </div>
@@ -1411,8 +1421,10 @@ const CodeView = (() => {
       _renderDiff();
     });
     target.querySelector('#code-dv-refresh').addEventListener('click', () => _renderDiff());
-    // `toggle` does not bubble: caught on its way down.
-    target.addEventListener('toggle', (e) => {
+    // `toggle` does not bubble: caught on its way down, on the list that
+    // this paint made (the panel body outlives it).
+    const drawn = target.querySelector('.code-dv');
+    if (drawn) drawn.addEventListener('toggle', (e) => {
       const file = e.target.closest && e.target.closest('.code-dv-file');
       const path = file ? _diffShown[Number(file.dataset.file)] : null;
       if (path == null) return;

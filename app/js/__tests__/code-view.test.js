@@ -1645,7 +1645,14 @@ describe('CodeView attachments', () => {
   it('says why a file can\'t go: its type, its size, or too many', async () => {
     const { el } = await ready();
     await pick(el, [file('app.exe', 'application/x-msdownload')]);
-    expect(lastNote(el)).toBe('app.exe can\'t go with a message in Code. Images and text files can.');
+    expect(lastNote(el)).toBe('app.exe can\'t go with a message in Code. PNG, JPEG, WebP and GIF images and text files can.');
+    // An image the providers don't all read would fail every later call from the kept turns.
+    await pick(el, [file('logo.svg', 'image/svg+xml'), file('photo.heic', 'image/heic')]);
+    expect(names(el)).toEqual([]);
+    expect(lastNote(el)).toContain('photo.heic can\'t go with a message in Code');
+    await pick(el, [file('a.webp', 'image/webp'), file('b.gif', 'image/gif'), file('c.jpg', 'image/jpeg')]);
+    expect(names(el)).toEqual(['a.webp', 'b.gif', 'c.jpg']);
+    while (el.querySelector('#code-files [data-unattach]')) el.querySelector('#code-files [data-unattach]').click();
     // Code keeps its turns, and only images are trimmed from them: no PDFs, audio or video.
     await pick(el, [file('spec.pdf', 'application/pdf'), file('clip.mp4', 'video/mp4'), file('memo.mp3', 'audio/mpeg')]);
     expect(names(el)).toEqual([]);
@@ -1861,6 +1868,50 @@ describe('CodeView diff', () => {
     el.querySelector('#code-tab-files').click();
     await flush();
     expect(el.querySelector('.code-file-body').textContent).toBe('one\nTWO\nthree\n');
+  });
+
+  it('reads the open file again when the desktop app names it its own way (Windows separators)', async () => {
+    const { host, el, opts } = await agent({ 'src/a.js': 'one\n' });
+    rowFor(el, 'src').click();
+    await flush();
+    rowFor(el, 'src/a.js').click();
+    await flush();
+    await opts.onApprovalNeeded(edit('src/a.js', 'one', 'two'));
+    host.read.mockClear();
+    host.read.mockResolvedValueOnce({ path: 'src\\a.js', content: 'two\n', totalLines: 1, startLine: 1, endLine: 1 });
+    opts.onStep({ action: 'edit_file', actionInput: { path: 'src/a.js', old_text: 'one', new_text: 'two' }, observation: JSON.stringify({ path: 'src\\a.js', replacements: 1 }) });
+    await flush();
+    expect(host.read).toHaveBeenCalledWith('src/a.js', expect.anything());
+    expect(el.querySelector('.code-file-body').textContent).toBe('two\n');
+  });
+
+  it('listens for folding once, however often the tab repaints', async () => {
+    const { el, land, showDiff } = await agent();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await showDiff();
+    const body = el.querySelector('#code-panel-body');
+    const added = vi.spyOn(body, 'addEventListener');
+    for (let i = 0; i < 3; i++) { el.querySelector('#code-dv-refresh').click(); await flush(); }
+    expect(added.mock.calls.filter(c => c[0] === 'toggle')).toEqual([]);
+    const file = el.querySelector('.code-dv-file');
+    file.open = false;
+    file.dispatchEvent(new Event('toggle'));
+    el.querySelector('#code-dv-refresh').click();
+    await flush();
+    expect(el.querySelector('.code-dv-file').open).toBe(false);
+  });
+
+  it('does not read the changed files while the panel is closed', async () => {
+    const { host, el, land, showDiff, linesOf } = await agent();
+    await showDiff();
+    el.querySelector('#code-panel-close').click();
+    host.read.mockClear();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await flush();
+    expect(host.read).toHaveBeenCalledTimes(1);   // the gate's own read, before the edit
+    el.querySelector('[data-panel="diff"]').click();
+    await flush();
+    expect(linesOf('a.js')).toEqual([' one', '-two', '+TWO', ' three']);
   });
 
   it('judges a call after its file is read: a stricter mode picked meanwhile still asks', async () => {
