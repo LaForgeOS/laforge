@@ -1844,6 +1844,91 @@ describe('CodeView sessions', () => {
     expect(el.querySelector('#code-session-pop').hidden).toBe(true);
   });
 
+  it('shows a reopened session from its latest message, and keeps to it while the view settles', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    // jsdom lays nothing out: a thread taller than its box, stood in for,
+    // and the browser's word that the box changed size.
+    let tall = 900;
+    const real = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get() { return this.id === 'code-thread' ? tall : 0; } });
+    const watches = [];
+    globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; this.on = null; watches.push(this); } observe(t) { this.on = t; } disconnect() { this.on = null; } };
+    const resized = () => watches.filter(w => w.on).forEach(w => w.fn());
+    try {
+      const first = [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('First thing'));
+      first.click();
+      await flush();
+      expect(title(el)).toBe('First thing');
+      const box = el.querySelector('#code-thread');
+      expect(box.scrollTop).toBe(900);
+      // One thread watched at a time.
+      expect(watches.filter(w => w.on).map(w => w.on)).toEqual([box]);
+      // A font arrives and a banner lands: still at the last line.
+      tall = 1200;
+      resized();
+      expect(box.scrollTop).toBe(1200);
+      // A scroll heard after the sizes changed is the browser's, or the
+      // view's own heard late: it does not take the thread off its foot.
+      tall = 1250;
+      box.scrollTop = 1100;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1250);
+      // A scroll with nothing changed is the reader's, whatever made it
+      // (a key with the focus elsewhere, a screen reader): it stays there.
+      box.scrollTop = 300;
+      box.dispatchEvent(new Event('scroll'));
+      tall = 1500;
+      resized();
+      expect(box.scrollTop).toBe(300);
+      // Back at the foot, it keeps to it again.
+      box.scrollTop = 1500;
+      box.dispatchEvent(new Event('scroll'));
+      tall = 1600;
+      resized();
+      expect(box.scrollTop).toBe(1600);
+      // The reader's wheel counts even as the sizes change.
+      tall = 1700;
+      box.dispatchEvent(new Event('wheel'));
+      box.scrollTop = 200;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(200);
+      box.scrollTop = 1700;
+      box.dispatchEvent(new Event('scroll'));
+      // Their wheel is forgotten once the view has put the thread at its
+      // foot: a scroll heard after the next change of size is the view's.
+      box.dispatchEvent(new Event('wheel'));
+      tall = 1710;
+      resized();
+      tall = 1720;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1720);
+      tall = 1700;
+      resized();
+      // A step opened at the foot: the reader stays with it.
+      tall = 1740;
+      box.querySelector('.code-msg').dispatchEvent(new Event('toggle'));
+      resized();
+      expect(box.scrollTop).toBe(1700);
+      box.scrollTop = 1740;
+      box.dispatchEvent(new Event('scroll'));
+      // After a reload as well, with the old thread no longer watched.
+      const again = await reload();
+      expect(texts(again.el)[0]).toBe('First thing');
+      const next = again.el.querySelector('#code-thread');
+      expect(next.scrollTop).toBe(1740);
+      expect(watches.filter(w => w.on).map(w => w.on)).toEqual([next]);
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', real);
+      delete globalThis.ResizeObserver;
+    }
+  });
+
   it('asks before it deletes a session; deleting the open one starts a new one', async () => {
     model();
     const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
