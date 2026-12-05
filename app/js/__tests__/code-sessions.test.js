@@ -1,0 +1,214 @@
+/**
+ * CodeSessions (lib/code-sessions.js): Code's saved conversations, per
+ * folder, on this computer.
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { installViewMocks, loadModule } from './helpers/view-harness.js';
+
+const mocks = installViewMocks();
+loadModule('lib/code-sessions.js');
+
+const ROOT = '/Users/me/project';
+const L = CodeSessions.limits;
+const turn = (ask, answer, tools = []) => [
+  { role: 'user', text: ask },
+  ...tools.map(t => ({ role: 'tool', kind: 'edit', title: t, status: 'ok', detail: 'x' })),
+  { role: 'assistant', text: answer, final: true },
+];
+
+beforeEach(() => { localStorage.clear(); vi.useRealTimers(); });
+
+describe('CodeSessions', () => {
+  it('saves a conversation under a new id, titled by the first thing asked', () => {
+    const r = CodeSessions.save(ROOT, { thread: turn('Rename   greet to hello\nplease', 'Done.') });
+    expect(r.saved).toBe(true);
+    expect(r.title).toBe('Rename greet to hello please');
+    const s = CodeSessions.get(ROOT, r.id);
+    expect(s.thread.map(m => m.role)).toEqual(['user', 'assistant']);
+    expect(CodeSessions.list(ROOT)).toEqual([{ id: r.id, title: r.title, createdAt: s.createdAt, updatedAt: s.updatedAt }]);
+  });
+
+  it('cuts a long first message to a title', () => {
+    const t = CodeSessions.titleFor('word '.repeat(40));
+    expect(t.length).toBeLessThanOrEqual(L.TITLE_MAX);
+    expect(t.endsWith('…')).toBe(true);
+  });
+
+  it('updates a session in place and keeps its title', () => {
+    const a = CodeSessions.save(ROOT, { thread: turn('first', 'ok') });
+    const b = CodeSessions.save(ROOT, { id: a.id, title: a.title, thread: [...turn('first', 'ok'), ...turn('second', 'ok')] });
+    expect(b.id).toBe(a.id);
+    expect(b.title).toBe('first');
+    expect(CodeSessions.list(ROOT).length).toBe(1);
+    expect(CodeSessions.get(ROOT, a.id).thread.length).toBe(4);
+  });
+
+  it('lists a folder\'s sessions newest first, and keeps folders apart', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const a = CodeSessions.save(ROOT, { thread: turn('older', 'ok') });
+    vi.setSystemTime(2000);
+    const b = CodeSessions.save(ROOT, { thread: turn('newer', 'ok') });
+    CodeSessions.save('/Users/me/other', { thread: turn('elsewhere', 'ok') });
+    expect(CodeSessions.list(ROOT).map(s => s.title)).toEqual(['newer', 'older']);
+    expect(CodeSessions.latest(ROOT).id).toBe(b.id);
+    vi.setSystemTime(3000);
+    CodeSessions.save(ROOT, { id: a.id, thread: turn('older', 'more') });
+    expect(CodeSessions.latest(ROOT).id).toBe(a.id);
+    expect(CodeSessions.list('/Users/me/other').length).toBe(1);
+    expect(CodeSessions.latest('/nowhere')).toBeNull();
+  });
+
+  it('keeps a step\'s title and a cut of its result, not a file it read or a screenshot', () => {
+    const r = CodeSessions.save(ROOT, { thread: [
+      { role: 'user', text: 'go' },
+      { role: 'tool', kind: 'read', title: 'Read a.js', status: 'ok', detail: 'SECRET FILE TEXT' },
+      { role: 'tool', kind: 'run', title: 'Run npm test', status: 'error', detail: 'x'.repeat(L.DETAIL_MAX + 50) },
+      { role: 'tool', kind: 'look', title: 'Took a screenshot', status: 'ok', detail: 'App', image: 'data:image/jpeg;base64,AAAA' },
+      { role: 'assistant', text: 'Done.', final: true },
+    ] });
+    const [, read, run, shot] = CodeSessions.get(ROOT, r.id).thread;
+    expect(read).toEqual({ role: 'tool', title: 'Read a.js', status: 'ok', detail: '' });
+    expect(run.detail.length).toBe(L.DETAIL_MAX + 2);
+    expect(run.status).toBe('error');
+    expect(shot.image).toBeUndefined();
+    expect(localStorage.getItem(Utils.KEYS.codeSessions)).not.toContain('SECRET FILE TEXT');
+    expect(localStorage.getItem(Utils.KEYS.codeSessions)).not.toContain('base64');
+  });
+
+  it('gives the agent back what was said and which tools each turn used', () => {
+    const thread = [
+      ...turn('rename it', 'Renamed.', ['Edit a.js', 'Run npm test']),
+      { role: 'user', text: 'what did you do?' },
+      { role: 'assistant', text: 'thinking aloud' },
+      { role: 'tool', kind: 'edit', title: 'Edit c.js', status: 'denied', detail: '' },
+      { role: 'note', text: 'A note for the user only', error: true },
+      { role: 'assistant', text: 'I renamed it.', final: true },
+    ];
+    expect(CodeSessions.historyOf(thread)).toEqual([
+      { role: 'user', content: 'rename it' },
+      { role: 'assistant', content: 'Renamed.\n\n[La Forge note: tools used in this turn: Edit a.js; Run npm test.]' },
+      { role: 'user', content: 'what did you do?' },
+      { role: 'assistant', content: 'I renamed it.' },
+    ]);
+    const r = CodeSessions.save(ROOT, { thread });
+    expect(CodeSessions.get(ROOT, r.id).history.length).toBe(4);
+  });
+
+  it('keeps a turn that never got its answer, with the tools it had used: they may have changed files', () => {
+    const stopped = [
+      { role: 'user', text: 'rename it' },
+      { role: 'tool', kind: 'edit', title: 'Edit b.js', status: 'ok', detail: '' },
+      { role: 'note', text: 'Stopped.' },
+      ...turn('carry on', 'Done.'),
+      { role: 'user', text: 'and the tests' },
+      { role: 'tool', kind: 'run', title: 'Run npm test', status: 'ok', detail: '' },
+    ];
+    const h = CodeSessions.historyOf(stopped);
+    expect(h.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    expect(h[1].content).toBe('[La Forge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]\n\n[La Forge note: tools used in this turn: Edit b.js.]');
+    expect(h[3].content).toBe('Done.');
+    expect(h[5].content).toContain('Run npm test');
+  });
+
+  it('keeps the latest messages and turns of a very long session', () => {
+    const thread = [];
+    for (let i = 0; i < L.MAX_THREAD; i++) thread.push(...turn('ask ' + i, 'answer ' + i));
+    const r = CodeSessions.save(ROOT, { thread });
+    const s = CodeSessions.get(ROOT, r.id);
+    expect(s.thread.length).toBe(L.MAX_THREAD);
+    expect(s.thread[s.thread.length - 1].text).toBe('answer ' + (L.MAX_THREAD - 1));
+    expect(s.history.length).toBe(L.MAX_HISTORY * 2);
+    expect(s.history[0].role).toBe('user');
+  });
+
+  it('keeps at most so many sessions a folder, dropping the oldest', () => {
+    vi.useFakeTimers();
+    for (let i = 0; i <= L.MAX_SESSIONS; i++) { vi.setSystemTime(1000 + i); CodeSessions.save(ROOT, { thread: turn('ask ' + i, 'ok') }); }
+    const titles = CodeSessions.list(ROOT).map(s => s.title);
+    expect(titles.length).toBe(L.MAX_SESSIONS);
+    expect(titles).not.toContain('ask 0');
+    expect(titles[0]).toBe('ask ' + L.MAX_SESSIONS);
+  });
+
+  it('removes a session, and its folder with the last one', () => {
+    const a = CodeSessions.save(ROOT, { thread: turn('one', 'ok') });
+    expect(CodeSessions.remove(ROOT, a.id)).toBe(true);
+    expect(CodeSessions.remove(ROOT, a.id)).toBe(false);
+    expect(CodeSessions.list(ROOT)).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(Utils.KEYS.codeSessions)).folders).toEqual({});
+  });
+
+  it('never drops the session being saved, whatever the clock says', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(5000);
+    for (let i = 0; i < L.MAX_SESSIONS; i++) CodeSessions.save(ROOT, { thread: turn('ask ' + i, 'ok') });
+    vi.setSystemTime(10);   // the clock went back
+    const late = CodeSessions.save(ROOT, { thread: turn('saved with the clock behind', 'ok') });
+    expect(late.saved).toBe(true);
+    expect(CodeSessions.get(ROOT, late.id)).not.toBeNull();
+    expect(CodeSessions.latest(ROOT).id).toBe(late.id);
+    expect(CodeSessions.list(ROOT).length).toBe(L.MAX_SESSIONS);
+  });
+
+  it('keeps the whole record inside its budget: oldest sessions first, then the session\'s own oldest messages', () => {
+    vi.useFakeTimers();
+    const big = (tag) => Array.from({ length: 100 }, (_, i) => turn(tag + ' ask ' + i, 'x'.repeat(L.TEXT_MAX))).flat();
+    vi.setSystemTime(1000);
+    const first = CodeSessions.save(ROOT, { thread: big('first') });
+    vi.setSystemTime(2000);
+    const second = CodeSessions.save('/Users/me/other', { thread: big('second') });
+    expect(second.saved).toBe(true);
+    expect(localStorage.getItem(Utils.KEYS.codeSessions).length).toBeLessThanOrEqual(L.BUDGET);
+    expect(CodeSessions.get(ROOT, first.id)).toBeNull();
+    const kept = CodeSessions.get('/Users/me/other', second.id);
+    // One session alone is over the budget too: it keeps its latest messages.
+    expect(kept.thread.length).toBeLessThan(200);
+    expect(kept.thread.length).toBeGreaterThan(20);
+    expect(kept.thread[kept.thread.length - 1].text).toBe('x'.repeat(L.TEXT_MAX));
+  });
+
+  it('reads what is well formed in a record it did not write, and no more', () => {
+    localStorage.setItem(Utils.KEYS.codeSessions, JSON.stringify({ v: 1, folders: {
+      [ROOT]: [{ id: 'good', title: 'Fine', updatedAt: 5, thread: [{ role: 'user', text: 'hi', files: 'not a list' }, { role: 'script', text: 'x' }, null] }, { id: 7, thread: [] }, 'junk', { id: 'no-thread' }],
+      '/elsewhere': 'not a list',
+    } }));
+    expect(CodeSessions.list(ROOT).map(x => x.id)).toEqual(['good']);
+    expect(CodeSessions.get(ROOT, 'good').thread).toEqual([{ role: 'user', text: 'hi' }]);
+    expect(CodeSessions.list('/elsewhere')).toEqual([]);
+    expect(CodeSessions.save(ROOT, { id: 'good', thread: turn('hi', 'ok') }).saved).toBe(true);
+  });
+
+  it('keeps sessions with the computer, whoever is signed in', () => {
+    CodeSessions.save(ROOT, { thread: turn('signed out', 'ok') });
+    mocks.State.set('user', { id: 'u1' });
+    expect(CodeSessions.list(ROOT).map(x => x.title)).toEqual(['signed out']);
+    mocks.State.set('user', null);
+  });
+
+  it('drops the oldest sessions when storage is full, and says when even one won\'t fit', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const old = CodeSessions.save(ROOT, { thread: turn('old', 'ok') });
+    vi.setSystemTime(2000);
+    const real = localStorage.setItem;
+    let fits = (v) => v.length < 400;
+    localStorage.setItem = (k, v) => { if (!fits(String(v))) throw new Error('QuotaExceededError'); real.call(localStorage, k, v); };
+    try {
+      const r = CodeSessions.save('/Users/me/other', { thread: turn('new', 'x'.repeat(100)) });
+      expect(r.saved).toBe(true);
+      expect(CodeSessions.get(ROOT, old.id)).toBeNull();
+      expect(CodeSessions.list('/Users/me/other').length).toBe(1);
+      fits = () => false;
+      expect(CodeSessions.save('/Users/me/other', { id: r.id, thread: [...turn('new', 'more'), ...turn('and', 'more')] }).saved).toBe(false);
+    } finally { localStorage.setItem = real; }
+  });
+
+  it('starts over from a record it does not understand', () => {
+    localStorage.setItem(Utils.KEYS.codeSessions, '{"v":99,"folders":[]}');
+    expect(CodeSessions.list(ROOT)).toEqual([]);
+    localStorage.setItem(Utils.KEYS.codeSessions, 'not json');
+    expect(CodeSessions.save(ROOT, { thread: turn('fresh', 'ok') }).saved).toBe(true);
+  });
+});
