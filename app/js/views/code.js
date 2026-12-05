@@ -293,6 +293,8 @@ const CodeView = (() => {
             <textarea id="code-input" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code"></textarea>
             <div class="code-prompt-bar">
               <div class="code-prompt-opts">
+                <button type="button" class="code-icon-btn" id="code-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
+                <input type="file" id="code-file" multiple hidden>
                 ${ModeMenu.html(MODE_ID, { label: 'Permission mode', modes: MODES, value: _mode })}
                 <select id="code-model" class="code-model" aria-label="Model">${_modelOptions()}</select>
               </div>
@@ -366,6 +368,27 @@ const CodeView = (() => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!_busyNow()) _send(); }
     });
     input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; });
+    // Files for the next message: picked with +, dropped on the prompt, or
+    // pasted into it (a screenshot from the clipboard).
+    const picker = el.querySelector('#code-file');
+    el.querySelector('#code-add').addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => { const list = [...picker.files]; picker.value = ''; _addFiles(list); });
+    const hasFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+    form.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); form.classList.add('is-drop'); } });
+    form.addEventListener('dragleave', (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('is-drop'); });
+    form.addEventListener('drop', (e) => {
+      form.classList.remove('is-drop');
+      const list = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+      if (!list.length) return;
+      e.preventDefault();
+      _addFiles(list);
+    });
+    input.addEventListener('paste', (e) => {
+      const list = [...((e.clipboardData && e.clipboardData.files) || [])];
+      if (!list.length) return;
+      e.preventDefault();
+      _addFiles(list);
+    });
     ModeMenu.mount(MODE_ID, _setMode);
     el.querySelector('#code-model').addEventListener('change', (e) => {
       // The last line goes to Models › Keys; the model stays as it was.
@@ -517,7 +540,7 @@ const CodeView = (() => {
 
   // The chips for what goes with the next message (the chat's chip style).
   function _attachHTML() {
-    return _attach.map(f => `<span class="nc-file"><span class="nc-file-name">${_esc(f.name)}</span><button type="button" class="nc-file-x" data-unattach="${_attr(f.id)}" aria-label="${_attr('Remove ' + f.name)}">${Utils.icon('x', 'icon-xs')}</button></span>`).join('');
+    return _attach.map(f => `<span class="nc-file${f.reading ? ' is-reading' : ''}"><span class="nc-file-name">${_esc(f.name)}</span><button type="button" class="nc-file-x" data-unattach="${_attr(f.id)}" aria-label="${_attr('Remove ' + f.name)}">${Utils.icon('x', 'icon-xs')}</button></span>`).join('');
   }
   function _paintAttach() {
     const box = _el && _el.querySelector('#code-files');
@@ -527,16 +550,57 @@ const CodeView = (() => {
   function _addPicked(result) {
     const add = typeof BrowserPanel !== 'undefined' ? BrowserPanel.pickFiles(result) : [];
     if (!add.length || !_el) return;
-    const max = typeof AttachmentUtils !== 'undefined' ? AttachmentUtils.MAX_COUNT : 4;
+    const max = AttachmentUtils.MAX_COUNT;
     if (_attach.length + add.length > max) { _addMsg({ role: 'note', text: `Up to ${max} files go with a message. Send these first, or remove one to add what you picked.` }); return; }
     for (const f of add) _attach.push({ id: 'a' + (++_attachSeq), ...f });
     _paintAttach();
     const input = _el.querySelector('#code-input');
     if (input) input.focus();
   }
-  // A model La Forge knows can't see images: the screenshot can't go.
-  function _cantSee(model) {
-    if (!_attach.some(f => f.kind === 'image') || _isOwnKey(model)) return false;
+  function _readFile(file, asText) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      if (asText) r.readAsText(file); else r.readAsDataURL(file);
+    });
+  }
+
+  // Files the user picked, dropped or pasted: images and text files. Code
+  // keeps each turn in the conversation it sends with every step, where
+  // only images are trimmed as it grows (AgentExecutor), so a PDF or a
+  // video would go to the model again on every step. Each file takes its
+  // place at once, before it is read, so the count holds across quick
+  // drops; one removed, or left behind by a folder change, while it reads
+  // is dropped.
+  async function _addFiles(list) {
+    const gen = _gen;
+    const max = AttachmentUtils.MAX_COUNT;
+    const reads = [];
+    for (const file of list) {
+      if (_attach.length >= max) { _addMsg({ role: 'note', text: `Up to ${max} files go with a message. Send these first, or remove one to add another.` }); break; }
+      const kind = AttachmentUtils.classify(file);
+      if (kind !== 'image' && kind !== 'text') { _addMsg({ role: 'note', text: `${file.name} can't go with a message in Code. Images and text files can.` }); continue; }
+      const cap = AttachmentUtils.maxBytes(kind);
+      if (file.size > cap) { _addMsg({ role: 'note', text: `${file.name} is too large. Files like this can be up to ${Math.round(cap / 1048576)} MB.` }); continue; }
+      const f = { id: 'a' + (++_attachSeq), kind, name: file.name || (kind === 'image' ? 'Pasted image' : 'File'), reading: true };
+      _attach.push(f);
+      reads.push(_readFile(file, kind === 'text').then((data) => {
+        if (kind === 'text') f.text = data; else f.dataUrl = data;
+        delete f.reading;
+      }, () => {
+        _attach = _attach.filter(x => x !== f);
+        if (gen === _gen) _addMsg({ role: 'note', text: `${f.name} could not be read. Try adding it again.` });
+      }).then(() => { if (gen === _gen) _paintAttach(); }));
+    }
+    _paintAttach();
+    await Promise.all(reads);
+  }
+
+  // A model La Forge knows can't see images: an attached one can't go.
+  // (A model on the user's own key is judged by the desktop app.)
+  function _cantSee(model, files) {
+    if (!files.some(f => f.kind === 'image') || _isOwnKey(model)) return false;
     const entry = typeof ModelCatalog !== 'undefined' && ModelCatalog.getById ? ModelCatalog.getById(model) : null;
     return !!(entry && entry.vision === false);
   }
@@ -551,8 +615,12 @@ const CodeView = (() => {
     const model = (_el.querySelector('#code-model') || {}).value || 'gemini-2-5-flash';
     // The go-ahead takes no files: what is picked waits for the next message.
     const files = say ? [] : _attach;
-    if (files.length && _cantSee(model)) {
-      _addMsg({ role: 'note', text: 'This model can\'t see the screenshot. Pick a model that reads images, or remove it.' });
+    if (files.some(f => f.reading)) {
+      _addMsg({ role: 'note', text: 'A file is still being read. Send again in a moment.' });
+      return;
+    }
+    if (_cantSee(model, files)) {
+      _addMsg({ role: 'note', text: 'This model can\'t see images. Pick a model that reads them, or remove the image.' });
       return;
     }
     if (!say) { input.value = ''; input.style.height = 'auto'; }

@@ -1554,6 +1554,170 @@ describe('CodeView on your own API keys', () => {
   });
 });
 
+describe('CodeView attachments', () => {
+  const names = (el) => [...el.querySelectorAll('#code-files .nc-file-name')].map(n => n.textContent);
+  const lastNote = (el) => [...el.querySelectorAll('.code-msg-note')].pop().textContent;
+  const file = (name, type, body = 'x') => new File([body], name, { type });
+  async function ready() {
+    const send = vi.fn(async () => ({ text: 'ok' }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+    return { el, send };
+  }
+  const pick = async (el, files) => {
+    const picker = el.querySelector('#code-file');
+    Object.defineProperty(picker, 'files', { configurable: true, value: files });
+    picker.dispatchEvent(new Event('change'));
+    await flush(); await flush();
+  };
+  // A model the catalog knows, picked in the prompt bar.
+  const useModel = (el, entry) => {
+    const sel = el.querySelector('#code-model');
+    const opt = document.createElement('option');
+    opt.value = entry.id;
+    sel.appendChild(opt);
+    sel.value = entry.id;
+    const had = globalThis.ModelCatalog;
+    globalThis.ModelCatalog = { ...(had || {}), getById: (id) => (id === entry.id ? entry : had && had.getById ? had.getById(id) : null) };
+    return () => { globalThis.ModelCatalog = had; };
+  };
+
+  it('has a + in the prompt bar that opens the file picker', async () => {
+    const { el } = await ready();
+    const picker = el.querySelector('#code-file');
+    const opened = vi.spyOn(picker, 'click').mockImplementation(() => {});
+    const add = el.querySelector('#code-add');
+    expect(add.getAttribute('aria-label')).toBe('Add files');
+    add.click();
+    expect(opened).toHaveBeenCalled();
+  });
+
+  it('sends picked files with the next message only, and names them under it', async () => {
+    const { el, send } = await ready();
+    await pick(el, [file('notes.txt', 'text/plain', 'hello'), file('shot.png', 'image/png')]);
+    expect(names(el)).toEqual(['notes.txt', 'shot.png']);
+    submitPrompt(el, 'read these');
+    await flush();
+    const [text, files] = send.mock.calls[0];
+    expect(text).toBe('read these\n\n(Attached: notes.txt, shot.png)');
+    expect(files.map(f => [f.kind, f.name])).toEqual([['text', 'notes.txt'], ['image', 'shot.png']]);
+    expect(files[0].text).toBe('hello');
+    expect(files[1].dataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(names(el)).toEqual([]);
+    expect(el.querySelector('.code-msg-files').textContent).toBe('Attached: notes.txt, shot.png');
+    submitPrompt(el, 'again');
+    await flush();
+    expect(send.mock.calls[1]).toEqual(['again']);
+  });
+
+  it('takes an image pasted into the prompt, and leaves pasted text alone', async () => {
+    const { el } = await ready();
+    const input = el.querySelector('#code-input');
+    const paste = (files) => {
+      const e = new Event('paste', { bubbles: true, cancelable: true });
+      e.clipboardData = { files };
+      input.dispatchEvent(e);
+      return e;
+    };
+    expect(paste([]).defaultPrevented).toBe(false);
+    expect(paste([file('', 'image/png')]).defaultPrevented).toBe(true);
+    await flush(); await flush();
+    expect(names(el)).toEqual(['Pasted image']);
+  });
+
+  it('takes files dropped on the prompt', async () => {
+    const { el } = await ready();
+    const form = el.querySelector('#code-prompt');
+    const drag = (type, files) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      e.dataTransfer = { types: ['Files'], files };
+      form.dispatchEvent(e);
+      return e;
+    };
+    expect(drag('dragover', []).defaultPrevented).toBe(true);
+    expect(form.classList.contains('is-drop')).toBe(true);
+    drag('drop', [file('a.md', 'text/markdown')]);
+    await flush(); await flush();
+    expect(form.classList.contains('is-drop')).toBe(false);
+    expect(names(el)).toEqual(['a.md']);
+  });
+
+  it('says why a file can\'t go: its type, its size, or too many', async () => {
+    const { el } = await ready();
+    await pick(el, [file('app.exe', 'application/x-msdownload')]);
+    expect(lastNote(el)).toBe('app.exe can\'t go with a message in Code. Images and text files can.');
+    // Code keeps its turns, and only images are trimmed from them: no PDFs, audio or video.
+    await pick(el, [file('spec.pdf', 'application/pdf'), file('clip.mp4', 'video/mp4'), file('memo.mp3', 'audio/mpeg')]);
+    expect(names(el)).toEqual([]);
+    expect(lastNote(el)).toContain('memo.mp3 can\'t go with a message in Code');
+    const big = file('big.png', 'image/png');
+    Object.defineProperty(big, 'size', { value: AttachmentUtils.maxBytes('image') + 1 });
+    await pick(el, [big]);
+    expect(lastNote(el)).toContain('big.png is too large');
+    await pick(el, Array.from({ length: AttachmentUtils.MAX_COUNT + 1 }, (_, i) => file(`f${i}.txt`, 'text/plain')));
+    expect(names(el).length).toBe(AttachmentUtils.MAX_COUNT);
+    expect(lastNote(el)).toContain(`Up to ${AttachmentUtils.MAX_COUNT} files go with a message`);
+  });
+
+  it('removes a file from its chip', async () => {
+    const { el } = await ready();
+    await pick(el, [file('a.txt', 'text/plain'), file('b.txt', 'text/plain')]);
+    el.querySelector('#code-files [data-unattach]').click();
+    expect(names(el)).toEqual(['b.txt']);
+  });
+
+  it('keeps an image back from a model that can\'t see, with the message still in the box', async () => {
+    const { el, send } = await ready();
+    const restore = useModel(el, { id: 'blind', vision: false });
+    await pick(el, [file('shot.png', 'image/png'), file('notes.txt', 'text/plain')]);
+    submitPrompt(el, 'look');
+    await flush();
+    restore();
+    expect(send).not.toHaveBeenCalled();
+    expect(lastNote(el)).toBe('This model can\'t see images. Pick a model that reads them, or remove the image.');
+    expect(el.querySelector('#code-input').value).toBe('look');
+    expect(names(el)).toEqual(['shot.png', 'notes.txt']);
+  });
+
+  it('waits for a file that is still being read, and says when one could not be', async () => {
+    const { el, send } = await ready();
+    const reads = [];
+    const Real = globalThis.FileReader;
+    globalThis.FileReader = class { readAsText() { reads.push(this); } readAsDataURL() { reads.push(this); } };
+    try {
+      const picker = el.querySelector('#code-file');
+      Object.defineProperty(picker, 'files', { configurable: true, value: [file('slow.txt', 'text/plain'), file('bad.txt', 'text/plain')] });
+      picker.dispatchEvent(new Event('change'));
+      await flush();
+      expect(el.querySelectorAll('#code-files .nc-file.is-reading').length).toBe(2);
+      submitPrompt(el, 'read it');
+      await flush();
+      expect(send).not.toHaveBeenCalled();
+      expect(lastNote(el)).toBe('A file is still being read. Send again in a moment.');
+      expect(el.querySelector('#code-input').value).toBe('read it');
+      reads[0].result = 'hello'; reads[0].onload();
+      reads[1].error = new Error('gone'); reads[1].onerror();
+      await flush();
+      expect(names(el)).toEqual(['slow.txt']);
+      expect(lastNote(el)).toBe('bad.txt could not be read. Try adding it again.');
+      submitPrompt(el);
+      await flush();
+      expect(send.mock.calls[0][1].map(f => f.text)).toEqual(['hello']);
+    } finally { globalThis.FileReader = Real; }
+  });
+
+  it('drops files still being read when the folder changes', async () => {
+    const { el } = await ready();
+    const picker = el.querySelector('#code-file');
+    Object.defineProperty(picker, 'files', { configurable: true, value: [file('a.txt', 'text/plain')] });
+    picker.dispatchEvent(new Event('change'));
+    window.NiceDesktop.code.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    el.querySelector('#code-change-folder').click();
+    await flush(); await flush();
+    expect(names(el)).toEqual([]);
+  });
+});
+
 describe('CodeView diff', () => {
   const edit = (path, old_text, new_text) => ({ tool: 'edit_file', input: { path, old_text, new_text } });
   const write = (path, content) => ({ tool: 'write_file', input: { path, content } });
@@ -2109,7 +2273,7 @@ describe('CodeView browser', () => {
     await flush();
     globalThis.ModelCatalog = had;
     expect(send).not.toHaveBeenCalled();
-    expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toContain('can\'t see the screenshot');
+    expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toContain('This model can\'t see images');
     el.querySelector('#code-files [data-unattach]').click();
     expect(el.querySelectorAll('#code-files .nc-file')).toHaveLength(1);
   });
