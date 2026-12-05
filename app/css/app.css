@@ -11278,6 +11278,8 @@ body.preview-active .nice-ai {
   border:1px solid var(--border); border-radius:calc(var(--radius) * 1.4); background:var(--bg);
 }
 .code-prompt > * { flex-shrink:0; }
+/* The files added to it give way too, down to one row that scrolls. */
+.code-prompt > .nc-files { flex-shrink:1; min-height:26px; overflow-y:auto; }
 .code-prompt:focus-within { border-color:var(--border-hi, var(--accent)); }
 /* Files dragged over the prompt: it shows it will take them. */
 .code-prompt.is-drop { border-color:var(--border-hi, var(--text-muted)); border-style:dashed; }

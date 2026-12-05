@@ -61,6 +61,8 @@ test.describe('Code layout', () => {
     const thread = Array.from({ length: 12 }, (_, i) => turn(i, 'error')).flat();
     await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
     await expect(page.locator('.code-thread .sr-only').first()).toBeAttached();
+    // That text is placed inside the thread's own scroller.
+    expect(await page.locator('.code-thread .sr-only').first().evaluate(el => el.offsetParent.id)).toBe('code-thread');
     await page.locator('#code-input').click();
     await page.keyboard.type('hello');
     let m = await measure(page);
@@ -85,10 +87,17 @@ test.describe('Code layout', () => {
     expect(m.menu.top).toBeGreaterThanOrEqual(m.header.bottom);
     expect(m.menu.bottom).toBeLessThanOrEqual(m.chat.bottom);
     expect(await page.locator('#code-session-pop').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
-    // The keyboard reaches the last one inside it.
+    // The keyboard reaches the last one inside it. (Measured together: a
+    // banner that lands late moves the column and the menu as one.)
     await page.keyboard.press('End');
-    const last = await page.locator('#code-session-pop .code-session-row').last().boundingBox();
-    expect(Math.round(last.y + last.height)).toBeLessThanOrEqual(m.menu.bottom);
+    const end = await page.evaluate(() => {
+      const menu = document.querySelector('#code-session-pop').getBoundingClientRect();
+      const rows = document.querySelectorAll('#code-session-pop .code-session-row');
+      const last = rows[rows.length - 1].getBoundingClientRect();
+      return { menuBottom: Math.round(menu.bottom), lastBottom: Math.round(last.bottom), chatBottom: Math.round(document.querySelector('.code-chat').getBoundingClientRect().bottom) };
+    });
+    expect(end.lastBottom).toBeLessThanOrEqual(end.menuBottom);
+    expect(end.menuBottom).toBeLessThanOrEqual(end.chatBottom);
   });
 
   test('a long draft keeps the prompt inside a short chat column', async ({ page }) => {
@@ -131,6 +140,8 @@ test.describe('Code layout', () => {
     const box = page.locator('.code-tasks-box');
     if (!(await box.evaluate(el => el.open))) await page.locator('.code-tasks-box summary').click();
     await expect(page.locator('.code-task').first()).toBeVisible();
+    // Each task's text for screen readers is placed inside the list's own scroller.
+    expect(await page.locator('.code-task .sr-only').first().evaluate(el => el.offsetParent.id)).toBe('code-tasks');
     let m = await measure(page);
     // The prompt keeps its whole box, controls inside it.
     expect(m.prompt.height).toBe(folded.prompt.height);
@@ -138,8 +149,15 @@ test.describe('Code layout', () => {
     expect(m.prompt.bottom).toBeLessThanOrEqual(m.chat.bottom);
     expect(m.thread.height).toBeGreaterThanOrEqual(72);
     expect(m.view.room).toBe(0);
-    // A long draft on top of it: the list is down to its summary line
-    // before the text box loses a line.
+    // Two rows of added files on top: they give way to one row.
+    await page.locator('#code-file').setInputFiles(Array.from({ length: 4 }, (_, i) => ({ name: 'a-rather-long-file-name-for-the-notes-' + i + '.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') })));
+    await expect(page.locator('#code-files .nc-file')).toHaveCount(4);
+    m = await measure(page);
+    expect(m.bar.bottom).toBeLessThanOrEqual(m.prompt.bottom);
+    expect(m.prompt.bottom).toBeLessThanOrEqual(m.chat.bottom);
+    expect(m.thread.height).toBeGreaterThanOrEqual(72);
+    // A long draft as well: the list is down to its summary line before
+    // the text box loses a line.
     await page.locator('#code-input').fill(lines(9));
     m = await measure(page);
     expect(m.tasks.height).toBeLessThan(folded.tasks.height + 4);
