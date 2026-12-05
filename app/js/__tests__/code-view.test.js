@@ -9,6 +9,8 @@ const mocks = installViewMocks();
 loadModule('lib/browser-panel.js');
 loadModule('lib/terminal-panel.js');
 loadModule('lib/line-diff.js');
+loadModule('lib/code-sessions.js');
+loadModule('lib/confirm.js');
 loadModule('lib/mode-menu.js');
 loadModule('views/code.js');
 
@@ -98,6 +100,8 @@ function slowModel() {
 
 beforeEach(() => {
   CodeView._test.reset();
+  // Saved conversations (CodeSessions) belong to the test that made them.
+  localStorage.removeItem(Utils.KEYS.codeSessions);
   OwnKeys._test.reset();
   delete window.NiceDesktop;
 });
@@ -886,6 +890,8 @@ describe('CodeView in the desktop app', () => {
     first.el.querySelector('#code-tab-terminal').click();
     CodeView._test.reset();
     expect(localStorage.getItem(Utils.KEYS.codePanel)).toBeNull();
+    // The saved conversation is another matter (CodeView sessions, below).
+    localStorage.removeItem(Utils.KEYS.codeSessions);
 
     const { el } = await openWorkspace({ a: '' });
     expect(sendLabel(el)).toBe('Send');
@@ -969,6 +975,87 @@ describe('CodeView agent tools', () => {
     opts.onApprovalNeeded(edit);
     await flush();
     expect(ask(el)).not.toBeNull();
+  });
+
+  it('follows a turn to its latest line only while the reader is there', async () => {
+    // jsdom lays nothing out: a thread taller than its box, stood in for.
+    let tall = 400;
+    const real = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get() { return this.id === 'code-thread' ? tall : 0; } });
+    try {
+      const { model, el, opts } = await started();
+      const box = el.querySelector('#code-thread');
+      const step = (n) => opts.onStep({ action: 'read_file', actionInput: { path: 'a.js' }, thought: 'Step ' + n, observation: JSON.stringify({ path: 'a.js', content: 'x' }) });
+      const readerTo = (y) => { box.scrollTop = y; box.dispatchEvent(new Event('scroll')); };
+      // At its foot, each step is followed.
+      tall = 600;
+      step(1);
+      expect(box.scrollTop).toBe(600);
+      // A screenshot's step is drawn open, and its picture takes its room
+      // when it arrives: the turn is still followed.
+      tall = 620;
+      opts.onStep({ action: 'browser_screenshot', actionInput: {}, observation: JSON.stringify({ url: 'http://localhost:3000/', title: 'App' }), images: ['data:image/jpeg;base64,QUJD'] });
+      expect(box.scrollTop).toBe(620);
+      const shot = box.querySelector('details[open] > .code-step-shot');
+      tall = 700;
+      shot.parentNode.dispatchEvent(new Event('toggle'));
+      shot.dispatchEvent(new Event('load'));
+      expect(box.scrollTop).toBe(700);
+      tall = 720;
+      step('after it');
+      expect(box.scrollTop).toBe(720);
+      // The reader scrolls up: what the turn adds stays below them.
+      readerTo(100);
+      tall = 900;
+      step(2);
+      expect(box.scrollTop).toBe(100);
+      readerTo(150);
+      tall = 1000;
+      step(3);
+      expect(box.scrollTop).toBe(150);
+      // A question the turn waits on is shown, wherever they are.
+      tall = 1200;
+      const answer = opts.onApprovalNeeded(edit);
+      await flush();
+      expect(box.scrollTop).toBe(1200);
+      // Answered from further up, the card going does not move them.
+      readerTo(150);
+      tall = 1100;
+      click(el, 'once');
+      await expect(answer).resolves.toBe(true);
+      expect(box.scrollTop).toBe(150);
+      // A note about what they just did is shown.
+      tall = 1150;
+      el.querySelector('#code-session').click();
+      el.querySelector('#code-session-pop .code-session-new').click();
+      expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toContain('still working');
+      expect(box.scrollTop).toBe(1150);
+      // The turn's last message arrives while they read further up.
+      readerTo(150);
+      tall = 1400;
+      model.reply.resolve({ text: 'Done.' });
+      await flush();
+      expect(el.querySelector('.code-msg-working')).toBeNull();
+      expect(box.scrollTop).toBe(150);
+      // Their own next message is shown, and the turn is followed again.
+      tall = 1500;
+      submitPrompt(el, 'more');
+      expect(box.scrollTop).toBe(1500);
+      tall = 1600;
+      await flush();
+      expect(box.scrollTop).toBe(1600);
+      // Up again and back at the foot by their own scroll: followed too.
+      readerTo(150);
+      tall = 1650;
+      step(4);
+      expect(box.scrollTop).toBe(150);
+      readerTo(1650);
+      tall = 1700;
+      step(5);
+      expect(box.scrollTop).toBe(1700);
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', real);
+    }
   });
 
   it('turns a call down on Deny or Escape', async () => {
@@ -1554,6 +1641,370 @@ describe('CodeView on your own API keys', () => {
   });
 });
 
+describe('CodeView sessions', () => {
+  const model = () => {
+    const send = vi.fn(async (text) => ({ text: 'Answer to: ' + String(text).split('\n')[0] }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    return { send, opts: (i = 0) => AgentExecutor.converse.mock.calls[i][1] };
+  };
+  const user = { state: { user: { id: 'u1' } } };
+  const title = (el) => el.querySelector('#code-session .code-session-title').textContent;
+  const texts = (el) => [...el.querySelectorAll('#code-thread > .code-msg')].map(m => m.textContent);
+  const openMenu = (el) => { el.querySelector('#code-session').click(); return el.querySelector('#code-session-pop'); };
+  const rows = (el) => [...el.querySelectorAll('#code-session-pop .code-session-row .code-session-name')].map(n => n.textContent);
+  async function said(el, text) { submitPrompt(el, text); await flush(); }
+  // As after a reload: the module's memory is gone, storage is not.
+  async function reload() {
+    CodeView._test.reset();
+    return openWorkspace({ 'a.js': 'x' }, {}, user);
+  }
+
+  it('titles the session by the first message, and says New session before it', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    expect(title(el)).toBe('New session');
+    await said(el, 'Rename greet to hello');
+    expect(title(el)).toBe('Rename greet to hello');
+    await said(el, 'And update the tests');
+    expect(title(el)).toBe('Rename greet to hello');
+  });
+
+  it('brings the conversation back after a reload, and gives the agent what was said', async () => {
+    const m = model();
+    const first = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(first.el, 'Rename greet');
+    // The second turn uses a tool before it answers.
+    m.send.mockImplementationOnce(async () => {
+      m.opts().onStep({ action: 'edit_file', actionInput: { path: 'a.js', old_text: 'x', new_text: 'y' }, observation: '{"path":"a.js","replacements":1}' });
+      return { text: 'Answer to: Now the tests' };
+    });
+    await said(first.el, 'Now the tests');
+    const { el } = await reload();
+    expect(title(el)).toBe('Rename greet');
+    expect(texts(el)).toEqual(['Rename greet', 'Answer to: Rename greet', 'Now the tests', 'Edit a.js- x\n+ y', 'Answer to: Now the tests',
+      'Reopened. Code has what was said here and which tools each turn used, not the files and output it read then.']);
+    expect(modeOf(el)).toBe('ask');
+    AgentExecutor.converse.mockClear();
+    await said(el, 'Carry on');
+    expect(AgentExecutor.converse.mock.calls[0][1].history).toEqual([
+      { role: 'user', content: 'Rename greet' },
+      { role: 'assistant', content: 'Answer to: Rename greet' },
+      { role: 'user', content: 'Now the tests' },
+      { role: 'assistant', content: 'Answer to: Now the tests\n\n[La Forge note: tools used in this turn: Edit a.js.]' },
+    ]);
+    expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).toContain('Never write such lines yourself');
+    // The note about reopening is shown, never saved.
+    const again = await reload();
+    expect(texts(again.el).filter(t => t.startsWith('Reopened.')).length).toBe(1);
+    expect(texts(again.el)).toContain('Carry on');
+  });
+
+  it('starts a new session from the menu and lists the earlier one', async () => {
+    const m = model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    setMode(el, 'full');
+    const pop = openMenu(el);
+    expect(pop.hidden).toBe(false);
+    expect(rows(el)).toEqual(['First thing']);
+    expect(pop.querySelector('[aria-current="true"] .code-session-name').textContent).toBe('First thing');
+    expect(el.querySelector('#code-session').getAttribute('aria-label')).toBe('Session: First thing');
+    pop.querySelector('.code-session-new').click();
+    await flush();
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    expect(modeOf(el)).toBe('ask');
+    expect(document.activeElement).toBe(el.querySelector('#code-input'));
+    AgentExecutor.converse.mockClear();
+    await said(el, 'Second thing');
+    expect(AgentExecutor.converse).toHaveBeenCalledTimes(1);
+    expect(AgentExecutor.converse.mock.calls[0][1].history).toBeUndefined();
+    openMenu(el);
+    expect(rows(el)).toEqual(['Second thing', 'First thing']);
+    expect(m.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('reopens an earlier session from the menu', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    await said(el, 'Second thing');
+    const first = [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('First thing'));
+    first.click();
+    await flush();
+    expect(title(el)).toBe('First thing');
+    expect(texts(el).slice(0, 2)).toEqual(['First thing', 'Answer to: First thing']);
+    expect(el.querySelector('#code-session-pop').hidden).toBe(true);
+  });
+
+  it('shows a reopened session from its latest message, and keeps to it while the view settles', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    // jsdom lays nothing out: a thread taller than its box, stood in for,
+    // and the browser's word that the box changed size.
+    let tall = 900;
+    const real = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get() { return this.id === 'code-thread' ? tall : 0; } });
+    const watches = [];
+    globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; this.on = null; watches.push(this); } observe(t) { this.on = t; } disconnect() { this.on = null; } };
+    const resized = () => watches.filter(w => w.on).forEach(w => w.fn());
+    try {
+      const first = [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('First thing'));
+      first.click();
+      await flush();
+      expect(title(el)).toBe('First thing');
+      const box = el.querySelector('#code-thread');
+      expect(box.scrollTop).toBe(900);
+      // One thread watched at a time.
+      expect(watches.filter(w => w.on).map(w => w.on)).toEqual([box]);
+      // A font arrives and a banner lands: still at the last line.
+      tall = 1200;
+      resized();
+      expect(box.scrollTop).toBe(1200);
+      // A scroll heard after the sizes changed is the browser's, or the
+      // view's own heard late: it does not take the thread off its foot.
+      tall = 1250;
+      box.scrollTop = 1100;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1250);
+      // A scroll with nothing changed is the reader's, whatever made it
+      // (a key with the focus elsewhere, a screen reader): it stays there.
+      box.scrollTop = 300;
+      box.dispatchEvent(new Event('scroll'));
+      tall = 1500;
+      resized();
+      expect(box.scrollTop).toBe(300);
+      // Back at the foot, it keeps to it again.
+      box.scrollTop = 1500;
+      box.dispatchEvent(new Event('scroll'));
+      tall = 1600;
+      resized();
+      expect(box.scrollTop).toBe(1600);
+      // The reader's wheel counts even as the sizes change.
+      tall = 1700;
+      box.dispatchEvent(new Event('wheel'));
+      box.scrollTop = 200;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(200);
+      box.scrollTop = 1700;
+      box.dispatchEvent(new Event('scroll'));
+      // A key that scrolls counts as the wheel does; Enter on a button in
+      // the thread does not.
+      tall = 1710;
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      box.scrollTop = 1650;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1710);
+      tall = 1720;
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }));
+      box.scrollTop = 900;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(900);
+      tall = 1700;
+      box.scrollTop = 1700;
+      box.dispatchEvent(new Event('scroll'));
+      // Their wheel is forgotten once the view has put the thread at its
+      // foot: a scroll heard after the next change of size is the view's.
+      box.dispatchEvent(new Event('wheel'));
+      tall = 1710;
+      resized();
+      tall = 1720;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1720);
+      tall = 1700;
+      resized();
+      // A step the reader opens at the foot (a click on its summary, then
+      // its toggle): they stay with it.
+      const step = document.createElement('details');
+      step.innerHTML = '<summary>Step</summary><img>';
+      box.appendChild(step);
+      step.firstChild.dispatchEvent(new Event('click', { bubbles: true }));
+      tall = 1740;
+      step.dispatchEvent(new Event('toggle'));
+      resized();
+      expect(box.scrollTop).toBe(1700);
+      box.scrollTop = 1740;
+      box.dispatchEvent(new Event('scroll'));
+      // A step drawn open toggles with no click, and its picture arrives
+      // late: that says nothing of the reader, and the foot is kept.
+      tall = 1900;
+      step.dispatchEvent(new Event('toggle'));
+      resized();
+      expect(box.scrollTop).toBe(1900);
+      tall = 2100;
+      step.lastChild.dispatchEvent(new Event('load'));
+      expect(box.scrollTop).toBe(2100);
+      // Not from where the reader has moved it to.
+      box.scrollTop = 400;
+      box.dispatchEvent(new Event('scroll'));
+      tall = 2200;
+      step.lastChild.dispatchEvent(new Event('load'));
+      expect(box.scrollTop).toBe(400);
+      tall = 1740;
+      box.scrollTop = 1740;
+      box.dispatchEvent(new Event('scroll'));
+      // After a reload as well, with the old thread no longer watched.
+      const again = await reload();
+      expect(texts(again.el)[0]).toBe('First thing');
+      const next = again.el.querySelector('#code-thread');
+      expect(next.scrollTop).toBe(1740);
+      expect(watches.filter(w => w.on).map(w => w.on)).toEqual([next]);
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollHeight', real);
+      delete globalThis.ResizeObserver;
+    }
+  });
+
+  it('asks before it deletes a session; deleting the open one starts a new one', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    await said(el, 'Second thing');
+    const forget = (name) => [...openMenu(el).querySelectorAll('.code-session-row')].find(r => r.textContent.includes(name)).querySelector('[data-forget]');
+    const answer = async (yes) => { await flush(); document.querySelector(`.confirm-box [data-answer="${yes ? 'yes' : 'no'}"]`).click(); await flush(); };
+    expect(forget('First thing').getAttribute('aria-label')).toBe('Delete First thing');
+    forget('First thing').click();
+    expect(document.querySelector('.confirm-box').textContent).toContain('"First thing" will be gone from this computer');
+    await answer(false);
+    openMenu(el);
+    expect(rows(el)).toEqual(['Second thing', 'First thing']);
+    el.querySelector('#code-session').click();
+    forget('First thing').click();
+    await answer(true);
+    openMenu(el);
+    expect(rows(el)).toEqual(['Second thing']);
+    expect(title(el)).toBe('Second thing');
+    el.querySelector('#code-session').click();
+    forget('Second thing').click();
+    await answer(true);
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    expect(CodeSessions.list('/Users/me/project')).toEqual([]);
+  });
+
+  it('keeps what is typed in the prompt box across a switch', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    el.querySelector('#code-input').value = 'half typed';
+    openMenu(el).querySelector('.code-session-new').click();
+    await flush();
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('#code-input').value).toBe('half typed');
+  });
+
+  it('gives the agent a stopped turn back too, with the tools it had used', async () => {
+    const m = slowModel();
+    const first = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(first.el, 'Rename greet');
+    m.opts().onStep({ action: 'edit_file', actionInput: { path: 'a.js', old_text: 'x', new_text: 'y' }, observation: '{"path":"a.js","replacements":1}' });
+    // The app goes away before the answer.
+    CodeView._test.reset();
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    expect(texts(el).slice(0, 2)).toEqual(['Rename greet', 'Edit a.js- x\n+ y']);
+    await said(el, 'Where were we?');
+    const history = AgentExecutor.converse.mock.calls[0][1].history;
+    expect(history.map(h => h.role)).toEqual(['user', 'assistant']);
+    expect(history[1].content).toContain('ended before it was answered');
+    expect(history[1].content).toContain('Edit a.js');
+  });
+
+  it('won\'t switch sessions while Code is working', async () => {
+    slowModel();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'Long job');
+    openMenu(el).querySelector('.code-session-new').click();
+    await flush();
+    expect(title(el)).toBe('Long job');
+    expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toBe('Code is still working. Stop it first, then switch sessions.');
+    expect(sendLabel(el)).toBe('Stop');
+    expect(document.activeElement).toBe(el.querySelector('#code-session'));
+    // The refusal is for now: it is not part of the saved conversation.
+    expect(CodeSessions.latest('/Users/me/project').thread.map(x => x.role)).toEqual(['user']);
+  });
+
+  it('does not save notes that are true only for now, or let one make an old session the latest', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      model();
+      vi.setSystemTime(1000);
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+      await said(el, 'Older');
+      vi.setSystemTime(2000);
+      openMenu(el).querySelector('.code-session-new').click();
+      await said(el, 'Newer');
+      vi.setSystemTime(3000);
+      [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('Older')).click();
+      await flush();
+      // A file the prompt can't take: a note for now.
+      const picker = el.querySelector('#code-file');
+      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'app.exe', { type: 'application/x-msdownload' })] });
+      picker.dispatchEvent(new Event('change'));
+      await flush();
+      expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toContain('app.exe can\'t go with a message');
+      expect(CodeSessions.latest('/Users/me/project').title).toBe('Newer');
+      expect(CodeSessions.list('/Users/me/project').find(x => x.title === 'Older').updatedAt).toBeLessThan(3000);
+      expect(JSON.stringify(CodeSessions.list('/Users/me/project').map(x => CodeSessions.get('/Users/me/project', x.id).thread))).not.toContain('app.exe');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('keeps each folder\'s sessions with the folder', async () => {
+    model();
+    const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'In project');
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(title(el)).toBe('New session');
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    openMenu(el);
+    expect(rows(el)).toEqual([]);
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/project', name: 'project' });
+    el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(title(el)).toBe('In project');
+  });
+
+  it('closes the menu on Escape and on a click outside, and moves with the arrows', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    const pop = openMenu(el);
+    const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    expect(document.activeElement.textContent).toContain('First thing');
+    key('ArrowUp');
+    expect(document.activeElement.classList.contains('code-session-new')).toBe(true);
+    key('Escape');
+    expect(pop.hidden).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('#code-session'));
+    openMenu(el);
+    el.querySelector('#code-input').click();
+    expect(pop.hidden).toBe(true);
+    // Tabbing out closes it too.
+    openMenu(el);
+    el.querySelector('.code-session').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: el.querySelector('#code-input') }));
+    expect(pop.hidden).toBe(true);
+  });
+
+  it('escapes a title that holds markup', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, '<img src=x onerror=alert(1)> hi');
+    expect(title(el)).toBe('<img src=x onerror=alert(1)> hi');
+    expect(openMenu(el).querySelector('img')).toBeNull();
+  });
+});
+
 describe('CodeView attachments', () => {
   const names = (el) => [...el.querySelectorAll('#code-files .nc-file-name')].map(n => n.textContent);
   const lastNote = (el) => [...el.querySelectorAll('.code-msg-note')].pop().textContent;
@@ -1608,6 +2059,30 @@ describe('CodeView attachments', () => {
     submitPrompt(el, 'again');
     await flush();
     expect(send.mock.calls[1]).toEqual(['again']);
+  });
+
+  it('keeps the files added to the prompt across a session switch, one still being read too', async () => {
+    const { el, send } = await ready();
+    submitPrompt(el, 'first thing');
+    await flush();
+    await pick(el, [file('notes.txt', 'text/plain', 'hello')]);
+    // A second one is picked and the session switched before it is read.
+    const picker = el.querySelector('#code-file');
+    Object.defineProperty(picker, 'files', { configurable: true, value: [file('shot.png', 'image/png')] });
+    picker.dispatchEvent(new Event('change'));
+    el.querySelector('#code-session').click();
+    el.querySelector('#code-session-pop .code-session-new').click();
+    expect(el.querySelector('.code-thread-empty')).not.toBeNull();
+    expect(names(el)).toEqual(['notes.txt', 'shot.png']);
+    await flush(); await flush();
+    expect(el.querySelector('#code-files .is-reading')).toBeNull();
+    submitPrompt(el, 'read these');
+    await flush();
+    const [text, files] = send.mock.calls[1];
+    expect(text).toBe('read these\n\n(Attached: notes.txt, shot.png)');
+    expect(files.map(f => f.name)).toEqual(['notes.txt', 'shot.png']);
+    expect(files[1].dataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(names(el)).toEqual([]);
   });
 
   it('takes an image pasted into the prompt, and leaves pasted text alone', async () => {

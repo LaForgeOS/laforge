@@ -162,6 +162,7 @@ const Utils = (() => {
     chatTab: 'nice-chat-tab', // sessionStorage: this tab's id, for ChatStore's drafts
     chatSideWidth: 'nice-chat-side-width',
     codePanelWidth: 'nice-code-panel-width',
+    codeSessions: 'nice-code-sessions',
     ephemeralSession: 'nice-ephemeral-session',
     utmFirst: 'nice-utm-first',
     utmLast: 'nice-utm-last',
