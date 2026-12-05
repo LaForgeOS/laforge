@@ -306,12 +306,12 @@ const CodeView = (() => {
 
   function _bind(el) {
     el.querySelector('#code-change-folder').addEventListener('click', _openFolder);
-    el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true)));
+    el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true, true)));
     document.removeEventListener('keydown', _onShortcut);
     document.addEventListener('keydown', _onShortcut);
     const tabs = [...el.querySelectorAll('.code-panel-tab')];
     tabs.forEach((b, i) => {
-      b.addEventListener('click', () => _showPanel(b.dataset.tab));
+      b.addEventListener('click', () => _showPanel(b.dataset.tab, false, true));
       b.addEventListener('keydown', (e) => {
         const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
         if (to === undefined) return;
@@ -364,10 +364,13 @@ const CodeView = (() => {
     if (String(e.key).toLowerCase() !== 'f' && e.code !== 'KeyF') return;
     if (!(MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return;
     e.preventDefault();
-    _showPanel('files', true);
+    _showPanel('files', true, true);
   }
 
-  function _showPanel(tab, toggle) {
+  // `enter`: the user asked for this tab (a click, its key), so the
+  // keyboard goes into it where it takes typing (the terminal). Moving
+  // along the tabs with the arrow keys, or a repaint, leaves focus alone.
+  function _showPanel(tab, toggle, enter) {
     const s = _panelState();
     if (!_el || !_el.querySelector('.code-view')) return;
     if (toggle && s.open && s.tab === tab) {
@@ -377,7 +380,7 @@ const CodeView = (() => {
     }
     _savePanel({ open: true, tab });
     _paintPanelState();
-    _renderPanel();
+    _renderPanel(!!enter);
   }
 
   // Open / closed, the selected tab, and the header toggles, all from the
@@ -966,13 +969,13 @@ const CodeView = (() => {
 
   /* ── Panel ──────────────────────────────────────────────────────── */
 
-  function _renderPanel() {
+  function _renderPanel(enter) {
     if (!_el) return;
     const tab = _panelState().tab;
     // Re-rendering the Browser tab keeps the page placed (no blink).
     if (_webPane) { _webPane.unmount({ keep: tab === 'browser' }); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
-    if (tab === 'terminal') _renderTerminal(); else if (tab === 'browser') _renderBrowser(); else _renderFiles();
+    if (tab === 'terminal') _renderTerminal(enter); else if (tab === 'browser') _renderBrowser(); else _renderFiles();
   }
 
   // Browser
@@ -1138,7 +1141,7 @@ const CodeView = (() => {
 
   // Terminal
 
-  function _renderTerminal() {
+  function _renderTerminal(enter) {
     const body = _el && _el.querySelector('#code-panel-body');
     if (!body) return;
     if (typeof TerminalPanel !== 'undefined' && TerminalPanel.available()) {
@@ -1147,11 +1150,15 @@ const CodeView = (() => {
       _termPane = TerminalPanel.mount(body, {
         key: _termKey(_ws),
         label: 'Terminal in ' + _ws.name,
+        focus: !!enter,
+        // Shift+Escape in the terminal: back to its tab.
+        onLeave: () => { const t = _el && _el.querySelector('#code-tab-terminal'); if (t) t.focus(); },
         // This computer can't run one: the tab runs single commands
         // instead, and says why once.
         onUnavailable: (why) => {
           if (_termPane) { _termPane.unmount(); _termPane = null; }
-          _termText += 'The terminal could not start here, so this tab runs one command at a time.' + (why ? ' (' + why + ')' : '') + '\n';
+          const reason = String(why || '').split('\n')[0].trim();
+          _termText += 'The terminal could not start here, so this tab runs one command at a time.' + (reason ? ' (' + reason + ')' : '') + '\n';
           if (_el && _panelState().tab === 'terminal') _renderTerminal();
         },
       });

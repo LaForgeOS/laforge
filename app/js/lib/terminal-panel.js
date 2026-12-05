@@ -20,6 +20,11 @@ const TerminalPanel = (() => {
   const SCROLLBACK = 5000;
   const REFIT_MS = 60;
   const ENDED_NOTE = 'The shell ended. Press Enter to start a new one.';
+  // A terminal takes every key, Tab and Escape included, so one chord is
+  // kept back to leave it by keyboard.
+  const LEAVE_HINT = 'Shift+Escape leaves the terminal.';
+  // Where the theme's text color can't be read as rgb(): still visible.
+  const SELECTION_FALLBACK = 'rgba(128, 128, 128, 0.3)';
 
   const _sessions = new Map();   // key → session
   const _byId = new Map();       // the host's terminal id → session
@@ -77,7 +82,7 @@ const TerminalPanel = (() => {
   // xterm can read (it takes no color-mix() and no CSS variable).
   function _selection(color) {
     const m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(String(color || ''));
-    return m ? `rgba(${m[1]}, ${m[2]}, ${m[3]}, 0.25)` : undefined;
+    return m ? `rgba(${m[1]}, ${m[2]}, ${m[3]}, 0.25)` : SELECTION_FALLBACK;
   }
   const _font = (el) => getComputedStyle(el).fontFamily || 'monospace';
   const _fontSize = (el) => parseFloat(getComputedStyle(el).fontSize) || 13;
@@ -142,7 +147,17 @@ const TerminalPanel = (() => {
     });
     const fit = new FitAddon.FitAddon();
     term.loadAddon(fit);
-    const s = { key, term, fit, holder, id: null, state: 'new', host: null, opened: false, onUnavailable: null };
+    const s = { key, term, fit, holder, id: null, state: 'new', host: null, opened: false, onUnavailable: null, onLeave: null };
+    // Shift+Escape goes to the page, not the shell: focus leaves the
+    // terminal for wherever the view says (its tab), or just leaves.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.key !== 'Escape' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return true;
+      if (e.type === 'keydown') {
+        e.preventDefault();
+        if (s.onLeave) s.onLeave(); else term.blur();
+      }
+      return false;
+    });
     term.onData((data) => {
       const api = _api();
       if (!api) return;
@@ -174,19 +189,23 @@ const TerminalPanel = (() => {
     s.term.options.fontSize = _fontSize(s.host);
   }
 
-  const _onTheme = () => { for (const s of _sessions.values()) _restyle(s); };
+  // A new font or size changes how many columns and rows fit.
+  const _onTheme = () => { for (const s of _sessions.values()) { _restyle(s); _fit(s); } };
 
   /**
    * Shows the terminal for `key` in `el`. opts.label names it for screen
-   * readers; opts.onUnavailable(message) is called when this computer
-   * can't run a terminal, for the view to show something else.
+   * readers; opts.focus puts the keyboard in it (the user asked for the
+   * terminal: a view that only repaints leaves focus alone);
+   * opts.onLeave() is called on Shift+Escape, to move focus out;
+   * opts.onUnavailable(message) is called when this computer can't run a
+   * terminal, for the view to show something else.
    * Returns { unmount(), focus() }.
    */
-  function mount(el, { key, label = 'Terminal', onUnavailable } = {}) {
+  function mount(el, { key, label = 'Terminal', focus = false, onLeave, onUnavailable } = {}) {
     el.innerHTML = '<div class="term-panel" data-state="loading"></div>';
     const host = el.querySelector('.term-panel');
     host.setAttribute('role', 'group');
-    host.setAttribute('aria-label', label);
+    host.setAttribute('aria-label', label + '. ' + LEAVE_HINT);
     let gone = false;
     let observer = null;
     let refit = 0;
@@ -199,6 +218,7 @@ const TerminalPanel = (() => {
       const s = session = _sessions.get(key) || _create(key);
       s.host = host;
       s.onUnavailable = onUnavailable || null;
+      s.onLeave = onLeave || null;
       host.appendChild(s.holder);
       _restyle(s);
       if (!s.opened) { s.term.open(s.holder); s.opened = true; }
@@ -210,7 +230,7 @@ const TerminalPanel = (() => {
         observer.observe(host);
       }
       if (s.state === 'new') _start(s);
-      s.term.focus();
+      if (focus) s.term.focus();
     }).catch((e) => {
       if (gone || !host.isConnected) return;
       host.dataset.state = 'failed';
@@ -223,7 +243,7 @@ const TerminalPanel = (() => {
         gone = true;
         clearTimeout(refit);
         if (observer) observer.disconnect();
-        if (session && session.host === host) { session.host = null; session.holder.remove(); }
+        if (session && session.host === host) { session.host = null; session.onLeave = null; session.holder.remove(); }
       },
       focus() { if (session) session.term.focus(); },
     };
@@ -238,6 +258,7 @@ const TerminalPanel = (() => {
     if (s.id != null) {
       _byId.delete(s.id);
       if (api) api.kill(s.id).catch(() => {});
+      s.id = null;
     }
     s.holder.remove();
     try { s.term.dispose(); } catch { /* never opened */ }
@@ -256,5 +277,5 @@ const TerminalPanel = (() => {
     _loading = null;
   }
 
-  return { available, mount, close, closeAll, has: (key) => _sessions.has(key), _reset };
+  return { available, mount, close, closeAll, has: (key) => _sessions.has(key), LEAVE_HINT, _reset };
 })();

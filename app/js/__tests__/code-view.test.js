@@ -1563,9 +1563,33 @@ describe('CodeView terminal', () => {
 
   it('shows a real terminal in the folder when the desktop app has one', async () => {
     const { el, term } = await withTerminal();
-    expect(el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in project');
+    expect(el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in project. Shift+Escape leaves the terminal.');
     expect(el.querySelector('#code-term-input')).toBeNull();
     expect(term.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the keyboard in the terminal on a click, and leaves it on the tabs with the arrow keys', async () => {
+    const { el } = await withTerminal();
+    const term = xterm.made[0];
+    expect(term.focus).toHaveBeenCalledTimes(1);
+    const [files, terminal] = el.querySelectorAll('.code-panel-tab');
+    files.click();
+    await flush();
+    files.focus();
+    files.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flush();
+    expect(el.querySelector('.term-panel')).not.toBeNull();
+    expect(document.activeElement).toBe(terminal);
+    expect(term.focus).toHaveBeenCalledTimes(1);
+    // Shift+Escape in the terminal comes back to its tab.
+    files.focus();
+    expect(term.press({ key: 'Escape', shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(terminal);
+    // A repaint of the view leaves focus alone too.
+    CodeView.destroy();
+    await mountView(CodeView);
+    await flush();
+    expect(term.focus).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the shell running across tabs and pages', async () => {
@@ -1591,7 +1615,7 @@ describe('CodeView terminal', () => {
     await flush();
     expect(term.kill).toHaveBeenCalledWith(1);
     expect(term.open).toHaveBeenCalledTimes(2);
-    expect(el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in other');
+    expect(el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in other. Shift+Escape leaves the terminal.');
     expect(xterm.made.length).toBe(2);
   });
 
@@ -1608,11 +1632,11 @@ describe('CodeView terminal', () => {
     again.el.querySelector('[data-panel="terminal"]').click();
     await flush();
     expect(term.open).toHaveBeenCalledTimes(2);
-    expect(again.el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in other');
+    expect(again.el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in other. Shift+Escape leaves the terminal.');
   });
 
   it('runs single commands instead where the desktop app can\'t start a terminal', async () => {
-    const { el, host } = await withTerminal(fakeTerminalHost({ fail: { code: 'ENOPTY', message: 'no build' } }));
+    const { el, host } = await withTerminal(fakeTerminalHost({ fail: { code: 'ENOPTY', message: 'no build\nRequire stack:\n- /x/y.js' } }));
     expect(el.querySelector('.term-panel')).toBeNull();
     expect(termOut(el)).toBe('The terminal could not start here, so this tab runs one command at a time. (no build)\n');
     runCommand(el, 'ls');
