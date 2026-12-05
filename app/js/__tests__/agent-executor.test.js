@@ -2271,6 +2271,29 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
     });
   });
 
+  it('gives the model a gate\'s own reason for a refusal, without the declined nudge', async () => {
+    const ID = 'mcp:allow:outlook_send_message';
+    ToolRegistry.register({
+      id: ID, name: 'outlook_send_message', description: 'Send mail',
+      schema: { type: 'object', properties: {} },
+      execute: async () => ({ ok: true }),
+    });
+    try {
+      _replies.push(toolUse('outlook_send_message', { to: 'x' }));
+      _replies.push(reply('Final Answer: here is the plan.'));
+      const turn = await AgentExecutor.converse(
+        { id: 'agent-mail', name: 'Mailer', config: { role: 'Assistant', tools: [ID] } },
+        { tools: [ID], approvalMode: 'review', onApprovalNeeded: async () => ({ refuse: 'planning only.' }) },
+      ).send('email Bob');
+      const parts = lastUserContent(_requests[1]);
+      expect(parts[0].content).toBe('Action blocked: planning only.');
+      expect(parts.length).toBe(1);
+      expect(turn.steps[0].observation).toBe('Action blocked: planning only.');
+    } finally {
+      ToolRegistry.deregister(ID);
+    }
+  });
+
   it('keeps the all-declined nudge for tools in the set', async () => {
     const ID = 'mcp:allow:outlook_send_message';
     ToolRegistry.register({
