@@ -659,10 +659,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   let inBrowser = false;           // the user last had the keyboard in the browser
   let keeping = null;              // a page is loading that is not to take it
   let own = null;                  // the user's own load is under way
+  let tookAt = 0;                  // when the browser took it from the app's page, with no click of the user's since
   // The app's own page, read now: a window that has closed no longer says.
   const page = win.webContents;
   const _onPageFocus = () => { inBrowser = false; tookAt = 0; };
-  let tookAt = 0;                  // when the browser took it from the app's page, with no click of the user's since
   const _handBack = () => {
     try {
       // Handing it back raises the window: not over another app.
@@ -1154,6 +1154,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     if (destroyed) return;
     destroyed = true;
     _endPick();
+    if (keeping) keeping.end();
+    if (own) own.end();
     // Not asked of the window: closed, it throws.
     try { if (page && typeof page.removeListener === 'function') page.removeListener('focus', _onPageFocus); } catch {}
     if (!view) return;

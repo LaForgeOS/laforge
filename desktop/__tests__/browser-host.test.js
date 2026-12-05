@@ -897,12 +897,16 @@ describe('the keyboard when a page loads', () => {
   });
 
   it('closes after its window has: a closed window no longer answers', () => {
+    const stops = c.listenerCount('did-stop-loading');
     starts();
+    expect(c.listenerCount('did-stop-loading')).toBe(stops + 1);
     Object.defineProperty(f.win, 'webContents', { get() { throw new Error('Object has been destroyed'); } });
     f.win.isFocused = () => { throw new Error('Object has been destroyed'); };
     expect(() => c.emit('focus')).not.toThrow();
     expect(() => b.destroy()).not.toThrow();
     expect(page.listenerCount('focus')).toBe(0);
     expect(c.closed).toBe(true);
+    // What it kept for the page that was loading ends with it.
+    expect(c.listenerCount('did-stop-loading')).toBe(stops);
   });
 });
