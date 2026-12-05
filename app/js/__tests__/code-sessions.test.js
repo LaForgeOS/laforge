@@ -77,6 +77,11 @@ describe('CodeSessions', () => {
     expect(localStorage.getItem(Utils.KEYS.codeSessions)).not.toContain('base64');
   });
 
+  it('keeps a note that something failed marked as one', () => {
+    const r = CodeSessions.save(ROOT, { thread: [{ role: 'user', text: 'go' }, { role: 'note', text: 'Something went wrong: offline', error: true }, { role: 'note', text: 'Stopped.' }] });
+    expect(CodeSessions.get(ROOT, r.id).thread.slice(1)).toEqual([{ role: 'note', text: 'Something went wrong: offline', error: true }, { role: 'note', text: 'Stopped.' }]);
+  });
+
   it('gives the agent back what was said and which tools each turn used', () => {
     const thread = [
       ...turn('rename it', 'Renamed.', ['Edit a.js', 'Run npm test']),
@@ -219,6 +224,51 @@ describe('CodeSessions', () => {
       expect(kept.thread[0].role).toBe('user');
       expect(kept.thread[kept.thread.length - 2].text).toBe('ask 39');
     } finally { localStorage.setItem = real; }
+  });
+
+  it('keeps a folder\'s draft as typed, and lets go of one with no words or too long to keep whole', () => {
+    expect(CodeSessions.draft(ROOT)).toBe('');
+    CodeSessions.keepDraft(ROOT, '\n  half typed ');
+    CodeSessions.keepDraft('/Users/me/other', 'another');
+    expect(CodeSessions.draft(ROOT)).toBe('\n  half typed ');
+    expect(CodeSessions.draft('/Users/me/other')).toBe('another');
+    CodeSessions.keepDraft(ROOT, 'x'.repeat(L.DRAFT_MAX + 1));
+    expect(CodeSessions.draft(ROOT)).toBe('');
+    CodeSessions.keepDraft('/Users/me/other', '  \n');
+    expect(CodeSessions.draft('/Users/me/other')).toBe('');
+    expect(localStorage.getItem(Utils.KEYS.codeDrafts)).toBeNull();
+    // Apart from the sessions: a draft is no session, and writes none.
+    CodeSessions.keepDraft(ROOT, 'again');
+    expect(CodeSessions.list(ROOT)).toEqual([]);
+    expect(localStorage.getItem(Utils.KEYS.codeSessions)).toBeNull();
+  });
+
+  it('writes a draft only when it changed, and keeps the folders typed in last', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    CodeSessions.keepDraft(ROOT, 'first');
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    CodeSessions.keepDraft(ROOT, 'first');
+    CodeSessions.keepDraft('/Users/me/none', '');
+    expect(set).not.toHaveBeenCalled();
+    set.mockRestore();
+    for (let i = 0; i < L.MAX_FOLDERS; i++) { vi.setSystemTime(2000 + i); CodeSessions.keepDraft('/Users/me/p' + i, 'draft ' + i); }
+    expect(CodeSessions.draft(ROOT)).toBe('');
+    expect(CodeSessions.draft('/Users/me/p0')).toBe('draft 0');
+    expect(CodeSessions.draft('/Users/me/p' + (L.MAX_FOLDERS - 1))).toBe('draft ' + (L.MAX_FOLDERS - 1));
+  });
+
+  it('reads no draft from a record it does not understand, and survives a full storage', () => {
+    localStorage.setItem(Utils.KEYS.codeDrafts, 'not json');
+    expect(CodeSessions.draft(ROOT)).toBe('');
+    localStorage.setItem(Utils.KEYS.codeDrafts, JSON.stringify({ [ROOT]: null, '/a': { text: 5 }, '/b': 'text', '/c': { text: 'good' } }));
+    expect(CodeSessions.draft(ROOT)).toBe('');
+    expect(CodeSessions.draft('/a')).toBe('');
+    expect(CodeSessions.draft('/b')).toBe('');
+    expect(CodeSessions.draft('/c')).toBe('good');
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { expect(() => CodeSessions.keepDraft(ROOT, 'typed')).not.toThrow(); } finally { localStorage.setItem = real; }
   });
 
   it('reads what is well formed in a record it did not write, and no more', () => {

@@ -11209,6 +11209,10 @@ body.preview-active .nice-ai {
 }
 .code-msg-files { display:block; margin-top:4px; color:var(--text-muted); font-size:var(--text-xs); }
 .code-msg-note, .code-msg-working { color:var(--text-muted); font-size:var(--text-sm); }
+/* A note that something failed: ink, with the stop dot centred on its
+   first line (the note may wrap). */
+.code-msg-error { display:flex; align-items:flex-start; gap:8px; color:var(--text); }
+.code-msg-error .status-dot { margin-top:calc((1em * var(--lh-base) - 8px) / 2); }
 .code-working-line { display:flex; align-items:center; gap:8px; }
 .code-working-out,
 .code-step-out,
@@ -11237,10 +11241,12 @@ body.preview-active .nice-ai {
 
 /* The agent's task list, between the thread and the prompt. The box is
    the scroller: it takes at most 40% of the chat column and shrinks before
-   the thread does, with its summary held at the top. (Positioned, like
-   the thread, so each task's hidden state text scrolls with it.) */
+   the thread does, with its summary held at the top. It gives way long
+   before the prompt's text box does (the shrink factor), down to its
+   summary line. (Positioned, like the thread, so each task's hidden state
+   text scrolls with it.) */
 .code-tasks {
-  position:relative; flex:0 1 auto; min-height:0; max-height:40%; overflow-y:auto; margin:4px 16px 0;
+  position:relative; flex:0 1000 auto; min-height:34px; max-height:40%; overflow-y:auto; margin:4px 16px 0;
   border:1px solid var(--border); border-radius:calc(var(--radius) * 1.2); background:var(--bg); font-size:var(--text-sm);
 }
 .code-tasks-box summary {
@@ -11264,17 +11270,23 @@ body.preview-active .nice-ai {
 .code-task-check { width:14px; height:14px; }
 .code-task-todo { width:10px; height:10px; border:1.5px solid var(--text-muted); border-radius:50%; }
 
+/* A column whose text box gives way: where the chat column is short (a
+   small window with the panel under it), the thread keeps its 72px and a
+   long draft scrolls in a lower box, so the prompt stays inside the column. */
 .code-prompt {
-  flex-shrink:0; margin:8px 16px 16px; padding:10px 10px 8px 14px;
+  display:flex; flex-direction:column; flex:0 1 auto; min-height:0; margin:8px 16px 16px; padding:10px 10px 8px 14px;
   border:1px solid var(--border); border-radius:calc(var(--radius) * 1.4); background:var(--bg);
 }
+.code-prompt > * { flex-shrink:0; }
+/* The files added to it give way too, down to one row that scrolls. */
+.code-prompt > .nc-files { flex-shrink:1; min-height:26px; overflow-y:auto; }
 .code-prompt:focus-within { border-color:var(--border-hi, var(--accent)); }
 /* Files dragged over the prompt: it shows it will take them. */
 .code-prompt.is-drop { border-color:var(--border-hi, var(--text-muted)); border-style:dashed; }
 /* `.code-view` lifts these past the themes' blanket input / textarea styles. */
 .code-view .code-prompt textarea,
 .code-view .code-prompt textarea:focus {
-  display:block; width:100%; max-height:240px; resize:none; padding:0;
+  display:block; flex:0 1 auto; width:100%; min-height:calc(1em * var(--lh-base)); max-height:240px; resize:none; padding:0;
   border:0; outline:0; box-shadow:none; background:transparent; color:var(--text);
   font-family:var(--font-b); font-size:var(--text-base); line-height:var(--lh-base);
 }

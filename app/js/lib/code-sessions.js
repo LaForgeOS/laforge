@@ -17,7 +17,11 @@
               (AgentExecutor.converse `history`). It knows what was said
               and which tools it used, not what the tools returned.
 
-   Nothing here leaves the computer: DataIO leaves this key out of an
+   What is typed in a folder's prompt box and not yet sent is kept too
+   (draft / keepDraft), in a small record of its own
+   (Utils.KEYS.codeDrafts), so a keystroke never rewrites the sessions.
+
+   Nothing here leaves the computer: DataIO leaves these keys out of an
    export (and of an import), since a conversation holds command output
    and the folder's path. The whole record stays under BUDGET characters,
    well inside the browser's storage quota that every other saved thing
@@ -37,6 +41,7 @@ const CodeSessions = (() => {
   const TITLE_MAX = 60;
   const BUDGET = 1500000;         // characters of the whole record
   const SHARE = BUDGET / 4;       // characters of it one session may take
+  const DRAFT_MAX = 50000;        // characters of a draft
 
   const _key = () => Utils.KEYS.codeSessions;
 
@@ -131,7 +136,7 @@ const CodeSessions = (() => {
     }
     if (m.role !== 'user' && m.role !== 'assistant' && m.role !== 'note') return null;
     const files = Array.isArray(m.files) ? m.files.slice(0, 8).map(n => _clean(n, 200)) : [];
-    return { role: m.role, text: _cut(m.text, TEXT_MAX), ...(files.length ? { files } : {}), ...(m.final ? { final: true } : {}) };
+    return { role: m.role, text: _cut(m.text, TEXT_MAX), ...(files.length ? { files } : {}), ...(m.final ? { final: true } : {}), ...(m.error ? { error: true } : {}) };
   }
 
   /* The conversation as plain turns that always alternate: each message
@@ -216,5 +221,43 @@ const CodeSessions = (() => {
     return _write(data);
   }
 
-  return { list, get, latest, save, remove, titleFor, historyOf, limits: { MAX_FOLDERS, MAX_SESSIONS, MAX_THREAD, MAX_HISTORY, TEXT_MAX, DETAIL_MAX, TITLE_MAX, BUDGET, SHARE } };
+  /* ── Drafts: a folder's prompt box, as it was left ── */
+  function _readDrafts() {
+    let data = null;
+    try { data = JSON.parse(localStorage.getItem(Utils.KEYS.codeDrafts) || 'null'); } catch { data = null; }
+    const out = {};
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+    for (const [root, d] of Object.entries(data)) {
+      if (d && typeof d.text === 'string' && d.text.length <= DRAFT_MAX) out[root] = { text: d.text, at: Number(d.at) || 0 };
+    }
+    return out;
+  }
+
+  /** What was typed in the folder's prompt box and not sent, or ''. */
+  function draft(root) {
+    const d = _readDrafts()[root];
+    return d ? d.text : '';
+  }
+
+  /**
+   * Keeps the folder's draft as typed. One with no words is let go, and so
+   * is one too long to keep whole: half a message would be worse than none.
+   */
+  function keepDraft(root, text) {
+    const all = _readDrafts();
+    const t = String(text == null ? '' : text);
+    const keep = !!t.trim() && t.length <= DRAFT_MAX;
+    // Nothing to write when it is what is there already.
+    if (keep ? (all[root] && all[root].text === t) : !all[root]) return;
+    if (keep) all[root] = { text: t, at: Date.now() }; else delete all[root];
+    // The folders typed in longest ago go when there are too many.
+    const roots = Object.keys(all).sort((a, b) => all[b].at - all[a].at);
+    for (const old of roots.slice(MAX_FOLDERS)) delete all[old];
+    try {
+      if (Object.keys(all).length) localStorage.setItem(Utils.KEYS.codeDrafts, JSON.stringify(all));
+      else localStorage.removeItem(Utils.KEYS.codeDrafts);
+    } catch { /* storage full: the draft stays in the box, and is lost with a reload */ }
+  }
+
+  return { list, get, latest, save, remove, draft, keepDraft, titleFor, historyOf, limits: { MAX_FOLDERS, MAX_SESSIONS, MAX_THREAD, MAX_HISTORY, TEXT_MAX, DETAIL_MAX, TITLE_MAX, BUDGET, SHARE, DRAFT_MAX } };
 })();

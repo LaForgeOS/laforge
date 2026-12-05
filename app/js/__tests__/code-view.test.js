@@ -710,6 +710,199 @@ describe('CodeView in the desktop app', () => {
     expect(note).toContain('Sign in');
     expect(note).toContain("La Forge's hosted models");
     expect(note).toContain('your own API key');
+    expect(note).toContain('Manage API keys');
+    // Nothing went out: no message in the thread, and the words still in the box.
+    expect(el.querySelector('.code-msg-user')).toBeNull();
+    expect(el.querySelector('#code-input').value).toBe('hello');
+    expect(el.querySelector('.code-msg-error .status-dot.dot-r')).not.toBeNull();
+    expect(CodeSessions.list('/Users/me/project')).toEqual([]);
+    // Pressing Enter again does not stack the same note: it comes back into
+    // view, from wherever the reader has scrolled to.
+    const thread = el.querySelector('#code-thread');
+    Object.defineProperty(thread, 'scrollHeight', { configurable: true, value: 700 });
+    thread.dispatchEvent(new Event('wheel'));
+    thread.scrollTop = 0;
+    thread.dispatchEvent(new Event('scroll'));
+    submitPrompt(el);
+    await flush();
+    expect(el.querySelectorAll('.code-msg-note').length).toBe(1);
+    expect(thread.scrollTop).toBe(700);
+  });
+
+  it('still has the unsent message after a trip away to sign in', async () => {
+    const send = vi.fn(async () => ({ text: 'ok' }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' });
+    submitPrompt(el, 'a long careful prompt');
+    await flush();
+    // The note sends the user to another page; the view is drawn anew on the way back.
+    CodeView.destroy();
+    const back = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+    await flush();
+    expect(back.el.querySelector('#code-input').value).toBe('a long careful prompt');
+    submitPrompt(back.el);
+    await flush();
+    expect(send).toHaveBeenCalledWith('a long careful prompt');
+    expect(back.el.querySelector('#code-input').value).toBe('');
+    // And an empty box stays empty the next time the view is drawn.
+    CodeView.destroy();
+    const again = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+    await flush();
+    expect(again.el.querySelector('#code-input').value).toBe('');
+  });
+
+  it('keeps a half-typed message across pages, and with its folder', async () => {
+    const { host, el } = await openWorkspace({ a: '' });
+    const input = el.querySelector('#code-input');
+    input.value = 'half typed';
+    input.dispatchEvent(new Event('input'));
+    CodeView.destroy();
+    const back = await mountView(CodeView);
+    await flush();
+    expect(back.el.querySelector('#code-input').value).toBe('half typed');
+    // A draft that starts with a line break, or holds markup, comes back as typed.
+    const box = back.el.querySelector('#code-input');
+    box.value = '\n</textarea><b>second line';
+    box.dispatchEvent(new Event('input'));
+    CodeView.destroy();
+    const third = await mountView(CodeView);
+    await flush();
+    expect(third.el.querySelector('#code-input').value).toBe('\n</textarea><b>second line');
+    expect(third.el.querySelector('#code-prompt b')).toBeNull();
+    third.el.querySelector('#code-input').value = 'half typed';
+    third.el.querySelector('#code-input').dispatchEvent(new Event('input'));
+    CodeView.destroy();
+    const back2 = await mountView(CodeView);
+    await flush();
+    Object.assign(back, back2);
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    back.el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(back.el.querySelector('#code-input').value).toBe('');
+    // The first folder again: what was typed there is still in its box.
+    back.el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(back.el.querySelector('#code-input').value).toBe('half typed');
+  });
+
+  it('keeps a half-typed message across a reload, as signing in is', async () => {
+    const reload = async (mountOpts) => { CodeView._test.reset(); return (await openWorkspace({ a: '' }, {}, mountOpts)).el; };
+    let el = (await openWorkspace({ a: '' })).el;
+    let input = el.querySelector('#code-input');
+    input.value = '\nhalf typed';
+    input.dispatchEvent(new Event('input'));
+    // The page goes before the draft's moment is up: it is saved first.
+    window.dispatchEvent(new Event('pagehide'));
+    el = await reload();
+    expect(el.querySelector('#code-input').value).toBe('\nhalf typed');
+    // A message that can't go out signed out is there after signing in.
+    submitPrompt(el, 'rename greet');
+    await flush();
+    expect(el.querySelector('.code-msg-error')).not.toBeNull();
+    el = await reload({ state: { user: { id: 'u1' } } });
+    expect(el.querySelector('#code-input').value).toBe('rename greet');
+    // One that went out is not.
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send: vi.fn(async () => ({ text: 'ok' })) })) };
+    submitPrompt(el);
+    await flush();
+    el = await reload({ state: { user: { id: 'u1' } } });
+    expect(el.querySelector('#code-input').value).toBe('');
+  });
+
+  it('saves the draft a moment after the last key, not on every one', async () => {
+    const { el } = await openWorkspace({ a: '' });
+    const input = el.querySelector('#code-input');
+    vi.useFakeTimers();
+    try {
+      const keep = vi.spyOn(CodeSessions, 'keepDraft');
+      for (const text of ['h', 'he', 'hey']) { input.value = text; input.dispatchEvent(new Event('input')); }
+      expect(keep).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(500);
+      expect(keep).toHaveBeenCalledTimes(1);
+      expect(CodeSessions.draft('/Users/me/project')).toBe('hey');
+      keep.mockRestore();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('leaves a reader further up the thread there when the turn fails', async () => {
+    const model = slowModel();
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    const box = el.querySelector('#code-thread');
+    let tall = 900;
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => tall });
+    submitPrompt(el, 'do the thing');
+    await flush();
+    expect(box.scrollTop).toBe(900);
+    box.scrollTop = 200;
+    box.dispatchEvent(new Event('scroll'));
+    tall = 1100;
+    model.reply.reject(new Error('offline'));
+    await flush();
+    // How the turn ended, not an answer to something they just did.
+    expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toBe('Your message is back in the box, to send again.');
+    expect(el.querySelector('#code-input').value).toBe('do the thing');
+    expect(box.scrollTop).toBe(200);
+  });
+
+  it('puts a failed message back in an empty box, and marks the note as an error', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ text: 'Error: No credit left.', error: true }).mockResolvedValueOnce({ text: 'Error: again', error: true }).mockResolvedValueOnce({ text: '', error: true });
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    const input = el.querySelector('#code-input');
+    const errors = () => [...el.querySelectorAll('.code-msg-error')].map(n => n.textContent);
+    const notes = () => [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    submitPrompt(el, 'do the thing');
+    await flush();
+    // Each a sentence of its own: the reason, then where the message went.
+    expect(notes()).toEqual(['Something went wrong: offline.', 'Your message is back in the box, to send again.']);
+    expect(input.value).toBe('do the thing');
+    submitPrompt(el);
+    await flush();
+    expect(errors()[1]).toBe('Something went wrong: No credit left.');
+    // Words typed meanwhile are left alone.
+    submitPrompt(el);
+    input.value = 'something new';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    expect(errors()[2]).toBe('Something went wrong: again.');
+    expect(notes().filter(t => t.startsWith('Your message is back')).length).toBe(2);
+    expect(input.value).toBe('something new');
+    // A plain note carries no dot.
+    expect(el.querySelectorAll('.code-msg-note:not(.code-msg-error) .status-dot').length).toBe(0);
+    // The reason is saved with the session; "back in the box" was true only then.
+    const saved = CodeSessions.latest('/Users/me/project').thread.filter(m => m.role === 'note').map(m => m.text);
+    expect(saved).toEqual(['Something went wrong: offline.', 'Something went wrong: No credit left.', 'Something went wrong: again.']);
+    // A failure with no words of its own still says something.
+    submitPrompt(el);
+    await flush();
+    expect(errors()[3]).toBe('Something went wrong.');
+  });
+
+  it('still has a failed message in the box when the view comes back, and says when its files did not come with it', async () => {
+    const send = vi.fn().mockResolvedValueOnce({ text: 'Error: no credit left', error: true });
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    const picker = el.querySelector('#code-file');
+    Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'notes.txt', { type: 'text/plain' })] });
+    picker.dispatchEvent(new Event('change'));
+    await flush(); await flush();
+    submitPrompt(el, 'read these');
+    await flush();
+    expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toBe('Your message is back in the box, without its files: add them again to send them.');
+    CodeView.destroy();
+    const back = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+    await flush();
+    expect(back.el.querySelector('#code-input').value).toBe('read these');
+  });
+
+  it('says the agent is not loaded, and keeps the message', async () => {
+    delete globalThis.AgentExecutor;
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'hello');
+    await flush();
+    expect(el.querySelector('.code-msg-error').textContent).toBe('The agent is not loaded. Reload the app and try again.');
+    expect(el.querySelector('#code-input').value).toBe('hello');
+    expect(el.querySelector('.code-msg-user')).toBeNull();
   });
 
   it('sends a signed-in prompt to the chosen model and shows the reply', async () => {
@@ -1316,6 +1509,23 @@ describe('CodeView agent tools', () => {
       expect(document.activeElement).toBe(el.querySelector('#code-input'));
       expect(planCard(el)).toBeNull();
       await expect(model.opts().onApprovalNeeded(edit)).resolves.toBe(true);
+    });
+
+    it('leaves the go-ahead where it is when it can\'t go out, and never puts it in the prompt box', async () => {
+      const { model, el } = await planned();
+      mocks.State.set('user', null);
+      planCard(el).querySelector('[data-plan="edits"]').click();
+      await flush();
+      expect(planCard(el)).not.toBeNull();
+      expect(modeOf(el)).toBe('plan');
+      expect(model.send).toHaveBeenCalledTimes(1);
+      expect([...el.querySelectorAll('.code-msg-error')].pop().textContent).toContain('need a La Forge account');
+      mocks.State.set('user', { id: 'u1' });
+      model.send.mockRejectedValueOnce(new Error('offline'));
+      planCard(el).querySelector('[data-plan="edits"]').click();
+      await flush();
+      expect(el.querySelector('#code-input').value).toBe('');
+      expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toBe('Something went wrong: offline.');
     });
 
     it('goes ahead in Ask first on Yes, ask first', async () => {

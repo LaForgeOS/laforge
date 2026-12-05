@@ -36,8 +36,9 @@ describe('DataIO', () => {
     HTMLAnchorElement.prototype.click = origClick;
   });
 
-  it('leaves Code\'s saved conversations out of an export and an import', async () => {
+  it('leaves Code\'s saved conversations and drafts out of an export', async () => {
     localStorage.setItem(Utils.KEYS.codeSessions, '{"v":1,"folders":{"/Users/me/project":[]}}');
+    localStorage.setItem(Utils.KEYS.codeDrafts, '{"/Users/me/project":{"text":"half typed","at":1}}');
     localStorage.setItem('nice-quick-notes', '100');
     let blob = null;
     globalThis.URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:test'; });
@@ -49,6 +50,7 @@ describe('DataIO', () => {
     const out = JSON.parse(text);
     expect(Object.keys(out.localStorage)).toContain('nice-quick-notes');
     expect(Object.keys(out.localStorage)).not.toContain(Utils.KEYS.codeSessions);
+    expect(Object.keys(out.localStorage)).not.toContain(Utils.KEYS.codeDrafts);
     expect(text).not.toContain('/Users/me/project');
   });
 
