@@ -55,6 +55,26 @@ const turn = (i, status = 'ok') => [
 const session = (n, thread) => ({ id: 's' + n, title: 'Session number ' + n, createdAt: n, updatedAt: n, thread });
 const lines = (n) => Array.from({ length: n }, (_, i) => 'line ' + (i + 1)).join('\n');
 
+/** How far the thread is from showing its last line, in pixels. */
+const fromFoot = (page) => page.locator('#code-thread').evaluate(el => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+
+/** The page laid out and painted, twice over: what was changed has been seen. */
+const settled = (page) => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0)))));
+
+/** A scripted model in place of the hosted one, and someone signed in. */
+const scriptModel = (page, script) => page.evaluate((script) => {
+  SB.functions.invoke = async (name, opts) => {
+    if (name !== 'nice-ai') return { data: null, error: { message: 'offline test' } };
+    const next = script.shift() || { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
+    return { data: { ...next, usage: { input_tokens: 10, output_tokens: 10 }, model: opts.body.model }, error: null };
+  };
+  State.set('user', { id: '00000000-0000-4000-8000-000000000001', email: 'test@example.com' });
+}, script);
+const taskScript = () => [
+  { content: [{ type: 'tool_use', id: 'tu_1', name: 'update_tasks', input: { tasks: Array.from({ length: 8 }, (_, i) => ({ text: 'Task number ' + (i + 1) + ' with a fairly long description', status: i < 2 ? 'done' : 'pending' })) } }], stop_reason: 'tool_use' },
+  { content: [{ type: 'text', text: 'Stopping here.' }], stop_reason: 'end_turn' },
+];
+
 test.describe('Code layout', () => {
   test('a long thread with failed steps never lets the page scroll away', async ({ page }) => {
     // Each failed step holds text for screen readers only, far down the thread.
@@ -118,21 +138,8 @@ test.describe('Code layout', () => {
 
   test('an open task list gives way before the prompt does', async ({ page }) => {
     await openCode(page, { width: 800, height: 600 });
-    // A scripted model in place of the hosted one: one call that sets a
-    // task list, then an answer.
-    await page.evaluate(() => {
-      const tasks = Array.from({ length: 8 }, (_, i) => ({ text: 'Task number ' + (i + 1) + ' with a fairly long description', status: i < 2 ? 'done' : 'pending' }));
-      const script = [
-        { content: [{ type: 'tool_use', id: 'tu_1', name: 'update_tasks', input: { tasks } }], stop_reason: 'tool_use' },
-        { content: [{ type: 'text', text: 'Stopping here.' }], stop_reason: 'end_turn' },
-      ];
-      SB.functions.invoke = async (name, opts) => {
-        if (name !== 'nice-ai') return { data: null, error: { message: 'offline test' } };
-        const next = script.shift() || { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn' };
-        return { data: { ...next, usage: { input_tokens: 10, output_tokens: 10 }, model: opts.body.model }, error: null };
-      };
-      State.set('user', { id: '00000000-0000-4000-8000-000000000001', email: 'test@example.com' });
-    });
+    // One call that sets a task list, then an answer.
+    await scriptModel(page, taskScript());
     await page.locator('#code-input').fill('Do a job');
     await page.locator('#code-input').press('Enter');
     await expect(page.locator('#code-thread')).toContainText('Stopping here.');
@@ -164,5 +171,121 @@ test.describe('Code layout', () => {
     expect(m.bar.bottom).toBeLessThanOrEqual(m.prompt.bottom);
     expect(m.prompt.bottom).toBeLessThanOrEqual(m.chat.bottom);
     expect(m.thread.height).toBeGreaterThanOrEqual(72);
+  });
+
+  test('a reopened session shows its latest message', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    const sessions = [session(2, thread), session(1, turn(0))];
+    for (const size of [{ width: 1280, height: 800 }, { width: 800, height: 600 }]) {
+      // On opening the folder, with its latest session.
+      await openCode(page, { ...size, sessions });
+      await expect(page.locator('.code-thread .code-msg').last()).toContainText('Reopened.');
+      expect(await page.locator('#code-thread').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+      // And on coming back to it from another session.
+      await page.locator('#code-session').click();
+      await page.locator('#code-session-pop .code-session-row .code-session-item').nth(1).click();
+      await expect(page.locator('#code-session')).toContainText('Session number 1');
+      await page.locator('#code-session').click();
+      await page.locator('#code-session-pop .code-session-row .code-session-item').filter({ hasText: 'Session number 2' }).click();
+      await expect(page.locator('.code-thread .code-msg').last()).toContainText('Reopened.');
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    }
+    // It keeps to the last line as the window changes size around it. (A
+    // real window is laid out at each size on the way. The banner for
+    // someone signed out has landed by now, so each reading is of a page
+    // at rest.)
+    await page.locator('#guest-banner').waitFor();
+    await settled(page);
+    for (const height of [700, 640, 600]) {
+      await page.setViewportSize({ width: 800, height });
+      await settled(page);
+      await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    }
+    // And as a draft grows in the prompt.
+    await page.locator('#code-input').click();
+    for (let i = 0; i < 4; i++) { await page.keyboard.type('line'); await page.keyboard.press('Shift+Enter'); }
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    // And as more is typed on a line of it: the prompt measures itself by
+    // shrinking and growing back, and ends the size it was.
+    await page.keyboard.type('more');
+    await settled(page);
+    expect(await fromFoot(page)).toBeLessThanOrEqual(1);
+    await page.locator('#code-input').fill('');
+  });
+
+  test('a thread the reader has moved stays where they put it', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
+    // Once the page has settled: the banner for someone signed out lands late.
+    await page.locator('#guest-banner').waitFor();
+    await settled(page);
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
+    // Where it comes to rest: a wheel or a key scrolls over several frames.
+    const rest = async () => { let was = -1, now = await top(); while (now !== was) { await page.waitForTimeout(150); was = now; now = await top(); } return now; };
+    const stays = async (at) => {
+      // The window changes size, a draft grows, time passes: it has not moved.
+      await page.setViewportSize({ width: 1280, height: 700 });
+      await settled(page);
+      await page.locator('#code-input').fill(lines(4));
+      await settled(page);
+      expect(await top()).toBe(at);
+      await page.locator('#code-input').fill('');
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await settled(page);
+      expect(await top()).toBe(at);
+    };
+    // By the wheel.
+    await page.locator('#code-thread').hover();
+    await page.mouse.wheel(0, -400);
+    await expect.poll(() => fromFoot(page)).toBeGreaterThan(300);
+    await stays(await rest());
+    // Back at the foot it keeps to it again.
+    await page.locator('#code-thread').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await settled(page);
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await settled(page);
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await settled(page);
+    // By the keyboard, long after a click on a message's text: the keys go
+    // to the page, not to the thread.
+    await page.locator('.code-thread .code-msg-user').last().click();
+    await page.waitForTimeout(1300);
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => fromFoot(page)).toBeGreaterThan(300);
+    await stays(await rest());
+    // By something that sends no key or wheel at all (a screen reader, a script).
+    await page.locator('#code-thread').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await settled(page);
+    await page.waitForTimeout(1100);
+    await page.locator('#code-thread').evaluate(el => el.scrollBy(0, -250));
+    await stays(await rest());
+    // A step opened at the foot: the reader stays with what they opened.
+    await page.locator('#code-thread').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await settled(page);
+    await page.locator('.code-thread details summary').last().click();
+    await settled(page);
+    expect(await fromFoot(page)).toBeGreaterThan(4);
+    await stays(await rest());
+  });
+
+  test('coming back to Code shows the latest message above an open task list', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
+    await scriptModel(page, taskScript());
+    await page.locator('#code-input').fill('Do a job');
+    await page.locator('#code-input').press('Enter');
+    await expect(page.locator('#code-thread')).toContainText('Stopping here.');
+    await expect(page.locator('.code-task').first()).toBeVisible();
+    // Another page and back: the view is drawn again, task list and all.
+    await page.evaluate(() => { location.hash = '#/settings'; });
+    await expect(page.locator('.code-view')).toHaveCount(0);
+    await page.evaluate(() => { location.hash = '#/code'; });
+    await expect(page.locator('.code-task').first()).toBeVisible();
+    await expect(page.locator('#code-thread')).toContainText('Stopping here.');
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
   });
 });
