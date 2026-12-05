@@ -192,6 +192,21 @@ describe('CodeSessions', () => {
     expect(left).toContain(ids[4]);
   });
 
+  it('trims one very long turn by its oldest steps, and does not jump to a far question', () => {
+    // One question, then steps past the share, then a short last turn.
+    const step = (i) => ({ role: 'tool', kind: 'run', title: 'Run step ' + i, status: 'ok', detail: 'z'.repeat(L.DETAIL_MAX) });
+    const thread = [{ role: 'user', text: 'a long job' }, ...Array.from({ length: 280 }, (_, i) => step(i)), { role: 'assistant', text: 'All done.', final: true }, ...turn('thanks', 'Any time.')];
+    const r = CodeSessions.save(ROOT, { thread });
+    const kept = CodeSessions.get(ROOT, r.id);
+    expect(JSON.stringify(kept.thread).length).toBeLessThanOrEqual(L.SHARE);
+    // The long turn's last steps and its answer are still there.
+    expect(kept.thread.length).toBeGreaterThan(50);
+    expect(kept.thread.map(m => m.text)).toContain('All done.');
+    expect(kept.thread[kept.thread.length - 1].text).toBe('Any time.');
+    // The agent gets the turns that still start with their question.
+    expect(kept.history).toEqual([{ role: 'user', content: 'thanks' }, { role: 'assistant', content: 'Any time.' }]);
+  });
+
   it('cuts an only session that storage has no room for down to its latest messages', () => {
     const real = localStorage.setItem;
     localStorage.setItem = (k, v) => { if (String(v).length > 3000) throw new Error('QuotaExceededError'); real.call(localStorage, k, v); };

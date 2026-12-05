@@ -791,7 +791,7 @@ const CodeView = (() => {
         // behind by a folder change, while it was read.
         const wanted = _attach.includes(f);
         _attach = _attach.filter(x => x !== f);
-        if (wanted && _el) _addMsg({ role: 'note', temp: true, text: `${f.name} could not be read. Try adding it again.` });
+        if (wanted) _addMsg({ role: 'note', temp: true, text: `${f.name} could not be read. Try adding it again.` });
       }).then(() => _paintAttach()));
     }
     _paintAttach();
