@@ -1035,7 +1035,7 @@ const CodeView = (() => {
       _setMode(to);
       _send(PLAN_GO);
     });
-    box.scrollTop = box.scrollHeight;
+    _follow();
   }
 
   // What an "Always allow" on long steps covers: this model at this price a
@@ -1160,7 +1160,8 @@ const CodeView = (() => {
     });
     _paintWorking();
     if (focus) card.querySelector('[data-answer="once"]').focus();
-    box.scrollTop = box.scrollHeight;
+    // A question just asked is shown: the turn waits on its answer.
+    _follow(!!focus);
   }
 
   /* ── Tool steps ─────────────────────────────────────────────────── */
@@ -1315,6 +1316,10 @@ const CodeView = (() => {
   // put back there from where a reader has moved it.
   let _atFoot = true;
   let _footWatch = null;
+  // After something is added to the thread: to its foot when the reader is
+  // there. With `must`, wherever they are: for what they just did (their
+  // own message, a note about it) and for a question the turn waits on.
+  let _follow = () => {};
   const USER_MS = 1000;   // a scroll this soon after the user's wheel or key is theirs
   function _keepFoot(box) {
     if (_footWatch) _footWatch.disconnect();
@@ -1328,6 +1333,7 @@ const CodeView = (() => {
     const atFoot = () => { _atFoot = true; userAt = -Infinity; };
     const toFoot = () => { box.scrollTop = box.scrollHeight; look(); atFoot(); };
     const settle = () => { if (_atFoot && box.isConnected) toFoot(); else look(); };
+    _follow = (must) => { if (must) _atFoot = true; settle(); };
     toFoot();
     // The wheel, a finger, or a key that scrolls: not a press on a button in it.
     const hand = (e) => { if (e.type !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) userAt = performance.now(); };
@@ -1379,7 +1385,7 @@ const CodeView = (() => {
     const working = box.querySelector('.code-ask, .code-plan, .code-msg-working');
     if (working) working.insertAdjacentHTML('beforebegin', _msgHTML(m));
     else box.insertAdjacentHTML('beforeend', _msgHTML(m));
-    box.scrollTop = box.scrollHeight;
+    _follow(m.role === 'user' || !!m.temp);
   }
 
   function _paintWorking() {
@@ -1399,7 +1405,7 @@ const CodeView = (() => {
     const tail = _agentRun && _agentRun.out ? _agentRun.out.replace(/\n$/, '').split('\n').slice(-LIVE_OUT_LINES).join('\n') : '';
     if (out.textContent !== tail) out.textContent = tail;
     out.hidden = !tail;
-    box.scrollTop = box.scrollHeight;
+    _follow();
   }
 
   /* ── Panel ──────────────────────────────────────────────────────── */
@@ -1917,6 +1923,7 @@ const CodeView = (() => {
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     if (_footWatch) { _footWatch.disconnect(); _footWatch = null; }
+    _follow = () => {};
     _el = null;
     _turn = null;
     _termHistory = [];
