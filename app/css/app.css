@@ -11138,7 +11138,7 @@ body.preview-active .nice-ai {
 .code-chat { position:relative; --code-hdr-h:49px; display:flex; flex-direction:column; min-height:0; min-width:0; }
 .code-chat-hdr {
   display:flex; align-items:center; justify-content:space-between; gap:8px;
-  box-sizing:border-box; min-height:var(--code-hdr-h); padding:8px 12px; border-bottom:1px solid var(--border); flex-shrink:0;
+  min-height:var(--code-hdr-h); padding:8px 12px; border-bottom:1px solid var(--border); flex-shrink:0;
 }
 .code-folder {
   display:inline-flex; align-items:center; gap:8px; min-width:0;
@@ -11167,6 +11167,11 @@ body.preview-active .nice-ai {
   border:1px solid var(--border-hi, var(--border)); border-radius:var(--radius); background:var(--bg);
 }
 .code-session-pop[hidden] { display:none; }
+/* With the column positioned for the menu, what the thread hides for
+   screen readers (.sr-only, which is absolute) would be placed against the
+   column too, and a hidden line far down a long thread would give the page
+   room to scroll. The thread is positioned, so they stay in its scroller. */
+.code-thread { position:relative; }
 .code-session-heading { padding:8px 8px 4px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
 .code-session-row { display:flex; align-items:center; gap:2px; }
 .code-session-item {

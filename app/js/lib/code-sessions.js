@@ -68,11 +68,12 @@ const CodeSessions = (() => {
   }
 
   // A thread without its oldest quarter, cut where the user next asked
-  // something, so what is kept starts with a question.
+  // something, so what is kept starts with a question. Not when that is
+  // far off (one very long turn): then the quarter goes and no more.
   function _newer(thread) {
     const cut = Math.ceil(thread.length / 4);
     const ask = thread.findIndex((m, i) => i >= cut && m.role === 'user');
-    return thread.slice(ask > 0 ? ask : cut);
+    return thread.slice(ask > 0 && ask <= thread.length / 2 ? ask : cut);
   }
 
   // Makes room: the oldest other session goes, or, when `keep` is the only
