@@ -91,6 +91,8 @@ const CodeView = (() => {
   // What is typed in the prompt box, kept here too: the box is drawn anew
   // whenever the view comes back, and a message that could not go out
   // (signed out, a failed turn) must still be there after a trip to sign in.
+  // (The box's markup breaks the line before the draft: HTML drops a
+  // textarea's first line break, so a draft that starts with one keeps it.)
   let _draft = '';
   let _tasks = [];           // the agent's task list (update_tasks), shown above the prompt
   let _tasksFolded = null;   // the user's choice once they fold or open it; null until then
@@ -460,7 +462,8 @@ const CodeView = (() => {
           <div class="sr-only" id="code-tasks-status" role="status"></div>
           <form class="code-prompt" id="code-prompt">
             <div class="nc-files" id="code-files">${_attachHTML()}</div>
-            <textarea id="code-input" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">${_esc(_draft)}</textarea>
+            <textarea id="code-input" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">
+${_esc(_draft)}</textarea>
             <div class="code-prompt-bar">
               <div class="code-prompt-opts">
                 <button type="button" class="code-icon-btn" id="code-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
@@ -840,7 +843,12 @@ const CodeView = (() => {
   // session, and not repeated when it is already the last thing said.
   function _noteNow(text) {
     const last = _thread[_thread.length - 1];
-    if (last && last.role === 'note' && last.text === text) return;
+    if (last && last.role === 'note' && last.text === text) {
+      // Already said: it is brought back into view instead.
+      const box = _threadBox();
+      if (box) box.scrollTop = box.scrollHeight;
+      return;
+    }
     _addMsg({ role: 'note', error: true, temp: true, text });
   }
 
@@ -918,7 +926,7 @@ const CodeView = (() => {
     if (turn && turn.costDeclined && !turnState.stopAsked) _addMsg({ role: 'note', text: 'Stopped before the long step. It was not charged.' });
     else if (turnState.stopAsked || (turn && turn.stopped)) _addMsg({ role: 'note', text: 'Stopped.' });
     else if (failure || (turn && turn.error)) {
-      const why = (failure ? 'Something went wrong: ' + (failure.message || String(failure)) : String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ')).trim();
+      const why = (failure ? 'Something went wrong: ' + (failure.message || String(failure)) : String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ')).trim() || 'Something went wrong';
       _addMsg({ role: 'note', error: true, text: /[.!?]$/.test(why) ? why : why + '.' });
       // The message comes back to an empty box, to send again. Said in a
       // note of its own that is not saved: it is true only for now.

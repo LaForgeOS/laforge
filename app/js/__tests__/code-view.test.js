@@ -716,10 +716,14 @@ describe('CodeView in the desktop app', () => {
     expect(el.querySelector('#code-input').value).toBe('hello');
     expect(el.querySelector('.code-msg-error .status-dot.dot-r')).not.toBeNull();
     expect(CodeSessions.list('/Users/me/project')).toEqual([]);
-    // Pressing Enter again does not stack the same note.
+    // Pressing Enter again does not stack the same note: it comes back into view.
+    const thread = el.querySelector('#code-thread');
+    Object.defineProperty(thread, 'scrollHeight', { configurable: true, value: 700 });
+    thread.scrollTop = 0;
     submitPrompt(el);
     await flush();
     expect(el.querySelectorAll('.code-msg-note').length).toBe(1);
+    expect(thread.scrollTop).toBe(700);
   });
 
   it('still has the unsent message after a trip away to sign in', async () => {
@@ -753,6 +757,21 @@ describe('CodeView in the desktop app', () => {
     const back = await mountView(CodeView);
     await flush();
     expect(back.el.querySelector('#code-input').value).toBe('half typed');
+    // A draft that starts with a line break, or holds markup, comes back as typed.
+    const box = back.el.querySelector('#code-input');
+    box.value = '\n</textarea><b>second line';
+    box.dispatchEvent(new Event('input'));
+    CodeView.destroy();
+    const third = await mountView(CodeView);
+    await flush();
+    expect(third.el.querySelector('#code-input').value).toBe('\n</textarea><b>second line');
+    expect(third.el.querySelector('#code-prompt b')).toBeNull();
+    third.el.querySelector('#code-input').value = 'half typed';
+    third.el.querySelector('#code-input').dispatchEvent(new Event('input'));
+    CodeView.destroy();
+    const back2 = await mountView(CodeView);
+    await flush();
+    Object.assign(back, back2);
     host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
     back.el.querySelector('#code-change-folder').click();
     await flush();
@@ -760,7 +779,7 @@ describe('CodeView in the desktop app', () => {
   });
 
   it('puts a failed message back in an empty box, and marks the note as an error', async () => {
-    const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ text: 'Error: No credit left.', error: true }).mockResolvedValueOnce({ text: 'Error: again', error: true });
+    const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ text: 'Error: No credit left.', error: true }).mockResolvedValueOnce({ text: 'Error: again', error: true }).mockResolvedValueOnce({ text: '', error: true });
     globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
     const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
     const input = el.querySelector('#code-input');
@@ -787,6 +806,10 @@ describe('CodeView in the desktop app', () => {
     // The reason is saved with the session; "back in the box" was true only then.
     const saved = CodeSessions.latest('/Users/me/project').thread.filter(m => m.role === 'note').map(m => m.text);
     expect(saved).toEqual(['Something went wrong: offline.', 'Something went wrong: No credit left.', 'Something went wrong: again.']);
+    // A failure with no words of its own still says something.
+    submitPrompt(el);
+    await flush();
+    expect(errors()[3]).toBe('Something went wrong.');
   });
 
   it('still has a failed message in the box when the view comes back, and says when its files did not come with it', async () => {
