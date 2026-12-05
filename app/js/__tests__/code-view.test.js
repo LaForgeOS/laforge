@@ -3,9 +3,11 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
+import { installFakeXterm, fakeTerminalHost } from './helpers/fake-terminal.js';
 
 const mocks = installViewMocks();
 loadModule('lib/browser-panel.js');
+loadModule('lib/terminal-panel.js');
 loadModule('lib/mode-menu.js');
 loadModule('views/code.js');
 
@@ -1544,6 +1546,103 @@ describe('CodeView on your own API keys', () => {
     expect(location.hash).toBe('#/models?show=keys');
     expect(select.value).toBe(before);
     expect(localStorage.getItem(Utils.KEYS.codeModel)).not.toBe(last.value);
+  });
+});
+
+describe('CodeView terminal', () => {
+  let xterm;
+  beforeEach(() => { xterm = installFakeXterm(); });
+  afterEach(() => { xterm.uninstall(); });
+  async function withTerminal(term = fakeTerminalHost()) {
+    const { host, el } = await openWorkspace({ 'a.js': 'x' });
+    window.NiceDesktop.terminal = term;
+    el.querySelector('#code-tab-terminal').click();
+    await flush();
+    return { host, el, term };
+  }
+
+  it('shows a real terminal in the folder when the desktop app has one', async () => {
+    const { el, term } = await withTerminal();
+    expect(el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in project. Shift+Escape leaves the terminal.');
+    expect(el.querySelector('#code-term-input')).toBeNull();
+    expect(term.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the keyboard in the terminal on a click, and leaves it on the tabs with the arrow keys', async () => {
+    const { el } = await withTerminal();
+    const term = xterm.made[0];
+    expect(term.focus).toHaveBeenCalledTimes(1);
+    const [files, terminal] = el.querySelectorAll('.code-panel-tab');
+    files.click();
+    await flush();
+    files.focus();
+    files.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flush();
+    expect(el.querySelector('.term-panel')).not.toBeNull();
+    expect(document.activeElement).toBe(terminal);
+    expect(term.focus).toHaveBeenCalledTimes(1);
+    // Shift+Escape in the terminal comes back to its tab.
+    files.focus();
+    expect(term.press({ key: 'Escape', shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(terminal);
+    // A repaint of the view leaves focus alone too.
+    CodeView.destroy();
+    await mountView(CodeView);
+    await flush();
+    expect(term.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the shell running across tabs and pages', async () => {
+    const { el, term } = await withTerminal();
+    el.querySelector('#code-tab-files').click();
+    await flush();
+    expect(el.querySelector('.term-panel')).toBeNull();
+    el.querySelector('#code-tab-terminal').click();
+    await flush();
+    CodeView.destroy();
+    const again = await mountView(CodeView);
+    await flush();
+    expect(again.el.querySelector('.term-panel .term-holder')).not.toBeNull();
+    expect(term.open).toHaveBeenCalledTimes(1);
+    expect(term.kill).not.toHaveBeenCalled();
+    expect(xterm.made.length).toBe(1);
+  });
+
+  it('ends the shell when the folder changes and starts one in the new folder', async () => {
+    const { host, el, term } = await withTerminal();
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(term.kill).toHaveBeenCalledWith(1);
+    expect(term.open).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in other. Shift+Escape leaves the terminal.');
+    expect(xterm.made.length).toBe(2);
+  });
+
+  it('starts no shell while the panel is closed', async () => {
+    const { el, term } = await withTerminal();
+    el.querySelector('#code-panel-close').click();
+    CodeView.destroy();
+    window.NiceDesktop.code.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    const again = await mountView(CodeView);
+    await flush();
+    again.el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(term.open).toHaveBeenCalledTimes(1);
+    again.el.querySelector('[data-panel="terminal"]').click();
+    await flush();
+    expect(term.open).toHaveBeenCalledTimes(2);
+    expect(again.el.querySelector('.term-panel').getAttribute('aria-label')).toBe('Terminal in other. Shift+Escape leaves the terminal.');
+  });
+
+  it('runs single commands instead where the desktop app can\'t start a terminal', async () => {
+    const { el, host } = await withTerminal(fakeTerminalHost({ fail: { code: 'ENOPTY', message: 'no build\nRequire stack:\n- /x/y.js' } }));
+    expect(el.querySelector('.term-panel')).toBeNull();
+    expect(termOut(el)).toBe('The terminal could not start here, so this tab runs one command at a time. (no build)\n');
+    runCommand(el, 'ls');
+    await flush();
+    expect(host.run).toHaveBeenCalled();
+    expect(termOut(el)).toContain('out of ls');
   });
 });
 
