@@ -435,6 +435,11 @@ test.describe('Code layout', () => {
       expect(box.x + box.width).toBeLessThanOrEqual(chat.x + chat.width);
       expect(box.height).toBeLessThan(40);
       expect(m.view.room).toBe(0);
+      // The wheel over it scrolls the thread under it.
+      await latest.hover();
+      await page.mouse.wheel(0, -120);
+      await expect.poll(top).toBeLessThan(at);
+      await expect(latest).toBeVisible();
       // One press: the latest line, and the turn is followed again.
       await latest.click();
       await expect(latest).toBeHidden();
@@ -462,6 +467,33 @@ test.describe('Code layout', () => {
       await page.mouse.wheel(0, 20000);
       await expect(latest).toBeHidden();
       await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('the way down keeps its fill under the pointer, in every theme', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
+    const themes = await page.evaluate(() => Theme.list().map(t => t.id));
+    expect(themes.length).toBeGreaterThan(8);
+    const latest = page.locator('#code-latest');
+    const fill = () => latest.evaluate(el => getComputedStyle(el).backgroundColor);
+    for (const id of themes) {
+      await page.evaluate((id) => Theme.set(id), id);
+      await settled(page);
+      // Shown by hand over a reader further up: a turn in each theme would
+      // say no more about how it is painted.
+      await page.locator('#code-thread').hover();
+      await page.mouse.wheel(0, -500);
+      await expect.poll(() => fromFoot(page), id).toBeGreaterThan(300);
+      await latest.evaluate(el => { el.hidden = false; });
+      await page.mouse.move(0, 0);
+      const rest = await fill();
+      await latest.hover();
+      // Opaque both ways (an `rgb(`, with no alpha): most themes' hover
+      // wash is see-through, and message text would show through it.
+      expect(rest, id).toMatch(/^rgb\(/);
+      expect(await fill(), id).toBe(rest);
+      expect(await latest.evaluate(el => getComputedStyle(el).backgroundImage), id).not.toBe('none');
     }
   });
 
