@@ -155,21 +155,55 @@ describe('CodeSessions', () => {
     expect(CodeSessions.list(ROOT).length).toBe(L.MAX_SESSIONS);
   });
 
-  it('keeps the whole record inside its budget: oldest sessions first, then the session\'s own oldest messages', () => {
+  it('trims a very long session to its share of the budget, and leaves the other sessions alone', () => {
     vi.useFakeTimers();
     const big = (tag) => Array.from({ length: 100 }, (_, i) => turn(tag + ' ask ' + i, 'x'.repeat(L.TEXT_MAX))).flat();
     vi.setSystemTime(1000);
-    const first = CodeSessions.save(ROOT, { thread: big('first') });
+    const small = CodeSessions.save(ROOT, { thread: turn('a small one', 'ok') });
     vi.setSystemTime(2000);
-    const second = CodeSessions.save('/Users/me/other', { thread: big('second') });
-    expect(second.saved).toBe(true);
-    expect(localStorage.getItem(Utils.KEYS.codeSessions).length).toBeLessThanOrEqual(L.BUDGET);
-    expect(CodeSessions.get(ROOT, first.id)).toBeNull();
-    const kept = CodeSessions.get('/Users/me/other', second.id);
-    // One session alone is over the budget too: it keeps its latest messages.
-    expect(kept.thread.length).toBeLessThan(200);
+    const long = CodeSessions.save('/Users/me/other', { thread: big('long') });
+    expect(long.saved).toBe(true);
+    expect(CodeSessions.get(ROOT, small.id).thread.length).toBe(2);
+    const kept = CodeSessions.get('/Users/me/other', long.id);
+    expect(JSON.stringify(kept.thread).length).toBeLessThanOrEqual(L.SHARE);
+    // Its latest messages, from a question on.
     expect(kept.thread.length).toBeGreaterThan(20);
+    expect(kept.thread.length).toBeLessThan(200);
+    expect(kept.thread[0].role).toBe('user');
     expect(kept.thread[kept.thread.length - 1].text).toBe('x'.repeat(L.TEXT_MAX));
+    expect(kept.history[0].content).toBe(kept.thread[0].text);
+  });
+
+  it('keeps the whole record inside its budget: past each session\'s share, the oldest sessions go', () => {
+    vi.useFakeTimers();
+    const big = (tag) => Array.from({ length: 100 }, (_, i) => turn(tag + ' ask ' + i, 'x'.repeat(L.TEXT_MAX))).flat();
+    const ids = [];
+    for (let i = 0; i < 6; i++) {
+      vi.setSystemTime(1000 * (i + 1));
+      const r = CodeSessions.save('/Users/me/p' + i, { thread: big('s' + i) });
+      expect(r.saved).toBe(true);
+      ids.push(r.id);
+    }
+    expect(localStorage.getItem(Utils.KEYS.codeSessions).length).toBeLessThanOrEqual(L.BUDGET);
+    expect(CodeSessions.get('/Users/me/p0', ids[0])).toBeNull();
+    const left = ids.filter((id, i) => CodeSessions.get('/Users/me/p' + i, id));
+    expect(left.length).toBeGreaterThanOrEqual(3);
+    expect(left).toContain(ids[5]);
+    expect(left).toContain(ids[4]);
+  });
+
+  it('cuts an only session that storage has no room for down to its latest messages', () => {
+    const real = localStorage.setItem;
+    localStorage.setItem = (k, v) => { if (String(v).length > 3000) throw new Error('QuotaExceededError'); real.call(localStorage, k, v); };
+    try {
+      const thread = Array.from({ length: 40 }, (_, i) => turn('ask ' + i, 'y'.repeat(200))).flat();
+      const r = CodeSessions.save(ROOT, { thread });
+      expect(r.saved).toBe(true);
+      const kept = CodeSessions.get(ROOT, r.id);
+      expect(kept.thread.length).toBeLessThan(80);
+      expect(kept.thread[0].role).toBe('user');
+      expect(kept.thread[kept.thread.length - 2].text).toBe('ask 39');
+    } finally { localStorage.setItem = real; }
   });
 
   it('reads what is well formed in a record it did not write, and no more', () => {
