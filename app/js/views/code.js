@@ -1309,8 +1309,50 @@ const CodeView = (() => {
 
   const _threadBox = () => _el && _el.querySelector('#code-thread');
 
-  // The whole thread, once per paint of the view. After that messages are
-  // appended, so the live region announces only what is new.
+  // The thread keeps to its latest message while the view settles around
+  // it (a font arriving, a banner landing, the prompt growing), until the
+  // user moves it. `_atFoot`: it is to show its last line. It is never
+  // put back there from where a reader has moved it.
+  let _atFoot = true;
+  let _footWatch = null;
+  const USER_MS = 1000;   // a scroll this soon after the user's wheel, key or press is theirs
+  function _keepFoot(box) {
+    if (_footWatch) _footWatch.disconnect();
+    const gap = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+    // The thread's sizes when last looked at: true when they are the same.
+    let tall = 0, high = 0;
+    const look = () => { const same = box.scrollHeight === tall && box.clientHeight === high; tall = box.scrollHeight; high = box.clientHeight; return same; };
+    // When the user last put a hand to it. Forgotten once it is put at its
+    // foot here: the scroll heard next is that one, not theirs.
+    let userAt = -Infinity;
+    const toFoot = () => { box.scrollTop = box.scrollHeight; look(); _atFoot = true; userAt = -Infinity; };
+    const settle = () => { if (_atFoot && box.isConnected) toFoot(); else look(); };
+    toFoot();
+    ['wheel', 'touchmove', 'keydown', 'pointerdown'].forEach(t => box.addEventListener(t, () => { userAt = performance.now(); }, { passive: true }));
+    box.addEventListener('scroll', () => {
+      const same = look();
+      if (gap() <= 4) _atFoot = true;
+      // Off its foot by the user's hand, or with nothing else that can
+      // have moved it. Otherwise it is heard after the sizes changed (the
+      // browser moves it then, and a scroll made here is heard a frame
+      // late): it says nothing, and the size watch below settles it.
+      else if (same || performance.now() - userAt < USER_MS) _atFoot = false;
+    });
+    // A step opened or closed in the thread changes its height with no
+    // scroll: the reader stays with what they opened.
+    box.addEventListener('toggle', () => { look(); _atFoot = gap() <= 4; }, true);
+    if (typeof ResizeObserver === 'function') {
+      const watch = _footWatch = new ResizeObserver(() => { if (box.isConnected) settle(); else watch.disconnect(); });
+      watch.observe(box);
+    }
+    // Asked after the scroll above: laying the thread out is what starts a
+    // font it needs loading.
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
+  }
+
+  // The whole thread, once per paint of the view, shown from its latest
+  // message. After that messages are appended, so the live region
+  // announces only what is new.
   function _renderThread() {
     const box = _threadBox();
     if (!box) return;
@@ -1319,6 +1361,7 @@ const CodeView = (() => {
       : `<div class="code-thread-empty">Ask Code to do something in <strong>${_esc(_ws.name)}</strong>. It asks before it changes a file or runs a command.</div>`;
     _paintAsk();
     _paintPlan();
+    _keepFoot(box);
   }
 
   function _addMsg(m) {
@@ -1870,6 +1913,7 @@ const CodeView = (() => {
     if (typeof TerminalPanel !== 'undefined') TerminalPanel._reset();
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
+    if (_footWatch) { _footWatch.disconnect(); _footWatch = null; }
     _el = null;
     _turn = null;
     _termHistory = [];
