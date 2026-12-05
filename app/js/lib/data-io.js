@@ -8,9 +8,10 @@ const DataIO = (() => {
   // The signed-in session (supabase.js storageKey) never leaves the device:
   // it holds a live refresh token. Import skips it too.
   const _session = (key) => key === 'nice-auth' || key.startsWith('nice-auth-');
-  // Code's saved conversations stay on the computer too: they hold command
-  // output and the paths of folders on its disk (CodeSessions).
-  const _local = (key) => key === Utils.KEYS.codeSessions;
+  // Code's saved conversations stay on the computer too, and what is typed
+  // in its prompt box: they hold command output and the paths of folders
+  // on its disk (CodeSessions).
+  const _local = (key) => key === Utils.KEYS.codeSessions || key === Utils.KEYS.codeDrafts;
   const STATE_KEYS = ['notifications'];
   const _portable = (key) => !_session(key) && !_local(key) && PREFIX_KEYS.some(p => key.startsWith(p));
 

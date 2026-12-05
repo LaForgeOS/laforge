@@ -163,6 +163,7 @@ const Utils = (() => {
     chatSideWidth: 'nice-chat-side-width',
     codePanelWidth: 'nice-code-panel-width',
     codeSessions: 'nice-code-sessions',
+    codeDrafts: 'nice-code-drafts',
     ephemeralSession: 'nice-ephemeral-session',
     utmFirst: 'nice-utm-first',
     utmLast: 'nice-utm-last',

@@ -748,7 +748,7 @@ describe('CodeView in the desktop app', () => {
     expect(again.el.querySelector('#code-input').value).toBe('');
   });
 
-  it('keeps a half-typed message across pages, and drops it with the folder', async () => {
+  it('keeps a half-typed message across pages, and with its folder', async () => {
     const { host, el } = await openWorkspace({ a: '' });
     const input = el.querySelector('#code-input');
     input.value = 'half typed';
@@ -776,6 +776,49 @@ describe('CodeView in the desktop app', () => {
     back.el.querySelector('#code-change-folder').click();
     await flush();
     expect(back.el.querySelector('#code-input').value).toBe('');
+    // The first folder again: what was typed there is still in its box.
+    back.el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(back.el.querySelector('#code-input').value).toBe('half typed');
+  });
+
+  it('keeps a half-typed message across a reload, as signing in is', async () => {
+    const reload = async (mountOpts) => { CodeView._test.reset(); return (await openWorkspace({ a: '' }, {}, mountOpts)).el; };
+    let el = (await openWorkspace({ a: '' })).el;
+    let input = el.querySelector('#code-input');
+    input.value = '\nhalf typed';
+    input.dispatchEvent(new Event('input'));
+    // The page goes before the draft's moment is up: it is saved first.
+    window.dispatchEvent(new Event('pagehide'));
+    el = await reload();
+    expect(el.querySelector('#code-input').value).toBe('\nhalf typed');
+    // A message that can't go out signed out is there after signing in.
+    submitPrompt(el, 'rename greet');
+    await flush();
+    expect(el.querySelector('.code-msg-error')).not.toBeNull();
+    el = await reload({ state: { user: { id: 'u1' } } });
+    expect(el.querySelector('#code-input').value).toBe('rename greet');
+    // One that went out is not.
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send: vi.fn(async () => ({ text: 'ok' })) })) };
+    submitPrompt(el);
+    await flush();
+    el = await reload({ state: { user: { id: 'u1' } } });
+    expect(el.querySelector('#code-input').value).toBe('');
+  });
+
+  it('saves the draft a moment after the last key, not on every one', async () => {
+    const { el } = await openWorkspace({ a: '' });
+    const input = el.querySelector('#code-input');
+    vi.useFakeTimers();
+    try {
+      const keep = vi.spyOn(CodeSessions, 'keepDraft');
+      for (const text of ['h', 'he', 'hey']) { input.value = text; input.dispatchEvent(new Event('input')); }
+      expect(keep).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(500);
+      expect(keep).toHaveBeenCalledTimes(1);
+      expect(CodeSessions.draft('/Users/me/project')).toBe('hey');
+      keep.mockRestore();
+    } finally { vi.useRealTimers(); }
   });
 
   it('puts a failed message back in an empty box, and marks the note as an error', async () => {

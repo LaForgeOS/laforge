@@ -91,9 +91,14 @@ const CodeView = (() => {
   // What is typed in the prompt box, kept here too: the box is drawn anew
   // whenever the view comes back, and a message that could not go out
   // (signed out, a failed turn) must still be there after a trip to sign in.
+  // That trip can reload the app, so the draft is saved on this computer as
+  // well, by folder (CodeSessions.keepDraft): a moment after the last key,
+  // and at once when the box is set, the view goes or the page does.
   // (The box's markup breaks the line before the draft: HTML drops a
   // textarea's first line break, so a draft that starts with one keeps it.)
   let _draft = '';
+  let _draftTimer = 0;
+  const DRAFT_MS = 400;
   let _tasks = [];           // the agent's task list (update_tasks), shown above the prompt
   let _tasksFolded = null;   // the user's choice once they fold or open it; null until then
 
@@ -193,7 +198,7 @@ const CodeView = (() => {
     try { ws = await host.workspace(); } catch { ws = null; }
     if (_el !== el) return;
     if (!ws) { _renderOpenFolder(el); return; }
-    if (!_ws || _ws.root !== ws.root) _resetForFolder(ws);
+    if (!_ws || _ws.root !== ws.root) { _saveDraft(); _resetForFolder(ws); }
     _renderWorkspace(el);
   }
 
@@ -230,6 +235,8 @@ const CodeView = (() => {
       if (!ws) return null;
       // The desktop app swapped the workspace and stopped the old one's
       // commands even when the folder is the same, so start over either way.
+      // (What was typed stays with its folder, for when it is opened again.)
+      _saveDraft();
       _resetForFolder(ws);
       if (_el) _renderWorkspace(_el);
       return ws;
@@ -249,7 +256,7 @@ const CodeView = (() => {
 
   function _resetForFolder(ws) {
     _gen++;
-    _draft = '';
+    _draft = ws && typeof CodeSessions !== 'undefined' ? CodeSessions.draft(ws.root) : '';
     // The old folder's shell ends with it (the desktop app has ended it
     // already); a new one starts in the new folder.
     if (_termPane) { _termPane.unmount(); _termPane = null; }
@@ -548,8 +555,9 @@ ${_esc(_draft)}</textarea>
       // (Not while an input method is composing: there Escape cancels its candidates.)
       else if (e.key === 'Escape' && !e.isComposing && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
     });
-    input.addEventListener('input', () => { _draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; });
-    if (_draft) input.dispatchEvent(new Event('input'));
+    const fit = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; };
+    input.addEventListener('input', () => { _draft = input.value; _saveDraftSoon(); fit(); });
+    if (_draft) fit();
     // Files for the next message: picked with +, dropped on the prompt, or
     // pasted into it (a screenshot from the clipboard).
     const picker = el.querySelector('#code-file');
@@ -821,19 +829,34 @@ ${_esc(_draft)}</textarea>
     return !!(entry && entry.vision === false);
   }
 
+  // The draft, saved under the open folder.
+  function _saveDraft() {
+    if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
+    if (_ws && typeof CodeSessions !== 'undefined') CodeSessions.keepDraft(_ws.root, _draft);
+  }
+  function _saveDraftSoon() {
+    if (!_draftTimer) _draftTimer = setTimeout(_saveDraft, DRAFT_MS);
+  }
+
   // The box's words into _draft, before the box is drawn anew.
   function _keepDraft() {
     const input = _el && _el.querySelector('#code-input');
     if (input) _draft = input.value;
+    _saveDraft();
   }
+  // A reload (signing in is one) takes the page with it: the draft is
+  // saved first.
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', _keepDraft);
 
   // Puts words in the prompt box (and none: clears it), sized to fit.
   function _setBox(text) {
     _draft = text;
     const input = _el && _el.querySelector('#code-input');
-    if (!input) return;
-    input.value = text;
-    input.dispatchEvent(new Event('input'));
+    if (input) {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    }
+    _saveDraft();
   }
 
   // Why a message can't go out on this model right now, or ''.
@@ -1918,6 +1941,7 @@ ${_esc(_draft)}</textarea>
   }
 
   function _resetAll() {
+    if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (typeof BrowserPanel !== 'undefined') BrowserPanel._reset();
     _resetForFolder(null);
