@@ -1801,6 +1801,34 @@ describe('CodeView sessions', () => {
       box.dispatchEvent(new Event('scroll'));
       resized();
       expect(box.scrollTop).toBe(1710);
+      // Nor does Space on a button it presses, nor a key a text box keeps.
+      const press = document.createElement('button'), field = document.createElement('textarea');
+      box.append(press, field);
+      tall = 1712;
+      press.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      box.scrollTop = 1650;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1712);
+      tall = 1714;
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      box.scrollTop = 1650;
+      box.dispatchEvent(new Event('scroll'));
+      resized();
+      expect(box.scrollTop).toBe(1714);
+      // An arrow on a button scrolls, and so does Space on a message's text.
+      for (const [on, key] of [[press, 'ArrowUp'], [box, ' ']]) {
+        tall += 2;
+        on.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        box.scrollTop = 1600;
+        box.dispatchEvent(new Event('scroll'));
+        resized();
+        expect(box.scrollTop).toBe(1600);
+        box.scrollTop = tall;
+        box.dispatchEvent(new Event('scroll'));
+      }
+      press.remove();
+      field.remove();
       tall = 1720;
       box.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp' }));
       box.scrollTop = 900;
@@ -1842,6 +1870,10 @@ describe('CodeView sessions', () => {
       tall = 2100;
       step.lastChild.dispatchEvent(new Event('load'));
       expect(box.scrollTop).toBe(2100);
+      // A picture that fails changes the height too.
+      tall = 2090;
+      step.lastChild.dispatchEvent(new Event('error'));
+      expect(box.scrollTop).toBe(2090);
       // Not from where the reader has moved it to.
       box.scrollTop = 400;
       box.dispatchEvent(new Event('scroll'));
