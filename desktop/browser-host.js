@@ -720,6 +720,9 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   // The user's own click in the page puts the keyboard there, also while
   // a page is loading: handed back a moment ago, it is given to the page.
   function _onUserClick(c) {
+    // A click that picks something is not the user going to the page: the
+    // pick has the keyboard, and gives it back to the app's page.
+    if (_pickEnd) return;
     inBrowser = true;
     tookAt = 0;
     if (!keeping) return;

@@ -862,6 +862,53 @@ describe('the keyboard when a page loads', () => {
     expect(page.focus).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a slow page out when the user clicks to pick something while it loads', async () => {
+    c.url = 'http://localhost:3000/';
+    const img = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') };
+    c.capturePage = vi.fn(async () => img);
+    c.focus = vi.fn(() => { c.emit('focus'); });
+    let picked;
+    c.answer = (code) => (code.includes('pagePick') ? new Promise((res) => { picked = res; }) : true);
+    starts();
+    const picking = b.pick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    // Their click on what they pick, and the pick ends with the keyboard in La Forge.
+    c.emit('input-event', {}, { type: 'mouseDown' });
+    picked({ marks: true });
+    await picking;
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    const back = page.focus.mock.calls.length;
+    // The slow page arrives: still kept out.
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(back + 1);
+  });
+
+  it('tells the agent\'s press from the user\'s without the debugger, and never takes a tap for the agent\'s', async () => {
+    await b.open('localhost:3000', { keepKeyboard: true });
+    page.emit('focus');
+    page.focus.mockClear();
+    c.focus = vi.fn(() => { c.emit('focus'); });
+    // No debugger: the press goes in as an input event, and is heard the same.
+    c.debugger = null;
+    c.sendInputEvent = vi.fn((e) => { if (e.type === 'mouseDown') c.emit('input-event', {}, { type: 'mouseDown' }); });
+    await b.click('1');
+    expect(c.sendInputEvent).toHaveBeenCalled();
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    expect(c.focus).not.toHaveBeenCalled();
+    // A press of the agent's still to be heard, and the user taps: theirs.
+    page.emit('focus');
+    c.sendInputEvent = vi.fn();
+    const clicking = b.click('1');
+    await vi.waitFor(() => expect(c.sendInputEvent).toHaveBeenCalled());
+    starts();
+    c.emit('input-event', {}, { type: 'touchStart' });
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    arrives();
+    await clicking;
+  });
+
   it('keeps a page out that loads during a pick, which it ends', async () => {
     c.url = 'http://localhost:3000/';
     const img = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') };
