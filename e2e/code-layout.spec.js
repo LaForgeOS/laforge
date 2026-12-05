@@ -10,11 +10,20 @@ import { test, expect } from '@playwright/test';
 const ROOT = '/Users/me/project';
 
 /** Opens Code on a folder, with `sessions` already saved for it. */
-async function openCode(page, { width, height, sessions = [] }) {
+async function openCode(page, { width, height, sessions = [], browser = false }) {
   await page.setViewportSize({ width, height });
-  await page.addInitScript(({ root, sessions }) => {
+  await page.addInitScript(({ root, sessions, browser }) => {
     const ws = { root, name: 'project' };
-    window.NiceDesktop = { code: {
+    // The app's browser, as far as a screenshot needs it: a picture big
+    // enough to change the thread's height when it arrives.
+    const shot = async () => {
+      const c = document.createElement('canvas');
+      c.width = 800; c.height = 500;
+      c.getContext('2d').fillRect(0, 0, 800, 500);
+      return { url: 'http://localhost:3000/', title: 'App', width: 800, height: 500, dataUrl: c.toDataURL('image/png') };
+    };
+    const none = async () => null;
+    window.NiceDesktop = { ...(browser ? { browser: { state: none, place: none, open: none, back: none, forward: none, reload: none, stop: none, onState: () => () => {}, screenshot: shot } } : {}), code: {
       openFolder: async () => ws, openRecent: async () => ws, workspace: async () => ws, recents: async () => [],
       list: async (dir) => ({ path: dir, entries: [{ name: 'README.md', type: 'file' }], truncated: false }),
       read: async (path) => ({ path, content: '# hi', totalLines: 1, startLine: 1, endLine: 1 }),
@@ -24,7 +33,7 @@ async function openCode(page, { width, height, sessions = [] }) {
     localStorage.removeItem('nice-code-drafts');
     if (sessions.length) localStorage.setItem('nice-code-sessions', JSON.stringify({ v: 1, folders: { [root]: sessions } }));
     else localStorage.removeItem('nice-code-sessions');
-  }, { root: ROOT, sessions });
+  }, { root: ROOT, sessions, browser });
   await page.goto('./#/code');
   await page.locator('.code-view #code-input').waitFor({ state: 'visible', timeout: 30000 });
   // The panel open, as it is by default: under the chat in a narrow window.
@@ -349,6 +358,41 @@ test.describe('Code layout', () => {
     await letGo(page);
     await expect(page.locator('.code-msg-working')).toHaveCount(0);
     await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+  });
+
+  test('a turn is followed past a screenshot, whose picture arrives late', async ({ page }) => {
+    const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)], browser: true });
+    const look = (id) => ({ hold: true, content: [{ type: 'tool_use', id, name: 'browser_screenshot', input: {} }], stop_reason: 'tool_use' });
+    await scriptModel(page, [
+      look('tu_1'),
+      { hold: true, content: [{ type: 'tool_use', id: 'tu_2', name: 'read_file', input: { path: 'README.md' } }], stop_reason: 'tool_use' },
+      look('tu_3'),
+      { hold: true, content: [{ type: 'text', text: 'It looks right.' }], stop_reason: 'end_turn' },
+    ]);
+    await page.locator('#code-input').fill('Look at the page');
+    await page.locator('#code-input').press('Enter');
+    const shots = page.locator('.code-thread .code-step-shot');
+    const loaded = (n) => expect.poll(() => shots.evaluateAll(all => all.filter(i => i.complete && i.naturalHeight > 0).length)).toBe(n);
+    // The reader touches nothing: after each step, the last line is shown.
+    await letGo(page);
+    await loaded(1);
+    await settled(page);
+    expect(await shots.first().evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThan(100);
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    await letGo(page);
+    await expect(page.locator('#code-thread')).toContainText('README.md');
+    await settled(page);
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    await letGo(page);
+    await loaded(2);
+    await settled(page);
+    await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
+    await letGo(page);
+    await expect(page.locator('#code-thread')).toContainText('It looks right.');
+    await expect(page.locator('.code-msg-working')).toHaveCount(0);
+    await settled(page);
+    expect(await fromFoot(page)).toBeLessThanOrEqual(1);
   });
 
   test('coming back to Code shows the latest message above an open task list', async ({ page }) => {
