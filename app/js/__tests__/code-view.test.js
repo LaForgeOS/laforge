@@ -1299,9 +1299,41 @@ describe('CodeView agent tools', () => {
       box.style.fontSize = '';
       latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }));
       expect(box.scrollTop).toBe(150);
-      // With Ctrl it zooms the page, or is a pinch: the thread stays.
-      latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, ctrlKey: true }));
+      // With Ctrl it zooms the page, or is a pinch: the thread stays, with
+      // the Control key held too.
+      const ctrlWheel = () => latest.dispatchEvent(new WheelEvent('wheel', { deltaY: 50, ctrlKey: true }));
+      const key = (type, ctrlKey) => document.body.dispatchEvent(new KeyboardEvent(type, { key: 'Control', ctrlKey, bubbles: true }));
+      ctrlWheel();
+      key('keydown', true);
+      ctrlWheel();
+      key('keyup', false);
       expect(box.scrollTop).toBe(150);
+      // On a Mac a wheel with the Control key held scrolls, as it does over
+      // the thread. A pinch says Ctrl with no key held, and scrolls nothing.
+      const platform = Object.getOwnPropertyDescriptor(Navigator.prototype, 'platform');
+      Object.defineProperty(Navigator.prototype, 'platform', { configurable: true, get: () => 'MacIntel' });
+      try {
+        ctrlWheel();
+        expect(box.scrollTop).toBe(150);
+        key('keydown', true);
+        ctrlWheel();
+        expect(box.scrollTop).toBe(200);
+        // The key let go, or the window left with it still down: a pinch again.
+        key('keyup', false);
+        ctrlWheel();
+        expect(box.scrollTop).toBe(200);
+        key('keydown', true);
+        window.dispatchEvent(new Event('blur'));
+        ctrlWheel();
+        expect(box.scrollTop).toBe(200);
+        // Another key pressed with Control down says it is held as well.
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, bubbles: true }));
+        latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, ctrlKey: true }));
+        expect(box.scrollTop).toBe(150);
+        key('keyup', false);
+      } finally {
+        Object.defineProperty(Navigator.prototype, 'platform', platform);
+      }
       // Not announced on its own: the thread's log says what arrived.
       expect(latest.closest('[aria-live]').getAttribute('aria-live')).toBe('off');
       // Pressed from the keyboard: the latest line, and the focus to the prompt box.

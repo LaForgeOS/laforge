@@ -521,6 +521,9 @@ ${_esc(_draft)}</textarea>
     el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true, true)));
     document.removeEventListener('keydown', _onShortcut, true);
     document.addEventListener('keydown', _onShortcut, true);
+    ['keydown', 'keyup'].forEach(t => { document.removeEventListener(t, _onCtrlKey, true); document.addEventListener(t, _onCtrlKey, true); });
+    window.removeEventListener('blur', _onCtrlGone);
+    window.addEventListener('blur', _onCtrlGone);
     const tabs = [...el.querySelectorAll('.code-panel-tab')];
     tabs.forEach((b, i) => {
       b.addEventListener('click', () => _showPanel(b.dataset.tab, false, true));
@@ -1397,6 +1400,12 @@ ${_esc(_draft)}</textarea>
   // there. With `must`, wherever they are: for what they just did (their
   // own message, a note about it) and for a question the turn waits on.
   let _follow = () => {};
+  // Whether the Control key itself is down. A trackpad pinch says Ctrl on
+  // its wheels with no key held; a window that loses the keys may never
+  // hear the key come up.
+  let _ctrlHeld = false;
+  const _onCtrlKey = (e) => { _ctrlHeld = !!e.ctrlKey; };
+  const _onCtrlGone = () => { _ctrlHeld = false; };
   const USER_MS = 1000;   // a scroll this soon after the user's wheel or key is theirs
   function _keepFoot(box) {
     if (_footWatch) _footWatch.disconnect();
@@ -1438,10 +1447,12 @@ ${_esc(_draft)}</textarea>
     ['wheel', 'touchmove', 'keydown'].forEach(t => box.addEventListener(t, hand, { passive: true }));
     // The wheel over the button scrolls the thread under it, by what the
     // wheel counts in: pixels, lines of the thread's text, or pages. With
-    // Ctrl it is a zoom, or a pinch on a trackpad, and scrolls nothing.
+    // Ctrl it is a zoom, or a pinch on a trackpad, and scrolls nothing:
+    // but on a Mac, with the key itself held, it scrolls the thread as it
+    // does over the thread.
     const lineTall = () => { const s = getComputedStyle(box); return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2 || 16; };
     if (latest) latest.addEventListener('wheel', (e) => {
-      if (e.ctrlKey) return;
+      if (e.ctrlKey && !(_ctrlHeld && /Mac/i.test(navigator.platform || ''))) return;
       hand(e);
       box.scrollTop += e.deltaY * (e.deltaMode === 1 ? lineTall() : e.deltaMode === 2 ? box.clientHeight : 1);
     }, { passive: true });
@@ -2025,6 +2036,9 @@ ${_esc(_draft)}</textarea>
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
     document.removeEventListener('keydown', _onShortcut, true);
+    ['keydown', 'keyup'].forEach(t => document.removeEventListener(t, _onCtrlKey, true));
+    window.removeEventListener('blur', _onCtrlGone);
+    _ctrlHeld = false;
     document.removeEventListener('click', _onDocClickSessions);
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);

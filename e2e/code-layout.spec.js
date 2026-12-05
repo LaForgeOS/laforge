@@ -450,6 +450,38 @@ test.describe('Code layout', () => {
       const turnWheel = (deltaY, deltaMode, ctrlKey) => latest.evaluate((el, init) => { el.dispatchEvent(new WheelEvent('wheel', init)); }, { deltaY, deltaMode, ctrlKey });
       await turnWheel(-120, 0, true);
       expect(await rest()).toBe(here);
+      // The same with the Control key held, off the Mac.
+      const onPlatform = (name) => page.evaluate((name) => { Object.defineProperty(Navigator.prototype, 'platform', { configurable: true, get: () => name }); }, name);
+      const real = await page.evaluate(() => navigator.platform);
+      await onPlatform('Linux x86_64');
+      await page.keyboard.down('Control');
+      await turnWheel(-120, 0, true);
+      await page.keyboard.up('Control');
+      expect(await rest()).toBe(here);
+      // On a Mac a wheel with the Control key held scrolls, as it does over
+      // the thread. A pinch says Ctrl with no key held, and scrolls nothing.
+      await onPlatform('MacIntel');
+      await turnWheel(-120, 0, true);
+      expect(await rest()).toBe(here);
+      await page.keyboard.down('Control');
+      await turnWheel(-120, 0, true);
+      expect(await rest()).toBe(here - 120);
+      await turnWheel(120, 0, true);
+      expect(await rest()).toBe(here);
+      await page.keyboard.up('Control');
+      await turnWheel(-120, 0, true);
+      expect(await rest()).toBe(here);
+      await onPlatform(real);
+      // By the wheel itself, where the browser is on a Mac.
+      if (/Mac/i.test(real)) {
+        await page.keyboard.down('Control');
+        await page.mouse.wheel(0, -120);
+        await expect.poll(top).toBe(here - 120);
+        await page.mouse.wheel(0, 120);
+        await expect.poll(top).toBe(here);
+        await page.keyboard.up('Control');
+        expect(await rest()).toBe(here);
+      }
       // A wheel that counts in lines scrolls by the thread's line, and one
       // that counts in pages by what the thread shows.
       const { line, high } = await page.locator('#code-thread').evaluate(el => {
