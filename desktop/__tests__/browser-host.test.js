@@ -707,6 +707,27 @@ describe('the keyboard when a page loads', () => {
     expect(c.listenerCount('did-start-navigation')).toBe(1);
   });
 
+  it('keeps one moment for a run of the agent\'s keys, each making it longer', () => {
+    vi.useFakeTimers();
+    const before = c.listenerCount('did-start-navigation');
+    for (let i = 0; i < 20; i++) b.back({ keepKeyboard: true });
+    expect(c.listenerCount('did-start-navigation')).toBe(before + 1);
+    // A second from the last of them, not from the first.
+    vi.advanceTimersByTime(600);
+    b.back({ keepKeyboard: true });
+    vi.advanceTimersByTime(600);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(22);
+    vi.advanceTimersByTime(400);
+    expect(c.listenerCount('did-start-navigation')).toBe(before);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(22);
+    // And it starts again after.
+    page.emit('focus');
+    b.back({ keepKeyboard: true });
+    expect(page.focus).toHaveBeenCalledTimes(23);
+  });
+
   it('stops keeping it when an agent\'s open gives up on a page that never loads', async () => {
     vi.useFakeTimers();
     c.loadURL = function (u) { this.url = u; return new Promise(() => {}); };

@@ -679,23 +679,29 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   // For what says nothing when it is done (going back, a click on a link):
   // kept for a moment, and if a page starts loading in it, until that
   // stops. The keyboard is taken as a load starts and as its page arrives.
+  let awhile = null;               // the moment being kept: a key after a key makes it longer, not another
   function _keepKeyboardAWhile(c) {
+    if (awhile && awhile.c === c) { awhile.again(); return; }
     const kept = c ? _keepKeyboard(c) : null;
     if (!kept) return;
-    let timer = null;
+    let timer = null, loading = false;
     const wait = (ms) => { clearTimeout(timer); timer = setTimeout(end, ms); if (timer.unref) timer.unref(); };
+    const mine = { c, again: () => { if (!loading) wait(KEEP_MS); } };
     const end = () => {
       clearTimeout(timer);
       try { c.removeListener('did-start-navigation', onStart); c.removeListener('did-stop-loading', end); } catch {}
+      if (awhile === mine) awhile = null;
       kept();
     };
     const onStart = (details) => {
       if (!details || !details.isMainFrame || details.isSameDocument) return;
+      loading = true;
       c.removeListener('did-start-navigation', onStart);
       c.once('did-stop-loading', end);
       wait(LOAD_TIMEOUT_MS);
     };
     c.on('did-start-navigation', onStart);
+    awhile = mine;
     wait(KEEP_MS);
   }
 
