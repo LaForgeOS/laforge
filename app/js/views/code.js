@@ -956,10 +956,11 @@ ${_esc(_draft)}</textarea>
       const why = (failure ? 'Something went wrong: ' + (failure.message || String(failure)) : String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ')).trim() || 'Something went wrong';
       _addMsg({ role: 'note', error: true, text: /[.!?]$/.test(why) ? why : why + '.' });
       // The message comes back to an empty box, to send again. Said in a
-      // note of its own that is not saved: it is true only for now.
+      // note of its own that is not saved: it is true only for now. It is
+      // how the turn ended, so a reader further up is left there.
       if (!say && !_draft.trim()) {
         _setBox(text);
-        _addMsg({ role: 'note', temp: true, text: 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : ', to send again.') });
+        _addMsg({ role: 'note', temp: true, text: 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : ', to send again.') }, false);
       }
     }
     else {

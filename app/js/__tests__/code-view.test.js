@@ -824,6 +824,26 @@ describe('CodeView in the desktop app', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('leaves a reader further up the thread there when the turn fails', async () => {
+    const model = slowModel();
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    const box = el.querySelector('#code-thread');
+    let tall = 900;
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => tall });
+    submitPrompt(el, 'do the thing');
+    await flush();
+    expect(box.scrollTop).toBe(900);
+    box.scrollTop = 200;
+    box.dispatchEvent(new Event('scroll'));
+    tall = 1100;
+    model.reply.reject(new Error('offline'));
+    await flush();
+    // How the turn ended, not an answer to something they just did.
+    expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toBe('Your message is back in the box, to send again.');
+    expect(el.querySelector('#code-input').value).toBe('do the thing');
+    expect(box.scrollTop).toBe(200);
+  });
+
   it('puts a failed message back in an empty box, and marks the note as an error', async () => {
     const send = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ text: 'Error: No credit left.', error: true }).mockResolvedValueOnce({ text: 'Error: again', error: true }).mockResolvedValueOnce({ text: '', error: true });
     globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
