@@ -1442,8 +1442,15 @@ ${_esc(_draft)}</textarea>
     };
     if (latest) latest.addEventListener('click', toFoot);
     toFoot();
-    // The wheel, a finger, or a key that scrolls: not a press on a button in it.
-    const hand = (e) => { if (e.type !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) userAt = performance.now(); };
+    // The wheel, a finger, or a key that scrolls: not a press on a button
+    // in it (Enter, or Space on what Space presses), nor a key that a
+    // text box or a list keeps for itself.
+    const scrolls = (e) => {
+      if (!/^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) return false;
+      const on = (sel) => !!(e.target && e.target.closest && e.target.closest(sel));
+      return !on('input, textarea, select, [contenteditable]:not([contenteditable="false"])') && !(e.key === ' ' && on('button, summary, [role="button"]'));
+    };
+    const hand = (e) => { if (e.type !== 'keydown' || scrolls(e)) userAt = performance.now(); };
     ['wheel', 'touchmove', 'keydown'].forEach(t => box.addEventListener(t, hand, { passive: true }));
     // The wheel over the button scrolls the thread under it, by what the
     // wheel counts in: pixels, lines of the thread's text, or pages. With
@@ -1472,8 +1479,10 @@ ${_esc(_draft)}</textarea>
     let byHand = null;
     box.addEventListener('click', (e) => { const sum = e.target.closest ? e.target.closest('summary') : null; byHand = sum ? sum.parentNode : null; }, true);
     box.addEventListener('toggle', (e) => { if (e.target !== byHand) return; byHand = null; look(); if (gap() <= 4) atFoot(); else _atFoot = false; }, true);
-    // A screenshot in a step takes its room when it arrives.
+    // A screenshot in a step takes its room when it arrives, and one that
+    // fails gives its room up.
     box.addEventListener('load', settle, true);
+    box.addEventListener('error', settle, true);
     if (typeof ResizeObserver === 'function') {
       const watch = _footWatch = new ResizeObserver(() => { if (box.isConnected) settle(); else watch.disconnect(); });
       watch.observe(box);
