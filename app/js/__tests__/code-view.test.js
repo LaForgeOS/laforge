@@ -8,6 +8,7 @@ import { installFakeXterm, fakeTerminalHost } from './helpers/fake-terminal.js';
 const mocks = installViewMocks();
 loadModule('lib/browser-panel.js');
 loadModule('lib/terminal-panel.js');
+loadModule('lib/line-diff.js');
 loadModule('lib/mode-menu.js');
 loadModule('views/code.js');
 
@@ -607,10 +608,11 @@ describe('CodeView in the desktop app', () => {
   it('makes the panel tabs a tablist and the header buttons toggles', async () => {
     const { el } = await openWorkspace({ a: '' });
     const tablist = el.querySelector('[role="tablist"]');
-    const [files, terminal] = tablist.querySelectorAll('[role="tab"]');
+    const [files, terminal, diff] = tablist.querySelectorAll('[role="tab"]');
     const body = el.querySelector('#code-panel-body');
     const pressed = () => [...el.querySelectorAll('[data-panel]')].map(b => b.getAttribute('aria-pressed'));
-    expect([...tablist.children].map(c => c.getAttribute('role'))).toEqual(['tab', 'tab']);
+    expect([...tablist.children].map(c => c.textContent)).toEqual(['Files', 'Terminal', 'Diff']);
+    expect([...tablist.children].map(c => c.getAttribute('role'))).toEqual(['tab', 'tab', 'tab']);
     expect(tablist.contains(el.querySelector('#code-panel-close'))).toBe(false);
     expect(body.getAttribute('role')).toBe('tabpanel');
     expect(files.getAttribute('aria-controls')).toBe('code-panel-body');
@@ -618,7 +620,7 @@ describe('CodeView in the desktop app', () => {
     expect([files.getAttribute('aria-selected'), terminal.getAttribute('aria-selected')]).toEqual(['true', 'false']);
     expect([files.tabIndex, terminal.tabIndex]).toEqual([0, -1]);
     expect(body.getAttribute('aria-labelledby')).toBe('code-tab-files');
-    expect(pressed()).toEqual(['true', 'false']);
+    expect(pressed()).toEqual(['true', 'false', 'false']);
 
     files.focus();
     files.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
@@ -626,17 +628,20 @@ describe('CodeView in the desktop app', () => {
     expect(document.activeElement).toBe(terminal);
     expect(body.getAttribute('aria-labelledby')).toBe('code-tab-terminal');
     expect(el.querySelector('#code-term-out')).not.toBeNull();
-    expect(pressed()).toEqual(['false', 'true']);
+    expect(pressed()).toEqual(['false', 'true', 'false']);
     terminal.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    expect(document.activeElement).toBe(diff);
+    expect(body.getAttribute('aria-labelledby')).toBe('code-tab-diff');
+    diff.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(document.activeElement).toBe(files);
     expect(files.getAttribute('aria-selected')).toBe('true');
     files.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    expect(document.activeElement).toBe(terminal);
-    terminal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    expect(document.activeElement).toBe(diff);
+    diff.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
     expect(document.activeElement).toBe(files);
 
     el.querySelector('#code-panel-close').click();
-    expect(pressed()).toEqual(['false', 'false']);
+    expect(pressed()).toEqual(['false', 'false', 'false']);
     expect(document.activeElement).toBe(el.querySelector('[data-panel="files"]'));
   });
 
@@ -1546,6 +1551,317 @@ describe('CodeView on your own API keys', () => {
     expect(location.hash).toBe('#/models?show=keys');
     expect(select.value).toBe(before);
     expect(localStorage.getItem(Utils.KEYS.codeModel)).not.toBe(last.value);
+  });
+});
+
+describe('CodeView diff', () => {
+  const edit = (path, old_text, new_text) => ({ tool: 'edit_file', input: { path, old_text, new_text } });
+  const write = (path, content) => ({ tool: 'write_file', input: { path, content } });
+  // An agent turn against a folder the test changes as the agent would.
+  async function agent(files = { 'a.js': 'one\ntwo\nthree\n' }) {
+    const send = vi.fn(async () => ({ text: 'Done.' }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { host, el } = await openWorkspace(files, {}, { state: { user: { id: 'u1' } } });
+    const disk = files;
+    // The file's own path, as the desktop app names it however it was asked for.
+    const canon = (p) => String(p).replace(/^\/Users\/me\/project\//, '').replace(/^(\.\/)+/, '');
+    const cutLines = new Set();   // files whose lines come back cut
+    host.read.mockImplementation(async (asked) => {
+      const p = canon(asked);
+      if (!(p in disk)) return Promise.reject({ code: 'ENOENT', message: 'No such file' });
+      if (disk[p] === null) return Promise.reject({ code: 'EBINARY', message: 'Binary file: ' + p });
+      const content = cutLines.has(p) ? disk[p].split('\n').map(l => l.slice(0, 5)).join('\n') : disk[p];
+      return { path: p, content, linesCut: cutLines.has(p), totalLines: disk[p].split('\n').length, startLine: 1, endLine: disk[p].split('\n').length };
+    });
+    setMode(el, 'full');
+    submitPrompt(el, 'go');
+    await flush();
+    const opts = AgentExecutor.converse.mock.calls[0][1];
+    // One approved call that lands: the gate, the change on disk, the step.
+    const land = async (req, after) => {
+      const ok = await opts.onApprovalNeeded(req);
+      if (ok !== true) return ok;
+      if (after === undefined) delete disk[canon(req.input.path)]; else disk[canon(req.input.path)] = after;
+      opts.onStep({ action: req.tool, actionInput: req.input, observation: JSON.stringify({ path: canon(req.input.path), replacements: 1 }) });
+      return ok;
+    };
+    const showDiff = async () => { el.querySelector('#code-tab-diff').click(); await flush(); };
+    const files_ = () => [...el.querySelectorAll('.code-dv-file')].map(f => f.querySelector('.code-dv-path').textContent);
+    const linesOf = (path) => [...[...el.querySelectorAll('.code-dv-file')].find(f => f.querySelector('.code-dv-path').textContent === path).querySelectorAll('.code-dv-line')]
+      .map(l => l.querySelector('.code-dv-sign').textContent + l.querySelector('.code-dv-text').textContent);
+    return { host, el, opts, disk, land, showDiff, shownFiles: files_, linesOf, send, cutLines };
+  }
+  const nextTurn = async (el) => { submitPrompt(el, 'more'); await flush(); };
+
+  it('says so when Code has changed nothing', async () => {
+    const { el, showDiff } = await agent();
+    await showDiff();
+    expect(el.querySelector('#code-panel-body').textContent).toContain('Code has not changed a file in this conversation');
+    expect(el.querySelector('.code-dv-file')).toBeNull();
+  });
+
+  it('shows what an edit changed against the file as it was', async () => {
+    const { el, land, showDiff, shownFiles, linesOf } = await agent();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await showDiff();
+    expect(shownFiles()).toEqual(['a.js']);
+    expect(linesOf('a.js')).toEqual([' one', '-two', '+TWO', ' three']);
+    expect(el.querySelector('.code-dv-count').textContent).toBe('+1 −1');
+    expect(el.querySelector('.code-dv-total').textContent).toBe('1 file, +1 −1');
+    expect([...el.querySelectorAll('.code-dv-line')].map(l => l.dataset.type)).toEqual(['same', 'del', 'add', 'same']);
+    expect([...el.querySelectorAll('.code-dv-num')].map(n => n.textContent)).toEqual(['1', '2', '2', '3']);
+  });
+
+  it('marks a new file, and escapes what it holds', async () => {
+    const { el, land, showDiff, linesOf } = await agent();
+    await land(write('new.html', '<b>hi</b>\n'), '<b>hi</b>\n');
+    await showDiff();
+    expect(el.querySelector('.code-dv-tag').textContent).toBe('New file');
+    expect(linesOf('new.html')).toEqual(['+<b>hi</b>']);
+    expect(el.querySelector('.code-dv-text b')).toBeNull();
+  });
+
+  it('compares with the file before the turn\'s first change, however many followed', async () => {
+    const { land, showDiff, linesOf } = await agent();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await land(edit('a.js', 'three', 'THREE'), 'one\nTWO\nTHREE\n');
+    await showDiff();
+    expect(linesOf('a.js')).toEqual([' one', '-two', '-three', '+TWO', '+THREE']);
+  });
+
+  it('shows the last turn\'s changes, or the session\'s', async () => {
+    const { el, land, showDiff, shownFiles, linesOf } = await agent({ 'a.js': 'one\n', 'b.js': 'x\n' });
+    await land(edit('a.js', 'one', 'two'), 'two\n');
+    await land(edit('b.js', 'x', 'y'), 'y\n');
+    await nextTurn(el);
+    await land(edit('a.js', 'two', 'three'), 'three\n');
+    await showDiff();
+    expect(el.querySelector('[data-scope="turn"]').getAttribute('aria-pressed')).toBe('true');
+    expect(shownFiles()).toEqual(['a.js']);
+    expect(linesOf('a.js')).toEqual(['-two', '+three']);
+    el.querySelector('[data-scope="session"]').click();
+    await flush();
+    expect(el.querySelector('[data-scope="session"]').getAttribute('aria-pressed')).toBe('true');
+    expect(shownFiles()).toEqual(['a.js', 'b.js']);
+    expect(linesOf('a.js')).toEqual(['-one', '+three']);
+    expect(el.querySelector('.code-dv-total').textContent).toBe('2 files, +2 −2');
+  });
+
+  it('leaves out a call that was denied, refused or failed', async () => {
+    const { el, opts, land, showDiff, shownFiles } = await agent({ 'a.js': 'one\n', 'b.js': 'x\n', 'c.js': 'c\n' });
+    await land(edit('a.js', 'one', 'two'), 'two\n');
+    // Failed: the gate said yes, the tool did not find the text.
+    await opts.onApprovalNeeded(edit('b.js', 'nope', 'y'));
+    opts.onStep({ action: 'edit_file', actionInput: { path: 'b.js' }, observation: 'Error: Tool "edit_file" failed: old_text was not found' });
+    // Refused: Plan.
+    setMode(el, 'plan');
+    expect((await land(edit('c.js', 'c', 'd'), 'd\n')).refuse).toBeTruthy();
+    await showDiff();
+    el.querySelector('[data-scope="session"]').click();
+    await flush();
+    expect(shownFiles()).toEqual(['a.js']);
+  });
+
+  it('lists a change that moves no line, and says what it is', async () => {
+    const { el, land, showDiff, shownFiles, cutLines } = await agent({ 'a.js': 'one\n', 'long.js': 'aaaaaXXX\n' });
+    await land(write('pkg/__init__.py', ''), '');
+    await land(edit('a.js', 'one\n', 'one'), 'one');
+    cutLines.add('long.js');
+    await land(edit('long.js', 'XXX', 'YYY'), 'aaaaaYYY\n');
+    await showDiff();
+    expect(shownFiles()).toEqual(['a.js', 'long.js', 'pkg/__init__.py']);
+    const notes = [...el.querySelectorAll('.code-dv-file')].map(f => f.querySelector('.code-dv-note').textContent);
+    expect(notes[0]).toContain('final newline');
+    expect(notes[1]).toContain('lines too long to compare');
+    expect(notes[2]).toBe('An empty file.');
+    expect(el.querySelectorAll('.code-dv-tag')[0].textContent).toBe('New file');
+    expect(el.querySelector('.code-dv-total').textContent).toBe('3 files, +0 −0');
+  });
+
+  it('says Code changed nothing when its only edit failed', async () => {
+    const { el, opts, showDiff } = await agent();
+    await opts.onApprovalNeeded(edit('a.js', 'nope', 'y'));
+    opts.onStep({ action: 'edit_file', actionInput: { path: 'a.js' }, observation: 'Error: Tool "edit_file" failed: old_text was not found' });
+    await showDiff();
+    expect(el.querySelector('#code-panel-body').textContent).toContain('Code has not changed a file in this conversation');
+  });
+
+  it('reads the file open in Files again when an edit lands while Diff shows', async () => {
+    const { el, land, showDiff } = await agent();
+    rowFor(el, 'a.js').click();
+    await flush();
+    expect(el.querySelector('.code-file-body').textContent).toBe('one\ntwo\nthree\n');
+    await showDiff();
+    await land(edit('./a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await flush();
+    el.querySelector('#code-tab-files').click();
+    await flush();
+    expect(el.querySelector('.code-file-body').textContent).toBe('one\nTWO\nthree\n');
+  });
+
+  it('reads the open file again when the desktop app names it its own way (Windows separators)', async () => {
+    const { host, el, opts } = await agent({ 'src/a.js': 'one\n' });
+    rowFor(el, 'src').click();
+    await flush();
+    rowFor(el, 'src/a.js').click();
+    await flush();
+    await opts.onApprovalNeeded(edit('src/a.js', 'one', 'two'));
+    host.read.mockClear();
+    host.read.mockResolvedValueOnce({ path: 'src\\a.js', content: 'two\n', totalLines: 1, startLine: 1, endLine: 1 });
+    opts.onStep({ action: 'edit_file', actionInput: { path: 'src/a.js', old_text: 'one', new_text: 'two' }, observation: JSON.stringify({ path: 'src\\a.js', replacements: 1 }) });
+    await flush();
+    expect(host.read).toHaveBeenCalledWith('src/a.js', expect.anything());
+    expect(el.querySelector('.code-file-body').textContent).toBe('two\n');
+  });
+
+  it('listens for folding once, however often the tab repaints', async () => {
+    const { el, land, showDiff } = await agent();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await showDiff();
+    const body = el.querySelector('#code-panel-body');
+    const added = vi.spyOn(body, 'addEventListener');
+    for (let i = 0; i < 3; i++) { el.querySelector('#code-dv-refresh').click(); await flush(); }
+    expect(added.mock.calls.filter(c => c[0] === 'toggle')).toEqual([]);
+    const file = el.querySelector('.code-dv-file');
+    file.open = false;
+    file.dispatchEvent(new Event('toggle'));
+    el.querySelector('#code-dv-refresh').click();
+    await flush();
+    expect(el.querySelector('.code-dv-file').open).toBe(false);
+  });
+
+  it('does not read the changed files while the panel is closed', async () => {
+    const { host, el, land, showDiff, linesOf } = await agent();
+    await showDiff();
+    el.querySelector('#code-panel-close').click();
+    host.read.mockClear();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await flush();
+    expect(host.read).toHaveBeenCalledTimes(1);   // the gate's own read, before the edit
+    el.querySelector('[data-panel="diff"]').click();
+    await flush();
+    expect(linesOf('a.js')).toEqual([' one', '-two', '+TWO', ' three']);
+  });
+
+  it('judges a call after its file is read: a stricter mode picked meanwhile still asks', async () => {
+    const { host, el, opts } = await agent();
+    const ask = () => el.querySelector('.code-ask');
+    const slowRead = () => { const d = deferred(); host.read.mockImplementationOnce(() => d.promise); return d; };
+    const file = { path: 'a.js', content: 'one\n', totalLines: 1, startLine: 1, endLine: 1 };
+    // Full access when the call came, Ask first by the time the file was read.
+    const read = slowRead();
+    const strict = opts.onApprovalNeeded(edit('a.js', 'one', 'two'));
+    await flush();
+    setMode(el, 'ask');
+    read.resolve(file);
+    await flush();
+    expect(ask()).not.toBeNull();
+    ask().querySelector('[data-answer="deny"]').click();
+    await expect(strict).resolves.toBe(false);
+  });
+
+  it('runs nothing that was stopped while its file was read', async () => {
+    const model = slowModel();
+    const { host, el } = await openWorkspace({ 'a.js': 'one\n' }, {}, { state: { user: { id: 'u1' } } });
+    setMode(el, 'full');
+    submitPrompt(el, 'go');
+    await flush();
+    const read = deferred();
+    host.read.mockImplementationOnce(() => read.promise);
+    const waiting = model.opts().onApprovalNeeded(edit('a.js', 'one', 'two'));
+    await flush();
+    submitPrompt(el);
+    expect(sendLabel(el)).toBe('Stopping');
+    read.resolve({ path: 'a.js', content: 'one\n', totalLines: 1, startLine: 1, endLine: 1 });
+    await expect(waiting).resolves.toBe(false);
+  });
+
+  it('keeps a folded file folded and focus where it was when the tab repaints', async () => {
+    const { el, land, showDiff } = await agent({ 'a.js': 'one\n', 'b.js': 'x\n' });
+    await land(edit('a.js', 'one', 'two'), 'two\n');
+    await land(edit('b.js', 'x', 'y'), 'y\n');
+    await showDiff();
+    const fileOf = (path) => [...el.querySelectorAll('.code-dv-file')].find(f => f.querySelector('.code-dv-path').textContent === path);
+    fileOf('a.js').open = false;
+    fileOf('a.js').dispatchEvent(new Event('toggle'));
+    fileOf('b.js').querySelector('summary').focus();
+    await land(edit('b.js', 'y', 'z'), 'z\n');
+    await flush();
+    expect(fileOf('a.js').open).toBe(false);
+    expect(fileOf('b.js').open).toBe(true);
+    expect(document.activeElement).toBe(fileOf('b.js').querySelector('summary'));
+    el.querySelector('#code-dv-refresh').focus();
+    el.querySelector('#code-dv-refresh').click();
+    await flush();
+    expect(document.activeElement).toBe(el.querySelector('#code-dv-refresh'));
+  });
+
+  it('says in the step line when an edit changed more than one place', async () => {
+    const { el, opts } = await agent();
+    await opts.onApprovalNeeded({ tool: 'edit_file', input: { path: 'a.js', old_text: 'o', new_text: '0', replace_all: true } });
+    opts.onStep({ action: 'edit_file', actionInput: { path: 'a.js', old_text: 'o', new_text: '0', replace_all: true }, observation: JSON.stringify({ path: 'a.js', replacements: 3 }) });
+    expect(el.querySelector('.code-step-out').textContent).toBe('- o\n+ 0\n(3 places)');
+  });
+
+  it('leaves out a file that was changed back', async () => {
+    const { el, land, showDiff } = await agent();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await land(edit('a.js', 'TWO', 'two'), 'one\ntwo\nthree\n');
+    await showDiff();
+    expect(el.querySelector('.code-dv-file')).toBeNull();
+    expect(el.querySelector('#code-panel-body').textContent).toContain('Nothing differs');
+  });
+
+  it('follows a new edit while the tab shows, and Refresh reads the files again', async () => {
+    const { el, disk, land, showDiff, linesOf } = await agent();
+    await showDiff();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await flush();
+    expect(linesOf('a.js')).toEqual([' one', '-two', '+TWO', ' three']);
+    disk['a.js'] = 'one\nTWO\nthree\nfour\n';
+    el.querySelector('#code-dv-refresh').click();
+    await flush();
+    expect(linesOf('a.js')).toEqual([' one', '-two', '+TWO', ' three', '+four']);
+  });
+
+  it('says when a file is gone or can\'t be compared', async () => {
+    const { el, disk, land, showDiff } = await agent({ 'a.js': 'one\n', 'img.png': null });
+    await land(edit('a.js', 'one', 'two'), undefined);
+    await land(write('img.png', 'text'), 'text\n');
+    await showDiff();
+    const [a, img] = el.querySelectorAll('.code-dv-file');
+    expect(a.querySelector('.code-dv-tag').textContent).toBe('Deleted');
+    expect(img.querySelector('.code-dv-note').textContent).toContain('could not read this file before it changed it');
+    expect(disk['img.png']).toBe('text\n');
+  });
+
+  it('keeps one record for ./a.js and a.js', async () => {
+    const { el, land, showDiff, shownFiles, linesOf } = await agent();
+    await land(edit('./a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await land(edit('/Users/me/project/a.js', 'three', 'THREE'), 'one\nTWO\nTHREE\n');
+    await land(edit('a.js', 'one', 'ONE'), 'ONE\nTWO\nTHREE\n');
+    await showDiff();
+    expect(shownFiles()).toEqual(['a.js']);
+    expect(linesOf('a.js')).toEqual(['-one', '-two', '-three', '+ONE', '+TWO', '+THREE']);
+    expect(el.querySelector('.code-dv-total').textContent).toBe('1 file, +3 −3');
+  });
+
+  it('starts over when the folder changes', async () => {
+    const { host, el, land, showDiff } = await agent();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    el.querySelector('#code-change-folder').click();
+    await flush();
+    await showDiff();
+    expect(el.querySelector('.code-dv-file')).toBeNull();
+  });
+
+  it('shows an edit\'s change in its step line', async () => {
+    const { el, land } = await agent();
+    await land(edit('a.js', 'two', 'TWO'), 'one\nTWO\nthree\n');
+    await land(write('n.txt', 'a\nb'), 'a\nb');
+    const outs = [...el.querySelectorAll('.code-step-out')].map(o => o.textContent);
+    expect(outs).toEqual(['- two\n+ TWO', '+ a\n+ b']);
   });
 });
 
