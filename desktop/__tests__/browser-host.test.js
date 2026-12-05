@@ -557,6 +557,13 @@ describe('pagePick', () => {
 describe('the keyboard when a page loads', () => {
   let f, b, c, page;
   const bounds = { x: 0, y: 0, width: 100, height: 100 };
+  const nav = { isMainFrame: true, isSameDocument: false };
+  // A page loading: the web contents take the keyboard as it starts and
+  // again as the page arrives.
+  const starts = () => { c.emit('did-start-navigation', nav); c.emit('focus'); };
+  const arrives = () => { c.emit('focus'); c.emit('did-stop-loading'); };
+  const loadsByItself = () => { starts(); arrives(); };
+  const userClicks = () => { c.emit('input-event', {}, { type: 'mouseDown' }); c.emit('focus'); };
   beforeEach(() => {
     B._resetSession();
     f = fakes();
@@ -566,90 +573,172 @@ describe('the keyboard when a page loads', () => {
     b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
     b.place(bounds);
     c = f.views[0].webContents;
-    // Web contents take the keyboard as a load into them starts.
-    c.loadURL = function (u) { this.url = u; this.emit('focus'); return Promise.resolve(); };
-    c.navigationHistory = { canGoBack: () => true, canGoForward: () => false, goBack: vi.fn(() => { c.emit('focus'); }), goForward: vi.fn() };
+    c.loadURL = function (u) { this.url = u; loadsByItself(); return Promise.resolve(); };
+    c.reload = vi.fn(() => { loadsByItself(); });
+    c.navigationHistory = { canGoBack: () => true, canGoForward: () => true, goBack: vi.fn(() => { loadsByItself(); }), goForward: vi.fn(() => { loadsByItself(); }) };
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('hands it back to La Forge when the agent opens a page, and leaves the user\'s own loads alone', async () => {
+  it('hands it back to La Forge when the agent opens a page or goes back', async () => {
+    await b.open('localhost:3000', { keepKeyboard: true });
+    // Taken as the load started and as the page arrived: handed back both times.
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    b.back({ keepKeyboard: true });
+    expect(page.focus).toHaveBeenCalledTimes(4);
+    // The load over, the keyboard going to the browser is the user's doing.
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(4);
+  });
+
+  it('hands it back when the page loads by itself: a link the agent clicked, a redirect, a server\'s reload', () => {
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(4);
+  });
+
+  it('lets the user\'s own loads take it, from the address bar and the toolbar', async () => {
     await b.open('localhost:3000');
     expect(page.focus).not.toHaveBeenCalled();
+    for (const go of [() => b.back(), () => b.forward(), () => b.reload()]) {
+      page.emit('focus');
+      go();
+    }
+    expect(c.navigationHistory.goBack).toHaveBeenCalledTimes(1);
+    expect(c.navigationHistory.goForward).toHaveBeenCalledTimes(1);
+    expect(c.reload).toHaveBeenCalledTimes(1);
+    expect(page.focus).not.toHaveBeenCalled();
+    // And a page loading under the agent's is the user's once they ask for one.
     page.emit('focus');
-    await b.open('localhost:3000/a', { keepKeyboard: true });
+    starts();
     expect(page.focus).toHaveBeenCalledTimes(1);
-    // Taken twice in one load: handed back twice.
-    c.loadURL = function (u) { this.url = u; this.emit('focus'); this.emit('focus'); return Promise.resolve(); };
-    await b.open('localhost:3000/b', { keepKeyboard: true });
-    expect(page.focus).toHaveBeenCalledTimes(3);
-    // The load over, the user clicks in the browser: theirs.
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(3);
+    await b.open('localhost:3000/mine');
+    expect(page.focus).toHaveBeenCalledTimes(1);
   });
 
   it('leaves it in the browser when the user had put it there', async () => {
     c.emit('focus');
     await b.open('localhost:3000', { keepKeyboard: true });
+    loadsByItself();
     expect(page.focus).not.toHaveBeenCalled();
     // By what the web contents say, too.
     page.emit('focus');
     c.isFocused = () => true;
-    await b.open('localhost:3000/a', { keepKeyboard: true });
+    loadsByItself();
     expect(page.focus).not.toHaveBeenCalled();
     // Back in La Forge's page, it is kept there again.
     c.isFocused = () => false;
     page.emit('focus');
-    await b.open('localhost:3000/b', { keepKeyboard: true });
-    expect(page.focus).toHaveBeenCalledTimes(1);
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(2);
   });
 
-  it('hands it back when the agent goes back, for a moment after', () => {
+  it('keeps it out while the page is loading, and no longer', () => {
     vi.useFakeTimers();
-    b.back();
-    expect(page.focus).not.toHaveBeenCalled();
-    page.emit('focus');
-    b.back({ keepKeyboard: true });
-    expect(c.navigationHistory.goBack).toHaveBeenCalledTimes(2);
-    expect(page.focus).toHaveBeenCalledTimes(1);
+    const stops = c.listenerCount('did-stop-loading');
+    starts();
+    vi.advanceTimersByTime(5000);
     c.emit('focus');
     expect(page.focus).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(999);
+    // It moves on to another page before it has stopped: still the one load.
+    starts();
+    expect(page.focus).toHaveBeenCalledTimes(3);
+    expect(c.listenerCount('did-stop-loading')).toBe(stops + 1);
+    c.emit('did-stop-loading');
+    expect(c.listenerCount('did-stop-loading')).toBe(stops);
     c.emit('focus');
     expect(page.focus).toHaveBeenCalledTimes(3);
+    // A load that never stops is given up on.
+    page.emit('focus');
+    starts();
+    vi.advanceTimersByTime(29999);
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(5);
     vi.advanceTimersByTime(1);
     c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(3);
+    expect(page.focus).toHaveBeenCalledTimes(5);
+    expect(c.listenerCount('did-stop-loading')).toBe(stops);
+    // A frame inside the page, or a jump within it, is not a page loading.
+    page.emit('focus');
+    c.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+    c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+    c.emit('focus');
+    expect(page.focus).toHaveBeenCalledTimes(5);
   });
 
-  it('does not raise the window over another app', async () => {
-    f.win.isFocused = () => false;
+  it('gives a load the user asked for a moment to start, to be theirs', () => {
+    vi.useFakeTimers();
+    c.navigationHistory.goForward = vi.fn();
+    b.forward();
+    vi.advanceTimersByTime(999);
+    loadsByItself();
+    expect(page.focus).not.toHaveBeenCalled();
+    // Nothing started in that moment: what loads later is not theirs.
+    page.emit('focus');
+    b.forward();
+    vi.advanceTimersByTime(1000);
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    // Theirs until it has loaded, however long that takes.
+    page.emit('focus');
+    c.reload = vi.fn(() => { starts(); });
+    b.reload();
+    vi.advanceTimersByTime(8000);
+    c.emit('focus');
+    // It moves on to another page on the way: theirs still.
+    page.emit('focus');
+    starts();
+    expect(page.focus).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the user\'s click in the page have it while a page is loading, and not the agent\'s', async () => {
+    starts();
+    expect(page.focus).toHaveBeenCalledTimes(1);
+    // Their click: handed back a moment ago, it is given to the page.
+    c.focus = vi.fn(() => { c.emit('focus'); });
+    userClicks();
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    arrives();
+    expect(page.focus).toHaveBeenCalledTimes(1);
+    // The agent's click is not the user's: what it loads is kept out.
     await b.open('localhost:3000', { keepKeyboard: true });
+    page.emit('focus');
+    page.focus.mockClear();
+    c.debugger = { isAttached: () => true, attach: vi.fn(), sendCommand: vi.fn(async (m, p) => { if (p && p.type === 'mousePressed') c.emit('input-event', {}, { type: 'mouseDown' }); }) };
+    await b.click('1');
+    expect(c.debugger.sendCommand).toHaveBeenCalled();
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(2);
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    // The pointer moving over a page that is loading is not a click.
+    page.emit('focus');
+    starts();
+    c.emit('input-event', {}, { type: 'mouseMove' });
+    arrives();
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    expect(page.focus).toHaveBeenCalledTimes(4);
+    // Their click with no page loading says where they are, and asks for nothing.
+    c.emit('input-event', {}, { type: 'mouseDown' });
+    expect(c.focus).toHaveBeenCalledTimes(1);
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not raise the window over another app', () => {
+    f.win.isFocused = () => false;
+    loadsByItself();
     expect(page.focus).not.toHaveBeenCalled();
     // Nor was that the user's doing: in front again, it is kept as before.
     f.win.isFocused = () => true;
-    await b.open('localhost:3000/a', { keepKeyboard: true });
-    expect(page.focus).toHaveBeenCalledTimes(1);
-  });
-
-  it('hands it back when the agent\'s click or key sets a page loading', async () => {
-    await b.open('localhost:3000');
-    page.emit('focus');
-    c.debugger = { isAttached: () => true, attach: vi.fn(), sendCommand: vi.fn(async () => {}) };
-    await b.click('1');
-    expect(c.debugger.sendCommand).toHaveBeenCalled();
-    expect(page.focus).not.toHaveBeenCalled();
-    // The page the click led to takes it a moment later.
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(1);
-    await b.key('Enter');
-    c.emit('focus');
+    loadsByItself();
     expect(page.focus).toHaveBeenCalledTimes(2);
   });
 
-  it('lets a pick have it, while the agent\'s page is still loading too', async () => {
-    let loaded;
-    c.loadURL = function (u) { this.url = u; return new Promise((res) => { loaded = res; }); };
-    const opening = b.open('localhost:3000', { keepKeyboard: true });
+  it('lets a pick have it, while a page is still loading too', async () => {
+    c.url = 'http://localhost:3000/';
+    starts();
+    expect(page.focus).toHaveBeenCalledTimes(1);
+    page.focus.mockClear();
     const img = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') };
     c.capturePage = vi.fn(async () => img);
     // The pick puts the keyboard in the page; it ends with it back in La Forge.
@@ -658,8 +747,12 @@ describe('the keyboard when a page loads', () => {
     await b.pick();
     expect(c.focus).toHaveBeenCalledTimes(1);
     expect(page.focus).toHaveBeenCalledTimes(1);
-    loaded();
-    await opening;
+  });
+
+  it('keeps nothing when the page cannot say who has the keyboard', () => {
+    c.isFocused = () => { throw new Error('Object has been destroyed'); };
+    expect(() => loadsByItself()).not.toThrow();
+    expect(page.focus).not.toHaveBeenCalled();
   });
 
   it('stops listening to La Forge\'s page when it is closed', () => {
@@ -669,86 +762,12 @@ describe('the keyboard when a page loads', () => {
   });
 
   it('closes after its window has: a closed window no longer answers', () => {
+    starts();
     Object.defineProperty(f.win, 'webContents', { get() { throw new Error('Object has been destroyed'); } });
     f.win.isFocused = () => { throw new Error('Object has been destroyed'); };
+    expect(() => c.emit('focus')).not.toThrow();
     expect(() => b.destroy()).not.toThrow();
     expect(page.listenerCount('focus')).toBe(0);
     expect(c.closed).toBe(true);
-  });
-
-  it('keeps it while a page the agent set loading is still arriving, and no longer', () => {
-    vi.useFakeTimers();
-    const started = () => c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
-    // Going back starts a load: kept past the first moment, until the load stops.
-    c.navigationHistory.goBack = vi.fn(() => { started(); });
-    b.back({ keepKeyboard: true });
-    vi.advanceTimersByTime(5000);
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(1);
-    c.emit('did-stop-loading');
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(1);
-    // A load that never stops is given up on.
-    page.emit('focus');
-    b.back({ keepKeyboard: true });
-    vi.advanceTimersByTime(29999);
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(1);
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(2);
-    // A frame inside the page, or a jump within it, is not a page loading.
-    page.emit('focus');
-    c.navigationHistory.goBack = vi.fn(() => { c.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false }); c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true }); });
-    b.back({ keepKeyboard: true });
-    vi.advanceTimersByTime(1000);
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(2);
-    expect(c.listenerCount('did-start-navigation')).toBe(1);
-  });
-
-  it('keeps one moment for a run of the agent\'s keys, each making it longer', () => {
-    vi.useFakeTimers();
-    const before = c.listenerCount('did-start-navigation');
-    for (let i = 0; i < 20; i++) b.back({ keepKeyboard: true });
-    expect(c.listenerCount('did-start-navigation')).toBe(before + 1);
-    // A second from the last of them, not from the first.
-    vi.advanceTimersByTime(600);
-    b.back({ keepKeyboard: true });
-    vi.advanceTimersByTime(600);
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(22);
-    vi.advanceTimersByTime(400);
-    expect(c.listenerCount('did-start-navigation')).toBe(before);
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(22);
-    // And it starts again after.
-    page.emit('focus');
-    b.back({ keepKeyboard: true });
-    expect(page.focus).toHaveBeenCalledTimes(23);
-  });
-
-  it('stops keeping it when an agent\'s open gives up on a page that never loads', async () => {
-    vi.useFakeTimers();
-    c.loadURL = function (u) { this.url = u; return new Promise(() => {}); };
-    const opening = b.open('localhost:3000', { keepKeyboard: true });
-    await vi.advanceTimersByTimeAsync(29999);
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await opening;
-    c.emit('focus');
-    expect(page.focus).toHaveBeenCalledTimes(1);
-  });
-
-  it('lets the agent\'s input through when the page cannot say who has the keyboard', async () => {
-    await b.open('localhost:3000');
-    page.emit('focus');
-    c.debugger = { isAttached: () => true, attach: vi.fn(), sendCommand: vi.fn(async () => {}) };
-    c.isFocused = () => { throw new Error('Object has been destroyed'); };
-    await b.key('Enter');
-    expect(c.debugger.sendCommand).toHaveBeenCalled();
-    c.emit('focus');
-    expect(page.focus).not.toHaveBeenCalled();
   });
 });

@@ -40,7 +40,7 @@ const AGENT_INPUT_HOLD_MS = 300;       // how long the agent's input stays its o
 const PICK_HTML_MAX = 6000;            // characters of the picked element's HTML
 const PICK_TEXT_MAX = 600;
 const DEFAULT_SIZE = { width: 1024, height: 768 };
-const KEEP_MS = 1000;                  // how long after the agent goes back, clicks or presses a key a load may start that keeps the keyboard out
+const OWN_MS = 1000;                   // how long a load the user asked for has to start, to be theirs
 const SHOW_WAIT_MS = 3000;             // how long input waits for the browser's first showing
 
 // Addresses typed without a scheme that load over http: this machine.
@@ -647,13 +647,17 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
 
   const wc = () => view && view.webContents;
 
-  // Web contents take the keyboard when the app loads a page into them. A
-  // load the agent sets off (`keepKeyboard`, or its click or key) leaves
-  // it with the app's own page, where the user may be typing their next
-  // message: taken, it is handed straight back. Not when the user had put
-  // it in the browser themselves, and not from a pick, which asks for it.
+  // Web contents take the keyboard when a page loads in them: as the load
+  // starts, and again as the page arrives. It is the user's to give. So a
+  // page that loads leaves it with the app's own page, where the user may
+  // be typing their next message: taken, it is handed straight back.
+  // Whatever set the page loading: the agent, the page itself, a server
+  // that reloads it. Not a load the user asked for themselves (the address
+  // bar, the toolbar), and once they have put the keyboard in the browser
+  // (a click in the page, a pick) it stays there.
   let inBrowser = false;           // the user last had the keyboard in the browser
-  let keeping = 0;                 // loads under way that leave it where it was
+  let keeping = null;              // a page is loading that is not to take it
+  let own = null;                  // the user's own load is under way
   // The app's own page, read now: a window that has closed no longer says.
   const page = win.webContents;
   const _onPageFocus = () => { inBrowser = false; };
@@ -666,43 +670,44 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     } catch {}
   };
   if (page && typeof page.on === 'function') page.on('focus', _onPageFocus);
-  // Starts keeping it; returns what ends that, or null when the keyboard
-  // is the browser's already.
-  function _keepKeyboard(c) {
-    let theirs = inBrowser;
-    try { theirs = theirs || (typeof c.isFocused === 'function' && c.isFocused()); } catch { return null; }
-    if (theirs) return null;
-    keeping++;
-    let over = false;
-    return () => { if (!over) { over = true; keeping--; } };
-  }
-  // For what says nothing when it is done (going back, a click on a link):
-  // kept for a moment, and if a page starts loading in it, until that
-  // stops. The keyboard is taken as a load starts and as its page arrives.
-  let awhile = null;               // the moment being kept: a key after a key makes it longer, not another
-  function _keepKeyboardAWhile(c) {
-    if (awhile && awhile.c === c) { awhile.again(); return; }
-    const kept = c ? _keepKeyboard(c) : null;
-    if (!kept) return;
-    let timer = null, loading = false;
-    const wait = (ms) => { clearTimeout(timer); timer = setTimeout(end, ms); if (timer.unref) timer.unref(); };
-    const mine = { c, again: () => { if (!loading) wait(KEEP_MS); } };
+  // Something that lasts until the page stops loading, and `ms` at most.
+  function _lasting(c, ms, done) {
+    let over = false, timer = null, heard = false;
     const end = () => {
+      if (over) return;
+      over = true;
       clearTimeout(timer);
-      try { c.removeListener('did-start-navigation', onStart); c.removeListener('did-stop-loading', end); } catch {}
-      if (awhile === mine) awhile = null;
-      kept();
+      try { c.removeListener('did-stop-loading', end); } catch {}
+      done();
     };
-    const onStart = (details) => {
-      if (!details || !details.isMainFrame || details.isSameDocument) return;
-      loading = true;
-      c.removeListener('did-start-navigation', onStart);
-      c.once('did-stop-loading', end);
-      wait(LOAD_TIMEOUT_MS);
-    };
-    c.on('did-start-navigation', onStart);
-    awhile = mine;
-    wait(KEEP_MS);
+    const wait = (n) => { clearTimeout(timer); timer = setTimeout(end, n); if (timer.unref) timer.unref(); };
+    wait(ms);
+    return { end, untilLoaded: () => { if (!heard) { heard = true; c.once('did-stop-loading', end); } wait(LOAD_TIMEOUT_MS); } };
+  }
+  // A load the user asked for: the keyboard goes to its page, as in any
+  // browser. For OWN_MS when it turns out to load nothing.
+  function _ownLoad(c) {
+    if (keeping) keeping.end();
+    if (own) own.end();
+    const mine = own = _lasting(c, OWN_MS, () => { if (own === mine) own = null; });
+  }
+  // A page starts loading in the browser.
+  function _onLoadStart(c) {
+    if (own) { own.untilLoaded(); return; }
+    if (keeping) { keeping.untilLoaded(); return; }
+    let theirs = inBrowser;
+    try { theirs = theirs || (typeof c.isFocused === 'function' && c.isFocused()); } catch { return; }
+    if (theirs) return;
+    const mine = keeping = _lasting(c, LOAD_TIMEOUT_MS, () => { if (keeping === mine) keeping = null; });
+    mine.untilLoaded();
+  }
+  // The user's own click in the page puts the keyboard there, also while
+  // a page is loading: handed back a moment ago, it is given to the page.
+  function _onUserClick(c) {
+    inBrowser = true;
+    if (!keeping) return;
+    keeping.end();
+    try { if (typeof c.isFocused !== 'function' || !c.isFocused()) c.focus(); } catch {}
   }
 
   function state() {
@@ -760,8 +765,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     c.on('will-attach-webview', (e) => e.preventDefault());
     c.on('focus', _onBrowserFocus);
     c.on('did-start-navigation', (details) => {
-      if (details && details.isMainFrame && !details.isSameDocument) { lastError = null; consoleLines.length = 0; _endPick(); }
+      if (details && details.isMainFrame && !details.isSameDocument) { lastError = null; consoleLines.length = 0; _endPick(); _onLoadStart(c); }
     });
+    // The agent's clicks arrive as the user's do; they are told apart as its keys are.
+    c.on('input-event', (e, input) => { if (!_agentInput && input && input.type === 'mouseDown') _onUserClick(c); });
     // ⇧⌘S (⇧Ctrl+S off the Mac) while the page has the keyboard: the
     // user asks to pick, as from the button by the address bar.
     c.on('before-input-event', (e, input) => {
@@ -839,8 +846,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     ensure();
     const c = wc();
     lastError = null;
-    // Kept until the page has loaded, or this gives up waiting for it.
-    const kept = opts && opts.keepKeyboard ? _keepKeyboard(c) : null;
+    if (!(opts && opts.keepKeyboard)) _ownLoad(c);
     try {
       await _withTimeout(c.loadURL(url), LOAD_TIMEOUT_MS, 'Loading ' + url);
     } catch (e) {
@@ -850,8 +856,6 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
         lastError = String((e && e.message) || e).replace(/^Error:\s*/, '');
       }
       if (e.code === 'ETIMEDOUT') lastError = 'The page is still loading after ' + (LOAD_TIMEOUT_MS / 1000) + ' seconds.';
-    } finally {
-      if (kept) kept();
     }
     _tell();
     return state();
@@ -866,11 +870,11 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   }
   const back = (opts) => _nav((c, h) => {
     if (!h.canGoBack()) return;
-    if (opts && opts.keepKeyboard) _keepKeyboardAWhile(c);
+    if (!(opts && opts.keepKeyboard)) _ownLoad(c);
     h.goBack();
   });
-  const forward = () => _nav((c, h) => { if (h.canGoForward()) h.goForward(); });
-  const reload = () => _nav((c) => c.reload());
+  const forward = () => _nav((c, h) => { if (h.canGoForward()) { _ownLoad(c); h.goForward(); } });
+  const reload = () => _nav((c) => { _ownLoad(c); c.reload(); });
   const stop = () => _nav((c) => c.stop());
 
   function _page() {
@@ -927,11 +931,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   async function _asAgent(fn) {
     _notPicking();
     _agentInput++;
-    try {
-      // A page its click or key sets loading does not take the keyboard either.
-      _keepKeyboardAWhile(wc());
-      return await fn();
-    } finally { setTimeout(() => { _agentInput--; }, AGENT_INPUT_HOLD_MS); }
+    try { return await fn(); } finally { setTimeout(() => { _agentInput--; }, AGENT_INPUT_HOLD_MS); }
   }
   function _notPicking() {
     if (_pickEnd) throw _err('EBUSY', 'The user is picking something in the page. Wait for them to finish, then try again.');
