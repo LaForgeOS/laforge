@@ -576,6 +576,7 @@ const CodeView = (() => {
   // place at once, before it is read, so the count holds across quick
   // drops; one removed, or left behind by a folder change, while it reads
   // is dropped.
+  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   async function _addFiles(list) {
     const gen = _gen;
     const max = AttachmentUtils.MAX_COUNT;
@@ -583,7 +584,10 @@ const CodeView = (() => {
     for (const file of list) {
       if (_attach.length >= max) { _addMsg({ role: 'note', text: `Up to ${max} files go with a message. Send these first, or remove one to add another.` }); break; }
       const kind = AttachmentUtils.classify(file);
-      if (kind !== 'image' && kind !== 'text') { _addMsg({ role: 'note', text: `${file.name} can't go with a message in Code. Images and text files can.` }); continue; }
+      // An image of a kind every provider reads. Another kind (SVG, HEIC)
+      // would stay in the kept turns and fail each later call.
+      const ok = kind === 'text' || (kind === 'image' && IMAGE_TYPES.includes(String(file.type).toLowerCase()));
+      if (!ok) { _addMsg({ role: 'note', text: `${file.name} can't go with a message in Code. PNG, JPEG, WebP and GIF images and text files can.` }); continue; }
       const cap = AttachmentUtils.maxBytes(kind);
       if (file.size > cap) { _addMsg({ role: 'note', text: `${file.name} is too large. Files like this can be up to ${Math.round(cap / 1048576)} MB.` }); continue; }
       const f = { id: 'a' + (++_attachSeq), kind, name: file.name || (kind === 'image' ? 'Pasted image' : 'File'), reading: true };

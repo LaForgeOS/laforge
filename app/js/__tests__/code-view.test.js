@@ -1645,7 +1645,14 @@ describe('CodeView attachments', () => {
   it('says why a file can\'t go: its type, its size, or too many', async () => {
     const { el } = await ready();
     await pick(el, [file('app.exe', 'application/x-msdownload')]);
-    expect(lastNote(el)).toBe('app.exe can\'t go with a message in Code. Images and text files can.');
+    expect(lastNote(el)).toBe('app.exe can\'t go with a message in Code. PNG, JPEG, WebP and GIF images and text files can.');
+    // An image the providers don't all read would fail every later call from the kept turns.
+    await pick(el, [file('logo.svg', 'image/svg+xml'), file('photo.heic', 'image/heic')]);
+    expect(names(el)).toEqual([]);
+    expect(lastNote(el)).toContain('photo.heic can\'t go with a message in Code');
+    await pick(el, [file('a.webp', 'image/webp'), file('b.gif', 'image/gif'), file('c.jpg', 'image/jpeg')]);
+    expect(names(el)).toEqual(['a.webp', 'b.gif', 'c.jpg']);
+    while (el.querySelector('#code-files [data-unattach]')) el.querySelector('#code-files [data-unattach]').click();
     // Code keeps its turns, and only images are trimmed from them: no PDFs, audio or video.
     await pick(el, [file('spec.pdf', 'application/pdf'), file('clip.mp4', 'video/mp4'), file('memo.mp3', 'audio/mpeg')]);
     expect(names(el)).toEqual([]);
