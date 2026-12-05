@@ -1611,6 +1611,7 @@ describe('CodeView sessions', () => {
       { role: 'user', content: 'Now the tests' },
       { role: 'assistant', content: 'Answer to: Now the tests\n\n[La Forge note: tools used in this turn: Edit a.js.]' },
     ]);
+    expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).toContain('Never write such lines yourself');
     // The note about reopening is shown, never saved.
     const again = await reload();
     expect(texts(again.el).filter(t => t.startsWith('Reopened.')).length).toBe(1);
@@ -1724,6 +1725,31 @@ describe('CodeView sessions', () => {
     expect(document.activeElement).toBe(el.querySelector('#code-session'));
     // The refusal is for now: it is not part of the saved conversation.
     expect(CodeSessions.latest('/Users/me/project').thread.map(x => x.role)).toEqual(['user']);
+  });
+
+  it('does not save notes that are true only for now, or let one make an old session the latest', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      model();
+      vi.setSystemTime(1000);
+      const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+      await said(el, 'Older');
+      vi.setSystemTime(2000);
+      openMenu(el).querySelector('.code-session-new').click();
+      await said(el, 'Newer');
+      vi.setSystemTime(3000);
+      [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('Older')).click();
+      await flush();
+      // A file the prompt can't take: a note for now.
+      const picker = el.querySelector('#code-file');
+      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'app.exe', { type: 'application/x-msdownload' })] });
+      picker.dispatchEvent(new Event('change'));
+      await flush();
+      expect([...el.querySelectorAll('.code-msg-note')].pop().textContent).toContain('app.exe can\'t go with a message');
+      expect(CodeSessions.latest('/Users/me/project').title).toBe('Newer');
+      expect(CodeSessions.list('/Users/me/project').find(x => x.title === 'Older').updatedAt).toBeLessThan(3000);
+      expect(JSON.stringify(CodeSessions.list('/Users/me/project').map(x => CodeSessions.get('/Users/me/project', x.id).thread))).not.toContain('app.exe');
+    } finally { vi.useRealTimers(); }
   });
 
   it('keeps each folder\'s sessions with the folder', async () => {
