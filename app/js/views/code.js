@@ -1422,9 +1422,15 @@ ${_esc(_draft)}</textarea>
       // late): it says nothing, and the size watch below settles it.
       else if (same || performance.now() - userAt < USER_MS) _atFoot = false;
     });
-    // A step opened or closed in the thread changes its height with no
-    // scroll: the reader stays with what they opened.
-    box.addEventListener('toggle', () => { look(); _atFoot = gap() <= 4; }, true);
+    // A step the reader opens or closes changes the thread's height with
+    // no scroll: they stay with what they opened. Theirs is a click on its
+    // summary (a key on it clicks it too): a step drawn open toggles as
+    // well, and says nothing about where the reader is.
+    let byHand = null;
+    box.addEventListener('click', (e) => { const sum = e.target.closest ? e.target.closest('summary') : null; byHand = sum ? sum.parentNode : null; }, true);
+    box.addEventListener('toggle', (e) => { if (e.target !== byHand) return; byHand = null; look(); _atFoot = gap() <= 4; }, true);
+    // A screenshot in a step takes its room when it arrives.
+    box.addEventListener('load', settle, true);
     if (typeof ResizeObserver === 'function') {
       const watch = _footWatch = new ResizeObserver(() => { if (box.isConnected) settle(); else watch.disconnect(); });
       watch.observe(box);
@@ -1448,7 +1454,9 @@ ${_esc(_draft)}</textarea>
     _keepFoot(box);
   }
 
-  function _addMsg(m) {
+  // `must`: shown wherever the reader is. Their own message is, and so is
+  // a note for now only, unless its caller says it answers nothing they did.
+  function _addMsg(m, must = m.role === 'user' || !!m.temp) {
     _thread.push(m);
     // A note for now only (`temp`) is not part of the saved conversation,
     // and must not make its session the folder's latest.
@@ -1460,7 +1468,7 @@ ${_esc(_draft)}</textarea>
     const working = box.querySelector('.code-ask, .code-plan, .code-msg-working');
     if (working) working.insertAdjacentHTML('beforebegin', _msgHTML(m));
     else box.insertAdjacentHTML('beforeend', _msgHTML(m));
-    _follow(m.role === 'user' || !!m.temp);
+    _follow(must);
   }
 
   function _paintWorking() {
