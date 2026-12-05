@@ -19,8 +19,10 @@
    The agent reads, lists and searches the folder on its own, and asks
    before it edits or writes a file, runs a command, opens a web page or
    clicks, types or presses keys on one (CodeTools). The permission mode in
-   the prompt bar and "Always allow" answers last for the session and are
-   cleared when the folder changes.
+   the prompt bar (ModeMenu: Ask first, Accept edits, Plan, Full access)
+   and "Always allow" answers last for the session and are cleared when
+   the folder changes. In Plan the agent only reads: its side-effect calls
+   are refused until the user approves the plan it wrote.
 ═══════════════════════════════════════════════════════════════════ */
 
 const CodeView = (() => {
@@ -42,10 +44,20 @@ const CodeView = (() => {
   const LIVE_OUT_LINES = 12;
   const PREVIEW_LINES = 40;         // lines of a new file shown in its permission prompt
   const MODES = [
-    { id: 'ask', label: 'Ask before edits' },
-    { id: 'edits', label: 'Edit automatically' },
-    { id: 'bypass', label: 'Bypass permissions' },
+    { id: 'ask', label: 'Ask first', note: 'Asks before editing files, running commands or opening websites.' },
+    { id: 'edits', label: 'Accept edits', note: 'Edits files in this folder without asking. Still asks before commands and websites.' },
+    { id: 'plan', label: 'Plan', note: 'Reads and plans only. Changes nothing until you approve the plan.' },
+    { id: 'full', label: 'Full access', note: 'Edits, runs commands and opens websites without asking.', risk: true },
   ];
+  const MODE_ID = 'code-mode';
+  // What the model is told while Plan is on: with each message, and as the
+  // result of any side-effect call it makes anyway.
+  const PLAN_NOTE = '(Plan mode is on. Only read: list, search and read files, and look at the browser. Do not edit or write files, run commands, or open or act on web pages; those calls are refused. Finish with a short numbered plan of the changes you would make, then stop. The user approves the plan before anything changes.)';
+  const PLAN_REFUSAL = 'Code is in plan mode, so nothing may change yet. Keep reading, then give the user your plan and stop; they approve it before you edit files, run commands or use websites.';
+  const PLAN_GO = 'The plan is approved. Go ahead and carry it out.';
+  // With the first message after Plan is left, however it was left: the
+  // notes above stay in the history, and nothing else says they are over.
+  const PLAN_OFF = '(Plan mode is off now. You may edit files, run commands and use websites again; the user is still asked first where their permission mode says so.)';
 
   let _el = null;
   let _ws = null;            // { root, name } of the open folder
@@ -69,6 +81,9 @@ const CodeView = (() => {
   const _allowCmds = new Set();       // command prefixes allowed for the session
   const _allowSites = new Set();      // websites (host:port) allowed for the session
   let _pending = null;                // { gen, d, input, resolve } while a prompt waits
+  let _planReady = false;             // a plan waits for the user's go-ahead
+  let _planTold = false;              // the model has been told Plan is on, and not yet that it is off
+  let _planTells = 0;                 // how many times it was told: a message's note, or a refused call
   // The command the agent is running: its tag and id from the host's
   // 'start' event, and its output so far for the working line.
   let _agentRun = null;               // { tag, id, out }
@@ -201,6 +216,9 @@ const CodeView = (() => {
     _lastThought = '';
     _answer(false);
     _mode = 'ask';
+    _planReady = false;
+    _planTold = false;
+    _planTells = 0;
     _allowEdits = false;
     _allowLong.clear();
     _allowCmds.clear();
@@ -242,7 +260,7 @@ const CodeView = (() => {
             <textarea id="code-input" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code"></textarea>
             <div class="code-prompt-bar">
               <div class="code-prompt-opts">
-                <select id="code-mode" class="code-model" aria-label="Permissions">${MODES.map(m => `<option value="${m.id}"${m.id === _mode ? ' selected' : ''}>${_esc(m.label)}</option>`).join('')}</select>
+                ${ModeMenu.html(MODE_ID, { label: 'Permission mode', modes: MODES, value: _mode })}
                 <select id="code-model" class="code-model" aria-label="Model">${_modelOptions()}</select>
               </div>
               <button type="submit" class="code-send" id="code-send" aria-label="Send"></button>
@@ -314,11 +332,7 @@ const CodeView = (() => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!_busyNow()) _send(); }
     });
     input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; });
-    el.querySelector('#code-mode').addEventListener('change', (e) => {
-      _mode = MODES.some(m => m.id === e.target.value) ? e.target.value : 'ask';
-      // A prompt waiting now is answered by the new mode if it covers it.
-      if (_pending && _preapproved(_pending.d)) _answer(true);
-    });
+    ModeMenu.mount(MODE_ID, _setMode);
     el.querySelector('#code-model').addEventListener('change', (e) => {
       // The last line goes to Models › Keys; the model stays as it was.
       if (e.target.value === KEYS_OPTION) {
@@ -493,19 +507,23 @@ const CodeView = (() => {
     return !!(entry && entry.vision === false);
   }
 
-  async function _send() {
+  // `say` sends those words instead of what the prompt box holds (the
+  // go-ahead for a plan), and leaves the box as it is.
+  async function _send(say) {
     const input = _el && _el.querySelector('#code-input');
     if (!input) return;
-    const text = input.value.trim();
+    const text = say || input.value.trim();
     if (!text || _busyNow()) return;
     const model = (_el.querySelector('#code-model') || {}).value || 'gemini-2-5-flash';
-    if (_cantSee(model)) {
+    // The go-ahead takes no files: what is picked waits for the next message.
+    const files = say ? [] : _attach;
+    if (files.length && _cantSee(model)) {
       _addMsg({ role: 'note', text: 'This model can\'t see the screenshot. Pick a model that reads images, or remove it.' });
       return;
     }
-    input.value = '';
-    input.style.height = 'auto';
-    _addMsg({ role: 'user', text, ...(_attach.length ? { files: _attach.map(f => f.name) } : {}) });
+    if (!say) { input.value = ''; input.style.height = 'auto'; }
+    if (_planReady) { _planReady = false; _paintPlan(); }
+    _addMsg({ role: 'user', text, ...(files.length ? { files: files.map(f => f.name) } : {}) });
 
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user && !_isOwnKey(model)) {
@@ -533,16 +551,20 @@ const CodeView = (() => {
 
     _convoBlueprint.config.llm_engine = model;
     // What was picked goes with this message once it really goes out.
-    const files = _attach;
-    _attach = [];
-    _paintAttach();
+    if (files.length) { _attach = []; _paintAttach(); }
     const turnState = { gen: _gen, stopAsked: false };
     _turn = turnState;
     _lastThought = '';
     _paintSend();
     _paintWorking();
     let turn = null, failure = null;
-    try { turn = await (files.length ? _convo.send(text + '\n\n(Attached: ' + files.map(f => f.name).join(', ') + ')', files) : _convo.send(text)); }
+    // Plan mode rides each message, since the system prompt is fixed when
+    // the conversation starts; so does the news that it is over.
+    const planNote = _mode === 'plan' ? PLAN_NOTE : _planTold ? PLAN_OFF : '';
+    if (planNote === PLAN_NOTE) { _planTold = true; _planTells++; }
+    const tellsAtSend = _planTells;
+    const out = text + (files.length ? '\n\n(Attached: ' + files.map(f => f.name).join(', ') + ')' : '') + (planNote ? '\n\n' + planNote : '');
+    try { turn = await (files.length ? _convo.send(out, files) : _convo.send(out)); }
     catch (e) { failure = e; }
     if (_turn === turnState) { _turn = null; _agentRun = null; }
     // The folder changed while this reply was on its way: it belongs to
@@ -557,9 +579,21 @@ const CodeView = (() => {
     else if (turnState.stopAsked || (turn && turn.stopped)) _addMsg({ role: 'note', text: 'Stopped.' });
     else if (failure) _addMsg({ role: 'note', text: 'Something went wrong: ' + (failure.message || String(failure)) });
     else if (turn && turn.error) _addMsg({ role: 'note', text: String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ') });
-    else _addMsg({ role: 'assistant', text: (turn && turn.text) || '' });
+    else {
+      _addMsg({ role: 'assistant', text: (turn && turn.text) || '' });
+      // The news that Plan is over has reached the history only now: a
+      // turn that is stopped or fails can be dropped from it whole, note
+      // and all, so until a turn ends well the note goes again.
+      if (planNote === PLAN_OFF && _planTells === tellsAtSend) _planTold = false;
+      // A reply written in Plan is the plan: offer the go-ahead under it.
+      // Only a turn that knew: it began in Plan, or had a call refused
+      // after Plan was picked while it ran.
+      const knew = planNote === PLAN_NOTE || _planTells !== tellsAtSend;
+      _planReady = _mode === 'plan' && knew && !!String((turn && turn.text) || '').trim();
+    }
     _paintSend();
     _paintWorking();
+    _paintPlan();
   }
 
   function _stop() {
@@ -576,28 +610,54 @@ const CodeView = (() => {
 
   /* ── Permissions ────────────────────────────────────────────────── */
 
+  function _setMode(id) {
+    _mode = MODES.some(m => m.id === id) ? id : 'ask';
+    ModeMenu.set(MODE_ID, _mode);
+    // A plan's go-ahead is offered only while Plan is on.
+    if (_mode !== 'plan' && _planReady) { _planReady = false; _paintPlan(); }
+    // A prompt waiting now is answered by the new mode: yes if it covers
+    // the call, refused with Plan's reason if it is Plan. A long step's
+    // price is left waiting.
+    if (!_pending || _pending.d.kind === 'cost') return;
+    if (_mode === 'plan') _answer(false, false, _planRefusal().refuse);
+    else if (_preapproved(_pending.d)) _answer(true);
+  }
+
+  // The gate's answer to a side-effect call while Plan is on.
+  function _planRefusal() {
+    _planTold = true;
+    _planTells++;
+    return { refuse: PLAN_REFUSAL };
+  }
+
   // Whether the mode or an "Always allow" answer covers a call already.
   function _preapproved(d) {
     // A long step's price is money, not file safety: no mode covers it.
     if (d.kind === 'cost') return _allowLong.has(_costKey(d));
-    if (_mode === 'bypass') return true;
+    // Plan covers nothing, whatever was allowed before it was picked.
+    if (_mode === 'plan') return false;
+    if (_mode === 'full') return true;
     if (d.kind === 'edit' || d.kind === 'write') return _mode === 'edits' || _allowEdits;
     if (d.kind === 'run') return [..._allowCmds].some(p => CodeTools.prefixCovers(p, d.command));
     if (d.kind === 'browse' || d.kind === 'page') return !!d.site && _allowSites.has(d.site);
     return false;
   }
 
-  // ToolRegistry's approval gate: resolves true to run the call.
+  // ToolRegistry's approval gate: resolves true to run the call, false for
+  // the user's no, and { refuse } while Plan is on.
   async function _ask(req, gen) {
     if (gen !== _gen || typeof CodeTools === 'undefined') return false;
     const d = CodeTools.describe(req.tool, req.input);
     if (d.kind === 'other') return false;
+    if (_mode === 'plan') return _planRefusal();
     if (d.kind === 'browse') d.site = CodeTools.siteOf(d.url);
     if (d.kind === 'page') {
       // An action on the page is judged by the site it is on now.
       let st = null;
       try { st = _browser() ? await _browser().state() : null; } catch { st = null; }
       if (gen !== _gen) return false;
+      // Plan may have been picked while the page was asked where it is.
+      if (_mode === 'plan') return _planRefusal();
       d.url = (st && st.url) || '';
       d.site = CodeTools.siteOf(d.url);
     }
@@ -611,10 +671,44 @@ const CodeView = (() => {
         _paintAsk(true);
       });
     }
+    if (ok !== true) return ok;
     // What was allowed is this site: the browser refuses the call if the
     // page has moved to another one by the time it runs.
-    if (ok && web) CodeTools.approveSite(req.input, d.site);
-    return ok;
+    if (web) CodeTools.approveSite(req.input, d.site);
+    return true;
+  }
+
+  // The go-ahead for a plan, at the end of the thread: it leaves Plan for
+  // the mode picked and tells the agent to carry the plan out.
+  function _paintPlan() {
+    const box = _threadBox();
+    if (!box) return;
+    const old = box.querySelector('.code-plan');
+    if (old) old.remove();
+    if (!_planReady || _mode !== 'plan' || _busyNow()) return;
+    box.insertAdjacentHTML('beforeend', `<div class="code-plan" role="group" aria-label="Plan">
+        <div class="code-ask-q"><span class="status-dot dot-a" aria-hidden="true"></span><span>Go ahead with this plan?</span></div>
+        <p class="code-ask-note">Approving leaves Plan mode and tells Code to carry the plan out.</p>
+        <div class="code-ask-btns">
+          <button type="button" class="btn btn-primary btn-sm" data-plan="edits">Yes, accept edits</button>
+          <button type="button" class="btn btn-sm" data-plan="ask">Yes, ask first</button>
+          <button type="button" class="btn btn-sm" data-plan="keep">Keep planning</button>
+        </div>
+      </div>`);
+    const card = box.lastElementChild;
+    card.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-plan]');
+      if (!b || !_planReady) return;
+      const to = b.dataset.plan;
+      _planReady = false;
+      _paintPlan();
+      const input = _el.querySelector('#code-input');
+      if (input) input.focus();
+      if (to === 'keep') return;
+      _setMode(to);
+      _send(PLAN_GO);
+    });
+    box.scrollTop = box.scrollHeight;
   }
 
   // What an "Always allow" on long steps covers: this model at this price a
@@ -634,7 +728,8 @@ const CodeView = (() => {
     });
   }
 
-  function _answer(ok, always) {
+  // `refuse` answers with a reason of the gate's own instead of yes or no.
+  function _answer(ok, always, refuse) {
     const p = _pending;
     if (!p) return;
     _pending = null;
@@ -644,7 +739,7 @@ const CodeView = (() => {
       else if (p.d.kind === 'cost') _allowLong.add(_costKey(p.d));
       else _allowEdits = true;
     }
-    p.resolve(!!ok);
+    p.resolve(refuse ? { refuse } : !!ok);
     _paintAsk();
   }
 
@@ -750,7 +845,7 @@ const CodeView = (() => {
     _lastThought = thought;
     const d = typeof CodeTools !== 'undefined' ? CodeTools.describe(step.action, step.actionInput) : { kind: 'other', title: String(step.action) };
     const obs = String(step.observation == null ? '' : step.observation);
-    let status = /^Action blocked/.test(obs) ? 'denied' : /^Stopped:/.test(obs) ? 'stopped' : /^Error:/.test(obs) ? 'error' : 'ok';
+    let status = /^Action blocked/.test(obs) && obs.endsWith(PLAN_REFUSAL) ? 'planned' : /^Action blocked/.test(obs) ? 'denied' : /^Stopped:/.test(obs) ? 'stopped' : /^Error:/.test(obs) ? 'error' : 'ok';
     let detail = obs;
     try {
       const r = JSON.parse(obs);
@@ -768,6 +863,7 @@ const CodeView = (() => {
         }
       }
     } catch { /* not JSON: an error or a plain result, shown as it is */ }
+    if (status === 'planned') detail = '';
     if (detail.length > STEP_DETAIL_MAX) detail = detail.slice(0, STEP_DETAIL_MAX) + '\n…';
     // A screenshot shows in its step line, as the model saw it.
     const image = (Array.isArray(step.images) ? step.images : []).find(u => SHOT_URL.test(u)) || null;
@@ -804,7 +900,7 @@ const CodeView = (() => {
     if (m.role === 'note') return `<div class="code-msg code-msg-note">${_esc(m.text)}</div>`;
     if (m.role === 'tool') {
       const dot = { ok: 'dot-g', error: 'dot-r', denied: 'dot-r', stopped: 'dot-r' }[m.status] || 'dot-i';
-      const label = m.status === 'denied' ? 'Denied: ' + m.title : m.status === 'stopped' ? 'Not run: ' + m.title : m.title;
+      const label = m.status === 'denied' ? 'Denied: ' + m.title : m.status === 'stopped' ? 'Not run: ' + m.title : m.status === 'planned' ? 'Left for the plan: ' + m.title : m.title;
       const sr = m.status === 'error' ? '<span class="sr-only"> (failed)</span>' : '';
       const shot = m.image && SHOT_URL.test(m.image) ? `<img class="code-step-shot" src="${_attr(m.image)}" alt="${_attr('Screenshot: ' + (m.detail || 'the page').split('\n')[0])}">` : '';
       return `<details class="code-msg code-step"${shot ? ' open' : ''}><summary><span class="status-dot ${dot}" aria-hidden="true"></span><span class="code-step-title">${_esc(label)}</span>${sr}</summary>${shot}${m.detail ? `<pre class="code-step-out">${_esc(m.detail)}</pre>` : ''}</details>`;
@@ -823,6 +919,7 @@ const CodeView = (() => {
       ? _thread.map(_msgHTML).join('')
       : `<div class="code-thread-empty">Ask Code to do something in <strong>${_esc(_ws.name)}</strong>. It asks before it changes a file or runs a command.</div>`;
     _paintAsk();
+    _paintPlan();
   }
 
   function _addMsg(m) {
@@ -831,7 +928,7 @@ const CodeView = (() => {
     if (!box) return;
     const empty = box.querySelector('.code-thread-empty');
     if (empty) empty.remove();
-    const working = box.querySelector('.code-ask, .code-msg-working');
+    const working = box.querySelector('.code-ask, .code-plan, .code-msg-working');
     if (working) working.insertAdjacentHTML('beforebegin', _msgHTML(m));
     else box.insertAdjacentHTML('beforeend', _msgHTML(m));
     box.scrollTop = box.scrollHeight;
@@ -1189,7 +1286,6 @@ const CodeView = (() => {
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;
     _turn = null;
-    _mode = 'ask';
     _termHistory = [];
     _termHistoryAt = -1;
     _treeSeq = 0;
