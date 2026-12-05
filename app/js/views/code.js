@@ -281,10 +281,7 @@ const CodeView = (() => {
               <span>${_esc(_ws.name)}</span>
             </button>
             <div class="code-chat-tools">
-              <button type="button" class="code-icon-btn" data-panel="files" aria-label="Files" title="${_attr('Files ' + FILES_KEY.label)}" aria-keyshortcuts="${FILES_KEY.aria}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-folder"/></svg></button>
-              <button type="button" class="code-icon-btn" data-panel="terminal" aria-label="Terminal" title="Terminal"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-terminal"/></svg></button>
-              <button type="button" class="code-icon-btn" data-panel="diff" aria-label="Diff" title="Diff"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-diff"/></svg></button>
-              ${_browser() ? `<button type="button" class="code-icon-btn" data-panel="browser" aria-label="Browser" title="Browser"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-globe"/></svg></button>` : ''}
+              ${TABS.filter(t => t !== 'browser' || _browser()).map(t => `<button type="button" class="code-icon-btn" data-panel="${t}" aria-label="${TAB_INFO[t].label}" title="${_attr(TAB_INFO[t].label + ' ' + _keyLabel(t))}" aria-keyshortcuts="${_keyAria(t)}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${TAB_INFO[t].icon}"/></svg></button>`).join('\n              ')}
             </div>
           </header>
           <div class="code-thread" id="code-thread" role="log" aria-live="polite" aria-label="Messages"></div>
@@ -333,8 +330,8 @@ const CodeView = (() => {
   function _bind(el) {
     el.querySelector('#code-change-folder').addEventListener('click', _openFolder);
     el.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => _showPanel(b.dataset.panel, true, true)));
-    document.removeEventListener('keydown', _onShortcut);
-    document.addEventListener('keydown', _onShortcut);
+    document.removeEventListener('keydown', _onShortcut, true);
+    document.addEventListener('keydown', _onShortcut, true);
     const tabs = [...el.querySelectorAll('.code-panel-tab')];
     tabs.forEach((b, i) => {
       b.addEventListener('click', () => _showPanel(b.dataset.tab, false, true));
@@ -366,6 +363,9 @@ const CodeView = (() => {
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!_busyNow()) _send(); }
+      // Escape stops the turn, as the stop button does.
+      // (Not while an input method is composing: there Escape cancels its candidates.)
+      else if (e.key === 'Escape' && !e.isComposing && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
     });
     input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; });
     // Files for the next message: picked with +, dropped on the prompt, or
@@ -403,15 +403,33 @@ const CodeView = (() => {
     });
   }
 
-  // ⇧⌘F (Ctrl+Shift+F off the Mac) opens or closes the Files panel, as in Claude.
+  // Each panel tab opens or closes with Shift and the platform's command
+  // key plus its letter: ⇧⌘F Files, ⇧⌘T Terminal, ⇧⌘D Diff, ⇧⌘B Browser
+  // (Ctrl+Shift off the Mac). Caught before the focused element sees it,
+  // so the terminal doesn't also send the key to its shell.
   const MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || '');
-  const FILES_KEY = MAC ? { label: '⇧⌘F', aria: 'Shift+Meta+F' } : { label: 'Ctrl+Shift+F', aria: 'Control+Shift+F' };
+  const TAB_INFO = {
+    files: { label: 'Files', icon: 'folder', key: 'F' },
+    terminal: { label: 'Terminal', icon: 'terminal', key: 'T' },
+    diff: { label: 'Diff', icon: 'diff', key: 'D' },
+    browser: { label: 'Browser', icon: 'globe', key: 'B' },
+  };
+  const _keyLabel = (tab) => (MAC ? '⇧⌘' : 'Ctrl+Shift+') + TAB_INFO[tab].key;
+  const _keyAria = (tab) => (MAC ? 'Shift+Meta+' : 'Control+Shift+') + TAB_INFO[tab].key;
   function _onShortcut(e) {
-    if (!_el || !_el.querySelector('.code-view') || e.defaultPrevented || e.repeat || !e.shiftKey || e.altKey) return;
-    if (String(e.key).toLowerCase() !== 'f' && e.code !== 'KeyF') return;
+    if (!_el || !_el.querySelector('.code-view') || e.repeat || !e.shiftKey || e.altKey) return;
     if (!(MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return;
+    // The letter the key types; its position on the keyboard only where
+    // the layout types no Latin letter there, so each tab has one chord.
+    const letter = /^[a-z]$/i.test(String(e.key)) ? String(e.key).toUpperCase() : String(e.code || '').replace(/^Key/, '');
+    const tab = TABS.find(t => TAB_INFO[t].key === letter);
+    if (!tab || (tab === 'browser' && !_browser())) return;
+    // A dialog over the page (a modal, the command palette) keeps its keys.
+    const a = document.activeElement;
+    if (a && !_el.contains(a) && a.closest('[role="dialog"], .modal-overlay, .cmd-palette')) return;
     e.preventDefault();
-    _showPanel('files', true, true);
+    e.stopPropagation();
+    _showPanel(tab, true, true);
   }
 
   // `enter`: the user asked for this tab (a click, its key), so the
@@ -421,8 +439,12 @@ const CodeView = (() => {
     const s = _panelState();
     if (!_el || !_el.querySelector('.code-view')) return;
     if (toggle && s.open && s.tab === tab) {
+      // Focus inside the panel would be lost with it: it goes to the tab's toggle.
+      const panel = _el.querySelector('.code-panel');
+      const inside = !!panel && panel.contains(document.activeElement);
       _savePanel({ ...s, open: false });
       _paintPanelState();
+      if (inside) { const t = _el.querySelector(`[data-panel="${tab}"]`); if (t) t.focus(); }
       return;
     }
     _savePanel({ open: true, tab });
@@ -1593,7 +1615,7 @@ const CodeView = (() => {
     // another page; only the DOM goes, and the browser is hidden.
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
-    document.removeEventListener('keydown', _onShortcut);
+    document.removeEventListener('keydown', _onShortcut, true);
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;
