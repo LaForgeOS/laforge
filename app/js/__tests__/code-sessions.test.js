@@ -77,6 +77,11 @@ describe('CodeSessions', () => {
     expect(localStorage.getItem(Utils.KEYS.codeSessions)).not.toContain('base64');
   });
 
+  it('keeps a note that something failed marked as one', () => {
+    const r = CodeSessions.save(ROOT, { thread: [{ role: 'user', text: 'go' }, { role: 'note', text: 'Something went wrong: offline', error: true }, { role: 'note', text: 'Stopped.' }] });
+    expect(CodeSessions.get(ROOT, r.id).thread.slice(1)).toEqual([{ role: 'note', text: 'Something went wrong: offline', error: true }, { role: 'note', text: 'Stopped.' }]);
+  });
+
   it('gives the agent back what was said and which tools each turn used', () => {
     const thread = [
       ...turn('rename it', 'Renamed.', ['Edit a.js', 'Run npm test']),

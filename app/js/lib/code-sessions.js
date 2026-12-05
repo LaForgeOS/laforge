@@ -115,7 +115,7 @@ const CodeSessions = (() => {
     }
     if (m.role !== 'user' && m.role !== 'assistant' && m.role !== 'note') return null;
     const files = Array.isArray(m.files) ? m.files.slice(0, 8).map(n => _clean(n, 200)) : [];
-    return { role: m.role, text: _cut(m.text, TEXT_MAX), ...(files.length ? { files } : {}), ...(m.final ? { final: true } : {}) };
+    return { role: m.role, text: _cut(m.text, TEXT_MAX), ...(files.length ? { files } : {}), ...(m.final ? { final: true } : {}), ...(m.error ? { error: true } : {}) };
   }
 
   /* The conversation as plain turns that always alternate: each message

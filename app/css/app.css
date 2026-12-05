@@ -11202,6 +11202,10 @@ body.preview-active .nice-ai {
 }
 .code-msg-files { display:block; margin-top:4px; color:var(--text-muted); font-size:var(--text-xs); }
 .code-msg-note, .code-msg-working { color:var(--text-muted); font-size:var(--text-sm); }
+/* A note that something failed: ink, with the stop dot centred on its
+   first line (the note may wrap). */
+.code-msg-error { display:flex; align-items:flex-start; gap:8px; color:var(--text); }
+.code-msg-error .status-dot { margin-top:calc((1em * var(--lh-base) - 8px) / 2); }
 .code-working-line { display:flex; align-items:center; gap:8px; }
 .code-working-out,
 .code-step-out,

@@ -88,6 +88,10 @@ const CodeView = (() => {
   let _turn = null;          // { gen, stopAsked } while a reply is on its way
   let _lastThought = '';     // the agent's text shown before its last tool call
   let _attach = [];          // what the user picked in the browser, for the next message
+  // What is typed in the prompt box, kept here too: the box is drawn anew
+  // whenever the view comes back, and a message that could not go out
+  // (signed out, a failed turn) must still be there after a trip to sign in.
+  let _draft = '';
   let _tasks = [];           // the agent's task list (update_tasks), shown above the prompt
   let _tasksFolded = null;   // the user's choice once they fold or open it; null until then
 
@@ -243,6 +247,7 @@ const CodeView = (() => {
 
   function _resetForFolder(ws) {
     _gen++;
+    _draft = '';
     // The old folder's shell ends with it (the desktop app has ended it
     // already); a new one starts in the new folder.
     if (_termPane) { _termPane.unmount(); _termPane = null; }
@@ -405,13 +410,12 @@ const CodeView = (() => {
     if (id && _session && _session.id === id) { _closeSessions(true); return; }
     const s = id ? CodeSessions.get(_ws.root, id) : null;
     if (id && !s) { _closeSessions(true); return; }
-    const typed = (_el.querySelector('#code-input') || {}).value || '';
+    _keepDraft();
     _resetConversation();
     _loadSession(s);
     _renderWorkspace(_el);
     const input = _el.querySelector('#code-input');
     if (!input) return;
-    if (typed) { input.value = typed; input.dispatchEvent(new Event('input')); }
     input.focus();
   }
 
@@ -456,7 +460,7 @@ const CodeView = (() => {
           <div class="sr-only" id="code-tasks-status" role="status"></div>
           <form class="code-prompt" id="code-prompt">
             <div class="nc-files" id="code-files">${_attachHTML()}</div>
-            <textarea id="code-input" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code"></textarea>
+            <textarea id="code-input" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">${_esc(_draft)}</textarea>
             <div class="code-prompt-bar">
               <div class="code-prompt-opts">
                 <button type="button" class="code-icon-btn" id="code-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
@@ -538,7 +542,8 @@ const CodeView = (() => {
       // (Not while an input method is composing: there Escape cancels its candidates.)
       else if (e.key === 'Escape' && !e.isComposing && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
     });
-    input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; });
+    input.addEventListener('input', () => { _draft = input.value; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; });
+    if (_draft) input.dispatchEvent(new Event('input'));
     // Files for the next message: picked with +, dropped on the prompt, or
     // pasted into it (a screenshot from the clipboard).
     const picker = el.querySelector('#code-file');
@@ -806,6 +811,37 @@ const CodeView = (() => {
     return !!(entry && entry.vision === false);
   }
 
+  // The box's words into _draft, before the box is drawn anew.
+  function _keepDraft() {
+    const input = _el && _el.querySelector('#code-input');
+    if (input) _draft = input.value;
+  }
+
+  // Puts words in the prompt box (and none: clears it), sized to fit.
+  function _setBox(text) {
+    _draft = text;
+    const input = _el && _el.querySelector('#code-input');
+    if (!input) return;
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  // Why a message can't go out on this model right now, or ''.
+  function _blocked(model) {
+    const user = typeof State !== 'undefined' ? State.get('user') : null;
+    if (!user && !_isOwnKey(model)) return 'La Forge\'s hosted models need a La Forge account. Sign in, or add your own API key (Manage API keys, at the end of the model menu) and pick one of its models.';
+    if (typeof AgentExecutor === 'undefined') return 'The agent is not loaded. Reload the app and try again.';
+    return '';
+  }
+
+  // A note about right now: marked as a failure, never saved with the
+  // session, and not repeated when it is already the last thing said.
+  function _noteNow(text) {
+    const last = _thread[_thread.length - 1];
+    if (last && last.role === 'note' && last.text === text) return;
+    _addMsg({ role: 'note', error: true, temp: true, text });
+  }
+
   // `say` sends those words instead of what the prompt box holds (the
   // go-ahead for a plan), and leaves the box as it is.
   async function _send(say) {
@@ -824,21 +860,14 @@ const CodeView = (() => {
       _addMsg({ role: 'note', text: 'This model can\'t see images. Pick a model that reads them, or remove the image.' });
       return;
     }
-    if (!say) { input.value = ''; input.style.height = 'auto'; }
+    // What can't go out stays in the box, with the reason under the thread.
+    const blocked = _blocked(model);
+    if (blocked) { _keepDraft(); _noteNow(blocked); return; }
+    if (!say) _setBox('');
     if (_planReady) { _planReady = false; _paintPlan(); }
     // A finished list has had its say: the next piece of work starts clean.
     if (_tasks.length && _tasks.every(t => t.status === 'done')) _tasks = [];
     _addMsg({ role: 'user', text, ...(files.length ? { files: files.map(f => f.name) } : {}) });
-
-    const user = typeof State !== 'undefined' ? State.get('user') : null;
-    if (!user && !_isOwnKey(model)) {
-      _addMsg({ role: 'note', text: 'La Forge\'s hosted models need a La Forge account. Sign in, or add your own API key (the key button above) and pick one of its models.' });
-      return;
-    }
-    if (typeof AgentExecutor === 'undefined') {
-      _addMsg({ role: 'note', text: 'The agent is not loaded. Reload the app and try again.' });
-      return;
-    }
 
     if (!_convo) {
       const gen = _gen;
@@ -886,8 +915,16 @@ const CodeView = (() => {
     // the late answer into the history.
     if (turn && turn.costDeclined && !turnState.stopAsked) _addMsg({ role: 'note', text: 'Stopped before the long step. It was not charged.' });
     else if (turnState.stopAsked || (turn && turn.stopped)) _addMsg({ role: 'note', text: 'Stopped.' });
-    else if (failure) _addMsg({ role: 'note', text: 'Something went wrong: ' + (failure.message || String(failure)) });
-    else if (turn && turn.error) _addMsg({ role: 'note', text: String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ') });
+    else if (failure || (turn && turn.error)) {
+      const why = (failure ? 'Something went wrong: ' + (failure.message || String(failure)) : String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ')).trim();
+      _addMsg({ role: 'note', error: true, text: /[.!?]$/.test(why) ? why : why + '.' });
+      // The message comes back to an empty box, to send again. Said in a
+      // note of its own that is not saved: it is true only for now.
+      if (!say && !_draft.trim()) {
+        _setBox(text);
+        _addMsg({ role: 'note', temp: true, text: 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : ', to send again.') });
+      }
+    }
     else {
       _addMsg({ role: 'assistant', text: (turn && turn.text) || '', final: true });
       // The news that Plan is over has reached the history only now: a
@@ -1020,6 +1057,10 @@ const CodeView = (() => {
       const b = e.target.closest('[data-plan]');
       if (!b || !_planReady) return;
       const to = b.dataset.plan;
+      // A go-ahead that can't go out (signed out since) leaves the card
+      // where it is, with the reason.
+      const blocked = to === 'keep' ? '' : _blocked((_el.querySelector('#code-model') || {}).value || 'gemini-2-5-flash');
+      if (blocked) { _noteNow(blocked); return; }
       _planReady = false;
       _paintPlan();
       const input = _el.querySelector('#code-input');
@@ -1284,7 +1325,11 @@ const CodeView = (() => {
 
   function _msgHTML(m) {
     if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files">${_esc('Attached: ' + m.files.join(', '))}</span>` : ''}</div>`;
-    if (m.role === 'note') return `<div class="code-msg code-msg-note">${_esc(m.text)}</div>`;
+    if (m.role === 'note') {
+      return m.error
+        ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`
+        : `<div class="code-msg code-msg-note">${_esc(m.text)}</div>`;
+    }
     if (m.role === 'tool') {
       const dot = { ok: 'dot-g', error: 'dot-r', denied: 'dot-r', stopped: 'dot-r' }[m.status] || 'dot-i';
       const label = m.status === 'denied' ? 'Denied: ' + m.title : m.status === 'stopped' ? 'Not run: ' + m.title : m.status === 'planned' ? 'Left for the plan: ' + m.title : m.title;
@@ -1840,6 +1885,7 @@ const CodeView = (() => {
   function destroy() {
     // The conversation and the terminal keep running while the user is on
     // another page; only the DOM goes, and the browser is hidden.
+    _keepDraft();
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
     document.removeEventListener('keydown', _onShortcut, true);
