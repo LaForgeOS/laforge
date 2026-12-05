@@ -991,6 +991,19 @@ describe('CodeView agent tools', () => {
       tall = 600;
       step(1);
       expect(box.scrollTop).toBe(600);
+      // A screenshot's step is drawn open, and its picture takes its room
+      // when it arrives: the turn is still followed.
+      tall = 620;
+      opts.onStep({ action: 'browser_screenshot', actionInput: {}, observation: JSON.stringify({ url: 'http://localhost:3000/', title: 'App' }), images: ['data:image/jpeg;base64,QUJD'] });
+      expect(box.scrollTop).toBe(620);
+      const shot = box.querySelector('details[open] > .code-step-shot');
+      tall = 700;
+      shot.parentNode.dispatchEvent(new Event('toggle'));
+      shot.dispatchEvent(new Event('load'));
+      expect(box.scrollTop).toBe(700);
+      tall = 720;
+      step('after it');
+      expect(box.scrollTop).toBe(720);
       // The reader scrolls up: what the turn adds stays below them.
       readerTo(100);
       tall = 900;
@@ -1808,11 +1821,34 @@ describe('CodeView sessions', () => {
       expect(box.scrollTop).toBe(1720);
       tall = 1700;
       resized();
-      // A step opened at the foot: the reader stays with it.
+      // A step the reader opens at the foot (a click on its summary, then
+      // its toggle): they stay with it.
+      const step = document.createElement('details');
+      step.innerHTML = '<summary>Step</summary><img>';
+      box.appendChild(step);
+      step.firstChild.dispatchEvent(new Event('click', { bubbles: true }));
       tall = 1740;
-      box.querySelector('.code-msg').dispatchEvent(new Event('toggle'));
+      step.dispatchEvent(new Event('toggle'));
       resized();
       expect(box.scrollTop).toBe(1700);
+      box.scrollTop = 1740;
+      box.dispatchEvent(new Event('scroll'));
+      // A step drawn open toggles with no click, and its picture arrives
+      // late: that says nothing of the reader, and the foot is kept.
+      tall = 1900;
+      step.dispatchEvent(new Event('toggle'));
+      resized();
+      expect(box.scrollTop).toBe(1900);
+      tall = 2100;
+      step.lastChild.dispatchEvent(new Event('load'));
+      expect(box.scrollTop).toBe(2100);
+      // Not from where the reader has moved it to.
+      box.scrollTop = 400;
+      box.dispatchEvent(new Event('scroll'));
+      tall = 2200;
+      step.lastChild.dispatchEvent(new Event('load'));
+      expect(box.scrollTop).toBe(400);
+      tall = 1740;
       box.scrollTop = 1740;
       box.dispatchEvent(new Event('scroll'));
       // After a reload as well, with the old thread no longer watched.
