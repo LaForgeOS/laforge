@@ -873,8 +873,7 @@ ${_esc(_draft)}</textarea>
     const last = _thread[_thread.length - 1];
     if (last && last.role === 'note' && last.text === text) {
       // Already said: it is brought back into view instead.
-      const box = _threadBox();
-      if (box) box.scrollTop = box.scrollHeight;
+      if (_threadBox()) _follow(true);
       return;
     }
     _addMsg({ role: 'note', error: true, temp: true, text });

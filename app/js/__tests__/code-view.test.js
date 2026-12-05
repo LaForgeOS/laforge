@@ -716,10 +716,13 @@ describe('CodeView in the desktop app', () => {
     expect(el.querySelector('#code-input').value).toBe('hello');
     expect(el.querySelector('.code-msg-error .status-dot.dot-r')).not.toBeNull();
     expect(CodeSessions.list('/Users/me/project')).toEqual([]);
-    // Pressing Enter again does not stack the same note: it comes back into view.
+    // Pressing Enter again does not stack the same note: it comes back into
+    // view, from wherever the reader has scrolled to.
     const thread = el.querySelector('#code-thread');
     Object.defineProperty(thread, 'scrollHeight', { configurable: true, value: 700 });
+    thread.dispatchEvent(new Event('wheel'));
     thread.scrollTop = 0;
+    thread.dispatchEvent(new Event('scroll'));
     submitPrompt(el);
     await flush();
     expect(el.querySelectorAll('.code-msg-note').length).toBe(1);
