@@ -396,14 +396,17 @@ const CodeView = (() => {
 
   // Opens a saved session, or a new one for ''. Not while a turn runs:
   // its reply belongs to the conversation on screen. What is typed in the
-  // prompt box stays there.
+  // prompt box stays there, and so do the files added to it: they wait for
+  // the next message, whichever session it goes to.
   function _switchSession(id) {
     if (_busyNow()) { _refuse('Code is still working. Stop it first, then switch sessions.'); return; }
     if (id && _session && _session.id === id) { _closeSessions(true); return; }
     const s = id ? CodeSessions.get(_ws.root, id) : null;
     if (id && !s) { _closeSessions(true); return; }
     const typed = (_el.querySelector('#code-input') || {}).value || '';
+    const files = _attach;
     _resetConversation();
+    _attach = files;
     _loadSession(s);
     _renderWorkspace(_el);
     const input = _el.querySelector('#code-input');
@@ -767,7 +770,6 @@ const CodeView = (() => {
   // is dropped.
   const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   async function _addFiles(list) {
-    const gen = _gen;
     const max = AttachmentUtils.MAX_COUNT;
     const reads = [];
     for (const file of list) {
@@ -785,9 +787,12 @@ const CodeView = (() => {
         if (kind === 'text') f.text = data; else f.dataUrl = data;
         delete f.reading;
       }, () => {
+        // Said only of a file still wanted: not of one removed, or left
+        // behind by a folder change, while it was read.
+        const wanted = _attach.includes(f);
         _attach = _attach.filter(x => x !== f);
-        if (gen === _gen) _addMsg({ role: 'note', temp: true, text: `${f.name} could not be read. Try adding it again.` });
-      }).then(() => { if (gen === _gen) _paintAttach(); }));
+        if (wanted && _el) _addMsg({ role: 'note', temp: true, text: `${f.name} could not be read. Try adding it again.` });
+      }).then(() => _paintAttach()));
     }
     _paintAttach();
     await Promise.all(reads);
