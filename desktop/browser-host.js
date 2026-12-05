@@ -41,6 +41,7 @@ const PICK_HTML_MAX = 6000;            // characters of the picked element's HTM
 const PICK_TEXT_MAX = 600;
 const DEFAULT_SIZE = { width: 1024, height: 768 };
 const OWN_MS = 1000;                   // how long a load the user asked for has to start, to be theirs
+const PICK_TAIL_MS = 500;               // how long after a pick a press in the page still belongs to it
 const EARLY_MS = 100;                  // how long before a load is heard to start its page may have taken the keyboard
 const SHOW_WAIT_MS = 3000;             // how long input waits for the browser's first showing
 
@@ -660,6 +661,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   let keeping = null;              // a page is loading that is not to take it
   let own = null;                  // the user's own load is under way
   let tookAt = 0;                  // when the browser took it from the app's page, with no click of the user's since
+  let pickedAt = 0;                // when a pick last ended
   // The app's own page, read now: a window that has closed no longer says.
   const page = win.webContents;
   const _onPageFocus = () => { inBrowser = false; tookAt = 0; };
@@ -722,7 +724,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   function _onUserClick(c) {
     // A click that picks something is not the user going to the page: the
     // pick has the keyboard, and gives it back to the app's page.
-    if (_pickEnd) return;
+    // Nor is the second press of a double click that picked it.
+    if (_pickEnd || Date.now() - pickedAt < PICK_TAIL_MS) return;
     inBrowser = true;
     tookAt = 0;
     if (!keeping) return;
@@ -1135,7 +1138,11 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
         try { await _withTimeout(c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pageUnpick) }]), SCRIPT_TIMEOUT_MS, 'Closing the picker'); } catch {}
       }
       // The keyboard goes back to La Forge, for the message about the pick.
-      if (!replaced && win.webContents && !win.webContents.isDestroyed()) win.webContents.focus();
+      // Not asked of the window: closed, it throws.
+      if (!replaced) {
+        pickedAt = Date.now();
+        try { if (page && !page.isDestroyed()) page.focus(); } catch {}
+      }
     }
   }
 

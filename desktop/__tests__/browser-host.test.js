@@ -877,11 +877,26 @@ describe('the keyboard when a page loads', () => {
     c.emit('input-event', {}, { type: 'mouseDown' });
     picked({ marks: true });
     await picking;
+    // The second press of a double click lands after the pick is over: the pick's still.
+    c.emit('input-event', {}, { type: 'mouseDown' });
     expect(c.focus).toHaveBeenCalledTimes(1);
     const back = page.focus.mock.calls.length;
     // The slow page arrives: still kept out.
     c.emit('focus');
     expect(page.focus).toHaveBeenCalledTimes(back + 1);
+  });
+
+  it('ends a pick quietly after the window has closed', async () => {
+    c.url = 'http://localhost:3000/';
+    c.focus = vi.fn();
+    c.answer = (code) => (code.includes('pagePick') ? new Promise(() => {}) : true);
+    const picking = b.pick();
+    await new Promise((r) => setTimeout(r, 0));
+    Object.defineProperty(f.win, 'webContents', { get() { throw new Error('Object has been destroyed'); } });
+    page.isDestroyed = () => true;
+    await b.cancelPick();
+    await expect(picking).resolves.toEqual({ cancelled: true });
+    expect(page.focus).not.toHaveBeenCalled();
   });
 
   it('tells the agent\'s press from the user\'s without the debugger, and never takes a tap for the agent\'s', async () => {
@@ -937,10 +952,15 @@ describe('the keyboard when a page loads', () => {
     expect(page.focus).not.toHaveBeenCalled();
   });
 
-  it('stops listening to La Forge\'s page when it is closed', () => {
+  it('stops listening to La Forge\'s page when it is closed, and to a load of the user\'s', () => {
     expect(page.listenerCount('focus')).toBe(1);
+    const stops = c.listenerCount('did-stop-loading');
+    c.reload = vi.fn(() => { c.emit('did-start-navigation', nav); });
+    b.reload();
+    expect(c.listenerCount('did-stop-loading')).toBe(stops + 1);
     b.destroy();
     expect(page.listenerCount('focus')).toBe(0);
+    expect(c.listenerCount('did-stop-loading')).toBe(stops);
   });
 
   it('closes after its window has: a closed window no longer answers', () => {
