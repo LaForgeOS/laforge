@@ -11325,6 +11325,17 @@ body.preview-active .nice-ai {
 .code-file-body { margin:0; padding:12px; color:var(--text); font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base); white-space:pre; }
 .code-file-more { padding:8px 12px; color:var(--text-muted); font-size:var(--text-xs); }
 
+/* The terminal (TerminalPanel): xterm.js draws in .term-holder and scrolls
+   itself, so the panel body around it does not. Its text, background,
+   font and size are read from this element's computed style. */
+.code-panel-body:has(> .term-panel) { overflow:hidden; }
+.term-panel {
+  flex:1; min-height:0; min-width:0; padding:8px 4px 8px 12px;
+  background:var(--bg2); color:var(--text); font-family:var(--font-m); font-size:var(--text-sm);
+}
+.term-holder { width:100%; height:100%; }
+.term-panel[data-state="failed"] { color:var(--text-muted); }
+
 .code-term { flex:1; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
 .code-term-out {
   flex:1; min-height:0; margin:0; padding:12px; overflow:auto;

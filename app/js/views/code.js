@@ -8,7 +8,9 @@
 
    Layout, after Claude Code's: the conversation on the left with the
    prompt bar under it; a closable panel on the right with Files, Terminal
-   and Browser tabs. The browser is a web page the desktop app draws over
+   and Browser tabs. The terminal is the user's own shell in the folder
+   (TerminalPanel, desktop/pty-host.js); where the desktop app can't run
+   one, the tab runs single commands instead. The browser is a web page the desktop app draws over
    the Browser tab's viewport (NiceDesktop.browser, desktop/browser-host.js);
    the user and the agent share it.
 
@@ -103,7 +105,9 @@ const CodeView = (() => {
   let _readSeq = 0;              // the latest file click wins
 
 
-  // Terminal tab
+  // Terminal tab: the real terminal (TerminalPanel) while the tab shows.
+  // What follows it is the fallback that runs one command at a time.
+  let _termPane = null;
   let _termText = '';
   // While a command runs: its tag, the id the host's 'start' event gives
   // it, and whether Stop was asked for before that id came.
@@ -206,8 +210,14 @@ const CodeView = (() => {
   /** Opens one of the desktop app's recent folders by its id. */
   const openRecent = (id) => _switchFolder(host => host.openRecent(id));
 
+  const _termKey = (ws) => 'code:' + ws.root;
+
   function _resetForFolder(ws) {
     _gen++;
+    // The old folder's shell ends with it (the desktop app has ended it
+    // already); a new one starts in the new folder.
+    if (_termPane) { _termPane.unmount(); _termPane = null; }
+    if (_ws && typeof TerminalPanel !== 'undefined') TerminalPanel.close(_termKey(_ws));
     _ws = ws;
     _thread = [];
     _attach = [];
@@ -961,6 +971,7 @@ const CodeView = (() => {
     const tab = _panelState().tab;
     // Re-rendering the Browser tab keeps the page placed (no blink).
     if (_webPane) { _webPane.unmount({ keep: tab === 'browser' }); _webPane = null; }
+    if (_termPane) { _termPane.unmount(); _termPane = null; }
     if (tab === 'terminal') _renderTerminal(); else if (tab === 'browser') _renderBrowser(); else _renderFiles();
   }
 
@@ -1130,6 +1141,22 @@ const CodeView = (() => {
   function _renderTerminal() {
     const body = _el && _el.querySelector('#code-panel-body');
     if (!body) return;
+    if (typeof TerminalPanel !== 'undefined' && TerminalPanel.available()) {
+      // A closed panel starts no shell: it starts when the tab first shows.
+      if (!_panelState().open) { body.innerHTML = ''; return; }
+      _termPane = TerminalPanel.mount(body, {
+        key: _termKey(_ws),
+        label: 'Terminal in ' + _ws.name,
+        // This computer can't run one: the tab runs single commands
+        // instead, and says why once.
+        onUnavailable: (why) => {
+          if (_termPane) { _termPane.unmount(); _termPane = null; }
+          _termText += 'The terminal could not start here, so this tab runs one command at a time.' + (why ? ' (' + why + ')' : '') + '\n';
+          if (_el && _panelState().tab === 'terminal') _renderTerminal();
+        },
+      });
+      return;
+    }
     body.innerHTML = `
       <div class="code-term">
         <pre class="code-term-out" id="code-term-out"></pre>
@@ -1272,6 +1299,7 @@ const CodeView = (() => {
     // The conversation and the terminal keep running while the user is on
     // another page; only the DOM goes, and the browser is hidden.
     if (_webPane) { _webPane.unmount(); _webPane = null; }
+    if (_termPane) { _termPane.unmount(); _termPane = null; }
     document.removeEventListener('keydown', _onShortcut);
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
@@ -1282,6 +1310,7 @@ const CodeView = (() => {
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (typeof BrowserPanel !== 'undefined') BrowserPanel._reset();
     _resetForFolder(null);
+    if (typeof TerminalPanel !== 'undefined') TerminalPanel._reset();
     document.removeEventListener(_ownKeysEvent(), _onOwnKeys);
     if (typeof LLMConfig !== 'undefined' && LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onOwnKeys);
     _el = null;
