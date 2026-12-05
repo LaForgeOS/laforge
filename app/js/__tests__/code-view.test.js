@@ -1341,6 +1341,16 @@ describe('CodeView agent tools', () => {
         expect(box.scrollTop).toBe(200);
         latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -50 }));
         expect(box.scrollTop).toBe(150);
+        // And as it is pressed (a Control-click).
+        const press = (ctrlKey) => document.body.dispatchEvent(new MouseEvent('mousedown', { ctrlKey, bubbles: true }));
+        press(true);
+        ctrlWheel();
+        expect(box.scrollTop).toBe(200);
+        press(false);
+        ctrlWheel();
+        expect(box.scrollTop).toBe(200);
+        latest.dispatchEvent(new WheelEvent('wheel', { deltaY: -50 }));
+        expect(box.scrollTop).toBe(150);
       } finally {
         Object.defineProperty(Navigator.prototype, 'platform', platform);
       }
@@ -1406,6 +1416,17 @@ describe('CodeView agent tools', () => {
     }
   });
 
+
+  it('stops listening for the Control key when the view goes', async () => {
+    await started();
+    const off = vi.spyOn(document, 'removeEventListener');
+    try {
+      CodeView.destroy();
+      for (const type of ['keyup', 'mousemove', 'mousedown']) expect(off.mock.calls.some(c => c[0] === type && c[2] === true)).toBe(true);
+    } finally {
+      off.mockRestore();
+    }
+  });
   it('turns a call down on Deny or Escape', async () => {
     const { el, opts } = await started();
     const first = opts.onApprovalNeeded(edit);
