@@ -1773,6 +1773,136 @@ describe('CodeView sessions', () => {
   });
 });
 
+describe('CodeView task list', () => {
+  const tasks = (list) => ({ action: 'update_tasks', actionInput: { tasks: list }, observation: '{"tasks":3,"done":1}' });
+  async function working() {
+    const model = slowModel();
+    const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'go');
+    await flush();
+    return { el, host, model, opts: model.opts() };
+  }
+  const shown = (el) => [...el.querySelectorAll('#code-tasks .code-task')].map(t => t.dataset.status + ': ' + t.querySelector('.code-task-text').textContent);
+
+  it('shows nothing until the agent keeps a list', async () => {
+    const { el } = await working();
+    expect(el.querySelector('#code-tasks').hidden).toBe(true);
+  });
+
+  it('shows the agent\'s tasks above the prompt with what is done, and no step line for them', async () => {
+    const { el, opts } = await working();
+    opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename <b>greet</b>', status: 'in_progress' }, { text: 'Run the tests', status: 'pending' }]));
+    const box = el.querySelector('#code-tasks');
+    expect(box.hidden).toBe(false);
+    expect(box.nextElementSibling.nextElementSibling.id).toBe('code-prompt');
+    expect(box.getAttribute('aria-live')).toBe('off');
+    // Screen readers get one line, not the whole list each time.
+    expect(el.querySelector('#code-tasks-status').textContent).toBe('Tasks: 1 of 3 done. Now: Rename <b>greet</b>.');
+    expect(shown(el)).toEqual(['done: Read the code', 'in_progress: Rename <b>greet</b>', 'pending: Run the tests']);
+    expect(box.querySelector('.code-tasks-count').textContent).toBe('1 of 3 done');
+    expect(box.querySelector('.code-task-text b')).toBeNull();
+    expect([...box.querySelectorAll('.code-task .sr-only')].map(s => s.textContent)).toEqual([' (done)', ' (in progress)', ' (to do)']);
+    expect(box.querySelector('[data-status="in_progress"] .status-dot.dot-a')).not.toBeNull();
+    expect(el.querySelector('.code-step')).toBeNull();
+    opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'done' }]));
+    expect(box.querySelector('.code-tasks-count').textContent).toBe('2 of 2 done');
+  });
+
+  it('keeps the list folded once the user folds it, and across a repaint', async () => {
+    const { el, opts } = await working();
+    opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
+    const details = () => el.querySelector('#code-tasks details');
+    details().open = false;
+    details().dispatchEvent(new Event('toggle'));
+    opts.onStep(tasks([{ text: 'One', status: 'done' }]));
+    expect(details().open).toBe(false);
+    CodeView.destroy();
+    const again = await mountView(CodeView);
+    await flush();
+    expect(again.el.querySelector('#code-tasks details').open).toBe(false);
+    expect(again.el.querySelector('#code-tasks .code-tasks-count').textContent).toBe('1 of 1 done');
+  });
+
+  it('starts folded in a narrow window, with the task in hand in its summary, until the user opens it', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = (q) => ({ matches: q === '(max-width:900px)', addEventListener() {}, removeEventListener() {} });
+    try {
+      const { el, opts } = await working();
+      opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }]));
+      const details = () => el.querySelector('#code-tasks details');
+      expect(details().open).toBe(false);
+      expect(details().querySelector('.code-tasks-now').textContent).toBe('Rename greet');
+      details().open = true;
+      details().dispatchEvent(new Event('toggle'));
+      opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'done' }]));
+      expect(details().open).toBe(true);
+      expect(details().querySelector('.code-tasks-now')).toBeNull();
+    } finally { window.matchMedia = real; }
+  });
+
+  it('shows a task as in hand only while Code works: a stopped turn leaves it not finished', async () => {
+    const { el, model, opts } = await working();
+    opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }]));
+    expect(el.querySelector('#code-tasks .status-dot.dot-a')).not.toBeNull();
+    submitPrompt(el);
+    model.reply.resolve({ stopped: true });
+    await flush();
+    expect(shown(el)).toEqual(['done: Read the code', 'paused: Rename greet']);
+    expect(el.querySelector('#code-tasks .status-dot')).toBeNull();
+    expect(el.querySelector('#code-tasks [data-status="paused"] .sr-only').textContent).toBe(' (not finished)');
+    expect(el.querySelector('#code-tasks-status').textContent).toBe('Tasks: 1 of 2 done.');
+  });
+
+  it('starts the next piece of work without a list that was all done, and keeps one that was not', async () => {
+    const send = vi.fn(async () => ({ text: 'ok' }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'go');
+    await flush();
+    const opts = AgentExecutor.converse.mock.calls[0][1];
+    opts.onStep(tasks([{ text: 'One', status: 'done' }, { text: 'Two', status: 'pending' }]));
+    submitPrompt(el, 'more');
+    await flush();
+    expect(shown(el)).toEqual(['done: One', 'pending: Two']);
+    opts.onStep(tasks([{ text: 'One', status: 'done' }, { text: 'Two', status: 'done' }]));
+    submitPrompt(el, 'something else');
+    await flush();
+    expect(el.querySelector('#code-tasks').hidden).toBe(true);
+  });
+
+  it('keeps the thread at its end when the list appears', async () => {
+    const { el, opts } = await working();
+    const thread = el.querySelector('#code-thread');
+    Object.defineProperty(thread, 'scrollHeight', { configurable: true, value: 900 });
+    thread.scrollTop = 0;
+    opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
+    expect(thread.scrollTop).toBe(900);
+  });
+
+  it('leaves the list as it was when the call failed, and shows that as a step', async () => {
+    const { el, opts } = await working();
+    opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
+    opts.onStep({ action: 'update_tasks', actionInput: { tasks: 'nope' }, observation: 'Error: Tool "update_tasks" failed: bad input' });
+    expect(shown(el)).toEqual(['pending: One']);
+    expect(el.querySelector('.code-step-title').textContent).toBe('Updated the task list');
+  });
+
+  it('clears the list with the conversation', async () => {
+    const { host, el, opts } = await working();
+    opts.onStep(tasks([{ text: 'One', status: 'pending' }]));
+    host.openFolder.mockResolvedValueOnce({ root: '/Users/me/other', name: 'other' });
+    el.querySelector('#code-change-folder').click();
+    await flush();
+    expect(el.querySelector('#code-tasks').hidden).toBe(true);
+  });
+
+  it('tells the agent about the task list', async () => {
+    const { model } = await working();
+    expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).toContain('update_tasks');
+    expect(model.send).toHaveBeenCalled();
+  });
+});
+
 describe('CodeView attachments', () => {
   const names = (el) => [...el.querySelectorAll('#code-files .nc-file-name')].map(n => n.textContent);
   const lastNote = (el) => [...el.querySelectorAll('.code-msg-note')].pop().textContent;
