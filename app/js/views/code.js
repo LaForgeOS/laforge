@@ -1712,6 +1712,14 @@ ${_esc(_draft)}</textarea>
 
   const _join = (dir, name) => dir === '.' ? name : dir + '/' + name;
 
+  // The numbers beside an opened file's lines, one a line. A last line
+  // that only ends the file has none.
+  function _lineNumbers(content) {
+    const text = String(content || '');
+    const n = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+    return Array.from({ length: Math.max(1, n) }, (_, i) => i + 1).join('\n');
+  }
+
   // A link is a folder once it has listed like one. An open one is listed
   // again before it is drawn, so a link that stopped pointing at a folder
   // goes back to a plain row.
@@ -1775,7 +1783,7 @@ ${_esc(_draft)}</textarea>
         </div>
         ${f.error
           ? `<div class="code-tree-err">${_esc(f.error)}</div>`
-          : `<pre class="code-file-body"><code>${_esc(f.content)}</code></pre>${f.endLine < f.totalLines ? `<div class="code-file-more">Showing lines 1 to ${f.endLine} of ${f.totalLines}.</div>` : ''}`}`;
+          : `<div class="code-file-view"><pre class="code-file-nums" aria-hidden="true">${_lineNumbers(f.content)}</pre><pre class="code-file-body"><code>${_esc(f.content)}</code></pre></div>${f.endLine < f.totalLines ? `<div class="code-file-more">Showing lines 1 to ${f.endLine} of ${f.totalLines}.</div>` : ''}`}`;
       const back = body.querySelector('#code-file-back');
       back.addEventListener('click', () => { _openFile = null; _readSeq++; _renderFiles(f.path); });
       if (refocus) back.focus();

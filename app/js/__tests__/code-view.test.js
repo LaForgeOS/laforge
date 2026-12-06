@@ -1957,6 +1957,21 @@ describe('CodeView agent tools', () => {
     expect([...el.querySelectorAll('.code-msg-assistant')].map(m => m.textContent)).toEqual(['Reading it first.']);
   });
 
+  it('numbers an opened file\'s lines, beside the text and no part of it', async () => {
+    const { el } = await openWorkspace({ 'a.js': 'one\ntwo\nthree\n', 'b.txt': 'only', 'empty.txt': '' });
+    for (const [name, nums] of [['a.js', '1\n2\n3'], ['b.txt', '1'], ['empty.txt', '1']]) {
+      rowFor(el, name).click();
+      await flush();
+      const gutter = el.querySelector('.code-file-nums');
+      expect(gutter.textContent, name).toBe(nums);
+      expect(gutter.getAttribute('aria-hidden')).toBe('true');
+      // The text is the file's own, with no number in it.
+      expect(el.querySelector('.code-file-body').textContent, name).not.toMatch(/^1/);
+      el.querySelector('#code-file-back').click();
+      await flush();
+    }
+  });
+
   it('leaves Git\'s folder and the Finder\'s file out of the Files tab', async () => {
     const { host, el } = await openWorkspace({ 'a.js': 'x' });
     host.list.mockImplementation(async (dir) => ({ path: dir, entries: [{ name: '.git', type: 'dir' }, { name: '.github', type: 'dir' }, { name: '.DS_Store', type: 'file' }, { name: '.gitignore', type: 'file' }, { name: 'a.js', type: 'file' }], truncated: false }));
