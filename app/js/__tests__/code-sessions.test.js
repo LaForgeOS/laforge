@@ -72,6 +72,8 @@ describe('CodeSessions', () => {
     expect(CodeSessions.list(ROOT).map(s => [s.id, s.updatedAt])).toEqual(before);
     // No longer than a title may be; nothing for no name, or for a session that is not there.
     expect(CodeSessions.rename(ROOT, b.id, 'y'.repeat(100))).toBe('y'.repeat(60));
+    expect(CodeSessions.rename(ROOT, b.id, 'z'.repeat(59) + '😀😀')).toBe('z'.repeat(59) + '😀');
+    expect(CodeSessions.rename(ROOT, b.id, 'y'.repeat(100))).toBe('y'.repeat(60));
     expect(CodeSessions.rename(ROOT, b.id, '   ')).toBeNull();
     expect(CodeSessions.rename(ROOT, 'nope', 'Name')).toBeNull();
     expect(CodeSessions.rename('/other', a.id, 'Name')).toBeNull();
