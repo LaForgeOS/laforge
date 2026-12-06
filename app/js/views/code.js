@@ -400,7 +400,7 @@ const CodeView = (() => {
       const typed = input.value.replace(/\s+/g, ' ').trim();
       const name = keep && _ws && typed && typed !== was ? CodeSessions.rename(_ws.root, id, typed) : null;
       // A name that could not be kept is not left looking as if it was.
-      if (keep && typed && typed !== was && !name && typeof Notify !== 'undefined') Notify.send({ title: 'Name not saved', message: 'This computer is out of storage for La Forge, so the session keeps its old name.', type: 'error' });
+      if (keep && typed && typed !== was && !name && typeof Notify !== 'undefined') Notify.send({ title: 'Name not saved', message: 'The new name could not be kept on this computer, so the session has its old one.', type: 'error' });
       if (name && name !== was) {
         item.querySelector('.code-session-name').textContent = name;
         row.querySelector('[data-rename]').setAttribute('aria-label', 'Rename ' + name);
@@ -1446,7 +1446,9 @@ ${_esc(_draft)}</textarea>
     if (clear) clear.addEventListener('click', () => {
       if (_busyNow()) return;
       _tasks = [];
-      _tasksCleared = true;
+      // News for an agent that holds the list. One whose conversation has
+      // not started here was never given it (the prompt is yet to be written).
+      _tasksCleared = !!_convo;
       _paintTasks();
       _persist();
       const input = _el && _el.querySelector('#code-input');
