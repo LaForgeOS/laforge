@@ -2125,6 +2125,30 @@ describe('CodeView sessions', () => {
     expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).not.toContain('The task list you kept');
   });
 
+  it('tells an agent that still holds the list that the user cleared it, once', async () => {
+    const m = model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    m.send.mockImplementationOnce(async () => {
+      m.opts().onStep({ action: 'update_tasks', actionInput: { tasks: [{ text: 'Rename greet', status: 'in_progress' }] }, observation: '{"tasks":1,"done":0}' });
+      return { text: 'Half way.' };
+    });
+    await said(el, 'Rename greet');
+    el.querySelector('#code-tasks .code-tasks-clear').click();
+    // A turn that fails is dropped from what the agent keeps: the news goes again with the next.
+    m.send.mockImplementationOnce(async () => { throw new Error('offline'); });
+    await said(el, 'Now the tests');
+    expect(m.send.mock.calls[1][0]).toMatch(/^Now the tests\n\n\(The user cleared the task list/);
+    await said(el, 'Now the tests');
+    expect(m.send.mock.calls[2][0]).toMatch(/^Now the tests\n\n\(The user cleared the task list/);
+    await said(el, 'And the docs');
+    expect(m.send.mock.calls[3][0]).toBe('And the docs');
+    // A new session starts with nothing to tell.
+    el.querySelector('#code-tasks') && openMenu(el).querySelector('.code-session-new').click();
+    await flush();
+    await said(el, 'Fresh');
+    expect(m.send.mock.calls[m.send.mock.calls.length - 1][0]).toBe('Fresh');
+  });
+
   it('brings the conversation back after a reload, and gives the agent what was said', async () => {
     const m = model();
     const first = await openWorkspace({ 'a.js': 'x' }, {}, user);

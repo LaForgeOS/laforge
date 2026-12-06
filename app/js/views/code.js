@@ -63,6 +63,7 @@ const CodeView = (() => {
   const MODE_ID = 'code-mode';
   // What the model is told while Plan is on: with each message, and as the
   // result of any side-effect call it makes anyway.
+  const TASKS_CLEARED_NOTE = '(The user cleared the task list that was above the prompt. Do not send that list again; keep a new one with update_tasks only for new work that needs one.)';
   const PLAN_NOTE = '(Plan mode is on. Only read: list, search and read files, and look at the browser. Do not edit or write files, run commands, or open or act on web pages; those calls are refused. Finish with a short numbered plan of the changes you would make, then stop. The user approves the plan before anything changes.)';
   const PLAN_REFUSAL = 'Code is in plan mode, so nothing may change yet. Keep reading, then give the user your plan and stop; they approve it before you edit files, run commands or use websites.';
   const PLAN_GO = 'The plan is approved. Go ahead and carry it out.';
@@ -101,6 +102,7 @@ const CodeView = (() => {
   const DRAFT_MS = 400;
   let _tasks = [];           // the agent's task list (update_tasks), shown above the prompt
   let _tasksFolded = null;   // the user's choice once they fold or open it; null until then
+  let _tasksCleared = false; // the user cleared the list, and the agent has not been told yet
 
   // Permissions, for this session
   let _mode = 'ask';
@@ -288,6 +290,7 @@ const CodeView = (() => {
     _thread = [];
     _attach = [];
     _tasks = [];
+    _tasksCleared = false;
     _convo = null;
     _convoBlueprint = null;
     _lastThought = '';
@@ -967,7 +970,10 @@ ${_esc(_draft)}</textarea>
     const planNote = _mode === 'plan' ? PLAN_NOTE : _planTold ? PLAN_OFF : '';
     if (planNote === PLAN_NOTE) { _planTold = true; _planTells++; }
     const tellsAtSend = _planTells;
-    const out = text + (files.length ? '\n\n(Attached: ' + files.map(f => f.name).join(', ') + ')' : '') + (planNote ? '\n\n' + planNote : '');
+    // So does the user having cleared the task list: the agent may still
+    // hold it, from its own calls or from a reopened session's prompt.
+    const clearedNote = _tasksCleared ? TASKS_CLEARED_NOTE : '';
+    const out = text + (files.length ? '\n\n(Attached: ' + files.map(f => f.name).join(', ') + ')' : '') + (planNote ? '\n\n' + planNote : '') + (clearedNote ? '\n\n' + clearedNote : '');
     try { turn = await (files.length ? _convo.send(out, files) : _convo.send(out)); }
     catch (e) { failure = e; }
     if (_turn === turnState) { _turn = null; _agentRun = null; }
@@ -994,6 +1000,8 @@ ${_esc(_draft)}</textarea>
     }
     else {
       _addMsg({ role: 'assistant', text: (turn && turn.text) || '', final: true });
+      // Told, in a turn that is kept: not said again.
+      if (clearedNote) _tasksCleared = false;
       // The news that Plan is over has reached the history only now: a
       // turn that is stopped or fails can be dropped from it whole, note
       // and all, so until a turn ends well the note goes again.
@@ -1383,7 +1391,9 @@ ${_esc(_draft)}</textarea>
     // otherwise.
     const clear = box.querySelector('.code-tasks-clear');
     if (clear) clear.addEventListener('click', () => {
+      if (_busyNow()) return;
       _tasks = [];
+      _tasksCleared = true;
       _paintTasks();
       _persist();
       const input = _el && _el.querySelector('#code-input');
