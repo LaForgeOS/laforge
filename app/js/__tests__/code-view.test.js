@@ -3790,6 +3790,45 @@ describe('CodeView browser', () => {
     } finally { delete document.elementFromPoint; cover.remove(); }
   });
 
+  it('hides the browser under an open menu that reaches over it, wherever on it the menu lies', async () => {
+    const { br, el } = await withBrowser();
+    await showTab(el);
+    await br.open('localhost:3000');
+    // The panel under the conversation, the page the window's width.
+    el.querySelector('.code-panel').getBoundingClientRect = () => ({ left: 0, top: 300, right: 800, bottom: 600 });
+    viewport(el).getBoundingClientRect = () => ({ left: 0, top: 380, width: 800, height: 220 });
+    await flush();
+    const shown = { x: 0, y: 380, width: 800, height: 220 };
+    expect(br.place).toHaveBeenLastCalledWith(shown);
+    // Nothing at the points checked: the menu lies between them.
+    document.elementFromPoint = () => viewport(el);
+    try {
+      for (const sel of ['#code-mode .mode-menu-pop', '#code-model .mode-menu-pop', '#code-session-pop']) {
+        const pop = el.querySelector(sel);
+        let box = { left: 65, top: 320, right: 365, bottom: 590 };
+        pop.getBoundingClientRect = () => box;
+        // Closed, it covers nothing.
+        pop.getClientRects = () => [];
+        await flush();
+        expect(br.place, sel).toHaveBeenLastCalledWith(shown);
+        pop.getClientRects = () => [{}];
+        await flush();
+        expect(br.place, sel).toHaveBeenLastCalledWith(null);
+        // Open above the page's place, or beside it, the page stays.
+        box = { left: 65, top: 90, right: 365, bottom: 380 };
+        await flush();
+        expect(br.place, sel).toHaveBeenLastCalledWith(shown);
+        box = { left: 65, top: 379, right: 365, bottom: 381 };
+        await flush();
+        expect(br.place, sel).toHaveBeenLastCalledWith(null);
+        box = { left: 800, top: 320, right: 1100, bottom: 590 };
+        await flush();
+        expect(br.place, sel).toHaveBeenLastCalledWith(shown);
+        pop.getClientRects = () => [];
+      }
+    } finally { delete document.elementFromPoint; }
+  });
+
   it('binds each approval to the site the page is on, under Always allow and Full access too', async () => {
     const { br, el, opts } = await withBrowser({ agent: true });
     await br.open('example.com');
