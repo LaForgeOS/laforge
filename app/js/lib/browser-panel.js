@@ -14,6 +14,11 @@ const BrowserPanel = (() => {
   // aria-modal), the command palette, a toast, or anything else that sits
   // over the viewport where the browser goes (checked at a few points).
   const COVERS = '.modal-overlay.open, .auth-modal-overlay.open, .upgrade-modal-overlay.open, .cmd-palette.open, #notify-container > *';
+  // A menu that opens over the page's place is found by its own box: it can
+  // lie between the points checked for anything else over the viewport.
+  // Code's mode, model and session menus, a chat's own menus (model,
+  // effort), and the sidebar's menu for a row.
+  const MENUS = '.mode-menu-pop, .code-session-pop, .bp-cselect-menu, .side-ship-menu';
   const PICK_TIP = 'Select an element or annotate (⇧⌘S): sends a screenshot plus the element\'s HTML, styles and selector';
   const ICON = (id, cls = '') => `<svg class="icon icon-sm${cls}" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#${id}"/></svg>`;
 
@@ -166,6 +171,11 @@ const BrowserPanel = (() => {
     const right = Math.min(v.left + v.width, c.right, window.innerWidth || Infinity);
     const bottom = Math.min(v.top + v.height, c.bottom, window.innerHeight || Infinity);
     if (right - left < 2 || bottom - top < 2) return null;
+    for (const m of document.querySelectorAll(MENUS)) {
+      if (!m.getClientRects().length) continue;
+      const r = m.getBoundingClientRect();
+      if (r.left < right && r.right > left && r.top < bottom && r.bottom > top) return null;
+    }
     if (typeof document.elementFromPoint === 'function') {
       const xs = [left + 4, (left + right) / 2, right - 4], ys = [top + 4, (top + bottom) / 2, bottom - 4];
       for (const x of xs) for (const y of ys) {

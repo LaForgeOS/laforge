@@ -277,6 +277,28 @@ describe('ToolRegistry', () => {
       ToolRegistry.deregister('gate-send');
     });
 
+    it('turns a call down with the gate\'s own reason', async () => {
+      const calls = [];
+      ToolRegistry.register({
+        id: 'gate-plan', name: 'write-thing',
+        execute: async () => { calls.push(1); return { ok: true }; },
+      });
+      await expect(
+        ToolRegistry.execute('gate-plan', {}, {
+          approvalMode: 'review',
+          onApprovalNeeded: async () => ({ refuse: 'planning only.' }),
+        }),
+      ).rejects.toMatchObject({ declined: true, refused: true, message: 'Action blocked: planning only.' });
+      // A refusal with no usable reason is still a refusal.
+      for (const answer of [{ refuse: '' }, { refuse: null }, { refuse: 7 }]) {
+        await expect(
+          ToolRegistry.execute('gate-plan', {}, { approvalMode: 'review', onApprovalNeeded: async () => answer }),
+        ).rejects.toMatchObject({ declined: true, message: 'Action blocked — user declined approval.' });
+      }
+      expect(calls.length).toBe(0);
+      ToolRegistry.deregister('gate-plan');
+    });
+
     it('executes a side-effect command once approved', async () => {
       const calls = [];
       ToolRegistry.register({

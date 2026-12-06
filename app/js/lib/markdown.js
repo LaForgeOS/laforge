@@ -50,6 +50,40 @@ const Markdown = (() => {
     });
   }
 
+  // Tables: a row of cells, a row of dashes under it, then the rows. The
+  // text is escaped and its inline markup made by now, so a cell keeps its
+  // code and links; a | inside inline code, or written \|, is not a border.
+  const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+  function _tables(s) {
+    if (!s.includes('|')) return s;
+    s = s.replace(/<code class="monitor-inline-code">[^<]*<\/code>/g, (m) => m.replace(/\|/g, '\x00PIPE\x00')).replace(/\\\|/g, '\x00PIPE\x00');
+    const cells = (line) => {
+      let t = line.trim();
+      if (t.startsWith('|')) t = t.slice(1);
+      if (t.endsWith('|')) t = t.slice(0, -1);
+      return t.split('|').map(c => c.trim());
+    };
+    const lines = s.split('\n'), out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const rule = lines[i + 1];
+      if (rule !== undefined && lines[i].includes('|') && rule.includes('|') && TABLE_RULE.test(rule)) {
+        const head = cells(lines[i]);
+        const align = cells(rule).map(c => /^:-+:$/.test(c) ? ' class="monitor-td-center"' : /-:$/.test(c) ? ' class="monitor-td-right"' : '');
+        if (head.length === align.length) {
+          const rows = [];
+          let j = i + 2;
+          for (; j < lines.length && lines[j].includes('|') && lines[j].trim(); j++) rows.push(cells(lines[j]));
+          out.push('<div class="monitor-table-wrap"><table class="monitor-table"><thead><tr>' + head.map((c, k) => '<th' + align[k] + '>' + c + '</th>').join('') + '</tr></thead><tbody>'
+            + rows.map(r => '<tr>' + head.map((_, k) => '<td' + align[k] + '>' + (r[k] || '') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
+          i = j - 1;
+          continue;
+        }
+      }
+      out.push(lines[i]);
+    }
+    return out.join('\n').replace(/\x00PIPE\x00/g, '|');
+  }
+
   function render(text) {
     // Extract fenced code blocks BEFORE escaping (preserve raw content)
     const codeBlocks = [];
@@ -115,6 +149,10 @@ const Markdown = (() => {
     // newlines between items go, or the <br> pass below puts a blank line
     // between every item (and one above and under the list).
     s = _lists(s);
+    // Tables, with no line break above or under them either.
+    s = _tables(s);
+    s = s.replace(/(<\/table><\/div>)\n(?!\n)/g, '$1');
+    s = s.replace(/([^\n])\n(?=<div class="monitor-table-wrap">)/g, '$1');
     s = s.replace(/(<\/(?:ul|ol)>)\n(?!\n)/g, '$1');
     s = s.replace(/([^\n])\n(?=<(?:ul|ol)>)/g, '$1');
     // Paragraphs: double newlines

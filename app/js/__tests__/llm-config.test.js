@@ -293,6 +293,23 @@ describe('LLMConfig', () => {
       }
     });
 
+    it('never falls back to a model that costs more than the one picked', () => {
+      const all = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, true]));
+      // Kimi K3.1 Pro is next below GPT-OSS 120B in capability, at several times its price.
+      expect(LLMConfig.buildFallbackChain('gpt-oss-120b', all).map(m => m.id))
+        .toEqual(['deepseek-v4-flash', 'nemotron-3-super', 'mistral-small-4', 'gemma-4-31b', 'gemini-2-5-flash']);
+      for (const primary of Object.keys(TokenConfig.MODELS)) {
+        const own = TokenConfig.isFreeModel(primary) ? { input: 0, output: 0 } : TokenConfig.pricingFor(primary);
+        for (const fb of LLMConfig.buildFallbackChain(primary, all)) {
+          const r = TokenConfig.isFreeModel(fb.id) ? { input: 0, output: 0 } : TokenConfig.pricingFor(fb.id);
+          expect(r.input, `${primary} → ${fb.id} input`).toBeLessThanOrEqual(own.input);
+          expect(r.output, `${primary} → ${fb.id} output`).toBeLessThanOrEqual(own.output);
+        }
+      }
+      // A free model only ever falls back to a free one.
+      expect(LLMConfig.buildFallbackChain('gemma-4-31b', all).map(m => m.id)).toEqual(['gemini-2-5-flash']);
+    });
+
     it('returns empty chain when primary is gemini-2-5-flash (bottom of ladder)', () => {
       const chain = LLMConfig.buildFallbackChain('gemini-2-5-flash', {});
       expect(chain).toHaveLength(0);

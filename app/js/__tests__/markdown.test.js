@@ -114,3 +114,42 @@ describe('Markdown.render addresses with parentheses', () => {
     expect(a).toHaveLength(1);
   });
 });
+
+describe('Markdown.render tables', () => {
+  const table = '| Function | Called as |\n|---|---|\n| `greet` | `greet(name)` |\n| `greetAll` | one **each** |';
+
+  it('draws a table from a row of cells, a row of dashes and the rows under it', () => {
+    const html = Markdown.render('Added:\n\n' + table + '\n\nDone.');
+    expect(html).toContain('<table class="monitor-table"><thead><tr><th>Function</th><th>Called as</th></tr></thead>');
+    expect(html).toContain('<tr><td><code class="monitor-inline-code">greet</code></td><td><code class="monitor-inline-code">greet(name)</code></td></tr>');
+    expect(html).toContain('<td>one <strong>each</strong></td>');
+    expect(html).not.toContain('|');
+    // No line break above or under it, and the text around it is still there.
+    expect(html).not.toMatch(/<br><div class="monitor-table-wrap">|<\/table><\/div><br>/);
+    expect(html).toContain('Added:');
+    expect(html).toContain('Done.');
+  });
+
+  it('keeps what a cell holds as text: a tag, a pipe in code, a pipe written with a backslash', () => {
+    const html = Markdown.render('| a | b |\n| --- | --- |\n| <img src=x onerror=alert(1)> | `x | y` |\n| one \\| two | |');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).toContain('<td><code class="monitor-inline-code">x | y</code></td>');
+    expect(html).toContain('<td>one | two</td><td></td>');
+  });
+
+  it('sets a column to the side its rule names, and fills a short row', () => {
+    const html = Markdown.render('| n | name | note |\n|--:|:-:|---|\n| 1 | a |');
+    expect(html).toContain('<th class="monitor-td-right">n</th><th class="monitor-td-center">name</th><th>note</th>');
+    expect(html).toContain('<tr><td class="monitor-td-right">1</td><td class="monitor-td-center">a</td><td></td></tr>');
+  });
+
+  it('leaves lines with a pipe that are no table as they were', () => {
+    expect(Markdown.render('a | b\nc | d')).toBe('<p>a | b<br>c | d</p>');
+    expect(Markdown.render('use `a | b` here')).toContain('<code class="monitor-inline-code">a | b</code>');
+    // A rule with a different number of columns is no table.
+    expect(Markdown.render('| a | b |\n|---|\n| 1 | 2 |')).not.toContain('<table');
+    // A list under a line with a pipe stays a list.
+    expect(Markdown.render('a | b\n- one\n- two')).toContain('<ul><li>one</li><li>two</li></ul>');
+  });
+});

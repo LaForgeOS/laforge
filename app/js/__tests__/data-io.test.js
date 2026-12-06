@@ -36,6 +36,24 @@ describe('DataIO', () => {
     HTMLAnchorElement.prototype.click = origClick;
   });
 
+  it('leaves Code\'s saved conversations and drafts out of an export', async () => {
+    localStorage.setItem(Utils.KEYS.codeSessions, '{"v":1,"folders":{"/Users/me/project":[]}}');
+    localStorage.setItem(Utils.KEYS.codeDrafts, '{"/Users/me/project":{"text":"half typed","at":1}}');
+    localStorage.setItem('nice-quick-notes', '100');
+    let blob = null;
+    globalThis.URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:test'; });
+    globalThis.URL.revokeObjectURL = vi.fn();
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {};
+    try { globalThis.DataIO.exportData(); } finally { HTMLAnchorElement.prototype.click = click; }
+    const text = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob); });
+    const out = JSON.parse(text);
+    expect(Object.keys(out.localStorage)).toContain('nice-quick-notes');
+    expect(Object.keys(out.localStorage)).not.toContain(Utils.KEYS.codeSessions);
+    expect(Object.keys(out.localStorage)).not.toContain(Utils.KEYS.codeDrafts);
+    expect(text).not.toContain('/Users/me/project');
+  });
+
   it('importData should reject invalid JSON gracefully', async () => {
     const badFile = new File(['not json at all'], 'bad.json', { type: 'application/json' });
 

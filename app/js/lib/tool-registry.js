@@ -151,9 +151,15 @@ const ToolRegistry = (() => {
         thought:   ctx.thought,
         stepIndex: ctx.stepIndex,
       });
-      if (!approved) {
-        const declined = new Error('Action blocked — user declined approval.');
+      // A gate may answer { refuse: 'why' } to turn a call down for a reason
+      // of its own (Code's plan mode); the model is told that reason.
+      // Any answer carrying `refuse` is a refusal, reason or not.
+      const refusing = !!approved && typeof approved === 'object' && 'refuse' in approved;
+      const reason = refusing && typeof approved.refuse === 'string' ? approved.refuse.trim() : '';
+      if (!approved || refusing) {
+        const declined = new Error(reason ? 'Action blocked: ' + reason : 'Action blocked — user declined approval.');
         declined.declined = true;
+        if (reason) declined.refused = true;
         throw declined;
       }
     }

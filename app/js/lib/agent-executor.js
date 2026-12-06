@@ -470,8 +470,10 @@ const AgentExecutor = (() => {
                 wasStopped = true;
                 observation = _STOP_TOOL_NOTE;
               } else if (err && err.declined) {
-                declined.add(block.id);
-                observation = 'Action blocked — user declined approval.';
+                // A gate's own refusal carries its reason; the nudge below
+                // is for the user's no.
+                if (!err.refused) declined.add(block.id);
+                observation = err.message || 'Action blocked — user declined approval.';
               } else {
                 observation = 'Error: ' + (err.message || 'Tool execution failed');
               }
@@ -596,8 +598,9 @@ const AgentExecutor = (() => {
               wasStopped = true;
               observation = _STOP_TOOL_NOTE;
             } else if (err && err.declined) {
-              wasDeclined = true;
-              observation = 'Action blocked — user declined approval.';
+              // A gate's own refusal goes to the model in its own words.
+              wasDeclined = !err.refused;
+              observation = err.message || 'Action blocked — user declined approval.';
             } else {
               observation = 'Error: ' + (err.message || 'Tool execution failed');
             }
@@ -1059,7 +1062,9 @@ const AgentExecutor = (() => {
         if (tried >= MAX_FALLBACKS) break;
         if (!((error || data?.error) && _isRetryableError(error, data))) break;
         if (typeof Notify !== 'undefined') {
-          Notify.send({ title: 'Switching model', message: prevModel + ' unavailable — retrying with ' + fb.id, type: 'info' });
+          // By the names the model menu shows, not their ids.
+          const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
+          Notify.send({ title: 'Switching model', message: named(prevModel) + ' is unavailable. Trying ' + named(fb.id) + '.', type: 'info' });
         }
         const fbBody = fb.noTools
           ? { ...requestBody, model: fb.id, tools: undefined }

@@ -11,6 +11,7 @@ const { Workspace, serializeError, runTag } = require('./code-host');
 const { createLlmHost } = require('./llm-host');
 const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
+const { createPtyHost } = require('./pty-host');
 
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
 // item that encrypts its saved keys are named after app.getName(). The
@@ -159,6 +160,7 @@ function createWindow() {
   AppProtocol.stopWhenPageGoes(contents, () => {
     const ws = workspaces.get(contentsId);
     if (ws) ws.killAll();
+    terminals.killAll(contentsId);
     _closeBrowser(contentsId);
   });
 
@@ -171,6 +173,7 @@ function createWindow() {
     const ws = workspaces.get(contentsId);
     if (ws) _retire(ws);
     workspaces.delete(contentsId);
+    terminals.killAll(contentsId);
     _closeBrowser(contentsId);
     mainWindow = null;
   });
@@ -198,6 +201,7 @@ function _retire(ws) {
 // app: on quit every process group gets SIGKILL at once instead.
 function _killEverything() {
   for (const ws of [...workspaces.values(), ...retired]) ws.killAll({ hard: true });
+  terminals.killAll();
 }
 
 function _fromApp(event) {
@@ -245,6 +249,8 @@ async function _openWorkspace(event, dir) {
   const ws = await Workspace.open(dir);
   const old = workspaces.get(event.sender.id);
   if (old) _retire(old);
+  // The old folder's terminals go with it: a new one starts in the new folder.
+  terminals.killAll(event.sender.id);
   workspaces.set(event.sender.id, ws);
   try { recentFolders().add(ws.root); } catch {}
   return _describe(ws);
@@ -332,6 +338,26 @@ handle('code:cancel', (event, tag) => {
   return true;
 });
 
+/* ── Code's terminal (pty-host.js) ──
+   Shells on pseudo-terminals, started in the window's open folder. Output
+   goes as 'term:data' { id, data } and the end as 'term:exit'
+   { id, exitCode }, only to the page that opened the terminal; they end
+   when its folder changes or the page goes. */
+const terminals = createPtyHost();
+handle('term:open', (event, opts) => {
+  const ws = _workspace(event);
+  const sender = event.sender;
+  const send = (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, payload); };
+  const o = opts || {};
+  return terminals.open(sender.id, { cwd: ws.root, cols: o.cols, rows: o.rows }, {
+    onData: (id, data) => send('term:data', { id, data }),
+    onExit: (id, e) => send('term:exit', { id, exitCode: e.exitCode }),
+  });
+});
+handle('term:write', (event, id, data) => terminals.write(event.sender.id, id, data));
+handle('term:resize', (event, id, cols, rows) => terminals.resize(event.sender.id, id, cols, rows));
+handle('term:kill', (event, id) => terminals.kill(event.sender.id, id));
+
 /* ── Your own API keys (llm-host.js) ── */
 let _llm = null;
 const llm = () => _llm || (_llm = createLlmHost({ file: path.join(app.getPath('userData'), 'provider-keys.json'), safeStorage }));
@@ -416,7 +442,7 @@ handle('browser:place', (event, bounds) => {
   return _browser(event).place(bounds);
 });
 handle('browser:open', (event, url, opts) => _browser(event).open(url, opts || {}));
-handle('browser:back', (event) => _browser(event).back());
+handle('browser:back', (event, opts) => _browser(event).back(opts || {}));
 handle('browser:forward', (event) => _browser(event).forward());
 handle('browser:reload', (event) => _browser(event).reload());
 handle('browser:stop', (event) => _browser(event).stop());
