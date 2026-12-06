@@ -1090,7 +1090,9 @@ const AgentExecutor = (() => {
         if (tried >= MAX_FALLBACKS) break;
         if (!((error || data?.error) && _isRetryableError(error, data))) break;
         if (typeof Notify !== 'undefined') {
-          Notify.send({ title: 'Switching model', message: prevModel + ' unavailable — retrying with ' + fb.id, type: 'info' });
+          // By the names the model menu shows, not their ids.
+          const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
+          Notify.send({ title: 'Switching model', message: named(prevModel) + ' is unavailable. Trying ' + named(fb.id) + '.', type: 'info' });
         }
         const fbBody = fb.noTools
           ? { ...requestBody, model: fb.id, tools: undefined }

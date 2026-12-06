@@ -114,6 +114,12 @@ describe('CodeTools', () => {
     expect(CodeTools.describe('nope', {}).kind).toBe('other');
   });
 
+  it('calls the open folder "the folder" in a listing, however the model wrote it', () => {
+    for (const path of [undefined, '', '.', './', ' . ']) expect(CodeTools.describe('list_files', { path }).title).toBe('Listed the folder');
+    expect(CodeTools.describe('list_files', { path: 'src' }).title).toBe('Listed src');
+    expect(CodeTools.describe('list_files', { path: './src' }).title).toBe('Listed ./src');
+  });
+
   it('lets an allowance cover only simple commands that start with it', () => {
     expect(CodeTools.commandPrefix('  npm   test -- --watch')).toBe('npm test');
     expect(CodeTools.prefixCovers('npm test', 'npm test -- --watch')).toBe(true);

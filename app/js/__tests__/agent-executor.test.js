@@ -1841,6 +1841,23 @@ describe('AgentExecutor — provider tool cap', () => {
     expect(_capturedRequests[3].tools.length).toBe(128);
   });
 
+  it('says a model switch by the models\' names, not their ids', async () => {
+    globalThis.LLMConfig = {
+      forBlueprint: () => ({ model: 'gemma-4-31b', temperature: 0.3, max_tokens: 2048, fallbackChain: [{ id: 'gemini-2-5-flash', tier: 'standard', noTools: false }] }),
+      label: (id) => ({ 'gemma-4-31b': 'Gemma 4 31B', 'gemini-2-5-flash': 'Gemini 3.5 Flash-Lite' }[id] || id),
+    };
+    const down = { data: null, error: { context: { status: 503 }, message: 'overloaded' } };
+    const scripted = [down, down, down, { data: _stubFinalAnswer(), error: null }];
+    globalThis.SB = { functions: { invoke: async () => scripted.shift() } };
+    const had = globalThis.Notify;
+    const said = [];
+    globalThis.Notify = { send: (n) => said.push(n) };
+    try {
+      await AgentExecutor.converse({ id: 'a-names', name: 'X', config: { role: 'Assistant' } }, {}).send('hi');
+    } finally { globalThis.Notify = had; }
+    expect(said).toEqual([{ title: 'Switching model', message: 'Gemma 4 31B is unavailable. Trying Gemini 3.5 Flash-Lite.', type: 'info' }]);
+  });
+
   it('still drops tools entirely when a fallback entry sets noTools', async () => {
     const names = _registerMockTools(200, 'cap_notools');
     globalThis.LLMConfig = {
