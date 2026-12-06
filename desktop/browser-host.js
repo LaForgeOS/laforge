@@ -261,6 +261,8 @@ function pageScroll(args) {
 function pagePick(args) {
   const W = window, D = document;
   if (W.__nicePick) W.__nicePick.cancel();
+  // A new pick's clicks are its own: what the last one still kept from the page ends here.
+  if (W.__nicePickTail) W.__nicePickTail();
   const BLUE = '#2563eb';
   const COLORS = [['Red', '#e5484d'], ['Orange', '#f2802f'], ['Yellow', '#f5c518'], ['Green', '#4caf50'], ['Blue', '#3b82f6'], ['Black', '#1f1f1f'], ['White', '#ffffff']];
   const LIGHT = ['#ffffff', '#f5c518'];   // inks that need a dark backing behind text
@@ -403,7 +405,7 @@ function pagePick(args) {
     // The pen must not scroll the page out from under the marks.
     canvas.addEventListener('wheel', (e) => { if (mode !== 'select') e.preventDefault(); }, { passive: false });
 
-    let mode = 'select', hovered = null, drawing = null, marks = false, typing = null, done = false;
+    let mode = 'select', hovered = null, drawing = null, marks = false, typing = null, done = false, downAt = 0;
     const setMode = (m) => {
       mode = m;
       for (const k of ['select', 'pen', 'rect', 'text']) css(buttons[k], { background: k === m ? 'rgba(37,99,235,0.12)' : 'transparent', color: k === m ? BLUE : '#111' });
@@ -465,8 +467,12 @@ function pagePick(args) {
       for (const [t, fn] of listeners) W.removeEventListener(t, fn, true);
       if (pressed) {
         const tail = (e) => { if (e.isTrusted) stop(e); };
+        const end = () => { for (const t of TAIL) W.removeEventListener(t, tail, true); if (W.__nicePickTail === end) delete W.__nicePickTail; };
         for (const t of TAIL) W.addEventListener(t, tail, true);
-        setTimeout(() => { for (const t of TAIL) W.removeEventListener(t, tail, true); }, tailMs);
+        W.__nicePickTail = end;
+        // Counted from the press, as La Forge counts it, not from the click that follows.
+        const held = Date.now() - downAt;
+        setTimeout(end, Math.max(0, tailMs - (held >= 0 && held < tailMs ? held : 0)));
         if (value) value.pressed = true;
       }
       if (value && value.cancelled) { remove(); resolve(value); return; }
@@ -492,7 +498,8 @@ function pagePick(args) {
         outline(hovered);
       }],
       ['pointerdown', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
-      ['mousedown', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
+      ['mousedown', (e) => { if (!e.isTrusted) return; downAt = Date.now(); if (mode === 'select' && !onBar(e)) stop(e); }],
+      ['pointerup', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
       ['mouseup', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
       ['click', (e) => {
         if (!e.isTrusted || mode !== 'select' || onBar(e)) return;
@@ -587,8 +594,9 @@ function pagePick(args) {
       const k = Object.keys(buttons).find(n => buttons[n] === b);
       if (k === 'color' || k === 'width') { openMenu(k); return; }
       closeMenu();
-      if (k === 'close') api.cancel(true);
-      else if (k === 'send') { if (marks) finish({ marks: true }, true); }
+      // Pressed by a key (Enter, Space), there is no second press to come.
+      if (k === 'close') api.cancel(e.detail !== 0);
+      else if (k === 'send') { if (marks) finish({ marks: true }, e.detail !== 0); }
       else if (k) setMode(k);
     });
     // The page took the layer off (a framework re-rendering <body>).
@@ -1134,6 +1142,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // Under way until its picture is taken and the page is as it was.
     _picking++;
     pressAt = 0;
+    pickPress = 0;
     let r, timer;
     try {
       r = await Promise.race([

@@ -611,10 +611,91 @@ describe('pagePick', () => {
       const onBar = any.mock.calls[at][1];
       shadow.mockRestore(); any.mockRestore();
       add.mockClear();
-      onBar(real({ composedPath: () => [close, close.parentNode] }));
+      onBar(real({ detail: 1, composedPath: () => [close, close.parentNode] }));
       await vi.advanceTimersByTimeAsync(0);
       expect(settled).toEqual({ cancelled: true, pressed: true });
       expect(add.mock.calls.filter(c => c[2] === true).map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    // The picker's own parts, which the page cannot reach: its toolbar's click listener, its buttons, its canvas.
+    const inside = () => {
+      const shadow = vi.spyOn(Element.prototype, 'attachShadow');
+      const any = vi.spyOn(EventTarget.prototype, 'addEventListener');
+      let settled = { value: null };
+      pagePick({ tailMs: 500 }).then(v => { settled.value = v; });
+      const root = shadow.mock.results[0].value;
+      const on = (el, type) => any.mock.calls[any.mock.calls.findIndex((c, i) => c[0] === type && any.mock.contexts[i] === el)][1];
+      const button = (name) => root.querySelector('button[aria-label="' + name + '"]');
+      const bar = button('Close').parentNode, canvas = root.querySelector('canvas');
+      const got = { settled, button, bar: on(bar, 'click'), down: on(canvas, 'pointerdown'), up: on(canvas, 'pointerup') };
+      shadow.mockRestore(); any.mockRestore();
+      got.press = (name, detail) => got.bar(real({ detail, composedPath: () => [button(name), bar] }));
+      // A line drawn, so there is something to add to the chat.
+      got.draw = () => { got.press('Draw', 1); got.down(real({ pointerId: 1 })); got.up(real({ clientX: 40, clientY: 40 })); };
+      return got;
+    };
+
+    it('holds nothing back when a key pressed the toolbar\'s button: there is no second press to come', async () => {
+      // A canvas that draws, as a browser's does.
+      HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({})), set: (t, k, v) => { t[k] = v; return true; } });
+      let p = inside();
+      add.mockClear();
+      p.press('Close', 0);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(p.settled.value).toEqual({ cancelled: true });
+      expect(add.mock.calls.filter(c => c[2] === true)).toHaveLength(0);
+      p = inside();
+      p.draw();
+      add.mockClear();
+      p.press('Add to chat', 0);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(p.settled.value).toEqual({ marks: true });
+      expect(add.mock.calls.filter(c => c[2] === true)).toHaveLength(0);
+      // Pressed with the mouse, it is a press like the one that picks.
+      p = inside();
+      p.draw();
+      add.mockClear();
+      p.press('Add to chat', 1);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(p.settled.value).toEqual({ marks: true, pressed: true });
+      expect(add.mock.calls.filter(c => c[2] === true).map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('counts the half second from the press, not from the click that follows it', async () => {
+      pagePick({ tailMs: 500 });
+      const down = listener('mousedown'), click = listener('click');
+      down(real());
+      await vi.advanceTimersByTimeAsync(80);
+      click(real());
+      removed.mockClear();
+      await vi.advanceTimersByTimeAsync(419);
+      expect(removed.mock.calls.filter(c => TAIL.includes(c[0]))).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(removed.mock.calls.map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('gives a new pick its own clicks: what the last one kept from the page ends as it starts', async () => {
+      pagePick({ tailMs: 500 });
+      listener('click')(real());
+      expect(typeof window.__nicePickTail).toBe('function');
+      removed.mockClear();
+      let second = null;
+      pagePick({ tailMs: 500 }).then(v => { second = v; });
+      expect(removed.mock.calls.filter(c => c[2] === true).map(c => c[0]).sort()).toEqual(TAIL);
+      expect(window.__nicePickTail).toBeUndefined();
+      // The new pick's click picks.
+      listener('click')(real());
+      await vi.advanceTimersByTimeAsync(200);
+      expect(second.element.tag).toBe('button');
+    });
+
+    it('keeps every part of the click that picks from the page, the pointer coming up too', () => {
+      pagePick({ tailMs: 500 });
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+        const e = real({ type });
+        listener(type)(e);
+        expect(e.stopImmediatePropagation, type).toHaveBeenCalled();
+      }
     });
 
     it('holds nothing back when a key ended the pick, or La Forge did', async () => {
@@ -1042,6 +1123,41 @@ describe('the keyboard when a page loads', () => {
 
     it('leaves a click after a pick no press ended as the user\'s', async () => {
       await pick({ marks: true });
+      userClicks();
+      loadsByItself();
+      expect(page.focus).not.toHaveBeenCalled();
+    });
+
+    it('ends with a new pick: a click after that one is the user\'s', async () => {
+      await pick({ element: { tag: 'a' }, marks: false, pressed: true });
+      // A new pick at once, which a key ends.
+      const again = b.pick();
+      await new Promise((r) => setTimeout(r, 0));
+      picked({ cancelled: true });
+      await again;
+      page.focus.mockClear();
+      userClicks();
+      loadsByItself();
+      expect(page.focus).not.toHaveBeenCalled();
+    });
+
+    it('is not set by a pick that a newer one took over as its click was heard', async () => {
+      c.url = 'http://localhost:3000/';
+      c.capturePage = vi.fn(async () => img);
+      c.focus = vi.fn(() => { c.emit('focus'); });
+      const answers = [];
+      c.answer = (code) => (code.includes('pagePick') ? new Promise((res) => { answers.push(res); }) : true);
+      const first = b.pick();
+      await new Promise((r) => setTimeout(r, 0));
+      c.emit('input-event', {}, { type: 'mouseDown' });
+      // The newer pick starts, and the first one's answer arrives, in the same moment.
+      const second = b.pick();
+      answers[0]({ element: { tag: 'a' }, marks: false, pressed: true });
+      await first;
+      await vi.waitFor(() => expect(answers).toHaveLength(2));
+      answers[1]({ cancelled: true });
+      await second;
+      page.focus.mockClear();
       userClicks();
       loadsByItself();
       expect(page.focus).not.toHaveBeenCalled();
