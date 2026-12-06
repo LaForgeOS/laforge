@@ -234,7 +234,8 @@ const CodeSessions = (() => {
   /** Gives a session a name of the user's choosing. Its place in the list
    *  stays (it was not used). Returns the name as kept, or null. */
   function rename(root, id, title) {
-    const name = _clean(title, TITLE_MAX);
+    // (Cut by character, not code unit: no half of an emoji at the end.)
+    const name = Array.from(_clean(title, TITLE_MAX * 2)).slice(0, TITLE_MAX).join('');
     if (!name) return null;
     const data = _read();
     const s = (data.folders[root] || []).find(x => x.id === id);

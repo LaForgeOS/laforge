@@ -2393,6 +2393,10 @@ describe('CodeView sessions', () => {
     key(input, 'Home');
     expect(document.activeElement).toBe(input);
     input.value = '  The   greeting  ';
+    // Enter that an input method takes to finish a word is not the end of the name.
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    expect(row().querySelector('input')).toBe(input);
+    expect(rows(el)).toEqual(['Rename greet']);
     key(input, 'Enter');
     expect(row().querySelector('input')).toBeNull();
     expect(rows(el)).toEqual(['The greeting']);
@@ -2422,6 +2426,22 @@ describe('CodeView sessions', () => {
     key(input, 'Enter');
     expect(rows(el)).toEqual(['Greeting work']);
     expect(title(el)).toBe('Greeting work');
+    // A name that storage has no room for is said so, and the old one stays.
+    const real = CodeSessions.rename;
+    CodeSessions.rename = vi.fn(() => null);
+    Notify.send.mockClear();
+    key(row().querySelector('.code-session-item'), 'F2');
+    input = row().querySelector('input.code-session-edit');
+    input.value = 'No room';
+    key(input, 'Enter');
+    CodeSessions.rename = real;
+    expect(rows(el)).toEqual(['Greeting work']);
+    expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Name not saved', type: 'error' }));
+    // Nothing is said for a name left as it was.
+    Notify.send.mockClear();
+    key(row().querySelector('.code-session-item'), 'F2');
+    key(row().querySelector('input.code-session-edit'), 'Enter');
+    expect(Notify.send).not.toHaveBeenCalled();
     // The name stays as the conversation goes on, and after a reload.
     await said(el, 'And the tests');
     expect(title(el)).toBe('Greeting work');

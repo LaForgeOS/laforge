@@ -396,7 +396,10 @@ const CodeView = (() => {
     const end = (keep, refocus) => {
       if (over) return;
       over = true;
-      const name = keep && _ws ? CodeSessions.rename(_ws.root, id, input.value) : null;
+      const typed = input.value.replace(/\s+/g, ' ').trim();
+      const name = keep && _ws && typed && typed !== was ? CodeSessions.rename(_ws.root, id, typed) : null;
+      // A name that could not be kept is not left looking as if it was.
+      if (keep && typed && typed !== was && !name && typeof Notify !== 'undefined') Notify.send({ title: 'Name not saved', message: 'This computer is out of storage for La Forge, so the session keeps its old name.', type: 'error' });
       if (name && name !== was) {
         item.querySelector('.code-session-name').textContent = name;
         row.querySelector('[data-rename]').setAttribute('aria-label', 'Rename ' + name);
