@@ -875,15 +875,29 @@ describe('the keyboard when a page loads', () => {
     expect(c.focus).toHaveBeenCalledTimes(1);
     // Their click on what they pick, and the pick ends with the keyboard in La Forge.
     c.emit('input-event', {}, { type: 'mouseDown' });
+    // The second press of a double click lands while the pick's picture is being taken: the pick's still.
+    let shot;
+    c.capturePage = vi.fn(() => new Promise((res) => { shot = res; }));
     picked({ marks: true });
+    await vi.waitFor(() => expect(shot).toBeTypeOf('function'));
+    c.emit('input-event', {}, { type: 'mouseDown' });
+    shot(img);
     await picking;
-    // The second press of a double click lands after the pick is over: the pick's still.
+    // Or just after the pick is over.
     c.emit('input-event', {}, { type: 'mouseDown' });
     expect(c.focus).toHaveBeenCalledTimes(1);
     const back = page.focus.mock.calls.length;
     // The slow page arrives: still kept out.
     c.emit('focus');
     expect(page.focus).toHaveBeenCalledTimes(back + 1);
+    // With no page loading, a click straight after a pick is the user's as ever: a link they follow.
+    c.emit('did-stop-loading');
+    page.emit('focus');
+    const before = page.focus.mock.calls.length;
+    c.emit('focus');
+    c.emit('input-event', {}, { type: 'mouseDown' });
+    loadsByItself();
+    expect(page.focus).toHaveBeenCalledTimes(before);
   });
 
   it('ends a pick quietly after the window has closed', async () => {

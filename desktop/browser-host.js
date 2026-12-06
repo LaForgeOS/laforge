@@ -724,8 +724,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   function _onUserClick(c) {
     // A click that picks something is not the user going to the page: the
     // pick has the keyboard, and gives it back to the app's page.
-    // Nor is the second press of a double click that picked it.
-    if (_pickEnd || Date.now() - pickedAt < PICK_TAIL_MS) return;
+    if (_picking) return;
+    // Nor is the second press of a double click that picked it, while a
+    // page is loading that the click would let in.
+    if (keeping && Date.now() - pickedAt < PICK_TAIL_MS) return;
     inBrowser = true;
     tookAt = 0;
     if (!keeping) return;
@@ -1100,6 +1102,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   // or cancelPick. Only the user starts it (the page's button or ⇧⌘S): it
   // is not an agent tool.
   let _pickEnd = null;
+  let _picking = 0;
   function _endPick() { if (_pickEnd) { const end = _pickEnd; _pickEnd = null; end({ cancelled: true }); } }
 
   async function pick() {
@@ -1109,6 +1112,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     const ended = new Promise((res) => { _pickEnd = res; });
     const mine = _pickEnd;
     c.focus();
+    // Under way until its picture is taken and the page is as it was.
+    _picking++;
     let r, timer;
     try {
       r = await Promise.race([
@@ -1138,6 +1143,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
         try { await _withTimeout(c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pageUnpick) }]), SCRIPT_TIMEOUT_MS, 'Closing the picker'); } catch {}
       }
       // The keyboard goes back to La Forge, for the message about the pick.
+      _picking--;
       // Not asked of the window: closed, it throws.
       if (!replaced) {
         pickedAt = Date.now();
