@@ -852,8 +852,13 @@ ${_esc(_draft)}</textarea>
   }
 
   // The chips for what goes with the next message (the chat's chip style).
+  // A file's chip, in the prompt and in the message it went with, starts
+  // with its kind, as the chat's does. A sent file is kept by name alone.
+  const IMAGE_NAME = /\.(png|jpe?g|webp|gif)$/i;
+  const _fileIcon = (image) => Utils.icon(image ? 'image' : 'file-text', 'icon-xs');
+  const _sentFileHTML = (name) => `<span class="nc-file">${_fileIcon(IMAGE_NAME.test(name) || name === 'Pasted image')}<span class="nc-file-name">${_esc(name)}</span></span>`;
   function _attachHTML() {
-    return _attach.map(f => `<span class="nc-file${f.reading ? ' is-reading' : ''}"><span class="nc-file-name">${_esc(f.name)}</span><button type="button" class="nc-file-x" data-unattach="${_attr(f.id)}" aria-label="${_attr('Remove ' + f.name)}">${Utils.icon('x', 'icon-xs')}</button></span>`).join('');
+    return _attach.map(f => `<span class="nc-file${f.reading ? ' is-reading' : ''}">${_fileIcon(f.kind === 'image')}<span class="nc-file-name">${_esc(f.name)}</span><button type="button" class="nc-file-x" data-unattach="${_attr(f.id)}" aria-label="${_attr('Remove ' + f.name)}">${Utils.icon('x', 'icon-xs')}</button></span>`).join('');
   }
   function _paintAttach() {
     const box = _el && _el.querySelector('#code-files');
@@ -1514,7 +1519,7 @@ ${_esc(_draft)}</textarea>
   }
 
   function _msgHTML(m) {
-    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files">${_esc('Attached: ' + m.files.join(', '))}</span>` : ''}</div>`;
+    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files" role="group" aria-label="Attached">${m.files.map(_sentFileHTML).join('')}</span>` : ''}</div>`;
     if (m.role === 'note') {
       return m.error
         ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`
