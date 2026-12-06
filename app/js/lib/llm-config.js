@@ -93,17 +93,34 @@ const LLMConfig = (() => {
     { id: 'gemini-2-5-flash',  tier: 'free',     noTools: false },
   ];
 
+  // A model's rates per 1M tokens in and out: zero for the free models, null
+  // when unknown.
+  function _rates(id) {
+    if (typeof TokenConfig === 'undefined' || !TokenConfig.pricingFor) return null;
+    if (TokenConfig.isFreeModel && TokenConfig.isFreeModel(id)) return { input: 0, output: 0 };
+    return TokenConfig.pricingFor(id);
+  }
+
   // Returns ordered fallback entries for a given primary model.
   // Only includes models the user has enabled; gemini-2-5-flash always included last.
+  // Never one that costs more than the primary, in or out: the chain is in
+  // capability order, not price order (Kimi K3.1 Pro sits below GPT-OSS 120B
+  // at several times its price), and a switch the user did not pick must not
+  // raise what a reply costs them.
   function buildFallbackChain(primaryModel, enabledModels) {
     const canonical = _canonicalize(primaryModel);
     const enabled = enabledModels && typeof enabledModels === 'object'
       ? Object.keys(enabledModels).filter(k => enabledModels[k]).map(_canonicalize)
       : [];
     const idx = CAPABILITY_CHAIN.findIndex(m => m.id === canonical);
+    const own = _rates(canonical);
+    const dearer = (id) => {
+      const r = own && _rates(id);
+      return !!r && (r.input > own.input || r.output > own.output);
+    };
     return CAPABILITY_CHAIN
       .slice(idx >= 0 ? idx + 1 : 0)
-      .filter(m => m.id === 'gemini-2-5-flash' || enabled.includes(m.id));
+      .filter(m => (m.id === 'gemini-2-5-flash' || enabled.includes(m.id)) && !dearer(m.id));
   }
 
   /**
