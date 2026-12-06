@@ -1393,7 +1393,9 @@ ${_esc(_draft)}</textarea>
     if (clear) clear.addEventListener('click', () => {
       if (_busyNow()) return;
       _tasks = [];
-      _tasksCleared = true;
+      // News for an agent that holds the list. One whose conversation has
+      // not started here was never given it (the prompt is yet to be written).
+      _tasksCleared = !!_convo;
       _paintTasks();
       _persist();
       const input = _el && _el.querySelector('#code-input');

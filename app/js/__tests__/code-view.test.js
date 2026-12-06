@@ -2123,6 +2123,8 @@ describe('CodeView sessions', () => {
     AgentExecutor.converse.mockClear();
     await said(again.el, 'Something else');
     expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).not.toContain('The task list you kept');
+    // Nor of its clearing: this agent was never given the list.
+    expect(m.send.mock.calls[m.send.mock.calls.length - 1][0]).toBe('Something else');
   });
 
   it('tells an agent that still holds the list that the user cleared it, once', async () => {
