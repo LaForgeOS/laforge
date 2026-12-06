@@ -16,7 +16,9 @@ const BrowserPanel = (() => {
   const COVERS = '.modal-overlay.open, .auth-modal-overlay.open, .upgrade-modal-overlay.open, .cmd-palette.open, #notify-container > *';
   // A menu that opens over the page's place is found by its own box: it can
   // lie between the points checked for anything else over the viewport.
-  const MENUS = '.mode-menu-pop, .code-session-pop';
+  // Code's mode, model and session menus, a chat's own menus (model,
+  // effort), and the sidebar's menu for a row.
+  const MENUS = '.mode-menu-pop, .code-session-pop, .bp-cselect-menu, .side-ship-menu';
   const PICK_TIP = 'Select an element or annotate (⇧⌘S): sends a screenshot plus the element\'s HTML, styles and selector';
   const ICON = (id, cls = '') => `<svg class="icon icon-sm${cls}" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#${id}"/></svg>`;
 

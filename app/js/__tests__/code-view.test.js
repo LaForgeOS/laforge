@@ -3803,8 +3803,11 @@ describe('CodeView browser', () => {
     // Nothing at the points checked: the menu lies between them.
     document.elementFromPoint = () => viewport(el);
     try {
-      for (const sel of ['#code-mode .mode-menu-pop', '#code-model .mode-menu-pop', '#code-session-pop']) {
-        const pop = el.querySelector(sel);
+      // A chat's model menu and the sidebar's row menu live outside Code's own box.
+      const elsewhere = ['bp-cselect-menu', 'side-popover side-ship-menu'].map(cls => { const d = document.createElement('div'); d.className = cls; document.body.appendChild(d); return d; });
+      for (const sel of ['#code-mode .mode-menu-pop', '#code-model .mode-menu-pop', '#code-session-pop', '.bp-cselect-menu', '.side-ship-menu']) {
+        const pop = document.querySelector(sel);
+        expect(pop, sel).not.toBeNull();
         let box = { left: 65, top: 320, right: 365, bottom: 590 };
         pop.getBoundingClientRect = () => box;
         // Closed, it covers nothing.
@@ -3826,6 +3829,7 @@ describe('CodeView browser', () => {
         expect(br.place, sel).toHaveBeenLastCalledWith(shown);
         pop.getClientRects = () => [];
       }
+      elsewhere.forEach(d => d.remove());
     } finally { delete document.elementFromPoint; }
   });
 
