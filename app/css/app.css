@@ -11283,6 +11283,13 @@ body.preview-active .nice-ai {
 .code-tasks-now { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); text-align:right; }
 .code-tasks-box[open] .code-tasks-now { display:none; }
 .code-tasks-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0 14px 10px; list-style:none; }
+.code-tasks-foot { display:flex; justify-content:flex-end; padding:0 10px 8px; }
+.code-tasks-clear {
+  padding:3px 8px; border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
+  color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-snug);
+}
+.code-tasks-clear:hover { background:var(--tint, var(--surface)); color:var(--text); }
+.code-tasks-clear:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 /* (The scroll margin keeps a task brought into view clear of the sticky summary.) */
 .code-task { display:flex; align-items:flex-start; gap:8px; color:var(--text); line-height:var(--lh-snug); scroll-margin-top:40px; }
 .code-task[data-status="done"] { color:var(--text-muted); }

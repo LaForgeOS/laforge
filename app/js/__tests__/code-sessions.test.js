@@ -30,7 +30,7 @@ describe('CodeSessions', () => {
   });
 
   it('keeps the agent\'s task list with the session, as it stands at each save', () => {
-    const r = CodeSessions.save(ROOT, { thread: turn('Do it', 'On it.'), tasks: [{ text: '  Read   the code ', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }, { text: '', status: 'pending' }, { text: 'Odd', status: 'whatever' }, null] });
+    const r = CodeSessions.save(ROOT, { thread: turn('Do it', 'On it.'), tasks: [{ text: '  Read   the code ', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }, { text: '', status: 'pending' }, { text: 'Odd', status: 'whatever' }, null, { text: { not: 'words' }, status: 'done' }, 'a string'] });
     expect(CodeSessions.get(ROOT, r.id).tasks).toEqual([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }, { text: 'Odd', status: 'pending' }]);
     // The latest session comes back with it; the list of sessions does not carry it.
     expect(CodeSessions.latest(ROOT).tasks).toHaveLength(3);

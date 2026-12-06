@@ -151,7 +151,7 @@ const CodeSessions = (() => {
   function _tasks(list) {
     return (Array.isArray(list) ? list : []).slice(0, MAX_TASKS)
       // (Cut by character, not code unit: no half of an emoji at the end.)
-      .map(t => ({ text: Array.from(_clean(t && t.text, TASK_TEXT_MAX * 2)).slice(0, TASK_TEXT_MAX).join(''), status: TASK_STATES.includes(t && t.status) ? t.status : 'pending' }))
+      .map(t => ({ text: Array.from(_clean(t && typeof t.text === 'string' ? t.text : '', TASK_TEXT_MAX * 2)).slice(0, TASK_TEXT_MAX).join(''), status: TASK_STATES.includes(t && t.status) ? t.status : 'pending' }))
       .filter(t => t.text);
   }
 
