@@ -317,6 +317,8 @@ const CodeView = (() => {
     if (!s || !Array.isArray(s.thread) || !s.thread.length) return;
     _session = { id: s.id, title: s.title };
     _restored = s.history || [];
+    // The task list as it stood: paused above the prompt until Code works again.
+    _tasks = typeof CodeTools !== 'undefined' ? CodeTools.tasksOf({ tasks: s.tasks }) : [];
     // `temp`: shown now, never saved.
     _thread = [...s.thread, { role: 'note', text: REOPENED_NOTE, temp: true }];
   }
@@ -326,7 +328,7 @@ const CodeView = (() => {
   function _persist() {
     if (!_ws || typeof CodeSessions === 'undefined' || !_thread.some(m => m.role === 'user')) return;
     let r;
-    try { r = CodeSessions.save(_ws.root, { id: _session && _session.id, title: _session && _session.title, thread: _thread.filter(m => !m.temp) }); }
+    try { r = CodeSessions.save(_ws.root, { id: _session && _session.id, title: _session && _session.title, thread: _thread.filter(m => !m.temp), tasks: _tasks }); }
     catch { r = { id: _session && _session.id, title: (_session && _session.title) || '', saved: false }; }
     const named = !_session || _session.title !== r.title;
     _session = { id: r.id, title: r.title };
@@ -772,6 +774,8 @@ ${_esc(_draft)}</textarea>
       'Be direct and concise. Use fenced code blocks for code and commands.',
       // A reopened session's turns carry lines the app added (CodeSessions.historyOf).
       ...(_restored && _restored.length ? ['This conversation was reopened from a saved session. Lines in square brackets that start with "La Forge note:" in earlier turns were added by the app, to say which tools a turn used or that it ended early; you no longer have what those tools returned, so read files again as you need them. Never write such lines yourself.'] : []),
+      // And its task list is above the prompt again, as it stood.
+      ...(_restored && _restored.length && _tasks.length ? ['Your task list as it stood when the session was saved, which the user still sees above the prompt: ' + _tasks.map(t => '[' + t.status + '] ' + t.text).join('; ') + '. Carry on from it, or send update_tasks with the list as it should be now.'] : []),
     ].join('\n');
   }
 
@@ -1268,6 +1272,8 @@ ${_esc(_draft)}</textarea>
     if (d.kind === 'tasks' && !/^(Error:|Action blocked|Stopped:)/.test(obs)) {
       _tasks = CodeTools.tasksOf(step.actionInput);
       _paintTasks();
+      // Kept with the session as it changes, not only at the next message.
+      _persist();
       // The box may have grown: the thread stays at its end.
       _paintWorking();
       return;

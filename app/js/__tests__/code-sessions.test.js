@@ -29,6 +29,25 @@ describe('CodeSessions', () => {
     expect(CodeSessions.list(ROOT)).toEqual([{ id: r.id, title: r.title, createdAt: s.createdAt, updatedAt: s.updatedAt }]);
   });
 
+  it('keeps the agent\'s task list with the session, as it stands at each save', () => {
+    const r = CodeSessions.save(ROOT, { thread: turn('Do it', 'On it.'), tasks: [{ text: '  Read   the code ', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }, { text: '', status: 'pending' }, { text: 'Odd', status: 'whatever' }, null] });
+    expect(CodeSessions.get(ROOT, r.id).tasks).toEqual([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }, { text: 'Odd', status: 'pending' }]);
+    // The latest session comes back with it; the list of sessions does not carry it.
+    expect(CodeSessions.latest(ROOT).tasks).toHaveLength(3);
+    expect(CodeSessions.list(ROOT)[0].tasks).toBeUndefined();
+    // No more than the agent may keep, each cut short, and never through an emoji.
+    CodeSessions.save(ROOT, { id: r.id, thread: turn('Do it', 'On it.'), tasks: [{ text: 'x'.repeat(199) + '😀😀', status: 'pending' }, ...Array.from({ length: 30 }, (_, i) => ({ text: 'T' + i + ' ' + 'x'.repeat(300), status: 'pending' }))] });
+    const kept = CodeSessions.get(ROOT, r.id).tasks;
+    expect(kept).toHaveLength(20);
+    expect(kept[0].text).toBe('x'.repeat(199) + '😀');
+    expect(kept[1].text).toHaveLength(200);
+    // With no list any more none is kept, and a session saved without one has none.
+    CodeSessions.save(ROOT, { id: r.id, thread: turn('Do it', 'Done.'), tasks: [] });
+    expect(CodeSessions.get(ROOT, r.id).tasks).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(Utils.KEYS.codeSessions)).folders[ROOT][0].tasks).toBeUndefined();
+    expect(CodeSessions.get(ROOT, CodeSessions.save(ROOT, { thread: turn('Other', 'Yes.') }).id).tasks).toEqual([]);
+  });
+
   it('cuts a long first message to a title', () => {
     const t = CodeSessions.titleFor('word '.repeat(40));
     expect(t.length).toBeLessThanOrEqual(L.TITLE_MAX);

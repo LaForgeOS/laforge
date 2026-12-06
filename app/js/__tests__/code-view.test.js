@@ -2055,6 +2055,48 @@ describe('CodeView sessions', () => {
     expect(title(el)).toBe('Rename greet to hello');
   });
 
+  it('brings the agent\'s task list back with the session, paused, and tells the agent of it', async () => {
+    const m = model();
+    const shown = (el) => [...el.querySelectorAll('#code-tasks .code-task')].map(t => t.dataset.status + ': ' + t.querySelector('.code-task-text').textContent);
+    const list = (tasks) => ({ action: 'update_tasks', actionInput: { tasks }, observation: '{"tasks":2,"done":1}' });
+    const first = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    let midTurn = null;
+    m.send.mockImplementationOnce(async () => {
+      m.opts().onStep(list([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'in_progress' }]));
+      // Kept as it changes: a reload in the middle of the turn has it too.
+      midTurn = CodeSessions.latest('/Users/me/project').tasks.map(t => t.status);
+      return { text: 'Half way.' };
+    });
+    await said(first.el, 'Rename greet');
+    expect(midTurn).toEqual(['done', 'in_progress']);
+    const { el } = await reload();
+    expect(el.querySelector('#code-tasks').hidden).toBe(false);
+    expect(shown(el)).toEqual(['done: Read the code', 'paused: Rename greet']);
+    // The agent is told the list it had, with the session's turns.
+    AgentExecutor.converse.mockClear();
+    await said(el, 'Carry on');
+    const prompt = AgentExecutor.converse.mock.calls[0][0].config.system_prompt;
+    expect(prompt).toContain('Your task list as it stood when the session was saved');
+    expect(prompt).toContain('[done] Read the code; [in_progress] Rename greet.');
+    // A list that was finished is not carried into the next piece of work, nor told.
+    m.send.mockImplementationOnce(async () => {
+      m.opts().onStep(list([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'done' }]));
+      return { text: 'All done.' };
+    });
+    await said(el, 'Finish it');
+    const again = await reload();
+    expect(shown(again.el)).toEqual(['done: Read the code', 'done: Rename greet']);
+    AgentExecutor.converse.mockClear();
+    await said(again.el, 'Something else');
+    expect(again.el.querySelector('#code-tasks').hidden).toBe(true);
+    expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).not.toContain('Your task list as it stood');
+    // And a new session has none.
+    again.el.querySelector('#code-session').click();
+    again.el.querySelector('#code-session-pop .code-session-new').click();
+    await flush();
+    expect(again.el.querySelector('#code-tasks').hidden).toBe(true);
+  });
+
   it('brings the conversation back after a reload, and gives the agent what was said', async () => {
     const m = model();
     const first = await openWorkspace({ 'a.js': 'x' }, {}, user);

@@ -7,7 +7,7 @@
    and not with the La Forge account: they are about folders on its disk,
    and Code works signed out too, on the user's own keys.
 
-   A session is { id, title, createdAt, updatedAt, thread, history }:
+   A session is { id, title, createdAt, updatedAt, thread, history, tasks }:
      thread   what the view draws: the user's messages, the agent's text,
               notes and tool step lines. Kept small: a step keeps a cut
               of its result (none for a file read, whose text is on disk),
@@ -16,6 +16,8 @@
               what the agent is given when the session is opened again
               (AgentExecutor.converse `history`). It knows what was said
               and which tools it used, not what the tools returned.
+     tasks    the agent's task list as it stood ([{ text, status }]),
+              so it is above the prompt again when the session is.
 
    What is typed in a folder's prompt box and not yet sent is kept too
    (draft / keepDraft), in a small record of its own
@@ -42,6 +44,8 @@ const CodeSessions = (() => {
   const BUDGET = 1500000;         // characters of the whole record
   const SHARE = BUDGET / 4;       // characters of it one session may take
   const DRAFT_MAX = 50000;        // characters of a draft
+  const MAX_TASKS = 20;           // tasks of a session's list kept (as many as the agent may send)
+  const TASK_TEXT_MAX = 200;      // characters of one
 
   const _key = () => Utils.KEYS.codeSessions;
 
@@ -57,7 +61,10 @@ const CodeSessions = (() => {
     if (!data || data.v !== VERSION || !data.folders || typeof data.folders !== 'object' || Array.isArray(data.folders)) return out;
     for (const [root, list] of Object.entries(data.folders)) {
       const good = (Array.isArray(list) ? list : []).filter(s => s && typeof s === 'object' && typeof s.id === 'string' && Array.isArray(s.thread))
-        .map(s => ({ id: s.id, title: _clean(s.title, TITLE_MAX) || 'New session', createdAt: Number(s.createdAt) || 0, updatedAt: Number(s.updatedAt) || 0, thread: s.thread.map(_msg).filter(Boolean) }));
+        .map(s => {
+          const tasks = _tasks(s.tasks);
+          return { id: s.id, title: _clean(s.title, TITLE_MAX) || 'New session', createdAt: Number(s.createdAt) || 0, updatedAt: Number(s.updatedAt) || 0, thread: s.thread.map(_msg).filter(Boolean), ...(tasks.length ? { tasks } : {}) };
+        });
       if (good.length) out.folders[root] = good;
     }
     return out;
@@ -139,6 +146,15 @@ const CodeSessions = (() => {
     return { role: m.role, text: _cut(m.text, TEXT_MAX), ...(files.length ? { files } : {}), ...(m.final ? { final: true } : {}), ...(m.error ? { error: true } : {}) };
   }
 
+  // The agent's task list as it is kept: few, short, and of known states.
+  const TASK_STATES = ['pending', 'in_progress', 'done'];
+  function _tasks(list) {
+    return (Array.isArray(list) ? list : []).slice(0, MAX_TASKS)
+      // (Cut by character, not code unit: no half of an emoji at the end.)
+      .map(t => ({ text: Array.from(_clean(t && t.text, TASK_TEXT_MAX * 2)).slice(0, TASK_TEXT_MAX).join(''), status: TASK_STATES.includes(t && t.status) ? t.status : 'pending' }))
+      .filter(t => t.text);
+  }
+
   /* The conversation as plain turns that always alternate: each message
      the user sent, and the answer it got. A line La Forge adds after the
      answer names the tools the turn used. A turn with no answer (stopped,
@@ -173,7 +189,7 @@ const CodeSessions = (() => {
 
   function get(root, id) {
     const s = (_read().folders[root] || []).find(x => x.id === id);
-    return s ? { ...s, thread: (s.thread || []).slice(), history: historyOf(s.thread) } : null;
+    return s ? { ...s, thread: (s.thread || []).slice(), history: historyOf(s.thread), tasks: _tasks(s.tasks) } : null;
   }
 
   /** The folder's most recent session, or null. */
@@ -186,7 +202,7 @@ const CodeSessions = (() => {
    * Saves a session's thread under `id` (a new one when it has none).
    * Returns { id, title, saved }: `saved` is false when storage is full.
    */
-  function save(root, { id, title, thread }) {
+  function save(root, { id, title, thread, tasks }) {
     const data = _read();
     const kept = (thread || []).map(_msg).filter(Boolean).slice(-MAX_THREAD);
     const sessions = data.folders[root] || [];
@@ -202,6 +218,9 @@ const CodeSessions = (() => {
     // session being saved is the newest, and is never the one dropped.
     s.updatedAt = Math.max(now, ...sessions.filter(x => x !== s).map(x => (x.updatedAt || 0) + 1));
     s.thread = kept;
+    // The list as it stands now; none kept once there is none.
+    const list = _tasks(tasks);
+    if (list.length) s.tasks = list; else delete s.tasks;
     // Its own oldest messages go before any other session does (_write).
     while (s.thread.length > 2 && JSON.stringify(s.thread).length > SHARE) s.thread = _newer(s.thread);
     data.folders[root] = sessions.sort(_byRecent).slice(0, MAX_SESSIONS);
