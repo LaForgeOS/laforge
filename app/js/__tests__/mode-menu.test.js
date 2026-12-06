@@ -320,6 +320,18 @@ describe('ModeMenu', () => {
         const plainUp = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
         document.activeElement.dispatchEvent(plainUp);
         expect(plainUp.defaultPrevented).toBe(false);
+        // A Space typed and still held as the menu closes is not owed to the next one.
+        press('Escape');
+        expect(root.querySelector('.mode-menu-pop').hidden).toBe(true);
+        root.querySelector('.mode-menu-trigger').click();
+        press('c');
+        expect(press(' ').defaultPrevented).toBe(true);
+        press('Escape');
+        root.querySelector('.mode-menu-trigger').click();
+        const next = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+        document.activeElement.dispatchEvent(next);
+        expect(next.defaultPrevented).toBe(false);
+        expect(press(' ').defaultPrevented).toBe(false);
         // A digit that picks in the permission menu stays in the menu too.
         const m = mount();
         m.trigger.click();

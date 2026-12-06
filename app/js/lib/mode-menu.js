@@ -156,6 +156,10 @@ const ModeMenu = (() => {
     };
     const close = (refocus) => {
       if (pop.hidden) return;
+      // What was being typed ends with the menu: a Space held as it closes
+      // must not be owed to the next one pressed in it.
+      typed = '';
+      spaceTyped = false;
       pop.hidden = true;
       trigger.setAttribute('aria-expanded', 'false');
       if (refocus) trigger.focus();
