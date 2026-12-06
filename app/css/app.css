@@ -11236,6 +11236,11 @@ body.preview-active .nice-ai {
 .code-msg-error .status-dot { margin-top:calc((1em * var(--lh-base) - 8px) / 2); }
 .code-working-line { display:flex; align-items:center; gap:8px; }
 .code-working-out,
+/* A step that is over is still: only what is waiting or at work blinks. */
+.code-step .status-dot, .code-msg-error .status-dot { animation:none; }
+@media (prefers-reduced-motion: reduce) { .code-view .status-dot { animation:none; } }
+/* A failure is read whole, without scrolling sideways. */
+.code-step[data-status="error"] .code-step-out { white-space:pre-wrap; overflow-wrap:anywhere; }
 .code-step-out,
 .code-ask-pre {
   margin:6px 0 0; padding:8px 10px; border-radius:var(--radius); background:var(--bg2, var(--surface));
