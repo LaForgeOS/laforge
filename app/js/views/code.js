@@ -204,6 +204,13 @@ const CodeView = (() => {
     if (!ws) { _renderOpenFolder(el); return; }
     if (!_ws || _ws.root !== ws.root) { _saveDraft(); _resetForFolder(ws); }
     _renderWorkspace(el);
+    // Coming to Code with the keyboard nowhere (a reload, a link): it starts in the prompt.
+    if (!document.activeElement || document.activeElement === document.body) _toPrompt();
+  }
+
+  function _toPrompt() {
+    const input = _el && _el.querySelector('#code-input');
+    if (input) input.focus({ preventScroll: true });
   }
 
   function _renderWebNotice(el) {
@@ -243,6 +250,8 @@ const CodeView = (() => {
       _saveDraft();
       _resetForFolder(ws);
       if (_el) _renderWorkspace(_el);
+      // The folder is open to be worked in: what is typed next goes to the prompt.
+      _toPrompt();
       return ws;
     } catch (e) {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Could not open the folder', message: e.message || String(e), type: 'error' });
@@ -1489,6 +1498,20 @@ ${_esc(_draft)}</textarea>
   }
 
   const _md = Markdown.render;
+  // Each block of code in a reply gets a button that copies it. (The code
+  // itself is escaped inside its block, so these tags are the renderer's own.)
+  const _withCopy = (html) => html
+    .replace(/<pre class="monitor-code-block"/g, '<div class="code-block"><button type="button" class="code-copy" aria-label="Copy code">Copy</button><pre class="monitor-code-block"')
+    .replace(/<\/code><\/pre>/g, '</code></pre></div>');
+  async function _copyCode(btn) {
+    const code = btn.parentNode.querySelector('pre code');
+    if (!code) return;
+    let done = false;
+    try { await navigator.clipboard.writeText(code.textContent); done = true; } catch { /* the clipboard was refused */ }
+    btn.textContent = done ? 'Copied' : 'Not copied';
+    clearTimeout(btn._back);
+    btn._back = setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  }
 
   function _msgHTML(m) {
     if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files">${_esc('Attached: ' + m.files.join(', '))}</span>` : ''}</div>`;
@@ -1504,7 +1527,7 @@ ${_esc(_draft)}</textarea>
       const shot = m.image && SHOT_URL.test(m.image) ? `<img class="code-step-shot" src="${_attr(m.image)}" alt="${_attr('Screenshot: ' + (m.detail || 'the page').split('\n')[0])}">` : '';
       return `<details class="code-msg code-step" data-status="${_attr(m.status || 'ok')}"${shot ? ' open' : ''}><summary><span class="status-dot ${dot}" aria-hidden="true"></span><span class="code-step-title">${_esc(label)}</span>${sr}</summary>${shot}${m.detail ? `<pre class="code-step-out">${_esc(m.detail)}</pre>` : ''}</details>`;
     }
-    return `<div class="code-msg code-msg-assistant">${_md(m.text)}</div>`;
+    return `<div class="code-msg code-msg-assistant">${_withCopy(_md(m.text))}</div>`;
   }
 
   const _threadBox = () => _el && _el.querySelector('#code-thread');
@@ -1600,6 +1623,7 @@ ${_esc(_draft)}</textarea>
     // well, and says nothing about where the reader is.
     let byHand = null;
     box.addEventListener('click', (e) => { const sum = e.target.closest ? e.target.closest('summary') : null; byHand = sum ? sum.parentNode : null; }, true);
+    box.addEventListener('click', (e) => { const copy = e.target.closest ? e.target.closest('.code-copy') : null; if (copy && box.contains(copy)) _copyCode(copy); });
     box.addEventListener('toggle', (e) => { if (e.target !== byHand) return; byHand = null; look(); if (gap() <= 4) atFoot(); else _atFoot = false; }, true);
     // A screenshot in a step takes its room when it arrives, and one that
     // fails gives its room up.
