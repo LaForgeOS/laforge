@@ -2323,6 +2323,77 @@ describe('CodeView sessions', () => {
     }
   });
 
+  it('renames a session in its row of the menu: Enter or going elsewhere keeps the name, Escape leaves it', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'Rename greet');
+    const pop = openMenu(el);
+    const row = () => pop.querySelector('.code-session-row');
+    const key = (on, k) => on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    expect(row().querySelector('[data-rename]').getAttribute('aria-label')).toBe('Rename Rename greet');
+    row().querySelector('[data-rename]').click();
+    let input = row().querySelector('input.code-session-edit');
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('Rename greet');
+    expect(input.getAttribute('aria-label')).toBe('Name for the session Rename greet');
+    // The menu's keys are the text's while it is typed in.
+    key(input, 'ArrowDown');
+    key(input, 'Home');
+    expect(document.activeElement).toBe(input);
+    input.value = '  The   greeting  ';
+    key(input, 'Enter');
+    expect(row().querySelector('input')).toBeNull();
+    expect(rows(el)).toEqual(['The greeting']);
+    expect(title(el)).toBe('The greeting');
+    expect(el.querySelector('#code-session').getAttribute('aria-label')).toBe('Session: The greeting');
+    expect(row().querySelector('[data-rename]').getAttribute('aria-label')).toBe('Rename The greeting');
+    expect(row().querySelector('[data-forget]').getAttribute('aria-label')).toBe('Delete The greeting');
+    // The menu stays open, with the session's row in hand.
+    expect(pop.hidden).toBe(false);
+    expect(document.activeElement).toBe(row().querySelector('.code-session-item'));
+    // F2 on the row names it too; Escape leaves the name, and the menu open.
+    key(document.activeElement, 'F2');
+    input = row().querySelector('input.code-session-edit');
+    input.value = 'Something else';
+    key(input, 'Escape');
+    expect(rows(el)).toEqual(['The greeting']);
+    expect(pop.hidden).toBe(false);
+    // Going elsewhere keeps what was typed; nothing typed keeps the name.
+    key(row().querySelector('.code-session-item'), 'F2');
+    input = row().querySelector('input.code-session-edit');
+    input.value = 'Greeting work';
+    input.dispatchEvent(new Event('blur'));
+    expect(rows(el)).toEqual(['Greeting work']);
+    key(row().querySelector('.code-session-item'), 'F2');
+    input = row().querySelector('input.code-session-edit');
+    input.value = '   ';
+    key(input, 'Enter');
+    expect(rows(el)).toEqual(['Greeting work']);
+    expect(title(el)).toBe('Greeting work');
+    // The name stays as the conversation goes on, and after a reload.
+    await said(el, 'And the tests');
+    expect(title(el)).toBe('Greeting work');
+    const again = await reload();
+    expect(title(again.el)).toBe('Greeting work');
+  });
+
+  it('renames a session that is not the open one without touching the header', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    await flush();
+    await said(el, 'Second thing');
+    const pop = openMenu(el);
+    const other = [...pop.querySelectorAll('.code-session-row')].find(r => r.textContent.includes('First thing'));
+    other.querySelector('[data-rename]').click();
+    const input = other.querySelector('input.code-session-edit');
+    input.value = 'x'.repeat(80);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(rows(el)).toEqual(['Second thing', 'x'.repeat(60)]);
+    expect(title(el)).toBe('Second thing');
+  });
+
   it('asks before it deletes a session; deleting the open one starts a new one', async () => {
     model();
     const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
@@ -3261,10 +3332,11 @@ describe('CodeView shortcuts', () => {
       held + 'F Open or close Files', held + 'T Open or close Terminal', held + 'D Open or close Diff',
       'Enter Send the message', shift + 'Enter Start a new line in the message',
       'Esc Stop Code from the prompt, or say no to what it asks', shift + 'Esc Leave the terminal', '1–4 Pick a mode, with the mode menu open',
+      'F2 Rename a session, in the session menu',
     ]);
     window.NiceDesktop.browser = {};
     expect(list().slice(3, 5)).toEqual([held + 'B Open or close Browser', held + 'S Select an element in the browser']);
-    expect(list()).toHaveLength(10);
+    expect(list()).toHaveLength(11);
   });
 
   it('gives each panel tab its own key, named on its button, and keeps the key from what has focus', async () => {

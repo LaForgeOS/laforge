@@ -231,6 +231,18 @@ const CodeSessions = (() => {
     return { id: s.id, title: s.title, saved };
   }
 
+  /** Gives a session a name of the user's choosing. Its place in the list
+   *  stays (it was not used). Returns the name as kept, or null. */
+  function rename(root, id, title) {
+    const name = _clean(title, TITLE_MAX);
+    if (!name) return null;
+    const data = _read();
+    const s = (data.folders[root] || []).find(x => x.id === id);
+    if (!s) return null;
+    s.title = name;
+    return _write(data, s) ? name : null;
+  }
+
   function remove(root, id) {
     const data = _read();
     const sessions = data.folders[root] || [];
@@ -278,5 +290,5 @@ const CodeSessions = (() => {
     } catch { /* storage full: the draft stays in the box, and is lost with a reload */ }
   }
 
-  return { list, get, latest, save, remove, draft, keepDraft, titleFor, historyOf, limits: { MAX_FOLDERS, MAX_SESSIONS, MAX_THREAD, MAX_HISTORY, TEXT_MAX, DETAIL_MAX, TITLE_MAX, BUDGET, SHARE, DRAFT_MAX } };
+  return { list, get, latest, save, rename, remove, draft, keepDraft, titleFor, historyOf, limits: { MAX_FOLDERS, MAX_SESSIONS, MAX_THREAD, MAX_HISTORY, TEXT_MAX, DETAIL_MAX, TITLE_MAX, BUDGET, SHARE, DRAFT_MAX } };
 })();

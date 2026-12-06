@@ -348,6 +348,7 @@ const CodeView = (() => {
       const on = !!_session && _session.id === s.id;
       return `<div class="code-session-row">
           <button type="button" class="code-session-item" data-session="${_attr(s.id)}"${on ? ' aria-current="true"' : ''}><span class="code-session-name">${_esc(s.title)}</span><span class="code-session-when">${_esc(Utils.timeAgo(s.updatedAt))}</span></button>
+          <button type="button" class="code-icon-btn code-session-x" data-rename="${_attr(s.id)}" aria-label="${_attr('Rename ' + s.title)}" title="Rename">${Utils.icon('edit', 'icon-sm')}</button>
           <button type="button" class="code-icon-btn code-session-x" data-forget="${_attr(s.id)}" aria-label="${_attr('Delete ' + s.title)}" title="Delete">${Utils.icon('x', 'icon-sm')}</button>
         </div>`;
     }).join('');
@@ -355,14 +356,62 @@ const CodeView = (() => {
       ${rows ? `<div class="code-session-heading" id="code-session-heading">Sessions in ${_esc(_ws.name)}</div>${rows}` : ''}`;
   }
 
-  function _paintSession() {
+  function _paintSessionTitle() {
     const btn = _el && _el.querySelector('#code-session');
-    if (!btn) return;
+    if (!btn) return null;
     btn.querySelector('.code-session-title').textContent = _sessionTitle();
     btn.title = _sessionTitle();
     btn.setAttribute('aria-label', 'Session: ' + _sessionTitle());
+    return btn;
+  }
+  function _paintSession() {
+    if (!_paintSessionTitle()) return;
     const pop = _el.querySelector('#code-session-pop');
     if (pop && !pop.hidden) pop.innerHTML = _sessionMenuHTML();
+  }
+
+  /* A session's name is typed over in its row of the menu: Enter (or
+     going elsewhere) keeps it, Escape leaves it as it was. The row is
+     changed in place, so a click that ends the typing still lands. */
+  function _renameSession(id) {
+    const pop = _el && _el.querySelector('#code-session-pop');
+    const item = pop && [...pop.querySelectorAll('.code-session-row .code-session-item')].find(b => b.dataset.session === id);
+    if (!item || item.hidden) return;
+    const row = item.parentNode;
+    const was = item.querySelector('.code-session-name').textContent;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'code-session-edit';
+    input.value = was;
+    input.maxLength = CodeSessions.limits.TITLE_MAX;
+    input.setAttribute('aria-label', 'Name for the session ' + was);
+    item.hidden = true;
+    row.insertBefore(input, item);
+    input.focus();
+    input.select();
+    let over = false;
+    const end = (keep, refocus) => {
+      if (over) return;
+      over = true;
+      const name = keep && _ws ? CodeSessions.rename(_ws.root, id, input.value) : null;
+      if (name && name !== was) {
+        item.querySelector('.code-session-name').textContent = name;
+        row.querySelector('[data-rename]').setAttribute('aria-label', 'Rename ' + name);
+        row.querySelector('[data-forget]').setAttribute('aria-label', 'Delete ' + name);
+        if (_session && _session.id === id) { _session.title = name; _paintSessionTitle(); }
+      }
+      input.remove();
+      item.hidden = false;
+      if (refocus && item.isConnected) item.focus();
+    };
+    input.addEventListener('keydown', (e) => {
+      // The menu's own keys (arrows, Home, End, Escape) are the text's here.
+      e.stopPropagation();
+      if (e.isComposing) return;
+      if (e.key === 'Enter') { e.preventDefault(); end(true, true); }
+      else if (e.key === 'Escape') { e.preventDefault(); end(false, true); }
+    });
+    input.addEventListener('blur', () => end(true, false));
   }
 
   function _closeSessions(refocus) {
@@ -393,14 +442,19 @@ const CodeView = (() => {
     pop.addEventListener('click', (e) => {
       const forget = e.target.closest('[data-forget]');
       if (forget) { _forgetSession(forget.dataset.forget); return; }
+      const rename = e.target.closest('[data-rename]');
+      if (rename) { _renameSession(rename.dataset.rename); return; }
       const item = e.target.closest('[data-session]');
       if (item) _switchSession(item.dataset.session);
     });
     pop.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _closeSessions(true); return; }
       const items = [...pop.querySelectorAll('.code-session-item')];
-      const row = document.activeElement.closest('.code-session-row');
-      const at = items.indexOf(row ? row.querySelector('.code-session-item') : document.activeElement);
+      const from = e.target && e.target.closest ? e.target : document.activeElement;
+      const row = from.closest('.code-session-row');
+      // F2 on a session, or on one of its buttons, names it.
+      if (e.key === 'F2' && row) { e.preventDefault(); _renameSession(row.querySelector('.code-session-item').dataset.session); return; }
+      const at = items.indexOf(row ? row.querySelector('.code-session-item') : from);
       const to = { ArrowDown: Math.min(items.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: items.length - 1 }[e.key];
       if (to !== undefined && items[to]) { e.preventDefault(); items[to].focus(); }
     });
@@ -628,6 +682,7 @@ ${_esc(_draft)}</textarea>
       { chord: ['Esc'], label: 'Stop Code from the prompt, or say no to what it asks' },
       { chord: [shift, 'Esc'], label: 'Leave the terminal' },
       { chord: ['1–4'], label: 'Pick a mode, with the mode menu open' },
+      { chord: ['F2'], label: 'Rename a session, in the session menu' },
     ];
   }
   const _keyAria = (tab) => (MAC ? 'Shift+Meta+' : 'Control+Shift+') + TAB_INFO[tab].key;

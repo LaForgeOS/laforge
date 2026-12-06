@@ -136,6 +136,51 @@ test.describe('Code layout', () => {
     expect(end.menuBottom).toBeLessThanOrEqual(end.chatBottom);
   });
 
+  test('a session is renamed in its row of the menu, which keeps its shape', async ({ page }) => {
+    const sessions = Array.from({ length: 3 }, (_, i) => session(i + 1, turn(i)));
+    await openCode(page, { width: 800, height: 600, sessions });
+    await page.locator('#code-session').click();
+    const row = page.locator('#code-session-pop .code-session-row').first();
+    const box = (loc) => loc.evaluate(el => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
+    const before = await box(row);
+    // The row's buttons are reached by the keyboard, and name what they do.
+    await expect(row.locator('[data-rename]')).toHaveAttribute('aria-label', 'Rename Session number 3');
+    await row.locator('.code-session-item').press('F2');
+    const input = row.locator('input.code-session-edit');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Session number 3');
+    // The box takes the name's place: the row is no taller or wider, and its buttons stay in it.
+    const during = await box(row);
+    expect(during.left).toBe(before.left);
+    expect(during.right).toBe(before.right);
+    expect(Math.abs((during.bottom - during.top) - (before.bottom - before.top))).toBeLessThanOrEqual(2);
+    const field = await box(input);
+    const del = await box(row.locator('[data-forget]'));
+    expect(field.right).toBeLessThanOrEqual((await box(row.locator('[data-rename]'))).left);
+    expect(del.right).toBeLessThanOrEqual(during.right);
+    // Typed over and kept with Enter: the menu stays, and the header says the new name.
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('The login work');
+    await page.keyboard.press('Enter');
+    await expect(row.locator('.code-session-name')).toHaveText('The login work');
+    await expect(page.locator('#code-session-pop')).toBeVisible();
+    await expect(row.locator('.code-session-item')).toBeFocused();
+    await expect(page.locator('#code-session .code-session-title')).toHaveText('The login work');
+    // A click on another session while typing keeps the name and opens that session.
+    const second = page.locator('#code-session-pop .code-session-row').nth(1);
+    await second.locator('[data-rename]').click();
+    // The name comes selected, to type over; End goes to add to it.
+    await page.keyboard.press('End');
+    await page.keyboard.type(' renamed');
+    await row.locator('.code-session-item').click();
+    await expect(page.locator('#code-session-pop')).toBeHidden();
+    await page.locator('#code-session').click();
+    await expect(page.locator('#code-session-pop .code-session-name').nth(2)).toHaveText('Session number 2 renamed');
+    // After a reload the names are as they were given.
+    await page.reload();
+    await expect(page.locator('#code-session .code-session-title')).toHaveText('The login work');
+  });
+
   test('a long draft keeps the prompt inside a short chat column', async ({ page }) => {
     await openCode(page, { width: 800, height: 600 });
     const empty = await measure(page);

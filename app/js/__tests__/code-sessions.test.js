@@ -63,6 +63,24 @@ describe('CodeSessions', () => {
     expect(CodeSessions.get(ROOT, a.id).thread.length).toBe(4);
   });
 
+  it('gives a session a name of the user\'s, which later saves keep, without moving it in the list', () => {
+    const a = CodeSessions.save(ROOT, { thread: turn('First thing', 'Yes.') });
+    const b = CodeSessions.save(ROOT, { thread: turn('Second thing', 'Yes.') });
+    const before = CodeSessions.list(ROOT).map(s => [s.id, s.updatedAt]);
+    expect(CodeSessions.rename(ROOT, a.id, '  The   greeting\nwork ')).toBe('The greeting work');
+    expect(CodeSessions.list(ROOT).map(s => s.title)).toEqual(['Second thing', 'The greeting work']);
+    expect(CodeSessions.list(ROOT).map(s => [s.id, s.updatedAt])).toEqual(before);
+    // No longer than a title may be; nothing for no name, or for a session that is not there.
+    expect(CodeSessions.rename(ROOT, b.id, 'y'.repeat(100))).toBe('y'.repeat(60));
+    expect(CodeSessions.rename(ROOT, b.id, '   ')).toBeNull();
+    expect(CodeSessions.rename(ROOT, 'nope', 'Name')).toBeNull();
+    expect(CodeSessions.rename('/other', a.id, 'Name')).toBeNull();
+    expect(CodeSessions.get(ROOT, b.id).title).toBe('y'.repeat(60));
+    // The conversation going on does not put the first message back as its title.
+    expect(CodeSessions.save(ROOT, { id: a.id, thread: [...turn('First thing', 'Yes.'), ...turn('More', 'Done.')] }).title).toBe('The greeting work');
+    expect(CodeSessions.get(ROOT, a.id).thread).toHaveLength(4);
+  });
+
   it('lists a folder\'s sessions newest first, and keeps folders apart', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
