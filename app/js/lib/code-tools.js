@@ -385,7 +385,8 @@ const CodeTools = (() => {
     switch (t.id) {
       case 'code-tasks': return { kind: 'tasks', title: 'Update the task list' };
       case 'code-read': return { kind: 'read', title: 'Read ' + (i.path || ''), path: i.path };
-      case 'code-list': return { kind: 'list', title: 'Listed ' + (i.path || 'the folder'), path: i.path };
+      // The open folder goes by its name here, however the model wrote it (".", "./").
+      case 'code-list': return { kind: 'list', title: 'Listed ' + (/^\.?\/?$/.test(String(i.path == null ? '' : i.path).trim()) ? 'the folder' : i.path), path: i.path };
       case 'code-search': return { kind: 'search', title: 'Searched for ' + (i.pattern || '') + (i.glob ? ' in ' + i.glob : ''), path: i.path };
       case 'code-edit': return { kind: 'edit', title: 'Edit ' + (i.path || ''), path: i.path };
       case 'code-write': return { kind: 'write', title: 'Write ' + (i.path || ''), path: i.path };
