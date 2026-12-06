@@ -134,6 +134,8 @@ const ModeMenu = (() => {
     const same = (o) => on.dataset.action !== undefined ? o.dataset.action === on.dataset.action : o.dataset.value !== undefined && o.dataset.value === on.dataset.value;
     root.querySelector('.mode-menu-rows').innerHTML = _rowsHTML(id, modes, cur, !!root.dataset.keys);
     set(id, cur.id);
+    // More rows or fewer: an open menu is placed again for its new height.
+    if (root._modeMenuPlace) root._modeMenuPlace();
     if (on) (_items(root).find(same) || _modes(root).find(o => o.getAttribute('aria-checked') === 'true') || _items(root)[0] || root.querySelector('.mode-menu-trigger')).focus();
     return true;
   }
@@ -172,6 +174,7 @@ const ModeMenu = (() => {
       pop.style.left = Math.round(Math.max(EDGE, Math.min(r.left, window.innerWidth - w - EDGE))) + 'px';
       if (at) pop.scrollTop = at;
     };
+    root._modeMenuPlace = place;
     const close = (refocus) => {
       if (pop.hidden) return;
       // What was being typed ends with the menu: a Space held as it closes

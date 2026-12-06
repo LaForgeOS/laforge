@@ -272,6 +272,24 @@ describe('ModeMenu', () => {
       expect(asked).toHaveBeenCalledTimes(1);
     });
 
+    it('is placed again when its rows change while it is open', () => {
+      let tall = 460;
+      const m = mountTall(292);
+      Object.defineProperty(m.pop, 'offsetHeight', { configurable: true, get: () => (m.pop.hidden ? 0 : Math.min(tall, parseFloat(m.pop.style.maxHeight) || Infinity)) });
+      m.trigger.click();
+      expect(m.pop.style.top).toBe('8px');
+      // Down to a few rows: under its button now, and its own height.
+      tall = 120;
+      ModeMenu.update('mm', { modes: MODES.slice(0, 2), value: 'ask' });
+      expect(m.pop.style.maxHeight).toBe('');
+      expect(m.pop.style.top).toBe('326px');
+      // Closed, it is left alone.
+      m.trigger.click();
+      const asked = vi.spyOn(m.trigger, 'getBoundingClientRect');
+      ModeMenu.update('mm', { modes: MODES, value: 'ask' });
+      expect(asked).not.toHaveBeenCalled();
+    });
+
     it('lies where it can in a window with no side worth scrolling in', () => {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: 240 });
       const m = mountTall(100, 200);
