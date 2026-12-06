@@ -182,6 +182,41 @@ test.describe('Code layout', () => {
     await expect(page.locator('#code-session-pop .code-session-name')).toHaveText(['New session', 'The login work', 'Session number 2 renamed', 'Session number 1']);
   });
 
+  test('the model menu opens inside the window, and its button gives way in a narrow prompt', async ({ page }) => {
+    const rect = (loc) => loc.evaluate(el => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
+    for (const [width, height] of [[1280, 800], [800, 600], [520, 600]]) {
+      await openCode(page, { width, height });
+      const trigger = page.locator('#code-model .mode-menu-trigger');
+      const pop = page.locator('#code-model .mode-menu-pop');
+      // No native select: the model is a button that names it.
+      await expect(page.locator('.code-prompt select')).toHaveCount(0);
+      await expect(trigger).toHaveAttribute('aria-label', /^Model: ./);
+      await trigger.click();
+      await expect(pop).toBeVisible();
+      const menu = await rect(pop);
+      expect(menu.top).toBeGreaterThanOrEqual(0);
+      expect(menu.bottom).toBeLessThanOrEqual(height);
+      expect(menu.left).toBeGreaterThanOrEqual(0);
+      expect(menu.right).toBeLessThanOrEqual(width);
+      // Its rows sit under their group's name, the current model checked and in hand.
+      await expect(pop.locator('.mode-menu-group-name').first()).toHaveText('La Forge');
+      await expect(pop.locator('.mode-menu-item[aria-checked="true"]')).toBeFocused();
+      await expect(pop.locator('.mode-menu-key')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(pop).toBeHidden();
+      await expect(trigger).toBeFocused();
+      // A long name is cut short before the bar's controls leave the prompt's box.
+      await page.locator('#code-model .mode-menu-label').evaluate(el => { el.textContent = 'A model with a very long name indeed '.repeat(5); });
+      const prompt = await rect(page.locator('.code-prompt'));
+      for (const sel of ['#code-model .mode-menu-trigger', '#code-mode .mode-menu-trigger', '#code-send']) {
+        const r = await rect(page.locator(sel));
+        expect(r.left, sel + ' at ' + width).toBeGreaterThanOrEqual(prompt.left);
+        expect(r.right, sel + ' at ' + width).toBeLessThanOrEqual(prompt.right);
+      }
+      expect(await page.locator('#code-model .mode-menu-label').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    }
+  });
+
   test('a long draft keeps the prompt inside a short chat column', async ({ page }) => {
     await openCode(page, { width: 800, height: 600 });
     const empty = await measure(page);

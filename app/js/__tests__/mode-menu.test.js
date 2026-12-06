@@ -190,4 +190,100 @@ describe('ModeMenu', () => {
     trigger.click();
     expect(pop.style.left).toBe('12px');
   });
+
+  describe('with a longer list: groups, a line of text, a row that does something', () => {
+    const LIST = [
+      { info: 'Showing <open> models only.' },
+      { group: 'La Forge & co' },
+      { id: 'a', label: 'Model A', note: 'Free' },
+      { id: 'b', label: 'Model B', note: '' },
+      { group: 'Your key' },
+      { id: 'c', label: 'Model C', note: 'Your own key' },
+      { id: 'keys', label: 'Manage keys…', action: true },
+    ];
+    function mountList(value = 'b') {
+      document.body.innerHTML = ModeMenu.html('ml', { label: 'Model', heading: 'Model', modes: LIST, value, keys: false });
+      const root = document.getElementById('ml');
+      const onChange = vi.fn(), onAction = vi.fn();
+      ModeMenu.mount('ml', onChange, onAction);
+      return { root, trigger: root.querySelector('.mode-menu-trigger'), pop: root.querySelector('.mode-menu-pop'), onChange, onAction };
+    }
+
+    it('names each group to a screen reader, and shows a line of text as text', () => {
+      const { root, trigger } = mountList();
+      expect([...root.querySelectorAll('.mode-menu-group')].map(g => [g.getAttribute('role'), g.getAttribute('aria-label'), [...g.querySelectorAll('.mode-menu-item')].map(o => o.dataset.value)]))
+        .toEqual([['group', 'La Forge & co', ['a', 'b']], ['group', 'Your key', ['c']]]);
+      expect(root.querySelector('.mode-menu-group-name').textContent).toBe('La Forge & co');
+      const info = root.querySelector('.mode-menu-info');
+      expect(info.textContent).toBe('Showing <open> models only.');
+      expect(info.querySelector('open')).toBeNull();
+      expect(info.closest('.mode-menu-group')).toBeNull();
+      // The current one is a mode, never the line of text or the heading before it.
+      expect(ModeMenu.value('ml')).toBe('b');
+      expect(trigger.getAttribute('aria-label')).toBe('Model: Model B');
+      // With no value it has, the first mode.
+      mountList('nope');
+      expect(ModeMenu.value('ml')).toBe('a');
+      // A row that does something is never the current mode, even when named as it.
+      mountList('keys');
+      expect(ModeMenu.value('ml')).toBe('a');
+    });
+
+    it('has no number keys when it is told so', () => {
+      const { root, trigger, onChange } = mountList();
+      expect(root.querySelector('.mode-menu-key')).toBeNull();
+      expect(root.querySelector('[aria-keyshortcuts]')).toBeNull();
+      trigger.click();
+      key(document.activeElement, '1');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(ModeMenu.value('ml')).toBe('b');
+    });
+
+    it('reaches every row with the arrows, and a row that does something leaves the mode as it is', () => {
+      const { root, trigger, pop, onChange, onAction } = mountList();
+      trigger.click();
+      expect(document.activeElement.dataset.value).toBe('b');
+      key(document.activeElement, 'End');
+      const action = document.activeElement;
+      expect(action.dataset.action).toBe('keys');
+      expect(action.getAttribute('role')).toBe('menuitem');
+      expect(action.hasAttribute('aria-checked')).toBe(false);
+      key(action, 'ArrowUp');
+      expect(document.activeElement.dataset.value).toBe('c');
+      action.click();
+      expect(onAction).toHaveBeenCalledWith('keys');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(ModeMenu.value('ml')).toBe('b');
+      expect(pop.hidden).toBe(true);
+      expect(document.activeElement).toBe(trigger);
+      // It is not a mode to be set from code either.
+      expect(ModeMenu.set('ml', 'keys')).toBe(false);
+      expect(root.querySelector('[aria-checked="true"]').dataset.value).toBe('b');
+    });
+
+    it('takes new rows and keeps its place: open stays open, with the keyboard on the current mode', () => {
+      const { root, trigger, pop, onChange } = mountList();
+      // Closed: the rows change, the button too when the mode has to.
+      expect(ModeMenu.update('ml', { modes: [{ group: 'One' }, { id: 'c', label: 'Model C2', note: 'New' }, { id: 'd', label: 'Model D', note: '' }], value: 'b' })).toBe(true);
+      expect(ModeMenu.value('ml')).toBe('c');
+      expect(trigger.getAttribute('aria-label')).toBe('Model: Model C2');
+      expect(trigger.title).toBe('New');
+      expect(pop.hidden).toBe(true);
+      expect(root.querySelector('.mode-menu-key')).toBeNull();
+      // Open, with the keyboard in it.
+      trigger.click();
+      key(document.activeElement, 'ArrowDown');
+      expect(document.activeElement.dataset.value).toBe('d');
+      ModeMenu.update('ml', { modes: [{ id: 'd', label: 'Model D', note: '' }, { id: 'e', label: 'Model E', note: '' }], value: 'd' });
+      expect(pop.hidden).toBe(false);
+      expect(ModeMenu.value('ml')).toBe('d');
+      expect(document.activeElement.dataset.value).toBe('d');
+      // The new rows are picked like the old ones; nothing was called for the update itself.
+      expect(onChange).not.toHaveBeenCalled();
+      [...root.querySelectorAll('.mode-menu-item')].find(o => o.dataset.value === 'e').click();
+      expect(onChange).toHaveBeenCalledWith('e');
+      // No such menu: says so.
+      expect(ModeMenu.update('nope', { modes: [], value: '' })).toBe(false);
+    });
+  });
 });

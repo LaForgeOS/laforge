@@ -61,6 +61,7 @@ const CodeView = (() => {
     { id: 'full', label: 'Full access', note: 'Edits, runs commands and opens websites without asking.', risk: true },
   ];
   const MODE_ID = 'code-mode';
+  const MODEL_ID = 'code-model';
   // What the model is told while Plan is on: with each message, and as the
   // result of any side-effect call it makes anyway.
   const PLAN_NOTE = '(Plan mode is on. Only read: list, search and read files, and look at the browser. Do not edit or write files, run commands, or open or act on web pages; those calls are refused. Finish with a short numbered plan of the changes you would make, then stop. The user approves the plan before anything changes.)';
@@ -536,7 +537,7 @@ ${_esc(_draft)}</textarea>
                 <button type="button" class="code-icon-btn" id="code-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
                 <input type="file" id="code-file" multiple hidden>
                 ${ModeMenu.html(MODE_ID, { label: 'Permission mode', modes: MODES, value: _mode })}
-                <select id="code-model" class="code-model" aria-label="Model">${_modelOptions()}</select>
+                ${_modelMenuHTML()}
               </div>
               <button type="submit" class="code-send" id="code-send" aria-label="Send"></button>
             </div>
@@ -640,17 +641,9 @@ ${_esc(_draft)}</textarea>
       _addFiles(list);
     });
     ModeMenu.mount(MODE_ID, _setMode);
-    el.querySelector('#code-model').addEventListener('change', (e) => {
-      // The last line goes to Models › Keys; the model stays as it was.
-      if (e.target.value === KEYS_OPTION) {
-        let was = null;
-        try { was = localStorage.getItem(MODEL_KEY); } catch {}
-        e.target.innerHTML = _modelOptions(was);
-        if (typeof OwnKeys !== 'undefined') OwnKeys.openKeys();
-        return;
-      }
-      try { localStorage.setItem(MODEL_KEY, e.target.value); } catch {}
-    });
+    // The last row goes to Models › Keys; the model stays as it was.
+    ModeMenu.mount(MODEL_ID, (id) => { try { localStorage.setItem(MODEL_KEY, id); } catch {} },
+      () => { if (typeof OwnKeys !== 'undefined') OwnKeys.openKeys(); });
   }
 
   // Each panel tab opens or closes with Shift and the platform's command
@@ -758,20 +751,20 @@ ${_esc(_draft)}</textarea>
   // model shows, and a line at the top says why.
   const KEYS_OPTION = '__keys';
   const _fits = (id) => typeof LLMConfig === 'undefined' || !LLMConfig.fitsKind || LLMConfig.fitsKind(id);
-  // A hosted model's name with what each step of a turn costs: the agent
-  // calls the model once per step, and nice-ai charges every call.
-  function _priced(m) {
-    const name = m.label || m.id;
-    if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return name;
-    if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return `${name} (your own key)`;
+  // What each step of a turn on a hosted model costs: the agent calls the
+  // model once per step, and nice-ai charges every call.
+  function _price(m) {
+    if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return '';
+    if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return 'Your own key';
     const n = LLMConfig.cost(m.id);
     // Price by size: a step whose conversation runs long costs the price
     // again per block, up to ASK_ABOVE_BLOCKS blocks; a longer one asks.
     const most = n * ((typeof AgentExecutor !== 'undefined' && AgentExecutor.ASK_ABOVE_BLOCKS) || 2);
-    return n ? `${name} (${n}–${most} tokens a step, asks before more)` : `${name} (free)`;
+    return n ? `${n}–${most} tokens a step, asks before more` : 'Free';
   }
 
-  function _modelOptions(current) {
+  // The model menu's rows (ModeMenu) and the model that is current.
+  function _modelRows(current) {
     const groupsAll = typeof OwnKeys !== 'undefined' ? [...OwnKeys.groups()] : [];
     let hosted = _models().filter(m => _fits(m.id));
     let groups = groupsAll.map(([p, g]) => [p, { ...g, models: g.models.filter(m => _fits(OwnKeys.idFor(p, m.id))) }]);
@@ -793,26 +786,26 @@ ${_esc(_draft)}</textarea>
     const allOwn = groupsAll.flatMap(([p, g]) => g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label })));
     const shown = hosted.some(m => m.id === saved) || own.includes(saved);
     const kept = !shown && saved ? (allHosted.find(m => m.id === saved) || allOwn.find(m => m.id === saved)) : null;
-    const pick = shown || kept ? saved : (hosted[0] ? hosted[0].id : own[0]);
-    const opt = (id, label) => `<option value="${_attr(id)}"${id === pick ? ' selected' : ''}>${_esc(label)}</option>`;
-    return (note ? `<option disabled>${_esc(note)}</option>` : '')
-      + (kept ? `<optgroup label="In use (hidden by your filter)">${opt(kept.id, kept.label || kept.id)}</optgroup>` : '')
-      + (hosted.length ? `<optgroup label="La Forge">${hosted.map(m => opt(m.id, _priced(m))).join('')}</optgroup>` : '')
-      + groups.map(([p, g]) => g.models.length
-        ? `<optgroup label="${_attr(g.label + ' (your key)')}">${g.models.map(m => opt(OwnKeys.idFor(p, m.id), m.label)).join('')}</optgroup>`
-        : '').join('')
+    const value = shown || kept ? saved : (hosted[0] ? hosted[0].id : own[0]);
+    const modes = [
+      ...(note ? [{ info: note }] : []),
+      ...(kept ? [{ group: 'In use (hidden by your filter)' }, { id: kept.id, label: kept.label || kept.id, note: allHosted.includes(kept) ? _price(kept) : 'Your own key' }] : []),
+      ...(hosted.length ? [{ group: 'La Forge' }, ...hosted.map(m => ({ id: m.id, label: m.label || m.id, note: _price(m) }))] : []),
+      ...groups.flatMap(([p, g]) => g.models.length ? [{ group: g.label + ' (your key)' }, ...g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label, note: '' }))] : []),
       // Keys are added on the Models page now (Models › Keys).
-      + (typeof OwnKeys !== 'undefined' && OwnKeys.available() ? `<option value="${KEYS_OPTION}">Manage API keys…</option>` : '');
+      ...(typeof OwnKeys !== 'undefined' && OwnKeys.available() ? [{ id: KEYS_OPTION, label: 'Manage API keys…', action: true }] : []),
+    ];
+    return { modes, value };
   }
+  const _modelMenuHTML = () => ModeMenu.html(MODEL_ID, { label: 'Model', heading: 'Model', keys: false, ..._modelRows() });
+  // The model picked for the next message.
+  const _modelNow = () => (_el && typeof ModeMenu !== 'undefined' && ModeMenu.value(MODEL_ID)) || 'gemini-2-5-flash';
 
   // A repaint never changes the model of a conversation: the pick is read
   // when the next message goes (_send), never in the middle of a turn.
   function _paintModels() {
-    const select = _el && _el.querySelector('#code-model');
-    if (!select) return;
-    const was = select.value;
-    select.innerHTML = _modelOptions(was);
-    if (_busyNow() && [...select.options].some(o => o.value === was)) select.value = was;
+    if (!_el || !_el.querySelector('#' + MODEL_ID)) return;
+    ModeMenu.update(MODEL_ID, _modelRows(ModeMenu.value(MODEL_ID)));
   }
 
   function _onOwnKeys() { _paintModels(); }
@@ -970,7 +963,7 @@ ${_esc(_draft)}</textarea>
     if (!input) return;
     const text = say || input.value.trim();
     if (!text || _busyNow()) return;
-    const model = (_el.querySelector('#code-model') || {}).value || 'gemini-2-5-flash';
+    const model = _modelNow();
     // The go-ahead takes no files: what is picked waits for the next message.
     const files = say ? [] : _attach;
     if (files.some(f => f.reading)) {
@@ -1181,7 +1174,7 @@ ${_esc(_draft)}</textarea>
       const to = b.dataset.plan;
       // A go-ahead that can't go out (signed out since) leaves the card
       // where it is, with the reason.
-      const blocked = to === 'keep' ? '' : _blocked((_el.querySelector('#code-model') || {}).value || 'gemini-2-5-flash');
+      const blocked = to === 'keep' ? '' : _blocked(_modelNow());
       if (blocked) { _noteNow(blocked); return; }
       _planReady = false;
       _paintPlan();

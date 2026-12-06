@@ -8,15 +8,23 @@
    can use the same one.
 
    API:
-     ModeMenu.html(id, { label, heading, modes, value })  — the markup
-     ModeMenu.mount(id, onChange)                         — bind events
-     ModeMenu.set(id, value)                              — set it from code
-     ModeMenu.value(id)                                   — the current mode
+     ModeMenu.html(id, { label, heading, modes, value, keys })  — the markup
+     ModeMenu.mount(id, onChange, onAction)                     — bind events
+     ModeMenu.set(id, value)                                    — set it from code
+     ModeMenu.update(id, { modes, value })                      — new rows, same menu
+     ModeMenu.value(id)                                         — the current mode
 
    A mode is { id, label, note } plus, optionally, `risk`: a red dot
    after its name, in the menu and on the button, for a mode that lets
    the agent act without asking. The note is also the button's tooltip,
    so what the current mode does is there without opening the menu.
+
+   A longer list (Code's models) can also hold, among its modes:
+     { group: 'Name' }          a heading; the modes after it are its group
+     { info: 'A line of text' } a line that only says something
+     { id, label, action: true } a row that does something (onAction(id))
+                                 and is never the current mode
+   and passes `keys: false`, since number keys suit a short fixed list.
 ═══════════════════════════════════════════════════════════════════ */
 
 const ModeMenu = (() => {
@@ -26,22 +34,40 @@ const ModeMenu = (() => {
   const CHECK = '<svg class="icon mode-menu-tick" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#icon-check"/></svg>';
   const RISK = '<span class="status-dot dot-r mode-menu-risk" aria-hidden="true"></span>';
 
-  const _pick = (modes, value) => modes.find(m => m.id === value) || modes[0];
+  // The modes that can be the current one: not a heading, a line of text or an action.
+  const _real = (modes) => modes.filter(m => m && m.id != null && !m.action);
+  const _pick = (modes, value) => { const real = _real(modes); return real.find(m => m.id === value) || real[0] || { id: '', label: '', note: '' }; };
 
-  function _itemHTML(m, i, on) {
-    return `<button type="button" class="mode-menu-item" role="menuitemradio" data-value="${_attr(m.id)}" data-risk="${m.risk ? '1' : ''}" aria-checked="${on}" aria-keyshortcuts="${i + 1}">
+  function _itemHTML(m, i, on, keys) {
+    return `<button type="button" class="mode-menu-item" role="menuitemradio" data-value="${_attr(m.id)}" data-risk="${m.risk ? '1' : ''}" aria-checked="${on}"${keys ? ` aria-keyshortcuts="${i + 1}"` : ''}>
         <span class="mode-menu-check">${CHECK}</span>
         <span class="mode-menu-text">
           <span class="mode-menu-name"><span class="mode-menu-name-text">${_esc(m.label)}</span>${m.risk ? RISK : ''}</span>
           <span class="mode-menu-note">${_esc(m.note || '')}</span>
         </span>
-        <kbd class="mode-menu-key" aria-hidden="true">${i + 1}</kbd>
+        ${keys ? `<kbd class="mode-menu-key" aria-hidden="true">${i + 1}</kbd>` : ''}
       </button>`;
   }
 
-  function html(id, { label, heading = 'Mode', modes, value }) {
+  // The rows under the heading. A group's modes sit in an element that
+  // names the group to a screen reader.
+  function _rowsHTML(modes, cur, keys) {
+    let n = 0, open = false, out = '';
+    const close = () => { if (open) { out += '</div>'; open = false; } };
+    for (const m of modes) {
+      if (!m) continue;
+      if (m.group != null) { close(); out += `<div class="mode-menu-group" role="group" aria-label="${_attr(m.group)}"><div class="mode-menu-group-name" aria-hidden="true">${_esc(m.group)}</div>`; open = true; }
+      else if (m.info != null) { close(); out += `<div class="mode-menu-info">${_esc(m.info)}</div>`; }
+      else if (m.action) { close(); out += `<button type="button" class="mode-menu-item mode-menu-action" role="menuitem" data-action="${_attr(m.id)}"><span class="mode-menu-check"></span><span class="mode-menu-text"><span class="mode-menu-name"><span class="mode-menu-name-text">${_esc(m.label)}</span></span></span></button>`; }
+      else out += _itemHTML(m, n++, m.id === cur.id, keys);
+    }
+    close();
+    return out;
+  }
+
+  function html(id, { label, heading = 'Mode', modes, value, keys = true }) {
     const cur = _pick(modes, value);
-    return `<div id="${_attr(id)}" class="mode-menu" data-value="${_attr(cur.id)}" data-label="${_attr(label)}">
+    return `<div id="${_attr(id)}" class="mode-menu" data-value="${_attr(cur.id)}" data-label="${_attr(label)}" data-keys="${keys ? '1' : ''}">
       <button type="button" class="mode-menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="${_attr(label + ': ' + cur.label)}" title="${_attr(cur.note || '')}">
         <span class="mode-menu-label">${_esc(cur.label)}</span>
         <span class="mode-menu-trigger-risk"${cur.risk ? '' : ' hidden'}>${RISK}</span>
@@ -49,13 +75,15 @@ const ModeMenu = (() => {
       </button>
       <div class="mode-menu-pop" role="menu" aria-label="${_attr(heading)}" hidden>
         <div class="mode-menu-heading" aria-hidden="true">${_esc(heading)}</div>
-        ${modes.map((m, i) => _itemHTML(m, i, m.id === cur.id)).join('')}
+        <div class="mode-menu-rows">${_rowsHTML(modes, cur, keys)}</div>
       </div>
     </div>`;
   }
 
   const _root = (id) => document.getElementById(id);
+  // Every row the keyboard reaches, and the ones that can be the current mode.
   const _items = (root) => [...root.querySelectorAll('.mode-menu-item')];
+  const _modes = (root) => _items(root).filter(o => o.dataset.value !== undefined);
 
   function value(id) {
     const root = _root(id);
@@ -66,10 +94,10 @@ const ModeMenu = (() => {
   function set(id, v) {
     const root = _root(id);
     if (!root) return false;
-    const item = _items(root).find(o => o.dataset.value === v);
+    const item = _modes(root).find(o => o.dataset.value === v);
     if (!item) return false;
     root.dataset.value = v;
-    _items(root).forEach(o => o.setAttribute('aria-checked', String(o === item)));
+    _modes(root).forEach(o => o.setAttribute('aria-checked', String(o === item)));
     const name = item.querySelector('.mode-menu-name-text').textContent;
     root.querySelector('.mode-menu-label').textContent = name;
     root.querySelector('.mode-menu-trigger-risk').hidden = !item.dataset.risk;
@@ -80,7 +108,23 @@ const ModeMenu = (() => {
     return true;
   }
 
-  function mount(id, onChange) {
+  /* New rows for a menu that is on the page (a list that changes, like
+     the models). The menu stays open or closed as it was; open, the
+     keyboard stays in it, on the current mode. False when there is no
+     such menu. */
+  function update(id, { modes, value }) {
+    const root = _root(id);
+    if (!root) return false;
+    const cur = _pick(modes, value);
+    const pop = root.querySelector('.mode-menu-pop');
+    const had = pop.contains(document.activeElement);
+    root.querySelector('.mode-menu-rows').innerHTML = _rowsHTML(modes, cur, !!root.dataset.keys);
+    set(id, cur.id);
+    if (had) (_modes(root).find(o => o.getAttribute('aria-checked') === 'true') || _items(root)[0] || root.querySelector('.mode-menu-trigger')).focus();
+    return true;
+  }
+
+  function mount(id, onChange, onAction) {
     const root = _root(id);
     if (!root || root._modeMenuBound) return;
     root._modeMenuBound = true;
@@ -112,6 +156,8 @@ const ModeMenu = (() => {
       (items.find(o => o.getAttribute('aria-checked') === 'true') || items[0]).focus();
     };
     const choose = (item) => {
+      // A row that does something leaves the mode as it is.
+      if (item.dataset.action !== undefined) { close(true); if (onAction) onAction(item.dataset.action); return; }
       const v = item.dataset.value;
       const changed = root.dataset.value !== v;
       set(id, v);
@@ -137,8 +183,9 @@ const ModeMenu = (() => {
       // (a panel, a dialog) must not also act on it.
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const n = /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
-      if (n && items[n - 1]) { e.preventDefault(); choose(items[n - 1]); }
+      const n = root.dataset.keys && /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
+      const modes = _modes(root);
+      if (n && modes[n - 1]) { e.preventDefault(); choose(modes[n - 1]); }
     });
 
     // The document and window listeners remove themselves once the menu has
@@ -157,5 +204,5 @@ const ModeMenu = (() => {
     window.addEventListener('scroll', onReflow, true);
   }
 
-  return { html, mount, set, value };
+  return { html, mount, set, update, value };
 })();

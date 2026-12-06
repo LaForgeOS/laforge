@@ -15,6 +15,15 @@ loadModule('lib/mode-menu.js');
 loadModule('views/code.js');
 
 const tick = () => new Promise(r => setTimeout(r, 0));
+// The model menu in the prompt bar (a ModeMenu): the model picked, its
+// rows by group, and a pick made as the user makes one.
+const modelMenu = (el) => el.querySelector('#code-model');
+const modelNow = (el) => modelMenu(el).dataset.value;
+const modelGroups = (el) => [...modelMenu(el).querySelectorAll('.mode-menu-group')].map(g => [g.getAttribute('aria-label'), [...g.querySelectorAll('.mode-menu-item')].map(o => o.dataset.value)]);
+const pickModel = (el, id) => {
+  modelMenu(el).querySelector('.mode-menu-trigger').click();
+  [...modelMenu(el).querySelectorAll('.mode-menu-item')].find(o => o.dataset.value === id).click();
+};
 const flush = async () => { for (let i = 0; i < 5; i++) await tick(); };
 function deferred() {
   let resolve, reject;
@@ -202,9 +211,13 @@ describe('CodeView in the desktop app', () => {
     expect(folderBtn.getAttribute('title')).toBe(ws.root);
     expect(folderBtn.textContent.trim()).toBe(ws.name);
     expect(el.querySelector('#code-input').getAttribute('placeholder')).toBe('Ask Code to do something in ' + ws.name);
-    const option = el.querySelector('#code-model option');
-    expect(option.value).toBe('m"1');
-    expect(option.textContent).toBe('M <1> (free)'); // a hosted model's name with its price
+    const option = modelMenu(el).querySelector('.mode-menu-item');
+    expect(option.dataset.value).toBe('m"1');
+    // A hosted model's name, with its price under it.
+    expect(option.querySelector('.mode-menu-name-text').textContent).toBe('M <1>');
+    expect(option.querySelector('.mode-menu-note').textContent).toBe('Free');
+    expect(modelMenu(el).querySelector('.mode-menu-label').textContent).toBe('M <1>');
+    expect(modelMenu(el).querySelector('.mode-menu-trigger').getAttribute('aria-label')).toBe('Model: M <1>');
 
     dirRow.click();
     await flush();
@@ -1025,9 +1038,8 @@ describe('CodeView in the desktop app', () => {
     const bp = AgentExecutor.converse.mock.calls[0][0];
     expect(bp.config.llm_engine).toBe('m1');
 
-    const select = el.querySelector('#code-model');
-    select.value = 'm2';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    pickModel(el, 'm2');
+    expect(modelNow(el)).toBe('m2');
     expect(localStorage.getItem(Utils.KEYS.codeModel)).toBe('m2');
     submitPrompt(el, 'two');
     await flush();
@@ -1044,12 +1056,15 @@ describe('CodeView in the desktop app', () => {
     globalThis.ModelCatalog = { ...(catalog || {}), isOpen: (id) => id === 'open1', getById: () => null };
     try {
       const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' }, enabled_models: { closed1: true, open1: true } } });
-      const select = el.querySelector('#code-model');
-      expect(select.value).toBe('closed1');
+      expect(modelNow(el)).toBe('closed1');
       LLMConfig.setKind('open');
-      expect(select.value).toBe('closed1');
-      expect([...select.querySelectorAll('optgroup')].map(g => g.label)).toEqual(['In use (hidden by your filter)', 'La Forge']);
-      expect(select.querySelector('option[disabled]').textContent).toMatch(/open-weight models only/);
+      expect(modelNow(el)).toBe('closed1');
+      expect(modelGroups(el)).toEqual([['In use (hidden by your filter)', ['closed1']], ['La Forge', ['open1']]]);
+      // A line that only says why, which no key or click picks.
+      const info = modelMenu(el).querySelector('.mode-menu-info');
+      expect(info.textContent).toMatch(/open-weight models only/);
+      expect(info.matches('button, [role^="menuitem"]')).toBe(false);
+      expect(modelMenu(el).querySelector('.mode-menu-item[aria-checked="true"]').dataset.value).toBe('closed1');
     } finally {
       localStorage.removeItem(Utils.KEYS.modelKind);
       if (hadCatalog) globalThis.ModelCatalog = catalog; else delete globalThis.ModelCatalog;
@@ -1988,7 +2003,7 @@ describe('CodeView on your own API keys', () => {
     await flush();
     return el;
   }
-  const options = (el) => [...el.querySelectorAll('#code-model optgroup')].map(g => [g.label, [...g.querySelectorAll('option')].map(o => o.value)]);
+  const options = modelGroups;
 
   it('lists the models of each provider with a key under NICE\'s', async () => {
     const el = await openWithKeys(fakeLlm({ keys: { anthropic: true } }));
@@ -1999,9 +2014,7 @@ describe('CodeView on your own API keys', () => {
     const send = vi.fn(async () => ({ text: 'hi', done: true }));
     globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
     const el = await openWithKeys(fakeLlm({ keys: { anthropic: true } }));
-    const select = el.querySelector('#code-model');
-    select.value = 'byo:anthropic:claude-x';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    pickModel(el, 'byo:anthropic:claude-x');
     submitPrompt(el, 'hello');
     await flush();
     expect(AgentExecutor.converse.mock.calls[0][0].config.llm_engine).toBe('byo:anthropic:claude-x');
@@ -2014,16 +2027,19 @@ describe('CodeView on your own API keys', () => {
     const llm = fakeLlm();
     const el = await openWithKeys(llm);
     expect(el.querySelector('#code-keys')).toBeNull();
-    const select = el.querySelector('#code-model');
-    const before = select.value;
-    const last = select.options[select.options.length - 1];
-    expect(last.textContent).toBe('Manage API keys…');
+    const before = modelNow(el);
+    const rows = [...modelMenu(el).querySelectorAll('.mode-menu-item')];
+    const last = rows[rows.length - 1];
+    expect(last.textContent.trim()).toBe('Manage API keys…');
+    // A row that does something: not one of the models to pick between.
+    expect(last.getAttribute('role')).toBe('menuitem');
     location.hash = '#/code';
-    select.value = last.value;
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    modelMenu(el).querySelector('.mode-menu-trigger').click();
+    last.click();
     expect(location.hash).toBe('#/models?show=keys');
-    expect(select.value).toBe(before);
-    expect(localStorage.getItem(Utils.KEYS.codeModel)).not.toBe(last.value);
+    expect(modelNow(el)).toBe(before);
+    expect(modelMenu(el).querySelector('.mode-menu-pop').hidden).toBe(true);
+    expect(localStorage.getItem(Utils.KEYS.codeModel) || '').not.toMatch(/keys/);
   });
 });
 
@@ -2734,11 +2750,7 @@ describe('CodeView attachments', () => {
   };
   // A model the catalog knows, picked in the prompt bar.
   const useModel = (el, entry) => {
-    const sel = el.querySelector('#code-model');
-    const opt = document.createElement('option');
-    opt.value = entry.id;
-    sel.appendChild(opt);
-    sel.value = entry.id;
+    modelMenu(el).dataset.value = entry.id;
     const had = globalThis.ModelCatalog;
     globalThis.ModelCatalog = { ...(had || {}), getById: (id) => (id === entry.id ? entry : had && had.getById ? had.getById(id) : null) };
     return () => { globalThis.ModelCatalog = had; };
@@ -3624,11 +3636,7 @@ describe('CodeView browser', () => {
     el.querySelector('[data-pick]').click();
     await flush();
     expect([...el.querySelectorAll('#code-files .nc-file-name')].map(n => n.textContent)).toEqual(['Screenshot of localhost:3000.jpg', 'Marks on localhost:3000.txt']);
-    const sel = el.querySelector('#code-model');
-    const opt = document.createElement('option');
-    opt.value = 'blind-model';
-    sel.appendChild(opt);
-    sel.value = 'blind-model';
+    modelMenu(el).dataset.value = 'blind-model';
     const had = globalThis.ModelCatalog;
     globalThis.ModelCatalog = { ...(had || {}), getById: (id) => (id === 'blind-model' ? { id, vision: false } : had && had.getById ? had.getById(id) : null) };
     submitPrompt(el, 'look');
