@@ -41,7 +41,7 @@ const PICK_HTML_MAX = 6000;            // characters of the picked element's HTM
 const PICK_TEXT_MAX = 600;
 const DEFAULT_SIZE = { width: 1024, height: 768 };
 const OWN_MS = 1000;                   // how long a load the user asked for has to start, to be theirs
-const PICK_TAIL_MS = 500;               // how long after a pick a press in the page still belongs to it
+const PICK_TAIL_MS = 500;               // how long after a pick a press in the page still belongs to it (a double click's second)
 const EARLY_MS = 100;                  // how long before a load is heard to start its page may have taken the keyboard
 const SHOW_WAIT_MS = 3000;             // how long input waits for the browser's first showing
 
@@ -265,7 +265,7 @@ function pagePick(args) {
   const COLORS = [['Red', '#e5484d'], ['Orange', '#f2802f'], ['Yellow', '#f5c518'], ['Green', '#4caf50'], ['Blue', '#3b82f6'], ['Black', '#1f1f1f'], ['White', '#ffffff']];
   const LIGHT = ['#ffffff', '#f5c518'];   // inks that need a dark backing behind text
   const WIDTHS = [['Thin', 2], ['Medium', 4], ['Thick', 8]];
-  const htmlMax = args.htmlMax || 6000, textMax = args.textMax || 600;
+  const htmlMax = args.htmlMax || 6000, textMax = args.textMax || 600, tailMs = args.tailMs || 500;
   return new Promise((resolve) => {
     const host = D.createElement('div');
     const root = host.attachShadow({ mode: 'closed' });
@@ -454,12 +454,21 @@ function pagePick(args) {
       css(label, { display: 'block', left: Math.max(0, r.left) + 'px', top: Math.max(0, r.top - 22) + 'px' });
     };
 
-    const finish = (value) => {
+    // `pressed`: a click ended it. The second press of a double click is
+    // the pick's too: it must not press what was picked, or what lay under
+    // the toolbar, so the page hears none of it for a moment.
+    const finish = (value, pressed) => {
       if (done) return;
       done = true;
       css(bar, { display: 'none' }); css(label, { display: 'none' });
       if (typing) { typing.remove(); typing = null; }
       for (const [t, fn] of listeners) W.removeEventListener(t, fn, true);
+      if (pressed) {
+        const tail = (e) => { if (e.isTrusted) stop(e); };
+        for (const t of TAIL) W.addEventListener(t, tail, true);
+        setTimeout(() => { for (const t of TAIL) W.removeEventListener(t, tail, true); }, tailMs);
+        if (value) value.pressed = true;
+      }
       if (value && value.cancelled) { remove(); resolve(value); return; }
       // The screenshot comes next: answer once the page has drawn itself
       // without the toolbar.
@@ -469,12 +478,13 @@ function pagePick(args) {
       setTimeout(go, 150);
     };
     const remove = () => { host.remove(); if (W.__nicePick === api) delete W.__nicePick; };
-    const api = { cancel: () => { finish({ cancelled: true }); remove(); }, remove };
+    const api = { cancel: (pressed) => { finish({ cancelled: true }, pressed === true); remove(); }, remove };
     W.__nicePick = api;
 
     // Seen from the page, anything in the closed layer is the host itself.
     const onBar = (e) => e.target === host;
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const TAIL = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'];
     const listeners = [
       ['mousemove', (e) => {
         if (!e.isTrusted || mode !== 'select' || onBar(e)) return;
@@ -492,7 +502,7 @@ function pagePick(args) {
         const el = under(e.clientX, e.clientY);
         if (!el) return;
         outline(el);
-        finish({ element: describe(el), marks });
+        finish({ element: describe(el), marks }, true);
       }],
       ['keydown', (e) => {
         if (!e.isTrusted) return;
@@ -577,8 +587,8 @@ function pagePick(args) {
       const k = Object.keys(buttons).find(n => buttons[n] === b);
       if (k === 'color' || k === 'width') { openMenu(k); return; }
       closeMenu();
-      if (k === 'close') api.cancel();
-      else if (k === 'send') { if (marks) finish({ marks: true }); }
+      if (k === 'close') api.cancel(true);
+      else if (k === 'send') { if (marks) finish({ marks: true }, true); }
       else if (k) setMode(k);
     });
     // The page took the layer off (a framework re-rendering <body>).
@@ -662,6 +672,9 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   let own = null;                  // the user's own load is under way
   let tookAt = 0;                  // when the browser took it from the app's page, with no click of the user's since
   let pickedAt = 0;                // when a pick last ended
+  let pressAt = 0;                 // the user's last press in the page during a pick
+  let pickPress = 0;               // when the press came that ended the last pick
+  const _pickTail = () => Date.now() - pickPress < PICK_TAIL_MS;
   // The app's own page, read now: a window that has closed no longer says.
   const page = win.webContents;
   const _onPageFocus = () => { inBrowser = false; tookAt = 0; };
@@ -674,6 +687,9 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   };
   const _onBrowserFocus = () => {
     if (keeping && !_pickEnd) { _handBack(); return; }
+    // The second press of a double click that ended a pick takes it as
+    // any press does: it is the message about the pick that is typed next.
+    if (_pickTail() && !_pickEnd && !_picking && !own) { _handBack(); return; }
     if (!inBrowser && !_pickEnd && !own) tookAt = Date.now();
     inBrowser = true;
   };
@@ -724,7 +740,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   function _onUserClick(c) {
     // A click that picks something is not the user going to the page: the
     // pick has the keyboard, and gives it back to the app's page.
-    if (_picking) return;
+    if (_picking) { pressAt = Date.now(); return; }
+    // Nor is the second press of a double click that ended the pick: the
+    // page hears none of it (see pagePick).
+    if (_pickTail()) return;
     // Nor is the second press of a double click that picked it, while a
     // page is loading that the click would let in.
     if (keeping && Date.now() - pickedAt < PICK_TAIL_MS) return;
@@ -1114,10 +1133,11 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     c.focus();
     // Under way until its picture is taken and the page is as it was.
     _picking++;
+    pressAt = 0;
     let r, timer;
     try {
       r = await Promise.race([
-        c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pagePick, { htmlMax: PICK_HTML_MAX, textMax: PICK_TEXT_MAX }) }]),
+        c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pagePick, { htmlMax: PICK_HTML_MAX, textMax: PICK_TEXT_MAX, tailMs: PICK_TAIL_MS }) }]),
         ended,
         new Promise((res) => { timer = setTimeout(() => res({ cancelled: true }), PICK_TIMEOUT_MS); }),
       ]);
@@ -1126,6 +1146,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // A newer pick took over: its layer is the one on the page now.
     const replaced = !!_pickEnd && _pickEnd !== mine;
     if (_pickEnd === mine) _pickEnd = null;
+    if (r && r.pressed && !replaced) pickPress = pressAt || Date.now();
     try {
       if (!r || r.cancelled || c.isDestroyed()) return { cancelled: true };
       // The toolbar is gone from the page; give the new frame time to reach the screen.

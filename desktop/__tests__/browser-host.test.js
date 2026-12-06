@@ -552,6 +552,88 @@ describe('pagePick', () => {
     expect([...document.body.children].filter(n => n.tagName === 'DIV')).toHaveLength(0);
     expect(window.__nicePick).toBeUndefined();
   });
+
+  describe('a double click', () => {
+    const TAIL = ['auxclick', 'click', 'contextmenu', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'];
+    // A real press, as the page's listener is handed it.
+    const real = (o = {}) => ({ isTrusted: true, target: document.getElementById('go'), clientX: 5, clientY: 5, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(), ...o });
+    let add, removed;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      document.elementFromPoint = () => document.getElementById('go');
+      add = vi.spyOn(window, 'addEventListener');
+      removed = vi.spyOn(window, 'removeEventListener');
+    });
+    afterEach(() => { vi.useRealTimers(); add.mockRestore(); removed.mockRestore(); delete document.elementFromPoint; pageUnpick(); });
+    const listener = (type) => add.mock.calls.filter(c => c[0] === type && c[2] === true).pop()[1];
+
+    it('picks on its first press and keeps the second from the page', async () => {
+      let settled = null;
+      pagePick({ tailMs: 500 }).then(v => { settled = v; });
+      const click = listener('click');
+      add.mockClear();
+      click(real());
+      // Every way a press is heard is kept from the page, and nothing else.
+      const kept = add.mock.calls.filter(c => c[2] === true);
+      expect(kept.map(c => c[0]).sort()).toEqual(TAIL);
+      for (const [type, fn] of kept) {
+        const e = real({ type });
+        fn(e);
+        expect(e.preventDefault, type).toHaveBeenCalled();
+        expect(e.stopImmediatePropagation, type).toHaveBeenCalled();
+        // A press the page makes up is the page's own business.
+        const made = real({ type, isTrusted: false });
+        fn(made);
+        expect(made.stopImmediatePropagation, type).not.toHaveBeenCalled();
+      }
+      // The picker is taken off the page (the picture taken) with the second press still to come.
+      await vi.advanceTimersByTimeAsync(200);
+      expect(settled.element.tag).toBe('button');
+      expect(settled.pressed).toBe(true);
+      pageUnpick();
+      removed.mockClear();
+      await vi.advanceTimersByTimeAsync(299);
+      expect(removed).not.toHaveBeenCalled();
+      // Half a second after the press, the page hears its clicks again.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(removed.mock.calls.map(c => c[0]).sort()).toEqual(TAIL);
+      for (const [type, fn] of kept) expect(removed.mock.calls.some(c => c[0] === type && c[1] === fn && c[2] === true), type).toBe(true);
+    });
+
+    it('keeps the second press from what lay under the toolbar, when Close was pressed', async () => {
+      const shadow = vi.spyOn(Element.prototype, 'attachShadow');
+      const any = vi.spyOn(EventTarget.prototype, 'addEventListener');
+      let settled = null;
+      pagePick({ tailMs: 500 }).then(v => { settled = v; });
+      const root = shadow.mock.results[0].value;
+      const close = root.querySelector('button[aria-label="Close"]');
+      const at = any.mock.calls.findIndex((c, i) => c[0] === 'click' && any.mock.contexts[i] === close.parentNode);
+      const onBar = any.mock.calls[at][1];
+      shadow.mockRestore(); any.mockRestore();
+      add.mockClear();
+      onBar(real({ composedPath: () => [close, close.parentNode] }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toEqual({ cancelled: true, pressed: true });
+      expect(add.mock.calls.filter(c => c[2] === true).map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('holds nothing back when a key ended the pick, or La Forge did', async () => {
+      let settled = null;
+      pagePick({ tailMs: 500 }).then(v => { settled = v; });
+      const keydown = listener('keydown');
+      add.mockClear();
+      keydown(real({ key: 'Escape' }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toEqual({ cancelled: true });
+      expect(add).not.toHaveBeenCalled();
+      pagePick({ tailMs: 500 }).then(v => { settled = v; });
+      add.mockClear();
+      pageUnpick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toEqual({ cancelled: true });
+      expect(add).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('the keyboard when a page loads', () => {
@@ -898,6 +980,78 @@ describe('the keyboard when a page loads', () => {
     c.emit('input-event', {}, { type: 'mouseDown' });
     loadsByItself();
     expect(page.focus).toHaveBeenCalledTimes(before);
+  });
+
+  describe('a double click that picks', () => {
+    const img = { isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') };
+    let picked, now;
+    // A pick the user's click has just ended, the keyboard back in La Forge.
+    const pick = async (answer, afterPress) => {
+      c.url = 'http://localhost:3000/';
+      c.capturePage = vi.fn(async () => img);
+      c.focus = vi.fn(() => { c.emit('focus'); });
+      c.answer = (code) => (code.includes('pagePick') ? new Promise((res) => { picked = res; }) : true);
+      const picking = b.pick();
+      await new Promise((r) => setTimeout(r, 0));
+      c.emit('input-event', {}, { type: 'mouseDown' });
+      if (afterPress) afterPress();
+      picked(answer);
+      await picking;
+      page.focus.mockClear();
+    };
+    beforeEach(() => { now = vi.spyOn(Date, 'now'); });
+    afterEach(() => { now.mockRestore(); });
+
+    it('tells the page how long to keep the second press from itself', async () => {
+      await pick({ element: { tag: 'a' }, marks: false, pressed: true });
+      expect(c.scripts.find(x => x.code.includes('pagePick')).code).toContain('"tailMs":500');
+    });
+
+    it('hands the keyboard back when the second press takes it, and that press is not the user going to the page', async () => {
+      const t0 = 1e12;
+      now.mockReturnValue(t0);
+      await pick({ element: { tag: 'a' }, marks: false, pressed: true });
+      // The press is heard, then the keyboard goes to the browser, or the other way round.
+      userClicks();
+      expect(page.focus).toHaveBeenCalledTimes(1);
+      c.emit('focus');
+      c.emit('input-event', {}, { type: 'mouseDown' });
+      expect(page.focus).toHaveBeenCalledTimes(2);
+      expect(c.focus).toHaveBeenCalledTimes(1);
+      // Not in the browser: a page that loads by itself later is kept out.
+      now.mockReturnValue(t0 + 5000);
+      loadsByItself();
+      expect(page.focus).toHaveBeenCalledTimes(4);
+    });
+
+    it('counts the half second from the press, not from the end of the pick', async () => {
+      const t0 = 1e12;
+      now.mockReturnValue(t0);
+      // The page answers, and the picture is taken, 200ms after the press.
+      await pick({ element: { tag: 'a' }, marks: false, pressed: true }, () => now.mockReturnValue(t0 + 200));
+      now.mockReturnValue(t0 + 499);
+      userClicks();
+      expect(page.focus).toHaveBeenCalledTimes(1);
+      // Later, a click in the page is the user's as ever.
+      now.mockReturnValue(t0 + 500);
+      userClicks();
+      expect(page.focus).toHaveBeenCalledTimes(1);
+      loadsByItself();
+      expect(page.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a click after a pick no press ended as the user\'s', async () => {
+      await pick({ marks: true });
+      userClicks();
+      loadsByItself();
+      expect(page.focus).not.toHaveBeenCalled();
+    });
+
+    it('leaves the keyboard with a page the user loads straight after the pick', async () => {
+      await pick({ element: { tag: 'a' }, marks: false, pressed: true });
+      await b.reload();
+      expect(page.focus).not.toHaveBeenCalled();
+    });
   });
 
   it('ends a pick quietly after the window has closed', async () => {
