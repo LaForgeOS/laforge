@@ -1957,6 +1957,64 @@ describe('CodeView agent tools', () => {
     expect([...el.querySelectorAll('.code-msg-assistant')].map(m => m.textContent)).toEqual(['Reading it first.']);
   });
 
+  it('copies a block of code from a reply with its button', async () => {
+    const model = slowModel();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'go');
+    await flush();
+    model.reply.resolve({ text: 'Run this:\n\n```bash\nnpm test -- --watch <b>\n```\n\nand this:\n\n```\nls\n```', done: true });
+    await flush();
+    const blocks = [...el.querySelectorAll('.code-msg-assistant .code-block')];
+    expect(blocks).toHaveLength(2);
+    const btn = blocks[0].querySelector('button.code-copy');
+    expect(btn.getAttribute('aria-label')).toBe('Copy code');
+    expect(blocks[0].querySelector('pre.monitor-code-block code').textContent).toBe('npm test -- --watch <b>');
+    const writeText = vi.fn(async () => {});
+    const had = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    vi.useFakeTimers();
+    try {
+      btn.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(writeText).toHaveBeenCalledWith('npm test -- --watch <b>');
+      expect(btn.textContent).toBe('Copied');
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(btn.textContent).toBe('Copy');
+      // A clipboard that refuses is said so, not passed over.
+      writeText.mockRejectedValueOnce(new Error('denied'));
+      blocks[1].querySelector('.code-copy').click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(blocks[1].querySelector('.code-copy').textContent).toBe('Not copied');
+    } finally {
+      vi.useRealTimers();
+      if (had) Object.defineProperty(navigator, 'clipboard', had); else delete navigator.clipboard;
+    }
+  });
+
+  it('puts the keyboard in the prompt when a folder opens, and when Code is come to with it nowhere', async () => {
+    const { host, el } = await openWorkspace({ 'a.js': 'x' });
+    const input = () => el.querySelector('#code-input');
+    // Opened from a row of the sidebar, which had the keyboard.
+    const row = document.createElement('button');
+    document.body.appendChild(row);
+    row.focus();
+    host.openRecent = vi.fn(async () => ({ root: '/Users/me/other', name: 'other' }));
+    await CodeView.openRecent('r1');
+    await flush();
+    expect(document.activeElement).toBe(input());
+    // Come back to with the keyboard elsewhere: it is left there.
+    row.focus();
+    await CodeView.render(el);
+    await flush();
+    expect(document.activeElement).toBe(row);
+    // With it nowhere: the prompt.
+    row.blur();
+    await CodeView.render(el);
+    await flush();
+    expect(document.activeElement).toBe(input());
+    row.remove();
+  });
+
   it('numbers an opened file\'s lines, beside the text and no part of it', async () => {
     const { el } = await openWorkspace({ 'a.js': 'one\ntwo\nthree\n', 'b.txt': 'only', 'empty.txt': '' });
     for (const [name, nums] of [['a.js', '1\n2\n3'], ['b.txt', '1'], ['empty.txt', '1']]) {
@@ -2728,7 +2786,7 @@ describe('CodeView task list', () => {
     opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'done' }]));
     // Still at work: the list stays open.
     expect(details().open).toBe(true);
-    model.reply.resolve({ finalAnswer: 'Done.', steps: [] });
+    model.reply.resolve({ text: 'Done.', done: true });
     await flush();
     expect(details().open).toBe(false);
     expect(details().querySelector('.code-tasks-count').textContent).toBe('2 of 2 done');
@@ -2743,7 +2801,7 @@ describe('CodeView task list', () => {
   it('leaves a list with work left on it open after the turn', async () => {
     const { el, model, opts } = await working();
     opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'pending' }]));
-    model.reply.resolve({ finalAnswer: 'Stopped half way.', steps: [] });
+    model.reply.resolve({ text: 'Stopped half way.', done: true });
     await flush();
     expect(el.querySelector('#code-tasks details').open).toBe(true);
   });

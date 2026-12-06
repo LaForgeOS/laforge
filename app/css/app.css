@@ -11256,12 +11256,26 @@ body.preview-active .nice-ai {
 @media (prefers-reduced-motion: reduce) { .code-view .status-dot { animation:none; } }
 /* A failure is read whole, without scrolling sideways. */
 .code-step[data-status="error"] .code-step-out { white-space:pre-wrap; overflow-wrap:anywhere; }
+/* A reply's block of code, with a button that copies it (shown on hover or
+   focus; always where there is no hover). The language's name moves left. */
+.code-block { position:relative; }
+.code-block .monitor-code-block[data-lang]::before { right:auto; left:16px; }
+.code-copy {
+  position:absolute; top:4px; right:6px; z-index:1; padding:2px 8px; border:1px solid var(--border); border-radius:var(--radius);
+  background:var(--bg); color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-snug); cursor:pointer; opacity:0;
+}
+.code-block:hover .code-copy, .code-copy:focus-visible { opacity:1; }
+.code-copy:hover { color:var(--text); }
+.code-copy:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+@media (hover:none) { .code-copy { opacity:1; } }
 .code-step-out,
 .code-ask-pre {
   margin:6px 0 0; padding:8px 10px; border-radius:var(--radius); background:var(--bg2, var(--surface));
   color:var(--text); font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base);
   white-space:pre; overflow-x:auto; max-height:240px; overflow-y:auto;
 }
+/* What is being allowed is read whole: a long command wraps in its box. */
+.code-ask-pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 .code-working-out[hidden] { display:none; }
 /* Tool steps: one line each, the result folded under it. */
 .code-step { font-size:var(--text-sm); color:var(--text-muted); }
