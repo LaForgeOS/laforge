@@ -310,6 +310,23 @@ describe('LLMConfig', () => {
       expect(LLMConfig.buildFallbackChain('gemma-4-31b', all).map(m => m.id)).toEqual(['gemini-2-5-flash']);
     });
 
+    it('keeps a step that falls back within the price shown for the model picked', () => {
+      const all = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, true]));
+      // What Code's long-step prompt shows: the estimate for the model picked.
+      const sent = [{ role: 'system', content: 'x'.repeat(4000) }, { role: 'user', content: 'y'.repeat(200000) }];
+      for (const primary of Object.keys(TokenConfig.MODELS)) {
+        const shown = TokenConfig.estimateMicros(primary, sent);
+        for (const fb of LLMConfig.buildFallbackChain(primary, all)) {
+          expect(TokenConfig.estimateMicros(fb.id, sent), `${primary} → ${fb.id}`).toBeLessThanOrEqual(shown);
+        }
+      }
+      // A model on the user's own key is never asked about, so it only
+      // falls back to a model that charges nothing.
+      for (const fb of LLMConfig.buildFallbackChain('own:anthropic:claude-opus', all)) {
+        expect(TokenConfig.estimateMicros(fb.id, sent), fb.id).toBe(0);
+      }
+    });
+
     it('returns empty chain when primary is gemini-2-5-flash (bottom of ladder)', () => {
       const chain = LLMConfig.buildFallbackChain('gemini-2-5-flash', {});
       expect(chain).toHaveLength(0);

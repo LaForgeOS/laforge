@@ -1029,8 +1029,6 @@ const AgentExecutor = (() => {
       ? { onDelta: callOpts.onDelta, onMeta: callOpts.onMeta, shouldStop: callOpts.shouldStop }
       : null;
     if (streamOpts && !ownKey) requestBody.stream = true;
-    // Price by size: a caller that showed the user a price (the chat) caps
-    // the charge at it; nice-ai refuses a message that would cost more.
     if (Array.isArray(toolsSchema) && toolsSchema.length > 0) {
       // noTools models (tool passthrough unverified through nice-ai's
       // translator) get no native schema on the PRIMARY call either — the
