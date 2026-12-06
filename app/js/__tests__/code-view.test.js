@@ -3253,16 +3253,18 @@ describe('CodeView shortcuts', () => {
     expect(CodeView.shortcuts()).toEqual([]);
     await openWorkspace({ 'a.js': 'x' });
     const mac = /Mac/i.test(navigator.platform || '');
-    const held = mac ? '⇧⌘' : 'Ctrl⇧';
+    const shift = mac ? '⇧' : 'Shift';
+    const held = mac ? '⇧⌘' : 'CtrlShift';
     const list = () => CodeView.shortcuts().map(k => k.chord.join('') + ' ' + k.label);
     // No browser here: no key for its tab, nor for selecting in it.
     expect(list()).toEqual([
       held + 'F Open or close Files', held + 'T Open or close Terminal', held + 'D Open or close Diff',
-      'Esc Stop Code, from the prompt', '⇧Esc Leave the terminal', '1–4 Pick a mode, with the mode menu open',
+      'Enter Send the message', shift + 'Enter Start a new line in the message',
+      'Esc Stop Code from the prompt, or say no to what it asks', shift + 'Esc Leave the terminal', '1–4 Pick a mode, with the mode menu open',
     ]);
     window.NiceDesktop.browser = {};
     expect(list().slice(3, 5)).toEqual([held + 'B Open or close Browser', held + 'S Select an element in the browser']);
-    expect(list()).toHaveLength(8);
+    expect(list()).toHaveLength(10);
   });
 
   it('gives each panel tab its own key, named on its button, and keeps the key from what has focus', async () => {

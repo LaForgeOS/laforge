@@ -616,13 +616,17 @@ ${_esc(_draft)}</textarea>
      does not run; the browser's only where there is one. */
   function shortcuts() {
     if (!_host()) return [];
-    const held = MAC ? ['⇧', '⌘'] : ['Ctrl', '⇧'];
+    // The Mac's own signs there; the keys by name elsewhere, as the tab buttons name them.
+    const shift = MAC ? '⇧' : 'Shift';
+    const held = MAC ? [shift, '⌘'] : ['Ctrl', shift];
     const tabs = TABS.filter(t => t !== 'browser' || _browser()).map(t => ({ chord: [...held, TAB_INFO[t].key], label: 'Open or close ' + TAB_INFO[t].label }));
     return [
       ...tabs,
       ...(_browser() ? [{ chord: [...held, 'S'], label: 'Select an element in the browser' }] : []),
-      { chord: ['Esc'], label: 'Stop Code, from the prompt' },
-      { chord: ['⇧', 'Esc'], label: 'Leave the terminal' },
+      { chord: ['Enter'], label: 'Send the message' },
+      { chord: [shift, 'Enter'], label: 'Start a new line in the message' },
+      { chord: ['Esc'], label: 'Stop Code from the prompt, or say no to what it asks' },
+      { chord: [shift, 'Esc'], label: 'Leave the terminal' },
       { chord: ['1–4'], label: 'Pick a mode, with the mode menu open' },
     ];
   }
