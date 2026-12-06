@@ -609,6 +609,21 @@ ${_esc(_draft)}</textarea>
     browser: { label: 'Browser', icon: 'globe', key: 'B' },
   };
   const _keyLabel = (tab) => (MAC ? '⇧⌘' : 'Ctrl+Shift+') + TAB_INFO[tab].key;
+  /* Code's keys, for the Keyboard Shortcuts overlay: [{ chord, label }],
+     in this platform's own keys. None outside the desktop app, where Code
+     does not run; the browser's only where there is one. */
+  function shortcuts() {
+    if (!_host()) return [];
+    const held = MAC ? ['⇧', '⌘'] : ['Ctrl', '⇧'];
+    const tabs = TABS.filter(t => t !== 'browser' || _browser()).map(t => ({ chord: [...held, TAB_INFO[t].key], label: 'Open or close ' + TAB_INFO[t].label }));
+    return [
+      ...tabs,
+      ...(_browser() ? [{ chord: [...held, 'S'], label: 'Select an element in the browser' }] : []),
+      { chord: ['Esc'], label: 'Stop Code, from the prompt' },
+      { chord: ['⇧', 'Esc'], label: 'Leave the terminal' },
+      { chord: ['1–4'], label: 'Pick a mode, with the mode menu open' },
+    ];
+  }
   const _keyAria = (tab) => (MAC ? 'Shift+Meta+' : 'Control+Shift+') + TAB_INFO[tab].key;
   function _onShortcut(e) {
     if (!_el || !_el.querySelector('.code-view') || e.repeat || !e.shiftKey || e.altKey) return;
@@ -2082,7 +2097,7 @@ ${_esc(_draft)}</textarea>
   }
 
   return {
-    title, ownHead: true, render, destroy, openFolder: _openFolder, openRecent, FOLDER_EVENT,
+    title, ownHead: true, render, destroy, openFolder: _openFolder, openRecent, shortcuts, FOLDER_EVENT,
     _test: { reset: _resetAll, pathOf: (row) => (_rowInfo.get(row) || {}).path },
   };
 })();

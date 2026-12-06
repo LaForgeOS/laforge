@@ -3206,6 +3206,23 @@ describe('CodeView shortcuts', () => {
     expect(open()).toBe(false);
   });
 
+  it('lists its keys for the Keyboard Shortcuts overlay, only where Code runs', async () => {
+    delete window.NiceDesktop;
+    expect(CodeView.shortcuts()).toEqual([]);
+    await openWorkspace({ 'a.js': 'x' });
+    const mac = /Mac/i.test(navigator.platform || '');
+    const held = mac ? '⇧⌘' : 'Ctrl⇧';
+    const list = () => CodeView.shortcuts().map(k => k.chord.join('') + ' ' + k.label);
+    // No browser here: no key for its tab, nor for selecting in it.
+    expect(list()).toEqual([
+      held + 'F Open or close Files', held + 'T Open or close Terminal', held + 'D Open or close Diff',
+      'Esc Stop Code, from the prompt', '⇧Esc Leave the terminal', '1–4 Pick a mode, with the mode menu open',
+    ]);
+    window.NiceDesktop.browser = {};
+    expect(list().slice(3, 5)).toEqual([held + 'B Open or close Browser', held + 'S Select an element in the browser']);
+    expect(list()).toHaveLength(8);
+  });
+
   it('gives each panel tab its own key, named on its button, and keeps the key from what has focus', async () => {
     const { el } = await openWorkspace({ 'a.js': 'x' });
     const mac = /Mac/i.test(navigator.platform || '');
