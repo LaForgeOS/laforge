@@ -11243,7 +11243,8 @@ body.preview-active .nice-ai {
   align-self:flex-end; max-width:80%; padding:10px 14px; border-radius:calc(var(--radius) * 1.2);
   background:var(--surface); white-space:pre-wrap;
 }
-.code-msg-files { display:block; margin-top:4px; color:var(--text-muted); font-size:var(--text-xs); }
+/* The files a message went with: chips under its text, as the prompt shows them. */
+.code-msg-files { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; white-space:normal; }
 .code-msg-note, .code-msg-working { color:var(--text-muted); font-size:var(--text-sm); }
 /* A note that something failed: ink, with the stop dot centred on its
    first line (the note may wrap). */
