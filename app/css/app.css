@@ -11464,7 +11464,13 @@ body.preview-active .nice-ai {
   padding:6px 8px; border-bottom:1px solid var(--border); background:var(--bg2);
 }
 .code-file-path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-sm); }
-.code-file-body { margin:0; padding:12px; color:var(--text); font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base); white-space:pre; }
+/* An opened file: its lines' numbers stay in view as a long line is scrolled to. */
+.code-file-view { display:flex; align-items:flex-start; min-width:max-content; }
+.code-file-nums {
+  position:sticky; left:0; margin:0; padding:12px 8px 12px 12px; background:var(--bg2); color:var(--text-muted);
+  font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base); text-align:right; white-space:pre; user-select:none;
+}
+.code-file-body { margin:0; padding:12px 12px 12px 4px; color:var(--text); font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base); white-space:pre; }
 .code-file-more { padding:8px 12px; color:var(--text-muted); font-size:var(--text-xs); }
 
 /* Diff tab: what Code's edits changed. Each file folds; its lines scroll
