@@ -191,6 +191,96 @@ describe('ModeMenu', () => {
     expect(pop.style.left).toBe('12px');
   });
 
+  describe('a list too long for either side of its button', () => {
+    // A menu as tall as its rows, unless a max-height holds it shorter.
+    function mountTall(top, tall = 460) {
+      const m = mount('ask', top);
+      Object.defineProperty(m.pop, 'offsetHeight', { configurable: true, get: () => (m.pop.hidden ? 0 : Math.min(tall, parseFloat(m.pop.style.maxHeight) || Infinity)) });
+      return m;
+    }
+    const over = (m, top) => { const t = parseFloat(m.pop.style.top), b = t + m.pop.offsetHeight; return t < top + 30 && b > top; };
+
+    beforeEach(() => { Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 }); });
+
+    it('takes the roomier side and scrolls, and does not lie over its button', () => {
+      // 280 above the button, 266 under it.
+      let m = mountTall(292);
+      m.trigger.click();
+      expect(m.pop.style.maxHeight).toBe('280px');
+      expect(m.pop.style.top).toBe('8px');
+      expect(over(m, 292)).toBe(false);
+      // 188 above, 358 under.
+      m = mountTall(200);
+      m.trigger.click();
+      expect(m.pop.style.maxHeight).toBe('358px');
+      expect(m.pop.style.top).toBe('234px');
+      expect(over(m, 200)).toBe(false);
+    });
+
+    it('stays under a banner above the app', () => {
+      document.documentElement.style.setProperty('--app-banner-height', '33px');
+      try {
+        // 247 between the banner and the button, 266 under the button.
+        let m = mountTall(292);
+        m.trigger.click();
+        expect(m.pop.style.maxHeight).toBe('266px');
+        expect(m.pop.style.top).toBe('326px');
+        // 355 above, 158 under.
+        m = mountTall(400);
+        m.trigger.click();
+        expect(m.pop.style.maxHeight).toBe('355px');
+        expect(m.pop.style.top).toBe('41px');
+        // Short enough to fit, in a window too short for it: on screen, and still under the banner.
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 180 });
+        m = mountTall(100, 200);
+        m.trigger.click();
+        expect(m.pop.style.top).toBe('41px');
+      } finally { document.documentElement.style.removeProperty('--app-banner-height'); }
+    });
+
+    it('is its own height again once the window has room for it', () => {
+      const m = mountTall(292);
+      m.trigger.click();
+      expect(m.pop.style.maxHeight).toBe('280px');
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+      window.dispatchEvent(new Event('resize'));
+      expect(m.pop.style.maxHeight).toBe('');
+      expect(m.pop.style.top).toBe('326px');
+    });
+
+    it('keeps its rows where they were scrolled to when it is placed again', () => {
+      const m = mountTall(292);
+      m.trigger.click();
+      let at = 150;
+      Object.defineProperty(m.pop, 'scrollTop', { configurable: true, get: () => at, set: (v) => { at = v; } });
+      // Its height let go for a moment, as a browser does, the rows are back at the top.
+      const style = m.pop.style;
+      const real = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(style), 'maxHeight');
+      Object.defineProperty(style, 'maxHeight', { configurable: true, get: () => real.get.call(style), set: (v) => { if (v === '') at = 0; real.set.call(style, v); } });
+      window.dispatchEvent(new Event('resize'));
+      expect(m.pop.style.maxHeight).toBe('280px');
+      expect(at).toBe(150);
+    });
+
+    it('is not placed again by its own rows scrolling', () => {
+      const m = mountTall(292);
+      m.trigger.click();
+      const asked = vi.spyOn(m.trigger, 'getBoundingClientRect');
+      m.pop.dispatchEvent(new Event('scroll'));
+      expect(asked).not.toHaveBeenCalled();
+      document.getElementById('before').dispatchEvent(new Event('scroll'));
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
+
+    it('lies where it can in a window with no side worth scrolling in', () => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 240 });
+      const m = mountTall(100, 200);
+      m.trigger.click();
+      expect(m.pop.style.maxHeight).toBe('');
+      expect(m.pop.style.top).toBe('32px');
+    });
+  });
+
   describe('with a longer list: groups, a line of text, a row that does something', () => {
     const LIST = [
       { info: 'Showing <open> models only.' },

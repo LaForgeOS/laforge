@@ -35,6 +35,9 @@ const ModeMenu = (() => {
   const CHEVRON = '<svg class="mode-menu-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>';
   const CHECK = '<svg class="icon mode-menu-tick" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#icon-check"/></svg>';
   const TYPE_MS = 700;   // how long letters typed in the menu count as one word
+  const GAP = 4;         // between the button and its menu
+  const EDGE = 8;        // between the menu and the window's edge
+  const LEAST = 120;     // the least height worth scrolling a menu in
   const RISK = '<span class="status-dot dot-r mode-menu-risk" aria-hidden="true"></span>';
 
   // The modes that can be the current one: not a heading, a line of text or an action.
@@ -148,11 +151,26 @@ const ModeMenu = (() => {
     const place = () => {
       if (pop.hidden) return;
       const r = trigger.getBoundingClientRect();
-      const w = pop.offsetWidth, h = pop.offsetHeight;
-      const up = r.bottom + 4 + h > window.innerHeight - 8 && r.top - 4 - h >= 8;
-      const top = up ? r.top - 4 - h : r.bottom + 4;
-      pop.style.top = Math.round(Math.max(8, Math.min(top, window.innerHeight - h - 8))) + 'px';
-      pop.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - w - 8))) + 'px';
+      // Its own height again, not what a smaller room last left it.
+      const at = pop.scrollTop;
+      pop.style.maxHeight = '';
+      const w = pop.offsetWidth;
+      let h = pop.offsetHeight;
+      // Under the banners above the app (signed out, offline), not behind them.
+      const head = (parseFloat(document.documentElement.style.getPropertyValue('--app-banner-height')) || 0) + EDGE;
+      const below = window.innerHeight - EDGE - (r.bottom + GAP), above = r.top - GAP - head;
+      let up = h > below && h <= above;
+      // Room for it whole on neither side (a long list, a button mid-window):
+      // the roomier side, scrolled, so it does not lie over its own button.
+      if (h > below && h > above && Math.max(below, above) >= LEAST) {
+        up = above > below;
+        h = Math.max(below, above);
+        pop.style.maxHeight = h + 'px';
+      }
+      const top = up ? r.top - GAP - h : r.bottom + GAP;
+      pop.style.top = Math.round(Math.max(head, Math.min(top, window.innerHeight - h - EDGE))) + 'px';
+      pop.style.left = Math.round(Math.max(EDGE, Math.min(r.left, window.innerWidth - w - EDGE))) + 'px';
+      if (at) pop.scrollTop = at;
     };
     const close = (refocus) => {
       if (pop.hidden) return;
@@ -245,7 +263,8 @@ const ModeMenu = (() => {
       return true;
     };
     const onDocClick = (e) => { if (!gone() && !root.contains(e.target)) close(); };
-    const onReflow = () => { if (!gone()) place(); };
+    // Scrolling the menu's own rows moves nothing it is placed by.
+    const onReflow = (e) => { if (!gone() && !(e && e.target && e.target.nodeType === 1 && pop.contains(e.target))) place(); };
     document.addEventListener('click', onDocClick);
     window.addEventListener('resize', onReflow);
     window.addEventListener('scroll', onReflow, true);

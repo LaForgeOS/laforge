@@ -186,6 +186,8 @@ test.describe('Code layout', () => {
     const rect = (loc) => loc.evaluate(el => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
     for (const [width, height] of [[1280, 800], [800, 600], [520, 600]]) {
       await openCode(page, { width, height });
+      // The banner for someone signed out has landed: the menu opens under it.
+      await page.locator('#guest-banner').waitFor();
       const trigger = page.locator('#code-model .mode-menu-trigger');
       const pop = page.locator('#code-model .mode-menu-pop');
       // No native select: the model is a button that names it.
@@ -194,10 +196,27 @@ test.describe('Code layout', () => {
       await trigger.click();
       await expect(pop).toBeVisible();
       const menu = await rect(pop);
-      expect(menu.top).toBeGreaterThanOrEqual(0);
+      // Under the banner above the app, when there is one.
+      const head = await page.evaluate(() => { const b = document.getElementById('app-banners'); return b ? Math.round(b.getBoundingClientRect().bottom) : 0; });
+      expect(menu.top).toBeGreaterThanOrEqual(head);
       expect(menu.bottom).toBeLessThanOrEqual(height);
       expect(menu.left).toBeGreaterThanOrEqual(0);
       expect(menu.right).toBeLessThanOrEqual(width);
+      // Beside its button, never over it (a button mid-window has room for
+      // the whole list on neither side): a second click closes it, and picks nothing.
+      const button = await rect(trigger);
+      expect(menu.bottom <= button.top || menu.top >= button.bottom, 'the menu lies over its button at ' + width + 'x' + height).toBe(true);
+      const model = await page.locator('#code-model').getAttribute('data-value');
+      await trigger.click();
+      await expect(pop).toBeHidden();
+      expect(await page.locator('#code-model').getAttribute('data-value')).toBe(model);
+      await trigger.click();
+      await expect(pop).toBeVisible();
+      // Its last row is still reached, and seen.
+      await page.keyboard.press('End');
+      expect(await pop.evaluate(el => { const a = document.activeElement.getBoundingClientRect(), p = el.getBoundingClientRect(); return el.contains(document.activeElement) && a.top >= p.top && a.bottom <= p.bottom; })).toBe(true);
+      await page.keyboard.press('Escape');
+      await trigger.click();
       // Its rows sit under their group's name, the current model checked and in hand.
       await expect(pop.locator('.mode-menu-group-name').first()).toHaveText('La Forge');
       // What is true of every priced model is said once, as the group's description.
