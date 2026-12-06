@@ -127,9 +127,9 @@ const Keyboard = (() => {
 
   const _esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   function _shortcutRow(s) {
-    // Modifier shortcuts (⌘/⇧/⌥/⌃, or Ctrl by name) are held together — join
+    // Modifier shortcuts (⌘/⇧/⌥/⌃, or Ctrl and Shift by name) are held together — join
     // with '+'. Sequential chords (g then h) keep the ' then ' separator.
-    const isModifier = s.chord.some(k => ['⌘', '⇧', '⌥', '⌃', 'Ctrl'].includes(k));
+    const isModifier = s.chord.some(k => ['⌘', '⇧', '⌥', '⌃', 'Ctrl', 'Shift'].includes(k));
     // A letter is shown as its key cap; a key's name (Esc, Ctrl) as it is written.
     const keys = s.chord.map(k => '<kbd>' + _esc(k.length === 1 ? k.toUpperCase() : k) + '</kbd>').join(isModifier ? '+' : ' then ');
     const label = typeof s.label === 'function' ? s.label() : s.label;
