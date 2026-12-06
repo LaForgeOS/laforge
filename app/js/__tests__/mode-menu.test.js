@@ -229,6 +229,47 @@ describe('ModeMenu', () => {
       expect(ModeMenu.value('ml')).toBe('a');
     });
 
+    it('goes to a row by the letters of its name, as a list does', () => {
+      vi.useFakeTimers();
+      try {
+        document.body.innerHTML = ModeMenu.html('mt', { label: 'Model', modes: [
+          { group: 'One' }, { id: 'ge', label: 'Gemini Flash', note: '' }, { id: 'gm', label: 'Gemma', note: '' }, { id: 'gp', label: 'GPT Luna', note: '' },
+          { group: 'Two' }, { id: 'cl', label: 'Claude', note: '' }, { id: 'keys', label: 'Manage keys…', action: true },
+        ], value: 'ge', keys: false });
+        const root = document.getElementById('mt');
+        const onChange = vi.fn();
+        ModeMenu.mount('mt', onChange);
+        root.querySelector('.mode-menu-trigger').click();
+        const at = () => document.activeElement.dataset.value || document.activeElement.dataset.action;
+        // One letter: the next row that starts with it; again, the one after; round to the first.
+        key(document.activeElement, 'g');
+        expect(at()).toBe('gm');
+        key(document.activeElement, 'G');
+        expect(at()).toBe('gp');
+        key(document.activeElement, 'g');
+        expect(at()).toBe('ge');
+        // Letters typed together spell the start of a name, from where the keyboard is.
+        vi.advanceTimersByTime(800);
+        key(document.activeElement, 'g');
+        key(document.activeElement, 'p');
+        expect(at()).toBe('gp');
+        vi.advanceTimersByTime(800);
+        key(document.activeElement, 'c');
+        expect(at()).toBe('cl');
+        // A row that does something is reached the same way; nothing is picked by typing.
+        vi.advanceTimersByTime(800);
+        key(document.activeElement, 'm');
+        expect(at()).toBe('keys');
+        vi.advanceTimersByTime(800);
+        key(document.activeElement, 'z');
+        expect(at()).toBe('keys');
+        key(document.activeElement, 'c', { metaKey: true });
+        expect(at()).toBe('keys');
+        expect(onChange).not.toHaveBeenCalled();
+        expect(ModeMenu.value('mt')).toBe('ge');
+      } finally { vi.useRealTimers(); }
+    });
+
     it('has no number keys when it is told so', () => {
       const { root, trigger, onChange } = mountList();
       // One line a row only when asked for.
@@ -276,14 +317,24 @@ describe('ModeMenu', () => {
       expect(trigger.title).toBe('New');
       expect(pop.hidden).toBe(true);
       expect(root.querySelector('.mode-menu-key')).toBeNull();
-      // Open, with the keyboard in it.
+      // Open, with the keyboard in it: it stays on the row it was on.
       trigger.click();
       key(document.activeElement, 'ArrowDown');
       expect(document.activeElement.dataset.value).toBe('d');
-      ModeMenu.update('ml', { modes: [{ id: 'd', label: 'Model D', note: '' }, { id: 'e', label: 'Model E', note: '' }], value: 'd' });
+      ModeMenu.update('ml', { modes: [{ id: 'c', label: 'Model C2', note: '' }, { id: 'd', label: 'Model D', note: '' }, { id: 'e', label: 'Model E', note: '' }, { id: 'keys', label: 'Manage keys…', action: true }], value: 'c' });
       expect(pop.hidden).toBe(false);
+      expect(ModeMenu.value('ml')).toBe('c');
+      expect(document.activeElement.dataset.value).toBe('d');
+      key(document.activeElement, 'End');
+      ModeMenu.update('ml', { modes: [{ id: 'd', label: 'Model D', note: '' }, { id: 'e', label: 'Model E', note: '' }, { id: 'keys', label: 'Manage keys…', action: true }], value: 'd' });
+      expect(document.activeElement.dataset.action).toBe('keys');
+      // Its row gone, the keyboard goes to the current mode.
+      key(document.activeElement, 'ArrowUp');
+      expect(document.activeElement.dataset.value).toBe('e');
+      ModeMenu.update('ml', { modes: [{ id: 'd', label: 'Model D', note: '' }, { id: 'f', label: 'Model F', note: '' }], value: 'd' });
       expect(ModeMenu.value('ml')).toBe('d');
       expect(document.activeElement.dataset.value).toBe('d');
+      ModeMenu.update('ml', { modes: [{ id: 'd', label: 'Model D', note: '' }, { id: 'e', label: 'Model E', note: '' }], value: 'd' });
       // The new rows are picked like the old ones; nothing was called for the update itself.
       expect(onChange).not.toHaveBeenCalled();
       [...root.querySelectorAll('.mode-menu-item')].find(o => o.dataset.value === 'e').click();

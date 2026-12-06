@@ -33,6 +33,7 @@ const ModeMenu = (() => {
   const _attr = Utils.escAttr;
   const CHEVRON = '<svg class="mode-menu-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>';
   const CHECK = '<svg class="icon mode-menu-tick" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#icon-check"/></svg>';
+  const TYPE_MS = 700;   // how long letters typed in the menu count as one word
   const RISK = '<span class="status-dot dot-r mode-menu-risk" aria-hidden="true"></span>';
 
   // The modes that can be the current one: not a heading, a line of text or an action.
@@ -118,10 +119,12 @@ const ModeMenu = (() => {
     if (!root) return false;
     const cur = _pick(modes, value);
     const pop = root.querySelector('.mode-menu-pop');
-    const had = pop.contains(document.activeElement);
+    // The row the keyboard is on, to find it again among the new ones.
+    const on = pop.contains(document.activeElement) ? document.activeElement : null;
+    const same = (o) => on.dataset.action !== undefined ? o.dataset.action === on.dataset.action : o.dataset.value !== undefined && o.dataset.value === on.dataset.value;
     root.querySelector('.mode-menu-rows').innerHTML = _rowsHTML(modes, cur, !!root.dataset.keys);
     set(id, cur.id);
-    if (had) (_modes(root).find(o => o.getAttribute('aria-checked') === 'true') || _items(root)[0] || root.querySelector('.mode-menu-trigger')).focus();
+    if (on) (_items(root).find(same) || _modes(root).find(o => o.getAttribute('aria-checked') === 'true') || _items(root)[0] || root.querySelector('.mode-menu-trigger')).focus();
     return true;
   }
 
@@ -131,6 +134,7 @@ const ModeMenu = (() => {
     root._modeMenuBound = true;
     const trigger = root.querySelector('.mode-menu-trigger');
     const pop = root.querySelector('.mode-menu-pop');
+    let typed = '', typedAt = 0;
 
     // Above the button when there is no room under it (a prompt bar at the
     // foot of the window), and always kept on screen.
@@ -186,7 +190,19 @@ const ModeMenu = (() => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const n = root.dataset.keys && /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
       const modes = _modes(root);
-      if (n && modes[n - 1]) { e.preventDefault(); choose(modes[n - 1]); }
+      if (n && modes[n - 1]) { e.preventDefault(); choose(modes[n - 1]); return; }
+      // A letter goes to the next row whose name starts with what is being
+      // typed, as a list does. The same letter again goes on to the next.
+      if (e.key.length !== 1 || e.key === ' ') return;
+      const now = Date.now();
+      typed = now - typedAt > TYPE_MS ? e.key : typed + e.key;
+      typedAt = now;
+      const want = typed.toLowerCase();
+      const again = [...want].every(ch => ch === want[0]);
+      const name = (o) => o.querySelector('.mode-menu-name-text').textContent.trim().toLowerCase();
+      const from = again ? at + 1 : at;
+      const hit = [...items.slice(from), ...items.slice(0, from)].find(o => name(o).startsWith(again ? want[0] : want));
+      if (hit) { e.preventDefault(); hit.focus(); }
     });
 
     // The document and window listeners remove themselves once the menu has
