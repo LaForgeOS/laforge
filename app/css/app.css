@@ -5006,6 +5006,18 @@ html:not([data-theme]) .app-main,
   background:none; border:none; padding:0; font-size:inherit;
   color:inherit; font-family:var(--font-m, 'Fira Code', monospace);
 }
+/* The language's name has a line of its own: a long first line of code ran under it. */
+.monitor-code-block[data-lang] { padding-top:22px; }
+.monitor-table-wrap { overflow-x:auto; margin:10px 0; }
+.monitor-table { border-collapse:collapse; font-size:.92em; line-height:var(--lh-snug); }
+/* Words stay whole in a cell (the reply around it breaks anywhere): a table too wide for its column scrolls. */
+.monitor-table :is(th, td) { padding:6px 10px; border:1px solid var(--border); text-align:left; vertical-align:top; overflow-wrap:normal; word-break:normal; }
+.monitor-table :is(th, .monitor-inline-code) { white-space:nowrap; }
+.monitor-table th { font-weight:var(--fw-medium); background:var(--bg-alt, var(--surface)); }
+.monitor-table .monitor-td-center { text-align:center; }
+.monitor-table .monitor-td-right { text-align:right; }
+/* A reply's paragraphs and lists stand apart (the page's reset leaves them no margin). */
+:is(.code-msg-assistant, .nc-md) > :is(p, ul, ol) + :is(p, ul, ol) { margin-top:.6em; }
 .monitor-inline-code {
   background:var(--bg-alt); border:1px solid var(--border); border-radius:3px;
   padding:1px 5px; font-family:var(--font-b); font-size:.82em;
