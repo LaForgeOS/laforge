@@ -200,6 +200,9 @@ test.describe('Code layout', () => {
       expect(menu.right).toBeLessThanOrEqual(width);
       // Its rows sit under their group's name, the current model checked and in hand.
       await expect(pop.locator('.mode-menu-group-name').first()).toHaveText('La Forge');
+      // What is true of every priced model is said once, as the group's description.
+      const about = await pop.locator('.mode-menu-group').first().getAttribute('aria-describedby');
+      await expect(page.locator('[id="' + about + '"]')).toHaveText(/asks first/);
       await expect(pop.locator('.mode-menu-item[aria-checked="true"]')).toBeFocused();
       await expect(pop.locator('.mode-menu-key')).toHaveCount(0);
       await page.keyboard.press('Escape');
@@ -215,6 +218,39 @@ test.describe('Code layout', () => {
       }
       expect(await page.locator('#code-model .mode-menu-label').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
     }
+  });
+
+  test('typing a model\'s name in the menu goes to it, and nowhere else', async ({ page }) => {
+    await openCode(page, { width: 1280, height: 800 });
+    const menu = page.locator('#code-model');
+    const pop = menu.locator('.mode-menu-pop');
+    const model = () => menu.getAttribute('data-value');
+    const was = await model();
+    await menu.locator('.mode-menu-trigger').click();
+    await expect(pop).toBeVisible();
+    // "gp" is also the app's chord for Profile, "gh" for Home, and "?" opens the shortcuts: none of them here.
+    await page.keyboard.type('gp');
+    await expect(pop.locator('.mode-menu-item:focus .mode-menu-name-text')).toHaveText(/^GP/i);
+    expect(new URL(page.url()).hash).toBe('#/code');
+    await page.waitForTimeout(800);
+    await page.keyboard.type('gh');
+    await page.keyboard.type('?');
+    expect(new URL(page.url()).hash).toBe('#/code');
+    await expect(page.locator('#shortcut-help.open')).toHaveCount(0);
+    await expect(pop).toBeVisible();
+    // A name of two words is typed with its space, which presses nothing.
+    await page.waitForTimeout(800);
+    await page.keyboard.type('claude s');
+    await expect(pop.locator('.mode-menu-item:focus .mode-menu-name-text')).toHaveText(/^Claude S/);
+    await expect(pop).toBeVisible();
+    expect(await model()).toBe(was);
+    // With nothing being typed, Space presses the row in hand, as Enter does.
+    await page.waitForTimeout(800);
+    const picked = await pop.locator('.mode-menu-item:focus').getAttribute('data-value');
+    await page.keyboard.press('Space');
+    await expect(pop).toBeHidden();
+    expect(await model()).toBe(picked);
+    expect(new URL(page.url()).hash).toBe('#/code');
   });
 
   test('the model menu shows every model\'s name whole, in every theme', async ({ page }) => {

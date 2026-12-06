@@ -217,6 +217,8 @@ describe('CodeView in the desktop app', () => {
     expect(option.querySelector('.mode-menu-name-text').textContent).toBe('M <1>');
     expect(option.querySelector('.mode-menu-note').textContent).toBe('Free');
     expect(modelMenu(el).querySelector('.mode-menu-label').textContent).toBe('M <1>');
+    // A free model has nothing to say of its price range.
+    expect(modelMenu(el).querySelector('.mode-menu-group').hasAttribute('aria-describedby')).toBe(false);
     // A long list: one line a row, and no number keys.
     expect(modelMenu(el).classList.contains('mode-menu-compact')).toBe(true);
     expect(modelMenu(el).querySelector('.mode-menu-key')).toBeNull();

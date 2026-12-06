@@ -20,7 +20,8 @@
    so what the current mode does is there without opening the menu.
 
    A longer list (Code's models) can also hold, among its modes:
-     { group: 'Name' }          a heading; the modes after it are its group
+     { group: 'Name', about }   a heading; the modes after it are its group,
+                                and `about` a line said of them all
      { info: 'A line of text' } a line that only says something
      { id, label, action: true } a row that does something (onAction(id))
                                  and is never the current mode
@@ -53,12 +54,18 @@ const ModeMenu = (() => {
 
   // The rows under the heading. A group's modes sit in an element that
   // names the group to a screen reader.
-  function _rowsHTML(modes, cur, keys) {
-    let n = 0, open = false, out = '';
+  function _rowsHTML(id, modes, cur, keys) {
+    let n = 0, g = 0, open = false, out = '';
     const close = () => { if (open) { out += '</div>'; open = false; } };
     for (const m of modes) {
       if (!m) continue;
-      if (m.group != null) { close(); out += `<div class="mode-menu-group" role="group" aria-label="${_attr(m.group)}"><div class="mode-menu-group-name" aria-hidden="true">${_esc(m.group)}</div>`; open = true; }
+      if (m.group != null) {
+        close();
+        // What is said of the whole group describes it, for a screen reader too.
+        const about = m.about ? `${id}-about-${g++}` : '';
+        out += `<div class="mode-menu-group" role="group" aria-label="${_attr(m.group)}"${about ? ` aria-describedby="${_attr(about)}"` : ''}><div class="mode-menu-group-name" aria-hidden="true">${_esc(m.group)}</div>${about ? `<div class="mode-menu-info" id="${_attr(about)}">${_esc(m.about)}</div>` : ''}`;
+        open = true;
+      }
       else if (m.info != null) { close(); out += `<div class="mode-menu-info">${_esc(m.info)}</div>`; }
       else if (m.action) { close(); out += `<button type="button" class="mode-menu-item mode-menu-action" role="menuitem" data-action="${_attr(m.id)}"><span class="mode-menu-check"></span><span class="mode-menu-text"><span class="mode-menu-name"><span class="mode-menu-name-text">${_esc(m.label)}</span></span></span></button>`; }
       else out += _itemHTML(m, n++, m.id === cur.id, keys);
@@ -77,7 +84,7 @@ const ModeMenu = (() => {
       </button>
       <div class="mode-menu-pop" role="menu" aria-label="${_attr(heading)}" hidden>
         <div class="mode-menu-heading" aria-hidden="true">${_esc(heading)}</div>
-        <div class="mode-menu-rows">${_rowsHTML(modes, cur, keys)}</div>
+        <div class="mode-menu-rows">${_rowsHTML(id, modes, cur, keys)}</div>
       </div>
     </div>`;
   }
@@ -122,7 +129,7 @@ const ModeMenu = (() => {
     // The row the keyboard is on, to find it again among the new ones.
     const on = pop.contains(document.activeElement) ? document.activeElement : null;
     const same = (o) => on.dataset.action !== undefined ? o.dataset.action === on.dataset.action : o.dataset.value !== undefined && o.dataset.value === on.dataset.value;
-    root.querySelector('.mode-menu-rows').innerHTML = _rowsHTML(modes, cur, !!root.dataset.keys);
+    root.querySelector('.mode-menu-rows').innerHTML = _rowsHTML(id, modes, cur, !!root.dataset.keys);
     set(id, cur.id);
     if (on) (_items(root).find(same) || _modes(root).find(o => o.getAttribute('aria-checked') === 'true') || _items(root)[0] || root.querySelector('.mode-menu-trigger')).focus();
     return true;
@@ -134,7 +141,7 @@ const ModeMenu = (() => {
     root._modeMenuBound = true;
     const trigger = root.querySelector('.mode-menu-trigger');
     const pop = root.querySelector('.mode-menu-pop');
-    let typed = '', typedAt = 0;
+    let typed = '', typedAt = 0, spaceTyped = false;
 
     // Above the button when there is no room under it (a prompt bar at the
     // foot of the window), and always kept on screen.
@@ -190,19 +197,38 @@ const ModeMenu = (() => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const n = root.dataset.keys && /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
       const modes = _modes(root);
+      if (e.key.length !== 1) return;
+      // A character typed in the menu is the menu's: the page's own keys
+      // (its "g then p" chords, "?") must not act on it as well.
+      e.stopPropagation();
       if (n && modes[n - 1]) { e.preventDefault(); choose(modes[n - 1]); return; }
       // A letter goes to the next row whose name starts with what is being
       // typed, as a list does. The same letter again goes on to the next.
-      if (e.key.length !== 1 || e.key === ' ') return;
       const now = Date.now();
-      typed = now - typedAt > TYPE_MS ? e.key : typed + e.key;
+      const typing = !!typed && now - typedAt <= TYPE_MS;
+      // Space is part of a name while one is being typed ("claude s");
+      // otherwise it presses the row, as it does any button.
+      if (e.key === ' ') {
+        if (!typing) return;
+        e.preventDefault();
+        spaceTyped = true;
+      }
+      typed = typing ? typed + e.key : e.key;
       typedAt = now;
       const want = typed.toLowerCase();
-      const again = [...want].every(ch => ch === want[0]);
+      const again = want !== ' ' && [...want].every(ch => ch === want[0]);
       const name = (o) => o.querySelector('.mode-menu-name-text').textContent.trim().toLowerCase();
       const from = again ? at + 1 : at;
       const hit = [...items.slice(from), ...items.slice(0, from)].find(o => name(o).startsWith(again ? want[0] : want));
       if (hit) { e.preventDefault(); hit.focus(); }
+    });
+
+    // A Space that was typed into a name does not press the row as it comes up.
+    pop.addEventListener('keyup', (e) => {
+      if (e.key !== ' ' || !spaceTyped) return;
+      spaceTyped = false;
+      e.preventDefault();
+      e.stopPropagation();
     });
 
     // The document and window listeners remove themselves once the menu has

@@ -796,9 +796,9 @@ ${_esc(_draft)}</textarea>
     const modes = [
       ...(note ? [{ info: note }] : []),
       ...(kept ? [{ group: 'In use (hidden by your filter)' }, { id: kept.id, label: kept.label || kept.id, note: allHosted.includes(kept) ? _price(kept) : 'Your own key' }] : []),
-      ...(hosted.length ? [{ group: 'La Forge' }, ...hosted.map(m => ({ id: m.id, label: m.label || m.id, note: _price(m) })),
-        // Said once for the group, not on every row.
-        ...(hosted.some(m => /tokens a step/.test(_price(m))) ? [{ info: 'A step that would cost more than its range asks first.' }] : [])] : []),
+      // What is true of every priced row is said once, of the group.
+      ...(hosted.length ? [{ group: 'La Forge', about: hosted.some(m => /tokens a step/.test(_price(m))) ? 'A step that would cost more than its range asks first.' : '' },
+        ...hosted.map(m => ({ id: m.id, label: m.label || m.id, note: _price(m) }))] : []),
       ...groups.flatMap(([p, g]) => g.models.length ? [{ group: g.label + ' (your key)' }, ...g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label, note: '' }))] : []),
       // Keys are added on the Models page now (Models › Keys).
       ...(typeof OwnKeys !== 'undefined' && OwnKeys.available() ? [{ id: KEYS_OPTION, label: 'Manage API keys…', action: true }] : []),

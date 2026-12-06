@@ -279,6 +279,75 @@ describe('ModeMenu', () => {
       } finally { vi.useRealTimers(); }
     });
 
+    it('keeps what is typed in the menu from the page\'s own keys, and takes Space as part of a name', () => {
+      vi.useFakeTimers();
+      const heard = [];
+      const page = (e) => heard.push(e.key);
+      document.addEventListener('keydown', page);
+      try {
+        document.body.innerHTML = ModeMenu.html('ms', { label: 'Model', modes: [
+          { id: 'g', label: 'GPT Luna', note: '' }, { id: 'h', label: 'Claude Haiku', note: '' }, { id: 's', label: 'Claude Sonnet', note: '' },
+        ], value: 'g', keys: false });
+        const root = document.getElementById('ms');
+        const onChange = vi.fn();
+        ModeMenu.mount('ms', onChange);
+        root.querySelector('.mode-menu-trigger').click();
+        const at = () => document.activeElement.dataset.value;
+        const press = (k, init) => { const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }); document.activeElement.dispatchEvent(e); return e; };
+        // Letters, a letter that matches nothing, and "?" stay in the menu: the page has chords on them.
+        for (const k of ['g', 'p', 'z', '?']) press(k);
+        expect(heard).toEqual([]);
+        // Keys that are not typing still reach the page (a shortcut with a modifier, a function key).
+        press('k', { metaKey: true });
+        press('F5');
+        expect(heard).toEqual(['k', 'F5']);
+        // Space while a name is being typed is part of it, and presses nothing.
+        vi.advanceTimersByTime(800);
+        for (const k of 'claude') press(k);
+        expect(at()).toBe('h');
+        const space = press(' ');
+        expect(space.defaultPrevented).toBe(true);
+        const up = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+        document.activeElement.dispatchEvent(up);
+        expect(up.defaultPrevented).toBe(true);
+        press('s');
+        expect(at()).toBe('s');
+        expect(onChange).not.toHaveBeenCalled();
+        // With nothing being typed, Space is the button's own: it presses the row.
+        vi.advanceTimersByTime(800);
+        const plain = press(' ');
+        expect(plain.defaultPrevented).toBe(false);
+        const plainUp = new KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true });
+        document.activeElement.dispatchEvent(plainUp);
+        expect(plainUp.defaultPrevented).toBe(false);
+        // A digit that picks in the permission menu stays in the menu too.
+        const m = mount();
+        m.trigger.click();
+        heard.length = 0;
+        key(document.activeElement, '3');
+        expect(m.onChange).toHaveBeenCalledWith('plan');
+        expect(heard).toEqual([]);
+      } finally { document.removeEventListener('keydown', page); vi.useRealTimers(); }
+    });
+
+    it('says what is true of a whole group once, as the group\'s description', () => {
+      document.body.innerHTML = ModeMenu.html('ma', { label: 'Model', modes: [
+        { group: 'Priced', about: 'A <long> step asks first.' }, { id: 'a', label: 'A', note: '1 token' },
+        { group: 'Yours' }, { id: 'b', label: 'B', note: '' },
+      ], value: 'a', keys: false });
+      const [priced, yours] = document.querySelectorAll('#ma .mode-menu-group');
+      const about = priced.querySelector('.mode-menu-info');
+      expect(about.textContent).toBe('A <long> step asks first.');
+      expect(priced.getAttribute('aria-describedby')).toBe(about.id);
+      expect(about.id).toBeTruthy();
+      expect(yours.hasAttribute('aria-describedby')).toBe(false);
+      expect(yours.querySelector('.mode-menu-info')).toBeNull();
+      // It keeps its tie to the group when the rows are replaced.
+      ModeMenu.update('ma', { modes: [{ group: 'Priced', about: 'Still so.' }, { id: 'a', label: 'A', note: '' }], value: 'a' });
+      const again = document.querySelector('#ma .mode-menu-group');
+      expect(document.getElementById(again.getAttribute('aria-describedby')).textContent).toBe('Still so.');
+    });
+
     it('has no number keys when it is told so', () => {
       const { root, trigger, onChange } = mountList();
       // One line a row only when asked for.
