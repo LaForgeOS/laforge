@@ -114,6 +114,32 @@ test.describe('Code layout', () => {
     expect(m.prompt.bottom).toBeLessThanOrEqual(m.chat.bottom);
   });
 
+  test('a wide window keeps the conversation, the reader\'s messages and the prompt to one column', async ({ page }) => {
+    const thread = Array.from({ length: 3 }, (_, i) => turn(i)).flat();
+    const edges = () => page.evaluate(() => {
+      const t = document.querySelector('#code-thread').getBoundingClientRect();
+      const msgs = [...document.querySelectorAll('#code-thread .code-msg')].map(e => e.getBoundingClientRect()).filter(r => r.width);
+      const p = document.querySelector('.code-prompt').getBoundingClientRect();
+      return { thread: [t.left, t.right], text: [Math.min(...msgs.map(r => r.left)), Math.max(...msgs.map(r => r.right))], prompt: [p.left, p.right] };
+    });
+    await openCode(page, { width: 2200, height: 900, sessions: [session(1, thread)] });
+    let e = await edges();
+    expect(e.thread[1] - e.thread[0]).toBeGreaterThan(820);
+    // No wider than a comfortable line, and in the middle of what room there is.
+    expect(e.text[1] - e.text[0]).toBeLessThanOrEqual(761);
+    expect(Math.abs((e.text[0] - e.thread[0]) - (e.thread[1] - e.text[1]))).toBeLessThanOrEqual(2);
+    // The prompt keeps to the same column, a little past the text on each side.
+    expect(e.prompt[0]).toBeLessThanOrEqual(e.text[0]);
+    expect(e.text[0] - e.prompt[0]).toBeLessThanOrEqual(12);
+    expect(e.prompt[1]).toBeGreaterThanOrEqual(e.text[1]);
+    expect(e.prompt[1] - e.text[1]).toBeLessThanOrEqual(12);
+    // A narrow one uses all it has.
+    await page.setViewportSize({ width: 800, height: 600 });
+    e = await edges();
+    expect(e.text[0] - e.thread[0]).toBeLessThanOrEqual(24);
+    expect(e.prompt[0] - e.thread[0]).toBeLessThanOrEqual(16);
+  });
+
   test('the session menu stays inside a short chat column, and scrolls', async ({ page }) => {
     const sessions = Array.from({ length: 14 }, (_, i) => session(i + 1, turn(i)));
     await openCode(page, { width: 800, height: 600, sessions });
