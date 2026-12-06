@@ -466,13 +466,26 @@ function pagePick(args) {
       if (typing) { typing.remove(); typing = null; }
       for (const [t, fn] of listeners) W.removeEventListener(t, fn, true);
       if (pressed) {
-        const tail = (e) => { if (e.isTrusted) stop(e); };
+        // A press begun in time is kept from the page to its end, its
+        // click and double click too, however late they come.
+        let pressing = false, over = false;
+        const tail = (e) => {
+          if (!e.isTrusted) return;
+          stop(e);
+          if (e.type === 'pointerdown') pressing = true;
+          else if (e.type === 'click' || e.type === 'auxclick' || e.type === 'contextmenu') { pressing = false; if (over) setTimeout(end, 0); }
+        };
         const end = () => { for (const t of TAIL) W.removeEventListener(t, tail, true); if (W.__nicePickTail === end) delete W.__nicePickTail; };
         for (const t of TAIL) W.addEventListener(t, tail, true);
         W.__nicePickTail = end;
         // Counted from the press, as La Forge counts it, not from the click that follows.
         const held = Date.now() - downAt;
-        setTimeout(end, Math.max(0, tailMs - (held >= 0 && held < tailMs ? held : 0)));
+        setTimeout(() => {
+          if (!pressing) { end(); return; }
+          // A press that never ends in a click (dragged off) is let go of in the end.
+          over = true;
+          setTimeout(end, tailMs);
+        }, Math.max(0, tailMs - (held >= 0 && held < tailMs ? held : 0)));
         if (value) value.pressed = true;
       }
       if (value && value.cancelled) { remove(); resolve(value); return; }
@@ -497,8 +510,9 @@ function pagePick(args) {
         hovered = under(e.clientX, e.clientY);
         outline(hovered);
       }],
-      ['pointerdown', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
-      ['mousedown', (e) => { if (!e.isTrusted) return; downAt = Date.now(); if (mode === 'select' && !onBar(e)) stop(e); }],
+      // The press is timed here: stopped, it is followed by no mousedown.
+      ['pointerdown', (e) => { if (!e.isTrusted) return; downAt = Date.now(); if (mode === 'select' && !onBar(e)) stop(e); }],
+      ['mousedown', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
       ['pointerup', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
       ['mouseup', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
       ['click', (e) => {

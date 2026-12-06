@@ -586,6 +586,8 @@ describe('pagePick', () => {
         fn(made);
         expect(made.stopImmediatePropagation, type).not.toHaveBeenCalled();
       }
+      // The second press is over: its click has come.
+      kept.find(c => c[0] === 'click')[1](real({ type: 'click' }));
       // The picker is taken off the page (the picture taken) with the second press still to come.
       await vi.advanceTimersByTimeAsync(200);
       expect(settled.element.tag).toBe('button');
@@ -663,12 +665,48 @@ describe('pagePick', () => {
 
     it('counts the half second from the press, not from the click that follows it', async () => {
       pagePick({ tailMs: 500 });
-      const down = listener('mousedown'), click = listener('click');
+      // The press as Chromium sends it once the picker has stopped it: pointer events and the click, no mousedown.
+      const down = listener('pointerdown'), click = listener('click');
       down(real());
       await vi.advanceTimersByTimeAsync(80);
       click(real());
       removed.mockClear();
       await vi.advanceTimersByTimeAsync(419);
+      expect(removed.mock.calls.filter(c => TAIL.includes(c[0]))).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(removed.mock.calls.map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('keeps a second press that began in time from the page to its end, however late its click', async () => {
+      pagePick({ tailMs: 500 });
+      const click = listener('click');
+      add.mockClear();
+      click(real());
+      const kept = Object.fromEntries(add.mock.calls.filter(c => c[2] === true).map(c => [c[0], c[1]]));
+      removed.mockClear();
+      await vi.advanceTimersByTimeAsync(450);
+      kept.pointerdown(real({ type: 'pointerdown' }));
+      // The half second is up with the button still down: the page still hears nothing of this press.
+      await vi.advanceTimersByTimeAsync(110);
+      expect(removed.mock.calls.filter(c => TAIL.includes(c[0]))).toHaveLength(0);
+      for (const type of ['pointerup', 'click', 'dblclick']) {
+        const e = real({ type });
+        kept[type](e);
+        expect(e.stopImmediatePropagation, type).toHaveBeenCalled();
+      }
+      // Its click heard, the page has its clicks back.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(removed.mock.calls.map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('lets go in the end of a press that never becomes a click', async () => {
+      pagePick({ tailMs: 500 });
+      listener('click')(real());
+      const down = add.mock.calls.filter(c => c[0] === 'pointerdown' && c[2] === true).pop()[1];
+      removed.mockClear();
+      await vi.advanceTimersByTimeAsync(450);
+      down(real({ type: 'pointerdown' }));
+      await vi.advanceTimersByTimeAsync(549);
       expect(removed.mock.calls.filter(c => TAIL.includes(c[0]))).toHaveLength(0);
       await vi.advanceTimersByTimeAsync(1);
       expect(removed.mock.calls.map(c => c[0]).sort()).toEqual(TAIL);
