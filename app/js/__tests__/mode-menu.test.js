@@ -248,7 +248,16 @@ describe('ModeMenu', () => {
         expect(at()).toBe('gp');
         key(document.activeElement, 'g');
         expect(at()).toBe('ge');
-        // Letters typed together spell the start of a name, from where the keyboard is.
+        // Letters typed together spell the start of a name, from where the
+        // keyboard is: a row that still fits is stayed on as more is typed.
+        vi.advanceTimersByTime(800);
+        key(document.activeElement, 'g');
+        expect(at()).toBe('gm');
+        key(document.activeElement, 'e');
+        expect(at()).toBe('gm');
+        key(document.activeElement, 'm');
+        key(document.activeElement, 'i');
+        expect(at()).toBe('ge');
         vi.advanceTimersByTime(800);
         key(document.activeElement, 'g');
         key(document.activeElement, 'p');
