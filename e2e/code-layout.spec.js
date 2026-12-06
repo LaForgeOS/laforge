@@ -217,6 +217,37 @@ test.describe('Code layout', () => {
     }
   });
 
+  test('the model menu shows every model\'s name whole, in every theme', async ({ page }) => {
+    await openCode(page, { width: 1280, height: 800 });
+    const themes = await page.evaluate(() => Theme.list().map(t => t.id || t));
+    expect(themes.length).toBeGreaterThan(5);
+    for (const id of themes) {
+      await page.evaluate((id) => Theme.set(id), id);
+      await page.locator('.code-view #code-input').waitFor({ state: 'visible' });
+      await page.locator('#code-model .mode-menu-trigger').click();
+      const pop = page.locator('#code-model .mode-menu-pop');
+      await expect(pop).toBeVisible();
+      const seen = await pop.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return {
+          rows: el.querySelectorAll('.mode-menu-item').length,
+          cut: [...el.querySelectorAll('.mode-menu-name-text')].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.textContent),
+          // A note that has wrapped, or run under its name.
+          wrapped: [...el.querySelectorAll('.mode-menu-item')].filter(i => i.getBoundingClientRect().height > 44).length,
+          inside: r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight,
+          opaque: getComputedStyle(el).backgroundColor,
+        };
+      });
+      expect(seen.rows, id).toBeGreaterThan(1);
+      expect(seen.cut, id).toEqual([]);
+      expect(seen.wrapped, id).toBe(0);
+      expect(seen.inside, id).toBe(true);
+      expect(seen.opaque, id).not.toMatch(/rgba\(.*,\s*0(\.\d+)?\)$/);
+      await page.keyboard.press('Escape');
+      await expect(pop).toBeHidden();
+    }
+  });
+
   test('a long draft keeps the prompt inside a short chat column', async ({ page }) => {
     await openCode(page, { width: 800, height: 600 });
     const empty = await measure(page);
