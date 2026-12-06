@@ -2117,14 +2117,15 @@ describe('CodeView sessions', () => {
     expect(el.querySelector('#code-tasks').hidden).toBe(true);
     expect(document.activeElement).toBe(el.querySelector('#code-input'));
     expect(CodeSessions.latest('/Users/me/project').tasks).toEqual([]);
-    // Gone after a reload too, and the agent is told of none.
+    // The agent that starts here was never given the list: it is told of
+    // none, and not of its clearing either.
+    AgentExecutor.converse.mockClear();
+    await said(el, 'Something else');
+    expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).not.toContain('The task list you kept');
+    expect(m.send.mock.calls[m.send.mock.calls.length - 1][0]).toBe('Something else');
+    // Gone after a reload too.
     const again = await reload();
     expect(again.el.querySelector('#code-tasks').hidden).toBe(true);
-    AgentExecutor.converse.mockClear();
-    await said(again.el, 'Something else');
-    expect(AgentExecutor.converse.mock.calls[0][0].config.system_prompt).not.toContain('The task list you kept');
-    // Nor of its clearing: this agent was never given the list.
-    expect(m.send.mock.calls[m.send.mock.calls.length - 1][0]).toBe('Something else');
   });
 
   it('tells an agent that still holds the list that the user cleared it, once', async () => {
