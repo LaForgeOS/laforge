@@ -103,6 +103,7 @@ const CodeView = (() => {
   const DRAFT_MS = 400;
   let _tasks = [];           // the agent's task list (update_tasks), shown above the prompt
   let _tasksFolded = null;   // the user's choice once they fold or open it; null until then
+  const HIDDEN_FILES = ['.git', '.DS_Store'];   // left out of the Files tab
   let _tasksCleared = false; // the user cleared the list, and the agent has not been told yet
 
   // Permissions, for this session
@@ -1369,6 +1370,7 @@ ${_esc(_draft)}</textarea>
         }
       }
     } catch { /* not JSON: an error or a plain result, shown as it is */ }
+    if (status === 'error') detail = _plainError(detail);
     if (status === 'planned') detail = '';
     if (detail.length > STEP_DETAIL_MAX) detail = detail.slice(0, STEP_DETAIL_MAX) + '\n…';
     // A screenshot shows in its step line, as the model saw it.
@@ -1399,6 +1401,16 @@ ${_esc(_draft)}</textarea>
     if (s.open && s.tab === 'diff') _renderDiff();
   }
 
+  // A failure as the step shows it: without the tool runner's own prefix,
+  // the folder's path left out of file names, and Node's code for a
+  // missing file in words. The agent is still given the error as it came.
+  function _plainError(text) {
+    let t = String(text || '').replace(/^Error: Tool "[^"]+" failed: /, '');
+    const root = _ws && _ws.root;
+    if (root) t = t.split(root + '/').join('').split(root + '\\').join('').split(root).join('.');
+    return t.replace(/^ENOENT: no such file or directory, \w+ '([^']*)'$/, 'No such file or folder: $1');
+  }
+
   // The agent's task list: what is done, what it is on, what is left. A
   // task is shown as in hand only while a turn runs: after a stop or a
   // failure nothing is being worked on, whatever the list last said.
@@ -1418,7 +1430,10 @@ ${_esc(_draft)}</textarea>
     // sits under the chat, it starts folded: the summary names the task in
     // hand, and the thread keeps its room.
     const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width:900px)').matches;
-    const open = _tasksFolded === null ? !narrow : !_tasksFolded;
+    // So does a list with nothing left on it, once the turn is over: one
+    // line says it is done.
+    const finished = !busy && done === shown.length;
+    const open = _tasksFolded === null ? !narrow && !finished : !_tasksFolded;
     const now = shown.find(t => t.state === 'in_progress');
     const count = `${done} of ${shown.length} done`;
     const at = box.scrollTop;
@@ -1487,7 +1502,7 @@ ${_esc(_draft)}</textarea>
       const label = m.status === 'denied' ? 'Denied: ' + m.title : m.status === 'stopped' ? 'Not run: ' + m.title : m.status === 'planned' ? 'Left for the plan: ' + m.title : m.title;
       const sr = m.status === 'error' ? '<span class="sr-only"> (failed)</span>' : '';
       const shot = m.image && SHOT_URL.test(m.image) ? `<img class="code-step-shot" src="${_attr(m.image)}" alt="${_attr('Screenshot: ' + (m.detail || 'the page').split('\n')[0])}">` : '';
-      return `<details class="code-msg code-step"${shot ? ' open' : ''}><summary><span class="status-dot ${dot}" aria-hidden="true"></span><span class="code-step-title">${_esc(label)}</span>${sr}</summary>${shot}${m.detail ? `<pre class="code-step-out">${_esc(m.detail)}</pre>` : ''}</details>`;
+      return `<details class="code-msg code-step" data-status="${_attr(m.status || 'ok')}"${shot ? ' open' : ''}><summary><span class="status-dot ${dot}" aria-hidden="true"></span><span class="code-step-title">${_esc(label)}</span>${sr}</summary>${shot}${m.detail ? `<pre class="code-step-out">${_esc(m.detail)}</pre>` : ''}</details>`;
     }
     return `<div class="code-msg code-msg-assistant">${_md(m.text)}</div>`;
   }
@@ -1689,7 +1704,8 @@ ${_esc(_draft)}</textarea>
     if (_dirCache.has(dir)) return _dirCache.get(dir);
     const gen = _gen;
     const r = await _host().list(dir);
-    const listing = { entries: (r && r.entries) || [], truncated: !!(r && r.truncated) };
+    // Git's own folder and the Finder's file are no part of the project to browse.
+    const listing = { entries: ((r && r.entries) || []).filter(e => !HIDDEN_FILES.includes(e && e.name)), truncated: !!(r && r.truncated) };
     if (gen === _gen) _dirCache.set(dir, listing);
     return listing;
   }

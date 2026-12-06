@@ -1957,6 +1957,30 @@ describe('CodeView agent tools', () => {
     expect([...el.querySelectorAll('.code-msg-assistant')].map(m => m.textContent)).toEqual(['Reading it first.']);
   });
 
+  it('leaves Git\'s folder and the Finder\'s file out of the Files tab', async () => {
+    const { host, el } = await openWorkspace({ 'a.js': 'x' });
+    host.list.mockImplementation(async (dir) => ({ path: dir, entries: [{ name: '.git', type: 'dir' }, { name: '.github', type: 'dir' }, { name: '.DS_Store', type: 'file' }, { name: '.gitignore', type: 'file' }, { name: 'a.js', type: 'file' }], truncated: false }));
+    el.querySelector('#code-refresh-files').click();
+    await flush();
+    expect([...el.querySelectorAll('.code-tree-row')].map(r => CodeView._test.pathOf(r))).toEqual(['.github', '.gitignore', 'a.js']);
+  });
+
+  it('shows a failed step in plain words: no runner prefix, no path to the folder', async () => {
+    const model = slowModel();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'go');
+    await flush();
+    const opts = model.opts();
+    opts.onStep({ action: 'read_file', actionInput: { path: 'missing.js' }, observation: 'Error: Tool "read_file" failed: ENOENT: no such file or directory, open \'/Users/me/project/missing.js\'' });
+    opts.onStep({ action: 'read_file', actionInput: { path: 'b.js' }, observation: 'Error: Tool "read_file" failed: EACCES: permission denied, open \'/Users/me/project/src/b.js\'' });
+    opts.onStep({ action: 'read_file', actionInput: { path: 'a.js' }, observation: JSON.stringify({ path: 'a.js', content: 'x' }) });
+    const steps = [...el.querySelectorAll('.code-step')];
+    expect(steps.map(s => s.dataset.status)).toEqual(['error', 'error', 'ok']);
+    expect(steps[0].querySelector('.code-step-out').textContent).toBe('No such file or folder: missing.js');
+    expect(steps[1].querySelector('.code-step-out').textContent).toBe("EACCES: permission denied, open 'src/b.js'");
+    expect(steps[2].querySelector('.code-step-out').textContent).toBe('x');
+  });
+
   it('lists the folder again after an edit lands', async () => {
     const { host, opts } = await started();
     const before = host.list.mock.calls.length;
@@ -2681,6 +2705,32 @@ describe('CodeView task list', () => {
     await flush();
     expect(again.el.querySelector('#code-tasks details').open).toBe(false);
     expect(again.el.querySelector('#code-tasks .code-tasks-count').textContent).toBe('1 of 1 done');
+  });
+
+  it('folds a list with nothing left on it once the turn is over, and opens again for the user', async () => {
+    const { el, model, opts } = await working();
+    const details = () => el.querySelector('#code-tasks details');
+    opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'done' }]));
+    // Still at work: the list stays open.
+    expect(details().open).toBe(true);
+    model.reply.resolve({ finalAnswer: 'Done.', steps: [] });
+    await flush();
+    expect(details().open).toBe(false);
+    expect(details().querySelector('.code-tasks-count').textContent).toBe('2 of 2 done');
+    // The user's own choice still holds.
+    details().querySelector('summary').click();
+    details().open = true;
+    details().dispatchEvent(new Event('toggle'));
+    CodeView._test.paintTasks && CodeView._test.paintTasks();
+    expect(details().open).toBe(true);
+  });
+
+  it('leaves a list with work left on it open after the turn', async () => {
+    const { el, model, opts } = await working();
+    opts.onStep(tasks([{ text: 'Read the code', status: 'done' }, { text: 'Rename greet', status: 'pending' }]));
+    model.reply.resolve({ finalAnswer: 'Stopped half way.', steps: [] });
+    await flush();
+    expect(el.querySelector('#code-tasks details').open).toBe(true);
   });
 
   it('starts folded in a narrow window, with the task in hand in its summary, until the user opens it', async () => {
