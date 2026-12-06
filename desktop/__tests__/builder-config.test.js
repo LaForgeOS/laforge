@@ -42,7 +42,14 @@ describe('the desktop build config', () => {
   it('packs every desktop file main.js loads, and electron only as a dev dependency', () => {
     const c = load();
     const pkg = require('../package.json');
+    // The terminal's node-pty is the only module the built app carries.
+    // Optional: where it can't build (Linux without a compiler) the
+    // install still works and the terminal runs single commands.
     expect(pkg.dependencies).toBeUndefined();
+    expect(Object.keys(pkg.optionalDependencies)).toEqual(['node-pty']);
+    expect(pkg.optionalDependencies['node-pty']).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(c.asarUnpack).toContain('node_modules/node-pty/**');
+    expect(c.npmRebuild).toBe(false);
     expect(pkg.devDependencies.electron).toBeTruthy();
     const src = require('fs').readFileSync(require('path').join(__dirname, '../main.js'), 'utf8');
     for (const [, f] of src.matchAll(/require\('\.\/([\w-]+)'\)/g)) expect(c.files).toContain(f + '.js');

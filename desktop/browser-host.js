@@ -40,6 +40,9 @@ const AGENT_INPUT_HOLD_MS = 300;       // how long the agent's input stays its o
 const PICK_HTML_MAX = 6000;            // characters of the picked element's HTML
 const PICK_TEXT_MAX = 600;
 const DEFAULT_SIZE = { width: 1024, height: 768 };
+const OWN_MS = 1000;                   // how long a load the user asked for has to start, to be theirs
+const PICK_TAIL_MS = 500;               // how long after a pick a press in the page still belongs to it (a double click's second)
+const EARLY_MS = 100;                  // how long before a load is heard to start its page may have taken the keyboard
 const SHOW_WAIT_MS = 3000;             // how long input waits for the browser's first showing
 
 // Addresses typed without a scheme that load over http: this machine.
@@ -258,11 +261,13 @@ function pageScroll(args) {
 function pagePick(args) {
   const W = window, D = document;
   if (W.__nicePick) W.__nicePick.cancel();
+  // A new pick's clicks are its own: what the last one still kept from the page ends here.
+  if (W.__nicePickTail) W.__nicePickTail();
   const BLUE = '#2563eb';
   const COLORS = [['Red', '#e5484d'], ['Orange', '#f2802f'], ['Yellow', '#f5c518'], ['Green', '#4caf50'], ['Blue', '#3b82f6'], ['Black', '#1f1f1f'], ['White', '#ffffff']];
   const LIGHT = ['#ffffff', '#f5c518'];   // inks that need a dark backing behind text
   const WIDTHS = [['Thin', 2], ['Medium', 4], ['Thick', 8]];
-  const htmlMax = args.htmlMax || 6000, textMax = args.textMax || 600;
+  const htmlMax = args.htmlMax || 6000, textMax = args.textMax || 600, tailMs = args.tailMs || 500;
   return new Promise((resolve) => {
     const host = D.createElement('div');
     const root = host.attachShadow({ mode: 'closed' });
@@ -400,7 +405,7 @@ function pagePick(args) {
     // The pen must not scroll the page out from under the marks.
     canvas.addEventListener('wheel', (e) => { if (mode !== 'select') e.preventDefault(); }, { passive: false });
 
-    let mode = 'select', hovered = null, drawing = null, marks = false, typing = null, done = false;
+    let mode = 'select', hovered = null, drawing = null, marks = false, typing = null, done = false, downAt = 0;
     const setMode = (m) => {
       mode = m;
       for (const k of ['select', 'pen', 'rect', 'text']) css(buttons[k], { background: k === m ? 'rgba(37,99,235,0.12)' : 'transparent', color: k === m ? BLUE : '#111' });
@@ -451,12 +456,39 @@ function pagePick(args) {
       css(label, { display: 'block', left: Math.max(0, r.left) + 'px', top: Math.max(0, r.top - 22) + 'px' });
     };
 
-    const finish = (value) => {
+    // `pressed`: a click ended it. The second press of a double click is
+    // the pick's too: it must not press what was picked, or what lay under
+    // the toolbar, so the page hears none of it for a moment.
+    const finish = (value, pressed) => {
       if (done) return;
       done = true;
       css(bar, { display: 'none' }); css(label, { display: 'none' });
       if (typing) { typing.remove(); typing = null; }
       for (const [t, fn] of listeners) W.removeEventListener(t, fn, true);
+      if (pressed) {
+        // A press begun in time is kept from the page to its end, its
+        // click and double click too, however late they come.
+        let pressing = false, over = false;
+        const tail = (e) => {
+          if (!e.isTrusted) return;
+          stop(e);
+          if (e.type === 'pointerdown') pressing = true;
+          // Ended a moment after the click: the double click that follows it is heard first.
+          else if (e.type === 'click' || e.type === 'auxclick' || e.type === 'contextmenu' || e.type === 'pointercancel') { pressing = false; if (over) setTimeout(end, 0); }
+        };
+        const end = () => { for (const t of TAIL) W.removeEventListener(t, tail, true); if (W.__nicePickTail === end) delete W.__nicePickTail; };
+        for (const t of TAIL) W.addEventListener(t, tail, true);
+        W.__nicePickTail = end;
+        // Counted from the press, as La Forge counts it, not from the click that follows.
+        const held = Date.now() - downAt;
+        setTimeout(() => {
+          if (!pressing) { end(); return; }
+          // A press that never ends in a click (dragged off) is let go of in the end.
+          over = true;
+          setTimeout(end, tailMs);
+        }, Math.max(0, tailMs - (held >= 0 && held < tailMs ? held : 0)));
+        if (value) value.pressed = true;
+      }
       if (value && value.cancelled) { remove(); resolve(value); return; }
       // The screenshot comes next: answer once the page has drawn itself
       // without the toolbar.
@@ -466,20 +498,23 @@ function pagePick(args) {
       setTimeout(go, 150);
     };
     const remove = () => { host.remove(); if (W.__nicePick === api) delete W.__nicePick; };
-    const api = { cancel: () => { finish({ cancelled: true }); remove(); }, remove };
+    const api = { cancel: (pressed) => { finish({ cancelled: true }, pressed === true); remove(); }, remove };
     W.__nicePick = api;
 
     // Seen from the page, anything in the closed layer is the host itself.
     const onBar = (e) => e.target === host;
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const TAIL = ['pointerdown', 'mousedown', 'pointerup', 'pointercancel', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'];
     const listeners = [
       ['mousemove', (e) => {
         if (!e.isTrusted || mode !== 'select' || onBar(e)) return;
         hovered = under(e.clientX, e.clientY);
         outline(hovered);
       }],
-      ['pointerdown', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
+      // The press is timed here: stopped, it is followed by no mousedown.
+      ['pointerdown', (e) => { if (!e.isTrusted) return; downAt = Date.now(); if (mode === 'select' && !onBar(e)) stop(e); }],
       ['mousedown', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
+      ['pointerup', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
       ['mouseup', (e) => { if (e.isTrusted && mode === 'select' && !onBar(e)) stop(e); }],
       ['click', (e) => {
         if (!e.isTrusted || mode !== 'select' || onBar(e)) return;
@@ -489,7 +524,7 @@ function pagePick(args) {
         const el = under(e.clientX, e.clientY);
         if (!el) return;
         outline(el);
-        finish({ element: describe(el), marks });
+        finish({ element: describe(el), marks }, true);
       }],
       ['keydown', (e) => {
         if (!e.isTrusted) return;
@@ -574,8 +609,9 @@ function pagePick(args) {
       const k = Object.keys(buttons).find(n => buttons[n] === b);
       if (k === 'color' || k === 'width') { openMenu(k); return; }
       closeMenu();
-      if (k === 'close') api.cancel();
-      else if (k === 'send') { if (marks) finish({ marks: true }); }
+      // Pressed by a key (Enter, Space), there is no second press to come.
+      if (k === 'close') api.cancel(e.detail !== 0);
+      else if (k === 'send') { if (marks) finish({ marks: true }, e.detail !== 0); }
       else if (k) setMode(k);
     });
     // The page took the layer off (a framework re-rendering <body>).
@@ -646,6 +682,101 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
 
   const wc = () => view && view.webContents;
 
+  // Web contents take the keyboard when a page loads in them: as the load
+  // starts, and again as the page arrives. It is the user's to give. So a
+  // page that loads leaves it with the app's own page, where the user may
+  // be typing their next message: taken, it is handed straight back.
+  // Whatever set the page loading: the agent, the page itself, a server
+  // that reloads it. Not a load the user asked for themselves (the address
+  // bar, the toolbar), and once they have put the keyboard in the browser
+  // (a click in the page, a pick) it stays there.
+  let inBrowser = false;           // the user last had the keyboard in the browser
+  let keeping = null;              // a page is loading that is not to take it
+  let own = null;                  // the user's own load is under way
+  let tookAt = 0;                  // when the browser took it from the app's page, with no click of the user's since
+  let pickedAt = 0;                // when a pick last ended
+  let pressAt = 0;                 // the user's last press in the page during a pick
+  let pickPress = 0;               // when the press came that ended the last pick
+  const _pickTail = () => Date.now() - pickPress < PICK_TAIL_MS;
+  // The app's own page, read now: a window that has closed no longer says.
+  const page = win.webContents;
+  const _onPageFocus = () => { inBrowser = false; tookAt = 0; };
+  const _handBack = () => {
+    try {
+      // Handing it back raises the window: not over another app.
+      if (typeof win.isFocused === 'function' && !win.isFocused()) return;
+      if (page && !page.isDestroyed()) page.focus();
+    } catch {}
+  };
+  const _onBrowserFocus = () => {
+    if (keeping && !_pickEnd) { _handBack(); return; }
+    // The second press of a double click that ended a pick takes it as
+    // any press does: it is the message about the pick that is typed next.
+    if (_pickTail() && !_pickEnd && !_picking && !own) { _handBack(); return; }
+    if (!inBrowser && !_pickEnd && !own) tookAt = Date.now();
+    inBrowser = true;
+  };
+  if (page && typeof page.on === 'function') page.on('focus', _onPageFocus);
+  // Something that lasts until the page stops loading, and `ms` at most.
+  function _lasting(c, ms, done) {
+    let over = false, timer = null, heard = false;
+    const end = () => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      try { c.removeListener('did-stop-loading', end); } catch {}
+      done();
+    };
+    const wait = (n) => { clearTimeout(timer); timer = setTimeout(end, n); if (timer.unref) timer.unref(); };
+    wait(ms);
+    return { end, untilLoaded: () => { if (!heard) { heard = true; c.once('did-stop-loading', end); } wait(LOAD_TIMEOUT_MS); } };
+  }
+  // A load the user asked for: the keyboard goes to its page, as in any
+  // browser. For OWN_MS when it turns out to load nothing.
+  function _ownLoad(c) {
+    if (keeping) keeping.end();
+    if (own) own.end();
+    const mine = own = _lasting(c, OWN_MS, () => { if (own === mine) own = null; });
+  }
+  // A page starts loading in the browser.
+  // `picking`: a pick was on, which the load ends. The keyboard was in
+  // the page for the pick only, and goes back to the app's page with it.
+  function _onLoadStart(c, picking) {
+    if (own) { own.untilLoaded(); return; }
+    if (keeping) { keeping.untilLoaded(); return; }
+    // Taken a moment before the load was heard to start (which is heard
+    // first is the platform's), with no click of the user's: by the load.
+    const early = !!tookAt && Date.now() - tookAt < EARLY_MS;
+    tookAt = 0;
+    if (!early && !picking) {
+      let theirs = inBrowser;
+      try { theirs = theirs || (typeof c.isFocused === 'function' && c.isFocused()); } catch { return; }
+      if (theirs) return;
+    }
+    inBrowser = false;
+    const mine = keeping = _lasting(c, LOAD_TIMEOUT_MS, () => { if (keeping === mine) keeping = null; });
+    mine.untilLoaded();
+    if (early) _handBack();
+  }
+  // The user's own click in the page puts the keyboard there, also while
+  // a page is loading: handed back a moment ago, it is given to the page.
+  function _onUserClick(c) {
+    // A click that picks something is not the user going to the page: the
+    // pick has the keyboard, and gives it back to the app's page.
+    if (_picking) { pressAt = Date.now(); return; }
+    // Nor is the second press of a double click that ended the pick: the
+    // page hears none of it (see pagePick).
+    if (_pickTail()) return;
+    // Nor is the second press of a double click that picked it, while a
+    // page is loading that the click would let in.
+    if (keeping && Date.now() - pickedAt < PICK_TAIL_MS) return;
+    inBrowser = true;
+    tookAt = 0;
+    if (!keeping) return;
+    keeping.end();
+    try { if (typeof c.isFocused !== 'function' || !c.isFocused()) c.focus(); } catch {}
+  }
+
   function state() {
     const c = wc();
     if (!c || c.isDestroyed()) return { url: '', title: '', host: '', loading: false, canGoBack: false, canGoForward: false, status: null, error: null };
@@ -671,6 +802,11 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // A view whose page crashed for good is replaced, not stacked under the new one.
     if (view) { try { win.contentView.removeChildView(view); } catch {} }
     everShown = false;
+    // What was kept for the old page's loads is over with it.
+    if (keeping) keeping.end();
+    if (own) own.end();
+    inBrowser = false;
+    tookAt = 0;
     view = new WebContentsView({
       webPreferences: {
         session: _guestSession(session),
@@ -699,8 +835,22 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       return { action: 'deny' };
     });
     c.on('will-attach-webview', (e) => e.preventDefault());
+    c.on('focus', _onBrowserFocus);
     c.on('did-start-navigation', (details) => {
-      if (details && details.isMainFrame && !details.isSameDocument) { lastError = null; consoleLines.length = 0; _endPick(); }
+      if (details && details.isMainFrame && !details.isSameDocument) {
+        lastError = null; consoleLines.length = 0;
+        const picking = !!_pickEnd;
+        _endPick();
+        _onLoadStart(c, picking);
+      }
+    });
+    // The agent's presses arrive as the user's do: each one it sends is
+    // counted, and heard, is not the user's. The user may click while the
+    // agent types.
+    c.on('input-event', (e, input) => {
+      if (!input || !/^(mouseDown|touchStart|gestureTapDown|pointerDown)$/.test(input.type)) return;
+      if (input.type === 'mouseDown' && _agentPresses > 0) { _agentPresses--; return; }
+      _onUserClick(c);
     });
     // ⇧⌘S (⇧Ctrl+S off the Mac) while the page has the keyboard: the
     // user asks to pick, as from the button by the address bar.
@@ -779,6 +929,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     ensure();
     const c = wc();
     lastError = null;
+    if (!(opts && opts.keepKeyboard)) _ownLoad(c);
     try {
       await _withTimeout(c.loadURL(url), LOAD_TIMEOUT_MS, 'Loading ' + url);
     } catch (e) {
@@ -800,9 +951,13 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     fn(c, h);
     return state();
   }
-  const back = () => _nav((c, h) => { if (h.canGoBack()) h.goBack(); });
-  const forward = () => _nav((c, h) => { if (h.canGoForward()) h.goForward(); });
-  const reload = () => _nav((c) => c.reload());
+  const back = (opts) => _nav((c, h) => {
+    if (!h.canGoBack()) return;
+    if (!(opts && opts.keepKeyboard)) _ownLoad(c);
+    h.goBack();
+  });
+  const forward = () => _nav((c, h) => { if (h.canGoForward()) { _ownLoad(c); h.goForward(); } });
+  const reload = () => _nav((c) => { _ownLoad(c); c.reload(); });
   const stop = () => _nav((c) => c.stop());
 
   function _page() {
@@ -854,12 +1009,14 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   // reaches the picker: ⇧⌘S from it is not the user's, and while the user
   // picks, the agent's clicks and keys wait for them.
   let _agentInput = 0;
+  let _agentPresses = 0;           // mouse presses it has sent that are yet to be heard
   // Held a little past the call: an event sent with sendInputEvent can
   // reach before-input-event after the call returns.
   async function _asAgent(fn) {
     _notPicking();
     _agentInput++;
-    try { return await fn(); } finally { setTimeout(() => { _agentInput--; }, AGENT_INPUT_HOLD_MS); }
+    // A press of its own that was never heard is not owed for ever.
+    try { return await fn(); } finally { setTimeout(() => { _agentInput--; if (!_agentInput) _agentPresses = 0; }, AGENT_INPUT_HOLD_MS); }
   }
   function _notPicking() {
     if (_pickEnd) throw _err('EBUSY', 'The user is picking something in the page. Wait for them to finish, then try again.');
@@ -876,11 +1033,13 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     const d = _cdp(c);
     if (d) {
       await d.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 });
+      _agentPresses++;
       await d.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
       await d.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
       return;
     }
     c.sendInputEvent({ type: 'mouseMove', x, y });
+    _agentPresses++;
     c.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
     c.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
   }
@@ -985,6 +1144,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   // or cancelPick. Only the user starts it (the page's button or ⇧⌘S): it
   // is not an agent tool.
   let _pickEnd = null;
+  let _picking = 0;
   function _endPick() { if (_pickEnd) { const end = _pickEnd; _pickEnd = null; end({ cancelled: true }); } }
 
   async function pick() {
@@ -994,10 +1154,14 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     const ended = new Promise((res) => { _pickEnd = res; });
     const mine = _pickEnd;
     c.focus();
+    // Under way until its picture is taken and the page is as it was.
+    _picking++;
+    pressAt = 0;
+    pickPress = 0;
     let r, timer;
     try {
       r = await Promise.race([
-        c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pagePick, { htmlMax: PICK_HTML_MAX, textMax: PICK_TEXT_MAX }) }]),
+        c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pagePick, { htmlMax: PICK_HTML_MAX, textMax: PICK_TEXT_MAX, tailMs: PICK_TAIL_MS }) }]),
         ended,
         new Promise((res) => { timer = setTimeout(() => res({ cancelled: true }), PICK_TIMEOUT_MS); }),
       ]);
@@ -1006,6 +1170,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // A newer pick took over: its layer is the one on the page now.
     const replaced = !!_pickEnd && _pickEnd !== mine;
     if (_pickEnd === mine) _pickEnd = null;
+    if (r && r.pressed && !replaced) pickPress = pressAt || Date.now();
     try {
       if (!r || r.cancelled || c.isDestroyed()) return { cancelled: true };
       // The toolbar is gone from the page; give the new frame time to reach the screen.
@@ -1023,7 +1188,12 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
         try { await _withTimeout(c.executeJavaScriptInIsolatedWorld(WORLD_ID, [{ code: _script(pageUnpick) }]), SCRIPT_TIMEOUT_MS, 'Closing the picker'); } catch {}
       }
       // The keyboard goes back to La Forge, for the message about the pick.
-      if (!replaced && win.webContents && !win.webContents.isDestroyed()) win.webContents.focus();
+      _picking--;
+      // Not asked of the window: closed, it throws.
+      if (!replaced) {
+        pickedAt = Date.now();
+        try { if (page && !page.isDestroyed()) page.focus(); } catch {}
+      }
     }
   }
 
@@ -1045,6 +1215,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     if (destroyed) return;
     destroyed = true;
     _endPick();
+    if (keeping) keeping.end();
+    if (own) own.end();
+    // Not asked of the window: closed, it throws.
+    try { if (page && typeof page.removeListener === 'function') page.removeListener('focus', _onPageFocus); } catch {}
     if (!view) return;
     try { win.contentView.removeChildView(view); } catch {}
     try { if (!view.webContents.isDestroyed()) view.webContents.close(); } catch {}

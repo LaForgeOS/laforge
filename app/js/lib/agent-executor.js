@@ -496,8 +496,10 @@ const AgentExecutor = (() => {
                 wasStopped = true;
                 observation = _STOP_TOOL_NOTE;
               } else if (err && err.declined) {
-                declined.add(block.id);
-                observation = 'Action blocked — user declined approval.';
+                // A gate's own refusal carries its reason; the nudge below
+                // is for the user's no.
+                if (!err.refused) declined.add(block.id);
+                observation = err.message || 'Action blocked — user declined approval.';
               } else {
                 observation = 'Error: ' + (err.message || 'Tool execution failed');
               }
@@ -622,8 +624,9 @@ const AgentExecutor = (() => {
               wasStopped = true;
               observation = _STOP_TOOL_NOTE;
             } else if (err && err.declined) {
-              wasDeclined = true;
-              observation = 'Action blocked — user declined approval.';
+              // A gate's own refusal goes to the model in its own words.
+              wasDeclined = !err.refused;
+              observation = err.message || 'Action blocked — user declined approval.';
             } else {
               observation = 'Error: ' + (err.message || 'Tool execution failed');
             }

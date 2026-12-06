@@ -88,16 +88,24 @@ const Keyboard = (() => {
     }
   }
 
+  // The overlay's sections, each with its rows. One with no rows is left
+  // out. Code's keys come from Code, which knows the platform's own and
+  // which of them this app has (none outside the desktop app).
+  function _sectionsHTML() {
+    const rows = (pick) => SHORTCUTS.filter(pick).map(_shortcutRow).join('');
+    const code = typeof CodeView !== 'undefined' && typeof CodeView.shortcuts === 'function' ? CodeView.shortcuts() : [];
+    return [
+      ['Navigation', rows(s => s.chord[0] === 'g')],
+      ['Actions', rows(s => s.chord[0] === 'n')],
+      ['Code', code.map(_shortcutRow).join('')],
+      ['Global', '<div class="kb-row"><kbd>Cmd</kbd>+<kbd>K</kbd><span>Command Palette</span></div>' + rows(s => s.chord[0] === '⌘') + rows(s => s.chord[0] === '?')],
+    ].filter(([, html]) => html).map(([title, html]) => '<div class="kb-section-title">' + title + '</div>' + html).join('');
+  }
+
   function _createHelpOverlay() {
     const el = document.createElement('div');
     el.id = 'shortcut-help';
     el.className = 'modal-overlay';
-
-    const navRows = SHORTCUTS.filter(s => s.chord[0] === 'g').map(s => _shortcutRow(s)).join('');
-    const actionRows = SHORTCUTS.filter(s => s.chord[0] === 'n').map(s => _shortcutRow(s)).join('');
-    const globalRows = '<div class="kb-row"><kbd>Cmd</kbd>+<kbd>K</kbd><span>Command Palette</span></div>' +
-      SHORTCUTS.filter(s => s.chord[0] === '⌘').map(s => _shortcutRow(s)).join('') +
-      SHORTCUTS.filter(s => s.chord[0] === '?').map(s => _shortcutRow(s)).join('');
 
     el.innerHTML = `
       <div class="modal-box" style="max-width:520px">
@@ -108,14 +116,7 @@ const Keyboard = (() => {
           </button>
         </div>
         <div class="modal-body">
-          <div class="kb-shortcut-grid">
-            <div class="kb-section-title">Navigation</div>
-            ${navRows}
-            <div class="kb-section-title">Actions</div>
-            ${actionRows}
-            <div class="kb-section-title">Global</div>
-            ${globalRows}
-          </div>
+          <div class="kb-shortcut-grid">${_sectionsHTML()}</div>
         </div>
       </div>
     `;
@@ -124,13 +125,15 @@ const Keyboard = (() => {
     el.addEventListener('click', (e) => { if (e.target === el) el.classList.remove('open'); });
   }
 
+  const _esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   function _shortcutRow(s) {
-    // Modifier shortcuts (⌘/⇧/⌥/⌃) are held together — join with '+'. Sequential
-    // chords (g then h) keep the ' then ' separator.
-    const isModifier = s.chord.some(k => ['⌘', '⇧', '⌥', '⌃'].includes(k));
-    const keys = s.chord.map(k => '<kbd>' + k.toUpperCase() + '</kbd>').join(isModifier ? '+' : ' then ');
+    // Modifier shortcuts (⌘/⇧/⌥/⌃, or Ctrl and Shift by name) are held together — join
+    // with '+'. Sequential chords (g then h) keep the ' then ' separator.
+    const isModifier = s.chord.some(k => ['⌘', '⇧', '⌥', '⌃', 'Ctrl', 'Shift'].includes(k));
+    // A letter is shown as its key cap; a key's name (Esc, Ctrl) as it is written.
+    const keys = s.chord.map(k => '<kbd>' + _esc(k.length === 1 ? k.toUpperCase() : k) + '</kbd>').join(isModifier ? '+' : ' then ');
     const label = typeof s.label === 'function' ? s.label() : s.label;
-    return '<div class="kb-row">' + keys + '<span>' + label + '</span></div>';
+    return '<div class="kb-row">' + keys + '<span>' + _esc(label) + '</span></div>';
   }
 
   function showHelp() {
@@ -139,17 +142,7 @@ const Keyboard = (() => {
     // Repopulate the body so any theme-aware labels (e.g. Missions →
     // Assignments under Office) pick up the current theme's vocabulary.
     const grid = el.querySelector('.kb-shortcut-grid');
-    if (grid) {
-      const navRows = SHORTCUTS.filter(s => s.chord[0] === 'g').map(s => _shortcutRow(s)).join('');
-      const actionRows = SHORTCUTS.filter(s => s.chord[0] === 'n').map(s => _shortcutRow(s)).join('');
-      const globalRows = '<div class="kb-row"><kbd>Cmd</kbd>+<kbd>K</kbd><span>Command Palette</span></div>' +
-        SHORTCUTS.filter(s => s.chord[0] === '⌘').map(s => _shortcutRow(s)).join('') +
-        SHORTCUTS.filter(s => s.chord[0] === '?').map(s => _shortcutRow(s)).join('');
-      grid.innerHTML = `
-        <div class="kb-section-title">Navigation</div>${navRows}
-        <div class="kb-section-title">Actions</div>${actionRows}
-        <div class="kb-section-title">Global</div>${globalRows}`;
-    }
+    if (grid) grid.innerHTML = _sectionsHTML();
     el.classList.add('open');
   }
 

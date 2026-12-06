@@ -13,6 +13,9 @@
    effects: in review mode ToolRegistry asks the Code view first (its
    permission prompt), which can allow once, allow for the session (a
    command's first words, or a website), or deny.
+
+   update_tasks touches nothing: it hands the Code view the agent's task
+   list, which the view shows above the prompt.
 ═══════════════════════════════════════════════════════════════════ */
 
 const CodeTools = (() => {
@@ -48,6 +51,20 @@ const CodeTools = (() => {
     const half = Math.floor(max / 2);
     return s.slice(0, half) + '\n… [' + (s.length - max) + ' characters cut] …\n' + s.slice(-half);
   };
+
+  const TASK_STATUSES = ['pending', 'in_progress', 'done'];
+  const MAX_TASKS = 20;
+  const TASK_TEXT_MAX = 200;
+
+  /** The task list in a call's input, as the view shows it: [{ text, status }], at most MAX_TASKS, each with words. */
+  function tasksOf(input) {
+    const list = input && Array.isArray(input.tasks) ? input.tasks : [];
+    return list.map(t => ({
+      // (Cut by character, not code unit: no half of an emoji at the end.)
+      text: Array.from(String((t && t.text) == null ? '' : t.text).replace(/\s+/g, ' ').trim()).slice(0, TASK_TEXT_MAX).join(''),
+      status: TASK_STATUSES.includes(t && t.status) ? t.status : 'pending',
+    })).filter(t => t.text).slice(0, MAX_TASKS);
+  }
 
   const TOOLS = [
     {
@@ -160,6 +177,42 @@ const CodeTools = (() => {
         stderr: _cut(r.stderr, OUTPUT_FOR_MODEL),
       })),
     },
+    {
+      id: 'code-tasks',
+      name: 'update_tasks',
+      sideEffect: false,
+      description: 'Keep a short task list the user sees above the prompt, for work that takes several steps. Send the whole list every time, each task with its status. Mark a task in_progress when you start it and done when it is finished; keep one task in_progress at a time. Each call is a step of its own, so send it in the same reply as your next tool call, not alone, and only when a task starts or finishes. Skip it for a single quick change or a question.',
+      schema: {
+        type: 'object',
+        properties: {
+          tasks: {
+            type: 'array',
+            description: 'Every task, in order',
+            items: {
+              type: 'object',
+              properties: {
+                text: { type: 'string', description: 'The task in a few words, as an instruction' },
+                status: { type: 'string', enum: TASK_STATUSES },
+              },
+              required: ['text', 'status'],
+            },
+          },
+        },
+        required: ['tasks'],
+      },
+      run: async (h, input) => {
+        // A call that isn't a list fails, so the list on screen stays and
+        // the model hears why. (An empty list is a list: it clears it.)
+        if (!input || !Array.isArray(input.tasks)) throw new Error('tasks must be a list of { text, status } objects.');
+        const tasks = tasksOf(input);
+        const odd = input.tasks.some(t => t && !TASK_STATUSES.includes(t.status));
+        return {
+          tasks: tasks.length,
+          done: tasks.filter(t => t.status === 'done').length,
+          ...(input.tasks.length > MAX_TASKS ? { note: 'Only the first ' + MAX_TASKS + ' tasks are kept.' } : odd ? { note: 'A status that is not pending, in_progress or done was taken as pending.' } : {}),
+        };
+      },
+    },
   ];
 
   // What the last browser_read listed, ref → "button "Sign in"", so the
@@ -194,7 +247,8 @@ const CodeTools = (() => {
       sideEffect: true,
       description: 'Open a web page in the browser beside the conversation (http or https; "localhost:3000" works for a local dev server). The user sees the page. Returns its URL and title; call browser_read to see what is on it.',
       schema: { type: 'object', properties: { url: { type: 'string', description: 'The address to open' } }, required: ['url'] },
-      run: (h, input) => h.open(input.url, _expect(input)).then(_pageState),
+      // The user may be typing their next message: the keyboard stays there.
+      run: (h, input) => h.open(input.url, { ..._expect(input), keepKeyboard: true }).then(_pageState),
     },
     {
       id: 'code-browser-read',
@@ -278,7 +332,7 @@ const CodeTools = (() => {
       sideEffect: false,
       description: 'Go back to the previous page in the browser.',
       schema: { type: 'object', properties: {} },
-      run: (h) => h.back().then(_pageState),
+      run: (h) => h.back({ keepKeyboard: true }).then(_pageState),
     },
     {
       id: 'code-browser-console',
@@ -321,13 +375,15 @@ const CodeTools = (() => {
    * prompt: { kind, title, path?, command?, url?, element?, text? }. kind is
    * 'read'|'list'|'search'|'edit'|'write'|'run' for the folder, 'browse'
    * (opening a page), 'page' (clicking, typing or keys on the open page) or
-   * 'look' (reading, scrolling, going back, the console).
+   * 'look' (reading, scrolling, going back, the console), or 'tasks' (the
+   * agent's task list).
    */
   function describe(key, input) {
     const t = get(key);
     const i = input || {};
     if (!t) return { kind: 'other', title: String(key) };
     switch (t.id) {
+      case 'code-tasks': return { kind: 'tasks', title: 'Update the task list' };
       case 'code-read': return { kind: 'read', title: 'Read ' + (i.path || ''), path: i.path };
       case 'code-list': return { kind: 'list', title: 'Listed ' + (i.path || 'the folder'), path: i.path };
       case 'code-search': return { kind: 'search', title: 'Searched for ' + (i.pattern || '') + (i.glob ? ' in ' + i.glob : ''), path: i.path };
@@ -425,7 +481,7 @@ const CodeTools = (() => {
     return want.every((w, i) => words[i] === w);
   }
 
-  return { IDS, TOOLS, AGENT_TAG, register, get, describe, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT,
+  return { IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT,
     _test: { reset: () => { _elements = new Map(); } } };
 })();
 

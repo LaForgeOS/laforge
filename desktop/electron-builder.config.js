@@ -33,9 +33,16 @@ module.exports = {
     'llm-host.js',
     'browser-host.js',
     'recent-folders.js',
+    'pty-host.js',
     'search-worker.js',
     'icons/**/*',
   ],
+  // node-pty (Code's terminal) is the one native module. It ships built
+  // for macOS and Windows and builds itself on Linux, against Node's stable
+  // ABI, so there is nothing to rebuild for Electron. Its binary and the
+  // helper it starts shells with must be real files, outside the archive.
+  npmRebuild: false,
+  asarUnpack: ['node_modules/node-pty/**'],
   extraResources: [web('app'), web('public'), web('assets')],
   mac: {
     category: 'public.app-category.productivity',

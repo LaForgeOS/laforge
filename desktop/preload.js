@@ -56,6 +56,29 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     },
   },
 
+  // Code's terminal: the user's shell on a pseudo-terminal, started in the
+  // open folder. Calls reject with { code, message }; ENOPTY means this
+  // computer has no terminal support and the page runs single commands.
+  terminal: {
+    /** Resolves to { id, shell }. */
+    open: (opts) => call('term:open', opts),
+    write: (id, data) => call('term:write', id, data),
+    resize: (id, cols, rows) => call('term:resize', id, cols, rows),
+    kill: (id) => call('term:kill', id),
+    /** fn({ id, data }) for every terminal's output. Returns an unsubscribe. */
+    onData: (fn) => {
+      const listener = (_e, d) => fn(d);
+      ipcRenderer.on('term:data', listener);
+      return () => ipcRenderer.removeListener('term:data', listener);
+    },
+    /** fn({ id, exitCode }) when a shell ends on its own. Returns an unsubscribe. */
+    onExit: (fn) => {
+      const listener = (_e, d) => fn(d);
+      ipcRenderer.on('term:exit', listener);
+      return () => ipcRenderer.removeListener('term:exit', listener);
+    },
+  },
+
   // Models on the user's own API keys. The keys stay in the main process:
   // the page learns only which providers have one.
   llm: {
@@ -88,9 +111,10 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     state: () => call('browser:state'),
     /** Bounds in CSS pixels of NICE's page ({ x, y, width, height }), or null to hide it. */
     place: (bounds) => call('browser:place', bounds),
-    /** opts.expectHost: refuse unless the address is on this host:port. */
+    /** opts.expectHost: refuse unless the address is on this host:port.
+     *  opts.keepKeyboard, here and in back(): not the user's own load, so its page does not take the keyboard (the agent's loads). */
     open: (url, opts) => call('browser:open', url, opts),
-    back: () => call('browser:back'),
+    back: (opts) => call('browser:back', opts),
     forward: () => call('browser:forward'),
     reload: () => call('browser:reload'),
     stop: () => call('browser:stop'),

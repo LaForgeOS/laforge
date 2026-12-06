@@ -11135,10 +11135,10 @@ body.preview-active .nice-ai {
 .code-view.code-panel-closed { grid-template-columns:minmax(0,1fr); }
 .code-view.code-panel-closed .code-panel { display:none; }
 
-.code-chat { display:flex; flex-direction:column; min-height:0; min-width:0; }
+.code-chat { position:relative; --code-hdr-h:49px; display:flex; flex-direction:column; min-height:0; min-width:0; }
 .code-chat-hdr {
   display:flex; align-items:center; justify-content:space-between; gap:8px;
-  padding:8px 12px; border-bottom:1px solid var(--border); flex-shrink:0;
+  min-height:var(--code-hdr-h); padding:8px 12px; border-bottom:1px solid var(--border); flex-shrink:0;
 }
 .code-folder {
   display:inline-flex; align-items:center; gap:8px; min-width:0;
@@ -11146,6 +11146,51 @@ body.preview-active .nice-ai {
   color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
 .code-folder span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* The session: its title after the folder, and the menu of the folder's
+   sessions. The menu hangs from the chat column, under the header
+   (--code-hdr-h), not from the title: it stays inside the column however
+   long the folder's name is, and scrolls rather than run past the
+   column's foot when the window is short. */
+.code-session { flex:1; min-width:0; display:flex; }
+.code-session-btn {
+  display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%;
+  padding:6px 8px; border:0; border-radius:calc(var(--radius) * .8); background:none; cursor:pointer;
+  color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-sm);
+}
+.code-session-btn:hover, .code-session-btn[aria-expanded="true"] { background:var(--tint, var(--surface)); color:var(--text); }
+.code-session-btn svg { flex-shrink:0; }
+.code-session-title, .code-session-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.code-session-pop {
+  position:absolute; top:calc(var(--code-hdr-h) + 4px); left:12px; z-index:20;
+  display:flex; flex-direction:column; gap:1px;
+  width:min(340px, calc(100% - 24px)); max-height:max(120px, min(420px, 100% - var(--code-hdr-h) - 16px)); overflow-y:auto; padding:4px;
+  border:1px solid var(--border-hi, var(--border)); border-radius:var(--radius); background:var(--bg);
+}
+.code-session-pop[hidden] { display:none; }
+/* With the column positioned for the menu, what the thread hides for
+   screen readers (.sr-only, which is absolute) would be placed against the
+   column too, and a hidden line far down a long thread would give the page
+   room to scroll. The thread is positioned, so they stay in its scroller. */
+.code-thread { position:relative; }
+.code-session-heading { padding:8px 8px 4px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
+.code-session-row { display:flex; align-items:center; gap:2px; }
+.code-session-item {
+  flex:1; min-width:0; display:flex; align-items:center; gap:8px; padding:6px 8px;
+  border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
+  color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); line-height:var(--lh-snug); text-align:left;
+}
+.code-session-item:hover, .code-session-item:focus { background:var(--tint, var(--surface)); outline:none; }
+.code-session-item:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.code-session-item[aria-current="true"] { font-weight:var(--fw-medium); }
+.code-session-name { flex:1; }
+.code-session-when { flex-shrink:0; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-regular); }
+.code-session-x { width:28px; height:28px; }
+.code-session-item[hidden] { display:none; }
+.code-session-edit {
+  flex:1; min-width:0; padding:5px 7px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) - 2px);
+  background:var(--bg); color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); line-height:var(--lh-snug);
+}
+.code-session-edit:focus-visible { outline:2px solid var(--accent); outline-offset:-1px; }
 .code-chat-tools { display:flex; gap:2px; }
 .code-icon-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
@@ -11154,10 +11199,27 @@ body.preview-active .nice-ai {
 }
 .code-folder:hover, .code-icon-btn:hover { background:var(--tint, var(--surface)); color:var(--text); }
 
+/* Never under 72px: a tall task list gives way (it scrolls), so the last
+   message, a permission prompt and the working line stay in sight. */
 .code-thread {
-  flex:1; min-height:0; overflow-y:auto;
+  flex:1; min-height:72px; overflow-y:auto;
   display:flex; flex-direction:column; gap:16px; padding:24px 24px 8px;
 }
+/* The way down to what arrived under a reader further up the thread. It
+   hangs over the thread's lower edge and takes no room in the column. */
+.code-latest-at { position:relative; flex:none; height:0; }
+.code-latest {
+  position:absolute; left:50%; bottom:8px; transform:translateX(-50%); z-index:2;
+  display:inline-flex; align-items:center; gap:4px; padding:5px 12px 5px 8px;
+  border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) * 2); background:var(--bg);
+  color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); line-height:var(--lh-snug); white-space:nowrap; cursor:pointer;
+}
+.code-latest[hidden] { display:none; }
+.code-latest .icon { width:14px; height:14px; }
+/* The hover wash is laid over the fill: on its own it is see-through in
+   most themes, and the thread's text would show through the button. */
+.code-latest:hover { background-image:linear-gradient(var(--tint, var(--surface)), var(--tint, var(--surface))); }
+.code-latest:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .code-thread-empty { margin:auto; max-width:360px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
 .code-msg { max-width:760px; color:var(--text); font-size:var(--text-base); line-height:var(--lh-base); overflow-wrap:anywhere; }
 .code-msg pre { overflow-x:auto; }
@@ -11168,6 +11230,10 @@ body.preview-active .nice-ai {
 }
 .code-msg-files { display:block; margin-top:4px; color:var(--text-muted); font-size:var(--text-xs); }
 .code-msg-note, .code-msg-working { color:var(--text-muted); font-size:var(--text-sm); }
+/* A note that something failed: ink, with the stop dot centred on its
+   first line (the note may wrap). */
+.code-msg-error { display:flex; align-items:flex-start; gap:8px; color:var(--text); }
+.code-msg-error .status-dot { margin-top:calc((1em * var(--lh-base) - 8px) / 2); }
 .code-working-line { display:flex; align-items:center; gap:8px; }
 .code-working-out,
 .code-step-out,
@@ -11184,7 +11250,7 @@ body.preview-active .nice-ai {
 .code-step summary:hover, .code-step[open] summary { color:var(--text); }
 .code-step-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--font-m); }
 /* Permission prompt */
-.code-ask {
+.code-ask, .code-plan {
   max-width:760px; padding:12px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) * 1.2);
   background:var(--bg); color:var(--text); font-size:var(--text-sm);
 }
@@ -11194,31 +11260,127 @@ body.preview-active .nice-ai {
 .code-diff-del { color:var(--text-muted); }
 .code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 
+/* The agent's task list, between the thread and the prompt. The box is
+   the scroller: it takes at most 40% of the chat column and shrinks before
+   the thread does, with its summary held at the top. It gives way long
+   before the prompt's text box does (the shrink factor), down to its
+   summary line. (Positioned, like the thread, so each task's hidden state
+   text scrolls with it.) */
+.code-tasks {
+  position:relative; flex:0 1000 auto; min-height:34px; max-height:40%; overflow-y:auto; margin:4px 16px 0;
+  border:1px solid var(--border); border-radius:calc(var(--radius) * 1.2); background:var(--bg); font-size:var(--text-sm);
+}
+.code-tasks-box summary {
+  position:sticky; top:0; display:flex; align-items:center; gap:8px; padding:8px 14px; cursor:pointer; list-style:none;
+  background:var(--bg); color:var(--text);
+}
+.code-tasks-box summary::-webkit-details-marker { display:none; }
+.code-tasks-box summary::before { content:'▸'; flex-shrink:0; width:1ch; color:var(--text-muted); }
+.code-tasks-box[open] > summary::before { content:'▾'; }
+.code-tasks-title { font-weight:var(--fw-medium); }
+.code-tasks-count { color:var(--text-muted); font-size:var(--text-xs); }
+/* The task in hand, in the summary line of a folded list. */
+.code-tasks-now { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); text-align:right; }
+.code-tasks-box[open] .code-tasks-now { display:none; }
+.code-tasks-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0 14px 10px; list-style:none; }
+.code-tasks-foot { display:flex; justify-content:flex-end; padding:0 10px 8px; }
+.code-tasks-clear {
+  padding:3px 8px; border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
+  color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-snug);
+}
+.code-tasks-clear:hover { background:var(--tint, var(--surface)); color:var(--text); }
+.code-tasks-clear:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+/* (The scroll margin keeps a task brought into view clear of the sticky summary.) */
+.code-task { display:flex; align-items:flex-start; gap:8px; color:var(--text); line-height:var(--lh-snug); scroll-margin-top:40px; }
+.code-task[data-status="done"] { color:var(--text-muted); }
+.code-task[data-status="in_progress"] { font-weight:var(--fw-medium); }
+.code-task-mark { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:14px; height:calc(1em * var(--lh-snug)); }
+.code-task-check { width:14px; height:14px; }
+.code-task-todo { width:10px; height:10px; border:1.5px solid var(--text-muted); border-radius:50%; }
+
+/* A column whose text box gives way: where the chat column is short (a
+   small window with the panel under it), the thread keeps its 72px and a
+   long draft scrolls in a lower box, so the prompt stays inside the column. */
 .code-prompt {
-  flex-shrink:0; margin:8px 16px 16px; padding:10px 10px 8px 14px;
+  display:flex; flex-direction:column; flex:0 1 auto; min-height:0; margin:8px 16px 16px; padding:10px 10px 8px 14px;
   border:1px solid var(--border); border-radius:calc(var(--radius) * 1.4); background:var(--bg);
 }
+.code-prompt > * { flex-shrink:0; }
+/* The files added to it give way too, down to one row that scrolls. */
+.code-prompt > .nc-files { flex-shrink:1; min-height:26px; overflow-y:auto; }
 .code-prompt:focus-within { border-color:var(--border-hi, var(--accent)); }
+/* Files dragged over the prompt: it shows it will take them. */
+.code-prompt.is-drop { border-color:var(--border-hi, var(--text-muted)); border-style:dashed; }
 /* `.code-view` lifts these past the themes' blanket input / textarea styles. */
 .code-view .code-prompt textarea,
 .code-view .code-prompt textarea:focus {
-  display:block; width:100%; max-height:240px; resize:none; padding:0;
+  display:block; flex:0 1 auto; width:100%; min-height:calc(1em * var(--lh-base)); max-height:240px; resize:none; padding:0;
   border:0; outline:0; box-shadow:none; background:transparent; color:var(--text);
   font-family:var(--font-b); font-size:var(--text-base); line-height:var(--lh-base);
 }
+/* Mode menu (ModeMenu): a prompt bar's mode button and its menu. The menu
+   is fixed and placed by script, so it never clips inside a scroller. */
+/* The button keeps its width: what sits beside it in a prompt bar (a model
+   picker) gives way first. */
+.mode-menu { position:relative; display:inline-flex; flex-shrink:0; }
+.mode-menu-trigger {
+  display:inline-flex; align-items:center; gap:6px; padding:4px 8px;
+  border:0; border-radius:calc(var(--radius) * .8); background:transparent; cursor:pointer;
+  color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-sm);
+}
+.mode-menu-trigger:hover, .mode-menu-trigger[aria-expanded="true"] { background:var(--tint, var(--surface)); color:var(--text); }
+.mode-menu-trigger:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.mode-menu-label { white-space:nowrap; }
+.mode-menu-trigger-risk { display:inline-flex; }
+.mode-menu-trigger-risk[hidden] { display:none; }
+.mode-menu-chevron { flex-shrink:0; }
+.mode-menu-pop {
+  position:fixed; top:0; left:0; z-index:50;
+  display:flex; flex-direction:column; gap:1px;
+  width:300px; max-width:calc(100vw - 16px); max-height:calc(100dvh - var(--app-banner-height, 0px) - 16px); overflow-y:auto; padding:4px;
+  border:1px solid var(--border-hi, var(--border)); border-radius:var(--radius); background:var(--bg);
+}
+.mode-menu-pop[hidden] { display:none; }
+.mode-menu-heading { padding:6px 8px 4px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
+.mode-menu-rows, .mode-menu-group { display:flex; flex-direction:column; gap:1px; }
+.mode-menu-group-name { padding:8px 8px 2px; color:var(--text-muted); font-size:var(--text-xs); }
+.mode-menu-info { padding:4px 8px 6px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
+.mode-menu-note:empty { display:none; }
+/* One line a row, for a long list: the name, and its note beside it. */
+/* As wide as its longest row (a theme's font may be a wide one), within the window. */
+.mode-menu-compact .mode-menu-pop { width:max-content; min-width:300px; max-width:min(480px, calc(100vw - 16px)); max-height:min(460px, calc(100dvh - var(--app-banner-height, 0px) - 16px)); }
+.mode-menu-compact .mode-menu-item { align-items:center; }
+.mode-menu-compact .mode-menu-check { padding-top:0; }
+.mode-menu-compact .mode-menu-text { flex-direction:row; align-items:baseline; justify-content:space-between; gap:12px; }
+.mode-menu-compact .mode-menu-name { min-width:0; font-weight:var(--fw-regular); }
+.mode-menu-compact .mode-menu-item[aria-checked="true"] .mode-menu-name { font-weight:var(--fw-medium); }
+.mode-menu-compact .mode-menu-name-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mode-menu-compact .mode-menu-note { flex-shrink:0; white-space:nowrap; }
+.mode-menu-item {
+  display:flex; align-items:flex-start; gap:8px; width:100%; padding:6px 8px;
+  border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
+  color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); line-height:var(--lh-snug); text-align:left;
+}
+.mode-menu-item:hover, .mode-menu-item:focus { background:var(--tint, var(--surface)); outline:none; }
+.mode-menu-item:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.mode-menu-check { display:inline-flex; flex-shrink:0; width:14px; padding-top:2px; visibility:hidden; }
+.mode-menu-item[aria-checked="true"] .mode-menu-check { visibility:visible; }
+.mode-menu-tick { width:14px; height:14px; }
+.mode-menu-text { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+.mode-menu-name { display:inline-flex; align-items:center; gap:6px; font-weight:var(--fw-medium); }
+.mode-menu-note { color:var(--text-muted); font-size:var(--text-xs); }
+.mode-menu-key {
+  flex-shrink:0; min-width:18px; padding:0 4px; border-radius:calc(var(--radius) - 2px); background:var(--tint, var(--surface));
+  color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-2xs); line-height:var(--lh-base); text-align:center;
+}
+
 .code-prompt-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; }
 .code-prompt-opts { display:flex; align-items:center; gap:2px; min-width:0; }
-/* The themes' select rules reach (0,3,1) with their :not() opt-outs, so
-   the class on the select is what lifts these past them. */
-.code-view .code-prompt-bar select.code-model,
-.code-view .code-prompt-bar select.code-model:focus {
-  min-width:0; max-width:100%; padding:4px 8px; border:0; border-radius:calc(var(--radius) * .8); outline:0; box-shadow:none; clip-path:none;
-  appearance:auto; -webkit-appearance:auto; background:transparent;
-  color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-sm); cursor:pointer;
-}
-.code-view .code-prompt-bar select.code-model:hover { background:var(--tint, var(--surface)); color:var(--text); }
-.code-view .code-prompt-bar select.code-model:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.code-view .code-prompt-bar select.code-model option { background:var(--bg); color:var(--text); }
+/* The model menu gives way in a narrow prompt: its name is cut short
+   before the bar's other controls are pushed out of the box. */
+#code-model.mode-menu { flex-shrink:1; min-width:0; }
+#code-model .mode-menu-trigger { min-width:0; max-width:100%; }
+#code-model .mode-menu-label { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 /* --bg, as .btn-primary uses, not --on-accent: --on-accent is #fff outside
    NICE and vanishes on the pale accents of office-dark, matrix and jarvis.
    RX-78-2's accent is a mid-dark blue that its --bg reads on at only about
@@ -11282,6 +11444,56 @@ body.preview-active .nice-ai {
 .code-file-path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-sm); }
 .code-file-body { margin:0; padding:12px; color:var(--text); font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base); white-space:pre; }
 .code-file-more { padding:8px 12px; color:var(--text-muted); font-size:var(--text-xs); }
+
+/* Diff tab: what Code's edits changed. Each file folds; its lines scroll
+   sideways together. An added line is the theme's success ink and a
+   removed one its error ink; in NICE both are plain ink, so a removed
+   line is muted there and the + and − carry the meaning. */
+.code-dv-bar {
+  position:sticky; top:0; z-index:1; flex-shrink:0; display:flex; align-items:center; gap:8px;
+  padding:6px 12px; border-bottom:1px solid var(--border); background:var(--bg2);
+}
+.code-dv-scope { display:inline-flex; gap:2px; padding:2px; border-radius:var(--radius); background:var(--tint, var(--surface)); }
+.code-dv-scope-btn {
+  padding:3px 10px; border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
+  color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-xs); font-weight:var(--fw-medium);
+}
+.code-dv-scope-btn[aria-pressed="true"] { background:var(--bg); color:var(--text); }
+.code-dv-total { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:var(--text-xs); text-align:right; }
+.code-dv { display:flex; flex-direction:column; }
+.code-dv-file { border-bottom:1px solid var(--border); }
+.code-dv-file summary {
+  display:flex; align-items:center; gap:8px; padding:8px 12px; cursor:pointer; list-style:none;
+  color:var(--text); font-size:var(--text-sm);
+}
+.code-dv-file summary::-webkit-details-marker { display:none; }
+.code-dv-file summary::before { content:'▸'; flex-shrink:0; width:1ch; color:var(--text-muted); }
+.code-dv-file[open] > summary::before { content:'▾'; }
+.code-dv-file summary:hover { background:var(--tint, var(--surface)); }
+.code-dv-path { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--font-m); }
+.code-dv-tag { flex-shrink:0; padding:0 6px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) - 2px); color:var(--text-muted); font-size:var(--text-2xs); font-weight:var(--fw-medium); }
+.code-dv-count { flex-shrink:0; margin-left:auto; color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-xs); }
+.code-dv-hunks { overflow-x:auto; padding-bottom:8px; }
+.code-dv-lines { display:inline-block; min-width:100%; font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base); }
+.code-dv-line { display:flex; white-space:pre; color:var(--text); }
+.code-dv-line[data-type="add"] { background:var(--tint, var(--surface)); color:var(--color-success, var(--text)); }
+.code-dv-line[data-type="del"] { color:var(--color-error, var(--text-muted)); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .code-dv-line[data-type="del"] { color:var(--text-muted); }
+.code-dv-num { flex-shrink:0; width:5ch; padding-right:1ch; color:var(--text-muted); text-align:right; user-select:none; }
+.code-dv-sign { flex-shrink:0; width:2ch; user-select:none; }
+.code-dv-gap { padding:2px 0 2px 6ch; color:var(--text-muted); }
+.code-dv-note, .code-dv-foot { margin:0; padding:6px 12px 10px; color:var(--text-muted); font-size:var(--text-xs); }
+
+/* The terminal (TerminalPanel): xterm.js draws in .term-holder and scrolls
+   itself, so the panel body around it does not. Its text, background,
+   font and size are read from this element's computed style. */
+.code-panel-body:has(> .term-panel) { overflow:hidden; }
+.term-panel {
+  flex:1; min-height:0; min-width:0; padding:8px 4px 8px 12px;
+  background:var(--bg2); color:var(--text); font-family:var(--font-m); font-size:var(--text-sm);
+}
+.term-holder { width:100%; height:100%; }
+.term-panel[data-state="failed"] { color:var(--text-muted); }
 
 .code-term { flex:1; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
 .code-term-out {
