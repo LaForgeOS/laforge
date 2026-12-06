@@ -473,7 +473,8 @@ function pagePick(args) {
           if (!e.isTrusted) return;
           stop(e);
           if (e.type === 'pointerdown') pressing = true;
-          else if (e.type === 'click' || e.type === 'auxclick' || e.type === 'contextmenu') { pressing = false; if (over) setTimeout(end, 0); }
+          // Ended a moment after the click: the double click that follows it is heard first.
+          else if (e.type === 'click' || e.type === 'auxclick' || e.type === 'contextmenu' || e.type === 'pointercancel') { pressing = false; if (over) setTimeout(end, 0); }
         };
         const end = () => { for (const t of TAIL) W.removeEventListener(t, tail, true); if (W.__nicePickTail === end) delete W.__nicePickTail; };
         for (const t of TAIL) W.addEventListener(t, tail, true);
@@ -503,7 +504,7 @@ function pagePick(args) {
     // Seen from the page, anything in the closed layer is the host itself.
     const onBar = (e) => e.target === host;
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
-    const TAIL = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'];
+    const TAIL = ['pointerdown', 'mousedown', 'pointerup', 'pointercancel', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu'];
     const listeners = [
       ['mousemove', (e) => {
         if (!e.isTrusted || mode !== 'select' || onBar(e)) return;

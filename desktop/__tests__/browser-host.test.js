@@ -554,7 +554,7 @@ describe('pagePick', () => {
   });
 
   describe('a double click', () => {
-    const TAIL = ['auxclick', 'click', 'contextmenu', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'];
+    const TAIL = ['auxclick', 'click', 'contextmenu', 'dblclick', 'mousedown', 'mouseup', 'pointercancel', 'pointerdown', 'pointerup'];
     // A real press, as the page's listener is handed it.
     const real = (o = {}) => ({ isTrusted: true, target: document.getElementById('go'), clientX: 5, clientY: 5, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(), ...o });
     let add, removed;
@@ -693,8 +693,27 @@ describe('pagePick', () => {
         const e = real({ type });
         kept[type](e);
         expect(e.stopImmediatePropagation, type).toHaveBeenCalled();
+        // Still listening after the click: the double click comes right behind it.
+        expect(removed.mock.calls.filter(c => TAIL.includes(c[0])), type).toHaveLength(0);
       }
       // Its click heard, the page has its clicks back.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(removed.mock.calls.map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('lets go at once of a touch in that time that is called off', async () => {
+      pagePick({ tailMs: 500 });
+      const click = listener('click');
+      add.mockClear();
+      click(real());
+      const kept = Object.fromEntries(add.mock.calls.filter(c => c[2] === true).map(c => [c[0], c[1]]));
+      removed.mockClear();
+      await vi.advanceTimersByTimeAsync(450);
+      kept.pointerdown(real({ type: 'pointerdown' }));
+      await vi.advanceTimersByTimeAsync(100);
+      const off = real({ type: 'pointercancel' });
+      kept.pointercancel(off);
+      expect(off.stopImmediatePropagation).toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(0);
       expect(removed.mock.calls.map(c => c[0]).sort()).toEqual(TAIL);
     });
