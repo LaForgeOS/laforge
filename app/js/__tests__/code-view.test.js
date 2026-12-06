@@ -217,6 +217,9 @@ describe('CodeView in the desktop app', () => {
     expect(option.querySelector('.mode-menu-name-text').textContent).toBe('M <1>');
     expect(option.querySelector('.mode-menu-note').textContent).toBe('Free');
     expect(modelMenu(el).querySelector('.mode-menu-label').textContent).toBe('M <1>');
+    // A long list: one line a row, and no number keys.
+    expect(modelMenu(el).classList.contains('mode-menu-compact')).toBe(true);
+    expect(modelMenu(el).querySelector('.mode-menu-key')).toBeNull();
     expect(modelMenu(el).querySelector('.mode-menu-trigger').getAttribute('aria-label')).toBe('Model: M <1>');
 
     dirRow.click();

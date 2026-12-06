@@ -8,7 +8,7 @@
    can use the same one.
 
    API:
-     ModeMenu.html(id, { label, heading, modes, value, keys })  — the markup
+     ModeMenu.html(id, { label, heading, modes, value, keys, compact })  — the markup
      ModeMenu.mount(id, onChange, onAction)                     — bind events
      ModeMenu.set(id, value)                                    — set it from code
      ModeMenu.update(id, { modes, value })                      — new rows, same menu
@@ -24,7 +24,8 @@
      { info: 'A line of text' } a line that only says something
      { id, label, action: true } a row that does something (onAction(id))
                                  and is never the current mode
-   and passes `keys: false`, since number keys suit a short fixed list.
+   and passes `keys: false`, since number keys suit a short fixed list,
+   and `compact: true` for one line a row: the name, with its note beside it.
 ═══════════════════════════════════════════════════════════════════ */
 
 const ModeMenu = (() => {
@@ -65,9 +66,9 @@ const ModeMenu = (() => {
     return out;
   }
 
-  function html(id, { label, heading = 'Mode', modes, value, keys = true }) {
+  function html(id, { label, heading = 'Mode', modes, value, keys = true, compact = false }) {
     const cur = _pick(modes, value);
-    return `<div id="${_attr(id)}" class="mode-menu" data-value="${_attr(cur.id)}" data-label="${_attr(label)}" data-keys="${keys ? '1' : ''}">
+    return `<div id="${_attr(id)}" class="mode-menu${compact ? ' mode-menu-compact' : ''}" data-value="${_attr(cur.id)}" data-label="${_attr(label)}" data-keys="${keys ? '1' : ''}">
       <button type="button" class="mode-menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-label="${_attr(label + ': ' + cur.label)}" title="${_attr(cur.note || '')}">
         <span class="mode-menu-label">${_esc(cur.label)}</span>
         <span class="mode-menu-trigger-risk"${cur.risk ? '' : ' hidden'}>${RISK}</span>

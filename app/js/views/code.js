@@ -766,7 +766,7 @@ ${_esc(_draft)}</textarea>
     // Price by size: a step whose conversation runs long costs the price
     // again per block, up to ASK_ABOVE_BLOCKS blocks; a longer one asks.
     const most = n * ((typeof AgentExecutor !== 'undefined' && AgentExecutor.ASK_ABOVE_BLOCKS) || 2);
-    return n ? `${n}–${most} tokens a step, asks before more` : 'Free';
+    return n ? `${n}–${most} tokens a step` : 'Free';
   }
 
   // The model menu's rows (ModeMenu) and the model that is current.
@@ -796,14 +796,16 @@ ${_esc(_draft)}</textarea>
     const modes = [
       ...(note ? [{ info: note }] : []),
       ...(kept ? [{ group: 'In use (hidden by your filter)' }, { id: kept.id, label: kept.label || kept.id, note: allHosted.includes(kept) ? _price(kept) : 'Your own key' }] : []),
-      ...(hosted.length ? [{ group: 'La Forge' }, ...hosted.map(m => ({ id: m.id, label: m.label || m.id, note: _price(m) }))] : []),
+      ...(hosted.length ? [{ group: 'La Forge' }, ...hosted.map(m => ({ id: m.id, label: m.label || m.id, note: _price(m) })),
+        // Said once for the group, not on every row.
+        ...(hosted.some(m => /tokens a step/.test(_price(m))) ? [{ info: 'A step that would cost more than its range asks first.' }] : [])] : []),
       ...groups.flatMap(([p, g]) => g.models.length ? [{ group: g.label + ' (your key)' }, ...g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label, note: '' }))] : []),
       // Keys are added on the Models page now (Models › Keys).
       ...(typeof OwnKeys !== 'undefined' && OwnKeys.available() ? [{ id: KEYS_OPTION, label: 'Manage API keys…', action: true }] : []),
     ];
     return { modes, value };
   }
-  const _modelMenuHTML = () => ModeMenu.html(MODEL_ID, { label: 'Model', heading: 'Model', keys: false, ..._modelRows() });
+  const _modelMenuHTML = () => ModeMenu.html(MODEL_ID, { label: 'Model', heading: 'Model', keys: false, compact: true, ..._modelRows() });
   // The model picked for the next message.
   const _modelNow = () => (_el && typeof ModeMenu !== 'undefined' && ModeMenu.value(MODEL_ID)) || 'gemini-2-5-flash';
 

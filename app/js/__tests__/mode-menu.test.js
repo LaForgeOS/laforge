@@ -231,6 +231,12 @@ describe('ModeMenu', () => {
 
     it('has no number keys when it is told so', () => {
       const { root, trigger, onChange } = mountList();
+      // One line a row only when asked for.
+      expect(root.classList.contains('mode-menu-compact')).toBe(false);
+      document.body.innerHTML = ModeMenu.html('mc', { label: 'Model', modes: LIST, value: 'a', compact: true });
+      expect(document.getElementById('mc').classList.contains('mode-menu-compact')).toBe(true);
+      document.body.innerHTML = '';
+      document.body.appendChild(root);
       expect(root.querySelector('.mode-menu-key')).toBeNull();
       expect(root.querySelector('[aria-keyshortcuts]')).toBeNull();
       trigger.click();

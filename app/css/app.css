@@ -11346,6 +11346,15 @@ body.preview-active .nice-ai {
 .mode-menu-group-name { padding:8px 8px 2px; color:var(--text-muted); font-size:var(--text-xs); }
 .mode-menu-info { padding:4px 8px 6px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
 .mode-menu-note:empty { display:none; }
+/* One line a row, for a long list: the name, and its note beside it. */
+.mode-menu-compact .mode-menu-pop { width:340px; max-height:min(460px, calc(100dvh - var(--app-banner-height, 0px) - 16px)); }
+.mode-menu-compact .mode-menu-item { align-items:center; }
+.mode-menu-compact .mode-menu-check { padding-top:0; }
+.mode-menu-compact .mode-menu-text { flex-direction:row; align-items:baseline; justify-content:space-between; gap:12px; }
+.mode-menu-compact .mode-menu-name { min-width:0; font-weight:var(--fw-regular); }
+.mode-menu-compact .mode-menu-item[aria-checked="true"] .mode-menu-name { font-weight:var(--fw-medium); }
+.mode-menu-compact .mode-menu-name-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mode-menu-compact .mode-menu-note { flex-shrink:0; white-space:nowrap; }
 .mode-menu-item {
   display:flex; align-items:flex-start; gap:8px; width:100%; padding:6px 8px;
   border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
