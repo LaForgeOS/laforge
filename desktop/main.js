@@ -442,7 +442,7 @@ handle('browser:place', (event, bounds) => {
   return _browser(event).place(bounds);
 });
 handle('browser:open', (event, url, opts) => _browser(event).open(url, opts || {}));
-handle('browser:back', (event) => _browser(event).back());
+handle('browser:back', (event, opts) => _browser(event).back(opts || {}));
 handle('browser:forward', (event) => _browser(event).forward());
 handle('browser:reload', (event) => _browser(event).reload());
 handle('browser:stop', (event) => _browser(event).stop());
