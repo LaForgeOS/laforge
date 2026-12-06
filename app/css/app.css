@@ -11204,6 +11204,9 @@ body.preview-active .nice-ai {
 .code-thread {
   flex:1; min-height:72px; overflow-y:auto;
   display:flex; flex-direction:column; gap:16px; padding:24px 24px 8px;
+  /* One column in the middle of a wide window, as a chat has: the reader's
+     own messages and the prompt keep to it too (see .code-prompt). */
+  padding-inline:max(24px, calc((100% - 760px) / 2));
 }
 /* The way down to what arrived under a reader further up the thread. It
    hangs over the thread's lower edge and takes no room in the column. */
@@ -11273,6 +11276,7 @@ body.preview-active .nice-ai {
    text scrolls with it.) */
 .code-tasks {
   position:relative; flex:0 1000 auto; min-height:34px; max-height:40%; overflow-y:auto; margin:4px 16px 0;
+  margin-inline:max(16px, calc((100% - 776px) / 2));
   border:1px solid var(--border); border-radius:calc(var(--radius) * 1.2); background:var(--bg); font-size:var(--text-sm);
 }
 .code-tasks-box summary {
@@ -11308,6 +11312,7 @@ body.preview-active .nice-ai {
    long draft scrolls in a lower box, so the prompt stays inside the column. */
 .code-prompt {
   display:flex; flex-direction:column; flex:0 1 auto; min-height:0; margin:8px 16px 16px; padding:10px 10px 8px 14px;
+  margin-inline:max(16px, calc((100% - 776px) / 2));
   border:1px solid var(--border); border-radius:calc(var(--radius) * 1.4); background:var(--bg);
 }
 .code-prompt > * { flex-shrink:0; }
