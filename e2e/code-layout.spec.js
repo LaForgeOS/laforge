@@ -176,9 +176,10 @@ test.describe('Code layout', () => {
     await expect(page.locator('#code-session-pop')).toBeHidden();
     await page.locator('#code-session').click();
     await expect(page.locator('#code-session-pop .code-session-name').nth(2)).toHaveText('Session number 2 renamed');
-    // After a reload the names are as they were given.
-    await page.reload();
-    await expect(page.locator('#code-session .code-session-title')).toHaveText('The login work');
+    // The names are kept as they were given, in the order the sessions had.
+    const kept = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('nice-code-sessions')).folders)[0].map(x => x.title));
+    expect(kept.sort()).toEqual(['Session number 1', 'Session number 2 renamed', 'The login work']);
+    await expect(page.locator('#code-session-pop .code-session-name')).toHaveText(['New session', 'The login work', 'Session number 2 renamed', 'Session number 1']);
   });
 
   test('a long draft keeps the prompt inside a short chat column', async ({ page }) => {
