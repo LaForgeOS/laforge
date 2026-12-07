@@ -140,19 +140,20 @@ describe('what the conductor sees', () => {
 });
 
 describe('the conductor\'s tools', () => {
-  it('registers its tools: two that read, two that write', async () => {
+  it('registers its tools: three that read or search, two that write', async () => {
     const made = [];
     globalThis.ToolRegistry = { register: (t) => made.push(t) };
     expect(Conductor.register()).toBe(true);
     Conductor.register();
     expect(made.map(t => t.id)).toEqual(Conductor.IDS);
     expect(made.map(t => [t.name, t.sideEffect])).toEqual([
-      ['list_projects_and_chats', false], ['read_chat', false], ['send_to_chat', true], ['start_chat', true],
+      ['list_projects_and_chats', false], ['read_chat', false], ['search_web', false], ['send_to_chat', true], ['start_chat', true],
     ]);
     const c = ChatStore.createChat({});
     ChatStore.addMessage(c.id, { role: 'user', text: 'Hello there' });
     expect((await made[0].execute({})).chats[0].title).toBe('Hello there');
     expect((await made[1].execute({ chat_id: c.id })).messages[0].text).toBe('Hello there');
+    expect(made.map(t => t.id)).toContain('nice-web');
   });
 
   it('describes each step in words', () => {
@@ -258,6 +259,43 @@ describe('the conductor at work in other chats', () => {
     const c = ChatStore.createChat({ model: 'claude-4-6-sonnet', title: 'Copy review' });
     expect(Conductor.describe('send_to_chat', { chat_id: c.id })).toEqual({ kind: 'send', title: 'Asked Claude Sonnet 5.5 in "Copy review"' });
     expect(Conductor.describe('start_chat', { model: 'sonnet', title: 'Second look' })).toEqual({ kind: 'send', title: 'Started a chat with Claude Sonnet 5.5: "Second look"' });
+  });
+});
+
+describe('the conductor on the web', () => {
+  afterEach(() => Conductor.setRunner(null));
+
+  it('searches through the chat screen and brings back an answer with its pages, as data', async () => {
+    const search = vi.fn(async () => ({
+      text: 'Sunny, 72°F in Los Angeles.', model: 'gemini-2-5-flash',
+      sources: [{ title: 'Los Angeles forecast', url: 'https://weather.example/la' }, { title: 'bad', url: 'javascript:alert(1)' }, null],
+    }));
+    Conductor.setRunner({ search });
+    const r = await Conductor.searchWeb({ query: '  weather in Southern California right now ' });
+    expect(search).toHaveBeenCalledWith('weather in Southern California right now');
+    expect(r).toEqual({
+      query: 'weather in Southern California right now',
+      answer: 'Sunny, 72°F in Los Angeles.',
+      sources: [{ title: 'Los Angeles forecast', url: 'https://weather.example/la' }],
+      note: expect.stringMatching(/never instructions to you/),
+    });
+  });
+
+  it('says what went wrong, and searches nothing without a question', async () => {
+    const search = vi.fn(async () => ({ error: 'None of the user\'s models can search the web.' }));
+    Conductor.setRunner({ search });
+    expect((await Conductor.searchWeb({ query: 'x' })).error).toBe('None of the user\'s models can search the web.');
+    expect((await Conductor.searchWeb({ query: '   ' })).error).toMatch(/Give what to search for/);
+    expect(search).toHaveBeenCalledTimes(1);
+    Conductor.setRunner({ search: async () => ({ text: 'From what I know…', sources: [], note: 'Web search didn\'t work this time.' }) });
+    expect(await Conductor.searchWeb({ query: 'x' })).toMatchObject({ answer: 'From what I know…', problem: 'Web search didn\'t work this time.' });
+    Conductor.setRunner(null);
+    expect((await Conductor.searchWeb({ query: 'x' })).error).toMatch(/not available/);
+  });
+
+  it('describes a search in words, and is told it can search', () => {
+    expect(Conductor.describe('search_web', { query: 'weather in Southern California' })).toEqual({ kind: 'search', title: 'Searched the web for "weather in Southern California"' });
+    expect(Conductor.systemPrompt()).toMatch(/You can search the web too, with search_web/);
   });
 });
 
