@@ -1601,7 +1601,7 @@ html:not([data-theme]),
   box-shadow: 0 0 15px rgba(24,160,251,0.1);
 }
 [data-theme="grid"] .side-popover-item {
-  color: rgba(24,160,251,0.6); font-family: var(--font-h);
+  color: rgba(24,160,251,0.85); font-family: var(--font-h);
   font-weight: var(--fw-regular); font-size: var(--text-sm);
 }
 [data-theme="grid"] .side-popover-item:hover {
