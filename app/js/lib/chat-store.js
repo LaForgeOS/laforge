@@ -12,6 +12,7 @@ const ChatStore = (() => {
   const VERSION = 1;
   const TITLE_MAX = 60;
   const NAME_MAX = 80;
+  const CONDUCTOR_NAME_MAX = 24;
 
   let _cache = null;
   let _cacheKey = null;
@@ -110,7 +111,35 @@ const ChatStore = (() => {
   function chats(projectId) {
     const all = _read().chats;
     const list = projectId === undefined ? all : all.filter(c => (c.project_id || null) === (projectId || null));
-    return list.filter(c => !c.archived_at).sort(_byRecent);
+    return list.filter(c => !c.archived_at && !c.conductor).sort(_byRecent);
+  }
+
+  /* ── The conductor ── */
+  // The account's one conversation with its conductor (NICE, or the name
+  // it was given): a chat like the others, but in no list, since its own
+  // button opens it. Made the first time it is asked for with create.
+  function conductorChat(create) {
+    const data = _read();
+    const have = data.chats.find(c => c.conductor);
+    if (have || !create) return have || null;
+    const now = _now();
+    const c = { id: _id(), project_id: null, title: '', model: null, conductor: true, created_at: now, updated_at: now };
+    data.chats.push(c);
+    data.messages[c.id] = [];
+    _write(data, { type: 'chat', id: c.id });
+    return c;
+  }
+
+  // The name this account gave its conductor, or '' for the default.
+  function conductorName() { return _clean(_read().conductor_name, CONDUCTOR_NAME_MAX); }
+
+  function setConductorName(name) {
+    const data = _read();
+    const clean = _clean(name, CONDUCTOR_NAME_MAX);
+    if (clean === (data.conductor_name || '')) return clean;
+    if (clean) data.conductor_name = clean; else delete data.conductor_name;
+    _write(data, { type: 'conductor' });
+    return clean;
   }
 
   /* ── Archive ── */
@@ -531,7 +560,8 @@ const ChatStore = (() => {
   }
 
   return {
-    EVENT, TITLE_MAX, NAME_MAX,
+    EVENT, TITLE_MAX, NAME_MAX, CONDUCTOR_NAME_MAX,
+    conductorChat, conductorName, setConductorName,
     init, projects, project, createProject, renameProject, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,

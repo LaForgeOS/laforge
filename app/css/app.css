@@ -1347,6 +1347,25 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   transition:background .15s, color .15s;
 }
 .side-link svg { color:var(--nav-text-dim, currentColor); }
+/* The conductor's button, above Projects: the one control with a gradient
+   outline. The ring is a masked layer, so it sits on any sidebar colour,
+   see-through ones included. */
+.side-link.side-conductor {
+  position:relative; justify-content:center; gap:8px; flex-shrink:0;
+  margin:4px 4px 10px; padding:9px 14px; border-radius:999px;
+  color:var(--nav-text, var(--text)); font-weight:var(--fw-medium);
+}
+/* Open, it keeps its outline: a light fill, never the solid one a row gets. */
+.app-sidebar .side-link.side-conductor.active { background:var(--nav-surface, var(--surface)); color:var(--nav-text, var(--text)); }
+.app-sidebar .side-link.side-conductor.active svg { color:#a596ff; }
+.side-conductor::before {
+  content:''; position:absolute; inset:0; padding:2px; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(90deg, #7fb2ff, #b9a3ff 50%, #ff9ecb);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+}
+.side-conductor svg { color:#a596ff; flex-shrink:0; }
+.side-conductor > span { flex:0 1 auto; }
 /* ── SSOT: shared hover state for sidebar interactive surfaces ──
    Any element inside .app-sidebar that responds to hover uses the nav
    palette fallback chain (--nav-surface → --surface, --nav-text → --text).
@@ -11701,6 +11720,11 @@ body.preview-active .nice-ai {
 }
 .nc-title-input { flex:1; width:min(420px, 100%); padding:3px 8px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) * .75); background:var(--bg); outline:none; }
 .nc-title-input:focus-visible { border-color:var(--accent); }
+/* The conductor's own conversation (#/nice). */
+.nc-browse[hidden] { display:none; }
+.nc-conductor-mark { display:inline-flex; margin-right:2px; color:#a596ff; }
+.nc-conductor-hint { max-width:460px; margin:0 auto; padding:32px 16px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-snug); }
+.nc-conductor-hint p { margin:0; }
 .nc-head-project { flex-shrink:0; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:var(--text-base); text-decoration:none; }
 .nc-head-project:hover { color:var(--text); }
 .nc-head-sep { flex-shrink:0; color:var(--text-muted); padding:0 2px; }
