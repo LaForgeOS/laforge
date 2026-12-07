@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>NICE voice trial</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fafafa; --card:#fff; --text:#0a0a0a; --muted:#666; --line:#e4e4e4; --on:#0a0a0a; --on-text:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0a0a0a; --card:#151515; --text:#f2f2f2; --muted:#9a9a9a; --line:#2a2a2a; --on:#f2f2f2; --on-text:#0a0a0a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:28px 18px 80px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  h2 { font-size:15px; margin:0 0 10px; letter-spacing:.02em; }
+  p { margin:0 0 10px; }
+  .muted { color:var(--muted); font-size:14px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-top:16px; }
+  button, select, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; border:1px solid var(--line); background:transparent; border-radius:999px; padding:9px 16px; }
+  button:hover:not(:disabled) { border-color:var(--text); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--on); color:var(--on-text); border-color:var(--on); }
+  button[aria-pressed="true"] { background:var(--on); color:var(--on-text); border-color:var(--on); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .voices { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }
+  .voices button { border-radius:12px; text-align:left; padding:9px 12px; }
+  .voices small { display:block; color:var(--muted); font-size:12px; }
+  .voices button[aria-pressed="true"] small { color:inherit; opacity:.75; }
+  .group { margin:12px 0 6px; color:var(--muted); font-size:13px; }
+  .lines button { display:block; width:100%; text-align:left; border-radius:12px; margin-bottom:8px; }
+  textarea { width:100%; min-height:76px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:transparent; resize:vertical; }
+  progress { width:100%; height:8px; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; font-size:14px; }
+  dt { color:var(--muted); }
+  dd { margin:0; font-variant-numeric:tabular-nums; }
+  #pick { font-weight:600; }
+  label { font-size:14px; color:var(--muted); }
+  input[type=range] { vertical-align:middle; }
+  .err { color:#c0392b; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NICE voice trial</h1>
+  <p class="muted">A voice that runs on this device, with no server and no cost per use. Load the model, pick a voice, play a line, and tell Claude which voice and speed sound like NICE.</p>
+
+  <section>
+    <h2>1. Load the voice model</h2>
+    <p class="muted">Kokoro, an open model (Apache 2.0 license). It downloads once, then your browser keeps it.</p>
+    <div class="row">
+      <button class="primary" id="load-small">Load (92 MB, works everywhere)</button>
+      <button id="load-big">Load best quality (326 MB, needs a graphics chip)</button>
+    </div>
+    <p id="load-status" class="muted" style="margin-top:10px" role="status"></p>
+    <progress id="load-bar" max="100" value="0" hidden></progress>
+  </section>
+
+  <section>
+    <h2>2. Pick a voice</h2>
+    <p class="muted">The letter after each name is the model's own quality grade for that voice.</p>
+    <div id="voices"><p class="muted">Load the model first.</p></div>
+    <p style="margin-top:14px"><label>Speed <input type="range" id="speed" min="0.8" max="1.25" step="0.05" value="1"> <span id="speed-out">1.00</span>×</label></p>
+  </section>
+
+  <section>
+    <h2>3. Play a line</h2>
+    <div class="lines" id="lines"></div>
+    <textarea id="custom" placeholder="Or type anything for it to say…"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="say" disabled>Say it</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <p id="say-status" class="muted" style="margin-top:10px" role="status"></p>
+  </section>
+
+  <section>
+    <h2>What it measured on this device</h2>
+    <dl>
+      <dt>Your pick</dt><dd id="pick">none yet</dd>
+      <dt>Runs on</dt><dd id="m-device">–</dd>
+      <dt>Download</dt><dd id="m-size">–</dd>
+      <dt>Time to load</dt><dd id="m-load">–</dd>
+      <dt>Wait before sound</dt><dd id="m-wait">–</dd>
+      <dt>Speed</dt><dd id="m-rtf">–</dd>
+    </dl>
+  </section>
+</main>
+
+<script type="module">
+  const LINES = [
+    'Good evening. Three projects are open, and the pricing chat is waiting on you.',
+    'Draft two of the launch page is done. The annual discount is still undecided.',
+    'I asked Sonnet to review the copy. It suggests tightening the headline.',
+    'I couldn\'t find a chat about that. Do you want me to start one?',
+    'That will take a few steps. I\'ll tell you when it\'s finished.',
+  ];
+  const GRADES = { af_heart:'A', af_bella:'A-', af_nicole:'B-', bf_emma:'B-', af_aoede:'C+', af_kore:'C+', af_sarah:'C+', am_fenrir:'C+', am_michael:'C+', am_puck:'C+' };
+  const GROUPS = [['af_', 'American, female'], ['am_', 'American, male'], ['bf_', 'British, female'], ['bm_', 'British, male']];
+  const $ = (id) => document.getElementById(id);
+  const nice = (id) => id.slice(3).replace(/^./, c => c.toUpperCase());
+
+  let tts = null, voice = 'af_heart', line = LINES[0], player = null, run = 0, device = '';
+
+  // The lines NICE would say.
+  $('lines').innerHTML = LINES.map((t, i) => `<button data-i="${i}" aria-pressed="${i === 0}">${t}</button>`).join('');
+  $('lines').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    line = LINES[+b.dataset.i]; $('custom').value = '';
+    [...$('lines').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (tts) say();
+  });
+  $('speed').addEventListener('input', () => { $('speed-out').textContent = (+$('speed').value).toFixed(2); showPick(); });
+
+  function showPick() { $('pick').textContent = tts ? `${nice(voice)} (${voice}) at ${(+$('speed').value).toFixed(2)}×` : 'none yet'; }
+
+  async function load(big) {
+    $('load-small').disabled = $('load-big').disabled = true;
+    const status = $('load-status'), bar = $('load-bar');
+    if (big && !navigator.gpu) { status.textContent = 'This browser has no graphics-chip access (WebGPU), so the best-quality model cannot run here. Use the 92 MB one.'; status.className = 'err'; $('load-small').disabled = false; return; }
+    status.className = 'muted'; status.textContent = 'Getting the player…'; bar.hidden = false;
+    const t0 = performance.now();
+    const files = new Map();
+    try {
+      const { KokoroTTS } = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+      device = big ? 'webgpu' : 'wasm';
+      tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+        dtype: big ? 'fp32' : 'q8', device,
+        progress_callback: (p) => {
+          if (p.status !== 'progress' || !p.total) return;
+          files.set(p.file, [p.loaded, p.total]);
+          let got = 0, all = 0; for (const [l, t] of files.values()) { got += l; all += t; }
+          bar.value = all ? (got / all) * 100 : 0;
+          status.textContent = `Downloading ${(got / 1048576).toFixed(0)} of ${(all / 1048576).toFixed(0)} MB…`;
+        },
+      });
+    } catch (e) {
+      status.textContent = 'It could not load: ' + (e && e.message ? e.message : e); status.className = 'err';
+      $('load-small').disabled = $('load-big').disabled = false; bar.hidden = true; tts = null; return;
+    }
+    let all = 0; for (const [, t] of files.values()) all += t;
+    bar.hidden = true;
+    status.textContent = 'Loaded. Pick a voice below.';
+    $('m-device').textContent = big ? 'the graphics chip (WebGPU)' : 'the processor (WebAssembly' + (self.crossOriginIsolated ? ', several cores)' : ', one core)');
+    $('m-size').textContent = all ? `${(all / 1048576).toFixed(0)} MB` + (all < 2e6 ? ' (already saved from last time)' : '') : 'already saved from last time';
+    $('m-load').textContent = `${((performance.now() - t0) / 1000).toFixed(1)} s`;
+    drawVoices();
+    $('say').disabled = false;
+    showPick();
+  }
+
+  function drawVoices() {
+    const all = Object.keys(tts.voices || {}).filter(v => /^[ab][fm]_/.test(v));
+    if (!all.includes(voice)) voice = all[0];
+    const grade = (v) => GRADES[v] || '';
+    $('voices').innerHTML = GROUPS.map(([pre, label]) => {
+      const list = all.filter(v => v.startsWith(pre)).sort((a, b) => (grade(a) ? 0 : 1) - (grade(b) ? 0 : 1) || grade(a).localeCompare(grade(b)) || a.localeCompare(b));
+      if (!list.length) return '';
+      return `<p class="group">${label}</p><div class="voices">` + list.map(v =>
+        `<button data-v="${v}" aria-pressed="${v === voice}">${nice(v)}<small>${v}${grade(v) ? ' · grade ' + grade(v) : ''}</small></button>`).join('') + '</div>';
+    }).join('');
+  }
+  $('voices').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]'); if (!b) return;
+    voice = b.dataset.v;
+    $('voices').querySelectorAll('button[data-v]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    showPick(); say();
+  });
+
+  function wav(samples, rate) {
+    const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) { const s = Math.max(-1, Math.min(1, samples[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  function stop() { run++; if (player) { player.pause(); URL.revokeObjectURL(player.src); player = null; } $('stop').disabled = true; }
+
+  async function say() {
+    if (!tts) return;
+    stop();
+    const mine = run;
+    const text = $('custom').value.trim() || line;
+    const status = $('say-status');
+    status.className = 'muted'; status.textContent = `${nice(voice)} is getting ready…`;
+    $('say').disabled = true;
+    // One sentence at a time: the first plays while the next is being made,
+    // which is how a conversation would use it.
+    const parts = (text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || [text]).map(t => t.trim()).filter(Boolean);
+    const clips = [];
+    let at = 0, playing = false, made = false, first = null, spoke = 0, spent = 0;
+    const who = nice(voice);
+    const next = () => {
+      if (mine !== run || playing) return;
+      if (at >= clips.length) { if (made) { status.textContent = `${who} said it.`; $('stop').disabled = true; } return; }
+      playing = true;
+      player = new Audio(URL.createObjectURL(clips[at++]));
+      player.onended = () => { URL.revokeObjectURL(player.src); playing = false; next(); };
+      player.play().then(() => { if (mine === run) status.textContent = `${who} is speaking…`; }).catch(() => { playing = false; });
+      $('stop').disabled = false;
+    };
+    const t0 = performance.now();
+    try {
+      for (const part of parts) {
+        const t1 = performance.now();
+        const out = await tts.generate(part, { voice, speed: +$('speed').value });
+        if (mine !== run) return;
+        spent += (performance.now() - t1) / 1000;
+        const samples = out.audio || out.data, rate = out.sampling_rate || out.sampleRate || 24000;
+        spoke += samples ? samples.length / rate : 0;
+        clips.push(typeof out.toBlob === 'function' ? out.toBlob() : wav(samples, rate));
+        if (first === null) first = (performance.now() - t0) / 1000;
+        next();
+      }
+      made = true;
+      next();
+      $('m-wait').textContent = `${first.toFixed(1)} s before the first sentence`;
+      const ratio = spent ? spoke / spent : 0;
+      $('m-rtf').textContent = !ratio ? '–'
+        : ratio >= 1 ? `${ratio.toFixed(1)}× faster than talking (${spoke.toFixed(1)} s of speech made in ${spent.toFixed(1)} s)`
+        : `slower than talking: ${spent.toFixed(1)} s to make ${spoke.toFixed(1)} s of speech, so it would pause between sentences`;
+    } catch (e) {
+      if (mine === run) { status.textContent = 'It could not speak: ' + (e && e.message ? e.message : e); status.className = 'err'; }
+    } finally {
+      if (mine === run) $('say').disabled = false;
+    }
+  }
+
+  $('load-small').addEventListener('click', () => load(false));
+  $('load-big').addEventListener('click', () => load(true));
+  $('say').addEventListener('click', say);
+  $('stop').addEventListener('click', () => { stop(); $('say-status').textContent = 'Stopped.'; });
+</script>
+</body>
+</html>

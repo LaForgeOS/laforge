@@ -21,6 +21,14 @@
 /404.html
   Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
+# A listening page for trying an on-device voice. Isolated, so the voice
+# model may use several processor cores. Not linked from anywhere.
+/voice-trial/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+  X-Robots-Tag: noindex
+  Cache-Control: no-cache
+
 /style.css
   Cache-Control: public, max-age=3600
 
