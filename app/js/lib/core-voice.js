@@ -12,6 +12,9 @@
    again, idle) is the caller's: pass onEnd, which fires on a natural end,
    an error, a refusal and an explicit stop() alike. onError(reason) says
    why nothing played: 'credit', 'signed-out' or 'unavailable'.
+
+   A theme whose voice is made on the device (provider 'phonon') is
+   spoken by LocalVoice, with the same hooks and nothing sent anywhere.
 ═══════════════════════════════════════════════════════════════════ */
 const CoreVoice = (() => {
   let _audio = null;
@@ -33,7 +36,9 @@ const CoreVoice = (() => {
     return (t && t.voice) ? t.voice : null;
   }
 
-  function isSpeaking() { return !!_audio && !_audio.paused; }
+  const _local = (tv) => !!tv && tv.provider === 'phonon' && typeof LocalVoice !== 'undefined';
+
+  function isSpeaking() { return (!!_audio && !_audio.paused) || (typeof LocalVoice !== 'undefined' && LocalVoice.isSpeaking()); }
 
   // Detect the best available progressive-playback path for audio/mpeg.
   // Returns 'managed' (Safari iOS 17.1+), 'standard' (Chrome/Firefox/Edge),
@@ -95,6 +100,8 @@ const CoreVoice = (() => {
       if (opts && opts.onEnd) { try { opts.onEnd(); } catch {} }
     };
     if (!text || !tv) { skip('unavailable'); return; }
+    // Made on this device: no server, no credit.
+    if (_local(tv)) { stop(); return LocalVoice.speak(text, tv, opts); }
     if (_noCredit) { skip('credit'); return; }
     const c = typeof SB !== 'undefined' ? SB.client : null;
     const supabaseUrl = c && (c.supabaseUrl || c._supabaseUrl);
@@ -274,6 +281,7 @@ const CoreVoice = (() => {
   }
 
   function stop() {
+    if (typeof LocalVoice !== 'undefined') LocalVoice.stop();
     if (_abort) { _abort.abort(); _abort = null; }
     if (_reader) { try { _reader.cancel(); } catch {} _reader = null; }
     if (_audio) { _audio.pause(); _audio.src = ''; }
@@ -302,7 +310,10 @@ const CoreVoice = (() => {
   }
 
   /** Whether the open theme has a voice to speak with. */
-  function canSpeak() { return !!getConfig() && !_noCredit; }
+  function canSpeak() { const tv = getConfig(); return !!tv && (_local(tv) ? LocalVoice.supported() : !_noCredit); }
 
-  return { getConfig, canSpeak, isSpeaking, speak, stop };
+  /** Whether the open theme's voice is made on this device, and so is free. */
+  function isLocal() { return _local(getConfig()); }
+
+  return { getConfig, canSpeak, isLocal, isSpeaking, speak, stop };
 })();

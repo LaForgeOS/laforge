@@ -29,18 +29,16 @@ const Theme = (() => {
     // is ink, so CTAs, active nav and selection read black on white.
     { id:'nice', name:'NICE', desc:'La Forge\'s own look: black on white, with color only in small status dots.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
       data:{ colors:{ '--bg':'#ffffff','--bg2':'#fafafa','--bg-alt':'#fafafa','--surface':'#ffffff','--surface2':'#f5f5f5','--border':'transparent','--border-hi':'#d4d4d4','--accent':'#0a0a0a','--accent2':'#262626','--text':'#0a0a0a','--fg':'#0a0a0a','--text-muted':'#525252','--text-dim':'#a3a3a3','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(255,255,255,0.92)','--panel-border':'transparent' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
-      // Voice — default voice every new user hears. Refined mid-baritone,
-      // calm and articulate. Resolves to ELEVENLABS_NICE_VOICE_ID server-side.
-      voice:{ provider:'elevenlabs', voice:'nice', speed:1.0, model:'eleven_turbo_v2_5', label:'NICE',
-        settings:{ stability:0.7, similarity_boost:0.9, style:0, use_speaker_boost:true } },
+      // Voice — NICE's own, made on the device (LocalVoice): free to use,
+      // with nothing sent to a server. `voice` is one of Phonon's catalog.
+      voice:{ provider:'phonon', voice:'Delia', speed:1.0, label:'NICE' },
     },
     // Dark variant of NICE. Same persona, same voice, same monochrome rule:
     // surfaces flip to near-black and ink flips to near-white. The Themes
     // page (#/themes) shows it beside NICE as "NICE dark".
     { id:'nice-dark', name:'NICE', desc:'La Forge\'s own look in the dark: white on near-black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
       data:{ colors:{ '--bg':'#0a0a0a','--bg2':'#141414','--bg-alt':'#141414','--surface':'#141414','--surface2':'#1f1f1f','--border':'rgba(255,255,255,0.08)','--border-hi':'#404040','--accent':'#fafafa','--accent2':'#e5e5e5','--text':'#fafafa','--fg':'#fafafa','--text-muted':'#a3a3a3','--text-dim':'#737373','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(20,20,20,0.92)','--panel-border':'rgba(255,255,255,0.08)','--nav-bg':'rgba(10,10,10,0.92)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
-      voice:{ provider:'elevenlabs', voice:'nice', speed:1.0, model:'eleven_turbo_v2_5', label:'NICE',
-        settings:{ stability:0.7, similarity_boost:0.9, style:0, use_speaker_boost:true } },
+      voice:{ provider:'phonon', voice:'Delia', speed:1.0, label:'NICE' },
     },
     { id:'hal-9000', name:'HAL-9000', desc:'A calm red eye on black, with HAL in the prompt.', persona:{ name:'HAL', callsign:'Dave' }, chips:['Run a full system diagnostic',"What's our mission status?",'Open the pod bay doors'], builtin:true, accent:'#ef4444', preview:['#000000','#ef4444','#8a8a90'],
       data:{ colors:{ '--bg':'#000000','--bg2':'#0a0a0a','--bg-alt':'#121212','--surface':'#121212','--surface2':'#1a1a1a','--border':'#2a2a2a','--border-hi':'#8a8a90','--accent':'#ef4444','--accent2':'#b0b0b6','--text':'#f5f5f5','--text-muted':'#8a8a90','--text-dim':'#555555','--glow':'0 0 12px rgba(239,68,68,0.25)','--panel-bg':'#121212','--panel-border':'#2a2a2a' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'4px' },

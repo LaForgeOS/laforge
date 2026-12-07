@@ -30,10 +30,13 @@
 # The app. Its inline <script> blocks in app/index.html run by hash;
 # change one and update its hash here (csp-ready.test.js and build-site.js
 # both refuse a mismatch).
+# 'wasm-unsafe-eval' and the Hugging Face hosts are for NICE's on-device
+# voice (lib/local-voice.js): WebAssembly on the processor, and the model's
+# weights, fetched once.
 /app/*
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com 'sha256-mkr7S6zEBKHXLO6wnApAsjhWp18BwX1Of54MTmc9Hi0=' 'sha256-KqdE5s5Y/5gR4l2MMXWrKRBmYcL6IO+p4mhpxxkq8yc='; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.nicespaceship.ai https://api.laforgeos.com https://cloudflareinsights.com; img-src 'self' data: https:; media-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com 'sha256-mkr7S6zEBKHXLO6wnApAsjhWp18BwX1Of54MTmc9Hi0=' 'sha256-KqdE5s5Y/5gR4l2MMXWrKRBmYcL6IO+p4mhpxxkq8yc='; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.nicespaceship.ai https://api.laforgeos.com https://cloudflareinsights.com https://huggingface.co https://*.hf.co; img-src 'self' data: https:; media-src 'self' blob:; frame-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
 
 /app/index.html
   Cache-Control: no-cache, no-store, must-revalidate

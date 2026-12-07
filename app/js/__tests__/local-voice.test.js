@@ -1,0 +1,166 @@
+/**
+ * LocalVoice (lib/local-voice.js): a voice made on this device, and
+ * CoreVoice's use of it. Pinned here:
+ *   - the model loads once, however many ask, and reports its progress,
+ *   - speech is queued piece by piece as it is made, in order, with no gaps,
+ *   - onStart fires at the first sound and onEnd once the last has played,
+ *   - stop() ends it at once, and a failure says so; either way onEnd fires once,
+ *   - a theme with provider 'phonon' is spoken here and nothing goes to a server.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { installViewMocks, loadModule } from './helpers/view-harness.js';
+
+installViewMocks();
+loadModule('lib/local-voice.js');
+loadModule('lib/core-voice.js');
+
+let ctx, tts, loads, reactor;
+const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+beforeEach(() => {
+  LocalVoice._reset();
+  loads = 0;
+  ctx = null;
+  window.AudioContext = class {
+    constructor() { ctx = this; this.currentTime = 10; this.state = 'running'; this.sources = []; this.destination = {}; }
+    createAnalyser() { return { fftSize: 0, connect() {}, getByteTimeDomainData: (b) => b.fill(128) }; }
+    createBuffer(ch, len, rate) { const data = new Float32Array(len); return { duration: len / rate, rate, getChannelData: () => data }; }
+    createBufferSource() { const src = { connect() {}, start: (t) => { src.at = t; }, stop: vi.fn(), onended: null }; this.sources.push(src); return src; }
+  };
+  // The runtime's stand-in: speak() hands over two pieces, then waits to be released.
+  tts = {
+    voices: [{ name: 'Delia' }, { name: 'Harper' }],
+    lost: new Promise(() => {}),
+    calls: [],
+    speak: vi.fn(async (text, o) => {
+      tts.calls.push({ text, voice: o.voice, speed: o.speed });
+      o.onAudio(new Float32Array(2400));  // 0.1 s
+      o.onAudio(new Float32Array(4800));  // 0.2 s
+      await new Promise((res, rej) => { tts.release = res; o.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))); });
+      return { audio: new Float32Array(7200), sampleRate: 24000 };
+    }),
+  };
+  LocalVoice._setImport(async (url) => { loads++; LocalVoice._url = url; return { Phonon: { load: async ({ progress }) => { progress(40); progress(100); return tts; } } }; });
+  reactor = { states: [], vols: [] };
+  globalThis.CoreReactor = { setState: (s) => reactor.states.push(s), setVol: (v) => reactor.vols.push(v), attachAnalyser() {}, detachAnalyser() {} };
+});
+afterEach(() => { LocalVoice._reset(); LocalVoice._setImport(null); delete window.AudioContext; delete globalThis.CoreReactor; });
+
+describe('LocalVoice.load', () => {
+  it('loads the model once for everyone who asks, from the app\'s own vendored player', async () => {
+    const seen = [];
+    expect(LocalVoice.loaded()).toBe(false);
+    const [a, b] = await Promise.all([LocalVoice.load((p) => seen.push(p)), LocalVoice.load()]);
+    expect(a).toBe(tts);
+    expect(b).toBe(tts);
+    expect(loads).toBe(1);
+    expect(seen).toEqual([40, 100]);
+    expect(LocalVoice._url).toMatch(/\/vendor\/phonon-0\.1\.0-36e7e5e\/phonon\.js$/);
+    expect(LocalVoice.loaded()).toBe(true);
+    await LocalVoice.load();
+    expect(loads).toBe(1);
+    expect(LocalVoice.voices().map(v => v.name)).toEqual(['Delia', 'Harper']);
+  });
+
+  it('can be asked again after a load that failed', async () => {
+    LocalVoice._setImport(async () => { loads++; throw new Error('offline'); });
+    await expect(LocalVoice.load()).rejects.toThrow('offline');
+    LocalVoice._setImport(async () => { loads++; return { Phonon: { load: async () => tts } }; });
+    await expect(LocalVoice.load()).resolves.toBe(tts);
+    expect(loads).toBe(2);
+  });
+});
+
+describe('LocalVoice.speak', () => {
+  it('plays each piece as it is made, in order with no gap, and ends when the last has played', async () => {
+    const onStart = vi.fn(), onEnd = vi.fn(), onError = vi.fn();
+    const done = LocalVoice.speak('  Hello there.  ', { voice: 'Harper', speed: 1.1 }, { onStart, onEnd, onError });
+    await flush();
+    expect(tts.calls).toEqual([{ text: 'Hello there.', voice: 'Harper', speed: 1.1 }]);
+    // Two pieces queued back to back, the first a moment after it arrived.
+    expect(ctx.sources).toHaveLength(2);
+    expect(ctx.sources[0].at).toBeCloseTo(10.04, 5);
+    expect(ctx.sources[1].at).toBeCloseTo(10.14, 5);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(reactor.states).toEqual(['speaking']);
+    expect(LocalVoice.isSpeaking()).toBe(true);
+    expect(onEnd).not.toHaveBeenCalled();
+
+    tts.release();
+    await done;
+    expect(onEnd).not.toHaveBeenCalled(); // made, but not yet all heard
+    ctx.sources[1].onended();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+    expect(LocalVoice.isSpeaking()).toBe(false);
+    expect(reactor.vols.at(-1)).toBe(0);
+  });
+
+  it('keeps the speed in the model\'s range and leaves out a voice the model does not have', async () => {
+    LocalVoice.speak('Hi.', { voice: 'Nobody', speed: 3 }, {});
+    await flush();
+    expect(tts.calls[0]).toEqual({ text: 'Hi.', voice: undefined, speed: 1.3 });
+  });
+
+  it('stops at once, and tells the caller once', async () => {
+    const onEnd = vi.fn(), onError = vi.fn();
+    const done = LocalVoice.speak('Hello there.', { voice: 'Delia' }, { onEnd, onError });
+    await flush();
+    LocalVoice.stop();
+    expect(ctx.sources.every(s => s.stop.mock.calls.length === 1)).toBe(true);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    await done;
+    ctx.sources.forEach(s => s.onended && s.onended());
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('lets a new speech take over from one in progress', async () => {
+    const first = vi.fn(), second = vi.fn();
+    LocalVoice.speak('One.', {}, { onEnd: first });
+    await flush();
+    LocalVoice.speak('Two.', {}, { onEnd: second });
+    await flush();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+    expect(tts.calls.map(c => c.text)).toEqual(['One.', 'Two.']);
+  });
+
+  it('says so when nothing could be said: no model, or nothing to say', async () => {
+    const onEnd = vi.fn(), onError = vi.fn();
+    LocalVoice._setImport(async () => { throw new Error('offline'); });
+    await LocalVoice.speak('Hello.', {}, { onEnd, onError });
+    expect(onError).toHaveBeenCalledWith('unavailable');
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    await LocalVoice.speak('   ', {}, { onEnd, onError });
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(onEnd).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('CoreVoice with a voice made on the device', () => {
+  const realTheme = globalThis.Theme, realFetch = globalThis.fetch;
+  afterEach(() => { globalThis.Theme = realTheme; globalThis.fetch = realFetch; });
+
+  it('speaks it here, sends nothing to a server, and stops it', async () => {
+    globalThis.Theme = { ...realTheme, current: () => 'nice', getTheme: () => ({ id: 'nice', voice: { provider: 'phonon', voice: 'Delia', speed: 1 } }) };
+    globalThis.fetch = vi.fn();
+    expect(CoreVoice.isLocal()).toBe(true);
+    expect(CoreVoice.canSpeak()).toBe(true);
+    const onEnd = vi.fn();
+    CoreVoice.speak('Hello.', { onEnd });
+    await flush();
+    expect(tts.calls).toEqual([{ text: 'Hello.', voice: 'Delia', speed: 1 }]);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(CoreVoice.isSpeaking()).toBe(true);
+    CoreVoice.stop();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(CoreVoice.isSpeaking()).toBe(false);
+  });
+
+  it('is not local for a theme with a voice from a provider', () => {
+    globalThis.Theme = { ...realTheme, current: () => 'hal-9000', getTheme: () => ({ id: 'hal-9000', voice: { provider: 'elevenlabs', voice: 'hal' } }) };
+    expect(CoreVoice.isLocal()).toBe(false);
+  });
+});
