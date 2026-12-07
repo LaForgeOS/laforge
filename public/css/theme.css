@@ -870,6 +870,33 @@ html:not([data-theme]),
   pointer-events:none;
 }
 
+/* While HAL talks the lens burns with his voice: a white-hot heart
+   opens in the middle of the glass, and red light spills over the black
+   well and the chrome ring around it, with a thin flare across the eye.
+   All three follow --jv-vol and are gone when he is quiet. */
+[data-theme="hal-9000"] .hal-core-lens::before {
+  content:''; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle,
+    #fff7d6 0%, #ffd27a 9%, rgba(255,120,40,0.85) 22%,
+    rgba(255,40,20,0.45) 44%, transparent 66%);
+  opacity:0; transform:scale(0.6); transition:opacity 250ms ease;
+}
+[data-theme="hal-9000"][data-jv-state="speaking"] .hal-core-lens::before {
+  opacity:calc(0.25 + 0.75 * var(--jv-vol, 0));
+  transform:scale(calc(0.6 + 0.55 * var(--jv-vol, 0)));
+}
+[data-theme="hal-9000"] .hal-core-bezel::after {
+  content:''; position:absolute; inset:-16%; border-radius:50%; z-index:3; pointer-events:none;
+  background:
+    radial-gradient(ellipse 48% 1.8% at 50% 50%, rgba(255,214,196,0.9), transparent 100%),
+    radial-gradient(circle, transparent 24%, rgba(255,50,30,0.5) 32%, rgba(255,40,20,0.22) 46%, transparent 64%);
+  mix-blend-mode:screen; opacity:0; transition:opacity 250ms ease;
+}
+[data-theme="hal-9000"][data-jv-state="speaking"] .hal-core-bezel::after {
+  opacity:calc(0.15 + 0.85 * var(--jv-vol, 0));
+  transform:scale(calc(0.94 + 0.1 * var(--jv-vol, 0)));
+}
+
 /* Chat mode — the monitor overlay opens (`.app-main.monitor-active`).
    Drop the monolith chrome, dark well, nameplate, rail, and speaker
    so only the eye remains. The eye scales to 60% of the wrapper
