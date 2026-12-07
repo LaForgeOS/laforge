@@ -54,7 +54,7 @@ const CoreReactor = (() => {
     return el;
   }
 
-  // A theme opts out with `reactor:false` (NICE) or by registering none.
+  // A theme has a reactor when it registers one; one the user made has none.
   function _hasReactor(theme) {
     return !!(theme && theme.reactor && typeof theme.reactor.html === 'function');
   }
@@ -208,7 +208,7 @@ const CoreReactor = (() => {
    * rule on `.jv-pp-reactor`); views that want the reactor as their
    * centerpiece (Space / Schematic / SpaceshipDetail) opt in on render.
    * Router default-hides on every route change so there's no leakage.
-   * A theme without a reactor (NICE) never shows it, whatever the view asks.
+   * A theme without a reactor never shows it, whatever the view asks.
    */
   function setVisible(visible) {
     _wantVisible = !!visible;

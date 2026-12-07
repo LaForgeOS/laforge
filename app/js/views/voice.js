@@ -27,7 +27,7 @@ const VoiceView = (() => {
     return typeof Theme !== 'undefined' && Theme.getTheme && Theme.current ? Theme.getTheme(Theme.current()) : null;
   }
   // A theme with its own centerpiece draws it through CoreReactor; one
-  // without (NICE) gets the plain core, drawn here in the page.
+  // without (a theme the user made) gets the plain core, drawn here in the page.
   function _hasCore() {
     const t = _theme();
     return typeof CoreReactor !== 'undefined' && !!(t && t.reactor && typeof t.reactor.html === 'function');
