@@ -33,7 +33,14 @@ const CoreVoice = (() => {
       ? Theme.current()
       : (document.documentElement.getAttribute('data-theme') || '');
     const t = Theme.getTheme(id);
-    return (t && t.voice) ? t.voice : null;
+    const tv = (t && t.voice) ? t.voice : null;
+    // A voice made on the device is the user's to choose (the voice screen's
+    // picker): their pick stands in for the theme's.
+    if (tv && tv.provider === 'phonon' && typeof Conductor !== 'undefined' && Conductor.voiceChoice) {
+      const own = Conductor.voiceChoice();
+      if (own) return { ...tv, voice: own };
+    }
+    return tv;
   }
 
   const _local = (tv) => !!tv && tv.provider === 'phonon' && typeof LocalVoice !== 'undefined';

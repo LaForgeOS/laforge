@@ -133,6 +133,19 @@ const ChatStore = (() => {
   // The name this account gave its conductor, or '' for the default.
   function conductorName() { return _clean(_read().conductor_name, CONDUCTOR_NAME_MAX); }
 
+  // The voice this account chose for its conductor, by the voice's name in
+  // the on-device model's catalog, or '' for the theme's own.
+  function conductorVoice() { return _clean(_read().conductor_voice, NAME_MAX); }
+
+  function setConductorVoice(name) {
+    const data = _read();
+    const clean = _clean(name, NAME_MAX);
+    if (clean === (data.conductor_voice || '')) return clean;
+    if (clean) data.conductor_voice = clean; else delete data.conductor_voice;
+    _write(data, { type: 'conductor-voice' });
+    return clean;
+  }
+
   // The chats shown beside the conductor's conversation: the ones it has
   // written in, latest first, until the user hides them. Only chats that
   // are still there and not put away.
@@ -591,7 +604,7 @@ const ChatStore = (() => {
 
   return {
     EVENT, TITLE_MAX, NAME_MAX, CONDUCTOR_NAME_MAX,
-    conductorChat, conductorName, setConductorName, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
+    conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
     init, projects, project, createProject, renameProject, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
