@@ -11395,7 +11395,7 @@ body.preview-active .nice-ai {
 .mode-menu-note:empty { display:none; }
 /* One line a row, for a long list: the name, and its note beside it. */
 /* As wide as its longest row (a theme's font may be a wide one), within the window. */
-.mode-menu-compact .mode-menu-pop { width:max-content; min-width:300px; max-width:min(480px, calc(100vw - 16px)); max-height:min(460px, calc(100dvh - var(--app-banner-height, 0px) - 16px)); }
+.mode-menu-compact .mode-menu-pop { width:max-content; min-width:300px; max-width:min(560px, calc(100vw - 16px)); max-height:min(460px, calc(100dvh - var(--app-banner-height, 0px) - 16px)); }
 .mode-menu-compact .mode-menu-item { align-items:center; }
 .mode-menu-compact .mode-menu-check { padding-top:0; }
 .mode-menu-compact .mode-menu-text { flex-direction:row; align-items:baseline; justify-content:space-between; gap:12px; }
