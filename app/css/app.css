@@ -1358,7 +1358,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   display:flex; align-items:center; justify-content:center;
   color:var(--nav-text, var(--text)); text-decoration:none; transition:background .15s;
 }
-.side-voice svg { color:#a596ff; }
+.side-voice svg { color:currentColor; }
 .side-voice:hover, .side-voice.active { background:var(--nav-surface, var(--surface)); }
 .side-voice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 /* Its dots sit inside the outline, clear of it, and never take a fill:
@@ -1376,18 +1376,18 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 [data-theme="lcars"] .side-ship-row > .side-link.side-conductor,
 [data-theme="lcars"] .app-sidebar .side-link.side-conductor.active { color:#000; }
 [data-theme="lcars"] .app-sidebar .side-link.side-conductor.active { background:#cc99ff; }
-[data-theme="lcars"] .side-link.side-conductor svg,
-[data-theme="lcars"] .app-sidebar .side-link.side-conductor.active svg { color:#000; }
 /* Open, it keeps its outline: a light fill, never the solid one a row gets. */
 .app-sidebar .side-link.side-conductor.active { background:var(--nav-surface, var(--surface)); color:var(--nav-text, var(--text)); }
-.app-sidebar .side-link.side-conductor.active svg { color:#a596ff; }
+.app-sidebar .side-link.side-conductor.active svg { color:currentColor; }
 .side-conductor::before, .side-voice::before {
   content:''; position:absolute; inset:0; padding:2px; border-radius:inherit; pointer-events:none;
   background:linear-gradient(90deg, #7fb2ff, #b9a3ff 50%, #ff9ecb);
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite:xor; mask-composite:exclude;
 }
-.side-conductor svg { color:#a596ff; flex-shrink:0; }
+/* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
+.app-sidebar .side-link.side-conductor svg { color:currentColor; opacity:1; }
+.side-conductor svg { flex-shrink:0; }
 .side-conductor > span { flex:0 1 auto; }
 /* ── SSOT: shared hover state for sidebar interactive surfaces ──
    Any element inside .app-sidebar that responds to hover uses the nav
@@ -3052,7 +3052,7 @@ html:not([data-theme]) .app-main,
 /* An empty message takes no room, so the card's gaps stay even. */
 .auth-error:empty { display:none; }
 .auth-submit {
-  padding:10px 16px; background:var(--accent); color:var(--bg); border:none;
+  padding:10px 16px; background:var(--accent); color:var(--on-accent, var(--bg)); border:none;
   font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-bold); letter-spacing:var(--tracking-normal);
   cursor:pointer; transition:opacity .2s; border-radius:var(--radius);
 }
@@ -4796,7 +4796,7 @@ html:not([data-theme]) .app-main,
 .settings-switch input { opacity:0; width:0; height:0; }
 .settings-slider {
   position:absolute; cursor:pointer; inset:0;
-  background:var(--border); border-radius:var(--radius);
+  background:color-mix(in srgb, var(--text-muted) 35%, transparent); border-radius:var(--radius);
   transition:background .2s;
 }
 .settings-slider::before {
@@ -5962,7 +5962,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .cmd-result:hover, .cmd-result.selected { background:var(--surface, var(--bg-alt)); }
 .cmd-result.selected { border-left-color:var(--accent); }
 .cmd-result-label { flex:1; font-size:.82rem; color:var(--text); }
-.cmd-result-type { font-family:var(--font-b); font-size:var(--text-3xs); color:var(--text-dim, var(--text-muted)); letter-spacing:var(--tracking-caps); }
+.cmd-result-type { font-family:var(--font-b); font-size:var(--text-3xs); color:var(--text-muted); letter-spacing:var(--tracking-caps); }
 .cmd-no-results { padding:24px 16px; text-align:center; color:var(--text-muted); font-size:.78rem; }
 
 /* ── Keyboard Shortcut Help ── */
@@ -11755,8 +11755,9 @@ body.preview-active .nice-ai {
 .voice-view { display:flex; flex-direction:column; height:100%; min-height:0; padding-bottom:env(safe-area-inset-bottom, 0px); }
 .voice-head { display:flex; align-items:center; justify-content:space-between; flex-shrink:0; padding:12px 16px; position:relative; z-index:1; }
 .voice-name { display:inline-flex; align-items:center; gap:6px; color:var(--text); font-size:var(--text-base); font-weight:var(--fw-medium); }
-.voice-name svg { color:#a596ff; }
+.voice-name svg { color:currentColor; }
 .voice-close { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:var(--radius); color:var(--text-muted); }
+button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 .voice-close:hover { background:var(--tint, var(--surface)); color:var(--text); }
 .voice-stage { flex:1; min-height:120px; display:flex; align-items:center; justify-content:center; padding:0; border:0; background:none; color:inherit; cursor:default; }
 .voice-view:is([data-state="speaking"], [data-state="thinking"]) .voice-stage { cursor:pointer; }
@@ -11786,7 +11787,7 @@ body.preview-active .nice-ai {
 #voice-mute.is-off::after { content:''; position:absolute; width:22px; height:1.5px; background:currentColor; transform:rotate(-45deg); }
 /* The voice it speaks in, and the list to choose another from. */
 #voice-pick { gap:8px; }
-#voice-pick svg { color:#a596ff; }
+#voice-pick svg { color:currentColor; }
 .voice-view { position:relative; }
 .voice-picker {
   position:absolute; left:50%; bottom:88px; transform:translateX(-50%); z-index:5;
@@ -11817,7 +11818,7 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
 
 /* The conductor's own conversation (#/nice). */
 .nc-browse[hidden] { display:none; }
-.nc-conductor-mark { display:inline-flex; margin-right:2px; color:#a596ff; }
+.nc-conductor-mark { display:inline-flex; margin-right:2px; color:inherit; }
 .nc-conductor-hint { max-width:460px; margin:0 auto; padding:32px 16px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-snug); }
 .nc-conductor-hint p { margin:0; }
 /* Its conversation, and beside it the chats it is working with. */
@@ -11836,7 +11837,7 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
 .nc-pane-body .nc-retry { display:none; }
 /* A message the conductor wrote in a chat. */
 .nc-from { display:flex; align-items:center; justify-content:flex-end; gap:4px; margin-bottom:4px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
-.nc-from svg { color:#a596ff; }
+.nc-from svg { color:currentColor; }
 .nc-msg-conductor .nc-bubble { box-shadow:inset 0 0 0 1px #a596ff; }
 @media (max-width: 900px) {
   .nc-stage.has-panes { flex-direction:column; }
@@ -11963,8 +11964,8 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
 }
 .nc-ctx svg { display:block; }
 .nc-ctx circle { fill:none; stroke-width:2.5; }
-/* --border is transparent in NICE; the track must still show. */
-.nc-ctx-track { stroke:var(--border-hi, var(--border)); }
+/* The empty ring is a wash of the text colour, strong enough to be seen on its own in every theme. */
+.nc-ctx-track { stroke:color-mix(in srgb, currentColor 55%, transparent); }
 .nc-ctx-fill { stroke:currentColor; stroke-linecap:round; }
 .nc-ctx:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .nc-ctx-dot {
@@ -12102,8 +12103,10 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
    text on the theme's dark page. Where the accent is used as ink, the
    theme takes a lighter blue of the same hue. Its sidebar is that blue,
    so the sidebar's quieter text is a soft white, not the page's grey. */
-[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .tc-preview-accent, .docs-nav-btn.active, .docs-nav-btn.active span) { color:#8fb0ea; }
-[data-theme="rx-78-2"] .app-sidebar :is(.side-group-hdr, .side-group-toggle, .side-empty) { color:rgba(255,255,255,0.8); }
+[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .tc-preview-accent, .docs-nav-btn.active, .docs-nav-btn.active span, .kb-row kbd, .auth-tab.active, .auth-consent-note a, .bp-rarity-btn.active, .monitor-link) { color:#8fb0ea; }
+[data-theme="rx-78-2"] .auth-tab.active { border-bottom-color:#8fb0ea; }
+[data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"], [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"] .bp-cselect-opt-label { color:#8fb0ea; }
+[data-theme="rx-78-2"] .app-sidebar :is(.side-group-hdr, .side-group-toggle, .side-empty, .side-group-add) { color:rgba(255,255,255,0.8); }
 /* The Office is the one light theme with coloured status inks: on white they need to be deeper. */
 [data-theme="office"] :is(.mcp-tool-pill--write, .mcp-scope-badge--write) { color:#92400e; border-color:rgba(146,64,14,0.4); background:rgba(146,64,14,0.08); }
 /* 16-BIT's green and red buttons: ink that reads on each. */
@@ -12111,3 +12114,16 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
 [data-theme="16bit"] .btn-danger { color:#fff; }
 /* The Grid's sidebar rows, as bright as its other quiet text. */
 [data-theme="grid"] .app-sidebar .side-link:not(.active):not(.side-conductor) { color:rgba(24,160,251,0.85); }
+/* LCARS under the pointer: its rows and buttons turn a lighter pastel, so their ink stays black. */
+[data-theme="lcars"] .app-sidebar .side-link:hover { color:#000; }
+[data-theme="lcars"] .app-sidebar .side-conductor-row > .side-ship-more,
+[data-theme="lcars"] .app-sidebar .side-conductor-row > .side-ship-more:hover,
+[data-theme="lcars"] .app-sidebar .side-conductor-row.menu-open > .side-ship-more { color:#000; }
+[data-theme="lcars"] .bp-rarity-btn:not(.active):hover svg { color:#000; }
+/* The Office's sidebar buttons darken under the pointer: their icons go white, not the accent blue. */
+:is([data-theme="office"], [data-theme="office-dark"]) .app-sidebar .side-theme-btn:hover,
+:is([data-theme="office"], [data-theme="office-dark"]) .app-sidebar .side-theme-btn:hover svg { color:#fff; }
+/* HAL's primary button stays red under the pointer, so it keeps its dark ink. */
+[data-theme="hal-9000"] .btn-primary:hover { color:var(--on-accent, var(--bg)); }
+/* Cyberpunk's primary button dims to a dark pink under the pointer: its words go white to stay readable. */
+[data-theme="cyberpunk"] .btn-primary:hover { color:#fff; }
