@@ -11831,7 +11831,7 @@ body.preview-active .nice-ai {
 .nc-msg-files { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-bottom:6px; }
 .nc-prompt.is-drop { border-color:var(--border-hi, var(--text-muted)); }
 /* Held down to record: no text selection or touch menu while held. */
-.nc-mic { touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.nc-mic { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .nc-mic.is-rec { background:var(--accent); border-color:var(--accent); color:var(--on-accent, #fff); }
 .nc-model .bp-cselect-trigger { height:30px; font-size:var(--text-sm); }
 /* The model's name gives way on a narrow bar: one line, cut short, never

@@ -59,7 +59,7 @@ module.exports = {
     entitlementsInherit: 'build/entitlements.mac.plist',
     notarize: signing,
     extendInfo: {
-      NSMicrophoneUsageDescription: 'La Forge uses the microphone only when you hold the mic button to speak into the prompt.',
+      NSMicrophoneUsageDescription: 'La Forge uses the microphone only while you dictate into the prompt, from pressing the mic button until you end it.',
     },
   },
 };

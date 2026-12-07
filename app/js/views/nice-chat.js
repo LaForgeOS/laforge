@@ -595,7 +595,7 @@ const NiceChatView = (() => {
             <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
             <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
           </span>
-          ${_speech() ? `<button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Record (press and hold)" aria-pressed="false" title="Press and hold to record">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
+          ${_speech() ? `<button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Dictate" aria-pressed="false" title="Dictate">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
           ${busy
             ? `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`
             : `<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`}
@@ -613,6 +613,8 @@ const NiceChatView = (() => {
     form.addEventListener('submit', (e) => { e.preventDefault(); _submit(); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _submit(); }
+      // Escape ends a recording and keeps what was said in the box.
+      else if (e.key === 'Escape' && _rec) { e.preventDefault(); e.stopPropagation(); _stopRec(); }
     });
     input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); _paintLong(); });
     _el.querySelector('#nc-stop')?.addEventListener('click', () => _stop(_route.id));
@@ -833,7 +835,10 @@ const NiceChatView = (() => {
     return null;
   }
 
-  /* ── Recording: hold the mic to speak into the box ── */
+  /* ── Recording: press the mic to speak into the box ──
+     One press starts it and the next ends it, leaving what was said in the
+     box. Enter (or Send) ends it and sends; Escape ends it. It also ends
+     when the page is hidden, so the microphone never stays on unseen. */
   function _speech() {
     if (typeof window === 'undefined') return null;
     // The desktop app's Chromium has the API but no speech service behind it.
@@ -841,20 +846,31 @@ const NiceChatView = (() => {
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
 
+  const LISTENING = 'Listening… press Enter to send';
+
+  // The button and the box say whether it is recording, on whichever copy
+  // of them is on screen (a redraw swaps both).
+  function _markRec() {
+    const on = !!_rec;
+    const b = _el && _el.querySelector('#nc-mic');
+    if (b) {
+      b.classList.toggle('is-rec', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute('aria-label', on ? 'Stop dictating' : 'Dictate');
+      b.title = on ? 'Stop dictating' : 'Dictate';
+    }
+    const box = _el && _el.querySelector('#nc-input');
+    if (!box) return;
+    if (on) { if (box.placeholder !== LISTENING) { box.dataset.placeholder = box.placeholder; box.placeholder = LISTENING; } }
+    else if (box.dataset.placeholder != null) { box.placeholder = box.dataset.placeholder; delete box.dataset.placeholder; }
+  }
+
   function _wireMic() {
     const btn = _el.querySelector('#nc-mic');
     if (!btn) return;
-    if (_rec) { btn.classList.add('is-rec'); btn.setAttribute('aria-pressed', 'true'); }
-    btn.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      try { btn.setPointerCapture(e.pointerId); } catch {}
-      _startRec();
-    });
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => btn.addEventListener(t, _stopRec));
-    const hold = (e) => e.key === ' ' || e.key === 'Enter';
-    btn.addEventListener('keydown', (e) => { if (!hold(e)) return; e.preventDefault(); if (!e.repeat) _startRec(); });
-    btn.addEventListener('keyup', (e) => { if (!hold(e)) return; e.preventDefault(); _stopRec(); });
+    _markRec();
+    // A click, or Space or Enter on the button: start, or end.
+    btn.addEventListener('click', () => { if (_rec) _stopRec(); else _startRec(); });
   }
 
   function _startRec() {
@@ -867,13 +883,7 @@ const NiceChatView = (() => {
     sr.interimResults = true;
     sr.continuous = true;
     const base = input.value.replace(/\s+$/, '');
-    const rec = _rec = { sr };
-    const mark = (on) => {
-      const b = _el && _el.querySelector('#nc-mic');
-      if (!b) return;
-      b.classList.toggle('is-rec', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    };
+    const rec = _rec = { sr, send: false };
     sr.onresult = (ev) => {
       let said = '';
       for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
@@ -890,26 +900,25 @@ const NiceChatView = (() => {
       else if (why === 'network') _tell('Recording didn\'t work', 'The speech service could not be reached.');
       else if (why !== 'no-speech' && why !== 'aborted') _tell('Recording didn\'t work', 'Try again.');
     };
-    // A release anywhere ends it, even once a redraw has swapped the button.
-    const release = (e) => { if (e.type === 'pointerup' || e.key === ' ' || e.key === 'Enter') _stopRec(); };
-    window.addEventListener('pointerup', release, true);
-    window.addEventListener('keyup', release, true);
-    window.addEventListener('blur', _stopRec);
-    rec.done = () => {
-      window.removeEventListener('pointerup', release, true);
-      window.removeEventListener('keyup', release, true);
-      window.removeEventListener('blur', _stopRec);
-    };
+    const hidden = () => { if (typeof document !== 'undefined' && document.hidden) _stopRec(); };
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', hidden);
+    rec.done = () => { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', hidden); };
     sr.onend = () => {
       rec.done();
-      if (_rec === rec) _rec = null;
-      mark(false);
+      const live = _rec === rec;
+      if (live) _rec = null;
+      _markRec();
       // Back to the box, but not on a touch screen, where it pops the keyboard.
       const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
       if (!touch) _el?.querySelector('#nc-input')?.focus({ preventScroll: true });
+      // Ended by Enter or Send: its last words are in the box now, so it goes.
+      if (live && rec.send) _submit();
     };
-    mark(true);
-    try { sr.start(); } catch { rec.done(); _rec = null; mark(false); }
+    try { sr.start(); } catch { rec.done(); _rec = null; _markRec(); return; }
+    _markRec();
+    // The box takes the keys while it listens: Enter sends, Escape ends.
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (!touch) input.focus({ preventScroll: true });
   }
 
   function _stopRec() {
@@ -1051,6 +1060,9 @@ const NiceChatView = (() => {
   function _submit() {
     const input = _el && _el.querySelector('#nc-input');
     if (!input) return;
+    // Still recording: it ends first, so its last words reach the box, and
+    // its end sends (see _startRec).
+    if (_rec) { _rec.send = true; _stopRec(); return; }
     const text = input.value.trim();
     const place = _place();
     const files = _files[place] || [];
