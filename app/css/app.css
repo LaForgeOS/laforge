@@ -1350,9 +1350,12 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 /* The conductor's button, above Projects: the one control with a gradient
    outline. The ring is a masked layer, so it sits on any sidebar colour,
    see-through ones included. */
-.side-link.side-conductor {
-  position:relative; justify-content:center; gap:8px; flex-shrink:0;
-  margin:4px 4px 10px; padding:9px 14px; border-radius:999px;
+.side-conductor-row { flex-shrink:0; margin:4px 4px 10px; }
+.side-conductor-row > .side-ship-more { right:8px; border-radius:999px; }
+.app-sidebar .side-conductor-row .side-rename { height:38px; margin:0; border-radius:999px; text-align:center; }
+.side-ship-row > .side-link.side-conductor {
+  position:relative; justify-content:center; gap:8px;
+  padding:9px 40px; border-radius:999px;
   color:var(--nav-text, var(--text)); font-weight:var(--fw-medium);
 }
 /* Open, it keeps its outline: a light fill, never the solid one a row gets. */

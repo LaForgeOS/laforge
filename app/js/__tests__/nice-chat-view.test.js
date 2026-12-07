@@ -1846,28 +1846,21 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(ChatStore.chats()).toEqual([]);
   });
 
-  it('wears the theme\'s name until its owner types one, in place', () => {
+  it('wears the theme\'s name until its owner gives it one, and follows a rename made elsewhere', () => {
     theme('office', 'Dwight');
     mount('/nice');
     expect(el.querySelector('.nc-title').textContent).toBe('Dwight');
     expect(el.querySelector('#nc-input').placeholder).toBe('Ask Dwight…');
+    // The name is changed from its button in the sidebar, not here.
+    expect(el.querySelector('.nc-head-conductor button')).toBeNull();
 
-    el.querySelector('[data-act="conductor-rename"]').click();
-    const box = el.querySelector('.nc-title-input');
-    expect(box.value).toBe('');
-    expect(box.placeholder).toBe('Dwight');
-    box.value = '<b>Geordi</b>';
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(Conductor.name()).toBe('<b>Geordi</b>');
+    Conductor.rename('<b>Geordi</b>');
     expect(el.querySelector('.nc-title').textContent).toBe('<b>Geordi</b>');
     expect(el.querySelector('.nc-title').innerHTML).not.toContain('<b>');
     expect(el.querySelector('#nc-input').placeholder).toBe('Ask <b>Geordi</b>…');
 
     // Cleared, it goes back to the theme's.
-    el.querySelector('[data-act="conductor-rename"]').click();
-    const again = el.querySelector('.nc-title-input');
-    again.value = '';
-    again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    Conductor.rename('');
     expect(el.querySelector('.nc-title').textContent).toBe('Dwight');
   });
 
