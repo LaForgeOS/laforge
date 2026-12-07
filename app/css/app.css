@@ -1351,7 +1351,11 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
    outline. The ring is a masked layer, so it sits on any sidebar colour,
    see-through ones included. */
 .side-conductor-row { flex-shrink:0; margin:4px 4px 10px; }
-.side-conductor-row > .side-ship-more { right:8px; border-radius:999px; }
+/* Its dots sit inside the outline, clear of it, and never take a fill:
+   only their colour changes under the pointer or with the menu open. */
+.app-sidebar .side-conductor-row > .side-ship-more { right:14px; width:24px; height:24px; border-radius:999px; background:transparent; }
+.app-sidebar .side-conductor-row > .side-ship-more:hover,
+.app-sidebar .side-conductor-row.menu-open > .side-ship-more { background:transparent; color:var(--nav-text, var(--text)); }
 .app-sidebar .side-conductor-row .side-rename { height:38px; margin:0; border-radius:999px; text-align:center; }
 .side-ship-row > .side-link.side-conductor {
   position:relative; justify-content:center; gap:8px;
@@ -11781,7 +11785,6 @@ body.preview-active .nice-ai {
 /* Under the text a reply had when it was stopped. */
 .nc-stopped { margin-top:var(--space-sm); font-size:var(--text-xs); }
 /* Above the buttons: what a long message will cost (price by size), on a line of its own so the total is never cut. */
-.nc-long { margin:0; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
 .nc-retry {
   margin-top:8px; padding:4px 12px; border:1px solid var(--border); border-radius:calc(var(--radius) * .8);
   background:transparent; color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); cursor:pointer;
