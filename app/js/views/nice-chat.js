@@ -277,8 +277,9 @@ const NiceChatView = (() => {
     const msgs = ChatStore.messages(chat.id);
     const name = Conductor.name();
     const hint = msgs.length ? '' : `<div class="nc-conductor-hint">
-        <p>${_esc(name)} can see every project and chat here. Ask what is going on in one, or across all of them.</p>
+        <p>${_esc(name)} can see every project and chat here. Ask what is going on in one, or have it put a model to work and pass the result to another.</p>
       </div>`;
+    const panes = ChatStore.conductorPanes();
     return `<header class="nc-head nc-head-conductor">
         <div class="nc-head-name">
           <span class="nc-conductor-mark" aria-hidden="true">${Utils.icon('sparkle', 'icon-sm')}</span>
@@ -286,9 +287,43 @@ const NiceChatView = (() => {
           <button type="button" class="nc-head-btn" data-act="conductor-rename" aria-label="Rename ${_attr(name)}" title="Rename">${Utils.icon('edit', 'icon-sm')}</button>
         </div>
       </header>
-      <div class="nc-thread" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
-        <div class="nc-thread-inner">${hint}${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
+      <div class="nc-stage${panes.length ? ' has-panes' : ''}">
+        <div class="nc-thread" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
+          ${hint}<div class="nc-thread-inner">${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
+        </div>
+        <div class="nc-panes" id="nc-panes" role="group" aria-label="Chats ${_attr(name)} is working with"${panes.length ? '' : ' hidden'}>${panes.map(_paneHTML).join('')}</div>
       </div>`;
+  }
+
+  /* ── The chats the conductor works with, beside its own ──
+     Each is one of the user's chats, shown as it is written: the message
+     the conductor sent and the model's reply. Its title opens the chat;
+     the cross takes it off this screen and leaves the chat as it is. */
+  const PANE_MSGS = 6;
+  function _paneHTML(c) {
+    const project = c.project_id ? ChatStore.project(c.project_id) : null;
+    const title = c.title || 'New chat';
+    const msgs = ChatStore.messages(c.id).slice(-PANE_MSGS);
+    return `<section class="nc-pane" data-pane="${_attr(c.id)}" aria-label="${_attr(title)}">
+        <header class="nc-pane-head">
+          <a class="nc-pane-title" href="#/chat/${encodeURIComponent(c.id)}" title="Open this chat">${_esc(title)}</a>
+          <span class="nc-pane-meta">${project ? _esc(project.name) + ' · ' : ''}${_esc(_label(_chatModel(c)))}</span>
+          <button type="button" class="nc-head-btn nc-pane-close" data-act="pane-close" data-id="${_attr(c.id)}" aria-label="Hide ${_attr(title)}" title="Hide">${Utils.icon('x', 'icon-xs')}</button>
+        </header>
+        <div class="nc-pane-body">${msgs.map(m => _msgHTML(c, m)).join('')}</div>
+      </section>`;
+  }
+
+  function _paintPanes() {
+    const host = _el && _route && _route.conductor ? _el.querySelector('#nc-panes') : null;
+    if (!host) return;
+    const panes = ChatStore.conductorPanes();
+    const html = panes.map(_paneHTML).join('');
+    if (_drawn.get(host) !== html) { host.innerHTML = html; _drawn.set(host, html); }
+    host.hidden = !panes.length;
+    host.parentElement.classList.toggle('has-panes', panes.length > 0);
+    // Each shows its latest words.
+    host.querySelectorAll('.nc-pane-body').forEach(b => { b.scrollTop = b.scrollHeight; });
   }
 
   function _chatHTML(chat, project) {
@@ -327,7 +362,7 @@ const NiceChatView = (() => {
   // Paints whichever chat is on screen, so two chats streaming at once
   // never skip the one being read.
   function _paintLive() {
-    if (_el && _route && _route.kind === 'chat' && _shown === 'page') _paintThread();
+    if (_el && _route && _route.kind === 'chat' && _shown === 'page') { _paintThread(); _paintPanes(); }
   }
 
   function _msgHTML(chat, m) {
@@ -336,6 +371,10 @@ const NiceChatView = (() => {
         ? `<div class="nc-msg-files">${m.files.map(f => `<span class="nc-file">${_fileIcon(f.kind)}<span class="nc-file-name">${_esc(f.name)}</span></span>`).join('')}</div>`
         : '';
       const bubble = m.text ? `<div class="nc-bubble">${_esc(m.text)}</div>` : '';
+      // Written by the conductor, not typed here: it says so.
+      if (m.from === 'conductor' && typeof Conductor !== 'undefined') {
+        return `<div class="nc-msg nc-msg-user nc-msg-conductor" data-id="${_attr(m.id)}"><div class="nc-from">${Utils.icon('sparkle', 'icon-xs')}<span>${_esc(Conductor.name())} asked</span></div>${bubble}</div>`;
+      }
       return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}</div>`;
     }
     const who = `<div class="nc-who">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m)}</div>`;
@@ -539,7 +578,7 @@ const NiceChatView = (() => {
 
   function _promptHTML(chat) {
     const busy = chat && _turns.has(chat.id);
-    const where = _route.kind === 'project' ? 'Start a chat in this project…' : chat && ChatStore.messages(chat.id).length ? 'Reply…' : _isConductor(chat) ? `Ask ${Conductor.name()}…` : 'Ask NICE…';
+    const where = _route.kind === 'project' ? 'Start a chat in this project…' : _isConductor(chat) ? `Ask ${Conductor.name()}…` : chat && ChatStore.messages(chat.id).length ? 'Reply…' : 'Ask NICE…';
     return `<div class="nc-dock">
       <form class="nc-prompt" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
@@ -694,6 +733,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'browse') _toggleBrowse(btn);
     else if (btn.dataset.act === 'side') _setSide(!_sideOpen);
     else if (btn.dataset.act === 'chat-menu') _toggleChatMenu(btn);
+    else if (btn.dataset.act === 'pane-close') ChatStore.hideConductorPane(btn.dataset.id);
     else if (btn.dataset.act === 'conductor-rename') { const c = _route && _route.kind === 'chat' ? ChatStore.chat(_route.id) : null; if (_isConductor(c)) _renameInPlace(c); }
     else if (btn.dataset.act === 'side-close') _setSide(false);
     else if (btn.dataset.act === 'side-view-live') { if (_desk()) _setLive(true); else _setFrame(true); }
@@ -903,8 +943,13 @@ const NiceChatView = (() => {
       else _show();
       return;
     }
-    // The conductor was renamed (here or in another tab): its screen says so.
-    if (change.type === 'conductor') { if (_route.conductor) _repaintKeepingFocus(); return; }
+    // The conductor was renamed (here or in another tab): its screen says
+    // so, and so does every message it wrote in a chat.
+    if (change.type === 'conductor') { if (_route.kind === 'chat') _repaintKeepingFocus(); return; }
+    // A chat came to stand beside the conductor, or left.
+    if (change.type === 'conductor-panes') { _paintPanes(); return; }
+    // One of the chats beside it moved on.
+    if (_route.conductor && change.type === 'message' && change.chatId !== _route.id) { _paintPanes(); return; }
     if (_route.kind === 'chat') {
       // A reply landing grows the conversation: a long message's price follows.
       if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintLong(); return; }
@@ -932,6 +977,7 @@ const NiceChatView = (() => {
     if (!chat || !inner || !thread) { _paint(); return; }
     const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
     _patchMessages(inner, chat);
+    if (inner.children.length) thread.querySelector('.nc-conductor-hint')?.remove();
     const title = _el.querySelector('.nc-title');
     if (title) title.textContent = _titleOf(chat);
     _paintSend(chat);
@@ -1025,6 +1071,8 @@ const NiceChatView = (() => {
     delete _draft[place];
     delete _files[place];
     input.value = '';
+    // A box that grew for a long message goes back to one line.
+    _grow(input);
     _paintFiles();
     if (!chatId) {
       const chat = ChatStore.createChat({ projectId: _route.kind === 'project' ? _route.id : null, model });
@@ -1483,6 +1531,7 @@ const NiceChatView = (() => {
       // The conductor looks across the projects and chats with its own
       // tools, and never at the web.
       const conductor = _isConductor(chat);
+      if (conductor) _conducting = { chatId, turn, chats: new Set() };
       const browse = !conductor && !!(chat && chat.browse);
       search = browse && _canSearch(model);
       // With web search on, the model searches itself (nice-ai switches on
@@ -1519,6 +1568,7 @@ const NiceChatView = (() => {
         result = await convo.send(prompt + linked, attachments || undefined);
       }
     } catch (e) { failure = e; }
+    if (_conducting && _conducting.turn === turn) _conducting = null;
 
     if (_turns.get(chatId) === turn) _turns.delete(chatId);
     _clearLive(pending.id, turn);
@@ -1655,6 +1705,8 @@ const NiceChatView = (() => {
     const turn = _turns.get(chatId);
     if (!turn) return;
     turn.stop = true;
+    // Stopping the conductor stops the replies it is waiting for.
+    if (_conducting && _conducting.turn === turn) [..._conducting.chats].forEach(id => _stop(id));
     // A streamed reply stops reading at once; a whole one (web search)
     // can't be cut off, and its reply is dropped when it lands. Each send
     // reads the chat afresh, so the next one needn't wait.
@@ -1668,6 +1720,43 @@ const NiceChatView = (() => {
     if (last) ChatStore.updateMessage(chatId, last.id, { status: 'stopped', text: partial });
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
   }
+
+  /* ── What the conductor has done in other chats ──
+     Conductor's tools call these (setRunner below). A message it sends is
+     a user turn in that chat, marked as its own, answered by that chat's
+     model through _reply like any other; the chat comes to stand beside
+     the conductor's conversation. */
+  let _conducting = null; // { chatId, turn, chats } while the conductor answers
+
+  async function _conductorAsk(chatId, text) {
+    const chat = ChatStore.chat(chatId);
+    if (!chat || chat.conductor || chat.archived_at) return { error: 'That chat is gone.' };
+    if (_conducting && _conducting.turn.stop) return { error: 'The user stopped this.' };
+    if (_turns.has(chatId)) return { error: 'That chat is in the middle of a reply. Read it again when it has finished.' };
+    const model = _chatModel(chat);
+    if (!_onKey(model) && !_signedIn()) return { error: 'The user is signed out, so ' + _label(model) + ' cannot answer.' };
+    const sent = ChatStore.addMessage(chatId, { role: 'user', text, from: 'conductor' });
+    if (!sent) return { error: 'The message could not be saved.' };
+    ChatStore.showConductorPane(chatId);
+    if (_conducting) _conducting.chats.add(chatId);
+    try { await _reply(chatId, model, null); }
+    finally { if (_conducting) _conducting.chats.delete(chatId); }
+    const msgs = ChatStore.messages(chatId);
+    const at = msgs.findIndex(m => m.id === sent.id);
+    const reply = at >= 0 ? msgs.slice(at + 1).find(m => m.role === 'assistant') : null;
+    return { chat: ChatStore.chat(chatId) || chat, reply: reply || { status: 'error', text: 'No reply came back.' } };
+  }
+
+  async function _conductorStart({ projectId, model, title, text }) {
+    if (_conducting && _conducting.turn.stop) return { error: 'The user stopped this.' };
+    const use = model ? _canon(model) : _defaultModel();
+    const chat = ChatStore.createChat({ projectId: projectId || null, model: use, title: title || '' });
+    const effort = _chatEffort(null, use);
+    if (effort) ChatStore.setChatEffort(chat.id, effort);
+    return _conductorAsk(chat.id, text);
+  }
+
+  if (typeof Conductor !== 'undefined' && Conductor.setRunner) Conductor.setRunner({ ask: _conductorAsk, start: _conductorStart });
 
   async function _retry(chatId, replyId) {
     if (!chatId || _turns.has(chatId)) return;
@@ -1960,7 +2049,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, _chatMarkdown, _resetForTest };
 })();
