@@ -76,7 +76,7 @@ const VaultView = (() => {
               <h4 class="vault-subsection-title">Uses credit</h4>
               <p class="vault-subsection-note">${signedIn
                 ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Billing page</a>.'
-                : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply; the chat shows about what a message costs before it goes once that passes 5¢.</p>
+                : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply. Under each reply, the chat shows the tokens it used.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>

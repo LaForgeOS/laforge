@@ -1372,6 +1372,12 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   padding:9px 40px; border-radius:999px;
   color:var(--nav-text, var(--text)); font-weight:var(--fw-medium);
 }
+/* LCARS fills every sidebar row with a pastel block: its text is the block's ink, not the page's. */
+[data-theme="lcars"] .side-ship-row > .side-link.side-conductor,
+[data-theme="lcars"] .app-sidebar .side-link.side-conductor.active { color:#000; }
+[data-theme="lcars"] .app-sidebar .side-link.side-conductor.active { background:#cc99ff; }
+[data-theme="lcars"] .side-link.side-conductor svg,
+[data-theme="lcars"] .app-sidebar .side-link.side-conductor.active svg { color:#000; }
 /* Open, it keeps its outline: a light fill, never the solid one a row gets. */
 .app-sidebar .side-link.side-conductor.active { background:var(--nav-surface, var(--surface)); color:var(--nav-text, var(--text)); }
 .app-sidebar .side-link.side-conductor.active svg { color:#a596ff; }
@@ -3131,6 +3137,7 @@ html:not([data-theme]) .app-main,
 .profile-row:last-child { border-bottom:none; }
 .profile-row-label { font-size:var(--text-sm); color:var(--text); }
 .profile-row-val { font-family:var(--font-b); font-size:var(--text-sm); color:var(--text-muted); }
+.profile-callsign { color:var(--accent); letter-spacing:.1em; }
 .profile-action-btn {
   display:flex; align-items:center; gap:8px;
   padding:10px 14px; background:none; border:var(--border-width) solid var(--border);
@@ -4782,7 +4789,7 @@ html:not([data-theme]) .app-main,
 .settings-row:last-child { border-bottom:none; }
 .settings-row-info { flex:1; min-width:0; }
 .settings-row-name { font-family:var(--font-b); font-size:var(--text-sm); display:block; color:var(--text); }
-.settings-row-desc { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-dim); display:block; margin-top:2px; }
+.settings-row-desc { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; }
 
 /* Toggle switch */
 .settings-switch { position:relative; display:inline-block; width:36px; height:20px; flex-shrink:0; }
@@ -5900,7 +5907,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 /* ── Skip to Content (a11y) ── */
 .skip-to-content {
   position:absolute; top:-40px; left:0; z-index:999;
-  background:var(--accent); color:var(--bg); padding:8px 16px;
+  background:var(--accent); color:var(--on-accent, var(--bg)); padding:8px 16px;
   font-family:var(--font-b); font-size:.75rem; text-decoration:none;
   transition:top .2s;
 }
@@ -9092,6 +9099,9 @@ html:has(.space-reactor) .jv-pp-reactor {
   gap: 10px;
 }
 .vault-subsection-note { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; }
+/* Its link reads as part of the sentence, underlined: never the browser's own blue. */
+.vault-subsection-note a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+.vault-subsection-note a:hover { color:var(--text); }
 
 @media (max-width: 768px) {
   .vault-stack-grid { grid-template-columns: 1fr; }
@@ -9227,7 +9237,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-packs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
 /* Pack shortcuts: a light fill (NICE keeps secondary buttons borderless),
    the chosen one outlined in ink. */
-.wallet-packs .wallet-pack.btn { background:var(--tint, var(--bg-alt)); }
+.wallet-packs .wallet-pack.btn { background:var(--tint, var(--bg-alt)); color:var(--text-muted); }
 .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); color:var(--text); font-weight:var(--fw-medium); }
 .wallet-buys-intro { margin:0 0 8px; }
 .wallet-buys { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:16px; }
@@ -12086,3 +12096,18 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
   border:1px solid var(--border-hi, var(--accent)); border-radius:var(--radius);
   background:var(--bg); color:var(--text); font-family:var(--font-b); font-size:var(--text-sm);
 }
+
+/* ── Contrast corrections by theme ──
+   RX-78-2's accent is a dark blue: right for fills, too dark to read as
+   text on the theme's dark page. Where the accent is used as ink, the
+   theme takes a lighter blue of the same hue. Its sidebar is that blue,
+   so the sidebar's quieter text is a soft white, not the page's grey. */
+[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .tc-preview-accent, .docs-nav-btn.active, .docs-nav-btn.active span) { color:#8fb0ea; }
+[data-theme="rx-78-2"] .app-sidebar :is(.side-group-hdr, .side-group-toggle, .side-empty) { color:rgba(255,255,255,0.8); }
+/* The Office is the one light theme with coloured status inks: on white they need to be deeper. */
+[data-theme="office"] :is(.mcp-tool-pill--write, .mcp-scope-badge--write) { color:#92400e; border-color:rgba(146,64,14,0.4); background:rgba(146,64,14,0.08); }
+/* 16-BIT's green and red buttons: ink that reads on each. */
+[data-theme="16bit"] .btn-primary { color:#10131f; text-shadow:none; }
+[data-theme="16bit"] .btn-danger { color:#fff; }
+/* The Grid's sidebar rows, as bright as its other quiet text. */
+[data-theme="grid"] .app-sidebar .side-link:not(.active):not(.side-conductor) { color:rgba(24,160,251,0.85); }
