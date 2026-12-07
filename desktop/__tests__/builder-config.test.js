@@ -14,9 +14,9 @@ const load = (env = {}) => {
 afterEach(() => { for (const k of ENV) delete process.env[k]; delete require.cache[require.resolve(PATH)]; });
 
 describe('the desktop build config', () => {
-  it('builds unsigned, with no hardened runtime or notarizing, when no identity is set', () => {
+  it('signs ad hoc, with no hardened runtime or notarizing, when no identity is set', () => {
     const { mac } = load();
-    expect(mac.identity).toBeNull();
+    expect(mac.identity).toBe('-');
     expect(mac.hardenedRuntime).toBe(false);
     expect(mac.notarize).toBe(false);
   });
