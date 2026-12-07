@@ -6,7 +6,10 @@
    tests, bundles or source-only files (as scripts/build-site.js leaves them
    out of the website).
 
-   Signing and notarizing are off unless their environment is set:
+   Without a certificate the Mac app is signed ad hoc ("-"): no Apple
+   account, but a whole, valid seal, which Apple silicon needs to run a
+   downloaded app at all. Developer ID signing and notarizing are off unless
+   their environment is set:
      MAC_SIGN_IDENTITY   the Developer ID Application certificate's name in
                          the keychain, e.g. "Developer ID Application: Name (TEAMID)"
      APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
@@ -48,8 +51,9 @@ module.exports = {
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',
     target: [{ target: 'dmg' }, { target: 'zip' }],
-    // null: build unsigned. Set MAC_SIGN_IDENTITY to sign.
-    identity: signing ? process.env.MAC_SIGN_IDENTITY : null,
+    // "-": sign ad hoc, with no certificate. Set MAC_SIGN_IDENTITY to sign
+    // with a Developer ID.
+    identity: signing ? process.env.MAC_SIGN_IDENTITY : '-',
     hardenedRuntime: signing,
     entitlements: 'build/entitlements.mac.plist',
     entitlementsInherit: 'build/entitlements.mac.plist',

@@ -31,12 +31,12 @@ The desktop app:
 cd desktop
 npm ci
 npm start            # run it from the repository
-npm run build:mac    # La Forge.app as a .dmg and .zip in desktop/dist/, unsigned
+npm run build:mac    # La Forge.app as a .dmg and .zip in desktop/dist/, signed ad hoc (no Apple account)
 ```
 
 To sign and notarize the Mac build, set `MAC_SIGN_IDENTITY` (a Developer ID Application certificate in your keychain) and either `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`, or `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. See `desktop/electron-builder.config.js`.
 
-The built app keeps its data where `npm start` does (`~/Library/Application Support/nice-spaceship-desktop` on a Mac), so sign-in and saved API keys carry over, and only one of the two runs at a time. An unsigned build asks for Keychain access the first time it reads a saved key; each new unsigned build asks again.
+The built app keeps its data where `npm start` does (`~/Library/Application Support/nice-spaceship-desktop` on a Mac), so sign-in and saved API keys carry over, and only one of the two runs at a time. A build without a Developer ID asks for Keychain access the first time it reads a saved key; each new such build asks again.
 
 ## History
 
