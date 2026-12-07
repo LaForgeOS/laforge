@@ -213,7 +213,30 @@ describe('NiceChatView', () => {
     mount('/chat/' + chat.id, { id: chat.id });
     await flush();
     const costs = [...el.querySelectorAll('.nc-msg-assistant .nc-cost')].map(n => n.textContent);
-    expect(costs).toEqual(['1,240 in · 380 out · $0.0016']);
+    expect(costs).toEqual(['1,620 tokens · 1,240 in · 380 out']);
+    // The dollars are a hover away, not in the line.
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').title).toBe('$0.0016 from your credit');
+  });
+
+  it('shows a free reply\'s tokens too, as its provider counted them', async () => {
+    mount('/');
+    replies = [{ text: 'Hello', done: true, calls: [{ model: 'gemini-2-5-flash', downgraded: false, inputTokens: 412, outputTokens: 9 }] }];
+    type('Hi');
+    send();
+    await settle();
+    const cost = el.querySelector('.nc-msg-assistant .nc-cost');
+    expect(cost.textContent).toBe('421 tokens · 412 in · 9 out · Free');
+    expect(cost.title).toBe('Free: nothing came off your credit');
+  });
+
+  it('falls back to dollars for a paid reply whose tokens were not recorded', async () => {
+    const chat = ChatStore.createChat({ model: 'grok-4-3' });
+    ChatStore.addMessage(chat.id, { role: 'user', text: 'Hi' });
+    const done = ChatStore.addMessage(chat.id, { role: 'assistant', text: 'Hello', model: 'grok-4-3' });
+    ChatStore.updateMessage(chat.id, done.id, { costMicros: 1600 });
+    mount('/chat/' + chat.id, { id: chat.id });
+    await flush();
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('$0.0016');
   });
 
   it('still shows a reply charged in tokens before billing by real tokens as its tokens', async () => {
@@ -1418,7 +1441,7 @@ describe('NiceChatView effort', () => {
     expect(reply).toMatchObject({ costMicros: 1600, tokensIn: 1240, tokensOut: 380 });
     expect(reply.cost).toBeUndefined();
     expect(reply.model).toBe('grok-4-3');
-    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('1,240 in · 380 out · $0.0016');
+    expect(el.querySelector('.nc-msg-assistant .nc-cost').textContent).toBe('1,620 tokens · 1,240 in · 380 out');
   });
 
   it('adds up what each call of a reply cost, and names the model that answered last', async () => {
@@ -1620,7 +1643,7 @@ describe('NiceChatView effort', () => {
     await flush();
     expect(reply()).toMatchObject({ status: 'stopped', text: 'Some text', costMicros: 4200, tokensIn: 300, tokensOut: 220 });
     const who = el.querySelector(`.nc-msg-assistant[data-id="${reply().id}"] .nc-who`).textContent;
-    expect(who).toContain('300 in · 220 out · $0.0042');
+    expect(who).toContain('520 tokens · 300 in · 220 out');
 
     // A second stop: Retry runs, is stopped too, and the first call's late
     // answer (if any) can't put its price on the new reply.

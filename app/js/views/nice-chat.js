@@ -470,8 +470,14 @@ const NiceChatView = (() => {
     const by = calls[calls.length - 1].model;
     const named = by && by !== model ? { model: by } : {};
     const costed = calls.filter(c => c.cost && typeof c.cost.micros === 'number');
-    // A free reply (or one moved to the free model) costs nothing.
-    if (!costed.length) return calls.every(c => c.downgraded || (typeof TokenConfig !== 'undefined' && TokenConfig.isFreeModel(c.model))) ? { costMicros: 0, ...named } : named;
+    // A free reply (or one moved to the free model) costs nothing, and
+    // still says the tokens it used, as its provider counted them.
+    if (!costed.length) {
+      const free = calls.every(c => c.downgraded || (typeof TokenConfig !== 'undefined' && TokenConfig.isFreeModel(c.model)));
+      if (!free) return named;
+      const used = (k) => calls.reduce((n, c) => n + (Number(c[k]) || 0), 0);
+      return { costMicros: 0, ...(used('inputTokens') ? { tokensIn: used('inputTokens'), tokensOut: used('outputTokens') } : {}), ...named };
+    }
     const sum = (k) => costed.reduce((n, c) => n + (Number(c.cost[k]) || 0), 0);
     return { costMicros: sum('micros'), tokensIn: sum('tokens_in'), tokensOut: sum('tokens_out'), ...named };
   }
@@ -499,17 +505,25 @@ const NiceChatView = (() => {
   function _costHTML(m) {
     // A stopped reply shows what it cost too: it pays for what it wrote.
     if (m.status && m.status !== 'stopped') return '';
-    let text = '';
+    // In tokens: all it used, then what went in and what came out. What
+    // that came to in dollars is the tip, and on the Billing page.
+    let text = '', tip = 'What this reply cost from your credit';
     if (typeof m.costMicros === 'number') {
       const n = (v) => TokenConfig.formatTokens(v);
-      text = m.costMicros
-        ? (typeof m.tokensIn === 'number' ? `${n(m.tokensIn)} in · ${n(m.tokensOut || 0)} out · ` : '') + TokenConfig.formatDollars(m.costMicros)
-        : 'Free';
+      const total = typeof m.tokensIn === 'number' ? m.tokensIn + (m.tokensOut || 0) : 0;
+      const used = total ? `${n(total)} ${total === 1 ? 'token' : 'tokens'} · ${n(m.tokensIn)} in · ${n(m.tokensOut || 0)} out` : '';
+      if (m.costMicros) {
+        text = used || TokenConfig.formatDollars(m.costMicros);
+        tip = `${TokenConfig.formatDollars(m.costMicros)} from your credit`;
+      } else {
+        text = used ? used + ' · Free' : 'Free';
+        tip = 'Free: nothing came off your credit';
+      }
     } else if (typeof m.cost === 'number') {
       text = m.cost ? `${m.cost.toLocaleString()} ${m.cost === 1 ? 'token' : 'tokens'}` : 'Free';
     }
     if (!text) return '';
-    return `<span class="nc-cost" title="What this reply cost from your credit">${_esc(text)}</span>`;
+    return `<span class="nc-cost" title="${_attr(tip)}">${_esc(text)}</span>`;
   }
 
   function _fileIcon(kind) {

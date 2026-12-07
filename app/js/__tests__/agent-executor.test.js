@@ -1592,7 +1592,7 @@ describe('AgentExecutor — _callLLM fallback', () => {
     expect(result.error).not.toBe(true);
     expect(result.text).toContain('ok');
     // The turn reports the model that answered, so a reply is priced by it.
-    expect(result.calls).toEqual([{ model: 'claude-4-6-sonnet', downgraded: false, inputTokens: 1 }]);
+    expect(result.calls).toEqual([{ model: 'claude-4-6-sonnet', downgraded: false, inputTokens: 1, outputTokens: 1 }]);
   });
 
   it('reports the free model nice-ai switched to when the user couldn\'t pay', async () => {
