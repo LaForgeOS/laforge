@@ -133,6 +133,34 @@ const ChatStore = (() => {
   // The name this account gave its conductor, or '' for the default.
   function conductorName() { return _clean(_read().conductor_name, CONDUCTOR_NAME_MAX); }
 
+  // The chats shown beside the conductor's conversation: the ones it has
+  // written in, latest first, until the user hides them. Only chats that
+  // are still there and not put away.
+  const CONDUCTOR_PANES_MAX = 3;
+  function conductorPanes() {
+    const data = _read();
+    const own = data.chats.find(c => c.conductor);
+    if (!own || !Array.isArray(own.panes)) return [];
+    return own.panes.map(id => data.chats.find(c => c.id === id)).filter(c => c && !c.archived_at && !c.conductor);
+  }
+
+  function _setPanes(next) {
+    const data = _read();
+    const own = data.chats.find(c => c.conductor);
+    if (!own) return;
+    const had = JSON.stringify(own.panes || []);
+    const ids = next(Array.isArray(own.panes) ? own.panes : []).slice(0, CONDUCTOR_PANES_MAX);
+    if (JSON.stringify(ids) === had) return;
+    if (ids.length) own.panes = ids; else delete own.panes;
+    _write(data, { type: 'conductor-panes' });
+  }
+  function showConductorPane(chatId) {
+    const c = _read().chats.find(x => x.id === chatId);
+    if (!c || c.conductor) return;
+    _setPanes(list => [chatId, ...list.filter(id => id !== chatId)]);
+  }
+  function hideConductorPane(chatId) { _setPanes(list => list.filter(id => id !== chatId)); }
+
   function setConductorName(name) {
     const data = _read();
     const clean = _clean(name, CONDUCTOR_NAME_MAX);
@@ -284,6 +312,8 @@ const ChatStore = (() => {
       model: msg.model || null,
       created_at: _now(),
       ...(msg.status ? { status: msg.status } : {}),
+      // Written by the conductor, not typed by the user.
+      ...(msg.from === 'conductor' && msg.role !== 'assistant' ? { from: 'conductor' } : {}),
       // Files go by name only: their contents stay with the send.
       ...(Array.isArray(msg.files) && msg.files.length
         ? { files: msg.files.map(f => ({ name: _clean(f && f.name, NAME_MAX * 2) || 'File', kind: (f && f.kind) || null })) }
@@ -561,7 +591,7 @@ const ChatStore = (() => {
 
   return {
     EVENT, TITLE_MAX, NAME_MAX, CONDUCTOR_NAME_MAX,
-    conductorChat, conductorName, setConductorName,
+    conductorChat, conductorName, setConductorName, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
     init, projects, project, createProject, renameProject, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,

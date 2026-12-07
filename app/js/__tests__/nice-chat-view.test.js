@@ -1908,6 +1908,100 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(ChatStore.chats().map(x => x.id)).toEqual([c.id]);
   });
 
+  it('sends a message into a chat, marked as its own, and shows that chat beside it', async () => {
+    const p = ChatStore.createProject('Launch site');
+    const c = ChatStore.createChat({ projectId: p.id, model: 'grok-4-3', title: 'Copy review' });
+    mount('/nice');
+    expect(el.querySelector('#nc-panes').hidden).toBe(true);
+    replies = [{ text: 'Tighten the headline.', done: true }];
+    const r = await Conductor.sendToChat({ chat_id: c.id, message: 'Review <i>this</i> draft.' });
+    await settle();
+
+    // That chat's own model answered, with the message as its prompt.
+    expect(calls[0].blueprint.config.llm_engine).toBe('grok-4-3');
+    expect(calls[0].prompt).toBe('Review <i>this</i> draft.');
+    expect(calls[0].opts.tools).toEqual([]);
+    expect(r).toMatchObject({ chat_id: c.id, title: 'Copy review', project: 'Launch site', model: 'Grok 4.3', reply: 'Tighten the headline.' });
+    expect(ChatStore.messages(c.id).map(m => [m.role, m.from || null, m.text])).toEqual([
+      ['user', 'conductor', 'Review <i>this</i> draft.'], ['assistant', null, 'Tighten the headline.'],
+    ]);
+
+    // Beside the conductor: the chat, its project and model, what was said.
+    const stage = el.querySelector('.nc-stage');
+    expect(stage.classList.contains('has-panes')).toBe(true);
+    const pane = el.querySelector('.nc-pane');
+    expect(pane.querySelector('.nc-pane-title').textContent).toBe('Copy review');
+    expect(pane.querySelector('.nc-pane-title').getAttribute('href')).toBe('#/chat/' + c.id);
+    expect(pane.querySelector('.nc-pane-meta').textContent).toBe('Launch site · Grok 4.3');
+    expect(pane.querySelector('.nc-msg-conductor .nc-from').textContent).toBe('NICE asked');
+    expect(pane.querySelector('.nc-msg-conductor .nc-bubble').textContent).toBe('Review <i>this</i> draft.');
+    expect(pane.querySelector('.nc-msg-conductor .nc-bubble').innerHTML).not.toContain('<i>');
+    expect(pane.querySelector('.nc-msg-assistant .nc-md').textContent).toContain('Tighten the headline.');
+
+    // Hidden, the chat itself stays as it is.
+    pane.querySelector('[data-act="pane-close"]').click();
+    expect(el.querySelector('.nc-pane')).toBeNull();
+    expect(el.querySelector('#nc-panes').hidden).toBe(true);
+    expect(stage.classList.contains('has-panes')).toBe(false);
+    expect(ChatStore.messages(c.id)).toHaveLength(2);
+  });
+
+  it('says in the chat itself that the conductor asked, under its name', async () => {
+    const c = ChatStore.createChat({ model: 'grok-4-3', title: 'Copy review' });
+    mount('/nice');
+    await Conductor.sendToChat({ chat_id: c.id, message: 'Review this draft.' });
+    await settle();
+    NiceChatView.destroy();
+    el.remove();
+    Conductor.rename('Geordi');
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelector('.nc-msg-conductor .nc-from').textContent).toBe('Geordi asked');
+    expect(el.querySelectorAll('.nc-msg-user:not(.nc-msg-conductor)')).toHaveLength(0);
+  });
+
+  it('starts a chat on the model named, in a project, and shows it', async () => {
+    const p = ChatStore.createProject('Launch site');
+    mount('/nice');
+    replies = [{ text: 'Second opinion: fine.', done: true }];
+    const r = await Conductor.startChat({ message: 'Give a second opinion.', model: 'Grok 4.3', project_id: p.id, title: 'Second look' });
+    await settle();
+    const made = ChatStore.chats(p.id);
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({ title: 'Second look', model: 'grok-4-3' });
+    expect(calls[0].blueprint.config.llm_engine).toBe('grok-4-3');
+    expect(r).toMatchObject({ chat_id: made[0].id, project: 'Launch site', reply: 'Second opinion: fine.' });
+    expect(el.querySelector('.nc-pane-title').textContent).toBe('Second look');
+  });
+
+  it('will not write in a chat that is mid-reply, and sends nothing once stopped', async () => {
+    const busy = ChatStore.createChat({ model: 'grok-4-3', title: 'Busy' });
+    const other = ChatStore.createChat({ model: 'grok-4-3', title: 'Other' });
+    // A reply on its way in the busy chat, typed by the user.
+    mount('/chat/' + busy.id, { id: busy.id });
+    release = 'hold';
+    type('Hello');
+    send();
+    await settle();
+    expect((await Conductor.sendToChat({ chat_id: busy.id, message: 'Hi' })).error).toMatch(/in the middle of a reply/);
+    expect(ChatStore.messages(busy.id).filter(m => m.from === 'conductor')).toHaveLength(0);
+    release();
+    await settle();
+    NiceChatView.destroy();
+    el.remove();
+
+    // The conductor is answering; the user stops it; its next send is refused.
+    mount('/nice');
+    release = 'hold';
+    type('Have them compare notes');
+    send();
+    await settle();
+    el.querySelector('#nc-stop').click();
+    expect((await Conductor.sendToChat({ chat_id: other.id, message: 'Hi' })).error).toBe('The user stopped this.');
+    expect(ChatStore.messages(other.id)).toHaveLength(0);
+    release();
+    await settle();
+  });
+
   it('leaves a plain chat as it was: no tools, one step', async () => {
     mount('/');
     type('Hello');
