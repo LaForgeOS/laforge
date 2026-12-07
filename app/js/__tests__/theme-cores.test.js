@@ -1,9 +1,9 @@
 /**
  * ThemeCores: the centerpiece each theme shows on the voice screen. Pinned here:
- *   - every theme but NICE, HAL and JARVIS has a core of its own here
- *     (HAL and JARVIS have their own modules; NICE gets the plain core),
+ *   - every theme but HAL and JARVIS has a core of its own here
+ *     (those two have their own modules),
  *   - a core is drawn the same way every time,
- *   - both Office themes share one core,
+ *   - the light and dark twins of NICE and of The Office share one core,
  *   - every class a core uses is styled, and the page loads the module,
  *   - a core is decoration: hidden from screen readers, nothing to click.
  */
@@ -18,13 +18,13 @@ loadModule('lib/theme-cores.js');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, '../..');
-const OWN = ['lcars', 'grid', 'matrix', 'cyberpunk', 'rx-78-2', '16bit', 'office', 'office-dark'];
-const ROOT = { lcars: 'tc-lcars', grid: 'tc-grid', matrix: 'tc-matrix', cyberpunk: 'tc-cyber', 'rx-78-2': 'tc-rx', '16bit': 'tc-16', office: 'tc-office', 'office-dark': 'tc-office' };
+const OWN = ['nice', 'nice-dark', 'lcars', 'grid', 'matrix', 'cyberpunk', 'rx-78-2', '16bit', 'office', 'office-dark'];
+const ROOT = { nice: 'tc-nice', 'nice-dark': 'tc-nice', lcars: 'tc-lcars', grid: 'tc-grid', matrix: 'tc-matrix', cyberpunk: 'tc-cyber', 'rx-78-2': 'tc-rx', '16bit': 'tc-16', office: 'tc-office', 'office-dark': 'tc-office' };
 
 describe('ThemeCores', () => {
-  it('has a core for every theme but NICE, HAL and JARVIS', () => {
+  it('has a core for every theme but HAL and JARVIS', () => {
     OWN.forEach(id => expect(ThemeCores.has(id), id).toBe(true));
-    ['nice', 'nice-dark', 'hal-9000', 'jarvis', 'nope', undefined].forEach(id => {
+    ['hal-9000', 'jarvis', 'nope', undefined].forEach(id => {
       expect(ThemeCores.has(id), String(id)).toBe(false);
       expect(ThemeCores.html(id)).toBe('');
     });
@@ -47,8 +47,9 @@ describe('ThemeCores', () => {
     OWN.forEach(id => expect(ThemeCores.html(id), id).toBe(ThemeCores.html(id)));
   });
 
-  it('gives both Office themes the same core', () => {
+  it('gives light and dark twins the same core', () => {
     expect(ThemeCores.html('office-dark')).toBe(ThemeCores.html('office'));
+    expect(ThemeCores.html('nice-dark')).toBe(ThemeCores.html('nice'));
   });
 
   it('styles every class a core uses', () => {

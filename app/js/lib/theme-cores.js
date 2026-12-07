@@ -3,6 +3,7 @@
    The centerpiece each theme shows on the voice screen, beside HAL's eye
    and the JARVIS reactor which have modules of their own:
 
+     nice       three rings in NICE's colors around its spark
      lcars      a warp core between two console brackets
      grid       a disc of light
      matrix     rings of code around a changing glyph
@@ -25,6 +26,24 @@ const ThemeCores = (() => {
   function _rand(seed) {
     let s = seed;
     return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+  }
+
+  /* ── NICE: three rings in its colors around its spark. Quiet, they sit
+     one inside the next; with a voice they stretch into crossing orbits. ── */
+  function nice() {
+    let rings = '';
+    for (let i = 1; i <= 3; i++) {
+      rings += '<g class="tc-ni-orbit tc-ni-o' + i + '"><ellipse class="tc-ni-ring" cx="200" cy="200" rx="112" ry="112" '
+             + 'pathLength="100" stroke="url(#tc-ni-g)"/></g>';
+    }
+    return _svg('tc-nice',
+        '<defs><linearGradient id="tc-ni-g" x1="0" y1="0" x2="1" y2="1">'
+      +   '<stop offset="0" class="tc-ni-s1"/><stop offset=".5" class="tc-ni-s2"/><stop offset="1" class="tc-ni-s3"/>'
+      + '</linearGradient></defs>'
+      + '<circle class="tc-ni-halo" cx="200" cy="200" r="118" stroke="url(#tc-ni-g)"/>'
+      + rings
+      + '<path class="tc-ni-spark" fill="url(#tc-ni-g)" d="M200 150C206 184 216 194 250 200C216 206 206 216 200 250'
+      +   'C194 216 184 206 150 200C184 194 194 184 200 150Z"/>');
   }
 
   /* ── LCARS: a warp core between two console brackets ── */
@@ -202,7 +221,7 @@ const ThemeCores = (() => {
       + '</g>');
   }
 
-  const BY_THEME = { lcars, grid, matrix, cyberpunk, 'rx-78-2': rx782, '16bit': bit16, office, 'office-dark': office };
+  const BY_THEME = { nice, 'nice-dark': nice, lcars, grid, matrix, cyberpunk, 'rx-78-2': rx782, '16bit': bit16, office, 'office-dark': office };
 
   // The markup for a theme's core, or '' for a theme without one here.
   function html(themeId) {

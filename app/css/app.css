@@ -12145,6 +12145,33 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
 @keyframes tc-spin { to { transform:rotate(360deg); } }
 @keyframes tc-spin-rev { to { transform:rotate(-360deg); } }
 
+/* NICE: three rings in its colors around its spark. Quiet, they sit one
+   inside the next and the color drifts round; with a voice they stretch
+   into crossing orbits. While it thinks, three arcs chase each other. */
+.tc-nice { --n1:#4f86f7; --n2:#8f6bff; --n3:#f0609e; }
+[data-theme="nice-dark"] .tc-nice { --n1:#7fb2ff; --n2:#b9a3ff; --n3:#ff9ecb; }
+.tc-ni-s1 { stop-color:var(--n1); } .tc-ni-s2 { stop-color:var(--n2); } .tc-ni-s3 { stop-color:var(--n3); }
+.tc-ni-halo, .tc-ni-orbit, .tc-ni-ring, .tc-ni-spark { transform-box:view-box; transform-origin:200px 200px; }
+.tc-ni-halo { fill:none; stroke-width:26; filter:blur(18px); opacity:calc(.3 + .5 * var(--v)); animation:tc-ni-breathe 4s ease-in-out infinite; }
+@keyframes tc-ni-breathe { 0%, 100% { opacity:.22; } 50% { opacity:.45; } }
+.tc-ni-orbit { animation:tc-spin 16s linear infinite; }
+.tc-ni-o2 { animation-duration:22s; animation-direction:reverse; animation-delay:-7s; }
+.tc-ni-o3 { animation-duration:30s; animation-delay:-19s; }
+.tc-ni-ring { fill:none; stroke-width:6; stroke-linecap:round; transform:scale(calc(var(--b, 1) + var(--sx) * var(--v)), calc(var(--b, 1) - var(--sy) * var(--v))); }
+.tc-ni-o1 .tc-ni-ring { --sx:.2; --sy:.16; }
+.tc-ni-o2 .tc-ni-ring { --b:1.085; --sx:.08; --sy:.3; stroke-width:3.5; opacity:.8; }
+.tc-ni-o3 .tc-ni-ring { --b:1.17; --sx:.24; --sy:.04; stroke-width:2.2; opacity:.6; }
+.tc-ni-spark { transform:scale(calc(1 + .4 * var(--v))); filter:drop-shadow(0 0 calc(3px + 14px * var(--v)) var(--n2)); animation:tc-ni-twinkle 4s ease-in-out infinite; }
+@keyframes tc-ni-twinkle { 0%, 100% { opacity:.7; } 50% { opacity:1; } }
+:is([data-jv-state="speaking"], [data-jv-state="listening"]) :is(.tc-ni-halo, .tc-ni-spark) { animation:none; }
+[data-jv-state="listening"] .tc-ni-spark { opacity:.55; transform:scale(calc(.8 + .25 * var(--v))); }
+[data-jv-state="streaming"] .tc-ni-ring { stroke-dasharray:22 78; }
+[data-jv-state="streaming"] .tc-ni-orbit { animation-duration:1.5s; }
+[data-jv-state="streaming"] .tc-ni-o2 { animation-duration:2.1s; }
+[data-jv-state="streaming"] .tc-ni-o3 { animation-duration:2.9s; }
+[data-jv-state="streaming"] .tc-ni-spark { animation:tc-ni-think 1.3s ease-in-out infinite; }
+@keyframes tc-ni-think { 0% { transform:scale(.8) rotate(0deg); } 50% { transform:scale(1.15) rotate(45deg); } 100% { transform:scale(.8) rotate(90deg); } }
+
 /* LCARS: a warp core between two console brackets. Light runs down the
    column into the chamber; while it listens the column fills outward with
    the user's voice instead. */
