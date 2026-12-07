@@ -8,7 +8,8 @@
  *   - the model picked is the chat's and the next chat's,
  *   - files added with + go with the prompt (only their names are saved), a
  *     model that can't read them says so first,
- *   - holding the mic speaks into the box,
+ *   - the mic speaks into the box: a press starts it, the next ends it,
+ *     Enter or Send ends it and sends, Escape ends it,
  *   - everything user-written is escaped,
  *   - #/nice is the conductor's conversation: its name (the user's, the
  *     theme's, or NICE), renamed in place, answering with tools that read
@@ -452,33 +453,111 @@ describe('NiceChatView', () => {
     expect(el.querySelectorAll('#nc-files .nc-file')).toHaveLength(1);
   });
 
-  it('speaks into the box while the mic is held', () => {
-    expect((mount('/'), el.querySelector('#nc-mic'))).toBeNull();
-    NiceChatView.destroy();
-    el.remove();
-    const made = [];
-    window.webkitSpeechRecognition = class {
-      constructor() { made.push(this); this.started = false; }
-      start() { this.started = true; }
-      stop() { this.started = false; this.onend && this.onend(); }
-      abort() { this.stop(); }
-    };
-    try {
+  describe('the mic', () => {
+    let made;
+    beforeEach(() => {
+      made = [];
+      window.webkitSpeechRecognition = class {
+        constructor() { made.push(this); this.started = false; }
+        start() { this.started = true; }
+        // The service hands over its last words, then ends.
+        stop() { if (!this.started) return; this.started = false; if (this.last) this.onresult(this.last); this.onend && this.onend(); }
+        abort() { this.started = false; this.onend && this.onend(); }
+      };
+    });
+    afterEach(() => { delete window.webkitSpeechRecognition; });
+    const said = (...parts) => ({ results: parts.map(t => [{ transcript: t }]) });
+
+    it('is not offered without a speech service', () => {
+      delete window.webkitSpeechRecognition;
+      mount('/');
+      expect(el.querySelector('#nc-mic')).toBeNull();
+    });
+
+    it('starts on one press and ends on the next, leaving what was said in the box', () => {
       mount('/');
       const input = type('Hello');
       const mic = el.querySelector('#nc-mic');
-      mic.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+      expect(mic.getAttribute('aria-label')).toBe('Dictate');
+      mic.click();
       expect(made[0].started).toBe(true);
       expect(mic.classList.contains('is-rec')).toBe(true);
-      made[0].onresult({ results: [[{ transcript: 'there' }], [{ transcript: ' friend' }]] });
-      expect(input.value).toBe('Hello there friend');
+      expect(mic.getAttribute('aria-pressed')).toBe('true');
+      expect(mic.getAttribute('aria-label')).toBe('Stop dictating');
+      expect(input.placeholder).toBe('Listening… press Enter to send');
+      expect(document.activeElement).toBe(input);
+      // Letting go of the button does not end it.
       mic.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      expect(made[0].started).toBe(true);
+      made[0].onresult(said('there', ' friend'));
+      expect(input.value).toBe('Hello there friend');
+
+      mic.click();
       expect(made[0].started).toBe(false);
       expect(mic.classList.contains('is-rec')).toBe(false);
+      expect(mic.getAttribute('aria-label')).toBe('Dictate');
+      expect(input.placeholder).toBe('Ask NICE…');
+      expect(input.value).toBe('Hello there friend');
       expect(calls).toEqual([]);
-    } finally {
-      delete window.webkitSpeechRecognition;
-    }
+      expect(made).toHaveLength(1);
+    });
+
+    it('sends on Enter, with the last words the service hands over', async () => {
+      mount('/');
+      const input = el.querySelector('#nc-input');
+      el.querySelector('#nc-mic').click();
+      made[0].onresult(said('Summarize the'));
+      made[0].last = said('Summarize the launch plan');
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      expect(made[0].started).toBe(false);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].prompt).toBe('Summarize the launch plan');
+      expect(el.querySelector('#nc-mic').classList.contains('is-rec')).toBe(false);
+    });
+
+    it('sends from the Send button too, once', async () => {
+      mount('/');
+      el.querySelector('#nc-mic').click();
+      made[0].onresult(said('Hello there'));
+      send();
+      await settle();
+      expect(calls.map(c => c.prompt)).toEqual(['Hello there']);
+    });
+
+    it('ends on Escape and sends nothing, and Enter with nothing said sends nothing', async () => {
+      mount('/');
+      const input = el.querySelector('#nc-input');
+      el.querySelector('#nc-mic').click();
+      made[0].onresult(said('Never mind'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      expect(made[0].started).toBe(false);
+      expect(input.value).toBe('Never mind');
+      type('');
+      el.querySelector('#nc-mic').click();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      expect(made[1].started).toBe(false);
+      expect(calls).toEqual([]);
+    });
+
+    it('ends when the page is hidden, and lets go of the page when it does', () => {
+      mount('/');
+      el.querySelector('#nc-mic').click();
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(made[0].started).toBe(false);
+      } finally { delete document.hidden; }
+      expect(el.querySelector('#nc-mic').classList.contains('is-rec')).toBe(false);
+    });
+
+    it('says the microphone is blocked', () => {
+      mount('/');
+      el.querySelector('#nc-mic').click();
+      made[0].onerror({ error: 'not-allowed' });
+      expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Microphone blocked' }));
+    });
   });
 
   it('keeps the count across quick adds and waits for files still being read', async () => {
