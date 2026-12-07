@@ -1735,57 +1735,21 @@ describe('NiceChatView effort', () => {
 
   // Grok 4.7 at $4 / $12 per 1M tokens (×2): a typical 500-token reply is
   // 0.6¢, so a message passes 5¢ once its input passes 11,000 tokens.
-  it('shows about what a long message costs above the buttons, and sends no cap', async () => {
+  it('shows no estimate above the buttons, however long the message, and sends no cap', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
     const input = el.querySelector('#nc-input');
-    const line = () => el.querySelector('#nc-long');
-    input.value = 'Hi';
-    input.dispatchEvent(new Event('input'));
-    expect(line().hidden).toBe(true);
-    // 60,000 characters and the system prompt: 15,073 tokens, × 1.25 =
-    // 18,842 at $4 a million, and 1,000 out at $12: $0.0874 (it was $0.066,
-    // the text alone and 500 out).
     input.value = 'y'.repeat(60000);
     input.dispatchEvent(new Event('input'));
-    expect(line().hidden).toBe(false);
-    expect(line().textContent).toBe('About $0.0874 for this message');
-    expect(line().title).toBe('The conversation it sends and room for a long reply. The reply is charged for the tokens it really uses.');
+    expect(el.querySelector('#nc-long')).toBeNull();
+    expect(el.querySelector('#nc-prompt').textContent).not.toMatch(/for this message/);
     send();
     await flush();
     expect(calls).toHaveLength(1);
     expect(calls[0].opts.maxCharge).toBeUndefined();
   });
 
-  it('shows no estimate on a free model, however long', () => {
-    mount('/');
-    const input = el.querySelector('#nc-input');
-    input.value = 'y'.repeat(400000);
-    input.dispatchEvent(new Event('input'));
-    expect(el.querySelector('#nc-long').hidden).toBe(true);
-  });
-
-  it('shows the estimate when a reply lands that takes the conversation over 5¢', async () => {
-    localStorage.setItem('nice-chat-model', 'grok-4-3');
-    const c = ChatStore.createChat();
-    mount('/chat/' + c.id, { id: c.id });
-    const input = el.querySelector('#nc-input');
-    input.value = 'y'.repeat(20000); // about 6,300 tokens with the margin: under 5¢
-    input.dispatchEvent(new Event('input'));
-    expect(el.querySelector('#nc-long').hidden).toBe(true);
-    // A long reply lands in the conversation before the user presses Enter:
-    // the line shows the new estimate at once.
-    ChatStore.addMessage(c.id, { role: 'user', text: 'earlier' });
-    ChatStore.addMessage(c.id, { role: 'assistant', text: 'z'.repeat(40000), model: 'grok-4-3' });
-    expect(el.querySelector('#nc-long').hidden).toBe(false);
-    expect(el.querySelector('#nc-long').textContent).toBe('About $0.0874 for this message');
-    send();
-    await flush();
-    expect(calls).toHaveLength(1);
-    expect(calls[0].opts.maxCharge).toBeUndefined();
-  });
-
-  it("sends a long message whose estimate the line hadn't shown yet, with nothing held", async () => {
+  it('sends a long message typed with no input event, with nothing held', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
     const input = el.querySelector('#nc-input');

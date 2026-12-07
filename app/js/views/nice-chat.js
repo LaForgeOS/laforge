@@ -242,7 +242,7 @@ const NiceChatView = (() => {
     const side = _route.kind === 'chat' && _sideOpen;
     _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}">${body}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
     _wire();
-    _paintLong();
+    _paintContext();
     if (side) _mountSide();
     if (side && typeof Resizer !== 'undefined') Resizer.sync(_el);
     if (_route.kind === 'chat') _scrollToEnd();
@@ -460,23 +460,6 @@ const NiceChatView = (() => {
     if (wrap.innerHTML !== html) wrap.innerHTML = html;
   }
 
-  // Above the buttons: about what a message costs, once that passes 5¢
-  // (TokenConfig.ESTIMATE_LINE_MICROS).
-  function _paintLong() {
-    const box = _el && _el.querySelector('#nc-long');
-    if (!box) return;
-    const chatId = _route.kind === 'chat' ? _route.id : null;
-    const model = _pickedModel();
-    const input = _el.querySelector('#nc-input');
-    const micros = _quoteFor(chatId, model, input ? input.value : '', _files[_place()]);
-    _paintContext();
-    const text = micros && micros > TokenConfig.ESTIMATE_LINE_MICROS ? `About ${TokenConfig.formatDollars(micros)} for this message` : '';
-    if (box.textContent === text) return; // (a live region: only real changes)
-    box.textContent = text;
-    box.hidden = !text;
-    box.title = text ? 'The conversation it sends and room for a long reply. The reply is charged for the tokens it really uses.' : '';
-  }
-
   // What nice-ai charged for a reply, from the calls it made: the dollars
   // and the tokens each call used, added up, and the model that answered (a
   // fallback, or the free model nice-ai switched to). No calls reported, or
@@ -584,7 +567,6 @@ const NiceChatView = (() => {
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draft[_place()] || '')}</textarea>
-        <p class="nc-long" id="nc-long" aria-live="polite" hidden></p>
         <div class="nc-toolbar">
           <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
@@ -616,7 +598,7 @@ const NiceChatView = (() => {
       // Escape ends a recording and keeps what was said in the box.
       else if (e.key === 'Escape' && _rec) { e.preventDefault(); e.stopPropagation(); _stopRec(); }
     });
-    input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); _paintLong(); });
+    input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); _paintContext(); });
     _el.querySelector('#nc-stop')?.addEventListener('click', () => _stop(_route.id));
     const picker = _el.querySelector('#nc-file');
     _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
@@ -656,7 +638,7 @@ const NiceChatView = (() => {
       if (_route.kind === 'chat') ChatStore.setChatModel(_route.id, value);
       _paintBrowse(value);
       _paintEffort();
-      _paintLong();
+      _paintContext();
     }, { onHead: (k) => LLMConfig.setKind && LLMConfig.setKind(k) });
     _mountEffort();
   }
@@ -675,7 +657,7 @@ const NiceChatView = (() => {
     CSelect.mount('nc-effort', (value) => {
       _rememberEffort(value);
       if (_route.kind === 'chat') ChatStore.setChatEffort(_route.id, value || null);
-      _paintLong();
+      _paintContext();
     });
   }
 
@@ -813,7 +795,7 @@ const NiceChatView = (() => {
   function _paintFiles() {
     const box = _el && _el.querySelector('#nc-files');
     if (box) box.innerHTML = _filesHTML();
-    _paintLong();
+    _paintContext();
   }
 
   const _KIND_WORDS = { image: 'images', pdf: 'PDFs', audio: 'audio', video: 'video' };
@@ -960,7 +942,7 @@ const NiceChatView = (() => {
     if (_route.conductor && change.type === 'message' && change.chatId !== _route.id) { _paintPanes(); return; }
     if (_route.kind === 'chat') {
       // A reply landing grows the conversation: a long message's price follows.
-      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintLong(); return; }
+      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintContext(); return; }
       // Its own rename or model pick changes only its title; nothing about
       // other chats shows here. A move changes its project, so it redraws,
       // as does a store reloaded from another tab.
