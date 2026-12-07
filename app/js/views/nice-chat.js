@@ -1613,7 +1613,7 @@ const NiceChatView = (() => {
         effort = _chatEffort(chat, model);
 
         const convo = AgentExecutor.converse(
-          { id: null, name: conductor ? Conductor.name() : 'NICE', config: { llm_engine: model, system_prompt: conductor ? Conductor.systemPrompt() : _systemPrompt(search) } },
+          { id: null, name: conductor ? Conductor.name() : 'NICE', config: { llm_engine: model, system_prompt: conductor ? Conductor.systemPrompt({ voice: _spoken.has(chatId) }) : _systemPrompt(search) } },
           {
             tools: conductor && Conductor.register() ? Conductor.IDS : [], maxSteps: conductor ? Conductor.STEPS : 1,
             history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
@@ -1826,6 +1826,39 @@ const NiceChatView = (() => {
   }
 
   if (typeof Conductor !== 'undefined' && Conductor.setRunner) Conductor.setRunner({ ask: _conductorAsk, start: _conductorStart });
+
+  /* ── A spoken turn with the conductor (the voice screen) ──
+     What the user said goes into the conductor's own conversation like a
+     typed message, and its reply comes back as text for a voice to speak.
+     The same history, tools and prices as #/nice; only the way it is told
+     to answer differs (Conductor.systemPrompt({ voice })). */
+  const _spoken = new Set(); // chat ids whose reply on its way will be spoken
+
+  async function voiceTurn(text) {
+    const said = String(text == null ? '' : text).trim();
+    if (!said || typeof Conductor === 'undefined') return { error: 'no-reply' };
+    const own = ChatStore.conductorChat(true);
+    if (_turns.has(own.id)) return { error: 'busy' };
+    const model = _chatModel(own);
+    if (!_onKey(model) && !_signedIn()) return { error: 'signed-out' };
+    const sent = ChatStore.addMessage(own.id, { role: 'user', text: said });
+    if (!sent) return { error: 'no-reply' };
+    _spoken.add(own.id);
+    try { await _reply(own.id, model, null); }
+    finally { _spoken.delete(own.id); }
+    const msgs = ChatStore.messages(own.id);
+    const at = msgs.findIndex(m => m.id === sent.id);
+    const reply = at >= 0 ? msgs.slice(at + 1).find(m => m.role === 'assistant') : null;
+    if (!reply || reply.status === 'stopped') return { error: 'stopped' };
+    if (reply.status === 'error') return { error: 'no-reply', detail: reply.text || '' };
+    return { text: reply.text || '', model: reply.model || model };
+  }
+
+  // Abandon the conductor's reply on its way (the user spoke over it, or left).
+  function stopVoiceTurn() {
+    const own = ChatStore.conductorChat(false);
+    if (own) _stop(own.id);
+  }
 
   async function _retry(chatId, replyId) {
     if (!chatId || _turns.has(chatId)) return;
@@ -2117,5 +2150,5 @@ const NiceChatView = (() => {
 
   function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); }
 
-  return { title, ownHead: true, render, destroy, newProject, newChat, _chatMarkdown, _resetForTest };
+  return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();

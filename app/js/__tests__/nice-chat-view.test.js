@@ -2134,6 +2134,44 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     await settle();
   });
 
+  it('takes a spoken turn: the words go into its conversation and the reply comes back as text, told to speak', async () => {
+    globalThis.ToolRegistry = { register: () => {} };
+    replies = [{ text: 'Two chats are open.', done: true }];
+    const r = await NiceChatView.voiceTurn('  what is open  ');
+    expect(r).toEqual({ text: 'Two chats are open.', model: 'gemini-2-5-flash' });
+    const own = ChatStore.conductorChat();
+    expect(ChatStore.messages(own.id).map(m => [m.role, m.text])).toEqual([['user', 'what is open'], ['assistant', 'Two chats are open.']]);
+    expect(calls[0].blueprint.config.system_prompt).toMatch(/This is a spoken conversation/);
+    expect(calls[0].blueprint.config.system_prompt).not.toMatch(/Use Markdown/);
+    expect(calls[0].opts.tools).toEqual(Conductor.IDS);
+
+    // A typed message afterwards is answered in writing again.
+    mount('/nice');
+    replies = [{ text: 'ok', done: true }];
+    type('And in writing?');
+    send();
+    await settle();
+    expect(calls[1].blueprint.config.system_prompt).toMatch(/Use Markdown/);
+    expect(calls[1].opts.history.map(m => m.content)).toEqual(['what is open', 'Two chats are open.']);
+  });
+
+  it('reports a spoken turn that cannot be taken or did not answer', async () => {
+    expect(await NiceChatView.voiceTurn('   ')).toEqual({ error: 'no-reply' });
+    State.set('user', null);
+    expect(await NiceChatView.voiceTurn('hello')).toEqual({ error: 'signed-out' });
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    replies = [new Error('Not enough credit')];
+    expect(await NiceChatView.voiceTurn('hello')).toMatchObject({ error: 'no-reply' });
+    // One on its way already: a second is refused, and stopping abandons the first.
+    release = 'hold';
+    const first = NiceChatView.voiceTurn('first');
+    await settle();
+    expect(await NiceChatView.voiceTurn('second')).toEqual({ error: 'busy' });
+    NiceChatView.stopVoiceTurn();
+    release();
+    expect(await first).toEqual({ error: 'stopped' });
+  });
+
   it('leaves a plain chat as it was: no tools, one step', async () => {
     mount('/');
     type('Hello');
