@@ -73,8 +73,9 @@ describe('AgentExecutor streaming', () => {
     expect(SB.functions.invoke).not.toHaveBeenCalled();
     expect(seen).toEqual(['Hel', 'Hello']);
     expect(turn.text).toBe('Hello');
-    // The input the provider counted goes with the call (the chat's context meter).
-    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST, inputTokens: 12 }]);
+    // The tokens the provider counted go with the call: the input for the
+    // chat's context meter, and both for what a free reply says it used.
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST, inputTokens: 12, outputTokens: 40 }]);
   });
 
   it('reads the normalized stream other providers send', async () => {
