@@ -140,20 +140,20 @@ const SettingsView = (() => {
           </div>
         </div>
 
-        <!-- Tokens -->
+        <!-- Credit -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Tokens</h3>
+          <h3 class="settings-section-title">Credit</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Balance</span>
-              <span class="settings-row-desc" id="set-plan-name">The free models need no tokens.</span>
+              <span class="settings-row-desc" id="set-plan-name">The free models need no credit.</span>
             </div>
-            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Buy tokens</button>
+            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Add credit</button>
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Billing history</span>
-              <span class="settings-row-desc">Tokens you bought, and what you spent them on.</span>
+              <span class="settings-row-desc">Credit you added, and what you spent it on.</span>
             </div>
             <div id="set-billing-history" style="font-size:.75rem;color:var(--text-muted);">Loading...</div>
           </div>
@@ -487,11 +487,11 @@ const SettingsView = (() => {
     const user = State.get('user');
     if (!user) return;
 
-    // The token balance (one balance, bought in packs).
+    // The credit left, in dollars (billing by real tokens).
     const planNameEl = document.getElementById('set-plan-name');
     if (planNameEl && typeof TokenConfig !== 'undefined') {
-      const left = TokenConfig.remainingInPool((State.get('token_balance') || {}).pools || {}, 'standard');
-      planNameEl.textContent = `${left.toLocaleString()} ${left === 1 ? 'token' : 'tokens'} left. The free models need none.`;
+      const left = TokenConfig.formatDollars(TokenConfig.availableMicros(State.get('token_balance')));
+      planNameEl.textContent = `${left} of credit left. The free models need none.`;
     }
 
     // Billing history lives on the Billing page (token_transactions is the SSOT);

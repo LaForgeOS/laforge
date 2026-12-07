@@ -57,10 +57,10 @@
     {
       id: 'tokens',
       slug: 'tokens',
-      label: 'Tokens',
+      label: 'Pricing',
       icon: 'zap',
       marketingIcon: 'fa-bolt',
-      description: 'What models cost, and buying tokens.',
+      description: 'What models cost, and adding credit.',
     },
     {
       id: 'keyboard',
@@ -179,27 +179,28 @@
       </ul>
 
       <h2>Paid Models</h2>
-      <p>Each paid model costs the tokens in its Price column for every message, from your one token balance. The free models are unlimited. See and top up your balance under <strong>Billing</strong> in the account menu.</p>
+      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are unlimited. See and add to your credit under <strong>Billing</strong> in the account menu.</p>
     `; },
 
     get 'tokens'() { return `
-      <h1>Tokens</h1>
-      <p class="docs-lead">Tokens pay for the paid AI models. You buy them when you need them, and they never expire. There are no plans or subscriptions.</p>
+      <h1>Pricing</h1>
+      <p class="docs-lead">The paid AI models draw on your credit, in dollars. You add credit when you need it, and it never expires. There are no plans or subscriptions.</p>
 
-      <h2>What a message costs</h2>
-      <p>Every paid model has a price in tokens a message, shown on its card in Models, in the model menus and on the Billing page. The price covers a message's conversation (what it sends the model: the chat so far, its text and its files) up to a size that depends on the model; each further part of that size costs the price again. The chat shows the total above its buttons before a long message goes, and never takes more than it showed. How long the reply is doesn't change the price. In Code, the agent calls the model at every step of a task, and each step costs the model's price the same way: a step sends the conversation so far, so it grows as the task goes on. A step goes ahead on its own up to twice the price; before a longer one, Code shows its total and asks you to continue or stop, and it never takes more than it showed. You can allow long steps for the rest of a conversation. Scheduled missions have no one to ask, so a step that long stops the run, with the reason in its result, and that step is not charged. A message on a model you can't pay for still moves to the free model, as before. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
+      <h2>What a reply costs</h2>
+      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Billing page, with about what a short message costs. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; a web search adds the search provider's fee. Under each reply you see its tokens in and out and what it cost. A reply you stop pays for what it wrote.</p>
+      <p>Before a message that would cost more than 5¢, the chat shows about what it costs above its buttons. In Code, the agent calls the model at every step of a task, and each step sends the conversation so far, so steps grow as the task goes on; before a step that would cost more than 5¢, Code shows about what it costs and asks you to continue or stop. You can allow long steps on a model for the rest of a conversation. Scheduled missions have no one to ask: a step your credit can't cover stops the run, with the reason in its result, and isn't charged. A message on a model you can't pay for moves to the free model. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
 
-      <h2>Buying tokens</h2>
-      <p>On the Billing page, pick any amount from 100 to 50,000 tokens ($1,000) with the slider. Bigger buys cost less a token:</p>
+      <h2>Adding credit</h2>
+      <p>On the Billing page, pick any whole amount from $5 to $1,000 with the slider. Bigger amounts come with bonus credit:</p>
       <table>
-        <thead><tr><th>Tokens</th><th>Price</th><th>A token</th></tr></thead>
+        <thead><tr><th>You pay</th><th>Bonus</th><th>You get</th></tr></thead>
         <tbody>
-          <tr><td>100 to 400</td><td>$2.50 to $10</td><td>2.5¢</td></tr>
-          <tr><td>1,100</td><td>$25</td><td>about 2.3¢</td></tr>
-          <tr><td>2,500 to 50,000</td><td>$50 to $1,000</td><td>2¢</td></tr>
+          <tr><td>$5 to $10</td><td>none</td><td>$5 to $10</td></tr>
+          <tr><td>$25</td><td>10%</td><td>$27.50</td></tr>
+          <tr><td>$50 to $1,000</td><td>25%</td><td>$62.50 to $1,250</td></tr>
         </tbody>
       </table>
-      <p>The Billing page shows what an amount buys, what a task costs on each model, how long your balance lasts at your recent pace, and your usage by model.</p>
+      <p>Between those amounts the bonus rises in a straight line. The Billing page shows what an amount buys, what a task costs on each model, how long your credit lasts at your recent pace, and your spending by model.</p>
     `; },
 
     get 'keyboard'() { return `

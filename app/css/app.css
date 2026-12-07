@@ -9200,13 +9200,14 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-task-pick { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .wallet-task-pick select { flex:1 1 200px; min-width:0; }
 .wallet-task-out { display:flex; align-items:baseline; gap:8px; }
-.wallet-prices { display:flex; flex-direction:column; }
-.wallet-price-row { display:grid; grid-template-columns:minmax(0, 1fr) 100px 90px; gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:var(--text-sm); }
+.wallet-prices { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); column-gap:12px; }
+/* Each row takes the table's columns (subgrid), so every cell lines up. */
+.wallet-price-row { grid-column:1 / -1; display:grid; grid-template-columns:subgrid; align-items:center; padding:8px 0; border-top:1px solid var(--border); font-size:var(--text-sm); }
 .wallet-price-row:first-child { border-top:0; }
 @media (max-width: 480px) {
   .wallet-card { padding:14px 14px; }
   .wallet-balance-used { text-align:left; }
-  .wallet-price-row { grid-template-columns:minmax(0, 1fr) 80px 72px; gap:8px; }
+  .wallet-prices { column-gap:8px; }
   .wallet-task-pick select { font-size:16px; } /* iOS zooms into smaller fields */
 }
 
@@ -9228,6 +9229,8 @@ html:has(.space-reactor) .jv-pp-reactor {
 /* Top right, even where the header's actions sit left (phones). */
 .wallet-head-balance { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; font-size: var(--text-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .wallet-head-part { white-space: nowrap; }
+.wallet-used-tokens { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.wallet-more-tokens { margin-top: 4px; }
 .wallet-head-num { color: var(--text); font-weight: var(--fw-medium); }
 .wallet-head-sep { margin: 0 8px; }
 .side-popover-count { margin-left: auto; font-size: var(--text-xs); color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -9245,9 +9248,10 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-usage-total { font-family: var(--font-b, Inter, sans-serif); font-size: var(--text-xl); font-weight: var(--fw-bold); }
 .wallet-usage-total-label { font-size: var(--text-sm); color: var(--text-muted); }
 .wallet-usage-pools { font-size: var(--text-xs); color: var(--text-muted); margin-left: auto; }
-.wallet-usage-list { background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius, 10px); overflow: hidden; }
+.wallet-usage-list { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 12px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: var(--radius, 10px); overflow: hidden; }
+/* Each row takes the table's columns (subgrid), so headings sit over their numbers. */
 .wallet-usage-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 88px 88px; align-items: center; gap: 12px;
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
   padding: 10px 14px; border-top: 1px solid var(--border); font-size: var(--text-sm);
 }
 .wallet-usage-row:first-child { border-top: 0; }
@@ -9382,7 +9386,7 @@ html:has(.space-reactor) .jv-pp-reactor {
   .wallet-plan-grid, .wallet-balance-grid { grid-template-columns: 1fr; }
   .wallet-topup-grid { grid-template-columns: 1fr 1fr; }
   .wallet-usage-row, .wallet-tx-row { padding-left: 12px; padding-right: 12px; }
-  .wallet-usage-row { grid-template-columns: minmax(0, 1fr) 64px 72px; gap: 8px; }
+  .wallet-usage-list { column-gap: 8px; }
   .wallet-usage-pools { margin-left: 0; width: 100%; }
   .upgrade-compare { font-size: .72rem; }
   .upgrade-compare th, .upgrade-compare td { padding: 6px 8px; }
@@ -9390,6 +9394,12 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 @media (max-width: 480px) {
   .wallet-topup-grid { grid-template-columns: 1fr; }
+  /* The tokens go on a line of their own under the model, so the name
+     keeps its room. */
+  .wallet-usage-list { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .wallet-usage-row { row-gap: 4px; }
+  .wallet-usage-row .wallet-usage-tokens { grid-column: 1 / -1; grid-row: 2; text-align: left; color: var(--text-muted); font-size: var(--text-xs); }
+  .wallet-usage-head .wallet-usage-tokens { display: none; }
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -11385,7 +11395,7 @@ body.preview-active .nice-ai {
 .mode-menu-note:empty { display:none; }
 /* One line a row, for a long list: the name, and its note beside it. */
 /* As wide as its longest row (a theme's font may be a wide one), within the window. */
-.mode-menu-compact .mode-menu-pop { width:max-content; min-width:300px; max-width:min(480px, calc(100vw - 16px)); max-height:min(460px, calc(100dvh - var(--app-banner-height, 0px) - 16px)); }
+.mode-menu-compact .mode-menu-pop { width:max-content; min-width:300px; max-width:min(560px, calc(100vw - 16px)); max-height:min(460px, calc(100dvh - var(--app-banner-height, 0px) - 16px)); }
 .mode-menu-compact .mode-menu-item { align-items:center; }
 .mode-menu-compact .mode-menu-check { padding-top:0; }
 .mode-menu-compact .mode-menu-text { flex-direction:row; align-items:baseline; justify-content:space-between; gap:12px; }

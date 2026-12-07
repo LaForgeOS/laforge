@@ -310,6 +310,23 @@ describe('LLMConfig', () => {
       expect(LLMConfig.buildFallbackChain('gemma-4-31b', all).map(m => m.id)).toEqual(['gemini-2-5-flash']);
     });
 
+    it('keeps a step that falls back within the price shown for the model picked', () => {
+      const all = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, true]));
+      // What Code's long-step prompt shows: the estimate for the model picked.
+      const sent = [{ role: 'system', content: 'x'.repeat(4000) }, { role: 'user', content: 'y'.repeat(200000) }];
+      for (const primary of Object.keys(TokenConfig.MODELS)) {
+        const shown = TokenConfig.estimateMicros(primary, sent);
+        for (const fb of LLMConfig.buildFallbackChain(primary, all)) {
+          expect(TokenConfig.estimateMicros(fb.id, sent), `${primary} → ${fb.id}`).toBeLessThanOrEqual(shown);
+        }
+      }
+      // A model on the user's own key is never asked about, so it only
+      // falls back to a model that charges nothing.
+      for (const fb of LLMConfig.buildFallbackChain('own:anthropic:claude-opus', all)) {
+        expect(TokenConfig.estimateMicros(fb.id, sent), fb.id).toBe(0);
+      }
+    });
+
     it('returns empty chain when primary is gemini-2-5-flash (bottom of ladder)', () => {
       const chain = LLMConfig.buildFallbackChain('gemini-2-5-flash', {});
       expect(chain).toHaveLength(0);
@@ -496,7 +513,7 @@ describe('LLMConfig: the models this user can use', () => {
     'gemini-2-5-flash': true, 'grok-4-3': true, 'deepseek-v4-flash': true,
     'claude-4-6-sonnet': true, 'gpt-5-4-pro': true, 'nice-auto': true,
   };
-  // Paid models run on the one token balance: anyone signed in gets them.
+  // Paid models run on the one credit balance: anyone signed in gets them.
   const signIn = () => State.set('user', { id: 'u1' });
 
   beforeEach(() => {
@@ -533,7 +550,7 @@ describe('LLMConfig: the models this user can use', () => {
 
     it('keeps a card when the balance is empty: the reply explains it', () => {
       signIn();
-      State.set('token_balance', { pools: { standard: { allowance: 0, used: 0, purchased: 0 } } });
+      State.set('token_balance', { balance_micros: 0, held_micros: 0, lifetime_purchased_micros: 10_000_000 });
       expect(LLMConfig.available()).toContain('grok-4-3');
     });
   });
@@ -543,18 +560,24 @@ describe('LLMConfig: the models this user can use', () => {
       expect(LLMConfig.label('grok-4-3')).toBe('Grok 4.7');
       expect(LLMConfig.provider('grok-4-3')).toBe('xAI');
       expect(LLMConfig.poolLabel('gemini-2-5-flash')).toBe('Free');
-      expect(LLMConfig.poolLabel('claude-4-6-sonnet')).toBe('Tokens');
+      expect(LLMConfig.poolLabel('claude-4-6-sonnet')).toBe('Credit');
       expect(LLMConfig.label('not-a-model')).toBe('not-a-model');
     });
   });
 
   describe('LLMConfig.cost and costLabel', () => {
-    it('prices a message by the model\'s weight, in plain words', () => {
+    it('prices a short message by the model\'s real rate, in plain words', () => {
       expect(LLMConfig.cost('gemini-2-5-flash')).toBe(0);
       expect(LLMConfig.costLabel('gemini-2-5-flash')).toBe('Free');
-      expect(LLMConfig.cost('claude-4-7-opus')).toBe(TokenConfig.weightFor('claude-4-7-opus'));
-      expect(LLMConfig.costLabel('claude-4-7-opus')).toBe(`${TokenConfig.weightFor('claude-4-7-opus')} tokens a message, more for long ones`);
-      expect(LLMConfig.costLabel('gpt-5-mini')).toBe('1 token a message, more for long ones');
+      expect(LLMConfig.cost('claude-4-7-opus')).toBe(TokenConfig.shortMessageMicros('claude-4-7-opus'));
+      expect(LLMConfig.cost('claude-4-6-sonnet')).toBe(6400);
+      expect(LLMConfig.costLabel('claude-4-6-sonnet')).toBe('$4 / $20 per 1M tokens · about $0.0064 a short message');
+      expect(LLMConfig.costLabel('gpt-5-mini')).toBe('$0.20 / $1 per 1M tokens · about $0.0003 a short message');
+    });
+
+    it('gives the price list La Forge\'s cost, and nothing for a free model', () => {
+      expect(LLMConfig.listCost('claude-4-7-opus')).toBe(TokenConfig.shortMessageMicros('claude-4-7-opus'));
+      expect(LLMConfig.listCost('gemini-2-5-flash')).toBe(0);
     });
   });
 
