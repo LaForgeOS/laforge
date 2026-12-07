@@ -1011,7 +1011,7 @@ const NICE = (() => {
   // chats. Pages of no mode (Settings, Profile, Wallet…) keep the mode they
   // were opened from.
   const _onCodeRoute = () => /^#\/code(\?|$)/.test(location.hash);
-  const _NICE_ROUTE = /^#\/(project\/|chat\/|$|\?)|^#?$/;
+  const _NICE_ROUTE = /^#\/(project\/|chat\/|nice(\?|$)|$|\?)|^#?$/;
   let _lastMode = 'nice';
   function _modeOf() {
     const h = location.hash || '';
@@ -1063,6 +1063,7 @@ const NICE = (() => {
   const _chatListKey = () => {
     const a = ChatStore.archived();
     return JSON.stringify([
+      typeof Conductor !== 'undefined' ? Conductor.name() : '',
       ChatStore.projects().map(p => [p.id, p.name, ChatStore.chats(p.id).map(c => [c.id, c.title])]),
       ChatStore.chats(null).map(c => [c.id, c.title]),
       a.projects.map(p => [p.id, p.name]), a.chats.map(c => [c.id, c.title]),
@@ -1107,6 +1108,18 @@ const NICE = (() => {
       </section>`;
   }
 
+  // The conductor's button, above Projects: the one control with the
+  // gradient outline. It wears the conductor's name (the user's own, the
+  // theme's, or NICE) and opens its conversation.
+  function _conductorLinkHTML() {
+    if (typeof Conductor === 'undefined') return '';
+    const name = Conductor.name();
+    return `<a href="#/nice" class="side-link side-conductor" title="${Utils.escAttr('Ask ' + name)}">
+        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-sparkle"/></svg>
+        <span>${Utils.esc(name)}</span>
+      </a>`;
+  }
+
   function _renderSidebarChats() {
     const el = document.getElementById('side-ships');
     if (!el || typeof ChatStore === 'undefined') return;
@@ -1116,7 +1129,7 @@ const NICE = (() => {
     _chatListShown = _chatListKey();
     const refocus = _menuFocus('project') || _menuFocus('chat');
     _closeShipMenu();
-    el.innerHTML = `
+    el.innerHTML = `${_conductorLinkHTML()}
       <section class="side-group${_folded('projects') ? '' : ' is-open'}" aria-labelledby="side-group-projects">
         ${_groupHdr('projects', 'Projects', { add: { kind: 'project', label: 'New project' } })}
         <div class="side-group-list" id="side-group-projects-list"${_folded('projects') ? ' hidden' : ''}>
@@ -1772,6 +1785,7 @@ const NICE = (() => {
     Router.on('/', NiceChatView);                    // NICE: start a chat
     Router.on('/project/:id', NiceChatView);         // A NICE project: its chats, start one in it
     Router.on('/chat/:id', NiceChatView);            // One NICE chat
+    Router.on('/nice', NiceChatView);                // The conductor: NICE, or the name it was given
     Router.on('/code', CodeView);                    // Code: one agent on a folder (desktop app)
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
     Router.on('/models', VaultView);                 // Models

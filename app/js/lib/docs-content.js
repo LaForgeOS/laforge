@@ -96,6 +96,8 @@
       <dl>
         <dt>Sidebar</dt>
         <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Usage, Documentation, Themes, Connectors, Models, and Security.</dd>
+        <dt>NICE, your conductor</dt>
+        <dd>The button with the colored outline, above Projects, opens NICE (the Neural Intelligent Command Engine): one assistant that can see every project and chat on this device. Ask it where a project stands or what a chat decided, and it reads them and says which ones its answer comes from. It reads only; it does not write in your chats. Rename it with the pencil beside its name. Left unnamed, it takes the theme's name: Computer in LCARS, Dwight in The Office.</dd>
         <dt>Connectors</dt>
         <dd>Connect your apps and MCP servers.</dd>
         <dt>Models</dt>

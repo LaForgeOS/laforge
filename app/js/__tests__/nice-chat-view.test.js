@@ -9,7 +9,10 @@
  *   - files added with + go with the prompt (only their names are saved), a
  *     model that can't read them says so first,
  *   - holding the mic speaks into the box,
- *   - everything user-written is escaped.
+ *   - everything user-written is escaped,
+ *   - #/nice is the conductor's conversation: its name (the user's, the
+ *     theme's, or NICE), renamed in place, answering with tools that read
+ *     the projects and chats.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi, onTestFinished } from 'vitest';
@@ -23,6 +26,7 @@ loadModule('lib/cselect.js');
 loadModule('lib/attachment-utils.js');
 loadModule('lib/model-catalog.js');
 loadModule('lib/chat-store.js');
+loadModule('lib/conductor.js');
 loadModule('views/nice-chat.js');
 
 // The real OwnKeys (setup.js); a test below swaps in a stub and deletes it.
@@ -1821,5 +1825,97 @@ describe('NiceChatView focus', () => {
     ChatStore.createProject('Elsewhere');
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
+  });
+});
+
+describe('NiceChatView, the conductor (#/nice)', () => {
+  const realTheme = globalThis.Theme;
+  afterEach(() => { globalThis.Theme = realTheme; delete globalThis.ToolRegistry; Conductor._reset(); });
+  const theme = (id, name) => { globalThis.Theme = { ...realTheme, current: () => id, getTheme: () => ({ id, persona: { name } }) }; };
+
+  it('opens its own conversation under its name, with no chat menu or web search', () => {
+    mount('/nice');
+    expect(el.querySelector('.nc-title').textContent).toBe('NICE');
+    expect(el.querySelector('#nc-input').placeholder).toBe('Ask NICE…');
+    expect(el.querySelector('.nc-conductor-hint').textContent).toMatch(/NICE can see every project and chat here/);
+    expect(el.querySelector('[data-act="chat-menu"]')).toBeNull();
+    expect(el.querySelector('[data-act="side"]')).toBeNull();
+    expect(el.querySelector('#nc-browse').hidden).toBe(true);
+    // Its conversation exists now, and is not one of the chats.
+    expect(ChatStore.conductorChat()).not.toBeNull();
+    expect(ChatStore.chats()).toEqual([]);
+  });
+
+  it('wears the theme\'s name until its owner types one, in place', () => {
+    theme('office', 'Dwight');
+    mount('/nice');
+    expect(el.querySelector('.nc-title').textContent).toBe('Dwight');
+    expect(el.querySelector('#nc-input').placeholder).toBe('Ask Dwight…');
+
+    el.querySelector('[data-act="conductor-rename"]').click();
+    const box = el.querySelector('.nc-title-input');
+    expect(box.value).toBe('');
+    expect(box.placeholder).toBe('Dwight');
+    box.value = '<b>Geordi</b>';
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(Conductor.name()).toBe('<b>Geordi</b>');
+    expect(el.querySelector('.nc-title').textContent).toBe('<b>Geordi</b>');
+    expect(el.querySelector('.nc-title').innerHTML).not.toContain('<b>');
+    expect(el.querySelector('#nc-input').placeholder).toBe('Ask <b>Geordi</b>…');
+
+    // Cleared, it goes back to the theme's.
+    el.querySelector('[data-act="conductor-rename"]').click();
+    const again = el.querySelector('.nc-title-input');
+    again.value = '';
+    again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(el.querySelector('.nc-title').textContent).toBe('Dwight');
+  });
+
+  it('answers with its tools, as itself, and shows what it looked at', async () => {
+    const made = [];
+    globalThis.ToolRegistry = { register: (t) => made.push(t) };
+    const p = ChatStore.createProject('Launch site');
+    const c = ChatStore.createChat({ projectId: p.id });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Pricing copy' });
+    Conductor.rename('Geordi');
+    mount('/nice');
+    release = 'hold';
+    replies = [{ text: 'The launch site has one chat.', done: true }];
+    type('Where does the launch site stand?');
+    send();
+    await settle();
+
+    const call = calls[0];
+    expect(call.blueprint.name).toBe('Geordi');
+    expect(call.blueprint.config.system_prompt).toMatch(/^You are Geordi, the conductor/);
+    expect(call.opts.tools).toEqual(Conductor.IDS);
+    expect(call.opts.maxSteps).toBe(Conductor.STEPS);
+    expect(call.opts.webSearch).toBe(false);
+    expect(made.map(t => t.id)).toEqual(Conductor.IDS);
+
+    call.opts.onStep({ action: 'list_projects_and_chats', actionInput: {}, observation: '{}' });
+    call.opts.onStep({ action: 'read_chat', actionInput: { chat_id: c.id }, observation: '{}' });
+    release();
+    await settle();
+
+    const own = ChatStore.conductorChat();
+    const reply = ChatStore.messages(own.id)[1];
+    expect(reply).toMatchObject({ role: 'assistant', text: 'The launch site has one chat.' });
+    expect(reply.steps.map(s => s.title)).toEqual(['Looked over your projects and chats', 'Read "Pricing copy"']);
+    expect([...el.querySelectorAll('.nc-step')].map(n => n.textContent)).toEqual(['Looked over your projects and chats', 'Read "Pricing copy"']);
+    expect(el.querySelector('.nc-who').textContent).toMatch(/^Geordi · /);
+    // Still in no list, with a message in it.
+    expect(ChatStore.chats().map(x => x.id)).toEqual([c.id]);
+  });
+
+  it('leaves a plain chat as it was: no tools, one step', async () => {
+    mount('/');
+    type('Hello');
+    send();
+    await settle();
+    expect(calls[0].blueprint.name).toBe('NICE');
+    expect(calls[0].opts.tools).toEqual([]);
+    expect(calls[0].opts.maxSteps).toBe(1);
+    expect(calls[0].opts.onStep).toBeUndefined();
   });
 });

@@ -1,8 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════
-   NICE — Chat (#/, #/project/:id, #/chat/:id)
+   NICE — Chat (#/, #/project/:id, #/chat/:id, #/nice)
    The NICE app: a plain chat with a model. #/ starts a chat on its own,
    #/project/:id starts one inside a project and lists the project's chats,
-   #/chat/:id is the conversation. ChatStore keeps everything; a reply on
+   #/chat/:id is the conversation. #/nice is the conductor's own
+   conversation (lib/conductor.js): the same screen, under its name, with
+   tools that read the projects and chats. ChatStore keeps everything; a reply on
    its way belongs to this module, not to the page on screen, so leaving a
    chat and coming back finds the reply where it landed.
 ═══════════════════════════════════════════════════════════════════ */
@@ -153,7 +155,8 @@ const NiceChatView = (() => {
   function render(el, params) {
     _el = el;
     const p = Router.path();
-    if (p.startsWith('/chat/')) _route = { kind: 'chat', id: params && params.id };
+    if (p === '/nice') _route = { kind: 'chat', id: null, conductor: true };
+    else if (p.startsWith('/chat/')) _route = { kind: 'chat', id: params && params.id };
     else if (p.startsWith('/project/')) _route = { kind: 'project', id: params && params.id };
     else _route = { kind: 'home', id: null };
     _sideUrl = null; _sideReading = null; _sideError = null; _sideNotice = null; _sideBack = []; _sideFwd = [];
@@ -179,7 +182,16 @@ const NiceChatView = (() => {
 
   let _shown = null; // 'page' | 'missing' | 'waiting'
 
+  // The conductor's conversation belongs to the account, so its id is
+  // looked up each time (a sign-in changes it) and it is made on first use,
+  // but never in the guest's record while a saved session is still loading.
   function _exists() {
+    if (_route.conductor) {
+      const loading = State.get('user') === undefined && Utils.hasAuthSession && Utils.hasAuthSession();
+      const c = ChatStore.conductorChat(!loading);
+      _route.id = c ? c.id : null;
+      return !!c;
+    }
     if (_route.kind === 'chat') return !!ChatStore.chat(_route.id);
     if (_route.kind === 'project') return !!ChatStore.project(_route.id);
     return true;
@@ -256,7 +268,31 @@ const NiceChatView = (() => {
     </div>`;
   }
 
+  const _isConductor = (chat) => !!(chat && chat.conductor) && typeof Conductor !== 'undefined';
+  const _titleOf = (chat) => _isConductor(chat) ? Conductor.name() : ((chat && chat.title) || 'New chat');
+
+  // The conductor's conversation: its name, which its owner can change,
+  // and no browser pane or chat menu (it is in no list to move or archive).
+  function _conductorHTML(chat) {
+    const msgs = ChatStore.messages(chat.id);
+    const name = Conductor.name();
+    const hint = msgs.length ? '' : `<div class="nc-conductor-hint">
+        <p>${_esc(name)} can see every project and chat here. Ask what is going on in one, or across all of them.</p>
+      </div>`;
+    return `<header class="nc-head nc-head-conductor">
+        <div class="nc-head-name">
+          <span class="nc-conductor-mark" aria-hidden="true">${Utils.icon('sparkle', 'icon-sm')}</span>
+          <h1 class="nc-title">${_esc(name)}</h1>
+          <button type="button" class="nc-head-btn" data-act="conductor-rename" aria-label="Rename ${_attr(name)}" title="Rename">${Utils.icon('edit', 'icon-sm')}</button>
+        </div>
+      </header>
+      <div class="nc-thread" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
+        <div class="nc-thread-inner">${hint}${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
+      </div>`;
+  }
+
   function _chatHTML(chat, project) {
+    if (_isConductor(chat)) return _conductorHTML(chat);
     const msgs = ChatStore.messages(chat.id);
     return `<header class="nc-head">
         <div class="nc-head-name">
@@ -302,7 +338,7 @@ const NiceChatView = (() => {
       const bubble = m.text ? `<div class="nc-bubble">${_esc(m.text)}</div>` : '';
       return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}</div>`;
     }
-    const who = `<div class="nc-who">${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m)}</div>`;
+    const who = `<div class="nc-who">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m)}</div>`;
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     let body;
@@ -503,7 +539,7 @@ const NiceChatView = (() => {
 
   function _promptHTML(chat) {
     const busy = chat && _turns.has(chat.id);
-    const where = _route.kind === 'project' ? 'Start a chat in this project…' : chat && ChatStore.messages(chat.id).length ? 'Reply…' : 'Ask NICE…';
+    const where = _route.kind === 'project' ? 'Start a chat in this project…' : chat && ChatStore.messages(chat.id).length ? 'Reply…' : _isConductor(chat) ? `Ask ${Conductor.name()}…` : 'Ask NICE…';
     return `<div class="nc-dock">
       <form class="nc-prompt" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
@@ -513,7 +549,7 @@ const NiceChatView = (() => {
         <div class="nc-toolbar">
           <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
-          <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
+          <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <span class="nc-toolbar-gap"></span>
           <span class="nc-pick">
             <span class="nc-ctx-wrap" id="nc-ctx-wrap">${_contextHTML(chat)}</span>
@@ -658,6 +694,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'browse') _toggleBrowse(btn);
     else if (btn.dataset.act === 'side') _setSide(!_sideOpen);
     else if (btn.dataset.act === 'chat-menu') _toggleChatMenu(btn);
+    else if (btn.dataset.act === 'conductor-rename') { const c = _route && _route.kind === 'chat' ? ChatStore.chat(_route.id) : null; if (_isConductor(c)) _renameInPlace(c); }
     else if (btn.dataset.act === 'side-close') _setSide(false);
     else if (btn.dataset.act === 'side-view-live') { if (_desk()) _setLive(true); else _setFrame(true); }
     else if (btn.dataset.act === 'side-view-text') { if (_desk()) _setLive(false); else _setFrame(false); }
@@ -866,6 +903,8 @@ const NiceChatView = (() => {
       else _show();
       return;
     }
+    // The conductor was renamed (here or in another tab): its screen says so.
+    if (change.type === 'conductor') { if (_route.conductor) _repaintKeepingFocus(); return; }
     if (_route.kind === 'chat') {
       // A reply landing grows the conversation: a long message's price follows.
       if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintLong(); return; }
@@ -876,7 +915,7 @@ const NiceChatView = (() => {
       if (change.type === 'chat' && change.id === _route.id && !moved) {
         const t = _el.querySelector('.nc-title');
         const chat = ChatStore.chat(_route.id);
-        if (t && chat) t.textContent = chat.title || 'New chat';
+        if (t && chat) t.textContent = _titleOf(chat);
         return;
       }
       if (!moved && change.type !== 'external' && change.type !== 'account' && change.type !== 'project') return;
@@ -894,7 +933,7 @@ const NiceChatView = (() => {
     const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
     _patchMessages(inner, chat);
     const title = _el.querySelector('.nc-title');
-    if (title) title.textContent = chat.title || 'New chat';
+    if (title) title.textContent = _titleOf(chat);
     _paintSend(chat);
     if (atEnd) _scrollToEnd();
   }
@@ -1441,7 +1480,10 @@ const NiceChatView = (() => {
     let result = null, failure = null, search = false, effort = null, meta = null;
     try {
       const chat = ChatStore.chat(chatId);
-      const browse = !!(chat && chat.browse);
+      // The conductor looks across the projects and chats with its own
+      // tools, and never at the web.
+      const conductor = _isConductor(chat);
+      const browse = !conductor && !!(chat && chat.browse);
       search = browse && _canSearch(model);
       // With web search on, the model searches itself (nice-ai switches on
       // its provider's search tool). Pages the user linked are read here,
@@ -1453,9 +1495,16 @@ const NiceChatView = (() => {
         effort = _chatEffort(chat, model);
 
         const convo = AgentExecutor.converse(
-          { id: null, name: 'NICE', config: { llm_engine: model, system_prompt: _systemPrompt(search) } },
+          { id: null, name: conductor ? Conductor.name() : 'NICE', config: { llm_engine: model, system_prompt: conductor ? Conductor.systemPrompt() : _systemPrompt(search) } },
           {
-            tools: [], maxSteps: 1, history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
+            tools: conductor && Conductor.register() ? Conductor.IDS : [], maxSteps: conductor ? Conductor.STEPS : 1,
+            history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
+            // What the conductor looked at, as it looks, under its reply.
+            ...(conductor ? { onStep: (step) => {
+              if (turn.stop || !step || !step.action) return;
+              const m = ChatStore.messages(chatId).find(x => x.id === pending.id);
+              if (m) ChatStore.updateMessage(chatId, pending.id, { steps: [...(m.steps || []), Conductor.describe(step.action, step.actionInput)] });
+            } } : {}),
             // Shown as it is written (a web search reply comes whole).
             // nice-ai's first word on a streamed reply: a downgrade.
             onMeta: (m) => { meta = m; },
@@ -1841,10 +1890,13 @@ const NiceChatView = (() => {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'nc-title-input';
-    input.maxLength = ChatStore.TITLE_MAX;
-    input.value = chat.title || '';
-    input.placeholder = 'New chat';
-    input.setAttribute('aria-label', 'Chat name');
+    const conductor = _isConductor(chat);
+    input.maxLength = conductor ? ChatStore.CONDUCTOR_NAME_MAX : ChatStore.TITLE_MAX;
+    // The conductor's box holds the name its owner gave it; left empty, it
+    // goes back to the theme's name, shown as the hint.
+    input.value = conductor ? Conductor.customName() : (chat.title || '');
+    input.placeholder = conductor ? (Conductor.themeName() || Conductor.DEFAULT) : 'New chat';
+    input.setAttribute('aria-label', conductor ? 'Name' : 'Chat name');
     title.replaceWith(input);
     let done = false;
     const finish = (save) => {
@@ -1852,13 +1904,13 @@ const NiceChatView = (() => {
       done = true;
       // A repaint that took the box away (another tab, a project rename)
       // takes the unconfirmed name with it.
-      if (save && input.isConnected) ChatStore.renameChat(chat.id, input.value);
+      if (save && input.isConnected) { if (conductor) Conductor.rename(input.value); else ChatStore.renameChat(chat.id, input.value); }
       const now = ChatStore.chat(chat.id);
       const h1 = document.createElement('h1');
       h1.className = 'nc-title';
-      h1.textContent = (now && now.title) || 'New chat';
+      h1.textContent = _titleOf(now || chat);
       if (input.isConnected) input.replaceWith(h1);
-      _el?.querySelector('[data-act="chat-menu"]')?.focus();
+      _el?.querySelector(conductor ? '[data-act="conductor-rename"]' : '[data-act="chat-menu"]')?.focus();
     };
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
