@@ -111,7 +111,23 @@ const VoiceView = (() => {
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari. It is not in the desktop app yet.'); return; }
     if (!_signedIn()) { _say(ERRORS['signed-out']); _showStart(true); return; }
-    _begin();
+    _ready().then(() => { if (_el === el) _begin(); });
+  }
+
+  // A voice made on the device is fetched the first time it is wanted: the
+  // screen says so, with how far along it is, and the conversation starts
+  // once it is in. One that will not load is not waited for: the
+  // conversation goes on, and the reply stays on screen.
+  async function _ready() {
+    if (typeof CoreVoice === 'undefined' || !CoreVoice.isLocal || !CoreVoice.isLocal()) return;
+    if (typeof LocalVoice === 'undefined' || !LocalVoice.supported() || LocalVoice.loaded()) return;
+    const name = _name();
+    _say(`Getting ${name}'s voice ready…`);
+    try {
+      await LocalVoice.load((pct) => { if (_el) _say(`Getting ${name}'s voice ready… ${Math.round(pct)}%`); });
+    } catch (e) {
+      console.warn('[NICE] voice model did not load:', e && e.message ? e.message : e);
+    }
   }
 
   // The centerpiece is a fixed layer the size CoreReactor's styles give

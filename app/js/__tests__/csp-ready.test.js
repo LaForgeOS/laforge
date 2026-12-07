@@ -58,7 +58,11 @@ describe('NICE runs without inline script or eval', () => {
     for (const h of hashes) expect(scriptSrc).toContain(h);
     // No stale hashes either: every hash in the policy is a block on the page.
     expect(scriptSrc.match(/'sha256-[^']+'/g)).toEqual(hashes);
-    expect(scriptSrc).not.toMatch(/unsafe-(inline|eval|hashes)/);
+    // No inline script, no JavaScript eval. 'wasm-unsafe-eval' is not that:
+    // it lets WebAssembly compile and nothing else, for NICE's on-device
+    // voice (lib/local-voice.js).
+    expect(scriptSrc).not.toMatch(/'unsafe-(inline|eval|hashes)'/);
+    expect(scriptSrc).toContain("'wasm-unsafe-eval'");
     expect(policy).toContain("object-src 'none'");
     expect(policy).toContain("base-uri 'self'");
   });
