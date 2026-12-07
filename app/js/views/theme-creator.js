@@ -252,7 +252,7 @@ const ThemeCreatorView = (() => {
         <!-- Settings Code -->
         <div class="tc-section">
           <h2 class="tc-panel-title">Settings Code</h2>
-          <p class="tc-sub" style="margin:0 0 10px">Active code: <code class="mono" id="tc-active-code" style="user-select:all;cursor:pointer;font-size:11px;opacity:.7">${_esc(_generateCode())}</code></p>
+          <p class="tc-sub" style="margin:0 0 10px">Active code: <code class="mono" id="tc-active-code" style="user-select:all;cursor:pointer;font-size:11px;">${_esc(_generateCode())}</code></p>
           <div class="tc-code-row">
             <input type="text" class="tc-code-input" id="tc-code" placeholder="Paste a code or generate one..." spellcheck="false" />
             <button class="btn btn-xs btn-primary" id="tc-code-gen" title="Generate code from current settings">Generate</button>

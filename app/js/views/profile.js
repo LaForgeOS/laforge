@@ -162,7 +162,7 @@ const ProfileView = (() => {
           <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:12px;">Share your referral link to invite a friend to La Forge.</p>
           <div class="profile-row">
             <span class="profile-row-label">Referral Code</span>
-            <span class="profile-row-val mono" style="color:var(--accent);letter-spacing:.1em;">${user.id.slice(0, 8).toUpperCase()}</span>
+            <span class="profile-row-val profile-callsign mono">${user.id.slice(0, 8).toUpperCase()}</span>
           </div>
           <div class="profile-row">
             <span class="profile-row-label">Referrals</span>
