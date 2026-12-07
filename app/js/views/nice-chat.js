@@ -271,8 +271,9 @@ const NiceChatView = (() => {
   const _isConductor = (chat) => !!(chat && chat.conductor) && typeof Conductor !== 'undefined';
   const _titleOf = (chat) => _isConductor(chat) ? Conductor.name() : ((chat && chat.title) || 'New chat');
 
-  // The conductor's conversation: its name, which its owner can change,
-  // and no browser pane or chat menu (it is in no list to move or archive).
+  // The conductor's conversation: its name (changed from its button in
+  // the sidebar), and no browser pane or chat menu (it is in no list to
+  // move or archive).
   function _conductorHTML(chat) {
     const msgs = ChatStore.messages(chat.id);
     const name = Conductor.name();
@@ -284,7 +285,6 @@ const NiceChatView = (() => {
         <div class="nc-head-name">
           <span class="nc-conductor-mark" aria-hidden="true">${Utils.icon('sparkle', 'icon-sm')}</span>
           <h1 class="nc-title">${_esc(name)}</h1>
-          <button type="button" class="nc-head-btn" data-act="conductor-rename" aria-label="Rename ${_attr(name)}" title="Rename">${Utils.icon('edit', 'icon-sm')}</button>
         </div>
       </header>
       <div class="nc-stage${panes.length ? ' has-panes' : ''}">
@@ -734,7 +734,6 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'side') _setSide(!_sideOpen);
     else if (btn.dataset.act === 'chat-menu') _toggleChatMenu(btn);
     else if (btn.dataset.act === 'pane-close') ChatStore.hideConductorPane(btn.dataset.id);
-    else if (btn.dataset.act === 'conductor-rename') { const c = _route && _route.kind === 'chat' ? ChatStore.chat(_route.id) : null; if (_isConductor(c)) _renameInPlace(c); }
     else if (btn.dataset.act === 'side-close') _setSide(false);
     else if (btn.dataset.act === 'side-view-live') { if (_desk()) _setLive(true); else _setFrame(true); }
     else if (btn.dataset.act === 'side-view-text') { if (_desk()) _setLive(false); else _setFrame(false); }
@@ -1979,13 +1978,10 @@ const NiceChatView = (() => {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'nc-title-input';
-    const conductor = _isConductor(chat);
-    input.maxLength = conductor ? ChatStore.CONDUCTOR_NAME_MAX : ChatStore.TITLE_MAX;
-    // The conductor's box holds the name its owner gave it; left empty, it
-    // goes back to the theme's name, shown as the hint.
-    input.value = conductor ? Conductor.customName() : (chat.title || '');
-    input.placeholder = conductor ? (Conductor.themeName() || Conductor.DEFAULT) : 'New chat';
-    input.setAttribute('aria-label', conductor ? 'Name' : 'Chat name');
+    input.maxLength = ChatStore.TITLE_MAX;
+    input.value = chat.title || '';
+    input.placeholder = 'New chat';
+    input.setAttribute('aria-label', 'Chat name');
     title.replaceWith(input);
     let done = false;
     const finish = (save) => {
@@ -1993,13 +1989,13 @@ const NiceChatView = (() => {
       done = true;
       // A repaint that took the box away (another tab, a project rename)
       // takes the unconfirmed name with it.
-      if (save && input.isConnected) { if (conductor) Conductor.rename(input.value); else ChatStore.renameChat(chat.id, input.value); }
+      if (save && input.isConnected) ChatStore.renameChat(chat.id, input.value);
       const now = ChatStore.chat(chat.id);
       const h1 = document.createElement('h1');
       h1.className = 'nc-title';
       h1.textContent = _titleOf(now || chat);
       if (input.isConnected) input.replaceWith(h1);
-      _el?.querySelector(conductor ? '[data-act="conductor-rename"]' : '[data-act="chat-menu"]')?.focus();
+      _el?.querySelector('[data-act="chat-menu"]')?.focus();
     };
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }

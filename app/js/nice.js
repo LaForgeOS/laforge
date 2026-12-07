@@ -1110,14 +1110,20 @@ const NICE = (() => {
 
   // The conductor's button, above Projects: the one control with the
   // gradient outline. It wears the conductor's name (the user's own, the
-  // theme's, or NICE) and opens its conversation.
+  // theme's, or NICE) and opens its conversation. Like every row, its dot
+  // button opens a menu, and Rename turns it into a box in place.
   function _conductorLinkHTML() {
     if (typeof Conductor === 'undefined') return '';
     const name = Conductor.name();
-    return `<a href="#/nice" class="side-link side-conductor" title="${Utils.escAttr('Ask ' + name)}">
-        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-sparkle"/></svg>
-        <span>${Utils.esc(name)}</span>
-      </a>`;
+    return `<div class="side-ship-row side-conductor-row" data-row="conductor:nice">
+        <a href="#/nice" class="side-link side-conductor" title="${Utils.escAttr('Ask ' + name)}">
+          <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-sparkle"/></svg>
+          <span>${Utils.esc(name)}</span>
+        </a>
+        <button type="button" class="side-ship-more" data-conductor="nice" aria-haspopup="menu" aria-expanded="false" aria-label="${Utils.escAttr(name + ' options')}">
+          <svg class="icon icon-sm" fill="currentColor" aria-hidden="true"><use href="#icon-more"/></svg>
+        </button>
+      </div>`;
   }
 
   function _renderSidebarChats() {
@@ -1128,6 +1134,7 @@ const NICE = (() => {
     const loose = ChatStore.chats(null);
     _chatListShown = _chatListKey();
     const refocus = _menuFocus('project') || _menuFocus('chat');
+    const onConductor = !!_menuFocus('conductor');
     _closeShipMenu();
     el.innerHTML = `${_conductorLinkHTML()}
       <section class="side-group${_folded('projects') ? '' : ' is-open'}" aria-labelledby="side-group-projects">
@@ -1145,6 +1152,7 @@ const NICE = (() => {
         </div>
       </section>${_archivedHTML()}`;
     if (refocus) el.querySelector(`.side-ship-more[data-project="${CSS.escape(refocus)}"], .side-ship-more[data-chat="${CSS.escape(refocus)}"]`)?.focus();
+    if (onConductor) el.querySelector('.side-ship-more[data-conductor]')?.focus();
     el.querySelectorAll('.side-group-toggle').forEach(t => t.addEventListener('click', () => {
       const id = t.dataset.group;
       _setFolded(id, !_folded(id));
@@ -1157,16 +1165,17 @@ const NICE = (() => {
 
   function _startRename(kind, id) {
     const row = document.querySelector(`#side-ships [data-row="${kind}:${CSS.escape(id)}"]`);
-    const item = kind === 'project' ? ChatStore.project(id) : ChatStore.chat(id);
+    const conductor = kind === 'conductor' && typeof Conductor !== 'undefined';
+    const item = conductor ? {} : kind === 'project' ? ChatStore.project(id) : ChatStore.chat(id);
     if (!row || !item) { _renaming = null; return; }
     _renaming = { kind, id };
     row.classList.add('is-renaming');
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'side-rename';
-    input.maxLength = kind === 'project' ? ChatStore.NAME_MAX : ChatStore.TITLE_MAX;
-    input.value = kind === 'project' ? item.name : (item.title || '');
-    input.setAttribute('aria-label', kind === 'project' ? 'Project name' : 'Chat name');
+    input.maxLength = conductor ? ChatStore.CONDUCTOR_NAME_MAX : kind === 'project' ? ChatStore.NAME_MAX : ChatStore.TITLE_MAX;
+    input.value = conductor ? Conductor.name() : kind === 'project' ? item.name : (item.title || '');
+    input.setAttribute('aria-label', conductor ? 'Name' : kind === 'project' ? 'Project name' : 'Chat name');
     row.insertBefore(input, row.firstChild);
     let done = false;
     const finish = (save) => {
@@ -1174,7 +1183,10 @@ const NICE = (() => {
       done = true;
       _renaming = null;
       if (save) {
-        if (kind === 'project') ChatStore.renameProject(id, input.value);
+        // The conductor keeps a name only when it differs from the theme's:
+        // left as it was, or emptied, it goes on following the theme.
+        if (conductor) { const v = input.value.trim(); Conductor.rename(v === (Conductor.themeName() || Conductor.DEFAULT) ? '' : v); }
+        else if (kind === 'project') ChatStore.renameProject(id, input.value);
         else ChatStore.renameChat(id, input.value);
       }
       _renderSidebarChats();
@@ -1190,6 +1202,11 @@ const NICE = (() => {
   }
 
   async function _chatAction(kind, act, id) {
+    if (kind === 'conductor') {
+      if (act === 'rename') _startRename('conductor', id);
+      else if (act === 'reset' && typeof Conductor !== 'undefined') Conductor.rename('');
+      return;
+    }
     if (kind === 'project') {
       const p = ChatStore.project(id);
       if (!p) return;
@@ -1322,6 +1339,13 @@ const NICE = (() => {
         ? item('unarchive', 'unarchive', 'Unarchive') + divider + item('delete', 'x', 'Delete')
         : (kind === 'project' ? item('new-chat', 'plus', 'New chat') : '')
           + item('rename', 'edit', 'Rename') + item('archive', 'archive', 'Archive') + divider + item('delete', 'x', 'Delete');
+    } else if (btn.dataset.conductor && typeof Conductor !== 'undefined') {
+      const usual = Conductor.themeName() || Conductor.DEFAULT;
+      menu.dataset.kind = 'conductor';
+      menu.dataset.id = btn.dataset.conductor;
+      menu.setAttribute('aria-label', `${Conductor.name()} options`);
+      menu.innerHTML = item('rename', 'edit', 'Rename')
+        + (Conductor.customName() ? item('reset', 'x', `Go back to ${usual}`) : '');
     } else if (btn.dataset.folder) {
       const id = btn.dataset.folder;
       const name = btn.closest('.side-ship-row')?.querySelector('.side-folder span')?.textContent || 'Folder';
