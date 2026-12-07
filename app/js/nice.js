@@ -369,14 +369,17 @@ const Theme = (() => {
   }
 
   // The centerpiece each theme shows on the voice screen: HAL's eye, the
-  // JARVIS reactor with its HUD, and one plain core for the rest. NICE has
-  // none of its own (the voice screen draws the plain core for it).
+  // JARVIS reactor with its HUD, and the rest from ThemeCores (the plain
+  // core stands in for a theme it has nothing for). NICE has none of its
+  // own (the voice screen draws the plain core for it).
   const CORES = {
     'hal-9000': () => (typeof HalCore !== 'undefined' ? HalCore.html() : ''),
     jarvis: () => (typeof JarvisHUD !== 'undefined' ? JarvisHUD.hud() + JarvisHUD.arcReactor() : ''),
   };
   THEMES.forEach(t => {
-    t.reactor = /^nice(-dark)?$/.test(t.id) ? false : { html: CORES[t.id] || (() => (typeof DefaultCore !== 'undefined' ? DefaultCore.html() : '')) };
+    const own = CORES[t.id] || (() => (typeof ThemeCores !== 'undefined' && ThemeCores.html(t.id))
+      || (typeof DefaultCore !== 'undefined' ? DefaultCore.html() : ''));
+    t.reactor = /^nice(-dark)?$/.test(t.id) ? false : { html: own };
   });
 
   function list() { return [...THEMES]; }

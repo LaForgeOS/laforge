@@ -12127,3 +12127,184 @@ html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-5
 [data-theme="hal-9000"] .btn-primary:hover { color:var(--on-accent, var(--bg)); }
 /* Cyberpunk's primary button dims to a dark pink under the pointer: its words go white to stay readable. */
 [data-theme="cyberpunk"] .btn-primary:hover { color:#fff; }
+
+/* ── Theme cores ──
+   The centerpiece each theme shows on the voice screen (markup in
+   lib/theme-cores.js). Everything moves from two things on <html>:
+   data-jv-state (idle, listening, streaming, speaking) and --jv-vol, the
+   loudness of whoever is talking. Each core has its own way of thinking,
+   so the shared fade-and-breathe is turned off for them. */
+.tc { position:absolute; inset:0; width:100%; height:100%; display:block; overflow:visible; --v:var(--jv-vol, 0); transition:opacity .25s; }
+[data-jv-state="streaming"] .jv-pp-reactor:has(> .tc) { animation:none; }
+[data-jv-state="speaking"] .jv-pp-reactor:has(> .tc) { opacity:1; }
+.app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .tc { opacity:.5; }
+.app-main:has(.voice-view[data-state="off"]) .tc * { animation-play-state:paused; }
+/* What turns or swells does so about the middle of the drawing. */
+.tc-lc-glow, .tc-gr-arcs, .tc-gr-ticks, .tc-gr-eye, .tc-mx-ring, .tc-mx-core, .tc-cy-all,
+.tc-rx-arc, .tc-rx-dash, .tc-rx-sweep, .tc-rx-dia, .tc-of-wave, .tc-of-grille { transform-box:view-box; transform-origin:200px 200px; }
+@keyframes tc-spin { to { transform:rotate(360deg); } }
+@keyframes tc-spin-rev { to { transform:rotate(-360deg); } }
+
+/* LCARS: a warp core between two console brackets. Light runs down the
+   column into the chamber; while it listens the column fills outward with
+   the user's voice instead. */
+.tc-lcars { --o:#ff9966; --l:#cc99ff; --pe:#ffcc99; --bl:#99ccff; }
+.tc-lc-a { fill:var(--o); } .tc-lc-b { fill:var(--l); } .tc-lc-c { fill:var(--pe); } .tc-lc-d { fill:var(--bl); }
+.tc-lc-label { font:700 11px/1 'Antonio', sans-serif; fill:#000; letter-spacing:.5px; }
+.tc-lc-seg { fill:var(--bl); opacity:.16; animation:tc-lc-flow 2.8s linear infinite; animation-delay:calc(var(--i) * .2s - 2.8s); }
+@keyframes tc-lc-flow { 0%, 45%, 100% { opacity:.16; } 12% { opacity:1; } }
+[data-jv-state="streaming"] .tc-lc-seg { animation-duration:.84s; animation-delay:calc(var(--i) * .06s - .84s); }
+[data-jv-state="speaking"] .tc-lc-seg { animation-duration:1.4s; animation-delay:calc(var(--i) * .1s - 1.4s); }
+[data-jv-state="listening"] .tc-lc-seg { animation:none; fill:var(--l); opacity:calc(.16 + clamp(0, (var(--v) - (6 - var(--i)) * .11) * 6, .84)); }
+.tc-lc-pill { fill:var(--pe); opacity:calc(.14 + clamp(0, (var(--v) - var(--t)) * 6, .86)); }
+.tc-lc-shell { fill:#000; stroke:var(--o); stroke-width:4; }
+.tc-lc-glow { fill:#e9f5ff; filter:drop-shadow(0 0 calc(5px + 20px * var(--v)) var(--bl)); transform:scale(calc(1 + .14 * var(--v))); animation:tc-lc-idle 2.8s ease-in-out infinite; }
+@keyframes tc-lc-idle { 0%, 100% { opacity:.5; } 50% { opacity:.9; } }
+[data-jv-state="streaming"] .tc-lc-glow { animation-duration:.84s; }
+:is([data-jv-state="speaking"], [data-jv-state="listening"]) .tc-lc-glow { animation:none; opacity:calc(.6 + .4 * var(--v)); }
+[data-jv-state="listening"] .tc-lc-glow { fill:#ead9ff; }
+[data-jv-state="streaming"] .tc-lc-blk { animation:tc-lc-blink .9s steps(1) infinite; animation-delay:calc(var(--i) * -.3s); }
+@keyframes tc-lc-blink { 0% { opacity:1; } 50% { opacity:.35; } }
+
+/* The Grid: a disc of light. The bright ring thickens with the voice. */
+.tc-grid { --c:#18a0fb; --hot:#dff3ff; }
+.tc-gr-outer { fill:none; stroke:var(--c); stroke-width:2; opacity:.75; }
+.tc-gr-grip { fill:var(--c); }
+.tc-gr-band { fill:none; stroke:#062a45; stroke-width:20; }
+.tc-gr-arcs { fill:none; stroke:var(--c); stroke-width:7; stroke-dasharray:176 56.48; filter:drop-shadow(0 0 5px var(--c)); animation:tc-spin 26s linear infinite; }
+.tc-gr-ticks { fill:none; stroke:var(--c); stroke-width:7; stroke-dasharray:2 10.566; opacity:.6; animation:tc-spin-rev 60s linear infinite; }
+.tc-gr-ring { fill:none; stroke:var(--hot); stroke-width:calc(7px + 12px * var(--v)); filter:drop-shadow(0 0 calc(7px + 16px * var(--v)) var(--c)); animation:tc-gr-breathe 3.2s ease-in-out infinite; }
+@keyframes tc-gr-breathe { 0%, 100% { opacity:.65; } 50% { opacity:1; } }
+.tc-gr-hub { fill:#02090f; stroke:var(--c); stroke-width:1.5; }
+.tc-gr-eye { fill:none; stroke:var(--hot); stroke-width:3; transform:scale(calc(1 + 1.2 * var(--v))); }
+.tc-gr-dot { fill:var(--hot); }
+[data-jv-state="streaming"] .tc-gr-arcs { animation-duration:1.6s; }
+[data-jv-state="streaming"] .tc-gr-ticks { animation-duration:6s; }
+[data-jv-state="streaming"] .tc-gr-eye { animation:tc-gr-ping 1s ease-out infinite; }
+@keyframes tc-gr-ping { from { transform:scale(.4); opacity:1; } to { transform:scale(3); opacity:0; } }
+:is([data-jv-state="speaking"], [data-jv-state="listening"]) .tc-gr-ring { animation:none; }
+[data-jv-state="listening"] .tc-gr-ring { stroke:#7cc8ff; }
+
+/* The Matrix: rings of code turning around a glyph that keeps changing. */
+.tc-matrix { --c:#00ff41; }
+.tc-mx-ring { animation:tc-spin 90s linear infinite; }
+.tc-mx-ring text { fill:var(--c); font:400 15px/1 'Share Tech Mono', 'Fira Code', monospace; }
+.tc-mx-r1 { opacity:calc(.45 + .55 * var(--v)); }
+.tc-mx-r2 { animation-direction:reverse; animation-duration:64s; opacity:calc(.62 + .38 * var(--v)); }
+.tc-mx-r2 text { font-size:14px; }
+.tc-mx-r3 { animation-duration:44s; opacity:calc(.8 + .2 * var(--v)); }
+.tc-mx-r3 text { font-size:13px; }
+.tc-mx-hot { fill:#d8ffe2; animation:tc-mx-flick 4s steps(1) infinite; animation-delay:var(--d); }
+@keyframes tc-mx-flick { 0% { fill:#d8ffe2; } 30% { fill:#00ff41; } 60% { fill:#0a5a1e; } 80% { fill:#d8ffe2; } }
+.tc-mx-rim { fill:none; stroke:var(--c); stroke-width:calc(1px + 5px * var(--v)); opacity:.7; }
+.tc-mx-core { transform:scale(calc(.8 + .7 * var(--v))); animation:tc-mx-pulse 3s ease-in-out infinite; }
+@keyframes tc-mx-pulse { 0%, 100% { opacity:.5; } 50% { opacity:1; } }
+.tc-mx-big { fill:#d8ffe2; font:400 54px/1 sans-serif; opacity:0; filter:drop-shadow(0 0 8px var(--c)); animation:tc-mx-big 6s steps(1) infinite; animation-delay:calc(var(--n) * -1.5s); }
+@keyframes tc-mx-big { 0% { opacity:1; } 25%, 100% { opacity:0; } }
+[data-jv-state="streaming"] .tc-mx-big { animation-duration:.48s; animation-delay:calc(var(--n) * -.12s); }
+[data-jv-state="streaming"] .tc-mx-ring { animation-duration:9s; }
+[data-jv-state="streaming"] .tc-mx-r2 { animation-duration:7s; }
+[data-jv-state="streaming"] .tc-mx-r3 { animation-duration:5s; }
+:is([data-jv-state="speaking"], [data-jv-state="listening"]) .tc-mx-core { animation:none; }
+
+/* Cyberpunk: a neon voice panel. The bars follow the voice; while it
+   thinks a pulse runs across them under a scan line. */
+.tc-cyber { --p:#ff2d6f; --c:#00fff5; }
+.tc-cy-all { animation:tc-cy-glitch 7s steps(1) infinite; }
+@keyframes tc-cy-glitch { 0%, 94%, 100% { transform:none; } 91% { transform:translate(-5px, 0) skewX(-8deg); } 92.5% { transform:translate(4px, 1px); } }
+.tc-cy-panel { fill:rgba(255,45,111,.06); stroke:var(--p); stroke-width:2; filter:drop-shadow(0 0 calc(4px + 12px * var(--v)) var(--p)); }
+.tc-cy-ghost { fill:none; stroke:var(--c); stroke-width:1.5; opacity:.45; transform:translate(4px, 3px); }
+.tc-cy-notch { fill:var(--p); }
+.tc-cy-tag { fill:var(--p); font:700 12px/1 'Rajdhani', 'Orbitron', sans-serif; letter-spacing:2px; }
+.tc-cy-tag2 { fill:var(--c); }
+.tc-cy-tick { fill:var(--c); opacity:.7; }
+.tc-cy-base { fill:var(--c); opacity:.35; }
+.tc-cy-bars { filter:drop-shadow(0 0 3px var(--c)); }
+.tc-cy-jit, .tc-cy-bar { transform-box:fill-box; transform-origin:center; }
+.tc-cy-jit { animation:tc-cy-jit var(--t) ease-in-out infinite alternate; animation-delay:var(--d); }
+@keyframes tc-cy-jit { from { transform:scaleY(.65); } to { transform:scaleY(1.2); } }
+.tc-cy-bar { fill:var(--c); transform:scaleY(calc(.07 + var(--v) * var(--k))); }
+[data-jv-state="listening"] .tc-cy-bar { fill:var(--p); }
+[data-jv-state="listening"] .tc-cy-bars { filter:drop-shadow(0 0 3px var(--p)); }
+[data-jv-state="streaming"] .tc-cy-bar { animation:tc-cy-run 1.1s ease-in-out infinite; animation-delay:calc(var(--i) * .04s - 1.1s); }
+@keyframes tc-cy-run { 0%, 60%, 100% { transform:scaleY(.07); } 25% { transform:scaleY(.7); } }
+.tc-cy-scan { fill:var(--c); opacity:0; }
+[data-jv-state="streaming"] .tc-cy-scan { opacity:.5; animation:tc-cy-scan 1.6s linear infinite; }
+@keyframes tc-cy-scan { from { transform:translateY(0); } to { transform:translateY(187px); } }
+
+/* RX-78-2: a targeting reticle. The brackets close in as the voice rises;
+   while it thinks a sweep goes round and they hunt for a lock. */
+.tc-rx { --w:#e8ecf5; --b:#8fb0ea; --r:#e5483a; --g:#f2c230; }
+.tc-rx-rim { fill:none; stroke:var(--b); stroke-width:1.5; }
+.tc-rx-ticks { fill:none; stroke:var(--w); stroke-width:9; stroke-dasharray:2 26.1; opacity:.55; }
+.tc-rx-mark { fill:var(--r); }
+.tc-rx-arc { fill:none; stroke:var(--g); stroke-width:5; stroke-dasharray:150 134.84; animation:tc-spin 22s linear infinite; }
+.tc-rx-dash { fill:none; stroke:var(--w); stroke-width:1.5; stroke-dasharray:6 8; opacity:.6; animation:tc-spin-rev 40s linear infinite; }
+.tc-rx-sweep { fill:var(--g); opacity:0; }
+.tc-rx-hair { fill:none; stroke:var(--w); stroke-width:1.5; opacity:.8; }
+.tc-rx-br { fill:none; stroke:var(--w); stroke-width:3.5; --o:12px; transform:translate(calc(var(--x) * var(--o)), calc(var(--y) * var(--o))); }
+:is([data-jv-state="speaking"], [data-jv-state="listening"]) .tc-rx-br { --o:calc(12px - 24px * var(--v)); }
+[data-jv-state="speaking"] .tc-rx-br { stroke:var(--g); }
+.tc-rx-dia { fill:var(--r); transform:scale(calc(1 + 1.1 * var(--v))); }
+.tc-rx-pin { fill:var(--g); }
+[data-jv-state="streaming"] .tc-rx-arc { animation-duration:2.4s; }
+[data-jv-state="streaming"] .tc-rx-sweep { opacity:.16; animation:tc-spin 1.8s linear infinite; }
+[data-jv-state="streaming"] .tc-rx-br { animation:tc-rx-seek .9s ease-in-out infinite alternate; }
+@keyframes tc-rx-seek {
+  from { transform:translate(calc(var(--x) * 14px), calc(var(--y) * 14px)); }
+  to   { transform:translate(calc(var(--x) * -6px), calc(var(--y) * -6px)); }
+}
+
+/* 16-BIT: a pixel level meter. Each column lights whole blocks, never
+   part of one; while it listens the blocks turn blue. */
+.tc-16 { display:flex; align-items:center; justify-content:center; --u:calc(var(--voice-core, 400px) / 44); }
+/* The gold border is two slabs behind the panel, one taller and one wider,
+   so the corners step in by a pixel (the theme allows no shadows). */
+.tc-16-frame { position:relative; width:66%; aspect-ratio:1; }
+.tc-16-frame::before, .tc-16-frame::after { content:''; position:absolute; background:#e2b714; }
+.tc-16-frame::before { inset:calc(var(--u) * -1) 0; }
+.tc-16-frame::after { inset:0 calc(var(--u) * -1); }
+.tc-16-bars { position:relative; z-index:1; display:flex; gap:3%; width:100%; height:100%; padding:9%; box-sizing:border-box; background:#12122a; }
+.tc-16-bars i {
+  position:relative; flex:1; height:100%; background:#2a2a52; --j:0;
+  -webkit-mask:repeating-linear-gradient(to top, #000 0 8%, transparent 8% 10%);
+  mask:repeating-linear-gradient(to top, #000 0 8%, transparent 8% 10%);
+  animation:tc-16-idle 1.8s steps(1) infinite; animation-delay:var(--d);
+}
+.tc-16-bars b {
+  position:absolute; inset:0; background:linear-gradient(to top, #e2b714 0 60%, #ff8a3c 60% 80%, #ff5a5a 80% 100%);
+  --lv:calc(.1 + var(--j) * var(--js, .5) + var(--v) * var(--k));
+  clip-path:inset(calc(100% - min(100%, var(--lv) * 100%)) 0 0 0);
+  clip-path:inset(calc(101% - min(100%, round(nearest, calc(var(--lv) * 100%), 10%))) 0 0 0);
+}
+@keyframes tc-16-idle { 0% { --j:0; } 20% { --j:.2; } 40% { --j:.1; } 60% { --j:.4; } 80% { --j:.2; } }
+[data-jv-state="speaking"] .tc-16-bars i { animation-duration:.5s; --js:.4; }
+[data-jv-state="listening"] .tc-16-bars i { animation:none; }
+[data-jv-state="listening"] .tc-16-bars b { background:linear-gradient(to top, #4aa3df 0 60%, #7fd0ff 60% 80%, #fff 80% 100%); }
+[data-jv-state="streaming"] .tc-16-bars i { --js:1; animation:tc-16-wave .9s steps(1) infinite; animation-delay:calc(var(--i) * -.1s); }
+@keyframes tc-16-wave { 0% { --j:0; } 17% { --j:.2; } 33% { --j:.5; } 50% { --j:.8; } 67% { --j:.5; } 83% { --j:.2; } }
+
+/* The Office: a conference speakerphone. Green lights when the line is
+   open, amber while it thinks, red when the microphone is off. */
+.tc-office { --ph:#d6dae1; --ph2:#b9bfca; --ph3:#8e96a6; --well:#4a4f5c; --dot:#1b1d23; --wave:#0F52BA; }
+[data-theme="office-dark"] .tc-office { --ph:#31343f; --ph2:#262831; --ph3:#6a7082; --well:#1c1d23; --dot:#050506; --wave:#a5b4fc; }
+.tc-of-body { fill:var(--ph2); stroke:var(--ph2); stroke-width:90; stroke-linejoin:round; filter:drop-shadow(0 10px 14px rgba(0,0,0,.28)); }
+.tc-of-top { fill:var(--ph); stroke:var(--ph); stroke-width:76; stroke-linejoin:round; }
+.tc-of-mic { fill:none; stroke:var(--ph3); stroke-width:2.5; stroke-linecap:round; }
+.tc-of-led { fill:var(--ph3); }
+.tc-of-well { fill:var(--well); }
+.tc-office pattern circle { fill:var(--dot); }
+.tc-of-grille { transform:scale(calc(1 + .035 * var(--v))); }
+.tc-of-lcd { fill:#1d2a22; }
+.tc-of-seg { fill:#7dffb0; opacity:calc(.12 + clamp(0, (var(--v) - var(--t)) * 8, .88)); }
+.tc-of-wave { fill:none; stroke:var(--wave); stroke-width:2; opacity:0; }
+[data-jv-state="speaking"] .tc-of-waves { opacity:calc(.25 + var(--v)); }
+[data-jv-state="speaking"] .tc-of-wave { animation:tc-of-wave 1.8s ease-out infinite; animation-delay:calc(var(--n) * -.6s); }
+@keyframes tc-of-wave { from { transform:scale(.9); opacity:.9; } to { transform:scale(1.85); opacity:0; } }
+[data-jv-state="listening"] .tc-of-led { fill:#22c55e; filter:drop-shadow(0 0 calc(2px + 8px * var(--v)) #22c55e); }
+[data-jv-state="speaking"] .tc-of-led { fill:#22c55e; filter:drop-shadow(0 0 5px #22c55e); }
+[data-jv-state="streaming"] .tc-of-led { fill:#f59e0b; animation:tc-of-blink .7s steps(1) infinite; }
+@keyframes tc-of-blink { 50% { fill:var(--ph3); } }
+.app-main:has(.voice-view[data-state="muted"]) .tc-of-led { fill:#ef4444; filter:drop-shadow(0 0 5px #ef4444); animation:none; }
+
+@media (prefers-reduced-motion: reduce) { .tc, .tc * { animation:none !important; } }
