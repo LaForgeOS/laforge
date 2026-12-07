@@ -1,0 +1,249 @@
+/* ═══════════════════════════════════════════════════════════════════
+   NICE — Voice Engine
+   A spoken conversation, turn by turn, run here in the page:
+
+     listening → thinking → speaking → listening …
+
+   Hearing is the browser's speech recognition. A turn is taken as said
+   once words have come and then a moment of quiet. Thinking is the
+   caller's (opts.ask: the words in, the reply out). Speaking is the
+   theme's voice (CoreVoice). While it speaks, the microphone's level is
+   watched: a voice over it, or interrupt(), stops the speech and listens.
+
+   The engine owns no screen. It reports through opts:
+     onState(state)   'listening' | 'thinking' | 'speaking' | 'muted' | 'off'
+     onHeard(text)    the user's words so far, as they come
+     onSaid(text)     the reply, as it starts to be spoken
+     onLevel(0..1)    the microphone's level, for a meter
+     onError(code)    'mic-blocked' | 'speech-unreachable' | 'no-reply'
+                      | 'voice-credit' | 'voice-signed-out' | 'voice-unavailable'
+                      | whatever opts.ask reported as its error
+     stopAsk()        called to abandon a reply being thought of
+
+   Web only: the desktop app's Chromium has no speech service behind its
+   recognition API.
+═══════════════════════════════════════════════════════════════════ */
+
+const VoiceEngine = (() => {
+  const SILENCE_MS = 1100;   // quiet after the last word before the turn is taken
+  const RESTART_MS = 200;    // before listening again after the service ends on its own
+  const BARGE_LEVEL = 0.3;   // the level a voice must hold to interrupt the speech…
+  const BARGE_MS = 350;      // …for this long
+  const LEVEL_EVERY = 60;    // ms between level readings
+  const SPEAK_MAX = 900;     // characters of one reply that are spoken
+
+  function _SR() {
+    if (typeof window === 'undefined' || window.NiceDesktop) return null;
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  }
+
+  /** Whether a spoken conversation can be had here at all. */
+  function supported() { return !!_SR(); }
+
+  let _s = null; // the conversation in progress
+
+  function state() { return _s ? _s.state : 'off'; }
+
+  function _set(s, next) {
+    if (_s !== s || s.state === next) return;
+    s.state = next;
+    if (typeof CoreReactor !== 'undefined') {
+      CoreReactor.setState(next === 'thinking' ? 'streaming' : next === 'speaking' ? 'speaking' : next === 'listening' ? 'listening' : 'idle');
+      if (next !== 'speaking' && next !== 'listening') CoreReactor.setVol(0);
+    }
+    if (s.opts.onState) { try { s.opts.onState(next); } catch {} }
+  }
+
+  const _tell = (s, fn, arg) => { if (_s === s && s.opts[fn]) { try { s.opts[fn](arg); } catch {} } };
+
+  /* ── Speaking text: what a voice can say ── */
+  function speakable(text) {
+    let t = String(text == null ? '' : text)
+      .replace(/```[\s\S]*?```/g, ' (code, on screen) ')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, ' a link ')
+      .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
+      .replace(/[*_~#|]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (t.length <= SPEAK_MAX) return t;
+    // Cut at the end of a sentence where one falls late enough.
+    const cut = t.slice(0, SPEAK_MAX);
+    const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
+    return (end > SPEAK_MAX * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '')) + ' The rest is on screen.';
+  }
+
+  /* ── The microphone's level: a meter, and the way to interrupt ── */
+  async function _openMic(s) {
+    const media = typeof navigator !== 'undefined' && navigator.mediaDevices;
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!media || !media.getUserMedia || !AC || typeof requestAnimationFrame !== 'function') return;
+    let stream = null;
+    // Echo cancelling keeps the speech coming out of the speakers from
+    // reading as a voice coming in.
+    try { stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { return; }
+    const drop = () => { try { stream.getTracks().forEach(t => t.stop()); } catch {} };
+    if (_s !== s) { drop(); return; }
+    let ctx = null, node = null;
+    try {
+      ctx = new AC();
+      node = ctx.createAnalyser();
+      node.fftSize = 256;
+      ctx.createMediaStreamSource(stream).connect(node);
+    } catch { drop(); try { ctx && ctx.close(); } catch {} return; }
+    const buf = new Uint8Array(node.fftSize);
+    let last = 0;
+    const tick = (now) => {
+      if (_s !== s) return;
+      s.frame = requestAnimationFrame(tick);
+      if (now - last < LEVEL_EVERY) return;
+      last = now;
+      node.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      const level = s.muted ? 0 : Math.min(1, Math.sqrt(sum / buf.length) * 5);
+      _tell(s, 'onLevel', level);
+      if (s.state === 'listening' && typeof CoreReactor !== 'undefined') CoreReactor.setVol(level);
+      if (s.state !== 'speaking' || s.muted) { s.loudSince = 0; return; }
+      if (level < BARGE_LEVEL) { s.loudSince = 0; return; }
+      if (!s.loudSince) s.loudSince = now;
+      else if (now - s.loudSince >= BARGE_MS) interrupt();
+    };
+    s.closeMic = () => {
+      if (s.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(s.frame);
+      drop();
+      try { ctx.close(); } catch {}
+    };
+    s.frame = requestAnimationFrame(tick);
+  }
+
+  /* ── Listening ── */
+  function _dropSR(s) {
+    clearTimeout(s.timer); s.timer = null;
+    clearTimeout(s.again); s.again = null;
+    const sr = s.sr;
+    s.sr = null;
+    if (sr) { sr.onresult = sr.onerror = sr.onend = null; try { sr.abort(); } catch {} }
+  }
+
+  function _listen(s) {
+    if (_s !== s) return;
+    _dropSR(s);
+    if (s.muted) { _set(s, 'muted'); return; }
+    s.heard = '';
+    _set(s, 'listening');
+    const SR = _SR();
+    if (!SR) { _tell(s, 'onError', 'speech-unreachable'); stop(); return; }
+    const sr = s.sr = new SR();
+    sr.lang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+    sr.interimResults = true;
+    sr.continuous = true;
+    sr.onresult = (ev) => {
+      if (_s !== s || s.sr !== sr) return;
+      let said = '';
+      for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
+      s.heard = said.replace(/\s+/g, ' ').trim();
+      _tell(s, 'onHeard', s.heard);
+      clearTimeout(s.timer);
+      s.timer = s.heard ? setTimeout(() => _turn(s), SILENCE_MS) : null;
+    };
+    sr.onerror = (ev) => {
+      if (_s !== s || s.sr !== sr) return;
+      const why = ev && ev.error;
+      if (why === 'not-allowed' || why === 'service-not-allowed') { _tell(s, 'onError', 'mic-blocked'); stop(); }
+      else if (why === 'network') { _tell(s, 'onError', 'speech-unreachable'); stop(); }
+      // no-speech and aborted end it quietly: onend listens again.
+    };
+    sr.onend = () => {
+      if (_s !== s || s.sr !== sr) return;
+      s.sr = null;
+      // It ends on its own after a long quiet. With words waiting, that is
+      // the turn; with none, it listens again.
+      if (s.heard) { _turn(s); return; }
+      s.again = setTimeout(() => { if (_s === s && s.state === 'listening') _listen(s); }, RESTART_MS);
+    };
+    try { sr.start(); } catch { s.sr = null; _tell(s, 'onError', 'speech-unreachable'); stop(); }
+  }
+
+  /* ── Thinking, then speaking ── */
+  async function _turn(s) {
+    if (_s !== s || s.state !== 'listening') return;
+    const text = s.heard;
+    _dropSR(s);
+    if (!text) { _listen(s); return; }
+    _set(s, 'thinking');
+    const turn = s.turn = {};
+    let res = null;
+    try { res = await s.opts.ask(text); } catch (e) { res = { error: 'no-reply' }; }
+    // Stopped, or interrupted while it thought: this reply is not spoken.
+    if (_s !== s || s.turn !== turn || s.state !== 'thinking') return;
+    if (!res || res.error || !String(res.text || '').trim()) {
+      _tell(s, 'onError', (res && res.error) || 'no-reply');
+      _listen(s);
+      return;
+    }
+    _tell(s, 'onSaid', res.text);
+    _set(s, 'speaking');
+    s.loudSince = 0;
+    const done = () => { if (_s === s && s.turn === turn && s.state === 'speaking') _listen(s); };
+    if (typeof CoreVoice === 'undefined') { done(); return; }
+    CoreVoice.speak(speakable(res.text), {
+      onError: (why) => _tell(s, 'onError', 'voice-' + why),
+      onEnd: done,
+    });
+  }
+
+  /* ── Controls ── */
+  /** Begin a conversation. Returns false where there is no speech recognition. */
+  function start(opts) {
+    if (_s) stop();
+    if (!supported() || !opts || typeof opts.ask !== 'function') return false;
+    const s = _s = { opts, state: 'off', sr: null, timer: null, again: null, heard: '', muted: false, turn: null, frame: 0, loudSince: 0, closeMic: null };
+    _openMic(s);
+    _listen(s);
+    return true;
+  }
+
+  /** Stop it speaking, or thinking, and listen. */
+  function interrupt() {
+    const s = _s;
+    if (!s || (s.state !== 'speaking' && s.state !== 'thinking')) return;
+    const was = s.state;
+    s.turn = null;
+    if (was === 'thinking' && s.opts.stopAsk) { try { s.opts.stopAsk(); } catch {} }
+    // Listening first, so the clip's end (stop fires it) finds nothing to do.
+    _listen(s);
+    if (was === 'speaking' && typeof CoreVoice !== 'undefined') CoreVoice.stop();
+  }
+
+  /** The microphone off (true) or on again, without ending the conversation. */
+  function setMuted(on) {
+    const s = _s;
+    if (!s || s.muted === !!on) return;
+    s.muted = !!on;
+    if (s.muted) { if (s.state === 'listening') { _dropSR(s); _set(s, 'muted'); } }
+    else if (s.state === 'muted') _listen(s);
+  }
+
+  function muted() { return !!(_s && _s.muted); }
+
+  /** End the conversation and let go of the microphone. */
+  function stop() {
+    const s = _s;
+    if (!s) return;
+    const was = s.state;
+    _dropSR(s);
+    s.turn = null;
+    if (was === 'thinking' && s.opts.stopAsk) { try { s.opts.stopAsk(); } catch {} }
+    if (s.closeMic) { s.closeMic(); s.closeMic = null; }
+    const onState = s.opts.onState;
+    _s = null;
+    if (typeof CoreVoice !== 'undefined') CoreVoice.stop();
+    if (typeof CoreReactor !== 'undefined') { CoreReactor.setState('idle'); CoreReactor.setVol(0); }
+    if (onState) { try { onState('off'); } catch {} }
+  }
+
+  return { supported, start, stop, interrupt, setMuted, muted, state, speakable, SILENCE_MS, BARGE_LEVEL, BARGE_MS, SPEAK_MAX };
+})();

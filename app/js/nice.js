@@ -370,6 +370,17 @@ const Theme = (() => {
     if (ph) _swapPlaceholders(ph);
   }
 
+  // The centerpiece each theme shows on the voice screen: HAL's eye, the
+  // JARVIS reactor with its HUD, and one plain core for the rest. NICE has
+  // none of its own (the voice screen draws the plain core for it).
+  const CORES = {
+    'hal-9000': () => (typeof HalCore !== 'undefined' ? HalCore.html() : ''),
+    jarvis: () => (typeof JarvisHUD !== 'undefined' ? JarvisHUD.hud() + JarvisHUD.arcReactor() : ''),
+  };
+  THEMES.forEach(t => {
+    t.reactor = /^nice(-dark)?$/.test(t.id) ? false : { html: CORES[t.id] || (() => (typeof DefaultCore !== 'undefined' ? DefaultCore.html() : '')) };
+  });
+
   function list() { return [...THEMES]; }
 
   function getTheme(id) { return THEMES.find(t => t.id === id) || null; }
@@ -1011,7 +1022,7 @@ const NICE = (() => {
   // chats. Pages of no mode (Settings, Profile, Wallet…) keep the mode they
   // were opened from.
   const _onCodeRoute = () => /^#\/code(\?|$)/.test(location.hash);
-  const _NICE_ROUTE = /^#\/(project\/|chat\/|nice(\?|$)|$|\?)|^#?$/;
+  const _NICE_ROUTE = /^#\/(project\/|chat\/|(nice|voice)(\?|$)|$|\?)|^#?$/;
   let _lastMode = 'nice';
   function _modeOf() {
     const h = location.hash || '';
@@ -1115,7 +1126,12 @@ const NICE = (() => {
   function _conductorLinkHTML() {
     if (typeof Conductor === 'undefined') return '';
     const name = Conductor.name();
-    return `<div class="side-ship-row side-conductor-row" data-row="conductor:nice">
+    // Beside it, where the browser can hear: a spoken conversation with it.
+    const voice = typeof VoiceEngine !== 'undefined' && VoiceEngine.supported()
+      ? `<a href="#/voice" class="side-voice" aria-label="${Utils.escAttr('Talk to ' + name)}" title="${Utils.escAttr('Talk to ' + name)}">
+          <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><use href="#icon-voice"/></svg>
+        </a>` : '';
+    return `<div class="side-conductor-bar"><div class="side-ship-row side-conductor-row" data-row="conductor:nice">
         <a href="#/nice" class="side-link side-conductor" title="${Utils.escAttr('Ask ' + name)}">
           <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-sparkle"/></svg>
           <span>${Utils.esc(name)}</span>
@@ -1123,7 +1139,7 @@ const NICE = (() => {
         <button type="button" class="side-ship-more" data-conductor="nice" aria-haspopup="menu" aria-expanded="false" aria-label="${Utils.escAttr(name + ' options')}">
           <svg class="icon icon-sm" fill="currentColor" aria-hidden="true"><use href="#icon-more"/></svg>
         </button>
-      </div>`;
+      </div>${voice}</div>`;
   }
 
   function _renderSidebarChats() {
@@ -1429,6 +1445,12 @@ const NICE = (() => {
       });
     }
     window.addEventListener('hashchange', () => { if (_modeOf() !== _sidebarMode) _renderSidebarShips(); });
+    // The voice button is no row, so the router does not mark it: it is lit while its screen is open.
+    window.addEventListener('nice:navsync', (e) => {
+      const on = !!(e.detail && e.detail.path === '/voice');
+      const b = document.querySelector('#side-ships .side-voice');
+      if (b) { b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    });
     list?.addEventListener('scroll', _closeShipMenu, { passive: true });
     document.addEventListener('pointerdown', (e) => {
       if (!_shipMenuBtn) return;
@@ -1810,6 +1832,7 @@ const NICE = (() => {
     Router.on('/project/:id', NiceChatView);         // A NICE project: its chats, start one in it
     Router.on('/chat/:id', NiceChatView);            // One NICE chat
     Router.on('/nice', NiceChatView);                // The conductor: NICE, or the name it was given
+    if (typeof VoiceView !== 'undefined') Router.on('/voice', VoiceView); // A spoken conversation with it
     Router.on('/code', CodeView);                    // Code: one agent on a folder (desktop app)
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
     Router.on('/models', VaultView);                 // Models

@@ -1350,7 +1350,17 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 /* The conductor's button, above Projects: the one control with a gradient
    outline. The ring is a masked layer, so it sits on any sidebar colour,
    see-through ones included. */
-.side-conductor-row { flex-shrink:0; margin:4px 4px 10px; }
+.side-conductor-bar { display:flex; align-items:center; gap:8px; flex-shrink:0; margin:4px 4px 10px; }
+.side-conductor-bar > .side-conductor-row { flex:1 1 auto; min-width:0; }
+/* Beside it, the way into a spoken conversation: a circle with the same outline. */
+.side-voice {
+  position:relative; flex:0 0 38px; width:38px; height:38px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  color:var(--nav-text, var(--text)); text-decoration:none; transition:background .15s;
+}
+.side-voice svg { color:#a596ff; }
+.side-voice:hover, .side-voice.active { background:var(--nav-surface, var(--surface)); }
+.side-voice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 /* Its dots sit inside the outline, clear of it, and never take a fill:
    only their colour changes under the pointer or with the menu open. */
 .app-sidebar .side-conductor-row > .side-ship-more { right:14px; width:24px; height:24px; border-radius:999px; background:transparent; }
@@ -1365,7 +1375,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 /* Open, it keeps its outline: a light fill, never the solid one a row gets. */
 .app-sidebar .side-link.side-conductor.active { background:var(--nav-surface, var(--surface)); color:var(--nav-text, var(--text)); }
 .app-sidebar .side-link.side-conductor.active svg { color:#a596ff; }
-.side-conductor::before {
+.side-conductor::before, .side-voice::before {
   content:''; position:absolute; inset:0; padding:2px; border-radius:inherit; pointer-events:none;
   background:linear-gradient(90deg, #7fb2ff, #b9a3ff 50%, #ff9ecb);
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -11727,6 +11737,47 @@ body.preview-active .nice-ai {
 }
 .nc-title-input { flex:1; width:min(420px, 100%); padding:3px 8px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) * .75); background:var(--bg); outline:none; }
 .nc-title-input:focus-visible { border-color:var(--accent); }
+/* ── The voice screen (#/voice) ──
+   The centerpiece in the middle, the words beneath, two controls. A theme
+   with its own centerpiece shows it through CoreReactor's fixed layer,
+   which the view places over the stage; the rest get the plain core here. */
+.app-main:has(.voice-view) .app-view-content { overflow:hidden; padding:0; }
+.voice-view { display:flex; flex-direction:column; height:100%; min-height:0; padding-bottom:env(safe-area-inset-bottom, 0px); }
+.voice-head { display:flex; align-items:center; justify-content:space-between; flex-shrink:0; padding:12px 16px; position:relative; z-index:1; }
+.voice-name { display:inline-flex; align-items:center; gap:6px; color:var(--text); font-size:var(--text-base); font-weight:var(--fw-medium); }
+.voice-name svg { color:#a596ff; }
+.voice-close { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:var(--radius); color:var(--text-muted); }
+.voice-close:hover { background:var(--tint, var(--surface)); color:var(--text); }
+.voice-stage { flex:1; min-height:120px; display:flex; align-items:center; justify-content:center; padding:0; border:0; background:none; color:inherit; cursor:default; }
+.voice-view:is([data-state="speaking"], [data-state="thinking"]) .voice-stage { cursor:pointer; }
+.voice-stage:focus-visible { outline:2px solid var(--accent); outline-offset:-4px; }
+.voice-orb { display:block; width:min(300px, 60%); aspect-ratio:1; transform:scale(calc(1 + .16 * var(--voice-level, 0))); transition:transform .09s linear, opacity .2s; }
+.voice-view[data-state="speaking"] .voice-orb { transform:scale(calc(1 + .22 * var(--jv-vol, 0))); }
+.voice-view[data-state="thinking"] .voice-orb { animation:voice-think 1.3s ease-in-out infinite; }
+.voice-view:is([data-state="muted"], [data-state="off"]) .voice-orb { opacity:.4; transform:none; }
+@keyframes voice-think { 0%, 100% { transform:scale(.94); } 50% { transform:scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .voice-view[data-state="thinking"] .voice-orb { animation:none; } }
+.voice-words { flex-shrink:0; width:100%; max-width:680px; min-height:118px; margin:0 auto; padding:0 24px; text-align:center; position:relative; z-index:1; }
+.voice-status { min-height:1.5em; margin:0 0 6px; color:var(--text-muted); font-size:var(--text-sm); }
+.voice-status.is-problem { color:var(--text); }
+.voice-heard { margin:0; color:var(--text-muted); font-size:var(--text-base); line-height:var(--lh-snug); overflow-wrap:anywhere; }
+.voice-said { margin:6px 0 0; color:var(--text); font-size:var(--text-lg, 1.125rem); line-height:var(--lh-snug); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+.voice-controls { display:flex; align-items:center; justify-content:center; gap:12px; flex-shrink:0; padding:16px 16px 28px; position:relative; z-index:1; }
+.voice-btn {
+  display:inline-flex; align-items:center; justify-content:center; min-width:44px; height:44px; padding:0 18px;
+  border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:var(--bg); color:var(--text);
+  font-family:var(--font-b); font-size:var(--text-sm); text-decoration:none; cursor:pointer;
+}
+.voice-btn[hidden] { display:none; }
+.voice-btn:hover { background:var(--tint, var(--surface)); }
+.voice-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+#voice-mute { padding:0; position:relative; }
+#voice-mute.is-off { color:var(--text-muted); }
+#voice-mute.is-off::after { content:''; position:absolute; width:22px; height:1.5px; background:currentColor; transform:rotate(-45deg); }
+/* The themed centerpiece, sized to the stage, moving a little with the user's voice. */
+html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); height:var(--voice-core, min(620px, 85vmin)); }
+html.voice-on[data-jv-state="listening"] .jv-pp-reactor { transform:translate(-50%, -50%) scale(calc(1 + .04 * var(--jv-vol, 0))); }
+
 /* The conductor's own conversation (#/nice). */
 .nc-browse[hidden] { display:none; }
 .nc-conductor-mark { display:inline-flex; margin-right:2px; color:#a596ff; }
