@@ -575,6 +575,79 @@ describe('NiceChatView', () => {
       expect(el.querySelector('#nc-mic').classList.contains('is-rec')).toBe(false);
     });
 
+    it('shows a row of bars while it records, dots when the level cannot be read', () => {
+      mount('/');
+      const wave = el.querySelector('#nc-wave');
+      expect(wave.hidden).toBe(true);
+      expect(wave.children).toHaveLength(18);
+      el.querySelector('#nc-mic').click();
+      expect(wave.hidden).toBe(false);
+      expect([...wave.children].every(b => b.style.height === '2px')).toBe(true);
+      el.querySelector('#nc-mic').click();
+      expect(wave.hidden).toBe(true);
+    });
+
+    it('moves the bars with the voice, and lets the microphone go when it ends', async () => {
+      const stopped = vi.fn(), closed = vi.fn();
+      let loud = 0, frame = null;
+      const media = { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopped }] })) };
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: media });
+      window.AudioContext = class {
+        createAnalyser() { return { fftSize: 0, getByteTimeDomainData: (buf) => buf.fill(128 + loud) }; }
+        createMediaStreamSource() { return { connect() {} }; }
+        close() { closed(); }
+      };
+      const raf = globalThis.requestAnimationFrame, caf = globalThis.cancelAnimationFrame;
+      globalThis.requestAnimationFrame = (fn) => { frame = fn; return 1; };
+      globalThis.cancelAnimationFrame = () => { frame = null; };
+      try {
+        mount('/');
+        const wave = el.querySelector('#nc-wave');
+        el.querySelector('#nc-mic').click();
+        await settle();
+        expect(media.getUserMedia).toHaveBeenCalledWith({ audio: true });
+        const heights = () => [...wave.children].map(b => b.style.height);
+        frame(100);            // silence: a dot
+        expect(heights().at(-1)).toBe('2px');
+        loud = 26;             // a voice: 26/128 × 5, capped at 1
+        frame(200);
+        expect(heights().at(-1)).toBe('16px');
+        expect(heights().at(-2)).toBe('2px');
+        loud = 6;              // quieter: 6/128 × 5 = 0.23
+        frame(300);
+        expect(heights().slice(-2)).toEqual(['16px', '5px']);
+        frame(310);            // too soon for another level
+        expect(heights().slice(-2)).toEqual(['16px', '5px']);
+
+        el.querySelector('#nc-mic').click();
+        expect(stopped).toHaveBeenCalledTimes(1);
+        expect(closed).toHaveBeenCalledTimes(1);
+        expect(frame).toBeNull();
+        expect(wave.hidden).toBe(true);
+        expect(heights().every(h => h === '2px')).toBe(true);
+      } finally {
+        globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf;
+        delete window.AudioContext; delete navigator.mediaDevices;
+      }
+    });
+
+    it('lets the microphone go if the recording ended while the browser was still asking', async () => {
+      const stopped = vi.fn();
+      let grant;
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => new Promise(r => { grant = r; }) } });
+      window.AudioContext = class { createAnalyser() { throw new Error('never made'); } };
+      const raf = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = () => 1;
+      try {
+        mount('/');
+        el.querySelector('#nc-mic').click();
+        el.querySelector('#nc-mic').click();
+        grant({ getTracks: () => [{ stop: stopped }] });
+        await settle();
+        expect(stopped).toHaveBeenCalledTimes(1);
+      } finally { globalThis.requestAnimationFrame = raf; delete window.AudioContext; delete navigator.mediaDevices; }
+    });
+
     it('says the microphone is blocked', () => {
       mount('/');
       el.querySelector('#nc-mic').click();

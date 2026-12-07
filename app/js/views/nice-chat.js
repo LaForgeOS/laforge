@@ -591,7 +591,7 @@ const NiceChatView = (() => {
             <span class="nc-model" id="nc-model-wrap">${_modelPickHTML(chat)}</span>
             <span class="nc-effort" id="nc-effort-wrap">${_effortPickHTML(chat)}</span>
           </span>
-          ${_speech() ? `<button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Dictate" aria-pressed="false" title="Dictate">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
+          ${_speech() ? `<span class="nc-wave" id="nc-wave" aria-hidden="true" hidden>${'<i></i>'.repeat(WAVE_BARS)}</span><button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Dictate" aria-pressed="false" title="Dictate">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
           ${busy
             ? `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`
             : `<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`}
@@ -834,7 +834,9 @@ const NiceChatView = (() => {
   /* ── Recording: press the mic to speak into the box ──
      One press starts it and the next ends it, leaving what was said in the
      box. Enter (or Send) ends it and sends; Escape ends it. It also ends
-     when the page is hidden, so the microphone never stays on unseen. */
+     when the page is hidden, so the microphone never stays on unseen.
+     Beside the button, a row of bars moves with the voice while it runs:
+     the level of the microphone, read here and sent nowhere. */
   function _speech() {
     if (typeof window === 'undefined') return null;
     // The desktop app's Chromium has the API but no speech service behind it.
@@ -843,6 +845,8 @@ const NiceChatView = (() => {
   }
 
   const LISTENING = 'Listening… press Enter to send';
+  const WAVE_BARS = 18;   // the latest levels, oldest first
+  const WAVE_EVERY = 70;  // ms between levels
 
   // The button and the box say whether it is recording, on whichever copy
   // of them is on screen (a redraw swaps both).
@@ -855,10 +859,63 @@ const NiceChatView = (() => {
       b.setAttribute('aria-label', on ? 'Stop dictating' : 'Dictate');
       b.title = on ? 'Stop dictating' : 'Dictate';
     }
+    const wave = _el && _el.querySelector('#nc-wave');
+    if (wave) { wave.hidden = !on; _paintWave(on ? _rec.levels : null); }
     const box = _el && _el.querySelector('#nc-input');
     if (!box) return;
     if (on) { if (box.placeholder !== LISTENING) { box.dataset.placeholder = box.placeholder; box.placeholder = LISTENING; } }
     else if (box.dataset.placeholder != null) { box.placeholder = box.dataset.placeholder; delete box.dataset.placeholder; }
+  }
+
+  // Each bar is one moment's level: a dot when quiet, taller when loud.
+  function _paintWave(levels) {
+    const wave = _el && _el.querySelector('#nc-wave');
+    if (!wave) return;
+    [...wave.children].forEach((bar, i) => {
+      const v = levels ? Math.max(0, Math.min(1, levels[i] || 0)) : 0;
+      bar.style.height = (2 + Math.round(v * 14)) + 'px';
+    });
+  }
+
+  // The microphone's level while this recording runs, into rec.levels. With
+  // no way to read it (no access, an old browser) the bars stay dots.
+  async function _startWave(rec) {
+    const media = typeof navigator !== 'undefined' && navigator.mediaDevices;
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!media || !media.getUserMedia || !AC || typeof requestAnimationFrame !== 'function') return;
+    let stream = null;
+    try { stream = await media.getUserMedia({ audio: true }); } catch { return; }
+    const drop = () => { try { stream.getTracks().forEach(t => t.stop()); } catch {} };
+    // Ended while the browser was asking: nothing to listen for.
+    if (_rec !== rec) { drop(); return; }
+    let ctx = null, node = null;
+    try {
+      ctx = new AC();
+      node = ctx.createAnalyser();
+      node.fftSize = 256;
+      ctx.createMediaStreamSource(stream).connect(node);
+    } catch { drop(); try { ctx && ctx.close(); } catch {} return; }
+    const buf = new Uint8Array(node.fftSize);
+    let last = 0;
+    const tick = (now) => {
+      if (_rec !== rec) return;
+      rec.frame = requestAnimationFrame(tick);
+      if (now - last < WAVE_EVERY) return;
+      last = now;
+      node.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      // Speech sits low on the scale: lifted so a normal voice fills the bars.
+      rec.levels.push(Math.min(1, Math.sqrt(sum / buf.length) * 5));
+      rec.levels.shift();
+      _paintWave(rec.levels);
+    };
+    rec.stopWave = () => {
+      if (rec.frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rec.frame);
+      drop();
+      try { ctx.close(); } catch {}
+    };
+    rec.frame = requestAnimationFrame(tick);
   }
 
   function _wireMic() {
@@ -879,7 +936,7 @@ const NiceChatView = (() => {
     sr.interimResults = true;
     sr.continuous = true;
     const base = input.value.replace(/\s+$/, '');
-    const rec = _rec = { sr, send: false };
+    const rec = _rec = { sr, send: false, levels: new Array(WAVE_BARS).fill(0), stopWave: null, frame: 0 };
     sr.onresult = (ev) => {
       let said = '';
       for (let i = 0; i < ev.results.length; i++) said += ev.results[i][0].transcript;
@@ -898,7 +955,11 @@ const NiceChatView = (() => {
     };
     const hidden = () => { if (typeof document !== 'undefined' && document.hidden) _stopRec(); };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', hidden);
-    rec.done = () => { if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', hidden); };
+    rec.done = () => {
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', hidden);
+      // The microphone is let go with the recording.
+      if (rec.stopWave) { rec.stopWave(); rec.stopWave = null; }
+    };
     sr.onend = () => {
       rec.done();
       const live = _rec === rec;
@@ -912,6 +973,7 @@ const NiceChatView = (() => {
     };
     try { sr.start(); } catch { rec.done(); _rec = null; _markRec(); return; }
     _markRec();
+    _startWave(rec);
     // The box takes the keys while it listens: Enter sends, Escape ends.
     const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     if (!touch) input.focus({ preventScroll: true });
