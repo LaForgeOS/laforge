@@ -35,6 +35,17 @@ const Conductor = (() => {
 
   function name() { return customName() || themeName() || DEFAULT; }
 
+  // The voice its owner chose for it, where its voice is made on the device
+  // (the NICE themes): a name from that model's catalog, or '' for the
+  // theme's own. Themes with a voice of their own (HAL, JARVIS…) keep it.
+  function voiceChoice() {
+    return typeof ChatStore !== 'undefined' && ChatStore.conductorVoice ? ChatStore.conductorVoice() : '';
+  }
+  function setVoice(to) {
+    if (typeof ChatStore !== 'undefined' && ChatStore.setConductorVoice) ChatStore.setConductorVoice(to);
+    return voiceChoice();
+  }
+
   // '' goes back to the theme's name. Returns the name now shown.
   function rename(to) {
     if (typeof ChatStore !== 'undefined' && ChatStore.setConductorName) ChatStore.setConductorName(to);
@@ -289,5 +300,5 @@ const Conductor = (() => {
 
   function _reset() { _registered = false; }
 
-  return { DEFAULT, EVENT, STEPS, READ_MAX, IDS, name, themeName, customName, rename, overview, readChat, sendToChat, startChat, setRunner, register, describe, systemPrompt, _reset };
+  return { DEFAULT, EVENT, STEPS, READ_MAX, IDS, name, themeName, customName, rename, voiceChoice, setVoice, overview, readChat, sendToChat, startChat, setRunner, register, describe, systemPrompt, _reset };
 })();

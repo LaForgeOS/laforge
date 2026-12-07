@@ -75,9 +75,11 @@ const VoiceView = (() => {
         </div>
         <div class="voice-controls">
           ${can ? `<button type="button" class="voice-btn" id="voice-mute" aria-pressed="false" aria-label="Turn the microphone off" title="Microphone">${Utils.icon('mic', 'icon-sm')}</button>
-          <button type="button" class="voice-btn voice-start" id="voice-start" hidden>Start</button>` : ''}
+          <button type="button" class="voice-btn voice-start" id="voice-start" hidden>Start</button>
+          <button type="button" class="voice-btn" id="voice-pick" aria-haspopup="dialog" aria-expanded="false" hidden></button>` : ''}
           <a class="voice-btn voice-end" href="#/nice">End</a>
         </div>
+        <div class="voice-picker" id="voice-picker" role="dialog" aria-label="Choose ${_attr(name)}'s voice" hidden></div>
       </div>`;
 
     if (own) {
@@ -94,6 +96,8 @@ const VoiceView = (() => {
     el.querySelector('#voice-stage').addEventListener('click', () => { if (typeof VoiceEngine !== 'undefined') VoiceEngine.interrupt(); });
     el.querySelector('#voice-mute')?.addEventListener('click', _toggleMute);
     el.querySelector('#voice-start')?.addEventListener('click', _begin);
+    el.querySelector('#voice-pick')?.addEventListener('click', () => _togglePicker());
+    el.querySelector('#voice-picker')?.addEventListener('click', _onPick);
     _onKey = (e) => {
       if (!_el || e.defaultPrevented) return;
       const t = e.target;
@@ -104,7 +108,8 @@ const VoiceView = (() => {
         if (s === 'speaking' || s === 'thinking') { e.preventDefault(); VoiceEngine.interrupt(); }
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        Router.navigate('#/nice');
+        // Escape closes the voice list first, then leaves.
+        if (_picking) _togglePicker(false); else Router.navigate('#/nice');
       }
     };
     document.addEventListener('keydown', _onKey);
@@ -181,6 +186,7 @@ const VoiceView = (() => {
       mute.classList.toggle('is-off', off);
     }
     if (state === 'off') _showStart(true);
+    _paintPick();
     _fatal = false;
   }
 
@@ -189,6 +195,84 @@ const VoiceView = (() => {
     if (code === 'stopped') return; // the user spoke over it: nothing to say
     _fatal = code === 'mic-blocked' || code === 'speech-unreachable';
     _say(ERRORS[code] || ERRORS['no-reply'], true);
+  }
+
+  /* ── Choosing the voice ──
+     Where the voice is made on the device, it is the user's to choose from
+     the model's catalog. The list opens over the controls; a click on a
+     voice keeps it and plays a line in it. While the list is open the
+     microphone is off, so the sample is not heard as the user speaking. */
+  let _picking = false;
+  let _wasMuted = false;
+  const _canPick = () => typeof CoreVoice !== 'undefined' && CoreVoice.isLocal && CoreVoice.isLocal()
+    && typeof LocalVoice !== 'undefined' && LocalVoice.loaded() && LocalVoice.voices().length > 1;
+
+  function _voiceNow() {
+    const tv = CoreVoice.getConfig() || {};
+    const all = LocalVoice.voices();
+    return (all.find(v => v.name === tv.voice) || all[0] || {}).name || '';
+  }
+
+  function _paintPick() {
+    const b = _el && _el.querySelector('#voice-pick');
+    if (!b) return;
+    const can = _canPick();
+    b.hidden = !can;
+    if (!can) return;
+    const now = _voiceNow();
+    b.innerHTML = `${Utils.icon('voice', 'icon-sm')}<span>${_esc(now)}</span>`;
+    b.setAttribute('aria-label', `Voice: ${now}. Choose another`);
+  }
+
+  function _groupOf(v) {
+    const where = { 'en-us': 'American', 'en-gb': 'British' }[String(v.locale || '').toLowerCase()];
+    const who = { female: 'women', male: 'men' }[String(v.gender || '').toLowerCase()];
+    return where && who ? `${where} ${who}` : 'Characters';
+  }
+
+  function _togglePicker(open) {
+    const panel = _el && _el.querySelector('#voice-picker');
+    const btn = _el && _el.querySelector('#voice-pick');
+    if (!panel || !btn) return;
+    const on = open === undefined ? !_picking : !!open;
+    if (on === _picking) return;
+    _picking = on;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    panel.hidden = !on;
+    if (on) {
+      if (!_canPick()) { _picking = false; panel.hidden = true; return; }
+      _wasMuted = VoiceEngine.muted();
+      VoiceEngine.interrupt();
+      VoiceEngine.setMuted(true);
+      const now = _voiceNow();
+      const all = LocalVoice.voices();
+      const groups = [...new Set(all.map(_groupOf))];
+      panel.innerHTML = `<div class="voice-picker-head"><h2>Choose ${_esc(_name())}'s voice</h2>
+          <button type="button" class="voice-close" data-act="close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></div>
+        <div class="voice-picker-list">${groups.map(g => `<h3>${_esc(g)}</h3><div class="voice-picker-grid">${all.filter(v => _groupOf(v) === g).map(v =>
+          `<button type="button" class="voice-option" data-voice="${_attr(v.name)}" aria-pressed="${v.name === now ? 'true' : 'false'}"><strong>${_esc(v.name)}</strong><span>${_esc(v.description || '')}</span></button>`).join('')}</div>`).join('')}</div>`;
+      (panel.querySelector('.voice-option[aria-pressed="true"]') || panel.querySelector('.voice-option'))?.focus();
+    } else {
+      LocalVoice.stop();
+      VoiceEngine.setMuted(_wasMuted);
+      btn.focus();
+    }
+    _onState(VoiceEngine.state());
+    if (on) _say('Pick a voice to hear it.');
+  }
+
+  function _onPick(e) {
+    if (e.target.closest('[data-act="close"]')) { _togglePicker(false); return; }
+    const b = e.target.closest('.voice-option');
+    if (!b) return;
+    const name = b.dataset.voice;
+    // The theme's own voice needs no choice kept: it follows the theme again.
+    const themed = (Theme.getTheme(Theme.current()) || {}).voice || {};
+    Conductor.setVoice(name === themed.voice ? '' : name);
+    _el.querySelectorAll('.voice-option').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    _paintPick();
+    const tv = CoreVoice.getConfig() || {};
+    LocalVoice.speak(`Hi, I'm ${_name()}. This is how I sound.`, { voice: name, speed: tv.speed }, {});
   }
 
   function _toggleMute() {
@@ -219,7 +303,7 @@ const VoiceView = (() => {
     if (_onKey) document.removeEventListener('keydown', _onKey);
     if (_onResize) window.removeEventListener('resize', _onResize);
     if (_watch) { try { _watch.disconnect(); } catch {} }
-    _onKey = null; _onResize = null; _watch = null; _fatal = false;
+    _onKey = null; _onResize = null; _watch = null; _fatal = false; _picking = false;
     if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
     const root = document.documentElement;
     root.classList.remove('voice-on');
