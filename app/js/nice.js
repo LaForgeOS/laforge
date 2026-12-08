@@ -144,13 +144,12 @@ const Theme = (() => {
         settings:{ stability:0.7, similarity_boost:0.85, style:0.15, use_speaker_boost:true } } },
     { id:'16bit', name:'16-BIT', desc:'Retro pixel art in gold and navy, in a pixel font.', persona:{ name:'Announcer', callsign:'Player One' }, chips:['Insert coin to continue','Player One ready','Show me the high score'], builtin:true, accent:'#e2b714', preview:['#1a1a2e','#e2b714','#2980b9'],
       data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--bg-alt':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--color-error':'#ff8a8a','--on-accent':'#1a1a2e','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#a69d8d','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', cursive", '--font-b':"'Press Start 2P', cursive" }, radius:'0px' },
-      // Voice: a 1990s arcade-cabinet announcer, made on the device like
-      // NICE's (LocalVoice), so it is free. Russell is the most dramatic of
-      // the catalog's American men (low, loud, the widest swings in pitch);
-      // he is set deeper (pitch, which also slows him: speed makes that up)
-      // and played through an arcade cabinet's speaker (fx). The voice is
-      // the character's, so the user's own pick does not replace it (fixed).
-      voice:{ provider:'phonon', voice:'Russell', speed:1.08, pitch:0.9, fx:'arcade', fixed:true, label:'Announcer',
+      voice:{ provider:'elevenlabs', voice:'announcer', speed:1.0, model:'eleven_v3', label:'Announcer',
+        // Classic 1990s arcade-cabinet announcer — Mortal Kombat / Street
+        // Fighter / NBA Jam vibe. Resolves to ELEVENLABS_ANNOUNCER_VOICE_ID
+        // server-side. Low stability + high style for full arcade drama —
+        // this is the persona where character IS the value.
+        settings:{ stability:0.55, similarity_boost:0.85, style:0.3, use_speaker_boost:true },
         intro:'Player One — ready!' } },
     { id:'office', name:'The Office', desc:'A light, warm workspace in plain business words.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Run a security audit','Schedule the beet inventory','Identify all unauthorized personnel'], builtin:true, accent:'#0F52BA', preview:['#f0f0f2','#0F52BA','#3b7dd8'],
       data:{ colors:{ '--bg':'#e8e8ec','--bg2':'#dcdce0','--bg-alt':'#f0f0f2','--surface':'rgba(0,0,0,0.02)','--surface2':'#f5f5f7','--border':'#d4d4d8','--border-hi':'#0F52BA','--accent':'#0F52BA','--on-accent':'#ffffff','--color-error':'#b91c1c','--color-success':'#166534','--accent2':'#3b7dd8','--text':'#18181b','--text-muted':'#52525b','--text-dim':'#a1a1aa','--glow':'0 0 0 1px rgba(15,82,186,0.08)','--glow-hi':'0 0 12px rgba(15,82,186,0.12)','--panel-bg':'#ffffff','--panel-border':'#d4d4d8','--nav-bg':'#647591','--nav-bg-dk':'#0E4C92','--nav-bg-hover':'#0a3d78','--nav-text':'#ffffff','--nav-text-muted':'#ffffff','--nav-text-dim':'rgba(255,255,255,0.6)','--nav-border':'rgba(255,255,255,0.15)','--nav-surface':'rgba(0,0,0,0.12)','--nav-surface2':'rgba(0,0,0,0.18)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
