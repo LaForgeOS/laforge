@@ -1,13 +1,17 @@
 /**
- * VoiceView (#/voice) and the choice of NICE's voice. Pinned here:
- *   - the choice is kept per account, and stands in for the theme's voice
- *     only where the voice is made on the device,
- *   - the screen offers the choice only there, once the model is in,
+ * VoiceView (#/voice) and the choice of the conductor's voice. Pinned here:
+ *   - the choice is kept per account and per theme (the two looks of a
+ *     theme share one), and a choice from before that is NICE's,
+ *   - in any theme it stands in for the theme's own voice, with none of a
+ *     character's settings carried over,
+ *   - the screen offers the choice in every theme that speaks, and fetches
+ *     the model when the list first needs it,
  *   - the list groups the model's voices, marks the one in use, and a click
  *     keeps it and plays a line in it,
+ *   - a character's own voice heads its theme's list; one from a provider
+ *     is kept without being played, since it costs credit,
  *   - the microphone is off while the list is open, and back as it was after,
- *   - picking the theme's own voice keeps nothing, so it follows the theme,
- *   - a character's voice (fixed) is not the user's to choose.
+ *   - picking the theme's own voice keeps nothing, so it follows the theme.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -27,12 +31,17 @@ const VOICES = [
   { name: 'Old Mortlake', gender: 'male', locale: 'characters', description: 'A creaking storyteller.' },
 ];
 const realTheme = globalThis.Theme;
-let el, engine, themeVoice;
+let el, engine, themeVoice, themeId;
+const PAIRS = { 'nice-dark': 'nice', 'office-dark': 'office' };
+const PERSONA = { nice: 'NICE', 'nice-dark': 'NICE', 'hal-9000': 'HAL', cyberpunk: 'Delamain', office: 'Dwight', 'office-dark': 'Dwight' };
 
-function theme(voice) {
-  themeVoice = voice;
-  globalThis.Theme = { ...realTheme, current: () => 'nice', getTheme: () => ({ id: 'nice', persona: { name: 'NICE' }, reactor: false, voice: themeVoice }) };
+function theme(voice, id = 'nice') {
+  themeVoice = voice; themeId = id;
+  globalThis.Theme = { ...realTheme, current: () => themeId, pairOf: (i) => (PAIRS[i] ? { light: PAIRS[i], dark: i } : Object.values(PAIRS).includes(i) ? { light: i, dark: i + '-dark' } : null),
+    getTheme: () => ({ id: themeId, persona: { name: PERSONA[themeId] || 'NICE' }, reactor: false, voice: themeVoice }) };
 }
+const HAL = { provider: 'elevenlabs', voice: 'hal', model: 'eleven_flash_v2_5', label: 'HAL 9000', spare: 'Miles', settings: { stability: 0.9 } };
+const DELAMAIN = { provider: 'phonon', voice: 'Hugh', speed: 1.03, pitch: 0.96, fx: 'synthetic', label: 'Delamain' };
 
 beforeEach(() => {
   localStorage.clear();
@@ -77,43 +86,183 @@ describe('the choice of voice', () => {
     expect(Conductor.voiceChoice()).toBe('');
   });
 
-  it('stands in for the theme\'s voice where it is made on the device, and nowhere else', () => {
-    expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Delia', speed: 1 });
+  it('is kept per theme, with the two looks of a theme sharing one', () => {
     Conductor.setVoice('Harper');
-    expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Harper', speed: 1 });
-    theme({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_flash_v2_5' });
-    expect(CoreVoice.getConfig()).toEqual({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_flash_v2_5' });
+    theme(HAL, 'hal-9000');
+    expect(Conductor.voiceChoice()).toBe('');
+    Conductor.setVoice('Miles');
+    theme({ provider: 'elevenlabs', voice: 'dwight' }, 'office-dark');
+    Conductor.setVoice('Hugh');
+    theme({ provider: 'elevenlabs', voice: 'dwight' }, 'office');
+    expect(Conductor.voiceChoice()).toBe('Hugh');
+    theme(HAL, 'hal-9000');
+    expect(Conductor.voiceChoice()).toBe('Miles');
+    theme({ provider: 'phonon', voice: 'Delia', speed: 1 }, 'nice-dark');
+    expect(Conductor.voiceChoice()).toBe('Harper');
+    // Clearing one theme's choice leaves the others.
+    Conductor.setVoice('');
+    expect(Conductor.voiceChoice()).toBe('');
+    theme(HAL, 'hal-9000');
+    expect(Conductor.voiceChoice()).toBe('Miles');
   });
 
-  it('does not replace a character\'s voice, though it is made on the device too', () => {
-    expect(CoreVoice.canChoose()).toBe(true);
+  it('reads a choice made before choices were kept per theme as NICE\'s', () => {
+    // The store as an earlier version left it: one choice, in the old field.
+    const key = Utils.KEYS.chats('u1');
+    Conductor.setVoice('Miles');
+    const data = JSON.parse(localStorage.getItem(key));
+    delete data.conductor_voices;
+    data.conductor_voice = 'Harper';
+    localStorage.setItem(key, JSON.stringify(data));
+    ChatStore._reset();
+    expect(Conductor.voiceChoice()).toBe('Harper');
+    theme(HAL, 'hal-9000');
+    expect(Conductor.voiceChoice()).toBe('');
+    // Changing NICE's choice retires the old field.
+    theme({ provider: 'phonon', voice: 'Delia', speed: 1 });
+    Conductor.setVoice('');
+    expect(Conductor.voiceChoice()).toBe('');
+    expect(JSON.parse(localStorage.getItem(key)).conductor_voice).toBeUndefined();
+  });
+
+  it('stands in for the theme\'s own voice in any theme, and carries none of a character\'s settings', () => {
+    expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Delia', speed: 1 });
+    expect(CoreVoice.ownVoice()).toBeNull();
     Conductor.setVoice('Harper');
-    const own = { provider: 'phonon', voice: 'Hugh', speed: 0.95, pitch: 0.96, fx: 'synthetic', fixed: true };
-    theme(own);
-    expect(CoreVoice.getConfig()).toEqual(own);
+    expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Harper', speed: 1 });
+
+    // A provider's voice: its own until the user picks, then a plain free one.
+    theme(HAL, 'hal-9000');
+    expect(CoreVoice.getConfig()).toEqual(HAL);
+    expect(CoreVoice.isLocal()).toBe(false);
+    expect(CoreVoice.ownVoice()).toEqual({ ...HAL, free: false });
+    Conductor.setVoice('Miles');
+    expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Miles', speed: 1, label: 'HAL 9000' });
     expect(CoreVoice.isLocal()).toBe(true);
+    expect(CoreVoice.themeVoice()).toEqual(HAL);
+
+    // A character shaped on the device: the pick is plain, without his pitch or effect.
+    theme(DELAMAIN, 'cyberpunk');
+    expect(CoreVoice.getConfig()).toEqual(DELAMAIN);
+    expect(CoreVoice.ownVoice()).toEqual({ ...DELAMAIN, free: true });
+    Conductor.setVoice('Harper');
+    expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Harper', speed: 1, label: 'Delamain' });
+  });
+
+  it('is offered wherever the theme speaks and a voice can be made here', () => {
+    expect(CoreVoice.canChoose()).toBe(true);
+    theme(HAL, 'hal-9000');
+    expect(CoreVoice.canChoose()).toBe(true);
+    theme(null, 'my-theme');
     expect(CoreVoice.canChoose()).toBe(false);
-    theme({ provider: 'elevenlabs', voice: 'hal' });
+    theme(HAL, 'hal-9000');
+    LocalVoice.supported = () => false;
     expect(CoreVoice.canChoose()).toBe(false);
+    // Without a voice made here, a pick cannot be spoken: the theme's own stands.
+    Conductor.setVoice('Miles');
+    expect(CoreVoice.getConfig()).toEqual(HAL);
   });
 });
 
 describe('VoiceView, choosing the voice', () => {
-  it('shows the voice in use, and only where it is made on the device', async () => {
+  it('shows the voice in use in every theme that speaks', async () => {
     await open();
     const b = el.querySelector('#voice-pick');
     expect(b.hidden).toBe(false);
     expect(b.textContent).toBe('Delia');
     expect(b.getAttribute('aria-label')).toBe('Voice: Delia. Choose another');
+    // A character's theme names the character's voice until another is picked.
     VoiceView.destroy();
-    theme({ provider: 'elevenlabs', voice: 'hal' });
+    theme(HAL, 'hal-9000');
+    await open();
+    expect(el.querySelector('#voice-pick').hidden).toBe(false);
+    expect(el.querySelector('#voice-pick').textContent).toBe('HAL 9000');
+    Conductor.setVoice('Miles');
+    VoiceView.destroy();
+    await open();
+    expect(el.querySelector('#voice-pick').textContent).toBe('Miles');
+    // A theme with no voice has nothing to choose.
+    VoiceView.destroy();
+    theme(null, 'my-theme');
     await open();
     expect(el.querySelector('#voice-pick').hidden).toBe(true);
-    // A character's own voice is not offered either.
-    VoiceView.destroy();
-    theme({ provider: 'phonon', voice: 'Hugh', fixed: true });
+  });
+
+  it('heads a character\'s list with its own voice, and keeps a provider\'s without playing it', async () => {
+    theme(HAL, 'hal-9000');
     await open();
-    expect(el.querySelector('#voice-pick').hidden).toBe(true);
+    el.querySelector('#voice-pick').click();
+    const panel = el.querySelector('#voice-picker');
+    const options = [...panel.querySelectorAll('.voice-option')];
+    expect(options[0].hasAttribute('data-own')).toBe(true);
+    expect(options[0].querySelector('strong').textContent).toBe('HAL 9000');
+    expect(options[0].querySelector('span').textContent).toBe('The voice made for HAL. It uses credit.');
+    expect(options[0].getAttribute('aria-pressed')).toBe('true');
+    expect(panel.querySelector('.voice-picker-note').textContent).toMatch(/free/);
+    expect(options.slice(1).map(o => o.dataset.voice)).toEqual(['Delia', 'Harper', 'Miles', 'Hugh', 'Old Mortlake']);
+
+    // A free voice: kept for this theme, played, and named on the button.
+    panel.querySelector('[data-voice="Miles"]').click();
+    expect(Conductor.voiceChoice()).toBe('Miles');
+    expect(LocalVoice.speak).toHaveBeenCalledWith('Hi, I\'m HAL. This is how I sound.', { voice: 'Miles', speed: 1 }, {});
+    expect(panel.querySelector('.voice-option[aria-pressed="true"]').dataset.voice).toBe('Miles');
+    expect(el.querySelector('#voice-pick').textContent).toBe('Miles');
+
+    // Back to HAL's own: nothing kept, and nothing played, since it costs credit.
+    LocalVoice.speak.mockClear();
+    options[0].click();
+    expect(Conductor.voiceChoice()).toBe('');
+    expect(LocalVoice.speak).not.toHaveBeenCalled();
+    expect(LocalVoice.stop).toHaveBeenCalled();
+    expect(el.querySelector('#voice-status').textContent).toBe('HAL 9000 uses credit, so it is not played here.');
+    expect(el.querySelector('#voice-pick').textContent).toBe('HAL 9000');
+    expect(options[0].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('plays a character\'s own voice where it is made on the device', async () => {
+    theme(DELAMAIN, 'cyberpunk');
+    Conductor.setVoice('Harper');
+    await open();
+    el.querySelector('#voice-pick').click();
+    const own = el.querySelector('.voice-option[data-own]');
+    expect(own.querySelector('span').textContent).toBe('The voice made for Delamain. Free, made on this device.');
+    expect(own.getAttribute('aria-pressed')).toBe('false');
+    // Hugh is the catalog voice Delamain is shaped from: picking him plain is a real choice.
+    el.querySelector('[data-voice="Hugh"]').click();
+    expect(Conductor.voiceChoice()).toBe('Hugh');
+    own.click();
+    expect(Conductor.voiceChoice()).toBe('');
+    expect(LocalVoice.speak).toHaveBeenLastCalledWith('Hi, I\'m Delamain. This is how I sound.', { ...DELAMAIN, free: true }, {});
+  });
+
+  it('fetches the model when the list first needs it, and says how far along it is', async () => {
+    theme(HAL, 'hal-9000');
+    let ready = false, progress, finish;
+    LocalVoice.loaded = () => ready;
+    LocalVoice.load = vi.fn((onProgress) => { progress = onProgress; return new Promise((res) => { finish = () => { ready = true; res(); }; }); });
+    await open();
+    expect(LocalVoice.load).not.toHaveBeenCalled(); // HAL's own voice needs no model
+    el.querySelector('#voice-pick').click();
+    const panel = el.querySelector('#voice-picker');
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('#voice-picker-wait').textContent).toBe('Getting the free voices ready…');
+    expect(panel.querySelector('.voice-option')).toBeNull();
+    progress(41.6);
+    expect(panel.querySelector('#voice-picker-wait').textContent).toBe('Getting the free voices ready… 42%');
+    finish();
+    await new Promise(r => setTimeout(r, 0));
+    expect(panel.querySelectorAll('.voice-option')).toHaveLength(6);
+    expect(engine.muted).toBe(true);
+  });
+
+  it('says so when the model will not load', async () => {
+    theme(HAL, 'hal-9000');
+    LocalVoice.loaded = () => false;
+    LocalVoice.load = vi.fn(() => Promise.reject(new Error('offline')));
+    await open();
+    el.querySelector('#voice-pick').click();
+    await new Promise(r => setTimeout(r, 0));
+    expect(el.querySelector('#voice-picker-wait').textContent).toMatch(/could not be loaded/);
   });
 
   it('lists the voices in groups, with the one in use marked, and turns the microphone off meanwhile', async () => {

@@ -198,20 +198,32 @@ const VoiceView = (() => {
   }
 
   /* ── Choosing the voice ──
-     Where the voice is made on the device, it is the user's to choose from
-     the model's catalog, unless it is a character's own (Delamain's). The list opens over the controls; a click on a
-     voice keeps it and plays a line in it. While the list is open the
-     microphone is off, so the sample is not heard as the user speaking. */
+     In every theme the user may pick one of the on-device model's voices
+     instead of the theme's own: they are free, and each theme keeps its own
+     pick. A character's own voice (HAL's, Delamain's) heads the list. The
+     list opens over the controls; a click on a voice keeps it and plays a
+     line in it (a provider's voice costs credit, so it is kept unplayed).
+     While the list is open the microphone is off, so the sample is not
+     heard as the user speaking. The model is fetched when the list first
+     needs it. */
   let _picking = false;
   let _wasMuted = false;
   const _canPick = () => typeof CoreVoice !== 'undefined' && CoreVoice.canChoose && CoreVoice.canChoose()
-    && typeof LocalVoice !== 'undefined' && LocalVoice.loaded() && LocalVoice.voices().length > 1;
+    && typeof LocalVoice !== 'undefined';
+  const SAMPLE = () => `Hi, I'm ${_name()}. This is how I sound.`;
 
+  // The catalog voice in use, or '' where the theme's own character speaks.
   function _voiceNow() {
-    const tv = CoreVoice.getConfig() || {};
-    const all = LocalVoice.voices();
-    return (all.find(v => v.name === tv.voice) || all[0] || {}).name || '';
+    const own = CoreVoice.ownVoice();
+    const all = LocalVoice.loaded() ? LocalVoice.voices() : null;
+    const has = (n) => !!n && (!all || all.some(v => v.name === n));
+    const pick = typeof Conductor !== 'undefined' ? Conductor.voiceChoice() : '';
+    if (has(pick)) return pick;
+    if (own) return '';
+    const themed = (CoreVoice.themeVoice() || {}).voice;
+    return has(themed) ? themed : ((all && all[0] && all[0].name) || themed || '');
   }
+  const _ownLabel = () => ((CoreVoice.ownVoice() || {}).label || _name());
 
   function _paintPick() {
     const b = _el && _el.querySelector('#voice-pick');
@@ -219,7 +231,7 @@ const VoiceView = (() => {
     const can = _canPick();
     b.hidden = !can;
     if (!can) return;
-    const now = _voiceNow();
+    const now = _voiceNow() || _ownLabel();
     b.innerHTML = `${Utils.icon('voice', 'icon-sm')}<span>${_esc(now)}</span>`;
     b.setAttribute('aria-label', `Voice: ${now}. Choose another`);
   }
@@ -228,6 +240,30 @@ const VoiceView = (() => {
     const where = { 'en-us': 'American', 'en-gb': 'British' }[String(v.locale || '').toLowerCase()];
     const who = { female: 'women', male: 'men' }[String(v.gender || '').toLowerCase()];
     return where && who ? `${where} ${who}` : 'Characters';
+  }
+
+  function _paintList() {
+    const panel = _el && _el.querySelector('#voice-picker');
+    if (!panel) return;
+    const name = _name();
+    const head = `<div class="voice-picker-head"><h2>Choose ${_esc(name)}'s voice</h2>
+          <button type="button" class="voice-close" data-act="close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></div>`;
+    if (!LocalVoice.loaded()) {
+      panel.innerHTML = `${head}<div class="voice-picker-list"><p class="voice-picker-note" id="voice-picker-wait" role="status">Getting the free voices ready…</p></div>`;
+      return;
+    }
+    const now = _voiceNow();
+    const own = CoreVoice.ownVoice();
+    const all = LocalVoice.voices();
+    const groups = [...new Set(all.map(_groupOf))];
+    const ownHtml = own ? `<div class="voice-picker-grid"><button type="button" class="voice-option" data-own aria-pressed="${now ? 'false' : 'true'}"><strong>${_esc(own.label || name)}</strong><span>${_esc(own.free
+      ? `The voice made for ${name}. Free, made on this device.`
+      : `The voice made for ${name}. It uses credit.`)}</span></button></div>
+        <p class="voice-picker-note">Or one of these. They are free, and made on this device.</p>` : '';
+    panel.innerHTML = `${head}
+        <div class="voice-picker-list">${ownHtml}${groups.map(g => `<h3>${_esc(g)}</h3><div class="voice-picker-grid">${all.filter(v => _groupOf(v) === g).map(v =>
+          `<button type="button" class="voice-option" data-voice="${_attr(v.name)}" aria-pressed="${v.name === now ? 'true' : 'false'}"><strong>${_esc(v.name)}</strong><span>${_esc(v.description || '')}</span></button>`).join('')}</div>`).join('')}</div>`;
+    (panel.querySelector('.voice-option[aria-pressed="true"]') || panel.querySelector('.voice-option'))?.focus();
   }
 
   function _togglePicker(open) {
@@ -240,18 +276,18 @@ const VoiceView = (() => {
     btn.setAttribute('aria-expanded', on ? 'true' : 'false');
     panel.hidden = !on;
     if (on) {
-      if (!_canPick()) { _picking = false; panel.hidden = true; return; }
+      if (!_canPick()) { _picking = false; panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
       _wasMuted = VoiceEngine.muted();
       VoiceEngine.interrupt();
       VoiceEngine.setMuted(true);
-      const now = _voiceNow();
-      const all = LocalVoice.voices();
-      const groups = [...new Set(all.map(_groupOf))];
-      panel.innerHTML = `<div class="voice-picker-head"><h2>Choose ${_esc(_name())}'s voice</h2>
-          <button type="button" class="voice-close" data-act="close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></div>
-        <div class="voice-picker-list">${groups.map(g => `<h3>${_esc(g)}</h3><div class="voice-picker-grid">${all.filter(v => _groupOf(v) === g).map(v =>
-          `<button type="button" class="voice-option" data-voice="${_attr(v.name)}" aria-pressed="${v.name === now ? 'true' : 'false'}"><strong>${_esc(v.name)}</strong><span>${_esc(v.description || '')}</span></button>`).join('')}</div>`).join('')}</div>`;
-      (panel.querySelector('.voice-option[aria-pressed="true"]') || panel.querySelector('.voice-option'))?.focus();
+      _paintList();
+      if (!LocalVoice.loaded()) {
+        const el = _el;
+        const wait = (text) => { const w = _el === el && _picking && panel.querySelector('#voice-picker-wait'); if (w) w.textContent = text; };
+        Promise.resolve(LocalVoice.load((pct) => wait(`Getting the free voices ready… ${Math.round(pct)}%`))).then(
+          () => { if (_el === el && _picking) { _paintList(); _paintPick(); } },
+          () => wait('The free voices could not be loaded. Check the connection, then open the list again.'));
+      }
     } else {
       LocalVoice.stop();
       VoiceEngine.setMuted(_wasMuted);
@@ -265,14 +301,27 @@ const VoiceView = (() => {
     if (e.target.closest('[data-act="close"]')) { _togglePicker(false); return; }
     const b = e.target.closest('.voice-option');
     if (!b) return;
+    const own = CoreVoice.ownVoice();
+    const mark = () => {
+      _el.querySelectorAll('.voice-option').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+      _paintPick();
+    };
+    if (b.hasAttribute('data-own')) {
+      // Back to the character's own voice. One from a provider is not played here: it costs credit.
+      Conductor.setVoice('');
+      mark();
+      if (own && own.free) { LocalVoice.speak(SAMPLE(), own, {}); _say('Pick a voice to hear it.'); }
+      else { LocalVoice.stop(); _say(`${_ownLabel()} uses credit, so it is not played here.`); }
+      return;
+    }
     const name = b.dataset.voice;
-    // The theme's own voice needs no choice kept: it follows the theme again.
-    const themed = (Theme.getTheme(Theme.current()) || {}).voice || {};
-    Conductor.setVoice(name === themed.voice ? '' : name);
-    _el.querySelectorAll('.voice-option').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
-    _paintPick();
+    // In a plain theme, its own voice needs no choice kept: it follows the theme again.
+    const themed = CoreVoice.themeVoice() || {};
+    Conductor.setVoice(!own && name === themed.voice ? '' : name);
+    mark();
     const tv = CoreVoice.getConfig() || {};
-    LocalVoice.speak(`Hi, I'm ${_name()}. This is how I sound.`, { voice: name, speed: tv.speed }, {});
+    LocalVoice.speak(SAMPLE(), { voice: name, speed: tv.speed }, {});
+    _say('Pick a voice to hear it.');
   }
 
   function _toggleMute() {

@@ -35,14 +35,20 @@ const Conductor = (() => {
 
   function name() { return customName() || themeName() || DEFAULT; }
 
-  // The voice its owner chose for it, where its voice is made on the device
-  // (the NICE themes): a name from that model's catalog, or '' for the
-  // theme's own. Themes with a voice of their own (HAL, JARVIS…) keep it.
+  // The voice its owner chose for it in the open theme: a name from the
+  // on-device model's catalog, or '' for the theme's own (HAL's, JARVIS's…).
+  // Each theme keeps its own choice; the two looks of one theme share it.
+  function _voiceTheme() {
+    if (typeof Theme === 'undefined' || typeof Theme.current !== 'function') return '';
+    const id = Theme.current() || '';
+    const pair = typeof Theme.pairOf === 'function' ? Theme.pairOf(id) : null;
+    return (pair && pair.light) || id;
+  }
   function voiceChoice() {
-    return typeof ChatStore !== 'undefined' && ChatStore.conductorVoice ? ChatStore.conductorVoice() : '';
+    return typeof ChatStore !== 'undefined' && ChatStore.conductorVoice ? ChatStore.conductorVoice(_voiceTheme()) : '';
   }
   function setVoice(to) {
-    if (typeof ChatStore !== 'undefined' && ChatStore.setConductorVoice) ChatStore.setConductorVoice(to);
+    if (typeof ChatStore !== 'undefined' && ChatStore.setConductorVoice) ChatStore.setConductorVoice(to, _voiceTheme());
     return voiceChoice();
   }
 
