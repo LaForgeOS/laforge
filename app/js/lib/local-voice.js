@@ -18,8 +18,9 @@
    ('unavailable') when nothing could be said.
 
    A character's voice is shaped from one in the catalog: `pitch` plays it
-   lower or higher (0.85 to 1.15, slower or faster with it), and
-   fx: 'synthetic' gives it a machine's sheen.
+   lower or higher (0.85 to 1.15, slower or faster with it), and fx plays
+   it through an effect: 'synthetic' is a machine's sheen, 'arcade' an
+   arcade cabinet's speaker.
 ═══════════════════════════════════════════════════════════════════ */
 
 const LocalVoice = (() => {
@@ -100,16 +101,28 @@ const LocalVoice = (() => {
     return _ctx;
   }
 
-  /* ── A machine's sheen ──
-     'synthetic': the voice is heard again a few thousandths of a second
-     later, which rings like metal; a third copy drifts slowly, which
-     shimmers; and a little of it is hummed through a low tone. The plain
-     voice stays on top, so every word is as clear as before, and the whole
-     is as loud as the plain voice. Returns where a voice goes in: the
-     effect, or the meter where the browser cannot build it. */
+  /* ── Effects ──
+     What a character's voice is played through, by name. Each is built
+     once and ends at the meter. _into returns where a voice goes in: the
+     effect, or the meter for a plain voice and where the browser cannot
+     build the effect. */
+  const EFFECTS = {
+    synthetic: { needs: ['createGain', 'createDelay', 'createBiquadFilter'], build: _synthetic },
+    arcade: { needs: ['createGain', 'createDelay', 'createBiquadFilter', 'createWaveShaper'], build: _arcade },
+  };
   function _into(ctx, name) {
-    if (name !== 'synthetic' || !ctx.createGain || !ctx.createDelay || !ctx.createBiquadFilter) return _meter;
-    if (_fx[name]) return _fx[name];
+    const fx = Object.prototype.hasOwnProperty.call(EFFECTS, name) ? EFFECTS[name] : null;
+    if (!fx || !fx.needs.every(k => typeof ctx[k] === 'function')) return _meter;
+    if (!_fx[name]) _fx[name] = fx.build(ctx);
+    return _fx[name];
+  }
+
+  /* A machine's sheen: the voice is heard again a few thousandths of a
+     second later, which rings like metal; a third copy drifts slowly,
+     which shimmers; and a little of it is hummed through a low tone. The
+     plain voice stays on top, so every word is as clear as before, and the
+     whole is as loud as the plain voice. */
+  function _synthetic(ctx) {
     const gain = (v) => { const n = ctx.createGain(); n.gain.value = v; return n; };
     const filter = (type, hz) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = hz; return n; };
     const delay = (secs) => { const n = ctx.createDelay(0.05); n.delayTime.value = secs; return n; };
@@ -138,7 +151,35 @@ const LocalVoice = (() => {
       edge.connect(hum); hum.connect(humOut); humOut.connect(out);
     }
     out.connect(_meter);
-    _fx[name] = head;
+    return head;
+  }
+
+  /* An arcade cabinet: the voice is pushed hard into a small speaker
+     (no deep bass, a honk in the middle, nothing above 4.8 kHz), its peaks
+     squashed the way an overdriven amplifier squashes them, and cut into
+     coarse steps like an old sound chip's samples. One short echo follows
+     it, as in a loud room. It comes out a little louder than a plain
+     voice, and well short of clipping. */
+  function _arcade(ctx) {
+    const gain = (v) => { const n = ctx.createGain(); n.gain.value = v; return n; };
+    const filter = (type, hz, q, db) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = hz; if (q) n.Q.value = q; if (db) n.gain.value = db; return n; };
+    const shape = (fn) => { const n = ctx.createWaveShaper(), curve = new Float32Array(2049); for (let i = 0; i < curve.length; i++) curve[i] = fn(i / 1024 - 1); n.curve = curve; return n; };
+    const STEPS = 24; // each way from silence: the sound chip's coarse levels
+    const head = gain(1.2), out = gain(0.44);
+    const last = [
+      filter('highpass', 140),
+      filter('peaking', 220, 1, 3),
+      filter('peaking', 1800, 1, 5),
+      shape((x) => Math.tanh(2 * x) / Math.tanh(2)),
+      shape((x) => Math.round(x * STEPS) / STEPS),
+      filter('lowpass', 4800, 0.7),
+    ].reduce((from, to) => { from.connect(to); return to; }, head);
+    last.connect(out);
+    const echo = ctx.createDelay(0.5), echoOut = gain(0.2), again = gain(0.2);
+    echo.delayTime.value = 0.11;
+    last.connect(echo); echo.connect(echoOut); echoOut.connect(out);
+    echo.connect(again); again.connect(echo);
+    out.connect(_meter);
     return head;
   }
 
