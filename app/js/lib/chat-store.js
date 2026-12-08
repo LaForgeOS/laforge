@@ -133,15 +133,36 @@ const ChatStore = (() => {
   // The name this account gave its conductor, or '' for the default.
   function conductorName() { return _clean(_read().conductor_name, CONDUCTOR_NAME_MAX); }
 
-  // The voice this account chose for its conductor, by the voice's name in
-  // the on-device model's catalog, or '' for the theme's own.
-  function conductorVoice() { return _clean(_read().conductor_voice, NAME_MAX); }
+  // The voice this account chose for its conductor in each theme, by the
+  // voice's name in the on-device model's catalog, or '' for the theme's
+  // own. `theme` is the theme's id (the light one of a pair of looks). A
+  // choice made before choices were kept per theme (conductor_voice) was
+  // made on NICE, and stays NICE's.
+  const VOICE_THEME_MAX = 60, VOICE_CHOICES_MAX = 50;
+  const _voiceKey = (theme) => _clean(theme, VOICE_THEME_MAX) || 'nice';
+  const _voiceChoices = (data) => {
+    const all = data.conductor_voices;
+    return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+  };
 
-  function setConductorVoice(name) {
-    const data = _read();
+  function conductorVoice(theme) {
+    const data = _read(), key = _voiceKey(theme), all = _voiceChoices(data);
+    if (Object.prototype.hasOwnProperty.call(all, key)) return _clean(all[key], NAME_MAX);
+    return key === 'nice' ? _clean(data.conductor_voice, NAME_MAX) : '';
+  }
+
+  function setConductorVoice(name, theme) {
+    const data = _read(), key = _voiceKey(theme);
     const clean = _clean(name, NAME_MAX);
-    if (clean === (data.conductor_voice || '')) return clean;
-    if (clean) data.conductor_voice = clean; else delete data.conductor_voice;
+    if (clean === conductorVoice(theme)) return clean;
+    const all = Object.fromEntries(Object.entries(_voiceChoices(data)).filter(([k]) => k !== key));
+    if (clean) {
+      // The oldest choices make room past the limit.
+      Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - (VOICE_CHOICES_MAX - 1))).forEach(k => { delete all[k]; });
+      Object.defineProperty(all, key, { value: clean, enumerable: true, writable: true, configurable: true });
+    }
+    if (key === 'nice') delete data.conductor_voice;
+    if (Object.keys(all).length) data.conductor_voices = all; else delete data.conductor_voices;
     _write(data, { type: 'conductor-voice' });
     return clean;
   }

@@ -16,7 +16,7 @@ import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
-installViewMocks();
+const mocks = installViewMocks();
 loadModule('lib/local-voice.js');
 loadModule('lib/core-voice.js');
 
@@ -204,15 +204,18 @@ describe('LocalVoice, shaping a voice', () => {
     expect(ctx.sources.at(-1).to).toBe(ctx.meter);
   });
 
-  it('gives Delamain a voice made on the device, shaped and his own', () => {
+  it('gives Delamain a voice made on the device and shaped, and every provider\'s voice a free stand-in', () => {
     const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../nice.js'), 'utf8');
     const entry = src.slice(src.indexOf("id:'cyberpunk'"), src.indexOf("id:'rx-78-2'"));
     const voice = entry.slice(entry.lastIndexOf('voice:{'));
     expect(voice).toContain("provider:'phonon'");
     expect(voice).toContain("fx:'synthetic'");
-    expect(voice).toContain('fixed:true');
     expect(voice).toMatch(/pitch:0\.\d+/);
     expect(voice).not.toContain('elevenlabs');
+    const provided = src.match(/voice:\{ provider:'elevenlabs'[^\n]*/g);
+    expect(provided).toHaveLength(9);
+    provided.slice(1).forEach(line => expect(line).toMatch(/spare:'[A-Z][a-z]+'/));
+    expect(src.slice(src.indexOf("id:'hal-9000'"), src.indexOf("id:'grid'"))).toMatch(/spare:'[A-Z][a-z]+'/);
   });
 });
 
@@ -239,5 +242,59 @@ describe('CoreVoice with a voice made on the device', () => {
   it('is not local for a theme with a voice from a provider', () => {
     globalThis.Theme = { ...realTheme, current: () => 'hal-9000', getTheme: () => ({ id: 'hal-9000', voice: { provider: 'elevenlabs', voice: 'hal' } }) };
     expect(CoreVoice.isLocal()).toBe(false);
+  });
+});
+
+describe('CoreVoice, once credit for a provider\'s voice has run out', () => {
+  const realTheme = globalThis.Theme, realFetch = globalThis.fetch, realSB = globalThis.SB;
+  const hal = (voice) => { globalThis.Theme = { ...realTheme, current: () => 'hal-9000', getTheme: () => ({ id: 'hal-9000', voice }) }; };
+  beforeEach(() => {
+    globalThis.SB = { _key: 'k', client: { supabaseUrl: 'https://x.test', auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } } };
+    mocks.Notify.send.mockClear();
+  });
+  afterEach(() => { globalThis.Theme = realTheme; globalThis.fetch = realFetch; globalThis.SB = realSB; });
+  const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setTimeout(r, 0)); };
+
+  // One page load: the refusal is remembered until the next, so the steps run in order.
+  it('speaks that reply and the next in the theme\'s free stand-in, and says so once', async () => {
+    hal({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_flash_v2_5', spare: 'Harper' });
+    globalThis.fetch = vi.fn(async () => ({ status: 402, ok: false }));
+    const onStart = vi.fn(), onEnd = vi.fn(), onError = vi.fn();
+    CoreVoice.speak('Good evening, Dave.', { onStart, onEnd, onError });
+    await settle();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(tts.calls).toEqual([{ text: 'Good evening, Dave.', voice: 'Harper', speed: 1 }]);
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onError).not.toHaveBeenCalled();
+    expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+    expect(mocks.Notify.send.mock.calls[0][0].message).toMatch(/free voice/);
+    expect(CoreVoice.isSpeaking()).toBe(true);
+    expect(CoreVoice.canSpeak()).toBe(true);
+    CoreVoice.stop();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+
+    // The next reply asks the provider nothing.
+    CoreVoice.speak('I am sorry, Dave.', { onEnd });
+    await settle();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(tts.calls.at(-1)).toEqual({ text: 'I am sorry, Dave.', voice: 'Harper', speed: 1 });
+    expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+    CoreVoice.stop();
+
+    // No stand-in named: the model's own first voice speaks.
+    hal({ provider: 'elevenlabs', voice: 'hal' });
+    CoreVoice.speak('Still here.', {});
+    await settle();
+    expect(tts.calls.at(-1)).toEqual({ text: 'Still here.', voice: undefined, speed: 1 });
+    CoreVoice.stop();
+
+    // Where no voice can be made on the device, the reply stays unspoken and the caller hears why.
+    delete window.AudioContext;
+    const quiet = { onEnd: vi.fn(), onError: vi.fn() };
+    CoreVoice.speak('Anyone?', quiet);
+    await settle();
+    expect(quiet.onError).toHaveBeenCalledWith('credit');
+    expect(quiet.onEnd).toHaveBeenCalledTimes(1);
+    expect(CoreVoice.canSpeak()).toBe(false);
   });
 });

@@ -15,8 +15,12 @@
 
    A theme whose voice is made on the device (provider 'phonon') is
    spoken by LocalVoice, with the same hooks and nothing sent anywhere.
-   Such a voice may carry `pitch` and `fx` (LocalVoice shapes it with
-   them) and `fixed`: a character's voice, which the user does not choose.
+   Such a voice may carry `pitch` and `fx` (LocalVoice shapes it with them).
+
+   In any theme the user may choose one of the on-device voices instead of
+   the theme's own (the voice screen's list): that choice is free, and is
+   kept per theme. A theme with a voice from a provider also names a
+   `spare`, the on-device voice that speaks for it once credit has run out.
 ═══════════════════════════════════════════════════════════════════ */
 const CoreVoice = (() => {
   let _audio = null;
@@ -29,21 +33,43 @@ const CoreVoice = (() => {
   // no more clips are asked for until the page loads again.
   let _noCredit = false;
 
-  function getConfig() {
+  /** The voice the open theme declares, whatever the user has chosen. */
+  function themeVoice() {
     if (typeof Theme === 'undefined' || !Theme.getTheme) return null;
     const id = (typeof Theme.current === 'function')
       ? Theme.current()
       : (document.documentElement.getAttribute('data-theme') || '');
     const t = Theme.getTheme(id);
-    const tv = (t && t.voice) ? t.voice : null;
-    // A voice made on the device is the user's to choose (the voice screen's
-    // picker): their pick stands in for the theme's. A character's voice
-    // (fixed) is its own, and no pick replaces it.
-    if (tv && tv.provider === 'phonon' && !tv.fixed && typeof Conductor !== 'undefined' && Conductor.voiceChoice) {
-      const own = Conductor.voiceChoice();
-      if (own) return { ...tv, voice: own };
-    }
-    return tv;
+    return (t && t.voice) ? t.voice : null;
+  }
+
+  // A plain voice from the on-device catalog (NICE's Delia), as against a
+  // character's: one from a provider (HAL's) or one shaped here (Delamain's).
+  const _plain = (tv) => !!tv && tv.provider === 'phonon' && !tv.pitch && !tv.fx;
+  const _canLocal = () => typeof LocalVoice !== 'undefined' && LocalVoice.supported();
+
+  /** The voice to speak in now: the user's pick for this theme, or the theme's own. */
+  function getConfig() {
+    const tv = themeVoice();
+    if (!tv || !_canLocal() || typeof Conductor === 'undefined' || !Conductor.voiceChoice) return tv;
+    const pick = Conductor.voiceChoice();
+    if (!pick) return tv;
+    // In a plain theme the pick replaces only the name; a character's
+    // settings (provider, model, pitch, effect) do not carry over to it.
+    return _plain(tv) ? { ...tv, voice: pick } : { provider: 'phonon', voice: pick, speed: 1, label: tv.label };
+  }
+
+  /** The theme's own voice where it is a character's, with whether it is free; null in a plain theme. */
+  function ownVoice() {
+    const tv = themeVoice();
+    return tv && !_plain(tv) ? { ...tv, free: tv.provider === 'phonon' } : null;
+  }
+
+  // What speaks for a provider's voice once credit has run out: the theme's
+  // stand-in from the on-device catalog, which costs nothing.
+  function _spare(tv) {
+    if (!tv || tv.provider === 'phonon' || !_canLocal()) return null;
+    return { provider: 'phonon', voice: tv.spare, speed: 1 };
   }
 
   const _local = (tv) => !!tv && tv.provider === 'phonon' && typeof LocalVoice !== 'undefined';
@@ -112,7 +138,12 @@ const CoreVoice = (() => {
     if (!text || !tv) { skip('unavailable'); return; }
     // Made on this device: no server, no credit.
     if (_local(tv)) { stop(); return LocalVoice.speak(text, tv, opts); }
-    if (_noCredit) { skip('credit'); return; }
+    if (_noCredit) {
+      const spare = _spare(tv);
+      if (spare) { stop(); return LocalVoice.speak(text, spare, opts); }
+      skip('credit');
+      return;
+    }
     const c = typeof SB !== 'undefined' ? SB.client : null;
     const supabaseUrl = c && (c.supabaseUrl || c._supabaseUrl);
     if (!supabaseUrl) { skip('unavailable'); return; }
@@ -150,14 +181,23 @@ const CoreVoice = (() => {
         body: JSON.stringify({ text, provider: tv.provider, voice: tv.voice, speed: tv.speed, model: tv.model, voice_settings: tv.settings }),
       });
 
-      // 402: not enough credit for this clip. Said once; no more are asked for.
+      // 402: not enough credit for this clip. Said once; no more are asked
+      // for. Where a voice can be made on the device, this reply and the
+      // ones after it are spoken in the theme's free stand-in.
       if (res.status === 402) {
         _noCredit = true;
+        const spare = _spare(tv);
         if (typeof Notify !== 'undefined' && Notify.send) {
-          Notify.send({ title: 'Not enough credit for voice', message: 'Add credit on the Billing page to hear replies.', type: 'system' });
+          Notify.send({ title: 'Not enough credit for voice', type: 'system', message: spare
+            ? 'Replies are spoken in a free voice for now. Add credit on the Billing page to hear this theme\'s own.'
+            : 'Add credit on the Billing page to hear replies.' });
         }
-        fail('credit');
-        return;
+        if (!spare) { fail('credit'); return; }
+        if (_abort !== abortCtrl) return;
+        // The clip that never came is put away; LocalVoice has the hooks now.
+        _cleanup();
+        _endHook = null;
+        return LocalVoice.speak(text, spare, opts);
       }
       if (res.status === 401) { fail('signed-out'); return; }
       if (!res.ok) throw new Error('TTS ' + res.status);
@@ -320,13 +360,13 @@ const CoreVoice = (() => {
   }
 
   /** Whether the open theme has a voice to speak with. */
-  function canSpeak() { const tv = getConfig(); return !!tv && (_local(tv) ? LocalVoice.supported() : !_noCredit); }
+  function canSpeak() { const tv = getConfig(); return !!tv && (_local(tv) ? LocalVoice.supported() : (!_noCredit || !!_spare(tv))); }
 
-  /** Whether the open theme's voice is made on this device, and so is free. */
+  /** Whether the voice in use is made on this device, and so is free. */
   function isLocal() { return _local(getConfig()); }
 
-  /** Whether the open theme's voice is the user's to choose from the catalog. */
-  function canChoose() { const tv = getConfig(); return _local(tv) && !tv.fixed; }
+  /** Whether the user can choose a voice here: the theme speaks, and a voice can be made on this device. */
+  function canChoose() { return !!themeVoice() && _canLocal(); }
 
-  return { getConfig, canSpeak, isLocal, canChoose, isSpeaking, speak, stop };
+  return { getConfig, themeVoice, ownVoice, canSpeak, isLocal, canChoose, isSpeaking, speak, stop };
 })();
