@@ -127,11 +127,12 @@ const Theme = (() => {
         intro:'All systems online, sir. Standing by.' } },
     { id:'cyberpunk', name:'Cyberpunk', desc:'Neon pink and cyan on a city at night.', persona:{ name:'Delamain', callsign:'V' }, chips:['Where are we going tonight?','Status of the fleet','Brief me on the city'], builtin:true, accent:'#ff2d6f', preview:['#0a0a0f','#ff2d6f','#00fff5'],
       data:{ colors:{ '--bg':'#0a0a0f','--bg2':'#12121a','--bg-alt':'#12121a','--surface':'#1a1a2e','--surface2':'#222240','--border':'#2a2a4a','--border-hi':'#ff2d6f','--accent':'#ff2d6f','--on-accent':'#0a0a0f','--accent2':'#00fff5','--text':'#e0e0ff','--text-muted':'#8a8aae','--glow':'0 0 15px rgba(255,45,111,0.3)','--glow-hi':'0 0 25px rgba(0,255,245,0.4)','--panel-bg':'rgba(10,10,15,0.97)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Fira Code', monospace" }, radius:'2px' },
-      voice:{ provider:'elevenlabs', voice:'delamain', speed:1.0, model:'eleven_v3', label:'Delamain',
-        // Cyberpunk 2077 AI taxi-dispatch — calm British butler-AI vibe.
-        // Resolves to ELEVENLABS_DELAMAIN_VOICE_ID server-side. Slightly
-        // tighter than Morpheus for corporate-AI consistency.
-        settings:{ stability:0.8, similarity_boost:0.9, style:0.05, use_speaker_boost:true },
+      // Voice: a calm British butler of a machine, made on the device like
+      // NICE's (LocalVoice), so it is free and needs no voice at a provider.
+      // Spencer is the most even of the catalog's British men; he is set a
+      // little lower and slower, with a machine's sheen (fx). The voice is
+      // the character's, so the user's own pick does not replace it (fixed).
+      voice:{ provider:'phonon', voice:'Spencer', speed:0.95, pitch:0.96, fx:'synthetic', fixed:true, label:'Delamain',
         intro:'Welcome to Night City.' } },
     { id:'rx-78-2', name:'RX-78-2', desc:'Mobile suit blue, red and gold on armored panels.', persona:{ name:'Operator', callsign:'Pilot' }, chips:['Pilot, system status','Mobile suit launch sequence','Initiate combat protocols'], builtin:true, accent:'#2b4e8c', preview:['#12131a','#2b4e8c','#c0392b'],
       data:{ colors:{ '--bg':'#12131a','--bg2':'#191b24','--bg-alt':'#191b24','--surface':'#1e2030','--surface2':'#252838','--border':'#3a3f55','--border-hi':'#2b4e8c','--accent':'#2b4e8c','--on-accent':'#ffffff','--accent2':'#c0392b','--text':'#e0e0e8','--text-muted':'#8e92a5','--glow':'0 0 12px rgba(43,78,140,0.25)','--glow-hi':'0 0 20px rgba(192,57,43,0.3)','--panel-bg':'rgba(18,19,26,0.97)' }, fonts:{ '--font-h':"'Rajdhani', sans-serif", '--font-b':"'Rajdhani', sans-serif" }, radius:'2px' },

@@ -5,10 +5,15 @@
  *   - speech is queued piece by piece as it is made, in order, with no gaps,
  *   - onStart fires at the first sound and onEnd once the last has played,
  *   - stop() ends it at once, and a failure says so; either way onEnd fires once,
- *   - a theme with provider 'phonon' is spoken here and nothing goes to a server.
+ *   - a theme with provider 'phonon' is spoken here and nothing goes to a server,
+ *   - a character's voice is shaped from the catalog: played lower or higher
+ *     (pitch) and through a machine's sheen (fx), and Delamain's is one.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -24,9 +29,9 @@ beforeEach(() => {
   ctx = null;
   window.AudioContext = class {
     constructor() { ctx = this; this.currentTime = 10; this.state = 'running'; this.sources = []; this.destination = {}; }
-    createAnalyser() { return { fftSize: 0, connect() {}, getByteTimeDomainData: (b) => b.fill(128) }; }
+    createAnalyser() { return (this.meter = { fftSize: 0, connect() {}, getByteTimeDomainData: (b) => b.fill(128) }); }
     createBuffer(ch, len, rate) { const data = new Float32Array(len); return { duration: len / rate, rate, getChannelData: () => data }; }
-    createBufferSource() { const src = { connect() {}, start: (t) => { src.at = t; }, stop: vi.fn(), onended: null }; this.sources.push(src); return src; }
+    createBufferSource() { const src = { playbackRate: { value: 1 }, connect: (to) => { src.to = to; }, start: (t) => { src.at = t; }, stop: vi.fn(), onended: null }; this.sources.push(src); return src; }
   };
   // The runtime's stand-in: speak() hands over two pieces, then waits to be released.
   tts = {
@@ -136,6 +141,78 @@ describe('LocalVoice.speak', () => {
     await LocalVoice.speak('   ', {}, { onEnd, onError });
     expect(onError).toHaveBeenCalledTimes(2);
     expect(onEnd).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('LocalVoice, shaping a voice', () => {
+  // What a browser gives for building an effect: each node says where it goes.
+  const withEffects = () => {
+    const made = [];
+    const node = (kind) => { const n = { kind, to: [], connect: (x) => { n.to.push(x); }, start: vi.fn(), gain: { value: 1 }, frequency: { value: 0 }, Q: { value: 0 }, delayTime: { value: 0 } }; made.push(n); return n; };
+    Object.assign(window.AudioContext.prototype, {
+      createGain() { return node('gain'); }, createDelay() { return node('delay'); },
+      createBiquadFilter() { return node('filter'); }, createOscillator() { return node('tone'); },
+    });
+    return made;
+  };
+  afterEach(() => { ['createGain', 'createDelay', 'createBiquadFilter', 'createOscillator'].forEach(k => { delete window.AudioContext.prototype[k]; }); });
+
+  it('plays it lower and slower with pitch, with the pieces still back to back', async () => {
+    LocalVoice.speak('Hello there.', { voice: 'Harper', pitch: 0.8 }, {});
+    await flush();
+    expect(ctx.sources.map(s => s.playbackRate.value)).toEqual([0.85, 0.85]); // kept in range
+    expect(ctx.sources[0].at).toBeCloseTo(10.04, 5);
+    expect(ctx.sources[1].at).toBeCloseTo(10.04 + 0.1 / 0.85, 5);
+    // No pitch asked for: played as made, straight to the meter.
+    LocalVoice.speak('Hello there.', { voice: 'Harper' }, {});
+    await flush();
+    expect(ctx.sources.slice(2).map(s => s.playbackRate.value)).toEqual([1, 1]);
+    expect(ctx.sources[3].at - ctx.sources[2].at).toBeCloseTo(0.1, 5);
+    expect(ctx.sources[2].to).toBe(ctx.meter);
+  });
+
+  it('sends it through a machine\'s sheen, built once, that ends at the meter', async () => {
+    const made = withEffects();
+    LocalVoice.speak('Hello there.', { voice: 'Harper', fx: 'synthetic' }, {});
+    await flush();
+    const head = ctx.sources[0].to;
+    expect(head.kind).toBe('gain');
+    expect(ctx.sources[1].to).toBe(head);
+    // The plain voice, two later copies and a hum, all into one way out.
+    const out = made.find(n => n.to.includes(ctx.meter));
+    expect(made.filter(n => n.to.includes(out))).toHaveLength(4);
+    expect(made.filter(n => n.kind === 'delay').map(n => n.delayTime.value)).toEqual([0.007, 0.016]);
+    expect(made.filter(n => n.kind === 'tone').every(n => n.start.mock.calls.length === 1)).toBe(true);
+    const count = made.length;
+    LocalVoice.speak('Again.', { voice: 'Harper', fx: 'synthetic' }, {});
+    await flush();
+    expect(made.length).toBe(count);
+    expect(ctx.sources.at(-1).to).toBe(head);
+    // A plain voice still goes straight to the meter.
+    LocalVoice.speak('Plain.', { voice: 'Harper' }, {});
+    await flush();
+    expect(ctx.sources.at(-1).to).toBe(ctx.meter);
+  });
+
+  it('plays it plain where the effect cannot be built, or is not one it knows', async () => {
+    LocalVoice.speak('Hello.', { fx: 'synthetic' }, {});
+    await flush();
+    expect(ctx.sources[0].to).toBe(ctx.meter);
+    withEffects();
+    LocalVoice.speak('Hello.', { fx: 'underwater' }, {});
+    await flush();
+    expect(ctx.sources.at(-1).to).toBe(ctx.meter);
+  });
+
+  it('gives Delamain a voice made on the device, shaped and his own', () => {
+    const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../nice.js'), 'utf8');
+    const entry = src.slice(src.indexOf("id:'cyberpunk'"), src.indexOf("id:'rx-78-2'"));
+    const voice = entry.slice(entry.lastIndexOf('voice:{'));
+    expect(voice).toContain("provider:'phonon'");
+    expect(voice).toContain("fx:'synthetic'");
+    expect(voice).toContain('fixed:true');
+    expect(voice).toMatch(/pitch:0\.\d+/);
+    expect(voice).not.toContain('elevenlabs');
   });
 });
 

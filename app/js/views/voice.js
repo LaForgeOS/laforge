@@ -199,12 +199,12 @@ const VoiceView = (() => {
 
   /* ── Choosing the voice ──
      Where the voice is made on the device, it is the user's to choose from
-     the model's catalog. The list opens over the controls; a click on a
+     the model's catalog, unless it is a character's own (Delamain's). The list opens over the controls; a click on a
      voice keeps it and plays a line in it. While the list is open the
      microphone is off, so the sample is not heard as the user speaking. */
   let _picking = false;
   let _wasMuted = false;
-  const _canPick = () => typeof CoreVoice !== 'undefined' && CoreVoice.isLocal && CoreVoice.isLocal()
+  const _canPick = () => typeof CoreVoice !== 'undefined' && CoreVoice.canChoose && CoreVoice.canChoose()
     && typeof LocalVoice !== 'undefined' && LocalVoice.loaded() && LocalVoice.voices().length > 1;
 
   function _voiceNow() {

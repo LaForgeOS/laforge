@@ -16,17 +16,23 @@
    (CoreReactor). The caller's hooks are CoreVoice's: onStart at the first
    sound, onEnd on a natural end, a failure and stop() alike, onError
    ('unavailable') when nothing could be said.
+
+   A character's voice is shaped from one in the catalog: `pitch` plays it
+   lower or higher (0.85 to 1.15, slower or faster with it), and
+   fx: 'synthetic' gives it a machine's sheen.
 ═══════════════════════════════════════════════════════════════════ */
 
 const LocalVoice = (() => {
   const RUNTIME = './vendor/phonon-0.1.0-36e7e5e/phonon.js';
   const LEAD = 0.04;   // seconds between a piece arriving and its sound
   const SPEED_MIN = 0.77, SPEED_MAX = 1.3;
+  const PITCH_MIN = 0.85, PITCH_MAX = 1.15;
   const RATE = 24000;  // the model's samples a second
 
   let _tts = null;       // the model, once loaded
   let _loading = null;   // the load in progress
   let _ctx = null, _meter = null, _buf = null, _frame = 0;
+  let _fx = {};          // the effects built so far, by name: where a voice goes in
   let _job = null;       // what is being said: { abort, nodes, opts, started }
   let _listeners = [];   // who hears the load's progress
   // Tests give their own stand-in for the runtime.
@@ -94,6 +100,48 @@ const LocalVoice = (() => {
     return _ctx;
   }
 
+  /* ── A machine's sheen ──
+     'synthetic': the voice is heard again a few thousandths of a second
+     later, which rings like metal; a third copy drifts slowly, which
+     shimmers; and a little of it is hummed through a low tone. The plain
+     voice stays on top, so every word is as clear as before, and the whole
+     is as loud as the plain voice. Returns where a voice goes in: the
+     effect, or the meter where the browser cannot build it. */
+  function _into(ctx, name) {
+    if (name !== 'synthetic' || !ctx.createGain || !ctx.createDelay || !ctx.createBiquadFilter) return _meter;
+    if (_fx[name]) return _fx[name];
+    const gain = (v) => { const n = ctx.createGain(); n.gain.value = v; return n; };
+    const filter = (type, hz) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = hz; return n; };
+    const delay = (secs) => { const n = ctx.createDelay(0.05); n.delayTime.value = secs; return n; };
+    const head = gain(1), out = gain(0.85);
+    const low = filter('highpass', 110);
+    const edge = filter('peaking', 3000);
+    edge.Q.value = 0.9; edge.gain.value = 3;
+    head.connect(low); low.connect(edge);
+    const plain = gain(0.8);
+    edge.connect(plain); plain.connect(out);
+    // The ring: 7 ms behind, fed back into itself a little.
+    const ring = delay(0.007), ringOut = gain(0.26), again = gain(0.18);
+    edge.connect(ring); ring.connect(ringOut); ringOut.connect(out);
+    ring.connect(again); again.connect(ring);
+    // The shimmer: 16 ms behind, drifting by a millisecond and a half.
+    const drift = delay(0.016), driftOut = gain(0.2);
+    edge.connect(drift); drift.connect(driftOut); driftOut.connect(out);
+    if (ctx.createOscillator) {
+      const slow = ctx.createOscillator(), by = gain(0.0015);
+      slow.frequency.value = 0.3;
+      slow.connect(by); by.connect(drift.delayTime); slow.start();
+      // The hum: the voice times a 58 Hz tone, kept faint.
+      const hum = gain(0), tone = ctx.createOscillator(), humOut = gain(0.1);
+      tone.frequency.value = 58;
+      tone.connect(hum.gain); tone.start();
+      edge.connect(hum); hum.connect(humOut); humOut.connect(out);
+    }
+    out.connect(_meter);
+    _fx[name] = head;
+    return head;
+  }
+
   // The end of a job, however it ends: its hooks fire once.
   function _finish(job, why) {
     if (_job !== job) return;
@@ -105,8 +153,8 @@ const LocalVoice = (() => {
   }
 
   /**
-   * Says text in the voice cfg names ({ voice, speed }). Whatever was being
-   * said stops first. Resolves when all the audio has been made, which is
+   * Says text in the voice cfg names ({ voice, speed, pitch, fx }). Whatever
+   * was being said stops first. Resolves when all the audio has been made, which is
    * before it has all been heard: onEnd says when it has.
    */
   async function speak(text, cfg, opts) {
@@ -114,17 +162,19 @@ const LocalVoice = (() => {
     const said = String(text == null ? '' : text).trim();
     const job = _job = { abort: typeof AbortController === 'function' ? new AbortController() : null, nodes: [], opts: opts || {}, started: false, last: null };
     if (!said || !supported()) { _finish(job, 'unavailable'); return; }
-    let ctx = null, at = 0;
+    let ctx = null, at = 0, into = null;
+    const pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, Number(cfg && cfg.pitch) || 1));
     const onAudio = (samples) => {
       if (_job !== job || !samples || !samples.length) return;
       const buf = ctx.createBuffer(1, samples.length, RATE);
       buf.getChannelData(0).set(samples);
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(_meter);
+      if (pitch !== 1 && src.playbackRate) src.playbackRate.value = pitch;
+      src.connect(into);
       const when = Math.max(at, ctx.currentTime + LEAD);
       src.start(when);
-      at = when + buf.duration;
+      at = when + buf.duration / (src.playbackRate ? pitch : 1);
       job.nodes.push(src);
       job.last = src;
       if (!job.started) {
@@ -138,6 +188,7 @@ const LocalVoice = (() => {
       const tts = await load();
       if (_job !== job) return;
       ctx = _audio();
+      into = _into(ctx, cfg && cfg.fx);
       const speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Number(cfg && cfg.speed) || 1));
       const names = (tts.voices || []).map(v => v.name);
       const voice = cfg && cfg.voice && (!names.length || names.includes(cfg.voice)) ? cfg.voice : undefined;
@@ -168,7 +219,7 @@ const LocalVoice = (() => {
   function isSpeaking() { return !!(_job && _job.started); }
 
   function _setImport(fn) { _import = fn || ((url) => import(url)); }
-  function _reset() { stop(); _tts = null; _loading = null; _listeners = []; _ctx = null; _meter = null; _buf = null; _frame = 0; }
+  function _reset() { stop(); _tts = null; _loading = null; _listeners = []; _ctx = null; _meter = null; _buf = null; _frame = 0; _fx = {}; }
 
   return { supported, loaded, load, voices, speak, stop, isSpeaking, RUNTIME, _setImport, _reset };
 })();

@@ -6,7 +6,8 @@
  *   - the list groups the model's voices, marks the one in use, and a click
  *     keeps it and plays a line in it,
  *   - the microphone is off while the list is open, and back as it was after,
- *   - picking the theme's own voice keeps nothing, so it follows the theme.
+ *   - picking the theme's own voice keeps nothing, so it follows the theme,
+ *   - a character's voice (fixed) is not the user's to choose.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -83,6 +84,18 @@ describe('the choice of voice', () => {
     theme({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_turbo_v2_5' });
     expect(CoreVoice.getConfig()).toEqual({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_turbo_v2_5' });
   });
+
+  it('does not replace a character\'s voice, though it is made on the device too', () => {
+    expect(CoreVoice.canChoose()).toBe(true);
+    Conductor.setVoice('Harper');
+    const own = { provider: 'phonon', voice: 'Hugh', speed: 0.95, pitch: 0.96, fx: 'synthetic', fixed: true };
+    theme(own);
+    expect(CoreVoice.getConfig()).toEqual(own);
+    expect(CoreVoice.isLocal()).toBe(true);
+    expect(CoreVoice.canChoose()).toBe(false);
+    theme({ provider: 'elevenlabs', voice: 'hal' });
+    expect(CoreVoice.canChoose()).toBe(false);
+  });
 });
 
 describe('VoiceView, choosing the voice', () => {
@@ -94,6 +107,11 @@ describe('VoiceView, choosing the voice', () => {
     expect(b.getAttribute('aria-label')).toBe('Voice: Delia. Choose another');
     VoiceView.destroy();
     theme({ provider: 'elevenlabs', voice: 'hal' });
+    await open();
+    expect(el.querySelector('#voice-pick').hidden).toBe(true);
+    // A character's own voice is not offered either.
+    VoiceView.destroy();
+    theme({ provider: 'phonon', voice: 'Hugh', fixed: true });
     await open();
     expect(el.querySelector('#voice-pick').hidden).toBe(true);
   });
