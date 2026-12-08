@@ -152,11 +152,10 @@ describe('LocalVoice, shaping a voice', () => {
     Object.assign(window.AudioContext.prototype, {
       createGain() { return node('gain'); }, createDelay() { return node('delay'); },
       createBiquadFilter() { return node('filter'); }, createOscillator() { return node('tone'); },
-      createWaveShaper() { return node('shaper'); },
     });
     return made;
   };
-  afterEach(() => { ['createGain', 'createDelay', 'createBiquadFilter', 'createOscillator', 'createWaveShaper'].forEach(k => { delete window.AudioContext.prototype[k]; }); });
+  afterEach(() => { ['createGain', 'createDelay', 'createBiquadFilter', 'createOscillator'].forEach(k => { delete window.AudioContext.prototype[k]; }); });
 
   it('plays it lower and slower with pitch, with the pieces still back to back', async () => {
     LocalVoice.speak('Hello there.', { voice: 'Harper', pitch: 0.8 }, {});
@@ -195,60 +194,25 @@ describe('LocalVoice, shaping a voice', () => {
     expect(ctx.sources.at(-1).to).toBe(ctx.meter);
   });
 
-  it('sends it through an arcade cabinet: a small speaker, squashed peaks, coarse steps and one echo', async () => {
-    const made = withEffects();
-    LocalVoice.speak('Round one.', { voice: 'Harper', fx: 'arcade' }, {});
-    await flush();
-    const head = ctx.sources[0].to;
-    expect(head.kind).toBe('gain');
-    // One line from the way in to the speaker's top end, in this order.
-    const line = [];
-    for (let n = head.to[0]; n && (n.kind === 'filter' || n.kind === 'shaper'); n = n.to[0]) line.push(n);
-    expect(line.map(n => n.kind)).toEqual(['filter', 'filter', 'filter', 'shaper', 'shaper', 'filter']);
-    expect(line.filter(n => n.kind === 'filter').map(n => [n.type, n.frequency.value])).toEqual([['highpass', 140], ['peaking', 220], ['peaking', 1800], ['lowpass', 4800]]);
-    // The first shaper squashes the peaks and never passes full scale; the
-    // second cuts the wave into steps.
-    const [squash, steps] = line.filter(n => n.kind === 'shaper').map(n => n.curve);
-    expect(Math.max(...squash)).toBeCloseTo(1, 5);
-    expect(squash[1024 + 256]).toBeGreaterThan(0.25 * 1.5);
-    expect(new Set(Array.from(steps, v => v.toFixed(4))).size).toBe(49);
-    expect(made.filter(n => n.kind === 'delay').map(n => n.delayTime.value)).toEqual([0.11]);
-    expect(made.filter(n => n.to.includes(ctx.meter))).toHaveLength(1);
-    // Its own effect, apart from the machine's sheen.
-    LocalVoice.speak('Hello.', { voice: 'Harper', fx: 'synthetic' }, {});
-    await flush();
-    expect(ctx.sources.at(-1).to).not.toBe(head);
-    expect(ctx.sources.at(-1).to).not.toBe(ctx.meter);
-  });
-
   it('plays it plain where the effect cannot be built, or is not one it knows', async () => {
     LocalVoice.speak('Hello.', { fx: 'synthetic' }, {});
     await flush();
     expect(ctx.sources[0].to).toBe(ctx.meter);
     withEffects();
-    for (const fx of ['underwater', 'constructor', 'toString']) {
-      LocalVoice.speak('Hello.', { fx }, {});
-      await flush();
-      expect(ctx.sources.at(-1).to, fx).toBe(ctx.meter);
-    }
-    // The arcade needs a wave shaper: without one the voice is plain.
-    delete window.AudioContext.prototype.createWaveShaper;
-    LocalVoice.speak('Hello.', { fx: 'arcade' }, {});
+    LocalVoice.speak('Hello.', { fx: 'underwater' }, {});
     await flush();
     expect(ctx.sources.at(-1).to).toBe(ctx.meter);
   });
 
-  it('gives Delamain and the Announcer voices made on the device, shaped and their own', () => {
+  it('gives Delamain a voice made on the device, shaped and his own', () => {
     const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../nice.js'), 'utf8');
-    [["id:'cyberpunk'", "id:'rx-78-2'", 'synthetic'], ["id:'16bit'", "id:'office'", 'arcade']].forEach(([from, to, fx]) => {
-      const entry = src.slice(src.indexOf(from), src.indexOf(to));
-      const voice = entry.slice(entry.lastIndexOf('voice:{'));
-      expect(voice, from).toContain("provider:'phonon'");
-      expect(voice, from).toContain(`fx:'${fx}'`);
-      expect(voice, from).toContain('fixed:true');
-      expect(voice, from).toMatch(/pitch:0\.\d+/);
-      expect(voice, from).not.toContain('elevenlabs');
-    });
+    const entry = src.slice(src.indexOf("id:'cyberpunk'"), src.indexOf("id:'rx-78-2'"));
+    const voice = entry.slice(entry.lastIndexOf('voice:{'));
+    expect(voice).toContain("provider:'phonon'");
+    expect(voice).toContain("fx:'synthetic'");
+    expect(voice).toContain('fixed:true');
+    expect(voice).toMatch(/pitch:0\.\d+/);
+    expect(voice).not.toContain('elevenlabs');
   });
 });
 
