@@ -105,7 +105,7 @@ const VoiceEngine = (() => {
       for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
       const level = s.muted ? 0 : Math.min(1, Math.sqrt(sum / buf.length) * 5);
       _tell(s, 'onLevel', level);
-      if (s.state === 'listening' && typeof CoreReactor !== 'undefined') CoreReactor.setVol(level);
+      if (s.state === 'listening' && typeof CoreReactor !== 'undefined') (CoreReactor.follow || CoreReactor.setVol)(level);
       if (s.state !== 'speaking' || s.muted) { s.loudSince = 0; return; }
       if (level < BARGE_LEVEL) { s.loudSince = 0; return; }
       if (!s.loudSince) s.loudSince = now;

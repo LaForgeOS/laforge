@@ -24,6 +24,8 @@
 ═══════════════════════════════════════════════════════════════════ */
 const CoreReactor = (() => {
   const ID = 'jv-pp-reactor';
+  // How much of the gap to a new level is closed each frame.
+  const FOLLOW_UP = 0.3, FOLLOW_DOWN = 0.09;
   let _audioCtx = null, _src = null, _analyser = null, _data = null, _rafId = null;
   // What the current view asked for. The reactor actually shows only when
   // the active theme has one, so a theme switch can re-evaluate it.
@@ -82,9 +84,36 @@ const CoreReactor = (() => {
     if (el) el.dataset.state = state;
   }
 
+  // The level the styles read (--jv-vol), and the one it is easing toward.
+  let _shown = 0, _target = 0, _easeId = null;
+  const _clamp = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+  function _write(v) { document.documentElement.style.setProperty('--jv-vol', v.toFixed(3)); }
+
+  // Set the level at once. Ends any easing under way.
   function setVol(v) {
-    const clamped = Math.max(0, Math.min(1, v));
-    document.documentElement.style.setProperty('--jv-vol', clamped.toFixed(3));
+    if (_easeId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_easeId);
+    _easeId = null;
+    _shown = _target = _clamp(v);
+    _write(_shown);
+  }
+
+  /**
+   * Move toward a level smoothly: up quickly, down slowly. A raw loudness
+   * reading jumps about from one moment to the next, and a centerpiece
+   * that followed it exactly would flicker; this is what a microphone or
+   * a clip's meter should call.
+   */
+  function follow(v) {
+    if (typeof requestAnimationFrame !== 'function') { setVol(v); return; }
+    _target = _clamp(v);
+    if (_easeId) return;
+    const step = () => {
+      const gap = _target - _shown;
+      _shown = Math.abs(gap) < 0.004 ? _target : _shown + gap * (gap > 0 ? FOLLOW_UP : FOLLOW_DOWN);
+      _write(_shown);
+      _easeId = _shown === _target ? null : requestAnimationFrame(step);
+    };
+    _easeId = requestAnimationFrame(step);
   }
 
   /**
@@ -215,5 +244,5 @@ const CoreReactor = (() => {
     _applyVisible();
   }
 
-  return { init, mount, paint, setState, setVol, attachAnalyser, detachAnalyser, setVisible };
+  return { init, mount, paint, setState, setVol, follow, attachAnalyser, detachAnalyser, setVisible };
 })();
