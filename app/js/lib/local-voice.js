@@ -113,26 +113,26 @@ const LocalVoice = (() => {
     const gain = (v) => { const n = ctx.createGain(); n.gain.value = v; return n; };
     const filter = (type, hz) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = hz; return n; };
     const delay = (secs) => { const n = ctx.createDelay(0.05); n.delayTime.value = secs; return n; };
-    const head = gain(1), out = gain(0.85);
+    const head = gain(1), out = gain(0.8);
     const low = filter('highpass', 110);
     const edge = filter('peaking', 3000);
     edge.Q.value = 0.9; edge.gain.value = 3;
     head.connect(low); low.connect(edge);
-    const plain = gain(0.8);
+    const plain = gain(0.74);
     edge.connect(plain); plain.connect(out);
     // The ring: 7 ms behind, fed back into itself a little.
-    const ring = delay(0.007), ringOut = gain(0.26), again = gain(0.18);
+    const ring = delay(0.007), ringOut = gain(0.38), again = gain(0.28);
     edge.connect(ring); ring.connect(ringOut); ringOut.connect(out);
     ring.connect(again); again.connect(ring);
     // The shimmer: 16 ms behind, drifting by a millisecond and a half.
-    const drift = delay(0.016), driftOut = gain(0.2);
+    const drift = delay(0.016), driftOut = gain(0.28);
     edge.connect(drift); drift.connect(driftOut); driftOut.connect(out);
     if (ctx.createOscillator) {
       const slow = ctx.createOscillator(), by = gain(0.0015);
       slow.frequency.value = 0.3;
       slow.connect(by); by.connect(drift.delayTime); slow.start();
-      // The hum: the voice times a 58 Hz tone, kept faint.
-      const hum = gain(0), tone = ctx.createOscillator(), humOut = gain(0.1);
+      // The hum: the voice times a 58 Hz tone, kept low.
+      const hum = gain(0), tone = ctx.createOscillator(), humOut = gain(0.16);
       tone.frequency.value = 58;
       tone.connect(hum.gain); tone.start();
       edge.connect(hum); hum.connect(humOut); humOut.connect(out);

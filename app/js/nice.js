@@ -130,9 +130,10 @@ const Theme = (() => {
       // Voice: a calm British butler of a machine, made on the device like
       // NICE's (LocalVoice), so it is free and needs no voice at a provider.
       // Spencer is the most even of the catalog's British men; he is set a
-      // little lower and slower, with a machine's sheen (fx). The voice is
-      // the character's, so the user's own pick does not replace it (fixed).
-      voice:{ provider:'phonon', voice:'Spencer', speed:0.95, pitch:0.96, fx:'synthetic', fixed:true, label:'Delamain',
+      // little lower (pitch, which also slows him: speed makes that up),
+      // with a machine's sheen (fx). The voice is the character's, so the
+      // user's own pick does not replace it (fixed).
+      voice:{ provider:'phonon', voice:'Spencer', speed:1.03, pitch:0.96, fx:'synthetic', fixed:true, label:'Delamain',
         intro:'Welcome to Night City.' } },
     { id:'rx-78-2', name:'RX-78-2', desc:'Mobile suit blue, red and gold on armored panels.', persona:{ name:'Operator', callsign:'Pilot' }, chips:['Pilot, system status','Mobile suit launch sequence','Initiate combat protocols'], builtin:true, accent:'#2b4e8c', preview:['#12131a','#2b4e8c','#c0392b'],
       data:{ colors:{ '--bg':'#12131a','--bg2':'#191b24','--bg-alt':'#191b24','--surface':'#1e2030','--surface2':'#252838','--border':'#3a3f55','--border-hi':'#2b4e8c','--accent':'#2b4e8c','--on-accent':'#ffffff','--accent2':'#c0392b','--text':'#e0e0e8','--text-muted':'#8e92a5','--glow':'0 0 12px rgba(43,78,140,0.25)','--glow-hi':'0 0 20px rgba(192,57,43,0.3)','--panel-bg':'rgba(18,19,26,0.97)' }, fonts:{ '--font-h':"'Rajdhani', sans-serif", '--font-b':"'Rajdhani', sans-serif" }, radius:'2px' },
