@@ -71,7 +71,7 @@ const LocalVoice = (() => {
       _meter.getByteTimeDomainData(_buf);
       let sum = 0;
       for (let i = 0; i < _buf.length; i++) { const v = (_buf[i] - 128) / 128; sum += v * v; }
-      if (typeof CoreReactor !== 'undefined') CoreReactor.setVol(Math.min(1, Math.sqrt(sum / _buf.length) * 4));
+      if (typeof CoreReactor !== 'undefined') (CoreReactor.follow || CoreReactor.setVol)(Math.min(1, Math.sqrt(sum / _buf.length) * 4));
     };
     _frame = requestAnimationFrame(tick);
   }
