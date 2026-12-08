@@ -15,6 +15,8 @@
 
    A theme whose voice is made on the device (provider 'phonon') is
    spoken by LocalVoice, with the same hooks and nothing sent anywhere.
+   Such a voice may carry `pitch` and `fx` (LocalVoice shapes it with
+   them) and `fixed`: a character's voice, which the user does not choose.
 ═══════════════════════════════════════════════════════════════════ */
 const CoreVoice = (() => {
   let _audio = null;
@@ -35,8 +37,9 @@ const CoreVoice = (() => {
     const t = Theme.getTheme(id);
     const tv = (t && t.voice) ? t.voice : null;
     // A voice made on the device is the user's to choose (the voice screen's
-    // picker): their pick stands in for the theme's.
-    if (tv && tv.provider === 'phonon' && typeof Conductor !== 'undefined' && Conductor.voiceChoice) {
+    // picker): their pick stands in for the theme's. A character's voice
+    // (fixed) is its own, and no pick replaces it.
+    if (tv && tv.provider === 'phonon' && !tv.fixed && typeof Conductor !== 'undefined' && Conductor.voiceChoice) {
       const own = Conductor.voiceChoice();
       if (own) return { ...tv, voice: own };
     }
@@ -322,5 +325,8 @@ const CoreVoice = (() => {
   /** Whether the open theme's voice is made on this device, and so is free. */
   function isLocal() { return _local(getConfig()); }
 
-  return { getConfig, canSpeak, isLocal, isSpeaking, speak, stop };
+  /** Whether the open theme's voice is the user's to choose from the catalog. */
+  function canChoose() { const tv = getConfig(); return _local(tv) && !tv.fixed; }
+
+  return { getConfig, canSpeak, isLocal, canChoose, isSpeaking, speak, stop };
 })();
