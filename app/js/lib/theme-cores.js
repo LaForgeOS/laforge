@@ -315,49 +315,104 @@ const ThemeCores = (() => {
     return '<div class="tc tc-16" aria-hidden="true">' + stars + '<div class="tc-16-frame"><div class="tc-16-bars">' + bars + '</div>' + chase + '</div></div>';
   }
 
-  /* ── The Office: a conference speakerphone ── */
+  /* ── The Office: a desk phone. The handset rests on the left; a silver
+     bezel holds the display, whose lines, status and meter follow the
+     call; line buttons run down its right, soft keys beneath; then the
+     dial pad, and the feature keys with headset, mute and speaker. ── */
   function office() {
-    const TRI = '200,80 303.9,260 96.1,260';
-    let legs = '', lcd = '', arcs = '';
+    const LINES = ['Sales', 'Reception', 'Accounting', 'Warehouse', 'Annex'];
+    const STATUS = ['Ready', 'Listening', 'Please hold', 'Speaker on', 'Muted'];
+    const SOFT = ['Redial', 'NewCall', 'Hold', 'more'];
+    const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+    let rows = '', lines = '', soft = '', keys = '', meter = '', status = '', waves = '', ins = '';
+    LINES.forEach((name, i) => {
+      const y = 127 + i * 13, cx = i % 2 ? 318 : 337;
+      // A line on the glass: its name, and a mark for a line (filled) or a feature (open).
+      rows += '<g class="tc-of-row' + (i ? '' : ' tc-of-row1') + '">'
+            + (i ? '' : '<rect class="tc-of-pick" x="152" y="' + (y - 9.5) + '" width="146" height="12.5"/>')
+            + '<text class="tc-of-ink" x="286" y="' + y + '" text-anchor="end">' + name + '</text>'
+            + '<rect class="tc-of-mark' + (i < 2 ? ' tc-of-mark-on' : '') + '" x="289.5" y="' + (y - 7.2) + '" width="6.5" height="6.5" rx="1"/>'
+            + '</g>';
+      // Its button on the bezel, joined to the glass by a hairline.
+      lines += '<path class="tc-of-lead" d="M300 ' + (y - 4) + 'H' + (cx - 7) + '"/>'
+             + '<circle class="tc-of-btn" cx="' + cx + '" cy="' + (y - 4) + '" r="6"/>'
+             + '<circle class="tc-of-line' + (i ? '' : ' tc-of-line1') + '" cx="' + cx + '" cy="' + (y - 4) + '" r="3.2"/>';
+    });
+    STATUS.forEach((text, i) => { status += '<text class="tc-of-ink tc-of-st tc-of-st' + i + '" x="155" y="191">' + text + '</text>'; });
+    for (let i = 0; i < 9; i++) meter += '<rect class="tc-of-seg" style="--t:' + _n(0.03 + i * 0.1) + '" x="' + _n(243 + i * 6) + '" y="184" width="4.2" height="7.5"/>';
+    SOFT.forEach((text, i) => {
+      const x = 152 + i * 36.5;
+      soft += '<path class="tc-of-tab" d="M' + _n(x + 1) + ' 216V201Q' + _n(x + 1) + ' 198 ' + _n(x + 4) + ' 198H' + _n(x + 32.5) + 'Q' + _n(x + 35.5) + ' 198 ' + _n(x + 35.5) + ' 201V216"/>'
+            + '<text class="tc-of-ink tc-of-soft" x="' + _n(x + 18.25) + '" y="209.5" text-anchor="middle">' + text + '</text>'
+            + '<rect class="tc-of-btn" x="' + _n(x + 7.25) + '" y="222" width="22" height="6.5" rx="3.25"/>';
+    });
+    KEYS.forEach((k, i) => {
+      const cx = 150 + (i % 3) * 27, cy = 262 + Math.floor(i / 3) * 24;
+      keys += '<circle class="tc-of-key" style="--i:' + i + '" cx="' + cx + '" cy="' + cy + '" r="10.5"/>'
+            + '<text class="tc-of-digit" x="' + cx + '" y="' + (cy + 3.6) + '" text-anchor="middle">' + k + '</text>';
+    });
+    // Sound leaving the speaker, either side of the phone, and arriving at the microphone beneath it.
     for (let i = 0; i < 3; i++) {
-      legs += '<g transform="rotate(' + (i * 120) + ' 200 200)">'
-            +   '<path class="tc-of-mic" d="M190 92H210M192 99H208M194 106H206"/>'
-            +   '<circle class="tc-of-led" style="--i:' + i + '" cx="200" cy="66" r="6"/>'
-            + '</g>';
-      // Sound arriving at each microphone while it listens.
-      arcs += '<g transform="rotate(' + (i * 120) + ' 200 200)">'
-            +   '<path class="tc-of-in" style="--n:0" d="M157.4 36.2A52 52 0 0 1 242.6 36.2"/>'
-            +   '<path class="tc-of-in" style="--n:1" d="M167.2 43.1A40 40 0 0 1 232.8 43.1"/>'
-            + '</g>';
+      const d = 9 + i * 9, h = 26 + i * 8;
+      waves += '<path class="tc-of-wave" style="--n:' + i + '" d="M' + (30 - d) + ' ' + (230 - h) + 'Q' + (18 - d) + ' 230 ' + (30 - d) + ' ' + (230 + h) + '"/>'
+             + '<path class="tc-of-wave" style="--n:' + i + '" d="M' + (370 + d) + ' ' + (230 - h) + 'Q' + (382 + d) + ' 230 ' + (370 + d) + ' ' + (230 + h) + '"/>';
+      ins += '<path class="tc-of-in" style="--n:' + i + '" d="M' + (296 - i * 7) + ' ' + (366 + i * 7) + 'Q309 ' + (374 + i * 9) + ' ' + (322 + i * 7) + ' ' + (366 + i * 7) + '"/>';
     }
-    for (let i = 0; i < 8; i++) lcd += '<rect class="tc-of-seg" style="--t:' + _n(0.04 + i * 0.11) + '" x="' + (174 + i * 6.7) + '" y="279" width="4.6" height="8"/>';
+    const pill = (x, y) => '<rect class="tc-of-btn" x="' + x + '" y="' + y + '" width="32" height="13" rx="6.5"/>';
+    const round = (cls, cx) => '<circle class="tc-of-btn" cx="' + cx + '" cy="332" r="8.5"/><circle class="tc-of-led ' + cls + '" cx="' + cx + '" cy="332" r="8.5"/>';
     return _svg('tc-office',
-        '<defs><pattern id="tc-of-dots" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45 200 200)">'
-      +   '<circle cx="4" cy="4" r="1.7"/></pattern>'
-      + '<mask id="tc-of-m"><polygon points="' + TRI + '" fill="#fff" stroke="#fff" stroke-width="76" stroke-linejoin="round"/></mask></defs>'
-      + '<g transform="translate(0 22)">'
-      +   '<g class="tc-of-waves">'
-      +     '<circle class="tc-of-wave" style="--n:0" cx="200" cy="200" r="100"/>'
-      +     '<circle class="tc-of-wave" style="--n:1" cx="200" cy="200" r="100"/>'
-      +     '<circle class="tc-of-wave" style="--n:2" cx="200" cy="200" r="100"/>'
+        '<defs>'
+      +   '<linearGradient id="tc-of-bz" x1="0" y1="0" x2="0" y2="1"><stop class="tc-of-bz1" offset="0"/><stop class="tc-of-bz2" offset="1"/></linearGradient>'
+      +   '<pattern id="tc-of-dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.1"/></pattern>'
+      +   '<clipPath id="tc-of-clip"><rect x="150" y="104" width="150" height="112" rx="3"/></clipPath>'
+      + '</defs>'
+      + '<g transform="translate(0 -36)">'
+      +   '<g class="tc-of-waves">' + waves + '</g>'
+      +   '<g class="tc-of-ins">' + ins + '</g>'
+          // The base, and the handset in its cradle with the message lamp along its top.
+      +   '<rect class="tc-of-body" x="36" y="104" width="328" height="252" rx="18"/>'
+      +   '<path class="tc-of-cord" d="M84 346q-3 16 -20 19t-34 0"/>'
+      +   '<rect class="tc-of-cradle" x="46" y="94" width="76" height="258" rx="36"/>'
+      +   '<rect class="tc-of-set" x="50" y="98" width="68" height="250" rx="34"/>'
+      +   '<path class="tc-of-hi" d="M62 140V306"/>'
+      +   '<circle class="tc-of-grille" cx="84" cy="300" r="19" fill="url(#tc-of-dots)"/>'
+      +   '<rect class="tc-of-lamp" x="69" y="107" width="30" height="5.5" rx="2.75"/>'
+      +   '<rect class="tc-of-slot" x="296" y="350" width="26" height="3" rx="1.5"/>'
+          // The bezel with its name strip, the glass, and what the glass shows.
+      +   '<rect class="tc-of-tongue" x="219" y="226" width="34" height="46" rx="17" fill="url(#tc-of-bz)"/>'
+      +   '<rect class="tc-of-bezel" x="136" y="84" width="222" height="152" rx="12" fill="url(#tc-of-bz)"/>'
+      +   '<use class="tc-of-logo" href="#icon-laforge" x="150" y="88.5" width="12" height="12"/>'
+      +   '<text class="tc-of-name" x="166" y="98">LA FORGE</text>'
+      +   '<text class="tc-of-name tc-of-model" x="346" y="98" text-anchor="end">IP PHONE</text>'
+      +   '<rect class="tc-of-glass" x="150" y="104" width="150" height="112" rx="3"/>'
+      +   '<g clip-path="url(#tc-of-clip)">'
+      +     '<rect class="tc-of-bar" x="150" y="104" width="150" height="11.5"/>'
+      +     '<text class="tc-of-inv" x="155" y="112.8">9:00</text>'
+      +     '<text class="tc-of-inv" x="295" y="112.8" text-anchor="end">Line 1</text>'
+      +     rows
+      +     '<path class="tc-of-rule" d="M152 181H298"/>'
+      +     status
+      +     '<g class="tc-of-meter">' + meter + '</g>'
+      +     soft.replace(/<rect class="tc-of-btn"[^>]*>/g, '')
+      +     '<rect class="tc-of-gloss" x="60" y="90" width="26" height="140"/>'
       +   '</g>'
-      +   '<g class="tc-of-ins">' + arcs + '</g>'
-          // The phone itself, which lifts a touch with the voice: a sheen
-          // crosses it now and then, a ring round the speaker shows the
-          // level, and the cone moves.
-      +   '<g class="tc-of-phone">'
-      +     '<polygon class="tc-of-body" points="' + TRI + '"/>'
-      +     '<polygon class="tc-of-top" points="' + TRI + '"/>'
-      +     '<g mask="url(#tc-of-m)"><rect class="tc-of-gloss" x="-90" y="-20" width="46" height="440"/></g>'
-      +     legs
-      +     '<circle class="tc-of-level" cx="200" cy="200" r="67" pathLength="100" transform="rotate(-90 200 200)"/>'
-      +     '<circle class="tc-of-well" cx="200" cy="200" r="62"/>'
-      +     '<circle class="tc-of-grille" cx="200" cy="200" r="57" fill="url(#tc-of-dots)"/>'
-      +     '<circle class="tc-of-cone" cx="200" cy="200" r="38"/>'
-      +     '<circle class="tc-of-cone" cx="200" cy="200" r="20"/>'
-      +     '<rect class="tc-of-lcd" x="169" y="275" width="62" height="16" rx="3"/>'
-      +     lcd
-      +   '</g>'
+      +   lines
+      +   (soft.match(/<rect class="tc-of-btn"[^>]*>/g) || []).join('')
+          // Up and down, between the glass and the dial pad.
+      +   '<rect class="tc-of-btn" x="226" y="238" width="20" height="28" rx="10"/>'
+      +   '<path class="tc-of-glyph" d="M236 243l4 5h-8zM236 261l4 -5h-8z"/>'
+      +   keys
+          // Feature keys: messages, directories, services and settings round help;
+          // volume; then headset, mute and speaker, each with its light.
+      +   '<rect class="tc-of-panel" x="262" y="250" width="94" height="98" rx="14"/>'
+      +   pill(269, 258) + pill(317, 258) + pill(269, 282) + pill(317, 282)
+      +   '<circle class="tc-of-btn" cx="309" cy="276.5" r="6.5"/>'
+      +   '<path class="tc-of-glyph2" d="M279.5 262h11v6h-11zM279.5 262l5.5 3.5l5.5 -3.5M328 262v6M328 262q5 -2 6 0v6q-1 -2 -6 0M328 262q-5 -2 -6 0v6q1 -2 6 0M281.5 288.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M281.5 288.5h7M329 286h8v6h-8zM330.5 288.5l2 2l3.5 -4"/>'
+      +   '<text class="tc-of-digit tc-of-help" x="309" y="279.4" text-anchor="middle">?</text>'
+      +   '<rect class="tc-of-btn" x="279" y="304" width="60" height="7.5" rx="3.75"/>'
+      +   '<path class="tc-of-glyph2" d="M309 305v5.5M287 307.75h6M325 307.75h6M328 304.75v6"/>'
+      +   round('tc-of-hs', 282) + round('tc-of-mute', 309) + round('tc-of-spk', 336)
+      +   '<path class="tc-of-glyph2" d="M278 333.5v-2a4 4 0 0 1 8 0v2M307.5 328.5h3v5h-3zM305.5 332.5a3.5 3.5 0 0 0 7 0M309 336v1.5M332.5 330.5h2l3 -2.5v8l-3 -2.5h-2zM339.5 329.5q2 2.5 0 5"/>'
       + '</g>');
   }
 

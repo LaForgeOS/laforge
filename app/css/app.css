@@ -12143,7 +12143,7 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 .app-main:has(.voice-view[data-state="off"]) .tc * { animation-play-state:paused; }
 /* What turns or swells does so about the middle of the drawing. */
 .tc-lc-glow, .tc-gr-arcs, .tc-gr-ticks, .tc-gr-eye, .tc-mx-ring, .tc-mx-core, .tc-cy-all,
-.tc-rx-arc, .tc-rx-dash, .tc-rx-sweep, .tc-rx-dia, .tc-of-wave, .tc-of-grille { transform-box:view-box; transform-origin:200px 200px; }
+.tc-rx-arc, .tc-rx-dash, .tc-rx-sweep, .tc-rx-dia { transform-box:view-box; transform-origin:200px 200px; }
 @keyframes tc-spin { to { transform:rotate(360deg); } }
 @keyframes tc-spin-rev { to { transform:rotate(-360deg); } }
 
@@ -12313,28 +12313,103 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 [data-jv-state="streaming"] .tc-16-bars i { --js:1; animation:tc-16-wave .9s steps(1) infinite; animation-delay:calc(var(--i) * -.1s); }
 @keyframes tc-16-wave { 0% { --j:0; } 17% { --j:.2; } 33% { --j:.5; } 50% { --j:.8; } 67% { --j:.5; } 83% { --j:.2; } }
 
-/* The Office: a conference speakerphone. Green lights when the line is
-   open, amber while it thinks, red when the microphone is off. */
-.tc-office { --ph:#d6dae1; --ph2:#b9bfca; --ph3:#8e96a6; --well:#4a4f5c; --dot:#1b1d23; --wave:#0F52BA; }
-[data-theme="office-dark"] .tc-office { --ph:#31343f; --ph2:#262831; --ph3:#6a7082; --well:#1c1d23; --dot:#050506; --wave:#a5b4fc; }
-.tc-of-body { fill:var(--ph2); stroke:var(--ph2); stroke-width:90; stroke-linejoin:round; filter:drop-shadow(0 10px 14px rgba(0,0,0,.28)); }
-.tc-of-top { fill:var(--ph); stroke:var(--ph); stroke-width:76; stroke-linejoin:round; }
-.tc-of-mic { fill:none; stroke:var(--ph3); stroke-width:2.5; stroke-linecap:round; }
-.tc-of-led { fill:var(--ph3); }
-.tc-of-well { fill:var(--well); }
-.tc-office pattern circle { fill:var(--dot); }
-.tc-of-grille { transform:scale(calc(1 + .035 * var(--v))); }
-.tc-of-lcd { fill:#1d2a22; }
-.tc-of-seg { fill:#7dffb0; opacity:calc(.12 + clamp(0, (var(--v) - var(--t)) * 8, .88)); }
-.tc-of-wave { fill:none; stroke:var(--wave); stroke-width:2; opacity:0; }
-[data-jv-state="speaking"] .tc-of-waves { opacity:calc(.25 + var(--v)); }
-[data-jv-state="speaking"] .tc-of-wave { animation:tc-of-wave 1.8s ease-out infinite; animation-delay:calc(var(--n) * -.6s); }
-@keyframes tc-of-wave { from { transform:scale(.9); opacity:.9; } to { transform:scale(1.85); opacity:0; } }
-[data-jv-state="listening"] .tc-of-led { fill:#22c55e; filter:drop-shadow(0 0 calc(2px + 8px * var(--v)) #22c55e); }
-[data-jv-state="speaking"] .tc-of-led { fill:#22c55e; filter:drop-shadow(0 0 5px #22c55e); }
-[data-jv-state="streaming"] .tc-of-led { fill:#f59e0b; animation:tc-of-blink .7s steps(1) infinite; }
-@keyframes tc-of-blink { 50% { fill:var(--ph3); } }
-.app-main:has(.voice-view[data-state="muted"]) .tc-of-led { fill:#ef4444; filter:drop-shadow(0 0 5px #ef4444); animation:none; }
+
+/* The Office: a desk phone. Nothing on it changes size: the call shows on
+   its glass (the line taken, the status, a level meter), in its lights
+   (the line button, the message lamp, mute and speaker), on the dial pad
+   while it thinks, and as sound either side of it and at its microphone. */
+.tc-office { --ph:#3e434f; --ph2:#2a2e37; --ph3:#5b6170; --key:#21242b; --lcd:#bfcbab; --lcd-on:#d3dfbd; --ink:#2a341f; --wave:#0F52BA;
+  font-family:ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+[data-theme="office-dark"] .tc-office { --ph:#383c48; --ph2:#262930; --ph3:#6a7082; --wave:#a5b4fc; }
+.tc-of-body { fill:var(--ph); stroke:var(--ph3); stroke-width:1; filter:drop-shadow(0 10px 14px rgba(0,0,0,.3)); }
+.tc-of-cradle { fill:var(--key); opacity:.55; }
+.tc-of-set { fill:var(--ph2); stroke:var(--ph3); stroke-width:1; }
+.tc-of-hi { fill:none; stroke:#fff; stroke-width:3; stroke-linecap:round; opacity:.07; }
+.tc-of-cord { fill:none; stroke:var(--ph3); stroke-width:4; stroke-linecap:round; }
+.tc-office pattern circle { fill:#0c0d10; }
+.tc-of-grille { opacity:.9; }
+.tc-of-slot { fill:var(--key); }
+.tc-of-bz1 { stop-color:#d5d9e0; }
+.tc-of-bz2 { stop-color:#a3a9b5; }
+.tc-of-bezel, .tc-of-tongue { stroke:#8a909c; stroke-width:1; }
+.tc-of-logo { color:#1d2026; }
+.tc-of-name { fill:#1d2026; font-family:var(--font-b); font-size:6.5px; font-weight:700; letter-spacing:.9px; }
+.tc-of-model { font-weight:500; letter-spacing:.6px; opacity:.75; }
+.tc-of-glass { fill:var(--lcd); stroke:#6f7868; stroke-width:1; transition:fill .3s; }
+.tc-of-bar, .tc-of-pick { fill:var(--ink); }
+.tc-of-ink { fill:var(--ink); font-size:8.6px; font-weight:700; }
+.tc-of-inv { fill:var(--lcd-on); font-size:7.4px; font-weight:700; }
+.tc-of-mark { fill:none; stroke:var(--ink); stroke-width:1; }
+.tc-of-mark-on { fill:var(--ink); }
+.tc-of-rule { fill:none; stroke:var(--ink); stroke-width:.8; opacity:.6; }
+.tc-of-tab { fill:none; stroke:var(--ink); stroke-width:.9; }
+.tc-of-soft { font-size:7px; }
+.tc-of-lead { fill:none; stroke:#7d838f; stroke-width:.8; }
+.tc-of-btn { fill:var(--key); }
+.tc-of-key { fill:var(--key); stroke:#000; stroke-width:.6; }
+.tc-of-digit { fill:#d6dae2; font-family:var(--font-b); font-size:10px; font-weight:700; }
+.tc-of-help { font-size:8px; }
+.tc-of-glyph { fill:#aeb4c0; }
+.tc-of-glyph2 { fill:none; stroke:#aeb4c0; stroke-width:1; stroke-linecap:round; stroke-linejoin:round; }
+.tc-of-panel { fill:var(--ph2); stroke:#000; stroke-width:.6; opacity:.9; }
+
+/* The glass. One status reads at a time; the first line is taken while a
+   call is up, and flashes while it is on hold. */
+.tc-of-st { opacity:0; }
+.tc-of-st0 { opacity:1; }
+:is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-of-st0 { opacity:0; }
+[data-jv-state="listening"] .tc-of-st1, [data-jv-state="streaming"] .tc-of-st2, [data-jv-state="speaking"] .tc-of-st3 { opacity:1; }
+[data-jv-state="streaming"] .tc-of-st2 { animation:tc-of-hold 1s steps(1) infinite; }
+.tc-of-pick { opacity:0; }
+:is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-of-pick { opacity:1; }
+:is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-of-row1 .tc-of-ink { fill:var(--lcd-on); }
+:is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-of-row1 .tc-of-mark { fill:var(--lcd-on); stroke:var(--lcd-on); }
+[data-jv-state="streaming"] .tc-of-row1 { animation:tc-of-hold 1s steps(1) infinite; }
+@keyframes tc-of-hold { 50% { opacity:.25; } }
+:is([data-jv-state="listening"], [data-jv-state="speaking"]) .tc-of-glass { fill:var(--lcd-on); }
+.tc-of-meter { opacity:0; }
+:is([data-jv-state="listening"], [data-jv-state="speaking"]) .tc-of-meter { opacity:1; }
+.tc-of-seg { fill:var(--ink); opacity:calc(.14 + clamp(0, (var(--v) - var(--t)) * 9, .86)); }
+.tc-of-gloss { fill:#fff; opacity:.3; transform:translateX(0) skewX(-18deg); animation:tc-of-gloss 7s ease-in-out infinite; }
+@keyframes tc-of-gloss { 0% { transform:translateX(0) skewX(-18deg); } 22%, 100% { transform:translateX(300px) skewX(-18deg); } }
+
+/* The lights. The line: green on a call, amber and flashing on hold. The
+   message lamp breathes on standby and flashes while it thinks. Speaker
+   glows with the voice; mute is red when the microphone is off. */
+.tc-of-line { fill:#0f1114; }
+:is([data-jv-state="listening"], [data-jv-state="speaking"]) .tc-of-line1 { fill:#22c55e; filter:drop-shadow(0 0 3px #22c55e); }
+[data-jv-state="streaming"] .tc-of-line1 { fill:#f59e0b; filter:drop-shadow(0 0 3px #f59e0b); animation:tc-of-blink .7s steps(1) infinite; }
+@keyframes tc-of-blink { 50% { fill:#0f1114; filter:none; } }
+.tc-of-lamp { fill:#ef4444; opacity:.3; animation:tc-of-standby 3s ease-in-out infinite; }
+@keyframes tc-of-standby { 50% { opacity:.6; } }
+:is([data-jv-state="listening"], [data-jv-state="speaking"]) .tc-of-lamp { animation:none; opacity:.22; }
+[data-jv-state="streaming"] .tc-of-lamp { opacity:1; filter:drop-shadow(0 0 5px #ef4444); animation:tc-of-ring .5s steps(1) infinite; }
+@keyframes tc-of-ring { 50% { opacity:.2; filter:none; } }
+.tc-of-led { fill:none; stroke:#0f1114; stroke-width:1.6; }
+[data-jv-state="speaking"] .tc-of-spk { stroke:#22c55e; opacity:calc(.55 + .45 * var(--v)); filter:drop-shadow(0 0 calc(2px + 6px * var(--v)) #22c55e); }
+[data-jv-state="listening"] .tc-of-spk { stroke:#22c55e; opacity:.5; }
+.tc-of-hs { opacity:.8; }
+.app-main:has(.voice-view[data-state="muted"]) .tc-of-mute { stroke:#ef4444; filter:drop-shadow(0 0 4px #ef4444); }
+.app-main:has(.voice-view[data-state="muted"]) .tc-of-st { opacity:0; animation:none; }
+.app-main:has(.voice-view[data-state="muted"]) .tc-of-st.tc-of-st4 { opacity:1; }
+.app-main:has(.voice-view[data-state="muted"]) .tc-of-meter { opacity:0; }
+
+/* The dial pad dials while it thinks: each key lights in its turn. */
+[data-jv-state="streaming"] .tc-of-key { animation:tc-of-dial 1.8s steps(1) infinite; animation-delay:calc(var(--i) * .15s - 1.8s); }
+@keyframes tc-of-dial { 0% { fill:#8f96a6; } 9% { fill:var(--key); } }
+
+/* Sound: out of the speaker either side while it speaks, and in at the
+   microphone under the front edge while it listens. */
+.tc-of-wave { fill:none; stroke:var(--wave); stroke-width:2.5; stroke-linecap:round; opacity:0; }
+.tc-of-waves { opacity:0; }
+[data-jv-state="speaking"] .tc-of-waves { opacity:calc(.3 + var(--v)); }
+[data-jv-state="speaking"] .tc-of-wave { animation:tc-of-wave 1.2s ease-out infinite; animation-delay:calc(var(--n) * .18s - 1.2s); }
+@keyframes tc-of-wave { 0% { opacity:0; } 25% { opacity:1; } 100% { opacity:0; } }
+.tc-of-in { fill:none; stroke:#22c55e; stroke-width:2.2; stroke-linecap:round; opacity:0; }
+.tc-of-ins { opacity:0; }
+[data-jv-state="listening"] .tc-of-ins { opacity:calc(.15 + var(--v) * 2); }
+[data-jv-state="listening"] .tc-of-in { animation:tc-of-in 1s ease-in-out infinite; animation-delay:calc(var(--n) * -.2s); }
+@keyframes tc-of-in { 0%, 100% { opacity:.15; } 50% { opacity:1; } }
 
 /* ── Theme cores: more life ──
    Smaller moving parts laid over each core. Nothing above is taken away;
@@ -12343,7 +12418,7 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 @keyframes tc-in { from { opacity:0; transform:scale(.84); } }
 .tc-ni-aura, .tc-ni-mote, .tc-ni-ripple, .tc-ni-glint, .tc-ni-comet, .tc-lc-wave, .tc-lc-hot,
 .tc-gr-comet, .tc-gr-inner, .tc-gr-inner2, .tc-gr-shock, .tc-mx-sweep, .tc-mx-comet, .tc-mx-wave, .tc-mx-glitch,
-.tc-rx-ticks, .tc-rx-run, .tc-rx-ping, .tc-rx-dia2, .tc-of-cone { transform-box:view-box; transform-origin:200px 200px; }
+.tc-rx-ticks, .tc-rx-run, .tc-rx-ping, .tc-rx-dia2 { transform-box:view-box; transform-origin:200px 200px; }
 
 /* NICE: a soft cloud behind, motes drifting round the outside, a glint
    running round the ring, ripples from the spark (inward while it
@@ -12533,28 +12608,6 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 @keyframes tc-16-star { 0%, 40%, 100% { transform:scale(0); } 10%, 30% { transform:scale(.5); } 20% { transform:scale(1); } }
 [data-jv-state="speaking"] .tc-16-star { animation-duration:.9s; }
 
-/* The Office: the phone lifts a touch with the voice and a sheen crosses
-   it now and then; a ring round the speaker shows the level, the cone
-   moves, sound arrives at each microphone while it listens, and the
-   lights breathe on standby and take turns while it thinks. */
-.tc-of-phone { transform:translateY(calc(var(--v) * -2.5px)); }
-.tc-of-gloss { fill:#fff; opacity:.4; transform:translateX(0) skewX(-18deg); animation:tc-of-gloss 7s ease-in-out infinite; }
-[data-theme="office-dark"] .tc-of-gloss { opacity:.1; }
-@keyframes tc-of-gloss { 0% { transform:translateX(0) skewX(-18deg); } 22%, 100% { transform:translateX(520px) skewX(-18deg); } }
-.tc-of-led { animation:tc-of-standby 3s ease-in-out infinite; }
-@keyframes tc-of-standby { 0%, 100% { opacity:.55; } 50% { opacity:1; } }
-:is([data-jv-state="speaking"], [data-jv-state="listening"]) .tc-of-led { animation:none; }
-[data-jv-state="streaming"] .tc-of-led { animation-delay:calc(var(--i) * -.23s); }
-.tc-of-level { fill:none; stroke:#22c55e; stroke-width:3; stroke-linecap:round; stroke-dasharray:calc(var(--v) * 100px) 100px; opacity:0; }
-:is([data-jv-state="speaking"], [data-jv-state="listening"]) .tc-of-level { opacity:1; }
-[data-jv-state="speaking"] .tc-of-level { stroke:var(--wave); }
-.tc-of-cone { fill:none; stroke:var(--ph3); stroke-width:1.5; opacity:.35; transform:scale(calc(1 + .12 * var(--v))); }
-[data-jv-state="speaking"] .tc-of-cone { opacity:calc(.35 + .5 * var(--v)); }
-.tc-of-ins { opacity:calc(var(--v) * 2); }
-.tc-of-in { fill:none; stroke:#22c55e; stroke-width:2; stroke-linecap:round; opacity:0; }
-[data-jv-state="listening"] .tc-of-in { animation:tc-of-in 1s ease-in-out infinite; animation-delay:calc(var(--n) * .25s); }
-@keyframes tc-of-in { 0%, 100% { opacity:.15; } 50% { opacity:1; } }
-:is([data-jv-state="speaking"], [data-jv-state="listening"]) .tc-of-lcd { fill:#24402f; }
 
 /* ── Theme cores: steady while the user talks ──
    While it listens, nothing changes the size or the place of a core's
@@ -12571,7 +12624,5 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 [data-jv-state="listening"] .tc-mx-rim { stroke-width:2px; opacity:calc(.5 + .5 * var(--v)); }
 [data-jv-state="listening"] .tc-rx-dia { transform:none; opacity:calc(.6 + .4 * var(--v)); }
 [data-jv-state="listening"] .tc-16-frame { transform:none; }
-[data-jv-state="listening"] :is(.tc-of-phone, .tc-of-grille) { transform:none; }
-[data-jv-state="listening"] .tc-of-cone { transform:none; opacity:calc(.3 + .6 * var(--v)); }
 
 @media (prefers-reduced-motion: reduce) { .tc, .tc *, .tc *::before, .tc *::after { animation:none !important; } }
