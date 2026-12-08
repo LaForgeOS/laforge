@@ -48,20 +48,20 @@ const Theme = (() => {
           'Ask NICE...': 'Ask HAL...',
         },
       },
-      voice:{ provider:'elevenlabs', voice:'hal', speed:1.0, model:'eleven_turbo_v2_5', label:'HAL 9000',
+      voice:{ provider:'elevenlabs', voice:'hal', speed:1.0, model:'eleven_flash_v2_5', label:'HAL 9000',
         // Slower than Majel, eerier consistency. Resolves to
         // ELEVENLABS_HAL_VOICE_ID server-side.
         settings:{ stability:0.9, similarity_boost:0.85, style:0, use_speaker_boost:true } } },
     { id:'grid', name:'The Grid', desc:'Electric blue lines on a dark grid, with light cycles racing below.', persona:{ name:'End of Line', callsign:'User' }, chips:['Initialize a new program cycle','Locate the user','Show me the Grid'], builtin:true, accent:'#18a0fb', preview:['#02090f','#18a0fb','#0a6bc4'],
       data:{ colors:{ '--bg':'#02090f','--bg2':'#041220','--bg-alt':'#041220','--surface':'rgba(24,120,220,0.05)','--surface2':'rgba(24,120,220,0.09)','--border':'rgba(24,160,251,0.25)','--border-hi':'rgba(24,160,251,0.6)','--accent':'#18a0fb','--on-accent':'#02090f','--accent2':'#0a6bc4','--text':'#c0d8f0','--text-muted':'rgba(24,160,251,0.8)','--glow':'0 0 16px rgba(24,160,251,0.22)','--panel-bg':'rgba(2,9,15,0.95)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'2px' },
-      voice:{ provider:'elevenlabs', voice:'grid', speed:1.0, model:'eleven_turbo_v2_5', label:'End of Line',
+      voice:{ provider:'elevenlabs', voice:'grid', speed:1.0, model:'eleven_flash_v2_5', label:'End of Line',
         // ElevenLabs Voice Design — Grid system PA (CLU/End of Line vibe).
         // Resolves to ELEVENLABS_GRID_VOICE_ID server-side. Stability tight
         // for PA-uniformity; faint style for synthetic edge.
         settings:{ stability:0.85, similarity_boost:0.85, style:0.1, use_speaker_boost:true } } },
     { id:'matrix', name:'The Matrix', desc:'Green code rain on black, in a terminal font.', persona:{ name:'Morpheus', callsign:'Neo' }, chips:['Show me the truth',"What do you know that I don't?",'Free my mind'], builtin:true, accent:'#00ff41', preview:['#000800','#00ff41','#00aa2a'],
       data:{ colors:{ '--bg':'#000800','--bg2':'#000c00','--bg-alt':'#000c00','--surface':'rgba(0,255,65,0.04)','--surface2':'rgba(0,255,65,0.08)','--border':'rgba(0,255,65,0.2)','--border-hi':'rgba(0,255,65,0.5)','--accent':'#00ff41','--on-accent':'#000800','--accent2':'#00aa2a','--text':'#00ff41','--text-muted':'rgba(0,255,65,0.54)','--glow':'0 0 12px rgba(0,255,65,0.3)','--panel-bg':'rgba(0,6,0,0.97)' }, fonts:{ '--font-h':"'Fira Code', monospace", '--font-b':"'Fira Code', monospace" }, radius:'0px' },
-      voice:{ provider:'elevenlabs', voice:'morpheus', speed:1.0, model:'eleven_turbo_v2_5', label:'Morpheus',
+      voice:{ provider:'elevenlabs', voice:'morpheus', speed:1.0, model:'eleven_flash_v2_5', label:'Morpheus',
         // Fishburne-style mentor baritone. Resolves to
         // ELEVENLABS_MORPHEUS_VOICE_ID server-side. Style 0.1 unlocks the
         // prophetic emphasis without tipping into theatrical.
@@ -69,7 +69,7 @@ const Theme = (() => {
         intro:'Welcome, Neo.' } },
     { id:'lcars', name:'LCARS', desc:'Rounded console panels in orange and lavender.', persona:{ name:'Computer', callsign:'Captain' }, chips:['Run a level-1 diagnostic','Plot a course to the nearest objective','Locate the captain'], builtin:true, accent:'#ff9966', preview:['#000000','#ff9966','#cc99ff'],
       data:{ colors:{ '--bg':'#000000','--bg2':'#000000','--bg-alt':'#000000','--surface':'rgba(255,153,102,0.06)','--surface2':'rgba(204,153,255,0.06)','--border':'#cc7744','--border-hi':'#ff9966','--accent':'#ff9966','--on-accent':'#000000','--accent2':'#cc99ff','--text':'#ff9966','--text-muted':'#cc99ff','--glow':'none','--panel-bg':'#000000' }, fonts:{ '--font-h':"'Antonio', sans-serif", '--font-b':"'Antonio', sans-serif" }, radius:'24px' },
-      voice:{ provider:'elevenlabs', voice:'computer', speed:1.0, model:'eleven_turbo_v2_5', label:'Computer',
+      voice:{ provider:'elevenlabs', voice:'computer', speed:1.0, model:'eleven_flash_v2_5', label:'Computer',
         // Majel Barrett Roddenberry library voice — defaults locked, so tuning
         // is sent per-request via voice_settings (forwarded by CoreVoice).
         // High stability for the iconic monotone evenness — Computer should
@@ -123,7 +123,7 @@ const Theme = (() => {
       // ~1 standard token per arrival for Pro users, $0 for free (gated
       // by tier-aware mute). Pattern proven on JARVIS — themes with a
       // distinctive voiced persona opt in by adding `intro` here.
-      voice:{ provider:'elevenlabs', voice:'jarvis', speed:1.0, model:'eleven_turbo_v2_5', label:'J.A.R.V.I.S.',
+      voice:{ provider:'elevenlabs', voice:'jarvis', speed:1.0, model:'eleven_flash_v2_5', label:'J.A.R.V.I.S.',
         intro:'All systems online, sir. Standing by.' } },
     { id:'cyberpunk', name:'Cyberpunk', desc:'Neon pink and cyan on a city at night.', persona:{ name:'Delamain', callsign:'V' }, chips:['Where are we going tonight?','Status of the fleet','Brief me on the city'], builtin:true, accent:'#ff2d6f', preview:['#0a0a0f','#ff2d6f','#00fff5'],
       data:{ colors:{ '--bg':'#0a0a0f','--bg2':'#12121a','--bg-alt':'#12121a','--surface':'#1a1a2e','--surface2':'#222240','--border':'#2a2a4a','--border-hi':'#ff2d6f','--accent':'#ff2d6f','--on-accent':'#0a0a0f','--accent2':'#00fff5','--text':'#e0e0ff','--text-muted':'#8a8aae','--glow':'0 0 15px rgba(255,45,111,0.3)','--glow-hi':'0 0 25px rgba(0,255,245,0.4)','--panel-bg':'rgba(10,10,15,0.97)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Fira Code', monospace" }, radius:'2px' },
@@ -137,7 +137,7 @@ const Theme = (() => {
         intro:'Welcome to Night City.' } },
     { id:'rx-78-2', name:'RX-78-2', desc:'Mobile suit blue, red and gold on armored panels.', persona:{ name:'Operator', callsign:'Pilot' }, chips:['Pilot, system status','Mobile suit launch sequence','Initiate combat protocols'], builtin:true, accent:'#2b4e8c', preview:['#12131a','#2b4e8c','#c0392b'],
       data:{ colors:{ '--bg':'#12131a','--bg2':'#191b24','--bg-alt':'#191b24','--surface':'#1e2030','--surface2':'#252838','--border':'#3a3f55','--border-hi':'#2b4e8c','--accent':'#2b4e8c','--on-accent':'#ffffff','--accent2':'#c0392b','--text':'#e0e0e8','--text-muted':'#8e92a5','--glow':'0 0 12px rgba(43,78,140,0.25)','--glow-hi':'0 0 20px rgba(192,57,43,0.3)','--panel-bg':'rgba(18,19,26,0.97)' }, fonts:{ '--font-h':"'Rajdhani', sans-serif", '--font-b':"'Rajdhani', sans-serif" }, radius:'2px' },
-      voice:{ provider:'elevenlabs', voice:'operator', speed:1.0, model:'eleven_turbo_v2_5', label:'Operator',
+      voice:{ provider:'elevenlabs', voice:'operator', speed:1.0, model:'eleven_flash_v2_5', label:'Operator',
         // Anime-style female mobile suit operator with Japanese-English accent.
         // Resolves to ELEVENLABS_OPERATOR_VOICE_ID server-side. Style 0.15
         // lets the anime cadence + accent shifts come through.

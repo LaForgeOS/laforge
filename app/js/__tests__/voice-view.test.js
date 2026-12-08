@@ -81,8 +81,8 @@ describe('the choice of voice', () => {
     expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Delia', speed: 1 });
     Conductor.setVoice('Harper');
     expect(CoreVoice.getConfig()).toEqual({ provider: 'phonon', voice: 'Harper', speed: 1 });
-    theme({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_turbo_v2_5' });
-    expect(CoreVoice.getConfig()).toEqual({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_turbo_v2_5' });
+    theme({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_flash_v2_5' });
+    expect(CoreVoice.getConfig()).toEqual({ provider: 'elevenlabs', voice: 'hal', model: 'eleven_flash_v2_5' });
   });
 
   it('does not replace a character\'s voice, though it is made on the device too', () => {
