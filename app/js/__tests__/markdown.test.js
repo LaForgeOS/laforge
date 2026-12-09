@@ -153,3 +153,25 @@ describe('Markdown.render tables', () => {
     expect(Markdown.render('a | b\n- one\n- two')).toContain('<ul><li>one</li><li>two</li></ul>');
   });
 });
+
+describe('Markdown.render quotes', () => {
+  it('draws lines that start with > as one quote, with no break above or under it', () => {
+    expect(Markdown.render('It said:\n> one\n> two\nThen this.')).toBe('<p>It said:<blockquote class="monitor-quote">one<br>two</blockquote>Then this.</p>');
+    expect(Markdown.render('Para.\n\n> a quote\n\nNext.')).toBe('<p>Para.</p><p><blockquote class="monitor-quote">a quote</blockquote></p><p>Next.</p>');
+  });
+
+  it('keeps a quote indented under a list item inside that item', () => {
+    // How NICE reports what another model said.
+    const html = Markdown.render('* **Gemma replied with:**\n  > *"Coffee crafted for every palate."*\n  > Second line\n* **Next**');
+    expect(html).toBe('<p><ul><li><strong>Gemma replied with:</strong><blockquote class="monitor-quote"><em>"Coffee crafted for every palate."</em><br>Second line</blockquote></li><li><strong>Next</strong></li></ul></p>');
+  });
+
+  it('keeps any other line indented under an item in that item', () => {
+    expect(Markdown.render('- one\n  more about one\n- two')).toBe('<p><ul><li>one<br>more about one</li><li>two</li></ul></p>');
+  });
+
+  it('leaves a > inside a line, and a tag in a quote, as text', () => {
+    expect(Markdown.render('5 > 3 is true')).toBe('<p>5 &gt; 3 is true</p>');
+    expect(Markdown.render('> <img src=x onerror=alert(1)>')).toBe('<p><blockquote class="monitor-quote">&lt;img src=x onerror=alert(1)&gt;</blockquote></p>');
+  });
+});
