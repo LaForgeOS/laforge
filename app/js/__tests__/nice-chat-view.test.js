@@ -2151,6 +2151,44 @@ describe('NiceChatView effort', () => {
     expect(thread().classList.contains('is-busy')).toBe(false);
   });
 
+  it('previews a page a reply wrote beside the chat, in a frame with no origin', () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Make a page' });
+    const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n\n```html\n<!DOCTYPE html><p id="x">Hi</p><script>x.textContent = 42</script>\n```\n\nAnd the logic:\n\n```js\nconst a = 1;\n```' });
+    mount('/chat/' + c.id, { id: c.id });
+    const acts = [...el.querySelectorAll('.nc-msg-assistant .nc-code')].map(b => [...b.querySelectorAll('.nc-code-act span')].map(x => x.textContent));
+    expect(acts).toEqual([['Preview', 'Copy'], ['Copy']]);
+    el.querySelector('[data-act="artifact"]').click();
+    const frame = el.querySelector('.nc-artifact .nc-artifact-frame');
+    expect(frame.getAttribute('src')).toMatch(/\/public\/artifact-frame\.html$/);
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-modals allow-popups allow-forms');
+    expect(el.querySelector('[data-act="artifact"]').getAttribute('aria-pressed')).toBe('true');
+    // The frame says it is ready: it gets the page, and only it does.
+    const post = vi.spyOn(frame.contentWindow, 'postMessage');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-ready' }, source: window }));
+    expect(post).not.toHaveBeenCalled();
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-ready' }, source: frame.contentWindow }));
+    expect(post).toHaveBeenCalledWith({ type: 'nice-artifact', html: '<!DOCTYPE html><p id="x">Hi</p><script>x.textContent = 42</script>' }, '*');
+    // Code shows it as text; Close puts the panel away.
+    el.querySelector('[data-act="artifact-view"][data-view="code"]').click();
+    expect(el.querySelector('.nc-artifact-code').textContent).toContain('<script>x.textContent = 42</script>');
+    el.querySelector('[data-act="artifact-close"]').click();
+    expect(el.querySelector('.nc-side')).toBeNull();
+    expect(r).toBeTruthy();
+  });
+
+  it('copies a reply\'s code block', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'assistant', text: '```py\nprint("<hi>")\n```' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector('[data-act="code-copy"]').click();
+    await flush();
+    expect(writeText).toHaveBeenCalledWith('print("<hi>")');
+    expect(el.querySelector('[data-act="code-copy"] span').textContent).toBe('Copied');
+  });
+
   it('asks before retrying a message estimated over 5¢, with about what it costs', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const ask = vi.fn(async () => true);
