@@ -1056,9 +1056,14 @@ const AgentExecutor = (() => {
       const MAX_FALLBACKS = 3;
       let tried = 0;
       let prevModel = requestBody.model;
+      // DeepSeek takes back only the tool calls it made itself (checked
+      // live 2026-12-09: another model's calls, or its own renamed, are
+      // refused), so it can't carry on a run another model started.
+      const othersCalls = !/^deepseek/.test(String(primaryModel)) && apiMessages.some(m => Array.isArray(m.content) && m.content.some(p => p && p.type === 'tool_use'));
       for (const fb of fallbackChain) {
         if (tried >= MAX_FALLBACKS) break;
         if (!((error || data?.error) && _isRetryableError(error, data))) break;
+        if (othersCalls && /^deepseek/.test(fb.id)) continue;
         if (typeof Notify !== 'undefined') {
           // By the names the model menu shows, not their ids.
           const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);

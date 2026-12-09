@@ -1613,6 +1613,45 @@ describe('AgentExecutor — _callLLM fallback', () => {
     expect(result.calls).toEqual([{ model: 'gemini-2-5-flash', downgraded: true }]);
   });
 
+  it('skips DeepSeek once another model has made tool calls in the run', async () => {
+    const TOOL = 'fb_ds_probe';
+    ToolRegistry.register({ id: TOOL, name: TOOL, description: 'Probe', schema: { type: 'object', properties: {} }, execute: async () => 'ok' });
+    globalThis.LLMConfig.forBlueprint = () => ({
+      model: 'gpt-oss-120b', temperature: 0.3, max_tokens: 2048,
+      fallbackChain: [{ id: 'deepseek-v4-flash', tier: 'standard', noTools: false }, { id: 'nemotron-3-super', tier: 'standard', noTools: false }],
+    });
+    let n = 0;
+    globalThis.SB = { functions: { invoke: async (_n, opts) => {
+      _invokeCalls.push(opts.body.model);
+      // The first step calls the tool; the next fails where it started (404: no backoff).
+      if (n++ === 0) return { data: { content: [{ type: 'tool_use', id: 'fc_1', name: TOOL, input: {} }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } }, error: null };
+      if (opts.body.model === 'gpt-oss-120b') return { data: null, error: { context: { status: 404 }, message: 'gone' } };
+      return { data: { content: 'Final Answer: done', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, error: null };
+    } } };
+    try {
+      const controller = AgentExecutor.converse({ id: 'a-ds', name: 'X', config: { role: 'Assistant', tools: [TOOL] } }, { tools: [TOOL], spaceshipId: 'ship-fb-ds' });
+      const result = await controller.send('go');
+      expect(_invokeCalls).toEqual(['gpt-oss-120b', 'gpt-oss-120b', 'nemotron-3-super']);
+      expect(result.text).toContain('done');
+    } finally { ToolRegistry.deregister(TOOL); }
+  });
+
+  it('still falls back to DeepSeek before any tool call', async () => {
+    globalThis.LLMConfig.forBlueprint = () => ({
+      model: 'gpt-oss-120b', temperature: 0.3, max_tokens: 2048,
+      fallbackChain: [{ id: 'deepseek-v4-flash', tier: 'standard', noTools: false }],
+    });
+    globalThis.SB = { functions: { invoke: async (_n, opts) => {
+      _invokeCalls.push(opts.body.model);
+      return opts.body.model === 'gpt-oss-120b'
+        ? { data: null, error: { context: { status: 404 }, message: 'gone' } }
+        : { data: { content: 'Final Answer: ok', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }, error: null };
+    } } };
+    const result = await AgentExecutor.converse({ id: 'a-ds2', name: 'X', config: { role: 'Assistant' } }, { spaceshipId: 'ship-fb-ds2' }).send('hello');
+    expect(_invokeCalls).toEqual(['gpt-oss-120b', 'deepseek-v4-flash']);
+    expect(result.text).toContain('ok');
+  });
+
   it('does NOT fall back on 402 (billing)', async () => {
     const scripted = [
       { data: null, error: { context: { status: 402, json: async () => ({ error: 'pay', code: 'addon_required' }) }, message: 'payment required' } },
