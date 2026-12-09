@@ -2544,6 +2544,8 @@ const NICE = (() => {
       document.documentElement.setAttribute('data-contrast', 'high');
     }
     if (typeof ChatStore !== 'undefined') ChatStore.init();
+    // A signed-in account's chats on its other devices too.
+    if (typeof ChatSync !== 'undefined' && typeof ChatStore !== 'undefined') ChatSync.start();
     Utils.keepPageSettled();
     _initSidebar();
     _initSidebarDnD();

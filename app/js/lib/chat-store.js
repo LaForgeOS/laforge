@@ -686,6 +686,57 @@ const ChatStore = (() => {
     return changed;
   }
 
+  /* ── Sync (ChatSync) ──
+     The account's projects, and its chats each with its messages, as
+     items another device can take: { kind, id, data }. The conductor's
+     conversation is one per account, so it is the item 'conductor' on
+     every device, whatever its id on each. */
+  const CONDUCTOR_ITEM = 'conductor';
+  function syncItems() {
+    const data = _read();
+    const out = data.projects.map(p => ({ kind: 'project', id: p.id, data: p }));
+    for (const c of data.chats) {
+      const id = c.conductor ? CONDUCTOR_ITEM : c.id;
+      out.push({ kind: 'chat', id, data: { chat: { ...c, id }, messages: data.messages[c.id] || [] } });
+    }
+    return out;
+  }
+
+  // Items from another device, written as one change: { kind, id, data },
+  // or { kind, id, deleted: true }. Anything not shaped like an item is left out.
+  function applySync(items) {
+    const data = _read();
+    let changed = false;
+    for (const it of items || []) {
+      if (!it || typeof it.id !== 'string') continue;
+      if (it.kind === 'project') {
+        const i = data.projects.findIndex(p => p.id === it.id);
+        if (it.deleted) { if (i >= 0) { data.projects.splice(i, 1); changed = true; } continue; }
+        const p = it.data;
+        if (!p || typeof p !== 'object' || p.id !== it.id || typeof p.name !== 'string') continue;
+        if (i >= 0) data.projects[i] = p; else data.projects.push(p);
+        changed = true;
+      } else if (it.kind === 'chat') {
+        const conductor = it.id === CONDUCTOR_ITEM;
+        const local = conductor ? data.chats.find(c => c.conductor) : data.chats.find(c => c.id === it.id);
+        if (it.deleted) {
+          if (local) { data.chats = data.chats.filter(c => c !== local); delete data.messages[local.id]; _dropDraftsOf([local.id]); changed = true; }
+          continue;
+        }
+        const d = it.data;
+        if (!d || !d.chat || typeof d.chat !== 'object' || !Array.isArray(d.messages) || d.chat.id !== it.id) continue;
+        const id = local ? local.id : (conductor ? _id() : it.id);
+        const chat = { ...d.chat, id, ...(conductor ? { conductor: true } : {}) };
+        if (!conductor) delete chat.conductor;
+        if (local) data.chats[data.chats.indexOf(local)] = chat; else data.chats.push(chat);
+        data.messages[id] = d.messages.filter(m => m && typeof m.id === 'string' && (m.role === 'user' || m.role === 'assistant'));
+        changed = true;
+      }
+    }
+    if (changed) _write(data, { type: 'sync' });
+    return changed;
+  }
+
   function init() {
     if (typeof window !== 'undefined') {
       // Closing, reloading or put away (a phone may end a hidden page
@@ -725,6 +776,7 @@ const ChatStore = (() => {
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
+    syncItems, applySync,
     _reset, _flushDrafts,
   };
 })();

@@ -176,6 +176,7 @@ const Utils = (() => {
     chats:           (userId) => 'nice-chats-' + (userId || 'guest'),
     chatDrafts:      (userId) => 'nice-chat-drafts-' + (userId || 'guest'),
     memory:          (userId) => 'nice-memory-' + (userId || 'guest'),
+    chatSync:        (userId) => 'nice-chat-sync-' + (userId || 'guest'),
   };
 
   // Origin for links people share: the site's own, also from the desktop
