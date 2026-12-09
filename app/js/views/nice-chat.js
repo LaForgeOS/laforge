@@ -29,6 +29,7 @@ const NiceChatView = (() => {
   let _files = {};          // per-place files added for the next prompt
   let _browseDraft = {};    // per-place web search switch before a chat exists
   let _researchDraft = {};  // per-place Research switch before a chat exists
+  let _imageDraft = {};     // per-place Image switch before a chat exists
   let _instr = null;        // the project instructions being edited: { id, text }, so a redraw keeps them
   let _editing = null;      // a sent message being edited: { chatId, id, text }
   let _pruned = false;      // FileStore.prune has run this visit
@@ -67,7 +68,7 @@ const NiceChatView = (() => {
     return _allModels().filter(_fits);
   }
 
-  const _label = (id) => LLMConfig.label(id);
+  const _label = (id) => (typeof ChatImage !== 'undefined' && id === ChatImage.MODEL ? ChatImage.LABEL : LLMConfig.label(id));
 
   function _canon(id) {
     return (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize) ? LLMConfig.canonicalize(id) : id;
@@ -221,7 +222,12 @@ const NiceChatView = (() => {
       // Its files, for the context meter and a later send.
       if (_route.kind === 'chat' && _route.id) {
         const id = _route.id;
-        _warmFiles(id).then(() => { if (_el && _route && _route.id === id) _paintContext(); });
+        _warmFiles(id).then(() => {
+          if (!(_el && _route && _route.id === id)) return;
+          _paintContext();
+          // Pictures kept on this device show once they're read.
+          if (ChatStore.messages(id).some(m => (m.images || []).length)) _paintThread();
+        });
       }
       if (_focusChat && _route.kind === 'chat' && _route.id === _focusChat) {
         _focusChat = null;
@@ -512,6 +518,7 @@ const NiceChatView = (() => {
         : `<p class="nc-note">Stopped.</p>${retry}`;
     }
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p><button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
+    else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md">${_md(m.text)}</div>` : ''}`;
     else body = `<div class="nc-md">${_codeActs(_md(m.text), m)}</div>${_searchHTML(m)}`;
     return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
   }
@@ -739,6 +746,9 @@ const NiceChatView = (() => {
     return _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
   }
   function _quoteOn(model, history, text, files, chatId) {
+    // A picture costs about the same whatever the chat's model.
+    const ch = chatId ? ChatStore.chat(chatId) : null;
+    if (ch && ch.image && !_isConductor(ch) && typeof ChatImage !== 'undefined') return ChatImage.PRICE_MICROS;
     if (!LLMConfig.cost(model) || typeof TokenConfig === 'undefined' || !TokenConfig.estimateMicros) return null;
     // As the send builds it: the files named after the text ("(Attached: …)"
     // from _history) and a text file in its wrapper (AttachmentUtils).
@@ -938,6 +948,7 @@ const NiceChatView = (() => {
           <input type="file" id="nc-file" multiple hidden>
           <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <button type="button" class="nc-btn nc-research" id="nc-research" data-act="research"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span>Research</span></button>
+          <button type="button" class="nc-btn nc-research nc-image-btn" id="nc-image" data-act="image"${_isConductor(chat) || typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span>Image</span></button>
           <span class="nc-toolbar-gap"></span>
           <span class="nc-pick">
             <span class="nc-ctx-wrap" id="nc-ctx-wrap">${_contextHTML(chat)}</span>
@@ -1121,6 +1132,8 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'edit-send') _resend();
     else if (btn.dataset.act === 'browse') _toggleBrowse(btn);
     else if (btn.dataset.act === 'research') _toggleResearch(btn);
+    else if (btn.dataset.act === 'image') _toggleImage(btn);
+    else if (btn.dataset.act === 'image-save') _saveImage(btn.dataset.id, Number(btn.dataset.i) || 0);
     else if (btn.dataset.act === 'side') { if (_artifact) { _artifact = null; _sideOpen = true; _repaintKeepingFocus(); } else _setSide(!_sideOpen); }
     else if (btn.dataset.act === 'artifact') _openArtifact(_route.id, btn.dataset.id, btn.dataset.i);
     else if (btn.dataset.act === 'code-copy') _copyCode(_route.id, btn.dataset.id, btn.dataset.i, btn);
@@ -1550,8 +1563,10 @@ const NiceChatView = (() => {
       if (effort) ChatStore.setChatEffort(chatId, effort);
       if (_browseDraft[place]) ChatStore.setChatBrowse(chatId, true);
       if (_researchDraft[place]) ChatStore.setChatResearch(chatId, true);
+      if (_imageDraft[place]) ChatStore.setChatImage(chatId, true);
       delete _browseDraft[place];
       delete _researchDraft[place];
+      delete _imageDraft[place];
     }
     // A chat opened empty (New chat) keeps the model its first message went
     // to, so it doesn't follow the model picked later in another chat.
@@ -1621,7 +1636,7 @@ const NiceChatView = (() => {
   const _warming = new Map(); // chat id → its load on the way
   function _warmFiles(chatId) {
     if (!chatId || typeof FileStore === 'undefined') return Promise.resolve();
-    const need = ChatStore.messages(chatId).filter(m => m.role === 'user' && (m.files || []).length && !_sentFiles.has(m.id)).map(m => m.id);
+    const need = ChatStore.messages(chatId).filter(m => (m.role === 'user' ? (m.files || []).length : (m.images || []).length) && !_sentFiles.has(m.id)).map(m => m.id);
     if (!need.length) return Promise.resolve();
     if (_warming.has(chatId)) return _warming.get(chatId);
     const p = FileStore.getMany(need).then((found) => {
@@ -1656,6 +1671,10 @@ const NiceChatView = (() => {
         const said = String(m.text || '').trim();
         if (m.status === 'stopped') out.push({ role: 'assistant', content: said ? m.text + '\n\n[The user stopped this reply before it finished.]' : '[The user stopped this reply before it gave an answer.]' });
         else if (m.status === 'error') out.push({ role: 'assistant', content: '[This reply failed before it gave an answer.]' });
+        continue;
+      }
+      if (m.role === 'assistant' && (m.images || []).length) {
+        out.push({ role: 'assistant', content: [String(m.text || '').trim(), `(Made ${m.images.length > 1 ? m.images.length + ' images' : 'an image'} here: ${m.images.map(x => x.name).join(', ')}. You can't see ${m.images.length > 1 ? 'them' : 'it'}.)`].filter(Boolean).join('\n\n') });
         continue;
       }
       const names = (m.files || []).map(f => f.name).join(', ');
@@ -1777,6 +1796,29 @@ const NiceChatView = (() => {
     else if (on) _researchDraft[_place()] = true;
     else delete _researchDraft[_place()];
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on && _imageOn(chat)) _setImage(chat, false);
+  }
+
+  // Image: each message makes a picture (ChatImage). Research and Image
+  // are one or the other.
+  function _imageOn(chat) { return chat ? !!chat.image : !!_imageDraft[_place()]; }
+  function _setImage(chat, on) {
+    if (chat) ChatStore.setChatImage(chat.id, on);
+    else if (on) _imageDraft[_place()] = true;
+    else delete _imageDraft[_place()];
+    const b = _el && _el.querySelector('#nc-image');
+    if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function _toggleImage(btn) {
+    const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    const on = !_imageOn(chat);
+    _setImage(chat, on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on && _researchOn(chat)) {
+      if (chat) ChatStore.setChatResearch(chat.id, false); else delete _researchDraft[_place()];
+      const r = _el && _el.querySelector('#nc-research');
+      if (r) r.setAttribute('aria-pressed', 'false');
+    }
   }
 
   function _stepHTML(s) {
@@ -2085,7 +2127,7 @@ const NiceChatView = (() => {
 
   async function _reply(chatId, model, replyId) {
     const pending = replyId
-      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null, costMicros: null, tokensIn: null, tokensOut: null })
+      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
     if (!pending) return;
     // Open at once, before any text: other tabs leave a reply on its way be.
@@ -2098,6 +2140,8 @@ const NiceChatView = (() => {
     const attachments = asked ? _sentFiles.get(asked.id) : null;
     // Files sent before this page loaded come back from FileStore first.
     await _warmFiles(chatId);
+    const first = ChatStore.chat(chatId);
+    if (first && first.image && !_isConductor(first) && typeof ChatImage !== 'undefined') return _imageReply(chatId, pending, turn, asked);
     const history = _history(chatId, pending.id, asked && asked.id, model);
     const prompt = history.length && history[history.length - 1].role === 'user' ? history.pop().content : '';
     let result = null, failure = null, search = false, effort = null, meta = null, codeTool = null, researchTools = [], researched = null;
@@ -2205,6 +2249,107 @@ const NiceChatView = (() => {
       });
     }
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
+  }
+
+  /* ── Pictures (ChatImage) ──
+     With Image on, a message makes a picture. The image model gets the
+     conversation's words and its latest picture (one a reply made, or one
+     the user sent), so "now make it blue" changes the last one. The
+     pictures stay on this device (FileStore, by the reply's id); a synced
+     chat names them on other devices. */
+  const IMAGE_TURNS = 12;
+  const IMAGE_SENT_MAX = 3;
+  function _imageMessages(chatId, uptoId) {
+    const msgs = ChatStore.messages(chatId);
+    const at = msgs.findIndex(m => m.id === uptoId);
+    const before = (at < 0 ? msgs : msgs.slice(0, at)).filter(m => !(m.role === 'assistant' && m.status));
+    const pics = (m) => (_sentFiles.get(m.id) || []).filter(f => f.kind === 'image' && /^data:image\//.test(String(f.dataUrl || '')));
+    let latest = null;
+    for (let i = before.length - 1; i >= 0 && !latest; i--) if (pics(before[i]).length) latest = before[i].id;
+    const out = [];
+    for (const m of before.slice(-IMAGE_TURNS)) {
+      const text = String(m.text || '').trim() || (m.role === 'assistant' && (m.images || []).length ? '(An image.)' : '');
+      const imgs = m.id === latest ? pics(m).slice(-IMAGE_SENT_MAX) : [];
+      if (!text && !imgs.length) continue;
+      const content = imgs.length
+        ? [...(text ? [{ type: 'text', text }] : []), ...imgs.map(f => ({ type: 'image_url', image_url: { url: f.dataUrl } }))]
+        : text;
+      const last = out[out.length - 1];
+      // Turns alternate: two of the same side in a row become one.
+      if (last && last.role === m.role) {
+        const a = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content;
+        const b = typeof content === 'string' ? [{ type: 'text', text: content }] : content;
+        last.content = [...a, ...b];
+      } else out.push({ role: m.role, content });
+    }
+    return out;
+  }
+
+  async function _imageReply(chatId, pending, turn, asked) {
+    ChatStore.updateMessage(chatId, pending.id, { model: ChatImage.MODEL });
+    let made = null, failure = null;
+    try {
+      const messages = _imageMessages(chatId, pending.id);
+      if (!messages.length || messages[messages.length - 1].role !== 'user') throw new Error('Say what picture to make.');
+      made = await ChatImage.make(messages, { aspect: ChatImage.ratioIn(asked && asked.text) });
+    } catch (e) { failure = e; }
+    if (_turns.get(chatId) === turn) _turns.delete(chatId);
+    _clearLive(pending.id, turn);
+    const cost = made ? { costMicros: made.costMicros, tokensIn: made.tokensIn, tokensOut: made.tokensOut } : {};
+    if (turn.stop || !ChatStore.chat(chatId)) {
+      // Stopped: the picture is dropped, and what it cost goes on the reply.
+      if (_stoppedBy.get(pending.id) === turn) {
+        _stoppedBy.delete(pending.id);
+        const m = made && ChatStore.chat(chatId) ? ChatStore.messages(chatId).find(x => x.id === pending.id) : null;
+        if (m && m.status === 'stopped' && typeof made.costMicros === 'number') ChatStore.updateMessage(chatId, pending.id, cost);
+      }
+      return;
+    }
+    if (_leaving && failure) return;
+    if (failure) {
+      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: failure.message || String(failure) });
+    } else {
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      const files = made.images.map((im, i) => ({
+        kind: 'image',
+        name: `nice-image-${stamp}${made.images.length > 1 ? '-' + (i + 1) : ''}.${(im.mime.split('/')[1] || 'png').replace('jpeg', 'jpg')}`,
+        dataUrl: im.url,
+      }));
+      if (files.length) {
+        _sentFiles.set(pending.id, files);
+        if (typeof FileStore !== 'undefined') await FileStore.put(pending.id, files);
+      }
+      const text = made.text || (files.length ? '' : "No image was made. Try asking for it another way.");
+      ChatStore.updateMessage(chatId, pending.id, { status: null, model: made.model, text, images: files.map(f => ({ name: f.name })), ...cost });
+    }
+    if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
+  }
+
+  function _saveImage(msgId, i) {
+    const f = (_sentFiles.get(msgId) || []).filter(x => x.kind === 'image')[i];
+    if (!f || !f.dataUrl) return;
+    const a = document.createElement('a');
+    a.href = f.dataUrl;
+    a.download = f.name || 'image.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function _imagesHTML(m) {
+    const names = m.images || [];
+    if (!names.length) return '';
+    const files = (_sentFiles.get(m.id) || []).filter(f => f.kind === 'image' && f.dataUrl);
+    if (!files.length) return `<p class="nc-note nc-image-away">${Utils.icon('image', 'icon-xs')}<span>${names.length > 1 ? 'These images are' : 'This image is'} kept on the device that made ${names.length > 1 ? 'them' : 'it'}.</span></p>`;
+    return files.map((f, i) => `<figure class="nc-image"><img src="${_attr(f.dataUrl)}" alt="${_attr(_imageAlt(m))}" loading="lazy" decoding="async">`
+      + `<figcaption><button type="button" class="nc-code-act" data-act="image-save" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('arrow-left', 'icon-xs nc-icon-down')}<span>Download</span></button></figcaption></figure>`).join('');
+  }
+  // What the picture shows, as far as the chat says: the prompt that made it.
+  function _imageAlt(m) {
+    const chat = ChatStore.chat(_route && _route.id);
+    const asked = chat ? _askedBy(chat.id, m.id) : null;
+    const t = String((asked && asked.text) || '').replace(/\s+/g, ' ').trim();
+    return t ? 'Image: ' + t.slice(0, 160) : 'An image NICE made';
   }
 
   // Pages the user linked in this prompt, read through NICE's server and
@@ -2813,7 +2958,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _pruned = false; _artifact = null; _codeSeq = 0; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _pruned = false; _artifact = null; _codeSeq = 0; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();
