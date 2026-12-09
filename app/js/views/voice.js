@@ -198,7 +198,11 @@ const VoiceView = (() => {
       ask: (text) => NiceChatView.voiceTurn(text),
       stopAsk: () => NiceChatView.stopVoiceTurn(),
       onState: _onState,
-      onHeard: (text) => { _text('#voice-heard', text); },
+      onHeard: (text) => {
+        _text('#voice-heard', text);
+        // The user speaks again: what went wrong last turn has been read.
+        if (text && _problem) { _problem = false; _say(STATUS.listening); }
+      },
       onSaid: (text) => { _text('#voice-said', VoiceEngine.speakable(text)); },
       onLevel: (v) => { if (_el) _el.querySelector('.voice-view')?.style.setProperty('--voice-level', v.toFixed(3)); },
       onError: _onError,
@@ -213,7 +217,10 @@ const VoiceView = (() => {
     // A new turn clears the last one's words as the user starts speaking.
     if (state === 'listening') _text('#voice-heard', '');
     if (state === 'thinking') _text('#voice-said', '');
-    if (state !== 'off' || !_fatal) _say(STATUS[state] || '');
+    // A turn that went wrong goes straight back to listening: its reason
+    // stays up until the user speaks again (or the state moves on).
+    if (state === 'listening' && _problem) { /* keep it */ }
+    else if (state !== 'off' || !_fatal) { _problem = false; _say(STATUS[state] || ''); }
     const mute = _el.querySelector('#voice-mute');
     if (mute) {
       const off = VoiceEngine.muted();
@@ -226,10 +233,12 @@ const VoiceView = (() => {
     _fatal = false;
   }
 
-  let _fatal = false; // an error that ended the conversation: its words stay up
+  let _fatal = false;   // an error that ended the conversation: its words stay up
+  let _problem = false; // one the conversation carries on after: up until the user speaks
   function _onError(code) {
     if (code === 'stopped') return; // the user spoke over it: nothing to say
     _fatal = code === 'mic-blocked' || code === 'speech-unreachable';
+    _problem = !_fatal;
     _say(ERRORS[code] || ERRORS['no-reply'], true);
   }
 
@@ -390,7 +399,7 @@ const VoiceView = (() => {
     if (_watch) { try { _watch.disconnect(); } catch {} }
     if (_menu) { try { _menu.disconnect(); } catch {} }
     if (_follow && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_follow);
-    _onKey = null; _onResize = null; _watch = null; _menu = null; _follow = 0; _fatal = false; _picking = false;
+    _onKey = null; _onResize = null; _watch = null; _menu = null; _follow = 0; _fatal = false; _problem = false; _picking = false;
     if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
     const root = document.documentElement;
     root.classList.remove('voice-on');

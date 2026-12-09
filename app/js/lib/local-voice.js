@@ -210,6 +210,9 @@ const LocalVoice = (() => {
     if (_job !== job) return;
     // All made: it is over when the last piece has been heard.
     if (!job.last) { _finish(job, 'unavailable'); return; }
+    // On a slow or busy device the last piece may have been heard already:
+    // its end came with no one listening, so it is over now.
+    if (ctx.currentTime >= at) { _finish(job); return; }
     job.last.onended = () => _finish(job);
   }
 

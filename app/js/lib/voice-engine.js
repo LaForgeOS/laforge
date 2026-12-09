@@ -90,6 +90,9 @@ const VoiceEngine = (() => {
     let ctx = null, node = null;
     try {
       ctx = new AC();
+      // Made after the tap, it may start suspended (Safari): a suspended
+      // meter reads silence, and then nothing can speak over the reply.
+      if (ctx.state === 'suspended' && ctx.resume) { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
       node = ctx.createAnalyser();
       node.fftSize = 256;
       ctx.createMediaStreamSource(stream).connect(node);

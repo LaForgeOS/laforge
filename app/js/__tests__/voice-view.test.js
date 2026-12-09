@@ -367,6 +367,43 @@ describe('VoiceView, placing the centerpiece', () => {
   });
 });
 
+describe('VoiceView, when a turn goes wrong', () => {
+  const status = () => el.querySelector('#voice-status');
+  // The engine reports the error, then listens again at once.
+  const fail = (code) => { engine.opts.onError(code); engine.opts.onState('listening'); };
+
+  it('keeps the reason on screen while it listens again', async () => {
+    await open();
+    fail('voice-blocked');
+    expect(status().textContent).toMatch(/holding the sound back/);
+    expect(status().classList.contains('is-problem')).toBe(true);
+    fail('busy');
+    expect(status().textContent).toMatch(/already on its way/);
+  });
+
+  it('puts listening back once the user speaks again', async () => {
+    await open();
+    fail('no-reply');
+    engine.opts.onHeard('');
+    expect(status().textContent).toMatch(/No reply came back/);
+    engine.opts.onHeard('try again');
+    expect(status().textContent).toBe('Listening…');
+    expect(status().classList.contains('is-problem')).toBe(false);
+  });
+
+  it('gives way to the next state, and says nothing for a turn the user spoke over', async () => {
+    await open();
+    fail('voice-credit');
+    engine.opts.onState('thinking');
+    expect(status().textContent).toBe('Thinking…');
+    engine.opts.onState('listening');
+    expect(status().textContent).toBe('Listening…');
+    engine.opts.onError('stopped');
+    engine.opts.onState('listening');
+    expect(status().textContent).toBe('Listening…');
+  });
+});
+
 describe('leave to play sound', () => {
   const prime = CoreVoice.prime;
   beforeEach(() => { prime.mockClear(); });

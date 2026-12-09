@@ -11763,10 +11763,11 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 .voice-view:is([data-state="speaking"], [data-state="thinking"]) .voice-stage { cursor:pointer; }
 .voice-stage:focus-visible { outline:2px solid var(--accent); outline-offset:-4px; }
 .voice-orb { display:block; width:min(300px, 60%); aspect-ratio:1; filter:brightness(calc(1 + .35 * var(--voice-level, 0))); transition:filter .15s linear, opacity .2s; }
-.voice-view[data-state="speaking"] .voice-orb { transform:scale(calc(1 + .22 * var(--jv-vol, 0))); }
+/* Like every theme's centerpiece, the plain one holds its size: the voice shows as light. */
+.voice-view[data-state="speaking"] .voice-orb { filter:brightness(calc(1 + .45 * var(--jv-vol, 0))); }
 .voice-view[data-state="thinking"] .voice-orb { animation:voice-think 1.3s ease-in-out infinite; }
-.voice-view:is([data-state="muted"], [data-state="off"]) .voice-orb { opacity:.4; transform:none; }
-@keyframes voice-think { 0%, 100% { transform:scale(.94); } 50% { transform:scale(1.04); } }
+.voice-view:is([data-state="muted"], [data-state="off"]) .voice-orb { opacity:.4; }
+@keyframes voice-think { 0%, 100% { opacity:.6; } 50% { opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .voice-view[data-state="thinking"] .voice-orb { animation:none; } }
 /* The words keep one height whatever they say (a status line, two lines of
    what was heard, four of the reply), so the centerpiece above them never
