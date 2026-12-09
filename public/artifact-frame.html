@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Preview</title>
+<style>html, body { margin: 0; background: #fff; color: #111; font-family: system-ui, sans-serif; }</style>
+</head>
+<body>
+<!--
+  La Forge's preview frame (NiceChatView's artifacts): the page a reply
+  wrote, run here, never in La Forge's own page. The chat opens this in a
+  frame sandboxed to scripts with no origin, so nothing here can reach La
+  Forge's storage or session; its own policy (_headers) lets the page's
+  scripts and styles run, which La Forge's policy would stop. The page
+  arrives once, from the window that framed this one.
+-->
+<script>
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.type !== 'nice-artifact' || typeof e.data.html !== 'string') return;
+    document.open();
+    document.write(e.data.html);
+    document.close();
+  });
+  window.parent.postMessage({ type: 'nice-artifact-ready' }, '*');
+</script>
+</body>
+</html>

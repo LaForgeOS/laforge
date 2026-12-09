@@ -56,3 +56,11 @@
 
 /public/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+# The preview frame for pages a reply wrote (NiceChatView's artifacts). The
+# chat frames it sandboxed with no origin, so its scripts can't reach La
+# Forge's storage or session; this policy lets the page's own scripts,
+# styles and images run (from the page or any https: host).
+/public/artifact-frame.html
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache

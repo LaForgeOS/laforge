@@ -31,6 +31,7 @@ const NiceChatView = (() => {
   let _instr = null;        // the project instructions being edited: { id, text }, so a redraw keeps them
   let _editing = null;      // a sent message being edited: { chatId, id, text }
   let _pruned = false;      // FileStore.prune has run this visit
+  let _artifact = null;     // a reply's code shown beside the chat: { chatId, msgId, index, lang, code, view: 'preview' | 'code' }
   let _sideOpen = false;    // the Browser panel beside a chat
   let _webPane = null;      // BrowserPanel mounted in it (desktop app)
   let _sideLive = false;    // desktop: the panel shows the shared browser, not the page text
@@ -165,6 +166,8 @@ const NiceChatView = (() => {
     _sideUrl = null; _sideReading = null; _sideError = null; _sideNotice = null; _sideBack = []; _sideFwd = [];
     _autofocus = true;
     if (_editing && !(_route.kind === 'chat' && _route.id === _editing.chatId)) _editing = null;
+    if (_artifact && !(_route.kind === 'chat' && _route.id === _artifact.chatId)) { _artifact = null; _sideOpen = false; }
+    window.addEventListener('message', _onFrameMessage);
 
     el.classList.add('view-no-scroll');
     el.addEventListener('click', _onClick);
@@ -507,8 +510,123 @@ const NiceChatView = (() => {
         : `<p class="nc-note">Stopped.</p>${retry}`;
     }
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p><button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
-    else body = `<div class="nc-md">${_md(m.text)}</div>${_searchHTML(m)}`;
+    else body = `<div class="nc-md">${_codeActs(_md(m.text), m)}</div>${_searchHTML(m)}`;
     return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
+  }
+
+  /* ── Artifacts: a reply's code, run beside the chat ──
+     Each fenced code block in a finished reply gets Copy; one that is a
+     page (HTML, or SVG) gets Preview too, which opens it in the side panel
+     in a frame of its own (public/artifact-frame.html): sandboxed to
+     scripts, with no origin, so its code can't reach La Forge's storage or
+     session, and its own policy, since La Forge's would stop its scripts. */
+  // The reply's fenced blocks as Markdown finds them (markdown.js), in order.
+  function _codeBlocks(text) {
+    const out = [];
+    String(text || '').replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => { out.push({ lang: lang.toLowerCase(), code: code.replace(/\n$/, '') }); return ''; });
+    return out;
+  }
+  function _previewable(b) {
+    if (b.lang === 'html' || b.lang === 'svg') return true;
+    return (!b.lang || b.lang === 'xml') && /^\s*(<!doctype html|<html[\s>]|<svg[\s>])/i.test(b.code);
+  }
+  function _codeActs(html, m) {
+    const blocks = _codeBlocks(m.text);
+    if (!blocks.length) return html;
+    let i = -1;
+    return html.replace(/<pre class="monitor-code-block"[^>]*>[\s\S]*?<\/pre>/g, (pre) => {
+      i++;
+      const b = blocks[i];
+      if (!b) return pre;
+      const on = _artifact && _artifact.msgId === m.id && _artifact.index === i;
+      const preview = _previewable(b)
+        ? `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('play', 'icon-xs')}<span>Preview</span></button>`
+        : '';
+      return `<div class="nc-code">${pre}<div class="nc-code-acts">${preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
+    });
+  }
+  function _blockOf(chatId, msgId, i) {
+    const m = ChatStore.messages(chatId).find(x => x.id === msgId);
+    return m ? _codeBlocks(m.text)[Number(i)] || null : null;
+  }
+  function _openArtifact(chatId, msgId, i) {
+    const b = _blockOf(chatId, msgId, i);
+    if (!b) return;
+    // Preview again on the same block puts it away.
+    if (_artifact && _artifact.msgId === msgId && _artifact.index === Number(i) && _sideOpen) { _closeArtifact(); return; }
+    _artifact = { chatId, msgId, index: Number(i), lang: b.lang, code: b.code, view: 'preview' };
+    _sideOpen = true;
+    _sideLive = false;
+    _repaintKeepingFocus();
+  }
+  function _closeArtifact() {
+    _artifact = null;
+    _sideOpen = false;
+    _repaintKeepingFocus();
+  }
+  // The page the frame is given: the code, or an SVG on a page of its own.
+  function _artifactPage(a) {
+    if (a.lang === 'svg' || /^\s*<svg[\s>]/i.test(a.code)) {
+      return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#fff}svg{max-width:100%;max-height:100%}</style></head><body>${a.code}</body></html>`;
+    }
+    return a.code;
+  }
+  function _artifactFrameUrl() {
+    const origin = _desk() && Utils.publicOrigin ? Utils.publicOrigin() : location.origin;
+    return origin + '/public/artifact-frame.html';
+  }
+  function _artifactHTML() {
+    const a = _artifact;
+    const name = a.lang === 'svg' || /^\s*<svg/i.test(a.code) ? 'SVG' : 'Page';
+    const preview = a.view !== 'code';
+    return `<aside class="nc-side nc-artifact" aria-label="Preview" data-artifact="${_attr(a.msgId + ':' + a.index)}">
+      ${typeof Resizer !== 'undefined' ? Resizer.handle('chat-side', 'Resize the preview panel') : ''}
+      <div class="nc-side-tabs">
+        <div class="nc-side-tab" title="${_attr(name)}">${Utils.icon('code', 'icon-sm')}<span>${_esc(name)}</span></div>
+        <div class="nc-side-acts">
+          <div class="nc-side-views" role="group" aria-label="Show it as">
+            <button type="button" class="nc-side-view" data-act="artifact-view" data-view="preview" aria-pressed="${preview}">Preview</button>
+            <button type="button" class="nc-side-view" data-act="artifact-view" data-view="code" aria-pressed="${!preview}">Code</button>
+          </div>
+          <button type="button" class="web-pane-btn" data-act="artifact-download" aria-label="Download" title="Download">${Utils.icon('arrow-left', 'icon-sm nc-icon-down')}</button>
+          <button type="button" class="web-pane-btn" data-act="artifact-close" aria-label="Close the preview" title="Close">${Utils.icon('x', 'icon-sm')}</button>
+        </div>
+      </div>
+      <div class="web-pane nc-side-pane">
+        <div class="nc-side-body nc-artifact-body">${preview
+          ? `<iframe class="nc-artifact-frame" title="Preview of the reply's ${_attr(name.toLowerCase())}" sandbox="allow-scripts allow-modals allow-popups allow-forms" referrerpolicy="no-referrer" src="${_attr(_artifactFrameUrl())}"></iframe>`
+          : `<pre class="monitor-code-block nc-artifact-code"><code>${_esc(a.code)}</code></pre>`}</div>
+      </div>
+    </aside>`;
+  }
+  // The frame says it is ready; it gets the page (and only from its own window).
+  function _onFrameMessage(e) {
+    const frame = _el && _el.querySelector('.nc-artifact-frame');
+    if (!frame || !_artifact || e.source !== frame.contentWindow || !e.data || e.data.type !== 'nice-artifact-ready') return;
+    frame.contentWindow.postMessage({ type: 'nice-artifact', html: _artifactPage(_artifact) }, '*');
+  }
+  async function _copyCode(chatId, msgId, i, btn) {
+    const b = _blockOf(chatId, msgId, i);
+    if (!b) return;
+    try {
+      await navigator.clipboard.writeText(b.code);
+      const label = btn && btn.querySelector('span');
+      if (label) { label.textContent = 'Copied'; setTimeout(() => { if (label.isConnected) label.textContent = 'Copy'; }, 1500); }
+    } catch {
+      _tell('The code could not be copied', 'Try again.');
+    }
+  }
+  function _downloadArtifact() {
+    if (!_artifact) return;
+    const svg = _artifact.lang === 'svg' || /^\s*<svg/i.test(_artifact.code);
+    const blob = new Blob([_artifact.code], { type: svg ? 'image/svg+xml' : 'text/html' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = svg ? 'image.svg' : 'page.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   /* About what a message on this model costs before it goes, in micros:
@@ -899,7 +1017,12 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'edit-cancel') _endEdit();
     else if (btn.dataset.act === 'edit-send') _resend();
     else if (btn.dataset.act === 'browse') _toggleBrowse(btn);
-    else if (btn.dataset.act === 'side') _setSide(!_sideOpen);
+    else if (btn.dataset.act === 'side') { if (_artifact) { _artifact = null; _sideOpen = true; _repaintKeepingFocus(); } else _setSide(!_sideOpen); }
+    else if (btn.dataset.act === 'artifact') _openArtifact(_route.id, btn.dataset.id, btn.dataset.i);
+    else if (btn.dataset.act === 'code-copy') _copyCode(_route.id, btn.dataset.id, btn.dataset.i, btn);
+    else if (btn.dataset.act === 'artifact-close') _closeArtifact();
+    else if (btn.dataset.act === 'artifact-download') _downloadArtifact();
+    else if (btn.dataset.act === 'artifact-view' && _artifact) { _artifact.view = btn.dataset.view === 'code' ? 'code' : 'preview'; _repaintKeepingFocus(); _el?.querySelector(`[data-act="artifact-view"][data-view="${_artifact.view}"]`)?.focus(); }
     else if (btn.dataset.act === 'chat-menu') _toggleChatMenu(btn);
     else if (btn.dataset.act === 'pane-close') ChatStore.hideConductorPane(btn.dataset.id);
     else if (btn.dataset.act === 'side-close') _setSide(false);
@@ -1685,6 +1808,7 @@ const NiceChatView = (() => {
   // where the page allows one). In the desktop app's live view the shared
   // browser draws its own bar.
   function _sideHTML() {
+    if (_artifact && _route && _route.id === _artifact.chatId) return _artifactHTML();
     const url = _shownUrl();
     const live = _desk() && _sideLive;
     const framed = _framedPage(url);
@@ -1794,6 +1918,8 @@ const NiceChatView = (() => {
   function _paintSide() {
     const side = _el && _el.querySelector('.nc-side');
     if (!side) return;
+    // The preview keeps its frame (and what runs in it) through redraws.
+    if (_artifact && side.classList.contains('nc-artifact')) return;
     const typed = _typedAddress();
     side.outerHTML = _sideHTML();
     if (typeof Resizer !== 'undefined') Resizer.sync(_el);
@@ -1811,7 +1937,7 @@ const NiceChatView = (() => {
   function _setSide(open) {
     if (!_el || _route.kind !== 'chat' || _sideOpen === open) return;
     _sideOpen = open;
-    if (!open) _sideLive = false;
+    if (!open) { _sideLive = false; _artifact = null; }
     _repaintKeepingFocus();
   }
 
@@ -2524,6 +2650,7 @@ const NiceChatView = (() => {
     _closeChatMenu(false);
     if (_rec) { const rec = _rec; _rec = null; rec.done && rec.done(); try { rec.sr.abort(); } catch {} }
     if (_onStore) document.removeEventListener(ChatStore.EVENT, _onStore);
+    window.removeEventListener('message', _onFrameMessage);
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_onModels && typeof OwnKeys !== 'undefined' && OwnKeys.EVENT) document.removeEventListener(OwnKeys.EVENT, _onModels);
     if (LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onKindChange);
@@ -2535,7 +2662,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _pruned = false; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _pruned = false; _artifact = null; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();
