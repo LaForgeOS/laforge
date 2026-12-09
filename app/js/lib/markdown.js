@@ -131,7 +131,8 @@ const Markdown = (() => {
     // tokens so the bare-URL pass below doesn't link the address again.
     const mdLinks = [];
     {
-      const re = /\[([^\]\n]{1,300})\]\((?=https?:\/\/)/g;
+      // The text may hold one level of brackets: a model's [[1]](https://…).
+      const re = /\[((?:[^[\]\n]|\[[^[\]\n]*\]){1,300})\]\((?=https?:\/\/)/g;
       let out = '', i = 0, m;
       while ((m = re.exec(s))) {
         const start = m.index + m[0].length, end = _urlEnd(s, start);

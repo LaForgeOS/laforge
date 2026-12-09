@@ -755,6 +755,21 @@ describe('NiceChatView web search', () => {
     expect([...el.querySelectorAll('.nc-step')].map(s => s.textContent.trim())).toEqual(['Searched the web']);
   });
 
+  it('names a cited page by its host when its title is only a number', async () => {
+    mount('/');
+    el.querySelector('#nc-browse').click();
+    replies = [{ text: 'Node 26 [[1]](https://nodejs.org/r)', done: true, search: { citations: [
+      { url: 'https://nodejs.org/r', title: '1' },
+      { url: 'https://www.github.com/n', title: '[2]' },
+      { url: 'https://example.com/top-10', title: 'Top 10 picks' },
+    ] } }];
+    type('Node?');
+    send();
+    await settle();
+    expect([...el.querySelectorAll('.nc-sources-list a')].map(a => a.textContent)).toEqual(['nodejs.org', 'github.com', 'Top 10 picks']);
+    expect(el.querySelectorAll('.nc-source-host')).toHaveLength(1);
+  });
+
   it('shows Google\'s Search suggestions only in a frame that runs no scripts', async () => {
     mount('/');
     el.querySelector('#nc-browse').click();

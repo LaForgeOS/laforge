@@ -108,6 +108,12 @@ describe('Markdown.render addresses with parentheses', () => {
     expect(a[0].getAttribute('onmouseover')).toBeNull();
   });
 
+  it('links a numbered citation whose text is in brackets, as xAI writes them', () => {
+    const { box, a } = links('From the blog. [[1]](https://nodejs.org/en/blog) [[2]](https://github.com/nodejs/node)');
+    expect(a.map(x => [x.textContent, x.getAttribute('href')])).toEqual([['[1]', 'https://nodejs.org/en/blog'], ['[2]', 'https://github.com/nodejs/node']]);
+    expect(box.textContent).toBe('From the blog. [1] [2]');
+  });
+
   it('leaves an unclosed [text](url as text', () => {
     const { box, a } = links('[x](https://a.com/(b');
     expect(box.textContent).toContain('[x](');

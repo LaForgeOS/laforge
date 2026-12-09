@@ -1281,7 +1281,9 @@ const NiceChatView = (() => {
       out += `<div class="nc-sources"><p class="nc-sources-label">Sources</p><ol class="nc-sources-list">${m.sources.filter(c => c && /^https?:\/\//i.test(String(c.url))).map(c => {
         let host = '';
         try { host = new URL(c.url).hostname.replace(/^www\./, ''); } catch {}
-        const title = c.title && c.title !== host ? c.title : '';
+        // A title that is only the citation's number ("1", "[2]"), as xAI
+        // sends, says nothing: the page's host stands in for it.
+        const title = c.title && c.title !== host && !/^\[?\d+\]?$/.test(String(c.title).trim()) ? c.title : '';
         return `<li><a href="${_attr(c.url)}" target="_blank" rel="noopener noreferrer">${_esc(title || host || c.url)}</a>${title && host ? `<span class="nc-source-host">${_esc(host)}</span>` : ''}</li>`;
       }).join('')}</ol></div>`;
     }
