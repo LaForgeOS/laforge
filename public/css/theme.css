@@ -3358,8 +3358,16 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 [data-theme="jarvis"][data-jv-state="streaming"] .jv-arc-seg::before {
   animation-duration:1.3s;
 }
+/* While JARVIS thinks the unit stays still: the whole reactor does not
+   breathe and the core does not swell. The thought shows as the core's
+   light alone, rising and falling. */
+[data-theme="jarvis"][data-jv-state="streaming"] .jv-pp-reactor { animation:none; }
 [data-theme="jarvis"][data-jv-state="streaming"] .jv-arc-core {
-  animation-duration:0.8s;
+  animation:jv-core-think 1.6s ease-in-out infinite;
+}
+@keyframes jv-core-think {
+  0%,100% { transform:translate(-50%,-50%); filter:brightness(0.85); }
+  50%     { transform:translate(-50%,-50%); filter:brightness(1.6); }
 }
 [data-theme="jarvis"][data-jv-state="streaming"] .jv-arc-inner-ring::before {
   animation-duration:1.5s, 0.4s;
