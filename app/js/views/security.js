@@ -105,7 +105,7 @@ const SecurityView = (() => {
       : 'To answer, a message goes through La Forge\'s servers to the model\'s provider.';
     const synced = typeof ChatSync !== 'undefined' && ChatSync.enabled();
     return (synced
-      ? _row('Chats sync with your account', 'Your projects and chats are saved in this ' + (_desktop() ? 'app' : 'browser') + ' and in your account, for your other devices. You can turn this off in Settings. ' + route)
+      ? _row('Chats sync with your account', 'Your projects, chats and memory notes are saved in this ' + (_desktop() ? 'app' : 'browser') + ' and in your account, for your other devices. You can turn this off in Settings. ' + route)
       : _row('Chats stay on this device', 'Your projects and chats are saved in this ' + (_desktop() ? 'app' : 'browser') + ' only, not in your account, unless you turn on sync in Settings. ' + route))
       + _row('Export your data', 'Download this device\'s chats and settings as a JSON file.', '<button class="btn btn-sm" id="sec-export">Export</button>')
       + (user ? _row('Delete your account', 'You can delete your account in Settings.', '<a class="btn btn-sm btn-danger" href="#/settings">Open Settings</a>') : '');

@@ -83,7 +83,23 @@ const MemoryStore = (() => {
       + '\n</user_memory>';
   }
 
-  return { EVENT, MAX_ITEMS, ITEM_MAX, list, enabled, setEnabled, add, update, remove, promptBlock };
+  /* ── Sync (ChatSync) ── */
+  /** The notes and the switch, as one item for another device. */
+  function syncData() { return _read(); }
+
+  /** Notes from another device: kept if shaped like notes, capped, written as one change. */
+  function applySync(d) {
+    if (!d || !Array.isArray(d.items)) return false;
+    const seen = new Set();
+    const items = d.items
+      .filter(x => x && typeof x.id === 'string' && typeof x.text === 'string' && _clean(x.text) && !seen.has(x.id) && seen.add(x.id))
+      .slice(0, MAX_ITEMS)
+      .map(x => ({ id: x.id, text: _clean(x.text), source: x.source === 'nice' ? 'nice' : 'user', ...(x.created_at ? { created_at: String(x.created_at) } : {}) }));
+    _write({ on: d.on !== false, items }, { type: 'sync' });
+    return true;
+  }
+
+  return { EVENT, MAX_ITEMS, ITEM_MAX, list, enabled, setEnabled, add, update, remove, promptBlock, syncData, applySync };
 })();
 
 if (typeof window !== 'undefined') window.MemoryStore = MemoryStore;
