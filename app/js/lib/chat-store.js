@@ -346,6 +346,17 @@ const ChatStore = (() => {
     return c;
   }
 
+  // Image: each message makes a picture (ChatImage) instead of a reply in
+  // words. Off by default.
+  function setChatImage(id, on) {
+    const data = _read();
+    const c = data.chats.find(x => x.id === id);
+    if (!c || !!c.image === !!on) return c || null;
+    if (on) c.image = true; else delete c.image;
+    _write(data, { type: 'chat', id });
+    return c;
+  }
+
   // Into a project, or out of any (null).
   function moveChat(id, projectId) {
     const data = _read();
@@ -368,7 +379,7 @@ const ChatStore = (() => {
     if (!c) return null;
     const now = _now();
     const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
-    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.effort ? { effort: c.effort } : {}) };
+    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.image ? { image: true } : {}), ...(c.effort ? { effort: c.effort } : {}) };
     data.chats.push(f);
     data.messages[f.id] = (data.messages[id] || [])
       .filter(m => m.status !== 'pending')
@@ -506,6 +517,11 @@ const ChatStore = (() => {
     }
     // The input its provider counted: how full the model's context window was (ContextMeter).
     if ('inputTokens' in patch) { const n = Math.floor(Number(patch.inputTokens)); if (n > 0 && n < 1e8) m.inputTokens = n; else delete m.inputTokens; }
+    // The pictures a reply made, by name: they stay on this device (FileStore).
+    if ('images' in patch) {
+      const im = (Array.isArray(patch.images) ? patch.images : []).filter(x => x && x.name).slice(0, 4).map(x => ({ name: _clean(x.name, NAME_MAX * 2) }));
+      if (im.length) m.images = im; else delete m.images;
+    }
     if ('searchNote' in patch) { if (patch.searchNote) m.searchNote = String(patch.searchNote).slice(0, 20); else delete m.searchNote; }
     _write(data, { type: 'message', chatId, id });
     return m;
@@ -531,11 +547,11 @@ const ChatStore = (() => {
     return m;
   }
 
-  /** Every message, in any chat of this account's (archived too), that came with files. */
+  /** Every message, in any chat of this account's (archived too), that came with files or made pictures. */
   function fileMessageIds() {
     const data = _read();
     const ids = [];
-    for (const list of Object.values(data.messages || {})) for (const m of list || []) if ((m.files || []).length) ids.push(m.id);
+    for (const list of Object.values(data.messages || {})) for (const m of list || []) if ((m.files || []).length || (m.images || []).length) ids.push(m.id);
     return ids;
   }
 
@@ -774,7 +790,7 @@ const ChatStore = (() => {
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, removeProjectFile, projectFilesChars, deleteProject,
     archiveProject, archiveChat, archived,
-    chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, moveChat, forkChat, deleteChat,
+    chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
     syncItems, applySync,
     _reset, _flushDrafts,

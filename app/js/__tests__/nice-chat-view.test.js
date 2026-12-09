@@ -30,6 +30,7 @@ loadModule('lib/chat-store.js');
 loadModule('lib/conductor.js');
 loadModule('lib/chat-share.js');
 loadModule('lib/memory-store.js');
+loadModule('lib/chat-image.js');
 loadModule('views/nice-chat.js');
 
 // The real OwnKeys (setup.js); a test below swaps in a stub and deletes it.
@@ -2668,5 +2669,73 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(calls[0].opts.tools).toEqual([]);
     expect(calls[0].opts.maxSteps).toBe(1);
     expect(calls[0].opts.onStep).toBeUndefined();
+  });
+
+  it('makes pictures with Image on, edits the last one, and tells a text model it made one', async () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+    const made = vi.spyOn(ChatImage, 'make').mockResolvedValue({ images: [{ url: PNG, mime: 'image/png' }], text: '', noImage: false, model: 'gemini-2-5-flash-image', costMicros: 77408, tokensIn: 12, tokensOut: 1290 });
+    onTestFinished(() => made.mockRestore());
+    const c = ChatStore.createChat({ model: 'gemini-2-5-flash' });
+    ChatStore.setChatResearch(c.id, true);
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector('[data-act="image"]').click();
+    // Image and Research are one or the other.
+    expect(ChatStore.chat(c.id).image).toBe(true);
+    expect(ChatStore.chat(c.id).research).toBeUndefined();
+    expect(el.querySelector('#nc-image').getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('#nc-research').getAttribute('aria-pressed')).toBe('false');
+    type('A red fox in snow, watercolour, wide');
+    send();
+    await settle();
+    expect(calls).toEqual([]);
+    expect(made).toHaveBeenCalledWith([{ role: 'user', content: 'A red fox in snow, watercolour, wide' }], { aspect: '16:9' });
+    let reply = ChatStore.messages(c.id)[1];
+    expect(reply.status).toBeUndefined();
+    expect(reply.model).toBe('gemini-2-5-flash-image');
+    expect(reply.costMicros).toBe(77408);
+    expect(reply.images).toHaveLength(1);
+    expect(reply.images[0].name).toMatch(/^nice-image-\d{12}\.png$/);
+    const img = el.querySelector('.nc-msg-assistant .nc-image img');
+    expect(img.getAttribute('src')).toBe(PNG);
+    expect(img.getAttribute('alt')).toBe('Image: A red fox in snow, watercolour, wide');
+    expect(el.querySelector('.nc-msg-assistant .nc-who').textContent).toContain('Gemini 2.5 Flash Image');
+    expect(ChatStore.fileMessageIds()).toContain(reply.id);
+    // The next message edits it: the picture goes back with the words.
+    type('Now make the fox blue');
+    send();
+    await settle();
+    expect(made.mock.calls[1][0]).toEqual([
+      { role: 'user', content: 'A red fox in snow, watercolour, wide' },
+      { role: 'assistant', content: [{ type: 'text', text: '(An image.)' }, { type: 'image_url', image_url: { url: PNG } }] },
+      { role: 'user', content: 'Now make the fox blue' },
+    ]);
+    expect(made.mock.calls[1][1]).toEqual({ aspect: null });
+    // A refusal says why, with Retry.
+    made.mockRejectedValueOnce(new Error('Not enough credit for an image (about $0.08). Add credit on the Billing page.'));
+    type('One more');
+    send();
+    await settle();
+    reply = ChatStore.messages(c.id)[5];
+    expect(reply.status).toBe('error');
+    expect(el.querySelector('.nc-msg-assistant:last-child .nc-note').textContent).toContain('Not enough credit for an image');
+    // Image off: the chat's model answers, and knows a picture was made.
+    el.querySelector('[data-act="image"]').click();
+    expect(ChatStore.chat(c.id).image).toBeUndefined();
+    type('What did you draw?');
+    send();
+    await settle();
+    expect(made).toHaveBeenCalledTimes(3);
+    const said = calls[0].opts.history.find(h => h.role === 'assistant');
+    expect(said.content).toMatch(/^\(Made an image here: nice-image-\d{12}\.png\. You can't see it\.\)$/);
+  });
+
+  it('says a synced picture is on the device that made it', () => {
+    const c = ChatStore.createChat({ model: 'gemini-2-5-flash' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'A fox' });
+    const r = ChatStore.addMessage(c.id, { role: 'assistant', text: '', model: 'gemini-2-5-flash-image' });
+    ChatStore.updateMessage(c.id, r.id, { images: [{ name: 'nice-image-1.png' }] });
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelector('.nc-image')).toBeNull();
+    expect(el.querySelector('.nc-image-away').textContent).toBe('This image is kept on the device that made it.');
   });
 });
