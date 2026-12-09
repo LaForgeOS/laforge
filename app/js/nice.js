@@ -1837,6 +1837,7 @@ const NICE = (() => {
     Router.on('/project/:id', NiceChatView);         // A NICE project: its chats, start one in it
     Router.on('/chat/:id', NiceChatView);            // One NICE chat
     Router.on('/nice', NiceChatView);                // The conductor: NICE, or the name it was given
+    if (typeof SharedChatView !== 'undefined') Router.on('/shared/:data', SharedChatView); // A chat shared by link (ChatShare)
     if (typeof VoiceView !== 'undefined') Router.on('/voice', VoiceView); // A spoken conversation with it
     Router.on('/code', CodeView);                    // Code: one agent on a folder (desktop app)
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
