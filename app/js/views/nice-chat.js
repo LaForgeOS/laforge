@@ -1188,6 +1188,16 @@ const NiceChatView = (() => {
   // answered gets its pages from _readLinked.
   const PAGE_TURNS = 2;
   const PAGE_CHARS = 24000;
+  // What a message's files are to the model in the history. Only the
+  // message a file came with carries it (a retry without them is refused).
+  // An earlier one the model did read then, so it doesn't disown what it
+  // answered from it, and can't now, so a new question about it gets no guess.
+  function _attachedNote(m, names, answering) {
+    if (answering) return `(Attached: ${names})`;
+    const many = m.files.length > 1, it = many ? 'them' : 'it';
+    return `(Attached: ${names}. You read ${many ? 'these files' : 'this file'} when this message was sent and your answer then came from ${it}; ${it} ${many ? 'are' : 'is'} not sent again, so you can't see ${it} now. If a new question needs ${it}, say so and ask for ${it} to be attached again.)`;
+  }
+
   function _history(chatId, uptoId, answering) {
     const out = [];
     const msgs = ChatStore.messages(chatId);
@@ -1215,9 +1225,7 @@ const NiceChatView = (() => {
         continue;
       }
       const names = (m.files || []).map(f => f.name).join(', ');
-      const named = !names ? ''
-        : (m.id === answering && _sentFiles.has(m.id)) ? `(Attached: ${names})`
-        : `(Attached earlier, not sent again: ${names})`;
+      const named = !names ? '' : _attachedNote(m, names, m.id === answering);
       const pages = m.role !== 'user' || m.id === answering ? ''
         : full.has(m.id) ? _pagesBlock(m.pages) : _pagesNamed(m.pages);
       out.push({ role: m.role, content: [m.text, named].filter(Boolean).join('\n\n') + pages });
