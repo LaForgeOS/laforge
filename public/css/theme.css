@@ -889,6 +889,36 @@ html:not([data-theme]),
   filter:brightness(calc(1 + 0.12 * var(--jv-vol, 0))) drop-shadow(0 0 calc(8px + 10px * var(--jv-vol, 0)) rgba(239,68,68, calc(0.45 + 0.25 * var(--jv-vol, 0))));
   transition:filter 60ms linear;
 }
+/* While HAL thinks the unit stays still: it does not breathe and the eye
+   does not swell. The thought shows inside the red glass alone: its heart
+   glows and dims, slowly, and a thin arc of light circles within it. */
+[data-theme="hal-9000"][data-jv-state="streaming"] .jv-pp-reactor { animation:none; }
+[data-theme="hal-9000"][data-jv-state="streaming"] .hal-core-lens {
+  animation:none;
+  transform:none;
+  filter:brightness(1.05) drop-shadow(0 0 12px rgba(239,68,68,0.55));
+}
+[data-theme="hal-9000"][data-jv-state="streaming"] .hal-core-lens::before {
+  transform:scale(0.72);
+  animation:hal-think-heart 3.2s ease-in-out infinite;
+}
+@keyframes hal-think-heart {
+  0%, 100% { opacity:0.1; }
+  50%      { opacity:0.8; }
+}
+[data-theme="hal-9000"] .hal-core-lens::after {
+  content:''; position:absolute; inset:5%; border-radius:50%; pointer-events:none;
+  background:conic-gradient(from 0deg, transparent 0 45%, rgba(255,110,70,0.1) 62%, rgba(255,160,110,0.6) 94%, rgba(255,205,170,0.75) 99%, transparent 100%);
+  -webkit-mask:radial-gradient(circle closest-side, transparent 50%, #000 62%, #000 68%, transparent 80%);
+  mask:radial-gradient(circle closest-side, transparent 50%, #000 62%, #000 68%, transparent 80%);
+  filter:blur(1.5px);
+  opacity:0; transition:opacity 300ms ease;
+}
+[data-theme="hal-9000"][data-jv-state="streaming"] .hal-core-lens::after {
+  opacity:1;
+  animation:hal-think-sweep 2.6s linear infinite;
+}
+@keyframes hal-think-sweep { to { transform:rotate(360deg); } }
 [data-theme="hal-9000"][data-jv-state="speaking"] .hal-core-lens::before {
   opacity:calc(0.25 + 0.75 * var(--jv-vol, 0));
   transform:scale(calc(0.6 + 0.55 * var(--jv-vol, 0)));
@@ -1050,6 +1080,8 @@ html:not([data-theme]),
 @media (prefers-reduced-motion:reduce) {
   [data-theme="hal-9000"] .hal-core-lens { animation:none; }
   [data-theme="hal-9000"] .hal-core-flare { animation:none; }
+  [data-theme="hal-9000"][data-jv-state="streaming"] .hal-core-lens::before { animation:none; opacity:0.45; }
+  [data-theme="hal-9000"][data-jv-state="streaming"] .hal-core-lens::after { animation:none; }
 }
 
 /* Navigator — cyan HUD */
