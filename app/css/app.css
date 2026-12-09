@@ -11772,12 +11772,15 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 /* The words keep one height whatever they say (a status line, two lines of
    what was heard, four of the reply), so the centerpiece above them never
    moves or changes size as text comes and goes. */
-.voice-words { --said-lines:4; flex-shrink:0; width:100%; max-width:680px; height:calc(1.5 * var(--text-sm) + 6px + 2 * var(--lh-snug) * var(--text-sm) + 6px + var(--said-lines) * var(--lh-snug) * var(--text-base)); overflow:hidden; margin:0 auto; padding:0 24px; text-align:center; position:relative; z-index:1; }
+.voice-words { --said-lines:4; --w-sm:var(--text-sm); --w-base:var(--text-base); --w-lh:var(--lh-snug); --w-status:1.5; flex-shrink:0; width:100%; max-width:680px; height:calc(var(--w-status) * var(--w-sm) + 6px + 2 * var(--w-lh) * var(--w-sm) + 6px + var(--said-lines) * var(--w-lh) * var(--w-base)); overflow:hidden; margin:0 auto; padding:0 24px; text-align:center; position:relative; z-index:1; }
 @media (max-height: 700px) { .voice-words { --said-lines:3; } }
-.voice-status { min-height:1.5em; margin:0 0 6px; color:var(--text-muted); font-size:var(--text-sm); }
+/* 16-BIT sets its own pixel text (10px on lines twice as tall, 8px and 1.5 on a phone): the block is measured in it. */
+[data-theme="16bit"] .voice-words { --w-sm:10px; --w-base:10px; --w-lh:2; --w-status:2; }
+@media (max-width:640px) { [data-theme="16bit"] .voice-words { --w-sm:8px; --w-base:8px; --w-lh:1.5; --w-status:1.5; } }
+.voice-status { min-height:1.5em; margin:0 0 6px; color:var(--text-muted); font-size:var(--w-sm); }
 .voice-status.is-problem { color:var(--text); }
-.voice-heard { margin:0; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-snug); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
-.voice-said { margin:6px 0 0; color:var(--text); color:color-mix(in srgb, var(--text) 80%, var(--text-muted)); font-size:var(--text-base); font-weight:var(--fw-regular, 400); line-height:var(--lh-snug); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--said-lines); overflow:hidden; }
+.voice-heard { margin:0; color:var(--text-muted); font-size:var(--w-sm); line-height:var(--w-lh); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.voice-said { margin:6px 0 0; color:var(--text); color:color-mix(in srgb, var(--text) 80%, var(--text-muted)); font-size:var(--w-base); font-weight:var(--fw-regular, 400); line-height:var(--w-lh); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--said-lines); overflow:hidden; }
 .voice-controls { display:flex; align-items:center; justify-content:center; gap:12px; flex-shrink:0; padding:16px 16px 28px; position:relative; z-index:1; }
 .voice-btn {
   display:inline-flex; align-items:center; justify-content:center; min-width:44px; height:44px; padding:0 18px;

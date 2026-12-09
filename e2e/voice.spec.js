@@ -1,0 +1,107 @@
+import { test, expect } from '@playwright/test';
+
+/**
+ * The voice screen (#/voice) in every theme, at a phone's, a tablet's and a
+ * desktop's size, through a whole turn: listening, thinking, speaking, and
+ * a turn that goes wrong. Speech recognition, the reply and the voice are
+ * stand-ins the test holds and lets go: nothing reaches a model or a voice
+ * service. Pinned:
+ *   - the centerpiece sits in the middle of the stage, inside it, at the
+ *     same place and size in every state,
+ *   - the words beneath and the controls stay on screen, each line of
+ *     them whole (16-BIT's pixel text too), and the page never scrolls
+ *     or spills sideways,
+ *   - a turn that goes wrong says why, and keeps saying it while it listens,
+ *   - nothing on the page throws.
+ */
+
+const THEMES = ['nice', 'nice-dark', 'hal-9000', 'jarvis', 'lcars', 'grid', 'matrix', 'cyberpunk', 'rx-78-2', '16bit', 'office', 'office-dark'];
+const SIZES = {
+  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true },
+  desktop: { viewport: { width: 1440, height: 900 } },
+};
+
+async function openVoice(page) {
+  await page.addInitScript(() => {
+    window.__srs = [];
+    window.SpeechRecognition = window.webkitSpeechRecognition = class { constructor() { window.__srs.push(this); } start() { this.on = true; } stop() { this.on = false; if (this.onend) this.onend(); } abort() { this.on = false; } };
+  });
+  await page.goto('./#/');
+  await page.waitForFunction(() => typeof VoiceView !== 'undefined' && typeof Theme !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
+  await page.evaluate(() => {
+    State.set('user', { id: 'voice-e2e', email: 'voice@e2e.test' });
+    LocalVoice.supported = () => true; LocalVoice.loaded = () => true; LocalVoice.load = async () => {}; LocalVoice.voices = () => [];
+    window.__answer = null;
+    NiceChatView.voiceTurn = () => new Promise(r => { window.__answer = r; });
+    NiceChatView.stopVoiceTurn = () => { window.__answer = null; };
+    CoreVoice.speak = (text, opts) => { window.__clip = opts; CoreReactor.setState('speaking'); CoreReactor.setVol(0.8); };
+    CoreVoice.stop = () => { const c = window.__clip; window.__clip = null; CoreReactor.detachAnalyser(); if (c) c.onEnd(); };
+  });
+}
+
+const LONG = 'The launch site has two chats open. Draft two of the pricing page is done and waiting for your review, the FAQ still needs answers on refunds and on team seats, and the hero image was swapped for the darker one you asked for yesterday. Shall I send the FAQ to the writer now?';
+const say = (page, text) => page.evaluate((t) => { const sr = window.__srs.filter(s => s.on).pop(); sr.onresult({ results: [[{ transcript: t }]] }); }, text);
+
+// Where everything is, and whether it is where it should be.
+const look = (page) => page.evaluate(() => {
+  const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+  const re = document.getElementById('jv-pp-reactor');
+  const core = box(re && getComputedStyle(re).display !== 'none' ? re : document.querySelector('.voice-orb'));
+  const stage = box(document.getElementById('voice-stage'));
+  const ctl = box(document.querySelector('.voice-controls'));
+  const words = box(document.querySelector('.voice-words'));
+  return {
+    state: document.querySelector('.voice-view').dataset.state,
+    status: document.getElementById('voice-status').textContent,
+    core: [core.l, core.t, core.w, core.h].map(Math.round),
+    centred: Math.abs((core.l + core.r) / 2 - (stage.l + stage.r) / 2) <= 1 && Math.abs((core.t + core.b) / 2 - (stage.t + stage.b) / 2) <= 1,
+    inside: core.t >= stage.t - 1 && core.b <= stage.b + 1 && core.l >= stage.l - 1 && core.r <= stage.r + 1,
+    onScreen: ctl.b <= innerHeight + 1 && words.t >= stage.b - 1 && core.w >= 120,
+    // Each line of words shown whole: the block holds its lines (and a theme's own text) exactly.
+    fits: [...document.querySelector('.voice-words').children].reduce((h, n) => { const cs = getComputedStyle(n); return h + n.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); }, 0) <= words.h + 1,
+    still: scrollY === 0 && document.documentElement.scrollWidth <= innerWidth,
+  };
+});
+
+for (const [size, device] of Object.entries(SIZES)) {
+  test.describe(`voice screen, ${size}`, () => {
+    test.use(device);
+    test('every theme keeps its centerpiece placed and its words on screen through a turn', async ({ page }) => {
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await openVoice(page);
+      for (const theme of THEMES) {
+        await page.evaluate((t) => { location.hash = '#/'; Theme.set(t); }, theme);
+        await page.evaluate(() => { location.hash = '#/voice'; });
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
+        await page.waitForTimeout(400); // the view's entrance
+        const listening = await look(page);
+        await say(page, 'where does the launch site stand and what is left to do before we ship it on Friday morning');
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'thinking');
+        const thinking = await look(page);
+        await page.evaluate((t) => window.__answer({ text: t }), LONG);
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'speaking');
+        const speaking = await look(page);
+        for (const [name, l] of Object.entries({ listening, thinking, speaking })) {
+          const where = `${theme} ${name} ${JSON.stringify(l)}`;
+          expect(l.centred, where).toBe(true);
+          expect(l.inside, where).toBe(true);
+          expect(l.onScreen, where).toBe(true);
+          expect(l.still, where).toBe(true);
+          expect(l.fits, where).toBe(true);
+          expect(l.core, where).toEqual(listening.core);
+        }
+        // The clip ends; the next turn's reply fails, and says why while it listens.
+        await page.evaluate(() => CoreVoice.stop());
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
+        await say(page, 'and the pricing page');
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'thinking');
+        await page.evaluate(() => window.__answer({ error: 'busy' }));
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
+        await expect(page.locator('#voice-status')).toHaveText(/already on its way/);
+      }
+      expect(errors).toEqual([]);
+    });
+  });
+}
