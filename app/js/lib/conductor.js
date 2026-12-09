@@ -17,6 +17,7 @@ const Conductor = (() => {
   const DEFAULT = 'NICE';
   const EVENT = 'nice:conductor';
   const EXCERPT = 240;     // characters of a chat's latest message in the overview
+  const INSTRUCTIONS = 600; // characters of a project's instructions in the overview
   const READ_MAX = 30;     // messages one read returns, the latest ones
   const TEXT_MAX = 4000;   // characters of one message in a read
   const STEPS = 10;        // model calls one question may take
@@ -90,7 +91,7 @@ const Conductor = (() => {
   // conductor's own conversation and archived ones are left out.
   function overview() {
     return {
-      projects: ChatStore.projects().map(p => ({ id: p.id, name: p.name, chats: ChatStore.chats(p.id).map(_chatRow) })),
+      projects: ChatStore.projects().map(p => ({ id: p.id, name: p.name, ...(p.instructions ? { instructions: _clip(p.instructions, INSTRUCTIONS) } : {}), chats: ChatStore.chats(p.id).map(_chatRow) })),
       chats: ChatStore.chats(null).map(_chatRow),
       // The models a new chat can be started on.
       models: _models().map(id => ({ id, name: _modelLabel(id) })),
@@ -219,7 +220,7 @@ const Conductor = (() => {
     {
       id: 'nice-overview',
       name: 'list_projects_and_chats',
-      description: 'List the user\'s projects with the chats in each, and the chats outside any project: every chat\'s id, title, model, message count, when it last changed and the start of its latest message.',
+      description: 'List the user\'s projects (with the start of each one\'s instructions, if it has any) with the chats in each, and the chats outside any project: every chat\'s id, title, model, message count, when it last changed and the start of its latest message.',
       schema: { type: 'object', properties: {} },
       run: () => overview(),
     },
@@ -324,6 +325,7 @@ const Conductor = (() => {
       + 'The user keeps projects, each holding chats, and every chat is a conversation with one AI model. '
       + 'You sit above them: you can list the projects and chats, read any chat, send a message into a chat for its model to answer, and start a new chat on a model you choose. '
       + 'So the user can ask you what is going on without opening each chat, and can have you put one model to work or pass one model\'s work to another. '
+      + 'A project can have instructions from the user (in list_projects_and_chats): every chat in it, one you start or send to included, already follows them, so do not repeat them in your messages; keep to them when you choose what to ask a chat in that project. '
       + 'Look before you answer or act: use list_projects_and_chats, then read_chat for the chats that matter, and say which chats your answer comes from. '
       + 'The list shows only the start of each chat\'s latest message: read_chat a chat before you quote it, sum it up or judge what it holds, and never fill in what you have not read. '
       + 'You can search the web too, with search_web: use it for anything current, or that the chats do not hold and you are not sure of, and say which pages the facts come from. '

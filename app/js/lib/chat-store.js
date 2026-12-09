@@ -12,6 +12,9 @@ const ChatStore = (() => {
   const VERSION = 1;
   const TITLE_MAX = 60;
   const NAME_MAX = 80;
+  // A project's instructions go with every message in its chats, so they
+  // are kept to about 1,500 tokens.
+  const INSTRUCTIONS_MAX = 6000;
   const CONDUCTOR_NAME_MAX = 24;
 
   let _cache = null;
@@ -89,6 +92,20 @@ const ChatStore = (() => {
     const clean = _clean(name, NAME_MAX);
     if (!p || !clean || clean === p.name) return p || null;
     p.name = clean;
+    _write(data, { type: 'project', id });
+    return p;
+  }
+
+  // What every chat in the project is told before the user's messages.
+  // Line breaks stay (a list of rules reads as one); spaces at the ends and
+  // runs of blank lines go. Empty takes them away.
+  function setProjectInstructions(id, text) {
+    const data = _read();
+    const p = data.projects.find(x => x.id === id);
+    if (!p) return null;
+    const clean = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, INSTRUCTIONS_MAX);
+    if (clean === (p.instructions || '')) return p;
+    if (clean) p.instructions = clean; else delete p.instructions;
     _write(data, { type: 'project', id });
     return p;
   }
@@ -624,9 +641,9 @@ const ChatStore = (() => {
   }
 
   return {
-    EVENT, TITLE_MAX, NAME_MAX, CONDUCTOR_NAME_MAX,
+    EVENT, TITLE_MAX, NAME_MAX, INSTRUCTIONS_MAX, CONDUCTOR_NAME_MAX,
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
-    init, projects, project, createProject, renameProject, deleteProject,
+    init, projects, project, createProject, renameProject, setProjectInstructions, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, removeMessage, saveDraft,
