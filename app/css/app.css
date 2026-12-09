@@ -11801,6 +11801,13 @@ body.preview-active .nice-ai {
 .nc-chat-link time { flex-shrink:0; color:var(--text-muted); font-size:var(--text-xs); }
 .nc-chat-link:hover span { text-decoration:underline; }
 
+/* Code a reply ran on the user's files: shown on request. */
+.nc-step-code { align-items:flex-start; }
+.nc-step-code details { min-width:0; flex:1; }
+.nc-step-code summary { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+.nc-step-code pre { margin:6px 0 0; max-height:240px; overflow:auto; font-size:var(--text-xs); }
+.nc-step-out { padding:8px 10px; border:1px solid var(--border); border-radius:calc(var(--radius) * .5); white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text-muted); }
+
 /* A reply's code: Copy, and Preview for a page. */
 .nc-code { position:relative; }
 .nc-code > pre { margin-bottom:0; }

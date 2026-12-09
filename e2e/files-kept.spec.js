@@ -17,7 +17,10 @@ test('files sent with a message go again after a reload', async ({ page }) => {
   await page.route(/\/functions\/v1\/nice-ai/, async (route) => {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    bodies.push(JSON.parse(route.request().postData() || '{}'));
+    const body = JSON.parse(route.request().postData() || '{}');
+    bodies.push(body);
+    // A reply that may run code on the CSV comes whole, as tool turns do.
+    if (!body.stream) return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ content: [{ type: 'text', text: 'Noted.' }], stop_reason: 'end_turn', model: body.model, usage: { input_tokens: 100, output_tokens: 5 } }) });
     const ev = (d) => `event: message\ndata: ${JSON.stringify(d)}\n\n`;
     return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'text/event-stream' }, body: ev({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Noted.' } }) + ev({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }) + ev({ type: 'message_stop' }) });
   });
@@ -38,6 +41,8 @@ test('files sent with a message go again after a reload', async ({ page }) => {
   await page.press('#nc-input', 'Enter');
   await expect.poll(() => bodies.length).toBe(1);
   await expect(page.locator('.nc-msg-assistant .nc-md')).toHaveText('Noted.');
+  // With a data file in the chat, the reply may run code on it.
+  expect((bodies[0].tools || []).map(t => t.name)).toContain('run_code');
   // Kept on the device, not in the chats' record.
   await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
     const r = indexedDB.open('nice-files');

@@ -413,11 +413,14 @@ const ChatStore = (() => {
     return m;
   }
 
-  // What a reply did on the way (searched, read a page): { kind, title, url }.
+  // What a reply did on the way (searched, read a page, ran code):
+  // { kind, title, url, code, output }.
   const _steps = (list) => (Array.isArray(list) ? list : []).slice(0, 40).map(s => ({
     kind: String((s && s.kind) || 'other').slice(0, 20),
     title: _clean(s && s.title, 200),
     ...(s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url) ? { url: s.url.slice(0, 2000) } : {}),
+    ...(s && typeof s.code === 'string' ? { code: s.code.slice(0, 5000) } : {}),
+    ...(s && typeof s.output === 'string' && s.output ? { output: s.output.slice(0, 3000) } : {}),
   }));
 
   // The pages a reply's web search cited: { url, title }, http(s) only.
