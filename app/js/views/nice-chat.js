@@ -29,6 +29,7 @@ const NiceChatView = (() => {
   let _files = {};          // per-place files added for the next prompt
   let _browseDraft = {};    // per-place web search switch before a chat exists
   let _instr = null;        // the project instructions being edited: { id, text }, so a redraw keeps them
+  let _editing = null;      // a sent message being edited: { chatId, id, text }
   let _sideOpen = false;    // the Browser panel beside a chat
   let _webPane = null;      // BrowserPanel mounted in it (desktop app)
   let _sideLive = false;    // desktop: the panel shows the shared browser, not the page text
@@ -162,6 +163,7 @@ const NiceChatView = (() => {
     else _route = { kind: 'home', id: null };
     _sideUrl = null; _sideReading = null; _sideError = null; _sideNotice = null; _sideBack = []; _sideFwd = [];
     _autofocus = true;
+    if (_editing && !(_route.kind === 'chat' && _route.id === _editing.chatId)) _editing = null;
 
     el.classList.add('view-no-scroll');
     el.addEventListener('click', _onClick);
@@ -382,7 +384,7 @@ const NiceChatView = (() => {
         </div>
       </header>
       <div class="nc-stage${panes.length ? ' has-panes' : ''}">
-        <div class="nc-thread" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
+        <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
           ${hint}<div class="nc-thread-inner">${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
         </div>
         <div class="nc-panes" id="nc-panes" role="group" aria-label="Chats ${_attr(name)} is working with"${panes.length ? '' : ' hidden'}>${panes.map(_paneHTML).join('')}</div>
@@ -433,7 +435,7 @@ const NiceChatView = (() => {
           <button type="button" class="nc-head-btn" data-act="side" aria-label="Browser" aria-pressed="${_sideOpen ? 'true' : 'false'}" title="Browser">${Utils.icon('globe', 'icon-sm')}</button>
         </div>
       </header>
-      <div class="nc-thread" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
+      <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
         <div class="nc-thread-inner">${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
       </div>`;
   }
@@ -469,7 +471,17 @@ const NiceChatView = (() => {
       if (m.from === 'conductor' && typeof Conductor !== 'undefined') {
         return `<div class="nc-msg nc-msg-user nc-msg-conductor" data-id="${_attr(m.id)}"><div class="nc-from">${Utils.icon('sparkle', 'icon-xs')}<span>${_esc(Conductor.name())} asked</span></div>${bubble}</div>`;
       }
-      return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}</div>`;
+      if (_editing && _editing.chatId === chat.id && _editing.id === m.id) {
+        return `<div class="nc-msg nc-msg-user nc-msg-editing" data-id="${_attr(m.id)}">${files}
+          <textarea class="nc-edit-text" aria-label="Edit your message" rows="3">${_esc(_editing.text)}</textarea>
+          <div class="nc-edit-acts"><button type="button" class="btn btn-sm" data-act="edit-cancel">Cancel</button><button type="button" class="btn btn-sm btn-primary" data-act="edit-send">Send</button></div>
+        </div>`;
+      }
+      // Edit, hidden while a reply is on its way here (_paintSend).
+      const edit = m.text
+        ? `<div class="nc-msg-acts"><button type="button" class="nc-msg-act" data-act="edit" data-id="${_attr(m.id)}" aria-label="Edit this message">${Utils.icon('edit', 'icon-xs')}<span>Edit</span></button></div>`
+        : '';
+      return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}${edit}</div>`;
     }
     const who = `<div class="nc-who">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m)}</div>`;
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
@@ -817,9 +829,21 @@ const NiceChatView = (() => {
   // The address follows the page until the user types in it; Escape puts
   // the page's address back.
   function _onAddressInput(e) {
+    if (e.target && e.target.classList && e.target.classList.contains('nc-edit-text')) {
+      if (_editing) _editing.text = e.target.value;
+      _grow(e.target);
+      return;
+    }
     if (e.target && e.target.id === 'nc-side-url') e.target.dataset.edited = '1';
   }
   function _onAddressKey(e) {
+    // Editing a sent message: Enter sends it, Shift+Enter starts a line,
+    // Escape puts the edit away.
+    if (e.target && e.target.classList && e.target.classList.contains('nc-edit-text')) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _resend(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _endEdit(); }
+      return;
+    }
     if (!e.target || e.target.id !== 'nc-side-url' || e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
@@ -860,6 +884,9 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'pfile-add') _el.querySelector('#nc-pfile')?.click();
     else if (btn.dataset.act === 'pfile-x' && _route && _route.kind === 'project') ChatStore.removeProjectFile(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'retry') _retry(_route.id, btn.dataset.id);
+    else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
+    else if (btn.dataset.act === 'edit-cancel') _endEdit();
+    else if (btn.dataset.act === 'edit-send') _resend();
     else if (btn.dataset.act === 'browse') _toggleBrowse(btn);
     else if (btn.dataset.act === 'side') _setSide(!_sideOpen);
     else if (btn.dataset.act === 'chat-menu') _toggleChatMenu(btn);
@@ -1207,6 +1234,7 @@ const NiceChatView = (() => {
     const toolbar = _el && _el.querySelector('.nc-toolbar');
     if (!toolbar) return;
     const busy = _turns.has(chat.id);
+    _el.querySelector('#nc-thread')?.classList.toggle('is-busy', busy);
     const has = toolbar.querySelector(busy ? '#nc-stop' : '#nc-send');
     if (has) return;
     toolbar.querySelector('#nc-stop, #nc-send')?.remove();
@@ -2061,6 +2089,63 @@ const NiceChatView = (() => {
     if (own) _stop(own.id);
   }
 
+  function _startEdit(chatId, id) {
+    if (!chatId || _turns.has(chatId)) return;
+    const m = ChatStore.messages(chatId).find(x => x.id === id);
+    if (!m || m.role !== 'user') return;
+    _editing = { chatId, id, text: m.text || '' };
+    _paintThread();
+    const ta = _el && _el.querySelector('.nc-edit-text');
+    if (ta) { _grow(ta); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+
+  function _endEdit() {
+    if (!_editing) return;
+    const id = _editing.id;
+    _editing = null;
+    _paintThread();
+    _el?.querySelector(`.nc-msg[data-id="${CSS.escape(id)}"] [data-act="edit"]`)?.focus({ preventScroll: true });
+  }
+
+  // The edited message goes again: what came after it is replaced by the
+  // new reply. More than its own reply lost asks first, as does a long one.
+  async function _resend() {
+    if (!_editing) return;
+    const { chatId, id } = _editing;
+    const ta = _el && _el.querySelector('.nc-edit-text');
+    const text = (ta ? ta.value : _editing.text).trim();
+    if (!text) return;
+    if (_turns.has(chatId)) return;
+    const model = _pickedModel();
+    if (!_onKey(model) && !_signedIn()) {
+      if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
+      return;
+    }
+    const msgs = ChatStore.messages(chatId);
+    const at = msgs.findIndex(x => x.id === id);
+    if (at < 0) { _editing = null; _paintThread(); return; }
+    const m = msgs[at];
+    if ((m.files || []).length && !_sentFiles.has(m.id)) {
+      _tell('The files are no longer here', 'Add them again in a new message to ask about them.');
+      return;
+    }
+    const files = _sentFiles.get(m.id);
+    const cant = _unreadable(model, files);
+    if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then send again.'); return; }
+    const later = msgs.length - at - 1;
+    const micros = _quoteOn(model, _history(chatId, id, null), text, files, chatId);
+    const long = micros && micros > TokenConfig.ESTIMATE_LINE_MICROS;
+    if ((later > 1 || long) && typeof Confirm !== 'undefined' && Confirm.ask) {
+      const lose = later > 1 ? `The ${later} messages after it are replaced by the new reply.` : '';
+      const cost = long ? `It costs about ${TokenConfig.formatDollars(micros)}.` : '';
+      const ok = await Confirm.ask({ title: 'Send the edited message?', message: [lose, cost].filter(Boolean).join(' '), confirm: 'Send' });
+      if (!ok || _turns.has(chatId) || !_editing || _editing.id !== id) return;
+    }
+    _editing = null;
+    if (!ChatStore.rewriteMessage(chatId, id, text)) return;
+    _reply(chatId, model, null);
+  }
+
   async function _retry(chatId, replyId) {
     if (!chatId || _turns.has(chatId)) return;
     const model = _pickedModel();
@@ -2349,7 +2434,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _editing = null; _instr = null; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();

@@ -1970,6 +1970,69 @@ describe('NiceChatView effort', () => {
     delete globalThis.Confirm;
   });
 
+  it('edits a sent message in place and sends it again, replacing its reply', async () => {
+    const c = ChatStore.createChat();
+    const q = ChatStore.addMessage(c.id, { role: 'user', text: 'Name a cafe' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Bean There', model: 'gemini-2-5-flash' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`).click();
+    const box = el.querySelector('.nc-edit-text');
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe('Name a cafe');
+    // Escape puts it away unchanged, with Edit focused again.
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(el.querySelector('.nc-edit-text')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`));
+    expect(calls).toHaveLength(0);
+    el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`).click();
+    const again = el.querySelector('.nc-edit-text');
+    again.value = 'Name a bakery';
+    again.dispatchEvent(new Event('input', { bubbles: true }));
+    again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].prompt).toBe('Name a bakery');
+    const msgs = ChatStore.messages(c.id);
+    expect(msgs.map(m => m.role + ':' + (m.text || ''))).toEqual(['user:Name a bakery', 'assistant:' + msgs[1].text]);
+    expect(msgs[1].text).not.toBe('Bean There');
+    expect(msgs[0].edited_at).toBeTruthy();
+  });
+
+  it('asks before an edit replaces later turns, and changes nothing when turned down', async () => {
+    const ask = vi.fn(async () => false);
+    globalThis.Confirm = { ask };
+    const c = ChatStore.createChat();
+    const q = ChatStore.addMessage(c.id, { role: 'user', text: 'One' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'A' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Two' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'B' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`).click();
+    el.querySelector('.nc-edit-text').value = 'One, edited';
+    el.querySelector('[data-act="edit-send"]').click();
+    await flush();
+    expect(ask).toHaveBeenCalledWith({ title: 'Send the edited message?', message: 'The 3 messages after it are replaced by the new reply.', confirm: 'Send' });
+    expect(calls).toHaveLength(0);
+    expect(ChatStore.messages(c.id).map(m => m.text)).toEqual(['One', 'A', 'Two', 'B']);
+    delete globalThis.Confirm;
+  });
+
+  it('offers no Edit while a reply is on its way', async () => {
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Hi');
+    send();
+    await flush();
+    const thread = () => el.querySelector('#nc-thread');
+    expect(thread().classList.contains('is-busy')).toBe(true);
+    el.querySelector('[data-act="edit"]').click();
+    expect(el.querySelector('.nc-edit-text')).toBeNull();
+    release();
+    await settle();
+    expect(thread().classList.contains('is-busy')).toBe(false);
+  });
+
   it('asks before retrying a message estimated over 5¢, with about what it costs', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const ask = vi.fn(async () => true);

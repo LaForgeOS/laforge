@@ -497,6 +497,26 @@ const ChatStore = (() => {
     return m;
   }
 
+  // A message of the user's, edited to be sent again: its new text, and
+  // everything after it (the reply it had, and later turns) gone. The pages
+  // it linked go too, to be read again from its new text.
+  function rewriteMessage(chatId, id, text) {
+    const data = _read();
+    const list = data.messages[chatId] || [];
+    const at = list.findIndex(m => m.id === id);
+    if (at < 0 || list[at].role !== 'user') return null;
+    const m = list[at];
+    m.text = String(text == null ? '' : text).trim();
+    m.edited_at = _now();
+    delete m.pages;
+    for (const x of list.slice(at + 1)) _dropDraft(x.id);
+    data.messages[chatId] = list.slice(0, at + 1);
+    const chat = data.chats.find(c => c.id === chatId);
+    if (chat) chat.updated_at = _now();
+    _write(data, { type: 'message', chatId, id, edited: true });
+    return m;
+  }
+
   function removeMessage(chatId, id) {
     const data = _read();
     const list = data.messages[chatId];
@@ -682,7 +702,7 @@ const ChatStore = (() => {
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, removeProjectFile, projectFilesChars, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
-    messages, addMessage, updateMessage, removeMessage, saveDraft,
+    messages, addMessage, updateMessage, rewriteMessage, removeMessage, saveDraft,
     _reset, _flushDrafts,
   };
 })();
