@@ -5068,6 +5068,9 @@ html:not([data-theme]) .app-main,
   background:var(--bg-alt); border:1px solid var(--border); border-radius:3px;
   padding:1px 5px; font-family:var(--font-b); font-size:.82em;
 }
+/* A quote in a reply (a model quoting another's words). */
+.monitor-quote { margin:6px 0; padding:2px 0 2px 12px; border-left:3px solid var(--border); color:var(--text-muted); }
+li > .monitor-quote { margin:4px 0 2px; }
 .monitor-h {
   font-family:var(--font-b); margin:14px 0 6px; color:var(--accent);
   font-size:.95rem; letter-spacing:var(--tracking-normal);

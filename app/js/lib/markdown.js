@@ -27,14 +27,24 @@ const Markdown = (() => {
   // can't read a '*' bullet as italics: \x00LI<u|o><indent>\x00.
   const LIST_ITEM = /^([ \t]*)(?:([-*+•])|(\d{1,9})[.)])[ \t]+(?=\S)/gm;
 
-  // Consecutive item lines become lists, nested by indent.
+  // Consecutive item lines become lists, nested by indent. A line indented
+  // under an item, not an item itself, goes on in that item: a quote there
+  // (a model's "  > what it said") stays inside it, on lines of its own for
+  // _quotes to find.
   function _lists(s) {
-    return s.replace(/(?:^\x00LI[uo]\d+\x00.*(?:\n|$))+/gm, (block) => {
+    return s.replace(/(?:^\x00LI[uo]\d+\x00.*(?:\n|$)(?:^[ \t]{2,}(?!\x00)\S.*(?:\n|$))*)+/gm, (block) => {
       const nl = block.endsWith('\n') ? '\n' : '';
       const stack = [];  // { indent, tag }
-      let out = '';
+      let out = '', quoting = false;
       for (const line of block.replace(/\n$/, '').split('\n')) {
         const m = line.match(/^\x00LI([uo])(\d+)\x00(.*)$/);
+        if (!m) {
+          const more = line.trim();
+          if (more.startsWith('&gt;')) { out = (quoting ? out.replace(/\n$/, '') : out) + '\n' + more + '\n'; quoting = true; }
+          else { out += '<br>' + more; quoting = false; }
+          continue;
+        }
+        quoting = false;
         const tag = m[1] === 'o' ? 'ol' : 'ul', indent = +m[2];
         while (stack.length && indent < stack[stack.length - 1].indent) out += '</li></' + stack.pop().tag + '>';
         const top = stack[stack.length - 1];
@@ -47,6 +57,15 @@ const Markdown = (() => {
       }
       while (stack.length) out += '</li></' + stack.pop().tag + '>';
       return out + nl;
+    });
+  }
+
+  // Quotes: consecutive lines starting with >, one level deep.
+  function _quotes(s) {
+    if (!s.includes('&gt;')) return s;
+    return s.replace(/(?:^[ \t]*&gt;[ \t]?.*(?:\n|$))+/gm, (block) => {
+      const inner = block.replace(/\n$/, '').split('\n').map(l => l.replace(/^[ \t]*&gt;[ \t]?/, '')).join('\n');
+      return '<blockquote class="monitor-quote">' + inner + '</blockquote>' + (block.endsWith('\n') ? '\n' : '');
     });
   }
 
@@ -149,6 +168,10 @@ const Markdown = (() => {
     // newlines between items go, or the <br> pass below puts a blank line
     // between every item (and one above and under the list).
     s = _lists(s);
+    // Quotes, with no line break above or under them either.
+    s = _quotes(s);
+    s = s.replace(/([^\n])\n(?=<blockquote class="monitor-quote">)/g, '$1');
+    s = s.replace(/(<\/blockquote>)\n(?!\n)/g, '$1');
     // Tables, with no line break above or under them either.
     s = _tables(s);
     s = s.replace(/(<\/table><\/div>)\n(?!\n)/g, '$1');
