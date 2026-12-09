@@ -11820,7 +11820,9 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 .voice-option span { color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .voice-option:hover { background:var(--tint, var(--surface)); }
 .voice-option:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-.voice-option[aria-pressed="true"] { border-color:#a596ff; box-shadow:inset 0 0 0 1px #a596ff; }
+/* The voice in use is marked in the theme's own color; NICE, black on white, keeps its violet. */
+.voice-option[aria-pressed="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+:is([data-theme="nice"], [data-theme="nice-dark"]) .voice-option[aria-pressed="true"] { border-color:#a596ff; box-shadow:inset 0 0 0 1px #a596ff; }
 
 /* The themed centerpiece, sized to the stage. It keeps that size while the
    user talks: their voice shows inside and around it, never as its size. */
@@ -12148,6 +12150,9 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 [data-jv-state="streaming"] .jv-pp-reactor:has(> .tc) { animation:none; }
 [data-jv-state="speaking"] .jv-pp-reactor:has(> .tc) { opacity:1; }
 .app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .tc { opacity:.5; }
+/* HAL's eye and the JARVIS reactor dim the same way while the microphone is off. */
+.app-main:has(.voice-view) .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
+.app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .jv-pp-reactor > :not(.tc) { opacity:.5; }
 .app-main:has(.voice-view[data-state="off"]) .tc * { animation-play-state:paused; }
 /* What turns or swells does so about the middle of the drawing. */
 .tc-lc-glow, .tc-gr-arcs, .tc-gr-ticks, .tc-gr-eye, .tc-mx-ring, .tc-mx-core, .tc-cy-all,
