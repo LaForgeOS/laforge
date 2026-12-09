@@ -37,6 +37,7 @@ const PRECACHE_ASSETS = [
   '/app/js/lib/auth-modal.js',
   '/app/js/lib/chat-store.js',
   '/app/js/lib/file-store.js',
+  '/app/js/lib/chat-share.js',
   '/app/js/lib/idle-timeout.js',
   '/app/js/lib/context-meter.js',
   // View modules
@@ -51,6 +52,7 @@ const PRECACHE_ASSETS = [
   '/app/js/views/security.js',
   '/app/js/views/connections.js',
   '/app/js/views/themes.js',
+  '/app/js/views/shared-chat.js',
   // Main orchestrator
   '/app/js/nice.js',
 ];

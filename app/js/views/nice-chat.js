@@ -2293,6 +2293,7 @@ const NiceChatView = (() => {
       + _menuItem('rename', 'Rename', 'R')
       + _menuItem('fork', 'Fork', 'F')
       + _menuDivider
+      + _menuItem('share', 'Share by link', '')
       + _menuItem('copy', 'Copy as Markdown', '')
       + _menuDivider
       + (chat.archived_at ? _menuItem('unarchive', 'Unarchive', 'A') : _menuItem('archive', 'Archive', 'A'))
@@ -2417,7 +2418,7 @@ const NiceChatView = (() => {
   async function _chatMenuAction(act, projectId) {
     const id = _route && _route.kind === 'chat' ? _route.id : null;
     const chat = id && ChatStore.chat(id);
-    _closeChatMenu(act !== 'rename' && act !== 'fork' && act !== 'delete' && act !== 'archive');
+    _closeChatMenu(act !== 'rename' && act !== 'fork' && act !== 'delete' && act !== 'archive' && act !== 'share');
     if (!chat) return;
     if (act === 'rename') _renameInPlace(chat);
     else if (act === 'fork') {
@@ -2425,6 +2426,7 @@ const NiceChatView = (() => {
       if (f) Router.navigate('#/chat/' + encodeURIComponent(f.id));
     } else if (act === 'move-to') { ChatStore.moveChat(id, projectId || null); _el?.querySelector('[data-act="chat-menu"]')?.focus(); }
     else if (act === 'copy') _copyMarkdown(chat);
+    else if (act === 'share') _shareLink(chat);
     else if (act === 'archive') ChatStore.archiveChat(id, true);
     else if (act === 'unarchive') ChatStore.archiveChat(id, false);
     else if (act === 'delete') {
@@ -2481,6 +2483,27 @@ const NiceChatView = (() => {
       out.push(`**${who}:**${files ? ` _(${files})_` : ''}\n\n${body}${sources ? `\n\nSources:\n${sources}` : ''}`);
     }
     return out.join('\n\n');
+  }
+
+  // The chat as a link (ChatShare): the conversation goes in the link
+  // itself, so it asks first and says who can read it.
+  async function _shareLink(chat) {
+    const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
+    const back = () => _el?.querySelector('[data-act="chat-menu"]')?.focus();
+    const ok = typeof Confirm !== 'undefined' && Confirm.ask
+      ? await Confirm.ask({ title: 'Share this chat by link?', message: "Anyone with the link can read the conversation as it is now. It's kept in the link itself, not on La Forge's servers, and files go by name only.", confirm: 'Copy link' })
+      : true;
+    if (!ok) { back(); return; }
+    const r = await ChatShare.link(chat, ChatStore.messages(chat.id));
+    if (r.error === 'empty') { say('Nothing to share yet', 'Send a message first.', 'error'); back(); return; }
+    if (r.error === 'too-long') { say('This chat is too long to share by link', 'Fork it and share the part that matters, or copy it as Markdown.', 'error'); back(); return; }
+    try {
+      await navigator.clipboard.writeText(r.url);
+      say('Link copied', r.long ? 'It is a long link, and some apps cut links this long: open it once to check.' : 'Anyone with it can read this chat.', 'success');
+    } catch {
+      say('The link could not be copied', 'Try again.', 'error');
+    }
+    back();
   }
 
   async function _copyMarkdown(chat) {

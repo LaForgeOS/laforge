@@ -28,6 +28,7 @@ loadModule('lib/attachment-utils.js');
 loadModule('lib/model-catalog.js');
 loadModule('lib/chat-store.js');
 loadModule('lib/conductor.js');
+loadModule('lib/chat-share.js');
 loadModule('views/nice-chat.js');
 
 // The real OwnKeys (setup.js); a test below swaps in a stub and deletes it.
@@ -1484,7 +1485,7 @@ describe('NiceChatView chat header and menu', () => {
     menuBtn().click();
     expect(menuBtn().getAttribute('aria-expanded')).toBe('true');
     expect([...menu().querySelectorAll(':scope > [role="menuitem"] > span')].map(s => s.textContent))
-      .toEqual(['Move to project', 'Rename', 'Fork', 'Copy as Markdown', 'Archive', 'Delete']);
+      .toEqual(['Move to project', 'Rename', 'Fork', 'Share by link', 'Copy as Markdown', 'Archive', 'Delete']);
     expect(document.activeElement.dataset.act).toBe('move');
     key(document.activeElement, 'ArrowDown');
     expect(document.activeElement.dataset.act).toBe('rename');
@@ -1559,6 +1560,32 @@ describe('NiceChatView chat header and menu', () => {
     expect(md).toContain('**You:**\n\nPlan the launch');
     expect(md).toMatch(/\*\*Gemini[^*]*:\*\*\n\nStep one/);
     expect(mocks.Notify.send).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Copied the chat as Markdown' }));
+  });
+
+  it('shares the chat by link after saying who can read it', async () => {
+    const { c } = seed();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const ask = vi.fn(async () => true);
+    globalThis.Confirm = { ask };
+    mount('/chat/' + c.id, { id: c.id });
+    menuBtn().click();
+    menu().querySelector('[data-act="share"]').click();
+    await settle();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Share this chat by link?', confirm: 'Copy link' }));
+    const url = writeText.mock.calls[0][0];
+    expect(url).toMatch(/#\/shared\/[zj][A-Za-z0-9_-]+$/);
+    const shared = await ChatShare.decode(url.split('#/shared/')[1]);
+    expect(shared.title).toBe('Plan it');
+    expect(shared.messages.map(m => m.role + ':' + m.text)).toEqual(['user:Plan the launch', expect.stringMatching(/^assistant:Step one/)]);
+    expect(mocks.Notify.send).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Link copied' }));
+    // Turned down, nothing is copied.
+    ask.mockResolvedValueOnce(false);
+    menuBtn().click();
+    menu().querySelector('[data-act="share"]').click();
+    await settle();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    delete globalThis.Confirm;
   });
 
   it('keeps its keys from the app\'s shortcuts, and closes when the view goes', () => {

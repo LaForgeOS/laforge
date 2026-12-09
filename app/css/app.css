@@ -11786,6 +11786,9 @@ body.preview-active .nice-ai {
 .nc-chat-link time { flex-shrink:0; color:var(--text-muted); font-size:var(--text-xs); }
 .nc-chat-link:hover span { text-decoration:underline; }
 
+/* A chat shared by link: read-only, said so above it. */
+.nc-shared-note { margin:0; padding:8px 12px; border:1px dashed var(--border); border-radius:calc(var(--radius) * .75); color:var(--text-muted); font-size:var(--text-sm); text-align:center; }
+
 /* A chat: its name over the thread. */
 .nc-head {
   display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; min-width:0;
