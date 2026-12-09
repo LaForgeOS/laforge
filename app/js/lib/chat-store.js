@@ -335,6 +335,17 @@ const ChatStore = (() => {
     return c;
   }
 
+  // Research: each reply searches the web several times and writes a
+  // report with its sources. Off by default.
+  function setChatResearch(id, on) {
+    const data = _read();
+    const c = data.chats.find(x => x.id === id);
+    if (!c || !!c.research === !!on) return c || null;
+    if (on) c.research = true; else delete c.research;
+    _write(data, { type: 'chat', id });
+    return c;
+  }
+
   // Into a project, or out of any (null).
   function moveChat(id, projectId) {
     const data = _read();
@@ -357,7 +368,7 @@ const ChatStore = (() => {
     if (!c) return null;
     const now = _now();
     const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
-    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.effort ? { effort: c.effort } : {}) };
+    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.effort ? { effort: c.effort } : {}) };
     data.chats.push(f);
     data.messages[f.id] = (data.messages[id] || [])
       .filter(m => m.status !== 'pending')
@@ -712,7 +723,7 @@ const ChatStore = (() => {
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, removeProjectFile, projectFilesChars, deleteProject,
     archiveProject, archiveChat, archived,
-    chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
+    chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
     _reset, _flushDrafts,
   };

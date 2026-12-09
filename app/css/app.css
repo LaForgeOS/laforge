@@ -11926,7 +11926,11 @@ html.voice-on[data-theme="jarvis"] .jv-sch-hud { transform:translate(-50%,-50%) 
 html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
 
 /* The conductor's own conversation (#/nice). */
-.nc-browse[hidden] { display:none; }
+.nc-browse[hidden], .nc-research[hidden] { display:none; }
+/* Research: the icon, and its name while it is on. */
+.nc-research > span { display:none; font-size:var(--text-xs); }
+.nc-research[aria-pressed="true"] { width:auto; gap:6px; padding:0 10px; }
+.nc-research[aria-pressed="true"] > span { display:inline; }
 .nc-conductor-mark { display:inline-flex; margin-right:2px; color:inherit; }
 .nc-conductor-hint { max-width:460px; margin:0 auto; padding:32px 16px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-snug); }
 .nc-conductor-hint p { margin:0; }
