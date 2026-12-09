@@ -437,4 +437,22 @@ describe('ChatStore switching accounts mid-reply', () => {
     expect(ChatStore.messages(c.id)[0].status).toBe('pending');
     ChatStore.updateMessage(c.id, m.id, { status: null, text: 'Whole' });
   });
+
+  it('keeps a project\'s text files within their count and size, one per name', () => {
+    const p = ChatStore.createProject('Docs');
+    expect(ChatStore.addProjectFile(p.id, { name: 'a.md', text: '  ' })).toEqual({ error: 'empty' });
+    const a = ChatStore.addProjectFile(p.id, { name: 'a.md', text: 'one\r\ntwo' }).file;
+    expect(a).toMatchObject({ name: 'a.md', text: 'one\ntwo' });
+    // The same name again takes the old file's place.
+    ChatStore.addProjectFile(p.id, { name: 'a.md', text: 'three' });
+    expect(ChatStore.project(p.id).files.map(f => f.text)).toEqual(['three']);
+    expect(ChatStore.addProjectFile(p.id, { name: 'big.txt', text: 'x'.repeat(ChatStore.PROJECT_FILES_CHARS) })).toEqual({ error: 'size' });
+    for (let i = 1; i < ChatStore.PROJECT_FILES_MAX; i++) ChatStore.addProjectFile(p.id, { name: i + '.txt', text: 'x' });
+    expect(ChatStore.addProjectFile(p.id, { name: 'more.txt', text: 'x' })).toEqual({ error: 'count' });
+    expect(ChatStore.projectFilesChars(ChatStore.project(p.id))).toBe(5 + ChatStore.PROJECT_FILES_MAX - 1);
+    const first = ChatStore.project(p.id).files[0];
+    expect(ChatStore.removeProjectFile(p.id, first.id)).toBe(true);
+    expect(ChatStore.project(p.id).files).toHaveLength(ChatStore.PROJECT_FILES_MAX - 1);
+    expect(ChatStore.addProjectFile('nope', { name: 'a', text: 'b' })).toEqual({ error: 'missing' });
+  });
 });

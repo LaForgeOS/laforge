@@ -16,6 +16,10 @@ const ChatStore = (() => {
   // are kept to about 1,500 tokens.
   const INSTRUCTIONS_MAX = 6000;
   const CONDUCTOR_NAME_MAX = 24;
+  // A project's files go with every message too, as text: up to ten, of
+  // about 25,000 tokens in all.
+  const PROJECT_FILES_MAX = 10;
+  const PROJECT_FILES_CHARS = 100000;
 
   let _cache = null;
   let _cacheKey = null;
@@ -108,6 +112,38 @@ const ChatStore = (() => {
     if (clean) p.instructions = clean; else delete p.instructions;
     _write(data, { type: 'project', id });
     return p;
+  }
+
+  /** Characters a project's files hold in all. */
+  function projectFilesChars(p) { return ((p && p.files) || []).reduce((n, f) => n + f.text.length, 0); }
+
+  // A text file every chat in the project reads, or a reason it can't be
+  // added: { file } or { error: 'count' | 'size' | 'empty' | 'missing' }.
+  // A file of the same name takes the old one's place.
+  function addProjectFile(id, file) {
+    const data = _read();
+    const p = data.projects.find(x => x.id === id);
+    if (!p) return { error: 'missing' };
+    const name = _clean(file && file.name, 120) || 'file.txt';
+    const text = String((file && file.text) || '').replace(/\r\n?/g, '\n');
+    if (!text.trim()) return { error: 'empty' };
+    const files = (p.files || []).filter(f => f.name !== name);
+    if (files.length >= PROJECT_FILES_MAX) return { error: 'count' };
+    if (projectFilesChars({ files }) + text.length > PROJECT_FILES_CHARS) return { error: 'size' };
+    const f = { id: _id(), name, text, added_at: _now() };
+    p.files = [...files, f];
+    _write(data, { type: 'project', id });
+    return { file: f };
+  }
+
+  function removeProjectFile(id, fileId) {
+    const data = _read();
+    const p = data.projects.find(x => x.id === id);
+    if (!p || !(p.files || []).some(f => f.id === fileId)) return false;
+    p.files = p.files.filter(f => f.id !== fileId);
+    if (!p.files.length) delete p.files;
+    _write(data, { type: 'project', id });
+    return true;
   }
 
   // A project goes with its chats and their messages.
@@ -641,9 +677,9 @@ const ChatStore = (() => {
   }
 
   return {
-    EVENT, TITLE_MAX, NAME_MAX, INSTRUCTIONS_MAX, CONDUCTOR_NAME_MAX,
+    EVENT, TITLE_MAX, NAME_MAX, INSTRUCTIONS_MAX, CONDUCTOR_NAME_MAX, PROJECT_FILES_MAX, PROJECT_FILES_CHARS,
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
-    init, projects, project, createProject, renameProject, setProjectInstructions, deleteProject,
+    init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, removeProjectFile, projectFilesChars, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, removeMessage, saveDraft,
