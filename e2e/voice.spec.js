@@ -12,6 +12,7 @@ import { test, expect } from '@playwright/test';
  *     them whole (16-BIT's pixel text too), and the page never scrolls
  *     or spills sideways,
  *   - a turn that goes wrong says why, and keeps saying it while it listens,
+ *   - on a phone, the centerpiece goes with the page when the menu slides it,
  *   - nothing on the page throws.
  */
 
@@ -23,6 +24,8 @@ const SIZES = {
 };
 
 async function openVoice(page) {
+  // The stand-in user is not a real account: nothing goes to the server for it.
+  await page.route(/supabase\.co\//, (route) => route.abort());
   await page.addInitScript(() => {
     window.__srs = [];
     window.SpeechRecognition = window.webkitSpeechRecognition = class { constructor() { window.__srs.push(this); } start() { this.on = true; } stop() { this.on = false; if (this.onend) this.onend(); } abort() { this.on = false; } };
@@ -100,6 +103,15 @@ for (const [size, device] of Object.entries(SIZES)) {
         await page.evaluate(() => window.__answer({ error: 'busy' }));
         await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
         await expect(page.locator('#voice-status')).toHaveText(/already on its way/);
+      }
+      if (device.isMobile) {
+        // The menu slides the page aside: the centerpiece goes with its stage, and comes back.
+        await page.locator('#mobile-sidebar-toggle').click();
+        await page.waitForTimeout(600);
+        expect((await look(page)).centred, 'menu open').toBe(true);
+        await page.evaluate(() => document.getElementById('app-sidebar').classList.remove('open'));
+        await page.waitForTimeout(600);
+        expect((await look(page)).centred, 'menu closed').toBe(true);
       }
       expect(errors).toEqual([]);
     });

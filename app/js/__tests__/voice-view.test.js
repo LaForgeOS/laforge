@@ -357,6 +357,21 @@ describe('VoiceView, placing the centerpiece', () => {
     expect(xy()).toEqual(['195px', '300px']);
   });
 
+  it('is placed against the page while the open menu slides the page aside', async () => {
+    // The page holds the centerpiece; a transform on it makes it the frame
+    // the fixed centerpiece is placed in, so the slide must not count twice.
+    const main = document.createElement('main'); main.className = 'app-main';
+    main.style.transform = 'translateX(280px)';
+    const re = document.createElement('div'); re.id = 'jv-pp-reactor';
+    main.appendChild(re); document.body.appendChild(main);
+    HTMLElement.prototype.getBoundingClientRect.mockImplementation(function () {
+      return this.id === 'voice-stage' ? where : this === main ? { left: 280, top: 0, width: 390, height: 844 } : { left: 0, top: 0, width: 0, height: 0 };
+    });
+    await open();
+    expect(xy()).toEqual(['195px', '300px']);
+    main.remove();
+  });
+
   it('stops following once the screen is left', async () => {
     await open();
     VoiceView.destroy();

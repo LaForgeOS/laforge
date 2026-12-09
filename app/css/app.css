@@ -402,6 +402,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn,
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn-nice { color: #d4a017; }
+/* The phone's top bar in the sidebar's own color (the shared default is near white). */
+[data-theme="rx-78-2"] .app-mobile-bar { background:#2b4e8c; }
+[data-theme="16bit"] .app-mobile-bar { background:#0d1526; }
 /* Sidebar utility icons — boost contrast against Federation blue background */
 [data-theme="rx-78-2"] .app-sidebar #app-sidebar-toggle,
 [data-theme="rx-78-2"] .app-sidebar .side-history-btn:not(:disabled) { color: #d4a017; }
@@ -11827,6 +11830,10 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 /* The themed centerpiece, sized to the stage. It keeps that size while the
    user talks: their voice shows inside and around it, never as its size. */
 html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); height:var(--voice-core, min(620px, 85vmin)); }
+/* JARVIS is drawn at a fixed size (its outer ring 580px across): on a stage
+   smaller than that, a phone's, it is scaled down to fit (--voice-fit, from the view). */
+html.voice-on[data-theme="jarvis"] .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
+html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
 
 /* The conductor's own conversation (#/nice). */
 .nc-browse[hidden] { display:none; }

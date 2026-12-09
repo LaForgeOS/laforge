@@ -179,9 +179,29 @@ const VoiceView = (() => {
     const r = stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const root = document.documentElement.style;
-    root.setProperty('--reactor-x', Math.round(r.left + r.width / 2) + 'px');
-    root.setProperty('--reactor-y', Math.round(r.top + r.height / 2) + 'px');
-    root.setProperty('--voice-core', Math.max(120, Math.round(Math.min(r.width, r.height) * 0.92)) + 'px');
+    const [ox, oy] = _origin();
+    root.setProperty('--reactor-x', Math.round(r.left + r.width / 2 - ox) + 'px');
+    root.setProperty('--reactor-y', Math.round(r.top + r.height / 2 - oy) + 'px');
+    const core = Math.max(120, Math.round(Math.min(r.width, r.height) * 0.92));
+    root.setProperty('--voice-core', core + 'px');
+    // A centerpiece drawn at a fixed size (the JARVIS reactor and its
+    // rings, 590px across) is scaled by this to fit a smaller stage.
+    root.setProperty('--voice-fit', Math.min(1, core / JV_SIZE).toFixed(3));
+  }
+  const JV_SIZE = 590;
+
+  // The centerpiece is fixed, so it is placed against the screen; but while
+  // the phone menu is open the page it lives in is slid aside by a transform,
+  // and then it is placed against the page instead.
+  function _origin() {
+    const re = document.getElementById('jv-pp-reactor');
+    const host = re && re.parentElement;
+    if (!host || host === document.body || host === document.documentElement) return [0, 0];
+    const cs = getComputedStyle(host);
+    const none = (v) => !v || v === 'none';
+    if (none(cs.transform) && none(cs.filter) && none(cs.perspective)) return [0, 0];
+    const h = host.getBoundingClientRect();
+    return [h.left + (host.clientLeft || 0), h.top + (host.clientTop || 0)];
   }
 
   /* ── The conversation ── */
@@ -406,6 +426,7 @@ const VoiceView = (() => {
     root.style.removeProperty('--reactor-x');
     root.style.removeProperty('--reactor-y');
     root.style.removeProperty('--voice-core');
+    root.style.removeProperty('--voice-fit');
     _el = null;
   }
 
