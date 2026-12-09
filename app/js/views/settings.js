@@ -66,7 +66,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sync chats with your account</span>
-              <span class="settings-row-desc">Your projects and chats are kept in your account too, so your other devices with this on have them. Files you send stay on the device you sent them from. Off, chats stay on this device only.</span>
+              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them. Files you send stay on the device you sent them from. Off, chats stay on this device only.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-chat-sync" ${ChatSync.enabled() ? 'checked' : ''} aria-label="Sync chats with your account" />
@@ -81,7 +81,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Use memory in chats</span>
-              <span class="settings-row-desc">Every chat knows these notes about you. They're kept on this device. Ask NICE to remember or forget one, or add your own.</span>
+              <span class="settings-row-desc">Every chat knows these notes about you. They're kept on this device, and in your account if you sync chats. Ask NICE to remember or forget one, or add your own.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-memory" ${MemoryStore.enabled() ? 'checked' : ''} aria-label="Use memory in chats" />

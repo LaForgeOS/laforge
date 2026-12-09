@@ -189,4 +189,45 @@ describe('ChatSync', () => {
     expect(await ChatSync.sync()).toBe(false);
     expect(writes).toHaveLength(1);
   });
+
+  it('takes memory notes to the other device, and keeps notes both added', async () => {
+    loadModule('lib/memory-store.js');
+    MemoryStore.add('Writes in UK English');
+    await ChatSync.sync();
+    expect(writes).toEqual(['memory:notes']);
+    on('b');
+    await ChatSync.sync();
+    expect(MemoryStore.list().map(x => x.text)).toEqual(['Writes in UK English']);
+    expect(writes).toHaveLength(1);
+    MemoryStore.add('Has a shop in Leeds', 'nice');
+    on('a');
+    MemoryStore.add('Prices in pounds');
+    on('b');
+    await ChatSync.sync();
+    on('a');
+    await ChatSync.sync();
+    expect(MemoryStore.list().map(x => x.text).sort()).toEqual(['Has a shop in Leeds', 'Prices in pounds', 'Writes in UK English']);
+    on('b');
+    await ChatSync.sync();
+    expect(MemoryStore.list().map(x => x.text).sort()).toEqual(['Has a shop in Leeds', 'Prices in pounds', 'Writes in UK English']);
+  });
+
+  it('still syncs chats when the table turns the notes away', async () => {
+    const real = globalThis.SB.client;
+    globalThis.SB.client = { from: () => {
+      const api = real.from();
+      const upsert = api.upsert;
+      api.upsert = (list) => list.some(r => r.kind === 'memory')
+        ? { select: async () => ({ data: null, error: { message: 'violates check constraint "chat_sync_items_kind_check"' } }) }
+        : upsert(list);
+      return api;
+    } };
+    MemoryStore.add('Writes in UK English');
+    const c = ChatStore.createChat({});
+    expect(await ChatSync.sync()).toBe(true);
+    expect(writes).toEqual(['chat:' + c.id]);
+    globalThis.SB.client = real;
+    await ChatSync.sync();
+    expect(writes).toEqual(['chat:' + c.id, 'memory:notes']);
+  });
 });
