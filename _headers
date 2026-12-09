@@ -61,6 +61,13 @@
 # chat frames it sandboxed with no origin, so its scripts can't reach La
 # Forge's storage or session; this policy lets the page's own scripts,
 # styles and images run (from the page or any https: host).
+# The code frame (CodeRunner): a model's JavaScript runs in a worker it
+# starts from a data: address, with no network and, framed with no origin,
+# no reach into La Forge's storage or session.
+/public/code-frame.html
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; worker-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
+
 /public/artifact-frame.html
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; base-uri 'none'; form-action 'none'
   Cache-Control: no-cache

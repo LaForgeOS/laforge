@@ -631,6 +631,43 @@ describe('NiceChatView', () => {
     delete globalThis.FileStore;
   });
 
+  it('lets a chat with a data file run code on it, and shows the code it ran', async () => {
+    const made = new Map();
+    globalThis.ToolRegistry = { register: (t) => made.set(t.id, t), deregister: (id) => made.delete(id) };
+    globalThis.CodeRunner = { MS: 10000, run: vi.fn(async () => ({ output: '6', result: null })) };
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    // A plain question gets no tools.
+    type('Hello');
+    send();
+    await flush();
+    expect(calls[0].opts.tools).toEqual([]);
+    await addFile(new File(['n\n1\n2\n3'], 'sales.csv', { type: 'text/csv' }));
+    release = 'hold';
+    type('Total?');
+    send();
+    await flush();
+    const opts = calls[1].opts;
+    expect(opts.tools).toEqual(['nice-run-code-1']);
+    expect(opts.maxSteps).toBe(6);
+    const tool = made.get('nice-run-code-1');
+    expect(tool.name).toBe('run_code');
+    expect(tool.description).toContain('sales.csv (7 characters)');
+    await tool.execute({ code: 'return 1' });
+    expect(CodeRunner.run).toHaveBeenCalledWith('return 1', { 'sales.csv': 'n\n1\n2\n3' });
+    const reply = ChatStore.messages(c.id)[3];
+    opts.onStep({ action: 'run_code', actionInput: { code: 'console.log(csv("sales.csv").reduce((a, r) => a + r.n, 0))' }, observation: JSON.stringify({ output: '6', result: null }) });
+    expect(ChatStore.messages(c.id)[3].steps).toEqual([{ kind: 'code', title: 'Ran code', code: 'console.log(csv("sales.csv").reduce((a, r) => a + r.n, 0))', output: '6' }]);
+    release();
+    await settle();
+    expect(made.size).toBe(0);
+    const step = el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"] .nc-step-code`);
+    expect(step.querySelector('summary').textContent).toBe('Ran code');
+    expect(step.querySelector('.nc-step-out').textContent).toBe('6');
+    delete globalThis.ToolRegistry;
+    delete globalThis.CodeRunner;
+  });
+
   it('turns away a file it can’t take', async () => {
     mount('/');
     await addFile(new File(['x'], 'tool.exe', { type: 'application/x-msdownload' }));

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>Code</title>
+</head>
+<body>
+<!--
+  La Forge's code frame (CodeRunner): JavaScript a model wrote to work out
+  an answer from the user's files, run in a worker this frame starts for
+  each run. The chat frames this page hidden and sandboxed to scripts with
+  no origin, so the code can't reach La Forge's storage or session; this
+  page's policy (_headers) lets it run but reach no network. A run past its
+  time is stopped. Runs come from the window that framed this one, and
+  their results go back only to it.
+-->
+<script>
+  var WORKER = [
+    'var LIMIT = 20000;',
+    'function fmt(v) {',
+    '  if (typeof v === "string") return v;',
+    '  if (v === undefined) return "undefined";',
+    '  try { return JSON.stringify(v, function (k, x) { return typeof x === "bigint" ? String(x) : x; }, 2); } catch (e) { return String(v); }',
+    '}',
+    'function parseCSV(text, sep) {',
+    '  var rows = [], row = [], cell = "", q = false, i = 0, c;',
+    '  sep = sep || (text.split("\\n")[0].indexOf("\\t") >= 0 && text.split("\\n")[0].indexOf(",") < 0 ? "\\t" : ",");',
+    '  for (; i < text.length; i++) {',
+    '    c = text[i];',
+    '    if (q) { if (c === "\\"") { if (text[i + 1] === "\\"") { cell += "\\""; i++; } else q = false; } else cell += c; }',
+    '    else if (c === "\\"") q = true;',
+    '    else if (c === sep) { row.push(cell); cell = ""; }',
+    '    else if (c === "\\n" || c === "\\r") { if (c === "\\r" && text[i + 1] === "\\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }',
+    '    else cell += c;',
+    '  }',
+    '  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }',
+    '  rows = rows.filter(function (r) { return r.length > 1 || r[0] !== ""; });',
+    '  var head = rows.shift() || [];',
+    '  return rows.map(function (r) { var o = {}; head.forEach(function (h, j) { var v = r[j] === undefined ? "" : r[j]; o[h.trim()] = v !== "" && !isNaN(v) && /^\\s*-?[\\d.]+(e[-+]?\\d+)?\\s*$/i.test(v) ? Number(v) : v; }); return o; });',
+    '}',
+    'self.onmessage = async function (e) {',
+    '  var d = e.data || {}, out = [], size = 0;',
+    '  var say = function () { var line = Array.prototype.map.call(arguments, fmt).join(" "); size += line.length; if (size <= LIMIT) out.push(line); };',
+    '  var con = { log: say, info: say, warn: say, error: say, table: say };',
+    '  var files = d.files || {};',
+    '  var csv = function (name) { if (!(name in files)) throw new Error("No file named " + name + ". Files: " + Object.keys(files).join(", ")); return parseCSV(files[name]); };',
+    '  try {',
+    '    var AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;',
+    '    var value = await new AsyncFunction("files", "csv", "console", d.code)(files, csv, con);',
+    '    self.postMessage({ output: out.join("\\n"), result: value === undefined ? null : fmt(value).slice(0, LIMIT), cut: size > LIMIT });',
+    '  } catch (err) {',
+    '    self.postMessage({ output: out.join("\\n"), error: String(err && err.stack ? err.stack.split("\\n").slice(0, 3).join("\\n") : err) });',
+    '  }',
+    '};'
+  ].join('\n');
+  var SRC = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(WORKER);
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.type !== 'nice-run' || typeof e.data.code !== 'string') return;
+    var id = e.data.id, done = false, worker;
+    var reply = function (r) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (worker) worker.terminate();
+      window.parent.postMessage(Object.assign({ type: 'nice-run-result', id: id }, r), '*');
+    };
+    var timer = setTimeout(function () { reply({ error: 'Stopped: the code ran past ' + Math.round((e.data.ms || 10000) / 1000) + ' seconds.' }); }, e.data.ms || 10000);
+    try {
+      worker = new Worker(SRC);
+      worker.onmessage = function (m) { reply(m.data || {}); };
+      worker.onerror = function (m) { m.preventDefault && m.preventDefault(); reply({ error: String(m.message || 'The code failed.') }); };
+      worker.postMessage({ code: e.data.code, files: e.data.files || {} });
+    } catch (err) {
+      reply({ error: 'The code could not start: ' + String(err && err.message || err) });
+    }
+  });
+  window.parent.postMessage({ type: 'nice-run-ready' }, '*');
+</script>
+</body>
+</html>

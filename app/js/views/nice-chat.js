@@ -31,6 +31,7 @@ const NiceChatView = (() => {
   let _instr = null;        // the project instructions being edited: { id, text }, so a redraw keeps them
   let _editing = null;      // a sent message being edited: { chatId, id, text }
   let _pruned = false;      // FileStore.prune has run this visit
+  let _codeSeq = 0;         // each reply's run_code tool has an id of its own
   let _artifact = null;     // a reply's code shown beside the chat: { chatId, msgId, index, lang, code, view: 'preview' | 'code' }
   let _sideOpen = false;    // the Browser panel beside a chat
   let _webPane = null;      // BrowserPanel mounted in it (desktop app)
@@ -627,6 +628,54 @@ const NiceChatView = (() => {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  /* ── Code on the user's data ──
+     A chat whose messages, or whose project, hold a data file (a table,
+     JSON, a log or plain text) gets run_code for its reply: JavaScript the
+     model writes, run by CodeRunner in a sandbox with no network, over the
+     whole of each file, even one too long to go with the prompt. */
+  const DATA_FILE = /\.(csv|tsv|json|jsonl|ndjson|geojson|xml|ya?ml|txt|log)$/i;
+  const CODE_STEPS = 6;
+  function _dataFiles(chatId, uptoId) {
+    const out = {};
+    const add = (name, text) => {
+      if (!DATA_FILE.test(name || '') || typeof text !== 'string') return;
+      let key = name, n = 2;
+      while (key in out) key = name.replace(/(\.[^.]+)?$/, ` (${n++})$1`);
+      out[key] = text;
+    };
+    const chat = ChatStore.chat(chatId);
+    const project = chat && chat.projectId ? ChatStore.project(chat.projectId) : null;
+    for (const f of (project && project.files) || []) add(f.name, f.text);
+    for (const m of ChatStore.messages(chatId)) {
+      if (m.id === uptoId) break;
+      if (m.role !== 'user') continue;
+      for (const f of _sentFiles.get(m.id) || []) if (f.kind === 'text') add(f.name, f.text);
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  function _codeTool(files) {
+    if (typeof CodeRunner === 'undefined' || typeof ToolRegistry === 'undefined') return null;
+    const id = 'nice-run-code-' + (++_codeSeq);
+    const list = Object.entries(files).map(([n, t]) => `${n} (${t.length.toLocaleString('en')} characters)`).join(', ');
+    ToolRegistry.register({
+      id, name: 'run_code', sideEffect: false,
+      description: 'Run JavaScript to work out an answer from the user\'s files: count, add up, average, filter, group, sort, compare or check figures. '
+        + 'Use it for any figure taken from the data rather than working it out in your head, and say in your reply what you found. '
+        + 'The code runs in a sandbox with no network, for at most ' + Math.round(CodeRunner.MS / 1000) + ' seconds, and sees each file whole. '
+        + '`files` maps each file\'s name to its text; `csv(name)` reads a CSV or TSV file as an array of row objects keyed by its header, with numbers as numbers. '
+        + 'Print what you need to see with console.log, or return a value. Top-level await works. Files: ' + list + '.',
+      schema: { type: 'object', properties: { code: { type: 'string', description: 'The JavaScript to run.' } }, required: ['code'] },
+      execute: (input) => CodeRunner.run(input && input.code, files),
+    });
+    return id;
+  }
+  function _codeStep(step) {
+    const clip = (t, n) => { t = String(t == null ? '' : t); return t.length > n ? t.slice(0, n) + '\n…' : t; };
+    let out = step.observation;
+    try { const r = typeof out === 'string' ? JSON.parse(out) : out; out = [r.output, r.result != null ? '→ ' + r.result : '', r.error ? 'Error: ' + r.error : ''].filter(Boolean).join('\n'); } catch { /* as it came */ }
+    return { kind: 'code', title: 'Ran code', code: clip(step.actionInput && step.actionInput.code, 4000), output: clip(out, 2000) };
   }
 
   /* About what a message on this model costs before it goes, in micros:
@@ -1664,6 +1713,12 @@ const NiceChatView = (() => {
   }
 
   function _stepHTML(s) {
+    if (s.kind === 'code') {
+      return `<li class="nc-step nc-step-code"><details><summary>${Utils.icon('code', 'icon-xs')}<span>${_esc(s.title || 'Ran code')}</span></summary>`
+        + `<pre class="monitor-code-block"><code>${_esc(s.code || '')}</code></pre>`
+        + (s.output ? `<pre class="nc-step-out"><code>${_esc(s.output)}</code></pre>` : '')
+        + '</details></li>';
+    }
     const icon = s.kind === 'search' ? 'search' : s.kind === 'read' ? 'globe' : s.kind === 'memory' ? 'brain' : 'info';
     const label = _esc(s.title || '');
     const text = s.url ? `<a href="${_attr(s.url)}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
@@ -1978,7 +2033,7 @@ const NiceChatView = (() => {
     await _warmFiles(chatId);
     const history = _history(chatId, pending.id, asked && asked.id, model);
     const prompt = history.length && history[history.length - 1].role === 'user' ? history.pop().content : '';
-    let result = null, failure = null, search = false, effort = null, meta = null;
+    let result = null, failure = null, search = false, effort = null, meta = null, codeTool = null;
     try {
       const chat = ChatStore.chat(chatId);
       // The conductor looks across the projects and chats with its own
@@ -1996,17 +2051,23 @@ const NiceChatView = (() => {
       const linked = browse || conductor ? await _readLinked(chatId, pending.id, asked, prompt, turn) : _pagesBlock(asked && asked.pages);
       if (!turn.stop) {
         effort = _chatEffort(chat, model);
+        const data = conductor ? null : _dataFiles(chatId, pending.id);
+        codeTool = data ? _codeTool(data) : null;
 
         const convo = AgentExecutor.converse(
           { id: null, name: conductor ? Conductor.name() : 'NICE', config: { llm_engine: model, system_prompt: conductor ? Conductor.systemPrompt({ voice: _spoken.has(chatId) }) + _memoryBlock() : _systemPrompt(search, chat) } },
           {
-            tools: conductor && Conductor.register() ? Conductor.IDS : [], maxSteps: conductor ? Conductor.STEPS : 1,
+            tools: conductor && Conductor.register() ? Conductor.IDS : codeTool ? [codeTool] : [], maxSteps: conductor ? Conductor.STEPS : codeTool ? CODE_STEPS : 1,
             history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
             // What the conductor looked at, as it looks, under its reply.
             ...(conductor ? { onStep: (step) => {
               if (turn.stop || !step || !step.action) return;
               const m = ChatStore.messages(chatId).find(x => x.id === pending.id);
               if (m) ChatStore.updateMessage(chatId, pending.id, { steps: [...(m.steps || []), Conductor.describe(step.action, step.actionInput)] });
+            } } : codeTool ? { onStep: (step) => {
+              if (turn.stop || !step || step.action !== 'run_code') return;
+              const m = ChatStore.messages(chatId).find(x => x.id === pending.id);
+              if (m) ChatStore.updateMessage(chatId, pending.id, { steps: [...(m.steps || []), _codeStep(step)] });
             } } : {}),
             // Shown as it is written (a web search reply comes whole).
             // nice-ai's first word on a streamed reply: a downgrade.
@@ -2022,6 +2083,7 @@ const NiceChatView = (() => {
         result = await convo.send(prompt + linked, attachments || undefined);
       }
     } catch (e) { failure = e; }
+    if (codeTool) ToolRegistry.deregister(codeTool);
     // What the conductor's web searches cost and cited goes with its reply.
     const searched = _conducting && _conducting.turn === turn ? { extra: _conducting.extra, sources: _conducting.sources } : null;
     if (_conducting && _conducting.turn === turn) _conducting = null;
@@ -2662,7 +2724,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _pruned = false; _artifact = null; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _pruned = false; _artifact = null; _codeSeq = 0; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();
