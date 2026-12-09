@@ -531,12 +531,92 @@ describe('NiceChatView', () => {
     expect(calls[0].prompt).toBe('(Attached: shot.png)');
     expect(el.querySelector('.nc-msg-user .nc-file-name').textContent).toBe('shot.png');
     expect(el.querySelector('.nc-msg-user .nc-bubble')).toBeNull();
-    // The next turn names the earlier file but doesn't send it again.
+    // The file stays in the conversation: the next turn sends it again.
     type('And now?');
     send();
     await flush();
-    expect(calls[1].opts.history[0]).toEqual({ role: 'user', content: "(Attached: shot.png. You read this file when this message was sent and your answer then came from it; it is not sent again, so you can't see it now. If a new question needs it, say so and ask for it to be attached again.)" });
+    expect(calls[1].opts.history[0]).toEqual({ role: 'user', content: [
+      { type: 'text', text: '(Attached: shot.png)' },
+      { type: 'image_url', image_url: { url: calls[0].attachments[0].dataUrl } },
+    ] });
     expect(calls[1].attachments).toBeUndefined();
+  });
+
+  it('keeps sending earlier files within a budget: the latest two images, text files, no audio', async () => {
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    for (const name of ['one.png', 'two.png', 'three.png']) {
+      await addFile(new File(['x'], name, { type: 'image/png' }));
+      type('Look at ' + name);
+      send();
+      await flush();
+    }
+    await addFile(new File(['a,b'], 'data.csv', { type: 'text/csv' }));
+    await addFile(new File(['x'], 'memo.mp3', { type: 'audio/mpeg' }));
+    type('And these');
+    send();
+    await flush();
+    type('Sum it up');
+    send();
+    await flush();
+    const history = calls.at(-1).opts.history.filter(m => m.role === 'user');
+    const said = (m) => typeof m.content === 'string' ? m.content : m.content.filter(p => p.type === 'text').map(p => p.text).join('\n');
+    const images = (m) => typeof m.content === 'string' ? 0 : m.content.filter(p => p.type === 'image_url').length;
+    expect(history.map(images)).toEqual([0, 1, 1, 0]);
+    expect(said(history[0])).toContain('You read this file when this message was sent');
+    // The text file goes again in full; the audio by name only.
+    expect(said(history[3])).toContain('Attached file `data.csv`:\n```\na,b\n```');
+    expect(said(history[3])).toContain('memo.mp3 is not sent again.');
+  });
+
+  it('names earlier images, not sends them, to a model that can\'t see', async () => {
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    await addFile(new File(['x'], 'shot.png', { type: 'image/png' }));
+    type('What is this?');
+    send();
+    await flush();
+    ChatStore.setChatModel(c.id, 'grok-4-3');
+    mocks.Router.navigate('#/chat/' + c.id);
+    type('Thanks');
+    send();
+    await flush();
+    expect(calls[1].opts.history[0].content).toContain("You read this file when this message was sent");
+  });
+
+  it('brings a chat\'s files back after a reload, for later questions and Retry', async () => {
+    const kept = new Map();
+    globalThis.FileStore = {
+      put: vi.fn(async (id, files) => { kept.set(id, files.map(f => ({ ...f }))); return true; }),
+      getMany: vi.fn(async (ids) => new Map(ids.filter(id => kept.has(id)).map(id => [id, kept.get(id)]))),
+      prune: vi.fn(async () => {}),
+    };
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    await addFile(new File(['a,b'], 'data.csv', { type: 'text/csv' }));
+    type('Total?');
+    send();
+    await flush();
+    const [asked] = ChatStore.messages(c.id);
+    expect(FileStore.put).toHaveBeenCalledWith(asked.id, expect.any(Array));
+    // The page reloads: nothing in memory, the files on the device.
+    NiceChatView._resetForTest();
+    mount('/chat/' + c.id, { id: c.id });
+    await settle();
+    type('And the average?');
+    send();
+    await settle();
+    expect(calls[1].opts.history[0].content).toContain('Attached file `data.csv`');
+    // A failed reply, retried after another reload, sends its file again.
+    const reply = ChatStore.messages(c.id)[1];
+    ChatStore.updateMessage(c.id, reply.id, { status: 'error', text: 'It failed.' });
+    NiceChatView._resetForTest();
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"] [data-act="retry"]`).click();
+    await settle();
+    expect(calls).toHaveLength(3);
+    expect(calls[2].attachments.map(f => f.name)).toEqual(['data.csv']);
+    delete globalThis.FileStore;
   });
 
   it('turns away a file it can’t take', async () => {
