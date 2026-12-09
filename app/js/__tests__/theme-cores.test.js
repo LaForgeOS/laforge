@@ -61,6 +61,20 @@ describe('ThemeCores', () => {
     expect(missing).toEqual([]);
   });
 
+  it('holds the whole unit still while it listens, thinks or speaks', () => {
+    const css = readFileSync(resolve(APP, 'css/app.css'), 'utf-8');
+    const theme = readFileSync(resolve(APP, '../public/css/theme.css'), 'utf-8');
+    // No theme lets the whole reactor breathe while it thinks.
+    expect(css).toContain('[data-jv-state="streaming"] .jv-pp-reactor:has(> .tc) { animation:none; }');
+    ['hal-9000', 'jarvis'].forEach(id =>
+      expect(theme).toContain('[data-theme="' + id + '"][data-jv-state="streaming"] .jv-pp-reactor { animation:none; }'));
+    // The voice never moves or resizes a unit's outer shape.
+    const outer = /\.(?:tc|tc-16-frame|tc-cy-all|jv-pp-reactor)\s*\{[^}]*(?:transform|scale|translate)\s*:[^;}]*var\(--(?:v|jv-vol)/;
+    expect(outer.test(css)).toBe(false);
+    expect(outer.test(theme)).toBe(false);
+    expect(css).toContain(':is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-cy-all { animation:none; }');
+  });
+
   it('is loaded by the page before the reactor that paints it', () => {
     const page = readFileSync(resolve(APP, 'index.html'), 'utf-8');
     const at = page.indexOf('js/lib/theme-cores.js');

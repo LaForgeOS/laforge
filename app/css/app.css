@@ -12584,9 +12584,8 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 @keyframes tc-rx-mark { 0% { opacity:1; } 50% { opacity:.5; } }
 
 /* 16-BIT: lights chasing round the border, pixel stars winking around
-   it, a scan line down the screen, a screen that brightens and a frame
-   that hops, a pixel at a time, with the voice. */
-.tc-16-frame { transform:translateY(round(nearest, calc(var(--v) * -10px), 2px)); }
+   it, a scan line down the screen and a screen that brightens with the
+   voice. The frame itself stays put. */
 .tc-16-bars { background:color-mix(in srgb, #12122a, #34347a calc(var(--v) * 70%)); }
 .tc-16-bars::after {
   content:''; position:absolute; inset:0; pointer-events:none;
@@ -12627,6 +12626,9 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 [data-jv-state="listening"] .tc-mx-core { transform:scale(1); opacity:calc(.4 + .6 * var(--v)); }
 [data-jv-state="listening"] .tc-mx-rim { stroke-width:2px; opacity:calc(.5 + .5 * var(--v)); }
 [data-jv-state="listening"] .tc-rx-dia { transform:none; opacity:calc(.6 + .4 * var(--v)); }
-[data-jv-state="listening"] .tc-16-frame { transform:none; }
+/* The whole unit never moves while it listens, thinks or speaks: Cyberpunk's
+   jolt of the whole drawing is for when it rests. Its echo and its slices
+   still glitch inside it. */
+:is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-cy-all { animation:none; }
 
 @media (prefers-reduced-motion: reduce) { .tc, .tc *, .tc *::before, .tc *::after { animation:none !important; } }
