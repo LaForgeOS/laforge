@@ -960,7 +960,7 @@ const NICE = (() => {
     });
     sidebar.addEventListener('click', (e) => {
       if (!_isMobile()) return;
-      if (e.target.closest('.side-link, [data-home-link], .side-popover-item, .side-menu-id')) sidebar.classList.remove('open');
+      if (e.target.closest('.side-link, .side-voice, [data-home-link], .side-popover-item, .side-menu-id')) sidebar.classList.remove('open');
     });
 
     _initSidebarShips();
@@ -2556,6 +2556,7 @@ const NICE = (() => {
       document.documentElement.setAttribute('data-contrast', 'high');
     }
     if (typeof ChatStore !== 'undefined') ChatStore.init();
+    Utils.keepPageSettled();
     _initSidebar();
     _initSidebarDnD();
     _initSidebarKeyboard();

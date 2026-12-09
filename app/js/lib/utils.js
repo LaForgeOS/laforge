@@ -184,5 +184,41 @@ const Utils = (() => {
       : window.location.origin;
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, KEYS };
+  /* A phone's browser scrolls the whole page to lift a focused field over
+     the keyboard, and iOS Safari can leave it there when the keyboard
+     goes: after signing in, the top of the app was cut off and a blank
+     strip showed at its foot until a reload. The app's page does not
+     scroll (its overflow is hidden), so nothing can scroll it back by
+     hand. Put it back whenever it is scrolled, is not a page the reader
+     scrolls, and nothing is being typed in. */
+  const _NOT_TYPED = /^(?:checkbox|radio|button|submit|reset|range|file|color|image|hidden)$/;
+  function _typing() {
+    const a = document.activeElement;
+    if (!a || a === document.body) return false;
+    if (a.tagName === 'INPUT') return !_NOT_TYPED.test(a.type || '');
+    return a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable === true;
+  }
+  function settlePage() {
+    if (_typing() || !(window.scrollX || window.scrollY)) return false;
+    // The page's own overflow is the root's, or the body's when the root
+    // leaves it unset.
+    const of = (n) => (n ? getComputedStyle(n).overflowY : '');
+    const root = of(document.documentElement);
+    const page = root && root !== 'visible' ? root : of(document.body);
+    if (page !== 'hidden' && page !== 'clip') return false;
+    window.scrollTo(0, 0);
+    return true;
+  }
+  /* Settle after a field loses focus, after the screen changes, and when
+     the keyboard closes. A short wait lets focus land on the next field
+     first, so moving between two fields does not jolt the page. */
+  let _settling = 0;
+  function keepPageSettled() {
+    const soon = () => { clearTimeout(_settling); _settling = setTimeout(settlePage, 80); };
+    document.addEventListener('focusout', soon);
+    window.addEventListener('hashchange', soon);
+    if (window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener('resize', soon);
+  }
+
+  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, KEYS };
 })();

@@ -19,6 +19,8 @@ const VoiceView = (() => {
   let _onKey = null;
   let _watch = null;     // ResizeObserver on the stage
   let _onResize = null;
+  let _menu = null;      // MutationObserver on the sidebar: it opening or closing moves the stage
+  let _follow = 0;       // the frame that is following a slide, 0 when none is
 
   const _name = () => (typeof Conductor !== 'undefined' ? Conductor.name() : 'NICE');
   const _signedIn = () => !!State.get('user');
@@ -91,6 +93,16 @@ const VoiceView = (() => {
       if (typeof ResizeObserver === 'function') { _watch = new ResizeObserver(_place); _watch.observe(stage); }
       _onResize = () => _place();
       window.addEventListener('resize', _onResize);
+      // On a phone the page slides aside with the menu. That moves the
+      // stage without resizing it, so nothing above notices: follow the
+      // slide now (the screen may open while the menu is still closing)
+      // and whenever the menu opens or closes.
+      _track();
+      const side = document.getElementById('app-sidebar');
+      if (side && typeof MutationObserver === 'function') {
+        _menu = new MutationObserver(_track);
+        _menu.observe(side, { attributes: true, attributeFilter: ['class'] });
+      }
     }
 
     el.querySelector('#voice-stage').addEventListener('click', () => { if (typeof VoiceEngine !== 'undefined') VoiceEngine.interrupt(); });
@@ -133,6 +145,17 @@ const VoiceView = (() => {
     } catch (e) {
       console.warn('[NICE] voice model did not load:', e && e.message ? e.message : e);
     }
+  }
+
+  // Keep the centerpiece on the stage, frame by frame, for as long as a
+  // slide of the page takes (0.3s, with room to spare).
+  const SLIDE_MS = 450;
+  function _track() {
+    if (typeof requestAnimationFrame !== 'function') { _place(); return; }
+    if (_follow) cancelAnimationFrame(_follow);
+    const until = Date.now() + SLIDE_MS;
+    const step = () => { _place(); _follow = _el && Date.now() < until ? requestAnimationFrame(step) : 0; };
+    _follow = requestAnimationFrame(step);
   }
 
   // The centerpiece is a fixed layer the size CoreReactor's styles give
@@ -352,7 +375,9 @@ const VoiceView = (() => {
     if (_onKey) document.removeEventListener('keydown', _onKey);
     if (_onResize) window.removeEventListener('resize', _onResize);
     if (_watch) { try { _watch.disconnect(); } catch {} }
-    _onKey = null; _onResize = null; _watch = null; _fatal = false; _picking = false;
+    if (_menu) { try { _menu.disconnect(); } catch {} }
+    if (_follow && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_follow);
+    _onKey = null; _onResize = null; _watch = null; _menu = null; _follow = 0; _fatal = false; _picking = false;
     if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
     const root = document.documentElement;
     root.classList.remove('voice-on');
