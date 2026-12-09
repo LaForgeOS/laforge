@@ -357,6 +357,21 @@ describe('VoiceView, placing the centerpiece', () => {
     expect(xy()).toEqual(['195px', '300px']);
   });
 
+  it('is placed against the page while the open menu slides the page aside', async () => {
+    // The page holds the centerpiece; a transform on it makes it the frame
+    // the fixed centerpiece is placed in, so the slide must not count twice.
+    const main = document.createElement('main'); main.className = 'app-main';
+    main.style.transform = 'translateX(280px)';
+    const re = document.createElement('div'); re.id = 'jv-pp-reactor';
+    main.appendChild(re); document.body.appendChild(main);
+    HTMLElement.prototype.getBoundingClientRect.mockImplementation(function () {
+      return this.id === 'voice-stage' ? where : this === main ? { left: 280, top: 0, width: 390, height: 844 } : { left: 0, top: 0, width: 0, height: 0 };
+    });
+    await open();
+    expect(xy()).toEqual(['195px', '300px']);
+    main.remove();
+  });
+
   it('stops following once the screen is left', async () => {
     await open();
     VoiceView.destroy();
@@ -364,6 +379,43 @@ describe('VoiceView, placing the centerpiece', () => {
     side.classList.remove('open');
     await frames();
     expect(xy()).toEqual(['', '']);
+  });
+});
+
+describe('VoiceView, when a turn goes wrong', () => {
+  const status = () => el.querySelector('#voice-status');
+  // The engine reports the error, then listens again at once.
+  const fail = (code) => { engine.opts.onError(code); engine.opts.onState('listening'); };
+
+  it('keeps the reason on screen while it listens again', async () => {
+    await open();
+    fail('voice-blocked');
+    expect(status().textContent).toMatch(/holding the sound back/);
+    expect(status().classList.contains('is-problem')).toBe(true);
+    fail('busy');
+    expect(status().textContent).toMatch(/already on its way/);
+  });
+
+  it('puts listening back once the user speaks again', async () => {
+    await open();
+    fail('no-reply');
+    engine.opts.onHeard('');
+    expect(status().textContent).toMatch(/No reply came back/);
+    engine.opts.onHeard('try again');
+    expect(status().textContent).toBe('Listening…');
+    expect(status().classList.contains('is-problem')).toBe(false);
+  });
+
+  it('gives way to the next state, and says nothing for a turn the user spoke over', async () => {
+    await open();
+    fail('voice-credit');
+    engine.opts.onState('thinking');
+    expect(status().textContent).toBe('Thinking…');
+    engine.opts.onState('listening');
+    expect(status().textContent).toBe('Listening…');
+    engine.opts.onError('stopped');
+    engine.opts.onState('listening');
+    expect(status().textContent).toBe('Listening…');
   });
 });
 

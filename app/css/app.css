@@ -402,6 +402,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn,
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn-nice { color: #d4a017; }
+/* The phone's top bar in the sidebar's own color (the shared default is near white). */
+[data-theme="rx-78-2"] .app-mobile-bar { background:#2b4e8c; }
+[data-theme="16bit"] .app-mobile-bar { background:#0d1526; }
 /* Sidebar utility icons — boost contrast against Federation blue background */
 [data-theme="rx-78-2"] .app-sidebar #app-sidebar-toggle,
 [data-theme="rx-78-2"] .app-sidebar .side-history-btn:not(:disabled) { color: #d4a017; }
@@ -11763,20 +11766,24 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 .voice-view:is([data-state="speaking"], [data-state="thinking"]) .voice-stage { cursor:pointer; }
 .voice-stage:focus-visible { outline:2px solid var(--accent); outline-offset:-4px; }
 .voice-orb { display:block; width:min(300px, 60%); aspect-ratio:1; filter:brightness(calc(1 + .35 * var(--voice-level, 0))); transition:filter .15s linear, opacity .2s; }
-.voice-view[data-state="speaking"] .voice-orb { transform:scale(calc(1 + .22 * var(--jv-vol, 0))); }
+/* Like every theme's centerpiece, the plain one holds its size: the voice shows as light. */
+.voice-view[data-state="speaking"] .voice-orb { filter:brightness(calc(1 + .45 * var(--jv-vol, 0))); }
 .voice-view[data-state="thinking"] .voice-orb { animation:voice-think 1.3s ease-in-out infinite; }
-.voice-view:is([data-state="muted"], [data-state="off"]) .voice-orb { opacity:.4; transform:none; }
-@keyframes voice-think { 0%, 100% { transform:scale(.94); } 50% { transform:scale(1.04); } }
+.voice-view:is([data-state="muted"], [data-state="off"]) .voice-orb { opacity:.4; }
+@keyframes voice-think { 0%, 100% { opacity:.6; } 50% { opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .voice-view[data-state="thinking"] .voice-orb { animation:none; } }
 /* The words keep one height whatever they say (a status line, two lines of
    what was heard, four of the reply), so the centerpiece above them never
    moves or changes size as text comes and goes. */
-.voice-words { --said-lines:4; flex-shrink:0; width:100%; max-width:680px; height:calc(1.5 * var(--text-sm) + 6px + 2 * var(--lh-snug) * var(--text-sm) + 6px + var(--said-lines) * var(--lh-snug) * var(--text-base)); overflow:hidden; margin:0 auto; padding:0 24px; text-align:center; position:relative; z-index:1; }
+.voice-words { --said-lines:4; --w-sm:var(--text-sm); --w-base:var(--text-base); --w-lh:var(--lh-snug); --w-status:1.5; flex-shrink:0; width:100%; max-width:680px; height:calc(var(--w-status) * var(--w-sm) + 6px + 2 * var(--w-lh) * var(--w-sm) + 6px + var(--said-lines) * var(--w-lh) * var(--w-base)); overflow:hidden; margin:0 auto; padding:0 24px; text-align:center; position:relative; z-index:1; }
 @media (max-height: 700px) { .voice-words { --said-lines:3; } }
-.voice-status { min-height:1.5em; margin:0 0 6px; color:var(--text-muted); font-size:var(--text-sm); }
+/* 16-BIT sets its own pixel text (10px on lines twice as tall, 8px and 1.5 on a phone): the block is measured in it. */
+[data-theme="16bit"] .voice-words { --w-sm:10px; --w-base:10px; --w-lh:2; --w-status:2; }
+@media (max-width:640px) { [data-theme="16bit"] .voice-words { --w-sm:8px; --w-base:8px; --w-lh:1.5; --w-status:1.5; } }
+.voice-status { min-height:1.5em; margin:0 0 6px; color:var(--text-muted); font-size:var(--w-sm); }
 .voice-status.is-problem { color:var(--text); }
-.voice-heard { margin:0; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-snug); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
-.voice-said { margin:6px 0 0; color:var(--text); color:color-mix(in srgb, var(--text) 80%, var(--text-muted)); font-size:var(--text-base); font-weight:var(--fw-regular, 400); line-height:var(--lh-snug); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--said-lines); overflow:hidden; }
+.voice-heard { margin:0; color:var(--text-muted); font-size:var(--w-sm); line-height:var(--w-lh); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.voice-said { margin:6px 0 0; color:var(--text); color:color-mix(in srgb, var(--text) 80%, var(--text-muted)); font-size:var(--w-base); font-weight:var(--fw-regular, 400); line-height:var(--w-lh); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--said-lines); overflow:hidden; }
 .voice-controls { display:flex; align-items:center; justify-content:center; gap:12px; flex-shrink:0; padding:16px 16px 28px; position:relative; z-index:1; }
 .voice-btn {
   display:inline-flex; align-items:center; justify-content:center; min-width:44px; height:44px; padding:0 18px;
@@ -11816,11 +11823,17 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 .voice-option span { color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .voice-option:hover { background:var(--tint, var(--surface)); }
 .voice-option:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-.voice-option[aria-pressed="true"] { border-color:#a596ff; box-shadow:inset 0 0 0 1px #a596ff; }
+/* The voice in use is marked in the theme's own color; NICE, black on white, keeps its violet. */
+.voice-option[aria-pressed="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+:is([data-theme="nice"], [data-theme="nice-dark"]) .voice-option[aria-pressed="true"] { border-color:#a596ff; box-shadow:inset 0 0 0 1px #a596ff; }
 
 /* The themed centerpiece, sized to the stage. It keeps that size while the
    user talks: their voice shows inside and around it, never as its size. */
 html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); height:var(--voice-core, min(620px, 85vmin)); }
+/* JARVIS is drawn at a fixed size (its outer ring 580px across): on a stage
+   smaller than that, a phone's, it is scaled down to fit (--voice-fit, from the view). */
+html.voice-on[data-theme="jarvis"] .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
+html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
 
 /* The conductor's own conversation (#/nice). */
 .nc-browse[hidden] { display:none; }
@@ -12144,6 +12157,9 @@ html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); heig
 [data-jv-state="streaming"] .jv-pp-reactor:has(> .tc) { animation:none; }
 [data-jv-state="speaking"] .jv-pp-reactor:has(> .tc) { opacity:1; }
 .app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .tc { opacity:.5; }
+/* HAL's eye and the JARVIS reactor dim the same way while the microphone is off. */
+.app-main:has(.voice-view) .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
+.app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .jv-pp-reactor > :not(.tc) { opacity:.5; }
 .app-main:has(.voice-view[data-state="off"]) .tc * { animation-play-state:paused; }
 /* What turns or swells does so about the middle of the drawing. */
 .tc-lc-glow, .tc-gr-arcs, .tc-gr-ticks, .tc-gr-eye, .tc-mx-ring, .tc-mx-core, .tc-cy-all,

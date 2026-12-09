@@ -69,9 +69,11 @@ describe('ThemeCores', () => {
     ['hal-9000', 'jarvis'].forEach(id =>
       expect(theme).toContain('[data-theme="' + id + '"][data-jv-state="streaming"] .jv-pp-reactor { animation:none; }'));
     // The voice never moves or resizes a unit's outer shape.
-    const outer = /\.(?:tc|tc-16-frame|tc-cy-all|jv-pp-reactor)\s*\{[^}]*(?:transform|scale|translate)\s*:[^;}]*var\(--(?:v|jv-vol)/;
+    const outer = /\.(?:tc|tc-16-frame|tc-cy-all|jv-pp-reactor|voice-orb)\s*\{[^}]*(?:transform|scale|translate)\s*:[^;}]*var\(--(?:v|jv-vol)/;
     expect(outer.test(css)).toBe(false);
     expect(outer.test(theme)).toBe(false);
+    // Nor does thinking, in the plain core a theme the user made gets.
+    expect(css).not.toMatch(/@keyframes voice-think \{[^}]*scale/);
     expect(css).toContain(':is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-cy-all { animation:none; }');
   });
 

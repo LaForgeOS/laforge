@@ -102,6 +102,17 @@ describe('LocalVoice.speak', () => {
     expect(reactor.vols.at(-1)).toBe(0);
   });
 
+  it('ends at once when the last piece was heard before the model was done', async () => {
+    const onEnd = vi.fn();
+    const done = LocalVoice.speak('Hello there.', { voice: 'Delia' }, { onEnd });
+    await flush();
+    ctx.currentTime = 30; // everything queued has played out
+    tts.release();
+    await done;
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(LocalVoice.isSpeaking()).toBe(false);
+  });
+
   it('keeps the speed in the model\'s range and leaves out a voice the model does not have', async () => {
     LocalVoice.speak('Hi.', { voice: 'Nobody', speed: 3 }, {});
     await flush();

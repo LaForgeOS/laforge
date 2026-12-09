@@ -179,9 +179,29 @@ const VoiceView = (() => {
     const r = stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const root = document.documentElement.style;
-    root.setProperty('--reactor-x', Math.round(r.left + r.width / 2) + 'px');
-    root.setProperty('--reactor-y', Math.round(r.top + r.height / 2) + 'px');
-    root.setProperty('--voice-core', Math.max(120, Math.round(Math.min(r.width, r.height) * 0.92)) + 'px');
+    const [ox, oy] = _origin();
+    root.setProperty('--reactor-x', Math.round(r.left + r.width / 2 - ox) + 'px');
+    root.setProperty('--reactor-y', Math.round(r.top + r.height / 2 - oy) + 'px');
+    const core = Math.max(120, Math.round(Math.min(r.width, r.height) * 0.92));
+    root.setProperty('--voice-core', core + 'px');
+    // A centerpiece drawn at a fixed size (the JARVIS reactor and its
+    // rings, 590px across) is scaled by this to fit a smaller stage.
+    root.setProperty('--voice-fit', Math.min(1, core / JV_SIZE).toFixed(3));
+  }
+  const JV_SIZE = 590;
+
+  // The centerpiece is fixed, so it is placed against the screen; but while
+  // the phone menu is open the page it lives in is slid aside by a transform,
+  // and then it is placed against the page instead.
+  function _origin() {
+    const re = document.getElementById('jv-pp-reactor');
+    const host = re && re.parentElement;
+    if (!host || host === document.body || host === document.documentElement) return [0, 0];
+    const cs = getComputedStyle(host);
+    const none = (v) => !v || v === 'none';
+    if (none(cs.transform) && none(cs.filter) && none(cs.perspective)) return [0, 0];
+    const h = host.getBoundingClientRect();
+    return [h.left + (host.clientLeft || 0), h.top + (host.clientTop || 0)];
   }
 
   /* ── The conversation ── */
@@ -198,7 +218,11 @@ const VoiceView = (() => {
       ask: (text) => NiceChatView.voiceTurn(text),
       stopAsk: () => NiceChatView.stopVoiceTurn(),
       onState: _onState,
-      onHeard: (text) => { _text('#voice-heard', text); },
+      onHeard: (text) => {
+        _text('#voice-heard', text);
+        // The user speaks again: what went wrong last turn has been read.
+        if (text && _problem) { _problem = false; _say(STATUS.listening); }
+      },
       onSaid: (text) => { _text('#voice-said', VoiceEngine.speakable(text)); },
       onLevel: (v) => { if (_el) _el.querySelector('.voice-view')?.style.setProperty('--voice-level', v.toFixed(3)); },
       onError: _onError,
@@ -213,7 +237,10 @@ const VoiceView = (() => {
     // A new turn clears the last one's words as the user starts speaking.
     if (state === 'listening') _text('#voice-heard', '');
     if (state === 'thinking') _text('#voice-said', '');
-    if (state !== 'off' || !_fatal) _say(STATUS[state] || '');
+    // A turn that went wrong goes straight back to listening: its reason
+    // stays up until the user speaks again (or the state moves on).
+    if (state === 'listening' && _problem) { /* keep it */ }
+    else if (state !== 'off' || !_fatal) { _problem = false; _say(STATUS[state] || ''); }
     const mute = _el.querySelector('#voice-mute');
     if (mute) {
       const off = VoiceEngine.muted();
@@ -226,10 +253,12 @@ const VoiceView = (() => {
     _fatal = false;
   }
 
-  let _fatal = false; // an error that ended the conversation: its words stay up
+  let _fatal = false;   // an error that ended the conversation: its words stay up
+  let _problem = false; // one the conversation carries on after: up until the user speaks
   function _onError(code) {
     if (code === 'stopped') return; // the user spoke over it: nothing to say
     _fatal = code === 'mic-blocked' || code === 'speech-unreachable';
+    _problem = !_fatal;
     _say(ERRORS[code] || ERRORS['no-reply'], true);
   }
 
@@ -390,13 +419,14 @@ const VoiceView = (() => {
     if (_watch) { try { _watch.disconnect(); } catch {} }
     if (_menu) { try { _menu.disconnect(); } catch {} }
     if (_follow && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_follow);
-    _onKey = null; _onResize = null; _watch = null; _menu = null; _follow = 0; _fatal = false; _picking = false;
+    _onKey = null; _onResize = null; _watch = null; _menu = null; _follow = 0; _fatal = false; _problem = false; _picking = false;
     if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
     const root = document.documentElement;
     root.classList.remove('voice-on');
     root.style.removeProperty('--reactor-x');
     root.style.removeProperty('--reactor-y');
     root.style.removeProperty('--voice-core');
+    root.style.removeProperty('--voice-fit');
     _el = null;
   }
 
