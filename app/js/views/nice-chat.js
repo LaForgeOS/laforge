@@ -627,8 +627,10 @@ const NiceChatView = (() => {
       // Escape ends a recording and keeps what was said in the box.
       else if (e.key === 'Escape' && _rec) { e.preventDefault(); e.stopPropagation(); _stopRec(); }
     });
-    input.addEventListener('input', () => { _draft[_place()] = input.value; _grow(input); _paintContext(); });
-    _el.querySelector('#nc-stop')?.addEventListener('click', () => _stop(_route.id));
+    // The page stays on screen a moment after it is left (the router fades
+    // it out), so a key or click there then does nothing rather than throw.
+    input.addEventListener('input', () => { if (!_route) return; _draft[_place()] = input.value; _grow(input); _paintContext(); });
+    _el.querySelector('#nc-stop')?.addEventListener('click', () => { if (_route) _stop(_route.id); });
     const picker = _el.querySelector('#nc-file');
     _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
     picker?.addEventListener('change', () => { const list = [...picker.files]; picker.value = ''; _addFiles(list); });
@@ -1029,8 +1031,10 @@ const NiceChatView = (() => {
     if (change.type === 'conductor') { if (_route.kind === 'chat') _repaintKeepingFocus(); return; }
     // A chat came to stand beside the conductor, or left.
     if (change.type === 'conductor-panes') { _paintPanes(); return; }
-    // One of the chats beside it moved on.
+    // One of the chats beside it moved on, or was renamed, moved, put away
+    // or deleted: its pane follows (or goes).
     if (_route.conductor && change.type === 'message' && change.chatId !== _route.id) { _paintPanes(); return; }
+    if (_route.conductor && change.type === 'chat' && change.id !== _route.id) { _paintPanes(); return; }
     if (_route.kind === 'chat') {
       // A reply landing grows the conversation: a long message's price follows.
       if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintContext(); return; }
@@ -1166,6 +1170,9 @@ const NiceChatView = (() => {
       if (_browseDraft[place]) ChatStore.setChatBrowse(chatId, true);
       delete _browseDraft[place];
     }
+    // A chat opened empty (New chat) keeps the model its first message went
+    // to, so it doesn't follow the model picked later in another chat.
+    else if (!ChatStore.chat(chatId)?.model) ChatStore.setChatModel(chatId, model);
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
     if (sent && files.length) _sentFiles.set(sent.id, files);
     _reply(chatId, model, null);

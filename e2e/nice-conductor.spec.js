@@ -1,0 +1,144 @@
+import { test, expect } from '@playwright/test';
+
+/**
+ * NICE at work across projects and chats, at a phone's, a tablet's and a
+ * desktop's size: a project made and named, a chat in it and a loose one,
+ * then NICE (#/nice) sending into a chat and starting one in the project
+ * on a model it picks. The model is a stand-in answering nice-ai's calls
+ * here: nothing reaches a real model. Pinned:
+ *   - each reply lands in its chat, and NICE's own message there is marked as its,
+ *   - NICE's steps and replies say what it did,
+ *   - beside NICE, the chats it wrote in show whole: its conversation keeps
+ *     room to read, each chat is wide enough to read and keeps its title,
+ *     and nothing spills off the page,
+ *   - nothing on the page throws.
+ */
+
+const SIZES = {
+  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true },
+  desktop: { viewport: { width: 1440, height: 900 } },
+};
+
+const said = (m) => typeof m.content === 'string' ? m.content : (m.content || []).filter(p => p.type === 'text').map(p => p.text).join('\n');
+const isAsk = (m) => m.role === 'user' && !(Array.isArray(m.content) && m.content.some(p => p.type === 'tool_result'));
+
+// What the stand-in model says to one call to nice-ai.
+function answer(body) {
+  const conv = body.messages.slice(1);
+  let at = conv.length - 1;
+  while (at > 0 && !isAsk(conv[at])) at--;
+  const ask = said(conv[at]);
+  if (!(body.tools || []).length) return { text: 'Noted: ' + ask.slice(0, 60) };
+  const got = conv.slice(at + 1).flatMap(m => Array.isArray(m.content) ? m.content.filter(p => p.type === 'tool_result') : []).map(p => JSON.parse(p.content));
+  const use = (name, input) => ({ tool: { type: 'tool_use', id: 'toolu_' + got.length + '_' + name, name, input } });
+  if (got.length === 0) return use('list_projects_and_chats', {});
+  const project = got[0].projects[0];
+  if (got.length === 1 && /^ask/i.test(ask)) return use('send_to_chat', { chat_id: project.chats[0].id, message: 'Make it shorter.' });
+  if (got.length === 1) return use('start_chat', { message: 'Write a tagline.', model: 'Claude Haiku', project_id: project.id, title: 'Tagline' });
+  return { text: 'Done: ' + (got[1].error || got[1].reply) };
+}
+
+async function standIn(page) {
+  // The stand-in user is not a real account: nothing goes to the server for it.
+  await page.route(/supabase\.co\//, (route) => route.abort());
+  await page.route(/\/functions\/v1\/nice-ai/, async (route) => {
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const body = JSON.parse(route.request().postData() || '{}');
+    const r = answer(body);
+    if (body.stream) {
+      const ev = (d) => `event: message\ndata: ${JSON.stringify(d)}\n\n`;
+      return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'text/event-stream' }, body: ev({ type: 'content_block_delta', delta: { type: 'text_delta', text: r.text } }) + ev({ type: 'message_delta', delta: { stop_reason: 'end_turn' } }) + ev({ type: 'message_stop' }) });
+    }
+    return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: JSON.stringify({ content: [r.tool || { type: 'text', text: r.text }], stop_reason: r.tool ? 'tool_use' : 'end_turn', model: body.model, usage: { input_tokens: 100, output_tokens: 20 } }) });
+  });
+}
+
+const send = async (page, text) => { await page.fill('#nc-input', text); await page.press('#nc-input', 'Enter'); };
+// The page swapped in (the router fades the last one out first).
+const drawn = (page) => page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('#nc-input'), null, { timeout: 15000 });
+// The open chat's reply has landed.
+const settled = (page) => page.waitForFunction(() => {
+  const d = JSON.parse(localStorage.getItem(Utils.KEYS.chats('nice-e2e')) || 'null');
+  const id = decodeURIComponent(location.hash.split('/').pop());
+  const c = d && (location.hash === '#/nice' ? d.chats.find(x => x.conductor) : d.chats.find(x => x.id === id));
+  const m = (c && d.messages[c.id]) || [];
+  const last = m[m.length - 1];
+  return !!last && last.role === 'assistant' && !last.status && !document.querySelector('#nc-stop');
+}, null, { timeout: 15000 });
+const store = (page) => page.evaluate(() => {
+  const d = JSON.parse(localStorage.getItem(Utils.KEYS.chats('nice-e2e')));
+  return { projects: d.projects.map(p => p.name), chats: d.chats.filter(c => !c.conductor).map(c => ({ title: c.title, model: c.model, inProject: !!c.project_id, msgs: (d.messages[c.id] || []).map(m => m.role + (m.from ? '/' + m.from : '') + ':' + (m.status || 'ok')) })) };
+});
+
+for (const [size, device] of Object.entries(SIZES)) {
+  test.describe(`NICE across projects and chats, ${size}`, () => {
+    test.use(device);
+
+    test('makes a project and chats, then NICE works in them and shows them beside it', async ({ page }) => {
+      test.setTimeout(90000);
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await standIn(page);
+      await page.goto('./#/');
+      await page.waitForFunction(() => typeof NiceChatView !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
+      await page.evaluate(() => { State.set('user', { id: 'nice-e2e', email: 'nice@e2e.test' }); State.set('guestMode', false); });
+
+      // A project, named as it is made, with a chat in it; a loose chat.
+      await page.evaluate(() => NiceChatView.newProject());
+      await page.waitForSelector('.side-rename');
+      await page.keyboard.type('Launch site');
+      await page.keyboard.press('Enter');
+      await drawn(page);
+      await send(page, 'Draft the pricing page');
+      await settled(page);
+      await page.evaluate(() => NiceChatView.newChat(null));
+      await drawn(page);
+      await send(page, 'Name a coffee shop');
+      await settled(page);
+
+      // NICE sends into the project's chat, then starts one there on the model it picks.
+      await page.evaluate(() => Router.navigate('#/nice'));
+      await drawn(page);
+      await page.waitForSelector('.nc-head-conductor');
+      await send(page, 'ask the pricing chat to make it shorter');
+      await settled(page);
+      await send(page, 'start a tagline chat');
+      await settled(page);
+      await expect(page.locator('.nc-pane')).toHaveCount(2);
+
+      const s = await store(page);
+      expect(s.projects).toEqual(['Launch site']);
+      expect(s.chats.find(c => c.title === 'Draft the pricing page')).toMatchObject({ inProject: true, msgs: ['user:ok', 'assistant:ok', 'user/conductor:ok', 'assistant:ok'] });
+      // Opened empty by New chat, it keeps the model its first message went to.
+      expect(s.chats.find(c => c.title === 'Name a coffee shop')).toMatchObject({ inProject: false, model: 'gemini-2-5-flash', msgs: ['user:ok', 'assistant:ok'] });
+      expect(s.chats.find(c => c.title === 'Tagline')).toMatchObject({ inProject: true, model: 'claude-5-5-haiku', msgs: ['user/conductor:ok', 'assistant:ok'] });
+      const steps = await page.locator('.nc-thread .nc-step').allTextContents();
+      expect(steps).toEqual(['Looked over your projects and chats', 'Asked Gemini 3.5 Flash-Lite in "Draft the pricing page"', 'Looked over your projects and chats', 'Started a chat with Claude Haiku 5.5: "Tagline"']);
+      await expect(page.locator('.nc-thread .nc-msg-assistant').last()).toContainText('Done: Noted: Write a tagline.');
+
+      const box = await page.evaluate(() => {
+        const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+        const stage = r(document.querySelector('.nc-stage'));
+        const panes = document.querySelector('#nc-panes');
+        return {
+          stage, thread: r(document.querySelector('#nc-thread')), panes: r(panes),
+          each: [...panes.querySelectorAll('.nc-pane')].map(p => ({ w: p.getBoundingClientRect().width, title: p.querySelector('.nc-pane-title').getBoundingClientRect().width })),
+          wide: document.documentElement.scrollWidth <= innerWidth,
+        };
+      });
+      // Its conversation keeps a third of the stage or more, and the chats stay inside it.
+      expect(box.thread.h).toBeGreaterThanOrEqual(box.stage.h / 3);
+      expect(box.panes.b).toBeLessThanOrEqual(box.stage.b + 1);
+      expect(box.panes.r).toBeLessThanOrEqual(box.stage.r + 1);
+      // Each chat is wide enough to read, with its title showing.
+      for (const p of box.each) {
+        expect(p.w).toBeGreaterThanOrEqual(Math.min(280, box.panes.w * 0.7));
+        expect(p.title).toBeGreaterThanOrEqual(40);
+      }
+      expect(box.wide).toBe(true);
+      expect(errors).toEqual([]);
+    });
+  });
+}
