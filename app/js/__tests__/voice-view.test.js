@@ -13,7 +13,9 @@
  *   - the microphone is off while the list is open, and back as it was after,
  *   - picking the theme's own voice keeps nothing, so it follows the theme,
  *   - the centerpiece is put back over the stage when the menu opens or
- *     closes, since on a phone that slides the page without resizing it.
+ *     closes, since on a phone that slides the page without resizing it,
+ *   - the tap that opens the screen, and any tap on it, takes the browser's
+ *     leave to play sound; a tap elsewhere does not.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -24,6 +26,8 @@ loadModule('lib/chat-store.js');
 loadModule('lib/conductor.js');
 loadModule('lib/core-voice.js');
 loadModule('views/voice.js');
+// jsdom plays no sound: the taps in these tests are counted, not played.
+CoreVoice.prime = vi.fn();
 
 const VOICES = [
   { name: 'Delia', gender: 'female', locale: 'en-us', description: 'Low, grounded and quick to the point.' },
@@ -360,5 +364,32 @@ describe('VoiceView, placing the centerpiece', () => {
     side.classList.remove('open');
     await frames();
     expect(xy()).toEqual(['', '']);
+  });
+});
+
+describe('leave to play sound', () => {
+  const prime = CoreVoice.prime;
+  beforeEach(() => { prime.mockClear(); });
+  const tap = (html, sel) => {
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    document.body.appendChild(box);
+    box.querySelector(sel).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    box.remove();
+  };
+
+  it('is taken by the tap on the talk button', () => {
+    tap('<a class="side-voice"><svg><use></use></svg></a>', 'svg');
+    expect(prime).toHaveBeenCalledTimes(1);
+  });
+
+  it('is taken by a tap anywhere on the voice screen', () => {
+    tap('<div class="voice-view"><button class="x">Mute</button></div>', '.x');
+    expect(prime).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not taken by a tap elsewhere in the app', () => {
+    tap('<a class="side-link">Chats</a>', '.side-link');
+    expect(prime).not.toHaveBeenCalled();
   });
 });

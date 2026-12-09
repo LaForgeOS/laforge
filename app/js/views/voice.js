@@ -52,7 +52,20 @@ const VoiceView = (() => {
     'voice-credit': 'Not enough credit for the voice. The reply is on screen.',
     'voice-signed-out': 'The voice could not be played. The reply is on screen.',
     'voice-unavailable': 'The voice could not be played. The reply is on screen.',
+    'voice-blocked': 'The browser is holding the sound back. Tap the screen once, then say it again. The reply is on screen.',
   };
+
+  // A browser, on a phone above all, plays no sound the user has not asked
+  // for with a tap, and a reply comes seconds after the last one. The tap
+  // that opens this screen, and any tap on it, is that leave: CoreVoice
+  // takes it there and then, so the replies that follow can be heard.
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      const t = e.target;
+      if (!t || !t.closest || !t.closest('.side-voice, .voice-view')) return;
+      if (typeof CoreVoice !== 'undefined' && CoreVoice.prime) CoreVoice.prime();
+    }, true);
+  }
 
   /* ── Render ── */
   function render(el) {
