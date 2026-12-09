@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * A project's instructions at a phone's, a tablet's and a desktop's size:
+ * A project's instructions and files at a phone's, a tablet's and a desktop's size:
  * written on the project's page, saved with ⌘/Ctrl+Enter, shown under its
  * name, and sent with a message in one of its chats. The model is a
  * stand-in answering nice-ai's calls here: nothing reaches a real model.
@@ -77,11 +77,25 @@ for (const [size, device] of Object.entries(SIZES)) {
       expect(top.name).toBeGreaterThanOrEqual(top.hero);
       await page.screenshot({ path: test.info().outputPath(`saved-${size}.png`) });
 
+      // A file with a long name: the list fits, and the file goes too.
+      await page.setInputFiles('#nc-pfile', { name: 'wholesale-price-list-for-cafes-and-shops-2026.csv', mimeType: 'text/csv', buffer: Buffer.from('bag,price\n250g,9.50\n1kg,32.00\n') });
+      await expect(page.locator('.nc-pfile-name')).toHaveText('wholesale-price-list-for-cafes-and-shops-2026.csv');
+      const list = await page.evaluate(() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect();
+        return { row: r('.nc-pfile'), x: r('.nc-pfile .nc-file-x'), page: document.documentElement.scrollWidth };
+      });
+      expect(list.row.right).toBeLessThanOrEqual(width);
+      expect(list.x.right).toBeLessThanOrEqual(list.row.right);
+      expect(list.page).toBeLessThanOrEqual(width);
+      await page.evaluate(() => { document.querySelector('.nc-hero-project').scrollTop = 0; });
+      await page.screenshot({ path: test.info().outputPath(`files-${size}.png`) });
+
       await page.fill('#nc-input', 'Price a 250g bag');
       await page.press('#nc-input', 'Enter');
       await expect.poll(() => systems.length).toBe(1);
       expect(systems[0]).toContain('This chat is in the user\'s project "Roastery"');
       expect(systems[0]).toContain('<project_instructions>\n' + RULES + '\n</project_instructions>');
+      expect(systems[0]).toContain('<project_file name="wholesale-price-list-for-cafes-and-shops-2026.csv">\nbag,price\n250g,9.50\n1kg,32.00\n\n</project_file>');
       expect(errors).toEqual([]);
     });
   });
