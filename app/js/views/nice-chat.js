@@ -177,7 +177,7 @@ const NiceChatView = (() => {
     // Once a visit, the kept files of messages that are gone go too.
     if (!_pruned && typeof FileStore !== 'undefined' && State.get('user')) {
       _pruned = true;
-      setTimeout(() => { if (State.get('user')) FileStore.prune(ChatStore.fileMessageIds()); }, 5000);
+      setTimeout(() => { if (typeof FileStore !== 'undefined' && State.get('user')) FileStore.prune(ChatStore.fileMessageIds()); }, 5000);
     }
 
     _onModels = () => _paintModel();
