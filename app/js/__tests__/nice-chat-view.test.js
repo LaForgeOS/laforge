@@ -452,7 +452,7 @@ describe('NiceChatView', () => {
     type('And now?');
     send();
     await flush();
-    expect(calls[1].opts.history[0]).toEqual({ role: 'user', content: '(Attached earlier, not sent again: shot.png)' });
+    expect(calls[1].opts.history[0]).toEqual({ role: 'user', content: "(Attached: shot.png. You read this file when this message was sent and your answer then came from it; it is not sent again, so you can't see it now. If a new question needs it, say so and ask for it to be attached again.)" });
     expect(calls[1].attachments).toBeUndefined();
   });
 
