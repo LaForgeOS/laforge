@@ -215,6 +215,25 @@ const Conductor = (() => {
     };
   }
 
+  /* ── Memory (MemoryStore) ── */
+  function remember(input) {
+    if (typeof MemoryStore === 'undefined') return { error: 'Memory is not available here.' };
+    if (!MemoryStore.enabled()) return { error: 'The user has turned memory off in Settings.' };
+    const r = MemoryStore.add(input && input.text, 'nice');
+    if (r.error === 'empty') return { error: 'There is nothing to remember in that.' };
+    if (r.error === 'full') return { error: 'Memory is full (' + MemoryStore.MAX_ITEMS + ' notes). Ask the user which to forget.' };
+    return { remembered: r.item.text, id: r.item.id };
+  }
+
+  function forget(input) {
+    if (typeof MemoryStore === 'undefined') return { error: 'Memory is not available here.' };
+    const id = String((input && input.memory_id) || '').replace(/^\[|\]$/g, '');
+    const item = MemoryStore.list().find(x => x.id === id);
+    if (!item) return { error: 'No note has that id.' };
+    MemoryStore.remove(id);
+    return { forgot: item.text };
+  }
+
   /* ── Tools ── */
   const TOOLS = [
     {
@@ -281,6 +300,30 @@ const Conductor = (() => {
       },
       run: (input) => startChat(input),
     },
+    {
+      id: 'nice-remember',
+      name: 'remember',
+      write: true,
+      description: 'Save a short note about the user for every chat to know from now on (it goes in Settings, under Memory, where the user can see and change it). Only when the user asks you to remember something, or plainly wants it kept: a fact or preference in their own words, not this conversation\'s details.',
+      schema: {
+        type: 'object',
+        properties: { text: { type: 'string', description: 'The note, one short sentence, e.g. "Writes in UK English."' } },
+        required: ['text'],
+      },
+      run: (input) => remember(input),
+    },
+    {
+      id: 'nice-forget',
+      name: 'forget',
+      write: true,
+      description: 'Remove one of the notes in the user\'s memory, by its id (the [id] before it in <user_memory>), when the user asks you to forget it or it is no longer true.',
+      schema: {
+        type: 'object',
+        properties: { memory_id: { type: 'string', description: 'The note\'s id.' } },
+        required: ['memory_id'],
+      },
+      run: (input) => forget(input),
+    },
   ];
   const IDS = TOOLS.map(t => t.id);
   const _byKey = new Map(TOOLS.flatMap(t => [[t.id, t], [t.name, t]]));
@@ -311,6 +354,11 @@ const Conductor = (() => {
       const m = i.model ? _modelFor(i.model) : null;
       return { kind: 'send', title: 'Started a chat' + (m ? ' with ' + _modelLabel(m) : '') + (i.title ? ': "' + _clip(i.title, 60) + '"' : '') };
     }
+    if (t.id === 'nice-remember') return { kind: 'memory', title: 'Remembered' + (i.text ? ': "' + _clip(i.text, 80) + '"' : '') };
+    if (t.id === 'nice-forget') {
+      const item = typeof MemoryStore !== 'undefined' ? MemoryStore.list().find(x => x.id === String(i.memory_id || '').replace(/^\[|\]$/g, '')) : null;
+      return { kind: 'memory', title: 'Forgot' + (item ? ': "' + _clip(item.text, 80) + '"' : ' a note') };
+    }
     const c = _findChat(i.chat_id || i.chat || i.title);
     if (t.id === 'nice-send') return { kind: 'send', title: c ? 'Asked ' + _modelLabel(c.model) + ' in "' + (c.title || 'New chat') + '"' : 'Tried to message a chat' };
     return { kind: 'look', title: c ? 'Read "' + (c.title || 'New chat') + '"' : 'Looked for a chat' };
@@ -326,6 +374,7 @@ const Conductor = (() => {
       + 'You sit above them: you can list the projects and chats, read any chat, send a message into a chat for its model to answer, and start a new chat on a model you choose. '
       + 'So the user can ask you what is going on without opening each chat, and can have you put one model to work or pass one model\'s work to another. '
       + 'A project can have instructions and files from the user (in list_projects_and_chats): every chat in it, one you start or send to included, already follows the instructions and reads the files, so do not repeat or paste them in your messages; keep to them when you choose what to ask a chat in that project. '
+      + 'You can keep notes about the user for every chat with remember, and take one away with forget: only when the user asks, or plainly wants something kept for later chats. '
       + 'Look before you answer or act: use list_projects_and_chats, then read_chat for the chats that matter, and say which chats your answer comes from. '
       + 'The list shows only the start of each chat\'s latest message: read_chat a chat before you quote it, sum it up or judge what it holds, and never fill in what you have not read. '
       + 'You can search the web too, with search_web: use it for anything current, or that the chats do not hold and you are not sure of, and say which pages the facts come from. '
@@ -343,5 +392,5 @@ const Conductor = (() => {
 
   function _reset() { _registered = false; }
 
-  return { DEFAULT, EVENT, STEPS, READ_MAX, IDS, name, themeName, customName, rename, voiceChoice, setVoice, overview, readChat, searchWeb, sendToChat, startChat, setRunner, register, describe, systemPrompt, _reset };
+  return { DEFAULT, EVENT, STEPS, READ_MAX, IDS, name, themeName, customName, rename, voiceChoice, setVoice, overview, readChat, searchWeb, sendToChat, startChat, remember, forget, setRunner, register, describe, systemPrompt, _reset };
 })();

@@ -147,14 +147,14 @@ describe('what the conductor sees', () => {
 });
 
 describe('the conductor\'s tools', () => {
-  it('registers its tools: three that read or search, two that write', async () => {
+  it('registers its tools: three that read or search, four that write', async () => {
     const made = [];
     globalThis.ToolRegistry = { register: (t) => made.push(t) };
     expect(Conductor.register()).toBe(true);
     Conductor.register();
     expect(made.map(t => t.id)).toEqual(Conductor.IDS);
     expect(made.map(t => [t.name, t.sideEffect])).toEqual([
-      ['list_projects_and_chats', false], ['read_chat', false], ['search_web', false], ['send_to_chat', true], ['start_chat', true],
+      ['list_projects_and_chats', false], ['read_chat', false], ['search_web', false], ['send_to_chat', true], ['start_chat', true], ['remember', true], ['forget', true],
     ]);
     const c = ChatStore.createChat({});
     ChatStore.addMessage(c.id, { role: 'user', text: 'Hello there' });

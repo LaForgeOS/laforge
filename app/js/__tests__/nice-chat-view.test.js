@@ -29,6 +29,7 @@ loadModule('lib/model-catalog.js');
 loadModule('lib/chat-store.js');
 loadModule('lib/conductor.js');
 loadModule('lib/chat-share.js');
+loadModule('lib/memory-store.js');
 loadModule('views/nice-chat.js');
 
 // The real OwnKeys (setup.js); a test below swaps in a stub and deletes it.
@@ -226,6 +227,16 @@ describe('NiceChatView', () => {
     el.querySelector('[data-act="pfile-x"]').click();
     expect('files' in ChatStore.project(p.id)).toBe(false);
     expect(el.querySelector('.nc-pfiles')).toBeNull();
+  });
+
+  it('tells every chat and NICE what is in memory', async () => {
+    MemoryStore.add('Prices in pounds');
+    mount('/');
+    type('Price a bag');
+    send();
+    await flush();
+    expect(calls[0].blueprint.config.system_prompt).toContain('- [' + MemoryStore.list()[0].id + '] Prices in pounds');
+    expect(calls[0].blueprint.config.system_prompt).toContain('Settings, under Memory');
   });
 
   it('starts a chat inside the project it was sent from, and lists it there', async () => {
@@ -2150,7 +2161,7 @@ describe('NiceChatView effort', () => {
     mount('/chat/' + c.id, { id: c.id });
     el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="retry"]`).click();
     await flush();
-    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.0874.', confirm: 'Retry' });
+    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.0876.', confirm: 'Retry' });
     expect(calls).toHaveLength(1);
     expect(calls[0].opts.maxCharge).toBeUndefined();
     delete globalThis.Confirm;

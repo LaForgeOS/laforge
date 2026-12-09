@@ -60,6 +60,26 @@ const SettingsView = (() => {
           <div class="settings-collapse-body" style="display:none" id="settings-theme-creator"></div>
         </div>
 
+        <!-- Memory (MemoryStore) -->
+        ${typeof MemoryStore !== 'undefined' ? `<div class="settings-section" id="settings-memory">
+          <h3 class="settings-section-title">Memory</h3>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-name">Use memory in chats</span>
+              <span class="settings-row-desc">Every chat knows these notes about you. They're kept on this device. Ask NICE to remember or forget one, or add your own.</span>
+            </div>
+            <label class="settings-switch">
+              <input type="checkbox" id="set-memory" ${MemoryStore.enabled() ? 'checked' : ''} aria-label="Use memory in chats" />
+              <span class="settings-slider"></span>
+            </label>
+          </div>
+          <ul class="memory-list" id="memory-list" aria-label="Notes in memory">${_memoryItemsHTML()}</ul>
+          <form class="memory-add" id="memory-add">
+            <input type="text" id="memory-text" class="memory-input" maxlength="${MemoryStore.ITEM_MAX}" placeholder="For example: I write in UK English" aria-label="A note to remember" autocomplete="off" />
+            <button type="submit" class="btn btn-sm">Add</button>
+          </form>
+        </div>` : ''}
+
         <!-- Notifications -->
         <div class="settings-section">
           <h3 class="settings-section-title">Notifications</h3>
@@ -310,7 +330,44 @@ const SettingsView = (() => {
     localStorage.setItem(Utils.KEYS.settings, JSON.stringify(settings));
   }
 
+  const _escM = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function _memoryItemsHTML() {
+    const items = MemoryStore.list();
+    if (!items.length) return '<li class="memory-empty">Nothing yet.</li>';
+    return items.map(x => `<li class="memory-item"><span class="memory-text">${_escM(x.text)}</span>${x.source === 'nice' ? '<span class="memory-from">from NICE</span>' : ''}<button type="button" class="memory-x" data-memory-remove="${_escM(x.id)}" aria-label="Forget: ${_escM(x.text)}"><svg class="icon icon-xs" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg></button></li>`).join('');
+  }
+
+  let _onMemory = null;
+  function _bindMemory(el) {
+    const box = el.querySelector('#settings-memory');
+    if (!box) return;
+    const paint = () => { const list = el.querySelector('#memory-list'); if (list) list.innerHTML = _memoryItemsHTML(); };
+    box.querySelector('#set-memory')?.addEventListener('change', (e) => MemoryStore.setEnabled(e.target.checked));
+    box.querySelector('#memory-add')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = box.querySelector('#memory-text');
+      const r = MemoryStore.add(input.value, 'user');
+      if (r.error === 'full' && typeof Notify !== 'undefined') Notify.send({ title: 'Memory is full', message: `It holds ${MemoryStore.MAX_ITEMS} notes. Forget one to add another.`, type: 'error' });
+      if (r.item) input.value = '';
+      input.focus();
+    });
+    box.addEventListener('click', (e) => {
+      const x = e.target.closest('[data-memory-remove]');
+      if (!x) return;
+      const items = [...box.querySelectorAll('[data-memory-remove]')];
+      const at = items.indexOf(x);
+      MemoryStore.remove(x.dataset.memoryRemove);
+      // Focus stays in the list: the next note's button, or the box.
+      const after = [...box.querySelectorAll('[data-memory-remove]')];
+      (after[Math.min(at, after.length - 1)] || box.querySelector('#memory-text'))?.focus();
+    });
+    if (_onMemory) document.removeEventListener(MemoryStore.EVENT, _onMemory);
+    _onMemory = () => paint();
+    document.addEventListener(MemoryStore.EVENT, _onMemory);
+  }
+
   function _bindEvents(el) {
+    _bindMemory(el);
     // Done: settings save on change, so this just returns the user to the
     // NICE chat.
     document.getElementById('btn-settings-done')?.addEventListener('click', () => {
@@ -504,6 +561,8 @@ const SettingsView = (() => {
   }
 
   function destroy() {
+    if (_onMemory && typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onMemory);
+    _onMemory = null;
     if (typeof ThemeCreatorView !== 'undefined' && ThemeCreatorView.destroy) {
       ThemeCreatorView.destroy();
     }

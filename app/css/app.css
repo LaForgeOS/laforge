@@ -4773,6 +4773,21 @@ html:not([data-theme]) .app-main,
 }
 .settings-danger { border-color:var(--color-error); }
 .settings-danger .settings-section-title { color:var(--color-error); }
+/* Settings → Memory: the notes every chat knows. */
+.memory-list { list-style:none; margin:4px 0 8px; padding:0; border-top:1px solid var(--border); }
+.memory-item, .memory-empty { display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid var(--border); font-size:var(--text-sm); color:var(--text); }
+.memory-empty { color:var(--text-muted); }
+.memory-text { flex:1; min-width:0; overflow-wrap:anywhere; }
+.memory-from { flex-shrink:0; color:var(--text-muted); font-size:var(--text-xs); }
+.memory-x { flex-shrink:0; display:inline-flex; padding:4px; border:none; border-radius:calc(var(--radius) * .5); background:none; color:var(--text-muted); cursor:pointer; }
+.memory-x:hover { color:var(--text); background:color-mix(in srgb, var(--text) 6%, transparent); }
+.memory-x:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.memory-add { display:flex; gap:8px; }
+.memory-input {
+  flex:1; min-width:0; padding:8px 10px; border:1px solid var(--border); border-radius:calc(var(--radius) * .5);
+  background:var(--surface, var(--bg)); color:var(--text); font:inherit; font-size:var(--text-sm);
+}
+.memory-input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .settings-danger-actions { display:flex; gap:.6rem; justify-content:flex-end; margin-top:.4rem; }
 .settings-collapse-toggle {
   display: flex; align-items: center; justify-content: space-between;
