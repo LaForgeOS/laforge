@@ -30,6 +30,7 @@ const NiceChatView = (() => {
   let _browseDraft = {};    // per-place web search switch before a chat exists
   let _instr = null;        // the project instructions being edited: { id, text }, so a redraw keeps them
   let _editing = null;      // a sent message being edited: { chatId, id, text }
+  let _pruned = false;      // FileStore.prune has run this visit
   let _sideOpen = false;    // the Browser panel beside a chat
   let _webPane = null;      // BrowserPanel mounted in it (desktop app)
   let _sideLive = false;    // desktop: the panel shows the shared browser, not the page text
@@ -173,6 +174,11 @@ const NiceChatView = (() => {
     _onStore = (e) => _storeChanged(e.detail || {});
     document.addEventListener(ChatStore.EVENT, _onStore);
     _show();
+    // Once a visit, the kept files of messages that are gone go too.
+    if (!_pruned && typeof FileStore !== 'undefined' && State.get('user')) {
+      _pruned = true;
+      setTimeout(() => { if (typeof FileStore !== 'undefined' && State.get('user')) FileStore.prune(ChatStore.fileMessageIds()); }, 5000);
+    }
 
     _onModels = () => _paintModel();
     State.onScoped('enabled_models', _onModels);
@@ -207,6 +213,11 @@ const NiceChatView = (() => {
     if (_exists()) {
       _shown = 'page';
       _paint();
+      // Its files, for the context meter and a later send.
+      if (_route.kind === 'chat' && _route.id) {
+        const id = _route.id;
+        _warmFiles(id).then(() => { if (_el && _route && _route.id === id) _paintContext(); });
+      }
       if (_focusChat && _route.kind === 'chat' && _route.id === _focusChat) {
         _focusChat = null;
         const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -505,7 +516,7 @@ const NiceChatView = (() => {
      text and files, and room for a long reply (TokenConfig.estimateMicros). null
      when it costs nothing here (free, or on the user's own key). */
   function _quoteFor(chatId, model, text, files) {
-    return _quoteOn(model, chatId ? _history(chatId, null, null) : [], text, files, chatId);
+    return _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
   }
   function _quoteOn(model, history, text, files, chatId) {
     if (!LLMConfig.cost(model) || typeof TokenConfig === 'undefined' || !TokenConfig.estimateMicros) return null;
@@ -551,7 +562,7 @@ const NiceChatView = (() => {
       else if (f.kind === 'text') parts.push({ type: 'text', text: String(f.text || '') });
       else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
     }
-    return ContextMeter.measure({ model, history: chat ? _history(chat.id, null, null) : [], reported, draft: { role: 'user', content: parts } });
+    return ContextMeter.measure({ model, history: chat ? _history(chat.id, null, null, model) : [], reported, draft: { role: 'user', content: parts } });
   }
 
   function _contextHTML(chat) {
@@ -1317,7 +1328,10 @@ const NiceChatView = (() => {
     // to, so it doesn't follow the model picked later in another chat.
     else if (!ChatStore.chat(chatId)?.model) ChatStore.setChatModel(chatId, model);
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
-    if (sent && files.length) _sentFiles.set(sent.id, files);
+    if (sent && files.length) {
+      _sentFiles.set(sent.id, files);
+      if (typeof FileStore !== 'undefined') FileStore.put(sent.id, files);
+    }
     _reply(chatId, model, null);
     if (_route.kind !== 'chat') Router.navigate('#/chat/' + encodeURIComponent(chatId));
   }
@@ -1335,16 +1349,64 @@ const NiceChatView = (() => {
   // message a file came with carries it (a retry without them is refused).
   // An earlier one the model did read then, so it doesn't disown what it
   // answered from it, and can't now, so a new question about it gets no guess.
-  function _attachedNote(m, names, answering) {
+  function _attachedNote(m, names, answering, gone) {
     if (answering) return `(Attached: ${names})`;
-    const many = m.files.length > 1, it = many ? 'them' : 'it';
-    return `(Attached: ${names}. You read ${many ? 'these files' : 'this file'} when this message was sent and your answer then came from ${it}; ${it} ${many ? 'are' : 'is'} not sent again, so you can't see ${it} now. If a new question needs ${it}, say so and ask for ${it} to be attached again.)`;
+    const left = gone || m.files.map(f => f.name);
+    if (!left.length) return `(Attached: ${names})`;
+    const many = left.length > 1, it = many ? 'them' : 'it';
+    const which = left.length === m.files.length ? '' : ` ${left.join(', ')} ${many ? 'are' : 'is'} not sent again.`;
+    return `(Attached: ${names}.${which} You read ${many ? 'these files' : 'this file'} when this message was sent and your answer then came from ${it}; ${it} ${many ? 'are' : 'is'} not sent again, so you can't see ${it} now. If a new question needs ${it}, say so and ask for ${it} to be attached again.)`;
   }
 
-  function _history(chatId, uptoId, answering) {
+  // Files stay in the conversation (FileStore keeps them across reloads):
+  // each later message sends earlier ones again, newest first, within
+  // what a send can bear: text files up to CARRY_TEXT characters, the
+  // latest CARRY_IMAGES images and the latest PDF; audio and video go only
+  // with their own message. A model that can't read a kind gets the name.
+  // Returns message id → the files to send with it.
+  const CARRY_TEXT = 60000;
+  const CARRY_IMAGES = 2;
+  const CARRY_PDFS = 1;
+  function _carried(msgs, upto, answering, model) {
+    const out = new Map();
+    let chars = 0, images = 0, pdfs = 0;
+    for (let i = upto - 1; i >= 0; i--) {
+      const m = msgs[i];
+      if (m.role !== 'user' || m.id === answering || !(m.files || []).length) continue;
+      const files = _sentFiles.get(m.id);
+      if (!files) continue;
+      const take = [];
+      for (const f of files) {
+        if (model && _unreadable(model, [f])) continue;
+        if (f.kind === 'text') { const n = String(f.text || '').length; if (chars + n > CARRY_TEXT) continue; chars += n; take.push(f); }
+        else if (f.kind === 'image' && images < CARRY_IMAGES) { images++; take.push(f); }
+        else if (f.kind === 'pdf' && pdfs < CARRY_PDFS) { pdfs++; take.push(f); }
+      }
+      if (take.length) out.set(m.id, take);
+    }
+    return out;
+  }
+
+  // The files of this chat's messages, from FileStore, for those not here
+  // yet (sent before this page loaded).
+  const _warming = new Map(); // chat id → its load on the way
+  function _warmFiles(chatId) {
+    if (!chatId || typeof FileStore === 'undefined') return Promise.resolve();
+    const need = ChatStore.messages(chatId).filter(m => m.role === 'user' && (m.files || []).length && !_sentFiles.has(m.id)).map(m => m.id);
+    if (!need.length) return Promise.resolve();
+    if (_warming.has(chatId)) return _warming.get(chatId);
+    const p = FileStore.getMany(need).then((found) => {
+      found.forEach((files, id) => { if (!_sentFiles.has(id)) _sentFiles.set(id, files); });
+    }, () => {}).finally(() => _warming.delete(chatId));
+    _warming.set(chatId, p);
+    return p;
+  }
+
+  function _history(chatId, uptoId, answering, model) {
     const out = [];
     const msgs = ChatStore.messages(chatId);
     const upto = msgs.findIndex(m => m.id === uptoId);
+    const carry = _carried(msgs, upto < 0 ? msgs.length : upto, answering, model);
     const full = new Set();
     let chars = 0;
     for (let i = (upto < 0 ? msgs.length : upto) - 1; i >= 0 && full.size < PAGE_TURNS; i--) {
@@ -1368,18 +1430,25 @@ const NiceChatView = (() => {
         continue;
       }
       const names = (m.files || []).map(f => f.name).join(', ');
-      const named = !names ? '' : _attachedNote(m, names, m.id === answering);
+      const sending = carry.get(m.id) || [];
+      const gone = (m.files || []).map(f => f.name).filter(n => !sending.some(f => f.name === n));
+      const named = !names ? '' : _attachedNote(m, names, m.id === answering, gone);
       const pages = m.role !== 'user' || m.id === answering ? ''
         : full.has(m.id) ? _pagesBlock(m.pages) : _pagesNamed(m.pages);
-      out.push({ role: m.role, content: [m.text, named].filter(Boolean).join('\n\n') + pages });
+      const text = [m.text, named].filter(Boolean).join('\n\n') + pages;
+      out.push({ role: m.role, content: sending.length ? AttachmentUtils.buildUserContent(text, sending) : text });
     }
     // A user turn whose reply failed or stopped leaves two user turns in a
     // row; providers want them to alternate, so the earlier ones merge.
     const merged = [];
+    const parts = (c) => Array.isArray(c) ? c : [{ type: 'text', text: c }];
     out.forEach(m => {
       const last = merged[merged.length - 1];
-      if (last && last.role === m.role) last.content += '\n\n' + m.content;
-      else merged.push({ ...m });
+      if (last && last.role === m.role) {
+        last.content = typeof last.content === 'string' && typeof m.content === 'string'
+          ? last.content + '\n\n' + m.content
+          : [...parts(last.content), ...parts(m.content)];
+      } else merged.push({ ...m });
     });
     // The last turns only, opening on a user turn as providers require.
     const kept = merged.slice(-HISTORY_TURNS);
@@ -1775,7 +1844,9 @@ const NiceChatView = (() => {
 
     const asked = _askedBy(chatId, pending.id);
     const attachments = asked ? _sentFiles.get(asked.id) : null;
-    const history = _history(chatId, pending.id, asked && asked.id);
+    // Files sent before this page loaded come back from FileStore first.
+    await _warmFiles(chatId);
+    const history = _history(chatId, pending.id, asked && asked.id, model);
     const prompt = history.length && history[history.length - 1].role === 'user' ? history.pop().content : '';
     let result = null, failure = null, search = false, effort = null, meta = null;
     try {
@@ -1863,7 +1934,6 @@ const NiceChatView = (() => {
         sources, suggest: found.suggestions || null, searchNote: note,
         ...(search && !note && sources.length ? { steps: [{ kind: 'search', title: 'Searched the web' }, ...steps] } : {}),
       });
-      if (asked) _sentFiles.delete(asked.id); // answered: no Retry needs them
     }
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
   }
@@ -2125,6 +2195,8 @@ const NiceChatView = (() => {
     const at = msgs.findIndex(x => x.id === id);
     if (at < 0) { _editing = null; _paintThread(); return; }
     const m = msgs[at];
+    await _warmFiles(chatId);
+    if (_turns.has(chatId) || !_editing || _editing.id !== id) return;
     if ((m.files || []).length && !_sentFiles.has(m.id)) {
       _tell('The files are no longer here', 'Add them again in a new message to ask about them.');
       return;
@@ -2133,7 +2205,7 @@ const NiceChatView = (() => {
     const cant = _unreadable(model, files);
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then send again.'); return; }
     const later = msgs.length - at - 1;
-    const micros = _quoteOn(model, _history(chatId, id, null), text, files, chatId);
+    const micros = _quoteOn(model, _history(chatId, id, null, model), text, files, chatId);
     const long = micros && micros > TokenConfig.ESTIMATE_LINE_MICROS;
     if ((later > 1 || long) && typeof Confirm !== 'undefined' && Confirm.ask) {
       const lose = later > 1 ? `The ${later} messages after it are replaced by the new reply.` : '';
@@ -2154,7 +2226,9 @@ const NiceChatView = (() => {
       return;
     }
     const asked = _askedBy(chatId, replyId);
-    // Files go by name only once the page has gone, so a retry can't send them.
+    await _warmFiles(chatId);
+    if (_turns.has(chatId)) return;
+    // Files kept nowhere (another device, or cleared) can't go again.
     if (asked && (asked.files || []).length && !_sentFiles.has(asked.id)) {
       _tell('The files are no longer here', 'Add them again in a new message to ask about them.');
       return;
@@ -2163,7 +2237,7 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, then retry.'); return; }
     // A retry that would pass 5¢ says about what it costs first.
     const chat = ChatStore.chat(chatId);
-    const micros = _quoteOn(model, _history(chatId, asked ? asked.id : replyId, null), asked ? asked.text : '', asked && _sentFiles.get(asked.id), chatId);
+    const micros = _quoteOn(model, _history(chatId, asked ? asked.id : replyId, null, model), asked ? asked.text : '', asked && _sentFiles.get(asked.id), chatId);
     if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS) {
       const ok = typeof Confirm !== 'undefined' && Confirm.ask
         ? await Confirm.ask({ title: 'Retry this long message?', message: `It costs about ${TokenConfig.formatDollars(micros)}.`, confirm: 'Retry' })
@@ -2434,7 +2508,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _editing = null; _instr = null; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _pruned = false; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();

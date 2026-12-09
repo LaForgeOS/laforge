@@ -517,6 +517,14 @@ const ChatStore = (() => {
     return m;
   }
 
+  /** Every message, in any chat of this account's (archived too), that came with files. */
+  function fileMessageIds() {
+    const data = _read();
+    const ids = [];
+    for (const list of Object.values(data.messages || {})) for (const m of list || []) if ((m.files || []).length) ids.push(m.id);
+    return ids;
+  }
+
   function removeMessage(chatId, id) {
     const data = _read();
     const list = data.messages[chatId];
@@ -702,7 +710,7 @@ const ChatStore = (() => {
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, removeProjectFile, projectFilesChars, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, moveChat, forkChat, deleteChat,
-    messages, addMessage, updateMessage, rewriteMessage, removeMessage, saveDraft,
+    messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
     _reset, _flushDrafts,
   };
 })();
