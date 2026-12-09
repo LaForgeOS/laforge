@@ -11934,6 +11934,26 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   padding:10px 14px; border:1px solid var(--border); border-radius:calc(var(--radius) * 1.5);
   background:var(--surface, var(--bg2)); white-space:pre-wrap;
 }
+/* Under a message of the user's: Edit, shown on hover or focus (always on touch). */
+.nc-msg-acts { display:flex; justify-content:flex-end; margin-top:4px; opacity:0; transition:opacity .15s; }
+.nc-msg-user:hover .nc-msg-acts, .nc-msg-acts:focus-within { opacity:1; }
+@media (hover:none) { .nc-msg-acts { opacity:1; } }
+.nc-thread.is-busy .nc-msg-acts { display:none; }
+.nc-msg-act {
+  display:inline-flex; align-items:center; gap:4px; padding:4px 6px; border:none; border-radius:calc(var(--radius) * .5);
+  background:none; color:var(--text-muted); cursor:pointer; font:inherit; font-size:var(--text-xs);
+}
+.nc-msg-act:hover { color:var(--text); background:color-mix(in srgb, var(--text) 6%, transparent); }
+.nc-msg-act:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+/* A sent message being edited: the box in the bubble's place, full width. */
+.nc-msg-editing { align-self:stretch; max-width:none; }
+.nc-edit-text {
+  display:block; width:100%; box-sizing:border-box; min-height:64px; max-height:50vh; resize:none;
+  padding:10px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) * 1.5);
+  background:var(--surface, var(--bg2)); color:var(--text); font:inherit; line-height:var(--lh-base);
+}
+.nc-edit-text:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.nc-edit-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
 .nc-who { margin-bottom:4px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
 .nc-cost { font-weight:var(--fw-regular); }
 .nc-cost::before { content:'·'; margin:0 6px; }
