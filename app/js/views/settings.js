@@ -60,6 +60,21 @@ const SettingsView = (() => {
           <div class="settings-collapse-body" style="display:none" id="settings-theme-creator"></div>
         </div>
 
+        <!-- Chats on every device (ChatSync) -->
+        ${typeof ChatSync !== 'undefined' && State.get('user') ? `<div class="settings-section" id="settings-chats">
+          <h3 class="settings-section-title">Chats</h3>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-name">Sync chats with your account</span>
+              <span class="settings-row-desc">Your projects and chats are kept in your account too, so your other devices with this on have them. Files you send stay on the device you sent them from. Off, chats stay on this device only.</span>
+            </div>
+            <label class="settings-switch">
+              <input type="checkbox" id="set-chat-sync" ${ChatSync.enabled() ? 'checked' : ''} aria-label="Sync chats with your account" />
+              <span class="settings-slider"></span>
+            </label>
+          </div>
+        </div>` : ''}
+
         <!-- Memory (MemoryStore) -->
         ${typeof MemoryStore !== 'undefined' ? `<div class="settings-section" id="settings-memory">
           <h3 class="settings-section-title">Memory</h3>
@@ -368,6 +383,7 @@ const SettingsView = (() => {
 
   function _bindEvents(el) {
     _bindMemory(el);
+    el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => ChatSync.setEnabled(e.target.checked));
     // Done: settings save on change, so this just returns the user to the
     // NICE chat.
     document.getElementById('btn-settings-done')?.addEventListener('click', () => {

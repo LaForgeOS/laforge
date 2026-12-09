@@ -45,6 +45,23 @@ describe('MemoryStore', () => {
   });
 });
 
+describe('Settings → Chats', () => {
+  it('turns chat sync on and off for this device', async () => {
+    loadModule('lib/chat-sync.js');
+    const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
+    const box = el.querySelector('#set-chat-sync');
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(ChatSync.enabled()).toBe(true);
+    box.checked = false;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(ChatSync.enabled()).toBe(false);
+    ChatSync._reset();
+    delete globalThis.ChatSync;
+  });
+});
+
 describe('Settings → Memory', () => {
   it('adds and forgets notes, and turns memory off', async () => {
     const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
