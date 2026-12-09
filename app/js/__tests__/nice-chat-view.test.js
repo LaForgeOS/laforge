@@ -668,6 +668,40 @@ describe('NiceChatView', () => {
     delete globalThis.CodeRunner;
   });
 
+  it('researches with several searches and pages read, and adds what they cost to the reply', async () => {
+    const made = new Map();
+    globalThis.ToolRegistry = { register: (t) => made.set(t.id, t), deregister: (id) => made.delete(id) };
+    const c = ChatStore.createChat({ model: 'gemini-2-5-flash' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector('[data-act="research"]').click();
+    expect(ChatStore.chat(c.id).research).toBe(true);
+    expect(el.querySelector('#nc-research').getAttribute('aria-pressed')).toBe('true');
+    release = 'hold';
+    type('What changed in UK VAT rules this year?');
+    send();
+    await flush();
+    const opts = calls[0].opts;
+    expect(opts.tools).toEqual(['nice-research-web-1', 'nice-research-read-1']);
+    expect(opts.maxSteps).toBe(16);
+    expect(opts.webSearch).toBe(false);
+    expect(calls[0].blueprint.config.system_prompt).toContain('Research: the user wants a thorough answer');
+    // A search: one call to a model that can search, its sources kept.
+    replies.push({ text: 'The threshold rose.', search: { citations: [{ url: 'https://gov.uk/vat', title: 'VAT' }] }, calls: [] });
+    release();
+    const found = await made.get('nice-research-web-1').execute({ query: 'UK VAT threshold 2026' });
+    expect(found.answer).toBe('The threshold rose.');
+    expect(found.sources).toEqual([{ title: 'VAT', url: 'https://gov.uk/vat' }]);
+    expect(calls[1].opts.webSearch).toBe(true);
+    opts.onStep({ action: 'search_web', actionInput: { query: 'UK VAT threshold 2026' }, observation: '' });
+    const reply = ChatStore.messages(c.id)[1];
+    expect(ChatStore.messages(c.id)[1].steps).toEqual([{ kind: 'search', title: 'Searched the web for "UK VAT threshold 2026"' }]);
+    await settle();
+    // Done: the tools go, and the reply lists the pages the searches cited.
+    expect(made.size).toBe(0);
+    expect(ChatStore.messages(c.id).find(m => m.id === reply.id).sources).toEqual([{ url: 'https://gov.uk/vat', title: 'VAT' }]);
+    delete globalThis.ToolRegistry;
+  });
+
   it('turns away a file it can’t take', async () => {
     mount('/');
     await addFile(new File(['x'], 'tool.exe', { type: 'application/x-msdownload' }));
