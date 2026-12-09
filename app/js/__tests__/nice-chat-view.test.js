@@ -1945,6 +1945,32 @@ describe('NiceChatView new chat', () => {
     expect(ChatStore.chats(null)).toHaveLength(1);
   });
 
+  it('keeps the model its first message went to, not the one picked later elsewhere', async () => {
+    mount('/', {});
+    NiceChatView.newChat(null);
+    const c = ChatStore.chats(null)[0];
+    expect(c.model).toBeNull();
+    NiceChatView.destroy();
+    el.remove();
+    mount('/chat/' + c.id, { id: c.id });
+    type('Hello');
+    send();
+    await flush();
+    const used = calls[0].blueprint.config.llm_engine;
+    expect(ChatStore.chat(c.id).model).toBe(used);
+    // A model picked in another chat later is that chat's, not this one's.
+    localStorage.setItem(Utils.KEYS.chatModel, used === 'grok-4-3' ? 'gpt-5-mini' : 'grok-4-3');
+    expect(ChatStore.chat(c.id).model).toBe(used);
+  });
+
+  it('ignores typing in the page it just left while that page fades out', () => {
+    mount('/', {});
+    const old = el.querySelector('#nc-input');
+    NiceChatView.destroy();
+    old.value = 'Name a coffee shop';
+    expect(() => old.dispatchEvent(new Event('input', { bubbles: true }))).not.toThrow();
+  });
+
   it('makes one inside a project when asked from the project', () => {
     const p = ChatStore.createProject('Side');
     mount('/', {});
@@ -2076,6 +2102,25 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(el.querySelector('#nc-panes').hidden).toBe(true);
     expect(stage.classList.contains('has-panes')).toBe(false);
     expect(ChatStore.messages(c.id)).toHaveLength(2);
+  });
+
+  it('keeps the chats beside it in step when one is renamed, put away or deleted', async () => {
+    const a = ChatStore.createChat({ model: 'grok-4-3', title: 'Copy review' });
+    const b = ChatStore.createChat({ model: 'grok-4-3', title: 'FAQ' });
+    mount('/nice');
+    replies = [{ text: 'One.', done: true }, { text: 'Two.', done: true }];
+    await Conductor.sendToChat({ chat_id: a.id, message: 'Review this.' });
+    await Conductor.sendToChat({ chat_id: b.id, message: 'And this.' });
+    await settle();
+    const titles = () => [...el.querySelectorAll('.nc-pane-title')].map(n => n.textContent);
+    expect(titles()).toEqual(['FAQ', 'Copy review']);
+    ChatStore.renameChat(a.id, 'Copy review v2');
+    expect(titles()).toEqual(['FAQ', 'Copy review v2']);
+    ChatStore.archiveChat(b.id);
+    expect(titles()).toEqual(['Copy review v2']);
+    ChatStore.deleteChat(a.id);
+    expect(titles()).toEqual([]);
+    expect(el.querySelector('#nc-panes').hidden).toBe(true);
   });
 
   it('says in the chat itself that the conductor asked, under its name', async () => {
