@@ -85,6 +85,24 @@ describe('ChatStore', () => {
     expect(ChatStore.chat(c.id).title).toBe('Budget');
   });
 
+  it('keeps a project\'s instructions with their line breaks, and clears them when empty', () => {
+    const p = ChatStore.createProject('Roastery');
+    const seen = [];
+    const on = (e) => seen.push(e.detail);
+    document.addEventListener(ChatStore.EVENT, on);
+    ChatStore.setProjectInstructions(p.id, '  Write in UK English.  \r\n- Keep it short\n\n\n\n- No emoji  ');
+    expect(ChatStore.project(p.id).instructions).toBe('Write in UK English.\n- Keep it short\n\n- No emoji');
+    // The same text again changes nothing.
+    ChatStore.setProjectInstructions(p.id, 'Write in UK English.\n- Keep it short\n\n- No emoji');
+    expect(seen.filter(d => d.type === 'project')).toHaveLength(1);
+    ChatStore.setProjectInstructions(p.id, 'x'.repeat(ChatStore.INSTRUCTIONS_MAX + 50));
+    expect(ChatStore.project(p.id).instructions).toHaveLength(ChatStore.INSTRUCTIONS_MAX);
+    ChatStore.setProjectInstructions(p.id, '   ');
+    expect('instructions' in ChatStore.project(p.id)).toBe(false);
+    expect(ChatStore.setProjectInstructions('nope', 'x')).toBeNull();
+    document.removeEventListener(ChatStore.EVENT, on);
+  });
+
   it('updates a reply in place and removes one', () => {
     const c = ChatStore.createChat();
     const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', model: 'gemini-2-5-flash', status: 'pending' });

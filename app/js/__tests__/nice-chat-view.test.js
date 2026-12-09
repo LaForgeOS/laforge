@@ -144,6 +144,65 @@ describe('NiceChatView', () => {
     expect(el.querySelector('.nc-msg-assistant .nc-md strong').textContent).toBe('there');
   });
 
+  it('writes a project\'s instructions on its page, and keeps or drops an edit', () => {
+    const p = ChatStore.createProject('Roastery');
+    mount('/project/' + p.id, { id: p.id });
+    const act = (name) => el.querySelector(`[data-act="${name}"]`);
+    act('instr-edit').click();
+    const box = () => el.querySelector('#nc-instr-text');
+    expect(document.activeElement).toBe(box());
+    box().value = 'Prices in pounds.\nKeep it short.';
+    box().dispatchEvent(new Event('input'));
+    expect(el.querySelector('#nc-instr-count').textContent).toBe('32 / 6,000');
+    act('instr-save').click();
+    expect(ChatStore.project(p.id).instructions).toBe('Prices in pounds.\nKeep it short.');
+    expect(el.querySelector('.nc-instr-shown').textContent).toBe('Prices in pounds.\nKeep it short.');
+    expect(document.activeElement).toBe(act('instr-edit'));
+    // Escape puts an edit away unsaved; ⌘Enter saves one.
+    act('instr-edit').click();
+    expect(box().value).toBe('Prices in pounds.\nKeep it short.');
+    box().value = 'Changed';
+    box().dispatchEvent(new Event('input'));
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(ChatStore.project(p.id).instructions).toBe('Prices in pounds.\nKeep it short.');
+    act('instr-edit').click();
+    box().value = '';
+    box().dispatchEvent(new Event('input'));
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
+    expect('instructions' in ChatStore.project(p.id)).toBe(false);
+    expect(act('instr-edit').textContent).toBe('Add instructions');
+  });
+
+  it('keeps an instructions edit through a redraw', () => {
+    const p = ChatStore.createProject('Roastery');
+    mount('/project/' + p.id, { id: p.id });
+    el.querySelector('[data-act="instr-edit"]').click();
+    const box = el.querySelector('#nc-instr-text');
+    box.value = 'Half written';
+    box.dispatchEvent(new Event('input'));
+    // A chat added in another tab redraws the page.
+    ChatStore.createChat({ projectId: p.id });
+    expect(el.querySelector('#nc-instr-text').value).toBe('Half written');
+  });
+
+  it('tells every chat in a project its instructions, and no other chat', async () => {
+    const p = ChatStore.createProject('Roastery');
+    ChatStore.setProjectInstructions(p.id, 'Prices in pounds.');
+    mount('/project/' + p.id, { id: p.id });
+    type('Price a bag');
+    send();
+    await flush();
+    const system = calls[0].blueprint.config.system_prompt;
+    expect(system).toContain('This chat is in the user\'s project "Roastery"');
+    expect(system).toContain('<project_instructions>\nPrices in pounds.\n</project_instructions>');
+    // A loose chat is told nothing of them.
+    mocks.Router.navigate('#/');
+    type('Hello');
+    send();
+    await flush();
+    expect(calls[1].blueprint.config.system_prompt).not.toContain('project_instructions');
+  });
+
   it('starts a chat inside the project it was sent from, and lists it there', async () => {
     const p = ChatStore.createProject('Launch');
     mount('/project/' + p.id, { id: p.id });

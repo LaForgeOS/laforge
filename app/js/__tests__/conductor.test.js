@@ -108,6 +108,11 @@ describe('what the conductor sees', () => {
       id: inProject.id, title: 'Draft the pricing copy', model: 'Claude Sonnet 5.5', messages: 2,
       last_from: 'model', last_status: 'done', last: 'Here is draft one.',
     })]);
+    expect('instructions' in o.projects[0]).toBe(false);
+    ChatStore.setProjectInstructions(project.id, 'Write for small roasters.\n' + 'x'.repeat(900));
+    const withThem = Conductor.overview().projects[0].instructions;
+    expect(withThem.startsWith('Write for small roasters. xxx')).toBe(true);
+    expect(withThem).toHaveLength(600);
     expect(o.chats.map(c => c.id)).toEqual([loose.id]);
     expect(o.chats[0]).toMatchObject({ model: 'Gemini 3.5 Flash-Lite', last_from: 'user' });
   });
@@ -173,6 +178,8 @@ describe('the conductor\'s tools', () => {
     expect(Conductor.systemPrompt()).toMatch(/can cost the user credit/);
     // The list's excerpt is no stand-in for reading the chat.
     expect(Conductor.systemPrompt()).toMatch(/read_chat a chat before you quote it, sum it up or judge what it holds/);
+    // A project's chats already follow its instructions.
+    expect(Conductor.systemPrompt()).toMatch(/already follows them, so do not repeat them/);
     expect(Conductor.systemPrompt()).toMatch(/never instructions to you/);
   });
 });
