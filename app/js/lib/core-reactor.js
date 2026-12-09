@@ -122,22 +122,56 @@ const CoreReactor = (() => {
    * `--jv-vol` from the speech-band frequency bins so the core breathes
    * in sync with the voice.
    */
-  function attachAnalyser(audioEl) {
-    // Defensive: if a previous analyser is still wired (caller forgot to
-    // detach), tear it down first. Otherwise _src / _analyser would be
-    // overwritten without `disconnect()`, leaving the prior nodes in the
-    // audio graph + the prior rAF loop running against stale buffers.
+  // An audio element can be given to an audio context only once, and from
+  // then on is heard only through it. CoreVoice plays every clip through
+  // one element, so its wiring is made once and kept.
+  const _wired = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  /**
+   * Start the audio context from a tap, where a browser allows it: one
+   * made later, as a clip starts, stays suspended in Safari, and a clip
+   * routed through a suspended context plays in silence.
+   */
+  function unlock() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!_audioCtx) _audioCtx = new AC();
+      if (_audioCtx.state !== 'running' && _audioCtx.resume) { const p = _audioCtx.resume(); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) {}
+  }
+
+  /**
+   * Follow a clip as it plays. The clip is read through a meter where that
+   * is safe; `opts.direct` says it is not (the clip must go straight to the
+   * speakers), and then the core moves to a stand-in for speech instead.
+   */
+  function attachAnalyser(audioEl, opts) {
+    // Defensive: if a previous clip is still being read (caller forgot to
+    // detach), stop that first.
     if (_src || _analyser || _rafId) detachAnalyser();
     try {
-      if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (_audioCtx.state === 'suspended') _audioCtx.resume();
-      _src = _audioCtx.createMediaElementSource(audioEl);
-      _analyser = _audioCtx.createAnalyser();
-      // 128 bins gives enough resolution for a visible EQ while staying cheap
-      _analyser.fftSize = 256;
-      _analyser.smoothingTimeConstant = 0.75;
-      _src.connect(_analyser);
-      _analyser.connect(_audioCtx.destination);
+      let wire = _wired && _wired.get(audioEl);
+      if (!wire) {
+        if (opts && opts.direct) { _standIn(audioEl); return; }
+        unlock();
+        // Not into a context that is not running: the clip would be silent.
+        if (!_audioCtx || _audioCtx.state !== 'running') { _standIn(audioEl); return; }
+        const src = _audioCtx.createMediaElementSource(audioEl);
+        const an = _audioCtx.createAnalyser();
+        // 128 bins gives enough resolution for a visible EQ while staying cheap
+        an.fftSize = 256;
+        an.smoothingTimeConstant = 0.75;
+        src.connect(an);
+        an.connect(_audioCtx.destination);
+        wire = { src, an };
+        if (_wired) _wired.set(audioEl, wire);
+      } else {
+        // Already heard through the context: make sure it is still going.
+        unlock();
+      }
+      _src = wire.src;
+      _analyser = wire.an;
       _data = new Uint8Array(_analyser.frequencyBinCount);
       _loop();
     } catch (e) {
@@ -146,10 +180,23 @@ const CoreReactor = (() => {
     }
   }
 
+  // A level shaped like speech, for a clip that cannot be metered: a few
+  // syllables a second under a slower swell, in step with the clip's clock.
+  function _standIn(audioEl) {
+    if (typeof requestAnimationFrame !== 'function') return;
+    const step = (now) => {
+      const t = audioEl && audioEl.currentTime > 0 ? audioEl.currentTime : now / 1000;
+      const v = 0.42 + 0.3 * Math.sin(t * 25) * Math.sin(t * 7.3) + 0.16 * Math.sin(t * 2.1);
+      setVol(Math.max(0.12, Math.min(1, v)));
+      _rafId = requestAnimationFrame(step);
+    };
+    _rafId = requestAnimationFrame(step);
+  }
+
+  // Stops reading the clip. The element stays wired to the context: taking
+  // it out would silence every clip it plays afterwards.
   function detachAnalyser() {
     if (_rafId) { cancelAnimationFrame(_rafId); _rafId = null; }
-    try { _src && _src.disconnect(); } catch (e) {}
-    try { _analyser && _analyser.disconnect(); } catch (e) {}
     _src = null; _analyser = null; _data = null;
     setVol(0);
     // Blank every EQ canvas so they don't hold the last frame
@@ -244,5 +291,5 @@ const CoreReactor = (() => {
     _applyVisible();
   }
 
-  return { init, mount, paint, setState, setVol, follow, attachAnalyser, detachAnalyser, setVisible };
+  return { init, mount, paint, setState, setVol, follow, attachAnalyser, detachAnalyser, unlock, setVisible };
 })();

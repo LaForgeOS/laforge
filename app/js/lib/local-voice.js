@@ -96,9 +96,15 @@ const LocalVoice = (() => {
       _meter.connect(_ctx.destination);
       _buf = new Uint8Array(_meter.fftSize);
     }
-    if (_ctx.state === 'suspended' && _ctx.resume) { try { _ctx.resume(); } catch {} }
+    if (_ctx.state !== 'running' && _ctx.resume) { try { const p = _ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch {} }
     return _ctx;
   }
+
+  /**
+   * Start the audio context from a tap, where a browser allows it: one made
+   * later, as speech arrives, stays suspended in Safari and plays nothing.
+   */
+  function unlock() { if (!supported()) return; try { _audio(); } catch {} }
 
   /* ── A machine's sheen ──
      'synthetic': the voice is heard again a few thousandths of a second
@@ -221,5 +227,5 @@ const LocalVoice = (() => {
   function _setImport(fn) { _import = fn || ((url) => import(url)); }
   function _reset() { stop(); _tts = null; _loading = null; _listeners = []; _ctx = null; _meter = null; _buf = null; _frame = 0; _fx = {}; }
 
-  return { supported, loaded, load, voices, speak, stop, isSpeaking, RUNTIME, _setImport, _reset };
+  return { supported, loaded, load, voices, speak, stop, isSpeaking, unlock, RUNTIME, _setImport, _reset };
 })();

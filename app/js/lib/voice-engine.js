@@ -16,7 +16,8 @@
      onSaid(text)     the reply, as it starts to be spoken
      onLevel(0..1)    the microphone's level, for a meter
      onError(code)    'mic-blocked' | 'speech-unreachable' | 'no-reply'
-                      | 'voice-credit' | 'voice-signed-out' | 'voice-unavailable'
+                      | 'voice-credit' | 'voice-signed-out' | 'voice-blocked'
+                      | 'voice-unavailable'
                       | whatever opts.ask reported as its error
      stopAsk()        called to abandon a reply being thought of
 

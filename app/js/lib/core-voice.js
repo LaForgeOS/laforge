@@ -11,7 +11,7 @@
    'speaking' and reads the clip's level. What comes after (listening
    again, idle) is the caller's: pass onEnd, which fires on a natural end,
    an error, a refusal and an explicit stop() alike. onError(reason) says
-   why nothing played: 'credit', 'signed-out' or 'unavailable'.
+   why nothing played: 'credit', 'signed-out', 'blocked' or 'unavailable'.
 
    A theme whose voice is made on the device (provider 'phonon') is
    spoken by LocalVoice, with the same hooks and nothing sent anywhere.
@@ -21,6 +21,13 @@
    the theme's own (the voice screen's list): that choice is free, and is
    kept per theme. A theme with a voice from a provider also names a
    `spare`, the on-device voice that speaks for it once credit has run out.
+
+   A browser will not start sound the user has not asked for. Safari, on a
+   phone above all, counts a reply spoken seconds after the last tap as
+   exactly that, and refuses it. So every clip plays through one audio
+   element, and prime(), called from a tap, plays a moment of silence
+   through it: from then on that element may play when it likes. A clip
+   that is refused all the same ends with onError('blocked').
 ═══════════════════════════════════════════════════════════════════ */
 const CoreVoice = (() => {
   let _audio = null;
@@ -32,6 +39,73 @@ const CoreVoice = (() => {
   // Set once the edge function answers 402 (not enough credit for voice):
   // no more clips are asked for until the page loads again.
   let _noCredit = false;
+  let _player = null;    // the one element every clip plays through
+  let _primed = false;   // whether a tap has given it leave to play
+  let _silence = null;   // the address of a moment of silence
+
+  // A twentieth of a second of silence (a WAV: 8 kHz, 8-bit, mono), made
+  // here and held as a blob, which is where the page may take sound from.
+  function _silenceUrl() {
+    if (_silence) return _silence;
+    const n = 400, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+    const put = (at, str) => { for (let i = 0; i < str.length; i++) b[at + i] = str.charCodeAt(i); };
+    put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    put(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44);
+    _silence = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+    return _silence;
+  }
+
+  function _playerEl() {
+    if (!_player) {
+      _player = new Audio();
+      // ManagedMediaSource (Safari) is refused by an element that could
+      // hand its sound to AirPlay, which cannot play such a source.
+      try { _player.disableRemotePlayback = true; } catch {}
+    }
+    return _player;
+  }
+
+  /**
+   * Take the user's leave to play sound. Call it from a tap or a key press,
+   * while the browser still counts it as theirs: the audio element plays a
+   * moment of silence, and the audio contexts that meter and make speech
+   * are started. Costs nothing to call again.
+   */
+  function prime() {
+    if (typeof CoreReactor !== 'undefined' && CoreReactor.unlock) CoreReactor.unlock();
+    if (typeof LocalVoice !== 'undefined' && LocalVoice.unlock) LocalVoice.unlock();
+    // Not over a clip that is playing: it has leave already.
+    if (_primed || _audio || typeof Audio !== 'function') return;
+    try {
+      const el = _playerEl(), quiet = _silenceUrl();
+      el.src = quiet;
+      const p = el.play();
+      _primed = true;
+      if (p && typeof p.then === 'function') {
+        p.then(
+          () => { if (!_audio && el.src === quiet) el.pause(); },
+          (e) => { if (e && e.name === 'NotAllowedError') _primed = false; });
+      }
+    } catch {}
+  }
+
+  // Start a clip. A browser that refuses it says so here, not on the
+  // element: the caller hears 'blocked', and the clip is over.
+  function _start(audio, abortCtrl, fail) {
+    let p = null;
+    try { p = audio.play(); } catch (e) { p = Promise.reject(e); }
+    if (!p || typeof p.catch !== 'function') return;
+    p.catch((e) => {
+      // Stopped, or a newer clip has taken over: that end is dealt with.
+      if (_abort !== abortCtrl) return;
+      if (!e || e.name !== 'NotAllowedError') return;
+      _primed = false;
+      try { abortCtrl.abort(); } catch {}
+      fail('blocked');
+    });
+  }
 
   /** The voice the open theme declares, whatever the user has chosen. */
   function themeVoice() {
@@ -96,7 +170,7 @@ const CoreVoice = (() => {
     return null;
   }
 
-  function _wireAudioLifecycle(audio, abortCtrl, opts) {
+  function _wireAudioLifecycle(audio, abortCtrl, opts, direct) {
     audio.onplay = () => {
       // Generation guard — same token speak()'s async steps use. The play
       // event is queued by play() and can fire AFTER a newer speak() or a
@@ -106,7 +180,7 @@ const CoreVoice = (() => {
       if (_abort !== abortCtrl) return;
       if (typeof CoreReactor !== 'undefined') {
         CoreReactor.setState('speaking');
-        CoreReactor.attachAnalyser(audio);
+        CoreReactor.attachAnalyser(audio, { direct: !!direct });
       }
       if (opts && opts.onStart) { try { opts.onStart(); } catch {} }
     };
@@ -151,8 +225,10 @@ const CoreVoice = (() => {
     stop();
     _endHook = (opts && opts.onEnd) || null;
     // A clip that never plays (refused, unreachable) ends for the caller too.
+    let failed = false;
     const fail = (why) => {
-      if (_abort && _abort !== abortCtrl) return;
+      if (failed || (_abort && _abort !== abortCtrl)) return;
+      failed = true;
       _cleanup();
       if (opts && opts.onError) { try { opts.onError(why); } catch {} }
       const hook = _endHook; _endHook = null;
@@ -205,12 +281,13 @@ const CoreVoice = (() => {
 
       const path = _pickStreamPath();
       if (path && res.body && typeof res.body.getReader === 'function') {
-        await _playStreaming(res, abortCtrl, opts, path);
+        await _playStreaming(res, abortCtrl, opts, path, fail);
       } else {
-        await _playBlob(res, abortCtrl, opts);
+        await _playBlob(res, abortCtrl, opts, fail);
       }
     } catch (err) {
-      // stop() ended it: its own end hook has fired.
+      // stop() ended it, or the browser refused it: its end has been told.
+      if (failed) return;
       if (err && err.name === 'AbortError') { _cleanup(); return; }
       if (typeof Notify !== 'undefined') {
         Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'system' });
@@ -222,18 +299,17 @@ const CoreVoice = (() => {
   // Progressive playback via MediaSource. Audio starts playing as soon as
   // the browser has decoded the first frame, which is much faster than
   // buffering the full clip — especially for v3 (1s+ TTFB savings).
-  async function _playStreaming(res, abortCtrl, opts, path) {
+  async function _playStreaming(res, abortCtrl, opts, path, fail) {
     const Mse = path === 'managed' ? window.ManagedMediaSource : window.MediaSource;
     const mse = new Mse();
     _mediaSource = mse;
     _blobUrl = URL.createObjectURL(mse);
-    _audio = new Audio(_blobUrl);
-    // ManagedMediaSource (Safari) requires disableRemotePlayback = true
-    // to opt out of AirPlay-style remote handoff that doesn't support MSE.
-    if (path === 'managed') {
-      try { _audio.disableRemotePlayback = true; } catch {}
-    }
-    _wireAudioLifecycle(_audio, abortCtrl, opts);
+    _audio = _playerEl();
+    // Safari hands a meter nothing but silence from a clip streamed this
+    // way, and a clip sent through the meter is heard only through it. So
+    // there the clip plays straight out, and the core moves without it.
+    _wireAudioLifecycle(_audio, abortCtrl, opts, path === 'managed');
+    _audio.src = _blobUrl;
 
     // Wait for the MediaSource to open before adding the source buffer.
     await new Promise((resolve, reject) => {
@@ -283,10 +359,9 @@ const CoreVoice = (() => {
       else tryEndOfStream();
     });
 
-    // play() is fine to call before any data arrives — Audio waits for
-    // canplay automatically. Suppress autoplay-block + interrupt rejections
-    // (covered by onerror handler).
-    _audio.play().catch(() => { /* see blob path comment */ });
+    // play() is fine to call before any data arrives: Audio waits for
+    // canplay by itself.
+    _start(_audio, abortCtrl, fail);
 
     const reader = res.body.getReader();
     _reader = reader;
@@ -315,26 +390,29 @@ const CoreVoice = (() => {
   // Fallback playback: buffer the whole response into a blob, then play.
   // Used on browsers without MediaSource for audio/mpeg (Safari < 17.1
   // and any environment without MSE). Same UX as before this PR.
-  async function _playBlob(res, abortCtrl, opts) {
+  async function _playBlob(res, abortCtrl, opts, fail) {
     const blob = await res.blob();
     if (_abort !== abortCtrl) return;
     _blobUrl = URL.createObjectURL(blob);
-    _audio = new Audio(_blobUrl);
+    _audio = _playerEl();
     _wireAudioLifecycle(_audio, abortCtrl, opts);
-    // play() returns a Promise that rejects if playback is interrupted
-    // mid-flight — happens every time a streaming message triggers a
-    // new speak() and stop() revokes the prior blob URL. The onerror
-    // handler already covers cleanup; suppressing the rejection keeps
-    // it from surfacing as an "Async Error" toast. Autoplay blocks land
-    // here too — silent-fail is the right UX for best-effort voice.
-    _audio.play().catch(() => { /* suppressed — see above */ });
+    _audio.src = _blobUrl;
+    // play() also rejects when a newer clip or stop() cuts this one off;
+    // _start lets that pass, and reports only a browser's refusal.
+    _start(_audio, abortCtrl, fail);
   }
 
   function stop() {
     if (typeof LocalVoice !== 'undefined') LocalVoice.stop();
     if (_abort) { _abort.abort(); _abort = null; }
     if (_reader) { try { _reader.cancel(); } catch {} _reader = null; }
-    if (_audio) { _audio.pause(); _audio.src = ''; }
+    if (_audio) {
+      // The element is kept for the next clip. Its handlers go first, and it
+      // is emptied without an error event (an empty src would raise one).
+      const a = _audio;
+      a.onplay = a.onended = a.onerror = null;
+      try { a.pause(); a.removeAttribute('src'); a.load(); } catch {}
+    }
     if (typeof CoreReactor !== 'undefined') CoreReactor.detachAnalyser();
     _cleanup();
     // Honor the documented contract: onEnd fires on explicit stop() too, so
@@ -354,6 +432,8 @@ const CoreVoice = (() => {
       _mediaSource = null;
     }
     if (_blobUrl) { URL.revokeObjectURL(_blobUrl); _blobUrl = null; }
+    // The element outlives the clip: what it tells belongs to no clip now.
+    if (_audio) { _audio.onplay = _audio.onended = _audio.onerror = null; }
     _audio = null;
     _abort = null;
     _reader = null;
@@ -368,5 +448,8 @@ const CoreVoice = (() => {
   /** Whether the user can choose a voice here: the theme speaks, and a voice can be made on this device. */
   function canChoose() { return !!themeVoice() && _canLocal(); }
 
-  return { getConfig, themeVoice, ownVoice, canSpeak, isLocal, canChoose, isSpeaking, speak, stop };
+  // For tests: as if the page had just loaded.
+  function _reset() { stop(); _player = null; _primed = false; _noCredit = false; }
+
+  return { getConfig, themeVoice, ownVoice, canSpeak, isLocal, canChoose, isSpeaking, speak, stop, prime, _reset };
 })();

@@ -4,7 +4,11 @@
  *   - follow eases toward a level instead of jumping: up quickly, down slowly,
  *   - follow settles on the level and then stops asking for frames,
  *   - setVol ends an easing under way,
- *   - while the user talks, no rule scales the whole centerpiece.
+ *   - while the user talks, no rule scales the whole centerpiece,
+ *   - a clip is wired to the meter once and stays wired, since an element
+ *     sent through an audio context is heard only through it,
+ *   - a clip that must go straight to the speakers, or whose context is not
+ *     running, is never wired: the core moves to a stand-in level instead.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -81,5 +85,60 @@ describe('CoreReactor level', () => {
     const css = readFileSync(resolve(HERE, '../../css/app.css'), 'utf-8');
     const rules = css.match(/[^{}]*\[data-jv-state="listening"\][^{}]*\.jv-pp-reactor[^{}]*\{[^}]*\}/g) || [];
     expect(rules.filter(r => /scale\(/.test(r))).toEqual([]);
+  });
+});
+
+describe('CoreReactor following a clip', () => {
+  let realAC, built, state;
+  const clip = () => ({ currentTime: 0.5 });
+  beforeEach(() => {
+    realAC = window.AudioContext;
+    built = { ctx: 0, wires: 0, resumes: 0 };
+    state = 'running';
+    window.AudioContext = class {
+      constructor() { built.ctx++; this.destination = {}; }
+      get state() { return state; }
+      resume() { built.resumes++; return Promise.resolve(); }
+      createMediaElementSource() { built.wires++; return { connect() {} }; }
+      createAnalyser() { return { frequencyBinCount: 128, connect() {}, getByteFrequencyData(d) { d.fill(120); } }; }
+    };
+  });
+  afterEach(() => { CoreReactor.detachAnalyser(); window.AudioContext = realAC; });
+
+  it('wires a clip to the meter once, however many times it plays', () => {
+    const a = clip();
+    CoreReactor.attachAnalyser(a);
+    expect(built.wires).toBe(1);
+    expect(vol()).toBeGreaterThan(0);
+    CoreReactor.detachAnalyser();
+    expect(vol()).toBe(0);
+    CoreReactor.attachAnalyser(a);
+    expect(built.wires).toBe(1);
+    expect(vol()).toBeGreaterThan(0);
+  });
+
+  it('never wires a clip that must go straight to the speakers', () => {
+    const a = clip();
+    CoreReactor.attachAnalyser(a, { direct: true });
+    expect(built.wires).toBe(0);
+    frame();
+    expect(vol()).toBeGreaterThan(0);
+    CoreReactor.detachAnalyser();
+    expect(vol()).toBe(0);
+    expect(frames.filter(Boolean)).toHaveLength(0);
+  });
+
+  it('does not send a clip into a context that is not running', () => {
+    state = 'suspended';
+    CoreReactor.attachAnalyser(clip());
+    expect(built.wires).toBe(0);
+    frame();
+    expect(vol()).toBeGreaterThan(0);
+  });
+
+  it('starts its context when a tap unlocks it', () => {
+    state = 'suspended';
+    CoreReactor.unlock();
+    expect(built.resumes).toBeGreaterThan(0);
   });
 });
