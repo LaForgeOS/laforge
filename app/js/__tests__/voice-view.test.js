@@ -11,7 +11,9 @@
  *   - a character's own voice heads its theme's list; one from a provider
  *     is kept without being played, since it costs credit,
  *   - the microphone is off while the list is open, and back as it was after,
- *   - picking the theme's own voice keeps nothing, so it follows the theme.
+ *   - picking the theme's own voice keeps nothing, so it follows the theme,
+ *   - the centerpiece is put back over the stage when the menu opens or
+ *     closes, since on a phone that slides the page without resizing it.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -316,5 +318,47 @@ describe('VoiceView, choosing the voice', () => {
     // With the list closed, Escape leaves.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(mocks.Router.navigate).toHaveBeenCalledWith('#/nice');
+  });
+});
+
+describe('VoiceView, placing the centerpiece', () => {
+  let side, where;
+  const xy = () => [document.documentElement.style.getPropertyValue('--reactor-x'), document.documentElement.style.getPropertyValue('--reactor-y')];
+  const frames = () => new Promise(r => setTimeout(r, 60));
+  beforeEach(() => {
+    globalThis.CoreReactor = { paint: vi.fn(), setVisible: vi.fn() };
+    globalThis.Theme = { ...globalThis.Theme, getTheme: () => ({ id: 'hal-9000', persona: { name: 'HAL' }, reactor: { html: () => '<div></div>' }, voice: themeVoice }) };
+    side = document.createElement('aside'); side.id = 'app-sidebar'; side.className = 'app-sidebar open';
+    document.body.appendChild(side);
+    // The page as it is with the phone menu open: slid 280px to the right.
+    where = { left: 280, top: 100, width: 390, height: 400 };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () { return this.id === 'voice-stage' ? where : { left: 0, top: 0, width: 0, height: 0 }; });
+  });
+  afterEach(() => { side.remove(); delete globalThis.CoreReactor; vi.restoreAllMocks(); });
+
+  it('follows the page when the menu closes after the screen opens', async () => {
+    await open();
+    expect(xy()).toEqual(['475px', '300px']);
+    // The menu closes: the page slides back, and the stage with it, at the same size.
+    where = { ...where, left: 0 };
+    side.classList.remove('open');
+    await frames();
+    expect(xy()).toEqual(['195px', '300px']);
+  });
+
+  it('follows a slide already under way when the screen opens', async () => {
+    await open();
+    where = { ...where, left: 0 };
+    await frames();
+    expect(xy()).toEqual(['195px', '300px']);
+  });
+
+  it('stops following once the screen is left', async () => {
+    await open();
+    VoiceView.destroy();
+    where = { ...where, left: 0 };
+    side.classList.remove('open');
+    await frames();
+    expect(xy()).toEqual(['', '']);
   });
 });
