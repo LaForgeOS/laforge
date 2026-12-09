@@ -36,6 +36,7 @@ const PRECACHE_ASSETS = [
   '/app/js/lib/llm-config.js',
   '/app/js/lib/auth-modal.js',
   '/app/js/lib/chat-store.js',
+  '/app/js/lib/idle-timeout.js',
   '/app/js/lib/context-meter.js',
   // View modules
   '/app/js/views/nice-chat.js',

@@ -2065,38 +2065,25 @@ const NICE = (() => {
       </div>`;
   }
 
-  /* ── Idle session timeout ── */
-  let _idleTimer = null;
-  let _warningTimer = null;
-  const IDLE_WARN_MS  = 30 * 60 * 1000; // 30 minutes
-  const IDLE_LOGOUT_MS = 5 * 60 * 1000; // 5 more minutes after warning
-
+  /* ── Idle session timeout (lib/idle-timeout.js counts use across tabs) ── */
   function _initIdleTimeout() {
-    const events = ['click', 'keypress', 'scroll', 'mousemove', 'touchstart'];
-
-    function resetIdle() {
-      if (_idleTimer) clearTimeout(_idleTimer);
-      if (_warningTimer) clearTimeout(_warningTimer);
-      _dismissIdleWarning();
-
-      _idleTimer = setTimeout(() => {
-        _showIdleWarning();
-        _warningTimer = setTimeout(() => {
-          _dismissIdleWarning();
-          if (typeof SB !== 'undefined') {
-            SB.auth.signOut().catch(() => {});
-          }
-          State.set('user', null);
-          window.location.hash = '#/profile';
-          if (typeof Notify !== 'undefined') {
-            Notify.send({ title: 'Session Expired', message: 'You were signed out due to inactivity.', type: 'system' });
-          }
-        }, IDLE_LOGOUT_MS);
-      }, IDLE_WARN_MS);
-    }
-
-    events.forEach(evt => document.addEventListener(evt, resetIdle, { passive: true }));
-    resetIdle();
+    if (typeof IdleTimeout === 'undefined') return;
+    IdleTimeout.start({
+      warn: _showIdleWarning,
+      dismiss: _dismissIdleWarning,
+      expire: () => {
+        // Another tab may have signed out already.
+        if (!State.get('user')) return;
+        if (typeof SB !== 'undefined') {
+          SB.auth.signOut().catch(() => {});
+        }
+        State.set('user', null);
+        window.location.hash = '#/profile';
+        if (typeof Notify !== 'undefined') {
+          Notify.send({ title: 'Session Expired', message: 'You were signed out due to inactivity.', type: 'system' });
+        }
+      },
+    });
   }
 
   function _showIdleWarning() {
