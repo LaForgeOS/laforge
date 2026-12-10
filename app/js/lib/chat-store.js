@@ -20,6 +20,9 @@ const ChatStore = (() => {
   // about 25,000 tokens in all.
   const PROJECT_FILES_MAX = 10;
   const PROJECT_FILES_CHARS = 100000;
+  // Of those, images and PDFs: they go with every message as they are,
+  // kept on the device that added them (FileStore, as 'pfile-' + their id).
+  const PROJECT_MEDIA_MAX = 4;
 
   let _cache = null;
   let _cacheKey = null;
@@ -115,7 +118,9 @@ const ChatStore = (() => {
   }
 
   /** Characters a project's files hold in all. */
-  function projectFilesChars(p) { return ((p && p.files) || []).reduce((n, f) => n + f.text.length, 0); }
+  function projectFilesChars(p) { return ((p && p.files) || []).reduce((n, f) => n + (typeof f.text === 'string' ? f.text.length : 0), 0); }
+  /** Whether a project file is an image or a PDF (its bytes on a device), not text. */
+  const isProjectMedia = (f) => !!f && (f.kind === 'image' || f.kind === 'pdf');
 
   // A text file every chat in the project reads, or a reason it can't be
   // added: { file } or { error: 'count' | 'size' | 'empty' | 'missing' }.
@@ -131,6 +136,24 @@ const ChatStore = (() => {
     if (files.length >= PROJECT_FILES_MAX) return { error: 'count' };
     if (projectFilesChars({ files }) + text.length > PROJECT_FILES_CHARS) return { error: 'size' };
     const f = { id: _id(), name, text, added_at: _now() };
+    p.files = [...files, f];
+    _write(data, { type: 'project', id });
+    return { file: f };
+  }
+
+  // An image or PDF every chat in the project gets: its name, kind and size
+  // here, its bytes in FileStore. { file } or { error: 'count' | 'media' | 'missing' }.
+  function addProjectMedia(id, file) {
+    const data = _read();
+    const p = data.projects.find(x => x.id === id);
+    if (!p) return { error: 'missing' };
+    const kind = file && (file.kind === 'image' || file.kind === 'pdf') ? file.kind : null;
+    if (!kind) return { error: 'media' };
+    const name = _clean(file.name, 120) || (kind === 'pdf' ? 'file.pdf' : 'image');
+    const files = (p.files || []).filter(f => f.name !== name);
+    if (files.length >= PROJECT_FILES_MAX) return { error: 'count' };
+    if (files.filter(isProjectMedia).length >= PROJECT_MEDIA_MAX) return { error: 'media' };
+    const f = { id: _id(), name, kind, size: Math.max(0, Math.floor(Number(file.size) || 0)), added_at: _now() };
     p.files = [...files, f];
     _write(data, { type: 'project', id });
     return { file: f };
@@ -552,6 +575,8 @@ const ChatStore = (() => {
     const data = _read();
     const ids = [];
     for (const list of Object.values(data.messages || {})) for (const m of list || []) if ((m.files || []).length || (m.images || []).length) ids.push(m.id);
+    // A project's images and PDFs are kept the same way.
+    for (const p of data.projects || []) for (const f of p.files || []) if (isProjectMedia(f)) ids.push('pfile-' + f.id);
     return ids;
   }
 
@@ -788,7 +813,7 @@ const ChatStore = (() => {
   return {
     EVENT, TITLE_MAX, NAME_MAX, INSTRUCTIONS_MAX, CONDUCTOR_NAME_MAX, PROJECT_FILES_MAX, PROJECT_FILES_CHARS,
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
-    init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, removeProjectFile, projectFilesChars, deleteProject,
+    init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, addProjectMedia, removeProjectFile, projectFilesChars, isProjectMedia, PROJECT_MEDIA_MAX, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
