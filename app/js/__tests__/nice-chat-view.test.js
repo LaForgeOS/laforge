@@ -3085,6 +3085,12 @@ describe('NiceChatView, connectors', () => {
     const before = el.querySelector('#nc-ctx-wrap').innerHTML;
     openMenu().querySelector('[data-conn="c-gmail"]').click();
     expect(document.querySelector('.nc-conn-cost').textContent).toMatch(/^Their tool descriptions go with each step of a reply: about \d+ tokens, about \$[\d.]+ a step on Grok 4\.3\.$/);
+    const free = TokenConfig.isFreeModel;
+    TokenConfig.isFreeModel = (id) => id === 'grok-4-3';
+    document.querySelector('.nc-conn-menu [data-conn="c-gmail"]').click();
+    document.querySelector('.nc-conn-menu [data-conn="c-gmail"]').click();
+    expect(document.querySelector('.nc-conn-cost').textContent).toMatch(/tokens, free on Grok 4\.3\.$/);
+    TokenConfig.isFreeModel = free;
     // A small set on a short message: no question.
     type('Hi');
     send();

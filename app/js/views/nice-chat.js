@@ -340,8 +340,9 @@ const NiceChatView = (() => {
     const tokens = TokenConfig.estimateSendTokens([], { tools }) - TokenConfig.estimateSendTokens([]);
     const model = _pickedModel();
     const size = `Their tool descriptions go with each step of a reply: about ${typeof ContextMeter !== 'undefined' && ContextMeter.short ? ContextMeter.short(tokens) : tokens} tokens`;
-    if (!LLMConfig.cost(model) || (typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey && OwnKeys.isOwnKey(model))) return size + '.';
     if (TokenConfig.isFreeModel && TokenConfig.isFreeModel(model)) return `${size}, free on ${_label(model)}.`;
+    // On the user's own key: billed by their provider, not priced here.
+    if (!LLMConfig.cost(model)) return size + '.';
     return `${size}, about ${TokenConfig.formatDollars(TokenConfig.costMicros(model, tokens, 0))} a step on ${_label(model)}.`;
   }
   // A send with connectors on that would pass ESTIMATE_LINE_MICROS asks
