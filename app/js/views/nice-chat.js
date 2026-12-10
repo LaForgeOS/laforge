@@ -484,7 +484,7 @@ const NiceChatView = (() => {
     const chat = ChatStore.chat(chatId);
     const yes = await Confirm.ask({
       title: `Let ${_label(model)} ${_toolWords(name)} in ${where}?`,
-      message: (chat && chat.title ? `In "${chat.title}". ` : '') + (lines.length ? lines.join('\n') : 'It gave no details.'),
+      message: (chat && chat.title ? `From the chat "${chat.title}".\n\n` : '') + (lines.length ? lines.join('\n') : 'It gave no details.'),
       confirm: 'Allow once',
       cancel: 'Deny',
     });
