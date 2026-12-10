@@ -719,8 +719,18 @@ const AgentExecutor = (() => {
     const out = {};
     let enumSet = false;
     for (const key of Object.keys(node)) {
-      if (_GEMINI_DROP_FIELDS.has(key)) continue;
       const value = node[key];
+      // `properties` maps the tool's own parameter names, which may be
+      // anything (one called "not", or "x-id"): each is kept, its schema cleaned.
+      if (key === 'properties' && value && typeof value === 'object' && !Array.isArray(value)) {
+        out.properties = Object.fromEntries(Object.entries(value).map(([name, v]) => [name, _sanitizeForGemini(v)]));
+        continue;
+      }
+      if (_GEMINI_DROP_FIELDS.has(key)) continue;
+      // Vendor extensions are not schema, and Gemini refuses any key it
+      // doesn't know: GitHub's MCP marks 76 parameters with `x-mcp-header`,
+      // which failed every request that offered its tools (2026-12-10).
+      if (/^x-/i.test(key)) continue;
       if (key === 'const') {
         // Gemini doesn't support `const` — express as a single-value enum.
         // Gemini's enum is TYPE_STRING-only, so coerce non-string consts

@@ -27,6 +27,28 @@ describe('AgentExecutor', () => {
       });
     });
 
+    it('strips vendor extensions (GitHub MCP\'s x-mcp-header) but keeps parameters with any name', () => {
+      const result = sanitize({
+        type: 'object',
+        'x-vendor': { a: 1 },
+        properties: {
+          owner: { type: 'string', description: 'Repository owner', 'x-mcp-header': 'owner' },
+          not: { type: 'string' },
+          'x-id': { type: 'number', 'X-Other': true },
+          nested: { type: 'object', properties: { if: { type: 'boolean', 'x-mcp-header': 'if' } } },
+        },
+      });
+      expect(result).toEqual({
+        type: 'object',
+        properties: {
+          owner: { type: 'string', description: 'Repository owner' },
+          not: { type: 'string' },
+          'x-id': { type: 'number' },
+          nested: { type: 'object', properties: { if: { type: 'boolean' } } },
+        },
+      });
+    });
+
     it('strips additionalProperties, propertyNames, patternProperties, unevaluatedProperties', () => {
       const result = sanitize({
         type: 'object',
