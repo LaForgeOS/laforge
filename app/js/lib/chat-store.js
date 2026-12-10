@@ -787,6 +787,46 @@ const ChatStore = (() => {
     return changed;
   }
 
+  /* ── Scheduled chats (ChatSchedules) ──
+     Each schedule's answers go in one chat, whose id comes from the
+     schedule's, and each run in two messages, the prompt and its answer,
+     whose ids come from the run's: two devices that both put a run in
+     have one chat and one copy of it once they sync. */
+  const scheduleChatId = (scheduleId) => 'schedule-' + scheduleId;
+  function addScheduledRun(schedule, run) {
+    if (!schedule || !run || typeof schedule.id !== 'string' || typeof run.id !== 'string') return null;
+    if (run.status !== 'done' && run.status !== 'error') return null;
+    const data = _read();
+    const id = scheduleChatId(schedule.id);
+    const iso = (t) => { const d = new Date(t); return t && !isNaN(d) ? d.toISOString() : null; };
+    const asked = iso(run.queued_at) || _now();
+    const ended = iso(run.finished_at) || asked;
+    let c = data.chats.find(x => x.id === id);
+    if (!c) {
+      const conns = (Array.isArray(schedule.connectors) ? schedule.connectors : []).filter(x => typeof x === 'string' && x).slice(0, CONNECTORS_MAX);
+      c = { id, project_id: null, title: _clean(schedule.title, TITLE_MAX) || 'Scheduled chat', model: run.model || schedule.model || null, created_at: asked, updated_at: asked, schedule: schedule.id, ...(conns.length ? { connectors: conns } : {}) };
+      data.chats.push(c);
+    }
+    const list = data.messages[id] = data.messages[id] || [];
+    if (list.some(m => m.id === run.id + ':a')) return c;
+    const failed = run.status === 'error';
+    const steps = _steps((Array.isArray(run.steps) ? run.steps : []).map(st => ({ kind: 'connector', title: String((st && st.title) || '') + (st && st.ok === false ? ' (not done)' : '') })));
+    const n = (v) => { const x = Math.floor(Number(v)); return x >= 0 && x < 1e12 ? x : 0; };
+    list.push({ id: run.id + ':q', role: 'user', text: String(run.prompt || ''), model: null, created_at: asked });
+    list.push({
+      id: run.id + ':a', role: 'assistant',
+      text: String((failed ? run.error : run.reply) || (failed ? 'It failed.' : '')),
+      model: run.model || null, created_at: ended,
+      ...(failed ? { status: 'error' } : {}),
+      ...(steps.length ? { steps } : {}),
+      ...(!failed || n(run.cost_micros) ? { costMicros: n(run.cost_micros), tokensIn: n(run.tokens_in), tokensOut: n(run.tokens_out) } : {}),
+    });
+    list.sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
+    if (String(ended) > String(c.updated_at || '')) c.updated_at = ended;
+    _write(data, { type: 'message', chatId: id, id: run.id + ':a' });
+    return c;
+  }
+
   /* ── Sync (ChatSync) ──
      The account's projects, and its chats each with its messages, as
      items another device can take: { kind, id, data }. The conductor's
@@ -876,7 +916,7 @@ const ChatStore = (() => {
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, addProjectMedia, removeProjectFile, projectFilesChars, isProjectMedia, PROJECT_MEDIA_MAX, deleteProject,
     archiveProject, archiveChat, archived,
-    chats, chat, createChat, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,
+    chats, chat, createChat, addScheduledRun, scheduleChatId, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
     syncItems, applySync,
     _reset, _flushDrafts,

@@ -79,11 +79,12 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.side-primary')).toHaveCount(0);
     await expect(page.locator('#side-ships')).toBeAttached();
     await expect(page.locator('#side-chats-folder')).toHaveCount(0);
-    // Themes is a row in the account menu, right above Connectors and Models.
+    // Themes is a row in the account menu, then Scheduled, Connectors and Models.
     await page.locator('#side-more-btn').click();
     const rows = await page.locator('#side-popover .side-popover-item span:first-of-type').allTextContents();
     expect(rows).not.toContain('Blueprints');
-    expect(rows.indexOf('Themes')).toBe(rows.indexOf('Connectors') - 1);
+    expect(rows.indexOf('Themes')).toBe(rows.indexOf('Connectors') - 2);
+    expect(rows.indexOf('Scheduled')).toBe(rows.indexOf('Connectors') - 1);
     expect(rows.indexOf('Models')).toBe(rows.indexOf('Connectors') + 1);
     // Themes opens its own page; Use on a card switches the theme.
     await page.locator('#side-popover .side-popover-item', { hasText: 'Themes' }).click();

@@ -1841,6 +1841,7 @@ const NICE = (() => {
     if (typeof VoiceView !== 'undefined') Router.on('/voice', VoiceView); // A spoken conversation with it
     Router.on('/code', CodeView);                    // Code: one agent on a folder (desktop app)
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
+    if (typeof ScheduledView !== 'undefined') Router.on('/scheduled', ScheduledView); // Scheduled chats (ChatSchedules)
     Router.on('/models', VaultView);                 // Models
     Router.on('/themes', ThemesView);                // Themes (was a pop-up in the sidebar)
     // Old names, so OAuth returns and saved links land.
@@ -2546,6 +2547,8 @@ const NICE = (() => {
     if (typeof ChatStore !== 'undefined') ChatStore.init();
     // A signed-in account's chats on its other devices too.
     if (typeof ChatSync !== 'undefined' && typeof ChatStore !== 'undefined') ChatSync.start();
+    // Answers to its scheduled chats, into their chats.
+    if (typeof ChatSchedules !== 'undefined' && typeof ChatStore !== 'undefined') ChatSchedules.start();
     Utils.keepPageSettled();
     _initSidebar();
     _initSidebarDnD();
