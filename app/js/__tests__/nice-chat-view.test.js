@@ -3011,6 +3011,21 @@ describe('NiceChatView, connectors', () => {
 
   const openMenu = () => { el.querySelector('[data-act="connectors"]').click(); return document.querySelector('.nc-conn-menu'); };
 
+  it('offers only the tools ticked on the Connectors page', async () => {
+    McpBridge.toolsOn = (c) => (Array.isArray(c.enabled_tools) ? c.available_tools.filter(n => c.enabled_tools.includes(n)) : c.available_tools);
+    State.set('mcp_connections', [{ ...GMAIL, enabled_tools: ['gmail_search'] }, { ...LINEAR, enabled_tools: [] }]);
+    mount('/');
+    const menu = openMenu();
+    // Linear, with none ticked, isn't offered.
+    expect([...menu.querySelectorAll('[data-conn]')].map(b => b.textContent.trim())).toEqual(['Gmail1 tool']);
+    menu.querySelector('[data-conn="c-gmail"]').click();
+    document.querySelector('.nc-conn-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    type('Any mail from Sam?');
+    send();
+    await flush();
+    expect(calls[0].opts.tools).toEqual(['mcp:google-gmail:gmail_search']);
+  });
+
   it('lists the connected accounts, and what Home picks goes with the new chat and its tools', async () => {
     mount('/');
     const menu = openMenu();

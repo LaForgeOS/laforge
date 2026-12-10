@@ -27,7 +27,7 @@ const ScheduledView = (() => {
   const _signedIn = () => !!(typeof State !== 'undefined' && State.get('user'));
   const _models = () => { const l = LLMConfig.available(); return l.length ? l : ['gemini-2-5-flash']; };
   const _label = (id) => LLMConfig.label(id);
-  const _connections = () => (State.get('mcp_connections') || []).filter(c => c && c.status === 'connected' && (c.available_tools || []).length);
+  const _connections = () => (State.get('mcp_connections') || []).filter(c => c && c.status === 'connected' && (typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(c) : c.available_tools || []).length);
   const _connName = (c) => {
     const s = c.name || c.catalog_id || 'Connector';
     return s.charAt(0).toUpperCase() + s.slice(1);

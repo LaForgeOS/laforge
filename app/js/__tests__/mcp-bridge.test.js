@@ -357,3 +357,36 @@ describe('McpBridge.discoverTools — only updates a connection still in State',
     expect(State.get('mcp_connections')).toBe(rows);
   });
 });
+
+describe('McpBridge: the tools a connection uses', () => {
+  const conn = { id: 'c1', name: 'GitHub', catalog_id: 'github', status: 'connected', available_tools: ['get_me', 'search_repositories', 'create_issue'] };
+
+  it('is every tool until the account chooses, then only those it ticked', () => {
+    expect(McpBridge.toolsOn(conn)).toEqual(['get_me', 'search_repositories', 'create_issue']);
+    expect(McpBridge.toolsOn({ ...conn, enabled_tools: ['create_issue', 'gone_tool', 'get_me'] })).toEqual(['get_me', 'create_issue']);
+    expect(McpBridge.toolsOn({ ...conn, enabled_tools: [] })).toEqual([]);
+    expect(McpBridge.toolsOn(null)).toEqual([]);
+  });
+
+  it('registers only the ticked tools for agents and chats', () => {
+    McpBridge.unloadTools();
+    State.set('mcp_connections', [{ ...conn, enabled_tools: ['get_me'], tool_definitions: { get_me: { description: 'Me' } } }]);
+    McpBridge.loadTools();
+    expect(McpBridge.getToolIds().sort()).toEqual(['mcp:github:get_me']);
+    McpBridge.unloadTools();
+  });
+
+  it('saves the choice in the account and in State, all as null', async () => {
+    const calls = [];
+    SB.client = { from: (t) => ({ update: (row) => ({ eq: async (k, v) => { calls.push([t, row, k, v]); return { error: null }; } }) }) };
+    State.set('mcp_connections', [conn]);
+    expect(await McpBridge.setEnabledTools('c1', ['get_me', 'get_me', '', 7])).toEqual(['get_me']);
+    expect(calls[0]).toEqual(['mcp_connections', { enabled_tools: ['get_me'] }, 'id', 'c1']);
+    expect(State.get('mcp_connections')[0].enabled_tools).toEqual(['get_me']);
+    await McpBridge.setEnabledTools('c1', null);
+    expect(calls[1][1]).toEqual({ enabled_tools: null });
+    SB.client = { from: () => ({ update: () => ({ eq: async () => ({ error: { message: 'permission denied' } }) }) }) };
+    await expect(McpBridge.setEnabledTools('c1', [])).rejects.toThrow('permission denied');
+    delete SB.client;
+  });
+});

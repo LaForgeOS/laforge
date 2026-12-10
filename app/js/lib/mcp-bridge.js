@@ -23,6 +23,30 @@ const McpBridge = (() => {
   // time loadTools() runs (it runs at the top of every agent execution).
   const _discoveryFired = new Set();
 
+  /** The tools of a connection the account uses: those it ticked on the
+      Connectors page (enabled_tools), or all of them when it never chose.
+      A tool the server adds later is off until ticked, once it has chosen. */
+  const ENABLED_MAX = 1000;
+  function toolsOn(conn) {
+    const all = (conn && Array.isArray(conn.available_tools)) ? conn.available_tools : [];
+    if (!conn || !Array.isArray(conn.enabled_tools)) return all;
+    const on = new Set(conn.enabled_tools);
+    return all.filter(n => on.has(n));
+  }
+
+  /** Keeps the tools ticked for a connection (null: all of them), in the
+      account and in State. */
+  async function setEnabledTools(connectionId, names) {
+    const value = names === null ? null : [...new Set((names || []).filter(n => typeof n === 'string' && n))].slice(0, ENABLED_MAX);
+    const client = typeof SB !== 'undefined' ? SB.client : null;
+    if (!client) throw new Error('Sign in to choose tools.');
+    const { error } = await client.from('mcp_connections').update({ enabled_tools: value }).eq('id', connectionId);
+    if (error) throw new Error(error.message || 'The tools could not be saved.');
+    const rows = State.get('mcp_connections');
+    if (Array.isArray(rows)) State.set('mcp_connections', rows.map(c => (c.id === connectionId ? { ...c, enabled_tools: value } : c)));
+    return value;
+  }
+
   function loadTools() {
     // Clean up any previously registered MCP tools
     unloadTools();
@@ -52,7 +76,7 @@ const McpBridge = (() => {
         }
       }
 
-      for (const toolName of tools) {
+      for (const toolName of toolsOn(conn)) {
         const toolId = `mcp:${prefix}:${toolName}`;
         const def = toolDefs[toolName] || {};
 
@@ -253,5 +277,5 @@ const McpBridge = (() => {
     State.on('user', _onUser);
   }
 
-  return { loadTools, unloadTools, getToolIds, discoverTools, watchAccount };
+  return { loadTools, unloadTools, getToolIds, discoverTools, watchAccount, toolsOn, setEnabledTools, ENABLED_MAX };
 })();

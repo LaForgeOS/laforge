@@ -339,7 +339,7 @@ const IntegrationsView = (() => {
       return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button>`;
     }
     if (conn) {
-      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}"><span class="status-dot dot-g"></span> Connected</button>`;
+      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls)}`;
     }
     return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}">Connect</button>`;
   }
@@ -374,7 +374,7 @@ const IntegrationsView = (() => {
       // back to the catalog preview list.
       const realTools = connected ? (conn.available_tools || []) : [];
       const toolPills = connected && realTools.length
-        ? _renderToolPills(realTools)
+        ? _renderToolPills(realTools, conn)
         : mcp.tools.map(t => `<span class="mcp-tool-pill">${t}</span>`).join('');
 
       const scopeBadge = connected ? _renderScopeBadge(realTools) : '';
@@ -396,7 +396,7 @@ const IntegrationsView = (() => {
         <div class="mcp-catalog-tools">${toolPills}</div>
         <div class="mcp-catalog-footer">
           <span class="mcp-catalog-transport mono">${mcp.transport}</span>
-          ${_renderActionButton(mcp, conn, 'sm')}
+          <span class="mcp-catalog-acts">${_renderActionButton(mcp, conn, 'sm')}</span>
         </div>
       </div>`;
     }).join('');
@@ -419,12 +419,159 @@ const IntegrationsView = (() => {
     return patterns.some(p => n.includes(p)) ? 'write' : 'read';
   }
 
-  /** Render the tool pill list with read/write coloring. */
-  function _renderToolPills(tools) {
+  /** Render the tool pill list with read/write coloring; a tool not ticked is dimmed. */
+  function _renderToolPills(tools, conn) {
+    const on = new Set(conn && typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(conn) : tools);
     return tools.map(t => {
       const kind = _classifyTool(t);
-      return `<span class="mcp-tool-pill mcp-tool-pill--${kind}" title="${kind === 'write' ? 'Write / side-effect tool — needs approval when review mode is on' : 'Read-only tool'}">${t}</span>`;
+      const off = !on.has(t);
+      const tip = (kind === 'write' ? 'Write / side-effect tool — needs approval when review mode is on' : 'Read-only tool') + (off ? '. Off: chats don\'t offer it' : '');
+      return `<span class="mcp-tool-pill mcp-tool-pill--${kind}${off ? ' mcp-tool-pill--off' : ''}" title="${Utils.escAttr(tip)}">${Utils.esc(t)}</span>`;
     }).join('');
+  }
+
+  /* ── Choosing a connection's tools ──────────────────────────────
+     Chats and scheduled chats offer only the tools ticked here
+     (mcp_connections.enabled_tools; all of them until the account
+     chooses). Fewer tools cost less: each one's description goes to the
+     model with every step of a reply, and a model takes 128 at most. */
+  function _renderToolsButton(conn, sizeCls) {
+    const all = (conn.available_tools || []).length;
+    if (!all || typeof McpBridge === 'undefined' || !McpBridge.toolsOn) return '';
+    const on = McpBridge.toolsOn(conn).length;
+    const label = on === all ? `Tools · ${all}` : `Tools · ${on} of ${all}`;
+    return `<button type="button" class="btn ${sizeCls} mcp-tools-btn" data-conn-id="${Utils.escAttr(conn.id)}" aria-label="${Utils.escAttr(`Choose ${conn.name || 'its'} tools: ${on} of ${all} on`)}">${label}</button>`;
+  }
+
+  let _picker = null; // { overlay, conn, on: Set, q, back }
+  function _openToolPicker(connId) {
+    const conn = _conns().find(c => c.id === connId);
+    if (!conn || _picker) return;
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay open tool-pick-overlay';
+    _picker = { overlay, connId, on: new Set(McpBridge.toolsOn(conn)), q: '', back: document.activeElement, error: '' };
+    // Descriptions help choose: a connection that never described its tools is asked now.
+    _picker.loading = !conn.tool_definitions || !Object.keys(conn.tool_definitions).length;
+    document.body.appendChild(overlay);
+    _paintPicker(true);
+    const close = () => _closeToolPicker();
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) return close();
+      const act = e.target.closest('[data-pick]');
+      if (!act) return;
+      const what = act.dataset.pick;
+      if (what === 'cancel') close();
+      else if (what === 'save') _saveToolPicker();
+      else if (what === 'all' || what === 'none') {
+        for (const name of _pickerShown()) { if (what === 'all') _picker.on.add(name); else _picker.on.delete(name); }
+        _paintPicker();
+      }
+    });
+    overlay.addEventListener('change', (e) => {
+      const box = e.target.closest('input[data-tool]');
+      if (!box) return;
+      if (box.checked) _picker.on.add(box.dataset.tool); else _picker.on.delete(box.dataset.tool);
+      _paintPickerCount();
+    });
+    overlay.addEventListener('input', (e) => {
+      if (!e.target.matches('.tool-pick-search')) return;
+      _picker.q = e.target.value.toLowerCase().trim();
+      _paintPicker();
+    });
+    _picker.onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', _picker.onKey, true);
+    if (_picker.loading) {
+      McpBridge.discoverTools(connId).catch(() => null).then(() => { if (_picker && _picker.connId === connId) { _picker.loading = false; _paintPicker(); } });
+    }
+  }
+
+  const _pickerConn = () => _picker && _conns().find(c => c.id === _picker.connId);
+  const _toolWords = (name) => String(name || '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
+  function _pickerShown() {
+    const conn = _pickerConn();
+    if (!conn) return [];
+    const defs = conn.tool_definitions || {};
+    const q = _picker.q;
+    return (conn.available_tools || []).filter(n => !q || (n + ' ' + _toolWords(n) + ' ' + ((defs[n] && defs[n].description) || '')).toLowerCase().includes(q));
+  }
+
+  function _pickerCountText() {
+    const conn = _pickerConn();
+    const all = conn ? (conn.available_tools || []).length : 0;
+    const n = [..._picker.on].filter(t => conn && (conn.available_tools || []).includes(t)).length;
+    if (!n) return `None on: chats won't offer ${conn ? conn.name : 'it'}.`;
+    return `${n} of ${all} on${n > 128 ? '. A model takes 128 at most, so a chat can\'t use them all' : ''}.`;
+  }
+  function _paintPickerCount() {
+    const p = _picker && _picker.overlay.querySelector('.tool-pick-count');
+    if (p) p.textContent = _pickerCountText();
+  }
+
+  function _paintPicker(first) {
+    const conn = _pickerConn();
+    if (!conn) { _closeToolPicker(); return; }
+    const defs = conn.tool_definitions || {};
+    const shown = _pickerShown();
+    const rows = shown.map(n => {
+      const d = (defs[n] && defs[n].description) || '';
+      const write = _classifyTool(n) === 'write';
+      return `<label class="tool-pick-row"><input type="checkbox" data-tool="${Utils.escAttr(n)}" ${_picker.on.has(n) ? 'checked' : ''} />
+        <span class="tool-pick-text"><span class="tool-pick-name">${Utils.esc(_toolWords(n))}${write ? ' <span class="tool-pick-tag">Asks first</span>' : ''}</span>${d ? `<span class="tool-pick-desc">${Utils.esc(d.length > 160 ? d.slice(0, 157) + '…' : d)}</span>` : ''}</span></label>`;
+    }).join('');
+    const list = rows || `<p class="tool-pick-empty">${_picker.q ? 'No tools match.' : 'No tools.'}</p>`;
+    if (!first) {
+      _picker.overlay.querySelector('.tool-pick-list').innerHTML = list + (_picker.loading ? '<p class="tool-pick-empty">Loading descriptions…</p>' : '');
+      _paintPickerCount();
+      const err = _picker.overlay.querySelector('.tool-pick-err');
+      err.textContent = _picker.error; err.hidden = !_picker.error;
+      return;
+    }
+    _picker.overlay.innerHTML = `
+      <div class="modal-box tool-pick-box" role="dialog" aria-modal="true" aria-labelledby="tool-pick-title">
+        <div class="modal-body">
+          <h3 class="modal-title" id="tool-pick-title">${Utils.esc(conn.name || 'Connector')} tools</h3>
+          <p class="tool-pick-sub">Chats and scheduled chats offer only the tools you tick. Fewer cost less on paid models: each tool's description goes to the model with every step of a reply. Tools that change something still ask you first; scheduled chats never use them.</p>
+          <div class="tool-pick-bar">
+            <input type="search" class="memory-input tool-pick-search" placeholder="Search tools" aria-label="Search tools" />
+            <button type="button" class="btn btn-sm" data-pick="all">All</button>
+            <button type="button" class="btn btn-sm" data-pick="none">None</button>
+          </div>
+          <div class="tool-pick-list" role="group" aria-label="Tools">${list}${_picker.loading ? '<p class="tool-pick-empty">Loading descriptions…</p>' : ''}</div>
+          <p class="tool-pick-count" aria-live="polite">${Utils.esc(_pickerCountText())}</p>
+          <p class="tool-pick-err" role="alert" hidden></p>
+          <div class="confirm-acts">
+            <button type="button" class="btn btn-sm" data-pick="cancel">Cancel</button>
+            <button type="button" class="btn btn-sm btn-primary" data-pick="save">Save</button>
+          </div>
+        </div>
+      </div>`;
+    _picker.overlay.querySelector('.tool-pick-search').focus();
+  }
+
+  async function _saveToolPicker() {
+    const conn = _pickerConn();
+    if (!conn || _picker.saving) return;
+    const all = conn.available_tools || [];
+    const on = all.filter(n => _picker.on.has(n));
+    _picker.saving = true;
+    try {
+      await McpBridge.setEnabledTools(conn.id, on.length === all.length ? null : on);
+      _closeToolPicker();
+    } catch (e) {
+      if (!_picker) return;
+      _picker.saving = false;
+      _picker.error = e.message || 'The tools could not be saved.';
+      _paintPicker();
+    }
+  }
+
+  function _closeToolPicker() {
+    if (!_picker) return;
+    const { overlay, onKey, back } = _picker;
+    _picker = null;
+    overlay.remove();
+    if (onKey) document.removeEventListener('keydown', onKey, true);
+    if (back && back.isConnected && back.focus) back.focus();
   }
 
   /** Derive a "Read only" / "Read + Write" badge from the tool set. */
@@ -492,6 +639,8 @@ const IntegrationsView = (() => {
         // Reconnect re-uses the same OAuth flow as Connect — the callback
         // upserts the existing row by user_id+catalog_id and resets status.
         if (mcpReconn) return _connectMcp(mcpReconn.dataset.catalogId, el, { reconnect: true });
+        const mcpTools = e.target.closest('.mcp-tools-btn');
+        if (mcpTools) return _openToolPicker(mcpTools.dataset.connId);
         const mcpDisc = e.target.closest('.mcp-disconnect-btn');
         if (mcpDisc) return _askDisconnect(mcpDisc.dataset.connId, mcpDisc.dataset.catalogId, el);
         if (e.target.closest('.intg-retry-btn')) { _loadMcps(); _paint(el); }

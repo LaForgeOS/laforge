@@ -42,7 +42,7 @@ globalThis.State = (() => {
   };
 })();
 
-globalThis.Utils = { esc: (s) => String(s == null ? '' : s) };
+globalThis.Utils = { esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
 
 // Mock SB — `create`/`remove` are controllable per test, and every call is
 // recorded so tests can assert what hit the DB.
@@ -812,5 +812,88 @@ describe('IntegrationsView toolbar in the page header', () => {
 
     seed([{ id: UUID, catalog_id: 'teststd', name: 'Test Std', status: 'connected', available_tools: ['t1', 't2'] }]);
     expect(slot.querySelector('.integrations-stats').textContent).toMatch(/1\s*connected/);
+  });
+});
+
+describe('IntegrationsView: choosing a connection\'s tools', () => {
+  const GH = { id: UUID, name: 'GitHub', catalog_id: 'github', status: 'connected', available_tools: ['get_me', 'search_repositories', 'create_issue'],
+    tool_definitions: { get_me: { description: 'Your profile' }, search_repositories: { description: 'Find repositories' }, create_issue: { description: 'Open an issue' } } };
+  let saved;
+  beforeEach(() => {
+    saved = [];
+    globalThis.McpBridge = {
+      toolsOn: (c) => (Array.isArray(c.enabled_tools) ? c.available_tools.filter(n => c.enabled_tools.includes(n)) : c.available_tools),
+      setEnabledTools: vi.fn(async (id, names) => { saved.push(names); State.set('mcp_connections', State.get('mcp_connections').map(c => (c.id === id ? { ...c, enabled_tools: names } : c))); return names; }),
+      discoverTools: vi.fn(async () => []),
+    };
+    signIn();
+    seed([GH]);
+    IntegrationsView.render(el());
+  });
+  afterEach(() => { delete globalThis.McpBridge; document.querySelectorAll('.tool-pick-overlay').forEach(o => o.remove()); });
+
+  const btn = () => el().querySelector('.mcp-tools-btn');
+  const boxes = () => [...document.querySelectorAll('.tool-pick-overlay input[data-tool]')];
+
+  it('shows how many tools are on, and saves only those ticked', async () => {
+    expect(btn().textContent).toBe('Tools · 3');
+    btn().click();
+    expect(boxes().map(b => [b.dataset.tool, b.checked])).toEqual([['get_me', true], ['search_repositories', true], ['create_issue', true]]);
+    expect(document.querySelector('.tool-pick-overlay').textContent).toContain('Asks first');
+    const issue = boxes()[2];
+    issue.checked = false;
+    issue.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.querySelector('.tool-pick-count').textContent).toBe('2 of 3 on.');
+    document.querySelector('[data-pick="save"]').click();
+    await new Promise(r => setTimeout(r, 0));
+    expect(saved).toEqual([['get_me', 'search_repositories']]);
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    expect(btn().textContent).toBe('Tools · 2 of 3');
+    expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue');
+  });
+
+  it('searches, ticks all or none of what shows, and saves all as no choice', async () => {
+    seed([{ ...GH, enabled_tools: ['get_me'] }]);
+    btn().click();
+    const search = document.querySelector('.tool-pick-search');
+    search.value = 'repositor';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(boxes().map(b => b.dataset.tool)).toEqual(['search_repositories']);
+    document.querySelector('[data-pick="all"]').click();
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(boxes().filter(b => b.checked).map(b => b.dataset.tool)).toEqual(['get_me', 'search_repositories']);
+    document.querySelector('[data-pick="none"]').click();
+    expect(document.querySelector('.tool-pick-count').textContent).toBe('None on: chats won\'t offer GitHub.');
+    document.querySelector('[data-pick="all"]').click();
+    document.querySelector('[data-pick="save"]').click();
+    await new Promise(r => setTimeout(r, 0));
+    expect(saved).toEqual([null]);
+  });
+
+  it('closes without saving on Cancel or Escape, and says why a save failed', async () => {
+    btn().click();
+    document.querySelector('[data-pick="cancel"]').click();
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    btn().click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    expect(saved).toEqual([]);
+    McpBridge.setEnabledTools.mockRejectedValueOnce(new Error('Sign in again to choose tools.'));
+    btn().click();
+    document.querySelector('[data-pick="save"]').click();
+    await new Promise(r => setTimeout(r, 0));
+    const err = document.querySelector('.tool-pick-err');
+    expect(err.hidden).toBe(false);
+    expect(err.textContent).toBe('Sign in again to choose tools.');    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+
+  it('asks a connection for its descriptions when it has none', async () => {
+    seed([{ ...GH, tool_definitions: undefined }]);
+    btn().click();
+    expect(McpBridge.discoverTools).toHaveBeenCalledWith(UUID);
+    expect(document.querySelector('.tool-pick-list').textContent).toContain('Loading descriptions…');
+    await new Promise(r => setTimeout(r, 0));
+    expect(document.querySelector('.tool-pick-list').textContent).not.toContain('Loading descriptions…');
   });
 });
