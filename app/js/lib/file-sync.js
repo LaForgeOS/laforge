@@ -1,0 +1,179 @@
+/* ═══════════════════════════════════════════════════════════════════
+   NICE — FileSync
+   The files of synced chats on every device: pictures NICE made, files
+   sent with a message, and a project's images and PDFs. FileStore keeps
+   them on this device; when the account syncs chats (ChatSync), each is
+   also kept in the account's own folder of the chat-files bucket, as
+   <user id>/<key>.<n>.json holding { kind, name, text | dataUrl }, so
+   another device can read it when it needs it.
+
+   - A file kept here goes up as it's kept (FileStore.put).
+   - A file this device doesn't have comes down when it's asked for
+     (FileStore.getMany), and is kept here from then on.
+   - After a sync round, tidy() sends up the kept files the account
+     doesn't have yet, and lets go of the account's files no chat or
+     project uses any more, a day on, so another device's new chat has
+     time to arrive first.
+   Off, nothing about a file leaves the device.
+═══════════════════════════════════════════════════════════════════ */
+const FileSync = (() => {
+  const BUCKET = 'chat-files';
+  // The bucket's own limits (migration 20261210010000): a file of up to
+  // 30 MB of JSON, and about 1 GB for the account.
+  const MAX_FILE = 30 * 1024 * 1024;
+  const MAX_TOTAL = 1024 * 1024 * 1024;
+  const LIST_PAGE = 1000;
+  const LIST_FRESH = 60 * 1000;
+  const TIDY_EVERY = 10 * 60 * 1000;
+  const UNUSED_FOR = 24 * 60 * 60 * 1000;
+
+  let _list = null;   // { uid, at, keys: Map key → { names: [name], size, at } }
+  let _tidied = 0;
+  let _tidying = null;
+  const _sent = new Set(); // keys sent up this session
+
+  const _userId = () => { const u = typeof State !== 'undefined' ? State.get('user') : null; return (u && u.id) || null; };
+  const _bucket = () => {
+    const c = typeof SB !== 'undefined' ? SB.client : null;
+    return c && c.storage ? c.storage.from(BUCKET) : null;
+  };
+  /** Whether this device keeps its files in the account: signed in, with sync on. */
+  const on = () => !!_userId() && typeof ChatSync !== 'undefined' && ChatSync.enabled() && !!_bucket()
+    && !(typeof SB !== 'undefined' && SB.isOnline && !SB.isOnline());
+
+  const _name = (key, n) => `${key}.${n}.json`;
+  function _parse(name) {
+    const m = /^(.+)\.(\d+)\.json$/.exec(String(name || ''));
+    return m ? { key: m[1], n: Number(m[2]) } : null;
+  }
+
+  // What a stored file may hold: a known kind, a name, and its text or a data URL.
+  const KINDS = ['image', 'pdf', 'text', 'audio', 'video'];
+  function _valid(f) {
+    if (!f || typeof f !== 'object' || !KINDS.includes(f.kind) || typeof f.name !== 'string') return null;
+    const out = { kind: f.kind, name: f.name.slice(0, 200) };
+    if (typeof f.text === 'string') out.text = f.text;
+    else if (typeof f.dataUrl === 'string' && /^data:[\w.+-]+\/[\w.+-]+;base64,/.test(f.dataUrl)) out.dataUrl = f.dataUrl;
+    else return null;
+    return out;
+  }
+
+  /** The account's files, by key (read again after a minute, or when asked). */
+  async function _listed(force) {
+    const uid = _userId();
+    if (!force && _list && _list.uid === uid && Date.now() - _list.at < LIST_FRESH) return _list;
+    const b = _bucket();
+    const keys = new Map();
+    for (let offset = 0; offset < 20 * LIST_PAGE; offset += LIST_PAGE) {
+      const { data, error } = await b.list(uid, { limit: LIST_PAGE, offset, sortBy: { column: 'name', order: 'asc' } });
+      if (error) throw new Error(error.message || 'list');
+      for (const o of data || []) {
+        const p = _parse(o.name);
+        if (!p) continue;
+        const k = keys.get(p.key) || { names: [], size: 0, at: 0 };
+        k.names[p.n] = o.name;
+        k.size += Number(o.metadata && o.metadata.size) || 0;
+        k.at = Math.max(k.at, Date.parse(o.updated_at || o.created_at || '') || 0);
+        keys.set(p.key, k);
+      }
+      if (!data || data.length < LIST_PAGE) break;
+    }
+    _list = { uid, at: Date.now(), keys };
+    return _list;
+  }
+  const _total = (list) => [...list.keys.values()].reduce((n, k) => n + k.size, 0);
+
+  /** Sends a key's files up. Those too large for the bucket stay on this device. */
+  async function upload(key, files) {
+    if (!key || !Array.isArray(files) || !files.length || !on()) return false;
+    const uid = _userId();
+    const b = _bucket();
+    try {
+      const list = await _listed();
+      let room = MAX_TOTAL - _total(list);
+      const names = [];
+      let size = 0;
+      for (let n = 0; n < files.length; n++) {
+        const f = _valid(files[n]);
+        if (!f) continue;
+        const body = JSON.stringify(f);
+        if (body.length > MAX_FILE || body.length > room) continue;
+        const { error } = await b.upload(`${uid}/${_name(key, n)}`, new Blob([body], { type: 'application/json' }), { upsert: true, contentType: 'application/json' });
+        if (error) return false;
+        room -= body.length;
+        size += body.length;
+        names[n] = _name(key, n);
+      }
+      if (_list && _list.uid === uid && names.length) _list.keys.set(key, { names, size, at: Date.now() });
+      _sent.add(key);
+      return names.length > 0;
+    } catch { return false; }
+  }
+
+  /** The files of these keys kept in the account, by key, each kept on this device too. */
+  async function fetch(keys) {
+    const out = new Map();
+    const want = [...new Set((keys || []).filter(Boolean))];
+    if (!want.length || !on()) return out;
+    const uid = _userId();
+    const b = _bucket();
+    try {
+      let list = await _listed();
+      // Asked for one the list doesn't have: it may have just gone up elsewhere.
+      if (want.some(k => !list.keys.has(k)) && Date.now() - list.at > 5000) list = await _listed(true);
+      await Promise.all(want.map(async (key) => {
+        const k = list.keys.get(key);
+        if (!k) return;
+        const files = [];
+        for (const name of k.names) {
+          if (!name) continue;
+          const { data, error } = await b.download(`${uid}/${name}`);
+          if (error || !data) return;
+          let f;
+          try { f = _valid(JSON.parse(await data.text())); } catch { f = null; }
+          if (f) files.push(f);
+        }
+        if (!files.length || _userId() !== uid) return;
+        if (typeof FileStore !== 'undefined') await FileStore.put(key, files, { synced: true });
+        out.set(key, files);
+      }));
+    } catch { /* offline, or the bucket not there yet: next time */ }
+    return out;
+  }
+
+  /** After a sync round: send up what the account lacks, and let go of what nothing uses. */
+  function tidy(force) {
+    if (_tidying) return _tidying;
+    if (!on() || (!force && Date.now() - _tidied < TIDY_EVERY)) return Promise.resolve(false);
+    const uid = _userId();
+    _tidying = (async () => {
+      try {
+        const list = await _listed(true);
+        const keep = new Set(typeof ChatStore !== 'undefined' ? ChatStore.fileMessageIds() : []);
+        const old = Date.now() - UNUSED_FOR;
+        const gone = [];
+        for (const [key, k] of list.keys) if (!keep.has(key) && k.at && k.at < old) gone.push(...k.names.filter(Boolean).map(n => `${uid}/${n}`));
+        for (let i = 0; i < gone.length; i += 100) {
+          const { error } = await _bucket().remove(gone.slice(i, i + 100));
+          if (error) break;
+        }
+        for (const p of gone) list.keys.delete(_parse(p.slice(uid.length + 1)).key);
+        const missing = [...keep].filter(k => !list.keys.has(k) && !_sent.has(k));
+        if (missing.length && typeof FileStore !== 'undefined') {
+          const here = await FileStore.getMany(missing, { local: true });
+          for (const [key, files] of here) { if (_userId() !== uid) break; await upload(key, files); }
+        }
+        _tidied = Date.now();
+        return true;
+      } catch { return false; }
+      finally { _tidying = null; }
+    })();
+    return _tidying;
+  }
+
+  function _reset() { _list = null; _tidied = 0; _tidying = null; _sent.clear(); }
+
+  return { on, upload, fetch, tidy, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
+})();
+
+if (typeof window !== 'undefined') window.FileSync = FileSync;

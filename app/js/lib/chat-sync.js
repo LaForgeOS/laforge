@@ -11,7 +11,7 @@
    An item changed on one side only goes to the other. A chat changed on
    both keeps the messages of both, by id, and notes changed on both keep
    the notes of both; a project changed on both keeps this device's. A reply still being written waits until it is done.
-   Files stay on the device that sent them (FileStore).
+   The files of synced chats go with them, in the account's storage (FileSync).
 
    Off until the account turns it on, on each device (Settings › Chats):
    until then nothing about a chat leaves the device.
@@ -217,6 +217,8 @@ const ChatSync = (() => {
         await _pull(c, st);
         if (_userId() !== uid) return false;
         await _push(c, uid, st);
+        // With this device's chats now up to date, its files are tidied too.
+        if (typeof FileSync !== 'undefined') FileSync.tidy();
         return true;
       } catch (e) {
         // Offline, signed out, or the table not there yet: the next round tries again.

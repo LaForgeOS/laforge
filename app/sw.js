@@ -39,6 +39,7 @@ const PRECACHE_ASSETS = [
   '/app/js/lib/memory-store.js',
   '/app/js/lib/chat-sync.js',
   '/app/js/lib/file-store.js',
+  '/app/js/lib/file-sync.js',
   '/app/js/lib/chat-share.js',
   '/app/js/lib/code-runner.js',
   '/app/js/lib/chat-image.js',
