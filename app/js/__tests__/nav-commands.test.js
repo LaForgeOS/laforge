@@ -26,7 +26,7 @@ describe('NavCommands', () => {
     });
 
     it('points every nav command at a page the app has', () => {
-      const pages = ['/', '/billing', '/models', '/connections', '/security', '/profile', '/settings', '/themes', '/theme-editor'];
+      const pages = ['/', '/billing', '/models', '/connections', '/security', '/profile', '/settings', '/themes', '/theme-editor', '/scheduled'];
       NavCommands.COMMANDS.filter(c => c.kind === 'nav').forEach(c => expect(pages).toContain(c.route));
     });
 

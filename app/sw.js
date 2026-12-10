@@ -7,7 +7,7 @@
 ═══════════════════════════════════════════════════════════════════ */
 
 // AUTO-STAMPED by CI — do not edit manually. Bumped on each deploy.
-const CACHE_VERSION = 47;
+const CACHE_VERSION = 48;
 const CACHE_NAME = `nice-v${CACHE_VERSION}`;
 const DATA_CACHE = `nice-v${CACHE_VERSION}-data`;
 
@@ -38,6 +38,7 @@ const PRECACHE_ASSETS = [
   '/app/js/lib/chat-store.js',
   '/app/js/lib/memory-store.js',
   '/app/js/lib/chat-sync.js',
+  '/app/js/lib/chat-schedules.js',
   '/app/js/lib/file-store.js',
   '/app/js/lib/file-sync.js',
   '/app/js/lib/chat-share.js',
@@ -56,6 +57,7 @@ const PRECACHE_ASSETS = [
   '/app/js/views/wallet.js',
   '/app/js/views/security.js',
   '/app/js/views/connections.js',
+  '/app/js/views/scheduled.js',
   '/app/js/views/themes.js',
   '/app/js/views/shared-chat.js',
   // Main orchestrator

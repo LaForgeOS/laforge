@@ -4788,6 +4788,37 @@ html:not([data-theme]) .app-main,
   background:var(--surface, var(--bg)); color:var(--text); font:inherit; font-size:var(--text-sm);
 }
 .memory-input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+/* Scheduled (ScheduledView): the chats La Forge sends at set times. */
+.sched-intro { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.sched-intro .btn { flex-shrink:0; }
+.sched-empty { gap:8px; font-size:var(--text-sm); color:var(--text); }
+.sched-empty p { margin:0; }
+.sched-list { padding:4px 18px; gap:0; }
+.sched-item { display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--border); }
+.sched-item:last-child { border-bottom:none; }
+.sched-item.is-off .sched-main { opacity:.6; }
+.sched-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.sched-main .settings-row-desc { margin-top:0; overflow-wrap:anywhere; }
+.sched-run.is-error { color:var(--color-error); }
+.sched-acts { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
+.sched-form { gap:12px; }
+.sched-field { display:flex; flex-direction:column; gap:4px; font-size:var(--text-xs); color:var(--text-muted); border:none; margin:0; padding:0; min-width:0; }
+.sched-field[hidden] { display:none; }
+.sched-field > span, .sched-field > legend { font-family:var(--font-b); padding:0; }
+.sched-prompt { resize:vertical; min-height:88px; line-height:var(--lh-snug); }
+.sched-when { display:flex; flex-wrap:wrap; gap:12px; }
+.sched-when .sched-field { flex:1 1 140px; }
+.sched-cap { max-width:220px; }
+.sched-conns { display:flex; flex-direction:row; flex-wrap:wrap; gap:6px 16px; }
+.sched-conns legend { width:100%; margin-bottom:4px; }
+.sched-conn { display:inline-flex; align-items:center; gap:6px; font-size:var(--text-sm); color:var(--text); cursor:pointer; }
+.sched-form-err { margin:0; color:var(--color-error); font-size:var(--text-sm); }
+.sched-form-err[hidden] { display:none; }
+.sched-form-acts { display:flex; justify-content:flex-end; gap:8px; }
+@media (max-width:640px) {
+  .sched-intro, .sched-item { flex-direction:column; align-items:stretch; }
+  .sched-acts { justify-content:flex-start; }
+}
 .settings-danger-actions { display:flex; gap:.6rem; justify-content:flex-end; margin-top:.4rem; }
 .settings-collapse-toggle {
   display: flex; align-items: center; justify-content: space-between;
