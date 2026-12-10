@@ -160,6 +160,7 @@ const Utils = (() => {
     sidebarCollapsed: 'nice-sidebar-collapsed',
     sidebarWidth: 'nice-sidebar-width',
     chatTab: 'nice-chat-tab', // sessionStorage: this tab's id, for ChatStore's drafts
+    tempChats: 'nice-temp-chats', // sessionStorage: the ids of this tab's temporary chats, so one that has ended says so
     lastActive: 'nice-last-active', // when any tab was last used, for IdleTimeout
     chatSideWidth: 'nice-chat-side-width',
     codePanelWidth: 'nice-code-panel-width',

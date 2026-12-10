@@ -30,6 +30,8 @@ const NiceChatView = (() => {
   let _browseDraft = {};    // per-place web search switch before a chat exists
   let _researchDraft = {};  // per-place Research switch before a chat exists
   let _imageDraft = {};     // per-place Image switch before a chat exists
+  let _tempDraft = false;   // the Temporary switch on the start page, before a chat exists
+  let _speaking = null;     // the reply being read aloud: { id, synth? }
   let _instr = null;        // the project instructions being edited: { id, text }, so a redraw keeps them
   let _editing = null;      // a sent message being edited: { chatId, id, text }
   let _pruned = false;      // FileStore.prune has run this visit
@@ -171,6 +173,8 @@ const NiceChatView = (() => {
     _autofocus = true;
     if (_editing && !(_route.kind === 'chat' && _route.id === _editing.chatId)) _editing = null;
     if (_artifact && !(_route.kind === 'chat' && _route.id === _artifact.chatId)) { _artifact = null; _sideOpen = false; }
+    _stopReading();
+    _endTemps();
     window.addEventListener('message', _onFrameMessage);
 
     el.classList.add('view-no-scroll');
@@ -250,7 +254,8 @@ const NiceChatView = (() => {
       return;
     }
     _shown = 'missing';
-    if (_route.kind === 'chat') _missing('This chat is gone', 'It was deleted, or it was made on another computer.');
+    if (_route.kind === 'chat' && _tempIds().includes(_route.id)) _missing('This temporary chat has ended', "Temporary chats aren't kept: one ends when you leave it, reload the page or sign out.");
+    else if (_route.kind === 'chat') _missing('This chat is gone', 'It was deleted, or it was made on another computer.');
     else _missing('This project is gone', 'It was deleted, or it was made on another computer.');
   }
 
@@ -280,10 +285,145 @@ const NiceChatView = (() => {
 
   function _homeHTML() {
     const name = _name();
+    const temp = `<button type="button" class="nc-head-btn nc-temp-btn nc-temp-home" data-act="temp" aria-pressed="${_tempDraft ? 'true' : 'false'}" title="${_attr(TEMP_TITLE)}">${Utils.icon('clock', 'icon-sm')}<span>Temporary</span></button>`;
+    if (_tempDraft) {
+      return `<div class="nc-hero nc-hero-temp">
+        <h1 class="nc-greeting">Temporary chat</h1>
+        <p class="nc-muted nc-temp-lede">${_esc(TEMP_NOTE)}</p>
+        ${temp}
+      </div>`;
+    }
     return `<div class="nc-hero">
       <h1 class="nc-greeting">${_esc(_greeting())}${name ? ', ' + _esc(name) : ''}</h1>
       <button type="button" class="nc-cta" data-act="new-project">New project</button>
+      ${temp}
     </div>`;
+  }
+
+  /* ── Temporary chats ──
+     Kept in this tab's memory only (ChatStore): not saved, synced, listed
+     or shared, its files never written down, and memory notes are neither
+     read nor offered in it. One ends when the user opens another place in
+     NICE, reloads or signs out; a reply still on its way finishes first. */
+  const TEMP_TITLE = "Temporary chat: not saved or synced, and memory isn't used";
+  const TEMP_NOTE = "This chat isn't saved or synced, and your memory notes aren't used in it. It ends when you leave it or reload the page.";
+  function _tempIds() {
+    try { const v = JSON.parse(sessionStorage.getItem(Utils.KEYS.tempChats) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+  }
+  function _markTemp(id, on) {
+    const ids = _tempIds().filter(x => x !== id);
+    if (on) ids.push(id);
+    try { sessionStorage.setItem(Utils.KEYS.tempChats, JSON.stringify(ids.slice(-50))); } catch { /* the ended page says less */ }
+  }
+  function _endTemps() {
+    if (!_route) return; // away from NICE (Settings, say): it waits for the way back
+    const here = _route && _route.kind === 'chat' ? _route.id : null;
+    for (const c of ChatStore.temporaryChats()) {
+      if (c.id === here || _turns.has(c.id)) continue;
+      for (const m of ChatStore.messages(c.id)) _sentFiles.delete(m.id);
+      ChatStore.deleteChat(c.id);
+    }
+  }
+  function _toggleTemp() {
+    if (_route.kind === 'home') { _tempDraft = !_tempDraft; _repaintKeepingFocus(); _el?.querySelector('[data-act="temp"]')?.focus({ preventScroll: true }); return; }
+    const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
+    if (!chat || !ChatStore.setChatTemporary(chat.id, !chat.temporary)) return;
+    _markTemp(chat.id, !!ChatStore.chat(chat.id)?.temporary);
+    _repaintKeepingFocus();
+    _el?.querySelector('[data-act="temp"]')?.focus({ preventScroll: true });
+  }
+  // By the title: a switch while the chat is empty and in no project, then
+  // a badge.
+  function _tempHTML(chat) {
+    if (_isConductor(chat) || chat.project_id) return '';
+    if (!ChatStore.messages(chat.id).length) return `<button type="button" class="nc-head-btn nc-temp-btn" data-act="temp" aria-pressed="${chat.temporary ? 'true' : 'false'}" title="${_attr(TEMP_TITLE)}">${Utils.icon('clock', 'icon-sm')}<span>Temporary</span></button>`;
+    return chat.temporary ? `<span class="nc-temp-badge" title="${_attr(TEMP_NOTE)}">${Utils.icon('clock', 'icon-xs')}<span>Temporary</span></span>` : '';
+  }
+  // Files kept for a later turn and other devices (FileStore, FileSync);
+  // a temporary chat's stay in this page's memory only.
+  function _keepFiles(chatId, id, files) {
+    _sentFiles.set(id, files);
+    if (typeof FileStore === 'undefined' || ChatStore.chat(chatId)?.temporary) return Promise.resolve();
+    return FileStore.put(id, files);
+  }
+
+  /* ── Read aloud ──
+     A finished reply is read in the theme's voice (CoreVoice: made on this
+     device and free, or a character's from the voice service, from credit),
+     or the browser's own where there is none. Markdown is read as words;
+     code is not read out. One at a time; leaving the chat stops it. */
+  const READ_MAX = 5000; // characters read of one reply (the voice service's limit)
+  function _paidVoice() {
+    return typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak() && !CoreVoice.isLocal() ? CoreVoice.getConfig() : null;
+  }
+  function _readTitle() {
+    const paid = _paidVoice();
+    return paid ? `Read aloud in the ${paid.label || 'theme'} voice, from your credit` : 'Read aloud';
+  }
+  function _browserSpeech() { return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'; }
+  function _canRead() { return (typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak()) || _browserSpeech(); }
+  function _readable(text) {
+    if (typeof VoiceEngine !== 'undefined' && VoiceEngine.speakable) return VoiceEngine.speakable(text, READ_MAX);
+    return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_~#|`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, READ_MAX);
+  }
+  function _readAloud(chatId, id) {
+    if (_speaking && _speaking.id === id) { _stopReading(); return; }
+    _stopReading();
+    const m = ChatStore.messages(chatId).find(x => x.id === id);
+    const text = m && m.role === 'assistant' ? _readable(m.text) : '';
+    if (!text) return;
+    const now = _speaking = { id };
+    _paintReading();
+    const done = () => { if (_speaking === now) { _speaking = null; _paintReading(); } };
+    const browser = () => {
+      if (!_browserSpeech() || _speaking !== now) return false;
+      now.synth = true;
+      const u = new SpeechSynthesisUtterance(text);
+      u.onend = done; u.onerror = done;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      return true;
+    };
+    if (typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak()) {
+      let failed = null;
+      if (CoreVoice.prime) CoreVoice.prime();
+      CoreVoice.speak(text, {
+        onError: (why) => { failed = why; },
+        onEnd: () => {
+          if (_speaking !== now) return;
+          // The voice couldn't be had: the browser's reads it instead.
+          if ((failed === 'unavailable' || failed === 'signed-out' || failed === 'credit') && browser()) return;
+          if (failed === 'blocked') _tell('The browser kept it quiet', 'Press Read aloud again to hear it.');
+          done();
+        },
+      });
+    } else if (!browser()) {
+      _speaking = null;
+      _paintReading();
+    }
+  }
+  function _stopReading() {
+    const was = _speaking;
+    if (!was) return;
+    _speaking = null;
+    if (was.synth) { try { window.speechSynthesis.cancel(); } catch {} }
+    else if (typeof CoreVoice !== 'undefined') CoreVoice.stop();
+    _paintReading();
+  }
+  function _readActHTML(m) {
+    const on = !!(_speaking && _speaking.id === m.id);
+    return `<button type="button" class="nc-msg-act" data-act="speak" data-id="${_attr(m.id)}" aria-pressed="${on ? 'true' : 'false'}" title="${_attr(on ? 'Stop reading' : _readTitle())}">${Utils.icon(on ? 'x' : 'voice', 'icon-xs')}<span>${on ? 'Stop reading' : 'Read aloud'}</span></button>`;
+  }
+  function _paintReading() {
+    if (!_el) return;
+    _el.querySelectorAll('[data-act="speak"]').forEach((b) => {
+      const t = document.createElement('template');
+      t.innerHTML = _readActHTML({ id: b.dataset.id });
+      const focused = document.activeElement === b;
+      const next = t.content.firstElementChild;
+      b.replaceWith(next);
+      if (focused) next.focus({ preventScroll: true });
+    });
   }
 
   function _projectHTML(project) {
@@ -513,6 +653,7 @@ const NiceChatView = (() => {
           <button type="button" class="nc-head-btn nc-head-menu" data-act="chat-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Chat options" title="Chat options">${Utils.icon('chevron-down', 'icon-sm')}</button>
         </div>
         <div class="nc-head-acts">
+          <span class="nc-temp-wrap" id="nc-temp-wrap">${_tempHTML(chat)}</span>
           <button type="button" class="nc-head-btn" data-act="side" aria-label="Browser" aria-pressed="${_sideOpen ? 'true' : 'false'}" title="Browser">${Utils.icon('globe', 'icon-sm')}</button>
         </div>
       </header>
@@ -579,7 +720,10 @@ const NiceChatView = (() => {
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p><button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md">${_md(m.text)}</div>` : ''}`;
     else body = `<div class="nc-md">${_codeActs(_md(m.text), m)}</div>${_searchHTML(m)}`;
-    return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
+    // Read aloud, under a finished reply in words.
+    const done = !m.status || m.status === 'stopped';
+    const acts = done && String(m.text || '').trim() && _canRead() ? `<div class="nc-msg-acts nc-reply-acts">${_readActHTML(m)}</div>` : '';
+    return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}${acts}</div>`;
   }
 
   /* ── Artifacts: a reply's code, run and edited beside the chat ──
@@ -1326,6 +1470,8 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'pfile-add') _el.querySelector('#nc-pfile')?.click();
     else if (btn.dataset.act === 'pfile-x' && _route && _route.kind === 'project') ChatStore.removeProjectFile(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'retry') _retry(_route.id, btn.dataset.id);
+    else if (btn.dataset.act === 'temp') _toggleTemp();
+    else if (btn.dataset.act === 'speak') _readAloud(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'edit-cancel') _endEdit();
     else if (btn.dataset.act === 'edit-send') _resend();
@@ -1659,6 +1805,15 @@ const NiceChatView = (() => {
     if (inner.children.length) thread.querySelector('.nc-conductor-hint')?.remove();
     const title = _el.querySelector('.nc-title');
     if (title) title.textContent = _titleOf(chat);
+    // The Temporary switch turns into its badge once the chat has begun.
+    const temp = _el.querySelector('#nc-temp-wrap');
+    const tempHTML = _tempHTML(chat);
+    if (temp && temp.dataset.html !== tempHTML) {
+      const focused = temp.contains(document.activeElement);
+      temp.innerHTML = tempHTML;
+      temp.dataset.html = tempHTML;
+      if (focused) _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+    }
     _paintSend(chat);
     if (atEnd) _scrollToEnd();
   }
@@ -1758,8 +1913,10 @@ const NiceChatView = (() => {
     _grow(input);
     _paintFiles();
     if (!chatId) {
-      const chat = ChatStore.createChat({ projectId: _route.kind === 'project' ? _route.id : null, model });
+      const temporary = _route.kind === 'home' && _tempDraft;
+      const chat = ChatStore.createChat({ projectId: _route.kind === 'project' ? _route.id : null, model, temporary });
       chatId = chat.id;
+      if (temporary) { _markTemp(chatId, true); _tempDraft = false; }
       const effort = _chatEffort(null, model);
       if (effort) ChatStore.setChatEffort(chatId, effort);
       if (_browseDraft[place]) ChatStore.setChatBrowse(chatId, true);
@@ -1773,10 +1930,7 @@ const NiceChatView = (() => {
     // to, so it doesn't follow the model picked later in another chat.
     else if (!ChatStore.chat(chatId)?.model) ChatStore.setChatModel(chatId, model);
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
-    if (sent && files.length) {
-      _sentFiles.set(sent.id, files);
-      if (typeof FileStore !== 'undefined') FileStore.put(sent.id, files);
-    }
+    if (sent && files.length) _keepFiles(chatId, sent.id, files);
     _reply(chatId, model, null);
     if (_route.kind !== 'chat') Router.navigate('#/chat/' + encodeURIComponent(chatId));
   }
@@ -1921,7 +2075,9 @@ const NiceChatView = (() => {
           + texts.map(f => `<project_file name="${String(f.name).replace(/["<>]/g, '')}">\n${f.text.replace(/<\/project_file>/gi, '</project-file>')}\n</project_file>`).join('\n')
         : '')
       + (project && media ? _projectMediaNote(project, media) : '')
-      + _memoryBlock();
+      + (chat && chat.temporary
+        ? '\n\nThis is a temporary chat: it is not saved once the user leaves it, and their memory notes are not used in it.'
+        : _memoryBlock());
   }
 
   // What the model is told of the project's images and PDFs: those that
@@ -2436,6 +2592,7 @@ const NiceChatView = (() => {
 
     if (_turns.get(chatId) === turn) _turns.delete(chatId);
     _clearLive(pending.id, turn);
+    _endTemps();
     // Stop already marked this reply; a retry may own the message by now.
     if (turn.stop || !ChatStore.chat(chatId)) {
       // What the stopped call cost (it pays for what it wrote), onto the
@@ -2520,6 +2677,7 @@ const NiceChatView = (() => {
     } catch (e) { failure = e; }
     if (_turns.get(chatId) === turn) _turns.delete(chatId);
     _clearLive(pending.id, turn);
+    _endTemps();
     const cost = made ? { costMicros: made.costMicros, tokensIn: made.tokensIn, tokensOut: made.tokensOut } : {};
     if (turn.stop || !ChatStore.chat(chatId)) {
       // Stopped: the picture is dropped, and what it cost goes on the reply.
@@ -2540,10 +2698,7 @@ const NiceChatView = (() => {
         name: `nice-image-${stamp}${made.images.length > 1 ? '-' + (i + 1) : ''}.${(im.mime.split('/')[1] || 'png').replace('jpeg', 'jpg')}`,
         dataUrl: im.url,
       }));
-      if (files.length) {
-        _sentFiles.set(pending.id, files);
-        if (typeof FileStore !== 'undefined') await FileStore.put(pending.id, files);
-      }
+      if (files.length) await _keepFiles(chatId, pending.id, files);
       const text = made.text || (files.length ? '' : "No image was made. Try asking for it another way.");
       ChatStore.updateMessage(chatId, pending.id, { status: null, model: made.model, text, images: files.map(f => ({ name: f.name })), ...cost });
     }
@@ -2939,7 +3094,8 @@ const NiceChatView = (() => {
     menu.className = 'side-popover nc-chat-menu open';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', 'Chat options');
-    menu.innerHTML = _menuItem('move', 'Move to project', '', ' aria-haspopup="menu" aria-expanded="false"').replace('</button>', `${Utils.icon('chevron-right', 'icon-sm')}</button>`)
+    // A temporary chat can't be moved, forked, shared or archived: those keep it.
+    menu.innerHTML = chat.temporary ? _menuItem('rename', 'Rename', 'R') + _menuDivider + _menuItem('copy', 'Copy as Markdown', '') + _menuDivider + _menuItem('delete', 'Delete', 'D') : _menuItem('move', 'Move to project', '', ' aria-haspopup="menu" aria-expanded="false"').replace('</button>', `${Utils.icon('chevron-right', 'icon-sm')}</button>`)
       + _menuDivider
       + _menuItem('rename', 'Rename', 'R')
       + _menuItem('fork', 'Fork', 'F')
@@ -3062,7 +3218,7 @@ const NiceChatView = (() => {
     else if (!inSub && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const chat = _route && _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
       const act = { r: 'rename', f: 'fork', d: 'delete', a: chat && chat.archived_at ? 'unarchive' : 'archive' }[key.toLowerCase()];
-      if (act) { e.preventDefault(); _chatMenuAction(act); }
+      if (act && _menu.querySelector(`[data-act="${act}"]`)) { e.preventDefault(); _chatMenuAction(act); }
     }
   }
 
@@ -3169,6 +3325,7 @@ const NiceChatView = (() => {
 
   function destroy() {
     _closeChatMenu(false);
+    _stopReading();
     if (_rec) { const rec = _rec; _rec = null; rec.done && rec.done(); try { rec.sr.abort(); } catch {} }
     if (_onStore) document.removeEventListener(ChatStore.EVENT, _onStore);
     window.removeEventListener('message', _onFrameMessage);
@@ -3183,7 +3340,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();

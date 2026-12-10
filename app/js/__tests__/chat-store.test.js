@@ -455,4 +455,68 @@ describe('ChatStore switching accounts mid-reply', () => {
     expect(ChatStore.project(p.id).files).toHaveLength(ChatStore.PROJECT_FILES_MAX - 1);
     expect(ChatStore.addProjectFile('nope', { name: 'a', text: 'b' })).toEqual({ error: 'missing' });
   });
+
+  describe('temporary chats', () => {
+    it('keeps one in memory only: not stored, listed or synced', () => {
+      const kept = ChatStore.createChat();
+      const t = ChatStore.createChat({ temporary: true, projectId: ChatStore.createProject('P').id });
+      ChatStore.addMessage(t.id, { role: 'user', text: 'secret plan' });
+      expect(t).toMatchObject({ temporary: true, project_id: null });
+      expect(ChatStore.chat(t.id)).toBeTruthy();
+      expect(ChatStore.messages(t.id)).toHaveLength(1);
+      expect(localStorage.getItem('nice-chats-u1')).not.toContain('secret plan');
+      expect(JSON.parse(localStorage.getItem('nice-chats-u1')).chats.map(c => c.id)).toEqual([kept.id]);
+      expect(ChatStore.chats().map(c => c.id)).toEqual([kept.id]);
+      expect(ChatStore.syncItems().map(it => it.id)).not.toContain(t.id);
+      expect(ChatStore.temporaryChats().map(c => c.id)).toEqual([t.id]);
+      // It can't be kept by moving, forking or archiving it.
+      expect(ChatStore.moveChat(t.id, null)).toBeNull();
+      expect(ChatStore.forkChat(t.id)).toBeNull();
+      expect(ChatStore.archiveChat(t.id)).toBe(false);
+    });
+
+    it('stays in this tab when another tab writes, and goes on a reload or a sign-out', () => {
+      const t = ChatStore.createChat({ temporary: true });
+      ChatStore.addMessage(t.id, { role: 'user', text: 'hi' });
+      // Another tab changes the record: this one reads it again.
+      const other = JSON.parse(localStorage.getItem('nice-chats-u1'));
+      other.chats.push({ id: 'x', project_id: null, title: 'From the other tab', created_at: 'a', updated_at: 'a' });
+      localStorage.setItem('nice-chats-u1', JSON.stringify(other));
+      ChatStore.init();
+      window.dispatchEvent(new StorageEvent('storage', { key: 'nice-chats-u1' }));
+      expect(ChatStore.chat('x')).toBeTruthy();
+      expect(ChatStore.messages(t.id).map(m => m.text)).toEqual(['hi']);
+      // Signed out and back in: gone.
+      State.set('user', null);
+      State.set('user', { id: 'u1' });
+      expect(ChatStore.chat(t.id)).toBeNull();
+      const u = ChatStore.createChat({ temporary: true });
+      ChatStore._reset(); // a reload
+      expect(ChatStore.chat(u.id)).toBeNull();
+    });
+
+    it('turns an empty loose chat temporary and back, and nothing else', () => {
+      const c = ChatStore.createChat();
+      expect(ChatStore.setChatTemporary(c.id, true)).toBe(true);
+      expect(JSON.parse(localStorage.getItem('nice-chats-u1')).chats).toEqual([]);
+      expect(ChatStore.setChatTemporary(c.id, false)).toBe(true);
+      expect(JSON.parse(localStorage.getItem('nice-chats-u1')).chats.map(x => x.id)).toEqual([c.id]);
+      ChatStore.addMessage(c.id, { role: 'user', text: 'begun' });
+      expect(ChatStore.setChatTemporary(c.id, true)).toBe(false);
+      const inProject = ChatStore.createChat({ projectId: ChatStore.createProject('P').id });
+      expect(ChatStore.setChatTemporary(inProject.id, true)).toBe(false);
+    });
+
+    it('writes no draft of a reply on its way, and never settles it as stopped', () => {
+      const t = ChatStore.createChat({ temporary: true });
+      const m = ChatStore.addMessage(t.id, { role: 'assistant', text: '', status: 'pending' });
+      ChatStore.saveDraft(t.id, m.id, 'Half of it');
+      ChatStore._flushDrafts();
+      expect(localStorage.getItem('nice-chat-drafts-u1')).toBeNull();
+      ChatStore.init();
+      expect(ChatStore.messages(t.id)[0].status).toBe('pending');
+      ChatStore.updateMessage(t.id, m.id, { status: null, text: 'Whole' });
+      expect(ChatStore.messages(t.id)[0].text).toBe('Whole');
+    });
+  });
 });
