@@ -9,6 +9,8 @@
    the files of messages no longer kept, then the oldest past MAX_BYTES.
    Where IndexedDB can't open (private windows in some browsers, tests),
    every call answers as if nothing were kept.
+   When the account syncs chats, FileSync keeps a copy in the account too:
+   put() sends a file up, and getMany() fetches one this device lacks.
 ═══════════════════════════════════════════════════════════════════ */
 const FileStore = (() => {
   const DB = 'nice-files';
@@ -57,17 +59,20 @@ const FileStore = (() => {
 
   const _size = (files) => files.reduce((n, f) => n + String(f.dataUrl || '').length + String(f.text || '').length, 0);
 
-  /** Keeps a message's files: { kind, name, text | dataUrl } each. */
-  async function put(msgId, files) {
+  /** Keeps a message's files: { kind, name, text | dataUrl } each.
+      { synced: true }: they came from the account, so don't go back up. */
+  async function put(msgId, files, opts) {
     if (!msgId || !Array.isArray(files) || !files.length) return false;
     const user = _user();
     const kept = files.map(f => ({ kind: f.kind, name: f.name, ...(f.text != null ? { text: String(f.text) } : {}), ...(f.dataUrl ? { dataUrl: String(f.dataUrl) } : {}) }));
     const done = await _tx('readwrite', (os) => _req(os.put({ key: _key(user, msgId), user, msg: msgId, at: Date.now(), size: _size(kept), files: kept })));
+    if (!(opts && opts.synced) && typeof FileSync !== 'undefined') FileSync.upload(msgId, kept);
     return done !== null;
   }
 
-  /** The files kept for these messages, by message id (those found only). */
-  async function getMany(msgIds) {
+  /** The files kept for these messages, by message id (those found only):
+      on this device, else in the account. { local: true }: this device only. */
+  async function getMany(msgIds, opts) {
     const out = new Map();
     const ids = [...new Set((msgIds || []).filter(Boolean))];
     if (!ids.length) return out;
@@ -76,6 +81,10 @@ const FileStore = (() => {
       const rows = await Promise.all(ids.map(id => _req(os.get(_key(user, id))).catch(() => null)));
       rows.forEach((row, i) => { if (row && Array.isArray(row.files)) out.set(ids[i], row.files); });
     });
+    const missing = ids.filter(id => !out.has(id));
+    if (missing.length && !(opts && opts.local) && typeof FileSync !== 'undefined' && FileSync.on()) {
+      for (const [id, files] of await FileSync.fetch(missing)) out.set(id, files);
+    }
     return out;
   }
 

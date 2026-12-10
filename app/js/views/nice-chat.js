@@ -2416,7 +2416,7 @@ const NiceChatView = (() => {
     const names = m.images || [];
     if (!names.length) return '';
     const files = (_sentFiles.get(m.id) || []).filter(f => f.kind === 'image' && f.dataUrl);
-    if (!files.length) return `<p class="nc-note nc-image-away">${Utils.icon('image', 'icon-xs')}<span>${names.length > 1 ? 'These images are' : 'This image is'} kept on the device that made ${names.length > 1 ? 'them' : 'it'}.</span></p>`;
+    if (!files.length) return `<p class="nc-note nc-image-away">${Utils.icon('image', 'icon-xs')}<span>${names.length > 1 ? 'These images are' : 'This image is'} kept on the device that made ${names.length > 1 ? 'them' : 'it'}.${typeof FileSync !== 'undefined' && !FileSync.on() ? ' Turn on Sync chats in Settings, on both devices, to see it here too.' : ''}</span></p>`;
     return files.map((f, i) => `<figure class="nc-image"><img src="${_attr(f.dataUrl)}" alt="${_attr(_imageAlt(m))}" loading="lazy" decoding="async">`
       + `<figcaption><button type="button" class="nc-code-act" data-act="image-save" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('arrow-left', 'icon-xs nc-icon-down')}<span>Download</span></button></figcaption></figure>`).join('');
   }
