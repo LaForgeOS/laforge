@@ -422,6 +422,21 @@ const ChatStore = (() => {
     return c;
   }
 
+  // The connected accounts (mcp_connections ids) this chat's model may use,
+  // up to CONNECTORS_MAX; none by default.
+  const CONNECTORS_MAX = 10;
+  function setChatConnectors(id, ids) {
+    const data = _read();
+    const c = data.chats.find(x => x.id === id);
+    if (!c) return null;
+    const next = [...new Set((Array.isArray(ids) ? ids : []).filter(x => typeof x === 'string' && x))].slice(0, CONNECTORS_MAX);
+    const was = Array.isArray(c.connectors) ? c.connectors : [];
+    if (next.length === was.length && next.every((x, i) => x === was[i])) return c;
+    if (next.length) c.connectors = next; else delete c.connectors;
+    _write(data, { type: 'chat', id });
+    return c;
+  }
+
   // Into a project, or out of any (null).
   function moveChat(id, projectId) {
     const data = _read();
@@ -444,7 +459,7 @@ const ChatStore = (() => {
     if (!c || c.temporary) return null;
     const now = _now();
     const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
-    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.image ? { image: true } : {}), ...(c.effort ? { effort: c.effort } : {}) };
+    const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.image ? { image: true } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(Array.isArray(c.connectors) && c.connectors.length ? { connectors: c.connectors.slice() } : {}) };
     data.chats.push(f);
     data.messages[f.id] = (data.messages[id] || [])
       .filter(m => m.status !== 'pending')
@@ -861,7 +876,7 @@ const ChatStore = (() => {
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, addProjectMedia, removeProjectFile, projectFilesChars, isProjectMedia, PROJECT_MEDIA_MAX, deleteProject,
     archiveProject, archiveChat, archived,
-    chats, chat, createChat, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, moveChat, forkChat, deleteChat,
+    chats, chat, createChat, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
     syncItems, applySync,
     _reset, _flushDrafts,
