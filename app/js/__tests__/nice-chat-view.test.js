@@ -2755,6 +2755,8 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     const pick = async (...files) => { Object.defineProperty(el.querySelector('#nc-pfile'), 'files', { configurable: true, value: files }); el.querySelector('#nc-pfile').dispatchEvent(new Event('change')); await settle(); };
     expect(el.querySelector('#nc-pfile').getAttribute('accept')).toContain('image/*,.pdf');
     await pick(new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' }), new File(['%PDF-1.4'], 'menu.pdf', { type: 'application/pdf' }));
+    // Each file is read in turn: both are in once the second is.
+    await vi.waitFor(() => expect((ChatStore.project(p.id).files || []).length).toBe(2));
     const files = ChatStore.project(p.id).files;
     expect(files.map(f => [f.name, f.kind, f.size])).toEqual([['logo.png', 'image', 4], ['menu.pdf', 'pdf', 8]]);
     expect(files.some(f => 'text' in f)).toBe(false);
