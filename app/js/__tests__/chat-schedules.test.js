@@ -270,6 +270,16 @@ describe('ScheduledView', () => {
     ScheduledView.destroy();
   });
 
+  it('offers Open chat once a finished run is in its chat', async () => {
+    schedules = [{ id: 's1', title: 'Morning GitHub', prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * *', tz: 'UTC', connectors: [], monthly_cap_micros: 1000000, enabled: true }];
+    runs = [{ id: 'r1', schedule_id: 's1', status: 'done', prompt: 'p', reply: 'Done.', queued_at: ago(2), finished_at: ago(1), chat_schedules: { id: 's1', title: 'Morning GitHub' } }];
+    await mount();
+    expect(ChatStore.chat(ChatStore.scheduleChatId('s1'))).toBeTruthy();
+    el.querySelector('[data-act="open"]').click();
+    expect(Router.navigate).toHaveBeenCalledWith('#/chat/schedule-s1');
+    ScheduledView.destroy();
+  });
+
   it('signed out, offers sign-in', async () => {
     State.set('user', null);
     await mount();

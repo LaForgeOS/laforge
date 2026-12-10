@@ -53,7 +53,10 @@ const ScheduledView = (() => {
     if (!_el) return;
     _paint();
     // Answers finished since the page opened go into their chats.
-    if (_runs.some(r => r.status === 'done' || r.status === 'error')) ChatSchedules.deliver();
+    // Once it's there, Open chat shows.
+    if (_runs.some(r => r.status === 'done' || r.status === 'error')) {
+      ChatSchedules.deliver().then((n) => { if (n && _el && !_editing) _paint(); });
+    }
     clearTimeout(_refresh);
     if (_runs.some(r => r.status === 'queued' || r.status === 'running')) _refresh = setTimeout(_load, REFRESH_MS);
   }
