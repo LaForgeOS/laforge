@@ -23,6 +23,77 @@ const McpBridge = (() => {
   // time loadTools() runs (it runs at the top of every agent execution).
   const _discoveryFired = new Set();
 
+  /* ── Kept tool descriptions ──
+     A connection's row holds its tools' names only; their descriptions and
+     inputs come from the gateway (discoverTools), which a chat with
+     connectors waited on after every page load. The last answer is kept in
+     this browser for a week, per account and connection, and put back on the
+     rows when they load: only a connection whose tool names have changed,
+     or whose kept copy is old, is asked again. Tool descriptions only, never
+     credentials; an account's copies go when it signs out. */
+  const DEFS_PREFIX = 'nice-mcp-defs-';
+  const DEFS_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+  const _defsKey = (uid, connId) => `${DEFS_PREFIX}${uid}-${connId}`;
+  const _uid = () => { const u = State.get('user'); return u && u.id ? u.id : null; };
+  function _storage() { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } }
+  function _keepDefs(connId, defs) {
+    const uid = _uid(), ls = _storage();
+    if (!uid || !ls) return;
+    try { ls.setItem(_defsKey(uid, connId), JSON.stringify({ at: Date.now(), defs })); }
+    catch { try { ls.removeItem(_defsKey(uid, connId)); } catch {} } // full: go without
+  }
+  function _forgetDefs(connId) {
+    const uid = _uid(), ls = _storage();
+    if (uid && ls) try { ls.removeItem(_defsKey(uid, connId)); } catch {}
+  }
+  // The kept descriptions of a row's tools: null unless there is one for
+  // each of its tools and no others, and it is under a week old.
+  function _keptDefs(uid, conn) {
+    const ls = _storage();
+    const names = Array.isArray(conn.available_tools) ? conn.available_tools : [];
+    if (!ls || !names.length) return null;
+    let kept;
+    try { kept = JSON.parse(ls.getItem(_defsKey(uid, conn.id)) || 'null'); } catch { return null; }
+    if (!kept || !kept.defs || typeof kept.defs !== 'object' || !(Date.now() - kept.at < DEFS_MAX_AGE)) return null;
+    const keys = Object.keys(kept.defs);
+    if (keys.length !== new Set(names).size || !names.every(n => Object.prototype.hasOwnProperty.call(kept.defs, n))) return null;
+    return kept.defs;
+  }
+  // Puts kept descriptions back on rows that lack them, and drops the kept
+  // copies of connections the account no longer has.
+  function _restoreDefs(rows) {
+    const uid = _uid(), ls = _storage();
+    if (!Array.isArray(rows) || !uid || !ls) return;
+    let changed = false;
+    const next = rows.map(c => {
+      if (!c || !c.id || (c.tool_definitions && Object.keys(c.tool_definitions).length)) return c;
+      const defs = _keptDefs(uid, c);
+      if (!defs) return c;
+      changed = true;
+      return { ...c, tool_definitions: defs };
+    });
+    try {
+      const ids = new Set(rows.map(c => c && c.id));
+      const mine = DEFS_PREFIX + uid + '-';
+      for (let i = ls.length - 1; i >= 0; i--) {
+        const k = ls.key(i);
+        if (k && k.startsWith(mine) && !ids.has(k.slice(mine.length))) ls.removeItem(k);
+      }
+    } catch {}
+    if (changed) State.set('mcp_connections', next);
+  }
+  // Every account's copies but the signed-in one's.
+  function _dropOtherDefs(uid) {
+    const ls = _storage();
+    if (!ls) return;
+    try {
+      for (let i = ls.length - 1; i >= 0; i--) {
+        const k = ls.key(i);
+        if (k && k.startsWith(DEFS_PREFIX) && !(uid && k.startsWith(DEFS_PREFIX + uid + '-'))) ls.removeItem(k);
+      }
+    } catch {}
+  }
+
   /** The tools of a connection the account uses: those it ticked on the
       Connectors page (enabled_tools), or all of them when it never chose.
       A tool the server adds later is off until ticked, once it has chosen. */
@@ -177,6 +248,7 @@ const McpBridge = (() => {
         ? { ...c, available_tools: data.tools.map(t => t.name), tool_definitions: toolDefs, status: 'connected' }
         : c
       );
+      _keepDefs(connectionId, toolDefs);
       State.set('mcp_connections', updated);
     }
 
@@ -213,6 +285,8 @@ const McpBridge = (() => {
           } catch {}
         }
         const base = typeof error === 'string' ? error : error.message || 'MCP tool invocation failed';
+        // The kept descriptions may be out of date: the next page load asks again.
+        _forgetDefs(connectionId);
         throw new Error(bodyDetail ? `${base}: ${bodyDetail}` : base);
       }
 
@@ -267,6 +341,7 @@ const McpBridge = (() => {
     if (id === _accountId) return;
     _accountId = id;
     _dropRetry();
+    _dropOtherDefs(id);
     State.set('mcp_connections', null);
     if (id) _loadAccount(id);
   }
@@ -275,6 +350,7 @@ const McpBridge = (() => {
     if (_watching) return;
     _watching = true;
     State.on('user', _onUser);
+    State.on('mcp_connections', _restoreDefs);
   }
 
   return { loadTools, unloadTools, getToolIds, discoverTools, watchAccount, toolsOn, setEnabledTools, ENABLED_MAX };
