@@ -314,7 +314,9 @@ const NiceChatView = (() => {
   // The most tools one request may carry: the OpenAI-style APIs refuse more
   // than 128, and each tool's description goes with every step besides.
   const CONNECTOR_TOOLS_MAX = 128;
-  const _toolCount = (c) => (c.available_tools || []).length;
+  // The tools of a connection the user ticked on the Connectors page (all, until they choose).
+  const _toolsOn = (c) => (typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(c) : (c.available_tools || []));
+  const _toolCount = (c) => _toolsOn(c).length;
   // A tool not yet described (its connection never asked) is counted at
   // about what a described one runs to.
   const UNDESCRIBED_CHARS = 900;
@@ -325,7 +327,7 @@ const NiceChatView = (() => {
     const out = [];
     for (const c of _connections().filter(x => picked.has(x.id))) {
       const defs = c.tool_definitions || {};
-      for (const name of c.available_tools || []) {
+      for (const name of _toolsOn(c)) {
         const d = defs[name];
         out.push(d ? { name, description: d.description || '', parameters: d.inputSchema || {} } : { name, description: '', parameters: '.'.repeat(UNDESCRIBED_CHARS) });
       }
@@ -351,7 +353,7 @@ const NiceChatView = (() => {
   let _quoteOk = null;
   function _connections() {
     const rows = State.get('mcp_connections');
-    return Array.isArray(rows) ? rows.filter(c => c && c.status === 'connected' && (c.available_tools || []).length) : [];
+    return Array.isArray(rows) ? rows.filter(c => c && c.status === 'connected' && _toolCount(c)) : [];
   }
   const _connLabel = (c) => String(c.name || c.catalog_id || 'Connector').slice(0, 60);
   // Those this chat (or the place, before it is one) has on, still connected.
@@ -451,7 +453,7 @@ const NiceChatView = (() => {
     if (next.length > now.length && tools > CONNECTOR_TOOLS_MAX) {
       const c = _connections().find(x => x.id === id);
       _tell(next.length === 1 ? `${_connLabel(c)} has too many tools` : 'That is too many tools at once',
-        `${next.length === 1 ? `It has ${_toolCount(c)}` : `Together they have ${tools}`}; a model can take at most ${CONNECTOR_TOOLS_MAX} at once.${next.length > 1 ? ' Turn another off first.' : ''}`);
+        `${next.length === 1 ? `It has ${_toolCount(c)} on` : `Together they have ${tools} on`}; a model can take at most ${CONNECTOR_TOOLS_MAX} at once. Pick fewer of ${next.length === 1 ? 'its' : 'their'} tools on the Connectors page${next.length > 1 ? ', or turn another off first' : ''}.`);
       return;
     }
     _setPicked(next);
@@ -485,7 +487,7 @@ const NiceChatView = (() => {
     conns = _connections().filter(c => picked.has(c.id));
     const ids = [], byTool = new Map();
     for (const c of conns) {
-      for (const name of c.available_tools || []) {
+      for (const name of _toolsOn(c)) {
         ids.push(`mcp:${c.catalog_id || c.id}:${name}`);
         if (!byTool.has(name)) byTool.set(name, _connLabel(c));
       }
