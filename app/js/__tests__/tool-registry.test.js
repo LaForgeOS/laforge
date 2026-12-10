@@ -227,6 +227,19 @@ describe('ToolRegistry', () => {
       expect(ToolRegistry.isSideEffect(null)).toBe(false);
     });
 
+    it('counts a connector tool as a write by the whole words of its name', () => {
+      for (const id of ['mcp:github:add_issue_comment', 'mcp:github:merge_pull_request', 'mcp:github:assign_copilot_to_issue',
+        'mcp:linear:setIssueLabel', 'mcp:notion:notion-duplicate-page', 'mcp:sentry:resolveIssue', 'mcp:slack:addReaction']) {
+        expect(ToolRegistry.isSideEffect(id), id).toBe(true);
+      }
+      // Reads stay reads: a write word inside another word doesn't count,
+      // nor does the connector's own name.
+      for (const id of ['mcp:github:get_me', 'mcp:github:search_repositories', 'mcp:google-gmail:get_address',
+        'mcp:linear:list_settings', 'mcp:stripe:retrieve_balance', 'mcp:klaviyo:get_profiles']) {
+        expect(ToolRegistry.isSideEffect(id), id).toBe(false);
+      }
+    });
+
     it('defaults surfaces to agent-only when omitted', () => {
       ToolRegistry.register({ id: 'surf-default', name: 'Surf Default', execute: async () => 'ok' });
       expect(ToolRegistry.get('surf-default').surfaces).toEqual(['agent']);
