@@ -34,7 +34,8 @@ const NiceChatView = (() => {
   let _editing = null;      // a sent message being edited: { chatId, id, text }
   let _pruned = false;      // FileStore.prune has run this visit
   let _codeSeq = 0;         // each reply's run_code tool has an id of its own
-  let _artifact = null;     // a reply's code shown beside the chat: { chatId, msgId, index, lang, code, view: 'preview' | 'code' }
+  let _artifact = null;     // a reply's code shown beside the chat: { chatId, msgId, index, lang, code, saved, view: 'preview' | 'code' }
+  let _artifactNext = null; // a change asked for in the panel: the reply's code opens there when it lands
   let _sideOpen = false;    // the Browser panel beside a chat
   let _webPane = null;      // BrowserPanel mounted in it (desktop app)
   let _sideLive = false;    // desktop: the panel shows the shared browser, not the page text
@@ -581,12 +582,17 @@ const NiceChatView = (() => {
     return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}</div>`;
   }
 
-  /* ── Artifacts: a reply's code, run beside the chat ──
-     Each fenced code block in a finished reply gets Copy; one that is a
-     page (HTML, or SVG) gets Preview too, which opens it in the side panel
-     in a frame of its own (public/artifact-frame.html): sandboxed to
-     scripts, with no origin, so its code can't reach La Forge's storage or
-     session, and its own policy, since La Forge's would stop its scripts. */
+  /* ── Artifacts: a reply's code, run and edited beside the chat ──
+     Each fenced code block in a finished reply gets Copy, and Edit, which
+     opens it in the side panel; one that is a page (HTML, or SVG) gets
+     Preview instead, which opens it there in a frame of its own
+     (public/artifact-frame.html): sandboxed to scripts, with no origin, so
+     its code can't reach La Forge's storage or session, and its own
+     policy, since La Forge's would stop its scripts.
+     In the panel the code can be changed by hand and saved into the reply,
+     so later turns read it as it now is; or a change can be asked for, of
+     all of it or of the part selected, and the reply's new code opens in
+     the panel when it lands. */
   // The reply's fenced blocks as Markdown finds them (markdown.js), in order.
   function _codeBlocks(text) {
     const out = [];
@@ -608,7 +614,7 @@ const NiceChatView = (() => {
       const on = _artifact && _artifact.msgId === m.id && _artifact.index === i;
       const preview = _previewable(b)
         ? `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('play', 'icon-xs')}<span>Preview</span></button>`
-        : '';
+        : `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('code', 'icon-xs')}<span>Edit</span></button>`;
       return `<div class="nc-code">${pre}<div class="nc-code-acts">${preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
     });
   }
@@ -616,20 +622,115 @@ const NiceChatView = (() => {
     const m = ChatStore.messages(chatId).find(x => x.id === msgId);
     return m ? _codeBlocks(m.text)[Number(i)] || null : null;
   }
-  function _openArtifact(chatId, msgId, i) {
+  function _openArtifact(chatId, msgId, i, view) {
     const b = _blockOf(chatId, msgId, i);
     if (!b) return;
-    // Preview again on the same block puts it away.
-    if (_artifact && _artifact.msgId === msgId && _artifact.index === Number(i) && _sideOpen) { _closeArtifact(); return; }
-    _artifact = { chatId, msgId, index: Number(i), lang: b.lang, code: b.code, view: 'preview' };
+    // Preview (or Edit) again on the same block puts it away.
+    if (!view && _artifact && _artifact.msgId === msgId && _artifact.index === Number(i) && _sideOpen) { _closeArtifact(); return; }
+    if (_artifact && !_artifactKept()) return;
+    _artifact = { chatId, msgId, index: Number(i), lang: b.lang, code: b.code, saved: b.code, view: _previewable(b) ? (view || 'preview') : 'code' };
     _sideOpen = true;
     _sideLive = false;
     _repaintKeepingFocus();
   }
   function _closeArtifact() {
+    if (!_artifactKept()) return;
     _artifact = null;
+    _artifactNext = null;
     _sideOpen = false;
     _repaintKeepingFocus();
+  }
+  // Changes not saved yet: kept, or let go, before the panel shows something else.
+  function _artifactKept() {
+    if (!_artifact || _artifact.code === _artifact.saved) return true;
+    if (typeof confirm === 'function' && !confirm('Save your changes to this code first?')) return true;
+    return _saveArtifact();
+  }
+  const _artifactChanged = () => !!_artifact && _artifact.code !== _artifact.saved;
+  /** The text with its i-th fenced block's code replaced (as _codeBlocks finds them). */
+  function _withBlock(text, i, code) {
+    let n = -1;
+    return String(text || '').replace(/```(\w*)\n([\s\S]*?)```/g, (all, lang) => (++n === i ? '```' + lang + '\n' + code + '\n```' : all));
+  }
+  // The code as changed goes into the reply, so the chat (and the model,
+  // in later turns) reads it as it now is.
+  function _saveArtifact() {
+    const a = _artifact;
+    if (!a) return false;
+    const m = ChatStore.messages(a.chatId).find(x => x.id === a.msgId);
+    if (!m || m.status) { _tell('The code could not be saved', 'Its reply is gone, or still being written.'); return false; }
+    const code = a.code.replace(/\n+$/, '');
+    // A fence inside it would end the block early.
+    if (/^```/m.test(code)) { _tell('The code could not be saved', 'It has a line starting with ```, which would end its block in the reply.'); return false; }
+    ChatStore.updateMessage(a.chatId, a.msgId, { text: _withBlock(m.text, a.index, code) });
+    const box = _el && _el.querySelector('#nc-artifact-edit');
+    if (box && box.value !== code) box.value = code;
+    a.code = a.saved = code;
+    _paintArtifactState();
+    return true;
+  }
+  function _revertArtifact() {
+    if (!_artifact) return;
+    _artifact.code = _artifact.saved;
+    _repaintKeepingFocus();
+    _el?.querySelector('#nc-artifact-edit')?.focus({ preventScroll: true });
+  }
+  // A change asked for in the panel goes to the chat as a message of the
+  // user's, naming the part selected; the reply's code opens in the panel.
+  function _askArtifact(text) {
+    const a = _artifact;
+    const ask = String(text || '').trim();
+    if (!a || !ask) return false;
+    if (_turns.has(a.chatId)) { _tell('A reply is still being written', 'Ask for the change once it is done.'); return false; }
+    const model = _pickedModel();
+    if (!_onKey(model) && !_signedIn()) {
+      if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open('Sign in to chat with ' + _label(model));
+      return false;
+    }
+    if (_artifactChanged() && !_saveArtifact()) return false;
+    const box = _el && _el.querySelector('#nc-artifact-edit');
+    const part = box && a.view === 'code' ? a.code.slice(box.selectionStart, box.selectionEnd).trim() : '';
+    const msgs = ChatStore.messages(a.chatId);
+    const latest = [...msgs].reverse().find(x => x.role === 'assistant' && !x.status);
+    const fence = '```' + (a.lang || '');
+    const what = _previewable(a) ? (a.lang === 'svg' || /^\s*<svg/i.test(a.code) ? 'SVG' : 'page') : 'code';
+    const prompt = `Change the ${what} ${latest && latest.id === a.msgId ? 'in your last reply' : 'below'}: ${ask}`
+      + (latest && latest.id === a.msgId ? '' : `\n\n${fence}\n${a.code}\n\`\`\``)
+      + (part && part !== a.code.trim() ? `\n\nChange only this part of it:\n${fence}\n${part}\n\`\`\`` : '')
+      + `\n\nReply with all of the updated ${what} in one code block.`;
+    if (!ChatStore.addMessage(a.chatId, { role: 'user', text: prompt })) return false;
+    _artifactNext = { chatId: a.chatId, after: a.msgId, lang: a.lang, page: _previewable(a), view: a.view };
+    _reply(a.chatId, model, null);
+    return true;
+  }
+  // The reply to a change asked for in the panel has landed: its code opens there.
+  function _followArtifact() {
+    const next = _artifactNext;
+    if (!next || _turns.has(next.chatId) || !_route || _route.id !== next.chatId) return;
+    const msgs = ChatStore.messages(next.chatId);
+    const last = msgs[msgs.length - 1];
+    if (!last || last.role !== 'assistant' || last.status === 'pending') return;
+    _artifactNext = null;
+    if (last.status) return;
+    const blocks = _codeBlocks(last.text);
+    let pick = -1;
+    blocks.forEach((b, i) => { if (next.page ? _previewable(b) : (b.lang === next.lang || pick < 0)) pick = i; });
+    if (pick < 0) return;
+    // Changed again by hand meanwhile: those changes stay, and the new code is a click away.
+    if (_artifactChanged()) return;
+    _artifact = null;
+    _openArtifact(next.chatId, last.id, pick, next.view);
+  }
+  // The panel's foot: what changed, and Save or Undo.
+  function _artifactStateHTML() {
+    if (!_artifactChanged()) return '';
+    return `<span class="nc-artifact-note">Not saved</span>
+      <button type="button" class="nc-cta nc-artifact-btn" data-act="artifact-revert">Undo changes</button>
+      <button type="button" class="nc-cta nc-artifact-btn nc-artifact-save" data-act="artifact-save">Save</button>`;
+  }
+  function _paintArtifactState() {
+    const at = _el && _el.querySelector('.nc-artifact-state');
+    if (at) at.innerHTML = _artifactStateHTML();
   }
   // The page the frame is given: the code, or an SVG on a page of its own.
   function _artifactPage(a) {
@@ -642,27 +743,36 @@ const NiceChatView = (() => {
     const origin = _desk() && Utils.publicOrigin ? Utils.publicOrigin() : location.origin;
     return origin + '/public/artifact-frame.html';
   }
+  const LANG_NAMES = { js: 'JavaScript', javascript: 'JavaScript', ts: 'TypeScript', typescript: 'TypeScript', py: 'Python', python: 'Python', css: 'CSS', json: 'JSON', sql: 'SQL', sh: 'Shell', bash: 'Shell', md: 'Markdown', markdown: 'Markdown', yaml: 'YAML', yml: 'YAML', html: 'Page', svg: 'SVG' };
   function _artifactHTML() {
     const a = _artifact;
-    const name = a.lang === 'svg' || /^\s*<svg/i.test(a.code) ? 'SVG' : 'Page';
-    const preview = a.view !== 'code';
-    return `<aside class="nc-side nc-artifact" aria-label="Preview" data-artifact="${_attr(a.msgId + ':' + a.index)}">
-      ${typeof Resizer !== 'undefined' ? Resizer.handle('chat-side', 'Resize the preview panel') : ''}
+    const page = _previewable(a);
+    const name = !page ? (LANG_NAMES[a.lang] || (a.lang ? a.lang.toUpperCase() : 'Code')) : a.lang === 'svg' || /^\s*<svg/i.test(a.code) ? 'SVG' : 'Page';
+    const preview = page && a.view !== 'code';
+    return `<aside class="nc-side nc-artifact" aria-label="${page ? 'Preview' : 'Code'}" data-artifact="${_attr(a.msgId + ':' + a.index)}">
+      ${typeof Resizer !== 'undefined' ? Resizer.handle('chat-side', page ? 'Resize the preview panel' : 'Resize the code panel') : ''}
       <div class="nc-side-tabs">
         <div class="nc-side-tab" title="${_attr(name)}">${Utils.icon('code', 'icon-sm')}<span>${_esc(name)}</span></div>
         <div class="nc-side-acts">
-          <div class="nc-side-views" role="group" aria-label="Show it as">
+          ${page ? `<div class="nc-side-views" role="group" aria-label="Show it as">
             <button type="button" class="nc-side-view" data-act="artifact-view" data-view="preview" aria-pressed="${preview}">Preview</button>
             <button type="button" class="nc-side-view" data-act="artifact-view" data-view="code" aria-pressed="${!preview}">Code</button>
-          </div>
+          </div>` : ''}
           <button type="button" class="web-pane-btn" data-act="artifact-download" aria-label="Download" title="Download">${Utils.icon('arrow-left', 'icon-sm nc-icon-down')}</button>
-          <button type="button" class="web-pane-btn" data-act="artifact-close" aria-label="Close the preview" title="Close">${Utils.icon('x', 'icon-sm')}</button>
+          <button type="button" class="web-pane-btn" data-act="artifact-close" aria-label="Close the ${page ? 'preview' : 'code'}" title="Close">${Utils.icon('x', 'icon-sm')}</button>
         </div>
       </div>
       <div class="web-pane nc-side-pane">
         <div class="nc-side-body nc-artifact-body">${preview
           ? `<iframe class="nc-artifact-frame" title="Preview of the reply's ${_attr(name.toLowerCase())}" sandbox="allow-scripts allow-modals allow-popups allow-forms" referrerpolicy="no-referrer" src="${_attr(_artifactFrameUrl())}"></iframe>`
-          : `<pre class="monitor-code-block nc-artifact-code"><code>${_esc(a.code)}</code></pre>`}</div>
+          : `<textarea class="nc-artifact-edit" id="nc-artifact-edit" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit the ${_attr(name === 'Page' || name === 'SVG' ? name.toLowerCase() : 'code')}">${_esc(a.code)}</textarea>`}</div>
+        <div class="nc-artifact-foot">
+          <div class="nc-artifact-state" aria-live="polite">${_artifactStateHTML()}</div>
+          <form class="nc-artifact-ask" id="nc-artifact-ask">
+            <input type="text" id="nc-artifact-ask-text" class="nc-artifact-ask-text" autocomplete="off" placeholder="${preview ? 'Ask for a change' : 'Ask for a change, or select a part first'}" aria-label="Ask for a change to the ${_attr(name === 'Page' || name === 'SVG' ? name.toLowerCase() : 'code')}">
+            <button type="submit" class="nc-cta nc-artifact-btn">Ask</button>
+          </form>
+        </div>
       </div>
     </aside>`;
   }
@@ -683,13 +793,16 @@ const NiceChatView = (() => {
       _tell('The code could not be copied', 'Try again.');
     }
   }
+  const EXTS = { javascript: 'js', typescript: 'ts', python: 'py', bash: 'sh', shell: 'sh', markdown: 'md', yml: 'yaml' };
   function _downloadArtifact() {
     if (!_artifact) return;
     const svg = _artifact.lang === 'svg' || /^\s*<svg/i.test(_artifact.code);
-    const blob = new Blob([_artifact.code], { type: svg ? 'image/svg+xml' : 'text/html' });
+    const page = _previewable(_artifact);
+    const ext = page ? (svg ? 'svg' : 'html') : (EXTS[_artifact.lang] || (/^[a-z0-9]{1,8}$/.test(_artifact.lang) ? _artifact.lang : 'txt'));
+    const blob = new Blob([_artifact.code], { type: page ? (svg ? 'image/svg+xml' : 'text/html') : 'text/plain' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = svg ? 'image.svg' : 'page.html';
+    a.download = page ? (svg ? 'image.svg' : 'page.html') : 'code.' + ext;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1132,6 +1245,12 @@ const NiceChatView = (() => {
   // The address follows the page until the user types in it; Escape puts
   // the page's address back.
   function _onAddressInput(e) {
+    if (e.target && e.target.id === 'nc-artifact-edit' && _artifact) {
+      const was = _artifactChanged();
+      _artifact.code = e.target.value;
+      if (was !== _artifactChanged()) _paintArtifactState();
+      return;
+    }
     if (e.target && e.target.classList && e.target.classList.contains('nc-edit-text')) {
       if (_editing) _editing.text = e.target.value;
       _grow(e.target);
@@ -1140,6 +1259,20 @@ const NiceChatView = (() => {
     if (e.target && e.target.id === 'nc-side-url') e.target.dataset.edited = '1';
   }
   function _onAddressKey(e) {
+    if (e.target && e.target.id === 'nc-artifact-edit' && _artifact) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); if (_artifactChanged()) _saveArtifact(); return; }
+      // Tab indents, as in an editor; Escape leaves the box (so Tab moves on again).
+      if (e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.dataset.tabOut) {
+        e.preventDefault();
+        const t = e.target, at = t.selectionStart;
+        t.setRangeText('  ', at, t.selectionEnd, 'end');
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+      }
+      if (e.key === 'Escape') { e.target.dataset.tabOut = '1'; return; }
+      delete e.target.dataset.tabOut;
+      return;
+    }
     // Editing a sent message: Enter sends it, Shift+Enter starts a line,
     // Escape puts the edit away.
     if (e.target && e.target.classList && e.target.classList.contains('nc-edit-text')) {
@@ -1158,6 +1291,12 @@ const NiceChatView = (() => {
 
   // The panel's address bar; the prompt has its own submit.
   function _onSubmit(e) {
+    if (e.target && e.target.id === 'nc-artifact-ask') {
+      e.preventDefault();
+      const input = e.target.querySelector('#nc-artifact-ask-text');
+      if (_askArtifact(input && input.value) && input) input.value = '';
+      return;
+    }
     if (!e.target || e.target.id !== 'nc-side-form') return;
     e.preventDefault();
     const input = e.target.querySelector('#nc-side-url');
@@ -1198,6 +1337,8 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'artifact') _openArtifact(_route.id, btn.dataset.id, btn.dataset.i);
     else if (btn.dataset.act === 'code-copy') _copyCode(_route.id, btn.dataset.id, btn.dataset.i, btn);
     else if (btn.dataset.act === 'artifact-close') _closeArtifact();
+    else if (btn.dataset.act === 'artifact-save') { if (_saveArtifact()) _el?.querySelector('#nc-artifact-edit')?.focus({ preventScroll: true }); }
+    else if (btn.dataset.act === 'artifact-revert') _revertArtifact();
     else if (btn.dataset.act === 'artifact-download') _downloadArtifact();
     else if (btn.dataset.act === 'artifact-view' && _artifact) { _artifact.view = btn.dataset.view === 'code' ? 'code' : 'preview'; _repaintKeepingFocus(); _el?.querySelector(`[data-act="artifact-view"][data-view="${_artifact.view}"]`)?.focus(); }
     else if (btn.dataset.act === 'chat-menu') _toggleChatMenu(btn);
@@ -1490,7 +1631,7 @@ const NiceChatView = (() => {
     if (_route.conductor && change.type === 'chat' && change.id !== _route.id) { _paintPanes(); return; }
     if (_route.kind === 'chat') {
       // A reply landing grows the conversation: a long message's price follows.
-      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintContext(); return; }
+      if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintContext(); _followArtifact(); return; }
       // Its own rename or model pick changes only its title; nothing about
       // other chats shows here. A move changes its project, so it redraws,
       // as does a store reloaded from another tab.
@@ -2165,9 +2306,17 @@ const NiceChatView = (() => {
   function _repaintKeepingFocus() {
     const focused = document.activeElement && document.activeElement.id === 'nc-input';
     const typed = _typedAddress();
+    const box = _el && _el.querySelector('#nc-artifact-edit');
+    const editing = box && { focused: document.activeElement === box, start: box.selectionStart, end: box.selectionEnd, top: box.scrollTop };
+    const ask = _el && _el.querySelector('#nc-artifact-ask-text');
+    const asking = ask && { value: ask.value, focused: document.activeElement === ask };
     _paint();
     _restoreAddress(typed);
     if (focused) _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+    const box2 = editing && _el.querySelector('#nc-artifact-edit');
+    if (box2) { box2.scrollTop = editing.top; try { box2.setSelectionRange(editing.start, editing.end); } catch {} if (editing.focused) box2.focus({ preventScroll: true }); }
+    const ask2 = asking && _el.querySelector('#nc-artifact-ask-text');
+    if (ask2) { ask2.value = asking.value; if (asking.focused) ask2.focus({ preventScroll: true }); }
   }
 
   function _setSide(open) {
@@ -3034,7 +3183,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _codeSeq = 0; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();

@@ -2239,7 +2239,7 @@ describe('NiceChatView effort', () => {
     const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n\n```html\n<!DOCTYPE html><p id="x">Hi</p><script>x.textContent = 42</script>\n```\n\nAnd the logic:\n\n```js\nconst a = 1;\n```' });
     mount('/chat/' + c.id, { id: c.id });
     const acts = [...el.querySelectorAll('.nc-msg-assistant .nc-code')].map(b => [...b.querySelectorAll('.nc-code-act span')].map(x => x.textContent));
-    expect(acts).toEqual([['Preview', 'Copy'], ['Copy']]);
+    expect(acts).toEqual([['Preview', 'Copy'], ['Edit', 'Copy']]);
     el.querySelector('[data-act="artifact"]').click();
     const frame = el.querySelector('.nc-artifact .nc-artifact-frame');
     expect(frame.getAttribute('src')).toMatch(/\/public\/artifact-frame\.html$/);
@@ -2251,12 +2251,73 @@ describe('NiceChatView effort', () => {
     expect(post).not.toHaveBeenCalled();
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-ready' }, source: frame.contentWindow }));
     expect(post).toHaveBeenCalledWith({ type: 'nice-artifact', html: '<!DOCTYPE html><p id="x">Hi</p><script>x.textContent = 42</script>' }, '*');
-    // Code shows it as text; Close puts the panel away.
+    // Code shows it to edit; Close puts the panel away.
     el.querySelector('[data-act="artifact-view"][data-view="code"]').click();
-    expect(el.querySelector('.nc-artifact-code').textContent).toContain('<script>x.textContent = 42</script>');
+    expect(el.querySelector('#nc-artifact-edit').value).toContain('<script>x.textContent = 42</script>');
     el.querySelector('[data-act="artifact-close"]').click();
     expect(el.querySelector('.nc-side')).toBeNull();
     expect(r).toBeTruthy();
+  });
+
+  it('edits a reply\'s code beside the chat, and saves it into the reply', () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Write it' });
+    const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'One:\n\n```py\nprint(1)\n```\n\nTwo:\n\n```js\nconst a = 1;\n```' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelectorAll('[data-act="artifact"]')[1].click();
+    const box = () => el.querySelector('#nc-artifact-edit');
+    expect(box().value).toBe('const a = 1;');
+    expect(el.querySelector('.nc-artifact .nc-side-tab').textContent).toBe('JavaScript');
+    expect(el.querySelector('[data-act="artifact-view"]')).toBeNull();
+    expect(el.querySelector('.nc-artifact-state').textContent.trim()).toBe('');
+    // Changed: it says so, and Undo puts it back.
+    box().value = 'const a = 2;';
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+    expect(el.querySelector('.nc-artifact-note').textContent).toBe('Not saved');
+    el.querySelector('[data-act="artifact-revert"]').click();
+    expect(box().value).toBe('const a = 1;');
+    expect(el.querySelector('.nc-artifact-note')).toBeNull();
+    // Changed and saved (here with Cmd+S): the reply has it, the other block as it was.
+    box().value = 'const a = 3;\n';
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, bubbles: true }));
+    expect(ChatStore.messages(c.id)[1].text).toBe('One:\n\n```py\nprint(1)\n```\n\nTwo:\n\n```js\nconst a = 3;\n```');
+    expect(el.querySelector('.nc-artifact-note')).toBeNull();
+    expect(box().value).toBe('const a = 3;');
+    // Tab indents in the box.
+    box().setSelectionRange(0, 0);
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(box().value).toBe('  const a = 3;');
+    // A line starting with a fence would end the block early: not saved.
+    box().value = 'a\n```\nb';
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('[data-act="artifact-save"]').click();
+    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'The code could not be saved' }));
+    expect(ChatStore.messages(c.id)[1].text).toContain('const a = 3;');
+    expect(r).toBeTruthy();
+  });
+
+  it('asks for a change to the part selected, and opens the new code when the reply lands', async () => {
+    const c = ChatStore.createChat({ model: 'grok-4-3' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Write it' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: '```js\nconst a = 1;\nconst b = 2;\n```', model: 'grok-4-3' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector('[data-act="artifact"]').click();
+    const box = el.querySelector('#nc-artifact-edit');
+    box.setSelectionRange(13, 25);
+    replies = [{ text: 'Done:\n\n```js\nconst a = 1;\nconst b = 20;\n```', done: true }];
+    el.querySelector('#nc-artifact-ask-text').value = 'make b 20';
+    el.querySelector('#nc-artifact-ask').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    const asked = ChatStore.messages(c.id)[2];
+    expect(asked.role).toBe('user');
+    expect(asked.text).toBe('Change the code in your last reply: make b 20\n\nChange only this part of it:\n```js\nconst b = 2;\n```\n\nReply with all of the updated code in one code block.');
+    expect(calls[0].prompt).toContain('make b 20');
+    expect(el.querySelector('#nc-artifact-ask-text').value).toBe('');
+    // The reply landed: its code is what the panel shows.
+    const reply = ChatStore.messages(c.id)[3];
+    expect(el.querySelector('.nc-artifact').dataset.artifact).toBe(reply.id + ':0');
+    expect(el.querySelector('#nc-artifact-edit').value).toBe('const a = 1;\nconst b = 20;');
   });
 
   it('copies a reply\'s code block', async () => {
