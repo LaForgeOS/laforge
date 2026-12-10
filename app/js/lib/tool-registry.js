@@ -44,10 +44,38 @@ const ToolRegistry = (() => {
     'slack_send', 'slack_post', 'stripe_charge', 'stripe_refund',
   ];
 
+  // Whole words of a name that mean it changes something, for connector
+  // tools whose verbs the substrings above miss (add_issue_comment,
+  // assign_copilot_to_issue, merge_pull_request, set_label). The same list
+  // as the scheduled-chats function's (nice-functions _shared/scheduled-chat.ts),
+  // so a chat asks first about every tool a scheduled chat leaves out.
+  const WRITE_WORDS = new Set([
+    'add', 'apply', 'approve', 'archive', 'assign', 'attach', 'book', 'cancel', 'charge', 'clear',
+    'close', 'complete', 'confirm', 'copy', 'create', 'delete', 'deploy', 'destroy',
+    'disable', 'dismiss', 'draft', 'drop', 'duplicate', 'edit', 'enable', 'execute', 'fork', 'forward',
+    'grant', 'import', 'insert', 'invite', 'lock', 'mark', 'merge', 'modify', 'move', 'mute',
+    'pay', 'patch', 'pin', 'post', 'publish', 'push', 'put', 'react', 'refund', 'register',
+    'reject', 'remove', 'rename', 'reopen', 'reply', 'reset', 'resolve', 'respond',
+    'restart', 'restore', 'revoke', 'rollback', 'run', 'save', 'schedule', 'send', 'set', 'share',
+    'star', 'start', 'stop', 'submit', 'subscribe', 'sync', 'transfer', 'trash', 'trigger',
+    'unarchive', 'unlabel', 'unlock', 'unpin', 'unstar', 'unsubscribe', 'update', 'upload', 'upsert',
+    'vote', 'write',
+  ]);
+  // The words of a name: snake_case, kebab-case, dotted, colon-separated and camelCase.
+  const nameWords = (name) => String(name || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
   function isSideEffect(nameOrId) {
     if (!nameOrId || typeof nameOrId !== 'string') return false;
     const normalized = nameOrId.toLowerCase();
-    return SIDE_EFFECT_PATTERNS.some(p => normalized.includes(p));
+    if (SIDE_EFFECT_PATTERNS.some(p => normalized.includes(p))) return true;
+    // A connector tool (mcp:<connector>:<name>) is judged by the words of its own name.
+    const own = nameOrId.startsWith('mcp:') ? nameOrId.split(':').slice(2).join(':') : nameOrId;
+    return nameWords(own).some(w => WRITE_WORDS.has(w));
   }
 
   /* ── Register a tool ── */
