@@ -315,6 +315,39 @@ const NiceChatView = (() => {
   // than 128, and each tool's description goes with every step besides.
   const CONNECTOR_TOOLS_MAX = 128;
   const _toolCount = (c) => (c.available_tools || []).length;
+  // A tool not yet described (its connection never asked) is counted at
+  // about what a described one runs to.
+  const UNDESCRIBED_CHARS = 900;
+  // The tool descriptions this chat's connectors send with each step of a
+  // reply, as the model gets them, for estimates.
+  function _connectorSchemas(chat) {
+    const picked = new Set(_pickedConnectors(chat));
+    const out = [];
+    for (const c of _connections().filter(x => picked.has(x.id))) {
+      const defs = c.tool_definitions || {};
+      for (const name of c.available_tools || []) {
+        const d = defs[name];
+        out.push(d ? { name, description: d.description || '', parameters: d.inputSchema || {} } : { name, description: '', parameters: '.'.repeat(UNDESCRIBED_CHARS) });
+      }
+    }
+    return out.slice(0, CONNECTOR_TOOLS_MAX);
+  }
+  // What those descriptions come to, in tokens and on the picked model, for
+  // the foot of the menu: "" when none are on.
+  function _connCostLine(chat) {
+    const tools = _connectorSchemas(chat);
+    if (!tools.length || typeof TokenConfig === 'undefined' || !TokenConfig.estimateSendTokens) return '';
+    const tokens = TokenConfig.estimateSendTokens([], { tools }) - TokenConfig.estimateSendTokens([]);
+    const model = _pickedModel();
+    const size = `Their tool descriptions go with each step of a reply: about ${typeof ContextMeter !== 'undefined' && ContextMeter.short ? ContextMeter.short(tokens) : tokens} tokens`;
+    if (!LLMConfig.cost(model) || (typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey && OwnKeys.isOwnKey(model))) return size + '.';
+    if (TokenConfig.isFreeModel && TokenConfig.isFreeModel(model)) return `${size}, free on ${_label(model)}.`;
+    return `${size}, about ${TokenConfig.formatDollars(TokenConfig.costMicros(model, tokens, 0))} a step on ${_label(model)}.`;
+  }
+  // A send with connectors on that would pass ESTIMATE_LINE_MICROS asks
+  // first (once per message), as a long retry does: the descriptions are
+  // easy to miss, and go again with each step.
+  let _quoteOk = null;
   function _connections() {
     const rows = State.get('mcp_connections');
     return Array.isArray(rows) ? rows.filter(c => c && c.status === 'connected' && (c.available_tools || []).length) : [];
@@ -348,6 +381,7 @@ const NiceChatView = (() => {
     if (chat) ChatStore.setChatConnectors(chat.id, ids);
     else _connectorsDraft[_place()] = ids.slice(0, ChatStore.CONNECTORS_MAX);
     _paintConnBtn();
+    _paintContext();
   }
 
   let _cmenu = null; // the open Connectors menu: { menu, btn, outside }
@@ -361,7 +395,8 @@ const NiceChatView = (() => {
       : !list.length
         ? `<p class="nc-menu-empty">${State.get('user') ? 'No accounts connected yet.' : 'Sign in to use your connected accounts.'}</p>`
         : list.map(c => `<button type="button" class="side-popover-item nc-menu-item" role="menuitemcheckbox" aria-checked="${on.has(c.id) ? 'true' : 'false'}" data-conn="${_attr(c.id)}"><span>${_esc(_connLabel(c))}</span><small class="nc-conn-tools">${_toolCount(c)} tool${_toolCount(c) === 1 ? '' : 's'}</small>${on.has(c.id) ? Utils.icon('check', 'icon-sm') : '<i class="nc-conn-check" aria-hidden="true"></i>'}</button>`).join('');
-    return `<p class="nc-conn-head">Let this chat use</p>${items}${_menuDivider}<a class="side-popover-item nc-menu-item" role="menuitem" href="#/connections">${Utils.icon('integrations', 'icon-sm')}<span>Manage connectors</span></a>`;
+    const cost = _connCostLine(chat);
+    return `<p class="nc-conn-head">Let this chat use</p>${items}${cost ? `<p class="nc-conn-cost">${_esc(cost)}</p>` : ''}${_menuDivider}<a class="side-popover-item nc-menu-item" role="menuitem" href="#/connections">${Utils.icon('integrations', 'icon-sm')}<span>Manage connectors</span></a>`;
   }
   function _toggleConnMenu(btn) {
     if (_cmenu) { _closeConnMenu(true); return; }
@@ -1273,7 +1308,9 @@ const NiceChatView = (() => {
     // which INPUT_MARGIN covers.
     const chat = chatId ? ChatStore.chat(chatId) : null;
     const system = _systemPrompt(_browseOn(chat) && _canSearch(model), chat);
-    return TokenConfig.estimateMicros(model, [{ role: 'system', content: system }, ...history, { role: 'user', content: parts }]);
+    // And the descriptions of its connectors' tools, which go with each step.
+    const tools = _isConductor(chat) ? [] : _connectorSchemas(chat);
+    return TokenConfig.estimateMicros(model, [{ role: 'system', content: system }, ...history, { role: 'user', content: parts }], tools.length ? { tools } : undefined);
   }
 
   /* How full the picked model's context window the next send would be
@@ -1300,6 +1337,10 @@ const NiceChatView = (() => {
       else if (f.kind === 'text') parts.push({ type: 'text', text: String(f.text || '') });
       else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
     }
+    // The connectors' tool descriptions take room too, unless the count a
+    // reply reported (which had them) stands for them.
+    const tools = _isConductor(chat) || (reported && reported.model === model) ? [] : _connectorSchemas(chat);
+    if (tools.length) parts.push({ type: 'text', text: JSON.stringify(tools) });
     return ContextMeter.measure({ model, history: chat ? _history(chat.id, null, null, model) : [], reported, draft: { role: 'user', content: parts } });
   }
 
@@ -2099,6 +2140,17 @@ const NiceChatView = (() => {
     const cant = _unreadable(model, files);
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
     let chatId = _route.kind === 'chat' ? _route.id : null;
+    const here = chatId ? ChatStore.chat(chatId) : null;
+    if (!_isConductor(here) && _pickedConnectors(here).length && typeof Confirm !== 'undefined' && Confirm.ask) {
+      const key = place + '\n' + text;
+      const micros = _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
+      if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS && _quoteOk !== key) {
+        Confirm.ask({ title: 'Send with connectors on?', message: `Each step costs about ${TokenConfig.formatDollars(micros)}, most of it their tool descriptions. A reply that uses its tools often takes two or three steps.`, confirm: 'Send' })
+          .then((ok) => { if (!ok || !_el || _place() !== place) return; _quoteOk = key; _submit(); });
+        return;
+      }
+    }
+    _quoteOk = null;
     delete _draft[place];
     delete _files[place];
     input.value = '';

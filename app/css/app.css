@@ -11957,6 +11957,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .nc-conn-head { margin:0; padding:4px 14px 6px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
 .nc-conn-menu .nc-menu-item > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nc-conn-menu .side-divider { margin:6px 0; }
+.nc-conn-cost { margin:6px 0 0; padding:6px 14px 2px; max-width:280px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
 .nc-conn-tools { flex-shrink:0; color:var(--text-muted); font-size:var(--text-xs); font-variant-numeric:tabular-nums; }
 .nc-conn-menu .nc-menu-item > .icon, .nc-conn-check { flex-shrink:0; width:16px; height:16px; }
 /* A picture a reply made (ChatImage) */

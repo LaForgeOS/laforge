@@ -3072,6 +3072,47 @@ describe('NiceChatView, connectors', () => {
     expect(calls[2].opts.tools).toEqual([]);
   });
 
+  it('counts the tools\' descriptions in what a send costs, and asks before a dear one', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const names = Array.from({ length: 100 }, (_, i) => 'tool_' + i);
+    const big = { id: 'c-big', name: 'Big', catalog_id: 'big', status: 'connected', available_tools: names,
+      tool_definitions: Object.fromEntries(names.map(n => [n, { description: 'd'.repeat(1000), inputSchema: { type: 'object', properties: {} } }])) };
+    State.set('mcp_connections', [GMAIL, big]);
+    const ask = vi.fn(async () => false);
+    globalThis.Confirm = { ask };
+    onTestFinished(() => { delete globalThis.Confirm; });
+    mount('/');
+    const before = el.querySelector('#nc-ctx-wrap').innerHTML;
+    openMenu().querySelector('[data-conn="c-gmail"]').click();
+    expect(document.querySelector('.nc-conn-cost').textContent).toMatch(/^Their tool descriptions go with each step of a reply: about \d+ tokens, about \$[\d.]+ a step on Grok 4\.3\.$/);
+    // A small set on a short message: no question.
+    type('Hi');
+    send();
+    await flush();
+    expect(ask).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    // A large set: asked, and nothing goes on a no.
+    mocks.Router.navigate('#/');
+    openMenu().querySelector('[data-conn="c-big"]').click();
+    expect(el.querySelector('#nc-ctx-wrap').innerHTML).not.toBe(before);
+    document.querySelector('.nc-conn-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    type('Hi again');
+    send();
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Send with connectors on?', confirm: 'Send' });
+    expect(ask.mock.calls[0][0].message).toMatch(/^Each step costs about \$0\.\d+, most of it their tool descriptions\./);
+    expect(calls).toHaveLength(1);
+    expect(el.querySelector('#nc-input').value).toBe('Hi again');
+    // On a yes it goes, once.
+    ask.mockResolvedValueOnce(true);
+    send();
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].prompt).toBe('Hi again');
+  });
+
   it('shows what each tool did, and asks before one that changes something', async () => {
     const c = ChatStore.createChat();
     ChatStore.setChatConnectors(c.id, ['c-gmail']);
