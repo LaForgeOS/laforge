@@ -31,6 +31,7 @@ loadModule('lib/conductor.js');
 loadModule('lib/chat-share.js');
 loadModule('lib/memory-store.js');
 loadModule('lib/chat-image.js');
+loadModule('lib/voice-engine.js');
 loadModule('views/nice-chat.js');
 
 // The real OwnKeys (setup.js); a test below swaps in a stub and deletes it.
@@ -2858,5 +2859,131 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(calls[0].attachments).toBeUndefined();
     expect(calls[0].blueprint.config.system_prompt).toContain('The project also has "logo.png", kept on another of the user\'s devices');
     await settle();
+  });
+
+});
+
+describe('NiceChatView, temporary chats and read aloud', () => {
+  describe('temporary chats', () => {
+    it('starts one from Home that keeps nothing: no list, no memory, no files written', async () => {
+      MemoryStore.add('Prices in pounds');
+      globalThis.FileStore = { put: vi.fn(async () => true), getMany: vi.fn(async () => new Map()), prune: vi.fn(async () => {}) };
+      onTestFinished(() => { delete globalThis.FileStore; });
+      mount('/');
+      el.querySelector('[data-act="temp"]').click();
+      expect(el.querySelector('.nc-greeting').textContent).toBe('Temporary chat');
+      expect(el.querySelector('[data-act="temp"]').getAttribute('aria-pressed')).toBe('true');
+      await addFile(new File(['a,b'], 'data.csv', { type: 'text/csv' }));
+      type('Something private');
+      send();
+      await flush();
+      const [t] = ChatStore.temporaryChats();
+      expect(path).toBe('/chat/' + t.id);
+      expect(ChatStore.chats()).toEqual([]);
+      expect(localStorage.getItem('nice-chats-u1') || '').not.toContain('Something private');
+      expect(FileStore.put).not.toHaveBeenCalled();
+      const system = calls[0].blueprint.config.system_prompt;
+      expect(system).not.toContain('Prices in pounds');
+      expect(system).toContain('This is a temporary chat');
+      expect(el.querySelector('.nc-temp-badge').textContent).toBe('Temporary');
+      // Its menu has nothing that would keep it.
+      el.querySelector('[data-act="chat-menu"]').click();
+      const items = [...document.querySelectorAll('.nc-chat-menu [data-act]')].map(b => b.dataset.act);
+      expect(items).toEqual(['rename', 'copy', 'delete']);
+      document.querySelector('.nc-chat-menu [data-act="copy"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      // Leaving it ends it, and its address says so.
+      mocks.Router.navigate('#/');
+      expect(ChatStore.chat(t.id)).toBeNull();
+      expect(el.querySelector('.nc-greeting').textContent).not.toBe('Temporary chat');
+      mocks.Router.navigate('#/chat/' + t.id);
+      expect(el.textContent).toContain('This temporary chat has ended');
+    });
+
+    it('lets an empty chat be made temporary, then shows a badge once it begins', async () => {
+      const c = ChatStore.createChat();
+      mount('/chat/' + c.id, { id: c.id });
+      el.querySelector('[data-act="temp"]').click();
+      expect(ChatStore.chat(c.id).temporary).toBe(true);
+      expect(ChatStore.chats()).toEqual([]);
+      expect(el.querySelector('[data-act="temp"]').getAttribute('aria-pressed')).toBe('true');
+      type('Hello');
+      send();
+      await flush();
+      expect(el.querySelector('[data-act="temp"]')).toBeNull();
+      expect(el.querySelector('.nc-temp-badge')).not.toBeNull();
+      // A chat with messages, or in a project, has no switch.
+      const p = ChatStore.createProject('P');
+      const inP = ChatStore.createChat({ projectId: p.id });
+      mocks.Router.navigate('#/chat/' + inP.id);
+      expect(el.querySelector('[data-act="temp"]')).toBeNull();
+      expect(ChatStore.chat(c.id)).toBeNull();
+    });
+
+    it('lets a reply on its way finish before a chat left behind ends', async () => {
+      mount('/');
+      el.querySelector('[data-act="temp"]').click();
+      release = 'hold';
+      type('Slow one');
+      send();
+      await flush();
+      const [t] = ChatStore.temporaryChats();
+      mocks.Router.navigate('#/');
+      expect(ChatStore.chat(t.id)).toBeTruthy();
+      release();
+      await settle();
+      expect(ChatStore.chat(t.id)).toBeNull();
+    });
+  });
+
+  describe('read aloud', () => {
+    let spoken, ends;
+    beforeEach(() => {
+      spoken = []; ends = [];
+      globalThis.CoreVoice = {
+        canSpeak: () => true, isLocal: () => true, getConfig: () => ({ provider: 'phonon', label: 'NICE' }), prime: vi.fn(),
+        speak: vi.fn((text, opts) => { spoken.push(text); ends.push(opts.onEnd); }),
+        stop: vi.fn(() => { const end = ends.pop(); if (end) end(); }),
+      };
+    });
+    afterEach(() => { delete globalThis.CoreVoice; });
+
+    it('reads a finished reply in the theme voice, as words, and stops on a second press', async () => {
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'A **bold** answer.\n\n```js\nconst x = 1;\n```\nSee [the docs](https://example.com).' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = () => el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      expect(btn().textContent).toBe('Read aloud');
+      btn().click();
+      expect(CoreVoice.speak).toHaveBeenCalledTimes(1);
+      expect(spoken[0]).not.toMatch(/\*\*|const x|https/);
+      expect(spoken[0]).toContain('A bold answer.');
+      expect(spoken[0]).toContain('the docs');
+      expect(btn().getAttribute('aria-pressed')).toBe('true');
+      expect(btn().textContent).toBe('Stop reading');
+      btn().click();
+      expect(CoreVoice.stop).toHaveBeenCalled();
+      expect(btn().getAttribute('aria-pressed')).toBe('false');
+      // Done on its own: the button comes back.
+      btn().click();
+      ends.pop()();
+      expect(btn().textContent).toBe('Read aloud');
+    });
+
+    it('says a character voice comes from credit, offers nothing while a reply is on its way, and stops on leaving', async () => {
+      CoreVoice.isLocal = () => false;
+      CoreVoice.getConfig = () => ({ provider: 'elevenlabs', label: 'HAL 9000' });
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Good afternoon.' });
+      const pending = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      expect(btn.title).toBe('Read aloud in the HAL 9000 voice, from your credit');
+      expect(el.querySelector(`.nc-msg-assistant[data-id="${pending.id}"] [data-act="speak"]`)).toBeNull();
+      btn.click();
+      mocks.Router.navigate('#/');
+      expect(CoreVoice.stop).toHaveBeenCalled();
+    });
   });
 });

@@ -58,7 +58,7 @@ const VoiceEngine = (() => {
   const _tell = (s, fn, arg) => { if (_s === s && s.opts[fn]) { try { s.opts[fn](arg); } catch {} } };
 
   /* ── Speaking text: what a voice can say ── */
-  function speakable(text) {
+  function speakable(text, max = SPEAK_MAX) {
     let t = String(text == null ? '' : text)
       .replace(/```[\s\S]*?```/g, ' (code, on screen) ')
       .replace(/`([^`]*)`/g, '$1')
@@ -69,11 +69,11 @@ const VoiceEngine = (() => {
       .replace(/[*_~#|]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
-    if (t.length <= SPEAK_MAX) return t;
+    if (t.length <= max) return t;
     // Cut at the end of a sentence where one falls late enough.
-    const cut = t.slice(0, SPEAK_MAX);
+    const cut = t.slice(0, max);
     const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! '));
-    return (end > SPEAK_MAX * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '')) + ' The rest is on screen.';
+    return (end > max * 0.5 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '')) + ' The rest is on screen.';
   }
 
   /* ── The microphone's level: a meter, and the way to interrupt ── */

@@ -26,6 +26,10 @@ const ChatStore = (() => {
 
   let _cache = null;
   let _cacheKey = null;
+  // The record last read, kept when the cache is let go (another tab's
+  // change), so this tab's temporary chats come back on the next read.
+  let _held = null;
+  let _heldKey = null;
 
   function _userId() {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
@@ -44,14 +48,35 @@ const ChatStore = (() => {
     if (!data || data.v !== VERSION || !Array.isArray(data.projects) || !Array.isArray(data.chats) || typeof data.messages !== 'object' || !data.messages) {
       data = _empty();
     }
-    _cache = data;
-    _cacheKey = key;
+    // Temporary chats live only in this tab's memory: back in from the
+    // record held before, the same account's.
+    if (_held && _heldKey === key) {
+      for (const c of _held.chats) {
+        if (!c.temporary || data.chats.some(x => x.id === c.id)) continue;
+        data.chats.push(c);
+        data.messages[c.id] = _held.messages[c.id] || [];
+      }
+    }
+    _cache = _held = data;
+    _cacheKey = _heldKey = key;
     return data;
+  }
+
+  // The record as storage keeps it: without temporary chats.
+  function _persisted(data) {
+    if (!data.chats.some(c => c.temporary)) return data;
+    const messages = { ...data.messages };
+    const chats = data.chats.filter(c => {
+      if (!c.temporary) return true;
+      delete messages[c.id];
+      return false;
+    });
+    return { ...data, chats, messages };
   }
 
   function _write(data, change) {
     try {
-      localStorage.setItem(_key(), JSON.stringify(data));
+      localStorage.setItem(_key(), JSON.stringify(_persisted(data)));
     } catch (e) {
       // Storage full: the change stays in memory for this visit, and the
       // user hears that it will not survive a reload.
@@ -59,8 +84,8 @@ const ChatStore = (() => {
         Notify.send({ title: 'Chats not saved', message: 'This browser is out of storage, so recent chats will be gone after a reload.', type: 'error' });
       }
     }
-    _cache = data;
-    _cacheKey = _key();
+    _cache = _held = data;
+    _cacheKey = _heldKey = _key();
     _emit(change);
   }
 
@@ -187,7 +212,7 @@ const ChatStore = (() => {
   function chats(projectId) {
     const all = _read().chats;
     const list = projectId === undefined ? all : all.filter(c => (c.project_id || null) === (projectId || null));
-    return list.filter(c => !c.archived_at && !c.conductor).sort(_byRecent);
+    return list.filter(c => !c.archived_at && !c.conductor && !c.temporary).sort(_byRecent);
   }
 
   /* ── The conductor ── */
@@ -286,7 +311,7 @@ const ChatStore = (() => {
     const data = _read();
     const list = kind === 'project' ? data.projects : data.chats;
     const x = list.find(y => y.id === id);
-    if (!x || !!x.archived_at === !!on) return false;
+    if (!x || x.temporary || !!x.archived_at === !!on) return false;
     if (on) x.archived_at = _now(); else delete x.archived_at;
     _write(data, { type: kind, id, archived: !!on });
     return true;
@@ -306,16 +331,33 @@ const ChatStore = (() => {
 
   function chat(id) { return _read().chats.find(c => c.id === id) || null; }
 
-  function createChat({ projectId = null, model = null, title = '' } = {}) {
+  // A temporary chat is in no project and no list, is never written to
+  // storage or synced, and is gone on a reload or a sign-out (see _read).
+  function createChat({ projectId = null, model = null, title = '', temporary = false } = {}) {
     const data = _read();
-    const pid = projectId && data.projects.some(p => p.id === projectId) ? projectId : null;
+    const pid = !temporary && projectId && data.projects.some(p => p.id === projectId) ? projectId : null;
     const now = _now();
-    const c = { id: _id(), project_id: pid, title: _clean(title, TITLE_MAX), model: model || null, created_at: now, updated_at: now };
+    const c = { id: _id(), project_id: pid, title: _clean(title, TITLE_MAX), model: model || null, created_at: now, updated_at: now, ...(temporary ? { temporary: true } : {}) };
     data.chats.push(c);
     data.messages[c.id] = [];
     _write(data, { type: 'chat', id: c.id });
     return c;
   }
+
+  // A chat still empty, and in no project, may be made temporary or kept
+  // again (see createChat).
+  function setChatTemporary(id, on) {
+    const data = _read();
+    const c = data.chats.find(x => x.id === id);
+    if (!c || c.conductor || c.project_id || c.archived_at || (data.messages[id] || []).length) return false;
+    if (!!c.temporary === !!on) return true;
+    if (on) c.temporary = true; else delete c.temporary;
+    _write(data, { type: 'chat', id });
+    return true;
+  }
+
+  // This tab's temporary chats.
+  function temporaryChats() { return _read().chats.filter(c => c.temporary); }
 
   function renameChat(id, title) {
     const data = _read();
@@ -384,7 +426,7 @@ const ChatStore = (() => {
   function moveChat(id, projectId) {
     const data = _read();
     const c = data.chats.find(x => x.id === id);
-    if (!c) return null;
+    if (!c || c.temporary) return null;
     const pid = projectId && data.projects.some(p => p.id === projectId) ? projectId : null;
     if (c.project_id === pid) return c;
     c.project_id = pid;
@@ -399,7 +441,7 @@ const ChatStore = (() => {
   function forkChat(id) {
     const data = _read();
     const c = data.chats.find(x => x.id === id);
-    if (!c) return null;
+    if (!c || c.temporary) return null;
     const now = _now();
     const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
     const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.image ? { image: true } : {}), ...(c.effort ? { effort: c.effort } : {}) };
@@ -651,6 +693,8 @@ const ChatStore = (() => {
     for (const [id, v] of [..._open]) {
       const m = _storedReply(v, id, seen);
       if (!m || m.status !== 'pending') { _open.delete(id); delete drafts(v.key)[id]; continue; }
+      // A temporary chat's reply is open here, but nothing of it is written.
+      if (v.temp) continue;
       drafts(v.key)[id] = { chatId: v.chatId, text: v.text, at, tab, ...(typeof v.costMicros === 'number' ? { costMicros: v.costMicros } : {}), ...(v.model ? { model: v.model } : {}) };
     }
     for (const [key, d] of byKey) _writeDrafts(d, key);
@@ -663,7 +707,8 @@ const ChatStore = (() => {
     const was = _open.get(id);
     const costMicros = typeof extra.costMicros === 'number' ? extra.costMicros : (was ? was.costMicros : undefined);
     const model = typeof extra.model === 'string' ? extra.model : (was ? was.model : undefined);
-    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(typeof costMicros === 'number' ? { costMicros } : {}), ...(model ? { model } : {}) });
+    const temp = was ? !!was.temp : !!(chat(chatId) || {}).temporary;
+    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(temp ? { temp: true } : {}), ...(typeof costMicros === 'number' ? { costMicros } : {}), ...(model ? { model } : {}) });
     if (!was) _flushDrafts(); // at once: other tabs see it is open
     else if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
     if (!_beat && typeof setInterval === 'function') _beat = setInterval(_flushDrafts, DRAFT_BEAT_MS);
@@ -737,6 +782,7 @@ const ChatStore = (() => {
     const data = _read();
     const out = data.projects.map(p => ({ kind: 'project', id: p.id, data: p }));
     for (const c of data.chats) {
+      if (c.temporary) continue;
       const id = c.conductor ? CONDUCTOR_ITEM : c.id;
       out.push({ kind: 'chat', id, data: { chat: { ...c, id }, messages: data.messages[c.id] || [] } });
     }
@@ -804,7 +850,7 @@ const ChatStore = (() => {
   }
 
   function _reset() {
-    _cache = null; _cacheKey = null; _open.clear(); _tab = null;
+    _cache = null; _cacheKey = null; _held = null; _heldKey = null; _open.clear(); _tab = null;
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
     if (_recheck) { clearTimeout(_recheck); _recheck = 0; }
     _stopBeat();
@@ -815,7 +861,7 @@ const ChatStore = (() => {
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, addProjectMedia, removeProjectFile, projectFilesChars, isProjectMedia, PROJECT_MEDIA_MAX, deleteProject,
     archiveProject, archiveChat, archived,
-    chats, chat, createChat, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, moveChat, forkChat, deleteChat,
+    chats, chat, createChat, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
     syncItems, applySync,
     _reset, _flushDrafts,
