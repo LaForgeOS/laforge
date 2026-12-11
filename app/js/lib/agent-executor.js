@@ -698,6 +698,12 @@ const AgentExecutor = (() => {
     'dependentSchemas', 'dependentRequired',
     'if', 'then', 'else', 'not', 'contains',
     'exclusiveMinimum', 'exclusiveMaximum',
+    // Each refused by Gemini 2.5 Flash, checked one at a time on 2026-12-11
+    // (uniqueItems, in a connector's tool, failed every chat that offered it).
+    'uniqueItems', 'prefixItems', 'additionalItems', 'unevaluatedItems',
+    'minContains', 'maxContains', 'multipleOf',
+    'readOnly', 'writeOnly', 'deprecated', 'examples',
+    'contentEncoding', 'contentMediaType',
   ]);
 
   /* Coerce an enum value to a Gemini-compatible string. Gemini's `enum`
@@ -730,7 +736,8 @@ const AgentExecutor = (() => {
       // Vendor extensions are not schema, and Gemini refuses any key it
       // doesn't know: GitHub's MCP marks 76 parameters with `x-mcp-header`,
       // which failed every request that offered its tools (2026-12-10).
-      if (/^x-/i.test(key)) continue;
+      // `$` keywords ($comment, $anchor, ...) aren't Gemini's either.
+      if (/^(x-|\$)/i.test(key)) continue;
       if (key === 'const') {
         // Gemini doesn't support `const` — express as a single-value enum.
         // Gemini's enum is TYPE_STRING-only, so coerce non-string consts

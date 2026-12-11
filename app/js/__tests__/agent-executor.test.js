@@ -27,6 +27,30 @@ describe('AgentExecutor', () => {
       });
     });
 
+    it('strips the keywords Gemini refuses, keeping those it takes and any parameter name', () => {
+      const result = sanitize({
+        type: 'object',
+        $comment: 'c',
+        properties: {
+          tags: { type: 'array', items: { type: 'string', readOnly: true }, uniqueItems: true, minItems: 1, prefixItems: [], minContains: 1, maxContains: 2, additionalItems: false, unevaluatedItems: false },
+          step: { type: 'number', multipleOf: 2, minimum: 0, deprecated: true, examples: [2] },
+          blob: { type: 'string', contentEncoding: 'base64', contentMediaType: 'image/png', writeOnly: true, format: 'byte', $anchor: 'b' },
+          uniqueItems: { type: 'boolean' },
+          $id: { type: 'string' },
+        },
+      });
+      expect(result).toEqual({
+        type: 'object',
+        properties: {
+          tags: { type: 'array', items: { type: 'string' }, minItems: 1 },
+          step: { type: 'number', minimum: 0 },
+          blob: { type: 'string', format: 'byte' },
+          uniqueItems: { type: 'boolean' },
+          $id: { type: 'string' },
+        },
+      });
+    });
+
     it('strips vendor extensions (GitHub MCP\'s x-mcp-header) but keeps parameters with any name', () => {
       const result = sanitize({
         type: 'object',
