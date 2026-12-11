@@ -8178,6 +8178,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .mcp-catalog-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; }
 .mcp-catalog-acts { display:inline-flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 .mcp-tool-pill--off { opacity:.4; text-decoration:line-through; }
+.mcp-tool-pill--more { border-style:dashed; color:var(--text-muted); }
 /* Choosing a connection's tools (IntegrationsView). */
 .tool-pick-box { max-width:560px; width:calc(100vw - 32px); }
 .tool-pick-sub { margin:0 0 12px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }

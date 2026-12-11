@@ -420,14 +420,20 @@ const IntegrationsView = (() => {
   }
 
   /** Render the tool pill list with read/write coloring; a tool not ticked is dimmed. */
+  // A card names this many tools at most; Tools lists them all.
+  const CARD_TOOLS = 8;
   function _renderToolPills(tools, conn) {
     const on = new Set(conn && typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(conn) : tools);
-    return tools.map(t => {
+    // Those on first, so a card shows what chats can use.
+    const ordered = [...tools.filter(t => on.has(t)), ...tools.filter(t => !on.has(t))];
+    const more = ordered.length - CARD_TOOLS;
+    const shown = more > 0 ? ordered.slice(0, CARD_TOOLS) : ordered;
+    return shown.map(t => {
       const kind = _classifyTool(t);
       const off = !on.has(t);
       const tip = (kind === 'write' ? 'Write / side-effect tool — needs approval when review mode is on' : 'Read-only tool') + (off ? '. Off: chats don\'t offer it' : '');
       return `<span class="mcp-tool-pill mcp-tool-pill--${kind}${off ? ' mcp-tool-pill--off' : ''}" title="${Utils.escAttr(tip)}">${Utils.esc(t)}</span>`;
-    }).join('');
+    }).join('') + (more > 0 ? `<span class="mcp-tool-pill mcp-tool-pill--more" title="Tools lists them all">and ${more} more</span>` : '');
   }
 
   /* ── Choosing a connection's tools ──────────────────────────────

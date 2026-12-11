@@ -852,6 +852,16 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue');
   });
 
+  it('names at most eight tools on a card, those on first, and counts the rest', () => {
+    const names = Array.from({ length: 20 }, (_, i) => `tool_${i}`);
+    seed([{ ...GH, available_tools: names, enabled_tools: ['tool_15', 'tool_3'] }]);
+    const card = btn().closest('.mcp-catalog-card');
+    const pills = [...card.querySelectorAll('.mcp-tool-pill')].map(p => p.textContent);
+    expect(pills).toEqual(['tool_3', 'tool_15', 'tool_0', 'tool_1', 'tool_2', 'tool_4', 'tool_5', 'tool_6', 'and 12 more']);
+    expect(card.querySelectorAll('.mcp-tool-pill--off')).toHaveLength(6);
+    expect(btn().textContent).toBe('Tools · 2 of 20');
+  });
+
   it('searches, ticks all or none of what shows, and saves all as no choice', async () => {
     seed([{ ...GH, enabled_tools: ['get_me'] }]);
     btn().click();
