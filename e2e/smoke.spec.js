@@ -20,6 +20,12 @@ import AxeBuilder from '@axe-core/playwright';
  *   #/security?tab=integrations → #/connections, ?tab=models|vault → #/models, ?tab=wallet → #/billing
  */
 
+// The live database is never asked: these run as a fake or signed-out user,
+// and every request they made there was refused (about 10,000 a week in its logs).
+test.beforeEach(async ({ page }) => {
+  await page.route(/supabase\.co\//, (route) => route.abort());
+});
+
 /** Wait for the app to fully bootstrap (all 40+ scripts loaded + first render) */
 async function waitForApp(page) {
   await page.goto('./');
