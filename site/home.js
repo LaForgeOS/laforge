@@ -94,7 +94,7 @@
         { to: 'mistral', text: 'Sent both fixes to compare' },
         { from: 'mistral', text: 'Picked the GPT-OSS fix' }
       ],
-      done: 'GPT-OSS’s fix is in “Login bug”: it also handles expired sessions.'
+      done: 'GPT-OSS’s fix is in “Login bug”.'
     },
     {
       ask: 'Where does the website project stand?',
@@ -103,7 +103,7 @@
         { from: 'claude', text: 'Read “Hero animation”' },
         { from: 'grok', text: 'Read “Launch checklist”' }
       ],
-      done: 'The copy is final. The hero animation needs one more pass, and two checklist items are open.'
+      done: 'Copy is final; one hero pass left.'
     }
   ];
 
