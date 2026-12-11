@@ -1197,6 +1197,17 @@ const AgentExecutor = (() => {
     return /\b(429|503)\b|overload|unavailable|high.?demand|rate.?limit|capacity/i.test(msg);
   }
 
+  /* nice-ai says the model won't take this request soon (too large for its
+     limit, or a long wait asked): straight to the fallback chain, no retry. */
+  async function _wantsAnotherModel(error) {
+    const ctx = error && error.context;
+    if (!ctx || typeof ctx.clone !== 'function') return false;
+    try {
+      const body = await ctx.clone().json();
+      return !!body && body.reason === 'try_another_model';
+    } catch { return false; }
+  }
+
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
      overload (up to 3 attempts: immediate, +600ms, +1200ms). */
   async function _invokeWithBackoff(body, streamOpts) {
@@ -1209,6 +1220,7 @@ const AgentExecutor = (() => {
     let res = await invoke(body);
     for (let i = 1; i <= 2; i++) {
       if (!((res.error || res.data?.error) && _isTransientOverload(res.error, res.data))) break;
+      if (await _wantsAnotherModel(res.error)) break;
       await new Promise(r => setTimeout(r, _RETRY_BASE_MS * Math.pow(2, i - 1)));
       res = await invoke(body);
     }
