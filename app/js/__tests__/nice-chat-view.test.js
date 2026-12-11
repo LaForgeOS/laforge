@@ -1665,14 +1665,16 @@ describe('NiceChatView chat header and menu', () => {
     mount('/chat/' + c.id, { id: c.id });
     menuBtn().click();
     menu().querySelector('[data-act="share"]').click();
-    await settle();
+    // The link is compressed with CompressionStream, which takes longer
+    // than a fixed wait on a busy CI runner: wait for the copy itself.
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Share this chat by link?', confirm: 'Copy link' }));
     const url = writeText.mock.calls[0][0];
     expect(url).toMatch(/#\/shared\/[zj][A-Za-z0-9_-]+$/);
     const shared = await ChatShare.decode(url.split('#/shared/')[1]);
     expect(shared.title).toBe('Plan it');
     expect(shared.messages.map(m => m.role + ':' + m.text)).toEqual(['user:Plan the launch', expect.stringMatching(/^assistant:Step one/)]);
-    expect(mocks.Notify.send).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Link copied' }));
+    await vi.waitFor(() => expect(mocks.Notify.send).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Link copied' })));
     // Turned down, nothing is copied.
     ask.mockResolvedValueOnce(false);
     menuBtn().click();
