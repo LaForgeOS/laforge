@@ -38,6 +38,7 @@ module.exports = {
     'recent-folders.js',
     'pty-host.js',
     'search-worker.js',
+    'update-check.js',
     'icons/**/*',
   ],
   // node-pty (Code's terminal) is the one native module. It ships built
