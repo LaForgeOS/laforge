@@ -1918,6 +1918,47 @@ const NICE = (() => {
     _updateBannerHeight();
   }
 
+  /* The desktop app can't update itself (it isn't signed with a Developer
+     ID), so it asks for the newest release soon after it starts and twice a
+     day while it runs, and says when there is one, with a link to the
+     download page. Dismissing it hides that version's banner for good. */
+  const _DESKTOP_DISMISSED_KEY = 'nice-desktop-update-dismissed';
+  function _watchDesktopRelease() {
+    if (typeof window.NiceDesktop.latestRelease !== 'function') return;
+    const ask = async () => {
+      let r = null;
+      try { r = await window.NiceDesktop.latestRelease(); } catch { return; }
+      if (!r || !r.newer || document.getElementById('desktop-update-banner')) return;
+      try { if (localStorage.getItem(_DESKTOP_DISMISSED_KEY) === r.latest) return; } catch { /* storage off */ }
+      const banner = document.createElement('div');
+      banner.id = 'desktop-update-banner';
+      banner.className = 'app-banner update-banner';
+      banner.setAttribute('role', 'status');
+      const text = document.createElement('span');
+      text.textContent = 'La Forge ' + r.latest + ' is out. You have ' + r.current + '.';
+      const link = document.createElement('a');
+      link.className = 'btn btn-xs btn-primary';
+      link.href = r.url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = 'Download';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'update-banner-dismiss';
+      close.setAttribute('aria-label', 'Dismiss');
+      close.textContent = '\u00d7';
+      close.addEventListener('click', () => {
+        try { localStorage.setItem(_DESKTOP_DISMISSED_KEY, r.latest); } catch { /* storage off */ }
+        _removeBanner('desktop-update-banner');
+      });
+      banner.append(text, link, close);
+      _bannerStack().append(banner);
+      _updateBannerHeight();
+    };
+    setTimeout(ask, 5000);
+    setInterval(ask, 12 * 3600 * 1000);
+  }
+
   /* Activate the update that is waiting now, not the one the banner was put
      up for: a later deploy replaces that worker, and a message to a replaced
      worker goes nowhere, so Reload did nothing. With none waiting (another
@@ -1937,8 +1978,9 @@ const NICE = (() => {
 
   function _registerSW() {
     if (!('serviceWorker' in navigator)) return;
-    // The desktop app serves NICE from its own files; there is nothing to cache.
-    if (window.NiceDesktop && window.NiceDesktop.isDesktop) return;
+    // The desktop app serves NICE from its own files; there is nothing to
+    // cache. It updates by a new download instead: say when one is out.
+    if (window.NiceDesktop && window.NiceDesktop.isDesktop) { _watchDesktopRelease(); return; }
 
     // Reload exactly once, and only for a user-accepted update — never on the
     // first-install controller claim (which also fires controllerchange).

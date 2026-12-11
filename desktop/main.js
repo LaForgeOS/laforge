@@ -12,6 +12,7 @@ const { createLlmHost } = require('./llm-host');
 const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
+const { createUpdateCheck } = require('./update-check');
 
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
 // item that encrypts its saved keys are named after app.getName(). The
@@ -291,6 +292,11 @@ function _presentEntry(id) {
   return entry;
 }
 
+// Whether a newer release is out: the page shows a banner that links to the
+// download page (update-check.js says why there is no updater).
+const updateCheck = createUpdateCheck({ current: app.getVersion() });
+handle('desktop:latest-release', () => updateCheck.check());
+
 handle('code:recent', (event) => {
   const ws = workspaces.get(event.sender.id);
   return recentFolders().list().map(e => ({ ...e, current: !!ws && ws.root === e.root }));
@@ -548,6 +554,3 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// Auto-updater placeholder
-// const { autoUpdater } = require('electron-updater');
-// app.on('ready', () => autoUpdater.checkForUpdatesAndNotify());

@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
   // App version (passed in by main.js: a sandboxed preload cannot require files)
   version: (process.argv.find(a => a.startsWith('--nice-version=')) || '').split('=')[1] || '',
 
+  /** Resolves to { current, latest, newer, url } for the newest release, or null when it couldn't tell. */
+  latestRelease: () => call('desktop:latest-release'),
+
   // Code: one folder the user picked, its files and a shell. Every call
   // resolves to its value or rejects with { code, message }.
   code: {

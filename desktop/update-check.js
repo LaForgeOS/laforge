@@ -1,0 +1,68 @@
+'use strict';
+/**
+ * Whether a newer La Forge for Mac has been released. The app isn't signed
+ * with a Developer ID, so macOS's updater can't install updates; instead the
+ * page asks here and shows a banner that links to the download page.
+ *
+ * Releases are GitHub releases tagged desktop-v<version>
+ * (.github/workflows/desktop-release.yml). The answer is kept for six hours,
+ * and a failed check (offline, rate limited) answers null and isn't kept,
+ * so the next ask tries again.
+ */
+
+const LATEST_URL = 'https://api.github.com/repos/LaForgeOS/laforge/releases/latest';
+const DOWNLOAD_URL = 'https://laforgeos.com/download';
+const KEEP_MS = 6 * 3600 * 1000;
+const TIMEOUT_MS = 8000;
+
+/** "desktop-v3.6.0" or "3.6.0" → [3, 6, 0]; null for anything else. */
+function parseVersion(v) {
+  const m = /^(?:desktop-v|v)?(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '').trim());
+  return m ? m.slice(1).map(Number) : null;
+}
+
+/** True when version a is later than version b. */
+function isNewer(a, b) {
+  const x = parseVersion(a), y = parseVersion(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+
+function createUpdateCheck({ current, fetch = globalThis.fetch, now = Date.now } = {}) {
+  let kept = null; // { at, value }
+  let pending = null;
+
+  async function _ask() {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(LATEST_URL, { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal });
+      if (!res.ok) return null;
+      const body = await res.json();
+      if (!body || body.draft || body.prerelease || !parseVersion(body.tag_name)) return null;
+      const latest = parseVersion(body.tag_name).join('.');
+      return { current, latest, newer: isNewer(latest, current), url: DOWNLOAD_URL };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Resolves to { current, latest, newer, url }, or null when it couldn't tell. */
+  async function check() {
+    if (kept && now() - kept.at < KEEP_MS) return kept.value;
+    if (!pending) {
+      pending = _ask().then((value) => {
+        if (value) kept = { at: now(), value };
+        return value;
+      }).finally(() => { pending = null; });
+    }
+    return pending;
+  }
+
+  return { check };
+}
+
+module.exports = { createUpdateCheck, isNewer, parseVersion, LATEST_URL, DOWNLOAD_URL, KEEP_MS };
