@@ -1,5 +1,11 @@
 import { test, expect } from '@playwright/test';
 
+// The live database is never asked: these run as a fake or signed-out user,
+// and every request they made there was refused (about 10,000 a week in its logs).
+test.beforeEach(async ({ page }) => {
+  await page.route(/supabase\.co\//, (route) => route.abort());
+});
+
 /**
  * Code's layout, in a real browser: what jsdom can't measure. The desktop
  * app's folder host is stood in for (window.NiceDesktop.code), so the page
