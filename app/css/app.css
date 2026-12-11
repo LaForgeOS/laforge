@@ -11723,6 +11723,22 @@ body.preview-active .nice-ai {
 .vault-key-hd { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-md); }
 .vault-key-name { flex:1; min-width:0; font-size:var(--text-sm); font-weight:var(--fw-medium); color:var(--text); }
 .vault-key-status { display:flex; align-items:center; gap:6px; color:var(--text-muted); font-size:var(--text-xs); }
+.vault-key-hd .vault-server-name { flex:1 1 240px; }
+.vault-server-base { display:block; margin-top:2px; color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-xs); font-weight:var(--fw-regular); overflow-wrap:anywhere; }
+.vault-server-form { display:flex; flex-direction:column; gap:var(--space-sm); padding-top:var(--space-md); border-top:1px solid var(--border); }
+.vault-server-grid { display:grid; grid-template-columns:max-content minmax(0, 420px); align-items:center; gap:var(--space-sm) var(--space-md); }
+.vault-server-grid input, .vault-server-grid select {
+  min-width:0; padding:6px 10px; border:1px solid var(--border); border-radius:var(--radius);
+  background:var(--surface); color:var(--text); font-family:var(--font-m); font-size:var(--text-sm);
+}
+.vault-server-grid select {
+  padding-right:32px; font-family:var(--font-b); cursor:pointer; appearance:none; -webkit-appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 10px center;
+}
+.vault-server-grid select option { background:var(--bg); color:var(--text); }
+.vault-server-grid input:focus-visible, .vault-server-grid select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+@media (max-width:560px) { .vault-server-grid { grid-template-columns:minmax(0, 1fr); gap:4px; } .vault-server-grid label:not(:first-child) { margin-top:var(--space-xs); } }
 .code-empty {
   display:flex; flex-direction:column; align-items:center; gap:12px;
   max-width:480px; margin:12vh auto 0; padding:0 24px; text-align:center;

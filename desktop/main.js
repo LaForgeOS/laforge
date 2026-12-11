@@ -371,6 +371,7 @@ handle('llm:providers', () => llm().providers());
 handle('llm:set-key', (event, provider, key) => llm().setKey(provider, key));
 handle('llm:clear-key', (event, provider) => llm().clearKey(provider));
 handle('llm:models', (event, provider) => llm().models(provider));
+handle('llm:add-endpoint', (event, endpoint) => llm().addEndpoint(endpoint));
 handle('llm:chat', (event, body) => llm().chat(body));
 
 /* A streamed reply: each piece of text goes, as 'llm:delta' { id, text },

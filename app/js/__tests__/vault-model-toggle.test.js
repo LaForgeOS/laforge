@@ -118,6 +118,89 @@ describe('VaultView own API keys', () => {
   });
 });
 
+describe('VaultView own servers (Models › Keys)', () => {
+  let prevQuery;
+  beforeEach(() => { prevQuery = Router.hashQuery; Router.hashQuery = () => ({ show: 'keys' }); });
+  afterEach(() => { Router.hashQuery = prevQuery; delete window.NiceDesktop; OwnKeys._test.reset(); });
+
+  function desktop(servers = []) {
+    const list = [...servers];
+    const llm = {
+      providers: vi.fn(async () => [{ id: 'openai', label: 'OpenAI', hasKey: false }, ...list]),
+      models: vi.fn(async (p) => (p.startsWith('c') ? [{ id: 'llama3.2:latest', label: 'llama3.2:latest' }] : [])),
+      clearKey: vi.fn(async () => true),
+      addEndpoint: vi.fn(async (e) => {
+        list.push({ id: 'cnew000001', label: e.label, hasKey: true, custom: true, base: e.base, keyed: !!e.key });
+        return { id: 'cnew000001', label: e.label, base: e.base, models: [] };
+      }),
+    };
+    window.NiceDesktop = { llm };
+    return llm;
+  }
+  const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
+
+  it('offers Ollama first, and a preset fills the name and address', async () => {
+    desktop();
+    await OwnKeys.load();
+    const { el } = await mountView(VaultView);
+    const form = el.querySelector('.vault-server-form');
+    expect(form).not.toBeNull();
+    expect(form.querySelector('[name="label"]').value).toBe('Ollama');
+    expect(form.querySelector('[name="base"]').value).toBe('http://localhost:11434/v1');
+    const kind = form.querySelector('[name="kind"]');
+    kind.value = 'lmstudio';
+    kind.dispatchEvent(new Event('change'));
+    expect(form.querySelector('[name="label"]').value).toBe('LM Studio');
+    expect(form.querySelector('[name="base"]').value).toBe('http://localhost:1234/v1');
+    // A name typed over stays when the preset changes.
+    form.querySelector('[name="label"]').value = 'Studio box';
+    kind.value = 'llamacpp';
+    kind.dispatchEvent(new Event('change'));
+    expect(form.querySelector('[name="label"]').value).toBe('Studio box');
+    expect(form.querySelector('[name="base"]').value).toBe('http://localhost:8080/v1');
+    // The built-in providers' list doesn't show servers.
+    expect([...el.querySelectorAll('.vault-key-row')].map(r => r.dataset.provider)).toEqual(['openai']);
+  });
+
+  it('adds a server, clears the key field, and lists it with its models', async () => {
+    const llm = desktop();
+    await OwnKeys.load();
+    const { el } = await mountView(VaultView);
+    const form = el.querySelector('.vault-server-form');
+    form.querySelector('[name="key"]').value = 'sk-local-123456';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    expect(llm.addEndpoint).toHaveBeenCalledWith({ label: 'Ollama', base: 'http://localhost:11434/v1', key: 'sk-local-123456' });
+    const row = [...el.querySelectorAll('.vault-key-row')].find(r => r.dataset.provider === 'cnew000001');
+    expect(row.textContent).toContain('Ollama');
+    expect(row.textContent).toContain('http://localhost:11434/v1');
+    expect(row.textContent).toContain('1 model');
+    expect(el.querySelector('.vault-server-form [name="key"]').value).toBe('');
+    expect(el.innerHTML).not.toContain('sk-local-123456');
+  });
+
+  it('shows why a server could not be added, and keeps what was typed', async () => {
+    const llm = desktop();
+    llm.addEndpoint.mockRejectedValueOnce({ code: 'ENETWORK', message: 'Could not reach localhost:11434: ECONNREFUSED. Is it running?' });
+    await OwnKeys.load();
+    const { el } = await mountView(VaultView);
+    const form = el.querySelector('.vault-server-form');
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    expect(form.querySelector('.vault-key-err').textContent).toMatch(/Is it running\?/);
+    expect(form.querySelector('[name="base"]').value).toBe('http://localhost:11434/v1');
+    expect(form.querySelector('button[type="submit"]').disabled).toBe(false);
+  });
+
+  it('has no server form in a desktop app too old to add one', async () => {
+    window.NiceDesktop = { llm: { providers: async () => [{ id: 'openai', label: 'OpenAI', hasKey: false }], models: async () => [] } };
+    await OwnKeys.load();
+    const { el } = await mountView(VaultView);
+    expect(el.querySelector('.vault-key-row')).not.toBeNull();
+    expect(el.querySelector('.vault-server-form')).toBeNull();
+  });
+});
+
 describe('VaultView header row', () => {
   let slot, prevHeadActions;
   beforeEach(() => {

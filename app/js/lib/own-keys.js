@@ -7,7 +7,7 @@
 
    Ids are 'byo:<provider>:<model>'. Code offers every own-key model in its
    model menu. Space and the prompt panel's model menu offer the ones the
-   user switches on under "From your keys" on the Models page, kept in
+   user switches on under "From your keys and servers" on the Models page, kept in
    Utils.KEYS.ownModels on this computer only, like the keys.
 
    Keys are added and removed on the Models page: in a model's card or
@@ -25,7 +25,7 @@ const OwnKeys = (() => {
   let _groups = new Map();      // provider id → { label, models: [{ id, label }], error }
   let _checked = false;         // a load has finished (or failed): the lists can be believed
   let _load = null;             // the load in flight
-  let _providers = [];          // [{ id, label, hasKey }] as last read
+  let _providers = [];          // [{ id, label, hasKey, custom?, base?, keyed? }] as last read
 
   const _llm = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm) || null;
   const available = () => !!_llm();
@@ -82,7 +82,9 @@ const OwnKeys = (() => {
         catch (e) { next.set(p.id, { label: p.label, models: [], error: (e && e.message) || 'Could not list models.' }); }
       }));
       if (_load !== run) return _groups;
-      _providers = providers.map(p => ({ id: p.id, label: p.label, hasKey: !!p.hasKey }));
+      _providers = providers.map(p => (p.custom
+        ? { id: p.id, label: p.label, hasKey: true, custom: true, base: String(p.base || ''), keyed: !!p.keyed }
+        : { id: p.id, label: p.label, hasKey: !!p.hasKey }));
       // In the provider order the desktop app lists them.
       _groups = new Map(providers.filter(p => next.has(p.id)).map(p => [p.id, next.get(p.id)]));
       _checked = true;
@@ -111,10 +113,28 @@ const OwnKeys = (() => {
     return (m && (m.label || m.id)) || (p ? p.model : String(id));
   }
 
-  /** "OpenAI (your key)". */
+  /** Whether a provider id is a server the user added (Ollama, LM Studio, any OpenAI-compatible address). */
+  const isCustom = (provider) => _providers.some(x => x.id === provider && x.custom);
+
+  /* Whether an added server is on this computer or the user's own network
+     (the addresses desktop/llm-host.js takes over plain http). */
+  function isLocal(provider) {
+    const x = _providers.find(p => p.id === provider && p.custom);
+    if (!x) return false;
+    let h;
+    try { h = new URL(x.base).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return false; }
+    if (h === 'localhost' || /\.(localhost|local|lan|home\.arpa)$/.test(h) || h === '::1' || /^f[cd][0-9a-f]{2}:/.test(h)) return true;
+    const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
+    if (!v4) return false;
+    const a = Number(v4[1]), b = Number(v4[2]);
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  }
+
+  /** "OpenAI (your key)", or "Ollama (your server)". */
   function providerLabel(id) {
     const { p, g } = _find(id);
-    return p ? (g ? g.label : p.provider) + ' (your key)' : '';
+    if (!p) return '';
+    return (g ? g.label : p.provider) + (isCustom(p.provider) ? ' (your server)' : ' (your key)');
   }
 
   /* ── Switched on for Space, chat and agents ── */
@@ -304,6 +324,23 @@ const OwnKeys = (() => {
     await load(true);
   }
 
+  /* Adds a server that speaks OpenAI's chat API: one on this computer
+     (Ollama, LM Studio, llama.cpp), on the user's network, or in the cloud.
+     The desktop app checks it by listing its models and keeps the key, if
+     there is one, as it keeps the others. Rejects with { code, message }. */
+  async function addEndpoint({ label, base, key } = {}) {
+    const llm = _llm();
+    if (!llm || typeof llm.addEndpoint !== 'function') throw { code: 'ENODESKTOP', message: 'Update the La Forge desktop app to add your own servers.' };
+    if (!String(base || '').trim()) throw { code: 'EINVAL', message: 'Enter the server\'s address first.' };
+    const out = await llm.addEndpoint({ label: String(label || '').trim(), base: String(base).trim(), key: typeof key === 'string' ? key.trim() : '' });
+    _emit('keys');
+    await load(true);
+    return out;
+  }
+
+  /** Whether this desktop app can add servers. */
+  const canAddEndpoints = () => { const llm = _llm(); return !!(llm && typeof llm.addEndpoint === 'function'); };
+
   async function removeKey(provider) {
     const llm = _llm();
     if (!llm) return;
@@ -334,6 +371,7 @@ const OwnKeys = (() => {
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, saveKey, removeKey, providerList, KEYS_ROUTE,
+    isCustom, isLocal, addEndpoint, canAddEndpoints,
     payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
     canStream, effortOnKey, maxOnKey, chatStream,
     _test: { reset: _reset },

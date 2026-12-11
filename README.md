@@ -1,6 +1,6 @@
 # La Forge
 
-La Forge is an open-source workspace for working with AI models: **NICE**, a chat where many models work on your projects, and **Code**, a coding agent for the folders on your computer, with a browser beside it. Use La Forge's hosted models, or bring your own API keys.
+La Forge is an open-source workspace for working with AI models: **NICE**, a chat where many models work on your projects, and **Code**, a coding agent for the folders on your computer, with a browser beside it. Use your own models: API keys for the major providers, or your own server (Ollama, LM Studio, llama.cpp, or anything that speaks OpenAI's API) on your computer, your network or the cloud. La Forge's hosted models are there too, for when you'd rather not set anything up.
 
 - Website: [laforgeos.com](https://laforgeos.com)
 - Licence: [Apache 2.0](LICENSE), © NICE SPACESHIP
@@ -9,7 +9,7 @@ La Forge is an open-source workspace for working with AI models: **NICE**, a cha
 ## What's here
 
 - `app/`: the web app, served at laforgeos.com/app. Plain JavaScript modules loaded in order by `app/index.html`, no build step.
-- `desktop/`: the Electron desktop app, which adds Code (a coding agent for a folder on your computer), the shared browser, and models on your own API keys.
+- `desktop/`: the Electron desktop app, which adds Code (a coding agent for a folder on your computer), the shared browser, and models on your own API keys and servers.
 - `site/`: the laforgeos.com front page.
 - `e2e/` and `app/js/__tests__/`: the Playwright and Vitest suites.
 
