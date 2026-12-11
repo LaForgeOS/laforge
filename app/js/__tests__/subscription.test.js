@@ -70,6 +70,18 @@ describe('Subscription.handleBillingError', () => {
     expect(`${arg.title} ${arg.message}`).not.toMatch(/\bPro\b|add-on|standard/i);
   });
 
+  it('says the free messages are used up, in the server words, with credit as the way on', () => {
+    const error = "You've used your 100 free messages for today. Add credit on the Billing page to keep going with any model, or come back later: each free message comes back a day after it was sent.";
+    Subscription.handleBillingError({ code: 'free_limit', error, reset_at: '2026-12-12T18:00:00.000Z', limit: 100 });
+    const arg = Notify.send.mock.calls[0][0];
+    expect(arg.title).toBe('Free messages used up');
+    expect(arg.message).toBe(error);
+    expect(arg.actionLabel).toBe('Add credit');
+    Notify.send.mockClear();
+    Subscription.handleBillingError({ code: 'free_limit' });
+    expect(Notify.send.mock.calls[0][0].message).toMatch(/free messages for today/);
+  });
+
   it('reads an old plan code from a stale server the same way', () => {
     for (const code of ['insufficient_tokens', 'subscription_required', 'addon_required', 'past_due']) {
       Notify.send.mockClear();

@@ -298,8 +298,13 @@ const Subscription = (() => {
     // One balance in dollars (billing by real tokens): every block is "not
     // enough credit", and the way out is the Billing page. Older codes from
     // a stale server read the same way.
-    const title   = 'Not enough credit';
-    const message = body.error || "You're out of credit. Add credit on the Billing page, or switch to a free model.";
+    // free_limit: the day's free messages are used up (nice-ai,
+    // _shared/free-limit.ts); credit is still the way on.
+    const freeLimit = body.code === 'free_limit';
+    const title   = freeLimit ? 'Free messages used up' : 'Not enough credit';
+    const message = body.error || (freeLimit
+      ? "You've used your free messages for today. Add credit on the Billing page to keep going with any model, or come back later."
+      : "You're out of credit. Add credit on the Billing page, or switch to a free model.");
     const action  = 'Add credit';
     // Persistent, with a way to act on it: Billing, where credit is added.
     Notify.send({
