@@ -28,12 +28,22 @@
  * or ends without its provider's finish, is an error (ECUTOFF), never a
  * finished reply; a stop (signal) is ESTOPPED.
  *
+ * Custom endpoints: any server that speaks OpenAI's chat API, on this
+ * computer (Ollama, LM Studio, llama.cpp), on the user's network, or in the
+ * cloud (OpenRouter, Together, a company's own gateway). addEndpoint saves
+ * its name and address in endpoints.json beside the keys file, and its key,
+ * when it has one, in the key store under the endpoint's id. Its models are
+ * 'byo:<endpoint id>:<model>' and are called like OpenAI's, streamed. Plain
+ * http is taken only for this computer and private network addresses, so
+ * a key never crosses the internet unencrypted.
+ *
  * web_search: true (with no tools) has the model search the web with its
  * provider's own tool, as nice-ai does for NICE's models, on the user's
  * key and bill; the reply then also carries citations: [{ url, title }],
  * Gemini's search_suggestions, and web_search: { note } when it couldn't.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -108,9 +118,105 @@ for (const [id, p] of Object.entries(PROVIDERS)) p.id = id;
 
 const fail = (code, message, status) => { throw new LlmHostError(code, message, status); };
 
-function _provider(id) {
-  if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(PROVIDERS, id)) fail('EINVAL', 'Unknown provider: ' + String(id));
-  return PROVIDERS[id];
+function _provider(id, endpoints) {
+  if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(PROVIDERS, id)) return PROVIDERS[id];
+  const ep = endpoints && endpoints.get(id);
+  if (ep) return ep;
+  fail('EINVAL', 'Unknown provider: ' + String(id));
+}
+
+/* ── Custom endpoints ──────────────────────────────────────────────── */
+
+const MAX_ENDPOINTS = 20;
+const ENDPOINT_ID = /^c[a-z0-9]{8}$/;
+
+/* Whether a host is this computer or a private network address, where
+   plain http is acceptable: localhost, loopback, RFC 1918, link-local,
+   unique local IPv6, and .local / .lan / .home.arpa names. */
+function _isPrivateHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.home.arpa')) return true;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  }
+  return h === '::1' || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h);
+}
+
+/* The address as it is called: http(s), no user name or password, no query
+   or fragment, no trailing slash. An address with no path gets /v1, where
+   Ollama, LM Studio, llama.cpp and vLLM serve OpenAI's API. */
+function normalizeBase(input) {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (!raw || raw.length > 500) fail('EINVAL', 'Enter the server\'s address, like http://localhost:11434/v1.');
+  let u;
+  try { u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : 'http://' + raw); }
+  catch { fail('EINVAL', 'That is not an address La Forge can call.'); }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('EINVAL', 'The address must start with http:// or https://.');
+  if (u.username || u.password) fail('EINVAL', 'Put the key in the key field, not in the address.');
+  if (u.protocol === 'http:' && !_isPrivateHost(u.hostname)) {
+    fail('EINVAL', 'Use https:// for a server outside this computer and your own network, so nothing is sent unencrypted.');
+  }
+  let pathname = u.pathname.replace(/\/+$/, '');
+  if (!pathname) pathname = '/v1';
+  // Pasted the whole chat address: keep the base.
+  pathname = pathname.replace(/\/(chat\/completions|models)$/, '');
+  return u.origin + pathname;
+}
+
+const _cleanLabel = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60) : '');
+
+/* What a custom endpoint is called with: OpenAI's chat API. Whether a model
+   takes images isn't known, so images go to it and the server decides. */
+function _endpointProvider(e) {
+  return { id: e.id, label: e.label, kind: 'openai', base: e.base, custom: true, sees: () => true };
+}
+
+class EndpointStore {
+  constructor(file) { this.file = file; }
+
+  _load() {
+    try {
+      const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      return (Array.isArray(data) ? data : []).filter(e => e && ENDPOINT_ID.test(e.id) && typeof e.base === 'string' && typeof e.label === 'string');
+    } catch { return []; }
+  }
+
+  _save(list) {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    const tmp = this.file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(list), { mode: 0o600 });
+    fs.renameSync(tmp, this.file);
+  }
+
+  list() { return this._load(); }
+
+  /** id → provider, for lookups. */
+  map() { return new Map(this._load().map(e => [e.id, _endpointProvider(e)])); }
+
+  add(entry) {
+    const list = this._load();
+    if (list.length >= MAX_ENDPOINTS) fail('EINVAL', 'You have ' + MAX_ENDPOINTS + ' servers already. Remove one first.');
+    list.push(entry);
+    this._save(list);
+  }
+
+  remove(id) {
+    const list = this._load();
+    const next = list.filter(e => e.id !== id);
+    if (next.length === list.length) return false;
+    this._save(next);
+    return true;
+  }
+}
+
+// 'c' and 8 hex digits: fits ENDPOINT_ID and a model id's provider part.
+function _newEndpointId(taken) {
+  for (;;) {
+    const id = 'c' + crypto.randomBytes(4).toString('hex');
+    if (!taken.has(id) && !Object.prototype.hasOwnProperty.call(PROVIDERS, id)) return id;
+  }
 }
 
 /* ── Key store ─────────────────────────────────────────────────────── */
@@ -240,7 +346,8 @@ async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key,
     });
   } catch (e) {
     const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(e && e.message, key));
+    const why = (e && e.cause && e.cause.code) || (e && e.message);
+    fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(why, key) + (why === 'ECONNREFUSED' ? '. Is it running?' : ''));
   }
   const text = await res.text();
   if (!res.ok) throw _errorFor(res.status, text, key, label);
@@ -249,6 +356,7 @@ async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key,
 }
 
 function _authHeaders(p, key) {
+  if (!key) return {};
   if (p.kind === 'anthropic') return { 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION };
   if (p.kind === 'gemini') return { 'x-goog-api-key': key };
   return { authorization: 'Bearer ' + key };
@@ -263,8 +371,7 @@ function _authHeaders(p, key) {
    answered 403 is refused; when no model could tell, the key is not saved. */
 const CHECK_TRIES = 5;
 const CHECK_TIMEOUT_MS = 20000;
-async function _checkKey(fetchFn, providerId, key, models) {
-  const p = _provider(providerId);
+async function _checkKey(fetchFn, p, key, models) {
   if (!p.checkByChat) return;
   const ids = (models || []).map(m => m.id);
   const likely = (id) => /(instruct|chat|-it$|-it-)/i.test(id);
@@ -290,9 +397,11 @@ async function _checkKey(fetchFn, providerId, key, models) {
 
 /* ── Models ────────────────────────────────────────────────────────── */
 
-async function listModels(fetchFn, providerId, key) {
-  const p = _provider(providerId);
-  const auth = { headers: _authHeaders(p, key), key, label: p.label };
+const LIST_TIMEOUT_MS = 30000;
+async function listModels(fetchFn, p, key) {
+  // A server that never answers (an address on a network this computer
+  // isn't on) shouldn't hold the form for minutes.
+  const auth = { headers: _authHeaders(p, key), key, label: p.label, ...(p.custom ? { timeoutMs: LIST_TIMEOUT_MS } : {}) };
   let models;
   if (p.kind === 'anthropic') {
     const r = await _request(fetchFn, p.base + '/models?limit=1000', auth);
@@ -305,7 +414,9 @@ async function listModels(fetchFn, providerId, key) {
       .map(m => ({ id: m.name.slice('models/'.length), label: m.displayName || m.name.slice('models/'.length) }));
   } else {
     const r = await _request(fetchFn, p.base + '/models', auth);
-    models = (r.data || []).map(m => ({ id: m.id, label: m.id })).filter(m => !p.chatModel || p.chatModel(m.id));
+    models = (Array.isArray(r.data) ? r.data : Array.isArray(r.models) ? r.models : [])
+      .map(m => ({ id: m && (m.id || m.name), label: m && (m.id || m.name) }))
+      .filter(m => typeof m.id === 'string' && (!p.chatModel || p.chatModel(m.id)));
   }
   return models
     .filter(m => typeof m.id === 'string' && m.id && m.id.length <= 200)
@@ -643,9 +754,9 @@ async function _searchCompat(fetchFn, p, auth, model, body, kind) {
 }
 
 /** 'byo:<provider>:<model>' → { provider, model }. The model id may hold ':'. */
-function parseModel(id) {
-  const m = /^byo:([a-z]+):(.+)$/.exec(String(id || ''));
-  if (!m || !Object.prototype.hasOwnProperty.call(PROVIDERS, m[1])) fail('EINVAL', 'Not a model on your own key: ' + String(id));
+function parseModel(id, endpoints) {
+  const m = /^byo:([a-z][a-z0-9]*):(.+)$/.exec(String(id || ''));
+  if (!m || !(Object.prototype.hasOwnProperty.call(PROVIDERS, m[1]) || (endpoints && endpoints.has(m[1])))) fail('EINVAL', 'Not a model on your own key: ' + String(id));
   return { provider: m[1], model: m[2] };
 }
 
@@ -661,20 +772,22 @@ function _withoutImages(body, model) {
 }
 
 /** The checked request, its provider and model, and how to call it. */
-async function _prepare(store, body) {
+async function _prepare(store, body, endpoints) {
   if (!body || typeof body !== 'object' || !Array.isArray(body.messages)) fail('EINVAL', 'A chat request needs messages.');
   if (Buffer.byteLength(JSON.stringify(body)) > MAX_BODY_BYTES) fail('ETOOBIG', 'This conversation is too large to send.');
-  const { provider, model } = parseModel(body.model);
-  const p = PROVIDERS[provider];
+  const eps = endpoints ? endpoints.map() : new Map();
+  const { provider, model } = parseModel(body.model, eps);
+  const p = _provider(provider, eps);
+  // A custom endpoint may need no key (a server on this computer).
   const key = await store.get(provider);
-  if (!key) fail('ENOKEY', 'There is no ' + p.label + ' key. Add one on the Models page, under Keys.');
+  if (!key && !p.custom) fail('ENOKEY', 'There is no ' + p.label + ' key. Add one on the Models page, under Keys.');
   if (p.sees && !p.sees(model)) body = _withoutImages(body, model);
   const auth = { method: 'POST', headers: _authHeaders(p, key), key, label: p.label };
   return { body, provider, model, p, key, auth };
 }
 
-async function chat(fetchFn, store, request) {
-  const prepared = await _prepare(store, request);
+async function chat(fetchFn, store, request, endpoints) {
+  const prepared = await _prepare(store, request, endpoints);
   const { provider, model, p, auth } = prepared;
   let body = prepared.body;
   if (body.web_search === true) {
@@ -843,11 +956,11 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
   return { content: text ? [{ type: 'text', text }] : [], stop_reason: max ? 'max_tokens' : 'end_turn', usage: { input_tokens: inTok, output_tokens: outTok }, model: version || model };
 }
 
-async function chatStream(fetchFn, store, request, { onText, signal } = {}) {
-  const { body, provider, model, p, key, auth } = await _prepare(store, request);
+async function chatStream(fetchFn, store, request, { onText, signal } = {}, endpoints) {
+  const { body, provider, model, p, key, auth } = await _prepare(store, request, endpoints);
   // Tools and web searches come whole, as on nice-ai; so do the providers
-  // this doesn't stream yet.
-  if (body.web_search === true || (Array.isArray(body.tools) && body.tools.length) || !STREAMS.has(provider)) return chat(fetchFn, store, request);
+  // this doesn't stream yet. Custom endpoints stream as OpenAI does.
+  if (body.web_search === true || (Array.isArray(body.tools) && body.tools.length) || !(STREAMS.has(provider) || p.custom)) return chat(fetchFn, store, request, endpoints);
   if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
   const opts = { headers: auth.headers, key, label: p.label, signal };
   let res;
@@ -859,33 +972,66 @@ async function chatStream(fetchFn, store, request, { onText, signal } = {}) {
 
 /* ── The host the IPC handlers call ────────────────────────────────── */
 
-function createLlmHost({ file, safeStorage, fetch: fetchFn = globalThis.fetch }) {
+function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = globalThis.fetch }) {
   const store = new KeyStore(file, safeStorage);
+  const endpoints = new EndpointStore(endpointsFile || path.join(path.dirname(file), 'endpoints.json'));
+  const _isBuiltIn = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(PROVIDERS, id);
   return {
-    /** [{ id, label, hasKey }]; never a key. */
-    providers: () => Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, hasKey: store.has(id) })),
+    /** [{ id, label, hasKey }] for the built-in providers, then the custom
+        endpoints as { id, label, hasKey: true, custom: true, base, keyed }
+        (hasKey: its models can be listed). Never a key. */
+    providers: () => [
+      ...Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, hasKey: store.has(id) })),
+      ...endpoints.list().map(e => ({ id: e.id, label: e.label, hasKey: true, custom: true, base: e.base, keyed: store.has(e.id) })),
+    ],
     /** Checks the key by listing the provider's models, then saves it. Resolves to the models. */
     async setKey(providerId, key) {
-      _provider(providerId);
+      if (!_isBuiltIn(providerId)) fail('EINVAL', 'Unknown provider: ' + String(providerId));
+      const p = PROVIDERS[providerId];
       const k = typeof key === 'string' ? key.trim() : '';
       if (k.length < 8 || k.length > 1024 || /\s/.test(k)) fail('EINVAL', 'That does not look like an API key.');
       if (!(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
-      const models = await listModels(fetchFn, providerId, k);
-      await _checkKey(fetchFn, providerId, k, models);
+      const models = await listModels(fetchFn, p, k);
+      await _checkKey(fetchFn, p, k, models);
       await store.set(providerId, k);
       return models;
     },
-    clearKey: (providerId) => { _provider(providerId); return store.clear(providerId); },
-    async models(providerId) {
-      _provider(providerId);
-      const key = await store.get(providerId);
-      if (!key) fail('ENOKEY', 'There is no ' + PROVIDERS[providerId].label + ' key.');
-      return listModels(fetchFn, providerId, key);
+    /** A built-in provider's key removed, or a custom endpoint removed with its key. */
+    clearKey(providerId) {
+      if (_isBuiltIn(providerId)) return store.clear(providerId);
+      if (!endpoints.map().has(providerId)) fail('EINVAL', 'Unknown provider: ' + String(providerId));
+      store.clear(providerId);
+      return endpoints.remove(providerId);
     },
-    chat: (body) => chat(fetchFn, store, body),
+    /** Adds a server that speaks OpenAI's chat API, once its model list
+        answers. Resolves to { id, label, base, models }. */
+    async addEndpoint({ label, base, key } = {}) {
+      const url = normalizeBase(base);
+      const name = _cleanLabel(label) || new URL(url).host;
+      const k = typeof key === 'string' ? key.trim() : '';
+      if (k && (k.length > 1024 || /\s/.test(k))) fail('EINVAL', 'That does not look like an API key.');
+      if (k && !(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
+      const list = endpoints.list();
+      if (list.some(e => e.base === url)) fail('EINVAL', 'That server is already added.');
+      const id = _newEndpointId(new Set(list.map(e => e.id)));
+      const p = _endpointProvider({ id, label: name, base: url });
+      const models = await listModels(fetchFn, p, k || null);
+      if (!models.length) fail('EPROVIDER', name + ' answered, but lists no models. Load or download a model there, then try again.');
+      if (k) await store.set(id, k);
+      endpoints.add({ id, label: name, base: url });
+      return { id, label: name, base: url, models };
+    },
+    async models(providerId) {
+      const eps = endpoints.map();
+      const p = _provider(providerId, eps);
+      const key = await store.get(providerId);
+      if (!key && !p.custom) fail('ENOKEY', 'There is no ' + p.label + ' key.');
+      return listModels(fetchFn, p, key);
+    },
+    chat: (body) => chat(fetchFn, store, body, endpoints),
     /** The same, the reply's text handed to onText as it comes; signal stops it (ESTOPPED). */
-    chatStream: (body, opts) => chatStream(fetchFn, store, body, opts),
+    chatStream: (body, opts) => chatStream(fetchFn, store, body, opts, endpoints),
   };
 }
 
-module.exports = { createLlmHost, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply };
+module.exports = { createLlmHost, normalizeBase, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply };

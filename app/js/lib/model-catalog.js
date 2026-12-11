@@ -153,6 +153,13 @@
       if (provider === 'deepseek') return true;
       if (provider === 'moonshot') return /^kimi-k\d/.test(model);
       if (provider === 'google') return /^gemma/.test(model);
+      // A server the user added (desktop/llm-host.js: 'c' + 8 letters or
+      // digits). One on their own computer or network runs open weights,
+      // whatever the model is called; one in the cloud is judged by name.
+      if (/^c[a-z0-9]{8}$/.test(provider)) {
+        if (typeof OwnKeys !== 'undefined' && OwnKeys.isLocal && OwnKeys.isLocal(provider)) return true;
+        return _openOnHost(model);
+      }
       return false;
     }
     const m = getById(id);

@@ -85,10 +85,13 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
   // Models on the user's own API keys. The keys stay in the main process:
   // the page learns only which providers have one.
   llm: {
-    /** [{ id, label, hasKey }] */
+    /** [{ id, label, hasKey }], then custom endpoints with custom: true, base, keyed. */
     providers: () => call('llm:providers'),
+    /** Adds a server that speaks OpenAI's chat API ({ label, base, key? }) once its model list answers. Resolves to { id, label, base, models }. */
+    addEndpoint: (endpoint) => call('llm:add-endpoint', endpoint),
     /** Checks the key with the provider, then saves it. Resolves to [{ id, label }], the provider's models. */
     setKey: (provider, key) => call('llm:set-key', provider, key),
+    /** Removes a provider's key, or a custom endpoint with its key. */
     clearKey: (provider) => call('llm:clear-key', provider),
     models: (provider) => call('llm:models', provider),
     /** A nice-ai-shaped request with model 'byo:<provider>:<model>'; resolves to a nice-ai-shaped reply. */

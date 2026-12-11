@@ -52,7 +52,7 @@
       label: 'AI Models',
       icon: 'cpu',
       marketingIcon: 'fa-microchip',
-      description: 'Turn La Forge\'s models on or off, or add models on your own API keys.',
+      description: 'Turn La Forge\'s models on or off, or add models on your own API keys and servers.',
     },
     {
       id: 'tokens',
@@ -103,7 +103,7 @@
         <dt>Connectors</dt>
         <dd>Connect your apps and MCP servers.</dd>
         <dt>Models</dt>
-        <dd>Choose the models you use: La Forge's, or ones on your own API keys.</dd>
+        <dd>Choose the models you use: La Forge's, ones on your own API keys, or ones on your own servers.</dd>
         <dt>Themes</dt>
         <dd>Themes in the account menu opens a panel at the foot of the sidebar to pick a look, switch light or dark, and choose a font.</dd>
       </dl>
@@ -165,7 +165,7 @@
        attribute `data-models-table` is what docs.js targets. */
     get 'models'() { return `
       <h1>AI Models</h1>
-      <p class="docs-lead">La Forge hosts its models, so you never need an API key. Turn them on or off under <strong>Models</strong> in the account menu, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys.</p>
+      <p class="docs-lead">La Forge hosts its models, so you never need an API key. Turn them on or off under <strong>Models</strong> in the account menu, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys, or connect your own server: Ollama, LM Studio or llama.cpp on your computer, or any server that speaks OpenAI's API.</p>
 
       <h2>Available Models</h2>
       <table data-models-table>
@@ -180,6 +180,7 @@
         <li><strong>Default:</strong> Gemini 3.5 Flash-Lite (free for everyone)</li>
         <li><strong>Per chat:</strong> Pick a model in the menu under the box; the chat keeps it, and the next new chat starts on it</li>
         <li><strong>Your own keys:</strong> Models on your own API keys join the menus in the desktop app; the provider bills you, not La Forge</li>
+        <li><strong>Your own servers:</strong> Under <strong>Models › Keys</strong> in the desktop app, add Ollama, LM Studio, llama.cpp or any OpenAI-compatible address. Its models join the menus, and requests go straight from your computer to the server</li>
       </ul>
 
       <h2>Paid Models</h2>

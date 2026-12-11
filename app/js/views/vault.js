@@ -97,7 +97,7 @@ const VaultView = (() => {
 
   /* ── Paying with the user's own key (desktop app, OwnKeys) ───── */
   const _hasOwnKeys = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
-  const _typingKey = () => !!(_el && [..._el.querySelectorAll('.vault-key-form input')].some(i => i.value || i === document.activeElement));
+  const _typingKey = () => !!(_el && [..._el.querySelectorAll('.vault-key-form input, .vault-server-form input, .vault-server-form select')].some(i => (i.tagName === 'INPUT' && i.value) || i === document.activeElement));
 
   /* Under a card's switch: in the desktop app with a key for its maker,
      "Pay with" La Forge tokens or that key; on the website, where keys
@@ -152,8 +152,62 @@ const VaultView = (() => {
 
   /* Models › Keys: each maker the desktop app supports, its key's state,
      and a field for one it hasn't got. */
+  /* Servers the user adds: one on this computer (Ollama, LM Studio,
+     llama.cpp), on their network, or any cloud service that speaks
+     OpenAI's API. A preset fills the name and address. */
+  const SERVER_PRESETS = [
+    { id: 'ollama', label: 'Ollama', base: 'http://localhost:11434/v1' },
+    { id: 'lmstudio', label: 'LM Studio', base: 'http://localhost:1234/v1' },
+    { id: 'llamacpp', label: 'llama.cpp', base: 'http://localhost:8080/v1' },
+    { id: 'other', label: 'Other', base: '' },
+  ];
+
+  function _renderServers() {
+    if (!OwnKeys.canAddEndpoints || !OwnKeys.canAddEndpoints()) return '';
+    const servers = OwnKeys.providerList().filter(p => p.custom);
+    const rows = servers.map(p => {
+      const g = OwnKeys.groups().get(p.id);
+      const status = g && g.error ? `<span class="status-dot dot-r" aria-hidden="true"></span>${_esc(g.error)}`
+        : g ? `<span class="status-dot dot-g" aria-hidden="true"></span>${g.models.length} ${g.models.length === 1 ? 'model' : 'models'}${p.keyed ? ' · key saved' : ''}`
+        : '';
+      return `
+          <div class="vault-key-row" data-provider="${Utils.escAttr(p.id)}">
+            <div class="vault-key-hd">
+              <span class="vault-key-name vault-server-name">${_esc(p.label)}<span class="vault-server-base">${_esc(p.base)}</span></span>
+              <span class="vault-key-status">${status}</span>
+              <button type="button" class="btn btn-sm" data-key-remove="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr('Remove ' + p.label)}">Remove</button>
+            </div>
+          </div>`;
+    }).join('');
+    const first = SERVER_PRESETS[0];
+    return `
+        <div class="vault-section">
+          <div class="vault-section-hdr"><h3 class="vault-section-title">Your own servers</h3></div>
+          <p class="vault-stacks-intro">Run models on this computer with Ollama, LM Studio or llama.cpp, or connect any server that speaks OpenAI's API, on your network or in the cloud. Requests go straight from this computer to the server. Nothing passes through La Forge, and there is nothing to pay us.</p>
+          ${rows ? `<div class="vault-key-list">${rows}</div>` : ''}
+          <form class="vault-server-form" novalidate>
+            <div class="vault-server-grid">
+              <label class="vault-key-label" for="vault-server-kind">Server</label>
+              <select id="vault-server-kind" name="kind">
+                ${SERVER_PRESETS.map(x => `<option value="${x.id}">${_esc(x.label)}</option>`).join('')}
+              </select>
+              <label class="vault-key-label" for="vault-server-label">Name</label>
+              <input type="text" id="vault-server-label" name="label" maxlength="60" autocomplete="off" spellcheck="false" value="${Utils.escAttr(first.label)}">
+              <label class="vault-key-label" for="vault-server-base">Address</label>
+              <input type="text" id="vault-server-base" name="base" maxlength="500" autocomplete="off" spellcheck="false" inputmode="url" value="${Utils.escAttr(first.base)}" placeholder="https://api.example.com/v1">
+              <label class="vault-key-label" for="vault-server-key">Key, if it needs one</label>
+              <input type="password" id="vault-server-key" name="key" autocomplete="new-password" spellcheck="false" placeholder="Leave empty for a server on this computer">
+            </div>
+            <div class="vault-key-line">
+              <button type="submit" class="btn btn-sm">Add server</button>
+            </div>
+            <p class="vault-key-err" role="alert"></p>
+          </form>
+        </div>`;
+  }
+
   function _renderKeysView() {
-    const rows = OwnKeys.providerList().map(p => {
+    const rows = OwnKeys.providerList().filter(p => !p.custom).map(p => {
       const g = OwnKeys.groups().get(p.id);
       const status = !p.hasKey ? ''
         : g && g.error ? `<span class="status-dot dot-r" aria-hidden="true"></span>${_esc(g.error)}`
@@ -169,6 +223,7 @@ const VaultView = (() => {
           </div>`;
     }).join('');
     return `
+        ${OwnKeys.checked() ? _renderServers() : ''}
         <div class="vault-section">
           <div class="vault-section-hdr"><h3 class="vault-section-title">Your API keys</h3></div>
           <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not La Forge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or La Forge credit.</p>
@@ -198,12 +253,12 @@ const VaultView = (() => {
         <!-- Models on the user's own keys (desktop app) -->
         <div class="vault-section">
           <div class="vault-section-hdr">
-            <h3 class="vault-section-title">From your keys</h3>
+            <h3 class="vault-section-title">From your keys and servers</h3>
             <a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Keys</a>
           </div>
-          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys unlock; switch on the ones you want in the chat and Code.</p>
+          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat and Code.</p>
           ${rows ? `<div class="intg-list-container vault-own-list">${rows}</div>`
-            : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on La Forge\'s list above.' : 'Add a key under Keys, or with "Pay with" on a model\'s card, to use models on your own account.'}</p>`}
+            : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on La Forge\'s list above.' : 'Add a key or your own server (Ollama, LM Studio, llama.cpp) under Keys to use models on your own account.'}</p>`}
         </div>`;
   }
 
@@ -408,6 +463,20 @@ const VaultView = (() => {
       [...el.querySelectorAll('.vault-pay')].find(g => g.dataset.payModel === id)?.querySelector('[data-pay="key"]')?.focus();
     }));
     el.querySelectorAll('[data-key-remove]').forEach(b => b.addEventListener('click', () => _removeKey(el, b.dataset.keyRemove)));
+    el.querySelectorAll('.vault-server-form').forEach(form => {
+      form.addEventListener('submit', (e) => { e.preventDefault(); _addServer(el, form); });
+      // A preset fills the name and address, unless they were typed over.
+      const kind = form.querySelector('[name="kind"]');
+      let last = SERVER_PRESETS.find(x => x.id === kind.value) || SERVER_PRESETS[0];
+      kind.addEventListener('change', () => {
+        const next = SERVER_PRESETS.find(x => x.id === kind.value) || SERVER_PRESETS[SERVER_PRESETS.length - 1];
+        const name = form.querySelector('[name="label"]'), base = form.querySelector('[name="base"]');
+        if (!name.value.trim() || name.value === last.label) name.value = next.id === 'other' ? '' : next.label;
+        if (!base.value.trim() || base.value === last.base) base.value = next.base;
+        last = next;
+        (next.id === 'other' ? name : base).focus();
+      });
+    });
     el.querySelectorAll('.vault-toggle input[type="checkbox"]').forEach(cb => {
       cb.addEventListener('change', () => {
         const modelId = cb.dataset.model;
@@ -466,12 +535,36 @@ const VaultView = (() => {
     }
   }
 
+  async function _addServer(el, form) {
+    const btn = form.querySelector('button[type="submit"]');
+    const err = form.querySelector('.vault-key-err');
+    const fields = [...form.querySelectorAll('input, select')];
+    const val = (n) => form.querySelector(`[name="${n}"]`).value;
+    if (!val('base').trim()) { err.textContent = 'Enter the server\'s address first.'; form.querySelector('[name="base"]').focus(); return; }
+    fields.forEach(f => { f.disabled = true; });
+    btn.disabled = true; btn.textContent = 'Connecting…'; err.textContent = '';
+    try {
+      const out = await OwnKeys.addEndpoint({ label: val('label'), base: val('base'), key: val('key') });
+      form.querySelector('[name="key"]').value = '';
+      if (!el.isConnected) return;
+      render(el);
+      [...el.querySelectorAll('[data-key-remove]')].find(b => b.dataset.keyRemove === (out && out.id))?.focus();
+    } catch (e) {
+      if (!form.isConnected) return;
+      fields.forEach(f => { f.disabled = false; });
+      btn.disabled = false; btn.textContent = 'Add server';
+      err.textContent = (e && e.message) || 'The server could not be added.';
+      form.querySelector('[name="base"]').focus();
+    }
+  }
+
   async function _removeKey(el, provider) {
     const p = OwnKeys.providerList().find(x => x.id === provider);
     const label = p ? p.label : provider;
-    const ok = typeof Confirm !== 'undefined' && Confirm.ask
-      ? await Confirm.ask({ title: `Remove your ${label} key?`, message: `It is deleted from this computer. Models set to pay with it stop until you add a key again or switch them to La Forge credit.`, confirm: 'Remove', danger: true })
-      : false;
+    const ask = p && p.custom
+      ? { title: `Remove ${label}?`, message: `Its models leave your menus, and its key, if it had one, is deleted from this computer. Nothing on the server changes.`, confirm: 'Remove', danger: true }
+      : { title: `Remove your ${label} key?`, message: `It is deleted from this computer. Models set to pay with it stop until you add a key again or switch them to La Forge credit.`, confirm: 'Remove', danger: true };
+    const ok = typeof Confirm !== 'undefined' && Confirm.ask ? await Confirm.ask(ask) : false;
     if (!ok) return;
     try { await OwnKeys.removeKey(provider); } catch { /* the redraw shows what is saved */ }
     if (el.isConnected) {

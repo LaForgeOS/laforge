@@ -114,6 +114,44 @@ describe('OwnKeys', () => {
     expect(OwnKeys.KEYS_ROUTE).toBe('#/models?show=keys');
   });
 
+  it('reads the servers the user added, and names their models by server', async () => {
+    const llm = fakeLlm();
+    const base = llm.providers.getMockImplementation();
+    llm.providers.mockImplementation(async () => [
+      ...(await base()),
+      { id: 'cabc12345', label: 'Ollama', hasKey: true, custom: true, base: 'http://localhost:11434/v1', keyed: false },
+      { id: 'cxyz98765', label: 'OpenRouter', hasKey: true, custom: true, base: 'https://openrouter.ai/api/v1', keyed: true },
+    ]);
+    llm.models.mockImplementation(async (p) => (p === 'cabc12345' ? [{ id: 'llama3.2:latest', label: 'llama3.2:latest' }] : p === 'openai' ? [{ id: 'gpt-5', label: 'GPT-5' }] : []));
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    expect(OwnKeys.models().map(m => m.id)).toContain('byo:cabc12345:llama3.2:latest');
+    expect(OwnKeys.providerLabel('byo:cabc12345:llama3.2:latest')).toBe('Ollama (your server)');
+    expect(OwnKeys.providerLabel('byo:openai:gpt-5')).toBe('OpenAI (your key)');
+    expect(OwnKeys.isCustom('cabc12345')).toBe(true);
+    expect(OwnKeys.isCustom('openai')).toBe(false);
+    expect(OwnKeys.isLocal('cabc12345')).toBe(true);
+    expect(OwnKeys.isLocal('cxyz98765')).toBe(false);
+    expect(OwnKeys.isLocal('openai')).toBe(false);
+    expect(OwnKeys.providerList().find(p => p.id === 'cxyz98765')).toEqual({ id: 'cxyz98765', label: 'OpenRouter', hasKey: true, custom: true, base: 'https://openrouter.ai/api/v1', keyed: true });
+    expect(OwnKeys.canSearch('byo:cabc12345:llama3.2:latest')).toBe(false);
+  });
+
+  it('adds a server through the desktop app, then reads its models; an older app says to update', async () => {
+    window.NiceDesktop = { llm: fakeLlm() };
+    expect(OwnKeys.canAddEndpoints()).toBe(false);
+    await expect(OwnKeys.addEndpoint({ base: 'http://localhost:11434/v1' })).rejects.toMatchObject({ code: 'ENODESKTOP' });
+    const llm = fakeLlm();
+    llm.addEndpoint = vi.fn(async (e) => ({ id: 'cabc12345', label: e.label, base: e.base, models: [] }));
+    window.NiceDesktop = { llm };
+    expect(OwnKeys.canAddEndpoints()).toBe(true);
+    await expect(OwnKeys.addEndpoint({ base: '  ' })).rejects.toMatchObject({ code: 'EINVAL' });
+    expect(llm.addEndpoint).not.toHaveBeenCalled();
+    await OwnKeys.addEndpoint({ label: ' Ollama ', base: ' http://localhost:11434/v1 ', key: '' });
+    expect(llm.addEndpoint).toHaveBeenCalledWith({ label: 'Ollama', base: 'http://localhost:11434/v1', key: '' });
+    expect(llm.providers).toHaveBeenCalled();
+  });
+
   it('says which own-key models the desktop app can search with', () => {
     expect(OwnKeys.canSearch('byo:anthropic:claude-x')).toBe(true);
     expect(OwnKeys.canSearch('byo:google:gemini-x')).toBe(true);

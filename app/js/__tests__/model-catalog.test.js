@@ -199,6 +199,19 @@ describe('ModelCatalog.isOpen — open-weight models', () => {
     expect(isOpen('byo:nvidia:nvidia/llama-3.1-nemotron/variant:latest')).toBe(true);
   });
 
+  it('counts every model on a server on the user\'s own computer or network as open, and judges a cloud one by name', () => {
+    const servers = { clocal001: true, ccloud001: false };
+    globalThis.OwnKeys = { isLocal: (p) => !!servers[p] };
+    try {
+      expect(isOpen('byo:clocal001:phi4:latest')).toBe(true);
+      expect(isOpen('byo:clocal001:my-finetune')).toBe(true);
+      expect(isOpen('byo:ccloud001:meta-llama/llama-4-scout')).toBe(true);
+      expect(isOpen('byo:ccloud001:anthropic/claude-sonnet-5-5')).toBe(false);
+    } finally {
+      delete globalThis.OwnKeys;
+    }
+  });
+
   it('judges own-key models by model, not only provider', () => {
     expect(isOpen('byo:groq:llama-4-maverick')).toBe(true);
     expect(isOpen('byo:deepseek:deepseek-chat')).toBe(true);
