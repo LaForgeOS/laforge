@@ -1902,6 +1902,36 @@ describe('AgentExecutor — provider tool cap', () => {
     expect(_capturedRequests[3].tools.length).toBe(128);
   });
 
+  it('goes straight to the next model when nice-ai says this one won\'t take the request', async () => {
+    globalThis.LLMConfig = {
+      forBlueprint: () => ({ model: 'gpt-oss-120b', temperature: 0.3, max_tokens: 2048, fallbackChain: [{ id: 'gemini-2-5-flash', tier: 'standard', noTools: false }] }),
+    };
+    const busy = () => new Response(JSON.stringify({ error: "GPT-OSS can't take this request right now. Try another model.", reason: 'try_another_model' }), { status: 429 });
+    const scripted = [
+      { data: null, error: { context: busy(), message: 'Edge Function returned a non-2xx status code' } },
+      { data: _stubFinalAnswer(), error: null },
+    ];
+    const asked = [];
+    globalThis.SB = { functions: { invoke: async (_n, opts) => { asked.push(opts.body.model); return scripted.shift(); } } };
+    await AgentExecutor.converse({ id: 'a-move-on', name: 'X', config: { role: 'Assistant' } }, {}).send('hi');
+    expect(asked).toEqual(['gpt-oss-120b', 'gemini-2-5-flash']);
+  });
+
+  it('still retries the same model on a short rate limit', async () => {
+    globalThis.LLMConfig = {
+      forBlueprint: () => ({ model: 'gpt-oss-120b', temperature: 0.3, max_tokens: 2048, fallbackChain: [{ id: 'gemini-2-5-flash', tier: 'standard', noTools: false }] }),
+    };
+    const brief = () => new Response(JSON.stringify({ error: 'GPT-OSS is temporarily unavailable. Try again or switch models.' }), { status: 429 });
+    const scripted = [
+      { data: null, error: { context: brief(), message: 'Edge Function returned a non-2xx status code' } },
+      { data: _stubFinalAnswer(), error: null },
+    ];
+    const asked = [];
+    globalThis.SB = { functions: { invoke: async (_n, opts) => { asked.push(opts.body.model); return scripted.shift(); } } };
+    await AgentExecutor.converse({ id: 'a-brief', name: 'X', config: { role: 'Assistant' } }, {}).send('hi');
+    expect(asked).toEqual(['gpt-oss-120b', 'gpt-oss-120b']);
+  });
+
   it('says a model switch by the models\' names, not their ids', async () => {
     globalThis.LLMConfig = {
       forBlueprint: () => ({ model: 'gemma-4-31b', temperature: 0.3, max_tokens: 2048, fallbackChain: [{ id: 'gemini-2-5-flash', tier: 'standard', noTools: false }] }),
