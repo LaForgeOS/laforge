@@ -50,7 +50,10 @@ module.exports = {
   mac: {
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',
-    target: [{ target: 'dmg' }, { target: 'zip' }],
+    // One disk image per chip. The names carry no version, so the site's
+    // links (releases/latest/download/<name>) always get the newest one.
+    target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
+    artifactName: 'LaForge-mac-${arch}.${ext}',
     // "-": sign ad hoc, with no certificate. Set MAC_SIGN_IDENTITY to sign
     // with a Developer ID.
     identity: signing ? process.env.MAC_SIGN_IDENTITY : '-',

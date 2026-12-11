@@ -38,6 +38,7 @@ img { max-width: 100%; height: auto; display: block; }
 .top, main, .foot { width: min(1080px, 100% - 48px); margin: 0 auto; }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 24px 0; }
 .brand img { width: 176px; }
+.top nav { display: flex; gap: 20px; }
 .top nav a { text-decoration: none; color: var(--muted); font-weight: 600; font-size: 15px; }
 .top nav a:hover { color: var(--text); }
 
@@ -75,6 +76,11 @@ h1 { margin: 0; font-size: clamp(36px, 6vw, 60px); line-height: 1.08; letter-spa
 .doc ul { margin: 0 0 14px; padding-left: 22px; }
 .doc li { margin: 0 0 8px; }
 .doc strong, .doc a { color: var(--text); }
+.doc .actions { margin-top: 8px; }
+.doc .actions .btn { color: inherit; }
+.doc .actions .btn-primary { color: var(--on-ink); }
+.doc .chip { margin-top: 16px; font-size: 15px; }
+.doc code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; overflow-wrap: anywhere; color: var(--text); }
 
 .foot { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
 .foot p { margin: 0; }

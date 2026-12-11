@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Download La Forge for Mac</title>
+  <meta name="description" content="Download the La Forge desktop app for Mac: NICE, and Code, a coding agent for the folders on your computer.">
+  <link rel="canonical" href="https://laforgeos.com/download">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <a class="brand" href="/" aria-label="La Forge home">
+      <picture>
+        <source srcset="/assets/laforge-lockup-light.png" media="(prefers-color-scheme: dark)">
+        <img src="/assets/laforge-lockup-dark.png" alt="La Forge" width="176" height="45">
+      </picture>
+    </a>
+    <nav aria-label="Main">
+      <a href="https://github.com/LaForgeOS/laforge">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main" class="doc">
+    <h1>La Forge for Mac</h1>
+    <p class="updated">The desktop app has everything in the web app, and Code: a coding agent for the folders on your computer.</p>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/LaForgeOS/laforge/releases/latest/download/LaForge-mac-arm64.dmg">Download for Apple silicon</a>
+      <a class="btn" href="https://github.com/LaForgeOS/laforge/releases/latest/download/LaForge-mac-x64.dmg">Download for Intel</a>
+    </div>
+    <p class="chip">Apple silicon is any Mac with an M1 chip or later. To check yours, open the Apple menu and choose About This Mac.</p>
+
+    <h2>Install it</h2>
+    <ul>
+      <li>Open the file you downloaded and drag La Forge into Applications.</li>
+      <li>Open La Forge from Applications and sign in with the same account you use on the web.</li>
+    </ul>
+
+    <h2>The first time you open it</h2>
+    <p>La Forge isn't signed with an Apple developer certificate yet, so macOS says it can't check it for malware and won't open it. To open it anyway:</p>
+    <ul>
+      <li>Click <strong>Done</strong> on that message.</li>
+      <li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, and scroll down to Security.</li>
+      <li>Next to the line about La Forge, click <strong>Open Anyway</strong>, then confirm with your password or Touch ID.</li>
+    </ul>
+    <p>You only do this once. If you prefer Terminal, this does the same:</p>
+    <p><code>xattr -dr com.apple.quarantine "/Applications/La Forge.app"</code></p>
+    <p>La Forge is open source: you can read every line of the app on <a href="https://github.com/LaForgeOS/laforge">GitHub</a>, or build it yourself.</p>
+
+    <h2>Windows and Linux</h2>
+    <p>The desktop app is Mac only for now. On any computer you can use La Forge in your browser at <a href="/app/">laforgeos.com/app</a>.</p>
+  </main>
+
+  <footer class="foot">
+    <p>© 2026 NICE SPACESHIP. La Forge is open source under the <a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0 licence</a>. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+  </footer>
+</body>
+</html>
