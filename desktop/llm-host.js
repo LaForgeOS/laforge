@@ -43,6 +43,7 @@
  * Gemini's search_suggestions, and web_search: { note } when it couldn't.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -210,11 +211,10 @@ class EndpointStore {
   }
 }
 
+// 'c' and 8 hex digits: fits ENDPOINT_ID and a model id's provider part.
 function _newEndpointId(taken) {
-  const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
   for (;;) {
-    const bytes = require('crypto').randomBytes(8);
-    const id = 'c' + [...bytes].map(b => abc[b % abc.length]).join('');
+    const id = 'c' + crypto.randomBytes(4).toString('hex');
     if (!taken.has(id) && !Object.prototype.hasOwnProperty.call(PROVIDERS, id)) return id;
   }
 }
