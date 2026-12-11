@@ -51,6 +51,12 @@ describe('AgentExecutor', () => {
       });
     });
 
+    it('leaves empty values out of an enum, and drops an enum (or const) of only that', () => {
+      expect(sanitize({ type: 'string', enum: ['', 'underline', 'line-through'] })).toEqual({ type: 'string', enum: ['underline', 'line-through'] });
+      expect(sanitize({ type: 'string', enum: [''] })).toEqual({ type: 'string' });
+      expect(sanitize({ type: 'string', const: '' })).toEqual({ type: 'string' });
+    });
+
     it('strips vendor extensions (GitHub MCP\'s x-mcp-header) but keeps parameters with any name', () => {
       const result = sanitize({
         type: 'object',

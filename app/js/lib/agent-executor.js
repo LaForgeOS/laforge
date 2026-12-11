@@ -743,16 +743,18 @@ const AgentExecutor = (() => {
         // Gemini's enum is TYPE_STRING-only, so coerce non-string consts
         // (boolean discriminators, numeric literals) to their string form
         // rather than producing `enum: [true]` which Gemini rejects.
-        out.enum = [_stringifyEnumValue(value)];
-        enumSet = true;
+        const one = _stringifyEnumValue(value);
+        if (one !== '') { out.enum = [one]; enumSet = true; }
         continue;
       }
       if (key === 'enum' && Array.isArray(value)) {
         // Same TYPE_STRING constraint applies to `enum` directly. Source
         // schemas with `enum: [true, false]` or `enum: [1, 2, 3]` would
         // otherwise fail with `Invalid value at ...enum[0] (TYPE_STRING)`.
-        out.enum = value.map(_stringifyEnumValue);
-        enumSet = true;
+        // Gemini refuses an empty value ("enum[0]: cannot be empty"):
+        // Klaviyo's text_decoration lists "" among its choices (2026-12-11).
+        const values = value.map(_stringifyEnumValue).filter(v => v !== '');
+        if (values.length) { out.enum = values; enumSet = true; }
         continue;
       }
       if (key === 'type' && Array.isArray(value)) {
