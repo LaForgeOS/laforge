@@ -85,7 +85,7 @@
 
       <h2>Quick Start</h2>
       <ol>
-        <li><strong>Sign in</strong>: create an account or sign in with Google. Gemini 3.5 Flash-Lite is unlimited and always free, with no API keys and no token meter.</li>
+        <li><strong>Sign in</strong>: create an account or sign in with Google. Gemini 3.5 Flash-Lite and Gemma 4 are free for up to 100 messages a day, with no API keys and no card.</li>
         <li><strong>Start a chat</strong>: type into "Ask NICE…" and press Enter. The menu under the box picks the model for that chat.</li>
         <li><strong>Keep work in projects</strong>: the + beside Projects in the sidebar makes one, and its chats sit under it.</li>
         <li><strong>Search the web</strong>: the globe under the box lets the model search, and the pages it cited show under its reply.</li>
@@ -183,7 +183,7 @@
       </ul>
 
       <h2>Paid Models</h2>
-      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are unlimited. See and add to your credit under <strong>Billing</strong> in the account menu.</p>
+      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 messages a day; each message comes back a day after it was sent. See and add to your credit under <strong>Billing</strong> in the account menu.</p>
     `; },
 
     get 'tokens'() { return `
