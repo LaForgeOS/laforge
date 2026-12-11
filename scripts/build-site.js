@@ -38,6 +38,27 @@ writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const CACHE_VERSION = \d+/, 
 const page = resolve(OUT, 'app/index.html');
 writeFileSync(page, readFileSync(page, 'utf8').replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 
+// The site's pages are never cached, but their stylesheet and script are
+// (an hour, _headers). Each page links them with a tag from the file's
+// contents, so a deploy that changes one changes its address, and no
+// browser pairs a new page with an old stylesheet or script.
+const { createHash } = require('crypto');
+const { readdirSync } = require('fs');
+const SITE_ASSETS = ['style.css', 'home.js'];
+const tags = {};
+for (const f of SITE_ASSETS) tags[f] = createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
+for (const f of readdirSync(OUT).filter(n => n.endsWith('.html'))) {
+  const file = resolve(OUT, f);
+  let html = readFileSync(file, 'utf8');
+  for (const a of SITE_ASSETS) html = html.split(`"/${a}"`).join(`"/${a}?v=${tags[a]}"`);
+  const bare = SITE_ASSETS.find(a => new RegExp(`"/${a.replace('.', '\\.')}(?!\\?v=)`).test(html));
+  if (bare) {
+    console.error(`build-site: dist/${f} links /${bare} without a version`);
+    process.exit(1);
+  }
+  writeFileSync(file, html);
+}
+
 // The app's policy runs its inline scripts by hash: check them on the page
 // as it ships, after the stamp above.
 const { inlineScriptHashes, appPolicy } = require('./csp-hashes');
