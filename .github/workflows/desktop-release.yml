@@ -1,0 +1,86 @@
+name: Desktop release
+
+# Builds the Mac app (Apple silicon and Intel disk images) and publishes them
+# as a GitHub release. Push a tag like desktop-v3.5.0, or run this workflow
+# by hand with the version. The files keep the same names in every release
+# (LaForge-mac-arm64.dmg, LaForge-mac-x64.dmg), so the download page's links
+# to releases/latest/download/ always get the newest build.
+#
+# The app is signed ad hoc, not with a Developer ID (desktop/
+# electron-builder.config.js), so macOS asks people to allow it in Privacy &
+# Security the first time; laforgeos.com/download says how.
+
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 3.5.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Choose the version
+        id: version
+        env:
+          INPUT: ${{ inputs.version }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          v=${INPUT:-${REF#desktop-v}}
+          if [[ ! $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$v isn't a version like 3.5.0."
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=desktop-v$v" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        working-directory: desktop
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npx electron-builder --config electron-builder.config.js --mac --publish never
+          ls -l dist/*.dmg
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          notes="La Forge for Mac, version $VERSION. Download LaForge-mac-arm64.dmg for Apple silicon (M1 and later) or LaForge-mac-x64.dmg for an Intel Mac. The app isn't signed with an Apple developer certificate yet: the first time you open it, click Open Anyway in System Settings, Privacy & Security (https://laforgeos.com/download)."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" desktop/dist/LaForge-mac-arm64.dmg desktop/dist/LaForge-mac-x64.dmg --clobber
+          else
+            gh release create "$TAG" desktop/dist/LaForge-mac-arm64.dmg desktop/dist/LaForge-mac-x64.dmg \
+              --target "$SHA" --title "La Forge $VERSION for Mac" --notes "$notes" --latest
+          fi
