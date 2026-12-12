@@ -44,7 +44,7 @@ writeFileSync(page, readFileSync(page, 'utf8').replace(/\?v=[\w.-]+/g, `?v=${sta
 // browser pairs a new page with an old stylesheet or script.
 const { createHash } = require('crypto');
 const { readdirSync } = require('fs');
-const SITE_ASSETS = ['style.css', 'home.js'];
+const SITE_ASSETS = ['style.css', 'home.js', 'site.js'];
 const tags = {};
 for (const f of SITE_ASSETS) tags[f] = createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
 for (const f of readdirSync(OUT).filter(n => n.endsWith('.html'))) {
