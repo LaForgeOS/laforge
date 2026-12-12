@@ -114,7 +114,7 @@
       <p class="docs-lead">Connect the services you use through MCP (Model Context Protocol). Each connection belongs to your account and signs in once, with the service's own sign-in.</p>
 
       <h2>Wired integrations</h2>
-      <p>19 services are connected and ready to use today. All run through <code>mcp-gateway</code>, which refreshes OAuth tokens before every tool call.</p>
+      <p>The services below are ready to connect today, and we add more over time. All run through <code>mcp-gateway</code>, which refreshes OAuth tokens before every tool call.</p>
 
       <h3>Workspace &amp; communications</h3>
       <ul>
