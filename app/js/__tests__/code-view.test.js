@@ -958,6 +958,21 @@ describe('CodeView in the desktop app', () => {
     expect(notes).toContain('3 steps · 12.4K in · 1,203 out · $0.042');
   });
 
+  it('adds the tokens a turn on the user\'s own key used, with no price', async () => {
+    const calls = [
+      { model: 'byo:anthropic:claude-x', inputTokens: 10_000, outputTokens: 700 },
+      { tool: 'read_file' },
+      { model: 'byo:anthropic:claude-x', inputTokens: 2_400, outputTokens: 503 },
+    ];
+    const send = vi.fn(async () => ({ text: 'Done', done: true, calls }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes).toContain('3 steps · 12.4K in · 1,203 out · on your key');
+  });
+
   it('adds no usage line when no step said what it cost (own key)', async () => {
     const send = vi.fn(async () => ({ text: 'Done', done: true, calls: [{ tool: 'read_file' }] }));
     globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
@@ -2144,6 +2159,17 @@ describe('CodeView on your own API keys', () => {
     return el;
   }
   const options = modelGroups;
+
+  it('says a turn on the user\'s own server used its tokens there', async () => {
+    const llm = fakeLlm({ keys: {} });
+    llm.providers = vi.fn(async () => [{ id: 'c1a2b3c4d', label: 'Ollama', hasKey: true, custom: true, base: 'http://localhost:11434/v1' }]);
+    const send = vi.fn(async () => ({ text: 'Done', done: true, calls: [{ model: 'byo:c1a2b3c4d:qwen3', inputTokens: 900, outputTokens: 40 }] }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const el = await openWithKeys(llm, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    expect([...el.querySelectorAll('.code-msg-note')].map(n => n.textContent)).toContain('1 step · 900 in · 40 out · on your server');
+  });
 
   it('lists the models of each provider with a key above La Forge\'s', async () => {
     const el = await openWithKeys(fakeLlm({ keys: { anthropic: true } }));

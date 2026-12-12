@@ -934,7 +934,7 @@ const NiceChatView = (() => {
         : '';
       return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}${edit}</div>`;
     }
-    const who = `<div class="nc-who">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m)}</div>`;
+    const who = `<div class="nc-who">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m, m.model || _chatModel(chat))}</div>`;
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     let body;
@@ -1361,11 +1361,16 @@ const NiceChatView = (() => {
 
   // What nice-ai charged for a reply, from the calls it made: the dollars
   // and the tokens each call used, added up, and the model that answered (a
-  // fallback, or the free model nice-ai switched to). No calls reported, or
-  // the user's own key: no cost, rather than a guess.
+  // fallback, or the free model nice-ai switched to). No calls reported: no
+  // cost, rather than a guess. On the user's own key or server: the tokens
+  // its provider counted, and no cost, since none came off their credit.
   function _priced(model, calls) {
+    if (!Array.isArray(calls) || !calls.length) return {};
     // What was called, not the choice now: the pay choice may have changed mid-reply.
-    if (!Array.isArray(calls) || !calls.length || calls.some(c => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(c.model))) return {};
+    if (calls.some(c => typeof OwnKeys !== 'undefined' && OwnKeys.isOwnKey(c.model))) {
+      const used = (k) => calls.reduce((n, c) => n + (Number(c[k]) || 0), 0);
+      return used('inputTokens') + used('outputTokens') ? { tokensIn: used('inputTokens'), tokensOut: used('outputTokens') } : {};
+    }
     const by = calls[calls.length - 1].model;
     const named = by && by !== model ? { model: by } : {};
     const costed = calls.filter(c => c.cost && typeof c.cost.micros === 'number');
@@ -1415,8 +1420,10 @@ const NiceChatView = (() => {
 
   // What a finished reply cost, beside the model's name: "1,240 in · 380
   // out · $0.0016", or "Free". Replies charged in tokens before billing by
-  // real tokens keep their token price; own-key replies show none.
-  function _costHTML(m) {
+  // real tokens keep their token price. A reply on the user's own key or
+  // server shows the tokens its provider counted, and no price: that is on
+  // their provider's bill.
+  function _costHTML(m, model) {
     // A stopped reply shows what it cost too: it pays for what it wrote.
     if (m.status && m.status !== 'stopped') return '';
     // In tokens: all it used, then what went in and what came out. What
@@ -1433,6 +1440,12 @@ const NiceChatView = (() => {
         text = used ? used + ' · Free' : 'Free';
         tip = 'Free: nothing came off your credit';
       }
+    } else if (typeof m.tokensIn === 'number') {
+      const total = m.tokensIn + (m.tokensOut || 0);
+      const n = (v) => TokenConfig.formatTokens(v);
+      if (total) text = `${n(total)} ${total === 1 ? 'token' : 'tokens'} · ${n(m.tokensIn)} in · ${n(m.tokensOut || 0)} out`;
+      const server = typeof OwnKeys !== 'undefined' && OwnKeys.payNote && model && OwnKeys.payNote(model) === 'Your server';
+      tip = server ? 'Counted by your server. Nothing came off your credit.' : 'On your own key: your provider bills these tokens. Nothing came off your credit.';
     } else if (typeof m.cost === 'number') {
       text = m.cost ? `${m.cost.toLocaleString()} ${m.cost === 1 ? 'token' : 'tokens'}` : 'Free';
     }
@@ -2855,7 +2868,7 @@ const NiceChatView = (() => {
         _stoppedBy.delete(pending.id);
         const m = result && ChatStore.chat(chatId) ? ChatStore.messages(chatId).find(x => x.id === pending.id) : null;
         const priced = m ? _priced(model, result.calls) : {};
-        if (m && m.status === 'stopped' && typeof priced.costMicros === 'number') ChatStore.updateMessage(chatId, pending.id, priced);
+        if (m && m.status === 'stopped' && (typeof priced.costMicros === 'number' || typeof priced.tokensIn === 'number')) ChatStore.updateMessage(chatId, pending.id, priced);
       }
       return;
     }

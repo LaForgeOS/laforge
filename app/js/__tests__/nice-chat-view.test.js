@@ -1874,6 +1874,46 @@ describe('NiceChatView effort', () => {
     expect(el.querySelector('.nc-msg-assistant .nc-cost')).toBeNull();
   });
 
+  it('shows the tokens a reply on the user\'s own key used, with no price', async () => {
+    globalThis.OwnKeys = { isOwnKey: (id) => /^byo:/.test(id), payNote: () => 'Your own key' };
+    try {
+      const c = ChatStore.createChat({ model: 'byo:openai:gpt-6' });
+      mount('/chat/' + c.id, { id: c.id });
+      replies = [{ text: 'Hi', done: true, calls: [
+        { model: 'byo:openai:gpt-6', downgraded: false, inputTokens: 1000, outputTokens: 200 },
+        { model: 'byo:openai:gpt-6', downgraded: false, inputTokens: 1240, outputTokens: 180 },
+      ] }];
+      type('Hello');
+      send();
+      await settle();
+      const reply = ChatStore.messages(c.id).at(-1);
+      expect(reply).toMatchObject({ tokensIn: 2240, tokensOut: 380 });
+      expect(reply.costMicros).toBeUndefined();
+      const cost = el.querySelector('.nc-msg-assistant .nc-cost');
+      expect(cost.textContent).toBe('2,620 tokens · 2,240 in · 380 out');
+      expect(cost.title).toBe('On your own key: your provider bills these tokens. Nothing came off your credit.');
+    } finally { delete globalThis.OwnKeys; }
+  });
+
+  it('says a reply on the user\'s own server was counted by it, and shows nothing when it counted nothing', async () => {
+    globalThis.OwnKeys = { isOwnKey: (id) => /^byo:/.test(id), payNote: () => 'Your server' };
+    try {
+      const c = ChatStore.createChat({ model: 'byo:c1a2b3c4d:qwen3' });
+      mount('/chat/' + c.id, { id: c.id });
+      replies = [{ text: 'Hi', done: true, calls: [{ model: 'byo:c1a2b3c4d:qwen3', downgraded: false, inputTokens: 50, outputTokens: 7 }] }];
+      type('Hello');
+      send();
+      await settle();
+      expect(el.querySelector('.nc-msg-assistant .nc-cost').title).toBe('Counted by your server. Nothing came off your credit.');
+      replies = [{ text: 'Again', done: true, calls: [{ model: 'byo:c1a2b3c4d:qwen3', downgraded: false }] }];
+      type('Again');
+      send();
+      await settle();
+      expect(ChatStore.messages(c.id).at(-1).tokensIn).toBeUndefined();
+      expect([...el.querySelectorAll('.nc-msg-assistant')].at(-1).querySelector('.nc-cost')).toBeNull();
+    } finally { delete globalThis.OwnKeys; }
+  });
+
   it('follows the model when the model list changes under the bar', () => {
     const was = LLMConfig.available;
     onTestFinished(() => { LLMConfig.available = was; });

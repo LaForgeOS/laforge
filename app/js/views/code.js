@@ -1074,7 +1074,7 @@ ${_esc(_draft)}</textarea>
       const knew = planNote === PLAN_NOTE || _planTells !== tellsAtSend;
       _planReady = _mode === 'plan' && knew && !!String((turn && turn.text) || '').trim();
     }
-    // What the turn used, in the model's text tokens and dollars, when
+    // What the turn used, in the model's text tokens, and in dollars when
     // nice-ai said what its steps cost (not on the user's own key).
     const usage = _turnUsage(turn);
     if (usage) _addMsg({ role: 'note', text: usage });
@@ -1222,13 +1222,26 @@ ${_esc(_draft)}</textarea>
   }
 
   // "3 steps · 12.4K in · 1,203 out · $0.042": a turn's steps nice-ai
-  // charged, added up. null when none said what they cost.
+  // charged, added up. On the user's own key or server, the tokens its
+  // provider counted, which are on their bill, not ours: "… out · on your
+  // key". null when no step said.
   function _turnUsage(turn) {
     const costed = turn && Array.isArray(turn.calls) ? turn.calls.filter(c => c && c.cost && typeof c.cost.micros === 'number') : [];
-    if (!costed.length || typeof TokenConfig === 'undefined') return null;
+    if (typeof TokenConfig === 'undefined') return null;
+    if (!costed.length) return _ownUsage(turn);
     const sum = (k) => costed.reduce((n, c) => n + (Number(c.cost[k]) || 0), 0);
     const steps = turn.calls.length;
     return `${steps} ${steps === 1 ? 'step' : 'steps'} · ${TokenConfig.formatTokens(sum('tokens_in'))} in · ${TokenConfig.formatTokens(sum('tokens_out'))} out · ${TokenConfig.formatDollars(sum('micros'))}`;
+  }
+
+  function _ownUsage(turn) {
+    if (typeof OwnKeys === 'undefined' || !turn || !Array.isArray(turn.calls)) return null;
+    const own = turn.calls.filter(c => c && OwnKeys.isOwnKey(c.model));
+    const sum = (k) => own.reduce((n, c) => n + (Number(c[k]) || 0), 0);
+    if (!own.length || !(sum('inputTokens') + sum('outputTokens'))) return null;
+    const steps = turn.calls.length;
+    const where = own.some(c => OwnKeys.payNote && OwnKeys.payNote(c.model) === 'Your server') ? 'on your server' : 'on your key';
+    return `${steps} ${steps === 1 ? 'step' : 'steps'} · ${TokenConfig.formatTokens(sum('inputTokens'))} in · ${TokenConfig.formatTokens(sum('outputTokens'))} out · ${where}`;
   }
 
   // What an "Always allow" on long steps covers: this model, so switching
