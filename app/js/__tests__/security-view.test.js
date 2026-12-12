@@ -17,10 +17,11 @@ const USER = {
 const mount = (state) => mountView(SecurityView, { state });
 const flush = () => new Promise((r) => setTimeout(r));
 
-function stubOwnKeys(groups) {
+function stubOwnKeys(groups, servers = []) {
   const g = new Map(groups);
   vi.stubGlobal('OwnKeys', {
     EVENT: 'nice:own-keys', available: () => true, groups: () => g,
+    isCustom: (id) => servers.some(s => s.id === id), providerList: () => servers,
     load: vi.fn(() => Promise.resolve(g)), openKeys: vi.fn(), KEYS_ROUTE: '#/models?show=keys',
   });
   return g;
@@ -115,6 +116,19 @@ describe('SecurityView', () => {
     expect(el.querySelector('#sec-code')).toBeTruthy();
     const link = [...el.querySelectorAll('#sec-keys a')].find(a => a.textContent === 'Manage API keys');
     expect(link.getAttribute('href')).toBe('#/models?show=keys');
+  });
+
+  it('lists a server the user added by what is saved for it, not as a key', async () => {
+    stubOwnKeys(
+      [['cabc12345', { label: 'Ollama', models: [], error: null }], ['c0000beef', { label: 'Gateway', models: [], error: 'Could not reach Gateway: ENOTFOUND' }]],
+      [{ id: 'cabc12345', label: 'Ollama', custom: true, keyed: false }, { id: 'c0000beef', label: 'Gateway', custom: true, keyed: true }],
+    );
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush();
+    const keys = el.querySelector('#sec-keys').textContent;
+    expect(keys).toContain('Your server. No key saved.');
+    expect(keys).toContain('Could not reach Gateway: ENOTFOUND. Its key is saved on this computer.');
+    expect(keys).not.toContain('Key saved on this computer.');
   });
 
   it('says it is checking keys until they have loaded, not that there are none', async () => {

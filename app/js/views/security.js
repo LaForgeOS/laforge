@@ -96,12 +96,19 @@ const SecurityView = (() => {
     if (!_keysLoaded) return _row('Checking your keys…', '');
     const groups = [...OwnKeys.groups()];
     if (!groups.length) return _row('No keys saved', 'Add a key to use your own account with a provider.');
-    return groups.map(([, g]) => _row(_esc(g.label), g.error ? 'The key no longer works: ' + _esc(g.error) : 'Key saved on this computer.')).join('');
+    // A server the user added may have no key: say what is saved for it.
+    const server = (id) => (typeof OwnKeys.isCustom === 'function' && OwnKeys.isCustom(id)
+      ? (OwnKeys.providerList().find(p => p.id === id) || { keyed: false }) : null);
+    return groups.map(([id, g]) => {
+      const s = server(id);
+      if (s) return _row(_esc(g.label), (g.error ? _esc(g.error.replace(/[.?!]?$/, '.')) + ' ' : 'Your server. ') + (s.keyed ? 'Its key is saved on this computer.' : 'No key saved.'));
+      return _row(_esc(g.label), g.error ? 'The key no longer works: ' + _esc(g.error) : 'Key saved on this computer.');
+    }).join('');
   }
 
   function _dataBody(user) {
     const route = _desktop()
-      ? 'A message to one of La Forge\'s models goes through its servers to the provider; one on your own key goes straight to that provider.'
+      ? 'A message to one of La Forge\'s models goes through its servers to the provider; one on your own key or server goes straight there.'
       : 'To answer, a message goes through La Forge\'s servers to the model\'s provider.';
     const synced = typeof ChatSync !== 'undefined' && ChatSync.enabled();
     return (synced
@@ -120,7 +127,7 @@ const SecurityView = (() => {
   function _shell() {
     const desktop = _desktop();
     const keys = desktop
-      ? `<p class="settings-row-desc">Keys are stored encrypted on this computer. The desktop app sends each one only to its provider, never to La Forge's servers.</p>
+      ? `<p class="settings-row-desc">Keys are stored encrypted on this computer. The desktop app sends each one only to its provider or server, never to La Forge's servers.</p>
          <div data-body="keys"></div>
          <div class="settings-actions"><a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Manage API keys</a></div>`
       : _row('Only in the desktop app', 'The desktop app can use your own API keys. It stores them encrypted on your computer and sends each one only to its provider.');
