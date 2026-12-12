@@ -5736,6 +5736,12 @@ html[data-theme] .nice-ai-input:focus-visible {
 @supports (padding: env(safe-area-inset-top)) {
   .app-sidebar { padding-top:env(safe-area-inset-top); }
 }
+/* The iPhone and iPad app (html.native-app, set in nice.js): the page runs
+   under the status bar, so the banner stack starts below it and fills it
+   with the page's colour. Everything else already sits below the stack
+   (--app-banner-height), so the sidebar needs no padding of its own. */
+.native-app .app-banners { padding-top:env(safe-area-inset-top, 0px); background:var(--bg); }
+.native-app .app-sidebar { padding-top:0; }
 
 /* ── PRO Gate ── */
 .pro-gate { text-align:center; padding:2.5rem 1.5rem; margin:1rem 0; border-radius:var(--radius, 8px); border:1px dashed var(--border, #333); background:var(--panel-bg, #111); }

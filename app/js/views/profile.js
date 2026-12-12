@@ -328,6 +328,12 @@ const ProfileView = (() => {
       // can restore on the way back. Skipped if the user is already at
       // home/profile (handled inside the helper).
       if (typeof window._authStashReturn === 'function') window._authStashReturn();
+      // In the iPhone and iPad app, sign-in opens Apple's sign-in sheet and
+      // comes back to this page (NativeApp).
+      if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
+        await NativeApp.signIn(c, provider);
+        return;
+      }
       // No '#' in the return address: Supabase appends '#access_token=…', and a
       // second '#' hides the tokens from the client (see AuthModal's RETURN_URL).
       const { error } = await c.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/app/' } });

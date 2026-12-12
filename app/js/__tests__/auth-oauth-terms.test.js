@@ -7,7 +7,7 @@
  * OAuth from the sign-in tab is untouched.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -232,5 +232,25 @@ describe('ProfileView — the heading and the password minimum', () => {
     document.body.innerHTML = '<h2 id="profile-auth-title">Sign in to La Forge</h2><form id="form-signin"></form><form id="form-signup"></form>';
     ProfileView._switchTab('signup');
     expect(document.getElementById('profile-auth-title').textContent).toBe('Create your La Forge account');
+  });
+});
+
+describe('OAuth in the iPhone and iPad app', () => {
+  beforeEach(() => {
+    signInWithOAuth.mockClear();
+    globalThis.NativeApp = { isApp: () => true, signIn: vi.fn(async () => true) };
+    document.body.innerHTML = '';
+    AuthModal.close();
+  });
+  afterEach(() => { delete globalThis.NativeApp; });
+
+  it('signs in through the app sheet from both sign-in surfaces, with no page redirect', async () => {
+    AuthModal.open();
+    document.getElementById('am-github-btn').click();
+    await vi.waitFor(() => expect(NativeApp.signIn).toHaveBeenCalledWith(SB.client, 'github'));
+    document.body.innerHTML = '<div class="auth-error" id="si-error"></div>';
+    await ProfileView._handleOAuth('google');
+    expect(NativeApp.signIn).toHaveBeenLastCalledWith(SB.client, 'google');
+    expect(signInWithOAuth).not.toHaveBeenCalled();
   });
 });

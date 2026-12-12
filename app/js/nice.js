@@ -2575,6 +2575,14 @@ const NICE = (() => {
     if (window.NiceDesktop && window.NiceDesktop.isDesktop && window.NiceDesktop.platform === 'darwin') {
       document.documentElement.classList.add('desktop-mac');
     }
+    // The iPhone and iPad app draws the page under the status bar. The
+    // banner stack, which the layout already sits below, takes the status
+    // bar's height (app.css), so it's there even with no banner showing.
+    if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
+      document.documentElement.classList.add('native-app', 'native-' + NativeApp.platform());
+      _bannerStack();
+      _updateBannerHeight();
+    }
     _migrateStorage();
     _hydrateEnabledModels();
     _captureUTM();
