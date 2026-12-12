@@ -1839,7 +1839,11 @@ const NICE = (() => {
     Router.on('/nice', NiceChatView);                // The conductor: NICE, or the name it was given
     if (typeof SharedChatView !== 'undefined') Router.on('/shared/:data', SharedChatView); // A chat shared by link (ChatShare)
     if (typeof VoiceView !== 'undefined') Router.on('/voice', VoiceView); // A spoken conversation with it
-    Router.on('/code', CodeView);                    // Code: one agent on a folder (desktop app)
+    // Code: one agent on a folder (desktop app). In the iPhone and iPad
+    // app, Code is the remote for Code on the user's computer.
+    const appRemote = typeof RemoteView !== 'undefined' && typeof NativeApp !== 'undefined' && NativeApp.isApp();
+    Router.on('/code', appRemote ? RemoteView : CodeView);
+    if (typeof RemoteView !== 'undefined') Router.on('/remote', RemoteView); // Remote: pair a phone, or work a paired computer
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
     if (typeof ScheduledView !== 'undefined') Router.on('/scheduled', ScheduledView); // Scheduled chats (ChatSchedules)
     Router.on('/models', VaultView);                 // Models
@@ -2582,7 +2586,15 @@ const NICE = (() => {
       document.documentElement.classList.add('native-app', 'native-' + NativeApp.platform());
       _bannerStack();
       _updateBannerHeight();
+      // A pairing code scanned with the Camera opens the app with it.
+      if (typeof RemoteView !== 'undefined') RemoteView.listen();
     }
+    // Remote: the desktop app pairs phones and listens for them; the phone
+    // app works a paired computer. The account menu offers it on both.
+    const remoteHere = (window.NiceDesktop && window.NiceDesktop.isDesktop) || (typeof NativeApp !== 'undefined' && NativeApp.isApp());
+    const remoteItem = document.getElementById('menu-remote');
+    if (remoteItem && remoteHere && typeof RemoteView !== 'undefined') remoteItem.hidden = false;
+    if (window.NiceDesktop && window.NiceDesktop.isDesktop && typeof RemoteHost !== 'undefined') RemoteHost.start();
     _migrateStorage();
     _hydrateEnabledModels();
     _captureUTM();
