@@ -38,13 +38,13 @@ writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const CACHE_VERSION = \d+/, 
 const page = resolve(OUT, 'app/index.html');
 writeFileSync(page, readFileSync(page, 'utf8').replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 
-// The site's pages are never cached, but their stylesheet and script are
-// (an hour, _headers). Each page links them with a tag from the file's
-// contents, so a deploy that changes one changes its address, and no
-// browser pairs a new page with an old stylesheet or script.
+// The site's pages are never cached, but their stylesheet is (an hour,
+// _headers). Each page links it with a tag from the file's contents, so a
+// deploy that changes it changes its address, and no browser pairs a new
+// page with an old stylesheet.
 const { createHash } = require('crypto');
 const { readdirSync } = require('fs');
-const SITE_ASSETS = ['style.css', 'home.js'];
+const SITE_ASSETS = ['style.css'];
 const tags = {};
 for (const f of SITE_ASSETS) tags[f] = createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
 for (const f of readdirSync(OUT).filter(n => n.endsWith('.html'))) {

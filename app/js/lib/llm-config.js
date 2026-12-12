@@ -320,7 +320,7 @@ const LLMConfig = (() => {
   /* The price in words, for model cards, menus and Help: the rate per 1M
      tokens in and out, and about what a short message costs. */
   function costLabel(id) {
-    if (_own(id)) return 'Your own key';
+    if (_own(id)) return OwnKeys.payNote ? OwnKeys.payNote(id) : 'Your own key';
     const n = cost(id);
     if (!n) return 'Free';
     return `${TokenConfig.ratePair(id)} per 1M tokens · about ${TokenConfig.formatDollars(n)} a short message`;

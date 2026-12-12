@@ -2145,9 +2145,9 @@ describe('CodeView on your own API keys', () => {
   }
   const options = modelGroups;
 
-  it('lists the models of each provider with a key under NICE\'s', async () => {
+  it('lists the models of each provider with a key above La Forge\'s', async () => {
     const el = await openWithKeys(fakeLlm({ keys: { anthropic: true } }));
-    expect(options(el)).toEqual([['La Forge', ['gemini-2-5-flash']], ['Anthropic (your key)', ['byo:anthropic:claude-x']]]);
+    expect(options(el)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-x']], ['La Forge', ['gemini-2-5-flash']]]);
   });
 
   it('chats on an own-key model without a NICE account', async () => {
@@ -2170,7 +2170,7 @@ describe('CodeView on your own API keys', () => {
     const before = modelNow(el);
     const rows = [...modelMenu(el).querySelectorAll('.mode-menu-item')];
     const last = rows[rows.length - 1];
-    expect(last.textContent.trim()).toBe('Manage API keys…');
+    expect(last.textContent.trim()).toBe('Manage keys and servers…');
     // A row that does something: not one of the models to pick between.
     expect(last.getAttribute('role')).toBe('menuitem');
     location.hash = '#/code';
