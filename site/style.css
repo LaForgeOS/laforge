@@ -426,6 +426,7 @@ main > section + section { margin-top: var(--gap); }
 .doc .updated { margin: 18px 0 40px; color: var(--mist); font-size: 15px; }
 .doc .intro { margin: 22px 0 36px; font-size: 19px; line-height: 1.6; }
 .doc h2 { margin: 52px 0 14px; font-size: 24px; letter-spacing: -0.02em; }
+.doc h3 { margin: 30px 0 10px; font-size: 18px; letter-spacing: -0.01em; }
 .doc p, .doc li { color: var(--mist); }
 .doc p { margin: 0 0 14px; }
 .doc ul { margin: 0 0 14px; padding-left: 22px; }
