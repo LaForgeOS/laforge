@@ -10,30 +10,78 @@
   <link rel="apple-touch-icon" href="/assets/laforge-icon-180.png">
   <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
-  <meta name="theme-color" content="#05060a">
+  <meta name="theme-color" content="#000000">
   <meta property="og:type" content="website">
   <meta property="og:title" content="La Forge OS">
   <meta property="og:description" content="The open-source AI workspace for your own models. Run them on your computer, on your API keys, or on any server.">
   <meta property="og:url" content="https://laforgeos.com/">
   <meta property="og:image" content="https://laforgeos.com/assets/laforge-icon-512.png">
   <link rel="stylesheet" href="/style.css">
+  <script src="/site.js" defer></script>
   <script src="/home.js" defer></script>
 </head>
 <body class="home">
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
-    <a class="brand" href="/" aria-label="La Forge home">
-      <img src="/assets/laforge-lockup-light.png" alt="La Forge" width="176" height="45">
-    </a>
-    <nav aria-label="Main">
-      <a href="#models">Your models</a>
-      <a href="#open">Open source</a>
-      <a href="#nice">NICE</a>
-      <a href="#code">Code</a>
-      <a href="#pricing">Pricing</a>
-      <a href="/download">Download</a>
-      <a class="nav-cta" href="/app/">Open La Forge</a>
-    </nav>
+    <div class="top-in">
+      <a class="brand" href="/" aria-label="La Forge home">
+        <img src="/assets/laforge-lockup-light.png" alt="La Forge" width="176" height="45">
+      </a>
+      <nav class="menu" id="menu" aria-label="Main">
+        <ul class="menu-list">
+          <li class="menu-item">
+            <button class="menu-btn" type="button" aria-expanded="false" aria-controls="m-product">Product</button>
+            <div class="menu-panel" id="m-product">
+              <div class="menu-in">
+                <ul class="menu-big">
+                  <li><a href="/#nice">NICE</a></li>
+                  <li><a href="/#code">Code</a></li>
+                  <li><a href="/#chat">Chat</a></li>
+                </ul>
+                <div class="menu-small">
+                  <p>More</p>
+                  <ul>
+                    <li><a href="/#models">Your models</a></li>
+                    <li><a href="/#connect">Connected apps</a></li>
+                    <li><a href="/#pricing">Pricing</a></li>
+                    <li><a href="/download">Download for Mac</a></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </li>
+          <li class="menu-item">
+            <button class="menu-btn" type="button" aria-expanded="false" aria-controls="m-open">Open source</button>
+            <div class="menu-panel" id="m-open">
+              <div class="menu-in">
+                <ul class="menu-big">
+                  <li><a href="/#open">What it means</a></li>
+                  <li><a href="/#faq">Questions</a></li>
+                  <li><a href="https://github.com/LaForgeOS/laforge">The source on GitHub</a></li>
+                </ul>
+                <div class="menu-small">
+                  <p>In the repository</p>
+                  <ul>
+                    <li><a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0 license</a></li>
+                    <li><a href="https://github.com/LaForgeOS/laforge/blob/main/CONTRIBUTING.md">How to contribute</a></li>
+                    <li><a href="https://github.com/LaForgeOS/laforge/blob/main/TRADEMARKS.md">Our name and logo</a></li>
+                    <li><a href="https://github.com/LaForgeOS/laforge/blob/main/SECURITY.md">Report a security problem</a></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </li>
+          <li><a class="menu-link" href="/#models">Your models</a></li>
+          <li><a class="menu-link" href="/#pricing">Pricing</a></li>
+          <li><a class="menu-link" href="/app/#/docs">Docs</a></li>
+        </ul>
+      </nav>
+      <div class="top-actions">
+        <a class="pill pill-quiet" href="/download">Download</a>
+        <a class="pill" href="/app/">Open La Forge</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+      </div>
+    </div>
   </header>
 
   <main id="main">
@@ -52,7 +100,7 @@
         <p class="fine">No setup? Open La Forge in your browser and use our models. You get 100 free messages a day.</p>
       </div>
 
-      <figure class="graph" data-graph>
+      <figure class="graph stage" data-graph data-parallax="-0.06">
         <div class="graph-map" aria-hidden="true">
           <svg class="graph-lines" viewBox="0 0 600 520">
             <circle class="orbit" cx="300" cy="260" r="120"/>
@@ -161,7 +209,7 @@
       </div>
     </section>
 
-    <section class="faq">
+    <section class="faq" id="faq">
       <div class="section-head">
         <h2>Questions about open source</h2>
       </div>
@@ -177,7 +225,7 @@
 
     <!-- NICE: what the name means and what it does. -->
     <section class="nice" id="nice">
-      <p class="acronym" data-reveal aria-label="NICE: Neural Intelligent Command Engine">
+      <p class="acronym" data-reveal data-parallax="-0.08" aria-label="NICE: Neural Intelligent Command Engine">
         <span><b>N</b>eural</span>
         <span><b>I</b>ntelligent</span>
         <span><b>C</b>ommand</span>
@@ -226,7 +274,7 @@
         </ul>
         <a class="btn btn-primary" href="/download">Download for Mac</a>
       </div>
-      <div class="term" data-reveal aria-label="Code fixing a failing test">
+      <div class="term" data-reveal data-parallax="-0.05" aria-label="Code fixing a failing test">
         <div class="term-bar" aria-hidden="true"><span></span><span></span><span></span><em>~/projects/shop</em><em class="term-model">qwen3-coder on Ollama</em></div>
         <ol class="term-lines">
           <li class="t-you">The date test is failing. Fix it.</li>
@@ -313,7 +361,7 @@
       </ul>
     </section>
 
-    <section class="connect" data-reveal>
+    <section class="connect" id="connect" data-reveal>
       <div class="section-head">
         <h2>Your apps, in every chat</h2>
         <p>Connect 19 services with their own sign-in, or any MCP server. Chats read from them, and ask you before they change anything.</p>
@@ -352,7 +400,6 @@
     </section>
 
     <section class="final">
-      <div class="final-ring" aria-hidden="true"></div>
       <h2>Put your own models to work.</h2>
       <div class="actions">
         <a class="btn btn-primary" href="/download">Download for Mac</a>
@@ -362,16 +409,50 @@
   </main>
 
   <footer class="foot">
-    <nav aria-label="Footer">
-      <a href="/app/">Open La Forge</a>
-      <a href="/download">Download for Mac</a>
-      <a href="/app/#/docs">Documentation</a>
-      <a href="https://github.com/LaForgeOS/laforge">GitHub</a>
-      <a href="/privacy">Privacy</a>
-      <a href="/terms">Terms</a>
-      <a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a>
-    </nav>
-    <p>© 2026 NICE SPACESHIP. La Forge is open source under the <a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0 license</a>.</p>
+    <div class="foot-cols">
+      <div class="foot-col">
+        <p>Product</p>
+        <ul>
+          <li><a href="/#models">Your models</a></li>
+          <li><a href="/#nice">NICE</a></li>
+          <li><a href="/#code">Code</a></li>
+          <li><a href="/#chat">Chat</a></li>
+          <li><a href="/#connect">Connected apps</a></li>
+          <li><a href="/#pricing">Pricing</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <p>Open source</p>
+        <ul>
+          <li><a href="/#open">What it means</a></li>
+          <li><a href="/#faq">Questions</a></li>
+          <li><a href="https://github.com/LaForgeOS/laforge">The source on GitHub</a></li>
+          <li><a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0 license</a></li>
+          <li><a href="https://github.com/LaForgeOS/laforge/blob/main/CONTRIBUTING.md">How to contribute</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <p>Get La Forge</p>
+        <ul>
+          <li><a href="/download">Download for Mac</a></li>
+          <li><a href="/app/">Open in your browser</a></li>
+          <li><a href="/app/#/docs">Documentation</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <p>NICE SPACESHIP</p>
+        <ul>
+          <li><a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a></li>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/terms">Terms</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-base">
+      <img src="/assets/laforge-mark.svg" alt="" width="22" height="22">
+      <p>© 2026 NICE SPACESHIP</p>
+      <p>Open source under the <a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0 license</a></p>
+    </div>
   </footer>
 </body>
 </html>
