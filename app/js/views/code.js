@@ -831,9 +831,20 @@ ${_esc(_draft)}</textarea>
 
   /* ── Conversation ───────────────────────────────────────────────── */
 
+  /* The system run_command runs on (code-host.js picks the shell): on
+     Windows it's cmd.exe, so the model should write Windows commands. */
+  function _systemLine() {
+    const p = window.NiceDesktop && window.NiceDesktop.platform;
+    if (p === 'win32') return ['The computer runs Windows, and run_command runs each command in cmd.exe. Write Windows commands (dir, type, copy, where), or run PowerShell with powershell -NoProfile -Command "...". Paths use backslashes.'];
+    if (p === 'darwin') return ['The computer runs macOS, and run_command runs each command in the user\'s login shell (usually zsh).'];
+    if (p === 'linux') return ['The computer runs Linux, and run_command runs each command in the user\'s login shell.'];
+    return [];
+  }
+
   function _systemPrompt() {
     return [
       `You are Code, the coding agent in La Forge, working in the folder "${_ws.name}" on the user's computer. Paths are relative to that folder.`,
+      ..._systemLine(),
       'Use your tools to do the work rather than describing it: list_files, search_files and read_file to find and read code; edit_file to change a file, write_file to create one; run_command for tests, builds and git.',
       'Read a file before you edit it, and copy old_text exactly from what you read, including its indentation. Keep changes small and focused on what was asked.',
       'The user approves edits and commands before they happen and may decline one. If they do, do not retry it; take a different approach or ask.',

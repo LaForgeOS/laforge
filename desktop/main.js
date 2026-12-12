@@ -124,10 +124,13 @@ function createWindow() {
       sandbox: true,
       additionalArguments: ['--nice-version=' + require('./package.json').version],
     },
-    titleBarStyle: 'hiddenInset', // macOS native title bar
-    // Centred in the app's 52px header row; the page leaves room for them
-    // (html.desktop-mac in app.css).
-    trafficLightPosition: { x: 18, y: 20 },
+    // macOS: no title bar, with the window buttons centred in the app's
+    // 52px header row; the page leaves room for them (html.desktop-mac in
+    // app.css). Windows and Linux keep their own frame, with the menu bar
+    // hidden until Alt.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 } }
+      : { autoHideMenuBar: true, icon: path.join(__dirname, 'icons', 'app.png') }),
     show: false,
   });
 
@@ -464,10 +467,17 @@ handle('browser:pick', (event) => _browser(event).pick());
 handle('browser:cancel-pick', (event) => { const b = browsers.get(event.sender.id); return b ? b.cancelPick() : true; });
 
 function createTray() {
-  // A template image: black on transparent, which macOS tints to suit the
-  // menu bar. The @2x file sits beside it and is picked up on Retina screens.
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'icons', 'trayTemplate.png'));
-  icon.setTemplateImage(true);
+  // macOS: a template image, black on transparent, which macOS tints to suit
+  // the menu bar (the @2x file beside it is picked up on Retina screens).
+  // Elsewhere a black mark would vanish on a dark taskbar, so the tray shows
+  // the app's own coloured icon.
+  let icon;
+  if (process.platform === 'darwin') {
+    icon = nativeImage.createFromPath(path.join(__dirname, 'icons', 'trayTemplate.png'));
+    icon.setTemplateImage(true);
+  } else {
+    icon = nativeImage.createFromPath(path.join(__dirname, 'icons', 'app.png')).resize({ width: 32, height: 32 });
+  }
   tray = new Tray(icon);
 
   const contextMenu = Menu.buildFromTemplate([
@@ -540,6 +550,8 @@ app.whenReady().then(() => {
   setAppMenu();
   serveApp();
   createWindow();
+  // The release build's start-up check (smoke.js); off unless CI asks.
+  if (process.env.LAFORGE_SMOKE_OUT) require('./smoke')(mainWindow, process.env.LAFORGE_SMOKE_OUT);
   createTray();
 
   app.on('activate', () => {

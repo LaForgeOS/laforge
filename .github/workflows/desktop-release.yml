@@ -1,14 +1,18 @@
 name: Desktop release
 
-# Builds the Mac app (Apple silicon and Intel disk images) and publishes them
-# as a GitHub release. Push a tag like desktop-v3.5.0, or run this workflow
-# by hand with the version. The files keep the same names in every release
-# (LaForge-mac-arm64.dmg, LaForge-mac-x64.dmg), so the download page's links
-# to releases/latest/download/ always get the newest build.
+# Builds the desktop app for Mac (Apple silicon and Intel disk images) and
+# Windows (x64 and Arm installers), then publishes all four as one GitHub
+# release. Push a tag like desktop-v3.5.0, or run this workflow by hand with
+# the version. The files keep the same names in every release
+# (LaForge-mac-arm64.dmg, LaForge-mac-x64.dmg, LaForge-win-x64.exe,
+# LaForge-win-arm64.exe), so the download page's links to
+# releases/latest/download/ always get the newest build.
 #
-# The app is signed ad hoc, not with a Developer ID (desktop/
-# electron-builder.config.js), so macOS asks people to allow it in Privacy &
-# Security the first time; laforgeos.com/download says how.
+# Neither app is signed with a paid certificate (desktop/
+# electron-builder.config.js): the Mac app is signed ad hoc, so macOS asks
+# people to allow it in Privacy & Security the first time, and Windows
+# SmartScreen asks them to confirm the first run. laforgeos.com/download says
+# how for both.
 
 on:
   push:
@@ -19,6 +23,11 @@ on:
         description: 'Version to release, e.g. 3.5.0'
         required: true
         type: string
+      dry_run:
+        description: 'Build and check only; publish nothing'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -28,18 +37,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  mac:
-    runs-on: macos-15
-    timeout-minutes: 30
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-
       - name: Choose the version
         id: version
         env:
@@ -55,6 +58,34 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "tag=desktop-v$v" >> "$GITHUB_OUTPUT"
 
+  build:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: macos-15
+            platform: mac
+            files: dist/LaForge-mac-arm64.dmg dist/LaForge-mac-x64.dmg
+            app: dist/mac-arm64/La Forge.app/Contents/MacOS/La Forge
+          - os: windows-latest
+            platform: win
+            files: dist/LaForge-win-x64.exe dist/LaForge-win-arm64.exe
+            app: dist/win-unpacked/La Forge.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
       - name: Install
         working-directory: desktop
         run: npm ci --no-audit --no-fund
@@ -62,25 +93,72 @@ jobs:
       - name: Build
         working-directory: desktop
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          FILES: ${{ matrix.files }}
         run: |
           set -euo pipefail
           npm version "$VERSION" --no-git-tag-version --allow-same-version
-          npx electron-builder --config electron-builder.config.js --mac --publish never
-          ls -l dist/*.dmg
+          npx electron-builder --config electron-builder.config.js "--$PLATFORM" --publish never
+          ls -l $FILES
+
+      # Open the built app and check it really works on this system: the page
+      # loads, keys can be stored encrypted, the terminal starts a shell and
+      # Code runs a command (desktop/smoke.js). The runner's own chip only.
+      - name: Check the app starts
+        working-directory: desktop
+        env:
+          APP: ${{ matrix.app }}
+          LAFORGE_SMOKE_OUT: ${{ runner.temp }}/smoke.json
+        run: |
+          set -uo pipefail
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            powershell -NoProfile -Command "\$p = Start-Process -FilePath \"$APP\" -PassThru -Wait; exit \$p.ExitCode"
+          else
+            "$APP" > /dev/null 2>&1
+          fi
+          code=$?
+          cat "$LAFORGE_SMOKE_OUT" || echo "The app wrote no result."
+          exit $code
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: desktop/dist/LaForge-*.*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [version, build]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: out
+          merge-multiple: true
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-          VERSION: ${{ steps.version.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          notes="La Forge for Mac, version $VERSION. Download LaForge-mac-arm64.dmg for Apple silicon (M1 and later) or LaForge-mac-x64.dmg for an Intel Mac. The app isn't signed with an Apple developer certificate yet: the first time you open it, click Open Anyway in System Settings, Privacy & Security (https://laforgeos.com/download)."
+          files="out/LaForge-mac-arm64.dmg out/LaForge-mac-x64.dmg out/LaForge-win-x64.exe out/LaForge-win-arm64.exe"
+          ls -l $files
+          notes="La Forge $VERSION for Mac and Windows.
+
+          Mac: LaForge-mac-arm64.dmg for Apple silicon (M1 and later), LaForge-mac-x64.dmg for an Intel Mac. The first time you open it, click Open Anyway in System Settings, Privacy & Security.
+
+          Windows: LaForge-win-x64.exe for most PCs, LaForge-win-arm64.exe for Windows on Arm. If Windows SmartScreen stops it, click More info, then Run anyway.
+
+          Neither app is signed with a paid certificate yet. Steps: https://laforgeos.com/download"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" desktop/dist/LaForge-mac-arm64.dmg desktop/dist/LaForge-mac-x64.dmg --clobber
+            gh release upload "$TAG" $files --clobber
           else
-            gh release create "$TAG" desktop/dist/LaForge-mac-arm64.dmg desktop/dist/LaForge-mac-x64.dmg \
-              --target "$SHA" --title "La Forge $VERSION for Mac" --notes "$notes" --latest
+            gh release create "$TAG" $files --target "$SHA" --title "La Forge $VERSION" --notes "$notes" --latest
           fi

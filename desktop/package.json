@@ -7,7 +7,8 @@
     "postinstall": "node scripts/pty-helper.js",
     "start": "electron .",
     "build": "electron-builder --config electron-builder.config.js --mac --win --linux",
-    "build:mac": "electron-builder --config electron-builder.config.js --mac"
+    "build:mac": "electron-builder --config electron-builder.config.js --mac",
+    "build:win": "electron-builder --config electron-builder.config.js --win"
   },
   "optionalDependencies": {
     "node-pty": "1.1.0"

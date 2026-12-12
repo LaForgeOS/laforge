@@ -923,6 +923,18 @@ describe('CodeView in the desktop app', () => {
     expect(el.querySelector('.code-msg-user')).toBeNull();
   });
 
+  it.each([['win32', 'cmd.exe'], ['darwin', 'macOS'], ['linux', 'Linux']])('tells the model which system its commands run on (%s)', async (platform, says) => {
+    const send = vi.fn(async () => ({ text: 'ok', done: true }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    window.NiceDesktop.platform = platform;
+    submitPrompt(el, 'what is this?');
+    await flush();
+    const prompt = AgentExecutor.converse.mock.calls[0][0].config.system_prompt;
+    expect(prompt).toContain(says);
+    if (platform !== 'win32') expect(prompt).not.toContain('cmd.exe');
+  });
+
   it('sends a signed-in prompt to the chosen model and shows the reply', async () => {
     const send = vi.fn(async () => ({ text: 'Here is **the** answer', done: true }));
     globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
