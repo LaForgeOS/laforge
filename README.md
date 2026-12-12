@@ -39,6 +39,16 @@ To sign and notarize the Mac build, set `MAC_SIGN_IDENTITY` (a Developer ID Appl
 
 The built app keeps its data where `npm start` does (`~/Library/Application Support/nice-spaceship-desktop` on a Mac, `%APPDATA%\nice-spaceship-desktop` on Windows), so sign-in and saved API keys carry over, and only one of the two runs at a time. A build without a Developer ID asks for Keychain access the first time it reads a saved key; each new such build asks again.
 
+The iPhone and iPad app (Capacitor, with Xcode):
+
+```bash
+cd mobile
+npm ci
+npm run ios          # copies the web app into the iOS project and opens it in Xcode
+```
+
+It bundles the same `app/`, `public/` and `assets/` as the desktop app and serves them from `capacitor://localhost`. Google and GitHub sign-in open Apple's sign-in sheet and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app.
+
 ## History
 
 The app moved here from NICE SPACESHIP's earlier repository, [nicespaceship/nice](https://github.com/nicespaceship/nice), with its history. Pull request numbers in older commits refer to that repository. Blueprints (agent and project templates, crews and missions) stayed behind there.

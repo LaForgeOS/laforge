@@ -1,0 +1,13 @@
+{
+  "appId": "com.laforgeos.app",
+  "appName": "La Forge",
+  "webDir": "www",
+  "backgroundColor": "#080808",
+  "ios": {
+    "contentInset": "never",
+    "scheme": "La Forge"
+  },
+  "server": {
+    "appStartPath": "app/"
+  }
+}

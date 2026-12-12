@@ -1590,7 +1590,10 @@ const NiceChatView = (() => {
     const typing = document.activeElement && document.activeElement !== document.body && document.activeElement.matches('input, textarea, [contenteditable="true"]');
     const first = _autofocus;
     _autofocus = false;
-    if (first && !typing && (_route.kind !== 'chat' || !ChatStore.messages(_route.id).length)) input.focus({ preventScroll: true });
+    // A phone or tablet would open its keyboard over the page before the
+    // person has asked for it, so only a mouse-and-keyboard screen focuses.
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (first && !typing && !touch && (_route.kind !== 'chat' || !ChatStore.messages(_route.id).length)) input.focus({ preventScroll: true });
   }
 
   function _mountModel() {

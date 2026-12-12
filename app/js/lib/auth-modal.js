@@ -217,6 +217,12 @@ const AuthModal = (() => {
       if (typeof window._authStashReturn === 'function') window._authStashReturn();
       // Sign-in asks Google only who you are. Gmail, Calendar and Drive are
       // connected from Integrations, through a separate Google app.
+      // In the iPhone and iPad app, sign-in opens Apple's sign-in sheet and
+      // comes back to the page (NativeApp); the dialog stays until it's done.
+      if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
+        if (await NativeApp.signIn(c, 'google')) close();
+        return;
+      }
       const { error } = await c.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: RETURN_URL },
@@ -236,6 +242,12 @@ const AuthModal = (() => {
       const c = SB.client;
       if (!c) throw new Error('Service unavailable');
       if (typeof window._authStashReturn === 'function') window._authStashReturn();
+      // In the iPhone and iPad app, sign-in opens Apple's sign-in sheet and
+      // comes back to the page (NativeApp); the dialog stays until it's done.
+      if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
+        if (await NativeApp.signIn(c, 'github')) close();
+        return;
+      }
       const { error } = await c.auth.signInWithOAuth({
         provider: 'github',
         options: { redirectTo: RETURN_URL },
