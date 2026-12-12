@@ -3,11 +3,11 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
-# The front page: static, with no script of its own. Every site page
-# allows the Cloudflare Web Analytics beacon, which Cloudflare adds to each
-# page and which reports to /cdn-cgi/rum, and Cloudflare's email-link
-# decoder (/cdn-cgi/scripts/...), without which mailto links show
-# "[email protected]".
+# The front page: static, with one script of its own (home.js) for the
+# hero demo and the scroll reveals. Every site page also allows the
+# Cloudflare Web Analytics beacon, which Cloudflare adds to each page and
+# which reports to /cdn-cgi/rum, and Cloudflare's email-link decoder
+# (/cdn-cgi/scripts/...), without which mailto links show "[email protected]".
 /
   Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
@@ -30,6 +30,9 @@
   Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
 /style.css
+  Cache-Control: public, max-age=3600
+
+/home.js
   Cache-Control: public, max-age=3600
 
 /assets/*
