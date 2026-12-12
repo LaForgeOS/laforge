@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Download La Forge for Mac</title>
-  <meta name="description" content="Download the La Forge desktop app for Mac: NICE, and Code, a coding agent for the folders on your computer.">
+  <title>Download La Forge for Mac and Windows</title>
+  <meta name="description" content="Download the La Forge desktop app for Mac and Windows: NICE, your own models, and Code, a coding agent for the folders on your computer.">
   <link rel="canonical" href="https://laforgeos.com/download">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -36,7 +36,7 @@
                     <li><a href="/#models">Your models</a></li>
                     <li><a href="/#connect">Connected apps</a></li>
                     <li><a href="/#pricing">Pricing</a></li>
-                    <li><a href="/download">Download for Mac</a></li>
+                    <li><a href="/download">Download the desktop app</a></li>
                   </ul>
                 </div>
               </div>
@@ -77,22 +77,23 @@
   </header>
 
   <main id="main" class="doc">
-    <h1>La Forge for Mac</h1>
-    <p class="intro">The desktop app does everything the web app does. It also runs your own models, on your API keys or on your computer with Ollama, LM Studio and llama.cpp. And it has Code, a coding agent that works in the folders on your Mac.</p>
+    <h1>Download La Forge</h1>
+    <p class="intro">The desktop app does everything the web app does. It also runs your own models, on your API keys or on your computer with Ollama, LM Studio and llama.cpp. And it has Code, a coding agent that works in the folders on your computer.</p>
 
+    <h2 id="mac">Mac</h2>
     <div class="actions">
       <a class="btn btn-primary" href="https://github.com/LaForgeOS/laforge/releases/latest/download/LaForge-mac-arm64.dmg">Download for Apple silicon</a>
       <a class="btn" href="https://github.com/LaForgeOS/laforge/releases/latest/download/LaForge-mac-x64.dmg">Download for Intel</a>
     </div>
     <p class="chip">Any Mac with an M1 chip or later uses Apple silicon. To check yours, open the Apple menu and choose About This Mac.</p>
 
-    <h2>Install it</h2>
+    <h3>Install it</h3>
     <ul>
       <li>Open the file you downloaded and drag La Forge into Applications.</li>
       <li>Open La Forge from Applications and sign in with the same account you use on the web.</li>
     </ul>
 
-    <h2>The first time you open it</h2>
+    <h3>The first time you open it</h3>
     <p>We haven't signed La Forge with an Apple developer certificate yet. So macOS says it can't check the app for malware, and won't open it. To open it anyway:</p>
     <ul>
       <li>Click <strong>Done</strong> on that message.</li>
@@ -101,10 +102,27 @@
     </ul>
     <p>You only do this once. If you prefer Terminal, this command does the same:</p>
     <p><code>xattr -dr com.apple.quarantine "/Applications/La Forge.app"</code></p>
-    <p>La Forge is open source. Read every line of the app on <a href="https://github.com/LaForgeOS/laforge">GitHub</a>, or build it yourself.</p>
 
-    <h2>Windows and Linux</h2>
-    <p>The desktop app runs only on Mac for now. On any computer, use La Forge in your browser at <a href="/app/">laforgeos.com/app</a>.</p>
+    <h2 id="windows">Windows</h2>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/LaForgeOS/laforge/releases/latest/download/LaForge-win-x64.exe">Download for Windows</a>
+      <a class="btn" href="https://github.com/LaForgeOS/laforge/releases/latest/download/LaForge-win-arm64.exe">Download for Windows on Arm</a>
+    </div>
+    <p class="chip">Most PCs need the first. Choose Windows on Arm only for a PC with an Arm chip, such as a Snapdragon.</p>
+
+    <h3>Install it</h3>
+    <ul>
+      <li>Open the file you downloaded. La Forge installs for your account, with no admin password, and adds itself to the Start menu.</li>
+      <li>Open La Forge and sign in with the same account you use on the web.</li>
+    </ul>
+
+    <h3>The first time you open it</h3>
+    <p>We haven't signed La Forge with a Windows code-signing certificate yet. So Microsoft Defender SmartScreen may stop it and say <strong>Windows protected your PC</strong>. To open it anyway, click <strong>More info</strong>, then <strong>Run anyway</strong>. You only do this once.</p>
+
+    <h2 id="linux">Linux</h2>
+    <p>There's no Linux app yet. On any computer, use La Forge in your browser at <a href="/app/">laforgeos.com/app</a>.</p>
+
+    <p>La Forge is open source. Read every line of the app on <a href="https://github.com/LaForgeOS/laforge">GitHub</a>, or build it yourself.</p>
   </main>
 
   <footer class="foot">
@@ -133,7 +151,7 @@
       <div class="foot-col">
         <p>Get La Forge</p>
         <ul>
-          <li><a href="/download">Download for Mac</a></li>
+          <li><a href="/download">Download the desktop app</a></li>
           <li><a href="/app/">Open in your browser</a></li>
           <li><a href="/app/#/docs">Documentation</a></li>
         </ul>
