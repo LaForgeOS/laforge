@@ -378,10 +378,15 @@ main > section + section { margin-top: var(--gap); }
 .extras { display: flex; flex-wrap: wrap; gap: 8px; margin: 48px 0 0; padding: 0; list-style: none; }
 .extras li { padding: 8px 15px; border-radius: 999px; background: var(--surface); font-size: 14.5px; color: var(--mist); }
 
-/* ── Connected apps ────────────────────────────────────────────────── */
-.services { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.services li { padding: 12px 18px; border-radius: 999px; background: var(--surface); font-size: 15.5px; }
-.services .custom { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--mist); }
+/* ── Connected apps: a logo grid ───────────────────────────────────── */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.services { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.services li { display: flex; flex-direction: column; min-height: 150px; padding: 22px; border-radius: 20px; background: var(--surface); color: var(--text); }
+.services .logo { width: 34px; height: 34px; margin-bottom: auto; }
+.services b { margin-top: 26px; font-weight: 500; font-size: 15.5px; line-height: 1.3; }
+.services li span { margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--mist); }
+.services .custom { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.services .custom .logo { color: var(--mist); }
 .js .connect:not(.is-in) .services li { opacity: 0; transform: translateY(8px); }
 .connect.is-in .services li { transition: opacity .5s var(--ease), transform .5s var(--ease); }
 
@@ -444,6 +449,7 @@ main > section + section { margin-top: var(--gap); }
   .stage { grid-template-columns: 1fr; }
   .open-grid, .ways-grid { grid-template-columns: 1fr; }
   .bento, .powers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .services { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .plans { grid-template-columns: 1fr; }
   .foot-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -476,6 +482,9 @@ main > section + section { margin-top: var(--gap); }
   .section-head { margin-bottom: 40px; }
   .section-head p { font-size: 17.5px; }
   .bento, .powers, .weights { grid-template-columns: 1fr; }
+  .services { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .services li { min-height: 128px; padding: 18px; border-radius: 16px; }
+  .services .logo { width: 30px; height: 30px; }
   .bento { gap: 40px; }
   .tile-wide { grid-column: auto; }
   .tile-tall { grid-row: auto; }
