@@ -130,6 +130,12 @@ const OwnKeys = (() => {
     return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
   }
 
+  /** 'Your server' for a model on a server the user added, else 'Your own key'. */
+  function payNote(id) {
+    const p = parse(id);
+    return p && isCustom(p.provider) ? 'Your server' : 'Your own key';
+  }
+
   /** "OpenAI (your key)", or "Ollama (your server)". */
   function providerLabel(id) {
     const { p, g } = _find(id);
@@ -371,7 +377,7 @@ const OwnKeys = (() => {
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, saveKey, removeKey, providerList, KEYS_ROUTE,
-    isCustom, isLocal, addEndpoint, canAddEndpoints,
+    isCustom, isLocal, addEndpoint, canAddEndpoints, payNote,
     payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
     canStream, effortOnKey, maxOnKey, chatStream,
     _test: { reset: _reset },

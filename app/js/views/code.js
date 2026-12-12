@@ -772,7 +772,8 @@ ${_esc(_draft)}</textarea>
   // asks first (AgentExecutor's onCostAsk).
   function _price(m) {
     if (typeof LLMConfig === 'undefined' || !LLMConfig.cost) return '';
-    if (_isOwnKey(m.id) || (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id))) return 'Your own key';
+    if (_isOwnKey(m.id)) return OwnKeys.payNote ? OwnKeys.payNote(m.id) : 'Your own key';
+    if (typeof OwnKeys !== 'undefined' && OwnKeys.blocked && OwnKeys.blocked(m.id)) return 'Your own key';
     if (!LLMConfig.cost(m.id)) return 'Free';
     return `${TokenConfig.ratePair(m.id)} per 1M tokens`;
   }
@@ -803,13 +804,14 @@ ${_esc(_draft)}</textarea>
     const value = shown || kept ? saved : (hosted[0] ? hosted[0].id : own[0]);
     const modes = [
       ...(note ? [{ info: note }] : []),
-      ...(kept ? [{ group: 'In use (hidden by your filter)' }, { id: kept.id, label: kept.label || kept.id, note: allHosted.includes(kept) ? _price(kept) : 'Your own key' }] : []),
+      ...(kept ? [{ group: 'In use (hidden by your filter)' }, { id: kept.id, label: kept.label || kept.id, note: _price(kept) }] : []),
+      // The user's own models first: their servers and keys, then La Forge's.
+      ...groups.flatMap(([p, g]) => g.models.length ? [{ group: g.label + (OwnKeys.isCustom && OwnKeys.isCustom(p) ? ' (your server)' : ' (your key)') }, ...g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label, note: '' }))] : []),
       // What is true of every priced row is said once, of the group.
       ...(hosted.length ? [{ group: 'La Forge', about: hosted.some(m => /per 1M tokens/.test(_price(m))) ? 'A step estimated over 5¢ asks first.' : '' },
         ...hosted.map(m => ({ id: m.id, label: m.label || m.id, note: _price(m) }))] : []),
-      ...groups.flatMap(([p, g]) => g.models.length ? [{ group: g.label + ' (your key)' }, ...g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label, note: '' }))] : []),
-      // Keys are added on the Models page now (Models › Keys).
-      ...(typeof OwnKeys !== 'undefined' && OwnKeys.available() ? [{ id: KEYS_OPTION, label: 'Manage API keys…', action: true }] : []),
+      // Keys and servers are added on the Models page (Models › Keys).
+      ...(typeof OwnKeys !== 'undefined' && OwnKeys.available() ? [{ id: KEYS_OPTION, label: 'Manage keys and servers…', action: true }] : []),
     ];
     return { modes, value };
   }

@@ -3,305 +3,224 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>La Forge: the open-source AI workspace where models work together</title>
-  <meta name="description" content="La Forge is an open-source AI workspace. Use open-weight and closed models side by side, and let NICE, the Neural Intelligent Command Engine, pass work from one model to another. Apache 2.0.">
+  <title>La Forge OS: an open-source AI workspace for your own models</title>
+  <meta name="description" content="La Forge OS is an open-source AI workspace. Connect your own API keys, or run open-weight models on your computer with Ollama, LM Studio or llama.cpp. Open weight or closed, local or cloud, you're never tied to one company. Apache 2.0.">
   <link rel="canonical" href="https://laforgeos.com/">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/laforge-icon-180.png">
   <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/assets/fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
-  <meta name="theme-color" content="#05060a">
+  <meta name="theme-color" content="#ffffff">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="La Forge">
-  <meta property="og:description" content="Open source. Open weight. NICE, the Neural Intelligent Command Engine, puts every model to work together.">
+  <meta property="og:title" content="La Forge OS">
+  <meta property="og:description" content="An open-source AI workspace for your own models: your API keys, or open-weight models on your own computer.">
   <meta property="og:url" content="https://laforgeos.com/">
   <meta property="og:image" content="https://laforgeos.com/assets/laforge-icon-512.png">
   <link rel="stylesheet" href="/style.css">
-  <script src="/home.js" defer></script>
 </head>
 <body class="home">
   <a class="skip" href="#main">Skip to content</a>
   <header class="top">
     <a class="brand" href="/" aria-label="La Forge home">
-      <img src="/assets/laforge-lockup-light.png" alt="La Forge" width="176" height="45">
+      <img src="/assets/laforge-lockup-dark.png" alt="La Forge" width="160" height="41">
     </a>
     <nav aria-label="Main">
+      <a href="#models">Your models</a>
       <a href="#open">Open source</a>
       <a href="#nice">NICE</a>
       <a href="#code">Code</a>
-      <a href="#pricing">Pricing</a>
-      <a href="/download">Download</a>
-      <a class="nav-cta" href="/app/">Open La Forge</a>
+      <a href="#hosted">Pricing</a>
+      <a class="nav-cta" href="/download">Download</a>
     </nav>
   </header>
 
   <main id="main">
-    <!-- The hero: NICE passing work between models. home.js draws the lines
-         and plays the scenes; without it (or with reduced motion) the first
-         scene's log shows whole and the map stays still. -->
     <section class="hero">
-      <div class="hero-copy">
-        <p class="kicker"><span class="pulse"></span> Apache 2.0, on GitHub</p>
-        <h1>Open source. Open weight. Working together.</h1>
-        <p class="lead">La Forge is an open-source AI workspace. Run open-weight models beside the leading closed ones, and let NICE, the Neural Intelligent Command Engine, hand the work from one model to the next.</p>
-        <div class="actions">
-          <a class="btn btn-primary" href="/app/">Open La Forge</a>
-          <a class="btn" href="https://github.com/LaForgeOS/laforge">See the source</a>
-        </div>
-        <p class="fine">100 free messages a day on Gemma 4 and Gemini 3.5 Flash-Lite. No card.</p>
+      <p class="name"><span class="name-word">La Forge <abbr title="open source">OS</abbr></span><span class="name-note">The OS stands for open source.</span></p>
+      <h1>Bring your own models.</h1>
+      <p class="lead">La Forge is a free, open-source workspace for AI. Connect the API keys you already have, or run open-weight models on your own computer with Ollama, LM&nbsp;Studio or llama.cpp. Open weight or closed, local or cloud, it works with all of them, so you're never tied to OpenAI or Anthropic.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/download">Download for Mac</a>
+        <a class="btn" href="https://github.com/LaForgeOS/laforge">View the source</a>
       </div>
-
-      <figure class="graph" data-graph>
-        <div class="graph-map" aria-hidden="true">
-          <svg class="graph-lines" viewBox="0 0 600 520">
-            <circle class="orbit" cx="300" cy="260" r="120"/>
-            <circle class="orbit orbit-2" cx="300" cy="260" r="200"/>
-            <g data-edges></g>
-            <g data-packets></g>
-          </svg>
-          <div class="core"><b>NICE</b></div>
-          <!-- Positions come from style.css (.n-claude and so on); home.js
-               reads them to draw each node's line to NICE. -->
-          <span class="node n-claude" data-node="claude">Claude Opus 5.5</span>
-          <span class="node n-gptoss weights-open" data-node="gptoss">GPT-OSS 120B</span>
-          <span class="node n-grok" data-node="grok">Grok 4.7</span>
-          <span class="node n-mistral weights-open" data-node="mistral">Mistral Large 4</span>
-          <span class="node n-deepseek weights-open" data-node="deepseek">DeepSeek V4.1 Flash</span>
-          <span class="node n-gemini" data-node="gemini">Gemini 4 Carbon</span>
-          <span class="node n-kimi weights-open" data-node="kimi">Kimi K3.1 Pro</span>
-          <span class="node n-sol" data-node="sol">GPT-6.2 Sol</span>
-        </div>
-        <figcaption class="log" data-log>
-          <p class="log-ask" data-log-ask>Have Kimi draft the launch post from the pricing research, then get Claude to review it.</p>
-          <ol class="log-steps" data-log-steps>
-            <li><code>NICE ← Gemini 4 Carbon</code> Read “Pricing research”</li>
-            <li><code>NICE → Kimi K3.1 Pro</code> Started “Launch post”</li>
-            <li><code>NICE ← Kimi K3.1 Pro</code> Draft written</li>
-            <li><code>NICE → Claude Opus 5.5</code> Sent the draft for review</li>
-          </ol>
-          <p class="log-legend"><span class="swatch"></span> Open-weight model</p>
-        </figcaption>
+      <p class="fine">Apache 2.0. Your own models run in the desktop app; in the browser, La Forge's hosted models need no setup.</p>
+      <figure class="shot shot-hero">
+        <picture>
+          <source media="(max-width: 620px)" srcset="/assets/shots/code-models-phone.webp" width="760" height="1020">
+          <img src="/assets/shots/code-models.webp" width="2560" height="1600" alt="La Forge's Code, fixing a test on qwen3-coder running in Ollama. Its model menu lists Claude and GPT on the user's own keys, models on Ollama and LM Studio, and La Forge's own models.">
+        </picture>
       </figure>
     </section>
 
-    <!-- Open source and open weight: the two halves of "open". -->
+    <section class="ways" id="models">
+      <div class="head">
+        <h2>Three ways to bring a model</h2>
+        <p>Use one, or all three at once. Code lists every model you add, beside La Forge's; switch on the ones you want in the chat and for NICE.</p>
+      </div>
+      <div class="ways-grid">
+        <article>
+          <h3>On your computer</h3>
+          <p>Run open-weight models with Ollama, LM&nbsp;Studio or llama.cpp. They're free to run, your work never leaves the machine, and they keep working offline. No key needed.</p>
+          <ul class="names"><li>Ollama</li><li>LM Studio</li><li>llama.cpp</li></ul>
+        </article>
+        <article>
+          <h3>With your API keys</h3>
+          <p>Paste a key and use that provider's models on your own account. The provider bills you directly at its own prices, with nothing added by La Forge.</p>
+          <ul class="names"><li>Anthropic</li><li>OpenAI</li><li>Google Gemini</li><li>xAI</li><li>Groq</li><li>DeepSeek</li><li>Moonshot</li><li>NVIDIA</li></ul>
+        </article>
+        <article>
+          <h3>Any compatible server</h3>
+          <p>Anything that speaks OpenAI's API: a hosted service, vLLM on your own GPU box, or your company's gateway, on your network or in the cloud.</p>
+          <ul class="names"><li>OpenRouter</li><li>Together</li><li>vLLM</li><li>Your own gateway</li></ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="local">
+      <div class="local-copy">
+        <h2>A model on your own computer, in three steps</h2>
+        <ol class="steps">
+          <li>
+            <h3>Get a model</h3>
+            <p>Install <a href="https://ollama.com">Ollama</a> and download an open-weight model.</p>
+            <pre><code>ollama pull llama3.2</code></pre>
+          </li>
+          <li>
+            <h3>Add the server</h3>
+            <p>In La Forge, open Models, then Keys. Pick Ollama under Your own servers; the address is filled in. Click Add server.</p>
+          </li>
+          <li>
+            <h3>Use it</h3>
+            <p>Its models appear in Code's model menu. Switch on the ones you want for the chat under Models, then pick one and start.</p>
+          </li>
+        </ol>
+        <p class="note">Requests go straight from your computer to the model. Nothing passes through La Forge, and there is nothing to pay us. Keys you add are encrypted on your computer and sent only to their provider.</p>
+      </div>
+      <figure class="shot">
+        <img src="/assets/shots/keys.webp" width="2000" height="1420" loading="lazy" alt="La Forge's Models page, under Keys: Ollama and LM Studio connected on this computer, the form to add another server, and saved keys for Anthropic and OpenAI.">
+      </figure>
+    </section>
+
+    <section class="why">
+      <h2>Why start with your own keys</h2>
+      <div class="why-grid">
+        <p>On your own keys, every token goes on your provider's bill, at their price. You see exactly what your work uses, and you learn which model is worth it for which job.</p>
+        <p>Then move the work wherever it fits best: a cheaper model, a stronger one, or one running on your own machine for nothing. Your projects, chats and tools come with you.</p>
+      </div>
+    </section>
+
     <section class="opensrc" id="open">
-      <div class="section-head">
-        <h2>Open, from the code to the weights</h2>
-        <p>Most AI apps are closed, and so are the models inside them. La Forge opens both.</p>
+      <div class="head">
+        <h2>What open source means here</h2>
+        <p>La Forge is released under the Apache 2.0 licence, on GitHub. That means:</p>
       </div>
       <div class="open-grid">
-        <article class="panel" data-reveal>
-          <h3>Open source</h3>
-          <p>The web app, the desktop app, Code and NICE are on GitHub under the Apache 2.0 licence. Read how it works, run it from the repository, change it, and send improvements back.</p>
-          <pre class="shell" aria-label="Run La Forge from the source"><span class="c">$</span> git clone https://github.com/LaForgeOS/laforge
-<span class="c">$</span> cd laforge &amp;&amp; npm ci
-<span class="c">$</span> npm run dev</pre>
-          <ul class="repo">
-            <li><code>app/</code> The web app at laforgeos.com/app</li>
-            <li><code>desktop/</code> The Mac app, with Code</li>
-            <li><code>site/</code> This website</li>
-          </ul>
-          <a class="link" href="https://github.com/LaForgeOS/laforge">LaForgeOS/laforge on GitHub</a>
-        </article>
-        <article class="panel" data-reveal>
-          <h3>Open weight</h3>
-          <p>Seven of La Forge's 18 models publish their weights, so anyone can download, study and run them. Switch the model menu to open-weight only, and use nothing else.</p>
-          <ul class="weights">
-            <li><b>Gemma 4 31B</b><span>Google</span></li>
-            <li><b>GPT-OSS 120B</b><span>OpenAI</span></li>
-            <li><b>Kimi K3.1 Pro</b><span>Moonshot AI</span></li>
-            <li><b>DeepSeek V4.1 Flash</b><span>DeepSeek</span></li>
-            <li><b>Nemotron 3.5 Super</b><span>NVIDIA</span></li>
-            <li><b>Mistral Large 4</b><span>Mistral AI</span></li>
-            <li><b>Mistral Small 4</b><span>Mistral AI</span></li>
-          </ul>
-          <p class="small">In the desktop app, add your own keys for Groq, NVIDIA, DeepSeek or Moonshot to use the many more open-weight models they host.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- NICE: what the name means and what it does. -->
-    <section class="nice" id="nice">
-      <p class="acronym" data-reveal aria-label="NICE: Neural Intelligent Command Engine">
-        <span><b>N</b>eural</span>
-        <span><b>I</b>ntelligent</span>
-        <span><b>C</b>ommand</span>
-        <span><b>E</b>ngine</span>
-      </p>
-      <div class="nice-copy">
-        <h2>NICE conducts the models</h2>
-        <p class="nice-lead">Other apps give each model its own chat and leave it there. NICE sits above all of your chats. It sees every project and chat on your device, puts any model to work, and carries that work to the next model.</p>
-      </div>
-        <ul class="powers">
-          <li data-reveal><h3>Sees every chat</h3><p>It lists your projects and chats and reads any of them, so you can ask where a project stands or what a chat decided.</p></li>
-          <li data-reveal><h3>Sends work to a model</h3><p>It sends a message into a chat, and that chat's model answers it.</p></li>
-          <li data-reveal><h3>Starts new chats</h3><p>It opens a chat on the model you name, or the one it picks for the job.</p></li>
-          <li data-reveal><h3>Passes work along</h3><p>One model's answer becomes the next model's brief: draft on one, review on another, decide on a third.</p></li>
-          <li data-reveal><h3>Searches the web</h3><p>It looks things up as it works, and lists the pages its answer came from.</p></li>
-          <li data-reveal><h3>Shows its work</h3><p>Messages it writes carry its name, and the chats it is working with open beside it as they are written.</p></li>
+        <ul class="rights">
+          <li><h3>Use it for anything</h3><p>Personal or commercial, free, with no limit on users or machines.</p></li>
+          <li><h3>Read every line</h3><p>See exactly what the app does with your keys, your files and your chats.</p></li>
+          <li><h3>Change it</h3><p>Run your own copy, adapt it to your team, and ship your version.</p></li>
+          <li><h3>Improve it for everyone</h3><p>Report a bug or send a pull request; good changes go into the next release.</p></li>
         </ul>
+        <div class="repo">
+          <h3>What's in the repository</h3>
+          <dl>
+            <dt><code>app/</code></dt><dd>The web app, at laforgeos.com/app</dd>
+            <dt><code>desktop/</code></dt><dd>The Mac app, with Code and your own models</dd>
+            <dt><code>site/</code></dt><dd>This website</dd>
+          </dl>
+          <p>Not there yet: La Forge's hosted service (sign-in, the hosted models and billing). It moves into the repository after a review of its history. Requests to your own models never go through it.</p>
+          <pre><code>git clone https://github.com/LaForgeOS/laforge
+cd laforge &amp;&amp; npm ci
+npm run dev</code></pre>
+          <a class="link" href="https://github.com/LaForgeOS/laforge">LaForgeOS/laforge on GitHub</a>
+        </div>
+      </div>
     </section>
 
-    <!-- What sets La Forge apart, row by row. -->
-    <section class="apart" data-reveal>
-      <div class="section-head">
-        <h2>What sets La Forge apart</h2>
+    <section class="nice" id="nice">
+      <div class="head">
+        <h2>NICE puts your models to work together</h2>
+        <p>NICE is the Neural Intelligent Command Engine. Most apps give each model its own chat and leave it there. NICE sits above all of your chats: it reads them, sends work to the model in each one, starts new chats, and carries one model's answer to the next.</p>
       </div>
-      <div class="compare" role="table" aria-label="Most AI apps compared with La Forge">
-        <div class="row head" role="row"><span role="columnheader"><span class="sr">Topic</span></span><span role="columnheader">Most AI apps</span><span role="columnheader">La Forge</span></div>
-        <div class="row" role="row"><span role="rowheader">Models</span><span role="cell">One maker's</span><span role="cell">18 from 8 makers, plus your own keys</span></div>
-        <div class="row" role="row"><span role="rowheader">Open weight</span><span role="cell">Rarely offered</span><span role="cell">7 open-weight models, and a switch to use only them</span></div>
-        <div class="row" role="row"><span role="rowheader">Models together</span><span role="cell">Each chat on its own</span><span role="cell">NICE hands work from one model to another</span></div>
-        <div class="row" role="row"><span role="rowheader">Source code</span><span role="cell">Closed</span><span role="cell">Apache 2.0, on GitHub</span></div>
-        <div class="row" role="row"><span role="rowheader">Price</span><span role="cell">A monthly plan</span><span role="cell">Pay for the tokens each reply uses</span></div>
-        <div class="row" role="row"><span role="rowheader">Your chats</span><span role="cell">Kept on their servers</span><span role="cell">Kept on your device unless you turn on sync</span></div>
+      <div class="nice-grid">
+        <div class="ask">
+          <p class="ask-q">Have the local Qwen draft the release notes from the “Changes” chat, then ask Claude to tighten them.</p>
+          <ol class="ask-steps">
+            <li>Read the “Changes” chat</li>
+            <li>Sent the brief to qwen3-coder on Ollama</li>
+            <li>Draft back from qwen3-coder</li>
+            <li>Sent the draft to Claude Opus 5.5 on your key</li>
+            <li>Final notes in “Release notes”</li>
+          </ol>
+        </div>
+        <ul class="plain">
+          <li><b>Sees every chat.</b> Ask where a project stands, or what a chat decided.</li>
+          <li><b>Each chat keeps its model.</b> One on your computer, one on your key, one of ours.</li>
+          <li><b>Searches the web</b> as it works, and lists its sources.</li>
+          <li><b>Shows its work.</b> The chats it's working in open beside it as they're written.</li>
+        </ul>
       </div>
     </section>
 
     <section class="code" id="code">
       <div class="code-copy">
-        <h2>Code: one harness, any model</h2>
-        <p>In the desktop app, Code is a coding agent for the folders on your computer. It runs on whichever model you choose, open-weight or closed, ours or on your own keys, with the same tools every time.</p>
-        <ul class="ticks">
-          <li>Reads the folder, edits files and runs commands, asking first</li>
+        <h2>Code: a coding agent that runs on any model</h2>
+        <p>In the desktop app, Code works in a folder on your computer. Give it a model on your own machine, on your key, or one of ours: the tools are the same every time.</p>
+        <ul class="plain">
+          <li>Reads the folder, edits files and runs commands, asking before it changes anything</li>
           <li>A real terminal, and a browser beside it to check its work</li>
           <li>A task list you can follow as it goes</li>
-          <li>Each step's cost shown, with a question before any step over 5¢</li>
         </ul>
         <a class="btn btn-primary" href="/download">Download for Mac</a>
       </div>
-      <div class="term" data-reveal aria-label="Code fixing a failing test">
-        <div class="term-bar" aria-hidden="true"><span></span><span></span><span></span><em>~/projects/shop</em><em class="term-model">Kimi K3.1 Pro</em></div>
-        <ol class="term-lines">
-          <li class="t-you">The date test is failing. Fix it.</li>
-          <li class="t-step">Read <b>src/dates.js</b></li>
-          <li class="t-step">Read <b>test/dates.test.js</b></li>
-          <li class="t-diff"><span class="del">- return d.getDay() + 1;</span><span class="add">+ return d.getDate();</span></li>
-          <li class="t-ask">Run <b>npm test</b>? <span class="allow">Allow</span> <span class="deny">Deny</span></li>
-          <li class="t-ok">42 tests passed</li>
-        </ol>
-      </div>
+      <figure class="shot">
+        <img src="/assets/shots/code.webp" width="2000" height="1600" loading="lazy" alt="Code in the folder “shop”: it read two files, ran the failing test, edited src/dates.js and ran the tests again, all on qwen3-coder running in Ollama.">
+      </figure>
     </section>
 
-    <section class="chat" id="chat">
-      <div class="section-head">
-        <h2>Everything a great AI chat does</h2>
-        <p>Pick the model for each chat. Your projects, memory and connected apps come with you to whichever model you choose.</p>
-      </div>
-
-      <div class="bento">
-        <article class="tile tile-wide" data-reveal>
-          <div class="tile-demo demo-search" aria-hidden="true">
-            <div class="q">What changed in the new pricing pages?</div>
-            <div class="srcs"><span>stripe.com</span><span>docs.github.com</span><span>vercel.com</span><span>openai.com</span></div>
-          </div>
-          <h3>Search the web, with sources</h3>
-          <p>The model looks things up as it answers and lists the pages it used. It reads any page you link.</p>
-        </article>
-        <article class="tile" data-reveal>
-          <div class="tile-demo demo-research" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-          <h3>Research</h3>
-          <p>Several searches, the pages read in full, and a report that cites every claim.</p>
-        </article>
-        <article class="tile" data-reveal>
-          <div class="tile-demo demo-image" aria-hidden="true"><i></i></div>
-          <h3>Make images</h3>
-          <p>Flip the Image switch and describe what you want to see.</p>
-        </article>
-        <article class="tile tile-tall" data-reveal>
-          <div class="tile-demo demo-preview" aria-hidden="true">
-            <pre class="code">&lt;svg&gt;
-  &lt;circle r="30"/&gt;
-&lt;/svg&gt;</pre>
-            <div class="preview"><b></b></div>
-          </div>
-          <h3>Preview, edit and run</h3>
-          <p>Pages and drawings a reply writes open beside the chat. Edit the code there, or run code on your data files in a sandbox with no network.</p>
-        </article>
-        <article class="tile" data-reveal>
-          <div class="tile-demo demo-project" aria-hidden="true">
-            <span class="file">brand-guide.pdf</span><span class="file">roadmap.png</span><span class="file">Always answer in British English</span>
-          </div>
-          <h3>Projects that remember</h3>
-          <p>Instructions and files every chat in a project reads, and memory notes every chat knows.</p>
-        </article>
-        <article class="tile" data-reveal>
-          <div class="tile-demo demo-share" aria-hidden="true"><span>laforgeos.com/app/#/shared/…</span></div>
-          <h3>Share by link</h3>
-          <p>The chat travels inside the link itself, so no server keeps a copy.</p>
-        </article>
-        <article class="tile" data-reveal>
-          <div class="tile-demo demo-schedule" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div>
-          <h3>Scheduled chats</h3>
-          <p>A chat that runs at set times, like a news digest every weekday at 8.</p>
-        </article>
-        <article class="tile" data-reveal>
-          <div class="tile-demo demo-themes" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-          <h3>Make it yours</h3>
-          <p>Themes, fonts, and light or dark.</p>
-        </article>
-        <article class="tile tile-wide" data-reveal>
-          <div class="tile-demo demo-voice" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-          <h3>Talk to it</h3>
-          <p>Have a spoken conversation with NICE, or dictate into any chat. NICE's own voice is made on your device and costs nothing.</p>
-        </article>
-      </div>
-
-      <ul class="extras">
-        <li>Edit a sent message</li>
-        <li>Temporary chats</li>
-        <li>Replies read aloud</li>
-        <li>Command palette and shortcuts</li>
-        <li>Sync across devices, when you turn it on</li>
-        <li>Two-step sign-in</li>
-      </ul>
+    <section class="more">
+      <h2>Everything else you'd expect, on every model</h2>
+      <dl class="more-list">
+        <div><dt>Web search</dt><dd>Answers that look things up and list their sources.</dd></div>
+        <div><dt>Research</dt><dd>Several searches, the pages read in full, a report that cites them.</dd></div>
+        <div><dt>Projects</dt><dd>Instructions, files and memory every chat in a project shares.</dd></div>
+        <div><dt>Previews</dt><dd>Pages and drawings open beside the chat; code runs on your data in a sandbox.</dd></div>
+        <div><dt>Your apps</dt><dd>Gmail, Slack, GitHub, Notion and 15 more, or any MCP server.</dd></div>
+        <div><dt>Images and voice</dt><dd>Make images, dictate, or talk with NICE out loud.</dd></div>
+        <div><dt>Scheduled chats</dt><dd>A chat that runs at set times, like a digest every weekday at 8.</dd></div>
+        <div><dt>Your device first</dt><dd>Chats stay on your device unless you turn on sync.</dd></div>
+      </dl>
     </section>
 
-    <section class="connect" data-reveal>
-      <div class="section-head">
-        <h2>Your apps, in every chat</h2>
-        <p>Connect 19 services with their own sign-in, or any MCP server. Chats read from them, and ask you before anything that would change your data.</p>
-      </div>
-      <ul class="services">
-        <li>Gmail</li><li>Google Calendar</li><li>Google Drive</li><li>Outlook</li><li>OneDrive</li><li>Slack</li>
-        <li>GitHub</li><li>Linear</li><li>Jira</li><li>Confluence</li><li>Sentry</li><li>Cloudflare</li>
-        <li>HubSpot</li><li>Stripe</li><li>Klaviyo</li><li>Notion</li><li>Airtable</li><li>Miro</li>
-        <li>Zapier</li><li>Replicate</li><li class="custom">Your own MCP server</li>
-      </ul>
-    </section>
-
-    <section class="pricing" id="pricing">
-      <div class="section-head">
-        <h2>Pay for what you use</h2>
-        <p>No plans and no subscriptions. Every reply shows the tokens it used and what it cost.</p>
+    <section class="hosted" id="hosted">
+      <div class="head">
+        <h2>Rather not set anything up? Use ours.</h2>
+        <p>La Forge also hosts 18 models from 8 makers, seven of them open weight, in the browser and the desktop app. You pay only for the tokens each reply uses.</p>
       </div>
       <div class="plans">
-        <div class="plan" data-reveal>
-          <h3>Free</h3>
+        <div>
+          <h3>Your own models</h3>
+          <p class="price">Free</p>
+          <p>Local models cost nothing to run. Models on your keys are billed by your provider.</p>
+        </div>
+        <div>
+          <h3>Hosted, free</h3>
           <p class="price">$0</p>
-          <p>Gemma 4 and Gemini 3.5 Flash-Lite, up to 100 messages a day. No card needed.</p>
+          <p>Gemma 4 and Gemini 3.5 Flash-Lite, up to 100 messages a day. No card.</p>
         </div>
-        <div class="plan plan-main" data-reveal>
-          <h3>Credit</h3>
+        <div>
+          <h3>Hosted, on credit</h3>
           <p class="price">From $5</p>
-          <p>Every model, charged for the tokens each reply really uses at that model's rate. Credit never expires, and bigger amounts come with up to 25% extra.</p>
-          <a class="btn btn-primary" href="/app/#/billing">Add credit</a>
-        </div>
-        <div class="plan" data-reveal>
-          <h3>Your own keys</h3>
-          <p class="price">Provider rates</p>
-          <p>In the desktop app, use models on your own API keys. The provider bills you directly.</p>
+          <p>Every hosted model at its token rate. Credit never expires; larger amounts get up to 25% extra.</p>
         </div>
       </div>
+      <p class="hosted-links"><a href="/app/">Open La Forge in your browser</a></p>
     </section>
 
     <section class="final">
-      <div class="final-ring" aria-hidden="true"></div>
-      <h2>Put every model to work.</h2>
+      <h2>Start with the models you already have.</h2>
       <div class="actions">
-        <a class="btn btn-primary" href="/app/">Open La Forge</a>
-        <a class="btn" href="/download">Download for Mac</a>
+        <a class="btn btn-primary" href="/download">Download for Mac</a>
+        <a class="btn" href="https://github.com/LaForgeOS/laforge">View the source</a>
       </div>
     </section>
   </main>
