@@ -1234,6 +1234,39 @@ describe('CodeView agent tools', () => {
   const edit = { tool: 'edit_file', input: { path: 'a.js', old_text: 'x', new_text: 'y' } };
   const run = (command) => ({ tool: 'run_command', input: { command } });
 
+  // Remote (lib/remote.js) works Code through CodeView.remote.
+  it('shows a paired phone the thread and the question, and takes its answer', async () => {
+    const { el, opts } = await started();
+    const heard = vi.fn();
+    const stop = CodeView.remote.watch(heard);
+    const answer = opts.onApprovalNeeded(run('npm test'));
+    await flush();
+    await new Promise(r => setTimeout(r, 300));
+    const snap = heard.mock.calls.at(-1)[0];
+    expect(snap).toMatchObject({ busy: true, working: 'Waiting for your answer…' });
+    expect(snap.thread.at(-1)).toMatchObject({ role: 'user', text: 'go' });
+    expect(snap.ask).toMatchObject({ question: 'Allow Code to run this command?', always: 'Always allow npm test' });
+    expect(snap.ask.detail).toContain('$ npm test');
+    expect(await CodeView.remote.send('another')).toBe('Code is still working on the last message.');
+    expect(CodeView.remote.answer(true, false)).toBe(true);
+    await expect(answer).resolves.toBe(true);
+    expect(ask(el)).toBeNull();
+    expect(CodeView.remote.answer(true, false)).toBe(false);
+    stop();
+  });
+
+  it('sends a phone\'s message as if typed here, and refuses one with no folder open', async () => {
+    const model = slowModel();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
+    expect(await CodeView.remote.send('fix the tests')).toBe('');
+    await flush();
+    expect(el.querySelector('.code-msg-user').textContent).toBe('fix the tests');
+    expect(model.opts()).toBeTruthy();
+    expect(el.querySelector('#code-input').value).toBe('');
+    delete window.NiceDesktop;
+    expect(await CodeView.remote.send('hi')).toBe('Code runs only in the desktop app.');
+  });
+
   it('asks before an edit, shows the change, and runs it on Allow', async () => {
     const { el, opts } = await started();
     const answer = opts.onApprovalNeeded(edit);

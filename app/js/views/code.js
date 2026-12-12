@@ -1340,6 +1340,7 @@ ${_esc(_draft)}</textarea>
   // The prompt sits at the end of the thread, above the working line. It is
   // drawn again when the view comes back while it waits.
   function _paintAsk(focus) {
+    _remoteTell();
     const box = _threadBox();
     if (!box) return;
     const old = box.querySelector('.code-ask');
@@ -1702,6 +1703,7 @@ ${_esc(_draft)}</textarea>
   // a note for now only, unless its caller says it answers nothing they did.
   function _addMsg(m, must = m.role === 'user' || !!m.temp) {
     _thread.push(m);
+    _remoteTell();
     // A note for now only (`temp`) is not part of the saved conversation,
     // and must not make its session the folder's latest.
     if (!m.temp) _persist();
@@ -1716,6 +1718,7 @@ ${_esc(_draft)}</textarea>
   }
 
   function _paintWorking() {
+    _remoteTell();
     const box = _threadBox();
     if (!box) return;
     let line = box.querySelector('.code-msg-working');
@@ -2279,8 +2282,97 @@ ${_esc(_draft)}</textarea>
     if (_offRunData) { _offRunData(); _offRunData = null; }
   }
 
+  /* ── Remote ───────────────────────────────────────────────────────
+     A paired phone or iPad (RemoteHost, lib/remote.js) sees what Code is
+     doing here and takes part: it sends a message as if typed here,
+     answers the question Code is waiting on, and stops a turn. Everything
+     still happens in this window, under the same permissions. */
+
+  const REMOTE_MSGS = 40;          // the latest messages a snapshot carries
+  const REMOTE_TEXT = 4000;        // characters of one message's text
+  const REMOTE_DETAIL = 1500;      // and of a step's output
+  const _remoteSubs = new Set();
+  let _remoteTimer = 0;
+
+  // Change comes in bursts (a step, its output, the working line): the
+  // paired devices hear once it settles.
+  function _remoteTell() {
+    if (!_remoteSubs.size || _remoteTimer) return;
+    _remoteTimer = setTimeout(() => {
+      _remoteTimer = 0;
+      const snap = _remoteSnapshot();
+      for (const fn of _remoteSubs) { try { fn(snap); } catch { /* a listener's own trouble */ } }
+    }, 250);
+  }
+
+  const _cut = (t, n) => { const s = String(t == null ? '' : t); return s.length > n ? s.slice(0, n) + '\n…' : s; };
+  // HTML this view wrote itself, as the words it shows.
+  const _plain = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent.trim(); };
+
+  function _remoteSnapshot() {
+    const p = _pending && _pending.gen === _gen ? _pending : null;
+    const busy = _busyNow();
+    return {
+      folder: _ws ? _ws.name : '',
+      model: _ws ? ((typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(_modelNow()) : _modelNow()) || '') : '',
+      busy,
+      working: busy ? (_turn.stopAsked ? STOPPING_TEXT : p ? 'Waiting for your answer…' : 'Working…') : '',
+      out: busy && _agentRun && _agentRun.out ? _cut(_agentRun.out.replace(/\n$/, '').split('\n').slice(-LIVE_OUT_LINES).join('\n'), REMOTE_DETAIL) : '',
+      thread: _thread.slice(-REMOTE_MSGS).map(m => ({
+        role: m.role,
+        ...(m.text != null ? { text: _cut(m.text, REMOTE_TEXT) } : {}),
+        ...(m.title ? { title: m.title } : {}),
+        ...(m.status ? { status: m.status } : {}),
+        ...(m.detail ? { detail: _cut(m.detail, REMOTE_DETAIL) } : {}),
+        ...(m.error ? { error: true } : {}),
+        ...((m.files || []).length ? { files: m.files.slice() } : {}),
+      })),
+      ask: p ? {
+        cost: p.d.kind === 'cost',
+        question: _plain(_askQuestionHTML(p.d)),
+        detail: _cut(_plain(_askBodyHTML(p.d, p.input)), REMOTE_DETAIL),
+        always: _alwaysLabel(p.d) || '',
+      } : null,
+    };
+  }
+
+  const remote = {
+    /** fn(snapshot) on every change; returns the call that stops it. */
+    watch(fn) {
+      _remoteSubs.add(fn);
+      return () => _remoteSubs.delete(fn);
+    },
+    snapshot: _remoteSnapshot,
+    /**
+     * Sends `text` as if it was typed here. Code's window is brought up
+     * first, so this computer shows what the phone asked for. Resolves ''
+     * once it went out, or why it couldn't.
+     */
+    async send(text) {
+      text = String(text || '').trim();
+      if (!text) return 'The message is empty.';
+      if (!_host()) return 'Code runs only in the desktop app.';
+      if (!_el || !_el.querySelector('.code-view')) {
+        if (typeof Router !== 'undefined') Router.navigate('#/code');
+        for (let i = 0; i < 50 && !(_el && _el.querySelector('#code-input')); i++) await new Promise(r => setTimeout(r, 100));
+      }
+      if (!_ws || !_el || !_el.querySelector('#code-input')) return 'Open a folder in Code on your computer first.';
+      if (_busyNow()) return 'Code is still working on the last message.';
+      // The turn runs on its own; the phone follows it in the snapshots.
+      _send(text);
+      return '';
+    },
+    /** Answers the question Code waits on: allow (once or always) or deny. */
+    answer(ok, always) {
+      if (!_pending || _pending.gen !== _gen) return false;
+      _answer(!!ok, !!ok && !!always);
+      return true;
+    },
+    stop() { _stop(); },
+  };
+
   return {
-    title, ownHead: true, render, destroy, openFolder: _openFolder, openRecent, shortcuts, FOLDER_EVENT,
+    title, ownHead: true, render, destroy, openFolder: _openFolder, openRecent, shortcuts, FOLDER_EVENT, remote,
     _test: { reset: _resetAll, pathOf: (row) => (_rowInfo.get(row) || {}).path },
   };
 })();

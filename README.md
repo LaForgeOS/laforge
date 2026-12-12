@@ -47,7 +47,7 @@ npm ci
 npm run ios          # copies the web app into the iOS project and opens it in Xcode
 ```
 
-It bundles the same `app/`, `public/` and `assets/` as the desktop app and serves them from `capacitor://localhost`. Google and GitHub sign-in open Apple's sign-in sheet and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app.
+It bundles the same `app/`, `public/` and `assets/` as the desktop app and serves them from `capacitor://localhost`. Google and GitHub sign-in open Apple's sign-in sheet and come back to `com.laforgeos.app://auth`, which must be in Supabase Auth's redirect URLs. Code stays in the desktop app: in the phone app, Code is Remote (`app/js/lib/remote.js`, `app/js/views/remote.js`). The desktop app's Remote page shows a QR code holding a `com.laforgeos.app://pair` link with a fresh 256-bit key; the phone keeps the key, and the two exchange AES-GCM-sealed messages over a Supabase Realtime broadcast channel named after a hash of the key. The desktop acts only for a phone signed in to the same account, and only through Code's own approvals.
 
 ## History
 
