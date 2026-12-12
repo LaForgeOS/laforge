@@ -39,6 +39,7 @@ module.exports = {
     'pty-host.js',
     'search-worker.js',
     'update-check.js',
+    'smoke.js',
     'icons/**/*',
   ],
   // node-pty (Code's terminal) is the one native module. It ships built
@@ -65,5 +66,22 @@ module.exports = {
     extendInfo: {
       NSMicrophoneUsageDescription: 'La Forge uses the microphone only while you dictate into the prompt, from pressing the mic button until you end it.',
     },
+  },
+  // Windows: one installer per chip, unsigned for now, so Windows SmartScreen
+  // asks people to confirm the first run (laforgeos.com/download says how).
+  // Like the Mac files, the names carry no version.
+  win: {
+    icon: '../assets/laforge/laforge-icon-1024.png',
+    target: [{ target: 'nsis', arch: ['x64', 'arm64'] }],
+    artifactName: 'LaForge-win-${arch}.${ext}',
+  },
+  // Installs for the user alone, with no admin prompt, and adds Start menu
+  // and desktop shortcuts named La Forge.
+  nsis: {
+    oneClick: true,
+    perMachine: false,
+    shortcutName: 'La Forge',
+    uninstallDisplayName: 'La Forge',
+    deleteAppDataOnUninstall: false,
   },
 };
