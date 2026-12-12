@@ -78,19 +78,19 @@
       steps: [
         { from: 'gpt', text: 'Read “Changes”' },
         { to: 'qwen', text: 'Started “Release notes”' },
-        { from: 'qwen', text: 'Draft written' },
+        { from: 'qwen', text: 'Wrote a draft' },
         { to: 'claude', text: 'Sent the draft to tighten' },
-        { from: 'claude', text: 'Edits written' }
+        { from: 'claude', text: 'Wrote its edits' }
       ],
-      done: 'The notes are in “Release notes”, drafted on your Mac.'
+      done: 'Your notes are in “Release notes”. Qwen wrote them on your Mac.'
     },
     {
       ask: 'Ask gemma4 and DeepSeek to fix the login bug, then have Claude pick the better fix.',
       steps: [
         { to: 'gemma', text: 'Asked for a fix' },
         { to: 'deepseek', text: 'Asked for a fix' },
-        { from: 'gemma', text: 'Fix proposed' },
-        { from: 'deepseek', text: 'Fix proposed' },
+        { from: 'gemma', text: 'Sent a fix' },
+        { from: 'deepseek', text: 'Sent a fix' },
         { to: 'claude', text: 'Sent both fixes to compare' },
         { from: 'claude', text: 'Picked the gemma4 fix' }
       ],
@@ -103,7 +103,7 @@
         { from: 'mistral', text: 'Read “Hero animation”' },
         { from: 'gemini', text: 'Read “Launch checklist”' }
       ],
-      done: 'Copy is final; one hero pass left.'
+      done: 'The copy is final. The hero needs one more pass.'
     }
   ];
 
@@ -165,12 +165,12 @@
         }, t);
         later(function () {
           if (st.from) restart(core, 'beat');
-          addLine(st.to ? 'NICE → ' + NAMES[id] : 'NICE ← ' + NAMES[id], st.text);
+          addLine(st.to ? 'To ' + NAMES[id] : 'From ' + NAMES[id], st.text);
         }, t + 850);
         later(function () { nodes[id].classList.remove('on'); edges[id].classList.remove('on'); }, t + 1300);
         t += 1350;
       });
-      later(function () { addLine('NICE → You', s.done, true); restart(core, 'beat'); }, t + 200);
+      later(function () { addLine('To you', s.done, true); restart(core, 'beat'); }, t + 200);
       later(function () { scene = (scene + 1) % SCENES.length; play(); }, t + 4200);
     });
   }
