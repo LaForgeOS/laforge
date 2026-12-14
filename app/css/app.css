@@ -1753,16 +1753,23 @@ html:not([data-theme]) .app-main,
 .mobile-bar-btn:hover { color:var(--accent); }
 
 .mobile-bar-btn-nice {
-  display:inline-flex; align-items:center; justify-content:center;
-  /* 24px mark + 10px each side: a 44px tap target, the only way into the
-     menu on a phone. */
-  padding:10px;
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  /* The only way into the menu on a phone: a tinted pill, so it reads as a
+     button, 40px tall in the 48px bar and wider than a 44px tap target. */
+  min-height:40px; padding:0 12px 0 10px;
+  border-radius:var(--radius, 8px);
   color:var(--accent);
+  /* Tinted from the icon's own colour, so it shows on every theme's bar:
+     a grey wash under a black mark, a light one under a white mark. */
+  background:color-mix(in srgb, currentColor 12%, transparent);
   text-decoration:none;
 }
 .mobile-bar-btn-nice:hover { color:var(--accent); opacity:.85; }
+.mobile-bar-btn-nice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+/* The sidebar icon, turned to point the way the sidebar opens. */
+.mobile-bar-open-icon { width:20px; height:20px; display:block; transform:scaleX(-1); }
 .mobile-bar-nice-logo {
-  height:24px; width:24px; fill:currentColor; display:block;
+  height:22px; width:22px; fill:currentColor; display:block;
 }
 
 @media (max-width:768px) {

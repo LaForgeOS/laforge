@@ -387,10 +387,13 @@
 <!-- The open sidebar's edge on desktop and tablet: drag to resize (Resizer). -->
 <div class="pane-resizer side-resizer" data-resize="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" aria-controls="app-sidebar" aria-valuenow="280" tabindex="0"></div>
 
-<!-- Mobile top bar (hidden on desktop): just the La Forge mark, which opens
-     and closes the sidebar, where the chats and the account menu live. -->
+<!-- Mobile top bar (hidden on desktop): one button that opens and closes
+     the sidebar, where the chats and the account menu live. It carries the
+     sidebar icon the desktop uses beside the La Forge mark, so it reads as
+     the menu and not only as a logo. -->
 <div class="app-mobile-bar" id="app-mobile-bar">
   <button type="button" class="mobile-bar-btn mobile-bar-btn-nice" id="mobile-sidebar-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="app-sidebar">
+    <svg class="icon mobile-bar-open-icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-collapse"/></svg>
     <svg class="mobile-bar-nice-logo" aria-hidden="true"><use href="#icon-laforge"/></svg>
   </button>
 </div>
