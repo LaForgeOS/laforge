@@ -363,9 +363,7 @@ const IntegrationsView = (() => {
         return `<div class="intg-list-row ${listMod}" data-cat="${mcp.cat}">
           <div class="intg-list-icon"><svg class="intg-list-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
           <span class="intg-list-name">${mcp.name}${errored ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>` : ''}</span>
-          <span class="intg-list-desc">${mcp.desc}</span>
-          <span class="intg-list-cat mono">${mcp.cat}</span>
-          <span class="intg-list-transport mono">${mcp.transport}</span>
+          <span class="intg-list-desc">${_descFor(mcp, conn)}</span>
           ${_renderActionButton(mcp, conn, 'xs')}
         </div>`;
       }
@@ -390,12 +388,12 @@ const IntegrationsView = (() => {
           <div class="mcp-catalog-icon"><svg class="mcp-catalog-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
           <div class="mcp-catalog-info">
             <span class="mcp-catalog-name">${mcp.name}${errorBadge || scopeBadge}</span>
-            <span class="mcp-catalog-desc">${mcp.desc}</span>
+            <span class="mcp-catalog-desc">${_descFor(mcp, conn)}</span>
           </div>
         </div>
         <div class="mcp-catalog-tools">${toolPills}</div>
         <div class="mcp-catalog-footer">
-          <span class="mcp-catalog-transport mono">${mcp.transport}</span>
+          <span class="mcp-catalog-transport"></span>
           <span class="mcp-catalog-acts">${_renderActionButton(mcp, conn, 'sm')}</span>
         </div>
       </div>`;
@@ -578,6 +576,16 @@ const IntegrationsView = (() => {
     overlay.remove();
     if (onKey) document.removeEventListener('keydown', onKey, true);
     if (back && back.isConnected && back.focus) back.focus();
+  }
+
+  /** The card's description. The catalog's own says "read-only" for
+      connectors La Forge first offered that way, but a connection whose
+      tools can make changes isn't, and its R+W badge says so: drop the
+      "read-only" part there so the card doesn't contradict itself. */
+  function _descFor(mcp, conn) {
+    const tools = conn ? (conn.available_tools || []) : [];
+    if (!tools.some(t => _classifyTool(t) === 'write')) return mcp.desc;
+    return mcp.desc.replace(/\s*—\s*read-only.*$/, '');
   }
 
   /** Derive a "Read only" / "Read + Write" badge from the tool set. */
