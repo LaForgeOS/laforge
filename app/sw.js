@@ -111,8 +111,20 @@ self.addEventListener('install', e => {
 
 // The client posts this when the user accepts the update prompt — activate
 // the waiting worker now, which fires controllerchange and triggers one reload.
+// It may first ask whether it is the only La Forge window open: a page that
+// has only just opened, with nothing else running the old files, takes the
+// update at once instead of showing the prompt.
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (e.data && e.data.type === 'ALONE?' && e.ports && e.ports[0]) {
+    const port = e.ports[0];
+    // A waiting worker controls no window yet, so it counts every app
+    // window of this origin, whichever worker runs it.
+    const scope = new URL(self.registration.scope).pathname;
+    e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(cs => port.postMessage({ alone: cs.filter(c => new URL(c.url).pathname.startsWith(scope)).length <= 1 }))
+      .catch(() => port.postMessage({ alone: false })));
+  }
 });
 
 // Activate — purge ALL old caches

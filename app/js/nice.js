@@ -1902,9 +1902,38 @@ const NICE = (() => {
 
   // A top banner rather than a toast: the prompt stays up until answered, and
   // a floating toast covered the newest chat message for that whole time.
+  // A page that has only just opened, before the user has done anything,
+  // has nothing to lose: when it is the only La Forge window, it takes the
+  // update right away instead of asking. Other windows still running the
+  // old files keep the prompt, and so does a worker too old to answer.
+  const _QUIET_UPDATE_MS = 20000;
+  const _pageOpenedAt = Date.now();
+  let _userActed = false;
+  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { _userActed = true; }, { once: true, capture: true }));
+
+  function _quietUpdate(worker) {
+    return new Promise(resolve => {
+      if (_userActed || Date.now() - _pageOpenedAt > _QUIET_UPDATE_MS || typeof MessageChannel === 'undefined') { resolve(false); return; }
+      const ch = new MessageChannel();
+      const timer = setTimeout(() => resolve(false), 1500);
+      ch.port1.onmessage = (e) => {
+        clearTimeout(timer);
+        resolve(!!(e.data && e.data.alone) && !_userActed);
+      };
+      try { worker.postMessage({ type: 'ALONE?' }, [ch.port2]); } catch (_) { clearTimeout(timer); resolve(false); }
+    });
+  }
+
   function _promptSWUpdate(worker) {
     if (!worker || _updatePrompted) return;
     _updatePrompted = true;
+    _quietUpdate(worker).then(alone => {
+      if (alone) _applySWUpdate();
+      else _showSWUpdateBanner();
+    });
+  }
+
+  function _showSWUpdateBanner() {
     const banner = document.createElement('div');
     banner.id = 'update-banner';
     banner.className = 'app-banner update-banner';
