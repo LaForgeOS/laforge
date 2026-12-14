@@ -8417,6 +8417,10 @@ html:has(.space-reactor) .jv-pp-reactor {
 .alerts-item-title { font-size:.8rem; font-weight:var(--fw-medium); color:var(--text); }
 .alerts-item-time { font-size:var(--text-2xs); color:var(--text-muted); white-space:nowrap; }
 .alerts-item-msg { font-size:.75rem; color:var(--text-muted); margin:2px 0 0; }
+/* A long alert shows four lines until it is clicked open. */
+.alerts-item-msg { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
+.alerts-item.open .alerts-item-msg { display:block; -webkit-line-clamp:unset; }
+.alerts-item--long { cursor:pointer; }
 
 /* ═══════════════════════════════════════════════════════════════════
    PHASE G: Mobile & Accessibility Styles

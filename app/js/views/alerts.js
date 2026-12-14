@@ -25,7 +25,7 @@ const AlertsView = (() => {
           ${notifs.some(n => !n.read) ? '<button class="btn btn-sm" id="alerts-mark-all">Mark all read</button>' : ''}
         </div>
         <div class="alerts-list" id="alerts-list">
-          ${notifs.length ? notifs.map(n => _renderItem(n)).join('') : '<div class="alerts-empty"><p>No alerts yet.</p><p class="text-muted">Notifications from missions, agents, and system events will appear here.</p></div>'}
+          ${notifs.length ? notifs.map(n => _renderItem(n)).join('') : '<div class="alerts-empty"><p>No alerts yet.</p><p class="text-muted">Alerts about your chats, scheduled chats and account show up here.</p></div>'}
         </div>
       </div>
     `;
@@ -37,11 +37,17 @@ const AlertsView = (() => {
       render(el);
     });
 
-    // Mark individual read
-    el.querySelectorAll('.alerts-item.unread').forEach(item => {
+    // A click opens a long alert in full and marks it read. The list isn't
+    // drawn again, so the alert stays open.
+    el.querySelectorAll('.alerts-item').forEach(item => {
+      const msg = item.querySelector('.alerts-item-msg');
+      if (msg && msg.scrollHeight > msg.clientHeight + 1) item.classList.add('alerts-item--long');
       item.addEventListener('click', () => {
+        if (item.classList.contains('alerts-item--long')) item.classList.toggle('open');
+        if (!item.classList.contains('unread')) return;
+        item.classList.remove('unread');
         if (typeof Notify !== 'undefined') Notify.markRead(item.dataset.id);
-        render(el);
+        if (!el.querySelector('.alerts-item.unread')) document.getElementById('alerts-mark-all')?.remove();
       });
     });
   }
@@ -50,16 +56,16 @@ const AlertsView = (() => {
     const t = TYPES[n.type] || TYPES.system;
     const time = _timeAgo(n.created_at);
     return `
-      <div class="alerts-item ${n.read ? '' : 'unread'}" data-id="${n.id}">
+      <div class="alerts-item ${n.read ? '' : 'unread'}" data-id="${Utils.escAttr(String(n.id ?? ''))}">
         <div class="alerts-item-icon" style="color:${t.color}">
           <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="${t.icon}"/></svg>
         </div>
         <div class="alerts-item-body">
           <div class="alerts-item-top">
-            <span class="alerts-item-title">${n.title || ''}</span>
+            <span class="alerts-item-title">${Utils.esc(n.title || '')}</span>
             <span class="alerts-item-time">${time}</span>
           </div>
-          <p class="alerts-item-msg">${n.message || ''}</p>
+          <p class="alerts-item-msg">${Utils.esc(n.message || '')}</p>
         </div>
       </div>
     `;
