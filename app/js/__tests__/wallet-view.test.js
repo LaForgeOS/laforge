@@ -43,6 +43,25 @@ describe('WalletView', () => {
     expect(WalletView.title).toBe('Billing');
   });
 
+  it('paints nothing once the page is left while the balance is still loading', async () => {
+    vi.useFakeTimers();
+    try {
+      State._reset();
+      State.set('user', USER);
+      localStorage.setItem('sb-test-auth-token', '{"access_token":"x"}');
+      const el = document.createElement('div');
+      el.innerHTML = '<p id="next-page">Security</p>';
+      const done = WalletView.render(el); // waits for a balance that hasn't come
+      WalletView.destroy();               // the user moves on to another page
+      await vi.advanceTimersByTimeAsync(3500);
+      await done;
+      expect(el.querySelector('#next-page')).not.toBeNull();
+    } finally {
+      localStorage.removeItem('sb-test-auth-token');
+      vi.useRealTimers();
+    }
+  });
+
   it('shows no plans or add-ons anywhere', async () => {
     const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(10_000_000) } });
     expect(el.textContent).not.toMatch(/NICE Pro|Upgrade to Pro|Cancel Pro|add-on/i); // Kimi K3.1 Pro is a model's name

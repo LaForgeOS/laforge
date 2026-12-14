@@ -94,7 +94,11 @@ const WalletView = (() => {
     // another account's, or a balance that has since moved.
     _personal = null; _low = false; _pace = null; _summary = null;
     const seq = ++_renders;
-    try { await _awaitBalance(); } catch { /* ignore */ }
+    // Someone signed out has no balance coming: don't hold the page for it.
+    if (Utils.hasAuthSession()) { try { await _awaitBalance(); } catch { /* ignore */ } }
+    // Left for another page while the balance loaded: this page is gone,
+    // and the page now open owns the view.
+    if (seq !== _renders) return;
     if (typeof UpgradeModal !== 'undefined' && UpgradeModal.checkReturn) UpgradeModal.checkReturn();
 
     const user = State.get('user');
@@ -598,7 +602,7 @@ const WalletView = (() => {
     `;
   }
 
-  function destroy() { if (_offBalance) _offBalance(); _summary = null; }
+  function destroy() { _renders++; if (_offBalance) _offBalance(); _summary = null; }
 
   return { title, render, destroy, paceText, tokensLeft: _moreTokens };
 })();
