@@ -224,5 +224,52 @@ const Utils = (() => {
     if (window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener('resize', soon);
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, KEYS };
+  /* A dialog keeps the keyboard while it is up. Focus moves into the box,
+     Tab and Shift+Tab stay inside it, Escape asks it to close, and when it
+     closes focus goes back to whatever had it before. Returns the function
+     that lets go: call it when the dialog closes.
+       opts.onEscape  called on Escape (leave out for a box Escape must not close)
+       opts.first     the element to focus first, or its selector (default: the first stop) */
+  const _STOPS = 'a[href], button, input, select, textarea, [tabindex]';
+  function _shown(node, box) {
+    for (let n = node; n && n.nodeType === 1; n = n.parentElement) {
+      if (n.hidden || n.inert || getComputedStyle(n).display === 'none') return false;
+      if (n === box) break;
+    }
+    return true;
+  }
+  function holdFocus(box, opts = {}) {
+    const back = document.activeElement;
+    const stops = () => [...box.querySelectorAll(_STOPS)].filter(n => !n.disabled && n.tabIndex >= 0 && n.type !== 'hidden' && _shown(n, box));
+    const onKey = (e) => {
+      // A box opened over this one (a confirm) has the keyboard, not this one.
+      const over = e.target && e.target.closest ? e.target.closest('[aria-modal="true"]') : null;
+      if (over && !box.contains(over) && !over.contains(box)) return;
+      if (e.key === 'Escape') {
+        if (!opts.onEscape) return;
+        e.preventDefault(); e.stopPropagation();
+        opts.onEscape();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = stops();
+      if (!list.length) { e.preventDefault(); return; }
+      const at = list.indexOf(document.activeElement);
+      if (e.shiftKey && at <= 0) { e.preventDefault(); list[list.length - 1].focus(); }
+      else if (!e.shiftKey && (at === -1 || at === list.length - 1)) { e.preventDefault(); list[0].focus(); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    const start = (opts.first && (typeof opts.first === 'string' ? box.querySelector(opts.first) : opts.first)) || stops()[0];
+    if (start) start.focus();
+    else { if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1'); box.focus(); }
+    let held = true;
+    return function release() {
+      if (!held) return;
+      held = false;
+      document.removeEventListener('keydown', onKey, true);
+      if (back && back !== document.body && back.isConnected && back.focus) back.focus();
+    };
+  }
+
+  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, KEYS };
 })();

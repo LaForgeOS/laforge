@@ -8,6 +8,7 @@ const CommandPalette = (() => {
   let _results = [];
   let _selectedIdx = 0;
   let _el = null;
+  let _release = null; // lets go of the keyboard when the palette closes
 
   // Static commands (nav + UI actions) are defined once on the command bus
   // via NavCommands (command bus Phase 2); the palette projects them and
@@ -27,7 +28,7 @@ const CommandPalette = (() => {
     _el.className = 'cmd-palette';
     _el.innerHTML = `
       <div class="cmd-palette-backdrop"></div>
-      <div class="cmd-palette-box">
+      <div class="cmd-palette-box" role="dialog" aria-modal="true" aria-label="Search and commands">
         <div class="cmd-palette-input-wrap">
           <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
           <input type="text" class="cmd-palette-input" id="cmd-input" placeholder="Search chats, projects and actions…" autocomplete="off" />
@@ -68,18 +69,22 @@ const CommandPalette = (() => {
   }
 
   function open() {
+    if (_isOpen) return;
     _isOpen = true;
     _el.classList.add('open');
     _selectedIdx = 0;
     const input = document.getElementById('cmd-input');
     input.value = '';
-    input.focus();
+    // Tab stays in the palette, and closing it puts focus back where it
+    // was (Utils.holdFocus).
+    _release = Utils.holdFocus(_el.querySelector('.cmd-palette-box'), { onEscape: close, first: '#cmd-input' });
     _search('');
   }
 
   function close() {
     _isOpen = false;
     _el.classList.remove('open');
+    if (_release) { _release(); _release = null; }
   }
 
   function _search(query) {
