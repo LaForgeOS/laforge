@@ -100,7 +100,11 @@ const Router = (() => {
   function _notFound(p) {
     return {
       title: 'Page Not Found',
-      render: (el) => { el.innerHTML = `<div class="app-empty"><h2>Page Not Found</h2><p>No view for <code>${Utils.esc(p)}</code></p></div>`; },
+      render: (el) => {
+        el.innerHTML = `<div class="app-empty"><h2>Page Not Found</h2>`
+          + `<p>There is no page at <code>${Utils.esc(p)}</code>. The link may be old or mistyped.</p>`
+          + `<div class="app-empty-acts"><a href="#/" class="btn btn-primary btn-sm">New chat</a></div></div>`;
+      },
     };
   }
 

@@ -55,6 +55,9 @@ describe('Router on a route with no view', () => {
     RealRouter.refresh();
     expect(spaceView.destroy).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain('Page Not Found');
+    // It names the address and offers a way on, in plain words.
+    expect(host.textContent).toContain('There is no page at /no-such-place');
+    expect(host.querySelector('a[href="#/"]').textContent).toBe('New chat');
     expect(document.getElementById('app-fixed-tabs').children).toHaveLength(0);
     expect(document.title).toBe('Page Not Found — La Forge');
     expect(document.getElementById('app-page-title').textContent).toBe('Page Not Found');

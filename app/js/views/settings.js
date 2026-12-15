@@ -22,17 +22,17 @@ const SettingsView = (() => {
     el.innerHTML = `
       <div class="app-empty">
         <svg class="app-empty-icon" fill="none" stroke="currentColor" stroke-width="1.2"><use href="#icon-profile"/></svg>
-        <h2>Sign In Required</h2>
-        <p>Sign in to access settings.</p>
+        <h2>Sign in to open Settings</h2>
+        <p>Your settings are kept with your account.</p>
         <div class="app-empty-acts">
           ${useModal
-            ? '<button type="button" class="btn btn-primary btn-sm" data-auth-prompt>Sign In</button>'
-            : '<a href="#/profile" class="btn btn-primary btn-sm">Sign In</a>'}
+            ? '<button type="button" class="btn btn-primary btn-sm" data-auth-prompt>Sign in</button>'
+            : '<a href="#/profile" class="btn btn-primary btn-sm">Sign in</a>'}
         </div>
       </div>
     `;
     el.querySelector('[data-auth-prompt]')?.addEventListener('click', () => {
-      AuthModal.open('Sign in to access settings');
+      AuthModal.open('Sign in to open Settings');
     });
   }
 

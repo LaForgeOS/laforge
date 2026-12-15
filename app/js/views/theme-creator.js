@@ -97,7 +97,7 @@ const ThemeCreatorView = (() => {
   // This is NOT a theme — just a lightweight appearance preset.
 
   function _generateCode() {
-    const colors = CSS_VARS.map(v => (_liveValues[v.key] || v.default).replace('#', ''));
+    const colors = CSS_VARS.map(v => _toHex(_liveValues[v.key], v.default).replace('#', ''));
     const hIdx = FONT_OPTIONS.findIndex(f => f.value === _liveValues['--font-h']) || 0;
     const bIdx = FONT_OPTIONS.findIndex(f => f.value === _liveValues['--font-b']) || 0;
     const radius = parseInt(_liveValues['--radius']) || 0;
@@ -191,8 +191,8 @@ const ThemeCreatorView = (() => {
               <div class="tc-field">
                 <label class="tc-label" for="tc-c${v.key}">${v.label}</label>
                 <div class="tc-color-row">
-                  <input type="color" class="tc-color" id="tc-c${v.key}" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" />
-                  <input type="text" class="tc-hex" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" maxlength="7" aria-label="${Utils.escAttr(v.label)} hex code" />
+                  <input type="color" class="tc-color" id="tc-c${v.key}" data-var="${v.key}" value="${Utils.escAttr(_toHex(_liveValues[v.key], v.default))}" />
+                  <input type="text" class="tc-hex" data-var="${v.key}" value="${Utils.escAttr(_toHex(_liveValues[v.key], ''))}" placeholder="none" maxlength="7" aria-label="${Utils.escAttr(v.label)} hex code" />
                 </div>
               </div>
             `).join('')}
@@ -473,6 +473,18 @@ const ThemeCreatorView = (() => {
     _liveValues['--card-radius'] = style.getPropertyValue('--card-radius').trim() || '0px';
     _liveValues['--btn-radius'] = style.getPropertyValue('--btn-radius').trim() || '0px';
     _liveValues['--prompt-radius'] = style.getPropertyValue('--prompt-radius').trim() || '0px';
+  }
+
+  // A colour field and a settings code both need #rrggbb, and a theme can
+  // set one of these to "transparent" (NICE's border) or a short #rgb.
+  // Those become the long form, or the field's default when they are not a
+  // hex colour at all. The theme's own value stays in _liveValues, so a
+  // saved preset keeps a transparent border transparent.
+  function _toHex(val, fallback) {
+    val = String(val || '');
+    if (val.startsWith('rgb')) val = _rgbToHex(val);
+    if (/^#[0-9a-f]{3}$/i.test(val)) val = '#' + val.slice(1).replace(/./g, '$&$&');
+    return /^#[0-9a-f]{6}$/i.test(val) ? val : fallback;
   }
 
   function _rgbToHex(rgb) {
