@@ -53,7 +53,7 @@ const SettingsView = (() => {
 
         <!-- Appearance -->
         <div class="settings-section settings-collapsible">
-          <h3 class="settings-section-title settings-collapse-toggle" data-collapsed="true">
+          <h3 class="settings-section-title settings-collapse-toggle" aria-level="2" data-collapsed="true">
             <span>Appearance</span>
             <svg class="icon icon-sm settings-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
           </h3>
@@ -62,7 +62,7 @@ const SettingsView = (() => {
 
         <!-- Chats on every device (ChatSync) -->
         ${typeof ChatSync !== 'undefined' && State.get('user') ? `<div class="settings-section" id="settings-chats">
-          <h3 class="settings-section-title">Chats</h3>
+          <h3 class="settings-section-title" aria-level="2">Chats</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sync chats with your account</span>
@@ -77,7 +77,7 @@ const SettingsView = (() => {
 
         <!-- Memory (MemoryStore) -->
         ${typeof MemoryStore !== 'undefined' ? `<div class="settings-section" id="settings-memory">
-          <h3 class="settings-section-title">Memory</h3>
+          <h3 class="settings-section-title" aria-level="2">Memory</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Use memory in chats</span>
@@ -97,7 +97,7 @@ const SettingsView = (() => {
 
         <!-- Notifications -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Notifications</h3>
+          <h3 class="settings-section-title" aria-level="2">Notifications</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Push Notifications</span>
@@ -122,7 +122,7 @@ const SettingsView = (() => {
 
         <!-- Notification Categories -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Notification Categories</h3>
+          <h3 class="settings-section-title" aria-level="2">Notification Categories</h3>
           ${[
             { key:'system', label:'System', desc:'General system notifications.' },
           ].map(cat => {
@@ -153,7 +153,7 @@ const SettingsView = (() => {
 
         <!-- Display -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Display</h3>
+          <h3 class="settings-section-title" aria-level="2">Display</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Language</span>
@@ -177,7 +177,7 @@ const SettingsView = (() => {
 
         <!-- Credit -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Credit</h3>
+          <h3 class="settings-section-title" aria-level="2">Credit</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Balance</span>
@@ -196,7 +196,7 @@ const SettingsView = (() => {
 
         <!-- Shortcuts -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Shortcuts</h3>
+          <h3 class="settings-section-title" aria-level="2">Shortcuts</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Keyboard Shortcuts</span>
@@ -210,7 +210,7 @@ const SettingsView = (() => {
              they can opt out. The offer itself waits for wording that fits
              La Forge (it described missions). -->
         <div class="settings-section" id="set-privacy-section" hidden>
-          <h3 class="settings-section-title">Privacy & Data</h3>
+          <h3 class="settings-section-title" aria-level="2">Privacy & Data</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Help improve La Forge</span>
@@ -225,7 +225,7 @@ const SettingsView = (() => {
 
         <!-- Data Management -->
         <div class="settings-section">
-          <h3 class="settings-section-title">Data Management</h3>
+          <h3 class="settings-section-title" aria-level="2">Data Management</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Export Data</span>
@@ -245,7 +245,7 @@ const SettingsView = (() => {
 
         <!-- Danger Zone -->
         <div class="settings-section settings-danger">
-          <h3 class="settings-section-title">Danger Zone</h3>
+          <h3 class="settings-section-title" aria-level="2">Danger Zone</h3>
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Reset All Settings</span>

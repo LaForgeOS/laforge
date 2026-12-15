@@ -124,7 +124,7 @@ const ThemesView = (() => {
           return `
         <section class="themes-section" data-section="${s.id}">
           <div class="themes-section-hdr">
-            <h3 class="themes-section-title">${_esc(s.title)}</h3>
+            <h3 class="themes-section-title" aria-level="2">${_esc(s.title)}</h3>
             <p class="themes-section-note">${_esc(s.note)}</p>
           </div>
           <div class="${grid} themes-grid">
@@ -135,7 +135,7 @@ const ThemesView = (() => {
 
         <section class="themes-section themes-section-own">
           <div class="themes-section-hdr">
-            <h3 class="themes-section-title">Font</h3>
+            <h3 class="themes-section-title" aria-level="2">Font</h3>
             <p class="themes-section-note">Set one font for every theme, or keep each theme's own.</p>
           </div>
           <div class="themes-fonts" role="group" aria-label="Font">
@@ -145,7 +145,7 @@ const ThemesView = (() => {
 
         <section class="themes-section themes-section-own">
           <div class="themes-section-hdr">
-            <h3 class="themes-section-title">Make your own</h3>
+            <h3 class="themes-section-title" aria-level="2">Make your own</h3>
             <p class="themes-section-note">Pick your own colors, fonts and corners in the Theme Editor.</p>
           </div>
           <a class="btn btn-sm" href="#/theme-editor">Open the Theme Editor</a>

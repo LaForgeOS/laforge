@@ -19,6 +19,8 @@ const QuickNotes = (() => {
     _panelEl = document.createElement('div');
     _panelEl.className = 'qn-panel';
     _panelEl.id = 'quick-notes-panel';
+    _panelEl.setAttribute('role', 'region');
+    _panelEl.setAttribute('aria-label', 'Quick Notes');
     _panelEl.innerHTML = `
       <div class="qn-header">
         <span class="qn-title">Quick Notes</span>

@@ -141,7 +141,7 @@ const WalletView = (() => {
 
         <section class="wallet-section">
           <div class="wallet-card">
-            <div class="wallet-card-head"><h3 class="wallet-section-title">Add credit</h3><span class="wallet-label">Bigger buys come with bonus credit</span></div>
+            <div class="wallet-card-head"><h3 class="wallet-section-title" aria-level="2">Add credit</h3><span class="wallet-label">Bigger buys come with bonus credit</span></div>
             <input type="range" class="wallet-slider" id="wallet-slider" min="0" max="${stops.length - 1}" step="1" value="${_stopFor(start)}" aria-label="Credit to buy" aria-valuetext="${_whole(start)}">
             <div class="wallet-slider-ends" aria-hidden="true"><span>${_whole(TokenConfig.DOLLARS_MIN)}</span><span>${_whole(TokenConfig.DOLLARS_MAX)}</span></div>
             <div class="wallet-buy-readout">
@@ -160,7 +160,7 @@ const WalletView = (() => {
 
         <section class="wallet-section">
           <div class="wallet-card">
-            <h3 class="wallet-section-title">What a task costs</h3>
+            <h3 class="wallet-section-title" aria-level="2">What a task costs</h3>
             <div class="wallet-task-pick">
               <select id="wallet-task-model" aria-label="Model">${models.map(m => `<option value="${Utils.escAttr(m.id)}"${m.id === sonnet ? ' selected' : ''}>${_esc(m.name)}</option>`).join('')}</select>
               <select id="wallet-task-kind" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
@@ -172,7 +172,7 @@ const WalletView = (() => {
 
         <section class="wallet-section">
           <div class="wallet-card">
-            <div class="wallet-card-head"><h3 class="wallet-section-title">Prices</h3><span class="wallet-label">Per 1M text tokens, in and out</span></div>
+            <div class="wallet-card-head"><h3 class="wallet-section-title" aria-level="2">Prices</h3><span class="wallet-label">Per 1M text tokens, in and out</span></div>
             <div class="wallet-prices" role="table" aria-label="Price on each model">
               ${models.map(m => {
                 const pair = TokenConfig.ratePair(m.id);
@@ -189,7 +189,7 @@ const WalletView = (() => {
 
         ${user ? `
         <section class="wallet-section">
-          <h3 class="wallet-section-title">Usage</h3>
+          <h3 class="wallet-section-title" aria-level="2">Usage</h3>
           <p class="wallet-section-sub">What replies cost in the last 30 days. The free models aren't counted.</p>
           <div class="wallet-usage" id="wallet-usage">
             <p class="wallet-empty">Loading usage…</p>
@@ -197,7 +197,7 @@ const WalletView = (() => {
         </section>
 
         <section class="wallet-section">
-          <h3 class="wallet-section-title">History</h3>
+          <h3 class="wallet-section-title" aria-level="2">History</h3>
           <p class="wallet-section-sub">Credit you added, and any refunds.</p>
           <div class="wallet-transactions" id="wallet-transactions">
             <p class="wallet-empty">Loading history…</p>
