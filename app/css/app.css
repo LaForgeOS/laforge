@@ -5995,6 +5995,9 @@ html:has(.space-reactor) .jv-pp-reactor {
 .err-boundary-icon { font-size:2.5rem; opacity:.5; }
 .err-boundary-title { font-family:var(--font-d, var(--font-h)); font-size:1.1rem; color:var(--text); margin:0; }
 .err-boundary-msg { font-size:.82rem; color:var(--text-muted); margin:0; }
+.err-boundary-more { max-width:100%; font-size:var(--text-xs); color:var(--text-muted); }
+.err-boundary-more summary { cursor:pointer; }
+.err-boundary-more pre { margin-top:8px; text-align:left; }
 .err-boundary-detail {
   background:var(--bg-alt); border:1px solid var(--border); border-radius:var(--radius);
   padding:10px 14px; font-family:var(--font-b); font-size:.68rem; color:var(--color-error);

@@ -168,12 +168,7 @@ const Router = (() => {
       _el.scrollTop = 0;
       _currentView = view;
       _drawHead(view, title);
-      try {
-        if (view.render) view.render(_el, params);
-      } catch (err) {
-        console.error('[NICE] View render error on %s:', p, err);
-        _showError(p, err);
-      }
+      _draw(view, params, p);
     } else {
       // Animated transition
       _el.classList.add('view-exit');
@@ -184,17 +179,29 @@ const Router = (() => {
         _el.classList.remove('view-exit');
         _currentView = view;
         _drawHead(view, title);
-        try {
-          if (view.render) view.render(_el, params);
-        } catch (err) {
-          console.error('[NICE] View render error on %s:', p, err);
-          _showError(p, err);
-        }
+        _draw(view, params, p);
         requestAnimationFrame(() => {
           _el.classList.add('view-enter');
           setTimeout(() => _el.classList.remove('view-enter'), 200);
         });
       }, 120);
+    }
+  }
+
+  /* Draw a view. A render that throws shows the error page. So does one
+     that hands back a promise which fails later (Billing's render is
+     async: its failure went unhandled and left a blank page), as long as
+     its page is still the one showing. */
+  function _draw(view, params, p) {
+    const fail = (err) => {
+      console.error('[NICE] View render error on %s:', p, err);
+      if (_currentView === view) _showError(p, err);
+    };
+    try {
+      const out = view.render ? view.render(_el, params) : null;
+      if (out && typeof out.then === 'function') out.then(null, fail);
+    } catch (err) {
+      fail(err);
     }
   }
 
@@ -243,8 +250,11 @@ const Router = (() => {
     return '<div class="err-boundary">' +
       '<div class="err-boundary-icon">\u26A0</div>' +
       '<h2 class="err-boundary-title">Something went wrong</h2>' +
-      '<p class="err-boundary-msg">Failed to render <code>' + _e(path) + '</code></p>' +
-      '<pre class="err-boundary-detail">' + _e(err.message || err) + '</pre>' +
+      '<p class="err-boundary-msg">' + _e(typeof Utils !== 'undefined' && Utils.isNetworkError(err)
+        ? Utils.plainError(err)
+        : 'This page could not be shown. Try again, or reload La Forge.') + '</p>' +
+      '<details class="err-boundary-more"><summary>Technical details</summary>' +
+        '<pre class="err-boundary-detail">' + _e(path) + '\n' + _e((err && err.message) || err) + '</pre></details>' +
       '<div class="err-boundary-actions">' +
         '<button type="button" class="btn btn-sm btn-primary" data-err-action="retry">Retry</button>' +
         '<button type="button" class="btn btn-sm" data-err-action="reload">Reload</button>' +

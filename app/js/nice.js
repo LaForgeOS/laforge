@@ -2288,7 +2288,7 @@ const NICE = (() => {
       // Log to DB
       _logErrorToDb({ message, stack: reason?.stack, source: 'unhandledrejection' });
       // Suppress Supabase/network errors from notification spam
-      if (/supabase|fetch|network|CORS|ERR_|Failed to fetch/i.test(message)) return;
+      if (/supabase|fetch|network|CORS|ERR_|Failed to fetch|Load failed/i.test(message)) return;
       if (typeof Notify !== 'undefined') {
         Notify.send({ title: 'Async Error', message: message.slice(0, 80), type: 'system' });
       }
@@ -2512,6 +2512,22 @@ const NICE = (() => {
     document.documentElement.style.setProperty('--app-banner-height', stack.offsetHeight + 'px');
   }
 
+  /* A strip that says the device is offline, for as long as it is. The app
+     said nothing: pages just failed one by one. */
+  function _syncOffline() {
+    const off = navigator.onLine === false;
+    const have = document.getElementById('offline-banner');
+    if (!off) { if (have) _removeBanner('offline-banner'); return; }
+    if (have) return;
+    const banner = document.createElement('div');
+    banner.id = 'offline-banner';
+    banner.className = 'app-banner offline-banner';
+    banner.setAttribute('role', 'status');
+    banner.textContent = "You're offline. Your chats on this device are still here. New replies need a connection.";
+    _bannerStack().append(banner);
+    _updateBannerHeight();
+  }
+
   function _bannerStack() {
     let stack = document.getElementById('app-banners');
     if (stack) return stack;
@@ -2693,6 +2709,9 @@ const NICE = (() => {
     _initAdminSurfaces();
     _initRoutes();
     _registerSW();
+    window.addEventListener('online', _syncOffline);
+    window.addEventListener('offline', _syncOffline);
+    _syncOffline();
     _initPWAInstall();
     Notify.init();
 
@@ -2817,5 +2836,20 @@ const NICE = (() => {
   return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus };
 })();
 
-/* ── Boot ── */
-document.addEventListener('DOMContentLoaded', NICE.init);
+/* ── Boot ──
+   The app is many separate scripts. If one fails to arrive (a weak
+   connection, a server hiccup), starting up throws part-way and the page
+   was left blank with nothing said. Say so, with a way to try again. */
+document.addEventListener('DOMContentLoaded', () => {
+  try {
+    NICE.init();
+  } catch (err) {
+    console.error('[NICE] Startup failed:', err);
+    const view = document.getElementById('app-view');
+    if (!view || view.children.length) return;
+    view.innerHTML = '<div class="app-empty" role="alert"><h2>La Forge did not finish loading</h2>'
+      + '<p>Part of the app did not arrive, most often because of a weak connection.</p>'
+      + '<div class="app-empty-acts"><button type="button" class="btn btn-primary btn-sm">Reload</button></div></div>';
+    view.querySelector('button').addEventListener('click', () => location.reload());
+  }
+});
