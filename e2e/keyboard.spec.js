@@ -1,0 +1,89 @@
+import { test, expect } from '@playwright/test';
+
+/**
+ * The app by keyboard alone. Pinned:
+ *   - the skip link moves focus into the page and leaves the address alone
+ *     (it once went to "#app-view", which the router showed as Page Not Found),
+ *   - the shortcut list and the command palette are dialogs: focus moves
+ *     in, Tab stays inside, Escape closes them and focus goes back,
+ *   - on a phone the closed menu cannot be tabbed into, the page under the
+ *     open menu cannot either, and Escape closes the menu,
+ *   - on a phone a new project is named in the menu, opened for the naming.
+ */
+
+const ready = (page) => page.waitForFunction(() => typeof NICE !== 'undefined' && !!document.querySelector('#app-view > *'), null, { timeout: 30000 });
+const active = (page) => page.evaluate(() => { const a = document.activeElement; return a ? (a.id ? '#' + a.id : a.className || a.tagName) : null; });
+
+test.describe('keyboard, desktop', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route(/supabase\.co\//, route => route.abort());
+    await page.goto('./#/models');
+    await ready(page);
+  });
+
+  test('the skip link moves focus into the page and keeps the address', async ({ page }) => {
+    await page.locator('.skip-to-content').focus();
+    await page.keyboard.press('Enter');
+    expect(await active(page)).toBe('#app-view');
+    expect(await page.evaluate(() => location.hash)).toBe('#/models');
+    await expect(page.locator('#app-view')).not.toContainText('Page Not Found');
+  });
+
+  test('the shortcut list takes focus, closes on Escape and gives focus back', async ({ page }) => {
+    await page.locator('#side-more-btn').focus();
+    await page.evaluate(() => Keyboard.showHelp());
+    const dialog = page.locator('#shortcut-help [role="dialog"]');
+    await expect(dialog).toBeVisible();
+    expect(await page.evaluate(() => document.querySelector('#shortcut-help').contains(document.activeElement))).toBe(true);
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.querySelector('#shortcut-help').contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(await active(page)).toBe('#side-more-btn');
+  });
+
+  test('the command palette keeps Tab inside and gives focus back', async ({ page }) => {
+    await page.locator('#side-more-btn').focus();
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByRole('dialog', { name: 'Search and commands' })).toBeVisible();
+    expect(await active(page)).toBe('#cmd-input');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]'))).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await active(page)).toBe('#side-more-btn');
+  });
+});
+
+test.describe('keyboard, phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route(/supabase\.co\//, route => route.abort());
+    await page.goto('./#/');
+    await ready(page);
+  });
+
+  test('the closed menu is out of reach, and the open one holds the page still', async ({ page }) => {
+    // Tab through the whole page: nothing in the closed menu takes focus.
+    const inMenu = await page.evaluate(() => [...document.querySelectorAll('#app-sidebar a, #app-sidebar button')].some(n => n.checkVisibility({ visibilityProperty: true })));
+    expect(inMenu).toBe(false);
+    await page.locator('#mobile-sidebar-toggle').click();
+    await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
+    await expect.poll(() => page.evaluate(() => document.querySelector('.app-main').inert)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/open/);
+    expect(await page.evaluate(() => document.querySelector('.app-main').inert)).toBe(false);
+  });
+
+  test('a new project is named in the menu, which opens for it and closes after', async ({ page }) => {
+    await page.evaluate(() => NiceChatView.newProject());
+    await expect(page.locator('.side-rename')).toBeVisible();
+    await expect(page.locator('.side-rename')).toBeFocused();
+    await page.keyboard.type('Launch site');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/open/);
+    expect(await page.evaluate(() => ChatStore.projects().some(p => p.name === 'Launch site'))).toBe(true);
+  });
+});

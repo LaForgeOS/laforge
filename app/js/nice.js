@@ -1219,6 +1219,12 @@ const NICE = (() => {
     const item = conductor ? {} : kind === 'project' ? ChatStore.project(id) : ChatStore.chat(id);
     if (!row || !item) { _renaming = null; return; }
     _renaming = { kind, id };
+    // On a phone the closed menu is off screen and out of reach (New
+    // project on the chat page starts a naming there). Open it for the
+    // naming and close it after, so the name is typed where it can be seen.
+    const side = document.getElementById('app-sidebar');
+    const opened = !!side && _isMobile() && !side.classList.contains('open');
+    if (opened) side.classList.add('open');
     row.classList.add('is-renaming');
     const input = document.createElement('input');
     input.type = 'text';
@@ -1241,6 +1247,7 @@ const NICE = (() => {
       }
       _renderSidebarChats();
       document.querySelector(`#side-ships .side-ship-more[data-${kind}="${CSS.escape(id)}"]`)?.focus();
+      if (opened) side.classList.remove('open');
     };
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
