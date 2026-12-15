@@ -9,6 +9,7 @@ import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
 if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+if (!globalThis.CSS) globalThis.CSS = { escape: v => String(v) };
 loadModule('lib/cselect.js');
 
 function mountAt(top) {
@@ -30,6 +31,16 @@ beforeEach(() => {
 });
 
 describe('CSelect', () => {
+  it('names its button by what it picks and the option shown, and follows a change', () => {
+    document.body.innerHTML = CSelect.html('cs', 'Model', [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], 'a');
+    const trigger = document.querySelector('#cs .bp-cselect-trigger');
+    const name = () => trigger.getAttribute('aria-labelledby').split(' ').map(id => document.getElementById(id).textContent).join(' ');
+    expect(trigger.hasAttribute('aria-label')).toBe(false);
+    expect(name()).toBe('Model A');
+    CSelect.set('cs', 'b');
+    expect(name()).toBe('Model B');
+  });
+
   it('opens below a trigger with room under it', () => {
     const menu = mountAt(100);
     expect(menu.hidden).toBe(false);

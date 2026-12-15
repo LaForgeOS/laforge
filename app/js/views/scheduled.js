@@ -157,7 +157,7 @@ const ScheduledView = (() => {
     const cap = ((s ? s.monthly_cap_micros : ChatSchedules.CAP_DEFAULT) / 1e6).toFixed(2);
     return `
       <form class="settings-section sched-form" id="sched-form" novalidate>
-        <h3 class="settings-section-title">${s ? 'Change scheduled chat' : 'New scheduled chat'}</h3>
+        <h3 class="settings-section-title" aria-level="2">${s ? 'Change scheduled chat' : 'New scheduled chat'}</h3>
         <label class="sched-field"><span>Name</span>
           <input type="text" name="title" class="memory-input" maxlength="${ChatSchedules.TITLE_MAX}" value="${_attr(s ? s.title : '')}" placeholder="Morning GitHub summary" required /></label>
         <label class="sched-field"><span>Message</span>

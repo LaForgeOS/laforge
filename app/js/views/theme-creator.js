@@ -189,10 +189,10 @@ const ThemeCreatorView = (() => {
           <div class="tc-grid tc-grid--colors">
             ${CSS_VARS.map(v => `
               <div class="tc-field">
-                <label class="tc-label">${v.label}</label>
+                <label class="tc-label" for="tc-c${v.key}">${v.label}</label>
                 <div class="tc-color-row">
-                  <input type="color" class="tc-color" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" />
-                  <input type="text" class="tc-hex" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" maxlength="7" />
+                  <input type="color" class="tc-color" id="tc-c${v.key}" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" />
+                  <input type="text" class="tc-hex" data-var="${v.key}" value="${Utils.escAttr(_liveValues[v.key] || v.default)}" maxlength="7" aria-label="${Utils.escAttr(v.label)} hex code" />
                 </div>
               </div>
             `).join('')}
@@ -204,43 +204,43 @@ const ThemeCreatorView = (() => {
           <h2 class="tc-panel-title">Typography & Effects</h2>
           <div class="tc-grid tc-grid--typo">
             <div class="tc-field">
-              <label class="tc-label">Heading Font</label>
+              <label class="tc-label" for="tc-font-h">Heading Font</label>
               ${_fontSelectHTML('tc-font-h', _liveValues['--font-h'])}
             </div>
             <div class="tc-field">
-              <label class="tc-label">Body Font</label>
+              <label class="tc-label" for="tc-font-b">Body Font</label>
               ${_fontSelectHTML('tc-font-b', _liveValues['--font-b'])}
             </div>
             <div class="tc-field">
-              <label class="tc-label">Border Radius</label>
+              <label class="tc-label" for="tc-radius">Border Radius</label>
               <div class="tc-range-row">
                 <input type="range" class="tc-range" id="tc-radius" min="0" max="20" value="${parseInt(_liveValues['--radius']) || 0}" />
                 <span class="tc-range-val" id="tc-radius-val">${parseInt(_liveValues['--radius']) || 0}px</span>
               </div>
             </div>
             <div class="tc-field">
-              <label class="tc-label">Card Radius</label>
+              <label class="tc-label" for="tc-card-radius">Card Radius</label>
               <div class="tc-range-row">
                 <input type="range" class="tc-range" id="tc-card-radius" min="0" max="20" value="${parseInt(_liveValues['--card-radius']) || 0}" />
                 <span class="tc-range-val" id="tc-card-radius-val">${parseInt(_liveValues['--card-radius']) || 0}px</span>
               </div>
             </div>
             <div class="tc-field">
-              <label class="tc-label">Prompt Bar Radius</label>
+              <label class="tc-label" for="tc-prompt-radius">Prompt Bar Radius</label>
               <div class="tc-range-row">
                 <input type="range" class="tc-range" id="tc-prompt-radius" min="0" max="24" value="${parseInt(_liveValues['--prompt-radius']) || 0}" />
                 <span class="tc-range-val" id="tc-prompt-radius-val">${parseInt(_liveValues['--prompt-radius']) || 0}px</span>
               </div>
             </div>
             <div class="tc-field">
-              <label class="tc-label">Button Radius</label>
+              <label class="tc-label" for="tc-btn-radius">Button Radius</label>
               <div class="tc-range-row">
                 <input type="range" class="tc-range" id="tc-btn-radius" min="0" max="20" value="${parseInt(_liveValues['--btn-radius']) || 0}" />
                 <span class="tc-range-val" id="tc-btn-radius-val">${parseInt(_liveValues['--btn-radius']) || 0}px</span>
               </div>
             </div>
             <div class="tc-field">
-              <label class="tc-label">Glow Effect</label>
+              <label class="tc-label" for="tc-glow-size">Glow Effect</label>
               <div class="tc-range-row">
                 <input type="range" class="tc-range" id="tc-glow-size" min="0" max="30" value="0" />
                 <span class="tc-range-val" id="tc-glow-val">0px</span>

@@ -327,7 +327,7 @@ describe('CodeView in the desktop app', () => {
   it('keeps the tree, the file viewer and the terminal out of the page\'s live region', async () => {
     const { el } = await openWorkspace({ 'a.txt': 'hello' });
     const body = el.querySelector('#code-panel-body');
-    // #app-view is aria-live=polite, and the panel repaints whole trees,
+    // A live region around the panel would read out whole trees,
     // files of up to 2000 lines and terminal output.
     expect(body.getAttribute('aria-live')).toBe('off');
     expect(rowFor(el, 'a.txt').closest('[aria-live]')).toBe(body);
@@ -401,7 +401,7 @@ describe('CodeView in the desktop app', () => {
     expect(out).toContain('Exit code 1');
     expect(out).not.toContain('NOT MINE');
     expect(host.run).toHaveBeenCalledWith('false', expect.objectContaining({ tag: expect.stringMatching(/^term-/) }));
-    // #app-view is aria-live=polite; the output repaints on every chunk.
+    // A live region around it would read the output on every chunk.
     expect(el.querySelector('#code-term-out').closest('[aria-live]').getAttribute('aria-live')).toBe('off');
   });
 

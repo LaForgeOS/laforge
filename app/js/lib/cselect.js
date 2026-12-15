@@ -60,8 +60,9 @@ const CSelect = (() => {
         ? `<div class="bp-cselect-menu has-info" hidden><div class="bp-cselect-infos">${_infoHTML(options)}</div><div class="bp-cselect-list" role="listbox" aria-label="${_attr(ariaLabel)}">${opts}</div></div>`
         : `<div class="bp-cselect-menu" role="listbox" aria-label="${_attr(ariaLabel)}" hidden>${opts}</div>`;
     return `<div id="${id}" class="bp-cselect" data-value="${_attr(value)}">
-      <button type="button" class="bp-cselect-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="${_attr(ariaLabel)}">
-        <span class="bp-cselect-label">${_esc(current.label)}</span>
+      <button type="button" class="bp-cselect-trigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${id}-name ${id}-label">
+        <span id="${id}-name" class="sr-only">${_esc(ariaLabel)}</span>
+        <span id="${id}-label" class="bp-cselect-label">${_esc(current.label)}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4.5l3 3 3-3"/></svg>
       </button>
       ${menu}

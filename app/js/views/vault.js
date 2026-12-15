@@ -66,14 +66,14 @@ const VaultView = (() => {
           <div class="vault-advanced-body">
             <!-- Free Tier (always available) -->
             <div class="vault-subsection">
-              <h4 class="vault-subsection-title">Free</h4>
+              <h4 class="vault-subsection-title" aria-level="2">Free</h4>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_freeModels().map(m => _renderModelCard(m, enabled, true, _view)).join('')}
               </div>
             </div>
             <!-- Paid: one token balance, cheapest first -->
             <div class="vault-subsection">
-              <h4 class="vault-subsection-title">Uses credit</h4>
+              <h4 class="vault-subsection-title" aria-level="2">Uses credit</h4>
               <p class="vault-subsection-note">${signedIn
                 ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Billing page</a>.'
                 : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply. Under each reply, the chat shows the tokens it used.</p>
@@ -182,7 +182,7 @@ const VaultView = (() => {
     const first = SERVER_PRESETS[0];
     return `
         <div class="vault-section">
-          <div class="vault-section-hdr"><h3 class="vault-section-title">Your own servers</h3></div>
+          <div class="vault-section-hdr"><h3 class="vault-section-title" aria-level="2">Your own servers</h3></div>
           <p class="vault-stacks-intro">Run models on this computer with Ollama, LM Studio or llama.cpp, or connect any server that speaks OpenAI's API, on your network or in the cloud. Requests go straight from this computer to the server. Nothing passes through La Forge, and there is nothing to pay us.</p>
           ${rows ? `<div class="vault-key-list">${rows}</div>` : ''}
           <form class="vault-server-form" novalidate>
@@ -225,7 +225,7 @@ const VaultView = (() => {
     return `
         ${OwnKeys.checked() ? _renderServers() : ''}
         <div class="vault-section">
-          <div class="vault-section-hdr"><h3 class="vault-section-title">Your API keys</h3></div>
+          <div class="vault-section-hdr"><h3 class="vault-section-title" aria-level="2">Your API keys</h3></div>
           <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not La Forge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or La Forge credit.</p>
           ${!OwnKeys.checked() ? '<p class="vault-subsection-note">Reading your keys…</p>'
             : rows ? `<div class="vault-key-list">${rows}</div>`
@@ -253,7 +253,7 @@ const VaultView = (() => {
         <!-- Models on the user's own keys (desktop app) -->
         <div class="vault-section">
           <div class="vault-section-hdr">
-            <h3 class="vault-section-title">From your keys and servers</h3>
+            <h3 class="vault-section-title" aria-level="2">From your keys and servers</h3>
             <a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Keys</a>
           </div>
           <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat and Code.</p>
@@ -287,7 +287,7 @@ const VaultView = (() => {
     return `
         <div class="vault-section">
           <div class="vault-section-hdr">
-            <h3 class="vault-section-title">Show in model menus</h3>
+            <h3 class="vault-section-title" aria-level="2">Show in model menus</h3>
             ${group}
           </div>
           <p class="vault-stacks-intro">${_esc(KIND_HELP)}</p>

@@ -57,7 +57,7 @@ const Theme = (() => {
         // ELEVENLABS_HAL_VOICE_ID server-side.
         settings:{ stability:0.9, similarity_boost:0.85, style:0, use_speaker_boost:true } } },
     { id:'grid', name:'The Grid', desc:'Electric blue lines on a dark grid, with light cycles racing below.', persona:{ name:'End of Line', callsign:'User' }, chips:['Initialize a new program cycle','Locate the user','Show me the Grid'], builtin:true, accent:'#18a0fb', preview:['#02090f','#18a0fb','#0a6bc4'],
-      data:{ colors:{ '--bg':'#02090f','--bg2':'#041220','--bg-alt':'#041220','--surface':'rgba(24,120,220,0.05)','--surface2':'rgba(24,120,220,0.09)','--border':'rgba(24,160,251,0.25)','--border-hi':'rgba(24,160,251,0.6)','--accent':'#18a0fb','--on-accent':'#02090f','--accent2':'#0a6bc4','--text':'#c0d8f0','--text-muted':'rgba(24,160,251,0.8)','--glow':'0 0 16px rgba(24,160,251,0.22)','--panel-bg':'rgba(2,9,15,0.95)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'2px' },
+      data:{ colors:{ '--bg':'#02090f','--bg2':'#041220','--bg-alt':'#041220','--surface':'rgba(24,120,220,0.05)','--surface2':'rgba(24,120,220,0.09)','--border':'rgba(24,160,251,0.25)','--border-hi':'rgba(24,160,251,0.6)','--accent':'#18a0fb','--on-accent':'#02090f','--accent2':'#0a6bc4','--text':'#c0d8f0','--text-muted':'rgba(24,160,251,0.85)','--glow':'0 0 16px rgba(24,160,251,0.22)','--panel-bg':'rgba(2,9,15,0.95)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'2px' },
       voice:{ provider:'elevenlabs', voice:'grid', speed:1.0, model:'eleven_flash_v2_5', label:'End of Line', spare:'Trevor',
         // ElevenLabs Voice Design — Grid system PA (CLU/End of Line vibe).
         // Resolves to ELEVENLABS_GRID_VOICE_ID server-side. Stability tight
@@ -2477,6 +2477,8 @@ const NICE = (() => {
     stack = document.createElement('div');
     stack.id = 'app-banners';
     stack.className = 'app-banners';
+    stack.setAttribute('role', 'region');
+    stack.setAttribute('aria-label', 'Notices');
     document.body.prepend(stack);
     if (window.ResizeObserver) {
       stack._resizeObserver = new ResizeObserver(_updateBannerHeight);
