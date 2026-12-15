@@ -123,7 +123,9 @@ const Utils = (() => {
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && /^sb-.+-auth-token$/.test(k)) {
+        // The app keeps its session under 'nice-auth' (the storageKey in
+        // lib/supabase.js); supabase-js's own default name is checked too.
+        if (k && (k === 'nice-auth' || /^sb-.+-auth-token$/.test(k))) {
           const v = localStorage.getItem(k);
           if (v && v !== 'null' && v !== '""') return true;
         }

@@ -2710,6 +2710,16 @@ const NICE = (() => {
     State.on('user', _updateHeaderUser);
     document.addEventListener('nice:theme-change', _updateHeaderUser);
 
+    // A visitor with no saved session is signed out for certain, so the
+    // sign-in banner goes up before the first page is drawn. Waiting for
+    // the session check (_initGuestMode, below) drew the page first and
+    // then pushed it down. A sign-in coming back in the address is left to
+    // that check.
+    if (!Utils.hasAuthSession() && !/[#&?](?:access_token|code|error_description)=/.test(location.href)) {
+      State.set('guestMode', true);
+      _showGuestBanner();
+    }
+
     // Start router. A fresh launch lands on the NICE chat (#/).
     const appView = document.getElementById('app-view');
     Router.init(appView);
