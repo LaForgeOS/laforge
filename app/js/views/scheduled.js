@@ -51,7 +51,7 @@ const ScheduledView = (() => {
     }
     _loaded = true;
     if (!_el) return;
-    _paint();
+    _repaint();
     // Answers finished since the page opened go into their chats.
     // Once it's there, Open chat shows.
     if (_runs.some(r => r.status === 'done' || r.status === 'error')) {
@@ -75,6 +75,19 @@ const ScheduledView = (() => {
         ${_listHTML()}
       </div>`;
     _wire();
+  }
+
+  /* A redraw the user did not ask for (the list loading or refreshing, a
+     switch flipped, a run started) keeps an open form exactly as it is.
+     The form used to come back as first drawn, with what was typed gone. */
+  function _repaint() {
+    const open = _el && _editing ? _el.querySelector('#sched-form') : null;
+    const at = open && open.contains(document.activeElement) ? document.activeElement : null;
+    _paint();
+    const fresh = open && _el ? _el.querySelector('#sched-form') : null;
+    if (!fresh) return;
+    fresh.replaceWith(open);
+    if (at) at.focus();
   }
 
   function _listHTML() {
@@ -264,13 +277,13 @@ const ScheduledView = (() => {
     } catch (e) {
       _tell('Not changed', e.message);
     }
-    _paint();
+    _repaint();
   }
 
   async function _runNow(id) {
     if (_busy) return;
     _busy = true;
-    _paint();
+    _repaint();
     try {
       await ChatSchedules.runNow(id);
     } catch (e) {
@@ -295,7 +308,7 @@ const ScheduledView = (() => {
     } catch (e) {
       _tell('Not deleted', e.message);
     }
-    _paint();
+    _repaint();
   }
 
   function _tell(t, message) {

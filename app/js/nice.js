@@ -2172,7 +2172,7 @@ const NICE = (() => {
     const avatarHTML = others.slice(0, 5).map(u => {
       const initials = (u.display_name || 'U').slice(0, 2).toUpperCase();
       const viewLabel = (u.current_view || '/').replace(/^\//, '') || 'Home';
-      return `<span class="presence-avatar" title="${u.display_name || 'User'} viewing ${viewLabel}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:.6rem;font-weight:700;cursor:default">${initials}</span>`;
+      return `<span class="presence-avatar" title="${Utils.escAttr((u.display_name || 'User') + ' viewing ' + viewLabel)}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:.6rem;font-weight:700;cursor:default">${Utils.esc(initials)}</span>`;
     }).join('');
 
     el.innerHTML = `

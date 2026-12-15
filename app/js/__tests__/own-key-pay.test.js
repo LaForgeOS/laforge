@@ -399,6 +399,23 @@ describe('adding a key on the Models page', () => {
     expect(card('claude-4-7-opus').querySelector('.vault-key-form input')).toBeTruthy();
   });
 
+  it('does not draw Models over another page when the key check ends after leaving', async () => {
+    const llm = keyHost();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    card('claude-4-7-opus').querySelector('[data-pay="key"]').click();
+    const input = card('claude-4-7-opus').querySelector('.vault-key-form input');
+    input.value = 'sk-good-secret-999';
+    submit(input.form);
+    // The router draws the next page into the same element.
+    el.innerHTML = '<p>another page</p>';
+    await flush();
+    expect(el.textContent).toBe('another page');
+    // The key was still saved.
+    expect(OwnKeys.payWith('claude-4-7-opus')).toBe('key');
+  });
+
   it('says why a key was refused, in the card, and leaves it on tokens', async () => {
     const llm = keyHost();
     window.NiceDesktop = { llm };

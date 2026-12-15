@@ -459,10 +459,14 @@ const SettingsView = (() => {
     });
 
     // Reset
+    // Both redraw only if Settings is still the page showing: the question
+    // can be answered after the user has gone elsewhere, and the router
+    // draws every page into this same element.
+    const here = el.querySelector('.settings-wrap');
     document.getElementById('btn-reset-settings')?.addEventListener('click', async () => {
       if (!await Confirm.ask({ title: 'Reset all settings?', message: 'Every setting on this page goes back to its default.', confirm: 'Reset', danger: true })) return;
       localStorage.removeItem(Utils.KEYS.settings);
-      render(el);
+      if (here.isConnected) render(el);
     });
 
     // Buy Tokens, shortcuts, export — dispatch the registered bus command so
@@ -482,7 +486,7 @@ const SettingsView = (() => {
     document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
       if (!await Confirm.ask({ title: 'Clear cached data?', message: 'This does not affect your account.', confirm: 'Clear', danger: true })) return;
       [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font].forEach(k => localStorage.removeItem(k));
-      render(el);
+      if (here.isConnected) render(el);
     });
 
     // Every other sign-out ends only this device's session. This one ends them

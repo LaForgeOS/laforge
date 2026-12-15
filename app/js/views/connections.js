@@ -17,5 +17,11 @@ const ConnectionsView = (() => {
     else el.innerHTML = '<p class="text-muted">Connectors could not load.</p>';
   }
 
-  return { title, render };
+  // The router calls this on the way out; the page under this one closes
+  // what it opened over the app.
+  function destroy() {
+    if (typeof IntegrationsView !== 'undefined' && IntegrationsView.destroy) IntegrationsView.destroy();
+  }
+
+  return { title, render, destroy };
 })();

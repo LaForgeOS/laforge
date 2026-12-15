@@ -50,3 +50,16 @@ describe('Theme Editor colour fields', () => {
     expect(el.querySelector('.tc-hex[data-var="--bg"]').value).toBe('#123456');
   });
 });
+
+describe('Theme Editor settings restored at start', () => {
+  it('applies theme variables and nothing else', () => {
+    localStorage.setItem(Utils.KEYS.guiSettings, JSON.stringify({ '--accent': '#ff0000', display: 'none', visibility: 'hidden', '--bg': { not: 'text' }, '--border': 'x'.repeat(201) }));
+    ThemeCreatorView.restoreSaved();
+    expect(root.style.getPropertyValue('--accent')).toBe('#ff0000');
+    expect(root.style.display).toBe('');
+    expect(root.style.visibility).toBe('');
+    expect(root.style.getPropertyValue('--bg')).toBe('');
+    expect(root.style.getPropertyValue('--border')).toBe('');
+    localStorage.removeItem(Utils.KEYS.guiSettings);
+  });
+});

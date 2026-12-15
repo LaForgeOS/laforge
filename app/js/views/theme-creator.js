@@ -557,7 +557,11 @@ const ThemeCreatorView = (() => {
     try {
       const saved = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null');
       if (!saved) return;
+      // Only theme variables. The saved settings can arrive in an imported
+      // file, and any other property here (display, visibility) would be
+      // applied to the whole app.
       for (const [key, value] of Object.entries(saved)) {
+        if (!key.startsWith('--') || typeof value !== 'string' || value.length > 200) continue;
         document.documentElement.style.setProperty(key, value);
       }
     } catch { /* ignore */ }

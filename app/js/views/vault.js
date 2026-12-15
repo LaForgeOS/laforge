@@ -35,6 +35,11 @@ const VaultView = (() => {
 
 
   /* ── Render ─────────────────────────────────────────────────── */
+  // Whether this page is still the one on screen. The router draws every
+  // page into the same element, so "is it attached" is always yes; a save
+  // that finished after the user left would draw Models over their page.
+  const _showing = (el) => el === _el && !!el.querySelector('.vault-wrap');
+
   function render(el) {
     // A new visit (not a redraw) opens no key field.
     if (el !== _el || !el.querySelector('.vault-wrap')) _pasteFor = null;
@@ -522,6 +527,7 @@ const VaultView = (() => {
       // The card that asked now pays with the key; every card of this maker offers it.
       if (modelId) OwnKeys.setPayWith(modelId, 'key');
       _pasteFor = null;
+      if (!_showing(el)) return;
       render(el);
       const after = modelId ? [...el.querySelectorAll('.vault-pay')].find(g => g.dataset.payModel === modelId)?.querySelector('[data-pay="key"]')
         : [...el.querySelectorAll('[data-key-remove]')].find(b => b.dataset.keyRemove === provider);
@@ -546,7 +552,7 @@ const VaultView = (() => {
     try {
       const out = await OwnKeys.addEndpoint({ label: val('label'), base: val('base'), key: val('key') });
       form.querySelector('[name="key"]').value = '';
-      if (!el.isConnected) return;
+      if (!_showing(el)) return;
       render(el);
       [...el.querySelectorAll('[data-key-remove]')].find(b => b.dataset.keyRemove === (out && out.id))?.focus();
     } catch (e) {
@@ -567,7 +573,7 @@ const VaultView = (() => {
     const ok = typeof Confirm !== 'undefined' && Confirm.ask ? await Confirm.ask(ask) : false;
     if (!ok) return;
     try { await OwnKeys.removeKey(provider); } catch { /* the redraw shows what is saved */ }
-    if (el.isConnected) {
+    if (_showing(el)) {
       render(el);
       [...el.querySelectorAll('.vault-key-form')].find(f => f.dataset.provider === provider)?.querySelector('input')?.focus();
     }
