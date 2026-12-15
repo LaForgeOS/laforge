@@ -121,7 +121,7 @@ const SecurityView = (() => {
   /* ── Page shell: drawn once; the bodies repaint inside it ── */
 
   function _section(id, heading, inner) {
-    return `<div class="settings-section" id="${id}"><h3 class="settings-section-title">${heading}</h3>${inner}</div>`;
+    return `<div class="settings-section" id="${id}"><h3 class="settings-section-title" aria-level="2">${heading}</h3>${inner}</div>`;
   }
 
   function _shell() {
