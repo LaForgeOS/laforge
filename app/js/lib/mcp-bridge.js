@@ -112,7 +112,7 @@ const McpBridge = (() => {
     const client = typeof SB !== 'undefined' ? SB.client : null;
     if (!client) throw new Error('Sign in to choose tools.');
     const { error } = await client.from('mcp_connections').update({ enabled_tools: value }).eq('id', connectionId);
-    if (error) throw new Error(error.message || 'The tools could not be saved.');
+    if (error) throw new Error(Utils.plainError(error, 'The tools could not be saved.'));
     const rows = State.get('mcp_connections');
     if (Array.isArray(rows)) State.set('mcp_connections', rows.map(c => (c.id === connectionId ? { ...c, enabled_tools: value } : c)));
     return value;
@@ -311,12 +311,17 @@ const McpBridge = (() => {
   let _watching = false;
 
   let _retry = null;
+  let _retryTimer = 0;
+  // How long to wait before each further try, the last one repeating.
+  const RETRY_MS = [5000, 15000, 60000];
   function _dropRetry() {
     if (_retry) window.removeEventListener('online', _retry);
     _retry = null;
+    clearTimeout(_retryTimer);
+    _retryTimer = 0;
   }
 
-  function _loadAccount(id) {
+  function _loadAccount(id, tries = 0) {
     if (typeof SB === 'undefined' || typeof SB.db !== 'function' || !SB.isReady || !SB.isReady()) return;
     const wanted = () => _accountId === id && !Array.isArray(State.get('mcp_connections'));
     SB.db('mcp_connections').list({ userId: id }).then(rows => {
@@ -327,12 +332,15 @@ const McpBridge = (() => {
       // A load for an account that has since changed, or whose rows arrived
       // another way, must not touch the retry the current account waits on.
       if (!wanted()) return;
-      // Most likely offline. Agents and the Mission Composer read these rows
-      // without ever opening Integrations, so try again each time the network
-      // comes back until a load succeeds. Only one retry ever waits.
+      // Agents and the Mission Composer read these rows without ever
+      // opening Integrations, so try again until a load succeeds: when the
+      // network comes back, and on a timer, because a server that is down
+      // or a stalled connection never fires "online" (Security then said
+      // "Loading your connections…" for good). Only one retry ever waits.
       _dropRetry();
-      _retry = () => { _dropRetry(); if (wanted()) _loadAccount(id); };
+      _retry = () => { _dropRetry(); if (wanted()) _loadAccount(id, tries + 1); };
       window.addEventListener('online', _retry);
+      _retryTimer = setTimeout(_retry, RETRY_MS[Math.min(tries, RETRY_MS.length - 1)]);
     });
   }
 

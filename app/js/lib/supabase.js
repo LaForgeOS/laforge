@@ -50,8 +50,11 @@ const SB = (() => {
     return _client;
   }
 
-  /** Retry a function up to `n` times with exponential backoff */
-  async function _retry(fn, retries = 2, delay = 500) {
+  /** Run a database call. It once tried three times, but the client
+      already tries a failed read four times itself (1 s, 2 s, 4 s apart):
+      stacked, a page waited 22 seconds to say a load had failed, and a
+      write whose answer was lost could be sent twice. One go, by default. */
+  async function _retry(fn, retries = 0, delay = 500) {
     for (let i = 0; i <= retries; i++) {
       try {
         return await fn();

@@ -82,7 +82,8 @@ const ChatSchedules = (() => {
   function _err(error, fallback) {
     const msg = String((error && error.message) || '').replace(/^chat_schedules:\s*/, '');
     if (/permission denied|row-level security/i.test(msg)) return new Error('Sign in again to change scheduled chats.');
-    return new Error(msg && msg.length < 200 ? msg.charAt(0).toUpperCase() + msg.slice(1) : fallback);
+    const plain = Utils.plainError(msg, fallback);
+    return new Error(plain.charAt(0).toUpperCase() + plain.slice(1));
   }
 
   /* ── The account's schedules ── */

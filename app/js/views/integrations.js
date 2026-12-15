@@ -564,7 +564,7 @@ const IntegrationsView = (() => {
     } catch (e) {
       if (!_picker) return;
       _picker.saving = false;
-      _picker.error = e.message || 'The tools could not be saved.';
+      _picker.error = Utils.plainError(e, 'The tools could not be saved.');
       _paintPicker();
     }
   }

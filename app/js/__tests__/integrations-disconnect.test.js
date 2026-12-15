@@ -42,7 +42,7 @@ globalThis.State = (() => {
   };
 })();
 
-globalThis.Utils = { esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
+globalThis.Utils = { plainError: (e, fallback) => (e && e.message) || fallback, esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
 
 // Mock SB — `create`/`remove` are controllable per test, and every call is
 // recorded so tests can assert what hit the DB.

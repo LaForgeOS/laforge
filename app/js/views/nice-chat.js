@@ -14,6 +14,8 @@ const NiceChatView = (() => {
   const _esc = Utils.esc;
   const _attr = Utils.escAttr;
   const DEFAULT_MODEL = 'gemini-2-5-flash';
+  // What a failed reply says when the failure's own words are not for people.
+  const NO_REPLY = 'The reply did not come through. Try again.';
   const HISTORY_TURNS = 40;
   const LINKED_MAX = 3;     // pages the user linked that a reply reads
   const LINKED_TEXT = 6000; // characters of each sent with the prompt
@@ -2885,7 +2887,7 @@ const NiceChatView = (() => {
       const why = failure ? (failure.message || String(failure))
         : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
         : 'The model sent back an empty reply.';
-      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: why });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: Utils.plainError(why, NO_REPLY) });
     } else {
       const found = result.search || {};
       const sources = searched && searched.sources.length ? searched.sources : Array.isArray(found.citations) ? found.citations : [];
@@ -2960,7 +2962,7 @@ const NiceChatView = (() => {
     }
     if (_leaving && failure) return;
     if (failure) {
-      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: failure.message || String(failure) });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: Utils.plainError(failure, NO_REPLY) });
     } else {
       const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
       const files = made.images.map((im, i) => ({

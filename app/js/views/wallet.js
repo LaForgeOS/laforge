@@ -401,7 +401,11 @@ const WalletView = (() => {
       usageEl.innerHTML = _renderUsage(spend);
       _paintPace(spend);
     } catch {
+      if (seq !== _renders) return;
       usageEl.innerHTML = '<p class="wallet-empty">Could not load your usage.</p>';
+      // The headline figure waited on "…" for good.
+      const used = document.getElementById('wallet-used');
+      if (used) used.textContent = 'Could not load';
     }
 
     try {

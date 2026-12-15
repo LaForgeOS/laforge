@@ -292,6 +292,44 @@ describe('McpBridge.watchAccount — connections belong to one account', () => {
     expect(State.get('mcp_connections')).toEqual([row('a')]);
   });
 
+  it('tries again on a timer too: a server that is down never fires "online"', async () => {
+    vi.useFakeTimers();
+    try {
+      listImpl = async () => { throw new Error('Bad gateway'); };
+      State.set('user', { id: 'u1' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(listCalls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(4900);
+      expect(listCalls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(listCalls).toHaveLength(2);
+      // The waits grow: the next try is 15 seconds on.
+      await vi.advanceTimersByTimeAsync(14000);
+      expect(listCalls).toHaveLength(2);
+      listImpl = async () => [row('a')];
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(listCalls).toHaveLength(3);
+      expect(State.get('mcp_connections')).toEqual([row('a')]);
+      // Loaded: nothing more is sent, by the timer or by "online".
+      await vi.advanceTimersByTimeAsync(120000);
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(listCalls).toHaveLength(3);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('stops the timer when the user signs out', async () => {
+    vi.useFakeTimers();
+    try {
+      listImpl = async () => { throw new Error('Bad gateway'); };
+      State.set('user', { id: 'u1' });
+      await vi.advanceTimersByTimeAsync(0);
+      State.set('user', null);
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(listCalls).toHaveLength(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('does not let a stale failed load cancel the current account\'s retry', async () => {
     let failFirst;
     listImpl = (q) => q.userId === 'u1'

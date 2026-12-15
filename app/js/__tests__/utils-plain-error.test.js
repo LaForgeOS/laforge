@@ -1,0 +1,48 @@
+/**
+ * Utils.plainError: what a failure says on the page. Pages used to print
+ * the failure's own text: "TypeError: Failed to fetch" on Scheduled, "Edge
+ * Function returned a non-2xx status code" in a chat reply.
+ */
+
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { installViewMocks } from './helpers/view-harness.js';
+
+installViewMocks();
+
+const online = (v) => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(v);
+afterEach(() => vi.restoreAllMocks());
+
+describe('Utils.plainError', () => {
+  it('says the same thing for every browser\'s dropped connection', () => {
+    online(true);
+    const want = "Couldn't reach La Forge. Check your connection and try again.";
+    for (const m of ['TypeError: Failed to fetch', 'Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.', 'Failed to send a request to the Edge Function']) {
+      expect(Utils.plainError(new Error(m), 'x')).toBe(want);
+    }
+    expect(Utils.plainError('Failed to fetch')).toBe(want);
+  });
+
+  it('says so when the device knows it is offline', () => {
+    online(false);
+    expect(Utils.plainError(new Error('Failed to fetch'))).toBe("You're offline. Try again when you're back online.");
+  });
+
+  it('swaps text written for programmers for the caller\'s sentence', () => {
+    online(true);
+    for (const m of ['Edge Function returned a non-2xx status code', "TypeError: Cannot read properties of undefined (reading 'x')", 'x is not a function', 'PGRST116: no rows', 'duplicate key value violates unique constraint "a_b_key"', 'Could not find the table in the schema cache', '', 'y'.repeat(201)]) {
+      expect(Utils.plainError(new Error(m), 'The schedule could not be saved.')).toBe('The schedule could not be saved.');
+    }
+    expect(Utils.plainError(null)).toBe('Something went wrong. Try again.');
+  });
+
+  it('passes through a message already written for people', () => {
+    online(true);
+    expect(Utils.plainError(new Error('Sign in again to choose tools.'), 'x')).toBe('Sign in again to choose tools.');
+    expect(Utils.plainError({ message: 'Add credit to use this model.' }, 'x')).toBe('Add credit to use this model.');
+  });
+
+  it('tells a dropped connection from other failures', () => {
+    expect(Utils.isNetworkError(new Error('Load failed'))).toBe(true);
+    expect(Utils.isNetworkError(new Error('Not allowed'))).toBe(false);
+  });
+});

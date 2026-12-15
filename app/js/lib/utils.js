@@ -110,10 +110,10 @@ const Utils = (() => {
   }
 
   /**
-   * Synchronous proxy for "is the user signed in?". The Supabase JS client
-   * writes its session under `sb-<project-ref>-auth-token` in localStorage —
-   * its presence (with a non-empty value) is a cheap, sync check that beats
-   * `await SB.auth.getSession()` for render-path gates.
+   * Synchronous proxy for "is the user signed in?". The app keeps its
+   * session in localStorage under 'nice-auth' (the storageKey set in
+   * lib/supabase.js). Its presence (with a non-empty value) is a cheap,
+   * sync check that beats `await SB.auth.getSession()` for render-path gates.
    *
    * Used by any surface that reads per-user state from localStorage (chat
    * history) so that an anonymous visit on a shared browser doesn't render
@@ -232,6 +232,28 @@ const Utils = (() => {
      that lets go: call it when the dialog closes.
        opts.onEscape  called on Escape (leave out for a box Escape must not close)
        opts.first     the element to focus first, or its selector (default: the first stop) */
+  /* A failure in words for the page. A dropped connection reads the same
+     wherever it happens, and text written for programmers ("TypeError:
+     Failed to fetch", "Edge Function returned a non-2xx status code", a
+     database's own complaint) gives way to the caller's sentence. A message
+     already written for people passes through as it is. */
+  const _NET = /Failed to fetch|Load failed|NetworkError|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
+  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b/i;
+  const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
+  function isNetworkError(err) {
+    return _NET.test(_said(err));
+  }
+  function plainError(err, fallback = 'Something went wrong. Try again.') {
+    const msg = _said(err);
+    if (_NET.test(msg)) {
+      return navigator.onLine === false
+        ? "You're offline. Try again when you're back online."
+        : "Couldn't reach La Forge. Check your connection and try again.";
+    }
+    if (!msg || msg.length > 200 || _TECH.test(msg)) return fallback;
+    return msg;
+  }
+
   const _STOPS = 'a[href], button, input, select, textarea, [tabindex]';
   function _shown(node, box) {
     for (let n = node; n && n.nodeType === 1; n = n.parentElement) {
@@ -273,5 +295,5 @@ const Utils = (() => {
     };
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, KEYS };
+  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, KEYS };
 })();
