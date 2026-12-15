@@ -924,10 +924,16 @@ const NICE = (() => {
       // button), so focus moves into the drawer on open, and back to the
       // mark on close if it was inside; Escape closes it.
       let wasOpen = sidebar.classList.contains('open');
+      // On a phone the open drawer covers the page, so the page under it is
+      // out of the keyboard's and a screen reader's reach until it closes.
+      const main = document.querySelector('.app-main');
+      const syncPage = () => { if (main) main.inert = _isMobile() && sidebar.classList.contains('open'); };
+      if (_mobileMQ.addEventListener) _mobileMQ.addEventListener('change', syncPage);
       const syncToggle = () => {
         const open = sidebar.classList.contains('open');
         mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         mobileToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        syncPage();
         if (!_isMobile() || open === wasOpen) { wasOpen = open; return; }
         wasOpen = open;
         if (open && document.activeElement === mobileToggle) document.getElementById('app-sidebar-toggle')?.focus();
@@ -935,12 +941,16 @@ const NICE = (() => {
       };
       new MutationObserver(syncToggle).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
       syncToggle();
-      sidebar.addEventListener('keydown', (e) => {
+      // On the document, not the drawer: focus can sit on the sign-in
+      // banner above it, and Escape should still close the drawer.
+      document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || !_isMobile() || !sidebar.classList.contains('open') || e.defaultPrevented) return;
-        // Escape belongs to what is open inside first: the account menu, or
-        // a name being typed (a rename).
-        if (document.querySelector('#side-popover.open') || e.target.closest('input, textarea, [contenteditable="true"]')) return;
+        // Escape belongs to what is open first: a dialog, the account menu,
+        // or a name being typed (a rename).
+        if (document.querySelector('#side-popover.open') || e.target.closest('input, textarea, [contenteditable="true"], [aria-modal="true"]')) return;
+        const inside = sidebar.contains(document.activeElement);
         sidebar.classList.remove('open');
+        if (!inside) mobileToggle.focus();
       });
     }
 
@@ -986,9 +996,28 @@ const NICE = (() => {
         // The button's dot stands in for the rows' dots only while the menu is closed.
         _updateAlertIndicators();
       };
+      // Its rows, as the arrow keys walk them (hidden ones left out).
+      const rows = () => [...popover.querySelectorAll('[role="menuitem"]')].filter(n => !n.hidden);
+      const focusRow = (i) => { const r = rows(); if (r.length) r[(i + r.length) % r.length].focus(); };
       moreBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        setMenu(!popover.classList.contains('open'));
+        const open = !popover.classList.contains('open');
+        setMenu(open);
+        // Opened from the keyboard (Enter or Space): focus goes to its first row.
+        if (open && e.detail === 0) focusRow(0);
+      });
+      moreBtn.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        setMenu(true);
+        focusRow(e.key === 'ArrowDown' ? 0 : -1);
+      });
+      popover.addEventListener('keydown', (e) => {
+        const at = rows().indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') { e.preventDefault(); focusRow(at + 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); focusRow(at - 1); }
+        else if (e.key === 'Home') { e.preventDefault(); focusRow(0); }
+        else if (e.key === 'End') { e.preventDefault(); focusRow(-1); }
       });
       document.addEventListener('click', (e) => {
         if (popover.classList.contains('open') && !popover.contains(e.target) && !moreBtn.contains(e.target)) setMenu(false);
@@ -1574,6 +1603,18 @@ const NICE = (() => {
     // Auth modal close (replaces inline onclick)
     const authClose = document.getElementById('auth-modal-close-btn');
     if (authClose) authClose.addEventListener('click', () => NICE.closeModal('modal-auth'));
+
+    // The skip link. Followed as a link, its "#app-view" would be read by
+    // the router as a page that does not exist; move focus to the page.
+    const skip = document.querySelector('.skip-to-content');
+    const view = document.getElementById('app-view');
+    if (skip && view) {
+      skip.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (!view.hasAttribute('tabindex')) view.setAttribute('tabindex', '-1');
+        view.focus();
+      });
+    }
   }
 
   /**
