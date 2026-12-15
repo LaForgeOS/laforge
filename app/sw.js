@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Service Worker (auto-versioned by CI)
-   Precaches all app assets for full offline support.
+   Keeps the page and everything it loads, so the app opens offline.
    Network-first for JS/CSS (always fresh), cache-first for static.
    Includes offline fallback page, periodic sync, Badge API support.
    Bump CACHE_VERSION to force a full cache refresh on deploy.
@@ -11,58 +11,30 @@ const CACHE_VERSION = 48;
 const CACHE_NAME = `nice-v${CACHE_VERSION}`;
 const DATA_CACHE = `nice-v${CACHE_VERSION}-data`;
 
+// Always kept, whatever the page lists.
 const PRECACHE_ASSETS = [
   '/app/',
-  '/app/index.html',
   '/app/manifest.json',
   '/app/icons/icon-192.png',
   '/app/icons/icon-512.png',
-  '/public/css/theme.css',
-  '/app/css/app.css',
-  // Lib modules
-  '/app/js/lib/state.js',
-  '/app/js/lib/markdown.js',
-  '/app/js/lib/supabase.js',
-  '/app/js/lib/two-step.js',
-  '/app/js/lib/router.js',
-  '/app/js/lib/notify.js',
-  '/app/js/lib/confirm.js',
-  '/app/js/lib/command-palette.js',
-  '/app/js/lib/keyboard.js',
-  '/app/js/lib/audit-log.js',
-  '/app/js/lib/data-io.js',
-  '/app/js/lib/quick-notes.js',
-  '/app/js/lib/favorites.js',
-  '/app/js/lib/llm-config.js',
-  '/app/js/lib/auth-modal.js',
-  '/app/js/lib/chat-store.js',
-  '/app/js/lib/memory-store.js',
-  '/app/js/lib/chat-sync.js',
-  '/app/js/lib/chat-schedules.js',
-  '/app/js/lib/file-store.js',
-  '/app/js/lib/file-sync.js',
-  '/app/js/lib/chat-share.js',
-  '/app/js/lib/code-runner.js',
-  '/app/js/lib/chat-image.js',
-  '/app/js/lib/idle-timeout.js',
-  '/app/js/lib/context-meter.js',
-  // View modules
-  '/app/js/views/nice-chat.js',
-  '/app/js/views/code.js',
-  '/app/js/views/profile.js',
-  '/app/js/views/vault.js',
-  '/app/js/views/settings.js',
-  '/app/js/views/theme-creator.js',
-  '/app/js/views/alerts.js',
-  '/app/js/views/wallet.js',
-  '/app/js/views/security.js',
-  '/app/js/views/connections.js',
-  '/app/js/views/scheduled.js',
-  '/app/js/views/themes.js',
-  '/app/js/views/shared-chat.js',
-  // Main orchestrator
-  '/app/js/nice.js',
 ];
+
+// The page's own scripts and stylesheets, read from the page itself so the
+// list can never fall behind it. Each is kept at the exact address the
+// page asks for, the ?v= a deploy stamps on it included: a copy kept
+// without it is not the copy the page gets back offline. (A hand-kept list
+// here once held half the scripts, under addresses the page never used:
+// opened offline after a first visit or an update, the app was bare HTML.)
+function shellAssets(html) {
+  const out = new Set();
+  for (const m of String(html).matchAll(/<(?:script[^>]*\ssrc|link[^>]*\shref)="([^"]+)"/g)) {
+    let u;
+    try { u = new URL(m[1], self.location.origin + '/app/'); } catch { continue; }
+    if (u.origin !== self.location.origin || !/\.(?:js|css)$/.test(u.pathname)) continue;
+    out.add(u.pathname + u.search);
+  }
+  return [...out];
+}
 
 // Offline fallback HTML
 const OFFLINE_HTML = `<!DOCTYPE html>
@@ -76,15 +48,13 @@ const OFFLINE_HTML = `<!DOCTYPE html>
   p{color:#888;margin:0 0 24px;line-height:1.6}
   .btn{display:inline-block;padding:10px 24px;border:1px solid #fff;color:#fff;text-decoration:none;border-radius:4px;font-size:.9rem;cursor:pointer;background:none}
   .btn:hover{background:#fff;color:#080808}
-  .icon{font-size:3rem;margin-bottom:16px}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="icon">📡</div>
-  <h1>You're Offline</h1>
-  <p>La Forge needs an internet connection for this page. Your cached data is still here, so try a page you've visited before.</p>
-  <a href="/app/" class="btn">Go to Dashboard</a>
+  <h1>You're offline</h1>
+  <p>La Forge could not load without a connection. Your chats on this device are still here. Try again when you're back online.</p>
+  <a href="/app/" class="btn">Try again</a>
 </div>
 </body>
 </html>`;
@@ -97,16 +67,17 @@ const OFFLINE_HTML = `<!DOCTYPE html>
 // user, and only on "Reload" do we post SKIP_WAITING (below) to activate.
 // First installs (no existing controller) activate immediately regardless.
 self.addEventListener('install', e => {
-  e.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => {
-        // Cache offline page
-        cache.put('/app/offline.html', new Response(OFFLINE_HTML, {
-          headers: { 'Content-Type': 'text/html' }
-        }));
-        return cache.addAll(PRECACHE_ASSETS);
-      })
-  );
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put('/app/offline.html', new Response(OFFLINE_HTML, { headers: { 'Content-Type': 'text/html' } }));
+    await cache.addAll(PRECACHE_ASSETS.map(u => new Request(u, { cache: 'reload' })));
+    // Then everything the page loads. One file that fails to save must not
+    // fail the install (the worker would never update): the page fetches
+    // it again when it asks for it.
+    const shell = await cache.match('/app/');
+    const assets = shell ? shellAssets(await shell.text()) : [];
+    await Promise.all(assets.map(u => cache.add(u).catch(() => {})));
+  })());
 });
 
 // The client posts this when the user accepts the update prompt — activate
@@ -136,10 +107,38 @@ self.addEventListener('activate', e => {
   );
 });
 
+// A copy kept here for a request: the exact address first; failing that
+// the same file under another ?v= (the page and this cache can be one
+// deploy apart, and a link back into the app can carry a query).
+function cachedCopy(request) {
+  return caches.match(request).then(hit => hit || caches.match(request, { ignoreSearch: true }));
+}
+
+// Network first, but not for ever. On a connection that has stalled, a copy
+// already kept under this exact address is served after WAIT ms, while the
+// request carries on and refreshes the copy for next time. `cache:'reload'`
+// goes past the browser's own HTTP cache, so a reload after a deploy gets
+// the new file. When the network fails outright, `offline` says what to
+// serve instead.
+const WAIT = 4000;
+function networkFirst(e, offline) {
+  const net = fetch(e.request, { cache: 'reload' }).then(resp => {
+    if (resp && resp.status === 200) {
+      const clone = resp.clone();
+      e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone)));
+    }
+    return resp;
+  });
+  const stalled = new Promise(resolve => setTimeout(resolve, WAIT))
+    .then(() => caches.match(e.request))
+    .then(hit => hit || net);
+  return Promise.race([net, stalled]).catch(offline);
+}
+
 // Fetch strategy:
 // - Supabase API: network-first with data cache fallback
-// - JS/CSS files: network-first (fresh code, offline fallback)
-// - Navigation requests: network-first with offline fallback page
+// - JS/CSS files: network-first (fresh code, kept copy when offline or stalled)
+// - Navigation requests: network-first, then the kept app, then the offline page
 // - Everything else: stale-while-revalidate
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
@@ -180,37 +179,16 @@ self.addEventListener('fetch', e => {
   const isNavigation = e.request.mode === 'navigate';
 
   if (isNavigation) {
-    // Navigation requests: network-first with offline fallback. `cache:'reload'`
-    // keeps the HTML shell fresh past any intermediary HTTP cache.
+    // The app is one page: any address inside it opens from the kept copy
+    // when the network is gone or the server is failing, whatever query the
+    // address carries. The offline page is for when nothing is kept yet.
+    const kept = () => cachedCopy(e.request).then(hit => hit || caches.match('/app/'));
     e.respondWith(
-      fetch(e.request, { cache: 'reload' })
-        .then(resp => {
-          if (resp && resp.status === 200) {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          }
-          return resp;
-        })
-        .catch(() =>
-          caches.match(e.request)
-            .then(cached => cached || caches.match('/app/offline.html'))
-        )
+      networkFirst(e, () => kept().then(hit => hit || caches.match('/app/offline.html')))
+        .then(resp => (resp && resp.status >= 500 ? kept().then(hit => hit || resp) : resp))
     );
   } else if (isCodeAsset) {
-    // Network-first for JS/CSS. `cache:'reload'` bypasses the browser HTTP
-    // cache so a post-deploy reload fetches fresh code instead of the copy
-    // the 4h max-age would otherwise pin. Offline still falls back to cache.
-    e.respondWith(
-      fetch(e.request, { cache: 'reload' })
-        .then(resp => {
-          if (resp && resp.status === 200) {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          }
-          return resp;
-        })
-        .catch(() => caches.match(e.request))
-    );
+    e.respondWith(networkFirst(e, () => cachedCopy(e.request)));
   } else {
     // Stale-while-revalidate for HTML, images, fonts
     e.respondWith(

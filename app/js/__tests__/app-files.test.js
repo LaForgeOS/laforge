@@ -23,11 +23,14 @@ describe('files the app points to exist', () => {
     expect(missing).toEqual([]);
   });
 
+  // The scripts and stylesheets are no longer listed in the worker: it
+  // reads them from the page (see sw-offline.test.js). What is left here is
+  // the short list of files it always keeps.
   it('every entry in the service worker precache list', () => {
     const sw = readFileSync(join(APP, 'sw.js'), 'utf8');
     const list = sw.slice(sw.indexOf('PRECACHE_ASSETS'), sw.indexOf('];', sw.indexOf('PRECACHE_ASSETS')));
     const paths = [...list.matchAll(/'(\/[^']+)'/g)].map(m => m[1]).filter(p => p !== '/app/' && p !== '/');
-    expect(paths.length).toBeGreaterThan(20);
+    expect(paths.length).toBeGreaterThan(2);
     expect(paths.filter(p => !existsSync(join(ROOT, p)))).toEqual([]);
   });
 });
