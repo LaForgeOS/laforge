@@ -6,6 +6,7 @@
 
 const AuthModal = (() => {
   let _overlay = null;
+  let _release = null; // lets go of the keyboard when the dialog closes
 
   // Where OAuth and password-reset links land. No '#': Supabase appends its
   // tokens as a '#access_token=…' fragment, and a second '#' hides them from
@@ -25,8 +26,8 @@ const AuthModal = (() => {
     _overlay = document.createElement('div');
     _overlay.className = 'auth-modal-overlay open';
     _overlay.innerHTML = `
-      <div class="auth-modal">
-        <button class="auth-modal-close" aria-label="Close">&times;</button>
+      <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="am-heading">
+        <button type="button" class="auth-modal-close" aria-label="Close">&times;</button>
         <h2 id="am-heading">${HEADINGS.signin}</h2>
         <p class="auth-sub">${_esc(message || 'Sign in to continue')}</p>
 
@@ -99,6 +100,20 @@ const AuthModal = (() => {
 
     document.body.appendChild(_overlay);
     _bind();
+    _hold('#am-si-email');
+  }
+
+  // The dialog has the keyboard while it is up: Tab stays inside, Escape
+  // closes it, and focus goes back to where it was (Utils.holdFocus). With
+  // a mouse or trackpad focus starts in the first field; on a touch screen
+  // it starts on the dialog itself, so the on-screen keyboard does not
+  // cover the other ways to sign in before anything is chosen.
+  function _hold(field) {
+    if (typeof Utils === 'undefined' || !Utils.holdFocus) return;
+    const box = _overlay.querySelector('.auth-modal');
+    const fine = !window.matchMedia || window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (!fine) box.setAttribute('tabindex', '-1');
+    _release = Utils.holdFocus(box, { onEscape: close, first: fine ? field : box });
   }
 
   function close() {
@@ -107,6 +122,7 @@ const AuthModal = (() => {
       _overlay.remove();
       _overlay = null;
     }
+    if (_release) { _release(); _release = null; }
   }
 
   function _bind() {
@@ -291,9 +307,9 @@ const AuthModal = (() => {
     _overlay = document.createElement('div');
     _overlay.className = 'auth-modal-overlay open';
     _overlay.innerHTML = `
-      <div class="auth-modal">
-        <button class="auth-modal-close" aria-label="Close">&times;</button>
-        <h2>Set a new password</h2>
+      <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="am-heading">
+        <button type="button" class="auth-modal-close" aria-label="Close">&times;</button>
+        <h2 id="am-heading">Set a new password</h2>
         <p class="auth-sub">Enter a new password for your account.</p>
         <form class="auth-form" id="am-form-reset">
           <div class="auth-field">
@@ -314,6 +330,7 @@ const AuthModal = (() => {
     _overlay.querySelector('.auth-modal-close').addEventListener('click', close);
     _overlay.addEventListener('click', e => { if (e.target === _overlay) close(); });
     document.getElementById('am-form-reset').addEventListener('submit', _handlePasswordUpdate);
+    _hold('#am-rs-pass');
   }
 
   async function _handlePasswordUpdate(e) {
