@@ -65,9 +65,13 @@ function createAutoUpdate({ updater, onReady = () => {}, log = () => {}, setTime
         try {
           await updater.checkForUpdates();
         } catch (e) {
-          status = 'error';
-          error = (e && e.message) || String(e);
-          log('update check failed: ' + error);
+          // A download that finished while this ask was failing is still
+          // ready: the failure is the ask's, not the update's.
+          if (status !== 'ready') {
+            status = 'error';
+            error = (e && e.message) || String(e);
+          }
+          log('update check failed: ' + ((e && e.message) || String(e)));
         } finally {
           checking = null;
         }

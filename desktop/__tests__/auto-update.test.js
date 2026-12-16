@@ -77,6 +77,24 @@ describe('automatic updates', () => {
     expect(au.state().status).toBe('ready');
   });
 
+  it('stays ready when the download finishes while a second ask is failing', async () => {
+    const u = fakeUpdater('3.10.0');
+    const au = createAutoUpdate({ updater: u, log: () => {} });
+    expect(await au.check()).toMatchObject({ status: 'downloading' });
+    // Check for Updates again while it downloads: the download ends, then
+    // this ask fails. electron-updater says so twice, an event and a throw.
+    u.checkForUpdates = vi.fn(async () => {
+      u.emit('checking-for-update');
+      u.finishDownload();
+      const e = new Error('offline');
+      u.emit('error', e);
+      throw e;
+    });
+    expect(await au.check()).toMatchObject({ status: 'ready', version: '3.10.0', error: null });
+    expect(au.install()).toBe(true);
+    expect(u.quitAndInstall).toHaveBeenCalledWith(false, true);
+  });
+
   it('never rejects: a failed check is an error state', async () => {
     const log = vi.fn();
     const au = createAutoUpdate({ updater: fakeUpdater(new Error('latest-mac.yml not found')), log });
