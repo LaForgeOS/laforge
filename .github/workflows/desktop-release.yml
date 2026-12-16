@@ -134,8 +134,10 @@ jobs:
           for app in "dist/mac-arm64/La Forge.app" "dist/mac/La Forge.app"; do
             [[ -d "$app" ]] || continue
             codesign --verify --deep --strict "$app"
+            echo "$app: seal intact"
             if [[ "$SIGNED" == "true" ]]; then
-              codesign -dv "$app" 2>&1 | grep -E "^Authority=Developer ID Application" 
+              # The Authority lines only appear at -vv.
+              codesign -dvv "$app" 2>&1 | grep -E "^Authority=Developer ID Application"
               xcrun stapler validate "$app"
               spctl --assess --type execute -vv "$app"
             else
