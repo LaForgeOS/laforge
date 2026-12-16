@@ -14,6 +14,11 @@
    permission prompt), which can allow once, allow for the session (a
    command's first words, or a website), or deny.
 
+   Computer tools (Mac) see the screen and use the mouse and keyboard in
+   other apps, when the user has turned that on: the desktop app approves
+   each app with the user, so the Code view lets them through, except in
+   Plan.
+
    update_tasks touches nothing: it hands the Code view the agent's task
    list, which the view shows above the prompt.
 ═══════════════════════════════════════════════════════════════════ */
@@ -41,7 +46,7 @@ const CodeTools = (() => {
 
   async function _call(fn, api) {
     const h = host(api);
-    if (!h) throw new Error(api === 'browser' ? 'The browser is in the La Forge desktop app only.' : 'Code runs in the La Forge desktop app; there is no folder open here.');
+    if (!h) throw new Error(api === 'browser' ? 'The browser is in the La Forge desktop app only.' : api === 'computer' ? 'Computer control is in the La Forge desktop app for Mac only.' : 'Code runs in the La Forge desktop app; there is no folder open here.');
     try { return await fn(h); } catch (e) { _fail(e); }
   }
 
@@ -346,6 +351,136 @@ const CodeTools = (() => {
   ];
   TOOLS.push(...BROWSER_TOOLS);
 
+  /* Computer control (desktop/computer-host.js): the screen as a scaled
+     screenshot, and the mouse and keyboard in apps the user allows. Points
+     are pixels of the screenshot. The desktop app asks the user about each
+     app the first time, and refuses what an app's kind doesn't allow, so
+     these need no prompt in the Code view of their own (Plan still refuses
+     the ones that act). batchGroup: once one of them fails, the rest the
+     model asked for in the same reply don't run (it planned them on a
+     screen that is not what it expected). */
+  const SCREEN_NOTE = 'Points for the other computer tools are pixels of this screenshot.';
+  const _xy = { x: { type: 'number', description: 'Pixels from the left of the screenshot' }, y: { type: 'number', description: 'Pixels from the top of the screenshot' } };
+  const MODS = { type: 'string', description: 'Modifier keys held during it, like "cmd" or "shift+alt" (optional)' };
+  const _done = (r) => ({ done: true, ...(r && r.app ? { app: r.app } : {}), ...(r && r.inFront === false ? { note: 'It may still be starting: take a screenshot to see.' } : {}) });
+  const COMPUTER_TOOLS = [
+    {
+      id: 'code-computer-shot',
+      name: 'computer_screenshot',
+      api: 'computer',
+      sideEffect: false,
+      description: 'Take a screenshot of the computer\'s main display, to see what is on screen before acting on it. ' + SCREEN_NOTE + ' Each screenshot costs image tokens, so take one when you need to see the result of what you did, not after every step. Only the latest two stay in the conversation.',
+      schema: { type: 'object', properties: {} },
+      run: (h) => h.act('screenshot').then(r => ({ width: r.width, height: r.height, note: SCREEN_NOTE, __images: [r.image] })),
+    },
+    {
+      id: 'code-computer-zoom',
+      name: 'computer_zoom',
+      api: 'computer',
+      sideEffect: false,
+      description: 'See part of the screen in more detail, to read small text. region is [x0, y0, x1, y1] in pixels of the screenshot; points for other tools stay in the screenshot\'s pixels, not the zoomed image\'s.',
+      schema: { type: 'object', properties: { region: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: '[x0, y0, x1, y1]' } }, required: ['region'] },
+      run: (h, input) => h.act('zoom', { region: input.region }).then(r => ({ width: r.width, height: r.height, __images: [r.image] })),
+    },
+    {
+      id: 'code-computer-open',
+      name: 'computer_open_app',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Open an app on the computer, or bring it to the front, by its name (like "TextEdit" or "System Settings") or bundle id.',
+      schema: { type: 'object', properties: { app: { type: 'string', description: 'The app\'s name or bundle id' } }, required: ['app'] },
+      run: (h, input) => h.act('open_app', { app: String(input.app || '') }).then(_done),
+    },
+    {
+      id: 'code-computer-click',
+      name: 'computer_click',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Click at a point on the screen. button is left (default), right or middle; clicks 2 or 3 double- or triple-clicks.',
+      schema: { type: 'object', properties: { ..._xy, button: { type: 'string', enum: ['left', 'right', 'middle'] }, clicks: { type: 'number', description: '1, 2 or 3 (optional)' }, modifiers: MODS }, required: ['x', 'y'] },
+      run: (h, input) => h.act('click', { x: input.x, y: input.y, button: input.button || 'left', clicks: input.clicks, modifiers: input.modifiers || '' }).then(_done),
+    },
+    {
+      id: 'code-computer-double',
+      name: 'computer_double_click',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Double-click at a point on the screen, to open an item or select a word.',
+      schema: { type: 'object', properties: { ..._xy, modifiers: MODS }, required: ['x', 'y'] },
+      run: (h, input) => h.act('double_click', { x: input.x, y: input.y, modifiers: input.modifiers || '' }).then(_done),
+    },
+    {
+      id: 'code-computer-move',
+      name: 'computer_move',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Move the pointer to a point without clicking, to show a tooltip or a menu that opens on hover.',
+      schema: { type: 'object', properties: { ..._xy }, required: ['x', 'y'] },
+      run: (h, input) => h.act('move', { x: input.x, y: input.y }).then(_done),
+    },
+    {
+      id: 'code-computer-drag',
+      name: 'computer_drag',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Press the left button at one point, move to another and let go: to drag a slider, a window or an item.',
+      schema: { type: 'object', properties: {
+        from: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[x, y] where the drag starts' },
+        to: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[x, y] where it ends' },
+        modifiers: MODS,
+      }, required: ['from', 'to'] },
+      run: (h, input) => h.act('drag', { from: input.from, to: input.to, modifiers: input.modifiers || '' }).then(_done),
+    },
+    {
+      id: 'code-computer-scroll',
+      name: 'computer_scroll',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Scroll at a point on the screen: direction up, down, left or right, amount in wheel clicks (default 3).',
+      schema: { type: 'object', properties: { ..._xy, direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: { type: 'number' }, modifiers: MODS }, required: ['x', 'y', 'direction'] },
+      run: (h, input) => h.act('scroll', { x: input.x, y: input.y, direction: input.direction, amount: input.amount, modifiers: input.modifiers || '' }).then(_done),
+    },
+    {
+      id: 'code-computer-type',
+      name: 'computer_type',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Type text into the app in front, where its cursor is: click the field first. Never type passwords, codes or payment details; the app refuses them.',
+      schema: { type: 'object', properties: { text: { type: 'string', description: 'The text to type' } }, required: ['text'] },
+      run: (h, input) => h.act('type', { text: String(input.text == null ? '' : input.text) }).then(r => ({ ..._done(r), typed: r.typed })),
+    },
+    {
+      id: 'code-computer-key',
+      name: 'computer_key',
+      api: 'computer',
+      sideEffect: true,
+      description: 'Press keys in the app in front: a key or shortcut like "Return", "Escape", "cmd+s", "cmd+shift+t", or several separated by spaces ("Down Down Return"). This is a Mac: shortcuts use cmd.',
+      schema: { type: 'object', properties: { keys: { type: 'string' }, repeat: { type: 'number', description: 'Press it this many times (optional)' } }, required: ['keys'] },
+      run: (h, input) => h.act('key', { keys: String(input.keys || ''), repeat: input.repeat }).then(_done),
+    },
+    {
+      id: 'code-computer-wait',
+      name: 'computer_wait',
+      api: 'computer',
+      sideEffect: false,
+      description: 'Wait a few seconds for an app to finish something (loading, saving), before the next screenshot.',
+      schema: { type: 'object', properties: { seconds: { type: 'number', description: 'Up to 60' } }, required: ['seconds'] },
+      run: (h, input) => h.act('wait', { seconds: input.seconds }).then(r => ({ waited: r.waited })),
+    },
+    {
+      id: 'code-computer-cursor',
+      name: 'computer_cursor',
+      api: 'computer',
+      sideEffect: false,
+      description: 'Where the pointer is now, in pixels of the screenshot.',
+      schema: { type: 'object', properties: {} },
+      run: (h) => h.act('cursor'),
+    },
+  ];
+  COMPUTER_TOOLS.forEach(t => { t.batchGroup = 'computer'; });
+  TOOLS.push(...COMPUTER_TOOLS);
+  const COMPUTER_IDS = COMPUTER_TOOLS.map(t => t.id);
+
   const IDS = TOOLS.map(t => t.id);
   const _byKey = new Map();
   TOOLS.forEach(t => { _byKey.set(t.id, t); _byKey.set(t.name, t); });
@@ -359,6 +494,7 @@ const CodeTools = (() => {
       description: t.description,
       schema: t.schema,
       sideEffect: t.sideEffect,
+      ...(t.batchGroup ? { batchGroup: t.batchGroup } : {}),
       execute: (input, ctx) => _call(h => t.run(h, input || {}, ctx), t.api),
     }));
     _registered = true;
@@ -375,8 +511,9 @@ const CodeTools = (() => {
    * prompt: { kind, title, path?, command?, url?, element?, text? }. kind is
    * 'read'|'list'|'search'|'edit'|'write'|'run' for the folder, 'browse'
    * (opening a page), 'page' (clicking, typing or keys on the open page) or
-   * 'look' (reading, scrolling, going back, the console), or 'tasks' (the
-   * agent's task list).
+   * 'look' (reading, scrolling, going back, the console), 'computer' (the
+   * screen, mouse and keyboard, with `action`), or 'tasks' (the agent's
+   * task list).
    */
   function describe(key, input) {
     const t = get(key);
@@ -406,9 +543,36 @@ const CodeTools = (() => {
         return { kind: 'page', action: 'type', title: 'Type into ' + element, element, text: String(i.text == null ? '' : i.text), clear: i.clear === true, submit: i.submit === true };
       }
       case 'code-browser-key': return { kind: 'page', action: 'key', title: 'Press ' + String(i.keys || ''), keys: String(i.keys || '') };
+      case 'code-computer-shot': return { kind: 'computer', action: 'look', title: 'Took a screenshot of the screen' };
+      case 'code-computer-zoom': return { kind: 'computer', action: 'look', title: 'Zoomed in on the screen' };
+      case 'code-computer-cursor': return { kind: 'computer', action: 'look', title: 'Found the pointer' };
+      case 'code-computer-wait': return { kind: 'computer', action: 'wait', title: 'Waited ' + _num(i.seconds, 1) + ' s' };
+      case 'code-computer-open': return { kind: 'computer', action: 'open', title: 'Open ' + String(i.app || 'an app') };
+      case 'code-computer-click': {
+        const n = Math.round(Number(i.clicks) || 1);
+        const how = (i.button === 'right' ? 'Right-click' : i.button === 'middle' ? 'Middle-click' : n === 3 ? 'Triple-click' : n === 2 ? 'Double-click' : 'Click');
+        return { kind: 'computer', action: 'click', title: how + _at(i) + _with(i.modifiers) };
+      }
+      case 'code-computer-double': return { kind: 'computer', action: 'click', title: 'Double-click' + _at(i) + _with(i.modifiers) };
+      case 'code-computer-move': return { kind: 'computer', action: 'move', title: 'Move the pointer' + _at(i) };
+      case 'code-computer-drag': {
+        const f = Array.isArray(i.from) ? i.from : [], to = Array.isArray(i.to) ? i.to : [];
+        return { kind: 'computer', action: 'drag', title: 'Drag from (' + _num(f[0]) + ', ' + _num(f[1]) + ') to (' + _num(to[0]) + ', ' + _num(to[1]) + ')' + _with(i.modifiers) };
+      }
+      case 'code-computer-scroll': return { kind: 'computer', action: 'scroll', title: 'Scroll ' + (['up', 'down', 'left', 'right'].includes(i.direction) ? i.direction : '') + _at(i) };
+      case 'code-computer-type': return { kind: 'computer', action: 'type', title: 'Type ' + _quote(i.text), text: String(i.text == null ? '' : i.text) };
+      case 'code-computer-key': return { kind: 'computer', action: 'key', title: 'Press ' + String(i.keys || '') + (Number(i.repeat) > 1 ? ' ×' + Math.round(Number(i.repeat)) : ''), keys: String(i.keys || '') };
     }
     return { kind: 'other', title: t.name };
   }
+
+  const _num = (v, dflt) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : (dflt != null ? dflt : '?'));
+  const _at = (i) => ' at (' + _num(i.x) + ', ' + _num(i.y) + ')';
+  const _with = (m) => (m ? ' with ' + String(m) : '');
+  const _quote = (t) => {
+    const s = String(t == null ? '' : t).replace(/\s+/g, ' ');
+    return '"' + (s.length > 60 ? s.slice(0, 60) + '…' : s) + '"';
+  };
 
   /** How the last read named an element: 'button "Sign in"', or '[12]' when it isn't known. */
   function elementLabel(ref) {
@@ -482,7 +646,7 @@ const CodeTools = (() => {
     return want.every((w, i) => words[i] === w);
   }
 
-  return { IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT,
+  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT,
     _test: { reset: () => { _elements = new Map(); } } };
 })();
 

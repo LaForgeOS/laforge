@@ -22,9 +22,13 @@ describe('CodeTools', () => {
     expect(CodeTools.register()).toBe(true);
     expect(CodeTools.IDS).toEqual(['code-read', 'code-list', 'code-search', 'code-edit', 'code-write', 'code-run', 'code-tasks',
       'code-browser-open', 'code-browser-read', 'code-browser-click', 'code-browser-type', 'code-browser-key', 'code-browser-shot',
-      'code-browser-scroll', 'code-browser-back', 'code-browser-console']);
+      'code-browser-scroll', 'code-browser-back', 'code-browser-console',
+      'code-computer-shot', 'code-computer-zoom', 'code-computer-open', 'code-computer-click', 'code-computer-double', 'code-computer-move',
+      'code-computer-drag', 'code-computer-scroll', 'code-computer-type', 'code-computer-key', 'code-computer-wait', 'code-computer-cursor']);
     const side = CodeTools.IDS.filter(id => ToolRegistry.resolve(id).sideEffect);
-    expect(side).toEqual(['code-edit', 'code-write', 'code-run', 'code-browser-open', 'code-browser-click', 'code-browser-type', 'code-browser-key']);
+    expect(side).toEqual(['code-edit', 'code-write', 'code-run', 'code-browser-open', 'code-browser-click', 'code-browser-type', 'code-browser-key',
+      'code-computer-open', 'code-computer-click', 'code-computer-double', 'code-computer-move', 'code-computer-drag', 'code-computer-scroll',
+      'code-computer-type', 'code-computer-key']);
     expect(ToolRegistry.resolve('read_file').id).toBe('code-read');
   });
 
@@ -253,5 +257,88 @@ describe('CodeTools browser', () => {
     expect(CodeTools.siteOf('foo.localhost:443')).toBe('foo.localhost:443');
     expect(CodeTools.siteOf('example.com:443')).toBe('example.com');
     for (const bad of ['file:///x', 'nice://app/', 'https://u:p@a.com', '', null]) expect(CodeTools.siteOf(bad)).toBe('');
+  });
+});
+
+describe('CodeTools computer', () => {
+  const shot = 'data:image/jpeg;base64,U0NSRUVO';
+  function computer() {
+    return {
+      act: vi.fn(async (action, input) => {
+        if (action === 'screenshot') return { width: 1280, height: 800, image: shot };
+        if (action === 'zoom') return { width: 640, height: 400, image: shot };
+        if (action === 'cursor') return { x: 10, y: 20 };
+        if (action === 'wait') return { waited: input.seconds };
+        if (action === 'type') return { app: 'TextEdit', typed: input.text.length };
+        if (action === 'open_app') return { app: 'TextEdit', inFront: false };
+        return { app: 'TextEdit' };
+      }),
+    };
+  }
+
+  it('says computer control is in the Mac app when there is none', async () => {
+    window.NiceDesktop = { code: host() };
+    await expect(ToolRegistry.execute('computer_screenshot', {})).rejects.toThrow(/desktop app for Mac/);
+  });
+
+  it('puts the tools in one batch group, so a failed action stops the rest of the reply', () => {
+    for (const id of CodeTools.COMPUTER_IDS) expect(ToolRegistry.resolve(id).batchGroup).toBe('computer');
+    expect(ToolRegistry.resolve('code-browser-click').batchGroup).toBeUndefined();
+  });
+
+  it('passes each call to the desktop host as an action, and sends screenshots as images', async () => {
+    const c = computer();
+    window.NiceDesktop = { computer: c };
+    const r = await ToolRegistry.execute('computer_screenshot', {});
+    expect(r).toEqual({ width: 1280, height: 800, note: expect.stringContaining('pixels of this screenshot'), __images: [shot] });
+    expect((await ToolRegistry.execute('computer_zoom', { region: [0, 0, 100, 50] })).__images).toEqual([shot]);
+    await ToolRegistry.execute('computer_click', { x: 5, y: 6 });
+    await ToolRegistry.execute('computer_click', { x: 5, y: 6, button: 'right', modifiers: 'shift' });
+    await ToolRegistry.execute('computer_double_click', { x: 1, y: 2 });
+    await ToolRegistry.execute('computer_move', { x: 3, y: 4 });
+    await ToolRegistry.execute('computer_drag', { from: [1, 2], to: [3, 4] });
+    await ToolRegistry.execute('computer_scroll', { x: 1, y: 1, direction: 'down' });
+    expect(await ToolRegistry.execute('computer_type', { text: 'Hello' })).toEqual({ done: true, app: 'TextEdit', typed: 5 });
+    await ToolRegistry.execute('computer_key', { keys: 'cmd+s', repeat: 2 });
+    expect(await ToolRegistry.execute('computer_wait', { seconds: 2 })).toEqual({ waited: 2 });
+    expect(await ToolRegistry.execute('computer_cursor', {})).toEqual({ x: 10, y: 20 });
+    expect(await ToolRegistry.execute('computer_open_app', { app: 'TextEdit' })).toEqual({ done: true, app: 'TextEdit', note: expect.stringContaining('screenshot') });
+    expect(c.act.mock.calls).toEqual([
+      ['screenshot'],
+      ['zoom', { region: [0, 0, 100, 50] }],
+      ['click', { x: 5, y: 6, button: 'left', clicks: undefined, modifiers: '' }],
+      ['click', { x: 5, y: 6, button: 'right', clicks: undefined, modifiers: 'shift' }],
+      ['double_click', { x: 1, y: 2, modifiers: '' }],
+      ['move', { x: 3, y: 4 }],
+      ['drag', { from: [1, 2], to: [3, 4], modifiers: '' }],
+      ['scroll', { x: 1, y: 1, direction: 'down', amount: undefined, modifiers: '' }],
+      ['type', { text: 'Hello' }],
+      ['key', { keys: 'cmd+s', repeat: 2 }],
+      ['wait', { seconds: 2 }],
+      ['cursor'],
+      ['open_app', { app: 'TextEdit' }],
+    ]);
+  });
+
+  it('gives the host\'s refusal to the model as one line', async () => {
+    window.NiceDesktop = { computer: { act: vi.fn(async () => { throw { code: 'EAPP', message: 'Firefox is a browser: Code can see it but not click in it.' }; }) } };
+    await expect(ToolRegistry.execute('computer_click', { x: 1, y: 1 })).rejects.toThrow(/can see it but not click/);
+  });
+
+  it('describes each action for the step list', () => {
+    const d = (name, input) => CodeTools.describe(name, input);
+    expect(d('computer_screenshot', {})).toEqual({ kind: 'computer', action: 'look', title: 'Took a screenshot of the screen' });
+    expect(d('computer_click', { x: 10.04, y: 20 }).title).toBe('Click at (10, 20)');
+    expect(d('computer_click', { x: 1, y: 2, button: 'right', modifiers: 'cmd' }).title).toBe('Right-click at (1, 2) with cmd');
+    expect(d('computer_click', { x: 1, y: 2, clicks: 3 }).title).toBe('Triple-click at (1, 2)');
+    expect(d('computer_double_click', { x: 1, y: 2 })).toMatchObject({ kind: 'computer', action: 'click', title: 'Double-click at (1, 2)' });
+    expect(d('computer_drag', { from: [1, 2], to: [3, 4] }).title).toBe('Drag from (1, 2) to (3, 4)');
+    expect(d('computer_scroll', { x: 1, y: 2, direction: 'down' }).title).toBe('Scroll down at (1, 2)');
+    expect(d('computer_type', { text: 'Hello\nthere' })).toMatchObject({ action: 'type', title: 'Type "Hello there"', text: 'Hello\nthere' });
+    expect(d('computer_type', { text: 'x'.repeat(80) }).title).toBe('Type "' + 'x'.repeat(60) + '…"');
+    expect(d('computer_key', { keys: 'cmd+s', repeat: 2 })).toMatchObject({ action: 'key', title: 'Press cmd+s ×2', keys: 'cmd+s' });
+    expect(d('computer_open_app', { app: 'TextEdit' })).toMatchObject({ action: 'open', title: 'Open TextEdit' });
+    expect(d('computer_wait', { seconds: 2 }).title).toBe('Waited 2 s');
+    expect(d('computer_click', {}).title).toBe('Click at (?, ?)');
   });
 });
