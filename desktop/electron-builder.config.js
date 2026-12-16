@@ -19,16 +19,25 @@
    set, rather than quietly shipping unnotarized.  */
 const signing = !!process.env.MAC_SIGN_IDENTITY;
 
-// Computer control's helper (native/computer-helper.swift), built by
-// scripts/computer-helper.js when desktop/ is installed on a Mac. A Mac
-// build without it would ship with computer control quietly missing.
+// Computer control's helper (native/computer-helper.swift on a Mac,
+// native/computer-helper.cs on Windows), built by scripts/computer-helper.js
+// when desktop/ is installed. A build without it would ship with computer
+// control quietly missing, so it stops. A Windows app packaged on a Mac
+// can't have it (the compiler is Windows's own) and only warns, unless in CI.
 const fs = require('fs');
 const path = require('path');
-const COMPUTER_HELPER = path.join(__dirname, 'native', 'bin', 'laforge-computer');
+const { outFor } = require('./scripts/computer-helper');
 function checkComputerHelper(context) {
-  if (context.electronPlatformName === 'darwin' && !fs.existsSync(COMPUTER_HELPER)) {
-    throw new Error('native/bin/laforge-computer is missing: run `node scripts/computer-helper.js` in desktop/ on a Mac with Xcode\'s command line tools.');
-  }
+  const target = context.electronPlatformName;
+  if (target !== 'darwin' && target !== 'win32') return;
+  const file = outFor(target);
+  if (fs.existsSync(file)) return;
+  const fix = target === 'darwin'
+    ? 'run `node scripts/computer-helper.js` in desktop/ on a Mac with Xcode\'s command line tools'
+    : 'run `node scripts/computer-helper.js` in desktop/ on Windows';
+  const msg = path.relative(__dirname, file) + ' is missing: ' + fix + '.';
+  if (target === process.platform || process.env.CI) throw new Error(msg);
+  console.warn('warning: ' + msg + ' This build has no computer control.');
 }
 
 // Dotfiles stay out (a local .env), as on the website.
@@ -91,6 +100,9 @@ module.exports = {
     icon: '../assets/laforge/laforge-icon-1024.png',
     target: [{ target: 'nsis', arch: ['x64', 'arm64'] }],
     artifactName: 'LaForge-win-${arch}.${ext}',
+    // Computer control's helper, as resources/laforge-computer.exe (one
+    // file for x64 and Arm64). Left out, with a warning, when it wasn't built.
+    extraResources: fs.existsSync(outFor('win32')) ? [{ from: 'native/bin/laforge-computer.exe', to: 'laforge-computer.exe' }] : [],
   },
   // Installs for the user alone, with no admin prompt, and adds Start menu
   // and desktop shortcuts named La Forge.

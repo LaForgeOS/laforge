@@ -1,0 +1,36 @@
+# Computer control on Windows: builds the helper (desktop/native/computer-helper.cs)
+# with Windows's own C# compiler and uses it for real on the runner's desktop,
+# through computer-host.js: Notepad opens, takes a click and two typed lines,
+# and UI Automation reads them back (desktop/scripts/computer-helper-check.js).
+name: Computer control on Windows
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/native/**'
+      - 'desktop/scripts/computer-helper*.js'
+      - 'desktop/computer-host.js'
+      - '.github/workflows/computer-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  helper:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Build the helper
+        working-directory: desktop
+        run: node scripts/computer-helper.js --strict
+
+      - name: Use it on the desktop
+        working-directory: desktop
+        run: node scripts/computer-helper-check.js
