@@ -1144,3 +1144,58 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
     expect(await code(ws.run('pwd', { cwd: '..' }))).toBe('EOUTSIDE');
   });
 });
+
+describe('what the test round found', () => {
+  it('keeps both of two edits to one file made at once', async () => {
+    fs.writeFileSync(path.join(root, 'f.txt'), 'alpha\nbeta\ngamma\n');
+    const done = await Promise.allSettled([
+      ws.editFile('f.txt', 'alpha', 'ALPHA'),
+      ws.editFile('f.txt', 'gamma', 'GAMMA'),
+      ws.editFile('./f.txt', 'beta', 'BETA'),
+    ]);
+    expect(done.map(d => d.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled']);
+    expect(read('f.txt')).toBe('ALPHA\nBETA\nGAMMA\n');
+  });
+
+  it('carries on with a file\'s next change after one fails', async () => {
+    fs.writeFileSync(path.join(root, 'f.txt'), 'one\n');
+    const [bad, good] = await Promise.allSettled([ws.editFile('f.txt', 'nope', 'x'), ws.editFile('f.txt', 'one', 'two')]);
+    expect(bad.reason.code).toBe('ENOMATCH');
+    expect(good.status).toBe('fulfilled');
+    expect(read('f.txt')).toBe('two\n');
+    // And nothing is kept waiting once they are done.
+    expect(ws._writing.size).toBe(0);
+  });
+
+  it.skipIf(process.platform === 'win32')('never leaves a private file\'s new content readable by others while it is written', async () => {
+    const secret = path.join(root, 'secret.env');
+    fs.writeFileSync(secret, 'A=1\n', { mode: 0o600 });
+    fs.chmodSync(secret, 0o600);
+    const fsp = require('fs').promises;
+    const realOpen = fsp.open;
+    const modes = [];
+    vi.spyOn(fsp, 'open').mockImplementation(async (file, flags, mode) => {
+      const fh = await realOpen.call(fsp, file, flags, mode);
+      if (/\.nice-.*\.tmp$/.test(String(file))) modes.push((await fh.stat()).mode & 0o777);
+      return fh;
+    });
+    await ws.writeFile('secret.env', 'A=1\nTOKEN=xyz\n');
+    expect(modes).toEqual([0o600]);
+    expect(fs.statSync(secret).mode & 0o777).toBe(0o600);
+    expect(read('secret.env')).toBe('A=1\nTOKEN=xyz\n');
+  });
+
+  it.skipIf(process.platform === 'win32')('still gives a new file the usual mode', async () => {
+    await ws.writeFile('fresh.txt', 'hi\n');
+    const umask = process.umask();
+    expect(fs.statSync(path.join(root, 'fresh.txt')).mode & 0o777).toBe(0o666 & ~umask);
+  });
+
+  it('says a command\'s folder is missing, rather than blame the shell', async () => {
+    expect(await code(ws.run('echo hi', { cwd: 'nope' }))).toBe('ENOENT');
+    expect(await code(ws.run('echo hi', { cwd: 'README.md' }))).toBe('ENOTDIR');
+    await expect(ws.run('echo hi', { cwd: 'nope' })).rejects.toThrow(/No such folder: nope/);
+    const ok = await ws.run('echo hi', { cwd: 'src' });
+    expect(ok.exitCode).toBe(0);
+  });
+});
