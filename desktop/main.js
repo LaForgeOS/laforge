@@ -14,7 +14,8 @@ const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck, DOWNLOAD_URL } = require('./update-check');
-const { menuTemplate, updateMessage } = require('./app-menu');
+const { menuTemplate, updateMessage, autoUpdateMessage } = require('./app-menu');
+const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
 
@@ -301,10 +302,41 @@ function _presentEntry(id) {
   return entry;
 }
 
-// Whether a newer release is out: the page shows a banner that links to the
-// download page (update-check.js says why there is no updater).
+// Whether a newer release is out. A Mac release signed with the Developer
+// ID updates itself (auto-update.js): the page says so once the update is
+// ready, with a Restart button. Elsewhere the page shows a banner that links
+// to the download page (update-check.js).
 const updateCheck = createUpdateCheck({ current: app.getVersion() });
-handle('desktop:latest-release', () => updateCheck.check());
+const autoUpdate = _autoUpdate();
+function _autoUpdate() {
+  if (!app.isPackaged || process.platform !== 'darwin' || require('./package.json').autoUpdate !== true) return null;
+  try {
+    return createAutoUpdate({
+      updater: require('electron-updater').autoUpdater,
+      onReady: (version) => {
+        for (const w of BrowserWindow.getAllWindows()) {
+          if (!w.isDestroyed()) w.webContents.send('desktop:update-ready', { current: app.getVersion(), latest: version });
+        }
+      },
+      log: (m) => console.warn('[update]', m),
+    });
+  } catch (e) {
+    console.warn('[update] off:', e.message);
+    return null;
+  }
+}
+handle('desktop:latest-release', async () => {
+  if (!autoUpdate) return updateCheck.check();
+  // The update downloads by itself: the page needs no Download link, only
+  // a Restart once it's ready.
+  const st = autoUpdate.state();
+  if (st.status === 'ready') return { current: app.getVersion(), latest: st.version, newer: true, url: DOWNLOAD_URL, auto: true, ready: true };
+  const answer = await updateCheck.check();
+  // When updating failed, the banner's Download link is the way.
+  if (st.status === 'error') return answer;
+  return answer && { ...answer, auto: true, ready: false };
+});
+handle('desktop:install-update', () => (autoUpdate ? autoUpdate.install() : false));
 
 handle('code:recent', (event) => {
   const ws = workspaces.get(event.sender.id);
@@ -689,6 +721,18 @@ function _page(js) {
 }
 
 async function _checkForUpdates() {
+  if (autoUpdate) {
+    const said = autoUpdateMessage(await autoUpdate.check(), app.getVersion());
+    if (said) {
+      const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info', message: said.message, detail: said.detail,
+        buttons: said.restart ? ['Restart', 'Later'] : ['OK'],
+        defaultId: 0, cancelId: said.restart ? 1 : 0,
+      });
+      if (said.restart && response === 0) autoUpdate.install();
+      return;
+    }
+  }
   const { message, detail, download } = updateMessage(await updateCheck.check());
   const { response } = await dialog.showMessageBox(mainWindow || undefined, {
     type: 'info', message, detail,
@@ -730,6 +774,7 @@ app.whenReady().then(() => {
   // The release build's start-up check (smoke.js); off unless CI asks.
   if (process.env.LAFORGE_SMOKE_OUT) require('./smoke')(mainWindow, process.env.LAFORGE_SMOKE_OUT);
   createTray();
+  if (autoUpdate && !process.env.LAFORGE_SMOKE_OUT) autoUpdate.start();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

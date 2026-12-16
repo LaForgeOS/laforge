@@ -1999,30 +1999,40 @@ const NICE = (() => {
     _updateBannerHeight();
   }
 
-  /* The desktop app can't update itself (it isn't signed with a Developer
-     ID), so it asks for the newest release soon after it starts and twice a
-     day while it runs, and says when there is one, with a link to the
-     download page. Dismissing it hides that version's banner for good. */
+  /* The desktop app asks for the newest release soon after it starts and
+     twice a day while it runs. A Mac app signed with the Developer ID
+     downloads it by itself: the banner comes once it is ready, with Restart.
+     Elsewhere (Windows) the banner links to the download page. Dismissing it
+     hides that version's banner for good; a downloaded update still installs
+     when La Forge quits. */
   const _DESKTOP_DISMISSED_KEY = 'nice-desktop-update-dismissed';
   function _watchDesktopRelease() {
-    if (typeof window.NiceDesktop.latestRelease !== 'function') return;
-    const ask = async () => {
-      let r = null;
-      try { r = await window.NiceDesktop.latestRelease(); } catch { return; }
-      if (!r || !r.newer || document.getElementById('desktop-update-banner')) return;
+    const D = window.NiceDesktop;
+    if (typeof D.latestRelease !== 'function') return;
+    const show = (r) => {
+      if (document.getElementById('desktop-update-banner')) return;
       try { if (localStorage.getItem(_DESKTOP_DISMISSED_KEY) === r.latest) return; } catch { /* storage off */ }
       const banner = document.createElement('div');
       banner.id = 'desktop-update-banner';
       banner.className = 'app-banner update-banner';
       banner.setAttribute('role', 'status');
       const text = document.createElement('span');
-      text.textContent = 'La Forge ' + r.latest + ' is out. You have ' + r.current + '.';
-      const link = document.createElement('a');
-      link.className = 'btn btn-xs btn-primary';
-      link.href = r.url;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.textContent = 'Download';
+      let action;
+      if (r.ready) {
+        text.textContent = 'La Forge ' + r.latest + ' is ready. Restart to finish updating.';
+        action = document.createElement('button');
+        action.type = 'button';
+        action.textContent = 'Restart';
+        action.addEventListener('click', () => { Promise.resolve(D.installUpdate()).catch(() => {}); });
+      } else {
+        text.textContent = 'La Forge ' + r.latest + ' is out. You have ' + r.current + '.';
+        action = document.createElement('a');
+        action.href = r.url;
+        action.target = '_blank';
+        action.rel = 'noopener';
+        action.textContent = 'Download';
+      }
+      action.className = 'btn btn-xs btn-primary';
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'update-banner-dismiss';
@@ -2032,10 +2042,21 @@ const NICE = (() => {
         try { localStorage.setItem(_DESKTOP_DISMISSED_KEY, r.latest); } catch { /* storage off */ }
         _removeBanner('desktop-update-banner');
       });
-      banner.append(text, link, close);
+      banner.append(text, action, close);
       _bannerStack().append(banner);
       _updateBannerHeight();
     };
+    const ask = async () => {
+      let r = null;
+      try { r = await D.latestRelease(); } catch { return; }
+      if (!r || !r.newer) return;
+      // Downloading by itself: nothing to do until it's ready.
+      if (r.auto && !r.ready) return;
+      show(r);
+    };
+    if (typeof D.onUpdateReady === 'function') {
+      D.onUpdateReady((r) => { if (r && r.latest) show({ ...r, ready: true, newer: true }); });
+    }
     setTimeout(ask, 5000);
     setInterval(ask, 12 * 3600 * 1000);
   }

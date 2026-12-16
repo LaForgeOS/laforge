@@ -1,18 +1,19 @@
 name: Desktop release
 
 # Builds the desktop app for Mac (Apple silicon and Intel disk images) and
-# Windows (x64 and Arm installers), then publishes all four as one GitHub
+# Windows (x64 and Arm installers), then publishes them as one GitHub
 # release. Push a tag like desktop-v3.5.0, or run this workflow by hand with
 # the version. The files keep the same names in every release
 # (LaForge-mac-arm64.dmg, LaForge-mac-x64.dmg, LaForge-win-x64.exe,
 # LaForge-win-arm64.exe), so the download page's links to
 # releases/latest/download/ always get the newest build.
 #
-# Neither app is signed with a paid certificate (desktop/
-# electron-builder.config.js): the Mac app is signed ad hoc, so macOS asks
-# people to allow it in Privacy & Security the first time, and Windows
-# SmartScreen asks them to confirm the first run. laforgeos.com/download says
-# how for both.
+# The Mac app is signed with the Developer ID and notarized (see Build), and
+# updates itself from the same address: each release also carries
+# LaForge-mac-arm64.zip, LaForge-mac-x64.zip and latest-mac.yml, which names
+# them with their checksums (desktop/auto-update.js). The Windows app isn't
+# signed yet, so SmartScreen asks people to confirm the first run, and it
+# shows a banner with a link to the download page when there's a newer one.
 
 on:
   push:
@@ -66,7 +67,7 @@ jobs:
         include:
           - os: macos-15
             platform: mac
-            files: dist/LaForge-mac-arm64.dmg dist/LaForge-mac-x64.dmg
+            files: dist/LaForge-mac-arm64.dmg dist/LaForge-mac-x64.dmg dist/LaForge-mac-arm64.zip dist/LaForge-mac-x64.zip dist/latest-mac.yml
             app: dist/mac-arm64/La Forge.app/Contents/MacOS/La Forge
           - os: windows-latest
             platform: win
@@ -144,6 +145,12 @@ jobs:
               echo "$app: signed ad hoc (no Developer ID secrets set)"
             fi
           done
+          # What a signed app updates itself from: both zips, by name.
+          for zip in LaForge-mac-arm64.zip LaForge-mac-x64.zip; do
+            grep -q "url: $zip\$" dist/latest-mac.yml || { echo "::error::latest-mac.yml doesn't list $zip"; cat dist/latest-mac.yml; exit 1; }
+          done
+          grep -q "^version: $(node -p "require('./package.json').version")\$" dist/latest-mac.yml || { echo "::error::latest-mac.yml has the wrong version"; exit 1; }
+          echo "latest-mac.yml lists both zips"
 
       # Open the built app and check it really works on this system: the page
       # loads, keys can be stored encrypted, the terminal starts a shell and
@@ -167,7 +174,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.platform }}
-          path: desktop/dist/LaForge-*.*
+          path: |
+            desktop/dist/LaForge-*.dmg
+            desktop/dist/LaForge-*.zip
+            desktop/dist/LaForge-*.exe
+            desktop/dist/latest-mac.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -191,15 +202,15 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          files="out/LaForge-mac-arm64.dmg out/LaForge-mac-x64.dmg out/LaForge-win-x64.exe out/LaForge-win-arm64.exe"
+          files="out/LaForge-mac-arm64.dmg out/LaForge-mac-x64.dmg out/LaForge-mac-arm64.zip out/LaForge-mac-x64.zip out/latest-mac.yml out/LaForge-win-x64.exe out/LaForge-win-arm64.exe"
           ls -l $files
           notes="La Forge $VERSION for Mac and Windows.
 
-          Mac: LaForge-mac-arm64.dmg for Apple silicon (M1 and later), LaForge-mac-x64.dmg for an Intel Mac. The first time you open it, click Open Anyway in System Settings, Privacy & Security.
+          Mac: LaForge-mac-arm64.dmg for Apple silicon (M1 and later), LaForge-mac-x64.dmg for an Intel Mac. A signed Mac app downloads new versions by itself, from the zips and latest-mac.yml here.
 
-          Windows: LaForge-win-x64.exe for most PCs, LaForge-win-arm64.exe for Windows on Arm. If Windows SmartScreen stops it, click More info, then Run anyway.
+          Windows: LaForge-win-x64.exe for most PCs, LaForge-win-arm64.exe for Windows on Arm. The Windows app isn't signed yet: if SmartScreen stops it, click More info, then Run anyway.
 
-          Neither app is signed with a paid certificate yet. Steps: https://laforgeos.com/download"
+          Steps: https://laforgeos.com/download"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $files --clobber
           else

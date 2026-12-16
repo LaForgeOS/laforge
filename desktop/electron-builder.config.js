@@ -65,6 +65,7 @@ module.exports = {
     'pty-host.js',
     'search-worker.js',
     'update-check.js',
+    'auto-update.js',
     'computer-host.js',
     'computer-bar.js',
     'app-menu.js',
@@ -83,12 +84,22 @@ module.exports = {
   // and the build stops if it can't be. Mac and Windows builds also need
   // computer control's helper.
   beforePack: async (context) => { checkComputerHelper(context); await speechRuntime.ensure(); },
+  // Where a signed Mac app looks for updates (auto-update.js), written into
+  // it as app-update.yml: the latest release's files, by the same unchanging
+  // names as the download page's links.
+  publish: { provider: 'generic', url: 'https://github.com/LaForgeOS/laforge/releases/latest/download' },
+  // Only an app signed with the Developer ID can update itself: macOS
+  // refuses an update whose signature doesn't match the running app's, and
+  // an ad hoc one matches nothing. main.js reads this from package.json.
+  extraMetadata: { autoUpdate: signing },
   mac: {
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',
     // One disk image per chip. The names carry no version, so the site's
     // links (releases/latest/download/<name>) always get the newest one.
-    target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
+    // The zips are what a signed app updates itself from (auto-update.js),
+    // listed with their checksums in latest-mac.yml.
+    target: [{ target: 'dmg', arch: ['arm64', 'x64'] }, { target: 'zip', arch: ['arm64', 'x64'] }],
     // Contents/Resources/laforge-computer: signed with the app like every
     // Mach-O in it (ad hoc, or the Developer ID with the hardened runtime
     // and entitlementsInherit, which it doesn't need but runs under), so

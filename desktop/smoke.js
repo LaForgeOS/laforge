@@ -8,6 +8,7 @@
      - on a Mac and on Windows, computer control's helper ships and answers
        (it needs no permission to say whether it has Accessibility), and on
        Windows the screen can be captured;
+     - on a Mac, the updater ships and knows where to look;
    writes what it found to that file as JSON, and quits: 0 when all pass. */
 const fs = require('fs');
 const os = require('os');
@@ -63,6 +64,17 @@ async function computerCheck() {
   return 'ok';
 }
 
+// A Mac app updates itself (auto-update.js): the updater ships, and the
+// app knows where to look (app-update.yml, from electron-builder's publish).
+function updatesCheck() {
+  if (process.platform !== 'darwin') return 'ok';
+  try { require('electron-updater'); } catch (e) { return 'load failed: ' + e.message; }
+  if (!app.isPackaged) return 'ok';
+  const yml = path.join(process.resourcesPath, 'app-update.yml');
+  if (!fs.existsSync(yml)) return 'missing: ' + yml;
+  return /releases\/latest\/download/.test(fs.readFileSync(yml, 'utf8')) ? 'ok' : 'unexpected app-update.yml';
+}
+
 async function codeCheck() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-smoke-'));
   fs.writeFileSync(path.join(dir, 'hello.txt'), 'smoke-ok\n');
@@ -99,8 +111,9 @@ module.exports = function smoke(win, outFile) {
       found.code = await withTimeout(codeCheck().catch((e) => 'failed: ' + e.message), 90000, 'code');
       note();
       found.computer = await withTimeout(computerCheck().catch((e) => 'failed: ' + e.message), 20000, 'computer');
+      found.updates = updatesCheck();
       finish(!!(found.page && found.page.desktop && found.page.platform === process.platform
-        && found.encryption && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok'));
+        && found.encryption && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok'));
     } catch (e) {
       found.error = e.message;
       finish(false);
