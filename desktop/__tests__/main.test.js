@@ -176,6 +176,35 @@ describe('the main process', () => {
     t.restore();
   });
 
+  it('asks GitHub afresh when Check for Updates is chosen, not the answer kept for the banner', async () => {
+    const realFetch = globalThis.fetch;
+    const tags = ['desktop-v9.9.9', 'desktop-v9.9.10'];
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: tags.shift() }) }));
+    try {
+      for (const platform of ['darwin', 'win32']) {
+        tags.splice(0, tags.length, 'desktop-v9.9.9', 'desktop-v9.9.10');
+        globalThis.fetch.mockClear();
+        t = startApp({ platform });
+        await t.ready();
+        // The page's banner asked a moment ago: nothing newer then.
+        expect((await t.invoke('desktop:latest-release')).value).toMatchObject({ latest: '9.9.9', newer: false });
+        // 9.9.10 comes out, and the person chooses Check for Updates.
+        const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
+        const item = menu.flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…');
+        item.click();
+        await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalled());
+        expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+        expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 9.9.10 is out', buttons: ['Download', 'Later'] });
+        // The banner learns of it too, without another ask.
+        expect((await t.invoke('desktop:latest-release')).value).toMatchObject({ latest: '9.9.10', newer: true });
+        expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+        t.restore(); t = null;
+      }
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it('makes "Don\'t allow" the default answer when Code asks to control an app', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     const ask = src.slice(src.indexOf('async function _askApp'), src.indexOf('function _computerBar'));

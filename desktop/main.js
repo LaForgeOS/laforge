@@ -744,7 +744,9 @@ async function _checkForUpdates() {
       return;
     }
   }
-  const { message, detail, download } = updateMessage(await updateCheck.check());
+  // Asked by hand, so asked afresh: the answer kept for the page's banner
+  // may be hours older than the newest release.
+  const { message, detail, download } = updateMessage(await updateCheck.check({ fresh: true }));
   const { response } = await dialog.showMessageBox(mainWindow || undefined, {
     type: 'info', message, detail,
     buttons: download ? ['Download', 'Later'] : ['OK'],
