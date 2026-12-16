@@ -18,10 +18,29 @@ const LINKS = {
 /**
  * @param {object} o
  * @param {string} o.platform  process.platform
- * @param {object} o.act       { newChat, code, settings, shortcuts, docs, open(url), checkUpdates, about }
+ * @param {object} o.act       { newChat, code, settings, shortcuts, docs, open(url), checkUpdates, about, reload }
+ * @param {boolean} [o.packaged]  the released app, not a run from source
  */
-function menuTemplate({ platform, act }) {
+function menuTemplate({ platform, act, packaged = false }) {
   const mac = platform === 'darwin';
+  // Electron's own View menu reloads the whole app on Cmd/Ctrl+R, a key
+  // people press to reload a web page: here it would end every terminal,
+  // running command and reply. It also offers Developer Tools. A run from
+  // source keeps all of that; the released app keeps a reload with no key,
+  // for a page that has stopped answering, and the zoom and full-screen
+  // items.
+  const view = !packaged ? { role: 'viewMenu' } : {
+    label: 'View',
+    submenu: [
+      { label: 'Reload La Forge', click: act.reload },
+      { type: 'separator' },
+      { role: 'resetZoom' },
+      { role: 'zoomIn' },
+      { role: 'zoomOut' },
+      { type: 'separator' },
+      { role: 'togglefullscreen' },
+    ],
+  };
   const help = {
     label: 'Help',
     role: 'help',
@@ -50,7 +69,7 @@ function menuTemplate({ platform, act }) {
       mac ? { role: 'close' } : { role: 'quit', label: 'Exit' },
     ],
   };
-  if (!mac) return [file, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }, help];
+  if (!mac) return [file, { role: 'editMenu' }, view, { role: 'windowMenu' }, help];
   return [
     { label: 'La Forge', submenu: [
       { label: 'About La Forge', click: act.about },
@@ -68,7 +87,7 @@ function menuTemplate({ platform, act }) {
     ] },
     file,
     { role: 'editMenu' },
-    { role: 'viewMenu' },
+    view,
     { role: 'windowMenu' },
     help,
   ];

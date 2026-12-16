@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { menuTemplate, updateMessage, LINKS } = require('../app-menu.js');
 
-const act = () => ({ newChat: vi.fn(), code: vi.fn(), settings: vi.fn(), shortcuts: vi.fn(), docs: vi.fn(), open: vi.fn(), checkUpdates: vi.fn(), about: vi.fn() });
+const act = () => ({ newChat: vi.fn(), code: vi.fn(), settings: vi.fn(), shortcuts: vi.fn(), docs: vi.fn(), open: vi.fn(), checkUpdates: vi.fn(), about: vi.fn(), reload: vi.fn() });
 const items = (menu) => menu.flatMap(m => (m.submenu || []).map(i => i.label || i.role).filter(Boolean));
 const find = (menu, label) => menu.flatMap(m => m.submenu || []).find(i => i.label === label);
 
@@ -35,6 +35,28 @@ describe('app menu', () => {
     find(m, 'New Chat').click(); find(m, 'Report a Problem…').click();
     expect(a.newChat).toHaveBeenCalled();
     expect(a.open).toHaveBeenCalledWith(LINKS.issues);
+  });
+});
+
+describe('the View menu', () => {
+  it.each(['darwin', 'win32'])('is Electron\'s own in a run from source (%s)', (platform) => {
+    expect(menuTemplate({ platform, act: act() })).toContainEqual({ role: 'viewMenu' });
+  });
+
+  it.each(['darwin', 'win32'])('has no reload key, forced reload or Developer Tools in the released app (%s)', (platform) => {
+    const a = act();
+    const m = menuTemplate({ platform, act: a, packaged: true });
+    expect(m).not.toContainEqual({ role: 'viewMenu' });
+    const view = m.find(x => x.label === 'View');
+    const roles = view.submenu.map(i => i.role).filter(Boolean);
+    expect(roles).toEqual(['resetZoom', 'zoomIn', 'zoomOut', 'togglefullscreen']);
+    for (const gone of ['reload', 'forceReload', 'toggleDevTools']) expect(roles).not.toContain(gone);
+    // The reload that stays has no key to press by accident.
+    const reload = find(m, 'Reload La Forge');
+    expect(reload.accelerator).toBeUndefined();
+    reload.click();
+    expect(a.reload).toHaveBeenCalled();
+    expect(m.flatMap(x => x.submenu || []).map(i => i.accelerator).filter(Boolean).some(k => /\+R$/i.test(k))).toBe(false);
   });
 });
 

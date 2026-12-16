@@ -788,6 +788,7 @@ function _about() {
 function setAppMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
     platform: process.platform,
+    packaged: app.isPackaged,
     act: {
       newChat: () => _page("typeof NICE !== 'undefined' && NICE.newChat ? NICE.newChat() : (location.hash = '#/')"),
       code: () => navigateTo('#/code'),
@@ -797,6 +798,7 @@ function setAppMenu() {
       open: (url) => shell.openExternal(url),
       checkUpdates: () => { _checkForUpdates().catch(() => {}); },
       about: _about,
+      reload: () => { if (mainWindow) mainWindow.webContents.reload(); },
     },
   })));
 }
