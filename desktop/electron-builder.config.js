@@ -19,6 +19,18 @@
    set, rather than quietly shipping unnotarized.  */
 const signing = !!process.env.MAC_SIGN_IDENTITY;
 
+// Computer control's helper (native/computer-helper.swift), built by
+// scripts/computer-helper.js when desktop/ is installed on a Mac. A Mac
+// build without it would ship with computer control quietly missing.
+const fs = require('fs');
+const path = require('path');
+const COMPUTER_HELPER = path.join(__dirname, 'native', 'bin', 'laforge-computer');
+function checkComputerHelper(context) {
+  if (context.electronPlatformName === 'darwin' && !fs.existsSync(COMPUTER_HELPER)) {
+    throw new Error('native/bin/laforge-computer is missing: run `node scripts/computer-helper.js` in desktop/ on a Mac with Xcode\'s command line tools.');
+  }
+}
+
 // Dotfiles stay out (a local .env), as on the website.
 const WEB_SKIP = ['**/__tests__/**', '**/*.test.js', 'js/nice.bundle.js', 'js/nice.bundle.min.js', 'icons/generate-icons.html', '**/.*', '**/.*/**'];
 const web = (dir) => ({ from: '../' + dir, to: 'web/' + dir, filter: ['**/*', ...WEB_SKIP.map(p => '!' + p)] });
@@ -39,6 +51,8 @@ module.exports = {
     'pty-host.js',
     'search-worker.js',
     'update-check.js',
+    'computer-host.js',
+    'computer-bar.js',
     'smoke.js',
     'icons/**/*',
   ],
@@ -49,12 +63,15 @@ module.exports = {
   npmRebuild: false,
   asarUnpack: ['node_modules/node-pty/**'],
   extraResources: [web('app'), web('public'), web('assets')],
+  beforePack: checkComputerHelper,
   mac: {
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',
     // One disk image per chip. The names carry no version, so the site's
     // links (releases/latest/download/<name>) always get the newest one.
     target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
+    // Signed with the app (ad hoc), as Contents/Resources/laforge-computer.
+    extraResources: [{ from: 'native/bin/laforge-computer', to: 'laforge-computer' }],
     artifactName: 'LaForge-mac-${arch}.${ext}',
     // "-": sign ad hoc, with no certificate. Set MAC_SIGN_IDENTITY to sign
     // with a Developer ID.
