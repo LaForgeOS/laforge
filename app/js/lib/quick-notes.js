@@ -36,6 +36,9 @@ const QuickNotes = (() => {
         <span class="qn-count" id="qn-count">0 chars</span>
       </div>
     `;
+    // Closed, the panel sits off screen: keep its buttons and editor out of
+    // the keyboard's path and a screen reader's until it opens.
+    _panelEl.inert = true;
     document.body.appendChild(_panelEl);
 
     // Load saved notes
@@ -77,6 +80,7 @@ const QuickNotes = (() => {
     _open = !_open;
     if (_panelEl) {
       _panelEl.classList.toggle('open', _open);
+      _panelEl.inert = !_open;
       if (_open) {
         const editor = _panelEl.querySelector('#qn-editor');
         if (editor) setTimeout(() => editor.focus(), 100);

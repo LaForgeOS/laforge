@@ -31,7 +31,7 @@ describe('SettingsView — sign out of all devices', () => {
   it('appears only for a signed-in user', async () => {
     // Signed out, Settings renders a sign-in prompt instead of the page.
     const { el } = await mount(null);
-    expect(el.textContent).toContain('Sign in to access settings.');
+    expect(el.textContent).toContain('Sign in to open Settings');
     expect(button()).toBeNull();
   });
 

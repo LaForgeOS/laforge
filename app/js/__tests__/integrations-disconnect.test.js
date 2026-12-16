@@ -42,7 +42,7 @@ globalThis.State = (() => {
   };
 })();
 
-globalThis.Utils = { esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
+globalThis.Utils = { plainError: (e, fallback) => (e && e.message) || fallback, esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
 
 // Mock SB — `create`/`remove` are controllable per test, and every call is
 // recorded so tests can assert what hit the DB.
@@ -834,6 +834,21 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
 
   const btn = () => el().querySelector('.mcp-tools-btn');
   const boxes = () => [...document.querySelectorAll('.tool-pick-overlay input[data-tool]')];
+
+  it('closes with the page: it sits on <body> and would outlive it', () => {
+    btn().click();
+    expect(document.querySelector('.tool-pick-overlay')).not.toBeNull();
+    IntegrationsView.destroy();
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    // And its Escape listener went with it.
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    // Drawing the page again never leaves an old one open either.
+    btn().click();
+    IntegrationsView.render(el());
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+  });
 
   it('shows how many tools are on, and saves only those ticked', async () => {
     expect(btn().textContent).toBe('Tools · 3');

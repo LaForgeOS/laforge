@@ -1775,6 +1775,9 @@ html:not([data-theme]) .app-main,
 @media (max-width:768px) {
   .app-mobile-bar { display:flex; }
   .app-sidebar { width:280px; transform:translateX(-100%); transition:transform .3s ease; top:var(--app-banner-height, 0px); z-index:302; }
+  /* Slid shut, the drawer is off screen: it leaves the tab order and a
+     screen reader's path too, once the slide is over (as on desktop). */
+  .app-sidebar:not(.open) { visibility:hidden; transition:transform .3s ease, visibility 0s linear .3s; }
   .app-sidebar.open { width:280px; transform:translateX(0); }
   .app-mobile-bar { transition:transform .3s ease; }
   .app-sidebar.open ~ .app-mobile-bar { transform:translateX(280px); }
@@ -3246,6 +3249,8 @@ html:not([data-theme]) .app-main,
   background:transparent;
 }
 .search-input::placeholder { color:var(--text-dim); }
+/* The wrapper draws the frame, so it is the wrapper that shows focus. */
+.search-box:focus-within { border-color:var(--accent); }
 .filter-select {
   padding:8px 32px 8px 12px; background:var(--surface); border:var(--border-width) solid var(--border);
   color:var(--text); font-family:var(--font-b); font-size:.68rem;
@@ -5990,6 +5995,9 @@ html:has(.space-reactor) .jv-pp-reactor {
 .err-boundary-icon { font-size:2.5rem; opacity:.5; }
 .err-boundary-title { font-family:var(--font-d, var(--font-h)); font-size:1.1rem; color:var(--text); margin:0; }
 .err-boundary-msg { font-size:.82rem; color:var(--text-muted); margin:0; }
+.err-boundary-more { max-width:100%; font-size:var(--text-xs); color:var(--text-muted); }
+.err-boundary-more summary { cursor:pointer; }
+.err-boundary-more pre { margin-top:8px; text-align:left; }
 .err-boundary-detail {
   background:var(--bg-alt); border:1px solid var(--border); border-radius:var(--radius);
   padding:10px 14px; font-family:var(--font-b); font-size:.68rem; color:var(--color-error);
@@ -5999,12 +6007,17 @@ html:has(.space-reactor) .jv-pp-reactor {
 
 /* ── Skip to Content (a11y) ── */
 .skip-to-content {
-  position:absolute; top:-40px; left:0; z-index:999;
+  position:absolute; top:-40px; left:0; z-index:10000;
   background:var(--accent); color:var(--on-accent, var(--bg)); padding:8px 16px;
   font-family:var(--font-b); font-size:.75rem; text-decoration:none;
   transition:top .2s;
 }
+/* Above the banner strip (z-index 9999), or the sign-in banner hides it. */
 .skip-to-content:focus { top:0; }
+/* Where the skip link puts focus: the page itself, which shows no ring. */
+#app-view:focus { outline:none; }
+/* A dialog that takes focus itself (Utils.holdFocus) shows no ring either. */
+[role="dialog"][tabindex="-1"]:focus { outline:none; }
 
 /* ── Focus Visible ── */
 *:focus-visible {
@@ -12934,3 +12947,9 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 :is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-cy-all { animation:none; }
 
 @media (prefers-reduced-motion: reduce) { .tc, .tc *, .tc *::before, .tc *::after { animation:none !important; } }
+
+/* ── Selects reached by keyboard ──
+   Several selects are drawn without a border of their own (Billing's
+   "What a task costs", the Theme Editor's fonts), so a theme's
+   border-colour change on focus shows nothing. A ring always shows. */
+html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }

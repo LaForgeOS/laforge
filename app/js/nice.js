@@ -924,10 +924,16 @@ const NICE = (() => {
       // button), so focus moves into the drawer on open, and back to the
       // mark on close if it was inside; Escape closes it.
       let wasOpen = sidebar.classList.contains('open');
+      // On a phone the open drawer covers the page, so the page under it is
+      // out of the keyboard's and a screen reader's reach until it closes.
+      const main = document.querySelector('.app-main');
+      const syncPage = () => { if (main) main.inert = _isMobile() && sidebar.classList.contains('open'); };
+      if (_mobileMQ.addEventListener) _mobileMQ.addEventListener('change', syncPage);
       const syncToggle = () => {
         const open = sidebar.classList.contains('open');
         mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         mobileToggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        syncPage();
         if (!_isMobile() || open === wasOpen) { wasOpen = open; return; }
         wasOpen = open;
         if (open && document.activeElement === mobileToggle) document.getElementById('app-sidebar-toggle')?.focus();
@@ -935,12 +941,16 @@ const NICE = (() => {
       };
       new MutationObserver(syncToggle).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
       syncToggle();
-      sidebar.addEventListener('keydown', (e) => {
+      // On the document, not the drawer: focus can sit on the sign-in
+      // banner above it, and Escape should still close the drawer.
+      document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape' || !_isMobile() || !sidebar.classList.contains('open') || e.defaultPrevented) return;
-        // Escape belongs to what is open inside first: the account menu, or
-        // a name being typed (a rename).
-        if (document.querySelector('#side-popover.open') || e.target.closest('input, textarea, [contenteditable="true"]')) return;
+        // Escape belongs to what is open first: a dialog, the account menu,
+        // or a name being typed (a rename).
+        if (document.querySelector('#side-popover.open') || e.target.closest('input, textarea, [contenteditable="true"], [aria-modal="true"]')) return;
+        const inside = sidebar.contains(document.activeElement);
         sidebar.classList.remove('open');
+        if (!inside) mobileToggle.focus();
       });
     }
 
@@ -986,9 +996,28 @@ const NICE = (() => {
         // The button's dot stands in for the rows' dots only while the menu is closed.
         _updateAlertIndicators();
       };
+      // Its rows, as the arrow keys walk them (hidden ones left out).
+      const rows = () => [...popover.querySelectorAll('[role="menuitem"]')].filter(n => !n.hidden);
+      const focusRow = (i) => { const r = rows(); if (r.length) r[(i + r.length) % r.length].focus(); };
       moreBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        setMenu(!popover.classList.contains('open'));
+        const open = !popover.classList.contains('open');
+        setMenu(open);
+        // Opened from the keyboard (Enter or Space): focus goes to its first row.
+        if (open && e.detail === 0) focusRow(0);
+      });
+      moreBtn.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        setMenu(true);
+        focusRow(e.key === 'ArrowDown' ? 0 : -1);
+      });
+      popover.addEventListener('keydown', (e) => {
+        const at = rows().indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') { e.preventDefault(); focusRow(at + 1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); focusRow(at - 1); }
+        else if (e.key === 'Home') { e.preventDefault(); focusRow(0); }
+        else if (e.key === 'End') { e.preventDefault(); focusRow(-1); }
       });
       document.addEventListener('click', (e) => {
         if (popover.classList.contains('open') && !popover.contains(e.target) && !moreBtn.contains(e.target)) setMenu(false);
@@ -1190,6 +1219,12 @@ const NICE = (() => {
     const item = conductor ? {} : kind === 'project' ? ChatStore.project(id) : ChatStore.chat(id);
     if (!row || !item) { _renaming = null; return; }
     _renaming = { kind, id };
+    // On a phone the closed menu is off screen and out of reach (New
+    // project on the chat page starts a naming there). Open it for the
+    // naming and close it after, so the name is typed where it can be seen.
+    const side = document.getElementById('app-sidebar');
+    const opened = !!side && _isMobile() && !side.classList.contains('open');
+    if (opened) side.classList.add('open');
     row.classList.add('is-renaming');
     const input = document.createElement('input');
     input.type = 'text';
@@ -1212,6 +1247,7 @@ const NICE = (() => {
       }
       _renderSidebarChats();
       document.querySelector(`#side-ships .side-ship-more[data-${kind}="${CSS.escape(id)}"]`)?.focus();
+      if (opened) side.classList.remove('open');
     };
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
@@ -1574,6 +1610,18 @@ const NICE = (() => {
     // Auth modal close (replaces inline onclick)
     const authClose = document.getElementById('auth-modal-close-btn');
     if (authClose) authClose.addEventListener('click', () => NICE.closeModal('modal-auth'));
+
+    // The skip link. Followed as a link, its "#app-view" would be read by
+    // the router as a page that does not exist; move focus to the page.
+    const skip = document.querySelector('.skip-to-content');
+    const view = document.getElementById('app-view');
+    if (skip && view) {
+      skip.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (!view.hasAttribute('tabindex')) view.setAttribute('tabindex', '-1');
+        view.focus();
+      });
+    }
   }
 
   /**
@@ -2131,7 +2179,7 @@ const NICE = (() => {
     const avatarHTML = others.slice(0, 5).map(u => {
       const initials = (u.display_name || 'U').slice(0, 2).toUpperCase();
       const viewLabel = (u.current_view || '/').replace(/^\//, '') || 'Home';
-      return `<span class="presence-avatar" title="${u.display_name || 'User'} viewing ${viewLabel}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:.6rem;font-weight:700;cursor:default">${initials}</span>`;
+      return `<span class="presence-avatar" title="${Utils.escAttr((u.display_name || 'User') + ' viewing ' + viewLabel)}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:.6rem;font-weight:700;cursor:default">${Utils.esc(initials)}</span>`;
     }).join('');
 
     el.innerHTML = `
@@ -2247,7 +2295,7 @@ const NICE = (() => {
       // Log to DB
       _logErrorToDb({ message, stack: reason?.stack, source: 'unhandledrejection' });
       // Suppress Supabase/network errors from notification spam
-      if (/supabase|fetch|network|CORS|ERR_|Failed to fetch/i.test(message)) return;
+      if (/supabase|fetch|network|CORS|ERR_|Failed to fetch|Load failed/i.test(message)) return;
       if (typeof Notify !== 'undefined') {
         Notify.send({ title: 'Async Error', message: message.slice(0, 80), type: 'system' });
       }
@@ -2471,6 +2519,22 @@ const NICE = (() => {
     document.documentElement.style.setProperty('--app-banner-height', stack.offsetHeight + 'px');
   }
 
+  /* A strip that says the device is offline, for as long as it is. The app
+     said nothing: pages just failed one by one. */
+  function _syncOffline() {
+    const off = navigator.onLine === false;
+    const have = document.getElementById('offline-banner');
+    if (!off) { if (have) _removeBanner('offline-banner'); return; }
+    if (have) return;
+    const banner = document.createElement('div');
+    banner.id = 'offline-banner';
+    banner.className = 'app-banner offline-banner';
+    banner.setAttribute('role', 'status');
+    banner.textContent = "You're offline. Your chats on this device are still here. New replies need a connection.";
+    _bannerStack().append(banner);
+    _updateBannerHeight();
+  }
+
   function _bannerStack() {
     let stack = document.getElementById('app-banners');
     if (stack) return stack;
@@ -2652,6 +2716,9 @@ const NICE = (() => {
     _initAdminSurfaces();
     _initRoutes();
     _registerSW();
+    window.addEventListener('online', _syncOffline);
+    window.addEventListener('offline', _syncOffline);
+    _syncOffline();
     _initPWAInstall();
     Notify.init();
 
@@ -2668,6 +2735,16 @@ const NICE = (() => {
     _updateHeaderUser();
     State.on('user', _updateHeaderUser);
     document.addEventListener('nice:theme-change', _updateHeaderUser);
+
+    // A visitor with no saved session is signed out for certain, so the
+    // sign-in banner goes up before the first page is drawn. Waiting for
+    // the session check (_initGuestMode, below) drew the page first and
+    // then pushed it down. A sign-in coming back in the address is left to
+    // that check.
+    if (!Utils.hasAuthSession() && !/[#&?](?:access_token|code|error_description)=/.test(location.href)) {
+      State.set('guestMode', true);
+      _showGuestBanner();
+    }
 
     // Start router. A fresh launch lands on the NICE chat (#/).
     const appView = document.getElementById('app-view');
@@ -2766,5 +2843,20 @@ const NICE = (() => {
   return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus };
 })();
 
-/* ── Boot ── */
-document.addEventListener('DOMContentLoaded', NICE.init);
+/* ── Boot ──
+   The app is many separate scripts. If one fails to arrive (a weak
+   connection, a server hiccup), starting up throws part-way and the page
+   was left blank with nothing said. Say so, with a way to try again. */
+document.addEventListener('DOMContentLoaded', () => {
+  try {
+    NICE.init();
+  } catch (err) {
+    console.error('[NICE] Startup failed:', err);
+    const view = document.getElementById('app-view');
+    if (!view || view.children.length) return;
+    view.innerHTML = '<div class="app-empty" role="alert"><h2>La Forge did not finish loading</h2>'
+      + '<p>Part of the app did not arrive, most often because of a weak connection.</p>'
+      + '<div class="app-empty-acts"><button type="button" class="btn btn-primary btn-sm">Reload</button></div></div>';
+    view.querySelector('button').addEventListener('click', () => location.reload());
+  }
+});

@@ -31,6 +31,52 @@ function current() {
   return [...document.querySelectorAll('[aria-current="page"]')].map(a => a.textContent);
 }
 
+describe('Router when a page fails to draw', () => {
+  let host, later;
+  RealRouter.on('/throws', { title: 'Throws', render: () => { throw new Error("Cannot read properties of undefined (reading 'x')"); } });
+  RealRouter.on('/fails-later', { title: 'Later', render: (el) => { el.innerHTML = '<p>half drawn</p>'; return new Promise((_, rej) => { later = rej; }); } });
+  RealRouter.on('/fine', { title: 'Fine', render: (el) => { el.innerHTML = '<p>fine</p>'; } });
+
+  beforeEach(() => {
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    globalThis.Utils = { ...globalThis.Utils, isNetworkError: (e) => /Failed to fetch/.test(e.message), plainError: () => "Couldn't reach La Forge. Check your connection and try again." };
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the error page in plain words, with the failure\'s own text folded away', () => {
+    history.replaceState(null, '', '#/throws');
+    RealRouter.init(host);
+    expect(host.querySelector('.err-boundary-title').textContent).toBe('Something went wrong');
+    expect(host.querySelector('.err-boundary-msg').textContent).toBe('This page could not be shown. Try again, or reload La Forge.');
+    const more = host.querySelector('details');
+    expect(more.open).toBe(false);
+    expect(more.textContent).toContain('Cannot read properties');
+    expect(host.querySelector('[data-err-action="retry"]')).not.toBeNull();
+  });
+
+  it('shows it for a page whose drawing fails after it started', async () => {
+    history.replaceState(null, '', '#/fails-later');
+    RealRouter.init(host);
+    expect(host.textContent).toBe('half drawn');
+    later(new Error('TypeError: Failed to fetch'));
+    await new Promise(r => setTimeout(r, 0));
+    expect(host.querySelector('.err-boundary-msg').textContent).toBe("Couldn't reach La Forge. Check your connection and try again.");
+  });
+
+  it('leaves the next page alone when the failure lands after the user moved on', async () => {
+    history.replaceState(null, '', '#/fails-later');
+    RealRouter.init(host);
+    history.replaceState(null, '', '#/fine');
+    RealRouter.refresh();
+    later(new Error('too late'));
+    await new Promise(r => setTimeout(r, 0));
+    expect(host.textContent).toBe('fine');
+  });
+});
+
 describe('Router on a route with no view', () => {
   // Routes register once: the router keeps the first match for a path.
   const spaceView = { title: 'Space', render: vi.fn((el) => { el.innerHTML = '<p>space</p>'; }), destroy: vi.fn() };
@@ -55,6 +101,9 @@ describe('Router on a route with no view', () => {
     RealRouter.refresh();
     expect(spaceView.destroy).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain('Page Not Found');
+    // It names the address and offers a way on, in plain words.
+    expect(host.textContent).toContain('There is no page at /no-such-place');
+    expect(host.querySelector('a[href="#/"]').textContent).toBe('New chat');
     expect(document.getElementById('app-fixed-tabs').children).toHaveLength(0);
     expect(document.title).toBe('Page Not Found — La Forge');
     expect(document.getElementById('app-page-title').textContent).toBe('Page Not Found');

@@ -124,6 +124,7 @@ const IntegrationsView = (() => {
     // state match what the markup below shows.
     _mcpView = 'grid'; _mcpQ = '';
     _closeDisconnect();
+    _closeToolPicker();
     if (_pending()) _loadMcps();
 
     // The search, counts and grid/list switch go in the page's header row,
@@ -564,7 +565,7 @@ const IntegrationsView = (() => {
     } catch (e) {
       if (!_picker) return;
       _picker.saving = false;
-      _picker.error = e.message || 'The tools could not be saved.';
+      _picker.error = Utils.plainError(e, 'The tools could not be saved.');
       _paintPicker();
     }
   }
@@ -1171,5 +1172,13 @@ const IntegrationsView = (() => {
     commit(saved);
   }
 
-  return { title, render, MCP_CATALOG, _isPersistedId, _disconnectMcp, _askDisconnect, _connectMcp, _addCustomMcp, _connectZapier, _initiateOAuthGeneric };
+  // Leaving the page closes what it opened over the app. The tool picker
+  // sits on <body> with a key listener on the document: both outlived the
+  // page, over whatever came next.
+  function destroy() {
+    _closeDisconnect();
+    _closeToolPicker();
+  }
+
+  return { title, render, destroy, MCP_CATALOG, _isPersistedId, _disconnectMcp, _askDisconnect, _connectMcp, _addCustomMcp, _connectZapier, _initiateOAuthGeneric };
 })();

@@ -225,6 +225,9 @@ const ProfileView = (() => {
       }
     } catch (err) {
       console.warn('[Profile] Failed to load referrals:', err.message);
+      // Not "0 referrals": the count is unknown, not nought.
+      if (countEl.isConnected) countEl.textContent = 'Could not load';
+      return;
     }
 
     countEl.textContent = '0 referrals';
@@ -357,17 +360,23 @@ const ProfileView = (() => {
   const _esc = Utils.esc;
 
   /* ── Avatar upload ── */
+  // These three called Notify.show, which Notify never had: picking a file
+  // that was not an image, or too large, said nothing at all.
+  function _say(title, message) {
+    if (typeof Notify !== 'undefined' && Notify.toast) Notify.toast(title, message);
+  }
+
   async function _handleAvatarUpload(e, user) {
     const file = e.target.files?.[0];
     if (!file) return;
 
     // Validate
     if (!file.type.startsWith('image/')) {
-      if (typeof Notify !== 'undefined') Notify.show('Please select an image file', 'error');
+      _say('Choose an image file', 'A photo needs to be a picture: PNG, JPEG or the like.');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      if (typeof Notify !== 'undefined') Notify.show('Image must be under 2MB', 'error');
+      _say('That image is too large', 'Choose one under 2 MB.');
       return;
     }
 
@@ -391,13 +400,16 @@ const ProfileView = (() => {
         const resized = canvas.toDataURL('image/jpeg', 0.85);
 
         // Save locally
+        let kept = true;
         localStorage.setItem(Utils.KEYS.avatarUrl, resized);
 
         // Try to update Supabase user metadata
         if (typeof SB !== 'undefined' && SB.client) {
           try {
-            await SB.client.auth.updateUser({ data: { avatar_url: resized } });
+            const { error } = await SB.client.auth.updateUser({ data: { avatar_url: resized } });
+            if (error) throw error;
           } catch (err) {
+            kept = false;
             console.warn('[Profile] Failed to save avatar to Supabase:', err);
           }
         }
@@ -418,7 +430,7 @@ const ProfileView = (() => {
         // Update sidebar avatar
         _updateSidebarAvatar(resized);
 
-        if (typeof Notify !== 'undefined') Notify.show('Photo updated', 'success');
+        _say('Photo updated', kept ? '' : 'It is saved on this device, but could not be saved to your account. Try again when you are online.');
       };
       img.src = dataUrl;
     };

@@ -7,6 +7,7 @@ const Keyboard = (() => {
   let _firstKey = null;
   let _timer = null;
   const CHORD_TIMEOUT = 500;
+  let _release = null; // lets go of the keyboard when the shortcut list closes
 
   // The chord opens Alerts; only the sci-fi themes call that Comms. A
   // label factory picks up the active theme each time the help opens.
@@ -108,9 +109,9 @@ const Keyboard = (() => {
     el.className = 'modal-overlay';
 
     el.innerHTML = `
-      <div class="modal-box" style="max-width:520px">
+      <div class="modal-box" style="max-width:520px" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title">
         <div class="modal-hdr">
-          <h3 class="modal-title">Keyboard Shortcuts</h3>
+          <h3 class="modal-title" id="shortcut-help-title">Keyboard Shortcuts</h3>
           <button class="modal-close kb-close" aria-label="Close">
             <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
           </button>
@@ -121,8 +122,8 @@ const Keyboard = (() => {
       </div>
     `;
     document.body.appendChild(el);
-    el.querySelector('.kb-close').addEventListener('click', () => el.classList.remove('open'));
-    el.addEventListener('click', (e) => { if (e.target === el) el.classList.remove('open'); });
+    el.querySelector('.kb-close').addEventListener('click', hideHelp);
+    el.addEventListener('click', (e) => { if (e.target === el) hideHelp(); });
   }
 
   const _esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -143,8 +144,18 @@ const Keyboard = (() => {
     // Assignments under Office) pick up the current theme's vocabulary.
     const grid = el.querySelector('.kb-shortcut-grid');
     if (grid) grid.innerHTML = _sectionsHTML();
+    if (el.classList.contains('open')) return;
     el.classList.add('open');
+    // The list has the keyboard while it is up: Tab stays in it, Escape
+    // closes it, and focus goes back to where it was (Utils.holdFocus).
+    _release = Utils.holdFocus(el.querySelector('.modal-box'), { onEscape: hideHelp });
   }
 
-  return { init, showHelp, SHORTCUTS };
+  function hideHelp() {
+    const el = document.getElementById('shortcut-help');
+    if (el) el.classList.remove('open');
+    if (_release) { _release(); _release = null; }
+  }
+
+  return { init, showHelp, hideHelp, SHORTCUTS };
 })();
