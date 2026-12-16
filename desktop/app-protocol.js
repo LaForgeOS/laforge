@@ -45,11 +45,19 @@ const crypto = require('crypto');
 
 const SUPABASE_HOST = 'zacllshbgmnwsmliteqx.supabase.co';
 const API_HOSTS = ['api.laforgeos.com', 'api.nicespaceship.ai', SUPABASE_HOST];
+// Where the models that run on the device come from, the first time: the
+// voice (local-voice.js) and the hearing (local-hearing.js) from Hugging
+// Face, whose files are served from regional *.hf.co hosts, and ONNX
+// Runtime's WebAssembly from jsDelivr (checked against its SHA-256 before
+// it runs). Fetched as data only: no script comes from them.
+const MODEL_HOSTS = ['https://huggingface.co', 'https://*.hf.co', 'https://cdn.jsdelivr.net'];
 
 /* Only NICE's own scripts run: its files, plus the inline scripts written
    into the page it serves (allowed by hash, so a script injected later
-   does not run), no eval, nothing from another origin. Styles may be
-   inline (style attributes are everywhere). */
+   does not run), no eval, nothing from another origin. 'wasm-unsafe-eval'
+   is not eval: it lets WebAssembly compile, for the models that run on the
+   device, and nothing else. Styles may be inline (style attributes are
+   everywhere). */
 function cspFor(html) {
   const hashes = [];
   if (typeof html === 'string') {
@@ -61,12 +69,12 @@ function cspFor(html) {
   const ws = API_HOSTS.map(h => 'wss://' + h).join(' ');
   return [
     "default-src 'self'",
-    ["script-src 'self'", ...hashes].join(' '),
+    ["script-src 'self' 'wasm-unsafe-eval'", ...hashes].join(' '),
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: " + api,
-    "connect-src 'self' " + api + ' ' + ws,
+    "connect-src 'self' " + api + ' ' + ws + ' ' + MODEL_HOSTS.join(' '),
     // The preview panel's browser shows outside sites. A different origin
     // cannot reach this page, and the frame has no popups or top navigation.
     // Agent HTML renders in a fully sandboxed srcdoc.
@@ -155,4 +163,4 @@ function fileHeaders(mime, csp) {
   return { 'content-type': mime, 'x-content-type-options': 'nosniff', 'content-security-policy': csp, 'cache-control': 'no-cache' };
 }
 
-module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders };
+module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, MODEL_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders };

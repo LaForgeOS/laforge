@@ -1,7 +1,11 @@
 /**
  * VoiceEngine (lib/voice-engine.js): a spoken conversation, turn by turn.
  * Pinned here:
- *   - it runs only where the browser can hear (never in the desktop app),
+ *   - it hears with the browser's speech recognition, and in the desktop
+ *     app (no speech service behind that API) with LocalHearing's, made on
+ *     the device; where neither can, it does not run,
+ *   - a recognizer that waits for the quiet itself is waited on less, and
+ *     not while it is still making the words,
  *   - a turn is taken once words have come and then a moment of quiet,
  *   - the reply is spoken as plain speech, then it listens again,
  *   - speaking or thinking can be interrupted, by hand or by a voice over it,
@@ -39,7 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   VoiceEngine.stop();
   vi.useRealTimers();
-  delete window.webkitSpeechRecognition; delete window.NiceDesktop;
+  delete window.webkitSpeechRecognition; delete window.NiceDesktop; delete globalThis.LocalHearing;
   delete globalThis.CoreVoice; delete globalThis.CoreReactor;
 });
 
@@ -58,15 +62,56 @@ function begin(over = {}) {
   return { ok, opts, seen };
 }
 
-describe('VoiceEngine.supported', () => {
-  it('needs the browser\'s speech recognition, and is off in the desktop app', () => {
-    expect(VoiceEngine.supported()).toBe(true);
-    window.NiceDesktop = {};
-    expect(VoiceEngine.supported()).toBe(false);
-    expect(begin().ok).toBe(false);
-    delete window.NiceDesktop;
+describe('what hears', () => {
+  class Local { constructor() { made.push(this); } start() { this.on = true; } stop() { this.on = false; } abort() { this.on = false; } }
+  Local.local = true;
+  Local.QUIET_MS = 300;
+  const local = (supported = true) => { globalThis.LocalHearing = { supported: () => supported, Recognition: Local }; };
+
+  it('is the browser\'s speech recognition on the web, whatever else is here', () => {
+    local();
+    expect(VoiceEngine.recognizer()).toBe(window.webkitSpeechRecognition);
+    expect(VoiceEngine.hearsLocally()).toBe(false);
+    window.SpeechRecognition = class {};
+    expect(VoiceEngine.recognizer()).toBe(window.SpeechRecognition);
+    delete window.SpeechRecognition;
     delete window.webkitSpeechRecognition;
+    expect(VoiceEngine.recognizer()).toBe(null);
     expect(VoiceEngine.supported()).toBe(false);
+  });
+
+  it('is the one made on the device in the desktop app, whose Chromium has no speech service', () => {
+    window.NiceDesktop = {};
+    expect(VoiceEngine.supported()).toBe(false); // no LocalHearing here
+    expect(begin().ok).toBe(false);
+    local(false);
+    expect(VoiceEngine.recognizer()).toBe(null);
+    local();
+    expect(VoiceEngine.recognizer()).toBe(Local);
+    expect(VoiceEngine.supported()).toBe(true);
+    expect(VoiceEngine.hearsLocally()).toBe(true);
+    const { ok } = begin();
+    expect(ok).toBe(true);
+    expect(sr()).toBeInstanceOf(Local);
+    expect(sr().on).toBe(true);
+    expect(sr().continuous).toBe(true);
+    expect(sr().interimResults).toBe(true);
+  });
+
+  it('waits less after the words of one that waits for the quiet itself, but not while it still makes them', () => {
+    window.NiceDesktop = {};
+    local();
+    const { opts } = begin();
+    sr().hearing = true;
+    sr().onresult(said('book a table'));
+    vi.advanceTimersByTime(Local.QUIET_MS + 500);
+    expect(opts.ask).not.toHaveBeenCalled();
+    sr().hearing = false;
+    sr().onresult(said('book a table for two'));
+    vi.advanceTimersByTime(Local.QUIET_MS - 1);
+    expect(opts.ask).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(opts.ask).toHaveBeenCalledWith('book a table for two');
   });
 });
 

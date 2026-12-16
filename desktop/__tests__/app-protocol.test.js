@@ -117,7 +117,8 @@ describe('which navigations stop a page\'s commands', () => {
 describe('the page policy', () => {
   it('runs only NICE\'s own scripts: nothing inline, no eval, no other origin', () => {
     const script = CSP.split('; ').find(d => d.startsWith('script-src'));
-    expect(script).toBe("script-src 'self'");
+    // WebAssembly may compile (the on-device voice and hearing); JavaScript eval may not.
+    expect(script).toBe("script-src 'self' 'wasm-unsafe-eval'");
     expect(CSP).toContain("object-src 'none'");
     expect(CSP).toContain("base-uri 'self'");
     expect(CSP).toContain("frame-ancestors 'none'");
@@ -126,16 +127,20 @@ describe('the page policy', () => {
   it('allows the inline scripts written in the page by hash, and nothing else inline', () => {
     const csp = cspFor('<p>x</p><script>\n  hello();\n</script><script src="a.js"></script>');
     const script = csp.split('; ').find(d => d.startsWith('script-src'));
-    expect(script).toMatch(/^script-src 'self' 'sha256-[A-Za-z0-9+/=]+'$/);
-    expect(script).not.toContain('unsafe');
+    expect(script).toMatch(/^script-src 'self' 'wasm-unsafe-eval' 'sha256-[A-Za-z0-9+/=]+'$/);
+    expect(script.replace("'wasm-unsafe-eval'", '')).not.toContain('unsafe');
   });
 
-  it('connects only to NICE\'s own API hosts', () => {
+  it('connects only to NICE\'s own API hosts, and where the on-device models come from', () => {
     const connect = CSP.split('; ').find(d => d.startsWith('connect-src'));
-    expect(connect).not.toContain('*');
     expect(connect).toContain('https://api.laforgeos.com');
     expect(connect).toContain('https://api.nicespaceship.ai');
     expect(connect).toContain('https://zacllshbgmnwsmliteqx.supabase.co');
+    // The models: Hugging Face (its files come from regional *.hf.co hosts)
+    // and jsDelivr for ONNX Runtime's WebAssembly. No other wildcard.
+    expect(connect).toContain('https://huggingface.co');
+    expect(connect).toContain('https://cdn.jsdelivr.net');
+    expect(connect.split(' ').filter(h => h.includes('*'))).toEqual(['https://*.hf.co']);
   });
 });
 

@@ -1851,7 +1851,9 @@ const NiceChatView = (() => {
      the level of the microphone, read here and sent nowhere. */
   function _speech() {
     if (typeof window === 'undefined') return null;
-    // The desktop app's Chromium has the API but no speech service behind it.
+    // VoiceEngine chooses: the browser's own, or in the desktop app, whose
+    // Chromium has the API but no speech service behind it, one made on the device.
+    if (typeof VoiceEngine !== 'undefined' && VoiceEngine.recognizer) return VoiceEngine.recognizer();
     if (window.NiceDesktop) return null;
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
@@ -1875,7 +1877,8 @@ const NiceChatView = (() => {
     if (wave) { wave.hidden = !on; _paintWave(on ? _rec.levels : null); }
     const box = _el && _el.querySelector('#nc-input');
     if (!box) return;
-    if (on) { if (box.placeholder !== LISTENING) { box.dataset.placeholder = box.placeholder; box.placeholder = LISTENING; } }
+    const says = on && _rec.wait ? _rec.wait : LISTENING;
+    if (on) { if (box.dataset.placeholder == null) box.dataset.placeholder = box.placeholder; box.placeholder = says; }
     else if (box.dataset.placeholder != null) { box.placeholder = box.dataset.placeholder; delete box.dataset.placeholder; }
   }
 
@@ -1984,6 +1987,14 @@ const NiceChatView = (() => {
       if (live && rec.send) _submit();
     };
     try { sr.start(); } catch { rec.done(); _rec = null; _markRec(); return; }
+    // In the desktop app the words are made on the device by a model fetched
+    // the first time: the box says how far along it is, and what is said
+    // meanwhile is kept and written out once it is in.
+    if (SR.local && typeof LocalHearing !== 'undefined' && !LocalHearing.loaded()) {
+      const ready = (pct) => { if (_rec !== rec) return; rec.wait = `Getting ready to hear you… ${Math.round(pct)}%`; _markRec(); };
+      ready(0);
+      LocalHearing.load(ready).then(() => { if (_rec === rec) { rec.wait = null; _markRec(); } }, () => {});
+    }
     _markRec();
     _startWave(rec);
     // The box takes the keys while it listens: Enter sends, Escape ends.

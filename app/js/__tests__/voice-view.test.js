@@ -445,3 +445,52 @@ describe('leave to play sound', () => {
     expect(prime).not.toHaveBeenCalled();
   });
 });
+
+describe('VoiceView in the desktop app, where the words are made on the device', () => {
+  const status = () => el.querySelector('#voice-status').textContent;
+  let load;
+  beforeEach(() => {
+    VoiceEngine.hearsLocally = () => true;
+    load = null;
+    globalThis.LocalHearing = {
+      loaded: vi.fn(() => false),
+      load: vi.fn((onProgress) => new Promise((res, rej) => { load = { onProgress, res, rej }; })),
+    };
+  });
+  afterEach(() => { delete globalThis.LocalHearing; });
+
+  it('fetches the model that hears first, says how far along it is, then starts', async () => {
+    await open();
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+    expect(status()).toBe('Getting ready to hear you…');
+    load.onProgress(37.6);
+    expect(status()).toBe('Getting ready to hear you… 38%');
+    load.res();
+    await new Promise(r => setTimeout(r, 0));
+    expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when the model will not download, and offers to start again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await open();
+    load.rej(new Error('offline'));
+    await new Promise(r => setTimeout(r, 0));
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+    expect(status()).toMatch(/speech model could not be downloaded/);
+    const start = el.querySelector('#voice-start');
+    expect(start.hidden).toBe(false);
+    start.click();
+    expect(status()).toBe('Getting ready to hear you…');
+    load.res();
+    await new Promise(r => setTimeout(r, 0));
+    expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('starts at once when the model is already here', async () => {
+    LocalHearing.loaded = () => true;
+    await open();
+    expect(LocalHearing.load).not.toHaveBeenCalled();
+    expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+  });
+});

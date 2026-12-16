@@ -755,6 +755,55 @@ describe('NiceChatView', () => {
       expect(el.querySelector('#nc-mic')).toBeNull();
     });
 
+    describe('in the desktop app', () => {
+      let heard, ready;
+      beforeEach(() => {
+        heard = []; ready = null;
+        window.NiceDesktop = {};
+        class Recognition { constructor() { heard.push(this); } start() { this.started = true; } stop() { this.started = false; this.onend && this.onend(); } abort() {} }
+        Recognition.local = true;
+        globalThis.LocalHearing = {
+          supported: () => true, Recognition,
+          loaded: vi.fn(() => !!ready && ready.done),
+          load: vi.fn((onProgress) => { ready = { onProgress, done: false }; return new Promise((res) => { ready.finish = () => { ready.done = true; res(); }; }); }),
+        };
+      });
+      afterEach(() => { delete window.NiceDesktop; delete globalThis.LocalHearing; });
+
+      it('dictates with the words made on the device, never the browser\'s service', () => {
+        mount('/');
+        el.querySelector('#nc-mic').click();
+        expect(heard).toHaveLength(1);
+        expect(heard[0].started).toBe(true);
+        expect(made).toEqual([]);
+        heard[0].onresult(said('Book', ' a table'));
+        expect(el.querySelector('#nc-input').value).toBe('Book a table');
+      });
+
+      it('says how far along the model is the first time, then that it listens', async () => {
+        mount('/');
+        const input = el.querySelector('#nc-input');
+        el.querySelector('#nc-mic').click();
+        expect(input.placeholder).toBe('Getting ready to hear you… 0%');
+        ready.onProgress(42.4);
+        expect(input.placeholder).toBe('Getting ready to hear you… 42%');
+        ready.finish();
+        await settle();
+        expect(input.placeholder).toBe('Listening… press Enter to send');
+        el.querySelector('#nc-mic').click();
+        expect(input.placeholder).toBe('Ask NICE…');
+        // Loaded: the next press listens at once.
+        el.querySelector('#nc-mic').click();
+        expect(input.placeholder).toBe('Listening… press Enter to send');
+      });
+
+      it('is not offered where nothing can hear', () => {
+        LocalHearing.supported = () => false;
+        mount('/');
+        expect(el.querySelector('#nc-mic')).toBeNull();
+      });
+    });
+
     it('starts on one press and ends on the next, leaving what was said in the box', () => {
       mount('/');
       const input = type('Hello');
