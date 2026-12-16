@@ -10,6 +10,8 @@ on:
       - 'desktop/native/**'
       - 'desktop/scripts/computer-helper*.js'
       - 'desktop/computer-host.js'
+      - 'desktop/smoke.js'
+      - 'desktop/electron-builder.config.js'
       - '.github/workflows/computer-windows.yml'
   workflow_dispatch:
 
@@ -34,3 +36,40 @@ jobs:
       - name: Use it on the desktop
         working-directory: desktop
         run: node scripts/computer-helper-check.js
+
+  # The packaged app: the helper ships in resources, starts, and the screen
+  # can be captured (desktop/smoke.js, as the release runs it).
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Package
+        working-directory: desktop
+        run: npx electron-builder --config electron-builder.config.js --win dir --x64 --publish never
+
+      - name: Check the app starts
+        working-directory: desktop
+        env:
+          LAFORGE_SMOKE_OUT: ${{ runner.temp }}/smoke.json
+        run: |
+          set -uo pipefail
+          ls -l "dist/win-unpacked/resources/laforge-computer.exe"
+          powershell -NoProfile -Command "\$p = Start-Process -FilePath 'dist/win-unpacked/La Forge.exe' -PassThru -Wait; exit \$p.ExitCode"
+          code=$?
+          cat "$LAFORGE_SMOKE_OUT" || echo "The app wrote no result."
+          exit $code
