@@ -10,6 +10,7 @@ on:
       - 'desktop/native/**'
       - 'desktop/scripts/computer-helper*.js'
       - 'desktop/computer-host.js'
+      - 'desktop/__tests__/computer-*.test.js'
       - 'desktop/smoke.js'
       - 'desktop/electron-builder.config.js'
       - '.github/workflows/computer-windows.yml'
@@ -28,6 +29,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: npm
+
+      # The computer-control unit tests on Windows itself.
+      - name: Unit tests
+        run: |
+          npm ci --no-audit --no-fund
+          npx vitest run desktop/__tests__/computer-host.test.js desktop/__tests__/computer-helper-build.test.js desktop/__tests__/llm-host-computer.test.js
 
       - name: Build the helper
         working-directory: desktop
