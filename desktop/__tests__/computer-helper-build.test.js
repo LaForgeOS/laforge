@@ -45,17 +45,19 @@ describe('packaging without the helper', () => {
   const env = { ...process.env };
   afterEach(() => { vi.restoreAllMocks(); process.env = { ...env }; });
 
-  it('stops a Mac or Windows build that is missing it on its own platform or in CI, and warns otherwise', () => {
+  it('stops a Mac or Windows build that is missing it on its own platform or in CI, and warns otherwise', async () => {
     vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+    // The same hook also fetches the speech runtime: not here.
+    vi.spyOn(require('../scripts/speech-runtime.js'), 'ensure').mockResolvedValue();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     process.env.CI = 'true';
-    expect(() => config.beforePack({ electronPlatformName: 'win32' })).toThrow(/laforge-computer\.exe is missing/);
-    expect(() => config.beforePack({ electronPlatformName: 'darwin' })).toThrow(/laforge-computer is missing/);
+    await expect(config.beforePack({ electronPlatformName: 'win32' })).rejects.toThrow(/laforge-computer\.exe is missing/);
+    await expect(config.beforePack({ electronPlatformName: 'darwin' })).rejects.toThrow(/laforge-computer is missing/);
     delete process.env.CI;
     const other = process.platform === 'win32' ? 'darwin' : 'win32';
-    expect(() => config.beforePack({ electronPlatformName: other })).not.toThrow();
+    await expect(config.beforePack({ electronPlatformName: other })).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('no computer control'));
-    expect(() => config.beforePack({ electronPlatformName: 'linux' })).not.toThrow();
+    await expect(config.beforePack({ electronPlatformName: 'linux' })).resolves.toBeUndefined();
   });
 
   it('ships the helper in the Mac app\'s Resources', () => {

@@ -80,8 +80,8 @@ module.exports = {
   extraResources: [web('app'), web('public'), web('assets')],
   // Transformers.js, which voice and dictation hear with, is not in git
   // (scripts/speech-runtime.js says why): fetched and checked before packing,
-  // and the build stops if it can't be. A Mac build also needs computer
-  // control's helper.
+  // and the build stops if it can't be. Mac and Windows builds also need
+  // computer control's helper.
   beforePack: async (context) => { checkComputerHelper(context); await speechRuntime.ensure(); },
   mac: {
     category: 'public.app-category.productivity',
