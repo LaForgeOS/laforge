@@ -48,6 +48,7 @@ const CodeView = (() => {
   const STOP_ICON = '<span class="code-stop-square" aria-hidden="true"></span>';
   const STOPPING_TEXT = 'Stopping. Code drops the reply when it arrives, and then you can send a new message.';
   const MAX_STEPS = 30;
+  const ASK_KEY_GRACE_MS = 700;   // a question just shown ignores Enter and Space this long
   // Only an image the browser made: a base64 JPEG or PNG data URL.
   const SHOT_URL = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
   const STEP_DETAIL_MAX = 4000;     // characters of a tool result shown in its step line
@@ -1114,6 +1115,8 @@ ${_esc(_draft)}</textarea>
     }
     else {
       _addMsg({ role: 'assistant', text: (turn && turn.text) || '', final: true });
+      // Every step used: the text above is where things stand, not an end.
+      if (turn && turn.maxStepsReached) _addMsg({ role: 'note', text: `Code used all ${MAX_STEPS} steps of this turn and is not finished. Send "continue" to let it go on.` });
       // Told, in a turn that is kept: not said again.
       if (clearedNote) _tasksCleared = false;
       // The news that Plan is over has reached the history only now: a
@@ -1432,11 +1435,25 @@ ${_esc(_draft)}</textarea>
       if (!b || _pending !== p) return;
       _answer(b.dataset.answer !== 'deny', b.dataset.answer === 'always');
     });
+    // A key pressed as the question lands was meant for something else
+    // (a first word typed into the empty prompt box): for a moment Enter
+    // and Space do not press its buttons.
+    if (focus) p.shownAt = Date.now();
+    const tooSoon = (e) => (e.key === 'Enter' || e.key === ' ') && p.shownAt && Date.now() - p.shownAt < ASK_KEY_GRACE_MS;
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && _pending === p) { e.preventDefault(); _answer(false); }
+      else if (tooSoon(e)) e.preventDefault();
     });
+    card.addEventListener('keyup', (e) => { if (tooSoon(e)) e.preventDefault(); });
     _paintWorking();
-    if (focus) card.querySelector('[data-answer="once"]').focus();
+    // The keyboard goes to Allow, so Enter answers. Not while the user is
+    // writing somewhere (the next message, the terminal, an address): the
+    // Space or Enter of what they are typing would approve a command they
+    // have not read. They see the question and answer it when ready.
+    const at = document.activeElement;
+    const field = at && at !== document.body && (at.tagName === 'TEXTAREA' || at.tagName === 'INPUT' || at.isContentEditable);
+    const writing = field && !(at.id === 'code-input' && !String(at.value || '').trim());
+    if (focus && !writing) card.querySelector('[data-answer="once"]').focus();
     // A question just asked is shown: the turn waits on its answer.
     _follow(!!focus);
   }

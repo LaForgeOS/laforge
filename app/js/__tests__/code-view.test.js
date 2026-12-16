@@ -1320,6 +1320,74 @@ describe('CodeView agent tools', () => {
     expect(ask(el)).not.toBeNull();
   });
 
+  it('leaves the keyboard where the user is writing when a question lands', async () => {
+    const { el, opts } = await started();
+    const input = el.querySelector('#code-input');
+    // Mid-sentence in the next message: the Space that follows must not press Allow.
+    input.focus();
+    input.value = 'then also';
+    const answer = opts.onApprovalNeeded(run('rm -rf build'));
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(el.querySelector('.code-msg-working').textContent).toContain('Waiting for your answer');
+    click(el, 'deny');
+    await expect(answer).resolves.toBe(false);
+    // The same for a price question, and for writing in another field (the terminal's).
+    input.focus();
+    input.value = 'and';
+    opts.onCostAsk({ model: 'claude-4-7-opus', micros: 60000, stepIndex: 2 });
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    click(el, 'deny');
+    await flush();
+    const other = document.createElement('textarea');
+    el.appendChild(other);
+    other.focus();
+    opts.onApprovalNeeded(edit);
+    await flush();
+    expect(document.activeElement).toBe(other);
+    click(el, 'deny');
+    await flush();
+    // In the prompt box with nothing written, the keyboard goes to Allow as before.
+    input.value = '';
+    input.focus();
+    opts.onApprovalNeeded(edit);
+    await flush();
+    expect(document.activeElement).toBe(ask(el).querySelector('[data-answer="once"]'));
+  });
+
+  it('ignores Enter and Space on a question for a moment after it lands', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { el, opts } = await started();
+      opts.onApprovalNeeded(edit);
+      await flush();
+      const allow = ask(el).querySelector('[data-answer="once"]');
+      const press = (type, key) => { const e = new KeyboardEvent(type, { key, bubbles: true, cancelable: true }); allow.dispatchEvent(e); return e.defaultPrevented; };
+      expect(press('keydown', ' ')).toBe(true);
+      expect(press('keyup', ' ')).toBe(true);
+      expect(press('keydown', 'Enter')).toBe(true);
+      // Tab is never held back.
+      expect(press('keydown', 'Tab')).toBe(false);
+      vi.advanceTimersByTime(800);
+      expect(press('keydown', 'Enter')).toBe(false);
+      expect(press('keydown', ' ')).toBe(false);
+      expect(press('keyup', ' ')).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('says so when a turn used every step, under the account of where it stands', async () => {
+    const { model, el } = await started();
+    model.reply.resolve({ text: 'I edited two files; the tests are still to run. Say continue.', steps: [], done: false, maxStepsReached: true, calls: [{ model: 'claude-4-7-opus', cost: { micros: 1000, tokens_in: 10, tokens_out: 1 } }] });
+    await flush();
+    const msgs = [...el.querySelectorAll('.code-msg-assistant')].map(n => n.textContent);
+    expect(msgs.at(-1)).toContain('the tests are still to run');
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(t => /used all 30 steps/.test(t) && /continue/.test(t))).toBe(true);
+  });
+
   it('follows a turn to its latest line only while the reader is there', async () => {
     // jsdom lays nothing out: a thread taller than its box, stood in for.
     let tall = 400;
