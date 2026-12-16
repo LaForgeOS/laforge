@@ -181,3 +181,43 @@ describe('Markdown.render quotes', () => {
     expect(Markdown.render('> <img src=x onerror=alert(1)>')).toBe('<p><blockquote class="monitor-quote">&lt;img src=x onerror=alert(1)&gt;</blockquote></p>');
   });
 });
+
+describe('Markdown.render code blocks', () => {
+  it('draws code with $ sequences in it as it was written', () => {
+    const code = "echo \"$&\" '$$' `$'` $` $1 $<name>\nsed 's/a/$&$&/'";
+    const html = Markdown.render('Before\n```sh\n' + code + '\n```\nAfter');
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    expect(div.querySelector('pre code').textContent).toBe(code);
+    expect(div.querySelectorAll('pre').length).toBe(1);
+    expect(div.textContent).toContain('After');
+  });
+
+  it('takes a language that is not only letters', () => {
+    for (const lang of ['c++', 'c#', 'objective-c', 'shell-session', 'f#']) {
+      const html = Markdown.render('```' + lang + '\n#include <a>\nint x = __LINE__;\n```');
+      expect(html).toContain('data-lang="' + lang + '"');
+      expect(html).toContain('#include &lt;a&gt;');
+      expect(html).not.toContain('<strong>');
+    }
+  });
+
+  it('draws a block that has not closed yet as code, not as prose', () => {
+    const html = Markdown.render('Here it is:\n```python\n# Load the data\ndef __init__(self):\n    pass');
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    expect(div.querySelectorAll('pre').length).toBe(1);
+    expect(div.querySelector('pre code').textContent).toBe('# Load the data\ndef __init__(self):\n    pass');
+    expect(div.querySelector('h1, h2, h3, strong')).toBeNull();
+    expect(div.textContent).toContain('Here it is:');
+    // Closed blocks before it are still their own.
+    expect(Markdown.fences('```js\na\n```\ntext\n```css\nb').map(f => [f.lang, f.code, f.closed])).toEqual([['js', 'a\n', true], ['css', 'b', false]]);
+  });
+
+  it('does not take three backticks inside a line for the start of a block', () => {
+    expect(Markdown.fences('Use ```x``` here\nand go on')).toEqual([]);
+    expect(Markdown.fences('a ``` b\nc')).toEqual([]);
+    const text = 'Use ```x``` then\n```js\nreal()\n```';
+    expect(Markdown.fences(text).map(f => f.code)).toEqual(['real()\n']);
+  });
+});

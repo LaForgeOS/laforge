@@ -103,17 +103,44 @@ const Markdown = (() => {
     return out.join('\n').replace(/\x00PIPE\x00/g, '|');
   }
 
+  /* The fenced code blocks of a text, in order: { start, end, lang, code,
+     closed }. The language is anything without a space ("c++", "c#",
+     "objective-c"). A fence opened at the start of a line and never closed
+     takes the rest of the text: that is every code block while its reply
+     is still being written, and one in a reply that was stopped, which
+     must not be drawn as prose (a "# comment" as a heading) until the
+     closing fence lands. The chat's code buttons count blocks with this
+     too, so the two always agree. */
+  const _CLOSED = /```([^\s`]*)[ \t]*\n([\s\S]*?)```/g;
+  const _OPEN = /(^|\n)[ \t]*```([^\s`]*)[ \t]*\n([\s\S]*)$/;
+  function fences(text) {
+    const s = String(text == null ? '' : text);
+    const out = [];
+    let last = 0;
+    for (const m of s.matchAll(_CLOSED)) {
+      out.push({ start: m.index, end: m.index + m[0].length, lang: m[1], code: m[2], closed: true });
+      last = m.index + m[0].length;
+    }
+    const open = s.slice(last).match(_OPEN);
+    if (open) out.push({ start: last + open.index + open[1].length, end: s.length, lang: open[2], code: open[3], closed: false });
+    return out;
+  }
+
   function render(text) {
     // Extract fenced code blocks BEFORE escaping (preserve raw content)
     const codeBlocks = [];
-    let s = text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
-      const idx = codeBlocks.length;
+    text = String(text == null ? '' : text);
+    let s = '';
+    let at = 0;
+    for (const f of fences(text)) {
       codeBlocks.push(
-        '<pre class="monitor-code-block"' + (lang ? ' data-lang="' + Utils.escAttr(lang) + '"' : '') + '>' +
-        '<code>' + Utils.esc(code.replace(/\n$/, '')) + '</code></pre>'
+        '<pre class="monitor-code-block"' + (f.lang ? ' data-lang="' + Utils.escAttr(f.lang) + '"' : '') + '>' +
+        '<code>' + Utils.esc(f.code.replace(/\n$/, '')) + '</code></pre>'
       );
-      return '\x00CODE' + idx + '\x00';
-    });
+      s += text.slice(at, f.start) + '\x00CODE' + (codeBlocks.length - 1) + '\x00';
+      at = f.end;
+    }
+    s += text.slice(at);
 
     // Escape remaining text
     s = Utils.esc(s);
@@ -189,10 +216,12 @@ const Markdown = (() => {
     s = s.replace(/<p>\s*<\/p>/g, '');
     // Restore code blocks
     codeBlocks.forEach((block, i) => {
-      s = s.replace('\x00CODE' + i + '\x00', block);
+      // A function, so "$&", "$'" or "$$" in the code are not read as
+      // replacement patterns (shell and PHP are full of them).
+      s = s.replace('\x00CODE' + i + '\x00', () => block);
     });
     return s;
   }
 
-  return { render };
+  return { render, fences };
 })();

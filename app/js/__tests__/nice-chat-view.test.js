@@ -2389,6 +2389,27 @@ describe('NiceChatView effort', () => {
     expect(r).toBeTruthy();
   });
 
+  it('opens the right block of a reply whose first block is c++, and saves a block that never closed', () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Write it' });
+    // The reply was stopped inside its second block.
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'One:\n\n```c++\nint a = $1;\n```\n\nTwo:\n\n```js\nconst a = 1;' });
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelectorAll('.nc-msg-assistant pre, .nc-msg pre').length).toBe(2);
+    const open = el.querySelectorAll('[data-act="artifact"]');
+    expect(open.length).toBe(2);
+    open[0].click();
+    expect(el.querySelector('#nc-artifact-edit').value).toBe('int a = $1;');
+    el.querySelector('[data-act="artifact-close"]').click();
+    el.querySelectorAll('[data-act="artifact"]')[1].click();
+    const box = el.querySelector('#nc-artifact-edit');
+    expect(box.value).toBe('const a = 1;');
+    box.value = 'const a = 2;';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('[data-act="artifact-save"]').click();
+    expect(ChatStore.messages(c.id)[1].text).toBe('One:\n\n```c++\nint a = $1;\n```\n\nTwo:\n\n```js\nconst a = 2;\n```');
+  });
+
   it('asks for a change to the part selected, and opens the new code when the reply lands', async () => {
     const c = ChatStore.createChat({ model: 'grok-4-3' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'Write it' });

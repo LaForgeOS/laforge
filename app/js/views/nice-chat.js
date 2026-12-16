@@ -970,9 +970,7 @@ const NiceChatView = (() => {
      the panel when it lands. */
   // The reply's fenced blocks as Markdown finds them (markdown.js), in order.
   function _codeBlocks(text) {
-    const out = [];
-    String(text || '').replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => { out.push({ lang: lang.toLowerCase(), code: code.replace(/\n$/, '') }); return ''; });
-    return out;
+    return Markdown.fences(text).map(f => ({ lang: f.lang.toLowerCase(), code: f.code.replace(/\n$/, '') }));
   }
   function _previewable(b) {
     if (b.lang === 'html' || b.lang === 'svg') return true;
@@ -1024,8 +1022,9 @@ const NiceChatView = (() => {
   const _artifactChanged = () => !!_artifact && _artifact.code !== _artifact.saved;
   /** The text with its i-th fenced block's code replaced (as _codeBlocks finds them). */
   function _withBlock(text, i, code) {
-    let n = -1;
-    return String(text || '').replace(/```(\w*)\n([\s\S]*?)```/g, (all, lang) => (++n === i ? '```' + lang + '\n' + code + '\n```' : all));
+    const s = String(text || '');
+    const f = Markdown.fences(s)[i];
+    return f ? s.slice(0, f.start) + '```' + f.lang + '\n' + code + '\n```' + s.slice(f.end) : s;
   }
   // The code as changed goes into the reply, so the chat (and the model,
   // in later turns) reads it as it now is.
