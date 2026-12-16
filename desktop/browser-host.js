@@ -98,15 +98,29 @@ const CDP_KEYS = {
   Home: ['Home', 36], End: ['End', 35], PageUp: ['PageUp', 33], PageDown: ['PageDown', 34],
 };
 const CDP_MODIFIER_BITS = { alt: 1, control: 2, meta: 4, shift: 8 };
+// Signs, by the key that types them on a US keyboard: [virtual key code,
+// code]. A sign's own character code is some other key's (".": Delete's,
+// "'": the right arrow's), and a page that reads keyCode would see that key.
+const CDP_SIGN_KEYS = [
+  [';:', 186, 'Semicolon'], ['=+', 187, 'Equal'], [',<', 188, 'Comma'], ['-_', 189, 'Minus'], ['.>', 190, 'Period'],
+  ['/?', 191, 'Slash'], ['`~', 192, 'Backquote'], ['[{', 219, 'BracketLeft'], ['\\|', 220, 'Backslash'], [']}', 221, 'BracketRight'],
+  ['\'"', 222, 'Quote'],
+  ...[')', '!', '@', '#', '$', '%', '^', '&', '*', '('].map((ch, i) => [ch, 48 + i, 'Digit' + i]),
+].reduce((m, [chars, vk, code]) => { for (const ch of chars) m[ch] = [vk, code]; return m; }, {});
 
 /** A parseKey result as { key, code, windowsVirtualKeyCode, modifiers, text } for Input.dispatchKeyEvent. */
 function cdpKey(k) {
   let key, vk;
   if (CDP_KEYS[k.keyCode]) [key, vk] = CDP_KEYS[k.keyCode];
   else if (/^F\d+$/.test(k.keyCode)) { key = k.keyCode; vk = 111 + Number(k.keyCode.slice(1)); }
-  else { key = k.char || k.keyCode; vk = k.keyCode.toUpperCase().charCodeAt(0); }
+  else {
+    key = k.char || k.keyCode;
+    const sign = CDP_SIGN_KEYS[k.keyCode];
+    // Letters and digits are their own codes; any other character has none.
+    vk = sign ? sign[0] : /^[a-z0-9]$/i.test(k.keyCode) ? k.keyCode.toUpperCase().charCodeAt(0) : 0;
+  }
   const mods = k.modifiers.reduce((n, m) => n | (CDP_MODIFIER_BITS[m] || 0), 0);
-  const code = /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key === ' ' ? 'Space' : key;
+  const code = /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^\d$/.test(key) ? 'Digit' + key : key === ' ' ? 'Space' : CDP_SIGN_KEYS[key] ? CDP_SIGN_KEYS[key][1] : key;
   return { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: mods, text: k.char || undefined };
 }
 
@@ -835,6 +849,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       return { action: 'deny' };
     });
     c.on('will-attach-webview', (e) => e.preventDefault());
+    // A page that asks "leave this page?" (beforeunload) is left all the
+    // same: there is no dialog to answer here, and it would otherwise hold
+    // Code's browser for good.
+    c.on('will-prevent-unload', (e) => e.preventDefault());
     c.on('focus', _onBrowserFocus);
     c.on('did-start-navigation', (details) => {
       if (details && details.isMainFrame && !details.isSameDocument) {
