@@ -5,8 +5,8 @@
      - keys can be stored encrypted (safeStorage);
      - Code's terminal can start a shell (node-pty);
      - Code can run a command in a folder (code-host, cmd.exe on Windows);
-     - on a Mac, computer control's helper ships and answers (it needs no
-       permission to say whether it has Accessibility);
+     - on a Mac and on Windows, computer control's helper ships and answers
+       (it needs no permission to say whether it has Accessibility);
    writes what it found to that file as JSON, and quits: 0 when all pass. */
 const fs = require('fs');
 const os = require('os');
@@ -34,12 +34,13 @@ function ptyCheck() {
   });
 }
 
-// Mac only: the helper in Resources starts and answers.
+// Mac and Windows: the helper in Resources starts and answers.
 async function computerCheck() {
-  if (process.platform !== 'darwin') return 'ok';
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return 'ok';
   const { spawn } = require('child_process');
   const { createHelper } = require('./computer-host');
-  const file = app.isPackaged ? path.join(process.resourcesPath, 'laforge-computer') : path.join(__dirname, 'native', 'bin', 'laforge-computer');
+  const name = process.platform === 'win32' ? 'laforge-computer.exe' : 'laforge-computer';
+  const file = app.isPackaged ? path.join(process.resourcesPath, name) : path.join(__dirname, 'native', 'bin', name);
   if (!fs.existsSync(file)) return 'missing: ' + file;
   const helper = createHelper({ file, spawn });
   try {

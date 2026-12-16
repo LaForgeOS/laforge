@@ -469,3 +469,105 @@ describe('the bar', () => {
     expect(html).toContain('La Forge is controlling your computer');
   });
 });
+
+describe('on Windows', () => {
+  // A 1920 × 1080 screen at 150%: Electron's points are 1280 × 720.
+  const PC = { id: 7, bounds: { x: 0, y: 0, width: 1280, height: 720 }, scaleFactor: 1.5 };
+  const points = { toDevice: (p) => ({ x: Math.round(p.x * 1.5), y: Math.round(p.y * 1.5) }), fromDevice: (p) => ({ x: p.x / 1.5, y: p.y / 1.5 }) };
+  const notepad = { pid: 501, bundleId: 'notepad.exe', name: 'Notepad', path: 'C:\\Windows\\System32\\notepad.exe' };
+  const win = (over = {}) => {
+    const t = setup({ platform: 'win32', display: () => PC, points, own: { pid: 42, bundleId: 'la forge.exe', path: 'C:\\Users\\me\\AppData\\Local\\Programs\\La Forge\\La Forge.exe' }, ...over });
+    t.state.at = notepad;
+    t.state.front = notepad;
+    return t;
+  };
+
+  it('reads keys as Windows virtual keys, with cmd as ctrl and the Windows key as win', () => {
+    const F = C.FLAGS;
+    expect(C.parseKeys('ctrl+s', 'win32')).toEqual([{ code: 0x53, flags: F.ctrl, label: 'ctrl+s' }]);
+    expect(C.parseKeys('cmd+s', 'win32')[0]).toMatchObject({ code: 0x53, flags: F.ctrl });
+    expect(C.parseKeys('win+Up Return Escape F5 Page_Down', 'win32').map(k => [k.code, k.flags])).toEqual([[0x26, F.cmd], [0x0D, 0], [0x1B, 0], [0x74, 0], [0x22, 0]]);
+    expect(C.parseKeys('win', 'win32')[0].code).toBe(0x5B);
+    expect(C.parseKeys('alt+F4', 'win32')[0]).toMatchObject({ code: 0x73, flags: F.alt });
+    expect(C.parseKeys('ctrl+shift+T', 'win32')[0]).toMatchObject({ code: 0x54, flags: F.ctrl | F.shift });
+    expect(() => C.parseKeys('fn+F1', 'win32')).toThrow(/ctrl, alt, shift or win/);
+    expect(C.modifierFlags('cmd+shift', 'win32')).toBe(F.ctrl | F.shift);
+    expect(C.modifierFlags('win', 'win32')).toBe(F.cmd);
+    // The Mac is unchanged.
+    expect(C.parseKeys('cmd+s')[0]).toMatchObject({ code: 1, flags: F.cmd });
+  });
+
+  it('knows Windows browsers, terminals, editors and password managers by their exe', () => {
+    expect(C.tierOf({ bundleId: 'chrome.exe' })).toBe('see');
+    expect(C.tierOf({ bundleId: 'MSEdge.exe' })).toBe('see');
+    expect(C.tierOf({ bundleId: 'WindowsTerminal.exe' })).toBe('click');
+    expect(C.tierOf({ bundleId: 'code.exe' })).toBe('click');
+    expect(C.tierOf({ bundleId: 'powershell.exe' })).toBe('click');
+    expect(C.tierOf({ bundleId: '1password.exe' })).toBe('never');
+    expect(C.tierOf({ bundleId: 'consent.exe' })).toBe('never');
+    expect(C.tierOf({ bundleId: 'notepad.exe' })).toBe('full');
+    expect(C.tierOf({ pid: 9, bundleId: 'la forge.exe' }, { pid: 42, bundleId: 'la forge.exe' })).toBe('never');
+    expect(C.tierOf({ pid: 9, bundleId: 'x.exe', path: 'C:\\APP\\La Forge.exe' }, { path: 'C:\\app\\la forge.exe' })).toBe('never');
+  });
+
+  it('refuses a password field that UI Automation reports', () => {
+    expect(C.sensitiveField({ secure: true, role: 'ControlType.Edit' })).toMatch(/password field/);
+    expect(C.sensitiveField({ secure: false, role: 'ControlType.Edit', title: 'Text editor' })).toBeNull();
+  });
+
+  it('sends the helper physical pixels and reads the pointer back in points', async () => {
+    const t = win();
+    const g = C.geometry(PC);
+    expect([g.imageWidth, g.imageHeight]).toEqual([1280, 720]);
+    await t.host.act('click', { x: g.imageWidth / 2, y: g.imageHeight / 2 });
+    const click = t.sent('click')[0];
+    expect(click.x).toBeCloseTo(960, -1);
+    expect(click.y).toBeCloseTo(540, -1);
+    expect(t.sent('appAt')[0]).toEqual({ x: click.x, y: click.y });
+    t.state.cursor = { x: 960, y: 540 };
+    const c = await t.host.act('cursor');
+    expect(c).toEqual({ x: 640, y: 360 });
+    await t.host.act('drag', { from: [0, 0], to: [g.imageWidth / 2, g.imageHeight / 2] });
+    expect(t.sent('drag')[0]).toMatchObject({ x: 0, y: 0 });
+    expect(t.sent('drag')[0].toX).toBeCloseTo(960, -1);
+  });
+
+  it('presses Windows keys in the app in front', async () => {
+    const t = win();
+    await t.host.act('key', { keys: 'ctrl+a Delete' });
+    expect(t.sent('key')[0]).toMatchObject({ keys: [{ code: 0x41, flags: C.FLAGS.ctrl }, { code: 0x2E, flags: 0 }], repeat: 1, expectPid: 501 });
+  });
+
+  it('refuses an app run as administrator without asking, since Windows would drop the input', async () => {
+    const t = win();
+    t.state.at = { ...notepad, elevated: true };
+    t.state.front = t.state.at;
+    await expect(t.host.act('click', { x: 5, y: 5 })).rejects.toMatchObject({ code: 'EAPP', message: expect.stringContaining('running as administrator') });
+    await expect(t.host.act('type', { text: 'hi' })).rejects.toMatchObject({ code: 'EAPP' });
+    expect(t.ask).not.toHaveBeenCalled();
+    expect(t.sent('click')).toEqual([]);
+  });
+
+  it('opens a Store app known only by name, and asks about it when Code first acts in it', async () => {
+    const calc = { name: 'Calculator', path: 'shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' };
+    const t = win();
+    t.helper.call.mockImplementation(async (cmd, args) => {
+      if (cmd === 'info') return { trusted: true };
+      if (cmd === 'resolve') return args.name === 'Calculator' ? calc : Promise.reject(new Error('ENOAPP'));
+      if (cmd === 'frontmost') return { pid: 600, bundleId: 'calculatorapp.exe', name: 'Calculator', path: 'C:\\Program Files\\WindowsApps\\x\\CalculatorApp.exe' };
+      return {};
+    });
+    const r = await t.host.act('open_app', { app: 'Calculator' });
+    expect(r).toEqual({ done: true, app: 'Calculator', inFront: true });
+    expect(t.ask).not.toHaveBeenCalled();
+    expect(t.helper.call).toHaveBeenCalledWith('open', { path: calc.path });
+    await expect(t.host.act('open_app', { app: 'Nope' })).rejects.toMatchObject({ code: 'ENOAPP', message: expect.stringContaining('Start menu') });
+  });
+
+  it('still asks before opening a desktop app it can name', async () => {
+    const t = win();
+    t.helper.call.mockImplementation(async (cmd) => (cmd === 'info' ? { trusted: true } : cmd === 'resolve' || cmd === 'frontmost' ? notepad : {}));
+    expect(await t.host.act('open_app', { app: 'Notepad' })).toEqual({ done: true, app: 'Notepad', inFront: true });
+    expect(t.ask).toHaveBeenCalledTimes(1);
+  });
+});

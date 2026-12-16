@@ -14,7 +14,7 @@
    permission prompt), which can allow once, allow for the session (a
    command's first words, or a website), or deny.
 
-   Computer tools (Mac) see the screen and use the mouse and keyboard in
+   Computer tools (Mac and Windows) see the screen and use the mouse and keyboard in
    other apps, when the user has turned that on: the desktop app approves
    each app with the user, so the Code view lets them through, except in
    Plan.
@@ -46,7 +46,7 @@ const CodeTools = (() => {
 
   async function _call(fn, api) {
     const h = host(api);
-    if (!h) throw new Error(api === 'browser' ? 'The browser is in the La Forge desktop app only.' : api === 'computer' ? 'Computer control is in the La Forge desktop app for Mac only.' : 'Code runs in the La Forge desktop app; there is no folder open here.');
+    if (!h) throw new Error(api === 'browser' ? 'The browser is in the La Forge desktop app only.' : api === 'computer' ? 'Computer control is in the La Forge desktop app, on a Mac or Windows.' : 'Code runs in the La Forge desktop app; there is no folder open here.');
     try { return await fn(h); } catch (e) { _fail(e); }
   }
 
@@ -387,7 +387,7 @@ const CodeTools = (() => {
       name: 'computer_open_app',
       api: 'computer',
       sideEffect: true,
-      description: 'Open an app on the computer, or bring it to the front, by its name (like "TextEdit" or "System Settings") or bundle id.',
+      description: 'Open an app on the computer, or bring it to the front, by its name (like "TextEdit" on a Mac or "Notepad" on Windows), a Mac bundle id or a Windows exe name.',
       schema: { type: 'object', properties: { app: { type: 'string', description: 'The app\'s name or bundle id' } }, required: ['app'] },
       run: (h, input) => h.act('open_app', { app: String(input.app || '') }).then(_done),
     },
@@ -454,7 +454,7 @@ const CodeTools = (() => {
       name: 'computer_key',
       api: 'computer',
       sideEffect: true,
-      description: 'Press keys in the app in front: a key or shortcut like "Return", "Escape", "cmd+s", "cmd+shift+t", or several separated by spaces ("Down Down Return"). This is a Mac: shortcuts use cmd.',
+      description: 'Press keys in the app in front: a key or shortcut like "Return", "Escape", "cmd+s", "cmd+shift+t", or several separated by spaces ("Down Down Return"). Shortcuts use cmd on a Mac and ctrl on Windows; the Windows key is win.',
       schema: { type: 'object', properties: { keys: { type: 'string' }, repeat: { type: 'number', description: 'Press it this many times (optional)' } }, required: ['keys'] },
       run: (h, input) => h.act('key', { keys: String(input.keys || ''), repeat: input.repeat }).then(_done),
     },

@@ -15,7 +15,7 @@ const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck } = require('./update-check');
 const { createComputerHost, createHelper } = require('./computer-host');
-const { createBar } = require('./computer-bar');
+const { createBar, HOTKEY_LABEL } = require('./computer-bar');
 
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
 // item that encrypts its saved keys are named after app.getName(). The
@@ -473,13 +473,14 @@ handle('browser:cancel-pick', (event) => { const b = browsers.get(event.sender.i
 
 /* ── Computer control (computer-host.js) ──
    Code's agent sees the screen and works the mouse and keyboard in other
-   apps: Mac only for now, off until the user turns it on (Settings, under
-   Code), with each app approved in a dialog of this process. One host per
-   page, its approvals ending with the page; one helper process and one
+   apps, on a Mac and on Windows: off until the user turns it on (Settings,
+   under Code), with each app approved in a dialog of this process. One host
+   per page, its approvals ending with the page; one helper process and one
    "La Forge is controlling your computer" bar for the app. */
+const COMPUTER_HELPER_NAME = process.platform === 'win32' ? 'laforge-computer.exe' : 'laforge-computer';
 const COMPUTER_HELPER = app.isPackaged
-  ? path.join(process.resourcesPath, 'laforge-computer')
-  : path.join(__dirname, 'native', 'bin', 'laforge-computer');
+  ? path.join(process.resourcesPath, COMPUTER_HELPER_NAME)
+  : path.join(__dirname, 'native', 'bin', COMPUTER_HELPER_NAME);
 const PRIVACY_PANES = {
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
@@ -489,7 +490,8 @@ let _helper = null;
 let _bar = null;
 let _computerPrefs = null;
 
-const _computerSupported = () => process.platform === 'darwin' && fs.existsSync(COMPUTER_HELPER);
+const _computerSupported = () => (process.platform === 'darwin' || process.platform === 'win32') && fs.existsSync(COMPUTER_HELPER);
+const _isMac = process.platform === 'darwin';
 const _computerPrefsFile = () => path.join(app.getPath('userData'), 'computer-control.json');
 function _computerEnabled() {
   if (_computerPrefs == null) {
@@ -504,7 +506,9 @@ function _setComputerEnabled(on) {
   if (!on) for (const c of computers.values()) c.host.end();
 }
 
+// Windows asks for no permission to see the screen or send input.
 function _screenAccess() {
+  if (!_isMac) return 'granted';
   try { return systemPreferences.getMediaAccessStatus('screen'); } catch { return 'unknown'; }
 }
 
@@ -513,9 +517,9 @@ function _computerStatus() {
   return {
     supported,
     enabled: _computerEnabled(),
-    accessibility: supported ? systemPreferences.isTrustedAccessibilityClient(false) : false,
+    accessibility: supported ? (_isMac ? systemPreferences.isTrustedAccessibilityClient(false) : true) : false,
     screen: supported ? _screenAccess() : 'unknown',
-    hotkey: process.platform === 'darwin' ? '⌘⇧Esc' : null,
+    hotkey: HOTKEY_LABEL,
   };
 }
 
@@ -538,7 +542,7 @@ async function _askApp(appInfo, tier) {
     detail: (tier === 'click'
       ? 'Code will be able to click and scroll in ' + name + ', but not type or press keys there.'
       : 'Code will be able to click, type and press keys in ' + name + '.')
-      + ' This lasts until you reload or close La Forge. Stop it any time with the Stop button on the bar at the bottom of the screen, or ⌘⇧Esc.',
+      + ' This lasts until you reload or close La Forge. Stop it any time with the Stop button on the bar at the bottom of the screen, or ' + HOTKEY_LABEL + '.',
   });
   return r.response === 0;
 }
@@ -552,7 +556,7 @@ function _computer(event) {
   const sender = event.sender;
   let c = computers.get(sender.id);
   if (!c) {
-    if (!_computerSupported()) throw Object.assign(new Error('Computer control is in the La Forge app for Mac only, for now.'), { code: 'EUNSUPPORTED' });
+    if (!_computerSupported()) throw Object.assign(new Error('This build of La Forge doesn\u2019t have computer control.'), { code: 'EUNSUPPORTED' });
     if (!_helper) _helper = createHelper({ file: COMPUTER_HELPER, spawn });
     const host = createComputerHost({
       helper: _helper,
@@ -563,7 +567,12 @@ function _computer(event) {
       ask: _askApp,
       indicator: { show: () => _computerBar().show(), hide: () => { if (![...computers.values()].some(o => o.host !== host && o.host.active)) _computerBar().hide(); } },
       onStop: () => { if (!sender.isDestroyed()) sender.send('computer:stopped'); },
-      own: { pid: process.pid, bundleId: app.isPackaged ? 'com.laforgeos.desktop' : 'com.github.Electron', path: app.isPackaged ? path.resolve(process.execPath, '..', '..', '..') : null },
+      own: _isMac
+        ? { pid: process.pid, bundleId: app.isPackaged ? 'com.laforgeos.desktop' : 'com.github.Electron', path: app.isPackaged ? path.resolve(process.execPath, '..', '..', '..') : null }
+        : { pid: process.pid, bundleId: path.basename(process.execPath).toLowerCase(), path: process.execPath },
+      platform: process.platform,
+      // Windows: the helper works in physical pixels, Electron in DIPs.
+      ...(process.platform === 'win32' ? { points: { toDevice: (p) => screen.dipToScreenPoint(p), fromDevice: (p) => screen.screenToDipPoint(p) } } : {}),
     });
     c = { host };
     computers.set(sender.id, c);
@@ -580,7 +589,7 @@ function _closeComputer(contentsId) {
 handle('computer:status', () => _computerStatus());
 handle('computer:set-enabled', async (event, on) => {
   if (!on) { _setComputerEnabled(false); return _computerStatus(); }
-  if (!_computerSupported()) throw Object.assign(new Error('Computer control is in the La Forge app for Mac only, for now.'), { code: 'EUNSUPPORTED' });
+  if (!_computerSupported()) throw Object.assign(new Error('This build of La Forge doesn\u2019t have computer control.'), { code: 'EUNSUPPORTED' });
   // Turning it on is the user's own yes, in this process.
   const win = BrowserWindow.fromWebContents(event.sender);
   const r = await dialog.showMessageBox(win, {
@@ -589,13 +598,18 @@ handle('computer:set-enabled', async (event, on) => {
     defaultId: 0,
     cancelId: 1,
     message: 'Let Code use your computer?',
-    detail: 'Code’s agent will see your screen and can use the mouse and keyboard in apps you allow, one app at a time. Screenshots go to the model you chose, and are charged like any image. Browsers can only be seen, terminals and code editors only clicked, and passwords and payment details are never typed. A bar shows while it works; its Stop button or ⌘⇧Esc stops it.\n\nmacOS will ask you to allow La Forge in Accessibility and in Screen Recording.',
+    detail: 'Code’s agent will see your screen and can use the mouse and keyboard in apps you allow, one app at a time. Screenshots go to the model you chose, and are charged like any image. Browsers can only be seen, terminals and code editors only clicked, and passwords and payment details are never typed. A bar shows while it works; its Stop button or ' + HOTKEY_LABEL + ' stops it.\n\n'
+      + (_isMac
+        ? 'macOS will ask you to allow La Forge in Accessibility and in Screen Recording.'
+        : 'Windows doesn’t let La Forge control apps running as administrator, or the User Account Control prompt: you do those steps yourself.'),
   });
   if (r.response !== 0) return _computerStatus();
   _setComputerEnabled(true);
   // macOS's own prompts, the first time.
-  if (!systemPreferences.isTrustedAccessibilityClient(false)) systemPreferences.isTrustedAccessibilityClient(true);
-  if (_screenAccess() === 'not-determined') { try { await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 16, height: 16 } }); } catch {} }
+  if (_isMac) {
+    if (!systemPreferences.isTrustedAccessibilityClient(false)) systemPreferences.isTrustedAccessibilityClient(true);
+    if (_screenAccess() === 'not-determined') { try { await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 16, height: 16 } }); } catch {} }
+  }
   return _computerStatus();
 });
 handle('computer:open-privacy', (event, which) => {

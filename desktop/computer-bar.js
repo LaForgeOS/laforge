@@ -3,8 +3,8 @@
  *
  * A small window at the bottom of the main display, above every other
  * window and on every Space, shown while Code's agent uses the computer
- * (computer-host.js). Its Stop button, and the hotkey ⌘⇧Esc from any app,
- * stop it. The window never takes the keyboard, so what the agent types
+ * (computer-host.js). Its Stop button, and the hotkey from any app (⌘⇧Esc
+ * on a Mac, Ctrl+Shift+F12 on Windows), stop it. The window never takes the keyboard, so what the agent types
  * still goes to the app it is working in. It runs no script: Stop is a link
  * the bar's own navigation handler catches.
  */
