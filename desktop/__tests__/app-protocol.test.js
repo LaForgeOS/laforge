@@ -124,6 +124,16 @@ describe('the page policy', () => {
     expect(CSP).toContain("frame-ancestors 'none'");
   });
 
+  it('allows the same inline script whether the file has Unix or Windows line ends', () => {
+    const crypto = require('crypto');
+    const unix = '<p>x</p><script>\n  hello();\n  again();\n</script>';
+    const windows = unix.replace(/\n/g, '\r\n');
+    // What the browser hashes: the script as parsed, every line end a plain \n.
+    const parsed = "'sha256-" + crypto.createHash('sha256').update('\n  hello();\n  again();\n', 'utf8').digest('base64') + "'";
+    expect(cspFor(unix)).toContain(parsed);
+    expect(cspFor(windows)).toContain(parsed);
+  });
+
   it('allows the inline scripts written in the page by hash, and nothing else inline', () => {
     const csp = cspFor('<p>x</p><script>\n  hello();\n</script><script src="a.js"></script>');
     const script = csp.split('; ').find(d => d.startsWith('script-src'));

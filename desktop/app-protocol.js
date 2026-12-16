@@ -63,7 +63,9 @@ function cspFor(html) {
   if (typeof html === 'string') {
     const re = /<script>([\s\S]*?)<\/script>/g;
     let m;
-    while ((m = re.exec(html))) hashes.push("'sha256-" + crypto.createHash('sha256').update(m[1], 'utf8').digest('base64') + "'");
+    // The browser hashes a script as it parsed it, every line end a plain
+    // \n: a file checked out with Windows line ends (\r\n) must hash the same.
+    while ((m = re.exec(html))) hashes.push("'sha256-" + crypto.createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64') + "'");
   }
   const api = API_HOSTS.map(h => 'https://' + h).join(' ');
   const ws = API_HOSTS.map(h => 'wss://' + h).join(' ');
