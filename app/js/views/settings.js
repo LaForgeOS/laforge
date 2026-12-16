@@ -95,6 +95,9 @@ const SettingsView = (() => {
           </form>
         </div>` : ''}
 
+        <!-- Code's computer control (desktop app, Mac): filled in by _bindComputer -->
+        ${_computerApi() ? '<div class="settings-section" id="settings-computer" hidden></div>' : ''}
+
         <!-- Notifications -->
         <div class="settings-section">
           <h3 class="settings-section-title" aria-level="2">Notifications</h3>
@@ -381,8 +384,79 @@ const SettingsView = (() => {
     document.addEventListener(MemoryStore.EVENT, _onMemory);
   }
 
+  /* ── Code: computer control (NiceDesktop.computer, Mac) ──
+     Off until the user turns it on; turning it on asks again in a dialog
+     of the desktop app's own, then macOS asks for its two permissions. */
+  const _computerApi = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.platform === 'darwin' && window.NiceDesktop.computer) || null;
+  const _permWord = (v) => (v === true || v === 'granted' ? 'Allowed' : v === 'not-determined' ? 'Not asked yet' : 'Not allowed');
+
+  function _computerHTML(st) {
+    if (!st.supported) {
+      return `<h3 class="settings-section-title" aria-level="2">Code</h3>
+        <div class="settings-row"><div class="settings-row-info">
+          <span class="settings-row-name">Let Code use your computer</span>
+          <span class="settings-row-desc">This build of La Forge doesn't have computer control.</span>
+        </div></div>`;
+    }
+    const perm = (id, name, value, desc) => `
+      <div class="settings-row">
+        <div class="settings-row-info">
+          <span class="settings-row-name">${name}: ${_permWord(value)}</span>
+          <span class="settings-row-desc">${desc}</span>
+        </div>
+        <button type="button" class="btn btn-sm" data-computer-privacy="${id}">Open System Settings</button>
+      </div>`;
+    return `<h3 class="settings-section-title" aria-level="2">Code</h3>
+      <div class="settings-row">
+        <div class="settings-row-info">
+          <span class="settings-row-name">Let Code use your computer</span>
+          <span class="settings-row-desc">Code's agent sees your screen and uses the mouse and keyboard in apps you allow, one at a time. Browsers can only be seen, terminals and code editors only clicked, and it never types passwords or payment details. Screenshots are charged like any image. A bar shows while it works; Stop or ${_escM(st.hotkey || '⌘⇧Esc')} stops it. Starts with your next Code session.</span>
+        </div>
+        <label class="settings-switch">
+          <input type="checkbox" id="set-computer" ${st.enabled ? 'checked' : ''} aria-label="Let Code use your computer" />
+          <span class="settings-slider"></span>
+        </label>
+      </div>
+      ${st.enabled ? perm('accessibility', 'Accessibility', st.accessibility, 'Lets La Forge use the mouse and keyboard. Turn on La Forge in Privacy &amp; Security &gt; Accessibility.')
+        + perm('screen', 'Screen Recording', st.screen, 'Lets La Forge see the screen. Turn on La Forge in Privacy &amp; Security &gt; Screen &amp; System Audio Recording, then quit and reopen La Forge.') : ''}`;
+  }
+
+  async function _bindComputer(el) {
+    const api = _computerApi();
+    const box = el.querySelector('#settings-computer');
+    if (!api || !box) return;
+    const paint = (st) => {
+      if (!st || !box.isConnected) return;
+      box.innerHTML = _computerHTML(st);
+      box.hidden = false;
+    };
+    let st = null;
+    try { st = await api.status(); } catch { st = null; }
+    paint(st);
+    box.addEventListener('change', async (e) => {
+      if (e.target.id !== 'set-computer') return;
+      const want = e.target.checked;
+      e.target.disabled = true;
+      let next = null;
+      try { next = await api.setEnabled(want); } catch (err) { if (typeof Notify !== 'undefined') Notify.send({ title: 'Computer control', message: (err && err.message) || 'It could not be changed.', type: 'error' }); }
+      try { next = next || await api.status(); } catch {}
+      paint(next);
+    });
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-computer-privacy]');
+      if (b) api.openPrivacy(b.dataset.computerPrivacy).catch(() => {});
+    });
+    // Back from System Settings: the permissions may have changed.
+    const onFocus = async () => {
+      if (!box.isConnected) { window.removeEventListener('focus', onFocus); return; }
+      try { paint(await api.status()); } catch {}
+    };
+    window.addEventListener('focus', onFocus);
+  }
+
   function _bindEvents(el) {
     _bindMemory(el);
+    _bindComputer(el);
     el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => ChatSync.setEnabled(e.target.checked));
     // Done: settings save on change, so this just returns the user to the
     // NICE chat.

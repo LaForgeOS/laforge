@@ -771,8 +771,36 @@ describe('AgentExecutor', () => {
         expect(turn.content.map(p => p.type)).toEqual(['tool_result', 'image_url']);
         expect(turn.content[0].content).not.toContain('base64');
         expect(turn.content[0].content).not.toContain('__images');
-        expect(turn.content[1]).toEqual({ type: 'image_url', image_url: { url: img } });
+        // Marked with the call it came from, for the desktop host (Claude's computer toolset).
+        expect(turn.content[1]).toEqual({ type: 'image_url', image_url: { url: img }, _for: 's1' });
         expect(steps[0].images).toEqual([img]);
+      });
+
+      it('skips the rest of a group\'s calls in a reply once one fails, with the words Claude\'s toolset expects', async () => {
+        const ran = [];
+        const reg = (id, fail) => ToolRegistry.register({ id, name: id.replace(/-/g, '_'), description: 'c', batchGroup: 'computer', schema: { type: 'object', properties: {} },
+          execute: async () => { ran.push(id); if (fail) throw new Error('That window moved.'); return { done: true }; } });
+        reg('grp-click', true); reg('grp-type', false);
+        ToolRegistry.register({ id: 'grp-other', name: 'grp_other', description: 'o', schema: { type: 'object', properties: {} }, execute: async () => { ran.push('grp-other'); return 'ok'; } });
+        const chat = vi.fn()
+          .mockResolvedValueOnce({ content: [
+            { type: 'tool_use', id: 'c1', name: 'grp_click', input: {} },
+            { type: 'tool_use', id: 'c2', name: 'grp_type', input: {} },
+            { type: 'tool_use', id: 'c3', name: 'grp_other', input: {} },
+          ], stop_reason: 'tool_use' })
+          .mockResolvedValueOnce({ content: [{ type: 'tool_use', id: 'c4', name: 'grp_type', input: {} }], stop_reason: 'tool_use' })
+          .mockResolvedValueOnce({ content: 'done', stop_reason: 'end_turn' });
+        window.NiceDesktop = { llm: { chat } };
+        const controller = AgentExecutor.converse(ownAgent, { tools: ['grp-click', 'grp-type', 'grp-other'], keepToolTurns: true });
+        await controller.send('go');
+        expect(ran).toEqual(['grp-click', 'grp-other', 'grp-type']);
+        const results = chat.mock.calls[1][0].messages.at(-1).content;
+        expect(results[0]).toMatchObject({ tool_use_id: 'c1', is_error: true, content: expect.stringContaining('That window moved.') });
+        expect(results[1]).toMatchObject({ tool_use_id: 'c2', is_error: true, content: 'Not executed: an earlier computer action in this turn failed.' });
+        expect(results[2]).toMatchObject({ tool_use_id: 'c3', content: 'ok' });
+        expect(results[2].is_error).toBeUndefined();
+        // The next reply starts clean.
+        expect(chat.mock.calls[2][0].messages.at(-1).content[0].is_error).toBeUndefined();
       });
 
       it('keeps only the latest two screenshots in the conversation itself', async () => {
@@ -2475,6 +2503,12 @@ describe('AgentExecutor._prepToolImages', () => {
     const out = AgentExecutor._prepToolImages(msgs, 'deepseek-v4-flash');
     for (const i of [2, 3, 4]) expect(out[i].content[1].text).toContain('cannot see images');
     expect(AgentExecutor._prepToolImages(msgs, 'some-unknown-model')[4].content[1].type).toBe('text');
+  });
+
+  it('names the call a screenshot came from only to the desktop host', () => {
+    const tagged = [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '{}' }, { ...shot('X'), _for: 't1' }] }];
+    expect(AgentExecutor._prepToolImages(tagged, 'byo:anthropic:claude-opus-5-5')[0].content[1]._for).toBe('t1');
+    expect(AgentExecutor._prepToolImages(tagged, 'claude-4-6-sonnet')[0].content[1]).toEqual({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,X' } });
   });
 
   it('counts a model on the user\'s own key as seeing, and passes messages without screenshots through', () => {

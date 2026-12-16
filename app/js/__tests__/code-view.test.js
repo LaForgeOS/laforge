@@ -944,7 +944,8 @@ describe('CodeView in the desktop app', () => {
     const [bp, opts] = AgentExecutor.converse.mock.calls[0];
     expect(bp.config.llm_engine).toBe('gemini-2-5-flash');
     expect(bp.config.system_prompt).toContain('"project"');
-    expect(opts.tools).toEqual(CodeTools.IDS);
+    // Computer control is off: no computer tools.
+    expect(opts.tools).toEqual(CodeTools.IDS.filter(id => !CodeTools.COMPUTER_IDS.includes(id)));
     expect(opts.approvalMode).toBe('review');
     expect(opts.keepToolTurns).toBe(true);
     expect(opts.maxSteps).toBeGreaterThan(1);
@@ -4151,5 +4152,68 @@ describe('CodeView browser', () => {
     expect(ask(el)).not.toBeNull();
     click(el, 'deny');
     await again;
+  });
+});
+
+describe('CodeView computer control', () => {
+  function fakeComputer(enabled) {
+    let stopped = null;
+    return {
+      status: vi.fn(async () => ({ supported: true, enabled, accessibility: true, screen: 'granted' })),
+      onStopped: vi.fn((fn) => { stopped = fn; return () => { stopped = null; }; }),
+      resume: vi.fn(async () => true),
+      end: vi.fn(async () => true),
+      fireStop: () => stopped && stopped(),
+    };
+  }
+  async function openWith(computer) {
+    const host = fakeHost({ 'a.js': 'x' });
+    window.NiceDesktop = { code: host, computer, platform: 'darwin' };
+    await host.openFolder();
+    const { el } = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+    await flush();
+    return el;
+  }
+
+  it('gives a new conversation the computer tools when it is on, and ends control when the turn is over', async () => {
+    const computer = fakeComputer(true);
+    const model = slowModel();
+    const el = await openWith(computer);
+    submitPrompt(el, 'open TextEdit and type a line');
+    await flush();
+    const [bp, opts] = AgentExecutor.converse.mock.calls[0];
+    expect(opts.tools).toEqual(CodeTools.IDS);
+    expect(bp.config.system_prompt).toContain('computer_screenshot');
+    expect(bp.config.system_prompt).toContain('Never type passwords');
+    expect(computer.resume).toHaveBeenCalledTimes(1);
+    expect(computer.end).not.toHaveBeenCalled();
+    // The desktop app asks about each app itself: Code doesn't ask again.
+    await expect(opts.onApprovalNeeded({ tool: 'computer_click', input: { x: 1, y: 2 } })).resolves.toBe(true);
+    model.reply.resolve({ text: 'Done.', done: true });
+    await flush();
+    expect(computer.end).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the turn when the user stops computer control', async () => {
+    const computer = fakeComputer(true);
+    const model = slowModel();
+    const el = await openWith(computer);
+    submitPrompt(el, 'go');
+    await flush();
+    expect(model.opts().shouldStop()).toBe(false);
+    computer.fireStop();
+    expect(model.opts().shouldStop()).toBe(true);
+  });
+
+  it('leaves the computer tools out while it is off, and doesn\'t touch control', async () => {
+    const computer = fakeComputer(false);
+    slowModel();
+    const el = await openWith(computer);
+    submitPrompt(el, 'go');
+    await flush();
+    const [bp, opts] = AgentExecutor.converse.mock.calls[0];
+    expect(opts.tools.some(id => CodeTools.COMPUTER_IDS.includes(id))).toBe(false);
+    expect(bp.config.system_prompt).not.toContain('computer_screenshot');
+    expect(computer.resume).not.toHaveBeenCalled();
   });
 });

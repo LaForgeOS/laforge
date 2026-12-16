@@ -24,6 +24,18 @@
 const signing = !!(process.env.MAC_SIGN_IDENTITY || process.env.CSC_LINK);
 const speechRuntime = require('./scripts/speech-runtime');
 
+// Computer control's helper (native/computer-helper.swift), built by
+// scripts/computer-helper.js when desktop/ is installed on a Mac. A Mac
+// build without it would ship with computer control quietly missing.
+const fs = require('fs');
+const path = require('path');
+const COMPUTER_HELPER = path.join(__dirname, 'native', 'bin', 'laforge-computer');
+function checkComputerHelper(context) {
+  if (context.electronPlatformName === 'darwin' && !fs.existsSync(COMPUTER_HELPER)) {
+    throw new Error('native/bin/laforge-computer is missing: run `node scripts/computer-helper.js` in desktop/ on a Mac with Xcode\'s command line tools.');
+  }
+}
+
 // Dotfiles stay out (a local .env), as on the website.
 const WEB_SKIP = ['**/__tests__/**', '**/*.test.js', 'js/nice.bundle.js', 'js/nice.bundle.min.js', 'icons/generate-icons.html', '**/.*', '**/.*/**'];
 const web = (dir) => ({ from: '../' + dir, to: 'web/' + dir, filter: ['**/*', ...WEB_SKIP.map(p => '!' + p)] });
@@ -44,6 +56,8 @@ module.exports = {
     'pty-host.js',
     'search-worker.js',
     'update-check.js',
+    'computer-host.js',
+    'computer-bar.js',
     'app-menu.js',
     'smoke.js',
     'icons/**/*',
@@ -57,14 +71,20 @@ module.exports = {
   extraResources: [web('app'), web('public'), web('assets')],
   // Transformers.js, which voice and dictation hear with, is not in git
   // (scripts/speech-runtime.js says why): fetched and checked before packing,
-  // and the build stops if it can't be.
-  beforePack: async () => { await speechRuntime.ensure(); },
+  // and the build stops if it can't be. A Mac build also needs computer
+  // control's helper.
+  beforePack: async (context) => { checkComputerHelper(context); await speechRuntime.ensure(); },
   mac: {
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',
     // One disk image per chip. The names carry no version, so the site's
     // links (releases/latest/download/<name>) always get the newest one.
     target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
+    // Contents/Resources/laforge-computer: signed with the app like every
+    // Mach-O in it (ad hoc, or the Developer ID with the hardened runtime
+    // and entitlementsInherit, which it doesn't need but runs under), so
+    // notarization takes it. Its Accessibility comes from La Forge's grant.
+    extraResources: [{ from: 'native/bin/laforge-computer', to: 'laforge-computer' }],
     artifactName: 'LaForge-mac-${arch}.${ext}',
     // "-": sign ad hoc, with no certificate. With a Developer ID (by name,
     // or found in CSC_LINK when undefined) it signs, hardens and notarizes.

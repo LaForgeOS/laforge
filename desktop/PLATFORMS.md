@@ -28,7 +28,7 @@ difference, so nothing Mac-only ships without its Windows half being known.
 | Menu bar | La Forge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
 | Closing the last window | App stays running | App quits | `main.js` |
 | Sign-in banner | Doubles as the title bar: drags the window, clears the window buttons | Sits under the window's own title bar | `app.css` (`.desktop-mac .app-banners`) |
-| Computer control | Swift helper: screen capture, mouse and keyboard (being built) | Not started: needs its own helper (SendInput and Windows screen capture) | |
+| Computer control | Swift helper, built on install with Xcode's tools: mouse and keyboard (CGEvent), the app under a point or in front, the focused field (Accessibility, to refuse password fields). Screen through Electron's `desktopCapturer`. Signed and notarized with the app. Needs Accessibility and Screen Recording, which a signed release keeps across updates (an ad hoc local build is asked again) | Not started: needs a helper that answers the same commands, with SendInput, UI Automation for the focused field (IsPassword), and a check for apps run as administrator. `desktopCapturer` covers the screen; points need converting to physical pixels | `computer-host.js`, `native/`, `main.js` |
 
 ## Gaps
 

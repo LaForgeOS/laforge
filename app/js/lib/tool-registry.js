@@ -96,6 +96,10 @@ const ToolRegistry = (() => {
       // Routes through the approval gate in execute(). Explicit value wins;
       // otherwise inferred from the command name/id via SIDE_EFFECT_PATTERNS.
       sideEffect:  typeof tool.sideEffect === 'boolean' ? tool.sideEffect : (isSideEffect(tool.name) || isSideEffect(tool.id)),
+      // Tools that act in one place in order (Code's computer tools): once
+      // one fails, the agent loop doesn't run the rest of the group the
+      // model asked for in the same reply.
+      ...(typeof tool.batchGroup === 'string' && tool.batchGroup ? { batchGroup: tool.batchGroup } : {}),
       execute:     tool.execute,
     });
     // Auto-alias on the display name so "Web Search" resolves to "web-search".

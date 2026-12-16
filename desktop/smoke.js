@@ -5,6 +5,8 @@
      - keys can be stored encrypted (safeStorage);
      - Code's terminal can start a shell (node-pty);
      - Code can run a command in a folder (code-host, cmd.exe on Windows);
+     - on a Mac, computer control's helper ships and answers (it needs no
+       permission to say whether it has Accessibility);
    writes what it found to that file as JSON, and quits: 0 when all pass. */
 const fs = require('fs');
 const os = require('os');
@@ -30,6 +32,20 @@ function ptyCheck() {
       p.onExit(() => resolve(/smoke-ok/.test(text) ? 'ok' : 'no output: ' + text.slice(0, 200)));
     } catch (e) { resolve('spawn failed: ' + e.message); }
   });
+}
+
+// Mac only: the helper in Resources starts and answers.
+async function computerCheck() {
+  if (process.platform !== 'darwin') return 'ok';
+  const { spawn } = require('child_process');
+  const { createHelper } = require('./computer-host');
+  const file = app.isPackaged ? path.join(process.resourcesPath, 'laforge-computer') : path.join(__dirname, 'native', 'bin', 'laforge-computer');
+  if (!fs.existsSync(file)) return 'missing: ' + file;
+  const helper = createHelper({ file, spawn });
+  try {
+    const r = await helper.call('info');
+    return r && typeof r.trusted === 'boolean' && r.pid > 0 ? 'ok' : 'unexpected: ' + JSON.stringify(r);
+  } finally { helper.close(); }
 }
 
 async function codeCheck() {
@@ -66,8 +82,10 @@ module.exports = function smoke(win, outFile) {
       found.terminal = await withTimeout(ptyCheck(), 20000, 'terminal');
       note();
       found.code = await withTimeout(codeCheck().catch((e) => 'failed: ' + e.message), 90000, 'code');
+      note();
+      found.computer = await withTimeout(computerCheck().catch((e) => 'failed: ' + e.message), 20000, 'computer');
       finish(!!(found.page && found.page.desktop && found.page.platform === process.platform
-        && found.encryption && found.terminal === 'ok' && found.code === 'ok'));
+        && found.encryption && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok'));
     } catch (e) {
       found.error = e.message;
       finish(false);

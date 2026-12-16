@@ -435,6 +435,9 @@ const AgentExecutor = (() => {
           }
           return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
         };
+        // Groups of tools (batchGroup) one of whose calls failed in this
+        // reply: the group's later calls don't run.
+        const failedGroups = new Set();
         for (const block of toolUseBlocks) {
           if (stopped()) return stopMid();
           let observation;
@@ -446,9 +449,15 @@ const AgentExecutor = (() => {
           // block.name is the function name the model was shown.
           const shownTool = toolId && typeof ToolRegistry !== 'undefined' && ToolRegistry.get(toolId);
           const label = (shownTool && shownTool.name) || block.name;
+          const group = shownTool && shownTool.batchGroup;
           if (!toolId) {
             // Never run, but answered, so the model can carry on without it.
             observation = 'Error: tool "' + block.name + '" is not available to this agent';
+            isError = true;
+          } else if (group && failedGroups.has(group)) {
+            // It was planned on a screen (or state) the failure changed.
+            // Claude's computer toolset expects exactly these words.
+            observation = 'Not executed: an earlier ' + group + ' action in this turn failed.';
             isError = true;
           } else {
             try {
@@ -462,7 +471,7 @@ const AgentExecutor = (() => {
               });
               const { result, images } = _splitToolImages(raw);
               stepImages = images;
-              toolImages.push(...images);
+              toolImages.push(...images.map(url => ({ url, for: block.id })));
               observation = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
             } catch (err) {
               if (err && err.declined && stopped()) {
@@ -481,6 +490,7 @@ const AgentExecutor = (() => {
             }
           }
 
+          if (isError && group) failedGroups.add(group);
           toolResultParts.push({
             type: 'tool_result',
             tool_use_id: block.id,
@@ -533,7 +543,9 @@ const AgentExecutor = (() => {
         // the same rejected tool calls and burning through maxSteps.
         conversationMessages.push({ role: 'assistant', content: contentParts });
         // Images go after every tool result: Claude wants the results first.
-        toolImages.forEach(url => toolResultParts.push({ type: 'image_url', image_url: { url }, _toolImage: true }));
+        // _for names the call an image came from (the desktop host puts a
+        // computer screenshot inside its own result for Claude's toolset).
+        toolImages.forEach(im => toolResultParts.push({ type: 'image_url', image_url: { url: im.url }, _toolImage: true, _for: im.for }));
         const allDeclined = toolUseBlocks.length > 0 && toolUseBlocks.every(b => declined.has(b.id));
         if (allDeclined) {
           toolResultParts.push({
@@ -1476,8 +1488,11 @@ const AgentExecutor = (() => {
       for (let j = parts.length - 1; j >= 0; j--) {
         const p = parts[j];
         if (!p || !p._toolImage) continue;
-        if (sees && kept < MAX_TOOL_IMAGES) { kept++; parts[j] = { type: 'image_url', image_url: { url: p.image_url.url } }; }
-        else parts[j] = { type: 'text', text: sees ? _IMAGE_GONE : _IMAGE_BLIND };
+        // Which call it came from goes only to the desktop host (own keys),
+        // which reads it; nice-ai gets the parts as before.
+        const tag = p._for && _isOwnKeyModel(modelId) ? { _for: p._for } : {};
+        if (sees && kept < MAX_TOOL_IMAGES) { kept++; parts[j] = { type: 'image_url', image_url: { url: p.image_url.url }, ...tag }; }
+        else parts[j] = { type: 'text', text: sees ? _IMAGE_GONE : _IMAGE_BLIND, ...tag };
       }
       out[i] = { ...m, content: parts };
     }

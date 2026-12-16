@@ -1,0 +1,367 @@
+// La Forge's computer-control helper for macOS.
+//
+// The desktop app (computer-host.js) starts it and speaks to it in lines of
+// JSON on stdin and stdout: one request a line, { "id": 1, "cmd": "...", ... },
+// and one answer a line, { "id": 1, "ok": true, ... } or { "id": 1, "ok":
+// false, "error": "..." }. It posts mouse and keyboard events with CGEvent and
+// reads which app is where. It decides nothing: which apps may be used, and
+// how, is the app's call. It only refuses an action when the app it was
+// approved for is no longer the one that would get it (expectPid).
+//
+// Coordinates are global display points, origin at the top left of the main
+// display, as Electron's screen module and CGEvent both use.
+//
+// Posting events needs Accessibility permission for the app that started
+// this helper (macOS asks for La Forge, not for the helper).
+
+import AppKit
+import ApplicationServices
+import Foundation
+
+let ownPid = getpid()
+let parentPid = getppid()
+let out = FileHandle.standardOutput
+
+func send(_ obj: [String: Any]) {
+  guard var data = try? JSONSerialization.data(withJSONObject: obj, options: []) else { return }
+  data.append(0x0a)
+  out.write(data)
+}
+
+struct Fail: Error { let message: String }
+
+func num(_ v: Any?) -> Double? {
+  if let n = v as? NSNumber { return n.doubleValue }
+  return nil
+}
+
+func point(_ req: [String: Any], _ key: String = "x", _ key2: String = "y") throws -> CGPoint {
+  guard let x = num(req[key]), let y = num(req[key2]), x.isFinite, y.isFinite else { throw Fail(message: "A point needs x and y.") }
+  return CGPoint(x: x, y: y)
+}
+
+func flags(_ req: [String: Any]) -> CGEventFlags {
+  let raw = UInt64(num(req["flags"]) ?? 0)
+  return CGEventFlags(rawValue: raw)
+}
+
+func appInfo(_ pid: pid_t) -> [String: Any] {
+  var info: [String: Any] = ["pid": Int(pid)]
+  if let app = NSRunningApplication(processIdentifier: pid) {
+    if let b = app.bundleIdentifier { info["bundleId"] = b }
+    if let n = app.localizedName { info["name"] = n }
+    if let u = app.bundleURL { info["path"] = u.path }
+  }
+  return info
+}
+
+func frontmostPid() -> pid_t? {
+  return NSWorkspace.shared.frontmostApplication?.processIdentifier
+}
+
+// The app whose window is on top at a point, front to back as the window
+// server lists them. The menu bar belongs to the app in front.
+func pidAt(_ p: CGPoint) -> pid_t? {
+  let opts: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+  guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { return nil }
+  for w in list {
+    guard let b = w[kCGWindowBounds as String] as? NSDictionary,
+          let rect = CGRect(dictionaryRepresentation: b),
+          rect.contains(p) else { continue }
+    if let alpha = num(w[kCGWindowAlpha as String]), alpha <= 0.01 { continue }
+    guard let owner = num(w[kCGWindowOwnerPID as String]) else { continue }
+    let pid = pid_t(owner)
+    let ownerName = w[kCGWindowOwnerName as String] as? String ?? ""
+    if ownerName == "Window Server" { return frontmostPid() }
+    return pid
+  }
+  // The desktop itself: Finder draws it.
+  return NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier
+}
+
+// Refuses when the app that would get the input is not the one approved.
+func expect(_ req: [String: Any], at p: CGPoint?) throws {
+  guard let want = num(req["expectPid"]) else { return }
+  let got = p != nil ? pidAt(p!) : frontmostPid()
+  if got == nil || Int(got!) != Int(want) {
+    let name = got.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName } ?? "another app"
+    throw Fail(message: "EMOVED:" + name)
+  }
+}
+
+let source = CGEventSource(stateID: .hidSystemState)
+
+func post(_ e: CGEvent?) { e?.post(tap: .cghidEventTap) }
+func pause(_ ms: Double) { usleep(useconds_t(max(0, ms) * 1000)) }
+
+func cursor() -> CGPoint { return CGEvent(source: nil)?.location ?? .zero }
+
+func move(_ p: CGPoint, _ f: CGEventFlags = []) {
+  let e = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)
+  e?.flags = f
+  post(e)
+}
+
+func buttonTypes(_ name: String) -> (CGEventType, CGEventType, CGEventType, CGMouseButton) {
+  switch name {
+  case "right": return (.rightMouseDown, .rightMouseUp, .rightMouseDragged, .right)
+  case "middle": return (.otherMouseDown, .otherMouseUp, .otherMouseDragged, .center)
+  default: return (.leftMouseDown, .leftMouseUp, .leftMouseDragged, .left)
+  }
+}
+
+func click(_ p: CGPoint, button: String, count: Int, _ f: CGEventFlags) {
+  let (down, up, _, btn) = buttonTypes(button)
+  move(p, f)
+  pause(30)
+  for i in 1...max(1, min(3, count)) {
+    let d = CGEvent(mouseEventSource: source, mouseType: down, mouseCursorPosition: p, mouseButton: btn)
+    d?.setIntegerValueField(.mouseEventClickState, value: Int64(i))
+    d?.flags = f
+    post(d)
+    let u = CGEvent(mouseEventSource: source, mouseType: up, mouseCursorPosition: p, mouseButton: btn)
+    u?.setIntegerValueField(.mouseEventClickState, value: Int64(i))
+    u?.flags = f
+    post(u)
+    if i < count { pause(60) }
+  }
+}
+
+func drag(from a: CGPoint, to b: CGPoint, _ f: CGEventFlags) {
+  move(a, f)
+  pause(40)
+  let d = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: a, mouseButton: .left)
+  d?.flags = f
+  post(d)
+  pause(60)
+  let steps = 12
+  for i in 1...steps {
+    let t = Double(i) / Double(steps)
+    let p = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+    let m = CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: p, mouseButton: .left)
+    m?.flags = f
+    post(m)
+    pause(15)
+  }
+  let u = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: b, mouseButton: .left)
+  u?.flags = f
+  post(u)
+}
+
+func scroll(_ p: CGPoint, dx: Int32, dy: Int32, _ f: CGEventFlags) {
+  move(p, f)
+  pause(30)
+  // A line at a time, as a wheel turns, so apps that count clicks see each.
+  let n = max(abs(dx), abs(dy))
+  for _ in 0..<n {
+    let e = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2,
+                    wheel1: dy == 0 ? 0 : (dy > 0 ? 1 : -1), wheel2: dx == 0 ? 0 : (dx > 0 ? 1 : -1), wheel3: 0)
+    e?.flags = f
+    post(e)
+    pause(12)
+  }
+}
+
+func key(_ code: CGKeyCode, _ f: CGEventFlags) {
+  let d = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)
+  d?.flags = f
+  post(d)
+  let u = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
+  u?.flags = f
+  post(u)
+}
+
+// Text goes in as Unicode, a few characters an event; line breaks and tabs
+// as their keys, which every app takes.
+func typeText(_ s: String) {
+  var chunk: [UniChar] = []
+  func flush() {
+    guard !chunk.isEmpty else { return }
+    let d = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true)
+    d?.flags = []
+    d?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+    post(d)
+    let u = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false)
+    u?.flags = []
+    u?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+    post(u)
+    chunk.removeAll()
+    pause(8)
+  }
+  for ch in s {
+    if ch == "\n" || ch == "\r\n" || ch == "\r" { flush(); key(36, []); pause(8); continue }
+    if ch == "\t" { flush(); key(48, []); pause(8); continue }
+    let units = Array(String(ch).utf16)
+    if chunk.count + units.count > 16 { flush() }
+    chunk.append(contentsOf: units)
+  }
+  flush()
+}
+
+func axString(_ el: AXUIElement, _ attr: String) -> String? {
+  var v: CFTypeRef?
+  guard AXUIElementCopyAttributeValue(el, attr as CFString, &v) == .success, let s = v as? String else { return nil }
+  return s
+}
+
+// What has the keyboard in the app in front: enough to tell a password or
+// card field. Empty when the app doesn't say.
+func focusInfo() -> [String: Any] {
+  var info: [String: Any] = [:]
+  guard let pid = frontmostPid() else { return info }
+  info["pid"] = Int(pid)
+  let app = AXUIElementCreateApplication(pid)
+  var v: CFTypeRef?
+  guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success, let raw = v else { return info }
+  let el = raw as! AXUIElement
+  for (k, attr) in [("role", kAXRoleAttribute), ("subrole", kAXSubroleAttribute), ("title", kAXTitleAttribute),
+                    ("description", kAXDescriptionAttribute), ("placeholder", kAXPlaceholderValueAttribute as String),
+                    ("identifier", kAXIdentifierAttribute as String), ("help", kAXHelpAttribute)] {
+    if let s = axString(el, attr as String) { info[k] = String(s.prefix(200)) }
+  }
+  // The label a form puts beside the field.
+  var t: CFTypeRef?
+  if AXUIElementCopyAttributeValue(el, kAXTitleUIElementAttribute as CFString, &t) == .success, let titleEl = t {
+    if let s = axString(titleEl as! AXUIElement, kAXValueAttribute as String) { info["label"] = String(s.prefix(200)) }
+  }
+  return info
+}
+
+func findApp(_ name: String) -> URL? {
+  let ws = NSWorkspace.shared
+  if name.contains("."), !name.contains("/"), let u = ws.urlForApplication(withBundleIdentifier: name) { return u }
+  let fm = FileManager.default
+  let home = fm.homeDirectoryForCurrentUser.path
+  let dirs = ["/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities", home + "/Applications"]
+  let want = name.lowercased().replacingOccurrences(of: ".app", with: "")
+  for d in dirs {
+    let direct = URL(fileURLWithPath: d).appendingPathComponent(name.hasSuffix(".app") ? name : name + ".app")
+    if fm.fileExists(atPath: direct.path) { return direct }
+  }
+  // Case and the shown name ("System Settings" is com.apple.systempreferences).
+  for d in dirs {
+    guard let items = try? fm.contentsOfDirectory(atPath: d) else { continue }
+    for item in items where item.hasSuffix(".app") {
+      let url = URL(fileURLWithPath: d).appendingPathComponent(item)
+      if item.lowercased().replacingOccurrences(of: ".app", with: "") == want { return url }
+      if let b = Bundle(url: url), let shown = (b.localizedInfoDictionary?["CFBundleDisplayName"] ?? b.infoDictionary?["CFBundleDisplayName"] ?? b.infoDictionary?["CFBundleName"]) as? String,
+         shown.lowercased() == want { return url }
+    }
+  }
+  return nil
+}
+
+func handle(_ req: [String: Any]) throws -> [String: Any] {
+  let cmd = req["cmd"] as? String ?? ""
+  switch cmd {
+  case "info":
+    return ["trusted": AXIsProcessTrusted(), "pid": Int(ownPid)]
+  case "frontmost":
+    guard let pid = frontmostPid() else { return [:] }
+    return appInfo(pid)
+  case "appAt":
+    let p = try point(req)
+    guard let pid = pidAt(p) else { return [:] }
+    return appInfo(pid)
+  case "cursor":
+    let c = cursor()
+    return ["x": Double(c.x), "y": Double(c.y)]
+  case "focus":
+    return focusInfo()
+  case "resolve":
+    guard let name = req["name"] as? String, !name.isEmpty, let url = findApp(name) else { throw Fail(message: "ENOAPP") }
+    let b = Bundle(url: url)
+    var info: [String: Any] = ["path": url.path]
+    if let id = b?.bundleIdentifier { info["bundleId"] = id }
+    info["name"] = (b?.localizedInfoDictionary?["CFBundleDisplayName"] ?? b?.infoDictionary?["CFBundleDisplayName"] ?? b?.infoDictionary?["CFBundleName"]) as? String ?? url.deletingPathExtension().lastPathComponent
+    return info
+  case "open":
+    guard let path = req["path"] as? String, path.hasSuffix(".app") else { throw Fail(message: "Not an app.") }
+    guard NSWorkspace.shared.open(URL(fileURLWithPath: path)) else { throw Fail(message: "The app did not open.") }
+    return [:]
+  case "activate":
+    guard let pid = num(req["pid"]), let app = NSRunningApplication(processIdentifier: pid_t(pid)) else { throw Fail(message: "That app is not running.") }
+    app.activate(options: [])
+    return [:]
+  case "move":
+    let p = try point(req)
+    try expect(req, at: p)
+    move(p, flags(req))
+    return [:]
+  case "click":
+    let p = try point(req)
+    try expect(req, at: p)
+    click(p, button: req["button"] as? String ?? "left", count: Int(num(req["count"]) ?? 1), flags(req))
+    return [:]
+  case "drag":
+    let a = try point(req, "x", "y")
+    let b = try point(req, "toX", "toY")
+    try expect(req, at: a)
+    drag(from: a, to: b, flags(req))
+    return [:]
+  case "scroll":
+    let p = try point(req)
+    try expect(req, at: p)
+    scroll(p, dx: Int32(num(req["dx"]) ?? 0), dy: Int32(num(req["dy"]) ?? 0), flags(req))
+    return [:]
+  case "key":
+    try expect(req, at: nil)
+    guard let codes = req["keys"] as? [[String: Any]] else { throw Fail(message: "No keys.") }
+    let times = max(1, min(100, Int(num(req["repeat"]) ?? 1)))
+    for _ in 0..<times {
+      for k in codes {
+        guard let code = num(k["code"]) else { continue }
+        key(CGKeyCode(code), CGEventFlags(rawValue: UInt64(num(k["flags"]) ?? 0)))
+        pause(25)
+      }
+    }
+    return [:]
+  case "type":
+    try expect(req, at: nil)
+    guard let text = req["text"] as? String else { throw Fail(message: "No text.") }
+    typeText(text)
+    return [:]
+  case "release":
+    // After a stop: no button or key is left held down.
+    let c = cursor()
+    for t: CGEventType in [.leftMouseUp, .rightMouseUp] {
+      post(CGEvent(mouseEventSource: source, mouseType: t, mouseCursorPosition: c, mouseButton: t == .rightMouseUp ? .right : .left))
+    }
+    for code: CGKeyCode in [55, 56, 58, 59] {
+      post(CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false))
+    }
+    return [:]
+  default:
+    throw Fail(message: "Unknown command " + cmd)
+  }
+}
+
+// Requests are read on a thread of their own and run on the main thread,
+// whose run loop keeps NSWorkspace's idea of the app in front current.
+Thread.detachNewThread {
+  while let line = readLine(strippingNewline: true) {
+    guard let data = line.data(using: .utf8),
+          let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
+    let id = req["id"] ?? NSNull()
+    DispatchQueue.main.sync {
+      do {
+        var res = try handle(req)
+        res["id"] = id
+        res["ok"] = true
+        send(res)
+      } catch let f as Fail {
+        send(["id": id, "ok": false, "error": f.message])
+      } catch {
+        send(["id": id, "ok": false, "error": String(describing: error)])
+      }
+    }
+  }
+  // The app went away: so does the helper.
+  exit(0)
+}
+
+// If the app dies without closing stdin, don't linger.
+Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+  if getppid() != parentPid { exit(0) }
+}
+RunLoop.main.run()

@@ -4,7 +4,7 @@
   "description": "La Forge desktop app: AI models working together, and Code for your own folders",
   "main": "main.js",
   "scripts": {
-    "postinstall": "node scripts/pty-helper.js && node scripts/speech-runtime.js",
+    "postinstall": "node scripts/pty-helper.js && node scripts/computer-helper.js && node scripts/speech-runtime.js",
     "start": "electron .",
     "build": "electron-builder --config electron-builder.config.js --mac --win --linux",
     "build:mac": "electron-builder --config electron-builder.config.js --mac",

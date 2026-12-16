@@ -3,7 +3,8 @@
  * Lightweight wrapper loading the NICE web app locally.
  */
 
-const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences } = require('electron');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const AppProtocol = require('./app-protocol');
@@ -14,6 +15,8 @@ const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck, DOWNLOAD_URL } = require('./update-check');
 const { menuTemplate, updateMessage } = require('./app-menu');
+const { createComputerHost, createHelper } = require('./computer-host');
+const { createBar } = require('./computer-bar');
 
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
 // item that encrypts its saved keys are named after app.getName(). The
@@ -167,6 +170,7 @@ function createWindow() {
     if (ws) ws.killAll();
     terminals.killAll(contentsId);
     _closeBrowser(contentsId);
+    _closeComputer(contentsId);
   });
 
   // Show when ready (prevents white flash)
@@ -180,6 +184,7 @@ function createWindow() {
     workspaces.delete(contentsId);
     terminals.killAll(contentsId);
     _closeBrowser(contentsId);
+    _closeComputer(contentsId);
     mainWindow = null;
   });
 }
@@ -467,6 +472,144 @@ handle('browser:screenshot', (event) => _browser(event).screenshot());
 handle('browser:pick', (event) => _browser(event).pick());
 handle('browser:cancel-pick', (event) => { const b = browsers.get(event.sender.id); return b ? b.cancelPick() : true; });
 
+/* ── Computer control (computer-host.js) ──
+   Code's agent sees the screen and works the mouse and keyboard in other
+   apps: Mac only for now, off until the user turns it on (Settings, under
+   Code), with each app approved in a dialog of this process. One host per
+   page, its approvals ending with the page; one helper process and one
+   "La Forge is controlling your computer" bar for the app. */
+const COMPUTER_HELPER = app.isPackaged
+  ? path.join(process.resourcesPath, 'laforge-computer')
+  : path.join(__dirname, 'native', 'bin', 'laforge-computer');
+const PRIVACY_PANES = {
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+};
+const computers = new Map();
+let _helper = null;
+let _bar = null;
+let _computerPrefs = null;
+
+const _computerSupported = () => process.platform === 'darwin' && fs.existsSync(COMPUTER_HELPER);
+const _computerPrefsFile = () => path.join(app.getPath('userData'), 'computer-control.json');
+function _computerEnabled() {
+  if (_computerPrefs == null) {
+    try { _computerPrefs = JSON.parse(fs.readFileSync(_computerPrefsFile(), 'utf8')) || {}; } catch { _computerPrefs = {}; }
+  }
+  return _computerSupported() && _computerPrefs.enabled === true;
+}
+function _setComputerEnabled(on) {
+  _computerPrefs = { ...(_computerPrefs || {}), enabled: !!on };
+  fs.writeFileSync(_computerPrefsFile(), JSON.stringify(_computerPrefs), { mode: 0o600 });
+  // Turned off: whatever is running stops now.
+  if (!on) for (const c of computers.values()) c.host.end();
+}
+
+function _screenAccess() {
+  try { return systemPreferences.getMediaAccessStatus('screen'); } catch { return 'unknown'; }
+}
+
+function _computerStatus() {
+  const supported = _computerSupported();
+  return {
+    supported,
+    enabled: _computerEnabled(),
+    accessibility: supported ? systemPreferences.isTrustedAccessibilityClient(false) : false,
+    screen: supported ? _screenAccess() : 'unknown',
+    hotkey: process.platform === 'darwin' ? '⌘⇧Esc' : null,
+  };
+}
+
+async function _captureScreen({ display, width, height }) {
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height }, fetchWindowIcons: false });
+  const src = sources.find(s => String(s.display_id) === String(display.id)) || sources[0];
+  return src ? src.thumbnail : null;
+}
+
+// Asked in this process, so a page can never answer it.
+async function _askApp(appInfo, tier) {
+  const name = appInfo.name || appInfo.bundleId || 'this app';
+  app.focus({ steal: true });
+  const r = await dialog.showMessageBox({
+    type: 'question',
+    buttons: ['Allow', 'Don’t allow'],
+    defaultId: 0,
+    cancelId: 1,
+    message: 'Let Code control ' + name + '?',
+    detail: (tier === 'click'
+      ? 'Code will be able to click and scroll in ' + name + ', but not type or press keys there.'
+      : 'Code will be able to click, type and press keys in ' + name + '.')
+      + ' This lasts until you reload or close La Forge. Stop it any time with the Stop button on the bar at the bottom of the screen, or ⌘⇧Esc.',
+  });
+  return r.response === 0;
+}
+
+function _computerBar() {
+  if (!_bar) _bar = createBar({ BrowserWindow, screen, globalShortcut, onStop: () => { for (const c of computers.values()) c.host.stop(); } });
+  return _bar;
+}
+
+function _computer(event) {
+  const sender = event.sender;
+  let c = computers.get(sender.id);
+  if (!c) {
+    if (!_computerSupported()) throw Object.assign(new Error('Computer control is in the La Forge app for Mac only, for now.'), { code: 'EUNSUPPORTED' });
+    if (!_helper) _helper = createHelper({ file: COMPUTER_HELPER, spawn });
+    const host = createComputerHost({
+      helper: _helper,
+      display: () => screen.getPrimaryDisplay(),
+      capture: _captureScreen,
+      enabled: _computerEnabled,
+      screenAccess: _screenAccess,
+      ask: _askApp,
+      indicator: { show: () => _computerBar().show(), hide: () => { if (![...computers.values()].some(o => o.host !== host && o.host.active)) _computerBar().hide(); } },
+      onStop: () => { if (!sender.isDestroyed()) sender.send('computer:stopped'); },
+      own: { pid: process.pid, bundleId: app.isPackaged ? 'com.laforgeos.desktop' : 'com.github.Electron', path: app.isPackaged ? path.resolve(process.execPath, '..', '..', '..') : null },
+    });
+    c = { host };
+    computers.set(sender.id, c);
+  }
+  return c.host;
+}
+
+function _closeComputer(contentsId) {
+  const c = computers.get(contentsId);
+  if (c) c.host.destroy();
+  computers.delete(contentsId);
+}
+
+handle('computer:status', () => _computerStatus());
+handle('computer:set-enabled', async (event, on) => {
+  if (!on) { _setComputerEnabled(false); return _computerStatus(); }
+  if (!_computerSupported()) throw Object.assign(new Error('Computer control is in the La Forge app for Mac only, for now.'), { code: 'EUNSUPPORTED' });
+  // Turning it on is the user's own yes, in this process.
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning',
+    buttons: ['Turn on', 'Cancel'],
+    defaultId: 0,
+    cancelId: 1,
+    message: 'Let Code use your computer?',
+    detail: 'Code’s agent will see your screen and can use the mouse and keyboard in apps you allow, one app at a time. Screenshots go to the model you chose, and are charged like any image. Browsers can only be seen, terminals and code editors only clicked, and passwords and payment details are never typed. A bar shows while it works; its Stop button or ⌘⇧Esc stops it.\n\nmacOS will ask you to allow La Forge in Accessibility and in Screen Recording.',
+  });
+  if (r.response !== 0) return _computerStatus();
+  _setComputerEnabled(true);
+  // macOS's own prompts, the first time.
+  if (!systemPreferences.isTrustedAccessibilityClient(false)) systemPreferences.isTrustedAccessibilityClient(true);
+  if (_screenAccess() === 'not-determined') { try { await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 16, height: 16 } }); } catch {} }
+  return _computerStatus();
+});
+handle('computer:open-privacy', (event, which) => {
+  const url = PRIVACY_PANES[which];
+  if (!url || process.platform !== 'darwin') return false;
+  shell.openExternal(url);
+  return true;
+});
+handle('computer:act', (event, action, input) => _computer(event).act(String(action || ''), input || {}));
+handle('computer:end', (event) => { const c = computers.get(event.sender.id); if (c) c.host.end(); return true; });
+handle('computer:resume', (event) => { const c = computers.get(event.sender.id); if (c) c.host.resume(); return true; });
+handle('computer:log', (event) => { const c = computers.get(event.sender.id); return c ? c.host.log() : []; });
+
 function createTray() {
   // macOS: a template image, black on transparent, which macOS tints to suit
   // the menu bar (the @2x file beside it is picked up on Retina screens).
@@ -581,6 +724,12 @@ app.whenReady().then(() => {
 
 app.on('before-quit', _killEverything);
 app.on('will-quit', _killEverything);
+app.on('will-quit', () => {
+  for (const id of [...computers.keys()]) _closeComputer(id);
+  if (_helper) _helper.close();
+  if (_bar) _bar.destroy();
+  globalShortcut.unregisterAll();
+});
 
 app.on('window-all-closed', () => {
   // Keep running in tray on macOS

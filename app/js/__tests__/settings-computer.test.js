@@ -1,0 +1,58 @@
+/**
+ * Settings → Code → "Let Code use your computer" (desktop app, Mac only).
+ * Off by default; turning it on goes through the desktop app, which asks
+ * again and then macOS asks for its two permissions.
+ */
+
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
+
+installViewMocks();
+loadModule('views/settings.js');
+
+const USER = { id: 'u1', email: 'u@example.com' };
+const tick = () => new Promise((r) => setTimeout(r));
+const section = () => document.getElementById('settings-computer');
+
+function computer(st) {
+  let state = { supported: true, enabled: false, accessibility: false, screen: 'not-determined', hotkey: '⌘⇧Esc', ...st };
+  return {
+    status: vi.fn(async () => state),
+    setEnabled: vi.fn(async (on) => (state = { ...state, enabled: on })),
+    openPrivacy: vi.fn(async () => true),
+  };
+}
+
+afterEach(() => { delete window.NiceDesktop; });
+
+describe('SettingsView — computer control', () => {
+  it('is not there on the web or on Windows', async () => {
+    await mountView(SettingsView, { state: { user: USER } });
+    expect(section()).toBeNull();
+    window.NiceDesktop = { platform: 'win32', computer: computer() };
+    await mountView(SettingsView, { state: { user: USER } });
+    expect(section()).toBeNull();
+  });
+
+  it('starts off, turns on through the desktop app and then shows what macOS still needs', async () => {
+    const api = computer();
+    window.NiceDesktop = { platform: 'darwin', computer: api };
+    await mountView(SettingsView, { state: { user: USER } });
+    await tick();
+    const box = section();
+    expect(box.hidden).toBe(false);
+    const sw = box.querySelector('#set-computer');
+    expect(sw.checked).toBe(false);
+    expect(box.textContent).toContain('⌘⇧Esc');
+    expect(box.querySelector('[data-computer-privacy]')).toBeNull();
+    sw.checked = true;
+    sw.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(); await tick();
+    expect(api.setEnabled).toHaveBeenCalledWith(true);
+    expect(box.querySelector('#set-computer').checked).toBe(true);
+    expect(box.textContent).toContain('Accessibility: Not allowed');
+    expect(box.textContent).toContain('Screen Recording: Not asked yet');
+    box.querySelector('[data-computer-privacy="screen"]').click();
+    expect(api.openPrivacy).toHaveBeenCalledWith('screen');
+  });
+});
