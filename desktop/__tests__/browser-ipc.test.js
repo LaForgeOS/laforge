@@ -51,3 +51,30 @@ describe('the browser\'s options on their way to the host', () => {
     expect(main).toContain("handle('browser:back', (event, opts) => _browser(event).back(opts || {}));");
   });
 });
+
+// A function on the bridge that nothing answers fails without a word (a
+// send) or with "No handler registered" (an invoke). Every channel the
+// bridge uses must be one main.js has, and every one it listens on must be
+// one main.js sends.
+describe('the bridge and the main process', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const all = (text, re) => [...new Set([...text.matchAll(re)].map(m => m[1]))].sort();
+  const preload = read('preload.js');
+  const main = read('main.js');
+
+  it('agree on every channel the page can call', () => {
+    const asked = all(preload, /\b(?:call|ipcRenderer\.invoke|ipcRenderer\.send)\(\s*'([^']+)'/g);
+    const answered = all(main, /\b(?:handle|ipcMain\.handle|ipcMain\.on)\(\s*'([^']+)'/g);
+    expect(asked.length).toBeGreaterThan(40);
+    expect(asked.filter(c => !answered.includes(c))).toEqual([]);
+    // And none is answered that the page has no way to ask for.
+    expect(answered.filter(c => !asked.includes(c))).toEqual([]);
+  });
+
+  it('agree on every channel the page listens to', () => {
+    const heard = all(preload, /ipcRenderer\.on\(\s*'([^']+)'/g);
+    const sent = all(main, /\bsend\(\s*'([^']+)'/g);
+    expect(heard.length).toBeGreaterThan(5);
+    expect(heard.filter(c => !sent.includes(c))).toEqual([]);
+  });
+});
