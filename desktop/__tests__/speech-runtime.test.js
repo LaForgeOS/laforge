@@ -98,6 +98,6 @@ describe('the speech runtime', () => {
     const config = require('../electron-builder.config.js');
     expect(typeof config.beforePack).toBe('function');
     const ignore = fs.readFileSync(path.join(__dirname, '../../.gitignore'), 'utf8');
-    expect(ignore.split('\n')).toContain('app/vendor/transformers-4.3.2/transformers.min.js');
+    expect(ignore.split(/\r?\n/)).toContain('app/vendor/transformers-4.3.2/transformers.min.js');
   });
 });

@@ -12,12 +12,16 @@
    their environment is set:
      MAC_SIGN_IDENTITY   the Developer ID Application certificate's name in
                          the keychain, e.g. "Developer ID Application: Name (TEAMID)"
+     CSC_LINK, CSC_KEY_PASSWORD
+                         or the certificate itself, as a base64 .p12 and its
+                         password (how the release workflow hands it over);
+                         electron-builder finds the Developer ID in it
      APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
                          notarize with an Apple ID (or APPLE_API_KEY,
                          APPLE_API_KEY_ID, APPLE_API_ISSUER for an API key)
    A signed build is notarized too, and fails if those are missing or half
    set, rather than quietly shipping unnotarized.  */
-const signing = !!process.env.MAC_SIGN_IDENTITY;
+const signing = !!(process.env.MAC_SIGN_IDENTITY || process.env.CSC_LINK);
 const speechRuntime = require('./scripts/speech-runtime');
 
 // Dotfiles stay out (a local .env), as on the website.
@@ -40,6 +44,7 @@ module.exports = {
     'pty-host.js',
     'search-worker.js',
     'update-check.js',
+    'app-menu.js',
     'smoke.js',
     'icons/**/*',
   ],
@@ -61,9 +66,9 @@ module.exports = {
     // links (releases/latest/download/<name>) always get the newest one.
     target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
     artifactName: 'LaForge-mac-${arch}.${ext}',
-    // "-": sign ad hoc, with no certificate. Set MAC_SIGN_IDENTITY to sign
-    // with a Developer ID.
-    identity: signing ? process.env.MAC_SIGN_IDENTITY : '-',
+    // "-": sign ad hoc, with no certificate. With a Developer ID (by name,
+    // or found in CSC_LINK when undefined) it signs, hardens and notarizes.
+    identity: signing ? (process.env.MAC_SIGN_IDENTITY || undefined) : '-',
     hardenedRuntime: signing,
     entitlements: 'build/entitlements.mac.plist',
     entitlementsInherit: 'build/entitlements.mac.plist',
