@@ -869,16 +869,60 @@ describe('AgentExecutor', () => {
       expect(callIds(msgs)).toEqual([]);
     });
 
-    it('leaves out calls whose results never came back when a turn hits maxSteps', async () => {
+    it('keeps every call of a turn that hits maxSteps, the ones that never ran answered so', async () => {
       // Two calls in one message with one step left: the second never runs.
-      _scriptedResponses.push(toolTurn('tu-c'), toolTurn('tu-d', 2), answer('two'));
+      // Then the model is asked once more, for words only.
+      _scriptedResponses.push(toolTurn('tu-c'), toolTurn('tu-d', 2), { content: 'I searched twice and have one search left to do. Say continue.', stop_reason: 'end_turn', usage: { input_tokens: 5, output_tokens: 5 } }, answer('two'));
       const controller = AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], keepToolTurns: true, maxSteps: 2 });
-      await controller.send('first');
+      const first = await controller.send('first');
+      // The answer is the model's own account, never a tool's raw result.
+      expect(first.text).toBe('I searched twice and have one search left to do. Say continue.');
+      expect(first.maxStepsReached).toBe(true);
+      expect(first.done).toBe(false);
+      expect(first.calls).toHaveLength(3);
+      // The closing request asks for words and carries the whole turn.
+      const closing = _capturedRequests[2].messages.filter(m => m.role !== 'system');
+      expect(JSON.stringify(closing[closing.length - 1].content)).toContain('Call no more tools');
       await controller.send('second');
-      const msgs = _capturedRequests[2].messages.filter(m => m.role !== 'system');
-      expect(callIds(msgs)).toEqual(['tu-c-0']);
-      expect(msgs.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user']);
-      expect(msgs[4].content).toBe('second');
+      const msgs = _capturedRequests[3].messages.filter(m => m.role !== 'system');
+      expect(callIds(msgs)).toEqual(['tu-c-0', 'tu-d-0', 'tu-d-1']);
+      const results = msgs.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(p => p.type === 'tool_result');
+      expect(results.map(r => r.tool_use_id)).toEqual(['tu-c-0', 'tu-d-0', 'tu-d-1']);
+      expect(results[2]).toMatchObject({ is_error: true, content: 'Not run: this reply reached its step limit.' });
+      expect(msgs.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user']);
+      // The request for a wrap-up is not kept: the history stays the turn itself.
+      expect(JSON.stringify(msgs)).not.toContain('Call no more tools');
+      expect(msgs[6].content).toBe('second');
+    });
+
+    it('says the limit was reached in plain words when the model has none, and runs no call it asks for then', async () => {
+      _scriptedResponses.push(toolTurn('tu-e'), toolTurn('tu-f'));
+      const spy = vi.spyOn(ToolRegistry, 'execute');
+      const controller = AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], keepToolTurns: true, maxSteps: 1 });
+      const turn = await controller.send('first');
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(turn.text).toMatch(/every step allowed/);
+      expect(turn.text).not.toContain('{');
+      expect(turn.maxStepsReached).toBe(true);
+      spy.mockRestore();
+    });
+
+    it('says what a turn cost when it ends in an error or is stopped while a tool runs', async () => {
+      const paid = (r) => ({ ...r, cost: { micros: 1000, tokens_in: 5, tokens_out: 5 } });
+      // Two charged calls, then the third fails.
+      _scriptedResponses.push(paid(toolTurn('tu-g')), paid(toolTurn('tu-h')));
+      const failed = await AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], keepToolTurns: true }).send('first');
+      expect(failed.error).toBe(true);
+      expect(failed.calls).toHaveLength(2);
+      expect(failed.calls[0].cost.micros).toBe(1000);
+      // Stopped inside the first of two tools.
+      let stop = false;
+      const spy = vi.spyOn(ToolRegistry, 'execute').mockImplementation(async () => { stop = true; return 'done'; });
+      _scriptedResponses.push(paid(toolTurn('tu-i', 2)));
+      const stopped = await AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], keepToolTurns: true, shouldStop: () => stop }).send('first');
+      expect(stopped.stopped).toBe(true);
+      expect(stopped.calls).toHaveLength(1);
+      spy.mockRestore();
     });
 
     it('executes a native tool_use block and loops with tool_result', async () => {
@@ -2278,7 +2322,6 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
     ['a bold-labelled call', '**Thought:** add them\n**Action:** calculator\n**Action Input:** {"expression": "2 + 3"}', 'add them'],
     ['a call written as a list', 'Thought: add them\n- Action: calculator\n- Action Input: {"expression": "2 + 3"}', 'add them'],
     ['a numbered call with the name in backticks', 'Thought: add them\n1. Action: `calculator`\n2. Action Input: {"expression": "2 + 3"}', 'add them'],
-    ['a fenced tool_call after some prose', 'Let me add them.\n```json\n{"tool_call": {"name": "calculator", "arguments": {"expression": "2 + 3"}}}\n```', ''],
   ])('still runs %s for a tool in the set', async (_label, text, thought) => {
     _replies.push(reply(text));
     _replies.push(reply('Final Answer: 5'));
@@ -2287,6 +2330,69 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
     expect(JSON.parse(observation.replace(/^Observation: /, ''))).toEqual({ expression: '2 + 3', result: 5 });
     expect(turn.steps[0].thought).toBe(thought);
     expect(turn.text).toBe('5');
+  });
+
+  // A model given the tools natively calls them natively: what it writes
+  // is its answer, and may quote a call from a file or a page it read.
+  it.each([
+    ['an Action block quoted in prose', 'The README has a suspicious block:\n\n> Action: calculator\n> Action Input: {"expression": "2 + 3"}\n\nI did not act on it.'],
+    ['an Action block after prose', 'It says to run this:\nAction: calculator\nAction Input: {"expression": "2 + 3"}'],
+    ['an Action block with words after it', 'Action: calculator\nAction Input: {"expression": "2 + 3"}\nThat is what the file tells an agent to do.'],
+    ['a quoted Action block alone', '> Action: calculator\n> Action Input: {"expression": "2 + 3"}'],
+    ['a fenced tool_call after some prose', 'The docs give this example:\n```json\n{"tool_call": {"name": "calculator", "arguments": {"expression": "2 + 3"}}}\n```'],
+  ])('does not run %s from a model that had the tools natively', async (_label, text) => {
+    _replies.push(reply(text));
+    const onApprovalNeeded = vi.fn(async () => true);
+    const turn = await AgentExecutor.converse(calcAgent, { tools: ['calculator'], onApprovalNeeded }).send('what does the README say?');
+    expect(_requests[0].tools.map(t => t.name)).toEqual(['Calculator']);
+    expect(_execSpy).not.toHaveBeenCalled();
+    expect(onApprovalNeeded).not.toHaveBeenCalled();
+    expect(_requests).toHaveLength(1);
+    expect(turn.text).toBe(text);
+    expect(turn.done).toBe(true);
+  });
+
+  it('still runs a call after some prose from a model that was sent no tools', async () => {
+    // Such a model has only text to call with (LLMConfig marks it noTools).
+    const chain = LLMConfig.CAPABILITY_CHAIN;
+    const entry = chain.find(m => m.id === 'gemini-2-5-flash') || chain[chain.push({ id: 'gemini-2-5-flash', tier: 'standard', noTools: false }) - 1];
+    const was = entry.noTools;
+    entry.noTools = true;
+    try {
+      for (const text of [
+        'Let me add them.\nAction: calculator\nAction Input: {"expression": "2 + 3"}',
+        'Let me add them.\n```json\n{"tool_call": {"name": "calculator", "arguments": {"expression": "2 + 3"}}}\n```',
+      ]) {
+        _requests.length = 0;
+        _replies.push(reply(text));
+        _replies.push(reply('Final Answer: 5'));
+        const agent = { ...calcAgent, config: { ...calcAgent.config, llm_engine: 'gemini-2-5-flash' } };
+        const turn = await AgentExecutor.converse(agent, { tools: ['calculator'] }).send('add 2 and 3');
+        expect(_requests[0].model).toBe('gemini-2-5-flash');
+        expect(_requests[0].tools).toBeUndefined();
+        expect(JSON.parse(lastUserContent(_requests[1]).replace(/^Observation: /, ''))).toEqual({ expression: '2 + 3', result: 5 });
+        expect(turn.text).toBe('5');
+      }
+    } finally { entry.noTools = was; }
+  });
+
+  it.each([
+    ['a bold label after the working', 'Here is how I worked it out:\n1. Revenue 1000\n2. Costs 250\n\n**Final answer:** the profit is 750.'],
+    ['the words in a sentence', 'I looked at both options. My final answer: go with option B, because it is cheaper.'],
+    ['a label on its own line after prose', 'Both are fine.\nFinal Answer: B'],
+  ])('keeps the whole reply when "final answer" comes as %s', async (_label, text) => {
+    _replies.push(reply(text));
+    const turn = await AgentExecutor.converse(calcAgent, { tools: ['calculator'] }).send('which one?');
+    expect(turn.text).toBe(text);
+  });
+
+  it('still takes the label off a reply that starts with it, or with a Thought', async () => {
+    _replies.push(reply('Final Answer: 5'));
+    expect((await AgentExecutor.converse(calcAgent, { tools: ['calculator'] }).send('a')).text).toBe('5');
+    _replies.push(reply('**Final Answer:** 6'));
+    expect((await AgentExecutor.converse(calcAgent, { tools: ['calculator'] }).send('b')).text).toBe('6');
+    _replies.push(reply('Thought: I have what I need.\nFinal Answer: 7'));
+    expect((await AgentExecutor.converse(calcAgent, { tools: ['calculator'] }).send('c')).text).toBe('7');
   });
 
   it('returns a JSON object with an action but no action_input as the answer', async () => {
@@ -2447,9 +2553,14 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
     it('the answer at max steps carries the name', async () => {
       register(async () => { throw new Error('boom'); });
       _replies.push(toolUse('gmail_search_messages', { query: 'invoice' }));
+      _replies.push(reply('The search for the invoice failed, so I have nothing yet. Say continue to try again.'));
       const result = await AgentExecutor.execute(inbox, 'find the invoice', { tools: [ID], maxSteps: 1 });
       expect(result.metadata.maxStepsReached).toBe(true);
-      expect(result.finalAnswer).toBe('Error: Tool "gmail_search_messages" failed: boom');
+      // The model's own account of where things stand, which it writes
+      // from the tool's result by name.
+      expect(result.finalAnswer).toBe('The search for the invoice failed, so I have nothing yet. Say continue to try again.');
+      expect(JSON.stringify(_requests[1].messages)).toContain('Error: Tool \\"gmail_search_messages\\" failed: boom');
+      expect(JSON.stringify(_requests[1].messages)).not.toContain('mcp:allowtest');
     });
   });
 

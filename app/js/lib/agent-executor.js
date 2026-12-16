@@ -134,11 +134,9 @@ const AgentExecutor = (() => {
       };
     }
 
-    // Max steps reached — return last observation or a notice
-    const lastStep = steps[steps.length - 1];
-    const finalAnswer = lastStep
-      ? (lastStep.observation || lastStep.thought || 'Reached maximum steps without a final answer.')
-      : 'No steps executed.';
+    // The step limit: the model's own account of where things stand, or a
+    // plain line. Never a tool's raw result.
+    const finalAnswer = loop.closing || _STEP_LIMIT_TEXT;
     _logToShipLog(spaceshipId, agentId, 'agent', finalAnswer, _tag({
       event: 'max_steps_reached',
       duration_ms: Date.now() - startMs,
@@ -362,6 +360,12 @@ const AgentExecutor = (() => {
   // reads them back as turns.
   const _STOP_TOOL_NOTE = 'Stopped: the chat moved on before this ran.';
   const _STOP_TURN_NOTE = 'Stopped: the chat moved on before a final answer.';
+  // The step limit: what a call that never ran is answered with, what the
+  // model is asked for once the steps are used up, and what the user reads
+  // when even that brought no words.
+  const _STEP_LIMIT_TOOL_NOTE = 'Not run: this reply reached its step limit.';
+  const _STEP_LIMIT_ASK = 'You have used every step allowed for this reply. Call no more tools. In a few sentences, say what you did, what is left to do, and that the user can say "continue" to go on.';
+  const _STEP_LIMIT_TEXT = 'I used every step allowed for one reply before finishing. Say "continue" and I will carry on from here.';
 
   async function _runReactLoop(params) {
     const {
@@ -394,7 +398,8 @@ const AgentExecutor = (() => {
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
-        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
+        // The calls before this one were made (and charged): they go back too.
+        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), calls };
       }
       // The call happened (nice-ai charges a reply once it starts), so it
       // counts even when Stop came while it ran: the caller shows its price.
@@ -433,7 +438,7 @@ const AgentExecutor = (() => {
             conversationMessages.push({ role: 'assistant', content: contentParts.filter(p => p.type !== 'tool_use' || ran.includes(p.id)) });
             conversationMessages.push({ role: 'user', content: toolResultParts.filter(p => ran.includes(p.tool_use_id)) });
           }
-          return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+          return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         };
         // Groups of tools (batchGroup) one of whose calls failed in this
         // reply: the group's later calls don't run.
@@ -541,6 +546,15 @@ const AgentExecutor = (() => {
           if (wasStopped) return stopMid(block.id);
           if (stepIdx >= maxSteps) break;
         }
+        // The step limit fell inside this reply: its later calls did not
+        // run. Each is answered so, which keeps the reply whole: a call
+        // with no result would have the whole reply, and the calls that
+        // did run, dropped from what the conversation keeps.
+        const answeredIds = new Set(toolResultParts.filter(p => p.type === 'tool_result').map(p => p.tool_use_id));
+        for (const block of toolUseBlocks) {
+          if (answeredIds.has(block.id)) continue;
+          toolResultParts.push({ type: 'tool_result', tool_use_id: block.id, name: block.name, content: _STEP_LIMIT_TOOL_NOTE, is_error: true });
+        }
 
         // Echo assistant turn + tool_result turn for the next iteration.
         // If EVERY tool call in this turn was declined, append an explicit
@@ -567,8 +581,13 @@ const AgentExecutor = (() => {
       // tool-use) responded in legacy ReAct text format. Parse once, act.
       // With no tools nothing in the reply can be a call, so it stands as
       // written.
+      // A model that was given the tools natively calls them natively. Its
+      // text is an answer, and may quote an "Action:" block or a JSON call
+      // from a file or page it read: only a reply that is nothing but a
+      // call counts as one (strict). A model sent no tools has only text
+      // to call with, so its replies are read the loose way.
       const parsed = allowedTools && allowedTools.ids.size
-        ? _parseReActResponse(combinedText || '')
+        ? _parseReActResponse(combinedText || '', { strict: !!llmResponse.nativeTools })
         : { thought: null, action: null, actionInput: null, finalAnswer: null };
       const isCall = !!parsed.action && !parsed.finalAnswer;
       const textToolId = isCall ? _allowedToolId(parsed.action, allowedTools) : null;
@@ -590,7 +609,7 @@ const AgentExecutor = (() => {
         let toolFailed = false;
         let wasDeclined = false;
         let wasStopped = false;
-        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         if (refused) {
           observation = 'Error: tool "' + parsed.action + '" is not available to this agent';
           toolFailed = true;
@@ -643,7 +662,7 @@ const AgentExecutor = (() => {
           event: 'tool_result', tool_name: parsed.action, is_error: toolFailed, step: stepIdx,
           ...(wasStopped ? { stopped: true } : {}),
         });
-        if (wasStopped) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+        if (wasStopped) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         conversationMessages.push({ role: 'assistant', content: combinedText });
         conversationMessages.push({
           role: 'user',
@@ -671,7 +690,31 @@ const AgentExecutor = (() => {
       return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.search ? { search: llmResponse.search } : {}) };
     }
 
-    return { finalAnswer: null, stepsUsed: maxSteps, maxStepsReached: true };
+    // The steps are used up and the last thing in the conversation is a
+    // tool's result. Shown as it is, that result would pass for the answer.
+    // The model gets one more call to say where things stand; it is asked
+    // for words only, and any tool call in its reply is left unrun.
+    let closing = null;
+    if (!stopped() && await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx, { systemPrompt, toolsSchema }) !== false && !stopped()) {
+      const last = conversationMessages[conversationMessages.length - 1];
+      const asked = last && last.role === 'user'
+        ? [...conversationMessages.slice(0, -1), { role: 'user', content: Array.isArray(last.content) ? [...last.content, { type: 'text', text: _STEP_LIMIT_ASK }] : String(last.content || '') + '\n\n' + _STEP_LIMIT_ASK }]
+        : [...conversationMessages, { role: 'user', content: _STEP_LIMIT_ASK }];
+      try {
+        const res = await _callLLM(
+          agentBlueprint, systemPrompt, asked, spaceshipId, toolsSchema,
+          { effort: (opts && opts.effort) || null, shouldStop: stopped }
+        );
+        calls.push({ model: res.answeredBy, downgraded: !!res.downgraded, ...(res.cost ? { cost: res.cost } : {}), ...(res.inputTokens ? { inputTokens: res.inputTokens } : {}), ...(res.outputTokens ? { outputTokens: res.outputTokens } : {}) });
+        tokensRef.value += res.tokensUsed || 0;
+        // Words that come with another call are that call's preamble
+        // ("Looking."), not an account of the turn.
+        const parts = _normalizeContentParts(res.content);
+        closing = parts.some(p => p.type === 'tool_use') ? null : (parts.filter(p => p.type === 'text').map(p => p.text || '').join('\n').trim() || null);
+      } catch { /* no words came: the caller says the limit was reached */ }
+    }
+    if (stopped()) return { finalAnswer: null, stepsUsed: maxSteps, stopped: true, calls };
+    return { finalAnswer: null, closing, stepsUsed: maxSteps, maxStepsReached: true, calls };
   }
 
   /* ── Normalize LLM response content to canonical parts array ──
@@ -851,13 +894,17 @@ const AgentExecutor = (() => {
   }
 
   /* ── Parse a ReAct-formatted response ── */
-  function _parseReActResponse(text) {
+  /* `strict` is for a reply from a model that had the tools natively: a
+     call counts only when the reply is nothing but the call (an optional
+     Thought, then Action and its input; or one JSON object, bare or
+     fenced). Anything else is the answer as written, quoted calls and all. */
+  function _parseReActResponse(text, { strict = false } = {}) {
     const result = { thought: null, action: null, actionInput: null, finalAnswer: null };
 
     // Try structured JSON tool call format first (native LLM tool use)
     // Models may return: {"tool_call": {"name": "...", "arguments": {...}}, "thought": "..."}
     // Or: {"action": "...", "action_input": {...}, "thought": "..."}
-    const jsonResult = _tryParseStructuredCall(text);
+    const jsonResult = _tryParseStructuredCall(text, { strict });
     if (jsonResult) return jsonResult;
 
     // Fall back to text-based ReAct parsing
@@ -866,10 +913,19 @@ const AgentExecutor = (() => {
     const thoughtMatch = text.match(/Thought\**[ \t]*:\**\s*([\s\S]*?)(?=\n[ \t>*_#+\-\d.)]*\**[ \t]*(?:Action|Final Answer)\b|$)/i);
     if (thoughtMatch) result.thought = thoughtMatch[1].trim();
 
-    // Check for Final Answer first
-    const finalMatch = text.match(/Final Answer:\s*([\s\S]*)/i);
+    // Check for Final Answer first. It is a label only at the start of a
+    // line, and only when what stands before it is the protocol's own
+    // (nothing, or a Thought): after ordinary prose, "**Final answer:** 750"
+    // is the last line of an answer whose working must not be cut away,
+    // and "my final answer: B" mid-sentence is just words.
+    const finalMatch = /^[ \t>*_#]*Final Answer\**[ \t]*:\**[ \t]*/im.exec(text);
     if (finalMatch) {
-      result.finalAnswer = finalMatch[1].trim();
+      const before = text.slice(0, finalMatch.index).trim();
+      if (!before || /^[ \t>*_#+\-\d.)]*\**[ \t]*(?:Thought|Action)\b/i.test(before)) {
+        result.finalAnswer = text.slice(finalMatch.index + finalMatch[0].length).trim();
+      } else {
+        result.thought = null;
+      }
       return result;
     }
 
@@ -881,6 +937,12 @@ const AgentExecutor = (() => {
     const TAIL = '[ \\t]*\\**[ \\t]*:[ \\t]*\\**[ \\t]*';
     const actionMatch = text.match(new RegExp(LEAD + 'Action(?![ \\t]*Input)' + TAIL + '(\\S[^\\n]*)$', 'im'));
     if (actionMatch) {
+      // Strict: nothing but a Thought may stand before the call, and a
+      // quoted line ("> Action:") is a quotation.
+      const before = text.slice(0, actionMatch.index).trim();
+      const ownLine = !/^[ \t]*>/.test(actionMatch[0]);
+      const leads = !before || new RegExp(LEAD + 'Thought\\b', 'i').test(before);
+      if (strict && !(ownLine && leads)) { result.thought = null; return result; }
       result.action = actionMatch[1].replace(/[*`]+/g, ' ').trim();
     }
 
@@ -891,6 +953,9 @@ const AgentExecutor = (() => {
       try {
         result.actionInput = JSON.parse(raw);
       } catch {
+        // Strict: an input with words after it is a call being talked
+        // about, not made.
+        if (strict) return { thought: null, action: null, actionInput: null, finalAnswer: null };
         // Try to extract JSON from the text
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
@@ -912,7 +977,7 @@ const AgentExecutor = (() => {
      Only a reply that IS the object, bare or as one fenced block, counts:
      an object quoted inside an answer (a Redux action, an API example) is
      part of the answer. */
-  function _tryParseStructuredCall(text) {
+  function _tryParseStructuredCall(text, { strict = false } = {}) {
     if (!text || typeof text !== 'string') return null;
     const asCall = (obj, whole) => {
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
@@ -942,7 +1007,10 @@ const AgentExecutor = (() => {
       const call = asCall(parse(body), true);
       if (call) return call;
     }
-    // Or a fenced call after some prose ("Let me check. ```json {…}```").
+    // Or a fenced call after some prose ("Let me check. ```json {…}```"),
+    // from a model with only text to call with. One that had the tools
+    // natively is showing an example.
+    if (strict) return null;
     for (const m of text.matchAll(/```[\w-]*[ \t]*\n([\s\S]*?)\n[ \t]*```/g)) {
       const inner = m[1].trim();
       if (!inner.startsWith('{') || !inner.endsWith('}')) continue;
@@ -1094,6 +1162,8 @@ const AgentExecutor = (() => {
       const MAX_FALLBACKS = 3;
       let tried = 0;
       let prevModel = requestBody.model;
+      // Whether the request that was answered carried the tools natively.
+      let nativeTools = Array.isArray(requestBody.tools) && requestBody.tools.length > 0;
       // DeepSeek takes back only the tool calls it made itself (checked
       // live 2026-12-09: another model's calls, or its own renamed, are
       // refused), so it can't carry on a run another model started.
@@ -1115,6 +1185,7 @@ const AgentExecutor = (() => {
         data  = fbRes.data;
         error = fbRes.error;
         prevModel = fb.id;
+        nativeTools = Array.isArray(fbBody.tools) && fbBody.tools.length > 0;
         tried++;
       }
 
@@ -1170,6 +1241,7 @@ const AgentExecutor = (() => {
         stopReason: data.stop_reason || 'end_turn',
         model:      data.model || llmConfig.model,
         answeredBy,
+        nativeTools,
         downgraded: !!data.downgraded,
         // What nice-ai charged, in dollars, for the tokens the reply used:
         // { micros, tokens_in, tokens_out, cached, thinking, searches }.
@@ -1778,7 +1850,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, };
+        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls && loop.calls.length ? { calls: loop.calls } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }
@@ -1797,13 +1869,12 @@ const AgentExecutor = (() => {
         return turnResult;
       }
 
-      // Max steps reached — return last observation/thought as a best-effort
-      // continuation; conversation stays open (`done: false`) so the user
-      // can prompt for a finish.
-      const lastStep = steps[steps.length - 1];
-      const fallback = lastStep
-        ? (lastStep.observation || lastStep.thought || 'Reached maximum steps without a final answer.')
-        : 'No steps executed.';
+      // The step limit. The model was asked to say where things stand
+      // (loop.closing); with no words from it, a plain line says the limit
+      // was reached. Never a tool's raw result: that would pass for the
+      // answer. The conversation stays open (`done: false`) so "continue"
+      // goes on, with every call that ran still on record.
+      const fallback = loop.closing || _STEP_LIMIT_TEXT;
       keepTurn();
       history.push({ role: 'assistant', content: fallback });
       _logToShipLog(spaceshipId, agentId, 'agent', fallback, {
@@ -1815,6 +1886,7 @@ const AgentExecutor = (() => {
       const turnResult = {
         text: fallback, steps, done: false, totalTokens,
         duration: Date.now() - startMs, maxStepsReached: true,
+        ...(loop.calls && loop.calls.length ? { calls: loop.calls } : {}),
       };
       if (opts.onTurn) opts.onTurn(turnResult);
       return turnResult;
