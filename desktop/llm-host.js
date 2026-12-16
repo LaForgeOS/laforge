@@ -451,27 +451,122 @@ function _splitSystem(messages) {
   return { system: system.filter(Boolean).join('\n\n'), messages: rest };
 }
 
+
+/* ── Claude's computer toolset ─────────────────────────────────────────
+   Code's computer tools (computer_click, computer_type, …, see
+   computer-host.js) go to Claude 5 models as Anthropic's own computer use
+   toolset, which those models are trained on: one tools entry, and calls
+   named by its members (left_click, type, …) with toolset_name
+   "computer". This translates both ways, so the rest of the app only ever
+   sees the plain tools, and a conversation can move to another model.
+   Points are the same pixels of the screenshot either way. The members
+   La Forge has no use for (holding a button or a key down) are turned off. */
+const COMPUTER_TOOLSET = 'computer_toolset_20260801';
+const COMPUTER_OFF = ['left_mouse_down', 'left_mouse_up', 'hold_key'];
+const _toolsetModel = (model) => /^claude-(opus|sonnet|haiku|fable|mythos)-([5-9]|\d\d)(-|$)/.test(String(model || ''));
+const _pt = (x, y) => [x, y];
+const _mods = (m) => (m ? { text: String(m) } : {});
+
+/** A plain computer tool call as the toolset member Claude calls it: { name, input }, or null for any other tool. */
+function computerMember(name, input) {
+  const i = input || {};
+  switch (name) {
+    case 'computer_screenshot': return { name: 'screenshot', input: {} };
+    case 'computer_zoom': return { name: 'zoom', input: { region: i.region } };
+    case 'computer_cursor': return { name: 'cursor_position', input: {} };
+    case 'computer_wait': return { name: 'wait', input: { duration: i.seconds } };
+    case 'computer_type': return { name: 'type', input: { text: i.text } };
+    case 'computer_key': return { name: 'key', input: { text: i.keys, ...(i.repeat != null ? { repeat: i.repeat } : {}) } };
+    case 'computer_move': return { name: 'mouse_move', input: { coordinate: _pt(i.x, i.y) } };
+    case 'computer_double_click': return { name: 'double_click', input: { ...(i.x != null ? { coordinate: _pt(i.x, i.y) } : {}), ..._mods(i.modifiers) } };
+    case 'computer_click': {
+      const n = Math.round(Number(i.clicks) || 1);
+      const member = i.button === 'right' ? 'right_click' : i.button === 'middle' ? 'middle_click' : n === 3 ? 'triple_click' : n === 2 ? 'double_click' : 'left_click';
+      return { name: member, input: { ...(i.x != null ? { coordinate: _pt(i.x, i.y) } : {}), ..._mods(i.modifiers) } };
+    }
+    case 'computer_drag': return { name: 'left_click_drag', input: { start_coordinate: i.from, coordinate: i.to, ..._mods(i.modifiers) } };
+    case 'computer_scroll': return { name: 'scroll', input: { ...(i.x != null ? { coordinate: _pt(i.x, i.y) } : {}), scroll_direction: i.direction, scroll_amount: i.amount != null ? i.amount : 3, ..._mods(i.modifiers) } };
+  }
+  if (typeof name === 'string' && name.startsWith('computer__')) return { name: name.slice('computer__'.length), input: i };
+  return null;
+}
+
+/** A toolset member's call as the plain computer tool: { name, input }. */
+function computerPlain(member, input) {
+  const i = input || {};
+  const c = Array.isArray(i.coordinate) ? i.coordinate : null;
+  const at = c ? { x: c[0], y: c[1] } : {};
+  const mods = i.text ? { modifiers: String(i.text) } : {};
+  switch (member) {
+    case 'screenshot': return { name: 'computer_screenshot', input: {} };
+    case 'zoom': return { name: 'computer_zoom', input: { region: i.region } };
+    case 'cursor_position': return { name: 'computer_cursor', input: {} };
+    case 'wait': return { name: 'computer_wait', input: { seconds: i.duration } };
+    case 'type': return { name: 'computer_type', input: { text: i.text } };
+    case 'key': return { name: 'computer_key', input: { keys: i.text, ...(i.repeat != null ? { repeat: i.repeat } : {}) } };
+    case 'mouse_move': return { name: 'computer_move', input: at };
+    case 'left_click': return { name: 'computer_click', input: { ...at, button: 'left', ...mods } };
+    case 'right_click': return { name: 'computer_click', input: { ...at, button: 'right', ...mods } };
+    case 'middle_click': return { name: 'computer_click', input: { ...at, button: 'middle', ...mods } };
+    case 'triple_click': return { name: 'computer_click', input: { ...at, button: 'left', clicks: 3, ...mods } };
+    case 'double_click': return { name: 'computer_double_click', input: { ...at, ...mods } };
+    case 'left_click_drag': return { name: 'computer_drag', input: { from: i.start_coordinate, to: i.coordinate, ...mods } };
+    case 'scroll': return { name: 'computer_scroll', input: { ...at, direction: i.scroll_direction, amount: i.scroll_amount, ...mods } };
+  }
+  // One La Forge doesn't run: the agent loop answers it as unavailable.
+  return { name: 'computer__' + member, input: i };
+}
+
+const _isComputerTool = (name) => typeof name === 'string' && /^computer_/.test(name) && name !== 'computer_open_app' && !!computerMember(name, {});
+
+/** Whether this request goes to Claude with the computer toolset: a Claude 5 model given Code's computer tools. */
+function usesComputerToolset(model, body) {
+  return _toolsetModel(model) && Array.isArray(body && body.tools) && body.tools.some(t => t && t.name === 'computer_screenshot');
+}
+
 function _anthropicBody(model, body, { streamed = false } = {}) {
   const { system, messages } = _splitSystem(body.messages);
   const effort = _effortValue('anthropic', _level(body, streamed));
+  const toolset = usesComputerToolset(model, body);
+  // The computer calls in the history, by id, so their results can say so.
+  const computerCalls = new Set();
+  const _image = (p) => {
+    const d = _dataUrl(p.image_url && p.image_url.url);
+    return d ? { type: 'image', source: { type: 'base64', media_type: d.mime, data: d.data } } : _leftOut(p);
+  };
   const out = {
     model,
     // Claude 3 models stop at 4096 output tokens; later ones take more, and
     // thinking at High or Max spends from the same budget.
     max_tokens: body.max_tokens || (/^claude-3-(haiku|opus|sonnet)/.test(model) ? 4096 : effort === 'max' ? 32000 : effort === 'high' ? 16000 : 8192),
-    messages: messages.map(m => ({
-      role: m.role,
-      content: _parts(m.content).map(p => {
-        if (p.type === 'text') return p.text ? { type: 'text', text: p.text } : null;
-        if (p.type === 'tool_use') return { type: 'tool_use', id: p.id, name: p.name, input: p.input || {} };
-        if (p.type === 'tool_result') return { type: 'tool_result', tool_use_id: p.tool_use_id, content: _resultText(p.content), ...(p.is_error ? { is_error: true } : {}) };
-        if (p.type === 'image_url') {
-          const d = _dataUrl(p.image_url && p.image_url.url);
-          return d ? { type: 'image', source: { type: 'base64', media_type: d.mime, data: d.data } } : _leftOut(p);
-        }
-        return _leftOut(p);
-      }).filter(Boolean),
-    })).filter(m => m.content.length),
+    messages: messages.map(m => {
+      const parts = _parts(m.content);
+      // With the toolset, a computer call's screenshot goes inside its own
+      // result (the agent loop puts images after every result, marked with
+      // the call they came from).
+      const inResult = (p) => toolset && p._for && computerCalls.has(p._for) && parts.some(r => r.type === 'tool_result' && r.tool_use_id === p._for);
+      return {
+        role: m.role,
+        content: parts.map(p => {
+          if (p.type === 'text') return p.text && !inResult(p) ? { type: 'text', text: p.text } : null;
+          if (p.type === 'tool_use') {
+            const member = toolset ? computerMember(p.name, p.input) : null;
+            if (member) { computerCalls.add(p.id); return { type: 'tool_use', id: p.id, name: member.name, input: member.input, toolset_name: 'computer' }; }
+            return { type: 'tool_use', id: p.id, name: p.name, input: p.input || {} };
+          }
+          if (p.type === 'tool_result') {
+            if (computerCalls.has(p.tool_use_id)) {
+              const extra = parts.filter(x => x._for === p.tool_use_id && (x.type === 'image_url' || (x.type === 'text' && x.text)))
+                .map(x => (x.type === 'text' ? { type: 'text', text: x.text } : _image(x)));
+              return { type: 'tool_result', tool_use_id: p.tool_use_id, toolset_name: 'computer', content: [{ type: 'text', text: _resultText(p.content) || 'OK' }, ...extra], ...(p.is_error ? { is_error: true } : {}) };
+            }
+            return { type: 'tool_result', tool_use_id: p.tool_use_id, content: _resultText(p.content), ...(p.is_error ? { is_error: true } : {}) };
+          }
+          if (p.type === 'image_url') return inResult(p) ? null : _image(p);
+          return _leftOut(p);
+        }).filter(Boolean),
+      };
+    }).filter(m => m.content.length),
   };
   if (system) out.system = system;
   if (effort) out.output_config = { effort };
@@ -479,7 +574,9 @@ function _anthropicBody(model, body, { streamed = false } = {}) {
   // Opus 4.7 and the Claude 5.x models refuse a temperature.
   if (typeof body.temperature === 'number' && !/^claude-(opus-4-7|[a-z]+-5)/.test(String(model || ''))) out.temperature = body.temperature;
   if (Array.isArray(body.tools) && body.tools.length) {
-    out.tools = body.tools.map(t => ({ name: t.name, description: t.description || '', input_schema: t.parameters || { type: 'object', properties: {} } }));
+    out.tools = body.tools.filter(t => !(toolset && _isComputerTool(t.name)))
+      .map(t => ({ name: t.name, description: t.description || '', input_schema: t.parameters || { type: 'object', properties: {} } }));
+    if (toolset) out.tools.push({ type: COMPUTER_TOOLSET, configs: Object.fromEntries(COMPUTER_OFF.map(k => [k, { enabled: false }])) });
   }
   return out;
 }
@@ -487,6 +584,7 @@ function _anthropicBody(model, body, { streamed = false } = {}) {
 function _anthropicReply(r) {
   const content = (r.content || []).map(p => {
     if (p.type === 'text') return { type: 'text', text: p.text || '' };
+    if (p.type === 'tool_use' && p.toolset_name === 'computer') return { type: 'tool_use', id: p.id, ...computerPlain(p.name, p.input) };
     if (p.type === 'tool_use') return { type: 'tool_use', id: p.id, name: p.name, input: p.input || {} };
     return null;
   }).filter(Boolean);
@@ -1034,4 +1132,4 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
   };
 }
 
-module.exports = { createLlmHost, normalizeBase, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply };
+module.exports = { createLlmHost, normalizeBase, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply, computerMember, computerPlain, usesComputerToolset, COMPUTER_TOOLSET };
