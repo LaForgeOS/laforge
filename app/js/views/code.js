@@ -120,6 +120,7 @@ const CodeView = (() => {
   let _allowEdits = false;            // "Always allow" on an edit or write
   const _allowLong = new Set();       // "Always allow" on long steps, per model (_costKey)
   const _allowCmds = new Set();       // command prefixes allowed for the session
+  const _allowExact = new Set();      // the commands those were allowed on, word for word
   const _allowSites = new Set();      // websites (host:port) allowed for the session
   let _pending = null;                // { gen, d, input, resolve } while a prompt waits
   let _planReady = false;             // a plan waits for the user's go-ahead
@@ -339,6 +340,7 @@ const CodeView = (() => {
     _allowEdits = false;
     _allowLong.clear();
     _allowCmds.clear();
+    _allowExact.clear();
     _allowSites.clear();
     _agentRun = null;
     _turnNo = 0;
@@ -1003,7 +1005,7 @@ ${_esc(_draft)}</textarea>
   // Why a message can't go out on this model right now, or ''.
   function _blocked(model) {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
-    if (!user && !_isOwnKey(model)) return 'La Forge\'s hosted models need a La Forge account. Sign in, or add your own API key (Manage API keys, at the end of the model menu) and pick one of its models.';
+    if (!user && !_isOwnKey(model)) return 'La Forge\'s hosted models need a La Forge account. Sign in, or add your own API key (Manage keys and servers, at the end of the model menu) and pick one of its models.';
     if (typeof AgentExecutor === 'undefined') return 'The agent is not loaded. Reload the app and try again.';
     return '';
   }
@@ -1121,6 +1123,8 @@ ${_esc(_draft)}</textarea>
     }
     else {
       _addMsg({ role: 'assistant', text: (turn && turn.text) || '', final: true });
+      // Stopped by the model's length limit, not because it was done.
+      if (turn && turn.cutOff) _addMsg({ role: 'note', text: 'This reply reached the model\'s length limit and stops part-way. Send "continue" for the rest.' });
       // Every step used: the text above is where things stand, not an end.
       if (turn && turn.maxStepsReached) _addMsg({ role: 'note', text: `Code used all ${MAX_STEPS} steps of this turn and is not finished. Send "continue" to let it go on.` });
       // Told, in a turn that is kept: not said again.
@@ -1195,7 +1199,11 @@ ${_esc(_draft)}</textarea>
     if (_mode === 'plan') return false;
     if (_mode === 'full') return true;
     if (d.kind === 'edit' || d.kind === 'write') return _mode === 'edits' || _allowEdits;
-    if (d.kind === 'run') return [..._allowCmds].some(p => CodeTools.prefixCovers(p, d.command));
+    if (d.kind === 'run') {
+      // The command that was allowed, as it was (its options too), or one its allowance covers.
+      if (CodeTools.isSimpleCommand(d.command) && _allowExact.has(CodeTools.sameCommand(d.command))) return true;
+      return [..._allowCmds].some(p => CodeTools.prefixCovers(p, d.command));
+    }
     if (d.kind === 'browse' || d.kind === 'page') return !!d.site && _allowSites.has(d.site);
     // The desktop app asks the user about each app itself (computer-host.js).
     if (d.kind === 'computer') return true;
@@ -1330,7 +1338,9 @@ ${_esc(_draft)}</textarea>
     if (!p) return;
     _pending = null;
     if (ok && always) {
-      if (p.d.kind === 'run') { if (CodeTools.canRemember(p.d.command)) _allowCmds.add(CodeTools.commandPrefix(p.d.command)); }
+      if (p.d.kind === 'run') {
+        if (CodeTools.canRemember(p.d.command)) { _allowCmds.add(CodeTools.commandPrefix(p.d.command)); _allowExact.add(CodeTools.sameCommand(p.d.command)); }
+      }
       else if (p.d.kind === 'browse' || p.d.kind === 'page') { if (p.d.site) _allowSites.add(p.d.site); }
       else if (p.d.kind === 'cost') _allowLong.add(_costKey(p.d));
       else _allowEdits = true;
@@ -1520,7 +1530,13 @@ ${_esc(_draft)}</textarea>
     // A screenshot shows in its step line, as the model saw it.
     const image = (Array.isArray(step.images) ? step.images : []).find(u => SHOT_URL.test(u)) || null;
     _addMsg({ role: 'tool', kind: d.kind, title: d.title, status, detail, ...(image ? { image } : {}) });
-    if (d.kind === 'run') _agentRun = null;
+    if (d.kind === 'run') {
+      _agentRun = null;
+      // A command may have made, moved or removed files, also one that
+      // failed or was stopped part-way: the Files tab lists the folder
+      // again. One that never ran (denied, or planned) changed nothing.
+      if (status !== 'denied' && status !== 'planned') _filesChanged(null);
+    }
     if (d.kind === 'edit' || d.kind === 'write') {
       if (status === 'ok') _filesChanged(_landed(d.path, named), d.path);
       else _snapWait.delete(String(d.path));
@@ -1539,7 +1555,7 @@ ${_esc(_draft)}</textarea>
     _dirCache.clear();
     if (!_el) return;
     const same = (a, b) => _snapKey(String(a).replace(/\\/g, '/')) === _snapKey(String(b).replace(/\\/g, '/'));
-    if (_openFile && (same(_openFile.path, path) || same(_openFile.path, asked == null ? path : asked))) _onTreeClick({ path: _openFile.path, type: 'file', open: false });
+    if (_openFile && path != null && (same(_openFile.path, path) || same(_openFile.path, asked == null ? path : asked))) _onTreeClick({ path: _openFile.path, type: 'file', open: false });
     else if (!_openFile) _renderFiles();
     const s = _panelState();
     if (s.open && s.tab === 'diff') _renderDiff();
@@ -2133,7 +2149,9 @@ ${_esc(_draft)}</textarea>
     const added = shown.reduce((n, f) => n + (f.diff ? f.diff.added : 0), 0);
     const removed = shown.reduce((n, f) => n + (f.diff ? f.diff.removed : 0), 0);
     const total = shown.length ? `${shown.length} ${shown.length === 1 ? 'file' : 'files'}, +${added} −${removed}` : '';
-    const empty = !_snaps.size ? 'Code has not changed a file in this conversation. Its edits show here, against what each file held before.'
+    const empty = !_snaps.size ? (_restored && _restored.length
+      ? 'The edits Code made before this session was reopened are not kept here: what each file held before them is only held while the session is open. Edits from now on show here.'
+      : 'Code has not changed a file in this conversation. Its edits show here, against what each file held before.')
       : _diffScope === 'turn' ? 'Nothing differs from before Code\'s last turn of edits.' : 'Nothing differs from before Code\'s first edit in this conversation.';
     const focus = _diffFocus(target);
     const scope = (id, label, tip) => `<button type="button" class="code-dv-scope-btn" data-scope="${id}" aria-pressed="${_diffScope === id}" title="${tip}">${label}</button>`;
@@ -2218,7 +2236,10 @@ ${_esc(_draft)}</textarea>
         else input.value = _termHistory[_termHistoryAt];
       }
     });
-    input.focus();
+    // Only when the user came to the tab: opening Code with the panel
+    // showing, or a terminal that could not start, leaves the keyboard
+    // where it is (the prompt box).
+    if (enter) input.focus();
   }
 
   function _termAppend(s) {

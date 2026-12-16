@@ -2085,6 +2085,32 @@ describe('NiceChatView effort', () => {
     expect(reply().status == null).toBe(true);
   });
 
+  it('says a reply stopped at the model\'s length limit, and what a failed reply\'s earlier steps cost', async () => {
+    localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
+    State.set('user', { id: 'u1' });
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    replies = [{ text: 'A long answer that stops mid', done: true, cutOff: true, calls: [{ model: 'claude-4-6-sonnet', cost: { micros: 100, tokens_in: 10, tokens_out: 5 } }] }];
+    type('Write');
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[1].cut).toBe(true);
+    expect(el.querySelector('.nc-cut-note').textContent).toMatch(/length limit.*continue/);
+    // A whole reply has no such note.
+    replies = [{ text: 'Whole.', done: true, calls: [] }];
+    type('Again');
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[3].cut).toBeUndefined();
+    expect(el.querySelectorAll('.nc-cut-note').length).toBe(1);
+    // Two charged steps, then the provider failed: the reply still says what they cost.
+    replies = [{ text: 'Error: bad request', error: true, done: false, calls: [{ model: 'claude-4-6-sonnet', cost: { micros: 4200, tokens_in: 300, tokens_out: 220 } }] }];
+    type('Once more');
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[5]).toMatchObject({ status: 'error', costMicros: 4200, tokensIn: 300, tokensOut: 220 });
+  });
+
   it('shows what a stopped reply cost, once its call comes back, and never on a retry that took its place', async () => {
     localStorage.setItem('nice-chat-model', 'claude-4-6-sonnet');
     State.set('user', { id: 'u1' });

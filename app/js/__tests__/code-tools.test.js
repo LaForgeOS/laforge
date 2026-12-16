@@ -187,10 +187,19 @@ describe('CodeTools', () => {
     }
     // A subcommand's allowance never covers an option that runs a program or writes a file.
     expect(CodeTools.remembersExactly('git grep TODO')).toBe(false);
-    expect(CodeTools.prefixCovers('git grep', 'git grep -n TODO src')).toBe(true);
-    for (const c of ['git grep --open-files-in-pager=./x.sh TODO', 'git grep -O./x.sh TODO', 'git diff --output=.git/hooks/pre-commit', 'git diff --ext-diff', 'git log -c core.pager=x']) {
+    expect(CodeTools.prefixCovers('git grep', 'git grep TODO src')).toBe(true);
+    for (const c of ['git grep --open-files-in-pager=./x.sh TODO', 'git grep -O./x.sh TODO', 'git diff --output=.git/hooks/pre-commit', 'git diff --ext-diff', 'git log -c core.pager=x',
+      'go test -exec ./x.sh ./...', 'cargo test --config x', 'npm test --script-shell=./x.sh', 'git fetch --upload-pack=./x.sh origin', 'git status -s']) {
       expect(CodeTools.prefixCovers(CodeTools.commandPrefix(c), c)).toBe(false);
     }
+    // After a bare "--" the words go to the script, and are covered.
+    expect(CodeTools.prefixCovers('npm test', 'npm test -- --watch -t name')).toBe(true);
+    expect(CodeTools.prefixCovers('npm test', 'npm test --prefix /tmp -- --watch')).toBe(false);
+    // Subcommands whose next words are a program to run are never remembered.
+    for (const c of ['git bisect run ./x.sh', 'git submodule foreach ./x.sh', 'git rebase main', 'go run x.go', 'cargo run', 'docker compose exec web sh', 'docker compose run web', 'gh api repos/x/y']) {
+      expect(CodeTools.canRemember(c)).toBe(false);
+    }
+    expect(CodeTools.sameCommand('  git   log --oneline  -5 ')).toBe('git log --oneline -5');
     // Where the third word is the real subcommand, it is part of what is remembered.
     expect(CodeTools.commandPrefix('npm run build -- --watch')).toBe('npm run build');
     expect(CodeTools.prefixCovers('npm run build', 'npm run build -- --watch')).toBe(true);

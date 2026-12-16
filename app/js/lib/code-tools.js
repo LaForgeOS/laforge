@@ -630,9 +630,6 @@ const CodeTools = (() => {
   // Pairs whose third word is the real subcommand: "npm run build" must not
   // cover "npm run deploy", nor "gh pr view" cover "gh pr merge".
   const NESTED = (prog, second) => prog === 'gh' || second === 'run' || second === 'run-script' || (prog === 'docker' && second === 'compose');
-  // Options that hand a subcommand a program to run or a file to write:
-  // never covered by a prefix ("git grep --open-files-in-pager=./x.sh").
-  const RUNS_OR_WRITES = /^(--open-files-in-pager|-O\S*|--output|-o|--exec|--pre|--to-command|--upload-pack|--receive-pack|--ext-diff|--textconv|--config|-c)(=|$)/;
 
   /** What "always allow" remembers for a command: the words that name what
       it does ("npm test", "git status", "npm run build"), or, for a program
@@ -661,7 +658,10 @@ const CodeTools = (() => {
   // Subcommands that run other code or set what later runs: npm exec,
   // pnpm dlx, git config (a pager or "!" alias is a shell command).
   const OPEN_ENDED_PAIRS = new Set(['npm exec', 'npm x', 'pnpm exec', 'pnpm dlx', 'yarn exec', 'yarn dlx', 'bun x', 'bun exec',
-    'git config', 'git -c', 'docker run', 'docker exec', 'kubectl exec']);
+    'git config', 'git -c', 'docker run', 'docker exec', 'kubectl exec', 'kubectl run',
+    // Their next words are a program to run.
+    'git bisect', 'git submodule', 'git rebase', 'git filter-branch', 'go run', 'cargo run', 'cargo install', 'uv run', 'poetry run',
+    'docker compose exec', 'docker compose run', 'gh extension', 'gh alias', 'gh api']);
 
   /* A command "always allow" may cover: one program and its arguments, with
      no shell operators, so "npm test && rm -rf ~" is never covered by an
@@ -682,6 +682,7 @@ const CodeTools = (() => {
     const prog = _progOf(words[0]);
     if (OPEN_ENDED.has(prog) || /^python\d/.test(prog) || /[=*?\[\]~'"]/.test(words[0] + words[1])) return false;
     if (OPEN_ENDED_PAIRS.has(prog + ' ' + words[1].toLowerCase())) return false;
+    if (words[2] && OPEN_ENDED_PAIRS.has(prog + ' ' + words[1].toLowerCase() + ' ' + words[2].toLowerCase())) return false;
     // A flag, in its Unix or Windows form (cmd /c), is asked about each time.
     return !/^[-/]/.test(words[1]);
   }
@@ -696,10 +697,24 @@ const CodeTools = (() => {
     if (!SUBCOMMAND_PROGS.has(_progOf(want[0]))) return words.length === want.length;
     // A nested pair allowed bare ("gh pr") covers nothing longer.
     if (commandPrefix(command) !== want.join(' ')) return false;
-    return !words.slice(want.length).some(w => RUNS_OR_WRITES.test(w));
+    // An option can turn a harmless subcommand into one that runs a
+    // program or writes a file (git grep --open-files-in-pager=./x.sh,
+    // git diff --output=…, go test -exec …), and no list of those is
+    // complete. So an allowance covers plain arguments only; anything
+    // with an option is asked about, unless it is the very command that
+    // was allowed (the Code view remembers that one whole) or the option
+    // follows a bare "--" and so goes to the script, not the program.
+    const rest = words.slice(want.length);
+    const bare = rest.indexOf('--');
+    return !(bare < 0 ? rest : rest.slice(0, bare)).some(w => w.startsWith('-'));
   }
 
-  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
+  /** A command as it is compared with one allowed whole: its words, single-spaced. */
+  function sameCommand(command) {
+    return String(command || '').trim().split(/\s+/).join(' ');
+  }
+
+  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, sameCommand, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
     _test: { reset: () => { _elements = new Map(); } } };
 })();
 

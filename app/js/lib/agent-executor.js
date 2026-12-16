@@ -404,6 +404,19 @@ const AgentExecutor = (() => {
     return out;
   }
 
+  // The parts of a reply as they are kept and sent back: without the mark
+  // the desktop host puts on a call it could not read (a provider, or
+  // nice-ai when the model is changed mid-conversation, may refuse a field
+  // it does not know).
+  const _kept = (parts) => parts.map(p => (p && p.type === 'tool_use' && 'bad_input' in p ? (({ bad_input, ...rest }) => rest)(p) : p));
+
+  /** The required arguments a call left out, when it came with none at all. */
+  function _missing(tool, input) {
+    const required = tool && tool.schema && Array.isArray(tool.schema.required) ? tool.schema.required : [];
+    if (!required.length || (input && typeof input === 'object' && Object.keys(input).length)) return [];
+    return required.map(String);
+  }
+
   async function _runReactLoop(params) {
     const {
       agentBlueprint, systemPrompt, toolsSchema, allowedTools, conversationMessages,
@@ -472,7 +485,7 @@ const AgentExecutor = (() => {
         const stopMid = (skip) => {
           const ran = toolResultParts.filter(p => p.type === 'tool_result').map(p => p.tool_use_id).filter(id => id !== skip);
           if (ran.length) {
-            conversationMessages.push({ role: 'assistant', content: contentParts.filter(p => p.type !== 'tool_use' || ran.includes(p.id)) });
+            conversationMessages.push({ role: 'assistant', content: _kept(contentParts.filter(p => p.type !== 'tool_use' || ran.includes(p.id))) });
             conversationMessages.push({ role: 'user', content: toolResultParts.filter(p => ran.includes(p.tool_use_id)) });
           }
           return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
@@ -500,6 +513,12 @@ const AgentExecutor = (() => {
             // Running it with nothing in place of what was lost would do
             // the wrong thing without saying so. Tell the model instead.
             observation = 'Error: the arguments for "' + block.name + '" could not be read: the reply was cut off or they were not valid JSON. Nothing was run. Send the call again with complete arguments.';
+            isError = true;
+          } else if (_missing(shownTool, block.input).length) {
+            // A call with none of what its tool must have is one whose
+            // arguments were lost on the way (cut at the reply's length
+            // limit, by a provider that does not say so). Not run.
+            observation = 'Error: "' + block.name + '" was called with no arguments, but it needs ' + _missing(shownTool, block.input).join(', ') + '. Nothing was run. If the reply was cut off, send the call again, with less in it (a large file in parts).';
             isError = true;
           } else if (group && failedGroups.has(group)) {
             // It was planned on a screen (or state) the failure changed.
@@ -597,7 +616,7 @@ const AgentExecutor = (() => {
         // If EVERY tool call in this turn was declined, append an explicit
         // nudge so the model knows to change approach instead of re-emitting
         // the same rejected tool calls and burning through maxSteps.
-        conversationMessages.push({ role: 'assistant', content: contentParts });
+        conversationMessages.push({ role: 'assistant', content: _kept(contentParts) });
         // Images go after every tool result: Claude wants the results first.
         // _for names the call an image came from (the desktop host puts a
         // computer screenshot inside its own result for Claude's toolset).
@@ -724,7 +743,8 @@ const AgentExecutor = (() => {
       steps.push(step);
       if (onStep) onStep(step);
 
-      return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.search ? { search: llmResponse.search } : {}) };
+      // A reply that ran into its length limit is not finished, whatever it looks like.
+      return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.stopReason === 'max_tokens' ? { cutOff: true } : {}), ...(llmResponse.search ? { search: llmResponse.search } : {}) };
     }
 
     // The steps are used up and the last thing in the conversation is a
@@ -1191,7 +1211,8 @@ const AgentExecutor = (() => {
     let _activityTokens = 0;
 
     try {
-      let { data, error } = await _invokeWithBackoff(requestBody, streamOpts);
+      const shouldStop = callOpts && typeof callOpts.shouldStop === 'function' ? callOpts.shouldStop : null;
+      let { data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop);
 
       // Walk LLMConfig.fallbackChain on retryable errors (503/429/404 — see
       // _isRetryableError). Stops on success, non-retryable error, or cap.
@@ -1218,7 +1239,7 @@ const AgentExecutor = (() => {
           ? { ...requestBody, model: fb.id, tools: undefined }
           : { ...requestBody, model: fb.id, tools: _capToolsForModel(fb.id, toolsSchema) };
         fbBody.messages = _fitWindow(_prepToolImages(apiMessages, fb.id), fb.id, toolsSchema);
-        const fbRes = await _invokeWithBackoff(fbBody, streamOpts);
+        const fbRes = await _invokeWithBackoff(fbBody, streamOpts, shouldStop);
         data  = fbRes.data;
         error = fbRes.error;
         prevModel = fb.id;
@@ -1347,11 +1368,11 @@ const AgentExecutor = (() => {
 
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
      overload (up to 3 attempts: immediate, +600ms, +1200ms). */
-  async function _invokeWithBackoff(body, streamOpts) {
+  async function _invokeWithBackoff(body, streamOpts, shouldStop) {
     // A streamed reply on the user's key is never sent twice: each attempt
     // is billed to their key, and one that broke part way is an error.
     if (_isOwnKeyModel(body.model) && streamOpts) return _invokeOwnKey(body, streamOpts);
-    const invoke = _isOwnKeyModel(body.model) ? _invokeOwnKey
+    const invoke = _isOwnKeyModel(body.model) ? (b) => _invokeOwnKey(b, null, shouldStop)
       : streamOpts ? (b) => _invokeStream(b, streamOpts)
       : (b) => SB.functions.invoke('nice-ai', { body: b });
     let res = await invoke(body);
@@ -1615,11 +1636,19 @@ const AgentExecutor = (() => {
     return out;
   }
 
-  async function _invokeOwnKey(body, streamOpts) {
+  /* shouldStop: for a reply that is not shown as it is written (one with
+     tools or web search: every step of Code). It goes by the same route as
+     a streamed one, which the desktop app can stop at the provider, so
+     Stop ends the request (and what the key is billed for) instead of
+     waiting out a slow model. The app answers it whole. */
+  async function _invokeOwnKey(body, streamOpts, shouldStop) {
     const llm = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm;
     if (!llm) return { data: null, error: { message: 'Models on your own API key run in the La Forge desktop app.' } };
     try {
       if (streamOpts && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream) return { data: await OwnKeys.chatStream(body, streamOpts), error: null };
+      if (!streamOpts && typeof shouldStop === 'function' && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream && OwnKeys.canStream && OwnKeys.canStream()) {
+        return { data: await OwnKeys.chatStream(body, { shouldStop }), error: null };
+      }
       return { data: await llm.chat(body), error: null };
     } catch (e) {
       return { data: null, error: { message: (e && e.message) || String(e), code: e && e.code, context: { status: e && e.status } } };
@@ -1763,6 +1792,8 @@ const AgentExecutor = (() => {
     let totalTokens = 0;
 
     const ctx = _buildExecContext(agentBlueprint, toolIds);
+    // The date line the system prompt was built with (see send).
+    let builtOn = typeof PromptBuilder !== 'undefined' && PromptBuilder.today ? PromptBuilder.today() : '';
 
     /**
      * Send a user message and get the agent's response.
@@ -1795,6 +1826,15 @@ const AgentExecutor = (() => {
       const conversationMessages = [...history];
       const steps = [];
       const tokensRef = { value: 0 };
+
+      // A conversation left open overnight (Code keeps one per session)
+      // would go on being told the day it started. Only the date line is
+      // made again: the tools a kept history refers to stay as they are.
+      const todayNow = typeof PromptBuilder !== 'undefined' && PromptBuilder.today ? PromptBuilder.today() : '';
+      if (todayNow && builtOn && todayNow !== builtOn && typeof ctx.systemPrompt === 'string' && ctx.systemPrompt.includes(builtOn)) {
+        ctx.systemPrompt = ctx.systemPrompt.replace(builtOn, () => todayNow);
+        builtOn = todayNow;
+      }
 
       const loop = await _runReactLoop({
         agentBlueprint,
@@ -1901,7 +1941,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls ? { calls: loop.calls } : {}), ...(loop.search ? { search: loop.search } : {}) };
+        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls ? { calls: loop.calls } : {}), ...(loop.cutOff ? { cutOff: true } : {}), ...(loop.search ? { search: loop.search } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }

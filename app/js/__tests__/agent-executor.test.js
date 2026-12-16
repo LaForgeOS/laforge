@@ -743,6 +743,47 @@ describe('AgentExecutor', () => {
         expect(echoed.signature).toBe('sig');
       });
 
+      it('stops a step with tools at the provider when Stop is pressed, not only when it answers', async () => {
+        // The host's chatStream holds the request until llm.stop(id), as a slow model would.
+        let stop = false, release;
+        const chat = vi.fn();
+        const chatStream = vi.fn((id, body) => new Promise((_res, rej) => { release = () => rej({ code: 'ESTOPPED', message: 'Stopped.' }); }));
+        const stopFn = vi.fn(async () => { release(); });
+        window.NiceDesktop = { llm: { chat, chatStream, stop: stopFn } };
+        const controller = AgentExecutor.converse(ownAgent, { tools: ['outlook_search_messages'], keepToolTurns: true, shouldStop: () => stop });
+        const turn = controller.send('hi');
+        await vi.waitFor(() => expect(chatStream).toHaveBeenCalledTimes(1));
+        expect(chatStream.mock.calls[0][1].tools[0].name).toBe('outlook_search_messages');
+        stop = true;
+        const result = await turn;
+        expect(stopFn).toHaveBeenCalledWith(chatStream.mock.calls[0][0]);
+        expect(chat).not.toHaveBeenCalled();
+        expect(result.stopped).toBe(true);
+      });
+
+      it('still answers a step with tools whole when the run cannot be stopped or the app is an older one', async () => {
+        const chat = vi.fn().mockResolvedValue({ content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' });
+        // No chatStream in the bridge: the plain call, as before.
+        window.NiceDesktop = { llm: { chat } };
+        expect((await AgentExecutor.converse(ownAgent, { tools: ['outlook_search_messages'], shouldStop: () => false }).send('hi')).text).toBe('done');
+        expect(chat).toHaveBeenCalledTimes(1);
+        // With it, a step goes by the stoppable route and comes back whole.
+        const chatStream = vi.fn(async () => ({ content: [{ type: 'text', text: 'whole' }], stop_reason: 'end_turn' }));
+        window.NiceDesktop = { llm: { chat, chatStream, stop: vi.fn() } };
+        expect((await AgentExecutor.converse(ownAgent, { tools: ['outlook_search_messages'], shouldStop: () => false }).send('hi')).text).toBe('whole');
+        expect(chat).toHaveBeenCalledTimes(1);
+      });
+
+      it('says a reply was cut off at its length limit', async () => {
+        const chat = vi.fn()
+          .mockResolvedValueOnce({ content: [{ type: 'text', text: 'A long answer that stops mid' }], stop_reason: 'max_tokens' })
+          .mockResolvedValueOnce({ content: [{ type: 'text', text: 'A whole one.' }], stop_reason: 'end_turn' });
+        window.NiceDesktop = { llm: { chat } };
+        const controller = AgentExecutor.converse(ownAgent, { tools: [] });
+        expect((await controller.send('one')).cutOff).toBe(true);
+        expect((await controller.send('two')).cutOff).toBeUndefined();
+      });
+
       it('retries a rate limit in place and reports other failures', async () => {
         const chat = vi.fn()
           .mockRejectedValueOnce({ code: 'ERATELIMIT', message: 'Anthropic is rate limiting this key.', status: 429 })
@@ -2289,6 +2330,51 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
     expect(result.content).toContain('could not be read');
     expect(result.content).toContain('Nothing was run');
     expect(turn.text).toBe('4');
+  });
+
+  it('keeps the unread-arguments mark out of what is sent back', async () => {
+    const cut = toolUse('calculator', {});
+    cut.content[1].bad_input = '{"expression": "2 +';
+    _replies.push(cut);
+    _replies.push(reply('Final Answer: 4'));
+    await AgentExecutor.converse(calcAgent, { tools: ['calculator'] }).send('add them');
+    const echoed = _requests[1].messages.find(m => m.role === 'assistant').content.find(p => p.type === 'tool_use');
+    expect(echoed).toEqual({ type: 'tool_use', id: 'tu-calculator', name: 'calculator', input: {} });
+  });
+
+  it('does not run a tool called with none of the arguments it must have', async () => {
+    // A provider that cuts a call at the length limit and does not say so sends {}.
+    _replies.push(toolUse('calculator', {}));
+    _replies.push(reply('Final Answer: 4'));
+    const onApprovalNeeded = vi.fn(async () => true);
+    const turn = await AgentExecutor.converse(calcAgent, { tools: ['calculator'], onApprovalNeeded }).send('add them');
+    expect(_execSpy).not.toHaveBeenCalled();
+    expect(onApprovalNeeded).not.toHaveBeenCalled();
+    const result = lastUserContent(_requests[1])[0];
+    expect(result).toMatchObject({ type: 'tool_result', tool_use_id: 'tu-calculator', is_error: true });
+    expect(result.content).toContain('needs expression');
+    expect(turn.text).toBe('4');
+  });
+
+  it('tells a conversation left open overnight the new date', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 16, 15, 0, 0));
+      _replies.push(reply('Final Answer: one'), reply('Final Answer: two'), reply('Final Answer: three'));
+      const controller = AgentExecutor.converse(calcAgent, { tools: ['calculator'] });
+      await controller.send('first');
+      const system = (req) => req.messages.find(m => m.role === 'system').content;
+      expect(system(_requests[0])).toContain('Today is 2026-12-16 (Wednesday)');
+      vi.setSystemTime(new Date(2026, 11, 17, 9, 0, 0));
+      await controller.send('second');
+      expect(system(_requests[1])).toContain('Today is 2026-12-17 (Thursday)');
+      expect(system(_requests[1])).not.toContain('2026-12-16');
+      // Everything else in it is as it was built.
+      expect(system(_requests[1]).replace('2026-12-17 (Thursday)', 'X')).toBe(system(_requests[0]).replace('2026-12-16 (Wednesday)', 'X'));
+      vi.setSystemTime(new Date(2026, 11, 18, 9, 0, 0));
+      await controller.send('third');
+      expect(system(_requests[2])).toContain('Today is 2026-12-18 (Friday)');
+    } finally { vi.useRealTimers(); }
   });
 
   it('refuses a native tool_use whose fuzzy name resolves to a tool outside the set', async () => {

@@ -2391,6 +2391,7 @@ const NiceChatView = (() => {
     if (btn) btn.title = _browseTitle(model);
   }
 
+  const CUT_NOTE = 'This reply reached the model\'s length limit and stops part-way. Say "continue" for the rest.';
   const SEARCH_NOTES = {
     unsupported: 'This model can\'t search the web, so it answered from what it knows.',
     limit: 'You\'ve reached the web search limit for now, so it answered from what it knows.',
@@ -2419,6 +2420,7 @@ const NiceChatView = (() => {
       out += `<iframe class="nc-suggest" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy" srcdoc="${_attr(doc)}"></iframe>`;
     }
     if (m.searchNote && SEARCH_NOTES[m.searchNote]) out += `<p class="nc-note nc-search-note">${_esc(SEARCH_NOTES[m.searchNote])}</p>`;
+    if (m.cut && !m.status) out += `<p class="nc-note nc-cut-note">${_esc(CUT_NOTE)}</p>`;
     return out;
   }
 
@@ -2782,7 +2784,7 @@ const NiceChatView = (() => {
 
   async function _reply(chatId, model, replyId) {
     const pending = replyId
-      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null })
+      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
     if (!pending) return;
     // Open at once, before any text: other tabs leave a reply on its way be.
@@ -2892,12 +2894,14 @@ const NiceChatView = (() => {
     const failed = !!(failure || !result || result.error);
     if (_leaving && failed) return;
     if (result && result.stopped) {
-      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || '') });
+      // The calls made before Stop were charged: the reply says so.
+      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || ''), ..._priced(model, result.calls) });
     } else if (failed || !String(result.text || '').trim()) {
       const why = failure ? (failure.message || String(failure))
         : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
         : 'The model sent back an empty reply.';
-      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: Utils.plainError(why, NO_REPLY) });
+      // So were the steps before one that failed.
+      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: Utils.plainError(why, NO_REPLY), ..._priced(model, result && result.calls) });
     } else {
       const found = result.search || {};
       const sources = searched && searched.sources.length ? searched.sources : Array.isArray(found.citations) ? found.citations : [];
@@ -2905,7 +2909,7 @@ const NiceChatView = (() => {
       const note = found.note || (chat && chat.browse && !chat.research && !search ? 'unsupported' : null);
       const steps = (ChatStore.messages(chatId).find(m => m.id === pending.id) || {}).steps || [];
       ChatStore.updateMessage(chatId, pending.id, {
-        status: null, text: result.text,
+        status: null, text: result.text, cut: !!result.cutOff,
         ..._withSearches(_priced(model, result.calls), searched),
         ..._reported(result.calls),
         sources, suggest: found.suggestions || null, searchNote: note,

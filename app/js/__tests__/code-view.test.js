@@ -616,6 +616,18 @@ describe('CodeView in the desktop app', () => {
     expect(host.run).toHaveBeenLastCalledWith('ls', expect.anything());
   });
 
+  it('leaves the keyboard in the prompt when Code opens on the one-command line, and takes it when the tab is clicked', async () => {
+    localStorage.setItem(Utils.KEYS.codePanel, JSON.stringify({ open: true, tab: 'terminal' }));
+    try {
+      const { el } = await openWorkspace({ a: '' });
+      expect(el.querySelector('#code-term-input')).not.toBeNull();
+      expect(document.activeElement).not.toBe(el.querySelector('#code-term-input'));
+      el.querySelector('.code-panel-tab[data-tab="files"]').click();
+      el.querySelector('.code-panel-tab[data-tab="terminal"]').click();
+      expect(document.activeElement).toBe(el.querySelector('#code-term-input'));
+    } finally { localStorage.removeItem(Utils.KEYS.codePanel); }
+  });
+
   it('remembers the panel tab and can close it', async () => {
     const { el } = await openWorkspace({ a: '' });
     el.querySelector('.code-panel-tab[data-tab="terminal"]').click();
@@ -728,7 +740,7 @@ describe('CodeView in the desktop app', () => {
     expect(note).toContain('Sign in');
     expect(note).toContain("La Forge's hosted models");
     expect(note).toContain('your own API key');
-    expect(note).toContain('Manage API keys');
+    expect(note).toContain('Manage keys and servers');
     // Nothing went out: no message in the thread, and the words still in the box.
     expect(el.querySelector('.code-msg-user')).toBeNull();
     expect(el.querySelector('#code-input').value).toBe('hello');
@@ -2115,6 +2127,49 @@ describe('CodeView agent tools', () => {
     await expect(more).resolves.toBe(false);
   });
 
+  it('covers the allowed command with its options, plain arguments after it, and no other option', async () => {
+    const { el, opts } = await started();
+    const first = opts.onApprovalNeeded(run('git log --oneline -5'));
+    await flush();
+    expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow git log');
+    click(el, 'always');
+    await expect(first).resolves.toBe(true);
+    // The very command again, and the subcommand with plain arguments.
+    await expect(opts.onApprovalNeeded(run('git  log --oneline -5'))).resolves.toBe(true);
+    await expect(opts.onApprovalNeeded(run('git log src/a.js'))).resolves.toBe(true);
+    expect(ask(el)).toBeNull();
+    // Another option is asked about: one can write a file or run a program.
+    const other = opts.onApprovalNeeded(run('git log --output=.git/hooks/pre-commit'));
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    click(el, 'deny');
+    await expect(other).resolves.toBe(false);
+  });
+
+  it('lists the folder again after a command, also one that failed, and not after one that was denied', async () => {
+    const files = { 'a.js': 'x', 'old.js': 'y' };
+    const { el, host, opts } = await started(files);
+    const rows = () => [...el.querySelectorAll('.code-tree-row')].map(r => r.textContent.trim());
+    expect(rows()).toEqual(['a.js', 'old.js']);
+    delete files['old.js'];
+    files['new.js'] = 'z';
+    const lists = host.list.mock.calls.length;
+    opts.onStep({ action: 'run_command', actionInput: { command: 'mv old.js new.js' }, observation: 'Action blocked: The user declined.' });
+    await flush();
+    expect(host.list.mock.calls.length).toBe(lists);
+    opts.onStep({ action: 'run_command', actionInput: { command: 'mv old.js new.js' }, observation: JSON.stringify({ exitCode: 1, stdout: '', stderr: 'partly' }) });
+    await flush();
+    expect(rows()).toEqual(['a.js', 'new.js']);
+  });
+
+  it('says a reply stopped at the model\'s length limit', async () => {
+    const { model, el } = await started();
+    model.reply.resolve({ text: 'A long answer that stops mid', steps: [], done: true, cutOff: true });
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(t => /length limit/.test(t) && /continue/.test(t))).toBe(true);
+  });
+
   it('offers no Always allow for a shell or interpreter', async () => {
     const { el, opts } = await started();
     const waiting = opts.onApprovalNeeded(run("sh -c 'ls'"));
@@ -2576,6 +2631,21 @@ describe('CodeView sessions', () => {
     expect(title(el)).toBe('First thing');
     expect(texts(el).slice(0, 2)).toEqual(['First thing', 'Answer to: First thing']);
     expect(el.querySelector('#code-session-pop').hidden).toBe(true);
+  });
+
+  it('does not say a reopened session changed no file: its earlier edits are only not kept', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    await said(el, 'Second thing');
+    [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('First thing')).click();
+    await flush();
+    el.querySelector('#code-tab-diff').click();
+    await flush();
+    const text = el.querySelector('#code-panel-body').textContent;
+    expect(text).toContain('before this session was reopened');
+    expect(text).not.toContain('has not changed a file');
   });
 
   it('shows a reopened session from its latest message, and keeps to it while the view settles', async () => {
