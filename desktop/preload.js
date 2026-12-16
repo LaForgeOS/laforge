@@ -156,6 +156,32 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     },
   },
 
+  // Computer control (computer-host.js): Code's agent sees the screen and
+  // works the mouse and keyboard in apps the user allows. Mac only for now,
+  // and off until the user turns it on.
+  computer: {
+    /** { supported, enabled, accessibility, screen: 'granted'|'denied'|'not-determined'|…, hotkey } */
+    status: () => call('computer:status'),
+    /** Turning it on asks the user in a dialog of the app's own, then macOS asks for its permissions. Resolves to the status. */
+    setEnabled: (on) => call('computer:set-enabled', !!on),
+    /** Opens System Settings at 'accessibility' or 'screen'. */
+    openPrivacy: (which) => call('computer:open-privacy', which),
+    /** One action: screenshot, zoom, cursor, wait, open_app, move, click, double_click, scroll, drag, type, key. */
+    act: (action, input) => call('computer:act', action, input),
+    /** The agent's turn is over: the "controlling your computer" bar goes. */
+    end: () => call('computer:end'),
+    /** A new turn: actions run again after a stop. */
+    resume: () => call('computer:resume'),
+    /** This session's actions: [{ at, action, app?, detail?, ok, error? }]. */
+    log: () => call('computer:log'),
+    /** fn() when the user stops it (the bar's Stop or ⌘⇧Esc). Returns an unsubscribe. */
+    onStopped: (fn) => {
+      const listener = () => fn();
+      ipcRenderer.on('computer:stopped', listener);
+      return () => ipcRenderer.removeListener('computer:stopped', listener);
+    },
+  },
+
   // Window controls
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),
