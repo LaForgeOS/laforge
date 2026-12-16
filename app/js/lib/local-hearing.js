@@ -89,7 +89,8 @@ const LocalHearing = (() => {
 
   /* ── The runtime's WebAssembly, fetched once and checked ── */
   async function _sha256(buf) {
-    const d = await crypto.subtle.digest('SHA-256', buf);
+    // As bytes: some runtimes refuse an ArrayBuffer made in another realm (a fetch's, in tests).
+    const d = await crypto.subtle.digest('SHA-256', new Uint8Array(buf));
     return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
