@@ -22,6 +22,13 @@
    A signed build is notarized too, and fails if those are missing or half
    set, rather than quietly shipping unnotarized.  */
 const signing = !!(process.env.MAC_SIGN_IDENTITY || process.env.CSC_LINK);
+
+// A built app is locked against being driven from outside (electronFuses
+// below, and main.js for Chromium's own debugging switches). Automated
+// tests drive the app exactly that way, so LAFORGE_TEST_BUILD=1 builds one
+// left open for them. Never a signed one: that is the app people install.
+const testBuild = process.env.LAFORGE_TEST_BUILD === '1';
+if (testBuild && signing) throw new Error('LAFORGE_TEST_BUILD makes an app that can be driven from outside; it is not signed or released. Unset it, or the signing settings.');
 const speechRuntime = require('./scripts/speech-runtime');
 
 // Computer control's helper (native/computer-helper.swift on a Mac,
@@ -91,7 +98,20 @@ module.exports = {
   // Only an app signed with the Developer ID can update itself: macOS
   // refuses an update whose signature doesn't match the running app's, and
   // an ad hoc one matches nothing. main.js reads this from package.json.
-  extraMetadata: { autoUpdate: signing },
+  extraMetadata: { autoUpdate: signing, testBuild },
+  // Electron's own switches, set in the app's binary before it is signed.
+  // As Electron ships, any program on the computer can start the app as
+  // plain Node (ELECTRON_RUN_AS_NODE=1), or with Node's inspector open, and
+  // run its own code as La Forge: with the Accessibility, Screen Recording
+  // and microphone permissions people gave La Forge, and the Keychain item
+  // that encrypts their saved keys. The app uses none of the three itself
+  // (its search worker is a thread, the terminal has its own helper).
+  // smoke.js checks the built app really refuses.
+  electronFuses: testBuild ? undefined : {
+    runAsNode: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+  },
   mac: {
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',

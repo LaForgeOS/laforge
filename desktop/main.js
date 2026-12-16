@@ -19,6 +19,10 @@ const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
 
+// The built app leaves when it is started with a debugging switch: nothing
+// outside it gets to drive its page (app-protocol.js says why).
+if (AppProtocol.drivenFromOutside({ packaged: app.isPackaged, testBuild: require('./package.json').testBuild === true, hasSwitch: (s) => app.commandLine.hasSwitch(s) })) app.exit(1);
+
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
 // item that encrypts its saved keys are named after app.getName(). The
 // development app has always used the package name, so the built app, shown

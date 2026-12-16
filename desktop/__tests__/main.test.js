@@ -11,7 +11,7 @@ const Module = require('module');
 
 /* main.js, run against a stand-in for Electron: enough of it to start the
    app, open its window and answer the page. */
-function startApp({ platform = process.platform } = {}) {
+function startApp({ platform = process.platform, packaged = false, switches = null } = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
   const windows = [];
   let nextId = 1;
@@ -45,12 +45,12 @@ function startApp({ platform = process.platform } = {}) {
   const app = new EventEmitter();
   let ready;
   Object.assign(app, {
-    isPackaged: false,
+    isPackaged: packaged,
     setName() {}, getName: () => 'nice-spaceship-desktop', getVersion: () => '9.9.9',
     setPath() {}, getPath: (n) => (n === 'userData' ? userData : os.tmpdir()),
     setAboutPanelOptions() {}, showAboutPanel: vi.fn(),
     requestSingleInstanceLock: () => true,
-    commandLine: { hasSwitch: () => true, appendSwitch() {} },
+    commandLine: { hasSwitch: (s) => (switches ? switches.includes(s) : true), appendSwitch() {}, getSwitchValue: () => '' },
     whenReady: () => new Promise((r) => { ready = r; }),
     isReady: () => true,
     quit: vi.fn(), exit: vi.fn(), focus: vi.fn(),
@@ -81,7 +81,13 @@ function startApp({ platform = process.platform } = {}) {
   const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: platform });
   Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
-  try { require('../main.js'); } finally { Module._load = load; }
+  // The built app reads its web files from beside itself.
+  const hadResources = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
+  if (packaged) Object.defineProperty(process, 'resourcesPath', { value: userData, configurable: true });
+  try { require('../main.js'); } finally {
+    Module._load = load;
+    if (packaged) { if (hadResources) Object.defineProperty(process, 'resourcesPath', hadResources); else delete process.resourcesPath; }
+  }
   const restore = () => Object.defineProperty(process, 'platform', realPlatform);
   const main = () => FakeWindow.getAllWindows().filter(w => w.opts && w.opts.title === 'La Forge');
   /** As the page calls: its main frame, on nice://app/app/. */
@@ -128,6 +134,19 @@ describe('the main process', () => {
     t.app.emit('second-instance');
     expect(t.main()).toHaveLength(1);
     expect(t.main()[0].focus).toHaveBeenCalled();
+    t.restore();
+  });
+
+  it('leaves at once when the built app is started with a debugging switch, and not otherwise', () => {
+    t = startApp({ packaged: true, switches: ['remote-debugging-port'] });
+    expect(t.app.exit).toHaveBeenCalledWith(1);
+    t.restore();
+    t = startApp({ packaged: true, switches: ['user-data-dir'] });
+    expect(t.app.exit).not.toHaveBeenCalled();
+    t.restore();
+    // The development app is driven this way by its own tests.
+    t = startApp({ packaged: false, switches: ['remote-debugging-port', 'inspect'] });
+    expect(t.app.exit).not.toHaveBeenCalled();
     t.restore();
   });
 

@@ -115,6 +115,20 @@ function resolveAppRequest(url, root) {
   return { file, mime: MIME[ext] || 'application/octet-stream', isDocument: ext === '.html' };
 }
 
+/* The built app is not driven from outside. Chromium's debugging switches
+   hand whoever starts the app with them its page, and through the page
+   Code's commands, saved keys' use and computer control, under La Forge's
+   name and with the permissions macOS gave it. So the built app leaves
+   when started with one. (That it can't be run as plain Node or with
+   Node's inspector is set when it is built: electron-builder.config.js,
+   electronFuses.) The development app and a test build keep them: that is
+   how automated tests drive the app. */
+const DEBUG_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'inspect-port', 'inspect-publish-uid'];
+function drivenFromOutside({ packaged, testBuild, hasSwitch }) {
+  if (!packaged || testBuild === true) return false;
+  return DEBUG_SWITCHES.some(s => hasSwitch(s));
+}
+
 /**
  * True for NICE's own page and nothing else: nice://app/app/ or
  * nice://app/app/index.html, with any query or hash. main.js lets only
@@ -165,4 +179,4 @@ function fileHeaders(mime, csp) {
   return { 'content-type': mime, 'x-content-type-options': 'nosniff', 'content-security-policy': csp, 'cache-control': 'no-cache' };
 }
 
-module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, MODEL_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders };
+module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, MODEL_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, DEBUG_SWITCHES, drivenFromOutside };

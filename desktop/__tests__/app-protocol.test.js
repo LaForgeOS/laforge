@@ -5,7 +5,7 @@ import path from 'path';
 
 const require = createRequire(import.meta.url);
 const { EventEmitter } = require('events');
-const { resolveAppRequest, CSP, ORIGIN, cspFor, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders } = require('../app-protocol.js');
+const { resolveAppRequest, CSP, ORIGIN, cspFor, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, drivenFromOutside } = require('../app-protocol.js');
 
 const ROOT = path.resolve('/repo');
 
@@ -157,5 +157,25 @@ describe('the page policy', () => {
 describe('served files', () => {
   it('are fetched again on every load, so a reload after an update runs the new code', () => {
     expect(fileHeaders('text/javascript', CSP)).toEqual({ 'content-type': 'text/javascript', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, 'cache-control': 'no-cache' });
+  });
+});
+
+describe('drivenFromOutside', () => {
+  const started = (...switches) => (s) => switches.includes(s);
+
+  it('says the built app was started to be driven, for each debugging switch', () => {
+    for (const s of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk']) {
+      expect(drivenFromOutside({ packaged: true, testBuild: false, hasSwitch: started(s) })).toBe(true);
+    }
+  });
+
+  it('lets the built app start as people start it', () => {
+    expect(drivenFromOutside({ packaged: true, testBuild: false, hasSwitch: started() })).toBe(false);
+    expect(drivenFromOutside({ packaged: true, testBuild: undefined, hasSwitch: started('user-data-dir') })).toBe(false);
+  });
+
+  it('leaves the development app and a test build open, for automated tests', () => {
+    expect(drivenFromOutside({ packaged: false, testBuild: false, hasSwitch: started('remote-debugging-port') })).toBe(false);
+    expect(drivenFromOutside({ packaged: true, testBuild: true, hasSwitch: started('remote-debugging-port', 'inspect') })).toBe(false);
   });
 });

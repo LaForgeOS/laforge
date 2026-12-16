@@ -9,6 +9,8 @@
        (it needs no permission to say whether it has Accessibility), and on
        Windows the screen can be captured;
      - on a Mac, the updater ships and knows where to look;
+     - it can't be started as plain Node (ELECTRON_RUN_AS_NODE) to run
+       someone else's script as La Forge;
    writes what it found to that file as JSON, and quits: 0 when all pass. */
 const fs = require('fs');
 const os = require('os');
@@ -75,6 +77,31 @@ function updatesCheck() {
   return /releases\/latest\/download/.test(fs.readFileSync(yml, 'utf8')) ? 'ok' : 'unexpected app-update.yml';
 }
 
+// The built app can't be started as plain Node (electron-builder.config.js,
+// electronFuses): started that way it must come up as the app, find this
+// one running and leave, not run the script it was handed. A test build
+// is left open on purpose.
+function lockedCheck() {
+  if (!app.isPackaged || require('./package.json').testBuild === true) return Promise.resolve('ok');
+  const { spawn } = require('child_process');
+  return new Promise((resolve) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-smoke-'));
+    const script = path.join(dir, 'mark.js');
+    fs.writeFileSync(script, 'process.stdout.write("ran-as-node");\n');
+    const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+    delete env.LAFORGE_SMOKE_OUT;
+    // The same data folder as this app, so it meets this one and leaves.
+    const data = app.commandLine.getSwitchValue('user-data-dir');
+    let out = '';
+    let child;
+    try { child = spawn(process.execPath, [script, ...(data ? ['--user-data-dir=' + data] : [])], { env, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { resolve('spawn failed: ' + e.message); return; }
+    const timer = setTimeout(() => { try { child.kill(); } catch { /* gone */ } }, 15000);
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('error', (e) => { clearTimeout(timer); resolve('spawn failed: ' + e.message); });
+    child.on('close', () => { clearTimeout(timer); resolve(/ran-as-node/.test(out) ? 'runs as plain Node' : 'ok'); });
+  });
+}
+
 async function codeCheck() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-smoke-'));
   fs.writeFileSync(path.join(dir, 'hello.txt'), 'smoke-ok\n');
@@ -112,8 +139,10 @@ module.exports = function smoke(win, outFile) {
       note();
       found.computer = await withTimeout(computerCheck().catch((e) => 'failed: ' + e.message), 20000, 'computer');
       found.updates = updatesCheck();
+      note();
+      found.locked = await withTimeout(lockedCheck(), 20000, 'locked');
       finish(!!(found.page && found.page.desktop && found.page.platform === process.platform
-        && found.encryption && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok'));
+        && found.encryption && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok' && found.locked === 'ok'));
     } catch (e) {
       found.error = e.message;
       finish(false);

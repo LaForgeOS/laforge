@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const PATH = '../electron-builder.config.js';
-const ENV = ['MAC_SIGN_IDENTITY', 'CSC_LINK'];
+const ENV = ['MAC_SIGN_IDENTITY', 'CSC_LINK', 'LAFORGE_TEST_BUILD'];
 const load = (env = {}) => {
   for (const k of ENV) delete process.env[k];
   Object.assign(process.env, env);
@@ -35,6 +35,22 @@ describe('the desktop build config', () => {
     expect(mac.identity).toBeUndefined();
     expect(mac.hardenedRuntime).toBe(true);
     expect(mac.notarize).toBe(true);
+  });
+
+  it('builds an app no other program can run as plain Node or attach a debugger to', () => {
+    for (const env of [{}, { CSC_LINK: 'MIIK...base64' }]) {
+      const c = load(env);
+      expect(c.electronFuses).toEqual({ runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false });
+      expect(c.extraMetadata.testBuild).toBe(false);
+    }
+  });
+
+  it('leaves a test build open for automated tests, and never signs one', () => {
+    const c = load({ LAFORGE_TEST_BUILD: '1' });
+    expect(c.electronFuses).toBeUndefined();
+    expect(c.extraMetadata.testBuild).toBe(true);
+    expect(() => load({ LAFORGE_TEST_BUILD: '1', CSC_LINK: 'MIIK...base64' })).toThrow(/not signed or released/);
+    expect(() => load({ LAFORGE_TEST_BUILD: '1', MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' })).toThrow(/not signed or released/);
   });
 
   it('ships every folder nice://app/ serves, without tests, bundles or dotfiles', () => {
@@ -73,8 +89,8 @@ describe('the desktop build config', () => {
   });
 
   it('turns updating on only in a Developer ID build', () => {
-    expect(load().extraMetadata).toEqual({ autoUpdate: false });
-    expect(load({ CSC_LINK: 'MIIK...base64' }).extraMetadata).toEqual({ autoUpdate: true });
-    expect(load({ MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' }).extraMetadata).toEqual({ autoUpdate: true });
+    expect(load().extraMetadata.autoUpdate).toBe(false);
+    expect(load({ CSC_LINK: 'MIIK...base64' }).extraMetadata.autoUpdate).toBe(true);
+    expect(load({ MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' }).extraMetadata.autoUpdate).toBe(true);
   });
 });
