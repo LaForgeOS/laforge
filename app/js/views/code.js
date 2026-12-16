@@ -1354,6 +1354,25 @@ ${_esc(_draft)}</textarea>
 
   const _lines = (t) => String(t == null ? '' : t).split('\n');
 
+  /* An edit as the prompt shows it: only the lines that change carry a
+     sign. A model often hands over a whole passage to change one line of
+     it, and listed as a block removed and a block added the user would have
+     to find that line by eye. Lines that stay are shown plain, a few around
+     each change. When no whole line differs (only the text's last line end
+     does), both texts are listed in full, as before. */
+  function _editDiffHTML(oldText, newText) {
+    const whole = () => [
+      ..._lines(oldText).map(l => `<span class="code-diff-del">- ${_esc(l)}</span>`),
+      ..._lines(newText).map(l => `<span class="code-diff-add">+ ${_esc(l)}</span>`),
+    ].join('\n');
+    if (typeof LineDiff === 'undefined') return whole();
+    const diff = LineDiff.diff(oldText, newText);
+    if (!diff.hunks.length) return whole();
+    const cls = { '-': 'code-diff-del', '+': 'code-diff-add', ' ': 'code-diff-same' };
+    return diff.hunks.map(h => h.lines.map(l => `<span class="${cls[l.type]}">${l.type} ${_esc(l.text)}</span>`).join('\n'))
+      .join('\n<span class="code-diff-gap" aria-hidden="true">  ⋯</span>\n');
+  }
+
   function _askBodyHTML(d, input) {
     if (d.kind === 'cost') {
       return `<p class="code-ask-note">${_esc('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input, with Code\'s instructions and tools, and room for a long reply.')}</p>`;
@@ -1368,11 +1387,7 @@ ${_esc(_draft)}</textarea>
       return `${target}<pre class="code-ask-pre"><code>${_esc(d.text || '')}</code></pre>${notes ? `<p class="code-ask-note">${_esc(notes)}</p>` : ''}`;
     }
     if (d.kind === 'edit') {
-      const diff = [
-        ..._lines(input.old_text).map(l => `<span class="code-diff-del">- ${_esc(l)}</span>`),
-        ..._lines(input.new_text).map(l => `<span class="code-diff-add">+ ${_esc(l)}</span>`),
-      ].join('\n');
-      return `<pre class="code-ask-pre code-diff"><code>${diff}</code></pre>${input.replace_all ? '<p class="code-ask-note">Every occurrence in the file.</p>' : ''}`;
+      return `<pre class="code-ask-pre code-diff"><code>${_editDiffHTML(input.old_text, input.new_text)}</code></pre>${input.replace_all ? '<p class="code-ask-note">Every occurrence in the file.</p>' : ''}`;
     }
     const all = _lines(input.content);
     const shown = all.slice(0, PREVIEW_LINES).map(l => `<span class="code-diff-add">+ ${_esc(l)}</span>`).join('\n');

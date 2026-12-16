@@ -1268,6 +1268,39 @@ describe('CodeView agent tools', () => {
     expect(await CodeView.remote.send('hi')).toBe('Code runs only in the desktop app.');
   });
 
+  it('marks only the lines an edit changes, when the model hands over a whole passage', async () => {
+    const { el, opts } = await started();
+    const before = '# Scratch\n\nA folder for testing.\n';
+    opts.onApprovalNeeded({ tool: 'edit_file', input: { path: 'README.md', old_text: before, new_text: before + 'tested\n' } });
+    await flush();
+    const rows = (cls) => [...ask(el).querySelectorAll('.' + cls)].map(n => n.textContent);
+    expect(rows('code-diff-add')).toEqual(['+ tested']);
+    expect(rows('code-diff-del')).toEqual([]);
+    expect(rows('code-diff-same')).toEqual(['  # Scratch', '  ', '  A folder for testing.']);
+  });
+
+  it('shows a change in the middle of a long passage with the lines around it, not the whole passage', async () => {
+    const { el, opts } = await started();
+    const lines = Array.from({ length: 40 }, (_, i) => 'line ' + (i + 1));
+    const after = lines.slice(); after[4] = 'LINE 5'; after[34] = 'LINE 35';
+    opts.onApprovalNeeded({ tool: 'edit_file', input: { path: 'a.txt', old_text: lines.join('\n'), new_text: after.join('\n') } });
+    await flush();
+    const rows = (cls) => [...ask(el).querySelectorAll('.' + cls)].map(n => n.textContent);
+    expect(rows('code-diff-del')).toEqual(['- line 5', '- line 35']);
+    expect(rows('code-diff-add')).toEqual(['+ LINE 5', '+ LINE 35']);
+    // Three lines each side of a change, and a mark where lines are left out.
+    expect(rows('code-diff-same')).toHaveLength(12);
+    expect(ask(el).querySelectorAll('.code-diff-gap')).toHaveLength(1);
+  });
+
+  it('still lists both texts when only the last line end differs', async () => {
+    const { el, opts } = await started();
+    opts.onApprovalNeeded({ tool: 'edit_file', input: { path: 'a.txt', old_text: 'x', new_text: 'x\n' } });
+    await flush();
+    expect(ask(el).querySelector('.code-diff-del').textContent).toBe('- x');
+    expect([...ask(el).querySelectorAll('.code-diff-add')].map(n => n.textContent)).toEqual(['+ x', '+ ']);
+  });
+
   it('asks before an edit, shows the change, and runs it on Allow', async () => {
     const { el, opts } = await started();
     const answer = opts.onApprovalNeeded(edit);

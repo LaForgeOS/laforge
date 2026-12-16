@@ -11489,6 +11489,8 @@ body.preview-active .nice-ai {
 .code-ask-q code { font-family:var(--font-m); }
 .code-ask-note { margin:6px 0 0; color:var(--text-muted); font-size:var(--text-xs); }
 .code-diff-del { color:var(--text-muted); }
+/* Lines an edit leaves as they are: there to place the change, not to read. */
+.code-diff-same, .code-diff-gap { color:var(--text-muted); opacity:.7; }
 .code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 
 /* The agent's task list, between the thread and the prompt. The box is
