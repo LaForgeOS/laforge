@@ -16,11 +16,13 @@ function fakePty() {
     procs,
     spawn: vi.fn((file, args, opts) => {
       const p = {
-        file, args, opts, written: [], sizes: [], killed: false,
+        file, args, opts, written: [], sizes: [], killed: false, kills: [], paused: false, pauses: 0, pid: 4000 + procs.length,
         onData(fn) { p._data = fn; }, onExit(fn) { p._exit = fn; },
         write: (d) => p.written.push(d),
         resize: (c, r) => p.sizes.push([c, r]),
-        kill: () => { p.killed = true; },
+        kill: (signal) => { p.killed = true; p.kills.push(signal); },
+        pause: () => { p.paused = true; p.pauses++; },
+        resume: () => { p.paused = false; },
       };
       procs.push(p);
       return p;
@@ -143,6 +145,68 @@ describe('the terminal host', () => {
     vi.advanceTimersByTime(100);
     expect(onData).not.toHaveBeenCalled();
     expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('kills a shell that ignores the hang-up, with its process group', () => {
+    const killGroup = vi.fn();
+    const { pty, host } = make({ killGroup });
+    host.open(1, { cwd: CWD }, {});
+    host.open(1, { cwd: CWD }, {});
+    const [stubborn, polite] = pty.procs;
+    host.kill(1, 1);
+    host.kill(1, 2);
+    expect(stubborn.kills).toEqual([undefined]);
+    // The polite one ends on the hang-up: nothing more is sent to it.
+    polite._exit({ exitCode: 0 });
+    vi.advanceTimersByTime(limits.KILL_GRACE_MS - 1);
+    expect(killGroup).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(killGroup).toHaveBeenCalledTimes(1);
+    expect(killGroup).toHaveBeenCalledWith(-stubborn.pid, 'SIGKILL');
+    expect(stubborn.kills).toEqual([undefined, 'SIGKILL']);
+    expect(polite.kills).toEqual([undefined]);
+  });
+
+  it('kills once more on Windows too, where there are no signals or groups', () => {
+    const killGroup = vi.fn();
+    const { pty, host } = make({ killGroup, platform: 'win32' });
+    host.open(1, { cwd: CWD }, {});
+    host.kill(1, 1);
+    vi.advanceTimersByTime(limits.KILL_GRACE_MS);
+    expect(killGroup).not.toHaveBeenCalled();
+    expect(pty.procs[0].kills).toEqual([undefined, undefined]);
+  });
+
+  it('holds a program that floods the terminal, and lets it go on in the next stretch', () => {
+    const { pty, host } = make();
+    const onData = vi.fn();
+    host.open(1, { cwd: CWD }, { onData });
+    const p = pty.procs[0];
+    const chunk = 'y\n'.repeat(32 * 1024);
+    for (let sent = 0; sent < limits.RATE_CHARS - chunk.length; sent += chunk.length) p._data(chunk);
+    expect(p.paused).toBe(false);
+    p._data(chunk);
+    expect(p.paused).toBe(true);
+    // All of it still reaches the page: held, not dropped.
+    vi.advanceTimersByTime(limits.FLUSH_MS);
+    expect(onData.mock.calls.map(c => c[1].length).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(limits.RATE_CHARS);
+    vi.advanceTimersByTime(limits.RATE_MS);
+    expect(p.paused).toBe(false);
+    // An ordinary command is never held.
+    p._data('hello\n');
+    expect(p.paused).toBe(false);
+    expect(p.pauses).toBe(1);
+  });
+
+  it('lets a held shell go before it ends it', () => {
+    const { pty, host } = make();
+    host.open(1, { cwd: CWD }, {});
+    const p = pty.procs[0];
+    p._data('x'.repeat(limits.RATE_CHARS));
+    expect(p.paused).toBe(true);
+    host.kill(1, 1);
+    expect(p.paused).toBe(false);
+    expect(p.killed).toBe(true);
   });
 
   it('ends every terminal of one page, or all of them', () => {

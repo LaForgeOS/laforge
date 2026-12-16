@@ -23,6 +23,15 @@ const MIN_COLS = 2, MAX_COLS = 500, MIN_ROWS = 1, MAX_ROWS = 300;
 // chunks a second, and each one sent alone would swamp the page.
 const FLUSH_MS = 8;
 const FLUSH_CHARS = 64 * 1024;
+// A brake on a program that floods the terminal (`yes`, a runaway log): the
+// most output passed on in one RATE_MS. Past it the shell's side is held
+// until the next one, so the page keeps up and Ctrl+C still gets through.
+// It is far more than anyone reads, and a held program loses nothing.
+const RATE_MS = 250;
+const RATE_CHARS = 1024 * 1024;
+// A closed terminal's shell gets a hang-up, as from a closed window. One
+// that ignores it is killed after this long.
+const KILL_GRACE_MS = 2000;
 const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ksh']);
 
 class PtyHostError extends Error {
@@ -58,7 +67,7 @@ function terminalEnv(env) {
   return out;
 }
 
-function createPtyHost({ loadPty = () => require('node-pty'), platform = process.platform, env = process.env } = {}) {
+function createPtyHost({ loadPty = () => require('node-pty'), platform = process.platform, env = process.env, killGroup = (pid, signal) => process.kill(pid, signal) } = {}) {
   let pty = null;
   let seq = 0;
   const sessions = new Map(); // id → { owner, proc, buf, timer, onData }
@@ -105,7 +114,7 @@ function createPtyHost({ loadPty = () => require('node-pty'), platform = process
       throw new PtyHostError('ENOPTY', 'The terminal could not start: ' + ((e && e.message) || e));
     }
     const id = ++seq;
-    const s = { owner, proc, buf: '', timer: null, onData: (data) => { if (onData) onData(id, data); } };
+    const s = { owner, proc, buf: '', timer: null, exited: false, rate: 0, held: null, onData: (data) => { if (onData) onData(id, data); } };
     sessions.set(id, s);
     proc.onData((data) => {
       // A killed terminal's shell can still be writing: none of that goes on.
@@ -113,8 +122,18 @@ function createPtyHost({ loadPty = () => require('node-pty'), platform = process
       s.buf += data;
       if (s.buf.length >= FLUSH_CHARS) _flush(s);
       else if (!s.timer) s.timer = setTimeout(() => { s.timer = null; _flush(s); }, FLUSH_MS);
+      // Too much at once: hold the shell's side until the next stretch.
+      s.rate += data.length;
+      if (!s.rateTimer) s.rateTimer = setTimeout(() => { s.rateTimer = null; s.rate = 0; _release(s); }, RATE_MS);
+      if (s.rate >= RATE_CHARS && !s.held && typeof proc.pause === 'function') {
+        s.held = true;
+        try { proc.pause(); } catch { s.held = null; }
+      }
     });
     proc.onExit((e) => {
+      s.exited = true;
+      if (s.killTimer) { clearTimeout(s.killTimer); s.killTimer = null; }
+      if (s.rateTimer) { clearTimeout(s.rateTimer); s.rateTimer = null; }
       if (sessions.get(id) !== s) return;
       _flush(s);
       sessions.delete(id);
@@ -138,14 +157,38 @@ function createPtyHost({ loadPty = () => require('node-pty'), platform = process
     return true;
   }
 
-  function _end(id, s) {
-    if (s.timer) { clearTimeout(s.timer); s.timer = null; }
-    s.buf = '';
-    sessions.delete(id);
-    try { s.proc.kill(); } catch { /* already gone */ }
+  // Lets a held shell write again.
+  function _release(s) {
+    if (!s.held) return;
+    s.held = null;
+    try { s.proc.resume(); } catch { /* it ended in between */ }
   }
 
-  /** Ends a terminal: its shell gets the hang-up a closed terminal window sends. No onExit follows. */
+  function _end(id, s) {
+    if (s.timer) { clearTimeout(s.timer); s.timer = null; }
+    if (s.rateTimer) { clearTimeout(s.rateTimer); s.rateTimer = null; }
+    s.buf = '';
+    sessions.delete(id);
+    // A held shell must be let go to take the signal's effect.
+    _release(s);
+    try { s.proc.kill(); } catch { /* already gone */ }
+    if (s.exited) return;
+    // The hang-up is a request. A program that ignores it would run on with
+    // no terminal and nobody able to reach it, so it is killed after a
+    // moment: the shell and its own process group. Windows' kill is
+    // already final.
+    s.killTimer = setTimeout(() => {
+      s.killTimer = null;
+      if (s.exited) return;
+      if (platform !== 'win32' && Number.isInteger(s.proc.pid) && s.proc.pid > 1) {
+        try { killGroup(-s.proc.pid, 'SIGKILL'); } catch { /* no such group */ }
+      }
+      try { s.proc.kill(platform === 'win32' ? undefined : 'SIGKILL'); } catch { /* already gone */ }
+    }, KILL_GRACE_MS);
+    if (typeof s.killTimer.unref === 'function') s.killTimer.unref();
+  }
+
+  /** Ends a terminal: its shell gets the hang-up a closed terminal window sends, and is killed if it ignores that. No onExit follows. */
   function kill(owner, id) {
     _end(id, _mine(owner, id));
     return true;
@@ -159,4 +202,4 @@ function createPtyHost({ loadPty = () => require('node-pty'), platform = process
   return { open, write, resize, kill, killAll, count: (owner) => [...sessions.values()].filter(s => owner === undefined || s.owner === owner).length };
 }
 
-module.exports = { createPtyHost, PtyHostError, shellFor, terminalEnv, limits: { MAX_PER_OWNER, MAX_WRITE_CHARS, MAX_COLS, MAX_ROWS, FLUSH_MS, FLUSH_CHARS } };
+module.exports = { createPtyHost, PtyHostError, shellFor, terminalEnv, limits: { MAX_PER_OWNER, MAX_WRITE_CHARS, MAX_COLS, MAX_ROWS, FLUSH_MS, FLUSH_CHARS, RATE_MS, RATE_CHARS, KILL_GRACE_MS } };
