@@ -28,15 +28,19 @@ difference, so nothing Mac-only ships without its Windows half being known.
 | Menu bar | La Forge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
 | Closing the last window | App stays running | App quits | `main.js` |
 | Sign-in banner | Doubles as the title bar: drags the window, clears the window buttons | Sits under the window's own title bar | `app.css` (`.desktop-mac .app-banners`) |
-| Computer control | Swift helper, built on install with Xcode's tools: mouse and keyboard (CGEvent), the app under a point or in front, the focused field (Accessibility, to refuse password fields). Screen through Electron's `desktopCapturer`. Needs Accessibility and Screen Recording, asked again after updates because the app is unsigned | Not started: needs a helper that answers the same commands, with SendInput, UI Automation for the focused field (IsPassword), and a check for apps run as administrator. `desktopCapturer` covers the screen; points need converting to physical pixels | `computer-host.js`, `native/`, `main.js` |
+| Computer control | Swift helper (`native/computer-helper.swift`), built on install with Xcode's tools: mouse and keyboard (CGEvent), the app under a point or in front, the focused field (Accessibility, to refuse password fields). Needs Accessibility and Screen Recording, asked again after updates because the app is unsigned. Stop hotkey ⌘⇧Esc | C# helper (`native/computer-helper.cs`), built on install with the `csc.exe` that comes with Windows: SendInput, UI Automation for the focused field (IsPassword), integrity levels to refuse apps run as administrator. Asks for no permissions. Points converted to physical pixels (`screen.dipToScreenPoint`). Keys as virtual-key codes, `cmd` taken as ctrl. Stop hotkey Ctrl+Shift+F12. Both screens through Electron's `desktopCapturer` | `computer-host.js`, `native/`, `scripts/computer-helper.js`, `main.js` |
 
 ## Gaps
 
 - **Desktop unit tests** run on Linux, Windows and Mac in CI (`ci.yml`, the
   `desktop` job). Some `code-host` tests are Unix-only and skip on Windows.
 - **No one has tried the Windows app on a real PC.** The release self-check
-  opens it on GitHub's Windows machine, but nothing clicks through it. Computer
-  control on Windows will need a real PC or a Windows virtual machine
-  (Parallels runs Windows 11 for Arm on Apple silicon) to see it work.
-- **Computer control on Windows** can't control an app running as
-  administrator unless La Forge is too. Windows rules, not ours to change.
+  opens it on GitHub's Windows machine, but nothing clicks through it.
+- **Computer control on Windows** is checked on GitHub's Windows machine
+  (`computer-windows.yml`): the helper opens Notepad, clicks and types two
+  lines, and they read back; the packaged app's helper starts and the screen
+  is captured. No one has turned it on in Settings on a real PC and given Code
+  a task, and the runner's screen is at 100% scale only. A real PC or a Windows
+  virtual machine (Parallels runs Windows 11 for Arm on Apple silicon) will.
+  It can't control an app running as administrator unless La Forge is too:
+  Windows rules, not ours to change. Settings and Code say so.

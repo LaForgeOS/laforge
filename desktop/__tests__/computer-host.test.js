@@ -229,6 +229,8 @@ function setup(over = {}) {
     screenAccess: () => 'granted',
     ask, indicator, onStop,
     own: { pid: 42, bundleId: 'com.laforgeos.desktop' },
+    // The Mac's keys and words, whatever system runs the tests.
+    platform: 'darwin',
     sleep: async () => {},
     ...over,
   });
