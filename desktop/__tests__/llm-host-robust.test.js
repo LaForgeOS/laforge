@@ -203,7 +203,8 @@ describe('what a server may send back', () => {
     for (const call of [() => host.chat({ model: 'byo:' + ep.id + ':gpt-6-luna', messages: [{ role: 'user', content: 'hi' }] }), () => host.chatStream({ model: 'byo:' + ep.id + ':gpt-6-luna', messages: [{ role: 'user', content: 'hi' }] }, { onText() {} })]) {
       const err = await call().then(() => null, e => e);
       expect(err).toMatchObject({ code: 'EPROVIDER', status: 302 });
-      expect(err.message).toContain('redirect to elsewhere.example');
+      expect(err.message).toContain('redirect to https://elsewhere.example/login instead');
+      expect(err.message).not.toContain('next=1');
     }
     for (const c of fetch.mock.calls) expect(c[1].redirect).toBe('manual');
   });

@@ -394,7 +394,8 @@ async function _replyText(res, label) {
 function _refuseRedirect(res, label) {
   if (!res || res.status < 300 || res.status >= 400 || res.status === 304) return;
   let to = '';
-  try { to = new URL(res.headers.get('location')).host; } catch { /* no usable address */ }
+  // Where it pointed, without any query: often just https for http.
+  try { const u = new URL(res.headers.get('location')); to = u.origin + u.pathname; } catch { /* no usable address */ }
   fail('EPROVIDER', label + ' answered with a redirect' + (to ? ' to ' + to : '') + ' instead of a reply. Use the address the API itself is at.', res.status);
 }
 
