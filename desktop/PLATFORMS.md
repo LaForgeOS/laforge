@@ -9,7 +9,7 @@ runs its self-check (`desktop/smoke.js`) before publishing.
 | | Mac | Windows |
 |---|---|---|
 | Installer | DMG, Apple silicon and Intel | One-click installer (NSIS), x64 and Arm |
-| Signed | No (on purpose) | No: Windows shows "Windows protected your PC" on first run |
+| Signed | Developer ID, notarized by Apple, once the release secrets are set (`desktop-release.yml`); until then ad hoc, and macOS asks for Open Anyway | No: Windows shows "Windows protected your PC" on first run |
 | Built and self-checked on | GitHub's macos-15 | GitHub's windows-latest |
 
 Anything that has to differ between the two goes in a small native helper or
@@ -28,7 +28,7 @@ difference, so nothing Mac-only ships without its Windows half being known.
 | Menu bar | La Forge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
 | Closing the last window | App stays running | App quits | `main.js` |
 | Sign-in banner | Doubles as the title bar: drags the window, clears the window buttons | Sits under the window's own title bar | `app.css` (`.desktop-mac .app-banners`) |
-| Computer control | Swift helper (`native/computer-helper.swift`), built on install with Xcode's tools: mouse and keyboard (CGEvent), the app under a point or in front, the focused field (Accessibility, to refuse password fields). Needs Accessibility and Screen Recording, asked again after updates because the app is unsigned. Stop hotkey ⌘⇧Esc | C# helper (`native/computer-helper.cs`), built on install with the `csc.exe` that comes with Windows: SendInput, UI Automation for the focused field (IsPassword), integrity levels to refuse apps run as administrator. Asks for no permissions. Points converted to physical pixels (`screen.dipToScreenPoint`). Keys as virtual-key codes, `cmd` taken as ctrl. Stop hotkey Ctrl+Shift+F12. Both screens through Electron's `desktopCapturer` | `computer-host.js`, `native/`, `scripts/computer-helper.js`, `main.js` |
+| Computer control | Swift helper (`native/computer-helper.swift`), built on install with Xcode's tools: mouse and keyboard (CGEvent), the app under a point or in front, the focused field (Accessibility, to refuse password fields). Signed and notarized with the app. Needs Accessibility and Screen Recording, which a signed release keeps across updates (an ad hoc local build is asked again). Stop hotkey ⌘⇧Esc | C# helper (`native/computer-helper.cs`), built on install with the `csc.exe` that comes with Windows: SendInput, UI Automation for the focused field (IsPassword), integrity levels to refuse apps run as administrator. Asks for no permissions. Points converted to physical pixels (`screen.dipToScreenPoint`). Keys as virtual-key codes, `cmd` taken as ctrl. Stop hotkey Ctrl+Shift+F12. Both screens through Electron's `desktopCapturer` | `computer-host.js`, `native/`, `scripts/computer-helper.js`, `main.js` |
 
 ## Gaps
 
