@@ -38,6 +38,13 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     ipcRenderer.on('desktop:update-ready', listener);
     return () => ipcRenderer.removeListener('desktop:update-ready', listener);
   },
+  /** fn({ current, latest, newer, url }) when macOS would not install that update after all:
+   *  Restart does nothing now, and the download page is the way. Returns an unsubscribe. */
+  onUpdateRefused: (fn) => {
+    const listener = (_e, r) => fn(r);
+    ipcRenderer.on('desktop:update-refused', listener);
+    return () => ipcRenderer.removeListener('desktop:update-refused', listener);
+  },
 
   // Code: one folder the user picked, its files and a shell. Every call
   // resolves to its value or rejects with { code, message }.

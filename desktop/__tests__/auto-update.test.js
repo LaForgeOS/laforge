@@ -68,31 +68,108 @@ describe('automatic updates', () => {
     expect(u.quitAndInstall).toHaveBeenCalledWith(false, true);
   });
 
-  it('keeps ready when a later error comes', async () => {
+  it('takes "ready" back when macOS turns the downloaded update away', async () => {
     const u = fakeUpdater('3.10.0');
-    const au = createAutoUpdate({ updater: u });
+    const onReady = vi.fn(), onRefused = vi.fn();
+    const au = createAutoUpdate({ updater: u, onReady, onRefused, log: () => {} });
     await au.check();
     u.finishDownload();
-    u.emit('error', new Error('offline'));
     expect(au.state().status).toBe('ready');
+    // electron-updater hands the file to macOS only now. macOS refuses, and
+    // the updater says so twice: its relay of the error and the download's.
+    const e = new Error('Cannot update while running on a read-only volume.');
+    u.emit('error', e);
+    u.emit('error', e);
+    expect(au.state()).toEqual({ status: 'refused', version: '3.10.0', error: 'Cannot update while running on a read-only volume.' });
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    expect(onRefused).toHaveBeenCalledWith('3.10.0');
+    // Restart would only wait for an install that isn't coming.
+    expect(au.install()).toBe(false);
+    expect(u.quitAndInstall).not.toHaveBeenCalled();
   });
 
-  it('stays ready when the download finishes while a second ask is failing', async () => {
+  it('stays refused for this run: no asking again, and no second "ready"', async () => {
     const u = fakeUpdater('3.10.0');
-    const au = createAutoUpdate({ updater: u, log: () => {} });
-    expect(await au.check()).toMatchObject({ status: 'downloading' });
-    // Check for Updates again while it downloads: the download ends, then
-    // this ask fails. electron-updater says so twice, an event and a throw.
-    u.checkForUpdates = vi.fn(async () => {
+    const onReady = vi.fn(), onRefused = vi.fn();
+    const au = createAutoUpdate({ updater: u, onReady, onRefused, log: () => {} });
+    await au.check();
+    u.finishDownload();
+    u.emit('error', new Error('refused'));
+    expect(await au.check()).toMatchObject({ status: 'refused', version: '3.10.0' });
+    expect(u.checkForUpdates).toHaveBeenCalledTimes(1);
+    // Whatever the updater still says changes nothing.
+    u.emit('checking-for-update');
+    u.emit('update-available', { version: '3.11.0' });
+    u.emit('update-not-available', {});
+    u.finishDownload();
+    u.emit('error', new Error('again'));
+    expect(au.state()).toMatchObject({ status: 'refused', version: '3.10.0', error: 'refused' });
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(onRefused).toHaveBeenCalledTimes(1);
+  });
+
+  // An ask that is still on its way when its own download ends (the zip was
+  // already on disk, say). `end` settles it.
+  function slowAsk(u) {
+    let end;
+    u.checkForUpdates = vi.fn(() => {
       u.emit('checking-for-update');
-      u.finishDownload();
-      const e = new Error('offline');
-      u.emit('error', e);
-      throw e;
+      u.emit('update-available', { version: u.found });
+      return new Promise((resolve, reject) => { end = { resolve, reject }; });
     });
-    expect(await au.check()).toMatchObject({ status: 'ready', version: '3.10.0', error: null });
+    return () => end;
+  }
+
+  it('tells a refusal from an ask of its own failing, when both come after "ready"', async () => {
+    // macOS refuses the update while the ask is still on its way; the ask
+    // then succeeds, or fails with an error of its own.
+    for (const askFails of [false, true]) {
+      const u = fakeUpdater('3.10.0');
+      const onRefused = vi.fn();
+      const au = createAutoUpdate({ updater: u, onRefused, log: () => {} });
+      const end = slowAsk(u);
+      const asking = au.check();
+      u.finishDownload();
+      u.emit('error', new Error('refused by macOS'));
+      // Not decided while the ask may still be the one failing.
+      expect(au.state().status).toBe('ready');
+      if (askFails) { const e = new Error('offline'); u.emit('error', e); end().reject(e); } else end().resolve(null);
+      expect(await asking).toMatchObject({ status: 'refused', version: '3.10.0', error: 'refused by macOS' });
+      expect(onRefused).toHaveBeenCalledTimes(1);
+      expect(au.install()).toBe(false);
+    }
+  });
+
+  it('stays ready when the download finishes while the ask is failing', async () => {
+    const u = fakeUpdater('3.10.0');
+    const onRefused = vi.fn();
+    const au = createAutoUpdate({ updater: u, onRefused, log: () => {} });
+    const end = slowAsk(u);
+    const asking = au.check();
+    u.finishDownload();
+    // The ask fails. electron-updater says so twice, an event and a throw,
+    // with the one error.
+    const e = new Error('offline');
+    u.emit('error', e);
+    end().reject(e);
+    expect(await asking).toMatchObject({ status: 'ready', version: '3.10.0', error: null });
+    expect(onRefused).not.toHaveBeenCalled();
     expect(au.install()).toBe(true);
     expect(u.quitAndInstall).toHaveBeenCalledWith(false, true);
+  });
+
+  it('does not ask again while an update downloads: a second download would undo the first', async () => {
+    const u = fakeUpdater('3.10.0');
+    const au = createAutoUpdate({ updater: u, log: () => {} });
+    expect(await au.check()).toMatchObject({ status: 'downloading', version: '3.10.0' });
+    // Check for Updates again, and the six-hour timer.
+    expect(await au.check()).toMatchObject({ status: 'downloading', version: '3.10.0' });
+    expect(await au.check()).toMatchObject({ status: 'downloading' });
+    expect(u.checkForUpdates).toHaveBeenCalledTimes(1);
+    // A download that failed is asked for again.
+    u.emit('error', new Error('checksum mismatch'));
+    expect(await au.check()).toMatchObject({ status: 'downloading' });
+    expect(u.checkForUpdates).toHaveBeenCalledTimes(2);
   });
 
   it('never rejects: a failed check is an error state', async () => {
@@ -127,6 +204,12 @@ describe('what Check for Updates says on a Mac that updates itself', () => {
   });
   it('says up to date', () => {
     expect(autoUpdateMessage({ status: 'idle', version: null }, '3.10.0')).toMatchObject({ message: 'La Forge is up to date', restart: false });
+  });
+  it('sends a refused update to the download page', () => {
+    const said = autoUpdateMessage({ status: 'refused', version: '3.10.0', error: 'x' }, '3.9.0');
+    expect(said).toMatchObject({ message: 'La Forge 3.10.0 is out', restart: false, download: true });
+    expect(said.detail).toContain('could not install it by itself');
+    expect(said.detail).toContain('You have 3.9.0.');
   });
   it('leaves an error to the download link', () => {
     expect(autoUpdateMessage({ status: 'error', error: 'x' }, '3.10.0')).toBeNull();
