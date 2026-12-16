@@ -21,24 +21,39 @@ const LINE_1 = 'Hello from La Forge';
 const LINE_2 = 'Typed with SendInput, 2 + 2 = 4 (ok)';
 
 function readNotepad(pid) {
-  // Notepad's text through UI Automation: the classic Edit control or the
-  // newer Notepad's document, whichever it has.
+  // Notepad's text through UI Automation: the field with the keyboard
+  // first, then any document or edit control in its window, whichever
+  // offers its text (the classic Edit control or the newer document).
   const ps = `
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
     $A = [System.Windows.Automation.AutomationElement]
-    $p = Get-Process -Id ${Number(pid)}
-    $root = $A::FromHandle($p.MainWindowHandle)
-    $types = @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Edit)
-    foreach ($t in $types) {
-      $e = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $t)))
-      if ($e -eq $null) { continue }
-      $tp = $null
-      if ($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$tp)) { [Console]::Out.Write($tp.DocumentRange.GetText(-1)); exit 0 }
-      $vp = $null
-      if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { [Console]::Out.Write($vp.Current.Value); exit 0 }
+    function Text($e) {
+      if ($e -eq $null) { return $null }
+      $o = $null
+      if ($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)) { return $o.DocumentRange.GetText(-1) }
+      if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)) { return $o.Current.Value }
+      return $null
     }
-    exit 3`;
-  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' });
+    $t = Text $A::FocusedElement
+    if ($t -eq $null) {
+      $root = $A::FromHandle((Get-Process -Id ${Number(pid)}).MainWindowHandle)
+      foreach ($ct in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Edit)) {
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $ct)))
+        foreach ($e in $all) { $t = Text $e; if ($t -ne $null) { break } }
+        if ($t -ne $null) { break }
+      }
+    }
+    if ($t -eq $null) {
+      $f = $A::FocusedElement
+      [Console]::Out.Write('NO TEXT; focused: ' + $f.Current.ControlType.ProgrammaticName + ' ' + $f.Current.ClassName + ' patterns: ' + (($f.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }) -join ','))
+      exit 3
+    }
+    [Console]::Out.Write($t)`;
+  try {
+    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    throw new Error('Could not read Notepad: ' + ((e.stdout || '') + ' ' + (e.stderr || '')).trim());
+  }
 }
 
 async function main() {
