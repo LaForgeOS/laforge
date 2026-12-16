@@ -4,7 +4,9 @@
 
      listening → thinking → speaking → listening …
 
-   Hearing is the browser's speech recognition. A turn is taken as said
+   Hearing is the browser's speech recognition, or in the desktop app,
+   whose Chromium has no speech service behind that API, LocalHearing: a
+   model run on the device (recognizer() chooses). A turn is taken as said
    once words have come and then a moment of quiet. Thinking is the
    caller's (opts.ask: the words in, the reply out). Speaking is the
    theme's voice (CoreVoice). While it speaks, the microphone's level is
@@ -21,8 +23,6 @@
                       | whatever opts.ask reported as its error
      stopAsk()        called to abandon a reply being thought of
 
-   Web only: the desktop app's Chromium has no speech service behind its
-   recognition API.
 ═══════════════════════════════════════════════════════════════════ */
 
 const VoiceEngine = (() => {
@@ -33,13 +33,25 @@ const VoiceEngine = (() => {
   const LEVEL_EVERY = 60;    // ms between level readings
   const SPEAK_MAX = 900;     // characters of one reply that are spoken
 
-  function _SR() {
-    if (typeof window === 'undefined' || window.NiceDesktop) return null;
+  /**
+   * What hears the user here, shaped as the browser's SpeechRecognition:
+   * the browser's own, or in the desktop app LocalHearing's, made on the
+   * device. Null where neither can. Dictation in the prompt uses it too.
+   */
+  function recognizer() {
+    if (typeof window === 'undefined') return null;
+    if (window.NiceDesktop) {
+      return typeof LocalHearing !== 'undefined' && LocalHearing.supported() ? LocalHearing.Recognition : null;
+    }
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
+  const _SR = recognizer;
 
   /** Whether a spoken conversation can be had here at all. */
   function supported() { return !!_SR(); }
+
+  /** Whether what hears is a model on this device, which is fetched the first time. */
+  function hearsLocally() { const SR = _SR(); return !!(SR && SR.local); }
 
   let _s = null; // the conversation in progress
 
@@ -141,6 +153,8 @@ const VoiceEngine = (() => {
     const SR = _SR();
     if (!SR) { _tell(s, 'onError', 'speech-unreachable'); stop(); return; }
     const sr = s.sr = new SR();
+    // A recognizer that waits for the quiet itself says how much more to wait.
+    const quiet = Number.isFinite(SR.QUIET_MS) ? SR.QUIET_MS : SILENCE_MS;
     sr.lang = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
     sr.interimResults = true;
     sr.continuous = true;
@@ -151,7 +165,7 @@ const VoiceEngine = (() => {
       s.heard = said.replace(/\s+/g, ' ').trim();
       _tell(s, 'onHeard', s.heard);
       clearTimeout(s.timer);
-      s.timer = s.heard ? setTimeout(() => _turn(s), SILENCE_MS) : null;
+      s.timer = s.heard ? setTimeout(() => _quiet(s, sr), quiet) : null;
     };
     sr.onerror = (ev) => {
       if (_s !== s || s.sr !== sr) return;
@@ -169,6 +183,14 @@ const VoiceEngine = (() => {
       s.again = setTimeout(() => { if (_s === s && s.state === 'listening') _listen(s); }, RESTART_MS);
     };
     try { sr.start(); } catch { s.sr = null; _tell(s, 'onError', 'speech-unreachable'); stop(); }
+  }
+
+  // The quiet has come: the turn, unless the recognizer is still making the
+  // words of what was said (LocalHearing says so), in which case it waits.
+  function _quiet(s, sr) {
+    if (_s !== s || s.sr !== sr) return;
+    if (sr.hearing) { s.timer = setTimeout(() => _quiet(s, sr), 100); return; }
+    _turn(s);
   }
 
   /* ── Thinking, then speaking ── */
@@ -249,5 +271,5 @@ const VoiceEngine = (() => {
     if (onState) { try { onState('off'); } catch {} }
   }
 
-  return { supported, start, stop, interrupt, setMuted, muted, state, speakable, SILENCE_MS, BARGE_LEVEL, BARGE_MS, SPEAK_MAX };
+  return { supported, recognizer, hearsLocally, start, stop, interrupt, setMuted, muted, state, speakable, SILENCE_MS, BARGE_LEVEL, BARGE_MS, SPEAK_MAX };
 })();

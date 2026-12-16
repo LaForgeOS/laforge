@@ -46,6 +46,7 @@ const VoiceView = (() => {
   const ERRORS = {
     'mic-blocked': 'The microphone is blocked. Allow it for this site, then start again.',
     'speech-unreachable': 'Speech recognition could not be reached. Check the connection, then start again.',
+    'hearing-unavailable': 'The speech model could not be downloaded. Check the connection, then start again.',
     'signed-out': 'Sign in to talk.',
     'busy': 'A reply is already on its way in the chat. Say it again in a moment.',
     'no-reply': 'No reply came back. Say it again.',
@@ -120,7 +121,11 @@ const VoiceView = (() => {
 
     el.querySelector('#voice-stage').addEventListener('click', () => { if (typeof VoiceEngine !== 'undefined') VoiceEngine.interrupt(); });
     el.querySelector('#voice-mute')?.addEventListener('click', _toggleMute);
-    el.querySelector('#voice-start')?.addEventListener('click', _begin);
+    el.querySelector('#voice-start')?.addEventListener('click', () => {
+      if (!_signedIn()) { _begin(); return; }
+      _showStart(false);
+      _ready().then((ok) => { if (ok && _el === el) _begin(); });
+    });
     el.querySelector('#voice-pick')?.addEventListener('click', () => _togglePicker());
     el.querySelector('#voice-picker')?.addEventListener('click', _onPick);
     _onKey = (e) => {
@@ -139,16 +144,34 @@ const VoiceView = (() => {
     };
     document.addEventListener('keydown', _onKey);
 
-    if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari. It is not in the desktop app yet.'); return; }
+    if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
     if (!_signedIn()) { _say(ERRORS['signed-out']); _showStart(true); return; }
-    _ready().then(() => { if (_el === el) _begin(); });
+    _ready().then((ok) => { if (ok && _el === el) _begin(); });
   }
 
-  // A voice made on the device is fetched the first time it is wanted: the
+  // A model made to run on the device is fetched the first time it is
+  // wanted: the one that hears (the desktop app's), then the voice. The
   // screen says so, with how far along it is, and the conversation starts
-  // once it is in. One that will not load is not waited for: the
-  // conversation goes on, and the reply stays on screen.
+  // once they are in. Hearing that will not load ends it there; a voice
+  // that will not load is not waited for: the conversation goes on, and
+  // the reply stays on screen.
   async function _ready() {
+    const el = _el;
+    if (VoiceEngine.hearsLocally && VoiceEngine.hearsLocally() && typeof LocalHearing !== 'undefined' && !LocalHearing.loaded()) {
+      _say('Getting ready to hear you…');
+      try {
+        await LocalHearing.load((pct) => { if (_el === el) _say(`Getting ready to hear you… ${Math.round(pct)}%`); });
+      } catch (e) {
+        console.warn('[NICE] speech model did not load:', e && e.message ? e.message : e);
+        if (_el === el) { _say(ERRORS['hearing-unavailable'], true); _showStart(true); }
+        return false;
+      }
+    }
+    await _readyVoice();
+    return true;
+  }
+
+  async function _readyVoice() {
     if (typeof CoreVoice === 'undefined' || !CoreVoice.isLocal || !CoreVoice.isLocal()) return;
     if (typeof LocalVoice === 'undefined' || !LocalVoice.supported() || LocalVoice.loaded()) return;
     const name = _name();
