@@ -61,4 +61,70 @@ describe('the release check', () => {
     t = KEEP_MS + 1; await u.check();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it('asks again when told to, whatever it has kept, and keeps what it learns', async () => {
+    let t = 0;
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ tag_name: 'desktop-v3.5.0' }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ tag_name: 'desktop-v3.6.0' }) });
+    const u = createUpdateCheck({ current: '3.5.0', fetch, now: () => t });
+    expect((await u.check()).newer).toBe(false);
+    // A release comes out a minute later. The kept answer doesn't know.
+    t = 60 * 1000;
+    expect((await u.check()).newer).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await u.check({ fresh: true })).toEqual({ current: '3.5.0', latest: '3.6.0', newer: true, url: DOWNLOAD_URL });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // The banner's next ask gets the new answer without asking GitHub again.
+    expect((await u.check()).latest).toBe('3.6.0');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    // And it is kept from when it was learnt, not from the first ask.
+    t = KEEP_MS + 1; expect((await u.check()).latest).toBe('3.6.0');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('says it cannot tell when a fresh ask fails, and never repeats an old "up to date"', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ tag_name: 'desktop-v3.5.0' }) })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+    const u = createUpdateCheck({ current: '3.5.0', fetch, now: () => 0 });
+    expect((await u.check()).newer).toBe(false);
+    expect(await u.check({ fresh: true })).toBeNull();
+    expect(await u.check({ fresh: true })).toBeNull();
+    // The kept answer is as it was, for the banner.
+    expect(await u.check()).toMatchObject({ latest: '3.5.0', newer: false });
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('still says a newer release is out when a later ask fails: it has not gone away', async () => {
+    let t = 0;
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ tag_name: 'desktop-v3.6.0' }) })
+      .mockRejectedValueOnce(new Error('offline'))
+      // GitHub's limit on asks from one address answers 403.
+      .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
+      .mockRejectedValueOnce(new Error('offline'));
+    const u = createUpdateCheck({ current: '3.5.0', fetch, now: () => t });
+    const out = { current: '3.5.0', latest: '3.6.0', newer: true, url: DOWNLOAD_URL };
+    expect(await u.check()).toEqual(out);
+    // Check for Updates, offline and then refused: the Download button stays.
+    expect(await u.check({ fresh: true })).toEqual(out);
+    expect(await u.check({ fresh: true })).toEqual(out);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    // And for the banner, once the kept answer is too old to go by alone.
+    t = KEEP_MS + 1;
+    expect(await u.check()).toEqual(out);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('shares an ask that is already on its way with a fresh one', async () => {
+    let answer;
+    const fetch = vi.fn(() => new Promise((r) => { answer = r; }));
+    const u = createUpdateCheck({ current: '3.5.0', fetch, now: () => 0 });
+    const a = u.check(), b = u.check({ fresh: true }), c = u.check({ fresh: true });
+    answer({ ok: true, json: async () => ({ tag_name: 'desktop-v3.6.0' }) });
+    expect((await Promise.all([a, b, c])).map(r => r.latest)).toEqual(['3.6.0', '3.6.0', '3.6.0']);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

@@ -7,9 +7,13 @@
  * to the download page.
  *
  * Releases are GitHub releases tagged desktop-v<version>
- * (.github/workflows/desktop-release.yml). The answer is kept for six hours,
- * and a failed check (offline, rate limited) answers null and isn't kept,
- * so the next ask tries again.
+ * (.github/workflows/desktop-release.yml). The answer is kept for six hours
+ * for the page's banner, which asks by itself. Check for Updates in the menu
+ * is a person asking now: it passes `fresh` and never gets a kept answer, or
+ * it would say "up to date" for hours after a release came out. A failed
+ * check (offline, rate limited) isn't kept, so the next ask tries again. It
+ * answers null, unless a newer release was seen before: that one is still
+ * out, and the person still wants its Download button.
  */
 
 const LATEST_URL = 'https://api.github.com/repos/LaForgeOS/laforge/releases/latest';
@@ -52,16 +56,23 @@ function createUpdateCheck({ current, fetch = globalThis.fetch, now = Date.now }
     }
   }
 
-  /** Resolves to { current, latest, newer, url }, or null when it couldn't tell. */
-  async function check() {
-    if (kept && now() - kept.at < KEEP_MS) return kept.value;
+  /** Resolves to { current, latest, newer, url }, or null when it couldn't
+      tell. `fresh` asks GitHub now, whatever is kept; what it learns is kept
+      for the callers that don't need it fresh. An ask already on its way is
+      shared either way: it is as new as one started now. */
+  async function check({ fresh = false } = {}) {
+    if (!fresh && kept && now() - kept.at < KEEP_MS) return kept.value;
     if (!pending) {
       pending = _ask().then((value) => {
         if (value) kept = { at: now(), value };
         return value;
       }).finally(() => { pending = null; });
     }
-    return pending;
+    const value = await pending;
+    // An ask that failed says nothing new. "Up to date" may have stopped
+    // being true, so it is never repeated; a newer release is still out.
+    if (!value && kept && kept.value.newer) return kept.value;
+    return value;
   }
 
   return { check };
