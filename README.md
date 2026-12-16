@@ -22,6 +22,7 @@ npm ci
 npm run dev          # http://localhost:3000/app/
 npm test             # unit tests
 npm run test:e2e     # end-to-end tests
+npm run test:e2e:dist   # the same, against the built site in dist/
 npm run build:site   # what laforgeos.com serves, in dist/
 ```
 

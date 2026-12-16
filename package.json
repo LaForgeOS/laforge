@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:dist": "node scripts/build-site.js && E2E_ROOT=dist playwright test",
     "dev": "node scripts/dev-server.js",
     "build": "node scripts/build.js",
     "build:site": "node scripts/build-site.js"
