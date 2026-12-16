@@ -56,3 +56,26 @@ jobs:
             echo "::error::Minified bundle exceeds the 1MB budget ($SIZE bytes)"
             exit 1
           fi
+
+  # The desktop app ships for Mac and Windows; its code takes a different
+  # path on each (shells, files, keys). The Linux job above fakes those
+  # paths; this runs the desktop tests on the real systems.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Desktop unit tests
+        run: npx vitest run desktop

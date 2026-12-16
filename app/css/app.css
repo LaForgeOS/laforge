@@ -1184,6 +1184,11 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   }
 }
 .desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr) { -webkit-app-region:drag; }
+/* The sign-in and update banners sit above everything, where the window
+   buttons are: while one shows, it is the title bar. It moves the window,
+   and its words keep clear of the buttons; its links stay clickable. */
+.desktop-mac .app-banners:not(:empty) { -webkit-app-region:drag; padding-left:80px; }
+.desktop-mac .app-banners :is(a, button) { -webkit-app-region:no-drag; }
 .desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr, .code-panel-hdr) :is(a, button, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region:no-drag; }
 /* Code's panel header sits beside the conversation's at the top of the
    window, except where the panel stacks under it (the narrow-window rule

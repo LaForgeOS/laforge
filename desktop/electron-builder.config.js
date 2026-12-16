@@ -62,6 +62,7 @@ module.exports = {
     'update-check.js',
     'computer-host.js',
     'computer-bar.js',
+    'app-menu.js',
     'smoke.js',
     'icons/**/*',
   ],
