@@ -2193,6 +2193,22 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
     expect(turn.text).toBe('I cannot fetch pages.');
   });
 
+  it('does not run a tool whose arguments could not be read, and tells the model so', async () => {
+    const cut = toolUse('calculator', {});
+    cut.content[1].bad_input = '{"expression": "2 +';
+    _replies.push(cut);
+    _replies.push(reply('Final Answer: 4'));
+    const onApprovalNeeded = vi.fn(async () => true);
+    const turn = await AgentExecutor.converse(calcAgent, { tools: ['calculator'], onApprovalNeeded }).send('add them');
+    expect(_execSpy).not.toHaveBeenCalled();
+    expect(onApprovalNeeded).not.toHaveBeenCalled();
+    const result = lastUserContent(_requests[1])[0];
+    expect(result).toMatchObject({ type: 'tool_result', tool_use_id: 'tu-calculator', is_error: true });
+    expect(result.content).toContain('could not be read');
+    expect(result.content).toContain('Nothing was run');
+    expect(turn.text).toBe('4');
+  });
+
   it('refuses a native tool_use whose fuzzy name resolves to a tool outside the set', async () => {
     // "http request" is a registry alias for fetch-url.
     _replies.push(toolUse('http request', { url: 'https://example.invalid' }));

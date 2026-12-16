@@ -341,13 +341,61 @@ function _errorFor(status, body, key, label) {
     const j = JSON.parse(body);
     const e = j && (j.error || j);
     msg = typeof e === 'string' ? e : (e && (e.message || e.msg)) || '';
-  } catch { msg = String(body || '').slice(0, 300); }
+  } catch {
+    // Not JSON. A short line of plain text is worth showing; a web page is
+    // not: at a custom address it may be some other machine's page (a
+    // router's sign-in, an intranet site), and none of it is for the model
+    // picker to quote.
+    const plain = String(body || '').trim();
+    msg = /^</.test(plain) || /<(html|body|head|title|script)\b/i.test(plain) ? '' : plain.slice(0, 300);
+  }
   msg = _redact(msg, key).slice(0, 500);
   // Google answers a bad key with 400.
   if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(msg))) return new LlmHostError('EKEY', label + ' refused the key' + (msg ? ': ' + msg : '.'), status);
   if (status === 429) return new LlmHostError('ERATELIMIT', label + ' is rate limiting this key' + (msg ? ': ' + msg : '.'), status);
   if (status === 404) return new LlmHostError('ENOMODEL', label + ' does not have that model' + (msg ? ': ' + msg : '.'), status);
   return new LlmHostError('EPROVIDER', label + ' answered ' + status + (msg ? ': ' + msg : '.'), status);
+}
+
+// The most of one whole reply that is read: far more than any real one,
+// and a brake on a server that never stops sending.
+const REPLY_MAX_CHARS = 64 * 1024 * 1024;
+
+/* A reply's text, up to REPLY_MAX_CHARS (ECUTOFF past it). Read piece by
+   piece where the reply allows, so an endless one is dropped early instead
+   of filling memory first. */
+async function _replyText(res, label) {
+  const tooLong = () => fail('ECUTOFF', label + ' sent a reply too long to read.');
+  const reader = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
+  if (!reader) {
+    const text = await res.text();
+    if (text.length > REPLY_MAX_CHARS) tooLong();
+    return text;
+  }
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    if (text.length > REPLY_MAX_CHARS) {
+      try { await reader.cancel(); } catch { /* already closed */ }
+      tooLong();
+    }
+  }
+  return text + decoder.decode();
+}
+
+/* A provider's API answers where it is asked. A redirect means the address
+   is not the API's (a sign-in page, another host), and following it would
+   carry the request, and for some providers the key, somewhere the user did
+   not name. So redirects are not followed: they are an error that says
+   where the server pointed. */
+function _refuseRedirect(res, label) {
+  if (!res || res.status < 300 || res.status >= 400 || res.status === 304) return;
+  let to = '';
+  try { to = new URL(res.headers.get('location')).host; } catch { /* no usable address */ }
+  fail('EPROVIDER', label + ' answered with a redirect' + (to ? ' to ' + to : '') + ' instead of a reply. Use the address the API itself is at.', res.status);
 }
 
 /* `signal` stops the request (ESTOPPED), while it is being sent and while
@@ -360,11 +408,14 @@ async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key,
       method,
       headers: body ? { 'content-type': 'application/json', ...headers } : headers,
       body: body ? JSON.stringify(body) : undefined,
+      redirect: 'manual',
       signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
     });
+    _refuseRedirect(res, label);
     // The reply can stall or break part way too.
-    text = await res.text();
+    text = await _replyText(res, label);
   } catch (e) {
+    if (e instanceof LlmHostError) throw e;
     if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
     const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
     const why = (e && e.cause && e.cause.code) || (e && e.message);
@@ -672,9 +723,17 @@ function _openaiReply(r) {
   if (typeof msg.content === 'string' && msg.content) content.push({ type: 'text', text: msg.content });
   (msg.tool_calls || []).forEach((c, i) => {
     if (!c || !c.function) return;
-    let input = {};
-    try { input = JSON.parse(c.function.arguments || '{}') || {}; } catch { input = {}; }
-    content.push({ type: 'tool_use', id: c.id || 'call_' + i, name: c.function.name, input });
+    // Arguments come as text. A reply cut off part-way leaves text that is
+    // not JSON; running the tool with nothing in its place would do the
+    // wrong thing quietly, so the call is marked and its caller answers the
+    // model with an error instead (bad_input holds what did arrive).
+    let input = {}, bad = null;
+    const raw = c.function.arguments;
+    try {
+      input = JSON.parse(raw == null || raw === '' ? '{}' : raw);
+      if (!input || typeof input !== 'object' || Array.isArray(input)) { input = {}; bad = String(raw); }
+    } catch { input = {}; bad = String(raw); }
+    content.push({ type: 'tool_use', id: c.id || 'call_' + i, name: c.function.name, input, ...(bad !== null ? { bad_input: bad.slice(0, 200) } : {}) });
   });
   const hasCalls = content.some(x => x.type === 'tool_use');
   const stop = hasCalls ? 'tool_use' : choice.finish_reason === 'length' ? 'max_tokens' : 'end_turn';
@@ -1010,6 +1069,7 @@ async function _openStream(fetchFn, url, { headers = {}, body, key, label, signa
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...headers },
       body: JSON.stringify(body),
+      redirect: 'manual',
       signal: AbortSignal.any(signals),
     });
   } catch (e) {
@@ -1017,7 +1077,8 @@ async function _openStream(fetchFn, url, { headers = {}, body, key, label, signa
     const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
     fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(e && e.message, key));
   }
-  if (!res.ok) throw _errorFor(res.status, await res.text(), key, label);
+  _refuseRedirect(res, label);
+  if (!res.ok) throw _errorFor(res.status, await _replyText(res, label), key, label);
   if (!res.body) fail('EPROVIDER', label + ' sent no reply.');
   return res;
 }
@@ -1162,4 +1223,4 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
   };
 }
 
-module.exports = { createLlmHost, normalizeBase, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply, computerMember, computerPlain, usesComputerToolset, COMPUTER_TOOLSET };
+module.exports = { REPLY_MAX_CHARS, createLlmHost, normalizeBase, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply, computerMember, computerPlain, usesComputerToolset, COMPUTER_TOOLSET };

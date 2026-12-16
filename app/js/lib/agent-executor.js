@@ -454,6 +454,11 @@ const AgentExecutor = (() => {
             // Never run, but answered, so the model can carry on without it.
             observation = 'Error: tool "' + block.name + '" is not available to this agent';
             isError = true;
+          } else if (typeof block.bad_input === 'string') {
+            // Running it with nothing in place of what was lost would do
+            // the wrong thing without saying so. Tell the model instead.
+            observation = 'Error: the arguments for "' + block.name + '" could not be read: the reply was cut off or they were not valid JSON. Nothing was run. Send the call again with complete arguments.';
+            isError = true;
           } else if (group && failedGroups.has(group)) {
             // It was planned on a screen (or state) the failure changed.
             // Claude's computer toolset expects exactly these words.
@@ -688,7 +693,9 @@ const AgentExecutor = (() => {
       } else if (p.type === 'tool_use' && p.id && p.name) {
         // signature: Gemini's thought signature, which a call made on the
         // user's own key must carry back on the next request.
-        out.push({ type: 'tool_use', id: p.id, name: p.name, input: p.input || {}, ...(typeof p.signature === 'string' ? { signature: p.signature } : {}) });
+        // bad_input: the arguments could not be read (the reply was cut
+        // off). The call is answered with an error and never run.
+        out.push({ type: 'tool_use', id: p.id, name: p.name, input: p.input || {}, ...(typeof p.signature === 'string' ? { signature: p.signature } : {}), ...(typeof p.bad_input === 'string' ? { bad_input: p.bad_input } : {}) });
       }
     }
     return out;
