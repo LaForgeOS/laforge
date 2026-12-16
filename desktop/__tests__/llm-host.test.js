@@ -46,7 +46,7 @@ describe('keys', () => {
     expect(init.headers['x-api-key']).toBe(KEY);
     const saved = fs.readFileSync(file, 'utf8');
     expect(saved).not.toContain(KEY);
-    expect((fs.statSync(file).mode & 0o777).toString(8)).toBe('600');
+    if (process.platform !== 'win32') expect((fs.statSync(file).mode & 0o777).toString(8)).toBe('600'); // no Unix permission bits on Windows
     const list = host.providers();
     expect(list.find(p => p.id === 'anthropic')).toEqual({ id: 'anthropic', label: 'Anthropic', hasKey: true });
     expect(JSON.stringify(list)).not.toContain(KEY);

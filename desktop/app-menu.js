@@ -1,0 +1,85 @@
+'use strict';
+/**
+ * The app's menu bar, for Mac and Windows alike. Without it, Windows fell
+ * back to Electron's own menu, whose Help items open electronjs.org.
+ *
+ * The template is built here from plain actions, so it can be tested
+ * without Electron; main.js passes the actions and builds the menu.
+ * The shortcuts are the page's own (lib/keyboard.js): a menu item takes
+ * the key first, so it does what the page would have done.
+ */
+
+const LINKS = {
+  issues: 'https://github.com/LaForgeOS/laforge/issues/new',
+  privacy: 'https://laforgeos.com/privacy',
+  terms: 'https://laforgeos.com/terms',
+};
+
+/**
+ * @param {object} o
+ * @param {string} o.platform  process.platform
+ * @param {object} o.act       { newChat, code, settings, shortcuts, docs, open(url), checkUpdates, about }
+ */
+function menuTemplate({ platform, act }) {
+  const mac = platform === 'darwin';
+  const help = {
+    label: 'Help',
+    role: 'help',
+    submenu: [
+      { label: 'La Forge Documentation', click: act.docs },
+      { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: act.shortcuts },
+      { type: 'separator' },
+      { label: 'Report a Problem…', click: () => act.open(LINKS.issues) },
+      { label: 'Privacy Policy', click: () => act.open(LINKS.privacy) },
+      { label: 'Terms of Service', click: () => act.open(LINKS.terms) },
+      // On the Mac these two sit in the app menu, where Mac apps keep them.
+      ...(mac ? [] : [
+        { type: 'separator' },
+        { label: 'Check for Updates…', click: act.checkUpdates },
+        { label: 'About La Forge', click: act.about },
+      ]),
+    ],
+  };
+  const file = {
+    label: 'File',
+    submenu: [
+      { label: 'New Chat', accelerator: 'CmdOrCtrl+Shift+O', click: act.newChat },
+      { label: 'Code', click: act.code },
+      ...(mac ? [] : [{ type: 'separator' }, { label: 'Settings', accelerator: 'Ctrl+,', click: act.settings }]),
+      { type: 'separator' },
+      mac ? { role: 'close' } : { role: 'quit', label: 'Exit' },
+    ],
+  };
+  if (!mac) return [file, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }, help];
+  return [
+    { label: 'La Forge', submenu: [
+      { label: 'About La Forge', click: act.about },
+      { label: 'Check for Updates…', click: act.checkUpdates },
+      { type: 'separator' },
+      { label: 'Settings…', accelerator: 'Cmd+,', click: act.settings },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide', label: 'Hide La Forge' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit', label: 'Quit La Forge' },
+    ] },
+    file,
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+    help,
+  ];
+}
+
+/* What Check for Updates says, from update-check's answer
+   ({ current, latest, newer, url } or null). */
+function updateMessage(answer) {
+  if (!answer) return { message: 'Could not check for updates', detail: 'Check your connection and try again.', download: false };
+  if (answer.newer) return { message: `La Forge ${answer.latest} is out`, detail: `You have ${answer.current}. Download the new version and install it over this one; your chats and settings stay.`, download: true };
+  return { message: 'La Forge is up to date', detail: `You have the latest version, ${answer.current}.`, download: false };
+}
+
+module.exports = { menuTemplate, updateMessage, LINKS };

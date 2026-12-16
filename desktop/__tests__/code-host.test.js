@@ -165,6 +165,19 @@ describe('paths stay inside the workspace', () => {
     expect((await ws.readFile(path.join(root, 'README.md'))).content).toBe('# Hello\n');
     expect(await code(ws.readFile('README.md\0.txt'))).toBe('EINVAL');
   });
+
+  // A second name for the workspace (as a Windows short name like RUNNER~1
+  // is for the long one) reads as outside but leads inside: it is let in.
+  // One that leads elsewhere, or nowhere, is still refused.
+  it.skipIf(process.platform === 'win32')('accepts another name for the workspace, and only that', async () => {
+    const alias = path.join(tmp, 'alias');
+    fs.symlinkSync(root, alias, 'dir');
+    fs.symlinkSync(outside, path.join(tmp, 'elsewhere'), 'dir');
+    expect((await ws.readFile(path.join(alias, 'README.md'))).content).toBe('# Hello\n');
+    expect(await code(ws.readFile(path.join(tmp, 'elsewhere', 'x.txt')))).toBe('EOUTSIDE');
+    expect(await code(ws.readFile(path.join(tmp, 'nowhere', 'x.txt')))).toBe('EOUTSIDE');
+    expect(await code(ws.writeFile(path.join(alias, '..', 'secret', 'y.txt'), 'no'))).toBe('EOUTSIDE');
+  });
 });
 
 describe('files', () => {
@@ -518,7 +531,8 @@ describe('files', () => {
   it('keeps the file mode on edit and leaves no temporary files', async () => {
     fs.chmodSync(path.join(root, 'README.md'), 0o755);
     await ws.editFile('README.md', 'Hello', 'Hi');
-    expect(fs.statSync(path.join(root, 'README.md')).mode & 0o777).toBe(0o755);
+    // Windows keeps no Unix permission bits: only the read-only flag.
+    if (process.platform !== 'win32') expect(fs.statSync(path.join(root, 'README.md')).mode & 0o777).toBe(0o755);
     expect(fs.readdirSync(root).filter(n => n.includes('.nice-'))).toEqual([]);
   });
 

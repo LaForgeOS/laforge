@@ -39,6 +39,7 @@ module.exports = {
     'pty-host.js',
     'search-worker.js',
     'update-check.js',
+    'app-menu.js',
     'smoke.js',
     'icons/**/*',
   ],
