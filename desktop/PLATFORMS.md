@@ -25,15 +25,15 @@ difference, so nothing Mac-only ships without its Windows half being known.
 | Saved API keys | Encrypted by the system (Keychain) | Encrypted by the system (DPAPI) | `llm-host.js` `KeyStore` |
 | Folder safety checks | Knows `/Volumes` and `/System/Volumes/Data` | Drive letters; a file busy in another app is retried on rename | `code-host.js` |
 | Shortcuts in the built-in browser | Cmd | Ctrl | `browser-host.js` |
-| Window and menu | App menu, stays open with no windows | Quits when the last window closes | `main.js` |
+| Menu bar | La Forge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
+| Closing the last window | App stays running | App quits | `main.js` |
+| Sign-in banner | Doubles as the title bar: drags the window, clears the window buttons | Sits under the window's own title bar | `app.css` (`.desktop-mac .app-banners`) |
 | Computer control | Swift helper: screen capture, mouse and keyboard (being built) | Not started: needs its own helper (SendInput and Windows screen capture) | |
 
 ## Gaps
 
-- **Desktop unit tests run only on Linux** (`ci.yml`, ubuntu-24.04). Many
-  `code-host` tests skip on Windows, and Windows paths are tested only with a
-  faked `process.platform`. A Windows job in CI would catch breakage before a
-  release does. It costs GitHub Actions minutes at Windows rates.
+- **Desktop unit tests** run on Linux, Windows and Mac in CI (`ci.yml`, the
+  `desktop` job). Some `code-host` tests are Unix-only and skip on Windows.
 - **No one has tried the Windows app on a real PC.** The release self-check
   opens it on GitHub's Windows machine, but nothing clicks through it. Computer
   control on Windows will need a real PC or a Windows virtual machine
