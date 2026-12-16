@@ -111,6 +111,42 @@ async function codeCheck() {
   return /smoke-ok/.test(JSON.stringify(r)) ? 'ok' : 'unexpected: ' + JSON.stringify(r).slice(0, 300);
 }
 
+/* What the page is asked: the preload's bridge, and that the app itself
+   came up. A window with the bridge but no app in it (a page file left out
+   of the build, a script that threw at load, a content rule that blocked
+   them) is a release nobody can use, and the bridge alone does not show
+   it: the preload runs before any page script. `scripts` is the page's own
+   globals, the last of them from the last script tag; `view` is the first
+   screen drawn into #app-view. */
+const PAGE_PROBE = `({
+  title: document.title,
+  desktop: !!(window.NiceDesktop && window.NiceDesktop.isDesktop),
+  platform: window.NiceDesktop && window.NiceDesktop.platform,
+  app: !!document.querySelector("#app, .app-main, main"),
+  scripts: typeof State !== "undefined" && typeof Router !== "undefined" && typeof NICE !== "undefined",
+  view: !!(document.getElementById("app-view") && document.getElementById("app-view").childElementCount > 0),
+})`;
+const PAGE_WAIT_MS = 30000;
+
+const pageUp = (page) => !!(page && page.desktop && page.platform === process.platform && page.scripts === true && page.view === true);
+
+/** Whether everything the check found is as a working release has it. */
+function passed(found) {
+  return !!(found && pageUp(found.page)
+    && found.encryption === true && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok' && found.locked === 'ok');
+}
+
+/* The page as it stands once its app is up, asked again until then: its
+   scripts are deferred and the first screen is drawn after they run. */
+async function pageCheck(win) {
+  const until = Date.now() + PAGE_WAIT_MS;
+  for (;;) {
+    const page = await win.webContents.executeJavaScript(PAGE_PROBE);
+    if (pageUp(page) || Date.now() >= until) return page;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
 module.exports = function smoke(win, outFile) {
   const found = { platform: process.platform, arch: process.arch, version: app.getVersion() };
   let done = false;
@@ -126,10 +162,8 @@ module.exports = function smoke(win, outFile) {
   setTimeout(() => { found.timeout = true; finish(false); }, 180000);
   win.webContents.once('did-finish-load', async () => {
     try {
-      // Give the page's own scripts a moment to run.
-      await new Promise((r) => setTimeout(r, 3000));
-      found.page = await win.webContents.executeJavaScript(
-        '({ title: document.title, desktop: !!(window.NiceDesktop && window.NiceDesktop.isDesktop), platform: window.NiceDesktop && window.NiceDesktop.platform, app: !!document.querySelector("#app, .app-main, main") })');
+      found.page = await pageCheck(win);
+      note();
       // The key store can stop to ask (a Keychain prompt nobody is there to
       // answer): that is a failure with a name, not a wait for the limit.
       found.encryption = await withTimeout(Promise.resolve(typeof safeStorage.isAsyncEncryptionAvailable === 'function'
@@ -143,11 +177,12 @@ module.exports = function smoke(win, outFile) {
       found.updates = updatesCheck();
       note();
       found.locked = await withTimeout(lockedCheck(), 20000, 'locked');
-      finish(!!(found.page && found.page.desktop && found.page.platform === process.platform
-        && found.encryption === true && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok' && found.locked === 'ok'));
+      finish(passed(found));
     } catch (e) {
       found.error = e.message;
       finish(false);
     }
   });
 };
+module.exports.passed = passed;
+module.exports.PAGE_PROBE = PAGE_PROBE;

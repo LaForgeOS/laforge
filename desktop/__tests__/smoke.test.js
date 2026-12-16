@@ -12,7 +12,9 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 const Module = require('module');
 
-function run({ encryption }) {
+const UP = { title: 'La Forge', desktop: true, platform: process.platform, app: true, scripts: true, view: true };
+
+function run({ encryption = async () => true, page = async () => UP } = {}) {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nice-smoke-')), 'out.json');
   const exit = vi.fn();
   const fakes = {
@@ -31,12 +33,12 @@ function run({ encryption }) {
   let smoke;
   try { smoke = require('../smoke.js'); } finally { Module._load = load; }
   let loaded;
-  const win = { webContents: { once: (_e, fn) => { loaded = fn; }, executeJavaScript: async () => ({ title: 'La Forge', desktop: true, platform: process.platform, app: true }) } };
+  const win = { webContents: { once: (_e, fn) => { loaded = fn; }, executeJavaScript: (code) => page(code) } };
   // Its own requires (node-pty, computer-host) happen while it runs.
   Module._load = function (request, ...rest) { return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : load.call(this, request, ...rest); };
   smoke(win, out);
   const finished = loaded();
-  return { out, exit, finished, restore: () => { Module._load = load; } };
+  return { out, exit, finished, smoke, restore: () => { Module._load = load; } };
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -58,6 +60,48 @@ describe('the start-up check', () => {
       expect(found.timeout).toBeUndefined();
       expect(t.exit).toHaveBeenCalledWith(1);
     } finally { t.restore(); }
+  });
+
+  it('does not pass on a window whose app never came up, though the bridge is there', async () => {
+    vi.useFakeTimers();
+    // The preload answered, the page's own scripts never ran: an empty window.
+    for (const page of [{ ...UP, scripts: false, view: false }, { ...UP, view: false }, { ...UP, scripts: false }, { ...UP, desktop: false }, { ...UP, platform: 'elsewhere' }]) {
+      const t = run({ page: async () => page });
+      try {
+        await vi.advanceTimersByTimeAsync(30000 + 2000);
+        await t.finished;
+        const found = JSON.parse(fs.readFileSync(t.out, 'utf8'));
+        expect(found.ok).toBe(false);
+        expect(found.page).toEqual(page);
+        // The rest is still checked, so the file says what else works.
+        expect(found.terminal).toBe('ok');
+        expect(t.exit).toHaveBeenCalledWith(1);
+      } finally { t.restore(); }
+    }
+  });
+
+  it('waits for a page that takes a while to draw its first screen', async () => {
+    vi.useFakeTimers();
+    let asked = 0;
+    const t = run({ page: async () => (++asked < 6 ? { ...UP, scripts: false, view: false } : UP) });
+    try {
+      await vi.advanceTimersByTimeAsync(6 * 500 + 1000);
+      await t.finished;
+      const found = JSON.parse(fs.readFileSync(t.out, 'utf8'));
+      expect(found.page).toEqual(UP);
+      expect(asked).toBe(6);
+    } finally { t.restore(); }
+  });
+
+  it('asks the page for its own globals and its first screen', () => {
+    const t = run();
+    t.restore();
+    expect(t.smoke.PAGE_PROBE).toMatch(/typeof Router !== "undefined"/);
+    expect(t.smoke.PAGE_PROBE).toMatch(/app-view/);
+    const all = { page: UP, encryption: true, terminal: 'ok', code: 'ok', computer: 'ok', updates: 'ok', locked: 'ok' };
+    expect(t.smoke.passed(all)).toBe(true);
+    for (const key of Object.keys(all)) expect(t.smoke.passed({ ...all, [key]: key === 'page' ? { ...UP, view: false } : 'failed' })).toBe(false);
+    expect(t.smoke.passed(null)).toBe(false);
   });
 
   it('does not pass on a key store that says anything but yes', async () => {
