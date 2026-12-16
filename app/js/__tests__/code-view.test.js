@@ -1378,6 +1378,16 @@ describe('CodeView agent tools', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('says what to do when the conversation has outgrown the model, not to send again', async () => {
+    const { model, el } = await started();
+    model.reply.resolve({ error: true, text: 'Error: prompt is too long: 214012 tokens > 200000 maximum', steps: [], done: false });
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(t => /grown too long/.test(t) && /new session/.test(t))).toBe(true);
+    expect(notes.some(t => /to send again/.test(t))).toBe(false);
+    expect(el.querySelector('#code-input').value).toBe('go');
+  });
+
   it('says so when a turn used every step, under the account of where it stands', async () => {
     const { model, el } = await started();
     model.reply.resolve({ text: 'I edited two files; the tests are still to run. Say continue.', steps: [], done: false, maxStepsReached: true, calls: [{ model: 'claude-4-7-opus', cost: { micros: 1000, tokens_in: 10, tokens_out: 1 } }] });

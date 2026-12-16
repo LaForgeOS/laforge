@@ -81,6 +81,32 @@ describe('CodeTools', () => {
     expect(r.note).toContain('long lines were cut');
   });
 
+  it('stops a read at a line once it is as long as one result may be, and says how to read on', async () => {
+    // 5,000 lines of 400 characters: 2 MB, which the host allows.
+    const line = 'x'.repeat(399);
+    const all = Array.from({ length: 5000 }, () => line).join('\n') + '\n';
+    const h = host({ read: vi.fn(async (p) => ({ path: p, content: all, startLine: 101, endLine: 5100, totalLines: 9000, encoding: 'utf8' })) });
+    window.NiceDesktop = { code: h };
+    const r = await ToolRegistry.execute('code-read', { path: 'big.js', offset: 100 });
+    expect(r.content.length).toBeLessThanOrEqual(CodeTools.READ_CHARS);
+    expect(r.content.endsWith(line + '\n')).toBe(true);
+    const lines = r.content.split('\n').length - 1;
+    expect(lines).toBe(Math.floor(CodeTools.READ_CHARS / 400));
+    expect(r.startLine).toBe(101);
+    expect(r.endLine).toBe(100 + lines);
+    expect(r.totalLines).toBe(9000);
+    // offset is 0-based, so the last line's number is where the next read starts.
+    expect(r.note).toContain('Read on with offset ' + r.endLine);
+    // One line longer than the whole budget still comes back, cut.
+    h.read.mockResolvedValueOnce({ path: 'min.js', content: 'y'.repeat(200000) + '\nz\n', startLine: 1, endLine: 2, totalLines: 2, encoding: 'utf8' });
+    const one = await ToolRegistry.execute('code-read', { path: 'min.js' });
+    expect(one.content.length).toBe(CodeTools.READ_CHARS);
+    expect(one.endLine).toBe(1);
+    // An ordinary file is untouched.
+    h.read.mockResolvedValueOnce({ path: 'a.js', content: 'a\nb\n', startLine: 1, endLine: 2, totalLines: 2, encoding: 'utf8' });
+    expect(await ToolRegistry.execute('code-read', { path: 'a.js' })).toEqual({ path: 'a.js', startLine: 1, endLine: 2, totalLines: 2, content: 'a\nb\n' });
+  });
+
   it('turns host errors into readable ones', async () => {
     window.NiceDesktop = { code: host({ edit: vi.fn(() => Promise.reject({ code: 'ENOMATCH', message: 'old_text not found' })) }) };
     await expect(ToolRegistry.execute('code-edit', { path: 'a', old_text: 'x', new_text: 'y' })).rejects.toThrow('old_text not found');

@@ -367,6 +367,43 @@ const AgentExecutor = (() => {
   const _STEP_LIMIT_ASK = 'You have used every step allowed for this reply. Call no more tools. In a few sentences, say what you did, what is left to do, and that the user can say "continue" to go on.';
   const _STEP_LIMIT_TEXT = 'I used every step allowed for one reply before finishing. Say "continue" and I will carry on from here.';
 
+  /* One tool result as the model gets it. It stays in the conversation and
+     goes out again with every later step, so a result of megabytes (a
+     connector's dump, a page) is cut, with a line that says so. */
+  const _OBSERVATION_MAX = 100000;
+  function _capObservation(text) {
+    const s = String(text == null ? '' : text);
+    if (s.length <= _OBSERVATION_MAX) return s;
+    return s.slice(0, _OBSERVATION_MAX) + '\n… [cut here: ' + (s.length - _OBSERVATION_MAX) + ' more characters did not fit. Ask for a smaller piece.]';
+  }
+
+  /* The conversation as one call can take it. A long one (Code keeps every
+     tool result) outgrows the model's context window, and then every call
+     is refused, the failed turn grows it further, and nothing can be sent.
+     Past _FIT_AT of the window, the oldest tool results go out as a line
+     saying they were left out, oldest first, until it fits; the latest
+     _FIT_KEEP are never touched. Only what is sent changes: the
+     conversation keeps everything, for a model with more room. A model
+     whose window is not known (one on the user's own key) is sent it all. */
+  const _FIT_AT = 0.8;
+  const _FIT_KEEP = 4;
+  const _RESULT_GONE = '[Result left out to save room. Run the tool again if you need it.]';
+  function _fitWindow(messages, modelId, tools) {
+    if (typeof ContextMeter === 'undefined' || !ContextMeter.windowFor || typeof TokenConfig === 'undefined' || !TokenConfig.estimateSendTokens) return messages;
+    const size = ContextMeter.windowFor(modelId);
+    if (!size) return messages;
+    const budget = size * _FIT_AT;
+    if (TokenConfig.estimateSendTokens(messages, { tools }) <= budget) return messages;
+    const out = messages.slice();
+    const holding = [];
+    out.forEach((m, i) => { if (m && Array.isArray(m.content) && m.content.some(p => p && p.type === 'tool_result')) holding.push(i); });
+    for (const i of holding.slice(0, Math.max(0, holding.length - _FIT_KEEP))) {
+      out[i] = { ...out[i], content: out[i].content.map(p => (p && p.type === 'tool_result' && String(typeof p.content === 'string' ? p.content : JSON.stringify(p.content || '')).length > _RESULT_GONE.length ? { ...p, content: _RESULT_GONE } : p)) };
+      if (TokenConfig.estimateSendTokens(out, { tools }) <= budget) break;
+    }
+    return out;
+  }
+
   async function _runReactLoop(params) {
     const {
       agentBlueprint, systemPrompt, toolsSchema, allowedTools, conversationMessages,
@@ -482,7 +519,7 @@ const AgentExecutor = (() => {
               const { result, images } = _splitToolImages(raw);
               stepImages = images;
               toolImages.push(...images.map(url => ({ url, for: block.id })));
-              observation = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+              observation = _capObservation(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
             } catch (err) {
               if (err && err.declined && stopped()) {
                 // Turned down because the run was called off, not by the user.
@@ -626,7 +663,7 @@ const AgentExecutor = (() => {
             // A reply in text form gets text back, so a tool's images are left
             // out here, with a note; never their data in the observation.
             const { result, images } = _splitToolImages(raw);
-            observation = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+            observation = _capObservation(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
             if (images.length || (raw && typeof raw === 'object' && Array.isArray(raw.__images))) observation += '\n' + _IMAGE_TEXT_PATH;
           } catch (err) {
             if (err && err.declined && stopped()) {
@@ -1109,7 +1146,7 @@ const AgentExecutor = (() => {
     const primaryModel = llmConfig.model || 'gemini-2-5-flash';
     const requestBody = {
       model:          primaryModel,
-      messages:       _prepToolImages(apiMessages, primaryModel),
+      messages:       _fitWindow(_prepToolImages(apiMessages, primaryModel), primaryModel, toolsSchema),
       temperature:    llmConfig.temperature || 0.3,
       max_tokens:     llmConfig.max_tokens || (ownKey ? undefined : 2048),
       // Blueprint-assigned model: if the user can't pay for it, fall back to
@@ -1180,7 +1217,7 @@ const AgentExecutor = (() => {
         const fbBody = fb.noTools
           ? { ...requestBody, model: fb.id, tools: undefined }
           : { ...requestBody, model: fb.id, tools: _capToolsForModel(fb.id, toolsSchema) };
-        fbBody.messages = _prepToolImages(apiMessages, fb.id);
+        fbBody.messages = _fitWindow(_prepToolImages(apiMessages, fb.id), fb.id, toolsSchema);
         const fbRes = await _invokeWithBackoff(fbBody, streamOpts);
         data  = fbRes.data;
         error = fbRes.error;
@@ -1938,5 +1975,5 @@ const AgentExecutor = (() => {
     else if (_IDLE_EVENTS.has(ev)) AgentActivity.markIdle(agentId);
   }
 
-  return { execute, converse, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages };
+  return { execute, converse, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages, _fitWindow };
 })();

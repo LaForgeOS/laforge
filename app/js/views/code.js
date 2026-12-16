@@ -48,6 +48,8 @@ const CodeView = (() => {
   const STOP_ICON = '<span class="code-stop-square" aria-hidden="true"></span>';
   const STOPPING_TEXT = 'Stopping. Code drops the reply when it arrives, and then you can send a new message.';
   const MAX_STEPS = 30;
+  // A provider refusing a conversation for its length, in the words they use.
+  const TOO_LONG = /prompt is too long|context[ _-]?(length|window)|maximum context|too many (input )?tokens|input is too long|exceeds? the (model'?s? )?(maximum |max )?(context|input|token)/i;
   const ASK_KEY_GRACE_MS = 700;   // a question just shown ignores Enter and Space this long
   // Only an image the browser made: a base64 JPEG or PNG data URL.
   const SHOT_URL = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/;
@@ -1080,7 +1082,7 @@ ${_esc(_draft)}</textarea>
     _lastThought = '';
     _paintSend();
     _paintWorking();
-    let turn = null, failure = null, back = false;
+    let turn = null, failure = null, back = false, tooLong = false;
     // Plan mode rides each message, since the system prompt is fixed when
     // the conversation starts; so does the news that it is over.
     const planNote = _mode === 'plan' ? PLAN_NOTE : _planTold ? PLAN_OFF : '';
@@ -1111,6 +1113,10 @@ ${_esc(_draft)}</textarea>
     else if (failure || (turn && turn.error)) {
       const why = (failure ? 'Something went wrong: ' + (failure.message || String(failure)) : String(turn.text || '').replace(/^Error:\s*/, 'Something went wrong: ')).trim() || 'Something went wrong';
       _addMsg({ role: 'note', error: true, text: /[.!?]$/.test(why) ? why : why + '.' });
+      // The provider's own words for "too much to read" mean nothing to
+      // most people, and sending again can't work: say what will.
+      tooLong = TOO_LONG.test(why);
+      if (tooLong) _addMsg({ role: 'note', text: 'This conversation has grown too long for the model. Start a new session from the session menu (your files stay as they are), or pick a model that takes more.' });
       back = !say && !_draft.trim();
     }
     else {
@@ -1139,7 +1145,7 @@ ${_esc(_draft)}</textarea>
     // left there.
     if (back) {
       _setBox(text);
-      _addMsg({ role: 'note', temp: true, text: 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : ', to send again.') }, false);
+      _addMsg({ role: 'note', temp: true, text: 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : tooLong ? '.' : ', to send again.') }, false);
     }
     _paintSend();
     _paintWorking();

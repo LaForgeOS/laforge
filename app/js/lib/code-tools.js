@@ -26,6 +26,11 @@
 const CodeTools = (() => {
   const READ_LIMIT = 2000;          // lines per read unless the agent asks for a slice
   const OUTPUT_FOR_MODEL = 12000;   // characters of command output the model sees per stream
+  // Characters of a file one read gives the model. Every result stays in
+  // the conversation and is sent again with each step, so one read of a
+  // large file (the host allows 2 MB) could fill the model's context by
+  // itself. Past this the read stops at a line and says how to read on.
+  const READ_CHARS = 60000;
 
   // Commands the agent runs carry tags starting with this, so the Code view
   // can show their output and stop them.
@@ -87,14 +92,30 @@ const CodeTools = (() => {
         required: ['path'],
       },
       run: (h, input) => h.read(input.path, { offset: input.offset || 0, limit: input.limit || READ_LIMIT }).then(r => {
+        // Whole lines up to READ_CHARS; always at least the first.
+        let content = String(r.content == null ? '' : r.content);
+        let endLine = r.endLine;
+        let more = '';
+        if (content.length > READ_CHARS) {
+          const lines = content.split('\n');
+          let kept = 0, chars = 0;
+          while (kept < lines.length && (kept === 0 || chars + lines[kept].length + 1 <= READ_CHARS)) { chars += lines[kept].length + 1; kept++; }
+          if (kept < lines.length) {
+            content = lines.slice(0, kept).join('\n') + '\n';
+            if (content.length > READ_CHARS) content = content.slice(0, READ_CHARS);
+            endLine = r.startLine + kept - 1;
+            more = `Lines ${r.startLine} to ${endLine} of ${r.totalLines}: the rest did not fit in one read. Read on with offset ${endLine}.`;
+          }
+        }
         const notes = [
+          more,
           r.encoding === 'lossy' ? 'Not exact UTF-8: some bytes could not be shown. Do not rewrite this file with write_file.' : '',
           r.linesCut ? 'Some very long lines were cut.' : '',
         ].filter(Boolean);
         return {
-          path: r.path, startLine: r.startLine, endLine: r.endLine, totalLines: r.totalLines,
+          path: r.path, startLine: r.startLine, endLine, totalLines: r.totalLines,
           ...(notes.length ? { note: notes.join(' ') } : {}),
-          content: r.content,
+          content,
         };
       }),
     },
@@ -646,7 +667,7 @@ const CodeTools = (() => {
     return want.every((w, i) => words[i] === w);
   }
 
-  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT,
+  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
     _test: { reset: () => { _elements = new Map(); } } };
 })();
 

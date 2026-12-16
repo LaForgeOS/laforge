@@ -907,6 +907,44 @@ describe('AgentExecutor', () => {
       spy.mockRestore();
     });
 
+    it('sends a conversation that outgrew the model\'s window with its oldest tool results left out', async () => {
+      // A window of 120,000 tokens, and tool results of 60,000 characters (about 15,000 tokens,
+      // counted with a margin) each: six of them pass four fifths of it, five do not.
+      const big = 'r'.repeat(60000);
+      const spy = vi.spyOn(ToolRegistry, 'execute').mockImplementation(async () => big);
+      const windowFor = vi.spyOn(ContextMeter, 'windowFor').mockReturnValue(120000);
+      try {
+        _scriptedResponses.push(toolTurn('w-a'), toolTurn('w-b'), toolTurn('w-c'), toolTurn('w-d'), toolTurn('w-e'), toolTurn('w-f'), answer('done'), answer('again'));
+        const controller = AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], keepToolTurns: true, maxSteps: 10 });
+        await controller.send('first');
+        const resultsOf = (req) => req.messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(p => p.type === 'tool_result');
+        const last = _capturedRequests[6];
+        const sent = resultsOf(last);
+        expect(sent).toHaveLength(6);
+        // The oldest is a line, and only as many as it takes; the rest are whole.
+        expect(sent[0].content).toMatch(/left out to save room/);
+        expect(sent.slice(1).every(r => r.content === big)).toBe(true);
+        expect(TokenConfig.estimateSendTokens(last.messages, { tools: last.tools })).toBeLessThanOrEqual(120000 * 0.8);
+        // Early on, when it all fitted, nothing was left out.
+        expect(resultsOf(_capturedRequests[2]).every(r => r.content === big)).toBe(true);
+        // The conversation itself keeps everything: a model with more room gets it all.
+        windowFor.mockReturnValue(2000000);
+        await controller.send('second');
+        expect(resultsOf(_capturedRequests[7]).every(r => r.content === big)).toBe(true);
+      } finally { spy.mockRestore(); windowFor.mockRestore(); }
+    });
+
+    it('cuts one enormous tool result, and says so', async () => {
+      const spy = vi.spyOn(ToolRegistry, 'execute').mockImplementation(async () => 'q'.repeat(2000000));
+      try {
+        _scriptedResponses.push(toolTurn('w-g'), answer('done'));
+        await AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], keepToolTurns: true }).send('first');
+        const result = _capturedRequests[1].messages.flatMap(m => Array.isArray(m.content) ? m.content : []).find(p => p.type === 'tool_result');
+        expect(result.content.length).toBeLessThan(100200);
+        expect(result.content).toContain('1900000 more characters did not fit');
+      } finally { spy.mockRestore(); }
+    });
+
     it('says what a turn cost when it ends in an error or is stopped while a tool runs', async () => {
       const paid = (r) => ({ ...r, cost: { micros: 1000, tokens_in: 5, tokens_out: 5 } });
       // Two charged calls, then the third fails.
