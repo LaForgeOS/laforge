@@ -10,6 +10,7 @@ runs its self-check (`desktop/smoke.js`) before publishing.
 |---|---|---|
 | Installer | DMG, Apple silicon and Intel | One-click installer (NSIS), x64 and Arm |
 | Signed | Developer ID (Nice Spaceship, Inc.), notarized by Apple, since 3.9.0 (`desktop-release.yml`; without its secrets a build is signed ad hoc and macOS asks for Open Anyway) | No: Windows shows "Windows protected your PC" on first run |
+| Updates | By itself, since the first release with `auto-update.js`: downloads in the background, installs on quit or on Restart (needs the Developer ID; an ad hoc build gets the banner) | A banner with a link to the download page |
 | Built and self-checked on | GitHub's macos-15 | GitHub's windows-latest |
 
 Anything that has to differ between the two goes in a small native helper or
@@ -25,12 +26,17 @@ difference, so nothing Mac-only ships without its Windows half being known.
 | Saved API keys | Encrypted by the system (Keychain) | Encrypted by the system (DPAPI) | `llm-host.js` `KeyStore` |
 | Folder safety checks | Knows `/Volumes` and `/System/Volumes/Data` | Drive letters; a file busy in another app is retried on rename | `code-host.js` |
 | Shortcuts in the built-in browser | Cmd | Ctrl | `browser-host.js` |
+| Updates | `electron-updater` from `releases/latest/download/latest-mac.yml` and the zips; Check for Updates downloads or offers Restart | Banner and Check for Updates link to the download page | `auto-update.js`, `update-check.js`, `main.js` |
 | Menu bar | La Forge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
 | Closing the last window | App stays running | App quits | `main.js` |
 | Sign-in banner | Doubles as the title bar: drags the window, clears the window buttons | Sits under the window's own title bar | `app.css` (`.desktop-mac .app-banners`) |
 | Computer control | Swift helper (`native/computer-helper.swift`), built on install with Xcode's tools: mouse and keyboard (CGEvent), the app under a point or in front, the focused field (Accessibility, to refuse password fields). Signed and notarized with the app. Needs Accessibility and Screen Recording, which a signed release keeps across updates (an ad hoc local build is asked again). Stop hotkey ⌘⇧Esc | C# helper (`native/computer-helper.cs`), built on install with the `csc.exe` that comes with Windows: SendInput, UI Automation for the focused field (IsPassword), integrity levels to refuse apps run as administrator. Asks for no permissions. Points converted to physical pixels (`screen.dipToScreenPoint`). Keys as virtual-key codes, `cmd` taken as ctrl. Stop hotkey Ctrl+Shift+F12. Both screens through Electron's `desktopCapturer` | `computer-host.js`, `native/`, `scripts/computer-helper.js`, `main.js` |
 
 ## Gaps
+
+- **Updating itself is proven only release to release.** The first release
+  with `auto-update.js` is installed by hand; the next one is the first to
+  arrive by itself. Releases before it show the banner.
 
 - **Desktop unit tests** run on Linux, Windows and Mac in CI (`ci.yml`, the
   `desktop` job). Some `code-host` tests are Unix-only and skip on Windows.

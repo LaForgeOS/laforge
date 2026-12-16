@@ -27,8 +27,17 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
   // App version (passed in by main.js: a sandboxed preload cannot require files)
   version: (process.argv.find(a => a.startsWith('--nice-version=')) || '').split('=')[1] || '',
 
-  /** Resolves to { current, latest, newer, url } for the newest release, or null when it couldn't tell. */
+  /** Resolves to { current, latest, newer, url } for the newest release, or null when it couldn't tell.
+   *  On a Mac that updates itself it also carries auto: true, and ready: true once the update has downloaded. */
   latestRelease: () => call('desktop:latest-release'),
+  /** Quits, installs the downloaded update and opens La Forge again; false when none is ready. */
+  installUpdate: () => call('desktop:install-update'),
+  /** fn({ current, latest }) when an update has downloaded. Returns an unsubscribe. */
+  onUpdateReady: (fn) => {
+    const listener = (_e, r) => fn(r);
+    ipcRenderer.on('desktop:update-ready', listener);
+    return () => ipcRenderer.removeListener('desktop:update-ready', listener);
+  },
 
   // Code: one folder the user picked, its files and a shell. Every call
   // resolves to its value or rejects with { code, message }.

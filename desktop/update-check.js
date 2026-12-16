@@ -1,8 +1,10 @@
 'use strict';
 /**
- * Whether a newer La Forge for Mac has been released. The app isn't signed
- * with a Developer ID, so macOS's updater can't install updates; instead the
- * page asks here and shows a banner that links to the download page.
+ * Whether a newer La Forge has been released. A Mac app signed with the
+ * Developer ID updates itself (auto-update.js) and asks here only for Check
+ * for Updates' fallback. The Windows app, and a Mac build that isn't signed,
+ * can't update themselves: the page asks here and shows a banner that links
+ * to the download page.
  *
  * Releases are GitHub releases tagged desktop-v<version>
  * (.github/workflows/desktop-release.yml). The answer is kept for six hours,

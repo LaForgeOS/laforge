@@ -49,10 +49,11 @@ describe('the desktop build config', () => {
   it('packs every desktop file main.js loads, and electron only as a dev dependency', () => {
     const c = load();
     const pkg = require('../package.json');
-    // The terminal's node-pty is the only module the built app carries.
-    // Optional: where it can't build (Linux without a compiler) the
-    // install still works and the terminal runs single commands.
-    expect(pkg.dependencies).toBeUndefined();
+    // The built app carries electron-updater (auto-update.js) and the
+    // terminal's node-pty. node-pty is optional: where it can't build (Linux
+    // without a compiler) the install still works and the terminal runs
+    // single commands.
+    expect(pkg.dependencies).toEqual({ 'electron-updater': expect.stringMatching(/^\d+\.\d+\.\d+$/) });
     expect(Object.keys(pkg.optionalDependencies)).toEqual(['node-pty']);
     expect(pkg.optionalDependencies['node-pty']).toMatch(/^\d+\.\d+\.\d+$/);
     expect(c.asarUnpack).toContain('node_modules/node-pty/**');
@@ -61,5 +62,19 @@ describe('the desktop build config', () => {
     const src = require('fs').readFileSync(require('path').join(__dirname, '../main.js'), 'utf8');
     for (const [, f] of src.matchAll(/require\('\.\/([\w-]+)'\)/g)) expect(c.files).toContain(f + '.js');
     expect(c.files).toContain('search-worker.js');
+  });
+
+  it('publishes zips and latest-mac.yml for a signed app to update itself from', () => {
+    const c = load();
+    expect(c.mac.target).toEqual([{ target: 'dmg', arch: ['arm64', 'x64'] }, { target: 'zip', arch: ['arm64', 'x64'] }]);
+    // The names carry no version, so the latest release's address finds them.
+    expect(c.mac.artifactName).toBe('LaForge-mac-${arch}.${ext}');
+    expect(c.publish).toEqual({ provider: 'generic', url: 'https://github.com/LaForgeOS/laforge/releases/latest/download' });
+  });
+
+  it('turns updating on only in a Developer ID build', () => {
+    expect(load().extraMetadata).toEqual({ autoUpdate: false });
+    expect(load({ CSC_LINK: 'MIIK...base64' }).extraMetadata).toEqual({ autoUpdate: true });
+    expect(load({ MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' }).extraMetadata).toEqual({ autoUpdate: true });
   });
 });

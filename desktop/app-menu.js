@@ -82,4 +82,23 @@ function updateMessage(answer) {
   return { message: 'La Forge is up to date', detail: `You have the latest version, ${answer.current}.`, download: false };
 }
 
-module.exports = { menuTemplate, updateMessage, LINKS };
+/* What Check for Updates says on a Mac that updates itself, from
+   auto-update.js's state ({ status, version }) after a check. Null when it
+   couldn't tell (an error): then updateMessage's answer, with its link to
+   the download page, is said instead. */
+function autoUpdateMessage(state, current) {
+  const v = state && state.version;
+  switch (state && state.status) {
+    case 'ready':
+      return { message: `La Forge ${v} is ready`, detail: 'Restart La Forge to finish updating. Your chats and settings stay.', restart: true };
+    case 'downloading':
+    case 'checking':
+      return { message: v ? `Downloading La Forge ${v}` : 'Checking for updates', detail: 'It installs when you next quit La Forge, or choose Check for Updates again to restart once it’s ready.', restart: false };
+    case 'idle':
+      return { message: 'La Forge is up to date', detail: `You have the latest version, ${current}.`, restart: false };
+    default:
+      return null;
+  }
+}
+
+module.exports = { menuTemplate, updateMessage, autoUpdateMessage, LINKS };
