@@ -64,7 +64,16 @@ describe('the bundle', () => {
   // 'use strict' at the top of the first script would make every script
   // after it strict as well.
   it('has no script that opens with a directive', () => {
-    expect(sources.filter(s => /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*['"]use strict['"]/.test(s.text)).map(s => s.f)).toEqual([]);
+    // The script's text after the comments it opens with.
+    const firstCode = (text) => {
+      let rest = text.trimStart();
+      for (;;) {
+        const end = rest.startsWith('/*') ? rest.indexOf('*/') + 2 : rest.startsWith('//') ? rest.indexOf('\n') + 1 : 0;
+        if (end < 2) return rest;
+        rest = rest.slice(end).trimStart();
+      }
+    };
+    expect(sources.filter(s => /^['"]use strict['"]/.test(firstCode(s.text))).map(s => s.f)).toEqual([]);
   });
 
   // The next script's first token must not continue the last statement of
@@ -74,11 +83,12 @@ describe('the bundle', () => {
   });
 
   it('keeps every module under its own name once minified', () => {
-    const lost = declared.filter(d => !new RegExp(`(?:\\bconst |,)${d.name.replace(/\$/g, '\\$')}=`).test(min));
+    // esbuild folds neighbouring declarations into one: const A=...,B=...
+    const lost = declared.filter(d => !min.includes(`const ${d.name}=`) && !min.includes(`,${d.name}=`));
     expect(lost).toEqual([]);
     // The two modules written as (function (root, factory) {...}) set their
     // names on the window instead.
-    for (const name of ['DocsContent', 'ModelCatalog', 'LLM_MODELS']) expect(min).toMatch(new RegExp(`\\.${name}=`));
+    for (const name of ['DocsContent', 'ModelCatalog', 'LLM_MODELS']) expect(min).toContain(`.${name}=`);
   });
 
   it('is smaller than what it replaces', () => {
