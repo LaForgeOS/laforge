@@ -77,7 +77,7 @@ describe('a server on this computer, with no key', () => {
     expect(fetch.mock.calls[0][0]).toBe('http://localhost:11434/v1/models');
     expect(fetch.mock.calls[0][1].headers).toEqual({});
 
-    expect((fs.statSync(epFile).mode & 0o777).toString(8)).toBe('600');
+    if (process.platform !== 'win32') expect((fs.statSync(epFile).mode & 0o777).toString(8)).toBe('600'); // no Unix permission bits on Windows
     expect(fs.existsSync(file)).toBe(false);
     const listed = host.providers().find(p => p.custom);
     expect(listed).toEqual({ id: out.id, label: 'Ollama', hasKey: true, custom: true, base: 'http://localhost:11434/v1', keyed: false });

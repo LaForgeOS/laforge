@@ -503,7 +503,16 @@ class Workspace {
     if (typeof p !== 'string') throw new CodeHostError('EINVAL', 'Path must be a string.');
     if (p.includes('\0')) throw new CodeHostError('EINVAL', 'Path contains a NUL byte.');
     const abs = path.resolve(this.root, p || '.');
-    if (!_isInside(this.root, abs)) throw new CodeHostError('EOUTSIDE', 'Path is outside the workspace: ' + p);
+    if (!_isInside(this.root, abs)) {
+      // The same folder can be written more than one way: a Windows short
+      // name (C:\Users\RUNNER~1) for the long one the workspace keeps. Judged
+      // by where it really leads, such a path is inside; any failure on the
+      // way is the same refusal, so nothing is learnt about other folders.
+      let real = null;
+      try { real = await _realish(abs); } catch { /* refused below */ }
+      if (!real || !_isInside(this.root, real)) throw new CodeHostError('EOUTSIDE', 'Path is outside the workspace: ' + p);
+      return real;
+    }
     const real = await _realish(abs);
     if (!_isInside(this.root, real)) throw new CodeHostError('EOUTSIDE', 'Path leads outside the workspace: ' + p);
     return real;
