@@ -61,9 +61,13 @@ func frontmostPid() -> pid_t? {
 
 // The app whose window is on top at a point, front to back as the window
 // server lists them. The menu bar belongs to the app in front.
-func pidAt(_ p: CGPoint) -> pid_t? {
+func pidAt(_ p: CGPoint) -> pid_t? { return hitAt(p).pid }
+
+// The same, and whether the point is in the menu bar (the window server's
+// own window): its commands do what keys do, so the app says so.
+func hitAt(_ p: CGPoint) -> (pid: pid_t?, menuBar: Bool) {
   let opts: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-  guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { return nil }
+  guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { return (nil, false) }
   for w in list {
     guard let b = w[kCGWindowBounds as String] as? NSDictionary,
           let rect = CGRect(dictionaryRepresentation: b),
@@ -72,11 +76,11 @@ func pidAt(_ p: CGPoint) -> pid_t? {
     guard let owner = num(w[kCGWindowOwnerPID as String]) else { continue }
     let pid = pid_t(owner)
     let ownerName = w[kCGWindowOwnerName as String] as? String ?? ""
-    if ownerName == "Window Server" { return frontmostPid() }
-    return pid
+    if ownerName == "Window Server" { return (frontmostPid(), true) }
+    return (pid, false)
   }
   // The desktop itself: Finder draws it.
-  return NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier
+  return (NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier, false)
 }
 
 // Refuses when the app that would get the input is not the one approved.
@@ -228,6 +232,9 @@ func focusInfo() -> [String: Any] {
 }
 
 func findApp(_ name: String) -> URL? {
+  // A name or a bundle id, never a path: only what is installed in the
+  // folders below can be opened.
+  if name.contains("/") || name.contains("..") { return nil }
   let ws = NSWorkspace.shared
   if name.contains("."), !name.contains("/"), let u = ws.urlForApplication(withBundleIdentifier: name) { return u }
   let fm = FileManager.default
@@ -261,8 +268,11 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     return appInfo(pid)
   case "appAt":
     let p = try point(req)
-    guard let pid = pidAt(p) else { return [:] }
-    return appInfo(pid)
+    let hit = hitAt(p)
+    guard let pid = hit.pid else { return [:] }
+    var info = appInfo(pid)
+    if hit.menuBar { info["menuBar"] = true }
+    return info
   case "cursor":
     let c = cursor()
     return ["x": Double(c.x), "y": Double(c.y)]
