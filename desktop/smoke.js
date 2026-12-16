@@ -130,8 +130,10 @@ module.exports = function smoke(win, outFile) {
       await new Promise((r) => setTimeout(r, 3000));
       found.page = await win.webContents.executeJavaScript(
         '({ title: document.title, desktop: !!(window.NiceDesktop && window.NiceDesktop.isDesktop), platform: window.NiceDesktop && window.NiceDesktop.platform, app: !!document.querySelector("#app, .app-main, main") })');
-      found.encryption = typeof safeStorage.isAsyncEncryptionAvailable === 'function'
-        ? await safeStorage.isAsyncEncryptionAvailable() : safeStorage.isEncryptionAvailable();
+      // The key store can stop to ask (a Keychain prompt nobody is there to
+      // answer): that is a failure with a name, not a wait for the limit.
+      found.encryption = await withTimeout(Promise.resolve(typeof safeStorage.isAsyncEncryptionAvailable === 'function'
+        ? safeStorage.isAsyncEncryptionAvailable() : safeStorage.isEncryptionAvailable()), 20000, 'encryption');
       note();
       found.terminal = await withTimeout(ptyCheck(), 20000, 'terminal');
       note();
@@ -142,7 +144,7 @@ module.exports = function smoke(win, outFile) {
       note();
       found.locked = await withTimeout(lockedCheck(), 20000, 'locked');
       finish(!!(found.page && found.page.desktop && found.page.platform === process.platform
-        && found.encryption && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok' && found.locked === 'ok'));
+        && found.encryption === true && found.terminal === 'ok' && found.code === 'ok' && found.computer === 'ok' && found.updates === 'ok' && found.locked === 'ok'));
     } catch (e) {
       found.error = e.message;
       finish(false);
