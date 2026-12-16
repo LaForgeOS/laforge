@@ -1220,6 +1220,23 @@ describe('Code CSS', () => {
     expect(scroller.style.getPropertyValue('scroll-padding-bottom')).toBe(foot.getPropertyValue('height'));
   });
 
+  it('keeps Back to files over the line numbers, and in view when a file is scrolled sideways', () => {
+    const hdr = rule('.code-file-hdr').style;
+    const nums = rule('.code-file-nums').style;
+    expect(hdr.getPropertyValue('position')).toBe('sticky');
+    expect(parseFloat(hdr.getPropertyValue('top'))).toBe(0);
+    expect(parseFloat(hdr.getPropertyValue('left'))).toBe(0);
+    expect(nums.getPropertyValue('position')).toBe('sticky');
+    expect(Number(hdr.getPropertyValue('z-index'))).toBeGreaterThan(Number(nums.getPropertyValue('z-index')));
+  });
+
+  it('stops a deep folder\'s indent from taking the whole row', () => {
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../css/app.css'), 'utf8');
+    const row = css.slice(css.indexOf('.code-tree-row {'), css.indexOf('}', css.indexOf('.code-tree-row {')));
+    expect(row).toMatch(/min\(var\(--depth, 0\), \d+\) \* 14px/);
+    expect(row).not.toMatch(/calc\(12px \+ var\(--depth/);
+  });
+
   it('runs the view to the foot of the screen on phones, clear of the home indicator', () => {
     const inset = rule('.app-main:has(.code-view)', '(max-width:768px)').style.getPropertyValue('padding-bottom');
     expect(inset).toBe('env(safe-area-inset-bottom, 0px)');
