@@ -94,14 +94,8 @@
     </ul>
 
     <h3>The first time you open it</h3>
-    <p>We haven't signed La Forge with an Apple developer certificate yet. So macOS says it can't check the app for malware, and won't open it. To open it anyway:</p>
-    <ul>
-      <li>Click <strong>Done</strong> on that message.</li>
-      <li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, and scroll down to Security.</li>
-      <li>Next to the line about La Forge, click <strong>Open Anyway</strong>, then confirm with your password or Touch ID.</li>
-    </ul>
-    <p>You only do this once. If you prefer Terminal, this command does the same:</p>
-    <p><code>xattr -dr com.apple.quarantine "/Applications/La Forge.app"</code></p>
+    <p>macOS asks if you're sure you want to open an app downloaded from the internet. Click <strong>Open</strong>. La Forge is signed by its developer, Nice Spaceship, Inc., and checked by Apple, so that's all it takes.</p>
+    <p>If macOS instead says it can't check La Forge for malware, your copy is from before version 3.9.0, when the app wasn't signed yet. Download it again from this page and replace the one in Applications.</p>
 
     <h2 id="windows">Windows</h2>
     <div class="actions">
