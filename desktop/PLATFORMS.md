@@ -9,7 +9,7 @@ runs its self-check (`desktop/smoke.js`) before publishing.
 | | Mac | Windows |
 |---|---|---|
 | Installer | DMG, Apple silicon and Intel | One-click installer (NSIS), x64 and Arm |
-| Signed | No (on purpose) | No: Windows shows "Windows protected your PC" on first run |
+| Signed | Developer ID, notarized by Apple, once the release secrets are set (`desktop-release.yml`); until then ad hoc, and macOS asks for Open Anyway | No: Windows shows "Windows protected your PC" on first run |
 | Built and self-checked on | GitHub's macos-15 | GitHub's windows-latest |
 
 Anything that has to differ between the two goes in a small native helper or
