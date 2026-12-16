@@ -12,12 +12,16 @@
    their environment is set:
      MAC_SIGN_IDENTITY   the Developer ID Application certificate's name in
                          the keychain, e.g. "Developer ID Application: Name (TEAMID)"
+     CSC_LINK, CSC_KEY_PASSWORD
+                         or the certificate itself, as a base64 .p12 and its
+                         password (how the release workflow hands it over);
+                         electron-builder finds the Developer ID in it
      APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
                          notarize with an Apple ID (or APPLE_API_KEY,
                          APPLE_API_KEY_ID, APPLE_API_ISSUER for an API key)
    A signed build is notarized too, and fails if those are missing or half
    set, rather than quietly shipping unnotarized.  */
-const signing = !!process.env.MAC_SIGN_IDENTITY;
+const signing = !!(process.env.MAC_SIGN_IDENTITY || process.env.CSC_LINK);
 
 // Computer control's helper (native/computer-helper.swift), built by
 // scripts/computer-helper.js when desktop/ is installed on a Mac. A Mac
@@ -74,9 +78,9 @@ module.exports = {
     // Signed with the app (ad hoc), as Contents/Resources/laforge-computer.
     extraResources: [{ from: 'native/bin/laforge-computer', to: 'laforge-computer' }],
     artifactName: 'LaForge-mac-${arch}.${ext}',
-    // "-": sign ad hoc, with no certificate. Set MAC_SIGN_IDENTITY to sign
-    // with a Developer ID.
-    identity: signing ? process.env.MAC_SIGN_IDENTITY : '-',
+    // "-": sign ad hoc, with no certificate. With a Developer ID (by name,
+    // or found in CSC_LINK when undefined) it signs, hardens and notarizes.
+    identity: signing ? (process.env.MAC_SIGN_IDENTITY || undefined) : '-',
     hardenedRuntime: signing,
     entitlements: 'build/entitlements.mac.plist',
     entitlementsInherit: 'build/entitlements.mac.plist',

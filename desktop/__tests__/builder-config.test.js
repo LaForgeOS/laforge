@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const PATH = '../electron-builder.config.js';
-const ENV = ['MAC_SIGN_IDENTITY'];
+const ENV = ['MAC_SIGN_IDENTITY', 'CSC_LINK'];
 const load = (env = {}) => {
   for (const k of ENV) delete process.env[k];
   Object.assign(process.env, env);
@@ -28,6 +28,13 @@ describe('the desktop build config', () => {
     expect(mac.notarize).toBe(true);
     const plist = require('fs').readFileSync(require('path').join(__dirname, '..', mac.entitlements), 'utf8');
     expect(plist).toContain('com.apple.security.device.audio-input');
+  });
+
+  it('signs with the certificate CI hands over, letting electron-builder find its Developer ID', () => {
+    const { mac } = load({ CSC_LINK: 'MIIK...base64' });
+    expect(mac.identity).toBeUndefined();
+    expect(mac.hardenedRuntime).toBe(true);
+    expect(mac.notarize).toBe(true);
   });
 
   it('ships every folder nice://app/ serves, without tests, bundles or dotfiles', () => {
