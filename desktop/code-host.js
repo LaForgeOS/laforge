@@ -425,6 +425,7 @@ class Workspace {
     this.root = root;
     this._procs = new Map();    // run id → record, while the command runs or its process group lingers
     this._searches = new Set(); // searches from call to answer, each { stop }
+    this._writing = new Map();           // file → its last change, while one is under way
     this._gen = 0;              // bumped by killAll: work that was on its way must not start after it
   }
 
@@ -640,7 +641,9 @@ class Workspace {
       }
     }
     const tmp = path.join(dir, '.nice-' + crypto.randomBytes(4).toString('hex') + '.tmp');
-    const fh = await fsp.open(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | O_NOFOLLOW, 0o666);
+    // Over a file that exists, the copy starts private: until it gets the
+    // file's own mode below, it must not be more readable than the file is.
+    const fh = await fsp.open(tmp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | O_NOFOLLOW, mode != null ? 0o600 : 0o666);
     let id = null;
     let now = null;
     let placed = false;
@@ -724,7 +727,23 @@ class Workspace {
    * LF line ends are written as CRLF (convertedToCrlf) unless lineEndings
    * is 'keep'.
    */
-  async writeFile(p, content, { overwrite = false, lineEndings = null } = {}) {
+  /* Changes to one file run one after another: two at once would each
+     read the file as it was, and the second to finish would undo the first. */
+  async _oneAtATime(p, fn) {
+    let key;
+    // A path that can't be resolved is refused by the change itself.
+    try { key = await this.resolve(p); } catch { return fn(); }
+    const before = this._writing.get(key) || Promise.resolve();
+    const run = before.then(fn);
+    const tail = run.catch(() => {});
+    this._writing.set(key, tail);
+    tail.then(() => { if (this._writing.get(key) === tail) this._writing.delete(key); });
+    return run;
+  }
+
+  writeFile(p, content, opts) { return this._oneAtATime(p, () => this._writeFile(p, content, opts)); }
+
+  async _writeFile(p, content, { overwrite = false, lineEndings = null } = {}) {
     if (typeof content !== 'string') throw new CodeHostError('EINVAL', 'Content must be a string.');
     const tooBig = (n) => new CodeHostError('ETOOBIG', `Content is ${n} bytes; the limit is ${MAX_WRITE_BYTES}.`);
     if (Buffer.byteLength(content, 'utf8') > MAX_WRITE_BYTES) throw tooBig(Buffer.byteLength(content, 'utf8'));
@@ -770,7 +789,9 @@ class Workspace {
    * that line end CRLF, so no bare LF goes into a CRLF line. A file with a
    * real mix of line ends is matched as it is.
    */
-  async editFile(p, oldText, newText, { replaceAll = false } = {}) {
+  editFile(p, oldText, newText, opts) { return this._oneAtATime(p, () => this._editFile(p, oldText, newText, opts)); }
+
+  async _editFile(p, oldText, newText, { replaceAll = false } = {}) {
     if (typeof oldText !== 'string' || typeof newText !== 'string') throw new CodeHostError('EINVAL', 'Old and new text must be strings.');
     if (!oldText) throw new CodeHostError('EINVAL', 'Old text is empty.');
     if (oldText === newText) throw new CodeHostError('EINVAL', 'Old and new text are the same.');
@@ -932,6 +953,10 @@ class Workspace {
     const timeout = _num(timeoutMs, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS);
     const gen = this._gen;
     const dir = await this.resolve(cwd == null ? '.' : cwd);
+    // Said here: spawn would blame the shell ("spawn /bin/zsh ENOENT").
+    const st = await fsp.stat(dir).catch(() => null);
+    if (!st) throw new CodeHostError('ENOENT', 'No such folder: ' + cwd);
+    if (!st.isDirectory()) throw new CodeHostError('ENOTDIR', 'Not a folder: ' + cwd);
     const pathVar = await _commandPath();
     if (gen !== this._gen) throw _stopped();
     // The page can call a run off before it has an id (Stop pressed while the

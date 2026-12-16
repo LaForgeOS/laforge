@@ -176,9 +176,17 @@ function _endpointProvider(e) {
 class EndpointStore {
   constructor(file) { this.file = file; }
 
-  _load() {
+  // forWrite: the list is about to be saved back. A file that is there
+  // but can't be read just now must not be taken for an empty one, or the
+  // save would write over every server in it.
+  _load({ forWrite = false } = {}) {
+    let text;
+    try { text = fs.readFileSync(this.file, 'utf8'); } catch (e) {
+      if (forWrite && e && e.code !== 'ENOENT') fail('ENOSTORE', 'Your saved servers could not be read just now, so nothing was changed. Try again.');
+      return [];
+    }
     try {
-      const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      const data = JSON.parse(text);
       return (Array.isArray(data) ? data : []).filter(e => e && ENDPOINT_ID.test(e.id) && typeof e.base === 'string' && typeof e.label === 'string');
     } catch { return []; }
   }
@@ -196,14 +204,14 @@ class EndpointStore {
   map() { return new Map(this._load().map(e => [e.id, _endpointProvider(e)])); }
 
   add(entry) {
-    const list = this._load();
+    const list = this._load({ forWrite: true });
     if (list.length >= MAX_ENDPOINTS) fail('EINVAL', 'You have ' + MAX_ENDPOINTS + ' servers already. Remove one first.');
     list.push(entry);
     this._save(list);
   }
 
   remove(id) {
-    const list = this._load();
+    const list = this._load({ forWrite: true });
     const next = list.filter(e => e.id !== id);
     if (next.length === list.length) return false;
     this._save(next);
@@ -256,9 +264,16 @@ class KeyStore {
     return buf.toString('base64');
   }
 
-  _load() {
+  // forWrite: as for the servers above, so one failed read can't lose
+  // every saved key.
+  _load({ forWrite = false } = {}) {
+    let text;
+    try { text = fs.readFileSync(this.file, 'utf8'); } catch (e) {
+      if (forWrite && e && e.code !== 'ENOENT') fail('ENOSTORE', 'Your saved keys could not be read just now, so nothing was changed. Try again.');
+      return {};
+    }
     try {
-      const data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      const data = JSON.parse(text);
       return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
     } catch { return {}; }
   }
@@ -286,7 +301,7 @@ class KeyStore {
     if (out.shouldReEncrypt) {
       try {
         const fresh = await this._encrypt(key);
-        const data = this._load();
+        const data = this._load({ forWrite: true });
         if (data[provider] === enc) { data[provider] = fresh; this._save(data); }
       } catch {}
     }
@@ -296,13 +311,13 @@ class KeyStore {
   async set(provider, key) {
     if (!(await this._available())) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
     const enc = await this._encrypt(key);
-    const data = this._load();
+    const data = this._load({ forWrite: true });
     data[provider] = enc;
     this._save(data);
   }
 
   clear(provider) {
-    const data = this._load();
+    const data = this._load({ forWrite: true });
     if (!(provider in data)) return false;
     delete data[provider];
     this._save(data);
@@ -335,21 +350,26 @@ function _errorFor(status, body, key, label) {
   return new LlmHostError('EPROVIDER', label + ' answered ' + status + (msg ? ': ' + msg : '.'), status);
 }
 
-async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key, label, timeoutMs = TIMEOUT_MS }) {
-  let res;
+/* `signal` stops the request (ESTOPPED), while it is being sent and while
+   its reply is being read. */
+async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key, label, timeoutMs = TIMEOUT_MS, signal }) {
+  if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
+  let res, text;
   try {
     res = await fetchFn(url, {
       method,
       headers: body ? { 'content-type': 'application/json', ...headers } : headers,
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
     });
+    // The reply can stall or break part way too.
+    text = await res.text();
   } catch (e) {
+    if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
     const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
     const why = (e && e.cause && e.cause.code) || (e && e.message);
     fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(why, key) + (why === 'ECONNREFUSED' ? '. Is it running?' : ''));
   }
-  const text = await res.text();
   if (!res.ok) throw _errorFor(res.status, text, key, label);
   try { return JSON.parse(text); }
   catch { fail('EPROVIDER', label + ' sent a reply that is not JSON.'); }
@@ -884,9 +904,12 @@ async function _prepare(store, body, endpoints) {
   return { body, provider, model, p, key, auth };
 }
 
-async function chat(fetchFn, store, request, endpoints) {
+async function chat(fetchFn, store, request, endpoints, { signal } = {}) {
   const prepared = await _prepare(store, request, endpoints);
-  const { provider, model, p, auth } = prepared;
+  const { provider, model, p } = prepared;
+  if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
+  // Every request this reply makes carries the stop with it.
+  const auth = signal ? { ...prepared.auth, signal } : prepared.auth;
   let body = prepared.body;
   if (body.web_search === true) {
     // A reply with tools of its own doesn't search (as on nice-ai).
@@ -927,6 +950,7 @@ async function _plainChat(fetchFn, p, auth, model, body) {
 
 // The providers whose replies come streamed; the rest answer whole.
 const STREAMS = new Set(['anthropic', 'openai', 'google']);
+const EVENT_MAX_CHARS = 8 * 1024 * 1024;   // one event of a stream: far more than any real one
 
 /* Server-Sent Events from a response, one parsed `data:` JSON at a time
    (with its `event:` name), until the body ends. `[DONE]` comes as null. */
@@ -945,6 +969,8 @@ async function* _events(res, signal) {
       held = '';
       if (!done && text.endsWith('\r')) { held = '\r'; text = text.slice(0, -1); }
       buf += text.replace(/\r\n?/g, '\n');
+      // An event that never ends would fill the app's memory.
+      if (buf.length > EVENT_MAX_CHARS && buf.indexOf('\n\n') === -1) fail('ECUTOFF', 'The reply was cut off: part of it was too long to read.');
       // At the end, a last event with no blank line after it still counts.
       if (done && buf.trim()) buf += '\n\n';
       let cut;
@@ -1058,7 +1084,7 @@ async function chatStream(fetchFn, store, request, { onText, signal } = {}, endp
   const { body, provider, model, p, key, auth } = await _prepare(store, request, endpoints);
   // Tools and web searches come whole, as on nice-ai; so do the providers
   // this doesn't stream yet. Custom endpoints stream as OpenAI does.
-  if (body.web_search === true || (Array.isArray(body.tools) && body.tools.length) || !(STREAMS.has(provider) || p.custom)) return chat(fetchFn, store, request, endpoints);
+  if (body.web_search === true || (Array.isArray(body.tools) && body.tools.length) || !(STREAMS.has(provider) || p.custom)) return chat(fetchFn, store, request, endpoints, { signal });
   if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
   const opts = { headers: auth.headers, key, label: p.label, signal };
   let res;
@@ -1115,8 +1141,12 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       const p = _endpointProvider({ id, label: name, base: url });
       const models = await listModels(fetchFn, p, k || null);
       if (!models.length) fail('EPROVIDER', name + ' answered, but lists no models. Load or download a model there, then try again.');
-      if (k) await store.set(id, k);
+      // The server first (it may be one too many), then its key: neither
+      // is left behind without the other.
       endpoints.add({ id, label: name, base: url });
+      if (k) {
+        try { await store.set(id, k); } catch (e) { try { endpoints.remove(id); } catch {} throw e; }
+      }
       return { id, label: name, base: url, models };
     },
     async models(providerId) {

@@ -19,6 +19,10 @@ const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
 
+// The built app leaves when it is started with a debugging switch: nothing
+// outside it gets to drive its page (app-protocol.js says why).
+if (AppProtocol.drivenFromOutside({ packaged: app.isPackaged, testBuild: require('./package.json').testBuild === true, hasSwitch: (s) => app.commandLine.hasSwitch(s) })) app.exit(1);
+
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
 // item that encrypts its saved keys are named after app.getName(). The
 // development app has always used the package name, so the built app, shown
@@ -34,7 +38,10 @@ app.setAboutPanelOptions({ applicationName: 'La Forge', applicationVersion: requ
 // shows the first one's window instead.
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => {
-  if (!mainWindow) return;
+  // Before the app is ready there is no window to show yet: it opens its own.
+  if (!app.isReady()) return;
+  // On a Mac the app stays running with its window closed: open it again.
+  if (!mainWindow) { createWindow(); return; }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -187,6 +194,9 @@ function createWindow() {
     _closeBrowser(contentsId);
     _closeComputer(contentsId);
     mainWindow = null;
+    // Computer control's bar is a window too: left behind, hidden, it
+    // would keep the app from quitting on Windows once this one is closed.
+    if (_bar) { _bar.destroy(); _bar = null; }
   });
 }
 
@@ -569,7 +579,8 @@ async function _askApp(appInfo, tier) {
   const r = await dialog.showMessageBox({
     type: 'question',
     buttons: ['Allow', 'Don’t allow'],
-    defaultId: 0,
+    // Return says no: a key meant for another app must never say yes here.
+    defaultId: 1,
     cancelId: 1,
     message: 'Let Code control ' + name + '?',
     detail: (tier === 'click'
@@ -696,7 +707,7 @@ function navigateTo(hash) {
   mainWindow.show();
   // Sanitize hash to prevent JS injection via executeJavaScript
   const safeHash = hash.replace(/[^#/\w-]/g, '');
-  mainWindow.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(safeHash)};`);
+  mainWindow.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(safeHash)};`).catch(() => {});
 }
 
 // Desktop notifications bridge
@@ -776,8 +787,10 @@ app.whenReady().then(() => {
   createTray();
   if (autoUpdate && !process.env.LAFORGE_SMOKE_OUT) autoUpdate.start();
 
+  // A click on the Dock icon with the window closed opens it again. Not
+  // by counting windows: computer control's bar is one too.
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (!mainWindow) createWindow();
   });
 });
 

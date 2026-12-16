@@ -347,7 +347,11 @@ describe('the computer host', () => {
   it('presses keys as key codes and flags in the app in front', async () => {
     const t = setup();
     await t.host.act('key', { keys: 'cmd+s', repeat: 2 });
-    expect(t.sent('key')[0]).toEqual({ keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd }], repeat: 2, expectPid: 101 });
+    // One press a call, so the helper checks the app in front before each.
+    expect(t.sent('key')).toEqual([
+      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd }], repeat: 1, expectPid: 101 },
+      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd }], repeat: 1, expectPid: 101 },
+    ]);
   });
 
   it('asks about the app a drag drops into too', async () => {
@@ -462,6 +466,234 @@ describe('the helper process', () => {
   });
 });
 
+describe('what the test round found', () => {
+  // What the helper was sent, also when a test gives it answers of its own.
+  const sentTo = (t, cmd) => t.helper.call.mock.calls.filter(c => c[0] === cmd).map(c => c[1]);
+
+  it('sends each key press on its own, and stops the sequence when another app comes forward', async () => {
+    const t = setup();
+    let presses = 0;
+    t.helper.call.mockImplementation(async (cmd, args) => {
+      if (cmd === 'info') return { trusted: true };
+      if (cmd === 'frontmost') return t.apps.textedit;
+      if (cmd === 'focus') return { role: 'AXTextArea' };
+      if (cmd === 'key') {
+        expect(args.keys).toHaveLength(1);
+        expect(args.repeat).toBe(1);
+        // As the helper does: the second press finds Terminal in front.
+        if (++presses === 2) throw new Error('EMOVED:Terminal');
+      }
+      return {};
+    });
+    await expect(t.host.act('key', { keys: 'cmd+Tab c u r l Return' })).rejects.toMatchObject({ code: 'EMOVED' });
+    expect(presses).toBe(2);
+  });
+
+  it('stops between key presses when the user stops it', async () => {
+    const t = setup();
+    let presses = 0;
+    t.helper.call.mockImplementation(async (cmd) => {
+      if (cmd === 'info') return { trusted: true };
+      if (cmd === 'frontmost') return t.apps.textedit;
+      if (cmd === 'key' && ++presses === 3) t.host.stop();
+      return {};
+    });
+    await expect(t.host.act('key', { keys: 'Down', repeat: 100 })).rejects.toMatchObject({ code: 'ESTOPPED' });
+    expect(presses).toBe(3);
+  });
+
+  it('never presses character keys into a password field', async () => {
+    const t = setup();
+    t.state.focus = { role: 'AXTextField', subrole: 'AXSecureTextField' };
+    await expect(t.host.act('key', { keys: 'h u n t e r 2' })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    expect(t.sent('key')).toEqual([]);
+    // Shortcuts and keys that type nothing still work there.
+    await t.host.act('key', { keys: 'cmd+a Tab' });
+    expect(t.sent('key')).toHaveLength(2);
+  });
+
+  it('looks at the field again after a key that may have moved to another one', async () => {
+    const t = setup();
+    let fields = 0;
+    t.helper.call.mockImplementation(async (cmd) => {
+      if (cmd === 'info') return { trusted: true };
+      if (cmd === 'frontmost') return t.apps.textedit;
+      if (cmd === 'focus') return ++fields === 1 ? { role: 'AXTextField', title: 'Email' } : { role: 'AXTextField', subrole: 'AXSecureTextField' };
+      return {};
+    });
+    await expect(t.host.act('key', { keys: 'a b Tab c' })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    // a, b and Tab went; c did not.
+    expect(sentTo(t, 'key')).toHaveLength(3);
+  });
+
+  it('refuses keys that spell a card number', async () => {
+    const t = setup();
+    await expect(t.host.act('key', { keys: '4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1' })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    expect(t.sent('key')).toEqual([]);
+  });
+
+  it('types nothing when it can\'t tell which field has the keyboard', async () => {
+    const t = setup();
+    t.state.fail = ['focus', 'The computer-control helper did not answer.'];
+    await expect(t.host.act('type', { text: 'hello' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    await expect(t.host.act('key', { keys: 'a' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    expect(t.sent('type')).toEqual([]);
+    expect(t.sent('key')).toEqual([]);
+  });
+
+  it('checks the next field before typing past a Tab or a Return', async () => {
+    const t = setup();
+    let fields = 0;
+    t.helper.call.mockImplementation(async (cmd, args) => {
+      if (cmd === 'info') return { trusted: true };
+      if (cmd === 'frontmost') return t.apps.textedit;
+      if (cmd === 'focus') return ++fields === 1 ? { role: 'AXTextField', title: 'Email' } : { role: 'AXTextField', subrole: 'AXSecureTextField' };
+      if (cmd === 'type') typed.push(args.text);
+      return {};
+    });
+    const typed = [];
+    await expect(t.host.act('type', { text: 'me@x.io\thunter2\n' })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    expect(typed).toEqual(['me@x.io\t']);
+  });
+
+  it('types text with line breaks whole when no field is sensitive', async () => {
+    const t = setup();
+    await t.host.act('type', { text: 'one\r\ntwo\n\nthree' });
+    expect(t.sent('type').map(a => a.text).join('')).toBe('one\r\ntwo\n\nthree');
+  });
+
+  it('opens apps by name or bundle id only, never by a path', async () => {
+    const t = setup();
+    for (const app of ['../Users/me/proj/Evil', '/tmp/Evil.app', 'Utilities/../../x', 'a\\b']) {
+      await expect(t.host.act('open_app', { app })).rejects.toMatchObject({ code: 'EINVAL' });
+    }
+    expect(t.sent('resolve')).toEqual([]);
+    expect(t.sent('open')).toEqual([]);
+  });
+
+  it('asks before opening an app that names no bundle id', async () => {
+    const t = setup();
+    t.ask.mockResolvedValue(false);
+    t.helper.call.mockImplementation(async (cmd) => {
+      if (cmd === 'info') return { trusted: true };
+      if (cmd === 'resolve') return { path: '/Applications/Odd.app', name: 'Odd' };
+      return {};
+    });
+    await expect(t.host.act('open_app', { app: 'Odd' })).rejects.toMatchObject({ code: 'EDENIED' });
+    expect(t.ask).toHaveBeenCalledTimes(1);
+    expect(sentTo(t, 'resolve')).toHaveLength(1);
+    expect(sentTo(t, 'open')).toEqual([]);
+  });
+
+  it('keeps the menu bar of a click-only app out of reach', async () => {
+    const t = setup();
+    t.state.at = { ...t.apps.terminal, menuBar: true };
+    await expect(t.host.act('click', { x: 300, y: 5 })).rejects.toMatchObject({ code: 'EAPP', message: expect.stringMatching(/menu bar/) });
+    expect(t.sent('click')).toEqual([]);
+    // In an app Code may use fully, the menu bar is fine.
+    t.state.at = { ...t.apps.textedit, menuBar: true };
+    await t.host.act('click', { x: 300, y: 5 });
+    expect(t.sent('click')).toHaveLength(1);
+  });
+
+  it('runs one action at a time: nothing is sent while the user is being asked', async () => {
+    const t = setup();
+    let answer;
+    t.ask.mockImplementation(() => new Promise((r) => { answer = r; }));
+    const first = t.host.act('click', { x: 10, y: 10 });
+    const second = t.host.act('key', { keys: 'Return' });
+    await vi.waitFor(() => expect(t.ask).toHaveBeenCalledTimes(1));
+    expect(t.sent('key')).toEqual([]);
+    expect(t.sent('frontmost')).toEqual([]);
+    answer(true);
+    await first; await second;
+    expect(t.sent('key')).toHaveLength(1);
+  });
+
+  it('carries on with the next action after one fails', async () => {
+    const t = setup();
+    await expect(t.host.act('nope')).rejects.toMatchObject({ code: 'EINVAL' });
+    await expect(t.host.act('cursor')).resolves.toBeTruthy();
+  });
+
+  it('on Stop, ends the helper and what it was doing, then lets go of keys with a new one', async () => {
+    const t = setup();
+    t.helper.close = vi.fn();
+    await t.host.act('click', { x: 10, y: 10 });
+    t.host.stop();
+    expect(t.helper.close).toHaveBeenCalledTimes(1);
+    expect(t.sent('release')).toHaveLength(1);
+    expect(t.helper.close.mock.invocationCallOrder[0]).toBeLessThan(t.helper.call.mock.invocationCallOrder.at(-1));
+  });
+
+  it('keeps the bar up while the user is asked about an app, however long that takes', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup();
+      let answer;
+      t.ask.mockImplementation(() => new Promise((r) => { answer = r; }));
+      const p = t.host.act('click', { x: 10, y: 10 });
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(t.host.active).toBe(true);
+      expect(t.indicator.hide).not.toHaveBeenCalled();
+      answer(true);
+      await vi.advanceTimersByTimeAsync(0);
+      await p;
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('the helper process, when it dies or is closed', () => {
+  function fakeSpawn() {
+    const made = [];
+    const spawn = vi.fn(() => {
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stdout.setEncoding = () => {};
+      child.lines = [];
+      child.stdin = new EventEmitter();
+      child.stdin.write = (l) => { child.lines.push(JSON.parse(l)); };
+      child.stdin.end = () => {};
+      child.kill = vi.fn();
+      made.push(child);
+      return child;
+    });
+    return { made, spawn };
+  }
+
+  it('turns a failed write to a dead helper into a rejected call', async () => {
+    const { made, spawn } = fakeSpawn();
+    const h = C.createHelper({ file: '/x', spawn });
+    const a = h.call('info');
+    // Node reports EPIPE as an 'error' event on stdin: unheard, it would
+    // bring the whole app down.
+    expect(made[0].stdin.listenerCount('error')).toBe(1);
+    made[0].stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+    await expect(a).rejects.toMatchObject({ code: 'EHELPER' });
+    made[0].stdin.write = () => { throw new Error('write after end'); };
+    h.call('info').catch(() => {});
+    expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('close() ends the calls in flight at once, and the old helper\'s exit leaves the new one alone', async () => {
+    const { made, spawn } = fakeSpawn();
+    const h = C.createHelper({ file: '/x', spawn });
+    const a = h.call('key');
+    h.close();
+    await expect(a).rejects.toMatchObject({ code: 'EHELPER' });
+    expect(made[0].kill).toHaveBeenCalled();
+    const b = h.call('release');
+    expect(spawn).toHaveBeenCalledTimes(2);
+    // The first helper exits only now.
+    made[0].emit('exit', null);
+    made[1].stdout.emit('data', '{"id":2,"ok":true}\n');
+    await expect(b).resolves.toEqual({});
+    // And still the same second helper for the next call.
+    h.call('info').catch(() => {});
+    expect(spawn).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the bar', () => {
   it('runs no script and stops by a link its window catches', () => {
     const html = barHtml();
@@ -537,7 +769,10 @@ describe('on Windows', () => {
   it('presses Windows keys in the app in front', async () => {
     const t = win();
     await t.host.act('key', { keys: 'ctrl+a Delete' });
-    expect(t.sent('key')[0]).toMatchObject({ keys: [{ code: 0x41, flags: C.FLAGS.ctrl }, { code: 0x2E, flags: 0 }], repeat: 1, expectPid: 501 });
+    expect(t.sent('key')).toMatchObject([
+      { keys: [{ code: 0x41, flags: C.FLAGS.ctrl }], repeat: 1, expectPid: 501 },
+      { keys: [{ code: 0x2E, flags: 0 }], repeat: 1, expectPid: 501 },
+    ]);
   });
 
   it('refuses an app run as administrator without asking, since Windows would drop the input', async () => {

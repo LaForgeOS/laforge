@@ -32,6 +32,30 @@ describe('normalizeUrl', () => {
   });
 });
 
+describe('cdpKey', () => {
+  it('gives signs the code of the key that types them, not of the key their character code names', () => {
+    const vk = (spec) => B.cdpKey(parseKey(spec)).windowsVirtualKeyCode;
+    // "." is 46 as a character, which is Delete as a key; "'" is 39, the right arrow.
+    expect(vk('.')).toBe(190);
+    expect(vk("'")).toBe(222);
+    expect(vk('#')).toBe(51);
+    expect(vk('$')).toBe(52);
+    expect(vk('/')).toBe(191);
+    for (const sign of '.\'#$%&(!"') {
+      expect([8, 9, 13, 27, 33, 34, 35, 36, 37, 38, 39, 40, 46]).not.toContain(vk(sign));
+    }
+    expect(B.cdpKey(parseKey('.'))).toMatchObject({ key: '.', code: 'Period', text: '.' });
+    expect(B.cdpKey(parseKey('ctrl+/'))).toMatchObject({ key: '/', code: 'Slash', modifiers: 2 });
+  });
+
+  it('keeps letters, digits and named keys as they were', () => {
+    expect(B.cdpKey(parseKey('a'))).toMatchObject({ key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+    expect(B.cdpKey(parseKey('5'))).toMatchObject({ key: '5', code: 'Digit5', windowsVirtualKeyCode: 53 });
+    expect(B.cdpKey(parseKey('Delete'))).toMatchObject({ key: 'Delete', windowsVirtualKeyCode: 46 });
+    expect(B.cdpKey(parseKey('F5'))).toMatchObject({ key: 'F5', windowsVirtualKeyCode: 116 });
+  });
+});
+
 describe('parseKey', () => {
   it('reads key names and shortcuts', () => {
     expect(parseKey('Enter')).toEqual({ keyCode: 'Enter', modifiers: [], char: '\r' });
@@ -260,6 +284,15 @@ describe('createBrowser', () => {
     const att = { preventDefault: vi.fn() };
     c.emit('will-attach-webview', att);
     expect(att.preventDefault).toHaveBeenCalled();
+  });
+
+  it('leaves a page that asks to be stayed on (beforeunload), rather than be held by it', async () => {
+    await b.open('example.com');
+    const c = f.views[0].webContents;
+    // Electron keeps the page unless this event is prevented.
+    const e = { preventDefault: vi.fn() };
+    c.emit('will-prevent-unload', e);
+    expect(e.preventDefault).toHaveBeenCalled();
   });
 
   it('opens new windows in the same view, and never other schemes', async () => {

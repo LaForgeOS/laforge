@@ -63,7 +63,9 @@ function cspFor(html) {
   if (typeof html === 'string') {
     const re = /<script>([\s\S]*?)<\/script>/g;
     let m;
-    while ((m = re.exec(html))) hashes.push("'sha256-" + crypto.createHash('sha256').update(m[1], 'utf8').digest('base64') + "'");
+    // The browser hashes a script as it parsed it, every line end a plain
+    // \n: a file checked out with Windows line ends (\r\n) must hash the same.
+    while ((m = re.exec(html))) hashes.push("'sha256-" + crypto.createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64') + "'");
   }
   const api = API_HOSTS.map(h => 'https://' + h).join(' ');
   const ws = API_HOSTS.map(h => 'wss://' + h).join(' ');
@@ -111,6 +113,20 @@ function resolveAppRequest(url, root) {
   if (!rel || rel.startsWith('..' + path.sep) || rel === '..' || path.isAbsolute(rel)) return null;
   const ext = path.extname(file).toLowerCase();
   return { file, mime: MIME[ext] || 'application/octet-stream', isDocument: ext === '.html' };
+}
+
+/* The built app is not driven from outside. Chromium's debugging switches
+   hand whoever starts the app with them its page, and through the page
+   Code's commands, saved keys' use and computer control, under La Forge's
+   name and with the permissions macOS gave it. So the built app leaves
+   when started with one. (That it can't be run as plain Node or with
+   Node's inspector is set when it is built: electron-builder.config.js,
+   electronFuses.) The development app and a test build keep them: that is
+   how automated tests drive the app. */
+const DEBUG_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'inspect-port', 'inspect-publish-uid'];
+function drivenFromOutside({ packaged, testBuild, hasSwitch }) {
+  if (!packaged || testBuild === true) return false;
+  return DEBUG_SWITCHES.some(s => hasSwitch(s));
 }
 
 /**
@@ -163,4 +179,4 @@ function fileHeaders(mime, csp) {
   return { 'content-type': mime, 'x-content-type-options': 'nosniff', 'content-security-policy': csp, 'cache-control': 'no-cache' };
 }
 
-module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, MODEL_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders };
+module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, MODEL_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, DEBUG_SWITCHES, drivenFromOutside };

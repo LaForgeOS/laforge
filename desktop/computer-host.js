@@ -207,7 +207,10 @@ function parseKeys(text, platform = 'darwin') {
     if (code == null) code = codes[lower.replace(/_/g, '')];
     if (code == null && MODIFIERS[lower]) throw _err('EINVAL', `"${press}" is only a modifier: say which key goes with it, like "${lower}+c".`);
     if (code == null) throw _err('EINVAL', `"${keyName}" is not a key this knows. Use names like Return, Tab, Escape, BackSpace, Delete, Up, Page_Down, F5, or a letter or digit; type text with the type action.`);
-    return { code, flags, label: press };
+    // A press that types a character: a letter, digit or sign, or the space
+    // bar, with no cmd or ctrl. Those are text as much as type's is.
+    const types = (name.length === 1 || lower === 'space') && !(flags & (FLAGS.cmd | FLAGS.ctrl));
+    return { code, flags, label: press, ...(types ? { text: lower === 'space' ? ' ' : name } : {}) };
   });
 }
 
@@ -354,6 +357,9 @@ function createComputerHost(deps) {
   let active = false;
   let idleTimer = null;
   let destroyed = false;
+  // One action at a time: a second one waits for the first, so nothing is
+  // sent while the user is still being asked about an app.
+  let queue = Promise.resolve();
 
   const keyOf = (app) => app.bundleId || app.path || app.name || String(app.pid);
   const nameOf = (app) => (app && (app.name || app.bundleId)) || 'an app';
@@ -383,6 +389,9 @@ function createComputerHost(deps) {
     stopped = true;
     end();
     _log({ action: 'stop', ok: true, detail: 'Stopped by the user' });
+    // Whatever the helper is in the middle of ends with it; a fresh one then
+    // lets go of any button or key that was left held down.
+    if (typeof d.helper.close === 'function') { try { d.helper.close(); } catch {} }
     d.helper.call('release').catch(() => {});
     if (d.onStop) d.onStop();
   }
@@ -419,7 +428,10 @@ function createComputerHost(deps) {
     const key = keyOf(app);
     if (approved.has(key)) return;
     if (refused.has(key)) throw _err('EDENIED', `The user did not allow Code to control ${name}. Do not try again; ask the user or take another approach.`);
-    const yes = await d.ask(app, tier);
+    // The bar and its Stop stay while the question is open, however long.
+    clearTimeout(idleTimer);
+    let yes;
+    try { yes = await d.ask(app, tier); } finally { if (active) _active(); }
     _check();
     if (!yes) {
       refused.add(key);
@@ -496,6 +508,13 @@ function createComputerHost(deps) {
   async function act(action, input) {
     input = input && typeof input === 'object' ? input : {};
     _check();
+    const run = queue.then(() => _act(action, input));
+    queue = run.catch(() => {});
+    return run;
+  }
+
+  async function _act(action, input) {
+    _check();
     _active();
     const entry = { action };
     try {
@@ -506,6 +525,18 @@ function createComputerHost(deps) {
       _log({ ...entry, ok: false, error: (e && e.message) || String(e) });
       throw e;
     }
+  }
+
+  // Refuses when the field with the keyboard asks for a password, a code
+  // or payment details, and when the helper can't say which field it is:
+  // not knowing is no reason to type.
+  async function _notSensitive() {
+    let focus;
+    try { focus = await d.helper.call('focus'); } catch {
+      throw _err('EFOCUS', 'Could not tell which field has the keyboard, so nothing was typed. Try again; if it keeps happening, ask the user to type this.');
+    }
+    const why = sensitiveField(focus);
+    if (why) throw _err('ESENSITIVE', why + ' Code never types passwords, codes or payment details: ask the user to enter them.');
   }
 
   async function _run(action, input, entry) {
@@ -536,13 +567,16 @@ function createComputerHost(deps) {
       case 'open_app': {
         const name = String(input.app || '').trim();
         if (!name) throw _err('EINVAL', win ? 'Say which app to open, by its name in the Start menu (like "Notepad").' : 'Say which app to open, by its name (like "TextEdit") or bundle id.');
+        // A name or a bundle id, never a path: only apps that are installed.
+        if (/[\\/]|\.\./.test(name)) throw _err('EINVAL', 'Say the app by its name (like "TextEdit")' + (win ? '' : ' or bundle id') + ', not by a path.');
         await _trusted();
         let app;
         try { app = await d.helper.call('resolve', { name }); } catch { throw _err('ENOAPP', `No app named "${name}" was found in ${win ? 'the Start menu' : 'Applications'}.`); }
         entry.app = nameOf(app);
         // A Windows Store app is known by name until it runs: the user is
-        // asked about it when Code first acts in it.
-        if (app.bundleId) await _permit(app, 'click', 'work');
+        // asked about it when Code first acts in it. On a Mac the user is
+        // always asked first, whatever the app says about itself.
+        if (app.bundleId || !win) await _permit(app, 'click', 'work');
         await d.helper.call('open', { path: app.path });
         const isIt = (f) => !!f && ((app.bundleId && f.bundleId === app.bundleId) || (!!f.path && f.path === app.path)
           || (!app.bundleId && !!f.name && !!app.name && f.name.toLowerCase() === app.name.toLowerCase()));
@@ -567,8 +601,11 @@ function createComputerHost(deps) {
         const app = await _appAt(p);
         entry.app = nameOf(app);
         entry.detail = here ? 'where the pointer is' : `(${input.x}, ${input.y})`;
-        const what = action === 'scroll' ? 'scroll' : action === 'move' ? 'move the pointer' : (button !== 'left' ? button + '-click' : input.modifiers ? 'click with ' + input.modifiers : 'click');
-        await _permit(app, needOf(action, { ...input, button }), what);
+        // The menu bar's commands (Edit > Paste, Shell > Run…) do what keys
+        // do: an app that is only clicked in doesn't get them.
+        const menu = app.menuBar === true && action !== 'move';
+        const what = menu ? 'use the menu bar' : action === 'scroll' ? 'scroll' : action === 'move' ? 'move the pointer' : (button !== 'left' ? button + '-click' : input.modifiers ? 'click with ' + input.modifiers : 'click');
+        await _permit(app, menu ? 'full' : needOf(action, { ...input, button }), what);
         _check();
         if (action === 'move') await _helper('move', { x: p.x, y: p.y, flags, expectPid: app.pid });
         else if (action === 'scroll') {
@@ -613,12 +650,14 @@ function createComputerHost(deps) {
         entry.detail = text.length > 200 ? text.slice(0, 200) + '…' : text;
         await _permit(app, 'full', 'type');
         if (hasCardNumber(text)) throw _err('ESENSITIVE', 'That text holds what looks like a card number. Code never types payment details: ask the user to enter them.');
-        const focus = await d.helper.call('focus').catch(() => null);
-        const why = sensitiveField(focus);
-        if (why) throw _err('ESENSITIVE', why + ' Code never types passwords, codes or payment details: ask the user to enter them.');
-        for (let i = 0; i < text.length; i += TYPE_PIECE) {
-          _check();
-          await _helper('type', { text: text.slice(i, i + TYPE_PIECE), expectPid: app.pid });
+        // Tab and Return move the keyboard to another field: each stretch
+        // up to one is typed only after a look at the field it goes in.
+        for (const part of text.match(/[^\t\r\n]*(?:\r\n|[\t\r\n])?/g).filter(Boolean)) {
+          await _notSensitive();
+          for (let i = 0; i < part.length; i += TYPE_PIECE) {
+            _check();
+            await _helper('type', { text: part.slice(i, i + TYPE_PIECE), expectPid: app.pid });
+          }
         }
         await d.sleep(SETTLE_MS);
         return { done: true, app: nameOf(app), typed: text.length };
@@ -631,8 +670,22 @@ function createComputerHost(deps) {
         entry.app = nameOf(app);
         entry.detail = String(input.keys) + (repeat > 1 ? ' ×' + repeat : '');
         await _permit(app, 'full', 'press keys');
-        _check();
-        await _helper('key', { keys: keys.map(k => ({ code: k.code, flags: k.flags })), repeat, expectPid: app.pid });
+        const typed = keys.map(k => k.text || '').join('');
+        if (hasCardNumber(typed.repeat(repeat))) throw _err('ESENSITIVE', 'Those keys spell what looks like a card number. Code never types payment details: ask the user to enter them.');
+        // One press a call: the helper checks before each that the approved
+        // app still has the keyboard (a shortcut may have changed the app in
+        // front), and Stop lands between presses. Keys that type a character
+        // are text: the field they go in is looked at first, and again
+        // after any key that may have moved to another field.
+        let looked = false;
+        for (let r = 0; r < repeat; r++) {
+          for (const k of keys) {
+            _check();
+            if (k.text && !looked) { await _notSensitive(); looked = true; }
+            await _helper('key', { keys: [{ code: k.code, flags: k.flags }], repeat: 1, expectPid: app.pid });
+            if (!k.text) looked = false;
+          }
+        }
         await d.sleep(SETTLE_MS);
         return { done: true, app: nameOf(app) };
       }
@@ -664,16 +717,17 @@ function createComputerHost(deps) {
  * or reject with its error. spawn is child_process.spawn.
  */
 function createHelper({ file, spawn, timeoutMs = 15000 }) {
-  let child = null;
+  let current = null;   // { proc, gone(why) }: the helper running now
   let seq = 0;
-  let buf = '';
   const waiting = new Map();
 
   function _start() {
-    if (child) return child;
-    child = spawn(file, [], { stdio: ['pipe', 'pipe', 'ignore'] });
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
+    if (current) return current;
+    const proc = spawn(file, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const me = { proc, gone: null };
+    let buf = '';
+    proc.stdout.setEncoding('utf8');
+    proc.stdout.on('data', (chunk) => {
       buf += chunk;
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
@@ -682,37 +736,51 @@ function createHelper({ file, spawn, timeoutMs = 15000 }) {
         let msg;
         try { msg = JSON.parse(line); } catch { continue; }
         const w = waiting.get(msg.id);
-        if (!w) continue;
+        if (!w || w.owner !== me) continue;
         waiting.delete(msg.id);
         clearTimeout(w.timer);
         if (msg.ok) { delete msg.ok; delete msg.id; w.resolve(msg); }
         else w.reject(_err('EHELPER', String(msg.error || 'The helper failed.')));
       }
     });
-    const gone = (why) => {
-      for (const w of waiting.values()) { clearTimeout(w.timer); w.reject(_err('EHELPER', why)); }
-      waiting.clear();
-      child = null;
-      buf = '';
+    // Only this helper's own calls end with it: one closed on Stop may
+    // exit after its replacement has started.
+    me.gone = (why) => {
+      for (const [id, w] of waiting) {
+        if (w.owner !== me) continue;
+        waiting.delete(id);
+        clearTimeout(w.timer);
+        w.reject(_err('EHELPER', why));
+      }
+      if (current === me) current = null;
     };
-    child.on('error', (e) => gone('The computer-control helper could not start: ' + e.message));
-    child.on('exit', () => gone('The computer-control helper stopped.'));
-    return child;
+    proc.on('error', (e) => me.gone('The computer-control helper could not start: ' + e.message));
+    proc.on('exit', () => me.gone('The computer-control helper stopped.'));
+    // A write to a helper that has died fails here, not as an exception
+    // nobody catches.
+    if (proc.stdin && proc.stdin.on) proc.stdin.on('error', () => me.gone('The computer-control helper stopped.'));
+    current = me;
+    return me;
   }
 
   function call(cmd, args) {
     return new Promise((resolve, reject) => {
-      let c;
-      try { c = _start(); } catch (e) { reject(_err('EHELPER', 'The computer-control helper could not start: ' + e.message)); return; }
+      let me;
+      try { me = _start(); } catch (e) { reject(_err('EHELPER', 'The computer-control helper could not start: ' + e.message)); return; }
       const id = ++seq;
       const timer = setTimeout(() => { waiting.delete(id); reject(_err('EHELPER', 'The computer-control helper did not answer.')); }, timeoutMs);
-      waiting.set(id, { resolve, reject, timer });
-      c.stdin.write(JSON.stringify({ id, cmd, ...(args || {}) }) + '\n');
+      waiting.set(id, { resolve, reject, timer, owner: me });
+      try { me.proc.stdin.write(JSON.stringify({ id, cmd, ...(args || {}) }) + '\n'); } catch { me.gone('The computer-control helper stopped.'); }
     });
   }
 
+  /** Ends the helper and whatever it was doing; the next call starts a new one. */
   function close() {
-    if (child) { try { child.stdin.end(); child.kill(); } catch {} child = null; }
+    const me = current;
+    if (!me) return;
+    current = null;
+    me.gone('The computer-control helper was stopped.');
+    try { me.proc.stdin.end(); me.proc.kill(); } catch {}
   }
 
   return { call, close };
