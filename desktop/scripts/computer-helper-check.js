@@ -21,33 +21,31 @@ const LINE_1 = 'Hello from La Forge';
 const LINE_2 = 'Typed with SendInput, 2 + 2 = 4 (ok)';
 
 function readNotepad(pid) {
-  // Notepad's text through UI Automation: the field with the keyboard
-  // first, then any document or edit control in its window, whichever
-  // offers its text (the classic Edit control or the newer document).
+  // Notepad's text, asked of the window that has its keyboard focus
+  // (WM_GETTEXT: the classic Edit control and the newer RichEdit both answer).
   const ps = `
-    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-    $A = [System.Windows.Automation.AutomationElement]
-    function Text($e) {
-      if ($e -eq $null) { return $null }
-      $o = $null
-      if ($e.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$o)) { return $o.DocumentRange.GetText(-1) }
-      if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)) { return $o.Current.Value }
-      return $null
-    }
-    $t = Text $A::FocusedElement
-    if ($t -eq $null) {
-      $root = $A::FromHandle((Get-Process -Id ${Number(pid)}).MainWindowHandle)
-      foreach ($ct in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Edit)) {
-        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $ct)))
-        foreach ($e in $all) { $t = Text $e; if ($t -ne $null) { break } }
-        if ($t -ne $null) { break }
-      }
-    }
-    if ($t -eq $null) {
-      $f = $A::FocusedElement
-      [Console]::Out.Write('NO TEXT; focused: ' + $f.Current.ControlType.ProgrammaticName + ' ' + $f.Current.ClassName + ' patterns: ' + (($f.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName }) -join ','))
-      exit 3
-    }
+    Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class R {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int l, t, r, b; }
+  [StructLayout(LayoutKind.Sequential)] public struct GUI { public int cb, flags; public IntPtr active, focus, capture, menuOwner, moveSize, caret; public RECT rc; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUI info);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr w, uint msg, IntPtr wp, StringBuilder lp);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
+  public static string Text(IntPtr main) {
+    uint pid; uint thread = GetWindowThreadProcessId(main, out pid);
+    var g = new GUI(); g.cb = Marshal.SizeOf(typeof(GUI));
+    if (!GetGUIThreadInfo(thread, ref g) || g.focus == IntPtr.Zero) return null;
+    int n = (int)SendMessage(g.focus, 0x000E, IntPtr.Zero, IntPtr.Zero);
+    var sb = new StringBuilder(n + 2);
+    SendMessage(g.focus, 0x000D, new IntPtr(n + 1), sb);
+    return sb.ToString();
+  }
+}
+"@
+    $t = [R]::Text((Get-Process -Id ${Number(pid)}).MainWindowHandle)
+    if ($t -eq $null) { [Console]::Out.Write('NO FOCUS'); exit 3 }
     [Console]::Out.Write($t)`;
   try {
     return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
