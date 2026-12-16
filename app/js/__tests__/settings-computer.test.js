@@ -26,10 +26,10 @@ function computer(st) {
 afterEach(() => { delete window.NiceDesktop; });
 
 describe('SettingsView — computer control', () => {
-  it('is not there on the web or on Windows', async () => {
+  it('is not there on the web or on Linux', async () => {
     await mountView(SettingsView, { state: { user: USER } });
     expect(section()).toBeNull();
-    window.NiceDesktop = { platform: 'win32', computer: computer() };
+    window.NiceDesktop = { platform: 'linux', computer: computer() };
     await mountView(SettingsView, { state: { user: USER } });
     expect(section()).toBeNull();
   });
@@ -54,5 +54,18 @@ describe('SettingsView — computer control', () => {
     expect(box.textContent).toContain('Screen Recording: Not asked yet');
     box.querySelector('[data-computer-privacy="screen"]').click();
     expect(api.openPrivacy).toHaveBeenCalledWith('screen');
+  });
+
+  it('on Windows, asks for no permissions and says which apps are out of reach', async () => {
+    const api = computer({ enabled: true, accessibility: true, screen: 'granted', hotkey: 'Ctrl+Shift+F12' });
+    window.NiceDesktop = { platform: 'win32', computer: api };
+    await mountView(SettingsView, { state: { user: USER } });
+    await tick();
+    const box = section();
+    expect(box.hidden).toBe(false);
+    expect(box.querySelector('#set-computer').checked).toBe(true);
+    expect(box.textContent).toContain('Ctrl+Shift+F12');
+    expect(box.textContent).toContain('run as administrator');
+    expect(box.querySelector('[data-computer-privacy]')).toBeNull();
   });
 });

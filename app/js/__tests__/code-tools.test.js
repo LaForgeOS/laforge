@@ -276,9 +276,9 @@ describe('CodeTools computer', () => {
     };
   }
 
-  it('says computer control is in the Mac app when there is none', async () => {
+  it('says computer control is in the desktop app when there is none', async () => {
     window.NiceDesktop = { code: host() };
-    await expect(ToolRegistry.execute('computer_screenshot', {})).rejects.toThrow(/desktop app for Mac/);
+    await expect(ToolRegistry.execute('computer_screenshot', {})).rejects.toThrow(/desktop app, on a Mac or Windows/);
   });
 
   it('puts the tools in one batch group, so a failed action stops the rest of the reply', () => {

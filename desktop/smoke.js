@@ -5,8 +5,9 @@
      - keys can be stored encrypted (safeStorage);
      - Code's terminal can start a shell (node-pty);
      - Code can run a command in a folder (code-host, cmd.exe on Windows);
-     - on a Mac, computer control's helper ships and answers (it needs no
-       permission to say whether it has Accessibility);
+     - on a Mac and on Windows, computer control's helper ships and answers
+       (it needs no permission to say whether it has Accessibility), and on
+       Windows the screen can be captured;
    writes what it found to that file as JSON, and quits: 0 when all pass. */
 const fs = require('fs');
 const os = require('os');
@@ -34,18 +35,32 @@ function ptyCheck() {
   });
 }
 
-// Mac only: the helper in Resources starts and answers.
+// Mac and Windows: the helper in Resources starts and answers.
 async function computerCheck() {
-  if (process.platform !== 'darwin') return 'ok';
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return 'ok';
   const { spawn } = require('child_process');
   const { createHelper } = require('./computer-host');
-  const file = app.isPackaged ? path.join(process.resourcesPath, 'laforge-computer') : path.join(__dirname, 'native', 'bin', 'laforge-computer');
+  const name = process.platform === 'win32' ? 'laforge-computer.exe' : 'laforge-computer';
+  const file = app.isPackaged ? path.join(process.resourcesPath, name) : path.join(__dirname, 'native', 'bin', name);
   if (!fs.existsSync(file)) return 'missing: ' + file;
   const helper = createHelper({ file, spawn });
   try {
     const r = await helper.call('info');
-    return r && typeof r.trusted === 'boolean' && r.pid > 0 ? 'ok' : 'unexpected: ' + JSON.stringify(r);
+    if (!(r && typeof r.trusted === 'boolean' && r.pid > 0)) return 'unexpected: ' + JSON.stringify(r);
   } finally { helper.close(); }
+  // Windows asks no permission to see the screen, so the screenshot itself
+  // can be checked (macOS would need Screen Recording granted).
+  if (process.platform === 'win32') {
+    const { screen, desktopCapturer } = require('electron');
+    const { geometry } = require('./computer-host');
+    if (typeof screen.dipToScreenPoint !== 'function') return 'no dipToScreenPoint';
+    const display = screen.getPrimaryDisplay();
+    const g = geometry(display);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: g.imageWidth, height: g.imageHeight } });
+    const src = sources.find(x => String(x.display_id) === String(display.id)) || sources[0];
+    if (!src || src.thumbnail.isEmpty()) return 'no screenshot';
+  }
+  return 'ok';
 }
 
 async function codeCheck() {

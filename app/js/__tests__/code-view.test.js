@@ -4205,6 +4205,23 @@ describe('CodeView computer control', () => {
     expect(model.opts().shouldStop()).toBe(true);
   });
 
+  it('tells the model it is on Windows, with ctrl shortcuts and no administrator apps', async () => {
+    const computer = fakeComputer(true);
+    slowModel();
+    const host = fakeHost({ 'a.js': 'x' });
+    window.NiceDesktop = { code: host, computer, platform: 'win32' };
+    await host.openFolder();
+    const { el } = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+    await flush();
+    submitPrompt(el, 'go');
+    await flush();
+    const prompt = AgentExecutor.converse.mock.calls[0][0].config.system_prompt;
+    expect(prompt).toContain('the user\'s Windows PC');
+    expect(prompt).toContain('shortcuts use ctrl');
+    expect(prompt).toContain('administrator');
+    expect(prompt).not.toContain('user\'s Mac');
+  });
+
   it('leaves the computer tools out while it is off, and doesn\'t touch control', async () => {
     const computer = fakeComputer(false);
     slowModel();

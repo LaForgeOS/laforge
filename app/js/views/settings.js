@@ -384,10 +384,13 @@ const SettingsView = (() => {
     document.addEventListener(MemoryStore.EVENT, _onMemory);
   }
 
-  /* ── Code: computer control (NiceDesktop.computer, Mac) ──
+  /* ── Code: computer control (NiceDesktop.computer, Mac and Windows) ──
      Off until the user turns it on; turning it on asks again in a dialog
-     of the desktop app's own, then macOS asks for its two permissions. */
-  const _computerApi = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.platform === 'darwin' && window.NiceDesktop.computer) || null;
+     of the desktop app's own, then macOS asks for its two permissions.
+     Windows asks for none, but keeps La Forge out of apps run as
+     administrator. */
+  const _computerPlatform = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.platform) || '';
+  const _computerApi = () => (['darwin', 'win32'].includes(_computerPlatform()) && window.NiceDesktop.computer) || null;
   const _permWord = (v) => (v === true || v === 'granted' ? 'Allowed' : v === 'not-determined' ? 'Not asked yet' : 'Not allowed');
 
   function _computerHTML(st) {
@@ -417,7 +420,13 @@ const SettingsView = (() => {
           <span class="settings-slider"></span>
         </label>
       </div>
-      ${st.enabled ? perm('accessibility', 'Accessibility', st.accessibility, 'Lets La Forge use the mouse and keyboard. Turn on La Forge in Privacy &amp; Security &gt; Accessibility.')
+      ${_computerPlatform() === 'win32' ? `
+      <div class="settings-row">
+        <div class="settings-row-info">
+          <span class="settings-row-name">Apps run as administrator</span>
+          <span class="settings-row-desc">Windows doesn't let La Forge control apps you run as administrator, or the User Account Control prompt. Code asks you to do those steps yourself.</span>
+        </div>
+      </div>` : st.enabled ? perm('accessibility', 'Accessibility', st.accessibility, 'Lets La Forge use the mouse and keyboard. Turn on La Forge in Privacy &amp; Security &gt; Accessibility.')
         + perm('screen', 'Screen Recording', st.screen, 'Lets La Forge see the screen. Turn on La Forge in Privacy &amp; Security &gt; Screen &amp; System Audio Recording, then quit and reopen La Forge.') : ''}`;
   }
 

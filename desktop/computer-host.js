@@ -136,21 +136,41 @@ const KEY_CODES = {
   f1: 122, f2: 120, f3: 99, f4: 118, f5: 96, f6: 97, f7: 98, f8: 100, f9: 101, f10: 109, f11: 103, f12: 111,
   f13: 105, f14: 107, f15: 113, f16: 106, f17: 64, f18: 79, f19: 80, f20: 90, help: 114, insert: 114,
 };
-// CGEventFlags.
+// Windows virtual-key codes, by the same names.
+const VK = {
+  backspace: 0x08, tab: 0x09, return: 0x0D, enter: 0x0D, kp_enter: 0x0D, escape: 0x1B, esc: 0x1B, space: 0x20,
+  pageup: 0x21, page_up: 0x21, prior: 0x21, pagedown: 0x22, page_down: 0x22, next: 0x22, end: 0x23, home: 0x24,
+  left: 0x25, up: 0x26, right: 0x27, down: 0x28, arrowleft: 0x25, arrowup: 0x26, arrowright: 0x27, arrowdown: 0x28,
+  insert: 0x2D, delete: 0x2E, forwarddelete: 0x2E, del: 0x2E, print: 0x2C, printscreen: 0x2C, print_screen: 0x2C,
+  menu: 0x5D, apps: 0x5D, contextmenu: 0x5D, win: 0x5B, windows: 0x5B,
+  ';': 0xBA, '=': 0xBB, ',': 0xBC, '-': 0xBD, '.': 0xBE, '/': 0xBF, '`': 0xC0, '[': 0xDB, '\\': 0xDC, ']': 0xDD, "'": 0xDE,
+};
+for (let i = 0; i < 26; i++) VK[String.fromCharCode(97 + i)] = 0x41 + i;
+for (let i = 0; i < 10; i++) VK[String(i)] = 0x30 + i;
+for (let i = 1; i <= 24; i++) VK['f' + i] = 0x6F + i;
+
+// CGEventFlags. The Windows helper maps the same bits to Ctrl, Alt, Shift
+// and the Windows key.
 const FLAGS = { shift: 0x20000, ctrl: 0x40000, alt: 0x80000, cmd: 0x100000, fn: 0x800000 };
 const MODIFIERS = {
   cmd: 'cmd', command: 'cmd', super: 'cmd', meta: 'cmd', win: 'cmd', windows: 'cmd', mod: 'cmd',
   ctrl: 'ctrl', control: 'ctrl', alt: 'alt', option: 'alt', opt: 'alt', shift: 'shift', fn: 'fn',
 };
+// On Windows, cmd is what a Mac shortcut means there: ctrl ("cmd+s" saves,
+// rather than opening search with the Windows key). The Windows key goes
+// by win, windows, super or meta. There is no fn.
+const MODIFIERS_WIN = { ...MODIFIERS, cmd: 'ctrl', command: 'ctrl', mod: 'ctrl', fn: null };
+const _mods = (platform) => (platform === 'win32' ? MODIFIERS_WIN : MODIFIERS);
+const _modWords = (platform) => (platform === 'win32' ? 'ctrl, alt, shift or win' : 'cmd, ctrl, alt, shift or fn');
 
 /** Modifier names ("cmd+shift", "ctrl") as CGEventFlags. Refuses anything else. */
-function modifierFlags(text) {
+function modifierFlags(text, platform = 'darwin') {
   const s = String(text == null ? '' : text).trim();
   if (!s) return 0;
   let flags = 0;
   for (const part of s.toLowerCase().split('+').map(p => p.trim()).filter(Boolean)) {
-    const m = MODIFIERS[part];
-    if (!m) throw _err('EINVAL', `"${part}" is not a modifier key: use cmd, ctrl, alt, shift or fn.`);
+    const m = _mods(platform)[part];
+    if (!m) throw _err('EINVAL', `"${part}" is not a modifier key: use ${_modWords(platform)}.`);
     flags |= FLAGS[m];
   }
   return flags;
@@ -162,7 +182,9 @@ function modifierFlags(text) {
  * [{ code, flags, label }]. Refuses a key it doesn't know: text goes
  * through type.
  */
-function parseKeys(text) {
+function parseKeys(text, platform = 'darwin') {
+  const codes = platform === 'win32' ? VK : KEY_CODES;
+  const mods = _mods(platform);
   const presses = String(text == null ? '' : text).trim().split(/\s+/).filter(Boolean);
   if (!presses.length) throw _err('EINVAL', 'Say which keys to press, like "cmd+s" or "Return".');
   if (presses.length > 50) throw _err('EINVAL', 'At most 50 key presses at once.');
@@ -172,8 +194,8 @@ function parseKeys(text) {
     const keyName = parts.pop();
     let flags = 0;
     for (const p of parts) {
-      const m = MODIFIERS[p.toLowerCase()];
-      if (!m) throw _err('EINVAL', `"${p}" in "${press}" is not a modifier key: use cmd, ctrl, alt, shift or fn.`);
+      const m = mods[p.toLowerCase()];
+      if (!m) throw _err('EINVAL', `"${p}" in "${press}" is not a modifier key: use ${_modWords(platform)}.`);
       flags |= FLAGS[m];
     }
     let name = keyName === 'plus' ? '=' : keyName;
@@ -181,8 +203,8 @@ function parseKeys(text) {
     const lower = name.length === 1 ? name.toLowerCase() : name.toLowerCase().replace(/[\s-]/g, '_');
     // A capital letter is that letter with shift.
     if (name.length === 1 && /[A-Z]/.test(name)) flags |= FLAGS.shift;
-    let code = KEY_CODES[lower];
-    if (code == null) code = KEY_CODES[lower.replace(/_/g, '')];
+    let code = codes[lower];
+    if (code == null) code = codes[lower.replace(/_/g, '')];
     if (code == null && MODIFIERS[lower]) throw _err('EINVAL', `"${press}" is only a modifier: say which key goes with it, like "${lower}+c".`);
     if (code == null) throw _err('EINVAL', `"${keyName}" is not a key this knows. Use names like Return, Tab, Escape, BackSpace, Delete, Up, Page_Down, F5, or a letter or digit; type text with the type action.`);
     return { code, flags, label: press };
@@ -191,25 +213,43 @@ function parseKeys(text) {
 
 /* ── Which apps, and how ───────────────────────────────────────────── */
 
-// Bundle ids, matched exactly or as a prefix ending in ".".
+// Mac bundle ids, matched exactly or as a prefix ending in "."; and on
+// Windows the exe's name, which the helper gives as the bundle id.
 const BROWSERS = ['com.apple.Safari', 'com.apple.SafariTechnologyPreview', 'com.google.Chrome', 'com.google.Chrome.', 'org.chromium.Chromium',
   'org.mozilla.firefox', 'org.mozilla.firefoxdeveloperedition', 'org.mozilla.nightly', 'com.microsoft.edgemac', 'com.microsoft.edgemac.',
   'company.thebrowser.', 'com.brave.Browser', 'com.brave.Browser.', 'com.operasoftware.', 'com.vivaldi.Vivaldi', 'app.zen-browser.zen',
   'com.kagi.kagimacOS', 'ai.perplexity.comet', 'com.openai.atlas', 'org.torproject.torbrowser', 'com.duckduckgo.macos.browser',
-  'net.waterfox.waterfox', 'io.sigmaos.sigmaos.macos', 'com.naver.Whale', 'ru.yandex.desktop.yandex-browser'];
+  'net.waterfox.waterfox', 'io.sigmaos.sigmaos.macos', 'com.naver.Whale', 'ru.yandex.desktop.yandex-browser',
+  'chrome.exe', 'msedge.exe', 'firefox.exe', 'brave.exe', 'opera.exe', 'opera_gx.exe', 'vivaldi.exe', 'arc.exe', 'iexplore.exe',
+  'chromium.exe', 'waterfox.exe', 'librewolf.exe', 'floorp.exe', 'zen.exe', 'comet.exe', 'whale.exe', 'duckduckgo.exe',
+  'thorium.exe', 'palemoon.exe', 'browser.exe', 'sidekick.exe', 'wavebox.exe', 'maxthon.exe'];
 const CODE_APPS = ['com.apple.Terminal', 'com.googlecode.iterm2', 'dev.warp.', 'com.mitchellh.ghostty', 'net.kovidgoyal.kitty', 'org.alacritty',
   'io.alacritty', 'co.zeit.hyper', 'com.github.wez.wezterm', 'com.microsoft.VSCode', 'com.microsoft.VSCodeInsiders', 'com.vscodium',
   'com.todesktop.230313mzl4w4u92', 'com.exafunction.windsurf', 'com.apple.dt.Xcode', 'com.jetbrains.', 'com.google.android.studio',
   'com.sublimetext.', 'dev.zed.', 'com.panic.Nova', 'com.openai.codex', 'com.apple.ScriptEditor2', 'com.apple.Automator', 'com.trae.app',
-  'com.kiro.', 'dev.kiro.', 'com.tabby', 'org.tabby', 'com.termius-dmg.mac', 'com.panic.Prompt3'];
+  'com.kiro.', 'dev.kiro.', 'com.tabby', 'org.tabby', 'com.termius-dmg.mac', 'com.panic.Prompt3',
+  'windowsterminal.exe', 'openconsole.exe', 'conhost.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe', 'powershell_ise.exe',
+  'wsl.exe', 'wslhost.exe', 'bash.exe', 'mintty.exe', 'alacritty.exe', 'wezterm-gui.exe', 'hyper.exe', 'tabby.exe', 'warp.exe',
+  'putty.exe', 'mobaxterm.exe', 'termius.exe', 'code.exe', 'code - insiders.exe', 'vscodium.exe', 'codium.exe', 'cursor.exe',
+  'windsurf.exe', 'devenv.exe', 'idea64.exe', 'idea.exe', 'pycharm64.exe', 'webstorm64.exe', 'phpstorm64.exe', 'goland64.exe',
+  'rider64.exe', 'clion64.exe', 'rubymine64.exe', 'datagrip64.exe', 'rustrover64.exe', 'fleet.exe', 'studio64.exe',
+  'sublime_text.exe', 'zed.exe', 'notepad++.exe', 'codex.exe', 'kiro.exe', 'trae.exe', 'qtcreator.exe', 'eclipse.exe'];
 // Never used: password managers and the system's own password and
 // Touch ID prompts. La Forge itself is added by the host.
 const NEVER = ['com.1password.', 'com.agilebits.', 'com.bitwarden.desktop', 'com.apple.Passwords', 'com.apple.keychainaccess',
   'com.lastpass.LastPass', 'org.keepassxc.keepassxc', 'in.sinew.Enpass-Desktop', 'com.dashlane.', 'com.nordpass.',
   'com.apple.SecurityAgent', 'com.apple.loginwindow', 'com.apple.LocalAuthentication.UIAgent', 'com.apple.coreautha',
-  'com.apple.CoreAuthentication', 'com.laforgeos.desktop', 'com.github.Electron'];
+  'com.apple.CoreAuthentication', 'com.laforgeos.desktop', 'com.github.Electron',
+  '1password.exe', 'bitwarden.exe', 'keepass.exe', 'keepassxc.exe', 'lastpass.exe', 'dashlane.exe', 'nordpass.exe', 'enpass.exe',
+  'roboform.exe', 'keeperpasswordmanager.exe', 'proton pass.exe', 'consent.exe', 'logonui.exe', 'credentialuibroker.exe',
+  'lockapp.exe', 'credwiz.exe', 'la forge.exe'];
 
-const _matches = (list, id) => !!id && list.some(p => (p.endsWith('.') ? id.startsWith(p) : id === p));
+// Ignoring case: Windows's exe names have none that counts.
+const _matches = (list, id) => {
+  if (!id) return false;
+  const lower = String(id).toLowerCase();
+  return list.some(p => { const q = p.toLowerCase(); return q.endsWith('.') ? lower.startsWith(q) : lower === q; });
+};
 
 /**
  * What the agent may do in an app: 'never', 'see' (browsers: seen in
@@ -218,7 +258,8 @@ const _matches = (list, id) => !!id && list.some(p => (p.endsWith('.') ? id.star
  */
 function tierOf(app, own = {}) {
   const id = app && app.bundleId;
-  if (!app || (own.pid && app.pid === own.pid) || (own.bundleId && id === own.bundleId) || (own.path && app.path && app.path === own.path)) return 'never';
+  if (!app || (own.pid && app.pid === own.pid) || (own.bundleId && id && id.toLowerCase() === own.bundleId.toLowerCase())
+    || (own.path && app.path && app.path.toLowerCase() === own.path.toLowerCase())) return 'never';
   if (_matches(NEVER, id)) return 'never';
   if (_matches(BROWSERS, id)) return 'see';
   if (_matches(CODE_APPS, id)) return 'click';
@@ -250,7 +291,8 @@ const SENSITIVE_LABEL = /pass(word|code|phrase)|\bpin\b|one[- ]time|\b2fa\b|veri
 /** Why the field with the keyboard must not be typed into, or null. `focus` is the helper's focus info. */
 function sensitiveField(focus) {
   if (!focus || typeof focus !== 'object') return null;
-  if (focus.subrole === 'AXSecureTextField' || focus.role === 'AXSecureTextField') return 'The field that has the keyboard is a password field.';
+  // A Mac secure text field; on Windows, UI Automation's IsPassword.
+  if (focus.secure === true || focus.subrole === 'AXSecureTextField' || focus.role === 'AXSecureTextField') return 'The field that has the keyboard is a password field.';
   const words = ['title', 'description', 'placeholder', 'label', 'identifier', 'help'].map(k => focus[k]).filter(v => typeof v === 'string').join(' ');
   if (words && SENSITIVE_LABEL.test(words)) return 'The field that has the keyboard asks for a password, a code or payment details.';
   return null;
@@ -294,10 +336,17 @@ function _luhn(d) {
  *   indicator  { show(), hide() }: the bar, its Stop button and hotkey
  *   onStop()   tells the page the user stopped it
  *   own        { pid, bundleId, path }: La Forge itself
+ *   platform   'darwin' or 'win32' (process.platform): key codes and words
+ *   points     { toDevice(p), fromDevice(p) }: display points to the
+ *              helper's and back (Windows: Electron's DIPs to physical
+ *              pixels); the same by default
  *   sleep(ms), now()
  */
 function createComputerHost(deps) {
-  const d = Object.assign({ sleep: (ms) => new Promise(r => setTimeout(r, ms)), now: () => Date.now(), own: {} }, deps);
+  const same = (p) => ({ x: p.x, y: p.y });
+  const d = Object.assign({ sleep: (ms) => new Promise(r => setTimeout(r, ms)), now: () => Date.now(), own: {}, platform: process.platform }, deps);
+  const pts = Object.assign({ toDevice: same, fromDevice: same }, d.points);
+  const win = d.platform === 'win32';
   const approved = new Map();   // app key → name
   const refused = new Set();    // apps the user said no to
   const log = [];
@@ -365,6 +414,8 @@ function createComputerHost(deps) {
         : name + ' is never controlled by Code: it holds passwords or asks for them. Ask the user to do this step.');
     }
     if (!allows(tier, need)) throw _err('EAPP', `Code can't ${what} in ${name}. ${TIER_WORDS[tier]}`);
+    // Windows keeps a normal app's input away from one run as administrator.
+    if (app.elevated) throw _err('EAPP', `${name} is running as administrator, and Windows doesn't let La Forge control it. Ask the user to do this step, or to reopen ${name} normally.`);
     const key = keyOf(app);
     if (approved.has(key)) return;
     if (refused.has(key)) throw _err('EDENIED', `The user did not allow Code to control ${name}. Do not try again; ask the user or take another approach.`);
@@ -398,7 +449,7 @@ function createComputerHost(deps) {
     }
     const geo = _geo();
     const img = await d.capture({ display: d.display(), width: geo.imageWidth, height: geo.imageHeight });
-    if (!img || img.isEmpty()) throw _err('EPERM', 'The screen could not be captured. La Forge may need Screen Recording permission: System Settings > Privacy & Security > Screen & System Audio Recording.');
+    if (!img || img.isEmpty()) throw _err('EPERM', win ? 'The screen could not be captured. It may be locked, or showing a User Account Control prompt.' : 'The screen could not be captured. La Forge may need Screen Recording permission: System Settings > Privacy & Security > Screen & System Audio Recording.');
     let shot = img;
     const s = shot.getSize();
     if (s.width !== geo.imageWidth || s.height !== geo.imageHeight) shot = shot.resize({ width: geo.imageWidth, height: geo.imageHeight, quality: 'good' });
@@ -409,7 +460,7 @@ function createComputerHost(deps) {
     const geo = _geo();
     const rect = zoomRect(geo, region);
     const full = await d.capture({ display: d.display(), width: Math.round(geo.width * geo.scaleFactor), height: Math.round(geo.height * geo.scaleFactor) });
-    if (!full || full.isEmpty()) throw _err('EPERM', 'The screen could not be captured. La Forge may need Screen Recording permission.');
+    if (!full || full.isEmpty()) throw _err('EPERM', win ? 'The screen could not be captured.' : 'The screen could not be captured. La Forge may need Screen Recording permission.');
     const fs = full.getSize();
     // The capture may come back a little off the size asked for.
     const kx = fs.width / Math.round(geo.width * geo.scaleFactor), ky = fs.height / Math.round(geo.height * geo.scaleFactor);
@@ -420,7 +471,8 @@ function createComputerHost(deps) {
     return { width: size.width, height: size.height, dataUrl: 'data:image/jpeg;base64,' + out.toJPEG(85).toString('base64') };
   }
 
-  const _point = (geo, input) => toScreen(geo, input.x, input.y);
+  // In the helper's terms: physical pixels on Windows.
+  const _point = (geo, input) => pts.toDevice(toScreen(geo, input.x, input.y));
 
   async function _appAt(p) {
     const app = await d.helper.call('appAt', { x: p.x, y: p.y });
@@ -470,7 +522,7 @@ function createComputerHost(deps) {
         return { width: z.width, height: z.height, image: z.dataUrl };
       }
       case 'cursor': {
-        const c = await d.helper.call('cursor');
+        const c = pts.fromDevice(await d.helper.call('cursor'));
         const p = toImage(geo, c.x, c.y);
         return p ? { x: p.x, y: p.y } : { note: 'The pointer is on another display.' };
       }
@@ -483,22 +535,26 @@ function createComputerHost(deps) {
       }
       case 'open_app': {
         const name = String(input.app || '').trim();
-        if (!name) throw _err('EINVAL', 'Say which app to open, by its name (like "TextEdit") or bundle id.');
+        if (!name) throw _err('EINVAL', win ? 'Say which app to open, by its name in the Start menu (like "Notepad").' : 'Say which app to open, by its name (like "TextEdit") or bundle id.');
         await _trusted();
         let app;
-        try { app = await d.helper.call('resolve', { name }); } catch { throw _err('ENOAPP', `No app named "${name}" was found in Applications.`); }
+        try { app = await d.helper.call('resolve', { name }); } catch { throw _err('ENOAPP', `No app named "${name}" was found in ${win ? 'the Start menu' : 'Applications'}.`); }
         entry.app = nameOf(app);
-        await _permit(app, 'click', 'work');
+        // A Windows Store app is known by name until it runs: the user is
+        // asked about it when Code first acts in it.
+        if (app.bundleId) await _permit(app, 'click', 'work');
         await d.helper.call('open', { path: app.path });
+        const isIt = (f) => !!f && ((app.bundleId && f.bundleId === app.bundleId) || (!!f.path && f.path === app.path)
+          || (!app.bundleId && !!f.name && !!app.name && f.name.toLowerCase() === app.name.toLowerCase()));
         // Until it is in front, or a few seconds.
         const until = d.now() + OPEN_WAIT_MS;
         let front = null;
         while (d.now() < until) {
           front = await d.helper.call('frontmost').catch(() => null);
-          if (front && ((app.bundleId && front.bundleId === app.bundleId) || front.path === app.path)) break;
+          if (isIt(front)) break;
           await d.sleep(200);
         }
-        return { done: true, app: nameOf(app), inFront: !!(front && ((app.bundleId && front.bundleId === app.bundleId) || front.path === app.path)) };
+        return { done: true, app: nameOf(app), inFront: isIt(front) };
       }
       case 'move': case 'click': case 'double_click': case 'scroll': {
         await _trusted();
@@ -507,7 +563,7 @@ function createComputerHost(deps) {
         const p = here ? await d.helper.call('cursor') : _point(geo, input);
         const button = action === 'double_click' ? 'left' : (input.button || 'left');
         if (!BUTTONS.includes(button)) throw _err('EINVAL', 'button is left, right or middle.');
-        const flags = modifierFlags(input.modifiers);
+        const flags = modifierFlags(input.modifiers, d.platform);
         const app = await _appAt(p);
         entry.app = nameOf(app);
         entry.detail = here ? 'where the pointer is' : `(${input.x}, ${input.y})`;
@@ -532,9 +588,9 @@ function createComputerHost(deps) {
         await _trusted();
         const from = Array.isArray(input.from) ? input.from : [];
         const to = Array.isArray(input.to) ? input.to : [];
-        const a = toScreen(geo, from[0], from[1]);
-        const b = toScreen(geo, to[0], to[1]);
-        const flags = modifierFlags(input.modifiers);
+        const a = pts.toDevice(toScreen(geo, from[0], from[1]));
+        const b = pts.toDevice(toScreen(geo, to[0], to[1]));
+        const flags = modifierFlags(input.modifiers, d.platform);
         const app = await _appAt(a);
         const target = await _appAt(b);
         entry.app = nameOf(app);
@@ -569,7 +625,7 @@ function createComputerHost(deps) {
       }
       case 'key': {
         await _trusted();
-        const keys = parseKeys(input.keys);
+        const keys = parseKeys(input.keys, d.platform);
         const repeat = Math.min(100, Math.max(1, Math.round(Number(input.repeat) || 1)));
         const app = await _front();
         entry.app = nameOf(app);
@@ -666,5 +722,5 @@ module.exports = {
   createComputerHost, createHelper,
   fitSize, geometry, toScreen, toImage, zoomRect, imageTokens,
   parseKeys, modifierFlags, tierOf, needOf, allows, sensitiveField, hasCardNumber,
-  LIMITS, KEY_CODES, FLAGS,
+  LIMITS, KEY_CODES, VK, FLAGS,
 };
