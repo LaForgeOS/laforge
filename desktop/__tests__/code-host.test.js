@@ -1146,6 +1146,53 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
 });
 
 describe('what the test round found', () => {
+  it('keeps a file\'s byte-order mark through a read and a write', async () => {
+    const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+    fs.writeFileSync(path.join(root, 'bom.cs'), Buffer.concat([BOM, Buffer.from('using System;\r\nclass A {}\r\n')]));
+    const r = await ws.readFile('bom.cs');
+    // The mark is not part of the text the model (or the Files tab) sees.
+    expect(r.content).toBe('using System;\nclass A {}\n');
+    expect(r.bom).toBe(true);
+    expect(await ws.writeFile('bom.cs', r.content.replace('class A', 'class B'))).toMatchObject({ keptBom: true, convertedToCrlf: true });
+    const after = fs.readFileSync(path.join(root, 'bom.cs'));
+    expect(after.subarray(0, 3).equals(BOM)).toBe(true);
+    expect(after.subarray(3).toString()).toBe('using System;\r\nclass B {}\r\n');
+    // An edit keeps it too, and content that brings its own mark gets one, not two.
+    await ws.editFile('bom.cs', 'using System;', 'using System.IO;');
+    await ws.writeFile('bom.cs', '\ufeffx\n');
+    expect(fs.readFileSync(path.join(root, 'bom.cs')).equals(Buffer.concat([BOM, Buffer.from('x\r\n')]))).toBe(true);
+    // A file without one is not given one.
+    expect(await ws.readFile('README.md')).not.toHaveProperty('bom');
+    expect(await ws.writeFile('README.md', '# Hi\n', { overwrite: true })).not.toHaveProperty('keptBom');
+    expect(read('README.md')).toBe('# Hi\n');
+  });
+
+  it('finds a match at the very start of a file with a byte-order mark', async () => {
+    fs.writeFileSync(path.join(root, 'src', 'bom.js'), '\ufeffimport x from "y";\n');
+    const r = await ws.search('^import', { path: 'src' });
+    expect(r.matches.map(m => m.path)).toContain('src/bom.js');
+    expect(r.matches.find(m => m.path === 'src/bom.js').text.charCodeAt(0)).not.toBe(0xfeff);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses one command more than the limit, and takes one again when a slot frees', async () => {
+    const started = [];
+    // One more than the limit, asked in the same breath: exactly one is
+    // refused, though none had spawned when the last was asked.
+    const runs = [];
+    for (let i = 0; i <= limits.MAX_RUNS; i++) runs.push(ws.run('sleep 30', { onData: (d) => { if (d.stream === 'start') started.push(d.id); } }).then(r => ({ r }), e => ({ e })));
+    const until = Date.now() + 10000;
+    while (started.length < limits.MAX_RUNS && Date.now() < until) await sleep(25);
+    expect(started).toHaveLength(limits.MAX_RUNS);
+    expect(await code(ws.run('echo extra'))).toBe('EBUSY');
+    ws.kill(started[0]);
+    while (ws._running >= limits.MAX_RUNS && Date.now() < until) await sleep(25);
+    expect((await ws.run('echo again')).stdout.trim()).toBe('again');
+    ws.killAll({ hard: true });
+    const ended = await Promise.all(runs);
+    expect(ended.filter(x => x.e).map(x => x.e.code)).toEqual(['EBUSY']);
+    expect(ws._running).toBe(0);
+  }, 30000);
+
   it('keeps both of two edits to one file made at once', async () => {
     fs.writeFileSync(path.join(root, 'f.txt'), 'alpha\nbeta\ngamma\n');
     const done = await Promise.allSettled([

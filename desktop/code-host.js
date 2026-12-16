@@ -65,6 +65,7 @@ const MAX_SEARCH_TIMEOUT_MS = 60000;
 const SEARCH_MAX_FILES = 20000;
 const MAX_GLOB_CHARS = 1000;
 const MAX_SEARCHES = 4;                   // running at once, per workspace
+const MAX_RUNS = 8;                       // commands running at once, per workspace
 const PATH_LOOKUP_TIMEOUT_MS = 5000;
 // After a lookup fails it is tried again after a minute, then 5, then every 30.
 const PATH_RETRY_MS = Object.freeze([60000, 300000, 1800000]);
@@ -176,6 +177,8 @@ function runTag(v) {
   }
   return out;
 }
+
+const _hasBom = (buf) => buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
 
 async function _rename(from, to) {
   for (let i = 1; ; i++) {
@@ -424,6 +427,7 @@ class Workspace {
   constructor(root) {
     this.root = root;
     this._procs = new Map();    // run id → record, while the command runs or its process group lingers
+    this._running = 0;          // commands started and not yet settled
     this._searches = new Set(); // searches from call to answer, each { stop }
     this._writing = new Map();           // file → its last change, while one is under way
     this._gen = 0;              // bumped by killAll: work that was on its way must not start after it
@@ -595,8 +599,9 @@ class Workspace {
       if (buf.length > MAX_WRITE_BYTES) return big;
       if (buf.includes(0)) return { problem: 'it contains NUL bytes', lineEnds: null };
       const lineEnds = _lineEnds(buf).kind;
-      if (!Buffer.from(buf.toString('utf8'), 'utf8').equals(buf)) return { problem: 'it is not valid UTF-8', lineEnds };
-      return { problem: null, lineEnds };
+      const bom = _hasBom(buf);
+      if (!Buffer.from(buf.toString('utf8'), 'utf8').equals(buf)) return { problem: 'it is not valid UTF-8', lineEnds, bom };
+      return { problem: null, lineEnds, bom };
     } finally {
       await fh.close();
     }
@@ -698,7 +703,11 @@ class Workspace {
    */
   async readFile(p, { offset = 0, limit = 0 } = {}) {
     const abs = await this.resolve(p);
-    const { text: raw, exact, ends } = await this._readText(abs, p);
+    const { text: withMark, exact, ends } = await this._readText(abs, p);
+    // A byte-order mark is not part of the text: it comes back as `bom`,
+    // and writeFile puts it back.
+    const bom = withMark.charCodeAt(0) === 0xfeff;
+    const raw = bom ? withMark.slice(1) : withMark;
     const lineEndings = ends.kind;
     const text = lineEndings === 'crlf' ? raw.replace(/\r\n/g, '\n') : raw;
     const lines = text === '' ? [] : text.split('\n');
@@ -716,7 +725,7 @@ class Workspace {
     });
     // The content is exactly the lines asked for, with the file's final newline when they reach the end.
     const content = slice.join('\n') + (endsWithNewline && end === total && slice.length ? '\n' : '');
-    return { path: this.rel(abs), content, encoding: exact ? 'utf8' : 'lossy', exact, lineEndings, totalLines: total, startLine: start + 1, endLine: end, linesCut: cut };
+    return { path: this.rel(abs), content, encoding: exact ? 'utf8' : 'lossy', exact, lineEndings, totalLines: total, startLine: start + 1, endLine: end, linesCut: cut, ...(bom ? { bom: true } : {}) };
   }
 
   /**
@@ -725,7 +734,9 @@ class Workspace {
    * as is one that cannot be read to check it (write-only). Over a file
    * whose every line ends in CRLF (readFile's 'crlf', valid UTF-8 or not),
    * LF line ends are written as CRLF (convertedToCrlf) unless lineEndings
-   * is 'keep'.
+   * is 'keep'. A file that starts with a byte-order mark keeps it (keptBom):
+   * readFile leaves the mark out of the text, and some Windows tools read
+   * the file wrongly without it.
    */
   /* Changes to one file run one after another: two at once would each
      read the file as it was, and the second to finish would undo the first. */
@@ -756,6 +767,7 @@ class Workspace {
       if (e.code !== 'ENOENT') throw e;
     }
     let text = content;
+    let keptBom = false;
     if (existing) {
       if (existing.isDirectory()) throw new CodeHostError('EISDIR', 'Is a folder: ' + p);
       if (!existing.isFile()) throw new CodeHostError('ENOTFILE', 'Not a regular file: ' + p);
@@ -765,11 +777,12 @@ class Workspace {
       } catch (e) {
         if (e.code !== 'EACCES' && e.code !== 'EPERM') throw e;
         if (!_flag(overwrite)) throw new CodeHostError('EACCES', `Not replacing ${p}: it cannot be read, so it cannot be checked first. Pass overwrite to replace it anyway.`);
-        checked = { problem: null, lineEnds: null };
+        checked = { problem: null, lineEnds: null, bom: false };
       }
       const { problem, lineEnds } = checked;
       if (problem && !_flag(overwrite)) throw new CodeHostError('EENCODING', `Not replacing ${p}: ${problem}, so text written over it would lose bytes. Pass overwrite to replace it anyway.`);
       if (lineEnds === 'crlf' && lineEndings !== 'keep') text = content.replace(/\r?\n/g, '\r\n');
+      if (checked.bom && text.charCodeAt(0) !== 0xfeff) { text = '\ufeff' + text; keptBom = true; }
     }
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > MAX_WRITE_BYTES) throw tooBig(bytes);
@@ -777,7 +790,7 @@ class Workspace {
     const target = path.join(dir, path.basename(abs));
     if (target !== abs) await this._refuseGit(target, p);
     await this._writeText(target, text, existing ? existing.mode : null, p);
-    return { path: this.rel(target), created: !existing, bytes, convertedToCrlf: text !== content };
+    return { path: this.rel(target), created: !existing, bytes, convertedToCrlf: text.replace(/^\ufeff/, '') !== content.replace(/^\ufeff/, ''), ...(keptBom ? { keptBom: true } : {}) };
   }
 
   /**
@@ -962,6 +975,10 @@ class Workspace {
     // The page can call a run off before it has an id (Stop pressed while the
     // PATH lookup is still running): then it never spawns.
     if (shouldStart && !shouldStart()) throw new CodeHostError('ESTOPPED', 'Stopped before it started.');
+    // Counted from here, with nothing awaited before the spawn, so commands
+    // asked for in one burst can't all get past the limit together.
+    if (this._running >= MAX_RUNS) throw new CodeHostError('EBUSY', `${MAX_RUNS} commands are already running; wait for one to finish or stop one.`);
+    this._running++;
     const sh = _shell();
     const win = process.platform === 'win32';
     const emit = (d) => {
@@ -980,6 +997,7 @@ class Workspace {
       const settle = (error) => {
         if (rec.settled) return;
         rec.settled = true;
+        this._running--;
         clearTimeout(rec.timer);
         // Whatever the command left running in its group is stopped with it.
         const lingering = this._groupAlive(rec);
@@ -1204,5 +1222,5 @@ function _resetCommandPath() {
 
 module.exports = {
   Workspace, CodeHostError, serializeError, runTag, _globToRegExp, _parseLoginPath, _resetCommandPath, SEARCH_COUNT,
-  limits: { MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_LINE_CHARS, MAX_OUTPUT_CHARS, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, KILL_GRACE_MS, MAX_SEARCH_MATCHES, MAX_SEARCH_MATCHES_CAP, SEARCH_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS, MAX_SEARCHES, MAX_TAG_CHARS, MAX_GLOB_CHARS, PATH_RETRY_MS },
+  limits: { MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_LINE_CHARS, MAX_OUTPUT_CHARS, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, KILL_GRACE_MS, MAX_SEARCH_MATCHES, MAX_SEARCH_MATCHES_CAP, SEARCH_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS, MAX_SEARCHES, MAX_RUNS, MAX_TAG_CHARS, MAX_GLOB_CHARS, PATH_RETRY_MS },
 };
