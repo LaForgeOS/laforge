@@ -86,13 +86,19 @@ function updateMessage(answer) {
    auto-update.js's state ({ status, version }) after a check. Null when it
    couldn't tell (an error): then updateMessage's answer, with its link to
    the download page, is said instead. `refused` is an update macOS would
-   not install: it is out, and the download page is the way to it. */
-function autoUpdateMessage(state, current) {
+   not install: it is out, and the download page is the way to it.
+   `newest` is a release newer than the one that is ready, when GitHub
+   knows of one: it can't be fetched until La Forge has restarted. */
+function autoUpdateMessage(state, current, { newest = null } = {}) {
   const v = state && state.version;
   switch (state && state.status) {
     case 'ready':
-      return { message: `La Forge ${v} is ready`, detail: 'Restart La Forge to finish updating. Your chats and settings stay.', restart: true };
+      return { message: `La Forge ${v} is ready`, detail: 'Restart La Forge to finish updating. Your chats and settings stay.' + (newest ? ` La Forge ${newest} has come out since; it downloads by itself after the restart.` : ''), restart: true };
     case 'downloading':
+      // A download that failed before is being tried again. Say so, with
+      // the other way to get it, in place of "Downloading" every time.
+      if (v && state.failures > 0) return { message: `Trying again to download La Forge ${v}`, detail: 'The last try did not finish. Once one does, it installs when you next quit La Forge. Or download it yourself and install it over this one; your chats and settings stay.', restart: false, download: true };
+      // falls through
     case 'checking':
       return { message: v ? `Downloading La Forge ${v}` : 'Checking for updates', detail: 'It installs when you next quit La Forge, or choose Check for Updates again to restart once it’s ready.', restart: false };
     case 'refused':

@@ -13,7 +13,7 @@ const { createLlmHost } = require('./llm-host');
 const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
-const { createUpdateCheck, DOWNLOAD_URL } = require('./update-check');
+const { createUpdateCheck, isNewer, DOWNLOAD_URL } = require('./update-check');
 const { menuTemplate, updateMessage, autoUpdateMessage } = require('./app-menu');
 const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
@@ -742,7 +742,16 @@ function _page(js) {
 
 async function _checkForUpdates() {
   if (autoUpdate) {
-    const said = autoUpdateMessage(await autoUpdate.check(), app.getVersion());
+    const st = await autoUpdate.check();
+    // A ready update is not asked about again until the restart
+    // (auto-update.js says why). GitHub can still say whether a newer one
+    // has come out since, so the dialog doesn't call an old one the latest.
+    let newest = null;
+    if (st.status === 'ready') {
+      const answer = await updateCheck.check({ fresh: true });
+      if (answer && isNewer(answer.latest, st.version)) newest = answer.latest;
+    }
+    const said = autoUpdateMessage(st, app.getVersion(), { newest });
     if (said) {
       const { response } = await dialog.showMessageBox(mainWindow || undefined, {
         type: 'info', message: said.message, detail: said.detail,

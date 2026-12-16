@@ -290,7 +290,44 @@ describe('the main process', () => {
     }
   });
 
+  it('says in the ready dialog when GitHub knows a still newer release, and not otherwise', async () => {
+    const realFetch = globalThis.fetch;
+    const tags = [];
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: tags.shift() }) }));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    try {
+      const updater = new EventEmitter();
+      updater.checkForUpdates = vi.fn(async () => null);
+      updater.quitAndInstall = vi.fn();
+      t = startApp({ platform: 'darwin', packaged: true, switches: [], updater });
+      await t.ready();
+      const item = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0].flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…');
+      updater.emit('update-available', { version: '10.0.0' });
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      // GitHub's newest is the one that is ready.
+      tags.push('desktop-v10.0.0');
+      item.click();
+      await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(1));
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
+      expect(t.dialog.showMessageBox.mock.calls[0][1].detail).not.toContain('has come out since');
+      // 10.1.0 comes out while 10.0.0 waits for its restart.
+      tags.push('desktop-v10.1.0');
+      item.click();
+      await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2));
+      expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'La Forge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
+      expect(t.dialog.showMessageBox.mock.calls[1][1].detail).toContain('La Forge 10.1.0 has come out since');
+      // The updater itself was not asked again: a second download would undo the first.
+      expect(updater.checkForUpdates).not.toHaveBeenCalled();
+      t.restore(); t = null;
+    } finally {
+      vi.useRealTimers();
+      globalThis.fetch = realFetch;
+    }
+  });
+
   it('restarts to install from the dialog when the update is ready', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
     vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
     try {
       const updater = new EventEmitter();
@@ -308,6 +345,7 @@ describe('the main process', () => {
       t.restore(); t = null;
     } finally {
       vi.useRealTimers();
+      globalThis.fetch = realFetch;
     }
   });
 
