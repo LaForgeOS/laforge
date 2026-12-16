@@ -75,7 +75,10 @@ module.exports = {
     // One disk image per chip. The names carry no version, so the site's
     // links (releases/latest/download/<name>) always get the newest one.
     target: [{ target: 'dmg', arch: ['arm64', 'x64'] }],
-    // Signed with the app (ad hoc), as Contents/Resources/laforge-computer.
+    // Contents/Resources/laforge-computer: signed with the app like every
+    // Mach-O in it (ad hoc, or the Developer ID with the hardened runtime
+    // and entitlementsInherit, which it doesn't need but runs under), so
+    // notarization takes it. Its Accessibility comes from La Forge's grant.
     extraResources: [{ from: 'native/bin/laforge-computer', to: 'laforge-computer' }],
     artifactName: 'LaForge-mac-${arch}.${ext}',
     // "-": sign ad hoc, with no certificate. With a Developer ID (by name,
