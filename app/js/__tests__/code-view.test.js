@@ -2097,6 +2097,24 @@ describe('CodeView agent tools', () => {
     await expect(waiting).resolves.toBe(true);
   });
 
+  it('allows a command with no subcommands word for word, and says so on the button', async () => {
+    const { el, opts } = await started();
+    const first = opts.onApprovalNeeded(run('rm tmp.log'));
+    await flush();
+    expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow exactly: rm tmp.log');
+    click(el, 'always');
+    await expect(first).resolves.toBe(true);
+    // The same command again is not asked about.
+    await expect(opts.onApprovalNeeded(run('rm tmp.log'))).resolves.toBe(true);
+    expect(ask(el)).toBeNull();
+    // Anything added to it is.
+    const more = opts.onApprovalNeeded(run('rm tmp.log src/app.js package.json'));
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    click(el, 'deny');
+    await expect(more).resolves.toBe(false);
+  });
+
   it('offers no Always allow for a shell or interpreter', async () => {
     const { el, opts } = await started();
     const waiting = opts.onApprovalNeeded(run("sh -c 'ls'"));

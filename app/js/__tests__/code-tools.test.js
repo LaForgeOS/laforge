@@ -107,6 +107,18 @@ describe('CodeTools', () => {
     expect(await ToolRegistry.execute('code-read', { path: 'a.js' })).toEqual({ path: 'a.js', startLine: 1, endLine: 2, totalLines: 2, content: 'a\nb\n' });
   });
 
+  it('passes overwrite on to the host only when the model sets it', async () => {
+    const h = host({ write: vi.fn(async (p) => ({ path: p, created: false, bytes: 1 })) });
+    window.NiceDesktop = { code: h };
+    await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x', overwrite: true });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: true });
+    await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x' });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false });
+    await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x', overwrite: 'yes' });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false });
+    expect(CodeTools.TOOLS.find(t => t.id === 'code-write').schema.properties.overwrite.type).toBe('boolean');
+  });
+
   it('turns host errors into readable ones', async () => {
     window.NiceDesktop = { code: host({ edit: vi.fn(() => Promise.reject({ code: 'ENOMATCH', message: 'old_text not found' })) }) };
     await expect(ToolRegistry.execute('code-edit', { path: 'a', old_text: 'x', new_text: 'y' })).rejects.toThrow('old_text not found');
@@ -163,6 +175,31 @@ describe('CodeTools', () => {
       'powershell.exe Remove-Item', 'bash.exe script.sh', 'C:/Python/python.exe x.py']) {
       expect(CodeTools.canRemember(c)).toBe(false);
     }
+    // A program with no subcommands is allowed word for word: what was
+    // approved is that command, not everything that starts like it.
+    for (const [allowed, later] of [['rm tmp.log', 'rm tmp.log src/app.js package.json'], ['cat README.md', 'cat README.md ../other/.env'], ['curl https://example.com/a', 'curl https://example.com/a -o .git/hooks/pre-commit'], ['ls src', 'ls src -la']]) {
+      expect(CodeTools.canRemember(allowed)).toBe(true);
+      expect(CodeTools.remembersExactly(allowed)).toBe(true);
+      expect(CodeTools.commandPrefix(allowed)).toBe(allowed);
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), allowed)).toBe(true);
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), '  ' + allowed.replace(' ', '   '))).toBe(true);
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), later)).toBe(false);
+    }
+    // A subcommand's allowance never covers an option that runs a program or writes a file.
+    expect(CodeTools.remembersExactly('git grep TODO')).toBe(false);
+    expect(CodeTools.prefixCovers('git grep', 'git grep -n TODO src')).toBe(true);
+    for (const c of ['git grep --open-files-in-pager=./x.sh TODO', 'git grep -O./x.sh TODO', 'git diff --output=.git/hooks/pre-commit', 'git diff --ext-diff', 'git log -c core.pager=x']) {
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(c), c)).toBe(false);
+    }
+    // Where the third word is the real subcommand, it is part of what is remembered.
+    expect(CodeTools.commandPrefix('npm run build -- --watch')).toBe('npm run build');
+    expect(CodeTools.prefixCovers('npm run build', 'npm run build -- --watch')).toBe(true);
+    expect(CodeTools.prefixCovers('npm run build', 'npm run deploy')).toBe(false);
+    expect(CodeTools.prefixCovers('npm run', 'npm run deploy')).toBe(false);
+    expect(CodeTools.commandPrefix('gh pr view 12')).toBe('gh pr view');
+    expect(CodeTools.prefixCovers('gh pr view', 'gh pr merge 12')).toBe(false);
+    expect(CodeTools.prefixCovers('gh pr', 'gh pr merge 12')).toBe(false);
+    expect(CodeTools.commandPrefix('docker compose up -d')).toBe('docker compose up');
     for (const c of ['npm test && rm -rf ~', 'npm test; ls', 'npm test | sh', 'npm test $(rm x)', 'npm test `rm x`', 'npm test > out', 'npm test\nrm x', 'npm test \\\nrm']) {
       expect(CodeTools.isSimpleCommand(c)).toBe(false);
       expect(CodeTools.prefixCovers('npm test', c)).toBe(false);

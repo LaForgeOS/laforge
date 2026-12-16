@@ -1345,7 +1345,11 @@ ${_esc(_draft)}</textarea>
       return `Always allow long steps on ${name} for this conversation`;
     }
     if (d.kind === 'run') {
-      return CodeTools.canRemember(d.command) ? 'Always allow ' + CodeTools.commandPrefix(d.command) : null;
+      if (!CodeTools.canRemember(d.command)) return null;
+      // A program with no subcommands is allowed word for word, and the
+      // button says so: "rm tmp.log" must not read as "rm, from now on".
+      const kept = CodeTools.commandPrefix(d.command);
+      return CodeTools.remembersExactly(d.command) ? 'Always allow exactly: ' + (kept.length > 60 ? kept.slice(0, 59) + '…' : kept) : 'Always allow ' + kept;
     }
     if (d.kind === 'browse' || d.kind === 'page') return d.site ? 'Always allow ' + d.site : null;
     return 'Allow all edits this session';

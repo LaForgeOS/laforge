@@ -175,10 +175,13 @@ const CodeTools = (() => {
         properties: {
           path: { type: 'string', description: 'Path relative to the open folder' },
           content: { type: 'string', description: 'The full file content' },
+          overwrite: { type: 'boolean', description: 'Replace a file that is not UTF-8 text. Only after write_file refused without it and said to pass it (optional)' },
         },
         required: ['path', 'content'],
       },
-      run: (h, input) => h.write(input.path, input.content).then(r => ({ path: r.path, created: r.created, bytes: r.bytes })),
+      // The host refuses to write text over a file that is not exact UTF-8
+      // unless told to, and tells the model to pass this.
+      run: (h, input) => h.write(input.path, input.content, { overwrite: input.overwrite === true }).then(r => ({ path: r.path, created: r.created, bytes: r.bytes })),
     },
     {
       id: 'code-run',
@@ -617,9 +620,33 @@ const CodeTools = (() => {
     } catch { return ''; }
   }
 
-  /** The words of a command that "always allow" remembers: its first two (e.g. "npm test", "git status"). */
+  const _progOf = (word) => String(word || '').split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
+  /* Programs whose second word names what they do (git status, npm test):
+     for these an allowance is a prefix, and later words may vary. Any other
+     program's arguments are what it acts on (rm tmp.log, cat README.md,
+     curl a URL), so its allowance is that exact command and nothing more. */
+  const SUBCOMMAND_PROGS = new Set(['git', 'npm', 'pnpm', 'yarn', 'bun', 'cargo', 'go', 'docker', 'kubectl', 'gh', 'pip', 'pip3',
+    'brew', 'dotnet', 'gradle', 'gradlew', 'mvn', 'composer', 'swift', 'rustup', 'poetry', 'uv', 'terraform', 'helm', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier']);
+  // Pairs whose third word is the real subcommand: "npm run build" must not
+  // cover "npm run deploy", nor "gh pr view" cover "gh pr merge".
+  const NESTED = (prog, second) => prog === 'gh' || second === 'run' || second === 'run-script' || (prog === 'docker' && second === 'compose');
+  // Options that hand a subcommand a program to run or a file to write:
+  // never covered by a prefix ("git grep --open-files-in-pager=./x.sh").
+  const RUNS_OR_WRITES = /^(--open-files-in-pager|-O\S*|--output|-o|--exec|--pre|--to-command|--upload-pack|--receive-pack|--ext-diff|--textconv|--config|-c)(=|$)/;
+
+  /** What "always allow" remembers for a command: the words that name what
+      it does ("npm test", "git status", "npm run build"), or, for a program
+      with no subcommands, the whole command. */
   function commandPrefix(command) {
-    return String(command || '').trim().split(/\s+/).slice(0, 2).join(' ');
+    const words = String(command || '').trim().split(/\s+/).filter(Boolean);
+    const prog = _progOf(words[0]);
+    if (!SUBCOMMAND_PROGS.has(prog)) return words.join(' ');
+    return words.slice(0, NESTED(prog, String(words[1] || '').toLowerCase()) && words[2] && !/^-/.test(words[2]) ? 3 : 2).join(' ');
+  }
+
+  /** Whether the allowance for this command is the command itself, word for word. */
+  function remembersExactly(command) {
+    return !SUBCOMMAND_PROGS.has(_progOf(String(command || '').trim().split(/\s+/)[0]));
   }
 
   /* Keep these two lists and the canRemember cases in code-tools.test.js
@@ -652,22 +679,27 @@ const CodeTools = (() => {
     if (!isSimpleCommand(command)) return false;
     const words = String(command).trim().split(/\s+/);
     if (words.length < 2) return false;
-    const prog = words[0].split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
+    const prog = _progOf(words[0]);
     if (OPEN_ENDED.has(prog) || /^python\d/.test(prog) || /[=*?\[\]~'"]/.test(words[0] + words[1])) return false;
     if (OPEN_ENDED_PAIRS.has(prog + ' ' + words[1].toLowerCase())) return false;
     // A flag, in its Unix or Windows form (cmd /c), is asked about each time.
     return !/^[-/]/.test(words[1]);
   }
 
-  /** Whether an allowance for `prefix` covers `command`. */
+  /** Whether an allowance for `prefix` (from commandPrefix) covers `command`. */
   function prefixCovers(prefix, command) {
     if (!isSimpleCommand(command)) return false;
     const words = String(command).trim().split(/\s+/);
-    const want = String(prefix).split(' ');
-    return want.every((w, i) => words[i] === w);
+    const want = String(prefix).trim().split(/\s+/);
+    if (!want.every((w, i) => words[i] === w)) return false;
+    // No subcommands: only the very command that was allowed.
+    if (!SUBCOMMAND_PROGS.has(_progOf(want[0]))) return words.length === want.length;
+    // A nested pair allowed bare ("gh pr") covers nothing longer.
+    if (commandPrefix(command) !== want.join(' ')) return false;
+    return !words.slice(want.length).some(w => RUNS_OR_WRITES.test(w));
   }
 
-  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
+  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
     _test: { reset: () => { _elements = new Map(); } } };
 })();
 
