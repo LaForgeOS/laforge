@@ -92,7 +92,14 @@ describe('coordinates', () => {
 describe('keys', () => {
   const F = C.FLAGS;
   it('reads shortcuts and key names the way models write them', () => {
-    expect(C.parseKeys('cmd+s')).toEqual([{ code: C.KEY_CODES.s, flags: F.cmd, label: 'cmd+s' }]);
+    expect(C.parseKeys('cmd+s')).toEqual([{ code: C.KEY_CODES.s, flags: F.cmd, label: 'cmd+s', char: 's' }]);
+    // A key named by what it types carries the character, for the helper
+    // to find on the keyboard in use; a named key does not, nor any on Windows.
+    expect(C.parseKeys('cmd+Z')[0]).toMatchObject({ char: 'z', flags: F.cmd | F.shift });
+    expect(C.parseKeys('cmd+;')[0].char).toBe(';');
+    expect(C.parseKeys('Return')[0]).not.toHaveProperty('char');
+    expect(C.parseKeys('cmd+space')[0]).not.toHaveProperty('char');
+    expect(C.parseKeys('ctrl+s', 'win32')[0]).not.toHaveProperty('char');
     expect(C.parseKeys('Return')[0].code).toBe(36);
     expect(C.parseKeys('Enter')[0].code).toBe(36);
     expect(C.parseKeys('ctrl+shift+Tab')[0]).toMatchObject({ code: 48, flags: F.ctrl | F.shift });
@@ -349,8 +356,8 @@ describe('the computer host', () => {
     await t.host.act('key', { keys: 'cmd+s', repeat: 2 });
     // One press a call, so the helper checks the app in front before each.
     expect(t.sent('key')).toEqual([
-      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd }], repeat: 1, expectPid: 101 },
-      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd }], repeat: 1, expectPid: 101 },
+      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd, char: 's' }], repeat: 1, expectPid: 101 },
+      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd, char: 's' }], repeat: 1, expectPid: 101 },
     ]);
   });
 

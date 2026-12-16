@@ -179,7 +179,7 @@ function modifierFlags(text, platform = 'darwin') {
 /**
  * Keys as the model writes them ("cmd+s", "Return", "ctrl+shift+Tab Down
  * Down"), space-separated presses each with its modifiers, as
- * [{ code, flags, label }]. Refuses a key it doesn't know: text goes
+ * [{ code, flags, label, char? }]. Refuses a key it doesn't know: text goes
  * through type.
  */
 function parseKeys(text, platform = 'darwin') {
@@ -210,7 +210,11 @@ function parseKeys(text, platform = 'darwin') {
     // A press that types a character: a letter, digit or sign, or the space
     // bar, with no cmd or ctrl. Those are text as much as type's is.
     const types = (name.length === 1 || lower === 'space') && !(flags & (FLAGS.cmd | FLAGS.ctrl));
-    return { code, flags, label: press, ...(types ? { text: lower === 'space' ? ' ' : name } : {}) };
+    // `char`, on a Mac: the key is named by what it types, so the helper
+    // finds it on the keyboard layout in use (code is its US position, the
+    // fallback). Windows' codes already name the character.
+    const char = platform !== 'win32' && name.length === 1 ? { char: lower } : {};
+    return { code, flags, label: press, ...char, ...(types ? { text: lower === 'space' ? ' ' : name } : {}) };
   });
 }
 
@@ -682,7 +686,7 @@ function createComputerHost(deps) {
           for (const k of keys) {
             _check();
             if (k.text && !looked) { await _notSensitive(); looked = true; }
-            await _helper('key', { keys: [{ code: k.code, flags: k.flags }], repeat: 1, expectPid: app.pid });
+            await _helper('key', { keys: [{ code: k.code, flags: k.flags, ...(k.char ? { char: k.char } : {}) }], repeat: 1, expectPid: app.pid });
             if (!k.text) looked = false;
           }
         }

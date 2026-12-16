@@ -16,6 +16,7 @@
 
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import Foundation
 
 let ownPid = getpid()
@@ -76,11 +77,27 @@ func hitAt(_ p: CGPoint) -> (pid: pid_t?, menuBar: Bool) {
     guard let owner = num(w[kCGWindowOwnerPID as String]) else { continue }
     let pid = pid_t(owner)
     let ownerName = w[kCGWindowOwnerName as String] as? String ?? ""
-    if ownerName == "Window Server" { return (frontmostPid(), true) }
+    if ownerName == "Window Server" { return (menuBarOwner(p) ?? frontmostPid(), true) }
     return (pid, false)
   }
   // The desktop itself: Finder draws it.
   return (NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier, false)
+}
+
+// The menu bar is one window, but not one app's: the menus on the left are
+// the app in front's, and each item on the right (Wi-Fi, the clock, another
+// app's icon) belongs to the app that put it there. Accessibility says whose
+// the thing under the point is; nil when it can't (no permission yet, or
+// nothing there), and the caller falls back to the app in front.
+func menuBarOwner(_ p: CGPoint) -> pid_t? {
+  guard AXIsProcessTrusted() else { return nil }
+  let sys = AXUIElementCreateSystemWide()
+  AXUIElementSetMessagingTimeout(sys, 0.5)
+  var el: AXUIElement?
+  guard AXUIElementCopyElementAtPosition(sys, Float(p.x), Float(p.y), &el) == .success, let found = el else { return nil }
+  var pid: pid_t = 0
+  guard AXUIElementGetPid(found, &pid) == .success, pid > 0 else { return nil }
+  return pid
 }
 
 // Refuses when the app that would get the input is not the one approved.
@@ -164,6 +181,54 @@ func scroll(_ p: CGPoint, dx: Int32, dy: Int32, _ f: CGEventFlags) {
     post(e)
     pause(12)
   }
+}
+
+// A shortcut is a letter, not a place on the keyboard: "cmd+z" must press
+// the key that says Z, which sits elsewhere on a French or German keyboard
+// than on a US one, and anywhere at all on Dvorak. This is the key that
+// gives `ch` on a layout, with cmd held or not (Dvorak with QWERTY shortcuts
+// answers differently). The number pad is left out, so a digit or sign is
+// the main keyboard's or none. nil when the layout has no such key
+// unshifted: the caller then uses the US position.
+var layoutMaps: [String: [String: CGKeyCode]] = [:]
+let NUMBER_PAD: Set<Int> = [65, 67, 69, 71, 75, 76, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
+
+func inputSource(_ id: String?) -> TISInputSource? {
+  guard let id = id else { return TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() }
+  let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
+  guard let list = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] else { return nil }
+  return list.first
+}
+
+func layoutKeyCode(_ ch: String, cmd: Bool, layout: String? = nil) -> CGKeyCode? {
+  guard let src = inputSource(layout) else { return nil }
+  var id = layout ?? ""
+  if layout == nil, let raw = TISGetInputSourceProperty(src, kTISPropertyInputSourceID) {
+    id = Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+  }
+  let cacheKey = id + (cmd ? "|cmd" : "|")
+  if layoutMaps[cacheKey] == nil {
+    var map: [String: CGKeyCode] = [:]
+    if let raw = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) {
+      let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+      data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
+        guard let kl = buf.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return }
+        let mods = UInt32(cmd ? (cmdKey >> 8) & 0xff : 0)
+        for code in 0..<127 where !NUMBER_PAD.contains(code) {
+          var dead: UInt32 = 0
+          var len = 0
+          var chars = [UniChar](repeating: 0, count: 4)
+          let err = UCKeyTranslate(kl, UInt16(code), UInt16(kUCKeyActionDown), mods, UInt32(LMGetKbdType()),
+                                   OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 4, &len, &chars)
+          guard err == noErr, len == 1, chars[0] > 0x20, chars[0] != 0x7f else { continue }
+          let s = String(utf16CodeUnits: chars, count: 1).lowercased()
+          if map[s] == nil { map[s] = CGKeyCode(code) }
+        }
+      }
+    }
+    layoutMaps[cacheKey] = map
+  }
+  return layoutMaps[cacheKey]?[ch.lowercased()]
 }
 
 func key(_ code: CGKeyCode, _ f: CGEventFlags) {
@@ -321,11 +386,24 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     for _ in 0..<times {
       for k in codes {
         guard let code = num(k["code"]) else { continue }
-        key(CGKeyCode(code), CGEventFlags(rawValue: UInt64(num(k["flags"]) ?? 0)))
+        let f = CGEventFlags(rawValue: UInt64(num(k["flags"]) ?? 0))
+        // `char`: the key is a letter, digit or sign, so it is found on the
+        // keyboard layout in use; `code` is where a US keyboard has it.
+        var use = CGKeyCode(code)
+        if let ch = k["char"] as? String, ch.count == 1, let found = layoutKeyCode(ch, cmd: f.contains(.maskCommand)) { use = found }
+        key(use, f)
         pause(25)
       }
     }
     return [:]
+  case "keycode":
+    // Which key gives a character on a layout (the one in use, or one named
+    // by its input source id). Presses nothing: the build's own check.
+    guard let ch = req["char"] as? String, ch.count == 1 else { throw Fail(message: "No char.") }
+    let layout = req["layout"] as? String
+    if layout != nil && inputSource(layout) == nil { throw Fail(message: "ENOLAYOUT") }
+    guard let code = layoutKeyCode(ch, cmd: req["holdCmd"] as? Bool ?? false, layout: layout) else { return [:] }
+    return ["code": Int(code)]
   case "type":
     try expect(req, at: nil)
     guard let text = req["text"] as? String else { throw Fail(message: "No text.") }
