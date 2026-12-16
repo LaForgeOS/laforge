@@ -85,7 +85,8 @@ function updateMessage(answer) {
 /* What Check for Updates says on a Mac that updates itself, from
    auto-update.js's state ({ status, version }) after a check. Null when it
    couldn't tell (an error): then updateMessage's answer, with its link to
-   the download page, is said instead. */
+   the download page, is said instead. `refused` is an update macOS would
+   not install: it is out, and the download page is the way to it. */
 function autoUpdateMessage(state, current) {
   const v = state && state.version;
   switch (state && state.status) {
@@ -94,6 +95,8 @@ function autoUpdateMessage(state, current) {
     case 'downloading':
     case 'checking':
       return { message: v ? `Downloading La Forge ${v}` : 'Checking for updates', detail: 'It installs when you next quit La Forge, or choose Check for Updates again to restart once it’s ready.', restart: false };
+    case 'refused':
+      return { message: `La Forge ${v} is out`, detail: `La Forge could not install it by itself. You have ${current}. Download the new version and install it over this one; your chats and settings stay. Keeping La Forge in the Applications folder lets it update itself.`, restart: false, download: true };
     case 'idle':
       return { message: 'La Forge is up to date', detail: `You have the latest version, ${current}.`, restart: false };
     default:

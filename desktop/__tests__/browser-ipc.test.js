@@ -28,6 +28,23 @@ describe('the browser\'s options on their way to the host', () => {
     expect(invoke).toHaveBeenLastCalledWith('browser:back', undefined);
   });
 
+  it('lets the page hear that an update was refused, and stop listening', () => {
+    const exposed = {};
+    const on = vi.fn(), removeListener = vi.fn();
+    const electron = { contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } }, ipcRenderer: { invoke: vi.fn(), on, removeListener, send: vi.fn() } };
+    const load = Module._load;
+    delete require.cache[require.resolve('../preload.js')];
+    Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
+    try { require('../preload.js'); } finally { Module._load = load; }
+    const fn = vi.fn();
+    const off = exposed.NiceDesktop.onUpdateRefused(fn);
+    const [channel, listener] = on.mock.calls.find(c => c[0] === 'desktop:update-refused');
+    listener({}, { current: '3.9.1', latest: '3.9.2', newer: true, url: 'https://laforgeos.com/download' });
+    expect(fn).toHaveBeenCalledWith({ current: '3.9.1', latest: '3.9.2', newer: true, url: 'https://laforgeos.com/download' });
+    off();
+    expect(removeListener).toHaveBeenCalledWith(channel, listener);
+  });
+
   it('are handed on by the main process', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     expect(main).toContain("handle('browser:open', (event, url, opts) => _browser(event).open(url, opts || {}));");

@@ -328,6 +328,13 @@ function _autoUpdate() {
           if (!w.isDestroyed()) w.webContents.send('desktop:update-ready', { current: app.getVersion(), latest: version });
         }
       },
+      // macOS turned the update away: the page takes Restart back and
+      // links to the download page instead.
+      onRefused: (version) => {
+        for (const w of BrowserWindow.getAllWindows()) {
+          if (!w.isDestroyed()) w.webContents.send('desktop:update-refused', { current: app.getVersion(), latest: version, newer: true, url: DOWNLOAD_URL });
+        }
+      },
       log: (m) => console.warn('[update]', m),
     });
   } catch (e) {
@@ -341,6 +348,8 @@ handle('desktop:latest-release', async () => {
   // a Restart once it's ready.
   const st = autoUpdate.state();
   if (st.status === 'ready') return { current: app.getVersion(), latest: st.version, newer: true, url: DOWNLOAD_URL, auto: true, ready: true };
+  // Out, and not something this copy can install: the Download link.
+  if (st.status === 'refused') return { current: app.getVersion(), latest: st.version, newer: true, url: DOWNLOAD_URL };
   const answer = await updateCheck.check();
   // When updating failed, the banner's Download link is the way.
   if (st.status === 'error') return answer;
@@ -737,10 +746,13 @@ async function _checkForUpdates() {
     if (said) {
       const { response } = await dialog.showMessageBox(mainWindow || undefined, {
         type: 'info', message: said.message, detail: said.detail,
-        buttons: said.restart ? ['Restart', 'Later'] : ['OK'],
-        defaultId: 0, cancelId: said.restart ? 1 : 0,
+        buttons: said.restart ? ['Restart', 'Later'] : said.download ? ['Download', 'Later'] : ['OK'],
+        defaultId: 0, cancelId: said.restart || said.download ? 1 : 0,
       });
-      if (said.restart && response === 0) autoUpdate.install();
+      // Restart with nothing to install any more: macOS refused the update
+      // while this was open. Say what there is now.
+      if (said.restart && response === 0 && !autoUpdate.install()) return _checkForUpdates();
+      if (said.download && response === 0) shell.openExternal(DOWNLOAD_URL);
       return;
     }
   }

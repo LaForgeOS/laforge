@@ -11,7 +11,9 @@ const Module = require('module');
 
 /* main.js, run against a stand-in for Electron: enough of it to start the
    app, open its window and answer the page. */
-function startApp({ platform = process.platform, packaged = false, switches = null } = {}) {
+/* `updater` stands in for electron-updater's autoUpdater, in a build that
+   says it may update itself (package.json's autoUpdate, set when signing). */
+function startApp({ platform = process.platform, packaged = false, switches = null, updater = null } = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
   const windows = [];
   let nextId = 1;
@@ -80,7 +82,13 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   delete require.cache[mainPath];
   const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: platform });
-  Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
+  const realPackage = require('../package.json');
+  Module._load = function (request, ...rest) {
+    if (request === 'electron') return electron;
+    if (updater && request === 'electron-updater') return { autoUpdater: updater };
+    if (updater && request === './package.json') return { ...realPackage, autoUpdate: true };
+    return load.call(this, request, ...rest);
+  };
   // The built app reads its web files from beside itself.
   const hadResources = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
   if (packaged) Object.defineProperty(process, 'resourcesPath', { value: userData, configurable: true });
@@ -202,6 +210,104 @@ describe('the main process', () => {
       }
     } finally {
       globalThis.fetch = realFetch;
+    }
+  });
+
+  it('takes Restart back and offers the download when macOS refuses an update', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+    // The updater's timers (first check, every six hours) are not this test's.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    try {
+      const updater = new EventEmitter();
+      updater.checkForUpdates = vi.fn(async () => null);
+      updater.quitAndInstall = vi.fn();
+      t = startApp({ platform: 'darwin', packaged: true, switches: [], updater });
+      await t.ready();
+      const page = t.main()[0].webContents;
+      const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
+      const checkItem = menu.flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…');
+
+      // 10.0.0 downloads: the page is told it is ready, and Restart installs.
+      updater.emit('update-available', { version: '10.0.0' });
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      expect(page.sent).toContainEqual(['desktop:update-ready', { current: '9.9.9', latest: '10.0.0' }]);
+      expect((await t.invoke('desktop:latest-release')).value).toMatchObject({ latest: '10.0.0', ready: true, auto: true });
+
+      // macOS turns it away.
+      updater.emit('error', new Error('Cannot update while running on a read-only volume.'));
+      const refused = { current: '9.9.9', latest: '10.0.0', newer: true, url: 'https://laforgeos.com/download' };
+      expect(page.sent).toContainEqual(['desktop:update-refused', refused]);
+      // The page's own asks get the Download answer, with nothing that says "ready" or "wait".
+      expect((await t.invoke('desktop:latest-release')).value).toEqual(refused);
+      // Restart, from a banner drawn before: nothing to install, and it says so.
+      expect((await t.invoke('desktop:install-update')).value).toBe(false);
+      expect(updater.quitAndInstall).not.toHaveBeenCalled();
+
+      // Check for Updates: out, with Download, even with GitHub out of reach.
+      t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+      checkItem.click();
+      await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalled());
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 10.0.0 is out', buttons: ['Download', 'Later'], cancelId: 1 });
+      await vi.waitFor(() => expect(t.electron.shell.openExternal).toHaveBeenCalledWith('https://laforgeos.com/download'));
+      // It did not ask the updater again, to be refused again.
+      expect(updater.checkForUpdates).not.toHaveBeenCalled();
+      t.restore(); t = null;
+    } finally {
+      vi.useRealTimers();
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it('says what there is when Restart in the dialog has nothing to install any more', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    try {
+      const updater = new EventEmitter();
+      updater.checkForUpdates = vi.fn(async () => null);
+      updater.quitAndInstall = vi.fn();
+      t = startApp({ platform: 'darwin', packaged: true, switches: [], updater });
+      await t.ready();
+      const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
+      const checkItem = menu.flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…');
+      updater.emit('update-available', { version: '10.0.0' });
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      // The dialog says ready. While it is open macOS refuses; then Restart is chosen.
+      t.dialog.showMessageBox.mockImplementationOnce(async () => {
+        updater.emit('error', new Error('Code signature did not pass validation'));
+        return { response: 0 };
+      });
+      checkItem.click();
+      await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2));
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'La Forge 10.0.0 is ready', buttons: ['Restart', 'Later'] });
+      expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'La Forge 10.0.0 is out', buttons: ['Download', 'Later'] });
+      expect(updater.quitAndInstall).not.toHaveBeenCalled();
+      t.restore(); t = null;
+    } finally {
+      vi.useRealTimers();
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it('restarts to install from the dialog when the update is ready', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    try {
+      const updater = new EventEmitter();
+      updater.checkForUpdates = vi.fn(async () => null);
+      updater.quitAndInstall = vi.fn();
+      t = startApp({ platform: 'darwin', packaged: true, switches: [], updater });
+      await t.ready();
+      const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
+      updater.emit('update-available', { version: '10.0.0' });
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+      menu.flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…').click();
+      await vi.waitFor(() => expect(updater.quitAndInstall).toHaveBeenCalledWith(false, true));
+      expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+      t.restore(); t = null;
+    } finally {
+      vi.useRealTimers();
     }
   });
 
