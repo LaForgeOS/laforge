@@ -1,0 +1,19 @@
+Transformers.js 4.3.2 (Hugging Face, Apache License 2.0), from the npm package
+@huggingface/transformers@4.3.2: dist/transformers.min.js, unchanged.
+https://github.com/huggingface/transformers.js
+
+transformers.min.js is not kept in git: GitHub's secret scanning reads model
+class names in it as an API key. desktop/scripts/speech-runtime.js puts it
+here from the npm package, checked against npm's SHA-512 and its own SHA-256,
+when desktop/ is installed and again before the app is packed. The website
+does not use it.
+
+It includes ONNX Runtime Web 1.31.0-dev.20260914-8d85527a0 (Microsoft, MIT
+License, onnxruntime-web.LICENSE). Its WebAssembly binary
+(ort-wasm-simd-threaded.asyncify.wasm, 27 MB) is not kept here: La Forge
+downloads it from jsDelivr the first time it is needed and checks its SHA-256
+before using it (app/js/lib/local-hearing.js).
+
+The speech model is Moonshine by Useful Sensors (MIT License), as converted
+to ONNX at https://huggingface.co/onnx-community/moonshine-base-ONNX. It is
+not kept here: it is downloaded from Hugging Face at a pinned revision.

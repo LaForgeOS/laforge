@@ -12,6 +12,9 @@ dist/
 .claude/worktrees/
 app/js/nice.bundle.js
 app/js/nice.bundle.min.js
+# Fetched from npm by desktop/scripts/speech-runtime.js: secret scanning
+# reads model names in it as an API key
+app/vendor/transformers-4.3.2/transformers.min.js
 
 # Edge-function source lives in a private repository, not here
 supabase/functions/
