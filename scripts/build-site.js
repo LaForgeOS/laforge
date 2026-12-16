@@ -3,8 +3,9 @@
 // root and the app at /app/, with the headers and redirects at the root.
 // Nothing else in the repository is published. Cloudflare Pages runs it as
 // the build command (output directory dist).
-const { cpSync, rmSync, mkdirSync, existsSync, readFileSync, writeFileSync } = require('fs');
-const { resolve, relative, sep, basename } = require('path');
+const { cpSync, rmSync, rmdirSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync } = require('fs');
+const { resolve, relative, sep, basename, dirname } = require('path');
+const { BUNDLE, appScriptTags, bundle } = require('./build');
 
 const ROOT = resolve(__dirname, '..');
 const OUT = resolve(ROOT, 'dist');
@@ -36,14 +37,37 @@ const stamp = String(Date.now());
 const sw = resolve(OUT, 'app/sw.js');
 writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const CACHE_VERSION = \d+/, `const CACHE_VERSION = ${stamp}`));
 const page = resolve(OUT, 'app/index.html');
-writeFileSync(page, readFileSync(page, 'utf8').replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
+let appHtml = readFileSync(page, 'utf8');
+
+// The app's own scripts ship as one minified file. The page in the
+// repository lists each module on its own, which is what the dev server
+// and the tests load; served that way a first visit is a request for every
+// one of them. The page in dist/ lists the bundle where the first of them
+// was, and the separate files stay out of dist/: nothing there loads them.
+const own = appScriptTags(appHtml);
+writeFileSync(resolve(OUT, 'app', BUNDLE), bundle(appHtml).min);
+own.forEach(({ tag, file }, i) => {
+  const at = appHtml.indexOf(tag);
+  const end = at + tag.length + (appHtml[at + tag.length] === '\n' ? 1 : 0);
+  appHtml = appHtml.slice(0, at) + (i ? '' : `<script defer src="./${BUNDLE}?v=0"></script>\n`) + appHtml.slice(end);
+  rmSync(resolve(OUT, 'app', file));
+});
+for (const dir of [...new Set(own.map(s => dirname(resolve(OUT, 'app', s.file))))].sort((a, b) => b.length - a.length)) {
+  if (!readdirSync(dir).length) rmdirSync(dir);
+}
+const left = appScriptTags(appHtml).map(s => s.file);
+if (!own.length || left.length !== 1 || left[0] !== BUNDLE) {
+  console.error(`build-site: dist/app/index.html should load ${BUNDLE} alone, but lists ${left.join(', ') || 'no script of its own'}`);
+  process.exit(1);
+}
+
+writeFileSync(page, appHtml.replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 
 // The site's pages are never cached, but their stylesheet and script are
 // (an hour, _headers). Each page links them with a tag from the file's
 // contents, so a deploy that changes one changes its address, and no
 // browser pairs a new page with an old stylesheet or script.
 const { createHash } = require('crypto');
-const { readdirSync } = require('fs');
 const SITE_ASSETS = ['style.css', 'home.js', 'site.js'];
 const tags = {};
 for (const f of SITE_ASSETS) tags[f] = createHash('sha256').update(readFileSync(resolve(OUT, f))).digest('hex').slice(0, 12);
@@ -69,7 +93,7 @@ if (!policy || missing.length) {
   process.exit(1);
 }
 
-for (const must of ['index.html', '404.html', 'app/index.html', 'app/sw.js', 'app/js/nice.js', '_headers']) {
+for (const must of ['index.html', '404.html', 'app/index.html', 'app/sw.js', `app/${BUNDLE}`, '_headers']) {
   if (!existsSync(resolve(OUT, must))) {
     console.error(`build-site: dist/${must} is missing`);
     process.exit(1);
