@@ -18,6 +18,7 @@
    A signed build is notarized too, and fails if those are missing or half
    set, rather than quietly shipping unnotarized.  */
 const signing = !!process.env.MAC_SIGN_IDENTITY;
+const speechRuntime = require('./scripts/speech-runtime');
 
 // Dotfiles stay out (a local .env), as on the website.
 const WEB_SKIP = ['**/__tests__/**', '**/*.test.js', 'js/nice.bundle.js', 'js/nice.bundle.min.js', 'icons/generate-icons.html', '**/.*', '**/.*/**'];
@@ -49,6 +50,10 @@ module.exports = {
   npmRebuild: false,
   asarUnpack: ['node_modules/node-pty/**'],
   extraResources: [web('app'), web('public'), web('assets')],
+  // Transformers.js, which voice and dictation hear with, is not in git
+  // (scripts/speech-runtime.js says why): fetched and checked before packing,
+  // and the build stops if it can't be.
+  beforePack: async () => { await speechRuntime.ensure(); },
   mac: {
     category: 'public.app-category.productivity',
     icon: '../assets/laforge/laforge-icon-1024.png',
@@ -64,7 +69,7 @@ module.exports = {
     entitlementsInherit: 'build/entitlements.mac.plist',
     notarize: signing,
     extendInfo: {
-      NSMicrophoneUsageDescription: 'La Forge uses the microphone only while you dictate into the prompt, from pressing the mic button until you end it.',
+      NSMicrophoneUsageDescription: 'La Forge uses the microphone only while you dictate into the prompt or talk in Voice, until you end it. What you say is turned into words on this Mac.',
     },
   },
   // Windows: one installer per chip, unsigned for now, so Windows SmartScreen
