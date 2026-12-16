@@ -13,7 +13,8 @@ const { createLlmHost } = require('./llm-host');
 const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
-const { createUpdateCheck } = require('./update-check');
+const { createUpdateCheck, DOWNLOAD_URL } = require('./update-check');
+const { menuTemplate, updateMessage } = require('./app-menu');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar } = require('./computer-bar');
 
@@ -626,8 +627,6 @@ function createTray() {
   const contextMenu = Menu.buildFromTemplate([
     { label: 'Open La Forge', click: () => { if (mainWindow) mainWindow.show(); else createWindow(); } },
     { type: 'separator' },
-    { label: 'Status: Online', enabled: false },
-    { type: 'separator' },
     { label: 'New Chat', click: () => navigateTo('#/') },
     { label: 'Code', click: () => navigateTo('#/code') },
     { type: 'separator' },
@@ -666,27 +665,48 @@ function showDesktopNotification(title, body) {
 }
 
 // App lifecycle
-// The Mac menu, with the app's name: Electron's own would say
+// The menu bar (app-menu.js), on Mac and Windows alike. On the Mac the
+// first menu carries the app's name: Electron's own would say
 // nice-spaceship-desktop (app.getName() keeps that for the data folder).
+function _page(js) {
+  if (!mainWindow) createWindow();
+  mainWindow.show();
+  mainWindow.webContents.executeJavaScript(js).catch(() => {});
+}
+
+async function _checkForUpdates() {
+  const { message, detail, download } = updateMessage(await updateCheck.check());
+  const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+    type: 'info', message, detail,
+    buttons: download ? ['Download', 'Later'] : ['OK'],
+    defaultId: 0, cancelId: download ? 1 : 0,
+  });
+  if (download && response === 0) shell.openExternal(DOWNLOAD_URL);
+}
+
+function _about() {
+  if (process.platform === 'darwin') { app.showAboutPanel(); return; }
+  dialog.showMessageBox(mainWindow || undefined, {
+    type: 'info', title: 'About La Forge', message: 'La Forge',
+    detail: `Version ${app.getVersion()}\nAI models working together, and Code for your own folders.\nhttps://laforgeos.com`,
+    buttons: ['OK'],
+  });
+}
+
 function setAppMenu() {
-  if (process.platform !== 'darwin') return;
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'La Forge', submenu: [
-      { role: 'about', label: 'About La Forge' },
-      { type: 'separator' },
-      { role: 'services' },
-      { type: 'separator' },
-      { role: 'hide', label: 'Hide La Forge' },
-      { role: 'hideOthers' },
-      { role: 'unhide' },
-      { type: 'separator' },
-      { role: 'quit', label: 'Quit La Forge' },
-    ] },
-    { role: 'fileMenu' },
-    { role: 'editMenu' },
-    { role: 'viewMenu' },
-    { role: 'windowMenu' },
-  ]));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({
+    platform: process.platform,
+    act: {
+      newChat: () => _page("typeof NICE !== 'undefined' && NICE.newChat ? NICE.newChat() : (location.hash = '#/')"),
+      code: () => navigateTo('#/code'),
+      settings: () => navigateTo('#/settings'),
+      shortcuts: () => _page("typeof Keyboard !== 'undefined' && Keyboard.showHelp && Keyboard.showHelp()"),
+      docs: () => navigateTo('#/docs'),
+      open: (url) => shell.openExternal(url),
+      checkUpdates: () => { _checkForUpdates().catch(() => {}); },
+      about: _about,
+    },
+  })));
 }
 
 app.whenReady().then(() => {
