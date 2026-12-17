@@ -94,3 +94,11 @@ describe('the desktop build config', () => {
     expect(load({ MAC_SIGN_IDENTITY: 'Developer ID Application: Test (ABC123)' }).extraMetadata.autoUpdate).toBe(true);
   });
 });
+
+describe('laforge:// in the built app', () => {
+  it('declares the laforge scheme, so macOS and Linux send its links to La Forge', () => {
+    const c = load();
+    const schemes = [].concat(c.protocols || []).flatMap(p => p.schemes || []);
+    expect(schemes).toContain('laforge');
+  });
+});

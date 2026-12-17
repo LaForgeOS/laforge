@@ -77,6 +77,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     whenReady: () => new Promise((r) => { ready = r; }),
     isReady: () => true,
     quit: vi.fn(), exit: vi.fn(), focus: vi.fn(),
+    setAsDefaultProtocolClient: vi.fn(() => true),
   });
   const handlers = new Map();
   const dialog = { showMessageBox: vi.fn(async () => ({ response: 1 })), showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) };
@@ -1131,5 +1132,93 @@ describe('where the window was', () => {
       expect(() => t.main()[0].close()).not.toThrow();
       expect(t.main()).toHaveLength(0);
     } finally { write.mockRestore(); }
+  });
+});
+
+describe('laforge:// links and connector sign-in in the browser', () => {
+  let t;
+  const realFetch = globalThis.fetch;
+  const realArgv = process.argv;
+  afterEach(() => { if (t) t.restore(); t = null; globalThis.fetch = realFetch; process.argv = realArgv; });
+  const openUrl = (url) => { const e = { preventDefault: vi.fn() }; t.app.emit('open-url', e, url); return e; };
+
+  it('is the laforge:// app in the built app, and not in development unless asked', async () => {
+    t = startApp({ packaged: true, switches: ['user-data-dir'] });
+    await t.ready();
+    expect(t.app.setAsDefaultProtocolClient).toHaveBeenCalledWith('laforge');
+    t.restore();
+    t = startApp({ packaged: false });
+    await t.ready();
+    expect(t.app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
+  });
+
+  it('hands a Mac link to the page and brings the window forward', async () => {
+    t = startApp({ platform: 'darwin' });
+    await t.ready();
+    const win = t.main()[0];
+    win.hide();
+    const e = openUrl('laforge://connected?service=stripe');
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect(win.show).toHaveBeenCalled();
+    expect(win.focus).toHaveBeenCalled();
+    expect(win.webContents.sent.some(([ch]) => ch === 'desktop:app-link')).toBe(true);
+    expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [{ kind: 'connected', service: 'stripe' }] });
+    // Each link once.
+    expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [] });
+    // Nothing for a link it doesn't know.
+    openUrl('laforge://open?url=https://evil.example');
+    expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [] });
+  });
+
+  it('keeps a link that came before the app was ready, as a Mac launch by link does', async () => {
+    t = startApp({ platform: 'darwin' });
+    openUrl('laforge://auth?code=abc123');
+    await t.ready();
+    expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [{ kind: 'auth', code: 'abc123' }] });
+  });
+
+  it('takes a Windows link from a second launch\'s arguments, and from its own first launch', async () => {
+    t = startApp({ platform: 'win32' });
+    await t.ready();
+    t.app.emit('second-instance', {}, ['C:\\La Forge\\La Forge.exe', 'laforge://connected?service=github']);
+    expect(t.main()[0].focus).toHaveBeenCalled();
+    expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [{ kind: 'connected', service: 'github' }] });
+    t.restore();
+    process.argv = ['C:\\La Forge\\La Forge.exe', 'laforge://connected?service=slack'];
+    t = startApp({ platform: 'win32' });
+    await t.ready();
+    expect(await t.invoke('desktop:take-app-links')).toEqual({ ok: true, value: [{ kind: 'connected', service: 'slack' }] });
+  });
+
+  it('asks the server for a one-time start link with the user\'s token and opens it in the browser', async () => {
+    const begin = 'https://api.laforgeos.com/functions/v1/stripe-oauth/begin?ticket=t1';
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ url: begin }) }));
+    t = startApp();
+    await t.ready();
+    expect(await t.invoke('desktop:connector-start', 'stripe', 'jwt-abc')).toEqual({ ok: true, value: true });
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(url).toBe('https://api.laforgeos.com/functions/v1/stripe-oauth/start');
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer jwt-abc');
+    expect(JSON.parse(init.body)).toEqual({ desktop: true });
+    expect(t.electron.shell.openExternal).toHaveBeenCalledWith(begin);
+  });
+
+  it('opens nothing when the server answers with anything but that start link', async () => {
+    t = startApp();
+    await t.ready();
+    for (const answer of [
+      { ok: true, status: 200, json: async () => ({ url: 'https://connect.stripe.com/oauth/authorize?state=x' }) },
+      { ok: false, status: 401, json: async () => ({ error: 'no' }) },
+    ]) {
+      globalThis.fetch = vi.fn(async () => answer);
+      const r = await t.invoke('desktop:connector-start', 'stripe', 'jwt-abc');
+      expect(r.ok).toBe(false);
+    }
+    globalThis.fetch = vi.fn();
+    expect((await t.invoke('desktop:connector-start', '../stripe', 'jwt')).ok).toBe(false);
+    expect((await t.invoke('desktop:connector-start', 'stripe', '')).ok).toBe(false);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(t.electron.shell.openExternal).not.toHaveBeenCalled();
   });
 });

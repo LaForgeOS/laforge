@@ -65,6 +65,7 @@ module.exports = {
     'main.js',
     'preload.js',
     'app-protocol.js',
+    'app-link.js',
     'code-host.js',
     'llm-host.js',
     'browser-host.js',
@@ -83,6 +84,10 @@ module.exports = {
   // for macOS and Windows and builds itself on Linux, against Node's stable
   // ABI, so there is nothing to rebuild for Electron. Its binary and the
   // helper it starts shells with must be real files, outside the archive.
+  // laforge:// links, how the user's browser hands a sign-in back
+  // (app-link.js): CFBundleURLTypes in the Mac app, the scheme in the Linux
+  // .desktop file. On Windows the app registers it for the user when it runs.
+  protocols: [{ name: 'La Forge', schemes: ['laforge'] }],
   npmRebuild: false,
   asarUnpack: ['node_modules/node-pty/**'],
   extraResources: [web('app'), web('public'), web('assets')],

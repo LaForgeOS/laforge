@@ -49,6 +49,22 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     return () => ipcRenderer.removeListener('desktop:update-refused', listener);
   },
 
+  // laforge:// links: the user's browser handing a sign-in back (app-link.js).
+  appLinks: {
+    /** The links that came in since last asked, each once: [{ kind: 'connected', service } | { kind: 'auth', code } | { kind: 'auth', error }]. */
+    take: () => call('desktop:take-app-links'),
+    /** fn() when a link comes in; take() then has it. Returns an unsubscribe. */
+    onLink: (fn) => {
+      const listener = () => fn();
+      ipcRenderer.on('desktop:app-link', listener);
+      return () => ipcRenderer.removeListener('desktop:app-link', listener);
+    },
+  },
+  /** Opens a connector's sign-in in the user's default browser, from a
+   *  one-time start link the server makes for this user's token. Resolves
+   *  true once the browser has it; rejects with { code, message } otherwise. */
+  connectorStart: (service, token) => call('desktop:connector-start', service, token),
+
   // Code: one folder the user picked, its files and a shell. Every call
   // resolves to its value or rejects with { code, message }.
   code: {
