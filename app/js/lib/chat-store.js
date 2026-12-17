@@ -783,13 +783,17 @@ const ChatStore = (() => {
     let changed = false, waiting = false;
     const drafts = _readDrafts();
     const now = Date.now(), tab = _tabId();
+    // The desktop app has one window, so no other tab can be writing: a
+    // reply left by the run before is settled at once, not after a wait
+    // that showed "Thinking" over text already there.
+    const alone = typeof window !== 'undefined' && !!(window.NiceDesktop && window.NiceDesktop.isDesktop);
     const pending = new Set();
     Object.values(data.messages).forEach(list => (list || []).forEach(m => {
       if (m.status !== 'pending') return;
       // This tab's own reply still on its way (an account switched back): not stale.
       if (_open.has(m.id)) { pending.add(m.id); return; }
       const d = drafts[m.id];
-      if (d && d.tab !== tab && now - (Number(d.at) || 0) < DRAFT_STALE_MS) { pending.add(m.id); waiting = true; return; }
+      if (!alone && d && d.tab !== tab && now - (Number(d.at) || 0) < DRAFT_STALE_MS) { pending.add(m.id); waiting = true; return; }
       m.status = 'stopped';
       if (d && typeof d.text === 'string' && d.text.trim()) m.text = d.text.slice(0, DRAFT_MAX);
       // A cost known before the page went (a reply moved to the free model)

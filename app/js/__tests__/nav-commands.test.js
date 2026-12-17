@@ -71,6 +71,21 @@ describe('NavCommands', () => {
       spy.mockRestore();
     });
 
+    it('import-data asks for a file and hands it to DataIO.importData', async () => {
+      const spy = vi.spyOn(globalThis.DataIO, 'importData').mockImplementation(() => {});
+      let pick = null;
+      const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function () { pick = this; });
+      await ToolRegistry.execute('import-data');
+      expect(pick && pick.type).toBe('file');
+      expect(spy).not.toHaveBeenCalled();
+      const file = new File(['{}'], 'backup.json', { type: 'application/json' });
+      Object.defineProperty(pick, 'files', { value: [file] });
+      pick.dispatchEvent(new Event('change'));
+      expect(spy).toHaveBeenCalledWith(file);
+      click.mockRestore();
+      spy.mockRestore();
+    });
+
     it('export-data invokes DataIO.exportData', async () => {
       const spy = vi.spyOn(globalThis.DataIO, 'exportData').mockImplementation(() => {});
       await ToolRegistry.execute('export-data');

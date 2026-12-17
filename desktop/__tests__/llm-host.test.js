@@ -114,6 +114,21 @@ describe('keys', () => {
     await expect(broken.models('openai')).rejects.toMatchObject({ code: 'ENOSTORE' });
   });
 
+  it('says so when a long provider message was cut, and does not cut mid-word', async () => {
+    const long = Array.from({ length: 120 }, (_, i) => 'detail' + i).join(' ');
+    const { host } = hostWith(() => json(401, { error: { message: long } }));
+    const err = await host.setKey('anthropic', KEY).catch(e => e);
+    expect(err.code).toBe('EKEY');
+    expect(err.message.endsWith('…')).toBe(true);
+    const shown = err.message.slice(err.message.indexOf('detail0'), -1);
+    expect(shown.length).toBeLessThanOrEqual(500);
+    expect(long.startsWith(shown)).toBe(true);
+    expect(/detail\d+$/.test(shown) && long[shown.length] === ' ').toBe(true);
+    // A short one is left whole, with no mark.
+    const { host: h2 } = hostWith(() => json(401, { error: { message: 'bad key' } }));
+    await expect(h2.setKey('anthropic', KEY)).rejects.toThrow(/bad key$/);
+  });
+
   it('does not save a key the provider refuses', async () => {
     const { host } = hostWith(() => json(401, { error: { message: 'invalid x-api-key ' + KEY } }));
     await expect(host.setKey('anthropic', KEY)).rejects.toMatchObject({ code: 'EKEY', status: 401 });

@@ -302,6 +302,12 @@ describe('Markdown.render headings and rules', () => {
     expect(Markdown.render('#### Summary')).toBe('<p><h4 class="monitor-h">Summary</h4></p>');
     expect(Markdown.render('###### Small <i>')).toBe('<p><h4 class="monitor-h">Small &lt;i&gt;</h4></p>');
     expect(Markdown.render('####### seven')).toBe('<p>####### seven</p>');
+    // A line of bare hashes is not the heading of the paragraph under it.
+    for (const h of ['#', '##', '###', '####']) {
+      const out = Markdown.render('before\n\n' + h + '\n\nafter the hashes');
+      expect(out).not.toMatch(/<h\d[^>]*>after the hashes/);
+      expect(out).toContain('after the hashes');
+    }
     expect(Markdown.render('### Three')).toBe('<p><h4 class="monitor-h">Three</h4></p>');
   });
 

@@ -202,6 +202,21 @@ describe('ChatStore', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('settles a reply the last run left at once in the desktop app, which has one window', () => {
+    const c = ChatStore.createChat();
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+    ChatStore.saveDraft(c.id, m.id, 'Streamed before the app quit');
+    ChatStore._flushDrafts();
+    // The app starts again: a new tab id, and no other tab there can be.
+    sessionStorage.clear();
+    window.NiceDesktop = { isDesktop: true };
+    try {
+      ChatStore._reset();
+      ChatStore.init();
+      expect(ChatStore.messages(c.id)[0]).toMatchObject({ status: 'stopped', text: 'Streamed before the app quit' });
+    } finally { delete window.NiceDesktop; }
+  });
+
   it('keeps a quiet reply in another tab open: its draft is refreshed while it thinks', () => {
     vi.useFakeTimers();
     try {

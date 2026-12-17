@@ -25,6 +25,20 @@ const NavCommands = (() => {
 
   // Cycle to the next built-in theme. Owned here because "Toggle Theme" is a
   // bus command now, not a palette-private thunk.
+  // Settings holds Import, and Settings is for a signed-in account. Someone
+  // on their own keys can export from here, so they can restore from here.
+  function _importData() {
+    if (typeof DataIO === 'undefined' || typeof document === 'undefined') return;
+    const pick = document.createElement('input');
+    pick.type = 'file';
+    pick.accept = '.json,application/json';
+    pick.addEventListener('change', () => {
+      const file = pick.files && pick.files[0];
+      if (file) DataIO.importData(file);
+    });
+    pick.click();
+  }
+
   function _cycleTheme() {
     if (typeof Theme === 'undefined') return;
     const themes = Theme.BUILTIN;
@@ -81,6 +95,7 @@ const NavCommands = (() => {
     { id: 'cycle-theme',       name: 'Toggle Theme',       kind: 'action', icon: '#icon-settings',  keywords: 'theme dark light switch hud',                     desc: 'Cycle to the next theme.',          run: _cycleTheme },
     { id: 'show-shortcuts',    name: 'Keyboard Shortcuts', kind: 'action', icon: '#icon-build',     keywords: 'keyboard shortcuts help keys',                    desc: 'Show keyboard shortcuts.',          run: () => { if (typeof Keyboard !== 'undefined') Keyboard.showHelp(); } },
     { id: 'export-data',       name: 'Export Data',        kind: 'action', icon: '#icon-build',     keywords: 'export download backup data json',                desc: 'Export all your La Forge data as JSON.', run: () => { if (typeof DataIO !== 'undefined') DataIO.exportData(); } },
+    { id: 'import-data',       name: 'Import Data',        kind: 'action', icon: '#icon-build',     keywords: 'import restore backup data json',                 desc: 'Restore La Forge data from an exported file.', run: _importData },
   ];
 
   let _registered = false;

@@ -354,6 +354,7 @@ function _redact(text, key) {
   return s.replace(/\b(sk-[A-Za-z0-9_*-]{4,}|sk_[A-Za-z0-9_*-]{4,}|xai-[A-Za-z0-9_*-]{4,}|gsk_[A-Za-z0-9_*-]{4,}|AIza[A-Za-z0-9_*-]{4,}|nvapi-[A-Za-z0-9_*-]{4,})/g, '[key]');
 }
 
+const ERROR_MAX_CHARS = 500;
 function _errorFor(status, body, key, label) {
   let msg = '';
   try {
@@ -368,7 +369,9 @@ function _errorFor(status, body, key, label) {
     const plain = String(body || '').trim();
     msg = /^</.test(plain) || /<(html|body|head|title|script)\b/i.test(plain) ? '' : plain.slice(0, 300);
   }
-  msg = _redact(msg, key).slice(0, 500);
+  // Long enough to act on; one cut short says so, and not mid-word.
+  msg = _redact(msg, key);
+  if (msg.length > ERROR_MAX_CHARS) msg = msg.slice(0, ERROR_MAX_CHARS).replace(/\s+\S*$/, '') + '…';
   // Google answers a bad key with 400.
   if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(msg))) return new LlmHostError('EKEY', label + ' refused the key' + (msg ? ': ' + msg : '.'), status);
   if (status === 429) return new LlmHostError('ERATELIMIT', label + ' is rate limiting this key' + (msg ? ': ' + msg : '.'), status);

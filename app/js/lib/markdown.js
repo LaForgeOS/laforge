@@ -225,9 +225,11 @@ const Markdown = (() => {
     }
     s = s.replace(/\x00LINK(\d+)\x00/g, (m, i) => mdLinks[+i] || '');
     // Headers: ### text, ## text, # text; #### to ###### are drawn as ###.
-    s = s.replace(/^#{3,6}\s+(.+)$/gm, '<h4 class="monitor-h">$1</h4>');
-    s = s.replace(/^##\s+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
-    s = s.replace(/^#\s+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
+    // The text is on the hashes' own line: \s would reach past a line of
+    // bare hashes and make a heading of the paragraph under it.
+    s = s.replace(/^#{3,6}[ \t]+(.+)$/gm, '<h4 class="monitor-h">$1</h4>');
+    s = s.replace(/^##[ \t]+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
+    s = s.replace(/^#[ \t]+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
     // Lists: - * + • bullets and 1. or 1) numbers, nested by indent. The
     // newlines between items go, or the <br> pass below puts a blank line
     // between every item (and one above and under the list).
