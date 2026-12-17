@@ -1105,8 +1105,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme] .app-sidebar { border-right:none; }
 /* The open sidebar's width on desktop and tablet: 280px, or what the user
    dragged it to (Resizer sets --sidebar-w), never so wide that the page
-   beside it drops under 480px. Phones keep their 280px drawer. */
-:root { --side-w:min(var(--sidebar-w, 280px), max(200px, 100vw - 480px)); }
+   beside it drops under 480px. Phones keep their 280px drawer, whose
+   width is --drawer-w: the bar and the page it pushes aside read it too. */
+:root { --side-w:min(var(--sidebar-w, 280px), max(200px, 100vw - 480px)); --drawer-w:280px; }
 .app-sidebar.open { width:var(--side-w); }
 /* Sidebar backdrop — visibility is derived from the sidebar's own state
    so the two can never desync. Previously had its own .open class that
@@ -1160,36 +1161,60 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   .app-float-toggle:hover { background:var(--tint, var(--surface2)); }
   .app-float-toggle:hover .app-float-mark { display:none; }
   .app-float-toggle:hover .app-float-open { display:block; }
-  .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr) { padding-left:56px; }
+  .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr, .voice-head) { padding-left:56px; }
 }
 /* The Mac desktop app: its window buttons sit at the top-left of the
    sidebar header (main.js trafficLightPosition), so the toggle starts after
    them (themes pad it too, LCARS more strongly, hence the .open selector).
    With the sidebar closed they sit over the page, so the floating mark and
    the header rows start after them instead. Header rows move the window,
-   as a title bar does; what is clickable in them stays clickable. */
-.desktop-mac .side-header, .desktop-mac .app-sidebar.open .side-header { padding-left:80px; }
+   as a title bar does; what is clickable in them stays clickable.
+   The room they take is --win-btns: 80 points of the window, which is 80px
+   until the page is zoomed (View > Zoom In / Out), when a px is no longer
+   a point. --win-zoom is the page's zoom factor, for the app to set on
+   <html>; unset, it counts as 1.
+   The sidebar's default width here holds its header row: that room, then
+   the row's four buttons and the NICE / Code switch (222px with the gap
+   and the padding). At 280px the switch was cut off by the sidebar's edge.
+   The phone layout's drawer has the same row (a zoomed-in window shows
+   it), so it is as wide. */
+.desktop-mac {
+  --win-btns:calc(80px / var(--win-zoom, 1));
+  --side-w:min(var(--sidebar-w, calc(var(--win-btns) + 224px)), max(200px, 100vw - 480px));
+  --drawer-w:calc(var(--win-btns) + 224px);
+}
+.desktop-mac .side-header, .desktop-mac .app-sidebar.open .side-header { padding-left:var(--win-btns); }
 .app-drag-strip { display:none; }
 @media (min-width:769px) {
-  .desktop-mac .app-sidebar:not(.open) ~ .app-float-toggle { left:80px; -webkit-app-region:no-drag; }
-  .desktop-mac .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr) { padding-left:124px; }
+  .desktop-mac .app-sidebar:not(.open) ~ .app-float-toggle { left:var(--win-btns); -webkit-app-region:no-drag; }
+  /* After the mark too: its 32px and 12px of air. */
+  .desktop-mac .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr, .voice-head) { padding-left:calc(var(--win-btns) + 44px); }
   /* A page with none of those rows (the chat's start, a project, Code's
      folder screen) still moves the window by its top strip, as the
      closed sidebar's header once did. An element of its own (index.html):
      on .app-main::before it never showed in NICE, which hides that box,
-     and the other themes draw their own art on it. */
-  .desktop-mac .app-sidebar:not(.open) ~ .app-main:not(:has(.page-head:not([hidden]), .nc-head, .code-chat-hdr)) > .app-drag-strip {
+     and the other themes draw their own art on it. It lies over the page,
+     so a page with a header row of its own must be named here: over
+     Voice's it took the clicks meant for the X. */
+  .desktop-mac .app-sidebar:not(.open) ~ .app-main:not(:has(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) > .app-drag-strip {
     display:block; position:absolute; top:0; left:0; right:0; height:52px; z-index:2;
     -webkit-app-region:drag;
   }
 }
-.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr) { -webkit-app-region:drag; }
+/* Zoomed in, a Mac window is narrow enough for the phone layout, whose top
+   bar is then where the window buttons are: its menu button starts after
+   them, and the bar moves the window as the header rows do. */
+@media (max-width:768px) {
+  .desktop-mac .app-mobile-bar { padding-left:var(--win-btns); -webkit-app-region:drag; }
+  .desktop-mac .app-mobile-bar :is(a, button) { -webkit-app-region:no-drag; }
+}
+.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr, .voice-head) { -webkit-app-region:drag; }
 /* The sign-in and update banners sit above everything, where the window
    buttons are: while one shows, it is the title bar. It moves the window,
    and its words keep clear of the buttons; its links stay clickable. */
-.desktop-mac .app-banners:not(:empty) { -webkit-app-region:drag; padding-left:80px; }
+.desktop-mac .app-banners:not(:empty) { -webkit-app-region:drag; padding-left:var(--win-btns); }
 .desktop-mac .app-banners :is(a, button) { -webkit-app-region:no-drag; }
-.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr, .code-panel-hdr) :is(a, button, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region:no-drag; }
+.desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr, .code-panel-hdr, .voice-head) :is(a, button, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region:no-drag; }
 /* Code's panel header sits beside the conversation's at the top of the
    window, except where the panel stacks under it (the narrow-window rule
    in the CODE section): there it is mid-window, so it doesn't move it. */
@@ -1779,16 +1804,16 @@ html:not([data-theme]) .app-main,
 
 @media (max-width:768px) {
   .app-mobile-bar { display:flex; }
-  .app-sidebar { width:280px; transform:translateX(-100%); transition:transform .3s ease; top:var(--app-banner-height, 0px); z-index:302; }
+  .app-sidebar { width:var(--drawer-w); transform:translateX(-100%); transition:transform .3s ease; top:var(--app-banner-height, 0px); z-index:302; }
   /* Slid shut, the drawer is off screen: it leaves the tab order and a
      screen reader's path too, once the slide is over (as on desktop). */
   .app-sidebar:not(.open) { visibility:hidden; transition:transform .3s ease, visibility 0s linear .3s; }
-  .app-sidebar.open { width:280px; transform:translateX(0); }
+  .app-sidebar.open { width:var(--drawer-w); transform:translateX(0); }
   .app-mobile-bar { transition:transform .3s ease; }
-  .app-sidebar.open ~ .app-mobile-bar { transform:translateX(280px); }
+  .app-sidebar.open ~ .app-mobile-bar { transform:translateX(var(--drawer-w)); }
   /* The open sidebar has its own close button and tap-outside. */
   .app-sidebar.open ~ .app-mobile-bar #mobile-sidebar-toggle { visibility:hidden; }
-  .app-sidebar.open ~ .app-main { margin-left:0; transform:translateX(280px); transition:transform .3s ease; }
+  .app-sidebar.open ~ .app-main { margin-left:0; transform:translateX(var(--drawer-w)); transition:transform .3s ease; }
   /* Below the 48px top bar, so 48px shorter than the screen: at full
      height its foot hung below the screen, out of reach of its own scroll
      (the old tab bar sat over that strip and hid it). */
@@ -3191,15 +3216,36 @@ html:not([data-theme]) .app-main,
 /* ─────────────────────────────────────────────────────────────────
    MODAL
 ───────────────────────────────────────────────────────────────── */
+/* A dialog is never taller than the window. The overlay starts under the
+   banner strip, which sits above every dialog, so a box is centred in what
+   can be seen; the box stops at the overlay's height and scrolls. (The
+   Keyboard Shortcuts list is longer than a default window: its title and
+   Close were off the top, its last rows off the foot, and nothing scrolled.)
+   The whole box scrolls, title row and all, not only its body: the keyboard
+   scrolls what holds the focus, and a dialog opens with the focus on a
+   button that may sit in the title row. */
 .modal-overlay {
-  position:fixed; top:0; left:0; width:100vw; height:100vh; height:100dvh; z-index:300;
+  position:fixed; top:var(--app-banner-height, 0px); left:0; width:100vw; z-index:300;
+  height:calc(100vh - var(--app-banner-height, 0px)); height:calc(100dvh - var(--app-banner-height, 0px));
   background:rgba(0,0,0,.6); backdrop-filter:blur(4px);
   display:none; align-items:center; justify-content:center; padding:24px;
 }
 .modal-overlay.open { display:flex; }
+/* The phone layout's top bar is drawn over a dialog as the banner strip
+   is, so there the overlay starts under the bar too, as the page does:
+   a box at its full height had its title row and Close under the bar.
+   The two overlays drawn over the bar keep the whole window. */
+@media (max-width:768px) {
+  .modal-overlay:not(.confirm-overlay, .two-step-overlay) {
+    top:calc(48px + var(--app-banner-height, 0px));
+    height:calc(100vh - 48px - var(--app-banner-height, 0px));
+    height:calc(100dvh - 48px - var(--app-banner-height, 0px));
+  }
+}
 .modal-box {
   background:var(--panel-bg); border:var(--border-width) solid var(--border);
   width:100%; max-width:440px; border-radius:min(var(--radius), 20px);
+  max-height:100%; overflow-y:auto;
 }
 .modal-hdr {
   display:flex; align-items:center; justify-content:space-between;
@@ -6083,10 +6129,14 @@ html:has(.space-reactor) .jv-pp-reactor {
   color:var(--text-muted); margin-top:10px;
   padding-bottom:4px; border-bottom:1px solid var(--border);
 }
+/* A row: its keys together on one side, what they do on the other. Only
+   the label is pushed away; spread evenly, each key cap and the "+" or
+   "then" between them stood in a column of its own across the row. */
 .kb-row {
-  display:flex; align-items:center; justify-content:space-between;
+  display:flex; align-items:center; gap:6px;
   padding:6px 0; font-size:.78rem; color:var(--text);
 }
+.kb-row > span:last-child { margin-left:auto; }
 .kb-row kbd {
   font-family:var(--font-b); font-size:var(--text-2xs); padding:2px 8px;
   background:var(--bg-alt); border:1px solid var(--border); border-radius:3px;
