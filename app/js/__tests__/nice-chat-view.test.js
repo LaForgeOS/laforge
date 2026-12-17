@@ -1130,7 +1130,8 @@ describe('NiceChatView web search', () => {
     type('News?');
     send();
     await settle();
-    expect(calls[0].opts.webSearch).toBe(true);
+    // It is not asked to search: a search reply is not shown as it is written.
+    expect(calls[0].opts.webSearch).toBe(false);
     expect(calls[0].blueprint.config.system_prompt).not.toContain('Search the web');
     expect(el.querySelector('.nc-search-note').textContent).toContain('can\'t search the web');
   });
@@ -3701,5 +3702,222 @@ describe('NiceChatView, pasting', () => {
     expect([...el.querySelectorAll('#nc-files .nc-file-name')].map(n => n.textContent)).toEqual(['image.png', 'web.png', 'data.csv']);
     // Plain text alone is the browser's to paste.
     expect(paste({ types: ['text/plain'], text: { 'text/plain': 'words' } }).defaultPrevented).toBe(false);
+  });
+});
+
+describe('NiceChatView, code under a numbered step', () => {
+  const text = '1. Run:\n\n   ```python\n   def f():\n       return 1\n   ```\n\n2. Done';
+
+  it('copies and edits it without the step\'s indent, and saves it back under its step', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'How?' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text });
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelector('.nc-msg-assistant pre code').textContent).toBe('def f():\n    return 1');
+    expect([...el.querySelectorAll('.nc-msg-assistant ol')].map(ol => ol.start)).toEqual([1, 2]);
+    el.querySelector('[data-act="code-copy"]').click();
+    await flush();
+    expect(writeText).toHaveBeenCalledWith('def f():\n    return 1');
+    el.querySelector('[data-act="artifact"]').click();
+    const box = el.querySelector('#nc-artifact-edit');
+    expect(box.value).toBe('def f():\n    return 1');
+    box.value = 'def f():\n\n    return 2';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('[data-act="artifact-save"]').click();
+    // Back under step 1, indented as it was (an empty line stays empty), with step 2 after it.
+    expect(ChatStore.messages(c.id)[1].text).toBe('1. Run:\n\n   ```python\n   def f():\n\n       return 2\n   ```\n\n2. Done');
+    expect(el.querySelector('#nc-artifact-edit').value).toBe('def f():\n\n    return 2');
+    expect(el.querySelector('.nc-msg-assistant pre code').textContent).toBe('def f():\n\n    return 2');
+  });
+
+  it('saves one that never closed back under its step too', () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'How?' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: '1. Run:\n   ```sh\n   ls\n     -l' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector('[data-act="artifact"]').click();
+    const box = el.querySelector('#nc-artifact-edit');
+    expect(box.value).toBe('ls\n  -l');
+    box.value = 'ls -la';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('[data-act="artifact-save"]').click();
+    expect(ChatStore.messages(c.id)[1].text).toBe('1. Run:\n   ```sh\n   ls -la\n   ```');
+  });
+});
+
+describe('NiceChatView, a reply that ends badly', () => {
+  it('keeps what had streamed when the reply breaks part-way, marked as cut off', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Write an essay');
+    send();
+    await flush();
+    calls[0].opts.onDelta('The first paragraph');
+    const broke = release;
+    release = null;
+    replies = [{ text: 'Error: The reply was cut off.', error: true, done: false, calls: [{ model: 'grok-4-3', cost: { micros: 900, tokens_in: 20, tokens_out: 8 } }] }];
+    broke();
+    await flush();
+    const reply = ChatStore.messages(c.id)[1];
+    expect(reply).toMatchObject({ status: 'stopped', text: 'The first paragraph', cut: true, costMicros: 900 });
+    const msg = el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"]`);
+    expect(msg.querySelector('.nc-md').textContent).toContain('The first paragraph');
+    expect(msg.querySelector('.nc-stopped').textContent).toBe('The reply was cut off before it finished.');
+    expect(msg.querySelector('[data-act="retry"]')).toBeTruthy();
+    expect(msg.querySelector('.is-live')).toBeNull();
+    // A reply the user stopped still says Stopped, in the chat and when copied.
+    ChatStore.updateMessage(c.id, reply.id, { cut: false });
+    expect(el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"] .nc-stopped`).textContent).toBe('Stopped');
+    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('The first paragraph\n\n_Stopped._');
+  });
+
+  it('does not take the text a retry is writing for the old call\'s, when the old call fails late', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Write');
+    send();
+    await flush();
+    calls[0].opts.onDelta('Old text');
+    el.querySelector('#nc-stop').click();
+    const late = release;
+    // Retry: a new call writes into the same reply.
+    release = 'hold';
+    el.querySelector('.nc-msg-assistant [data-act="retry"]').click();
+    await flush();
+    calls[1].opts.onDelta('New text');
+    const second = release;
+    release = null;
+    replies = [new Error('The reply was cut off.'), { text: 'New text, whole.', done: true }];
+    late();
+    await flush();
+    expect(ChatStore.messages(c.id)[1].status).toBe('pending');
+    second();
+    await flush();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ text: 'New text, whole.' });
+  });
+
+  it('says a reply that spent its whole length limit before writing anything did so', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    replies = [{ text: '', done: true, cutOff: true, calls: [] }];
+    type('Think hard');
+    send();
+    await flush();
+    const reply = ChatStore.messages(c.id)[1];
+    expect(reply).toMatchObject({ status: 'error', text: 'This reply reached the model\'s length limit before it wrote anything. Try again.' });
+    expect(el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"] [data-act="retry"]`)).toBeTruthy();
+    // One that is simply empty says that.
+    replies = [{ text: '  ', done: true, calls: [] }];
+    type('Again');
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[3]).toMatchObject({ status: 'error', text: 'The model sent back an empty reply.' });
+  });
+
+  it('still swaps a long or technical failure of a La Forge model for plain words', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    replies = [{ text: 'Error: ' + 'x'.repeat(300), error: true, done: false }, new Error('Edge Function returned a non-2xx status code')];
+    type('One');
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ status: 'error', text: 'The reply did not come through. Try again.' });
+    type('Two');
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[3]).toMatchObject({ status: 'error', text: 'The reply did not come through. Try again.' });
+  });
+});
+
+describe('NiceChatView, a chat on a model that was switched off', () => {
+  const was = LLMConfig.available;
+  afterEach(() => { LLMConfig.available = was; });
+
+  it('marks the model off in the menu and names the one that answers instead', () => {
+    // Sonnet was on when the chat picked it, and has been switched off since.
+    State.set('enabled_models', { 'gemini-2-5-flash': true, 'grok-4-3': true });
+    const c = ChatStore.createChat({ model: 'claude-4-6-sonnet' });
+    mount('/chat/' + c.id, { id: c.id });
+    const by = LLMConfig.forBlueprint({ config: { llm_engine: 'claude-4-6-sonnet' } }).model;
+    expect(by).not.toBe('claude-4-6-sonnet');
+    const root = el.querySelector('#nc-model');
+    expect(root.dataset.value).toBe('claude-4-6-sonnet');
+    const kept = root.querySelector('.bp-cselect-option[data-value="claude-4-6-sonnet"]');
+    // The closed menu says it, and the open one says who answers.
+    expect(root.querySelector('.bp-cselect-label').textContent).toBe('claude-4-6-sonnet (off)');
+    expect(kept.querySelector('.bp-cselect-opt-label').textContent).toBe('claude-4-6-sonnet (off)');
+    expect(kept.querySelector('.bp-cselect-note').textContent).toBe(LLMConfig.label(by) + ' answers instead');
+    expect(kept.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('says nothing of a kept model that still answers', () => {
+    // The switches are not known yet (nothing is moved), and a model that is on.
+    const c = ChatStore.createChat({ model: 'claude-4-6-sonnet' });
+    mount('/chat/' + c.id, { id: c.id });
+    const kept = el.querySelector('#nc-model .bp-cselect-option[data-value="claude-4-6-sonnet"]');
+    expect(kept.textContent).toBe('claude-4-6-sonnet');
+    expect(kept.querySelector('.bp-cselect-note')).toBeNull();
+    NiceChatView.destroy();
+    el.remove();
+    State.set('enabled_models', { 'gemini-2-5-flash': true, 'grok-4-3': true });
+    const d = ChatStore.createChat({ model: 'grok-4-3' });
+    mount('/chat/' + d.id, { id: d.id });
+    expect(el.querySelector('#nc-model .bp-cselect-label').textContent).toBe('Grok 4.3');
+    expect(el.querySelector('#nc-model').textContent).not.toContain('answers instead');
+  });
+});
+
+describe('NiceChatView, forking a chat with files', () => {
+  it('gives the fork its own copy of each message\'s files and pictures', async () => {
+    const kept = new Map();
+    globalThis.FileStore = {
+      put: vi.fn(async (id, files) => { kept.set(id, files.map(f => ({ ...f }))); return true; }),
+      getMany: vi.fn(async (ids) => new Map(ids.filter(id => kept.has(id)).map(id => [id, kept.get(id)]))),
+      prune: vi.fn(async () => {}),
+    };
+    onTestFinished(() => { delete globalThis.FileStore; });
+    const c = ChatStore.createChat({ title: 'Sales' });
+    const asked = ChatStore.addMessage(c.id, { role: 'user', text: 'Total?', files: [{ name: 'data.csv', kind: 'text' }] });
+    const drew = ChatStore.addMessage(c.id, { role: 'assistant', text: '', model: 'grok-4-3' });
+    ChatStore.updateMessage(c.id, drew.id, { images: [{ name: 'chart.png' }] });
+    // Sent before this page loaded: the files are on the device, not in memory.
+    kept.set(asked.id, [{ kind: 'text', name: 'data.csv', text: 'a,b\n1,2' }]);
+    kept.set(drew.id, [{ kind: 'image', name: 'chart.png', dataUrl: 'data:image/png;base64,AAAA' }]);
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector('[data-act="chat-menu"]').click();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }));
+    await settle();
+    const fork = ChatStore.chats(null).find(x => x.id !== c.id);
+    expect(path).toBe('/chat/' + fork.id);
+    const [q, a] = ChatStore.messages(fork.id);
+    expect(q.id).not.toBe(asked.id);
+    expect(kept.get(q.id)).toEqual([{ kind: 'text', name: 'data.csv', text: 'a,b\n1,2' }]);
+    expect(kept.get(a.id)).toEqual([{ kind: 'image', name: 'chart.png', dataUrl: 'data:image/png;base64,AAAA' }]);
+    // The fork shows the picture, and its next question goes with the file.
+    expect(el.querySelector(`.nc-msg-assistant[data-id="${a.id}"] img`).getAttribute('src')).toBe('data:image/png;base64,AAAA');
+    type('And the average?');
+    send();
+    await settle();
+    expect(calls[0].opts.history[0].content).toContain('Attached file `data.csv`');
+    // The chat it came from keeps its own.
+    expect(kept.get(asked.id)).toHaveLength(1);
+  });
+
+  it('forks a chat with no files as before, at once', () => {
+    const c = ChatStore.createChat({ title: 'Plain' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+    mount('/chat/' + c.id, { id: c.id });
+    el.querySelector('[data-act="chat-menu"]').click();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }));
+    const fork = ChatStore.chats(null).find(x => x.id !== c.id);
+    expect(path).toBe('/chat/' + fork.id);
   });
 });

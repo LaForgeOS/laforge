@@ -80,13 +80,36 @@ const NiceChatView = (() => {
     return (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize) ? LLMConfig.canonicalize(id) : id;
   }
 
+  // A model on the user's own key or server, switched on, in the desktop
+  // app, whose key's list is not known: the app has not read it yet
+  // (OwnKeys.load, begun at start), or it did not load (the server was not
+  // up yet). The model is in no list then, and may well run.
+  function _listUnknown(id) {
+    if (typeof OwnKeys === 'undefined' || !OwnKeys.isOwnKey(id) || !OwnKeys.available || !OwnKeys.available()) return false;
+    if (!OwnKeys.isOn || !OwnKeys.isOn(id) || !OwnKeys.checked) return false;
+    const at = OwnKeys.parse && OwnKeys.parse(id);
+    const group = at && OwnKeys.groups ? OwnKeys.groups().get(at.provider) : null;
+    // Its own list is in and good: that is known, whatever some other key
+    // or server is still doing (each list is read at its own pace, and one
+    // that can't be reached takes a while to give up).
+    if (group && !group.error && !(OwnKeys.reading && OwnKeys.reading(at.provider))) return false;
+    if (!OwnKeys.checked()) return true;
+    return !!(group && group.error);
+  }
+
   // The model for a new chat: the one picked last, while it can still run.
+  // One on the user's own key is kept while its key's list is not known:
+  // in the first moment after a launch the menu would otherwise show the
+  // default model, and a message sent then would go to it (and ask for a
+  // sign-in). A message to a server that is down fails saying so. Once the
+  // list is read the usual rule holds.
   function _defaultModel() {
     const shown = _models();
     const models = shown.length ? shown : _allModels();
     let saved = null;
     try { saved = localStorage.getItem(Utils.KEYS.chatModel); } catch {}
     if (saved && models.includes(_canon(saved))) return _canon(saved);
+    if (saved && _listUnknown(saved) && _fits(saved)) return saved;
     return models.includes(DEFAULT_MODEL) ? DEFAULT_MODEL : models[0];
   }
 
@@ -959,9 +982,10 @@ const NiceChatView = (() => {
     if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live">${_md(_liveText(m.id))}</div>`;
     else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
     else if (m.status === 'stopped') {
+      // Stopped by the user, or (cut) by a connection that broke part-way.
       body = String(m.text || '').trim()
-        ? `<div class="nc-md">${_md(m.text)}</div><p class="nc-note nc-stopped">Stopped</p>${retry}`
-        : `<p class="nc-note">Stopped.</p>${retry}`;
+        ? `<div class="nc-md">${_md(m.text)}</div><p class="nc-note nc-stopped">${m.cut ? _esc(BROKE_NOTE) : 'Stopped'}</p>${retry}`
+        : `<p class="nc-note">${m.cut ? _esc(BROKE_NOTE) : 'Stopped.'}</p>${retry}`;
     }
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p>${retry}`;
     else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md">${_md(m.text)}</div>` : ''}`;
@@ -1039,7 +1063,12 @@ const NiceChatView = (() => {
   function _withBlock(text, i, code) {
     const s = String(text || '');
     const f = Markdown.fences(s)[i];
-    return f ? s.slice(0, f.start) + '```' + f.lang + '\n' + code + '\n```' + s.slice(f.end) : s;
+    if (!f) return s;
+    // A block under a list item goes back indented as it was (Markdown
+    // took the indent off to show it), or it would leave its step and the
+    // steps after it would be numbered afresh.
+    const body = f.indent ? code.split('\n').map(l => (l ? f.indent + l : l)).join('\n') : code;
+    return s.slice(0, f.start) + '```' + f.lang + '\n' + body + '\n' + f.indent + '```' + s.slice(f.end);
   }
   // The code as changed goes into the reply, so the chat (and the model,
   // in later turns) reads it as it now is.
@@ -1480,8 +1509,18 @@ const NiceChatView = (() => {
   const _isOpen = (id) => !!(LLMConfig.isOpen && LLMConfig.isOpen(id));
   const KIND_LABELS = { all: 'All', open: 'Open', closed: 'Closed' };
 
+  // The model a message sent on `id` is answered by. One switched off since
+  // its chat picked it is moved to one that is on (LLMConfig.forBlueprint,
+  // as the request itself is); any other answers itself.
+  function _answeredBy(id) {
+    if (_allModels().includes(id) || !LLMConfig.forBlueprint) return id;
+    try { return LLMConfig.forBlueprint({ config: { llm_engine: id } }).model || id; } catch { return id; }
+  }
+
   // The menu's options. A chat's own model the filter hides stays, greyed,
-  // with a note saying why.
+  // with a note saying why. One that is switched off stays too, marked
+  // (off) in its name, which the closed menu shows, with the model that
+  // answers in its place under it, so the change is not silent.
   function _modelOptions(chat) {
     const current = _chatModel(chat);
     const shown = _models();
@@ -1496,10 +1535,12 @@ const NiceChatView = (() => {
     }
     if (!ids.includes(current)) {
       const hidden = !_fits(current);
+      const by = _answeredBy(current);
+      const off = by !== current;
       options.unshift({
-        value: current, label: _label(current), tag: _isOpen(current) ? 'Open' : '',
+        value: current, label: _label(current) + (off ? ' (off)' : ''), tag: _isOpen(current) ? 'Open' : '',
         disabled: hidden,
-        note: hidden ? (_isOpen(current) ? 'Open-weight model, hidden by your filter' : 'Closed model, hidden by your filter') : '',
+        note: off ? `${_label(by)} answers instead` : hidden ? (_isOpen(current) ? 'Open-weight model, hidden by your filter' : 'Closed model, hidden by your filter') : '',
       });
     }
     return { options, current };
@@ -2369,7 +2410,8 @@ const NiceChatView = (() => {
       // never answered. One still on its way goes not at all.
       if (m.role === 'assistant' && m.status) {
         const said = String(m.text || '').trim();
-        if (m.status === 'stopped') out.push({ role: 'assistant', content: said ? m.text + '\n\n[The user stopped this reply before it finished.]' : '[The user stopped this reply before it gave an answer.]' });
+        // (cut: the connection broke; the user did not stop it.)
+        if (m.status === 'stopped') out.push({ role: 'assistant', content: said ? m.text + (m.cut ? '\n\n[This reply was cut off before it finished.]' : '\n\n[The user stopped this reply before it finished.]') : '[The user stopped this reply before it gave an answer.]' });
         else if (m.status === 'error') out.push({ role: 'assistant', content: '[This reply failed before it gave an answer.]' });
         continue;
       }
@@ -2459,6 +2501,10 @@ const NiceChatView = (() => {
   }
 
   const CUT_NOTE = 'This reply reached the model\'s length limit and stops part-way. Say "continue" for the rest.';
+  // All of the limit went before a word was written (on thinking, mostly).
+  const CUT_EMPTY = 'This reply reached the model\'s length limit before it wrote anything. Try again.';
+  // Under what had streamed of a reply whose connection broke part-way.
+  const BROKE_NOTE = 'The reply was cut off before it finished.';
   const SEARCH_NOTES = {
     unsupported: 'This model can\'t search the web, so it answered from what it knows.',
     limit: 'You\'ve reached the web search limit for now, so it answered from what it knows.',
@@ -2862,6 +2908,26 @@ const NiceChatView = (() => {
     if (!_sideLive) _paintSide();
   }
 
+  // What the desktop app says of a request it stopped (desktop/llm-host.js,
+  // ESTOPPED). Its code does not reach the page's reply, only these words.
+  const HOST_STOPPED = 'Stopped.';
+
+  /* Why a reply failed, in words for the page. A failure on the user's own
+     key or server is the desktop app's sentence with the provider's own
+     words after it (llm-host.js _errorFor, up to 500 characters and a
+     prefix): a quota used up, a key turned away, a message too long for
+     the model. Those say what to do, so they are shown as they are;
+     Utils.plainError would swap any past 200 characters, or naming a JWT,
+     for "did not come through", which no retry can mend. A dropped
+     connection and a fault of the page's own still go through it. */
+  const KEY_ERROR_MAX = 700;
+  const _PAGE_FAULT = /\b(?:Type|Syntax|Reference|Range)Error\b|is not a function|is not defined|Cannot read prop/;
+  function _failureText(why, model) {
+    const said = String(why || '').trim();
+    if (!said || !_onKey(model) || Utils.isNetworkError(said) || _PAGE_FAULT.test(said)) return Utils.plainError(said, NO_REPLY);
+    return said.length > KEY_ERROR_MAX ? said.slice(0, KEY_ERROR_MAX).trimEnd() + '…' : said;
+  }
+
   async function _reply(chatId, model, replyId) {
     const pending = replyId
       ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
@@ -2923,7 +2989,10 @@ const NiceChatView = (() => {
           {
             tools, maxSteps: conductor ? Conductor.STEPS : Math.max(research ? RESEARCH_STEPS : codeTool ? CODE_STEPS : 1, linkedTo ? CONNECTOR_STEPS : 1),
             ...(linkedTo ? { approvalMode: 'review', onApprovalNeeded: (ask) => _approveTool(chatId, model, linkedTo, ask, turn) } : {}),
-            history, webSearch: browse, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
+            // Only a model that can search is asked to: a search reply is not
+            // shown as it is written, and one that can't search would lose
+            // that for nothing (the note under it says it didn't search).
+            history, webSearch: search, shouldStop: () => turn.stop, ...(effort ? { effort } : {}),
             // What the conductor looked at, as it looks, under its reply.
             ...(conductor ? { onStep: (step) => {
               if (turn.stop || !step || !step.action) return;
@@ -2956,6 +3025,9 @@ const NiceChatView = (() => {
     if (_conducting && _conducting.turn === turn) _conducting = null;
 
     if (_turns.get(chatId) === turn) _turns.delete(chatId);
+    // What this turn had streamed in: a reply that breaks keeps it.
+    const live = _live.get(pending.id);
+    const partial = live && live.turn === turn ? live.text : '';
     _clearLive(pending.id, turn);
     _endTemps();
     // Stop already marked this reply; a retry may own the message by now.
@@ -2974,15 +3046,27 @@ const NiceChatView = (() => {
     // A reply that finished still saves.
     const failed = !!(failure || !result || result.error);
     if (_leaving && failed) return;
+    const why = failure ? (failure.message || String(failure))
+      : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
+      : result && result.cutOff ? CUT_EMPTY
+      : 'The model sent back an empty reply.';
     if (result && result.stopped) {
       // The calls made before Stop were charged: the reply says so.
       ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || ''), ..._priced(model, result.calls) });
+    } else if (failed && _ownKey(model) && why.trim() === HOST_STOPPED) {
+      // The desktop app stopped it, and nobody pressed Stop: it ends the
+      // requests of a page that is going (a reload) before the page hears
+      // it is going, so _leaving is not set yet. A stop, not a failure:
+      // the reply keeps what it had, as the next load would have left it.
+      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: partial, ..._priced(model, result && result.calls) });
+    } else if (failed && partial.trim()) {
+      // It broke part-way (the connection dropped, the server restarted,
+      // the computer slept): what had arrived stays, as it does on Stop,
+      // marked as cut off.
+      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: partial, cut: true, ..._priced(model, result && result.calls) });
     } else if (failed || !String(result.text || '').trim()) {
-      const why = failure ? (failure.message || String(failure))
-        : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
-        : 'The model sent back an empty reply.';
       // So were the steps before one that failed.
-      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: Utils.plainError(why, NO_REPLY), ..._priced(model, result && result.calls) });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: _failureText(why, model), ..._priced(model, result && result.calls) });
     } else {
       const found = result.search || {};
       const sources = searched && searched.sources.length ? searched.sources : Array.isArray(found.citations) ? found.citations : [];
@@ -3341,7 +3425,9 @@ const NiceChatView = (() => {
     const msgs = ChatStore.messages(own.id);
     const at = msgs.findIndex(m => m.id === sent.id);
     const reply = at >= 0 ? msgs.slice(at + 1).find(m => m.role === 'assistant') : null;
-    if (!reply || reply.status === 'stopped') return { error: 'stopped' };
+    if (!reply || (reply.status === 'stopped' && !reply.cut)) return { error: 'stopped' };
+    // Cut off part-way by a broken connection: not the user's stop, and no answer to speak.
+    if (reply.status === 'stopped') return { error: 'no-reply', detail: BROKE_NOTE };
     if (reply.status === 'error') return { error: 'no-reply', detail: reply.text || '' };
     return { text: reply.text || '', model: reply.model || model };
   }
@@ -3609,6 +3695,25 @@ const NiceChatView = (() => {
     }
   }
 
+  // A fork's messages have ids of their own, and files and pictures are
+  // kept by message id: each copy gets its message's, or the fork would name
+  // files it can no longer send and show no pictures. Those already read
+  // go at once, so the fork opens with them; the rest once they are read.
+  function _forkFiles(fromChat, toChat, pairs) {
+    const copy = () => {
+      let any = false;
+      for (const [from, to] of pairs) {
+        const files = _sentFiles.get(from);
+        if (files && files.length && !_sentFiles.has(to)) { any = true; _keepFiles(toChat, to, files); }
+      }
+      return any;
+    };
+    copy();
+    return _warmFiles(fromChat).then(() => {
+      if (copy() && _el && _route && _route.kind === 'chat' && _route.id === toChat) { _paintContext(); _paintThread(); }
+    });
+  }
+
   async function _chatMenuAction(act, projectId) {
     const id = _route && _route.kind === 'chat' ? _route.id : null;
     const chat = id && ChatStore.chat(id);
@@ -3616,8 +3721,12 @@ const NiceChatView = (() => {
     if (!chat) return;
     if (act === 'rename') _renameInPlace(chat);
     else if (act === 'fork') {
-      const f = ChatStore.forkChat(id);
-      if (f) Router.navigate('#/chat/' + encodeURIComponent(f.id));
+      const pairs = [];
+      const f = ChatStore.forkChat(id, (from, to) => pairs.push([from, to]));
+      if (f) {
+        _forkFiles(id, f.id, pairs);
+        Router.navigate('#/chat/' + encodeURIComponent(f.id));
+      }
     } else if (act === 'move-to') { ChatStore.moveChat(id, projectId || null); _el?.querySelector('[data-act="chat-menu"]')?.focus(); }
     else if (act === 'copy') _copyMarkdown(chat);
     else if (act === 'share') _shareLink(chat);
@@ -3672,7 +3781,8 @@ const NiceChatView = (() => {
       const who = m.role === 'user' ? 'You' : _label(m.model || _chatModel(chat));
       const files = (m.files || []).map(f => f.name).join(', ');
       const said = String(m.text || '').trim();
-      const body = m.status === 'stopped' ? (said ? said + '\n\n_Stopped._' : '_Stopped._') : said;
+      const ended = m.cut ? `_${BROKE_NOTE}_` : '_Stopped._';
+      const body = m.status === 'stopped' ? (said ? said + '\n\n' + ended : ended) : said;
       const sources = (m.sources || []).map(c => `- [${(c.title || c.url).replace(/[[\]]/g, '')}](<${c.url.replace(/[<>]/g, encodeURIComponent)}>)`).join('\n');
       out.push(`**${who}:**${files ? ` _(${files})_` : ''}\n\n${body}${sources ? `\n\nSources:\n${sources}` : ''}`);
     }

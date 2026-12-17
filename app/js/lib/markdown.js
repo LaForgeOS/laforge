@@ -24,7 +24,9 @@ const Markdown = (() => {
   const _link = (url, label) => `<a href="${_href(url)}" target="_blank" rel="noopener noreferrer" class="monitor-link">${label}</a>`;
 
   // A list item's marker and indent, held as a token so the inline passes
-  // can't read a '*' bullet as italics: \x00LI<u|o><indent>\x00.
+  // can't read a '*' bullet as italics: \x00LI<u|o><indent>\x00, and for a
+  // numbered item its number after a colon (\x00LIo0:3\x00), since a list
+  // starts at the number its first item was written with.
   const LIST_ITEM = /^([ \t]*)(?:([-*+•])|(\d{1,9})[.)])[ \t]+(?=\S)/gm;
 
   // Consecutive item lines become lists, nested by indent. A line indented
@@ -32,12 +34,12 @@ const Markdown = (() => {
   // (a model's "  > what it said") stays inside it, on lines of its own for
   // _quotes to find.
   function _lists(s) {
-    return s.replace(/(?:^\x00LI[uo]\d+\x00.*(?:\n|$)(?:^[ \t]{2,}(?!\x00)\S.*(?:\n|$))*)+/gm, (block) => {
+    return s.replace(/(?:^\x00LI[uo]\d+(?::\d+)?\x00.*(?:\n|$)(?:^[ \t]{2,}(?!\x00)\S.*(?:\n|$))*)+/gm, (block) => {
       const nl = block.endsWith('\n') ? '\n' : '';
       const stack = [];  // { indent, tag }
       let out = '', quoting = false;
       for (const line of block.replace(/\n$/, '').split('\n')) {
-        const m = line.match(/^\x00LI([uo])(\d+)\x00(.*)$/);
+        const m = line.match(/^\x00LI([uo])(\d+)(?::(\d+))?\x00(.*)$/);
         if (!m) {
           const more = line.trim();
           if (more.startsWith('&gt;')) { out = (quoting ? out.replace(/\n$/, '') : out) + '\n' + more + '\n'; quoting = true; }
@@ -50,10 +52,13 @@ const Markdown = (() => {
         const top = stack[stack.length - 1];
         if (top && indent === top.indent && tag !== top.tag) { out += '</li></' + stack.pop().tag + '>'; }
         const cur = stack[stack.length - 1];
-        if (!cur || indent > cur.indent) { out += '<' + tag + '>'; stack.push({ indent, tag }); }
+        // Steps parted by a blank line or a code block are each a list of
+        // their own: without its number each would start again at 1.
+        const from = tag === 'ol' && m[3] && +m[3] !== 1 ? ' start="' + (+m[3]) + '"' : '';
+        if (!cur || indent > cur.indent) { out += '<' + tag + from + '>'; stack.push({ indent, tag }); }
         else out += '</li>';
         out += tag === 'ol' ? '<li class="monitor-ol-item">' : '<li>';
-        out += m[3];
+        out += m[4];
       }
       while (stack.length) out += '</li></' + stack.pop().tag + '>';
       return out + nl;
@@ -104,25 +109,41 @@ const Markdown = (() => {
   }
 
   /* The fenced code blocks of a text, in order: { start, end, lang, code,
-     closed }. The language is anything without a space ("c++", "c#",
-     "objective-c"). A fence opened at the start of a line and never closed
-     takes the rest of the text: that is every code block while its reply
-     is still being written, and one in a reply that was stopped, which
-     must not be drawn as prose (a "# comment" as a heading) until the
+     closed, indent }. The language is anything without a space ("c++",
+     "c#", "objective-c"). A fence opened at the start of a line and never
+     closed takes the rest of the text: that is every code block while its
+     reply is still being written, and one in a reply that was stopped,
+     which must not be drawn as prose (a "# comment" as a heading) until the
      closing fence lands. The chat's code buttons count blocks with this
-     too, so the two always agree. */
+     too, so the two always agree.
+     A block written under a list item is indented with it ("   ```"): the
+     spaces before its fence are `indent`, and that much is taken off each
+     line of `code`, so the code is shown and copied as code (Python would
+     refuse it indented). start is at the fence itself, after the indent;
+     whoever writes a block back puts the indent on each line again. */
   const _CLOSED = /```([^\s`]*)[ \t]*\n([\s\S]*?)```/g;
-  const _OPEN = /(^|\n)[ \t]*```([^\s`]*)[ \t]*\n([\s\S]*)$/;
+  const _OPEN = /(^|\n)([ \t]*)```([^\s`]*)[ \t]*\n([\s\S]*)$/;
+  // The spaces a fence at `at` is indented by: all there is before it on its line, or none.
+  function _indentAt(s, at) {
+    const before = s.slice(s.lastIndexOf('\n', at - 1) + 1, at);
+    return /^[ \t]*$/.test(before) ? before : '';
+  }
+  function _dedent(code, indent) {
+    if (!indent) return code;
+    const n = indent.length;
+    return code.split('\n').map(l => l.slice(l.slice(0, n).search(/[^ \t]|$/))).join('\n');
+  }
   function fences(text) {
     const s = String(text == null ? '' : text);
     const out = [];
     let last = 0;
     for (const m of s.matchAll(_CLOSED)) {
-      out.push({ start: m.index, end: m.index + m[0].length, lang: m[1], code: m[2], closed: true });
+      const indent = _indentAt(s, m.index);
+      out.push({ start: m.index, end: m.index + m[0].length, lang: m[1], code: _dedent(m[2], indent), closed: true, indent });
       last = m.index + m[0].length;
     }
     const open = s.slice(last).match(_OPEN);
-    if (open) out.push({ start: last + open.index + open[1].length, end: s.length, lang: open[2], code: open[3], closed: false });
+    if (open) out.push({ start: last + open.index + open[1].length + open[2].length, end: s.length, lang: open[3], code: _dedent(open[4], open[2]), closed: false, indent: open[2] });
     return out;
   }
 
@@ -145,15 +166,30 @@ const Markdown = (() => {
     // Escape remaining text
     s = Utils.esc(s);
 
-    s = s.replace(LIST_ITEM, (m, ind, bullet) => '\x00LI' + (bullet ? 'u' : 'o') + ind.replace(/\t/g, '    ').length + '\x00');
+    // A rule: a line that is only ---, *** or ___. Held as a token before
+    // the passes below can read its stars or underscores as bold. A table's
+    // row of dashes has a | in it and a bullet has text after its dash, so
+    // neither is a whole line of them.
+    s = s.replace(/^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, '\x00HR\x00');
 
-    // Inline code: `text`
-    s = s.replace(/`([^`]+?)`/g, '<code class="monitor-inline-code">$1</code>');
-    // Bold: **text** or __text__
+    s = s.replace(LIST_ITEM, (m, ind, bullet, num) => '\x00LI' + (bullet ? 'u' : 'o') + ind.replace(/\t/g, '    ').length + (num ? ':' + num : '') + '\x00');
+
+    // Inline code: `text`. Held aside until the bold, italic and strike
+    // passes are done, so what is in it stays as written (`__init__`,
+    // `*args, **kwargs`).
+    const inline = [];
+    s = s.replace(/`([^`]+?)`/g, (m, code) => { inline.push('<code class="monitor-inline-code">' + code + '</code>'); return '\x00IC' + (inline.length - 1) + '\x00'; });
+    // Bold: **text** or __text__. Underscores only around words, and not
+    // around one name alone: __init__ and __name__ are Python's own names
+    // far more often than they are bold.
     s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/__(.+?)__/g, '<strong>$1</strong>');
-    // Italic: *text* or _text_ (but not inside words)
-    s = s.replace(/(?<!\w)\*([^*\n]+?)\*(?!\w)/g, '<em>$1</em>');
+    s = s.replace(/(?<!\w)__(?=\S)(?!\w+__(?!\w))(.+?)(?<=\S)__(?!\w)/g, '<strong>$1</strong>');
+    // Italic: *text*, not inside words, and with no space inside the stars
+    // ("a * b * c" is arithmetic).
+    s = s.replace(/(?<!\w)\*(?=\S)([^*\n]+?)(?<=\S)\*(?!\w)/g, '<em>$1</em>');
+    // Struck through: ~~text~~
+    s = s.replace(/~~(?=\S)([^~\n]+?)(?<=\S)~~/g, '<del>$1</del>');
+    s = s.replace(/\x00IC(\d+)\x00/g, (m, i) => inline[+i] || '');
     // Markdown links [text](https://…): http and https only. Held aside as
     // tokens so the bare-URL pass below doesn't link the address again.
     const mdLinks = [];
@@ -188,8 +224,8 @@ const Markdown = (() => {
       s = out + s.slice(i);
     }
     s = s.replace(/\x00LINK(\d+)\x00/g, (m, i) => mdLinks[+i] || '');
-    // Headers: ### text, ## text, # text
-    s = s.replace(/^###\s+(.+)$/gm, '<h4 class="monitor-h">$1</h4>');
+    // Headers: ### text, ## text, # text; #### to ###### are drawn as ###.
+    s = s.replace(/^#{3,6}\s+(.+)$/gm, '<h4 class="monitor-h">$1</h4>');
     s = s.replace(/^##\s+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
     s = s.replace(/^#\s+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
     // Lists: - * + • bullets and 1. or 1) numbers, nested by indent. The
@@ -205,7 +241,9 @@ const Markdown = (() => {
     s = s.replace(/(<\/table><\/div>)\n(?!\n)/g, '$1');
     s = s.replace(/([^\n])\n(?=<div class="monitor-table-wrap">)/g, '$1');
     s = s.replace(/(<\/(?:ul|ol)>)\n(?!\n)/g, '$1');
-    s = s.replace(/([^\n])\n(?=<(?:ul|ol)>)/g, '$1');
+    s = s.replace(/([^\n])\n(?=<(?:ul|ol)[ >])/g, '$1');
+    // A rule stands between paragraphs, in none of its own.
+    s = s.replace(/\n*\x00HR\x00\n*/g, '</p><hr><p>');
     // Paragraphs: double newlines
     s = s.replace(/\n{2,}/g, '</p><p>');
     // Single newlines → <br>
