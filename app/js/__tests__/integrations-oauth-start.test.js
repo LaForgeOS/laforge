@@ -179,6 +179,44 @@ describe('IntegrationsView in the desktop app', () => {
   });
 });
 
+describe('IntegrationsView claiming a desktop sign-in', () => {
+  const CLAIM = 'c'.repeat(43);
+  let rows;
+  const list = vi.fn(async () => rows);
+  let db;
+  beforeEach(() => { db = SB.db; SB.db = () => ({ list }); rows = []; list.mockClear(); });
+  afterEach(() => { SB.db = db; delete window.NiceDesktop; });
+
+  it('claims it with the user\'s token, then says it is connected', async () => {
+    const connectorClaim = vi.fn(async () => { rows = [{ id: 'r1', catalog_id: 'stripe', status: 'connected' }]; return true; });
+    window.NiceDesktop = { isDesktop: true, connectorClaim };
+    await IntegrationsView.desktopConnected('stripe', CLAIM);
+    expect(connectorClaim).toHaveBeenCalledWith('stripe', CLAIM, 'jwt-abc');
+    expect(lastToast()).toMatchObject({ title: 'Stripe Connected' });
+  });
+
+  it('says so when the sign-in was started for another account, or expired', async () => {
+    window.NiceDesktop = { isDesktop: true, connectorClaim: vi.fn(async () => { throw { code: 'EOTHERACCOUNT' }; }) };
+    await IntegrationsView.desktopConnected('stripe', CLAIM);
+    expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'This sign-in was started for a different La Forge account.', type: 'error' });
+    window.NiceDesktop.connectorClaim = vi.fn(async () => { throw { code: 'EEXPIRED' }; });
+    await IntegrationsView.desktopConnected('stripe', CLAIM);
+    expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'This sign-in expired. Connect Stripe again.' });
+    window.NiceDesktop.connectorClaim = vi.fn(async () => { throw { code: 'ECLAIM' }; });
+    await IntegrationsView.desktopConnected('stripe', CLAIM);
+    expect(lastToast()).toMatchObject({ title: 'Connection failed', message: 'Could not finish connecting Stripe, please try again.' });
+  });
+
+  it('asks a signed-out app to sign in first', async () => {
+    session = null;
+    const connectorClaim = vi.fn();
+    window.NiceDesktop = { isDesktop: true, connectorClaim };
+    await IntegrationsView.desktopConnected('stripe', CLAIM);
+    expect(connectorClaim).not.toHaveBeenCalled();
+    expect(lastToast()).toMatchObject({ title: 'Sign In Required', message: 'Sign in to La Forge to finish connecting Stripe.' });
+  });
+});
+
 describe('integrations.js source', () => {
   it('never builds an /authorize link or puts a user id in a URL', () => {
     const src = readFileSync(SOURCE_PATH, 'utf-8');

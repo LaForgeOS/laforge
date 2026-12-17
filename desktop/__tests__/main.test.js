@@ -1204,6 +1204,29 @@ describe('laforge:// links and connector sign-in in the browser', () => {
     expect(t.electron.shell.openExternal).toHaveBeenCalledWith(begin);
   });
 
+  it('claims a held sign-in with the user\'s token, and says why when it can\'t', async () => {
+    const claim = 'c'.repeat(43);
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ connected: true }) }));
+    t = startApp();
+    await t.ready();
+    expect(await t.invoke('desktop:connector-claim', 'stripe', claim, 'jwt-abc')).toEqual({ ok: true, value: true });
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(url).toBe('https://api.laforgeos.com/functions/v1/stripe-oauth/claim');
+    expect(init.method).toBe('POST');
+    expect(init.headers.Authorization).toBe('Bearer jwt-abc');
+    expect(JSON.parse(init.body)).toEqual({ claim });
+    for (const [status, code] of [[403, 'EOTHERACCOUNT'], [404, 'EEXPIRED'], [502, 'ECLAIM']]) {
+      globalThis.fetch = vi.fn(async () => ({ ok: false, status, json: async () => ({ error: 'x' }) }));
+      const r = await t.invoke('desktop:connector-claim', 'stripe', claim, 'jwt-abc');
+      expect(r.ok).toBe(false);
+      expect(r.error.code).toBe(code);
+    }
+    globalThis.fetch = vi.fn();
+    expect((await t.invoke('desktop:connector-claim', 'stripe', 'short', 'jwt')).ok).toBe(false);
+    expect((await t.invoke('desktop:connector-claim', '../x', claim, 'jwt')).ok).toBe(false);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it('opens nothing when the server answers with anything but that start link', async () => {
     t = startApp();
     await t.ready();

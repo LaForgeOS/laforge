@@ -598,6 +598,33 @@ handle('desktop:connector-start', async (_event, service, token) => {
   return true;
 });
 
+// The browser finished; the server holds that sign-in until this app's user
+// claims it (laforge://connected?…&claim=…). Only the user the flow was
+// started for can, so a start link someone forwarded connects nothing.
+handle('desktop:connector-claim', async (_event, service, claim, token) => {
+  if (typeof service !== 'string' || !AppLink.SERVICE.test(service) || typeof claim !== 'string' || !AppLink.CLAIM.test(claim)
+    || typeof token !== 'string' || !token || token.length > 8192) {
+    throw new CodeHostError('EINVAL', 'Not a sign-in this app can finish.');
+  }
+  let res = null;
+  try {
+    res = await fetch(`${CONNECT_API}/functions/v1/${service}-oauth/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ claim }),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch { /* said below */ }
+  if (res && res.ok) {
+    const body = await res.json().catch(() => null);
+    if (body && body.connected === true) return true;
+  }
+  const status = res ? res.status : 0;
+  if (status === 403) throw new CodeHostError('EOTHERACCOUNT', 'This sign-in was started for a different La Forge account.');
+  if (status === 404) throw new CodeHostError('EEXPIRED', 'This sign-in expired.');
+  throw new CodeHostError('ECLAIM', 'Could not finish connecting.');
+});
+
 handle('code:recent', (event) => {
   const ws = workspaces.get(event.sender.id);
   return recentFolders().list().map(e => ({ ...e, current: !!ws && ws.root === e.root }));

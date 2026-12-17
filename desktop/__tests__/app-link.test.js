@@ -9,6 +9,10 @@ describe('laforge:// links', () => {
   it('reads a finished connector and a sign-in code', () => {
     expect(parseAppLink('laforge://connected?service=stripe')).toEqual({ kind: 'connected', service: 'stripe' });
     expect(parseAppLink('laforge://connected/?service=cf-browser')).toEqual({ kind: 'connected', service: 'cf-browser' });
+    const claim = 'A'.repeat(42) + '_';
+    expect(parseAppLink('laforge://connected?service=stripe&claim=' + claim)).toEqual({ kind: 'connected', service: 'stripe', claim });
+    // A claim that isn't one is left off, not trusted.
+    expect(parseAppLink('laforge://connected?service=stripe&claim=short')).toEqual({ kind: 'connected', service: 'stripe' });
     expect(parseAppLink('laforge://auth?code=3f1b6c2e-9a7d-4c1e-8b2a-0d5e6f7a8b9c')).toEqual({ kind: 'auth', code: '3f1b6c2e-9a7d-4c1e-8b2a-0d5e6f7a8b9c' });
     expect(parseAppLink('LAFORGE://auth?error=access_denied&error_description=The+user+said+no')).toEqual({ kind: 'auth', error: 'The user said no' });
   });

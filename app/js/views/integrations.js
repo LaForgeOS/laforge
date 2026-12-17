@@ -1011,10 +1011,28 @@ const IntegrationsView = (() => {
   }
 
   /** The desktop app's browser finished a connector's sign-in and handed
-   *  back laforge://connected?service=<id>. Any web page can open that link,
-   *  so it only reloads: it says the connector is connected when the server
-   *  has it so. */
-  async function desktopConnected(service) {
+   *  back laforge://connected?service=<id>&claim=<id>. The server holds that
+   *  sign-in until this app claims it with its user's token, and refuses
+   *  any other user, so a start link someone forwarded connects nothing.
+   *  Any web page can open such a link, so after that it only reloads: it
+   *  says the connector is connected when the server has it so. */
+  async function desktopConnected(service, claim) {
+    const desk = typeof window !== 'undefined' && window.NiceDesktop && typeof window.NiceDesktop.connectorClaim === 'function' ? window.NiceDesktop : null;
+    const name = (MCP_CATALOG.find(m => m.id === service) || {}).name || 'this connector';
+    const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
+    if (claim && desk) {
+      let session = null;
+      try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
+      if (!session?.access_token) return say('Sign In Required', `Sign in to La Forge to finish connecting ${name}.`, 'error');
+      try {
+        await desk.connectorClaim(service, claim, session.access_token);
+      } catch (e) {
+        const code = e && e.code;
+        if (code === 'EOTHERACCOUNT') return say('Not connected', 'This sign-in was started for a different La Forge account.', 'error');
+        if (code === 'EEXPIRED') return say('Not connected', `This sign-in expired. Connect ${name} again.`, 'error');
+        return say('Connection failed', `Could not finish connecting ${name}, please try again.`, 'error');
+      }
+    }
     try { await _loadMcps(); } catch (_) { return; }
     const conn = _matchConnection(String(service), _conns());
     if (!conn || conn.status === 'error') return;

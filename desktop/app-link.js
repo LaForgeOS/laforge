@@ -1,9 +1,13 @@
 /* laforge:// links: how the user's browser hands a sign-in back to the
-   desktop app. Any web page can open such a link, so it carries nothing
-   secret and the app trusts nothing in it:
+   desktop app. Any web page can open such a link, so nothing in it works
+   on its own and the app trusts nothing in it:
 
-     laforge://connected?service=<id>   a connector finished signing in. The
-                                        page reloads its connections and says
+     laforge://connected?service=<id>[&claim=<id>]
+                                        a connector finished signing in. With
+                                        a claim, the server holds the sign-in
+                                        until the app, signed in as the user it
+                                        was started for, claims it. The page
+                                        then reloads its connections and says
                                         so only when the server has the row.
      laforge://auth?code=<code>         an account sign-in came back. The code
                                         is worth nothing without the PKCE
@@ -16,6 +20,7 @@
 const SCHEME = 'laforge';
 const SERVICE = /^[a-z][a-z0-9-]{0,39}$/;
 const CODE = /^[A-Za-z0-9._~-]{1,512}$/;
+const CLAIM = /^[A-Za-z0-9_-]{43}$/;
 const MAX_LENGTH = 2048;
 
 /** { kind: 'connected', service } | { kind: 'auth', code } | { kind: 'auth', error } | null */
@@ -29,7 +34,9 @@ function parseAppLink(raw) {
   const q = u.searchParams;
   if (what === 'connected') {
     const service = q.get('service') || '';
-    return SERVICE.test(service) ? { kind: 'connected', service } : null;
+    if (!SERVICE.test(service)) return null;
+    const claim = q.get('claim') || '';
+    return CLAIM.test(claim) ? { kind: 'connected', service, claim } : { kind: 'connected', service };
   }
   if (what === 'auth') {
     const code = q.get('code') || '';
@@ -71,4 +78,4 @@ function isStartLink(url, apiBase, service) {
     && u.pathname.startsWith('/functions/v1/' + service + '-oauth/');
 }
 
-module.exports = { SCHEME, SERVICE, parseAppLink, linkFromArgv, createLinkQueue, isStartLink };
+module.exports = { SCHEME, SERVICE, CLAIM, parseAppLink, linkFromArgv, createLinkQueue, isStartLink };

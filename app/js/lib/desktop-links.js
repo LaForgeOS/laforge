@@ -3,8 +3,10 @@
    Sign-ins happen in the user's own browser, which hands back to the app
    through a laforge:// link (desktop/app-link.js). Any web page can open
    such a link, so nothing in one is trusted:
-     connected  a connector finished: IntegrationsView reloads its
-                connections and says so only if the server has the row.
+     connected  a connector finished: IntegrationsView claims the sign-in
+                the server holds for it (only this app's user can), then
+                reloads its connections and says so only if the server
+                has the row.
      auth       an account sign-in came back with a code. It is used only
                 while a sign-in started here waits, and only with the PKCE
                 verifier this page made, so a code from anywhere else fails.
@@ -49,7 +51,7 @@ const DesktopLinks = (() => {
     if (!link || typeof link !== 'object') return;
     if (link.kind === 'connected') {
       if (typeof IntegrationsView !== 'undefined' && typeof IntegrationsView.desktopConnected === 'function') {
-        IntegrationsView.desktopConnected(link.service);
+        IntegrationsView.desktopConnected(link.service, link.claim);
       }
       return;
     }

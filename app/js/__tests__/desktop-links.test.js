@@ -59,10 +59,10 @@ describe('DesktopLinks', () => {
     const d = desktop([{ kind: 'connected', service: 'stripe' }]);
     DesktopLinks.start();
     await tick();
-    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe');
-    d.send({ kind: 'connected', service: 'github' });
+    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe', undefined);
+    d.send({ kind: 'connected', service: 'github', claim: 'c'.repeat(43) });
     await tick();
-    expect(IntegrationsView.desktopConnected).toHaveBeenLastCalledWith('github');
+    expect(IntegrationsView.desktopConnected).toHaveBeenLastCalledWith('github', 'c'.repeat(43));
     expect(IntegrationsView.desktopConnected).toHaveBeenCalledTimes(2);
   });
 

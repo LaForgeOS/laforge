@@ -64,6 +64,9 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
    *  one-time start link the server makes for this user's token. Resolves
    *  true once the browser has it; rejects with { code, message } otherwise. */
   connectorStart: (service, token) => call('desktop:connector-start', service, token),
+  /** Finishes a sign-in the server holds (laforge://connected?…&claim=…) for this user's token.
+   *  Resolves true once connected; rejects with { code: 'EOTHERACCOUNT' | 'EEXPIRED' | 'ECLAIM' | 'EINVAL' }. */
+  connectorClaim: (service, claim, token) => call('desktop:connector-claim', service, claim, token),
 
   // Code: one folder the user picked, its files and a shell. Every call
   // resolves to its value or rejects with { code, message }.

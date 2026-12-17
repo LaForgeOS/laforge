@@ -2,9 +2,11 @@
    signing in for the La Forge desktop app. It hands back to the app through
    a laforge:// link (desktop/app-link.js) with only what the app needs:
 
-     ?service=<id>   a connector finished (the server's callback sends people
-                     here): laforge://connected?service=<id>. The app asks
-                     the server whether it is connected; nothing else is sent.
+     ?service=<id>&claim=<id>
+                     a connector's sign-in finished and the server holds it:
+                     laforge://connected?service=<id>&claim=<id>. Only the
+                     app signed in as the user who started it can claim it.
+                     The claim is taken out of the address after.
      ?code=<code>    an account sign-in came back from Supabase (PKCE):
                      laforge://auth?code=<code>. Worth nothing without the
                      verifier the app kept. Taken out of the address after.
@@ -14,6 +16,7 @@
 const DesktopReturn = (() => {
   const SERVICE = /^[a-z][a-z0-9-]{0,39}$/;
   const CODE = /^[A-Za-z0-9._~-]{1,512}$/;
+  const CLAIM = /^[A-Za-z0-9_-]{43}$/;
 
   function linkFor(search, hash) {
     const q = new URLSearchParams(search || '');
@@ -23,6 +26,8 @@ const DesktopReturn = (() => {
     const service = get('service');
     if (service) {
       if (!SERVICE.test(service)) return null;
+      const claim = q.get('claim') || '';
+      if (!error && CLAIM.test(claim)) return { kind: 'held', ok: true, link: 'laforge://connected?service=' + service + '&claim=' + claim, secret: true };
       return { kind: 'connected', ok: !error, link: 'laforge://connected?service=' + service };
     }
     const code = q.get('code');
@@ -33,6 +38,7 @@ const DesktopReturn = (() => {
 
   const WORDS = {
     connected: { true: ['Connected', 'Return to La Forge to use it.'], false: ['Not connected', 'Return to La Forge and try again.'] },
+    held: { true: ['Almost connected', 'Open La Forge to finish.'] },
     auth: { true: ['Signed in', 'Return to La Forge to carry on.'], false: ['Sign-in did not finish', 'Return to La Forge and try again.'] },
   };
 

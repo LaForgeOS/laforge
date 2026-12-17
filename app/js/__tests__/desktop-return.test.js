@@ -33,6 +33,17 @@ describe('desktop-return', () => {
     expect(r.text).toBe('Return to La Forge to use it.');
   });
 
+  it('hands a held connector sign-in back with its claim, then takes the claim out of the address', () => {
+    const claim = 'c'.repeat(43);
+    const r = land('?service=stripe&claim=' + claim);
+    expect(r.go).toHaveBeenCalledWith('laforge://connected?service=stripe&claim=' + claim);
+    expect(r.replaceState).toHaveBeenCalledWith(null, '', '/desktop-return');
+    expect(r.title).toBe('Almost connected');
+    expect(r.text).toBe('Open La Forge to finish.');
+    // Not a claim: handed back without it.
+    expect(land('?service=stripe&claim=bad').go).toHaveBeenCalledWith('laforge://connected?service=stripe');
+  });
+
   it('hands an account sign-in back by its code, then takes the code out of the address', () => {
     const r = land('?code=3f1b6c2e-9a7d-4c1e-8b2a-0d5e6f7a8b9c');
     expect(r.go).toHaveBeenCalledWith('laforge://auth?code=3f1b6c2e-9a7d-4c1e-8b2a-0d5e6f7a8b9c');
