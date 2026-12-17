@@ -2736,19 +2736,21 @@ const NICE = (() => {
   // The Mac window's buttons keep their size when the page is zoomed (View >
   // Zoom In / Zoom Out / Actual Size), so the room left for them is 80px
   // divided by the zoom factor (--win-btns, app.css). The factor goes on
-  // <html> as --win-zoom. The window's own width does not change with zoom
-  // and the page's does, so it is one over the other, and a change of zoom
-  // resizes the page. Read from the code: not seen on screen yet.
+  // <html> as --win-zoom. It is the desktop app's own reading: the window's
+  // width over the page's is wrong while the window is maximized, restored
+  // or leaves full screen, when the two change at different moments, and
+  // that put the sidebar's button under the window's. A change of zoom
+  // resizes the page, so that is when it is read again.
   function _followWinZoom() {
     const root = document.documentElement;
+    const read = window.NiceDesktop && window.NiceDesktop.zoom;
+    if (typeof read !== 'function') return;
     let shown = '';
     const sync = () => {
-      const factor = window.outerWidth / window.innerWidth;
-      // Zoom runs from 25% to 500%. Anything else is no reading (a window
-      // with no width yet), and the last one stays.
+      let factor = NaN;
+      try { factor = Number(read()); } catch { /* no reading: the last one stays */ }
+      // Zoom runs from 25% to 500%. Anything else is no reading.
       if (!Number.isFinite(factor) || factor < 0.25 || factor > 5) return;
-      // Two places: the page's width is whole px, so a third would flicker
-      // as the window is dragged.
       const zoom = String(Math.round(factor * 100) / 100);
       if (zoom === shown) return;
       shown = zoom;

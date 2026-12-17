@@ -99,4 +99,19 @@ describe('the bridge and the main process', () => {
     expect(heard.length).toBeGreaterThan(5);
     expect(heard.filter(c => !sent.includes(c))).toEqual([]);
   });
+  it("hands the page its zoom factor from the frame, and 1 when the frame cannot say", () => {
+    const load = Module._load;
+    const boot = (webFrame) => {
+      const exposed = {};
+      const electron = { contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } }, ipcRenderer: { invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn(), send: vi.fn() }, webFrame };
+      delete require.cache[require.resolve('../preload.js')];
+      Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
+      try { require('../preload.js'); } finally { Module._load = load; }
+      return exposed.NiceDesktop;
+    };
+    expect(boot({ getZoomFactor: () => 1.2 }).zoom()).toBe(1.2);
+    expect(boot({ getZoomFactor: () => 0 }).zoom()).toBe(1);
+    expect(boot({ getZoomFactor: () => { throw new Error('gone'); } }).zoom()).toBe(1);
+    expect(boot(undefined).zoom()).toBe(1);
+  });
 });

@@ -17,18 +17,25 @@ const src = readFileSync(resolve(__dirname, '..', 'nice.js'), 'utf-8');
 const css = readFileSync(resolve(__dirname, '..', '..', 'css', 'app.css'), 'utf-8');
 const m = src.match(/\n  function _followWinZoom\(\) \{\n[\s\S]*?\n  \}\n/);
 
-// A window `outer` points wide whose page is `inner` px wide.
-function start(outer, inner) {
+// A window whose desktop app reports the page's zoom factor.
+function start(zoom, { bridge = true } = {}) {
   const root = document.createElement('html');
   const listeners = {};
+  let now = zoom;
   const win = {
-    outerWidth: outer, innerWidth: inner,
+    // What the old reading went by: kept here to show it is not used.
+    outerWidth: 1200, innerWidth: 1200,
+    NiceDesktop: bridge ? { zoom: () => { if (now === 'throw') throw new Error('gone'); return now; } } : {},
     addEventListener: (type, fn) => { (listeners[type] || (listeners[type] = [])).push(fn); },
   };
   new Function('window', 'document', `${m[0]} _followWinZoom();`)(win, { documentElement: root });
   return {
     zoom: () => root.style.getPropertyValue('--win-zoom'),
-    resize(o, i) { win.outerWidth = o; win.innerWidth = i; (listeners.resize || []).forEach(fn => fn()); },
+    resize(z, outer, inner) {
+      if (z !== undefined) now = z;
+      if (outer !== undefined) { win.outerWidth = outer; win.innerWidth = inner; }
+      (listeners.resize || []).forEach(fn => fn());
+    },
   };
 }
 
@@ -38,47 +45,50 @@ describe('the Mac window buttons and the page zoom', () => {
   });
 
   it('reads 1 from a window that is not zoomed', () => {
-    expect(start(1200, 1200).zoom()).toBe('1');
+    expect(start(1).zoom()).toBe('1');
   });
 
   it('reads the zoom the window starts with', () => {
-    // Zoom Out three times: 76%, so the page is wider than the window.
-    expect(start(1000, 1316).zoom()).toBe('0.76');
+    expect(start(0.7631).zoom()).toBe('0.76');
   });
 
   it('follows Zoom In, Zoom Out and Actual Size', () => {
-    const w = start(1000, 1000);
-    w.resize(1000, 833);
+    const w = start(1);
+    w.resize(1.2);
     expect(w.zoom()).toBe('1.2');
-    w.resize(1000, 1200);
+    w.resize(0.8333);
     expect(w.zoom()).toBe('0.83');
-    w.resize(1000, 1000);
+    w.resize(1);
     expect(w.zoom()).toBe('1');
   });
 
-  it('stays the same while a zoomed window is dragged wider', () => {
-    const w = start(1000, 833);
-    for (let outer = 1001; outer < 1100; outer++) {
-      w.resize(outer, Math.floor(outer / 1.2));
+  it('stays right while the window is maximized, restored or leaves full screen', () => {
+    // The page's width is new while the window's is still the old one, so
+    // one over the other read 1.44 at zoom 1 and left the sidebar's button
+    // under the window's.
+    const w = start(1);
+    w.resize(undefined, 1200, 1728);
+    expect(w.zoom()).toBe('1');
+    w.resize(undefined, 1728, 1200);
+    expect(w.zoom()).toBe('1');
+    w.resize(1.2, 1728, 1000);
+    expect(w.zoom()).toBe('1.2');
+    w.resize(undefined, 1200, 1440);
+    expect(w.zoom()).toBe('1.2');
+  });
+
+  it('keeps the last reading when there is none to take', () => {
+    const w = start(1.2);
+    for (const bad of [0, NaN, undefined, null, 'x', 9, 0.1, 'throw']) {
+      w.resize(bad);
       expect(w.zoom()).toBe('1.2');
     }
   });
 
-  it('keeps the last reading when the window has no width to read', () => {
-    const w = start(1000, 833);
-    w.resize(1000, 0);
-    expect(w.zoom()).toBe('1.2');
-    w.resize(0, 0);
-    expect(w.zoom()).toBe('1.2');
-    w.resize(undefined, undefined);
-    expect(w.zoom()).toBe('1.2');
-  });
-
-  it('sets nothing when the first reading is no zoom at all', () => {
-    expect(start(1000, 0).zoom()).toBe('');
-    // Zoom runs from 25% to 500%.
-    expect(start(1000, 100).zoom()).toBe('');
-    expect(start(100, 1000).zoom()).toBe('');
+  it('sets nothing when the first reading is no zoom at all, or the app cannot say', () => {
+    expect(start(0).zoom()).toBe('');
+    expect(start(7).zoom()).toBe('');
+    expect(start(1.2, { bridge: false }).zoom()).toBe('');
   });
 
   it('runs in the Mac desktop app only', () => {

@@ -3,7 +3,7 @@
  * Exposes safe APIs to the renderer process via contextBridge.
  */
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 async function call(channel, ...args) {
   const r = await ipcRenderer.invoke(channel, ...args);
@@ -18,6 +18,14 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
   // Platform info
   platform: process.platform,
   isDesktop: true,
+
+  /** The page's zoom factor (1 at Actual Size), as View > Zoom In and Zoom Out set it. */
+  zoom: () => {
+    try {
+      const z = webFrame.getZoomFactor();
+      return Number.isFinite(z) && z > 0 ? z : 1;
+    } catch { return 1; }
+  },
 
   // App version (passed in by main.js: a sandboxed preload cannot require files)
   version: (process.argv.find(a => a.startsWith('--nice-version=')) || '').split('=')[1] || '',
