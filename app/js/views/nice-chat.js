@@ -27,7 +27,7 @@ const NiceChatView = (() => {
   let _autofocus = false;
   let _onStore = null;
   let _onModels = null;
-  let _draft = {};          // per-place text not sent yet, so a redraw keeps it
+  let _draft = {};          // per-place text not sent yet, so a redraw keeps it (by account: _dk)
   let _files = {};          // per-place files added for the next prompt
   let _browseDraft = {};    // per-place web search switch before a chat exists
   let _researchDraft = {};  // per-place Research switch before a chat exists
@@ -292,6 +292,45 @@ const NiceChatView = (() => {
   }
 
   function _place() { return _route.kind + ':' + (_route.id || ''); }
+
+  /* Text typed and not sent goes with the page at a quit or a reload, so
+     it is kept on this device too (Utils.KEYS.chatUnsent, one record per
+     account, by place) until it is sent or emptied. It is the device's
+     alone: a backup leaves it out (DataIO). */
+  const UNSENT_MAX = 20000;   // characters: one longer is not kept, as half a message would be worse
+  const UNSENT_PLACES = 20;   // the places typed in longest ago go first
+  const _unsentKey = () => { const u = State.get('user'); return Utils.KEYS.chatUnsent(u && u.id); };
+  const _dk = (place) => _unsentKey() + ' ' + place;
+  function _readUnsent(key) {
+    let data = null;
+    try { data = JSON.parse(localStorage.getItem(key) || 'null'); } catch { data = null; }
+    const out = {};
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return out;
+    for (const [place, d] of Object.entries(data)) {
+      if (d && typeof d.text === 'string' && d.text.length <= UNSENT_MAX) out[place] = { text: d.text, at: Number(d.at) || 0 };
+    }
+    return out;
+  }
+  /** What was typed at `place` and not sent: from this page, or kept from an earlier one. */
+  function _draftText(place) {
+    const k = _dk(place);
+    if (!(k in _draft)) { const d = _readUnsent(_unsentKey())[place]; _draft[k] = d ? d.text : ''; }
+    return _draft[k] || '';
+  }
+  function _setDraft(place, text) {
+    const t = String(text == null ? '' : text);
+    _draft[_dk(place)] = t;
+    const key = _unsentKey();
+    const all = _readUnsent(key);
+    const keep = !!t.trim() && t.length <= UNSENT_MAX;
+    if (keep ? (all[place] && all[place].text === t) : !all[place]) return;
+    if (keep) all[place] = { text: t, at: Date.now() }; else delete all[place];
+    for (const old of Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(UNSENT_PLACES)) delete all[old];
+    try {
+      if (Object.keys(all).length) localStorage.setItem(key, JSON.stringify(all));
+      else localStorage.removeItem(key);
+    } catch { /* storage full: the text stays in the box, and goes with a quit */ }
+  }
 
   function _paint() {
     if (!_el) return;
@@ -1377,7 +1416,7 @@ const NiceChatView = (() => {
       after: msgs.slice(at).filter(m => !m.status).map(m => ({ role: m.role, content: m.text || '' })),
     } : null;
     const input = _el && _el.querySelector('#nc-input');
-    const text = input ? input.value : (_draft[_place()] || '');
+    const text = input ? input.value : _draftText(_place());
     const files = _files[_place()] || [];
     const parts = [{ type: 'text', text }];
     for (const f of files) {
@@ -1564,7 +1603,7 @@ const NiceChatView = (() => {
       <form class="nc-prompt" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
-        <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draft[_place()] || '')}</textarea>
+        <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
           <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
@@ -1617,7 +1656,7 @@ const NiceChatView = (() => {
     });
     // The page stays on screen a moment after it is left (the router fades
     // it out), so a key or click there then does nothing rather than throw.
-    input.addEventListener('input', () => { if (!_route) return; _draft[_place()] = input.value; _grow(input); _paintContext(); });
+    input.addEventListener('input', () => { if (!_route) return; _setDraft(_place(), input.value); _grow(input); _paintContext(); });
     _el.querySelector('#nc-stop')?.addEventListener('click', () => { if (_route) _stop(_route.id); });
     const picker = _el.querySelector('#nc-file');
     _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
@@ -2026,7 +2065,7 @@ const NiceChatView = (() => {
       const box = _el && _el.querySelector('#nc-input');
       if (!box) return;
       box.value = base + (base && said ? ' ' : '') + said;
-      _draft[_place()] = box.value;
+      _setDraft(_place(), box.value);
       _grow(box);
     };
     sr.onerror = (ev) => {
@@ -2290,7 +2329,7 @@ const NiceChatView = (() => {
       }
     }
     _quoteOk = null;
-    delete _draft[place];
+    _setDraft(place, '');
     delete _files[place];
     input.value = '';
     // A box that grew for a long message goes back to one line.

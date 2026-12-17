@@ -13,8 +13,9 @@ const DataIO = (() => {
   const _session = (key) => key === 'nice-auth' || key.startsWith('nice-auth-');
   // Code's saved conversations stay on the computer too, and what is typed
   // in its prompt box: they hold command output and the paths of folders
-  // on its disk (CodeSessions).
-  const _local = (key) => key === Utils.KEYS.codeSessions || key === Utils.KEYS.codeDrafts;
+  // on its disk (CodeSessions). So does a chat message typed and not sent
+  // (Utils.KEYS.chatUnsent, every account's).
+  const _local = (key) => key === Utils.KEYS.codeSessions || key === Utils.KEYS.codeDrafts || key.startsWith('nice-chat-unsent-');
   // This device's own records, which mean nothing (or harm) anywhere else,
   // and which no file may write here:
   //  - the Remote pairs (lib/remote.js): each holds the key that lets a
