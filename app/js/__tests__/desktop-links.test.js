@@ -66,6 +66,18 @@ describe('DesktopLinks', () => {
     expect(IntegrationsView.desktopConnected).toHaveBeenCalledTimes(2);
   });
 
+  it('claims a held sign-in once, even when its link comes again (the return page\'s button after it opened the app)', async () => {
+    const d = desktop();
+    DesktopLinks.start();
+    const link = { kind: 'connected', service: 'stripe', claim: 'c'.repeat(43) };
+    d.send(link);
+    await tick();
+    d.send({ ...link });
+    await tick();
+    expect(IntegrationsView.desktopConnected).toHaveBeenCalledTimes(1);
+    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe', 'c'.repeat(43));
+  });
+
   it('signs in in the browser and exchanges the code it brings back with its own verifier', async () => {
     const d = desktop();
     DesktopLinks.start();

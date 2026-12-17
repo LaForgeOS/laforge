@@ -22,6 +22,10 @@ const DesktopLinks = (() => {
 
   let _started = false;
   let _waiter = null; // the sign-in waiting for its laforge://auth link
+  // Claims already handed on. The return page opens the app itself and also
+  // has a button with the same link: a second claim would be refused as
+  // expired, right after the first had connected.
+  const _claims = new Set();
 
   const _desk = () => {
     const d = typeof window !== 'undefined' ? window.NiceDesktop : null;
@@ -50,6 +54,10 @@ const DesktopLinks = (() => {
   function _handle(link) {
     if (!link || typeof link !== 'object') return;
     if (link.kind === 'connected') {
+      if (link.claim) {
+        if (_claims.has(link.claim)) return;
+        _claims.add(link.claim);
+      }
       if (typeof IntegrationsView !== 'undefined' && typeof IntegrationsView.desktopConnected === 'function') {
         IntegrationsView.desktopConnected(link.service, link.claim);
       }
@@ -99,7 +107,7 @@ const DesktopLinks = (() => {
     return true;
   }
 
-  function _reset() { _started = false; _waiter = null; }
+  function _reset() { _started = false; _waiter = null; _claims.clear(); }
 
   // After every script has run, so IntegrationsView is there for a link
   // that started the app.
