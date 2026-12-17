@@ -100,6 +100,24 @@ describe('CodeTools', () => {
     await expect(ToolRegistry.execute('code-read', { path: 'a' })).rejects.toThrow(/desktop app/);
   });
 
+  it('lists a long folder in parts, saying where the next part starts', async () => {
+    const entries = Array.from({ length: 1000 }, (_, i) => ({ name: 'f' + i, type: 'file' }));
+    const h = host({ list: vi.fn(async (d, opts) => ({ path: d, entries: opts && opts.offset ? [{ name: 'last', type: 'file' }] : entries, truncated: !(opts && opts.offset) })) });
+    window.NiceDesktop = { code: h };
+    expect(ToolRegistry.resolve('code-list').schema.properties.offset.type).toBe('number');
+    const first = await ToolRegistry.execute('code-list', { path: 'big' });
+    expect(h.list).toHaveBeenLastCalledWith('big', { offset: 0 });
+    expect(first.entries).toHaveLength(1000);
+    expect(first.note).toBe('More entries follow: list again with offset 1000.');
+    const next = await ToolRegistry.execute('code-list', { path: 'big', offset: 1000 });
+    expect(h.list).toHaveBeenLastCalledWith('big', { offset: 1000 });
+    expect(next.entries).toEqual([{ name: 'last', type: 'file' }]);
+    expect(next.note).toBeUndefined();
+    // An offset that is no count lists from the start.
+    await ToolRegistry.execute('code-list', { offset: 'x' });
+    expect(h.list).toHaveBeenLastCalledWith('.', { offset: 0 });
+  });
+
   it('reads with a default line limit and passes the host\'s notes on', async () => {
     const h = host({ read: vi.fn(async (p) => ({ path: p, content: 'x', startLine: 1, endLine: 1, totalLines: 1, encoding: 'lossy', linesCut: true })) });
     window.NiceDesktop = { code: h };

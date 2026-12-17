@@ -123,12 +123,23 @@ const CodeTools = (() => {
       id: 'code-list',
       name: 'list_files',
       sideEffect: false,
-      description: 'List the files and folders in a folder of the open folder.',
+      description: 'List the files and folders in a folder of the open folder. A long folder comes in parts: pass offset to list on where the last part ended.',
       schema: {
         type: 'object',
-        properties: { path: { type: 'string', description: 'Folder path relative to the open folder (default: the folder itself)' } },
+        properties: {
+          path: { type: 'string', description: 'Folder path relative to the open folder (default: the folder itself)' },
+          offset: { type: 'number', description: 'Entries to skip, to list a later part (optional)' },
+        },
       },
-      run: (h, input) => h.list(input.path || '.'),
+      // The host lists a part at a time (1,000 entries); the model is told
+      // where the next part starts, as it is for a long read.
+      run: (h, input) => {
+        const offset = Number(input.offset) > 0 ? Math.floor(Number(input.offset)) : 0;
+        return h.list(input.path || '.', { offset }).then(r => {
+          const n = offset + ((r && r.entries) || []).length;
+          return r && r.truncated ? { ...r, note: 'More entries follow: list again with offset ' + n + '.' } : r;
+        });
+      },
     },
     {
       id: 'code-search',
