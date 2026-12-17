@@ -65,7 +65,8 @@ describe('calls Code turns down without asking', () => {
 
   // Only spaces or a tab is a file's name to the desktop app, and it
   // writes it. Turning that down here would be stricter than the app.
-  it.each([' ', '\t'])('a write to the path %j is let through, as the desktop app writes it', async (name) => {
+  // Windows has no file named with a tab: there the desktop app refuses it itself.
+  it.each(process.platform === 'win32' ? [' '] : [' ', '\t'])('a write to the path %j is let through, as the desktop app writes it', async (name) => {
     const input = { path: name, content: 'x' };
     expect(CodeTools.badCall('write_file', input)).toBe('');
     await onHost('write_file', input);

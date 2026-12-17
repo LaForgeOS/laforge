@@ -46,8 +46,30 @@ const KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const hostPair = { id: 'p1', key: KEY, role: 'host', name: 'your Mac' };          // as the phone keeps it
 const asComputer = { id: 'p1', key: KEY, role: 'remote', name: 'iPhone' };        // as the computer keeps it
 
-// Sealing is real crypto: it finishes on the event loop, not on a timer.
-const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r => setImmediate(r)); };
+// Sealing is real crypto: it finishes on the event loop, not on a timer,
+// and after as many turns of it as the machine takes (twelve turns were
+// over before the first seal on the CI runner). So the crypto in flight is
+// counted, and the loop is turned until none has been for twelve turns.
+// REMOTE_TEST_SLOW_CRYPTO=40 makes every seal take that many turns more,
+// which is how a slow runner is tried here.
+const sealing = { n: 0, slow: Number(process.env.REMOTE_TEST_SLOW_CRYPTO) || 0 };
+for (const m of ['digest', 'importKey', 'encrypt', 'decrypt']) {
+  const real = crypto.subtle[m].bind(crypto.subtle);
+  Object.defineProperty(crypto.subtle, m, { configurable: true, writable: true, value: async (...a) => {
+    sealing.n++;
+    try {
+      const out = await real(...a);
+      for (let i = 0; i < sealing.slow; i++) await new Promise(r => setImmediate(r));
+      return out;
+    } finally { sealing.n--; }
+  } });
+}
+const settle = async () => {
+  for (let quiet = 0, i = 0; quiet < 12 && i < 20000; i++) {
+    await new Promise(r => setImmediate(r));
+    quiet = sealing.n ? 0 : quiet + 1;
+  }
+};
 const SNAP = { folder: 'site', model: 'Sonnet', busy: false, thread: [{ role: 'user', text: 'hi' }], ask: null };
 
 let el, computer;

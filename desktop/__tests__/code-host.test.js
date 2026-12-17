@@ -1359,8 +1359,10 @@ describe('what the test round found', () => {
   it('finds a match at the very start of a file with a byte-order mark', async () => {
     fs.writeFileSync(path.join(root, 'src', 'bom.js'), '\ufeffimport x from "y";\n');
     const r = await ws.search('^import', { path: 'src' });
-    expect(r.matches.map(m => m.path)).toContain('src/bom.js');
-    expect(r.matches.find(m => m.path === 'src/bom.js').text.charCodeAt(0)).not.toBe(0xfeff);
+    // The path comes back with the system's own separator.
+    const bom = path.join('src', 'bom.js');
+    expect(r.matches.map(m => m.path)).toContain(bom);
+    expect(r.matches.find(m => m.path === bom).text.charCodeAt(0)).not.toBe(0xfeff);
   });
 
   it.skipIf(process.platform === 'win32')('refuses one command more than the limit, and takes one again when a slot frees', async () => {
