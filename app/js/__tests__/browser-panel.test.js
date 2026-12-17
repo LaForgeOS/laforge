@@ -4,6 +4,9 @@
  *   - an error is said in the panel also while a page is open (the page is
  *     drawn over the viewport, so it has a line of its own above it),
  *   - what the user typed stays in the address bar when it did not open,
+ *     and the reason stays with it until they change it,
+ *   - the address bar shows the address being opened while its page is on
+ *     the way, not the page before it,
  *   - the address bar does not take the keyboard from a field the user is
  *     writing in when the panel comes up by itself.
  */
@@ -109,6 +112,68 @@ describe('BrowserPanel', () => {
     submit('localhost:4000');
     await flush();
     expect(input().value).toBe('http://localhost:4000/');
+  });
+
+  it('keeps the reason on screen while the page goes on saying things, until the user changes the address', async () => {
+    mount();
+    br.emit({ url: 'http://localhost:3000/', title: 'App', error: null });
+    br.open.mockRejectedValueOnce({ code: 'EINVAL', message: 'Code\'s browser opens http and https addresses only.' });
+    submit('electron docs');
+    await flush();
+    // A new title, the end of a load: the page's state says nothing of it.
+    br.emit({ url: 'http://localhost:3000/', title: 'App (1)', error: null });
+    expect(note().hidden).toBe(false);
+    expect(note().textContent).toBe('Code\'s browser opens http and https addresses only.');
+    // Something the page itself has to say comes first.
+    br.emit({ url: 'http://localhost:3000/', title: 'App', error: 'The page crashed.' });
+    expect(note().textContent).toBe('The page crashed.');
+    br.emit({ url: 'http://localhost:3000/', title: 'App', error: null });
+    expect(note().textContent).toBe('Code\'s browser opens http and https addresses only.');
+    // Typing in the address bar again takes it away.
+    input().value = 'electron docs.';
+    input().dispatchEvent(new Event('input'));
+    expect(note().hidden).toBe(true);
+    expect(note().textContent).toBe('');
+  });
+
+  it('drops the reason when Escape puts the page\'s address back, and with no page open says it in the viewport', async () => {
+    mount();
+    br.open.mockRejectedValueOnce({ code: 'EINVAL', message: 'Code\'s browser opens http and https addresses only.' });
+    submit('electron docs');
+    await flush();
+    br.emit({ url: '', title: '', error: null });
+    expect(empty().textContent).toBe('Code\'s browser opens http and https addresses only.');
+    expect(input().value).toBe('electron docs');
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(empty().textContent).toBe('Nothing is open.');
+    expect(input().value).toBe('');
+  });
+
+  it('shows the address being opened while its page is on the way, not the page before it', async () => {
+    mount();
+    br.emit({ url: 'http://localhost:3000/', title: 'App', error: null, pending: '' });
+    expect(input().value).toBe('http://localhost:3000/');
+    // A slow site: the old page is still the one showing.
+    br.emit({ url: 'http://localhost:3000/', title: 'App', loading: true, error: null, pending: 'https://slow.example/' });
+    expect(input().value).toBe('https://slow.example/');
+    // Escape goes back to what the bar would show, which is that address.
+    input().value = 'slo';
+    input().dispatchEvent(new Event('input'));
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(input().value).toBe('https://slow.example/');
+    // The load was stopped: the page that is showing again.
+    br.emit({ url: 'http://localhost:3000/', title: 'App', loading: false, error: null, pending: '' });
+    expect(input().value).toBe('http://localhost:3000/');
+  });
+
+  it('shows the address being opened when no page was open, and still draws no page for it', async () => {
+    mount();
+    br.emit({ url: '', title: '', loading: true, error: null, pending: 'https://slow.example/' });
+    expect(input().value).toBe('https://slow.example/');
+    expect(empty().textContent).toBe('Nothing is open.');
+    // Reload, Back and the picker go by the page that is open, which is none.
+    expect(body.querySelector('[data-nav="back"]').getAttribute('aria-disabled')).toBe('true');
+    expect(br.place).not.toHaveBeenCalled();
   });
 
   it('leaves the keyboard where the user is writing when it comes up with no page open', async () => {

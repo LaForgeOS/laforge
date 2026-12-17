@@ -580,6 +580,16 @@ describe('createBrowser', () => {
     expect(cb).toHaveBeenCalledWith('');
   });
 
+  it('offers a site no client certificate, whatever is in the user\'s store', async () => {
+    await b.open('example.com');
+    const e = { preventDefault: vi.fn() }; const cb = vi.fn();
+    f.views[0].webContents.emit('select-client-certificate', e, 'https://example.com/', [{ subjectName: 'Work identity' }], cb);
+    // Not prevented, Electron sends the first one in the store.
+    expect(e.preventDefault).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenCalledWith();
+  });
+
   it('takes screenshots as JPEG data URLs, scaled down past 1280 wide, without showing a hidden browser', async () => {
     await b.open('example.com');
     b.place({ x: 0, y: 0, width: 100, height: 100 });
@@ -1789,7 +1799,39 @@ describe('input sent through the DevTools protocol', () => {
     await vi.advanceTimersByTimeAsync(10100);
     const e = await clicked;
     expect(e).toMatchObject({ code: 'ETIMEDOUT' });
-    expect(e.message).toBe('Clicking took too long. The page may be showing a dialog or still loading.');
+    // The click went out: told so, the agent does not click a second time
+    // once the dialog is answered.
+    expect(e.message).toBe('The click was sent, but the page has not answered it in 10 seconds. It is probably showing a dialog (an alert, a confirm, a print dialog) that the user has to answer. Do not click again: ask the user to answer it, then read the page.');
+  });
+
+  it('lets the button go when the page never answers the press itself, and says the click was sent', async () => {
+    vi.useFakeTimers();
+    hang = (m, p) => p.type === 'mousePressed';
+    const clicked = b.click('1').catch(e => e);
+    await vi.advanceTimersByTimeAsync(10100);
+    const e = await clicked;
+    expect(e).toMatchObject({ code: 'ETIMEDOUT', message: expect.stringMatching(/^The click was sent, but the page has not answered it/) });
+    // Not left held down.
+    expect(sent.map(([, p]) => p.type)).toEqual(['mouseMoved', 'mousePressed', 'mouseReleased']);
+  });
+
+  it('says only that it took too long when nothing was pressed yet', async () => {
+    vi.useFakeTimers();
+    hang = (m, p) => p.type === 'mouseMoved';
+    const clicked = b.click('1').catch(e => e);
+    await vi.advanceTimersByTimeAsync(10100);
+    expect((await clicked).message).toBe('Clicking took too long. The page may be showing a dialog or still loading.');
+    expect(sent.map(([, p]) => p.type)).toEqual(['mouseMoved']);
+  });
+
+  it('says nothing was typed when the click into the field is what the page never answered', async () => {
+    vi.useFakeTimers();
+    hang = (m, p) => p.type === 'mouseReleased';
+    const typed = b.type('1', 'hi').catch(e => e);
+    await vi.advanceTimersByTimeAsync(10100);
+    const e = await typed;
+    expect(e).toMatchObject({ code: 'ETIMEDOUT', message: expect.stringMatching(/^The click was sent, but .* Nothing was typed\.$/) });
+    expect(sent.some(([m]) => m === 'Input.insertText')).toBe(false);
   });
 
   it('gives up on typing and on a key the page never answers', async () => {
@@ -1903,5 +1945,218 @@ describe('reading on from a given character', () => {
       await b.read(odd);
       expect(arg().textFrom).toBe(odd && odd.from === 1.5 ? 1 : 0);
     }
+  });
+});
+
+describe('going back', () => {
+  let f, b, c;
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com/a');
+    await b.open('example.com/b');
+    c = f.views[0].webContents;
+    // As a real page does: still on the page it is leaving when goBack()
+    // returns, and on the one before a moment later.
+    c.navigationHistory = {
+      canGoBack: () => true, canGoForward: () => false, goForward: vi.fn(),
+      goBack: vi.fn(() => { c.loading = true; setTimeout(() => { c.url = 'https://example.com/a'; c.loading = false; }, 600); }),
+    };
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('tells the agent the page it landed on, not the one it just left', async () => {
+    vi.useFakeTimers();
+    const went = b.back({ keepKeyboard: true });
+    // Asked of the page before anything is waited for.
+    expect(c.navigationHistory.goBack).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await went).toMatchObject({ url: 'https://example.com/a', loading: false });
+    expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://example.com/a' }));
+  });
+
+  it('answers the toolbar\'s Back at once, however slow the page is', () => {
+    c.navigationHistory.goBack = vi.fn(() => { c.loading = true; });
+    const st = b.back();
+    expect(c.navigationHistory.goBack).toHaveBeenCalledTimes(1);
+    // The state itself, not a promise of one.
+    expect(st).toMatchObject({ url: 'https://example.com/b', loading: true });
+  });
+
+  it('says where the agent is at once when there is nowhere to go back to', () => {
+    c.navigationHistory.canGoBack = () => false;
+    expect(b.back({ keepKeyboard: true })).toMatchObject({ url: 'https://example.com/b', loading: false });
+    expect(c.navigationHistory.goBack).not.toHaveBeenCalled();
+  });
+});
+
+describe('the address being opened', () => {
+  let f, b, c, arrive, fail;
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com/a');
+    c = f.views[0].webContents;
+    // A slow site: nothing arrives until the test says so.
+    c.loadURL = function (u) {
+      this.loading = true;
+      return new Promise((res, rej) => {
+        arrive = () => { this.url = u; this.loading = false; this.emit('did-navigate', {}, u, 200); this.emit('did-stop-loading'); res(); };
+        fail = (msg) => { this.loading = false; this.emit('did-stop-loading'); rej(new Error(msg + ' loading \'' + u + '\'')); };
+      });
+    };
+    f.notify.mockClear();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('is in the state from the moment it is asked for until its page arrives', async () => {
+    expect(b.state().pending).toBe('');
+    const opened = b.open('example.com/slow');
+    // The page showing is still the old one: both are said.
+    expect(b.state()).toMatchObject({ url: 'https://example.com/a', pending: 'https://example.com/slow' });
+    expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://example.com/a', pending: 'https://example.com/slow' }));
+    arrive();
+    expect(await opened).toMatchObject({ url: 'https://example.com/slow', pending: '' });
+    expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ pending: '' }));
+  });
+
+  it('is only ever an address this browser was asked to open, never one the page went to itself', () => {
+    c.loading = true;
+    c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'https://elsewhere.example/' });
+    c.emit('did-start-loading');
+    expect(b.state().pending).toBe('');
+  });
+
+  it('goes when the load is stopped', async () => {
+    b.open('example.com/slow');
+    expect(b.state().pending).toBe('https://example.com/slow');
+    expect(b.stop().pending).toBe('');
+  });
+
+  it('goes when the load fails', async () => {
+    const opened = b.open('example.com/slow');
+    fail('ERR_CONNECTION_REFUSED (-102)');
+    expect(await opened).toMatchObject({ url: 'https://example.com/a', pending: '', error: expect.stringMatching(/^ERR_CONNECTION_REFUSED/) });
+  });
+
+  it('stays while a page is still on its way after 30 seconds, and goes when that load ends', async () => {
+    vi.useFakeTimers();
+    const opened = b.open('example.com/slow');
+    await vi.advanceTimersByTimeAsync(30100);
+    expect(await opened).toMatchObject({ pending: 'https://example.com/slow', error: 'The page is still loading after 30 seconds.' });
+    c.loading = false;
+    c.emit('did-stop-loading');
+    expect(b.state().pending).toBe('');
+  });
+
+  it('is the newer one when a second address is asked for before the first arrived', async () => {
+    const first = b.open('example.com/slow');
+    const failFirst = fail;
+    const second = b.open('example.com/next');
+    // The first load ends as the second takes over: its end is not the second's.
+    failFirst('ERR_ABORTED (-3)');
+    await first;
+    expect(b.state().pending).toBe('https://example.com/next');
+    arrive();
+    expect(await second).toMatchObject({ url: 'https://example.com/next', pending: '' });
+  });
+
+  it('goes with a page that closes itself', async () => {
+    b.open('example.com/slow');
+    c.closed = true;
+    Object.defineProperty(f.views[0], 'webContents', { get: () => undefined });
+    c.emit('destroyed');
+    await b.open('example.com/a');
+    expect(b.state().pending).toBe('');
+  });
+});
+
+describe('a page that keeps sending itself on', () => {
+  let f, b, c;
+  const aborted = (u) => new Error('ERR_ABORTED (-3) loading \'' + u + '\'');
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com/loop');
+    c = f.views[0].webContents;
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('is stopped before an address is opened over it, so its next step cannot swallow the address', async () => {
+    c.loading = true;
+    const order = [];
+    let stopped = false;
+    c.stop = vi.fn(() => { stopped = true; order.push('stop'); });
+    // The loop's next navigation wins unless the loop was stopped first.
+    c.loadURL = function (u) {
+      order.push('load');
+      if (!stopped) return Promise.reject(aborted(u));
+      this.url = u; this.loading = false; this.emit('did-navigate', {}, u, 200);
+      return Promise.resolve();
+    };
+    const st = await b.open('example.com/b');
+    expect(order).toEqual(['stop', 'load']);
+    expect(st).toMatchObject({ url: 'https://example.com/b', error: null });
+  });
+
+  it('is not stopped when nothing is loading', async () => {
+    c.stop = vi.fn();
+    await b.open('example.com/b');
+    expect(c.stop).not.toHaveBeenCalled();
+  });
+
+  it('leaves no error of an earlier open, stopped for the new one, on the page that then loads', async () => {
+    // The first address never answers.
+    let failFirst;
+    c.loadURL = function (u) { this.loading = true; return new Promise((_, rej) => { failFirst = () => rej(new Error('ERR_FAILED (-2) loading \'' + u + '\'')); }); };
+    const first = b.open('example.com/hang');
+    // Stopped, Electron fails the load that was waiting.
+    c.stop = vi.fn(() => failFirst());
+    c.loadURL = function (u) { this.url = u; this.loading = false; this.emit('did-navigate', {}, u, 200); return Promise.resolve(); };
+    const st = await b.open('example.com/b');
+    expect(c.stop).toHaveBeenCalledTimes(1);
+    await first;
+    expect(st).toMatchObject({ url: 'https://example.com/b', error: null });
+    expect(b.state()).toMatchObject({ url: 'https://example.com/b', status: 200, error: null });
+    expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://example.com/b', error: null }));
+  });
+
+  it('is waited out for a moment when it took the load over: the page that arrives is what is said, with no error', async () => {
+    vi.useFakeTimers();
+    // The address does arrive, a second after the load was said to be taken over.
+    c.loadURL = function (u) {
+      this.loading = true;
+      setTimeout(() => { this.url = u; this.loading = false; this.emit('did-navigate', {}, u, 200); }, 1000);
+      return Promise.reject(aborted(u));
+    };
+    const opened = b.open('example.com/b');
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await opened).toMatchObject({ url: 'https://example.com/b', loading: false, error: null, pending: '' });
+  });
+
+  it('is what is said, still loading and with no error made up for it, when it never lets go', async () => {
+    vi.useFakeTimers();
+    c.loadURL = function (u) { this.loading = true; return Promise.reject(aborted(u)); };
+    let done = false;
+    const opened = b.open('example.com/b').then((st) => { done = true; return st; });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await opened).toMatchObject({ url: 'https://example.com/loop', loading: true, error: null });
+  });
+
+  it('is not waited for by an open that a newer one replaced', async () => {
+    vi.useFakeTimers();
+    let abortFirst;
+    c.loadURL = function (u) { this.loading = true; return new Promise((_, rej) => { abortFirst = () => rej(aborted(u)); }); };
+    const first = b.open('example.com/one');
+    c.loadURL = function () { this.loading = true; return new Promise(() => {}); };
+    b.open('example.com/two');
+    abortFirst();
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(first).resolves.toMatchObject({ pending: 'https://example.com/two' });
   });
 });

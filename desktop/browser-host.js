@@ -44,8 +44,13 @@ const OWN_MS = 1000;                   // how long a load the user asked for has
 const PICK_TAIL_MS = 500;               // how long after a pick a press in the page still belongs to it (a double click's second)
 const EARLY_MS = 100;                  // how long before a load is heard to start its page may have taken the keyboard
 const SHOW_WAIT_MS = 3000;             // how long input waits for the browser's first showing
+const TAKEN_OVER_MS = 5000;            // how long open() waits for a page whose load another navigation took over
 const STILL_LOADING = 'The page is still loading after ' + (LOAD_TIMEOUT_MS / 1000) + ' seconds.';
 const NO_DOWNLOADS = 'This browser does not download files. Open the link in your own browser to save it.';
+// A click whose press went out and that the page never answered. It says
+// the click was sent, so the agent does not click a second time once the
+// dialog is answered.
+const CLICK_UNANSWERED = 'The click was sent, but the page has not answered it in ' + (SCRIPT_TIMEOUT_MS / 1000) + ' seconds. It is probably showing a dialog (an alert, a confirm, a print dialog) that the user has to answer. Do not click again: ask the user to answer it, then read the page.';
 
 // Addresses typed without a scheme that load over http: this machine.
 // CodeTools.siteOf keeps the same rule, so a site is approved by the host
@@ -811,6 +816,13 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   let lastBounds = null;
   let lastStatus = null;
   let lastError = null;
+  // The address open() was asked for, until its page arrives or its load
+  // ends: the address bar shows it meanwhile, as any browser's does. Only
+  // ever an address this browser was asked to open, never one the page is
+  // taking itself to.
+  let pendingUrl = null;
+  let openSeq = 0;                 // counts open() calls: only the newest speaks for the page
+  let opening = 0;                 // the open() whose load is being waited for, or 0
   const consoleLines = [];
   let destroyed = false;
   let everShown = false;           // a view takes input only once it has been on screen
@@ -914,7 +926,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
 
   function state() {
     const c = wc();
-    if (!c || c.isDestroyed()) return { url: '', title: '', host: '', loading: false, canGoBack: false, canGoForward: false, status: null, error: lastError };
+    if (!c || c.isDestroyed()) return { url: '', title: '', host: '', loading: false, canGoBack: false, canGoForward: false, status: null, error: lastError, pending: '' };
     const url = c.getURL();
     const h = c.navigationHistory || c;
     return {
@@ -926,6 +938,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       canGoForward: typeof h.canGoForward === 'function' ? h.canGoForward() : false,
       status: lastStatus,
       error: lastError,
+      pending: pendingUrl || '',
     };
   }
 
@@ -982,6 +995,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       inBrowser = false;
       tookAt = 0;
       lastStatus = null;
+      pendingUrl = null;
       lastError = 'The page closed itself.';
       _tell();
     });
@@ -1026,13 +1040,20 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       const mod = process.platform === 'darwin' ? (input.meta && !input.control) : (input.control && !input.meta);
       if (mod && String(input.key).toLowerCase() === 's') { e.preventDefault(); onPickKey(); }
     });
-    c.on('did-navigate', (e, url, code) => { lastStatus = Number.isInteger(code) ? code : null; _tell(); });
+    // A page has arrived (the main frame's): the address bar follows it again.
+    c.on('did-navigate', (e, url, code) => { lastStatus = Number.isInteger(code) ? code : null; pendingUrl = null; _tell(); });
     c.on('did-fail-load', (e, code, desc, url, isMainFrame) => {
       // A file that was refused fails its load too: the refusal says why.
       if (isMainFrame && code !== -3 && lastError !== NO_DOWNLOADS) { lastError = desc || 'The page did not load.'; _tell(); }
     });
-    // A slow page that has arrived is no longer "still loading".
-    c.on('did-stop-loading', () => { if (lastError === STILL_LOADING) lastError = null; });
+    // A slow page that has arrived is no longer "still loading". Nor is an
+    // address on its way once nothing is loading, unless open() is still
+    // waiting on it: starting a load can end the one before it, and that
+    // end is not the new load's.
+    c.on('did-stop-loading', () => {
+      if (lastError === STILL_LOADING) lastError = null;
+      if (!opening) pendingUrl = null;
+    });
     ['did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading'].forEach(ev => c.on(ev, _tell));
     c.on('render-process-gone', () => { lastError = 'The page crashed.'; _tell(); });
     // The details come on the event (the separate arguments are deprecated).
@@ -1044,6 +1065,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // Without a listener Electron picks the first Bluetooth device on its
     // own; with one that answers '', the page's request fails.
     c.on('select-bluetooth-device', (e, devices, callback) => { e.preventDefault(); callback(''); });
+    // A site that asks for a client certificate gets none. Without this
+    // Electron answers with the first one in the user's store, which can
+    // be one that names them (a work or government identity).
+    c.on('select-client-certificate', (e, url, list, callback) => { e.preventDefault(); callback(); });
     win.contentView.addChildView(view);
     view.setBounds({ x: 0, y: 0, ...DEFAULT_SIZE });
     view.setVisible(false);
@@ -1098,19 +1123,44 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     }
     ensure();
     const c = wc();
+    // Only the newest open() speaks for the page: an older one still
+    // waiting when this starts ends with an error that is not this page's.
+    const mine = ++openSeq;
+    const newest = () => mine === openSeq;
+    // Whatever is loading is stopped first. A page that keeps sending
+    // itself on in script (a sign-in loop) would otherwise take the load
+    // over with its next step, and the address asked for would be lost.
+    if (c.isLoading()) { try { c.stop(); } catch {} }
     lastError = null;
+    pendingUrl = url;
+    opening = mine;
     if (!(opts && opts.keepKeyboard)) _ownLoad(c);
+    _tell();
+    let late = false;
     try {
       await _withTimeout(c.loadURL(url), LOAD_TIMEOUT_MS, 'Loading ' + url);
     } catch (e) {
       // ERR_ABORTED: a redirect or a newer navigation took over; the page that
       // ends up loading is what counts.
       // A file it refused to download says so already.
-      if (!/ERR_ABORTED|\(-3\)/.test(String(e && e.message)) && e.code !== 'ETIMEDOUT' && lastError !== NO_DOWNLOADS) {
-        lastError = String((e && e.message) || e).replace(/^Error:\s*/, '');
+      const aborted = /ERR_ABORTED|\(-3\)/.test(String(e && e.message));
+      late = e.code === 'ETIMEDOUT';
+      if (newest()) {
+        if (!aborted && !late && lastError !== NO_DOWNLOADS) {
+          lastError = String((e && e.message) || e).replace(/^Error:\s*/, '');
+        }
+        if (late) lastError = STILL_LOADING;
+        // Taken over, the address asked for may still be on its way, or
+        // the page may be sending itself on (/ to /login) as any page can:
+        // neither is an error. It is given a moment to stop loading, and
+        // where it is then is what is said.
+        if (aborted) await _waitLoaded(TAKEN_OVER_MS);
       }
-      if (e.code === 'ETIMEDOUT') lastError = STILL_LOADING;
     }
+    if (opening === mine) opening = 0;
+    // A page still on its way after LOAD_TIMEOUT_MS stays in the address
+    // bar until its load ends (did-navigate, did-stop-loading).
+    if (newest() && !late) pendingUrl = null;
     _tell();
     return state();
   }
@@ -1122,14 +1172,25 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     fn(c, h);
     return state();
   }
-  const back = (opts) => _nav((c, h) => {
-    if (!h.canGoBack()) return;
-    if (!(opts && opts.keepKeyboard)) _ownLoad(c);
-    h.goBack();
-  });
+  // The agent's Back (it keeps the keyboard out, as its open does) waits
+  // for the page it lands on, as a click does: its result is that page,
+  // not the one being left. The toolbar's answers at once, however slow
+  // the page: the state that follows is sent as it changes.
+  function back(opts) {
+    const agent = !!(opts && opts.keepKeyboard);
+    let went = false;
+    const now = _nav((c, h) => {
+      if (!h.canGoBack()) return;
+      if (!agent) _ownLoad(c);
+      h.goBack();
+      went = true;
+    });
+    return agent && went ? _settle() : now;
+  }
   const forward = () => _nav((c, h) => { if (h.canGoForward()) { _ownLoad(c); h.goForward(); } });
   const reload = () => _nav((c) => { _ownLoad(c); c.reload(); });
-  const stop = () => _nav((c) => c.stop());
+  // A stopped load is over: its address is no longer on its way.
+  const stop = () => _nav((c) => { pendingUrl = null; c.stop(); });
 
   // `crashed`: a crashed page will do too (its console is kept here).
   function _page(crashed) {
@@ -1217,8 +1278,18 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     if (d) {
       await _send(d, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0 }, 'Clicking');
       _agentPresses++;
-      await _send(d, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, 'Clicking');
-      await _send(d, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }, 'Clicking');
+      const up = { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 };
+      // From the press on, the click is with the page: a wait that ends
+      // here says so, in words that keep the agent from clicking again.
+      const unanswered = (e) => (e && e.code === 'ETIMEDOUT' ? Object.assign(_err('ETIMEDOUT', CLICK_UNANSWERED), { clickSent: true }) : e);
+      try {
+        await _send(d, 'Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }, 'Clicking');
+      } catch (e) {
+        // The button is not left held: let go, with no wait for an answer.
+        if (e && e.code === 'ETIMEDOUT') { try { Promise.resolve(d.sendCommand('Input.dispatchMouseEvent', up)).catch(() => {}); } catch {} }
+        throw unanswered(e);
+      }
+      try { await _send(d, 'Input.dispatchMouseEvent', up, 'Clicking'); } catch (e) { throw unanswered(e); }
       return;
     }
     c.sendInputEvent({ type: 'mouseMove', x, y });
@@ -1297,7 +1368,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       const clicked = !o.clear && at.x >= 0 && at.y >= 0 && at.x < at.vw && at.y < at.vh;
       if (clicked) {
         _onSite(c, o.expectHost);
-        await _mouse(c, at.x, at.y);
+        try { await _mouse(c, at.x, at.y); } catch (e) {
+          if (e && e.clickSent) e.message += ' Nothing was typed.';
+          throw e;
+        }
         await _sleep(50);
       }
       // The text goes to whatever has the keyboard: only when that is this

@@ -73,6 +73,20 @@ const BrowserPanel = (() => {
   // as they are ("The page crashed."); a load's error code is named as one.
   const _says = (error) => (/^ERR_/.test(error) ? 'That page did not open: ' + error : String(error));
 
+  // What the address bar shows: the address being opened while its page is
+  // on the way (a slow site), else the page's own. Everything else goes by
+  // the page that is open (st.url): where it is drawn, its site, Reload.
+  const _address = (st) => (st && (st.pending || st.url)) || '';
+
+  // The reason the last address typed did not open goes when the user
+  // changes the address, or asks for another.
+  function _forget(panel) {
+    if (!panel.refused) return;
+    if (_state && _state.error === panel.refused) _state = { ..._state, error: null };
+    panel.refused = '';
+    _paint(panel, false);
+  }
+
   // The user is writing somewhere (their next message). Only what has the
   // keyboard now is seen: a view that takes its own field away before it
   // mounts this panel (Code's Terminal tab) says so with `focus: false`.
@@ -110,17 +124,27 @@ const BrowserPanel = (() => {
         <p class="web-pane-empty web-pane-note" id="${p}-note" role="status" hidden></p>
         <div class="web-pane-view" id="${p}-view"><p class="web-pane-empty" id="${p}-empty"></p></div>
       </div>`;
-    const panel = { body, opts, box: body.querySelector('.web-pane') };
+    // refused: why the last address typed did not open, said until the
+    // user changes it. The page's own state says nothing of it, and each
+    // new state (a title, the end of a load) would take the line away.
+    const panel = { body, opts, box: body.querySelector('.web-pane'), refused: '' };
     const input = body.querySelector(`#${p}-url`);
     // The address follows the page until the user types in it.
-    input.addEventListener('input', () => { input.dataset.edited = '1'; });
+    input.addEventListener('input', () => { input.dataset.edited = '1'; _forget(panel); });
     body.querySelector(`#${p}-form`).addEventListener('submit', (e) => {
       e.preventDefault();
       const typed = input.value;
+      _forget(panel);
       delete input.dataset.edited;
       // Not opened (words, not an address): what was typed stays, to be
       // put right, under the line that says why.
-      open(typed).catch(() => { if (input.isConnected) { input.value = typed; input.dataset.edited = '1'; } });
+      open(typed).catch((err) => {
+        if (!input.isConnected) return;
+        input.value = typed;
+        input.dataset.edited = '1';
+        panel.refused = (err && err.message) || String(err);
+        _paint(panel, false);
+      });
     });
     body.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => {
       if (b.getAttribute('aria-disabled') === 'true') return;
@@ -133,8 +157,9 @@ const BrowserPanel = (() => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       delete input.dataset.edited;
-      input.value = (_state && _state.url) || '';
+      input.value = _address(_state);
       input.select();
+      _forget(panel);
     });
     _mounted = panel;
     _subscribePickKey();
@@ -158,7 +183,7 @@ const BrowserPanel = (() => {
     const p = panel.opts.prefix;
     const st = _state || {};
     const input = box.querySelector(`#${p}-url`);
-    if (input && (fresh || !input.dataset.edited)) input.value = st.url || '';
+    if (input && (fresh || !input.dataset.edited)) input.value = _address(st);
     const nav = (n, on) => { const b = box.querySelector(`[data-nav="${n}"]`); if (b) b.setAttribute('aria-disabled', on ? 'false' : 'true'); };
     nav('back', !!st.canGoBack);
     nav('forward', !!st.canGoForward);
@@ -175,7 +200,9 @@ const BrowserPanel = (() => {
     }
     // With a page open, an error has a line of its own above the page:
     // the page is drawn over the viewport, and would cover it there.
-    const said = st.error ? _says(st.error) : '';
+    // What the page has to say comes first, then why the address typed
+    // did not open.
+    const said = st.error ? _says(st.error) : panel.refused ? _says(panel.refused) : '';
     const note = box.querySelector(`#${p}-note`);
     if (note) { note.textContent = st.url ? said : ''; note.hidden = !(st.url && said); }
     const empty = box.querySelector(`#${p}-empty`);
