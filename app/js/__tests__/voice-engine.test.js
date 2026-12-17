@@ -10,7 +10,8 @@
  *   - the reply is spoken as plain speech, then it listens again,
  *   - speaking or thinking can be interrupted, by hand or by a voice over it,
  *   - errors are reported and the conversation carries on where it can,
- *   - muting and stopping let go of the recognition and the microphone.
+ *   - muting and stopping let go of the recognition and the microphone,
+ *   - a microphone that cannot be used ends the conversation, said once.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -312,6 +313,106 @@ describe('the microphone', () => {
     expect(VoiceEngine.state()).toBe('listening');
     expect(made).toHaveLength(2);
     expect(seen.states).toEqual(['listening', 'muted', 'listening']);
+  });
+
+  it('ends the conversation when no microphone can be used, says so once, and does not ask again', () => {
+    const { seen } = begin();
+    const first = sr();
+    // As LocalHearing and Chrome report a microphone that is missing or held: the error, then the end.
+    first.onerror({ error: 'audio-capture' });
+    if (first.onend) first.onend();
+    vi.advanceTimersByTime(1000);
+    expect(seen.errors).toEqual(['mic-missing']);
+    expect(VoiceEngine.state()).toBe('off');
+    expect(seen.states.at(-1)).toBe('off');
+    expect(made).toHaveLength(1);
+  });
+});
+
+/* The microphone opened for the level meter: 'Microphone off' lets go of it. */
+describe('the microphone, turned off', () => {
+  let streams, gum, frame, held, raf, caf;
+  beforeEach(() => {
+    streams = []; frame = null; held = null;
+    // getUserMedia answers at once, or when the test says (held).
+    gum = vi.fn(() => {
+      const st = { stop: vi.fn() };
+      const stream = { getTracks: () => [{ stop: st.stop }] };
+      streams.push(st);
+      return held ? new Promise((res) => held.push(() => res(stream))) : Promise.resolve(stream);
+    });
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: gum } });
+    window.AudioContext = class {
+      createAnalyser() { return { fftSize: 0, getByteTimeDomainData: (buf) => buf.fill(128) }; }
+      createMediaStreamSource() { return { connect() {} }; }
+      close() {}
+    };
+    raf = globalThis.requestAnimationFrame; caf = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = (fn) => { frame = fn; return 1; };
+    globalThis.cancelAnimationFrame = () => { frame = null; };
+  });
+  afterEach(() => {
+    VoiceEngine.stop();
+    globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf;
+    delete window.AudioContext; delete navigator.mediaDevices;
+  });
+
+  it('lets go of the microphone, and takes it again when turned back on', async () => {
+    const levels = [];
+    begin({ onLevel: (v) => levels.push(v) });
+    await flush();
+    expect(gum).toHaveBeenCalledTimes(1);
+    expect(frame).toBeTypeOf('function');
+    VoiceEngine.setMuted(true);
+    expect(streams[0].stop).toHaveBeenCalledTimes(1);
+    expect(frame).toBeNull();
+    expect(levels.at(-1)).toBe(0);
+    VoiceEngine.setMuted(false);
+    await flush();
+    expect(gum).toHaveBeenCalledTimes(2);
+    expect(streams[1].stop).not.toHaveBeenCalled();
+    expect(frame).toBeTypeOf('function');
+    VoiceEngine.stop();
+    expect(streams[1].stop).toHaveBeenCalledTimes(1);
+    expect(streams[0].stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets go of it while a reply is being spoken, too', async () => {
+    begin();
+    await flush();
+    sr().onresult(said('hello'));
+    vi.advanceTimersByTime(VoiceEngine.SILENCE_MS);
+    await flush();
+    expect(VoiceEngine.state()).toBe('speaking');
+    VoiceEngine.setMuted(true);
+    expect(streams[0].stop).toHaveBeenCalledTimes(1);
+    expect(VoiceEngine.state()).toBe('speaking');
+  });
+
+  it('lets go of a microphone that only answers after it was turned off', async () => {
+    held = [];
+    begin();
+    VoiceEngine.setMuted(true);
+    held[0]();
+    await flush();
+    expect(streams[0].stop).toHaveBeenCalledTimes(1);
+    expect(frame).toBeNull();
+  });
+
+  it('keeps one microphone, not two, when turned off and straight back on', async () => {
+    held = [];
+    begin();
+    VoiceEngine.setMuted(true);
+    VoiceEngine.setMuted(false);
+    expect(gum).toHaveBeenCalledTimes(2);
+    held[0]();
+    held[1]();
+    await flush();
+    expect(streams[0].stop).toHaveBeenCalledTimes(1);
+    expect(streams[1].stop).not.toHaveBeenCalled();
+    VoiceEngine.stop();
+    expect(streams[1].stop).toHaveBeenCalledTimes(1);
+    expect(streams[0].stop).toHaveBeenCalledTimes(1);
   });
 });
 

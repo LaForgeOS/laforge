@@ -11,6 +11,8 @@
  *   - Recognition stands in for the browser's SpeechRecognition: interim
  *     words while speech goes on, a final result at its end, results
  *     shaped as the browser's, `hearing` while words are still being made,
+ *   - the end of speech is judged against the room as it is: a steady
+ *     sound is not taken for speech that never ends,
  *   - stop() writes out what was being said, then ends and lets go of the
  *     microphone; abort() ends at once; a blocked microphone says so.
  */
@@ -298,6 +300,168 @@ describe('Recognition', () => {
     await flush(30);
     expect(seen).toEqual({ errors: ['network'], ends: 1 });
     warn.mockRestore();
+  });
+
+  /* A room is not always quiet: a fan, a hum, music held on a chord. The
+     end of speech is judged against the room as it is now. */
+  const at = (rms) => () => new Float32Array(F).fill(rms);
+  // Speech as a meter sees it: loud and soft by turns, never a pause.
+  const voice = (levels, k = 1) => { let i = 0; return () => new Float32Array(F).fill(levels[i++ % levels.length] * k); };
+  const talking = (k) => voice([0.3, 0.22, 0.12, 0.08, 0.25, 0.15], k);
+  const finals = (seen) => seen.results.filter(r => r.parts.length && r.parts.every(p => p.final));
+  // A model says nothing over a hum.
+  const deafToHum = async () => { (await mod.pipeline.mock.results[0].value).say = (audio) => (audio.some(v => Math.abs(v) > 0.05) ? ' what is the weather ' : ''); };
+
+  it('ends a stretch of speech when what follows it is a steady sound, not quiet', async () => {
+    const { sr, seen } = await listening({ interimResults: false });
+    await deafToHum();
+    feed(talking(), 2000);
+    feed(at(0.03), 5000);
+    await flush();
+    expect(finals(seen)).toHaveLength(1);
+    expect(finals(seen)[0].parts).toEqual([{ t: 'what is the weather', final: true }]);
+    expect(sr.hearing).toBe(false);
+    // One stretch: the speech, the two seconds it takes to know the sound
+    // after it for the room, and the quiet that ends it. Not the room, part
+    // after part.
+    expect(runs).toHaveLength(1);
+    expect(runs[0].samples).toBeLessThan(5 * LocalHearing.RATE);
+  });
+
+  it('takes a steady sound that was there from the start for the room, and hears speech over it', async () => {
+    const { sr, seen } = await listening({ interimResults: false });
+    await deafToHum();
+    feed(at(0.03), 2100);
+    expect(sr.hearing).toBe(false);
+    feed(at(0.03), 4000);
+    await flush();
+    expect(sr.hearing).toBe(false);
+    // No model was asked what the room said.
+    expect(runs).toHaveLength(0);
+    expect(finals(seen)).toHaveLength(0);
+    feed(talking(), 1000);
+    expect(sr.hearing).toBe(true);
+    feed(at(0.03), LocalHearing.END_MS + 70);
+    await flush();
+    expect(sr.hearing).toBe(false);
+    expect(runs).toHaveLength(1);
+    expect(finals(seen)).toHaveLength(1);
+  });
+
+  it('takes back words a model made of the room while it was learning it', async () => {
+    const { sr, seen } = await listening();
+    (await mod.pipeline.mock.results[0].value).say = () => ' thank you ';
+    feed(at(0.03), 1000);
+    await flush();
+    expect(seen.results.at(-1).parts).toEqual([{ t: 'thank you', final: false }]);
+    feed(at(0.03), 1200);
+    await flush();
+    expect(seen.results.at(-1).parts).toEqual([]);
+    expect(sr.hearing).toBe(false);
+    const asked = runs.length;
+    feed(at(0.03), 6000);
+    await flush();
+    expect(runs).toHaveLength(asked);
+    expect(seen.results.at(-1).parts).toEqual([]);
+  });
+
+  it('writes out a stretch that began with a word before the steady sound', async () => {
+    const { sr, seen } = await listening({ interimResults: false });
+    await deafToHum();
+    feed(talking(), 400);
+    feed(at(0.03), 5000);
+    await flush();
+    expect(finals(seen)).toHaveLength(1);
+    expect(runs).toHaveLength(1);
+    expect(sr.hearing).toBe(false);
+  });
+
+  // Speech with no pause is one stretch, however deep its dips are: the
+  // quietest moment of someone talking is not the room.
+  for (const [what, levels] of [
+    ['deep', [0.3, 0.22, 0.12, 0.08, 0.25, 0.15]],
+    ['shallow', [0.3, 0.22, 0.14, 0.12, 0.25, 0.16]],
+    ['hardly any', [0.3, 0.24, 0.2, 0.14, 0.28, 0.2]],
+  ]) {
+    it(`does not end speech that goes on without a pause (${what} dips between its words)`, async () => {
+      const { sr, seen } = await listening({ interimResults: false });
+      feed(voice(levels), 8000);
+      await flush();
+      expect(runs).toHaveLength(0);
+      expect(seen.results).toEqual([]);
+      expect(sr.hearing).toBe(true);
+      feed(quiet, LocalHearing.END_MS + 70);
+      await flush();
+      expect(runs).toHaveLength(1);
+      expect(runs[0].samples).toBeGreaterThan(8 * LocalHearing.RATE);
+      expect(sr.hearing).toBe(false);
+    });
+  }
+
+  it('does not end speech when the speaker gets quieter part way through', async () => {
+    const { sr, seen } = await listening({ interimResults: false });
+    feed(talking(), 3000);
+    // Trailing off, or a turned head: the same voice at 60%.
+    feed(talking(0.6), 3000);
+    await flush();
+    expect(runs).toHaveLength(0);
+    expect(seen.results).toEqual([]);
+    expect(sr.hearing).toBe(true);
+    feed(quiet, LocalHearing.END_MS + 70);
+    await flush();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].samples).toBeGreaterThan(6 * LocalHearing.RATE);
+    expect(finals(seen)).toHaveLength(1);
+    // The next thing said is heard as well: the room was not taken to be louder than it is.
+    feed(talking(0.6), 1000);
+    expect(sr.hearing).toBe(true);
+    feed(quiet, LocalHearing.END_MS + 70);
+    await flush();
+    expect(runs).toHaveLength(2);
+  });
+
+  it('writes out a soft, level voice that began in a quiet room', async () => {
+    const { sr, seen } = await listening({ interimResults: false });
+    feed(quiet, 500);
+    // Level for two seconds, as a hum is, but the room was heard quiet
+    // before it: it is someone speaking, and their words are not let go.
+    feed(voice([0.036, 0.03, 0.022, 0.02, 0.034, 0.026]), 3000);
+    feed(quiet, LocalHearing.END_MS + 70);
+    await flush();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].samples).toBeGreaterThan(2.5 * LocalHearing.RATE);
+    expect(finals(seen)).toHaveLength(1);
+    expect(sr.hearing).toBe(false);
+  });
+
+  it('asks once about a steady sound that starts in a quiet room, then takes it for the room', async () => {
+    const { sr, seen } = await listening({ interimResults: false });
+    await deafToHum();
+    feed(quiet, 500);
+    feed(at(0.03), 9000);
+    await flush();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].samples).toBeLessThan(4 * LocalHearing.RATE);
+    expect(finals(seen)).toHaveLength(0);
+    expect(sr.hearing).toBe(false);
+    // Speech over it is heard, and ends when it does.
+    feed(talking(), 1000);
+    expect(sr.hearing).toBe(true);
+    feed(at(0.03), LocalHearing.END_MS + 70);
+    await flush();
+    expect(runs).toHaveLength(2);
+    expect(finals(seen)).toHaveLength(1);
+  });
+
+  it('takes a hum for the room though the microphone gave a moment of nothing first', async () => {
+    const { sr } = await listening({ interimResults: false });
+    await deafToHum();
+    // A microphone's first frames are often empty.
+    feed(quiet, 130);
+    feed(at(0.03), 6000);
+    await flush();
+    expect(runs).toHaveLength(0);
+    expect(sr.hearing).toBe(false);
   });
 
   it('cannot be started twice', async () => {

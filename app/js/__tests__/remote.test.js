@@ -89,7 +89,10 @@ describe('Remote sealed messages', () => {
 });
 
 describe('RemoteHost', () => {
-  let code, phone, got, user;
+  let code, phone, got, user, pairId;
+  // What RemoteHost gave Code to call on every change. It asks once and
+  // keeps it, so the first test's is every test's.
+  let tell = null;
 
   beforeEach(async () => {
     localStorage.clear();
@@ -108,13 +111,21 @@ describe('RemoteHost', () => {
     globalThis.CodeView = { remote: code };
     // The computer makes a code; the phone reads it and joins.
     const { link } = await RemoteHost.pair();
+    if (!tell && code.watch.mock.calls.length) tell = code.watch.mock.calls[0][0];
     const read = Remote.readPairLink(link);
+    pairId = read.id;
     got = [];
     // The phone keeps its own copy of the pair; here it shares the
     // computer's storage, so it's held apart from Remote.pairs().
     const asPhone = { id: read.id, key: read.key, role: 'host' };
-    const ch = await Remote.connect(asPhone, (b) => got.push(b));
-    phone = { send: async (b) => { await ch.send(b); for (let i = 0; i < 5; i++) await flush(); } };
+    let ch = await Remote.connect(asPhone, (b) => got.push(b));
+    phone = {
+      send: async (b) => { await ch.send(b); for (let i = 0; i < 5; i++) await flush(); },
+      // Sharing the computer's storage, the phone's channel is closed with
+      // the pair when the computer drops it. Whoever holds the code can
+      // still join: this is them doing so.
+      rejoin: async () => { ch = await Remote.connect(asPhone, (b) => got.push(b)); },
+    };
   });
 
   it('pairs on hello from the same account, and sends where Code stands', async () => {
@@ -143,10 +154,189 @@ describe('RemoteHost', () => {
     await phone.send({ t: 'send', text: 'run the tests', user: 'u1' });
     expect(code.send).toHaveBeenCalledWith('run the tests');
     expect(got.some(b => b.t === 'sent' && b.why === '')).toBe(true);
-    await phone.send({ t: 'answer', ok: true, always: false, user: 'u1' });
-    expect(code.answer).toHaveBeenCalledWith(true, false);
+    await phone.send({ t: 'answer', ok: true, always: false, ask: 7, user: 'u1' });
+    expect(code.answer).toHaveBeenCalledWith(true, false, 7);
     await phone.send({ t: 'stop', user: 'u1' });
     expect(code.stop).toHaveBeenCalled();
+  });
+
+  it('passes on no answer that does not name its question', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    await phone.send({ t: 'answer', ok: true, always: true, user: 'u1' });
+    await phone.send({ t: 'answer', ok: true, always: false, ask: '', user: 'u1' });
+    await phone.send({ t: 'answer', ok: true, always: false, ask: { id: 7 }, user: 'u1' });
+    expect(code.answer).not.toHaveBeenCalled();
+    await phone.send({ t: 'answer', ok: false, always: false, ask: 'r-3', user: 'u1' });
+    expect(code.answer).toHaveBeenCalledWith(false, false, 'r-3');
+  });
+
+  /* A pairing code works for ten minutes, and not after Cancel. */
+
+  it('gives nothing to a code that ran out, even when nothing swept it', async () => {
+    Remote.updatePair(pairId, { expires: Date.now() - 60 * 60 * 1000 });
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    await phone.send({ t: 'send', text: 'run this', user: 'u1' });
+    expect(got).toEqual([]);
+    expect(code.send).not.toHaveBeenCalled();
+    expect(Notify.send).not.toHaveBeenCalled();
+    expect(Remote.pairs()).toEqual([]);
+    expect(RemoteHost._links.size).toBe(0);
+    // Nor later, to whoever still holds the code.
+    await phone.rejoin();
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    expect(got).toEqual([]);
+    expect(Remote.pairs()).toEqual([]);
+  });
+
+  it('does not even tell a code that ran out that its account is wrong', async () => {
+    Remote.updatePair(pairId, { expires: Date.now() - 1000 });
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'someone-else' });
+    expect(got).toEqual([]);
+    expect(Remote.pairs()).toEqual([]);
+  });
+
+  it('gives nothing to a code the Remote page already swept away', async () => {
+    Remote.updatePair(pairId, { expires: Date.now() - 1000 });
+    Remote.sweep();
+    expect(Remote.pairs()).toEqual([]);
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    expect(got).toEqual([]);
+    expect(Notify.send).not.toHaveBeenCalled();
+    expect(RemoteHost._links.size).toBe(0);
+  });
+
+  it('stops listening for a code that was swept', () => {
+    Remote.updatePair(pairId, { expires: Date.now() - 1000 });
+    RemoteHost.sweep();
+    expect(Remote.pairs()).toEqual([]);
+    expect(RemoteHost._links.size).toBe(0);
+  });
+
+  it('cancels a code: it is forgotten and no longer listened for', async () => {
+    const changed = vi.fn();
+    document.addEventListener(RemoteHost.CHANGED, changed);
+    RemoteHost.cancel(pairId);
+    document.removeEventListener(RemoteHost.CHANGED, changed);
+    expect(changed).toHaveBeenCalled();
+    expect(Remote.pairs()).toEqual([]);
+    expect(RemoteHost._links.size).toBe(0);
+    await phone.rejoin();
+    tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
+    for (let i = 0; i < 5; i++) await flush();
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    expect(got).toEqual([]);
+  });
+
+  it('sends nothing more to a pair that was removed from storage alone', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    // Removed without RemoteHost hearing of it (the Remote page's Cancel
+    // once did this): the link RemoteHost holds must not go on being used.
+    Remote.removePair(pairId);
+    await phone.rejoin();
+    got.length = 0;
+    tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
+    for (let i = 0; i < 5; i++) await flush();
+    expect(got).toEqual([]);
+    await phone.send({ t: 'get', user: 'u1' });
+    expect(got).toEqual([]);
+  });
+
+  it('shows the work to a phone only once it has taken up its code', async () => {
+    tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
+    for (let i = 0; i < 5; i++) await flush();
+    expect(got).toEqual([]);
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    got.length = 0;
+    tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'now you may' }], ask: null });
+    for (let i = 0; i < 5; i++) await flush();
+    expect(got).toEqual([expect.objectContaining({ t: 'snap', s: expect.objectContaining({ busy: true }) })]);
+  });
+
+  /* A phone that is waiting hears as soon as the computer is back. */
+
+  it('tells a paired phone where Code stands as soon as it listens again', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    // La Forge is closed on the computer, then opened again.
+    RemoteHost._links.forEach(l => l.close());
+    RemoteHost._links.clear();
+    got.length = 0;
+    await RemoteHost.start();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(got).toEqual([expect.objectContaining({ t: 'snap', s: expect.objectContaining({ folder: 'site' }) })]);
+  });
+
+  it('says nothing unasked to a code nobody has scanned', async () => {
+    RemoteHost._links.forEach(l => l.close());
+    RemoteHost._links.clear();
+    await RemoteHost.start();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(got).toEqual([]);
+  });
+
+  /* A snapshot is cut to what the channel carries, measured as it is sent. */
+
+  const sealedSize = async (snap) => (await Remote.seal({ id: 'p1', key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', role: 'remote' }, { t: 'snap', s: snap })).length;
+
+  it.each([
+    ['Japanese', 'あ'],
+    ['Russian', 'ж'],
+    ['English', 'a'],
+  ])('sends a long thread in %s', async (_name, ch) => {
+    code.snapshot = vi.fn(() => ({ folder: 'site', busy: false, ask: null, thread: Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: ch.repeat(4000) })) }));
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    const snap = got.at(-1);
+    expect(snap).toMatchObject({ t: 'snap', s: { folder: 'site' } });
+    expect(snap.s.thread.length).toBeGreaterThan(0);
+    // The newest messages are the ones kept.
+    expect(snap.s.thread.at(-1).text).toBe(ch.repeat(4000));
+    expect(await sealedSize(snap.s)).toBeLessThanOrEqual(Remote.MAX_CHARS);
+  });
+
+  it('keeps a question whole ahead of the thread', async () => {
+    const detail = '$ ' + '語'.repeat(19998);
+    code.snapshot = vi.fn(() => ({
+      folder: 'site', busy: true, out: '',
+      thread: Array.from({ length: 40 }, () => ({ role: 'assistant', text: 'я'.repeat(4000) })),
+      ask: { id: 'r-1', kind: 'run', question: 'Allow Code to run this command?', detail, always: '' },
+    }));
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    const snap = got.at(-1);
+    expect(snap.t).toBe('snap');
+    expect(snap.s.ask.detail).toBe(detail);
+    expect(snap.s.ask.cut).toBeFalsy();
+    expect(snap.s.thread.length).toBeLessThan(40);
+    expect(await sealedSize(snap.s)).toBeLessThanOrEqual(Remote.MAX_CHARS);
+  });
+
+  it('cuts one message, then the question, when even those are too much, and says the question was cut', async () => {
+    // Control characters are six bytes each as they are sent.
+    const detail = '$ ' + '\u0001'.repeat(19998);
+    code.snapshot = vi.fn(() => ({
+      folder: 'site', busy: true, out: 'x'.repeat(1500),
+      thread: [{ role: 'tool', title: 'Run', text: 'ы'.repeat(4000), detail: 'ы'.repeat(1500) }],
+      ask: { id: 'r-1', kind: 'run', question: 'Allow Code to run this command?', detail, always: '' },
+    }));
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    const snap = got.at(-1);
+    expect(snap.t).toBe('snap');
+    expect(snap.s.ask.id).toBe('r-1');
+    expect(snap.s.ask.cut).toBe(true);
+    expect(snap.s.ask.left).toBeGreaterThan(0);
+    expect(snap.s.ask.detail.length + snap.s.ask.left).toBeGreaterThanOrEqual(detail.length);
+    expect(await sealedSize(snap.s)).toBeLessThanOrEqual(Remote.MAX_CHARS);
+    // Code's own snapshot is left as it was.
+    expect(code.snapshot.mock.results[0].value.ask.cut).toBeUndefined();
+  });
+
+  it('cuts a single message that is too long on its own', async () => {
+    code.snapshot = vi.fn(() => ({ folder: 'site', busy: false, ask: null, thread: [{ role: 'assistant', text: 'あ'.repeat(200000) }] }));
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    const snap = got.at(-1);
+    expect(snap.t).toBe('snap');
+    expect(snap.s.thread).toHaveLength(1);
+    expect(snap.s.thread[0].text.length).toBeGreaterThan(20000);
+    expect(snap.s.thread[0].text.endsWith('…')).toBe(true);
+    expect(await sealedSize(snap.s)).toBeLessThanOrEqual(Remote.MAX_CHARS);
   });
 
   it('forgets the phone when it unpairs itself, or when removed here', async () => {

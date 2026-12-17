@@ -2401,8 +2401,20 @@ ${_esc(_draft)}</textarea>
   const REMOTE_MSGS = 40;          // the latest messages a snapshot carries
   const REMOTE_TEXT = 4000;        // characters of one message's text
   const REMOTE_DETAIL = 1500;      // and of a step's output
+  const REMOTE_ASK = 20000;        // and of a question: what is approved is sent whole up to this
   const _remoteSubs = new Set();
   let _remoteTimer = 0;
+
+  // Each question has an id, so a phone's answer settles the question it
+  // was shown and no other. The ids start somewhere new each time the app
+  // runs: one kept from before a restart names nothing here.
+  const _askRun = Math.random().toString(36).slice(2, 8);
+  const _askIds = new WeakMap();
+  let _askSeq = 0;
+  function _askId(p) {
+    if (!_askIds.has(p)) _askIds.set(p, _askRun + '-' + (++_askSeq));
+    return _askIds.get(p);
+  }
 
   // Change comes in bursts (a step, its output, the working line): the
   // paired devices hear once it settles.
@@ -2418,6 +2430,24 @@ ${_esc(_draft)}</textarea>
   const _cut = (t, n) => { const s = String(t == null ? '' : t); return s.length > n ? s.slice(0, n) + '\n…' : s; };
   // HTML this view wrote itself, as the words it shows.
   const _plain = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent.trim(); };
+
+  // A question as the phone shows it. The card here shows a command, an
+  // address or what is typed on a page whole, so the phone is sent it
+  // whole too. One too long for that is marked as cut, with how much was
+  // left out, and the phone does not offer to allow what it cannot show.
+  function _remoteAsk(p) {
+    const all = _plain(_askBodyHTML(p.d, p.input));
+    const over = all.length > REMOTE_ASK;
+    return {
+      id: _askId(p),
+      kind: p.d.kind,
+      cost: p.d.kind === 'cost',
+      question: _plain(_askQuestionHTML(p.d)),
+      detail: _cut(all, REMOTE_ASK),
+      ...(over ? { cut: true, left: all.length - REMOTE_ASK } : {}),
+      always: _alwaysLabel(p.d) || '',
+    };
+  }
 
   function _remoteSnapshot() {
     const p = _pending && _pending.gen === _gen ? _pending : null;
@@ -2437,12 +2467,7 @@ ${_esc(_draft)}</textarea>
         ...(m.error ? { error: true } : {}),
         ...((m.files || []).length ? { files: m.files.slice() } : {}),
       })),
-      ask: p ? {
-        cost: p.d.kind === 'cost',
-        question: _plain(_askQuestionHTML(p.d)),
-        detail: _cut(_plain(_askBodyHTML(p.d, p.input)), REMOTE_DETAIL),
-        always: _alwaysLabel(p.d) || '',
-      } : null,
+      ask: p ? _remoteAsk(p) : null,
     };
   }
 
@@ -2472,9 +2497,16 @@ ${_esc(_draft)}</textarea>
       _send(text);
       return '';
     },
-    /** Answers the question Code waits on: allow (once or always) or deny. */
-    answer(ok, always) {
+    /**
+     * Answers the question Code waits on: allow (once or always) or deny.
+     * `id` is the question the phone was shown (the snapshot's ask.id). An
+     * answer for any other question, or for none, is dropped: a second tap,
+     * or one that lands after the card changed, must not approve a command
+     * the phone never showed.
+     */
+    answer(ok, always, id) {
       if (!_pending || _pending.gen !== _gen) return false;
+      if (id == null || id === '' || _askId(_pending) !== id) return false;
       _answer(!!ok, !!ok && !!always);
       return true;
     },

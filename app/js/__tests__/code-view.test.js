@@ -1278,10 +1278,11 @@ describe('CodeView agent tools', () => {
     expect(snap.ask).toMatchObject({ question: 'Allow Code to run this command?', always: 'Always allow npm test' });
     expect(snap.ask.detail).toContain('$ npm test');
     expect(await CodeView.remote.send('another')).toBe('Code is still working on the last message.');
-    expect(CodeView.remote.answer(true, false)).toBe(true);
+    // The phone names the question it answers (code-remote.test.js).
+    expect(CodeView.remote.answer(true, false, snap.ask.id)).toBe(true);
     await expect(answer).resolves.toBe(true);
     expect(ask(el)).toBeNull();
-    expect(CodeView.remote.answer(true, false)).toBe(false);
+    expect(CodeView.remote.answer(true, false, snap.ask.id)).toBe(false);
     stop();
   });
 
