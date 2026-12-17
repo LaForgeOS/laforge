@@ -5,7 +5,7 @@ import { EventEmitter } from 'events';
 
 const require = createRequire(import.meta.url);
 const C = require('../computer-host.js');
-const { barHtml, STOP_URL } = require('../computer-bar.js');
+const { barHtml, createBar, STOP_URL } = require('../computer-bar.js');
 
 const MBP = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 }, scaleFactor: 2 };
 
@@ -95,7 +95,7 @@ describe('keys', () => {
     expect(C.parseKeys('cmd+s')).toEqual([{ code: C.KEY_CODES.s, flags: F.cmd, label: 'cmd+s', char: 's' }]);
     // A key named by what it types carries the character, for the helper
     // to find on the keyboard in use; a named key does not, nor any on Windows.
-    expect(C.parseKeys('cmd+Z')[0]).toMatchObject({ char: 'z', flags: F.cmd | F.shift });
+    expect(C.parseKeys('cmd+Z')[0]).toMatchObject({ char: 'z', flags: F.cmd });
     expect(C.parseKeys('cmd+;')[0].char).toBe(';');
     expect(C.parseKeys('Return')[0]).not.toHaveProperty('char');
     expect(C.parseKeys('cmd+space')[0]).not.toHaveProperty('char');
@@ -112,9 +112,21 @@ describe('keys', () => {
     expect(C.parseKeys('ArrowUp')[0].code).toBe(126);
   });
 
-  it('takes a capital letter as that letter with shift, and cmd++ as cmd with plus', () => {
-    expect(C.parseKeys('cmd+T')[0]).toMatchObject({ code: C.KEY_CODES.t, flags: F.cmd | F.shift });
+  it('takes a capital letter on its own as that letter with shift, and cmd++ as cmd with plus', () => {
+    expect(C.parseKeys('T')[0]).toMatchObject({ code: C.KEY_CODES.t, flags: F.shift, text: 'T' });
+    expect(C.parseKeys('shift+T')[0].flags).toBe(F.shift);
     expect(C.parseKeys('cmd++')[0]).toMatchObject({ code: C.KEY_CODES['='], flags: F.cmd | F.shift });
+  });
+
+  it('reads a shortcut written with a capital as the shortcut, not with shift added: "Cmd+Q" is Quit, not Log Out', () => {
+    expect(C.parseKeys('Cmd+Q')[0]).toMatchObject({ code: C.KEY_CODES.q, flags: F.cmd, char: 'q' });
+    expect(C.parseKeys('cmd+T')[0].flags).toBe(F.cmd);
+    expect(C.parseKeys('Ctrl+C')[0].flags).toBe(F.ctrl);
+    expect(C.parseKeys('Alt+F')[0].flags).toBe(F.alt);
+    expect(C.parseKeys('Ctrl+S', 'win32')[0]).toMatchObject({ code: 0x53, flags: F.ctrl });
+    // Shift is still there when the shortcut says it.
+    expect(C.parseKeys('cmd+shift+T')[0].flags).toBe(F.cmd | F.shift);
+    expect(C.parseKeys('Cmd+Shift+Z')[0].flags).toBe(F.cmd | F.shift);
   });
 
   it('refuses unknown keys, bare modifiers and nothing, saying what to do', () => {
@@ -143,6 +155,10 @@ describe('which apps, and how', () => {
     expect(C.tierOf({ bundleId: 'com.microsoft.VSCode' }, own)).toBe('click');
     expect(C.tierOf({ bundleId: 'com.jetbrains.intellij' }, own)).toBe('click');
     expect(C.tierOf({ bundleId: 'dev.warp.Warp-Stable' }, own)).toBe('click');
+    // Shortcuts runs shell scripts, as Script Editor and Automator do.
+    expect(C.tierOf({ bundleId: 'com.apple.ScriptEditor2' }, own)).toBe('click');
+    expect(C.tierOf({ bundleId: 'com.apple.Automator' }, own)).toBe('click');
+    expect(C.tierOf({ bundleId: 'com.apple.shortcuts' }, own)).toBe('click');
     expect(C.tierOf({ bundleId: 'com.apple.TextEdit' }, own)).toBe('full');
     expect(C.tierOf({ name: 'Something with no bundle' }, own)).toBe('full');
   });
@@ -188,6 +204,33 @@ describe('what is never typed', () => {
     expect(C.hasCardNumber('4111 1111 1111 1112')).toBe(false);
     expect(C.hasCardNumber('Call 020 7946 0958')).toBe(false);
     expect(C.hasCardNumber('Hello from La Forge')).toBe(false);
+  });
+
+  it('still knows a card number however it is spaced, and with other numbers beside it', () => {
+    expect(C.hasCardNumber('4111111111111111')).toBe(true);
+    expect(C.hasCardNumber('card 4111-1111-1111-1111, exp 12/29')).toBe(true);
+    expect(C.hasCardNumber('4111 1111 1111 1111 123')).toBe(true);
+    expect(C.hasCardNumber('ref 99 4111 1111 1111 1111')).toBe(true);
+    expect(C.hasCardNumber('3782 822463 10005')).toBe(true);
+    expect(C.hasCardNumber('41 11 11 11 11 11 11 11')).toBe(true);
+    expect(C.hasCardNumber('6011000000000004 2029')).toBe(true);
+  });
+
+  it('does not take ordinary long numbers and lists of numbers for cards', () => {
+    expect(C.hasCardNumber('1734307200000 1734393600000')).toBe(false);
+    expect(C.hasCardNumber('tel 555 0100 555 0101 555 0102')).toBe(false);
+    expect(C.hasCardNumber('3.14159 26535 89793 23846')).toBe(false);
+    // A number too long for a card is not one, whatever its digits.
+    expect(C.hasCardNumber('id 4111111111111111000000')).toBe(false);
+    // Unbroken 18-digit ids: one in ten at the very most, where over half were refused.
+    let seed = 12345, refused = 0;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+    for (let i = 0; i < 200; i++) {
+      let id = String(1 + next() % 9);
+      while (id.length < 18) id += next() % 10;
+      if (C.hasCardNumber('Order ' + id)) refused++;
+    }
+    expect(refused).toBeLessThanOrEqual(20);
   });
 });
 
@@ -650,6 +693,100 @@ describe('what the test round found', () => {
   });
 });
 
+describe('what the polish round found', () => {
+  const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  it('never cuts a character in half between pieces of typed text', async () => {
+    const t = setup();
+    // The 200th and 201st units are the two halves of one emoji.
+    const text = 'a'.repeat(199) + '\u{1F600}' + ' done';
+    await t.host.act('type', { text });
+    const pieces = t.sent('type').map(a => a.text);
+    expect(pieces.join('')).toBe(text);
+    expect(pieces.length).toBe(2);
+    for (const p of pieces) expect(LONE.test(p)).toBe(false);
+  });
+
+  it('never cuts a line break in two, which the Mac would press as two Returns', async () => {
+    const t = setup();
+    const text = 'a'.repeat(199) + '\r\nb';
+    await t.host.act('type', { text });
+    const pieces = t.sent('type').map(a => a.text);
+    expect(pieces.join('')).toBe(text);
+    for (const p of pieces) expect(p.endsWith('\r')).toBe(false);
+  });
+
+  it('never sends the helper half a character the model wrote by itself', async () => {
+    const t = setup();
+    await t.host.act('type', { text: 'x\ud83dy' });
+    expect(t.sent('type').map(a => a.text).join('')).toBe('x\ufffdy');
+  });
+
+  it('asks about a refused app again in the user\'s next turn, once', async () => {
+    const t = setup();
+    t.ask.mockResolvedValue(false);
+    await expect(t.host.act('click', { x: 1, y: 1 })).rejects.toMatchObject({ code: 'EDENIED' });
+    // Not again in the turn the user said no in.
+    await expect(t.host.act('click', { x: 1, y: 1 })).rejects.toMatchObject({ code: 'EDENIED' });
+    expect(t.ask).toHaveBeenCalledTimes(1);
+    // The user's next message: they may have changed their mind.
+    t.host.end();
+    t.host.resume();
+    t.ask.mockResolvedValue(true);
+    await t.host.act('click', { x: 1, y: 1 });
+    expect(t.ask).toHaveBeenCalledTimes(2);
+    expect(t.sent('click')).toHaveLength(1);
+    // What was allowed stays allowed.
+    t.host.resume();
+    await t.host.act('click', { x: 1, y: 1 });
+    expect(t.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('types nothing when the keyboard belongs to another app than the one in front', async () => {
+    const t = setup();
+    // A launcher's panel takes the keys without coming forward.
+    t.state.focus = { pid: 99, app: 'Spotlight', role: 'AXTextField' };
+    await expect(t.host.act('type', { text: 'hi' })).rejects.toMatchObject({ code: 'EMOVED', message: expect.stringContaining('Spotlight has the keyboard') });
+    await expect(t.host.act('key', { keys: 'a' })).rejects.toMatchObject({ code: 'EMOVED' });
+    expect(t.sent('type')).toEqual([]);
+    expect(t.sent('key')).toEqual([]);
+    // The app in front's own field is fine.
+    t.state.focus = { pid: 101, role: 'AXTextField' };
+    await t.host.act('type', { text: 'hi' });
+    expect(t.sent('type')).toHaveLength(1);
+  });
+
+  it('types nothing when the answer about the field names no field', async () => {
+    const t = setup();
+    // The app said nothing of what has the keyboard.
+    t.state.focus = { pid: 101 };
+    await expect(t.host.act('type', { text: 'hello' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    await expect(t.host.act('key', { keys: 'a' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    t.state.focus = {};
+    await expect(t.host.act('type', { text: 'hello' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    // A role with nothing in it names no field either.
+    for (const role of ['', '  ']) {
+      t.state.focus = { pid: 101, role };
+      await expect(t.host.act('type', { text: 'hello' })).rejects.toMatchObject({ code: 'EFOCUS' });
+      await expect(t.host.act('key', { keys: 'a' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    }
+    expect(t.sent('type')).toEqual([]);
+    expect(t.sent('key')).toEqual([]);
+    // The app saying that nothing has it is an answer.
+    t.state.focus = { pid: 101, none: true };
+    await t.host.act('type', { text: 'hello' });
+    expect(t.sent('type')).toHaveLength(1);
+  });
+
+  it('still refuses keys that spell a card number, with other keys before it or pressed twice', async () => {
+    const t = setup();
+    const card = '4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1';
+    await expect(t.host.act('key', { keys: '1 2 3 Tab ' + card })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    await expect(t.host.act('key', { keys: card, repeat: 2 })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    expect(t.sent('key')).toEqual([]);
+  });
+});
+
 describe('the helper process, when it dies or is closed', () => {
   function fakeSpawn() {
     const made = [];
@@ -702,6 +839,27 @@ describe('the helper process, when it dies or is closed', () => {
 });
 
 describe('the bar', () => {
+  it('stays on every Space without turning La Forge into a background app with no Dock icon', () => {
+    const made = [];
+    class Win {
+      constructor(opts) { this.opts = opts; this.webContents = { on() {}, setWindowOpenHandler() {} }; made.push(this); }
+      setAlwaysOnTop() {}
+      setVisibleOnAllWorkspaces(...args) { this.spaces = args; }
+      on() {} loadURL() {} setBounds() {} showInactive() {} hide() {} destroy() {}
+    }
+    const bar = createBar({
+      BrowserWindow: Win,
+      screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1512, height: 944 } }) },
+      globalShortcut: { register: () => true, unregister() {} },
+      onStop() {},
+    });
+    bar.show();
+    expect(made).toHaveLength(1);
+    // Electron changes the whole app's type on this call unless told not to.
+    expect(made[0].spaces).toEqual([true, { visibleOnFullScreen: true, skipTransformProcessType: true }]);
+    bar.destroy();
+  });
+
   it('runs no script and stops by a link its window catches', () => {
     const html = barHtml();
     expect(html).not.toMatch(/<script/i);
@@ -754,6 +912,27 @@ describe('on Windows', () => {
   it('refuses a password field that UI Automation reports', () => {
     expect(C.sensitiveField({ secure: true, role: 'ControlType.Edit' })).toMatch(/password field/);
     expect(C.sensitiveField({ secure: false, role: 'ControlType.Edit', title: 'Text editor' })).toBeNull();
+  });
+
+  it('types where UI Automation read the field, whatever kind it is, and nowhere it read nothing', async () => {
+    const t = win();
+    // A control of a kind UI Automation has no name for is still a field
+    // that was read: the helper gives it a role all the same.
+    t.state.focus = { secure: false, role: 'ControlType.Custom' };
+    await t.host.act('type', { text: 'hi' });
+    expect(t.sent('type')).toHaveLength(1);
+    t.state.focus = { secure: true, role: 'ControlType.Edit' };
+    await expect(t.host.act('type', { text: 'hi' })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    // Nothing read: the helper says so, where it used to answer with nothing.
+    t.state.fail = ['focus', 'The app in front did not say which field has the keyboard.'];
+    await expect(t.host.act('type', { text: 'hi' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    expect(t.sent('type')).toHaveLength(1);
+    // The helper's source, since it can't be built off Windows: a role for
+    // every element it read, and an error when it read none.
+    const cs = require('fs').readFileSync(require('path').join(__dirname, '..', 'native', 'computer-helper.cs'), 'utf8');
+    const focusInfo = cs.slice(cs.indexOf('static Dictionary<string, object> FocusInfo()'), cs.indexOf('/* ── Input'));
+    expect(focusInfo).toMatch(/r\["role"\] = c\.ControlType != null \? c\.ControlType\.ProgrammaticName : "ControlType\.Custom";/);
+    expect(focusInfo).toMatch(/if \(!read\) throw new Fail\(/);
   });
 
   it('sends the helper physical pixels and reads the pointer back in points', async () => {

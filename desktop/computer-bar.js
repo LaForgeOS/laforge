@@ -62,7 +62,11 @@ function createBar({ BrowserWindow, screen, globalShortcut, onStop }) {
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false },
     });
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    // skipTransformProcessType: without it Electron makes the whole app a
+    // background one for this call, and La Forge loses its Dock icon and its
+    // place in the app switcher until it is quit. A panel needs no such
+    // change to sit over a full-screen app.
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.webContents.on('will-navigate', (e, url) => {
       e.preventDefault();
       if (url === STOP_URL) onStop();

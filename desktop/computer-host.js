@@ -201,8 +201,10 @@ function parseKeys(text, platform = 'darwin') {
     let name = keyName === 'plus' ? '=' : keyName;
     if (keyName === 'plus' || keyName === '+') { name = '='; flags |= FLAGS.shift; }
     const lower = name.length === 1 ? name.toLowerCase() : name.toLowerCase().replace(/[\s-]/g, '_');
-    // A capital letter is that letter with shift.
-    if (name.length === 1 && /[A-Z]/.test(name)) flags |= FLAGS.shift;
+    // A capital letter on its own is that letter with shift. In a shortcut
+    // it is only how the shortcut was written: "Cmd+Q" is quit, and with
+    // shift added it would be Log Out. A shortcut that wants shift says so.
+    if (name.length === 1 && /[A-Z]/.test(name) && !(flags & (FLAGS.cmd | FLAGS.ctrl | FLAGS.alt))) flags |= FLAGS.shift;
     let code = codes[lower];
     if (code == null) code = codes[lower.replace(/_/g, '')];
     if (code == null && MODIFIERS[lower]) throw _err('EINVAL', `"${press}" is only a modifier: say which key goes with it, like "${lower}+c".`);
@@ -233,7 +235,7 @@ const BROWSERS = ['com.apple.Safari', 'com.apple.SafariTechnologyPreview', 'com.
 const CODE_APPS = ['com.apple.Terminal', 'com.googlecode.iterm2', 'dev.warp.', 'com.mitchellh.ghostty', 'net.kovidgoyal.kitty', 'org.alacritty',
   'io.alacritty', 'co.zeit.hyper', 'com.github.wez.wezterm', 'com.microsoft.VSCode', 'com.microsoft.VSCodeInsiders', 'com.vscodium',
   'com.todesktop.230313mzl4w4u92', 'com.exafunction.windsurf', 'com.apple.dt.Xcode', 'com.jetbrains.', 'com.google.android.studio',
-  'com.sublimetext.', 'dev.zed.', 'com.panic.Nova', 'com.openai.codex', 'com.apple.ScriptEditor2', 'com.apple.Automator', 'com.trae.app',
+  'com.sublimetext.', 'dev.zed.', 'com.panic.Nova', 'com.openai.codex', 'com.apple.ScriptEditor2', 'com.apple.Automator', 'com.apple.shortcuts', 'com.trae.app',
   'com.kiro.', 'dev.kiro.', 'com.tabby', 'org.tabby', 'com.termius-dmg.mac', 'com.panic.Prompt3',
   'windowsterminal.exe', 'openconsole.exe', 'conhost.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe', 'powershell_ise.exe',
   'wsl.exe', 'wslhost.exe', 'bash.exe', 'mintty.exe', 'alacritty.exe', 'wezterm-gui.exe', 'hyper.exe', 'tabby.exe', 'warp.exe',
@@ -305,18 +307,46 @@ function sensitiveField(focus) {
   return null;
 }
 
-/** Whether text holds a card number: 13 to 19 digits, spaces or dashes between, that pass the Luhn check. */
-function hasCardNumber(text) {
+/**
+ * Whether text holds a card number: 13 to 19 digits, spaces or dashes
+ * between, that pass the Luhn check. A card number is looked for where one
+ * can start and end: at the ends of a run of digits and at its spaces and
+ * dashes, so "4111 1111 1111 1111 123" is found by its first four groups.
+ * Not at every digit of a long number: one in ten of those stretches passes
+ * the check by chance, and an 18-digit order number has dozens of them.
+ * `anywhere` looks at every digit all the same: for key presses, which come
+ * with no spaces to go by.
+ */
+function hasCardNumber(text, anywhere = false) {
   const runs = String(text || '').match(/\d[\d -]{11,}\d/g) || [];
   for (const run of runs) {
-    const digits = run.replace(/[ -]/g, '');
-    for (let len = 19; len >= 13; len--) {
-      for (let i = 0; i + len <= digits.length; i++) {
-        if (_luhn(digits.slice(i, i + len)) && /^[3-6]/.test(digits[i])) return true;
+    const groups = anywhere ? run.replace(/[ -]/g, '').split('') : run.split(/[ -]+/);
+    for (let i = 0; i < groups.length; i++) {
+      if (!/^[3-6]/.test(groups[i])) continue;
+      let digits = '';
+      for (let j = i; j < groups.length && digits.length + groups[j].length <= 19; j++) {
+        digits += groups[j];
+        if (digits.length >= 13 && _luhn(digits)) return true;
       }
     }
   }
   return false;
+}
+
+// Half of a two-part character (an emoji, say) with its other half missing.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Where the piece of `text` that starts at `from` ends: TYPE_PIECE on, or
+ * one more so the cut never falls inside a two-part character or between
+ * \r and \n (the Mac helper would press Return for each half).
+ */
+function _pieceEnd(text, from) {
+  const end = from + TYPE_PIECE;
+  if (end >= text.length) return text.length;
+  const last = text.charCodeAt(end - 1), next = text.charCodeAt(end);
+  const pair = last >= 0xD800 && last <= 0xDBFF && next >= 0xDC00 && next <= 0xDFFF;
+  return pair || (last === 13 && next === 10) ? end + 1 : end;
 }
 
 function _luhn(d) {
@@ -400,8 +430,13 @@ function createComputerHost(deps) {
     if (d.onStop) d.onStop();
   }
 
-  /** A new turn from the user: actions may run again. */
-  function resume() { stopped = false; }
+  /**
+   * A new turn from the user: actions may run again. An app they said no to
+   * may be asked about once more: the no may have been a Return meant for
+   * another window, or they have changed their mind, and there is nowhere
+   * else to take it back. Within a turn it is still not asked twice.
+   */
+  function resume() { stopped = false; refused.clear(); }
 
   function _check() {
     if (destroyed) throw _err('EGONE', 'Computer control has closed.');
@@ -533,12 +568,21 @@ function createComputerHost(deps) {
 
   // Refuses when the field with the keyboard asks for a password, a code
   // or payment details, and when the helper can't say which field it is:
-  // not knowing is no reason to type.
-  async function _notSensitive() {
+  // not knowing is no reason to type. An answer that names no field (no
+  // role, or an empty one) is not knowing either, unless the app said that
+  // nothing has the keyboard (`none`). And when the keyboard is with
+  // another app than the one in front (a launcher's panel takes keys
+  // without coming forward), the text would go to an app the user was
+  // never asked about.
+  async function _notSensitive(app) {
+    const unknown = () => _err('EFOCUS', 'Could not tell which field has the keyboard, so nothing was typed. Try again; if it keeps happening, ask the user to type this.');
     let focus;
-    try { focus = await d.helper.call('focus'); } catch {
-      throw _err('EFOCUS', 'Could not tell which field has the keyboard, so nothing was typed. Try again; if it keeps happening, ask the user to type this.');
+    try { focus = await d.helper.call('focus'); } catch { throw unknown(); }
+    if (!focus || typeof focus !== 'object') throw unknown();
+    if (_isNum(focus.pid) && app && focus.pid !== app.pid) {
+      throw _err('EMOVED', `${typeof focus.app === 'string' && focus.app ? focus.app : 'Another app'} has the keyboard now, not ${nameOf(app)}. Take a new screenshot before acting again.`);
     }
+    if (!(typeof focus.role === 'string' && focus.role.trim()) && focus.none !== true) throw unknown();
     const why = sensitiveField(focus);
     if (why) throw _err('ESENSITIVE', why + ' Code never types passwords, codes or payment details: ask the user to enter them.');
   }
@@ -646,7 +690,9 @@ function createComputerHost(deps) {
       }
       case 'type': {
         await _trusted();
-        const text = String(input.text == null ? '' : input.text);
+        // Half of a character on its own (a lone surrogate) is no text, and
+        // the Mac helper can't read a request that holds one.
+        const text = String(input.text == null ? '' : input.text).replace(LONE_SURROGATE, '\ufffd');
         if (!text) throw _err('EINVAL', 'There is no text to type.');
         if (text.length > TYPE_MAX) throw _err('EINVAL', `At most ${TYPE_MAX} characters at a time.`);
         const app = await _front();
@@ -657,10 +703,11 @@ function createComputerHost(deps) {
         // Tab and Return move the keyboard to another field: each stretch
         // up to one is typed only after a look at the field it goes in.
         for (const part of text.match(/[^\t\r\n]*(?:\r\n|[\t\r\n])?/g).filter(Boolean)) {
-          await _notSensitive();
-          for (let i = 0; i < part.length; i += TYPE_PIECE) {
+          await _notSensitive(app);
+          for (let i = 0, end; i < part.length; i = end) {
             _check();
-            await _helper('type', { text: part.slice(i, i + TYPE_PIECE), expectPid: app.pid });
+            end = _pieceEnd(part, i);
+            await _helper('type', { text: part.slice(i, end), expectPid: app.pid });
           }
         }
         await d.sleep(SETTLE_MS);
@@ -675,7 +722,7 @@ function createComputerHost(deps) {
         entry.detail = String(input.keys) + (repeat > 1 ? ' ×' + repeat : '');
         await _permit(app, 'full', 'press keys');
         const typed = keys.map(k => k.text || '').join('');
-        if (hasCardNumber(typed.repeat(repeat))) throw _err('ESENSITIVE', 'Those keys spell what looks like a card number. Code never types payment details: ask the user to enter them.');
+        if (hasCardNumber(typed.repeat(repeat), true)) throw _err('ESENSITIVE', 'Those keys spell what looks like a card number. Code never types payment details: ask the user to enter them.');
         // One press a call: the helper checks before each that the approved
         // app still has the keyboard (a shortcut may have changed the app in
         // front), and Stop lands between presses. Keys that type a character
@@ -685,7 +732,7 @@ function createComputerHost(deps) {
         for (let r = 0; r < repeat; r++) {
           for (const k of keys) {
             _check();
-            if (k.text && !looked) { await _notSensitive(); looked = true; }
+            if (k.text && !looked) { await _notSensitive(app); looked = true; }
             await _helper('key', { keys: [{ code: k.code, flags: k.flags, ...(k.char ? { char: k.char } : {}) }], repeat: 1, expectPid: app.pid });
             if (!k.text) looked = false;
           }
