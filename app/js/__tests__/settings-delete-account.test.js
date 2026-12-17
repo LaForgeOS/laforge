@@ -122,12 +122,17 @@ describe('SettingsView — account-deletion submit', () => {
     vi.stubGlobal('location', { href: '' });
     await mount();
     const { input, form } = els();
+    // The page lets go of the account before it signs out, so the auth
+    // listener does not report the sign-out as one that came from outside.
+    let userAtSignOut = 'not called';
+    mocks.SB.auth.signOut.mockImplementation(async () => { userAtSignOut = mocks.State.get('user'); return {}; });
     type(input, 'DELETE');
     await submit(form);
 
     expect(mocks.SB.functions.invoke).toHaveBeenCalledWith('delete-account', { body: { confirm: 'DELETE' } });
     // The account is gone, so every session on it ends, not just this one.
     expect(mocks.SB.auth.signOut).toHaveBeenCalledWith({ scope: 'global' });
+    expect(userAtSignOut).toBeNull();
     expect(mocks.State.get('user')).toBeNull();
     expect(mocks.Notify.send).toHaveBeenCalled();
     expect(location.href).toBe('/');

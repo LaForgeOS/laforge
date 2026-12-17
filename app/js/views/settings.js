@@ -631,9 +631,12 @@ const SettingsView = (() => {
         if (typeof SB === 'undefined' || !SB.isReady()) throw new Error('Not connected. Try again.');
         const { error } = await SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
         if (error) throw new Error(typeof error === 'string' ? error : (error.message || 'Deletion failed'));
+        // Out of the page first: the account is gone, so the sign-out below
+        // is the page's own doing and "Sign in again to see your chats" is
+        // not what to tell someone who just deleted it.
+        State.set('user', null);
         try { await SB.auth.signOut({ scope: 'global' }); } catch { /* already gone */ }
         try { localStorage.clear(); } catch { /* ignore */ }
-        State.set('user', null);
         if (typeof Notify !== 'undefined') Notify.send({ title: 'Account deleted', message: 'Your account and data have been permanently removed.', type: 'system' });
         location.href = '/';
       } catch (err) {
