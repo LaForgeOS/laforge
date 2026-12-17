@@ -232,7 +232,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Export Data</span>
-              <span class="settings-row-desc">Download your chats and settings from this device as JSON.</span>
+              <span class="settings-row-desc">Download your chats and settings from this device as JSON. Files and pictures are not in it.</span>
             </div>
             <button class="btn btn-sm" id="btn-export-data">Export</button>
           </div>
@@ -251,17 +251,17 @@ const SettingsView = (() => {
           <h3 class="settings-section-title" aria-level="2">Danger Zone</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Reset All Settings</span>
-              <span class="settings-row-desc">Restore all settings to defaults. This cannot be undone.</span>
+              <span class="settings-row-name">Reset Notifications and Display</span>
+              <span class="settings-row-desc">Notifications, sounds, toast time and High Contrast go back to their defaults. Chat sync, memory and the rest stay as they are.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-reset-settings">Reset</button>
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Clear Local Data</span>
-              <span class="settings-row-desc">Remove cached data from this device. Account data is preserved.</span>
+              <span class="settings-row-name">Reset Look and Settings</span>
+              <span class="settings-row-desc">The theme, font and Theme Editor settings on this device go back to their defaults, with notifications and High Contrast. Your chats and account stay.</span>
             </div>
-            <button class="btn btn-sm btn-danger" id="btn-clear-cache">Clear</button>
+            <button class="btn btn-sm btn-danger" id="btn-clear-cache">Reset</button>
           </div>
           ${user ? `
           <div class="settings-row">
@@ -546,9 +546,17 @@ const SettingsView = (() => {
     // can be answered after the user has gone elsewhere, and the router
     // draws every page into this same element.
     const here = el.querySelector('.settings-wrap');
+    const contrastOff = () => {
+      document.documentElement.removeAttribute('data-contrast');
+      localStorage.removeItem(Utils.KEYS.highContrast);
+    };
+    // It says what it puts back. It used to promise every setting on the
+    // page and reset the notification ones only; chat sync, memory and
+    // Code's computer control are not for one button to turn over.
     document.getElementById('btn-reset-settings')?.addEventListener('click', async () => {
-      if (!await Confirm.ask({ title: 'Reset all settings?', message: 'Every setting on this page goes back to its default.', confirm: 'Reset', danger: true })) return;
+      if (!await Confirm.ask({ title: 'Reset notifications and display?', message: 'Notifications, sounds, toast time and High Contrast go back to their defaults.', confirm: 'Reset', danger: true })) return;
       localStorage.removeItem(Utils.KEYS.settings);
+      contrastOff();
       if (here.isConnected) render(el);
     });
 
@@ -565,10 +573,16 @@ const SettingsView = (() => {
       e.target.value = ''; // Reset for re-upload
     });
 
-    // Clear cache
+    // The look and the settings kept on this device, back to their defaults.
     document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
-      if (!await Confirm.ask({ title: 'Clear cached data?', message: 'This does not affect your account.', confirm: 'Clear', danger: true })) return;
-      [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font].forEach(k => localStorage.removeItem(k));
+      if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, Theme Editor settings, notifications and High Contrast on this device go back to their defaults. Your chats and account stay.', confirm: 'Reset', danger: true })) return;
+      [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font, Utils.KEYS.guiSettings].forEach(k => localStorage.removeItem(k));
+      contrastOff();
+      // Apply the defaults now, as the next start would. With only the keys
+      // removed the old theme and font stayed on screen until then, while
+      // Themes already named the default as the one in use.
+      if (typeof Theme !== 'undefined' && Theme.init) Theme.init();
+      if (typeof Font !== 'undefined' && Font.init) Font.init();
       if (here.isConnected) render(el);
     });
 
