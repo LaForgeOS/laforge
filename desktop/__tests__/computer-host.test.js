@@ -994,3 +994,129 @@ describe('on Windows', () => {
     expect(t.ask).toHaveBeenCalledTimes(1);
   });
 });
+
+// Visual Studio Code calls itself "Code", the agent's own name. The question
+// (main.js) already names it by its file; what the model reads back must too,
+// or it is told "Code can't type in Code".
+describe('an app that is itself called Code', () => {
+  const vscode = { pid: 201, bundleId: 'com.microsoft.VSCode', name: 'Code', path: '/Applications/Visual Studio Code.app' };
+
+  it('goes by its file\'s name in refusals and results', async () => {
+    const t = setup();
+    t.state.at = vscode; t.state.front = vscode;
+    await expect(t.host.act('type', { text: 'x' })).rejects.toMatchObject({
+      code: 'EAPP', message: expect.stringMatching(/^Code can't type in Visual Studio Code\. /),
+    });
+    expect(await t.host.act('click', { x: 10, y: 10 })).toEqual({ done: true, app: 'Visual Studio Code' });
+    expect(t.host.approvedApps()).toEqual(['Visual Studio Code']);
+    // The user is still asked about the app as the helper gave it.
+    expect(t.ask.mock.calls[0][0]).toMatchObject({ name: 'Code', path: '/Applications/Visual Studio Code.app' });
+  });
+
+  it('does on Windows too, by its .exe (not run on Windows)', async () => {
+    const win = { pid: 202, name: 'Code', path: 'C:\\Program Files\\Microsoft VS Code\\Visual Studio Code.exe' };
+    const t = setup({ platform: 'win32' });
+    t.state.at = win; t.state.front = win;
+    expect(await t.host.act('click', { x: 10, y: 10 })).toEqual({ done: true, app: 'Visual Studio Code' });
+  });
+
+  it('keeps the name it has when the file says no more, and every other app keeps its own', async () => {
+    for (const [app, name] of [
+      [{ pid: 203, bundleId: 'com.microsoft.VSCode', name: 'Code', path: 'C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe' }, 'Code'],
+      [{ pid: 204, bundleId: 'com.microsoft.VSCode', name: 'Code' }, 'Code'],
+      [{ pid: 205, bundleId: 'com.example.x', name: 'Xcode', path: '/Applications/Xcode-beta.app' }, 'Xcode'],
+    ]) {
+      const t = setup();
+      t.state.at = app; t.state.front = app;
+      expect(await t.host.act('click', { x: 10, y: 10 })).toEqual({ done: true, app: name });
+    }
+  });
+
+  // When it takes the mouse or keyboard from the approved app, the helper
+  // names it as it names itself, with no path. The host looks the app up.
+  // A helper that answers as the fake does, with `then` run after each call.
+  const after = (t, then) => {
+    const answer = t.helper.call.getMockImplementation();
+    t.helper.call.mockImplementation(async (cmd, args) => {
+      try { return await answer(cmd, args); } finally { then(cmd); }
+    });
+  };
+
+  it('goes by its file\'s name when it has taken the keyboard from the approved app', async () => {
+    const t = setup();
+    t.state.focus = { pid: 201, app: 'Code', role: 'AXTextArea' };
+    // It has come forward by the time the field is looked at.
+    after(t, (cmd) => { if (cmd === 'focus') t.state.front = vscode; });
+    await expect(t.host.act('type', { text: 'x' })).rejects.toMatchObject({
+      code: 'EMOVED', message: 'Visual Studio Code has the keyboard now, not TextEdit. Take a new screenshot before acting again.',
+    });
+    expect(t.sent('type')).toEqual([]);
+  });
+
+  it('is "Another app", never "Code", when the look finds another app, no path, or nothing', async () => {
+    for (const front of [null, { pid: 201, bundleId: 'com.microsoft.VSCode', name: 'Code' }, 'fails']) {
+      const t = setup();
+      t.state.focus = { pid: 201, app: ' code ', role: 'AXTextArea' };
+      // null: TextEdit is still in front (a panel took the keys without coming forward).
+      after(t, (cmd) => {
+        if (cmd !== 'focus') return;
+        if (front === 'fails') t.state.fail = ['frontmost', 'The computer-control helper did not answer.'];
+        else if (front) t.state.front = front;
+      });
+      await expect(t.host.act('type', { text: 'x' })).rejects.toMatchObject({
+        code: 'EMOVED', message: 'Another app has the keyboard now, not TextEdit. Take a new screenshot before acting again.',
+      });
+    }
+  });
+
+  it('goes by its file\'s name when it is found under a click meant for another app', async () => {
+    const t = setup();
+    // As the helper does: VS Code's window is there by the time of the click.
+    t.state.fail = ['click', 'EMOVED:Code'];
+    after(t, (cmd) => { if (cmd === 'click') t.state.at = vscode; });
+    await expect(t.host.act('click', { x: 10, y: 10 })).rejects.toMatchObject({
+      code: 'EMOVED', message: 'Visual Studio Code is there now, not the app this was meant for. Take a new screenshot before acting again.',
+    });
+    // Looked up where the click was meant to land.
+    const [click] = t.sent('click');
+    expect(t.sent('appAt')).toEqual([{ x: click.x, y: click.y }, { x: click.x, y: click.y }]);
+  });
+
+  it('goes by its file\'s name when it has come forward between key presses', async () => {
+    const t = setup();
+    t.state.fail = ['key', 'EMOVED:Code'];
+    after(t, (cmd) => { if (cmd === 'key') t.state.front = vscode; });
+    await expect(t.host.act('key', { keys: 'cmd+Tab' })).rejects.toMatchObject({
+      code: 'EMOVED', message: expect.stringMatching(/^Visual Studio Code is there now, /),
+    });
+  });
+
+  it('is "Another app" under a click or a key press when the look does not find it', async () => {
+    // The approved app is back under the point, and in front, by the time of the look.
+    for (const [action, input, cmd] of [['click', { x: 10, y: 10 }, 'click'], ['key', { keys: 'cmd+Tab' }, 'key']]) {
+      const t = setup();
+      t.state.fail = [cmd, 'EMOVED:Code'];
+      await expect(t.host.act(action, input)).rejects.toMatchObject({
+        code: 'EMOVED', message: 'Another app is there now, not the app this was meant for. Take a new screenshot before acting again.',
+      });
+    }
+    // And when the helper can't be asked.
+    const t = setup();
+    t.state.fail = ['click', 'EMOVED:Code'];
+    after(t, (cmd) => { if (cmd === 'click') t.state.fail = ['appAt', 'The computer-control helper did not answer.']; });
+    await expect(t.host.act('click', { x: 10, y: 10 })).rejects.toMatchObject({
+      code: 'EMOVED', message: expect.stringMatching(/^Another app is there now, /),
+    });
+  });
+
+  it('leaves every other app\'s name as the helper gave it, with no second look', async () => {
+    const t = setup();
+    t.state.fail = ['click', 'EMOVED:Xcode'];
+    await expect(t.host.act('click', { x: 10, y: 10 })).rejects.toMatchObject({ code: 'EMOVED', message: expect.stringMatching(/^Xcode is there now, /) });
+    expect(t.sent('appAt')).toHaveLength(1);
+    const k = setup();
+    k.state.focus = { pid: 99, app: 'Xcode', role: 'AXTextArea' };
+    await expect(k.host.act('type', { text: 'x' })).rejects.toMatchObject({ code: 'EMOVED', message: expect.stringMatching(/^Xcode has the keyboard now, not TextEdit\. /) });
+    expect(k.sent('frontmost')).toHaveLength(1);
+  });
+});

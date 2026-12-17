@@ -146,12 +146,79 @@ function _messageBox(win, options) {
 let _quitting = false;
 let _installing = false;
 
+/* ── The window's size and place ──
+   Kept in the data folder (window-state.json) and used the next time the
+   window is made, so it comes back where the user left it, as large as it
+   was. The file is never trusted: a screen may have been unplugged since,
+   and anyone can write the file. */
+const WINDOW_SIZE = { width: 1200, height: 800 };
+const WINDOW_MIN = { width: 800, height: 600 };
+const WINDOW_KEEP_MS = 500; // after the last move or resize of a drag
+const _windowFile = () => path.join(app.getPath('userData'), 'window-state.json');
+
+/**
+ * The window to open: { width, height, maximized }, with x and y when what
+ * was kept is still on a screen. `saved` is whatever the file held;
+ * `displays` the screens connected now (each with its workArea). A kept
+ * rectangle is fitted to the screen it lies on most: no smaller than the
+ * smallest window, no larger than the screen, and all of it on the screen.
+ * Anything else (nothing kept, not four numbers, on no screen any more)
+ * gives the usual size, and the system places it.
+ */
+function windowBounds(saved, displays) {
+  const usual = { ...WINDOW_SIZE, maximized: false };
+  const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return usual;
+  if (![saved.x, saved.y, saved.width, saved.height].every(num) || saved.width <= 0 || saved.height <= 0) return usual;
+  const areas = (Array.isArray(displays) ? displays : []).map(d => d && d.workArea)
+    .filter(a => a && [a.x, a.y, a.width, a.height].every(num) && a.width > 0 && a.height > 0);
+  const span = (from, size, aFrom, aSize) => Math.max(0, Math.min(from + size, aFrom + aSize) - Math.max(from, aFrom));
+  let on = null;
+  let most = 0;
+  for (const a of areas) {
+    const shared = span(saved.x, saved.width, a.x, a.width) * span(saved.y, saved.height, a.y, a.height);
+    if (shared > most) { most = shared; on = a; }
+  }
+  if (!on) return usual;
+  const fit = (v, lo, hi) => Math.round(Math.min(Math.max(v, lo), Math.max(lo, hi)));
+  const width = fit(saved.width, WINDOW_MIN.width, on.width);
+  const height = fit(saved.height, WINDOW_MIN.height, on.height);
+  return {
+    x: fit(saved.x, on.x, on.x + on.width - width),
+    y: fit(saved.y, on.y, on.y + on.height - height),
+    width, height,
+    maximized: saved.maximized === true,
+  };
+}
+
+function _keptWindow() {
+  try { return JSON.parse(fs.readFileSync(_windowFile(), 'utf8')); } catch { return null; }
+}
+
+// Writes down where the window is, when that has changed. Its size and
+// place are the ones it has when not maximized, minimized or full screen
+// (getNormalBounds), so a window closed maximized opens maximized over the
+// size it had before.
+let _windowKept = '';
+function _keepWindow(win) {
+  try {
+    if (win.isDestroyed()) return;
+    const b = win.getNormalBounds();
+    const text = JSON.stringify({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: win.isMaximized() });
+    if (text === _windowKept) return;
+    fs.writeFileSync(_windowFile(), text);
+    _windowKept = text;
+  } catch { /* not kept this time: the next window opens where the last kept one was */ }
+}
+
 function createWindow() {
+  let displays = [];
+  try { displays = screen.getAllDisplays(); } catch { /* no screen to read: the usual window */ }
+  const { maximized, ...bounds } = windowBounds(_keptWindow(), displays);
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    minWidth: 800,
-    minHeight: 600,
+    ...bounds,
+    minWidth: WINDOW_MIN.width,
+    minHeight: WINDOW_MIN.height,
     title: 'La Forge',
     backgroundColor: '#080808',
     webPreferences: {
@@ -218,10 +285,20 @@ function createWindow() {
     if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
   });
 
-  // Show when ready (prevents white flash)
+  // Show when ready (prevents white flash). Maximized here and not when the
+  // window is made: maximize() shows a window that is not yet on screen.
   mainWindow.once('ready-to-show', () => {
+    if (maximized) mainWindow.maximize();
     mainWindow.show();
   });
+
+  // Where the window is gets written down a moment after it stops moving
+  // (a drag sends a stream of these), and at once when it closes or, on a
+  // Mac, is put away.
+  let keepSoon = null;
+  const keepLater = () => { clearTimeout(keepSoon); keepSoon = setTimeout(() => _keepWindow(win), WINDOW_KEEP_MS); };
+  for (const moved of ['resize', 'move', 'maximize', 'unmaximize']) win.on(moved, keepLater);
+  win.on('close', () => { clearTimeout(keepSoon); _keepWindow(win); });
 
   // On a Mac the app stays in the Dock and the menu bar when its window is
   // closed, so it looks as if it were still working. Closing the window
@@ -248,6 +325,7 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
+    clearTimeout(keepSoon);
     const ws = workspaces.get(contentsId);
     if (ws) _retire(ws);
     workspaces.delete(contentsId);
@@ -610,7 +688,14 @@ handle('browser:back', (event, opts) => _browser(event).back(opts || {}));
 handle('browser:forward', (event) => _browser(event).forward());
 handle('browser:reload', (event) => _browser(event).reload());
 handle('browser:stop', (event) => _browser(event).stop());
-handle('browser:read', (event) => _browser(event).read());
+// read() takes where to read on from (a count of characters), for a page
+// too long for one read. Only that gets through, and only as a whole number
+// that is not negative: anything else reads from the top.
+function _readOpts(opts) {
+  const from = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts.from : undefined;
+  return typeof from === 'number' && Number.isFinite(from) && from >= 0 ? { from: Math.floor(from) } : {};
+}
+handle('browser:read', (event, opts) => _browser(event).read(_readOpts(opts)));
 handle('browser:click', (event, ref, opts) => _browser(event).click(ref, opts || {}));
 handle('browser:type', (event, ref, text, opts) => _browser(event).type(ref, text, opts || {}));
 handle('browser:key', (event, keys, opts) => _browser(event).key(keys, opts || {}));
@@ -953,3 +1038,5 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+// For the tests: how a kept size and place is fitted to the screens.
+module.exports = { windowBounds };

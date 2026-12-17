@@ -1852,7 +1852,8 @@ const NICE = (() => {
   let _tokenBalanceSub = null;
 
   // Stops what streams for an account once it is out: notifications and
-  // the token balance.
+  // the token balance. The service worker also drops the API answers it
+  // kept for reading offline (sw.js files them under the account).
   function _teardownAccount() {
     if (typeof Notify !== 'undefined' && Notify.teardownRealtime) Notify.teardownRealtime();
     if (_tokenBalanceSub) {
@@ -1863,6 +1864,10 @@ const NICE = (() => {
     State.set('credit_usage', null);
     clearTimeout(_usageTimer);
     _usageSeq++; // a read still in flight belongs to the old account
+    try {
+      const sw = typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (sw) sw.postMessage({ type: 'FORGET_ACCOUNT_DATA' });
+    } catch { /* the worker is gone: nothing to tell */ }
   }
 
   /* The last 30 days of spend (TokenConfig.summarizeUsage of the

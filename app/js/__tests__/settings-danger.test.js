@@ -98,14 +98,15 @@ describe('SettingsView: Clear', () => {
 
 describe('SettingsView: Reset', () => {
   it('puts back what it says it puts back', async () => {
-    localStorage.setItem(Utils.KEYS.settings, JSON.stringify({ sound: true, toastDuration: 10 }));
+    localStorage.setItem(Utils.KEYS.settings, JSON.stringify({ notifications: false, toastDuration: 10 }));
     localStorage.setItem(Utils.KEYS.highContrast, '1');
     localStorage.setItem(Utils.KEYS.theme, 'matrix');
     root.setAttribute('data-contrast', 'high');
     const { el } = await mountView(SettingsView, { state: { user: USER } });
     expect(document.getElementById('set-high-contrast').checked).toBe(true);
+    expect(document.getElementById('set-notif').checked).toBe(false);
     await click('btn-reset-settings');
-    expect(document.getElementById('set-sound').checked).toBe(false);
+    expect(document.getElementById('set-notif').checked).toBe(true);
     expect(document.getElementById('set-toast-duration').value).toBe('5');
     expect(document.getElementById('set-high-contrast').checked).toBe(false);
     expect(root.hasAttribute('data-contrast')).toBe(false);

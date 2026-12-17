@@ -135,8 +135,9 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     forward: () => call('browser:forward'),
     reload: () => call('browser:reload'),
     stop: () => call('browser:stop'),
-    /** { url, title, text, textCut, elements: [{ ref, role, name, href?, value?, placeholder?, checked? }], moreElements, scroll, status } */
-    read: () => call('browser:read'),
+    /** { url, title, text, textFrom, textCut, elements: [{ ref, role, name, href?, value?, placeholder?, checked? }], moreElements, scroll, status }
+     *  opts.from: how many characters of the text to skip, to read on where a long page was cut (textCut says how many are left). */
+    read: (opts) => call('browser:read', opts),
     /** opts.expectHost here, in type() and in key(): refuse unless the page is on this host:port when the input goes in. */
     click: (ref, opts) => call('browser:click', ref, opts),
     /** Types into the element with this ref (or wherever focus is, for null). opts: { clear, submit, expectHost }. */

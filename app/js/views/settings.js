@@ -13,7 +13,6 @@ const SettingsView = (() => {
 
   const DEFAULTS = {
     notifications: true,
-    sound: false,
   };
 
   // Signed out, Settings asks for a sign-in instead of drawing the page.
@@ -108,16 +107,6 @@ const SettingsView = (() => {
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} />
-              <span class="settings-slider"></span>
-            </label>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
-              <span class="settings-row-name">Sound Effects</span>
-              <span class="settings-row-desc">Play a sound for alerts and errors.</span>
-            </div>
-            <label class="settings-switch">
-              <input type="checkbox" id="set-sound" ${settings.sound ? 'checked' : ''} />
               <span class="settings-slider"></span>
             </label>
           </div>
@@ -252,7 +241,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Reset Notifications and Display</span>
-              <span class="settings-row-desc">Notifications, sounds, toast time and High Contrast go back to their defaults. Chat sync, memory and the rest stay as they are.</span>
+              <span class="settings-row-desc">Notifications, toast time and High Contrast go back to their defaults. Chat sync, memory and the rest stay as they are.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-reset-settings">Reset</button>
           </div>
@@ -466,7 +455,11 @@ const SettingsView = (() => {
   function _bindEvents(el) {
     _bindMemory(el);
     _bindComputer(el);
-    el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => ChatSync.setEnabled(e.target.checked));
+    // The box shows what sync is: when the choice could not be saved
+    // (ChatSync says so itself), it goes back.
+    el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => {
+      if (!ChatSync.setEnabled(e.target.checked)) e.target.checked = ChatSync.enabled();
+    });
     // Done: settings save on change, so this just returns the user to the
     // NICE chat.
     document.getElementById('btn-settings-done')?.addEventListener('click', () => {
@@ -474,20 +467,18 @@ const SettingsView = (() => {
       else location.hash = '#/';
     });
 
-    // Toggles
-    ['set-notif', 'set-sound'].forEach(id => {
-      document.getElementById(id)?.addEventListener('change', (e) => {
-        const s = _getSettings();
-        const key = { 'set-notif': 'notifications', 'set-sound': 'sound' }[id];
-        s[key] = e.target.checked;
-        _saveSettings(s);
-        // Turning Push Notifications on is a user gesture, the only moment we
-        // may prompt for browser permission (auto-subscribe on auth never
-        // prompts). If the user denies, the toggle stays on but unsubscribed.
-        if (id === 'set-notif' && e.target.checked && typeof Notify !== 'undefined' && Notify.subscribePush) {
-          Notify.subscribePush({ interactive: true }).catch(() => {});
-        }
-      });
+    // Push Notifications. (Sound Effects stood beside it; nothing in the
+    // app ever played a sound, so that switch is gone.)
+    document.getElementById('set-notif')?.addEventListener('change', (e) => {
+      const s = _getSettings();
+      s.notifications = e.target.checked;
+      _saveSettings(s);
+      // Turning Push Notifications on is a user gesture, the only moment we
+      // may prompt for browser permission (auto-subscribe on auth never
+      // prompts). If the user denies, the toggle stays on but unsubscribed.
+      if (e.target.checked && typeof Notify !== 'undefined' && Notify.subscribePush) {
+        Notify.subscribePush({ interactive: true }).catch(() => {});
+      }
     });
 
     // High contrast toggle (Step 54)
@@ -554,7 +545,7 @@ const SettingsView = (() => {
     // page and reset the notification ones only; chat sync, memory and
     // Code's computer control are not for one button to turn over.
     document.getElementById('btn-reset-settings')?.addEventListener('click', async () => {
-      if (!await Confirm.ask({ title: 'Reset notifications and display?', message: 'Notifications, sounds, toast time and High Contrast go back to their defaults.', confirm: 'Reset', danger: true })) return;
+      if (!await Confirm.ask({ title: 'Reset notifications and display?', message: 'Notifications, toast time and High Contrast go back to their defaults.', confirm: 'Reset', danger: true })) return;
       localStorage.removeItem(Utils.KEYS.settings);
       contrastOff();
       if (here.isConnected) render(el);

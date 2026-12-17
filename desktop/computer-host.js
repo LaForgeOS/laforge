@@ -396,7 +396,17 @@ function createComputerHost(deps) {
   let queue = Promise.resolve();
 
   const keyOf = (app) => app.bundleId || app.path || app.name || String(app.pid);
-  const nameOf = (app) => (app && (app.name || app.bundleId)) || 'an app';
+  // Visual Studio Code calls itself "Code", the agent's own name, and "Code
+  // can't type in Code" tells the model nothing: an app of that name goes by
+  // its file's name (Visual Studio Code.app) when that says more, as it does
+  // where the user is asked (main.js).
+  const nameOf = (app) => {
+    const name = (app && (app.name || app.bundleId)) || 'an app';
+    if (!app || String(name).trim().toLowerCase() !== 'code' || typeof app.path !== 'string') return name;
+    const file = app.path.split(/[\\/]/).filter(Boolean).pop() || '';
+    const base = file.replace(/\.(app|exe)$/i, '').trim();
+    return base && base.toLowerCase() !== 'code' ? base : name;
+  };
 
   function _log(entry) {
     log.push({ at: new Date(d.now()).toISOString(), ...entry });
@@ -484,13 +494,34 @@ function createComputerHost(deps) {
     }
   }
 
-  const _moved = (e) => {
+  // The app that took the mouse or keyboard from the approved one comes
+  // from the helper by name alone, and Visual Studio Code's is "Code", the
+  // agent's own. An app of that name is looked up, to go by its file's name
+  // as everywhere else; when the look doesn't find it (`is` says whether it
+  // did), it is "Another app": "Code has the keyboard now" would be read as
+  // the agent itself.
+  const _isCode = (name) => typeof name === 'string' && name.trim().toLowerCase() === 'code';
+  async function _taker(name, look, is) {
+    if (!_isCode(name)) return name;
+    let found = null;
+    try { found = await look(); } catch { /* not found */ }
+    const full = found && typeof found === 'object' && is(found) ? nameOf(found) : '';
+    return full && !_isCode(full) ? full : 'Another app';
+  }
+
+  // `args` is what the helper was sent: a point for the mouse, none for keys.
+  async function _moved(e, args) {
     const m = /^EMOVED:(.*)$/.exec((e && e.message) || '');
-    return m ? _err('EMOVED', `${m[1]} is there now, not the app this was meant for. Take a new screenshot before acting again.`) : e;
-  };
+    if (!m) return e;
+    const atPoint = !!args && _isNum(args.x) && _isNum(args.y);
+    const name = await _taker(m[1],
+      () => atPoint ? d.helper.call('appAt', { x: args.x, y: args.y }) : d.helper.call('frontmost'),
+      (found) => _isCode(found.name));
+    return _err('EMOVED', `${name} is there now, not the app this was meant for. Take a new screenshot before acting again.`);
+  }
 
   async function _helper(cmd, args) {
-    try { return await d.helper.call(cmd, args); } catch (e) { throw _moved(e); }
+    try { return await d.helper.call(cmd, args); } catch (e) { throw await _moved(e, args); }
   }
 
   async function _screenshot() {
@@ -580,7 +611,10 @@ function createComputerHost(deps) {
     try { focus = await d.helper.call('focus'); } catch { throw unknown(); }
     if (!focus || typeof focus !== 'object') throw unknown();
     if (_isNum(focus.pid) && app && focus.pid !== app.pid) {
-      throw _err('EMOVED', `${typeof focus.app === 'string' && focus.app ? focus.app : 'Another app'} has the keyboard now, not ${nameOf(app)}. Take a new screenshot before acting again.`);
+      const taker = typeof focus.app === 'string' && focus.app
+        ? await _taker(focus.app, () => d.helper.call('frontmost'), (found) => found.pid === focus.pid)
+        : 'Another app';
+      throw _err('EMOVED', `${taker} has the keyboard now, not ${nameOf(app)}. Take a new screenshot before acting again.`);
     }
     if (!(typeof focus.role === 'string' && focus.role.trim()) && focus.none !== true) throw unknown();
     const why = sensitiveField(focus);

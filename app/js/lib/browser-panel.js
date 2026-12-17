@@ -19,7 +19,13 @@ const BrowserPanel = (() => {
   // Code's mode, model and session menus, a chat's own menus (model,
   // effort), and the sidebar's menu for a row.
   const MENUS = '.mode-menu-pop, .code-session-pop, .bp-cselect-menu, .side-ship-menu';
-  const PICK_TIP = 'Select an element or annotate (⇧⌘S): sends a screenshot plus the element\'s HTML, styles and selector';
+  // The shortcut is named in the keys this keyboard has: the Mac's signs on
+  // a Mac, iPhone or iPad, the keys by name elsewhere (as Keyboard does).
+  // Read when a panel is drawn.
+  function _pickTip() {
+    const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '');
+    return 'Select an element or annotate (' + (mac ? '⇧⌘S' : 'Ctrl+Shift+S') + '): sends a screenshot plus the element\'s HTML, styles and selector';
+  }
   const ICON = (id, cls = '') => `<svg class="icon icon-sm${cls}" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#${id}"/></svg>`;
 
   let _state = null;          // the page's last state, shared by every panel
@@ -99,7 +105,7 @@ const BrowserPanel = (() => {
           <button type="button" class="web-pane-btn web-pane-fwd" data-nav="forward" aria-label="Forward" title="Forward">${ICON('icon-arrow-left')}</button>
           <button type="button" class="web-pane-btn" data-nav="reload" aria-label="Reload" title="Reload">${ICON('icon-refresh')}</button>
           <input id="${p}-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Address" placeholder="Type an address">
-          ${opts.onPick && br.pick ? `<button type="button" class="web-pane-btn web-pane-pick" data-pick aria-pressed="false" aria-label="Select an element or annotate" title="${PICK_TIP}">${ICON('icon-pointer')}</button>` : ''}
+          ${opts.onPick && br.pick ? `<button type="button" class="web-pane-btn web-pane-pick" data-pick aria-pressed="false" aria-label="Select an element or annotate" title="${_pickTip()}">${ICON('icon-pointer')}</button>` : ''}
         </form>
         <p class="web-pane-empty web-pane-note" id="${p}-note" role="status" hidden></p>
         <div class="web-pane-view" id="${p}-view"><p class="web-pane-empty" id="${p}-empty"></p></div>

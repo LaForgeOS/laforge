@@ -26,6 +26,9 @@ describe('the browser\'s options on their way to the host', () => {
     // The toolbar's own: nothing said, so the load is the user's.
     await br.back();
     expect(invoke).toHaveBeenLastCalledWith('browser:back', undefined);
+    // Where to read on from, when a long page was cut.
+    await br.read({ from: 20000 });
+    expect(invoke).toHaveBeenLastCalledWith('browser:read', { from: 20000 });
   });
 
   it('lets the page hear that an update was refused, and stop listening', () => {

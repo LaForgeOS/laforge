@@ -26,7 +26,8 @@ describe('NavCommands', () => {
     });
 
     it('points every nav command at a page the app has', () => {
-      const pages = ['/', '/billing', '/models', '/connections', '/security', '/profile', '/settings', '/themes', '/theme-editor', '/scheduled'];
+      const pages = ['/', '/billing', '/models', '/connections', '/security', '/profile', '/settings', '/themes', '/theme-editor', '/scheduled',
+        '/code', '/alerts', '/docs', '/voice', '/remote'];
       NavCommands.COMMANDS.filter(c => c.kind === 'nav').forEach(c => expect(pages).toContain(c.route));
     });
 
@@ -78,10 +79,41 @@ describe('NavCommands', () => {
     });
   });
 
+  describe('the palette finds them (Cmd+K)', () => {
+    it("opens Code for 'code', not Billing", () => {
+      expect(CommandPalette._search('code')[0].label).toBe('Code');
+    });
+    it("finds Alerts, Documentation and a new chat by name", () => {
+      expect(CommandPalette._search('alerts')[0].label).toBe('Alerts');
+      expect(CommandPalette._search('docs')[0].label).toBe('Documentation');
+      expect(CommandPalette._search('new chat')[0].label).toBe('New Chat');
+    });
+    it('New Chat starts one', async () => {
+      const had = globalThis.NICE;
+      const newChat = vi.fn();
+      globalThis.NICE = Object.assign({}, had, { newChat });
+      try {
+        const res = await ToolRegistry.execute('new-chat');
+        expect(newChat).toHaveBeenCalledTimes(1);
+        expect(res).toMatchObject({ ok: true });
+      } finally {
+        if (had === undefined) delete globalThis.NICE; else globalThis.NICE = had;
+      }
+    });
+    it('Code opens the Code page', async () => {
+      const spy = vi.spyOn(globalThis.Router, 'navigate').mockImplementation(() => {});
+      await ToolRegistry.execute('open-code');
+      expect(spy).toHaveBeenCalledWith('#/code');
+      spy.mockRestore();
+    });
+  });
+
   describe('list() — display projection', () => {
     it('returns a descriptor per command with id/label/keywords/icon/kind', () => {
       const list = NavCommands.list();
-      expect(list.length).toBe(NavCommands.COMMANDS.length);
+      // Voice and Remote are listed only where the app offers them.
+      const offered = NavCommands.COMMANDS.filter(c => !c.when || c.when());
+      expect(list.length).toBe(offered.length);
       list.forEach(c => {
         expect(c).toHaveProperty('id');
         expect(c).toHaveProperty('label');
@@ -89,6 +121,36 @@ describe('NavCommands', () => {
         expect(c).toHaveProperty('icon');
         expect(['nav', 'action']).toContain(c.kind);
       });
+    });
+
+    it('has a command for every page the sidebar and account menu open', () => {
+      const routes = NavCommands.COMMANDS.filter(c => c.kind === 'nav').map(c => c.route);
+      ['/code', '/alerts', '/docs', '/voice', '/remote'].forEach(r => expect(routes).toContain(r));
+      const byId = Object.fromEntries(NavCommands.COMMANDS.map(c => [c.id, c.name]));
+      expect(byId['open-code']).toBe('Code');
+      expect(byId['open-alerts']).toBe('Alerts');
+      expect(byId['open-docs']).toBe('Documentation');
+      expect(byId['new-chat']).toBe('New Chat');
+    });
+
+    it('lists Voice and Remote only where the app offers them', () => {
+      const ids = () => NavCommands.list().map(c => c.id);
+      const had = { ve: globalThis.VoiceEngine, rv: globalThis.RemoteView, nd: window.NiceDesktop };
+      try {
+        globalThis.VoiceEngine = { supported: () => false };
+        globalThis.RemoteView = { title: 'Remote' };
+        delete window.NiceDesktop;
+        expect(ids()).not.toContain('open-voice');
+        expect(ids()).not.toContain('open-remote');
+        globalThis.VoiceEngine = { supported: () => true };
+        window.NiceDesktop = { isDesktop: true };
+        expect(ids()).toContain('open-voice');
+        expect(ids()).toContain('open-remote');
+      } finally {
+        if (had.ve === undefined) delete globalThis.VoiceEngine; else globalThis.VoiceEngine = had.ve;
+        if (had.rv === undefined) delete globalThis.RemoteView; else globalThis.RemoteView = had.rv;
+        if (had.nd === undefined) delete window.NiceDesktop; else window.NiceDesktop = had.nd;
+      }
     });
 
     it('keeps the canonical names', () => {

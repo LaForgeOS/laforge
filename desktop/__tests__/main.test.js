@@ -15,8 +15,9 @@ const Module = require('module');
    says it may update itself (package.json's autoUpdate, set when signing). */
 /* `modules` stands in for main.js's own files, by the name it asks for
    them ('./computer-host'). */
-function startApp({ platform = process.platform, packaged = false, switches = null, updater = null, modules = {} } = {}) {
-  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
+/* `userData` is the data folder to start with (a second start of the same
+   app); `displays` the screens that are connected, the first the primary. */
+function startApp({ platform = process.platform, packaged = false, switches = null, updater = null, modules = {}, userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-')), displays = null } = {}) {
   const windows = [];
   let nextId = 1;
   class FakeContents extends EventEmitter {
@@ -29,7 +30,12 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     getZoomFactor() { return 1; }
   }
   class FakeWindow extends EventEmitter {
-    constructor(opts) { super(); this.opts = opts; this.webContents = new FakeContents(); this.destroyed = false; this.visible = opts.show !== false; this.fullScreen = false; windows.push(this); }
+    constructor(opts) {
+      super(); this.opts = opts; this.webContents = new FakeContents(); this.destroyed = false; this.visible = opts.show !== false; this.fullScreen = false; windows.push(this);
+      // Where it stands when not maximized; Electron centres one given no x and y.
+      this.normal = { x: opts.x == null ? 120 : opts.x, y: opts.y == null ? 50 : opts.y, width: opts.width, height: opts.height };
+      this.maximized = false;
+    }
     static getAllWindows() { return windows.filter(w => !w.destroyed); }
     static fromWebContents(wc) { return windows.find(w => w.webContents === wc) || null; }
     loadURL = vi.fn();
@@ -38,7 +44,10 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     hide = vi.fn(() => { this.visible = false; });
     showInactive = vi.fn();
     restore = vi.fn();
-    setBounds() {}
+    setBounds(b) { if (b && this.normal) { Object.assign(this.normal, b); this.emit('resize'); this.emit('move'); } }
+    getNormalBounds() { return { ...this.normal }; }
+    isMaximized() { return this.maximized; }
+    maximize = vi.fn(() => { this.maximized = true; this.emit('maximize'); });
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
     isMinimized() { return false; }
@@ -89,7 +98,10 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     ipcMain: { handle: (ch, fn) => handlers.set(ch, fn), on() {} },
     safeStorage: { isEncryptionAvailable: () => false },
     desktopCapturer: { getSources: async () => [] },
-    screen: { getPrimaryDisplay: () => ({ id: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: { x: 0, y: 0, width: 1440, height: 860 }, scaleFactor: 2 }) },
+    screen: (() => {
+      const all = displays || [{ id: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: { x: 0, y: 0, width: 1440, height: 860 }, scaleFactor: 2 }];
+      return { getPrimaryDisplay: () => all[0], getAllDisplays: () => all };
+    })(),
     globalShortcut: { register: () => true, unregister() {}, unregisterAll() {} },
     systemPreferences: { getMediaAccessStatus: () => 'granted', isTrustedAccessibilityClient: () => false },
   };
@@ -109,7 +121,8 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   // The built app reads its web files from beside itself.
   const hadResources = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
   if (packaged) Object.defineProperty(process, 'resourcesPath', { value: userData, configurable: true });
-  try { require('../main.js'); } finally {
+  let exported;
+  try { exported = require('../main.js'); } finally {
     Module._load = load;
     if (packaged) { if (hadResources) Object.defineProperty(process, 'resourcesPath', hadResources); else delete process.resourcesPath; }
   }
@@ -120,7 +133,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     const sender = main()[0].webContents;
     return handlers.get(channel)({ sender, senderFrame: sender.mainFrame }, ...args);
   };
-  return { app, electron, dialog, handlers, windows, trays, popups, FakeWindow, main, invoke, restore, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
+  return { app, electron, dialog, handlers, windows, trays, popups, FakeWindow, main, invoke, restore, userData, exported, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
 }
 
 describe('the main process', () => {
@@ -799,6 +812,25 @@ describe('the main process', () => {
     });
   });
 
+  it('hands the browser where to read on from, and nothing else the page sends with it', async () => {
+    const read = vi.fn(async () => ({ text: '' }));
+    t = startApp({ modules: { './browser-host': { createBrowser: () => ({ read, destroy() {}, state: () => null }) } } });
+    await t.ready();
+    expect(await t.invoke('browser:read', { from: 20000 })).toMatchObject({ ok: true });
+    expect(read).toHaveBeenLastCalledWith({ from: 20000 });
+    // Nothing said: from the top, as before.
+    await t.invoke('browser:read');
+    expect(read).toHaveBeenLastCalledWith({});
+    // Only a count of characters gets through.
+    for (const bad of [{ from: -1 }, { from: 'x' }, { from: Infinity }, { from: NaN }, { from: {} }, 'x', 7, [3], null]) {
+      await t.invoke('browser:read', bad);
+      expect(read).toHaveBeenLastCalledWith({});
+    }
+    await t.invoke('browser:read', { from: 12.9, other: 'x' });
+    expect(read).toHaveBeenLastCalledWith({ from: 12 });
+    t.restore();
+  });
+
   it('names Visual Studio Code in full when Code asks to control it: its own name is also "Code"', async () => {
     const helper = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
     try {
@@ -833,5 +865,169 @@ describe('the main process', () => {
     const ask = src.slice(src.indexOf('async function _askApp'), src.indexOf('function _computerBar'));
     expect(ask).toMatch(/buttons: \['Allow', 'Don’t allow'\]/);
     expect(ask).toMatch(/defaultId: 1,\s+cancelId: 1/);
+  });
+});
+
+/* The window's size and place are kept in the data folder (window-state.json)
+   and used at the next start, or the next time the window is made. The file
+   is never trusted: what it says is fitted to a screen that is connected
+   now, and anything else in it gives the usual 1200 by 800 window. */
+describe('where the window was', () => {
+  const LAPTOP = { id: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: { x: 0, y: 25, width: 1440, height: 835 } };
+  const SIDE = { id: 2, bounds: { x: -1920, y: -180, width: 1920, height: 1080 }, workArea: { x: -1920, y: -180, width: 1920, height: 1040 } };
+  const DEFAULT = { width: 1200, height: 800, maximized: false };
+  let t;
+  afterEach(() => { vi.useRealTimers(); if (t) t.restore(); t = null; });
+  const stateFile = (dir) => path.join(dir, 'window-state.json');
+  const kept = (dir) => JSON.parse(fs.readFileSync(stateFile(dir), 'utf8'));
+
+  describe('windowBounds(saved, displays)', () => {
+    let windowBounds;
+    beforeEach(() => { t = startApp(); windowBounds = t.exported.windowBounds; });
+
+    it('gives the usual window, placed by the system, when nothing was kept', () => {
+      for (const none of [undefined, null]) expect(windowBounds(none, [LAPTOP])).toEqual(DEFAULT);
+    });
+
+    it('gives back a rectangle that is on a screen as it was', () => {
+      expect(windowBounds({ x: 60, y: 60, width: 1000, height: 700 }, [LAPTOP])).toEqual({ x: 60, y: 60, width: 1000, height: 700, maximized: false });
+      // Also on a screen to the left of and above the main one.
+      expect(windowBounds({ x: -1800, y: -100, width: 1000, height: 700, maximized: true }, [LAPTOP, SIDE])).toEqual({ x: -1800, y: -100, width: 1000, height: 700, maximized: true });
+    });
+
+    it('moves a window that hangs off its screen back onto it', () => {
+      expect(windowBounds({ x: 900, y: 500, width: 1000, height: 700 }, [LAPTOP])).toEqual({ x: 440, y: 160, width: 1000, height: 700, maximized: false });
+      expect(windowBounds({ x: -300, y: -40, width: 1000, height: 700 }, [LAPTOP])).toEqual({ x: 0, y: 25, width: 1000, height: 700, maximized: false });
+    });
+
+    it('fits a window larger than the screen to the screen, and never goes under the smallest size', () => {
+      expect(windowBounds({ x: 0, y: 25, width: 3000, height: 2000 }, [LAPTOP])).toEqual({ x: 0, y: 25, width: 1440, height: 835, maximized: false });
+      expect(windowBounds({ x: 100, y: 100, width: 200, height: 10 }, [LAPTOP])).toEqual({ x: 100, y: 100, width: 800, height: 600, maximized: false });
+    });
+
+    it('gives the usual window when the screen it was on is gone', () => {
+      expect(windowBounds({ x: -1800, y: -100, width: 1000, height: 700 }, [LAPTOP])).toEqual(DEFAULT);
+      expect(windowBounds({ x: 99999, y: 99999, width: 1000, height: 700 }, [LAPTOP, SIDE])).toEqual(DEFAULT);
+    });
+
+    it('gives the usual window for anything that is not four whole-enough numbers', () => {
+      const ok = { x: 60, y: 60, width: 1000, height: 700 };
+      for (const bad of [
+        'x', 7, [], [60, 60, 1000, 700], {}, { ...ok, x: '60' }, { ...ok, y: null }, { ...ok, width: NaN }, { ...ok, height: Infinity },
+        { ...ok, width: 0 }, { ...ok, height: -700 }, { x: 60, y: 60 }, { ...ok, x: 1e308, width: 1e308 },
+      ]) expect(windowBounds(bad, [LAPTOP]), JSON.stringify(bad)).toEqual(DEFAULT);
+    });
+
+    it('gives the usual window when no screen can be read', () => {
+      const ok = { x: 60, y: 60, width: 1000, height: 700 };
+      for (const none of [undefined, null, [], [{}], [{ workArea: { x: 0, y: 0, width: 'wide', height: 900 } }], 'screens']) {
+        expect(windowBounds(ok, none)).toEqual(DEFAULT);
+      }
+    });
+
+    it('rounds to whole points and keeps maximized only when the file says true', () => {
+      expect(windowBounds({ x: 60.4, y: 60.6, width: 1000.2, height: 700.5, maximized: 'yes' }, [LAPTOP])).toEqual({ x: 60, y: 61, width: 1000, height: 701, maximized: false });
+    });
+  });
+
+  it('opens the usual 1200 by 800 window the first time', async () => {
+    t = startApp();
+    await t.ready();
+    expect(t.main()[0].opts).toMatchObject({ width: 1200, height: 800, minWidth: 800, minHeight: 600 });
+    expect(t.main()[0].opts).not.toHaveProperty('x');
+    expect(t.main()[0].opts).not.toHaveProperty('y');
+  });
+
+  it('comes back where it was, and as large, after La Forge is closed and started again', async () => {
+    t = startApp({ platform: 'win32', displays: [LAPTOP] });
+    await t.ready();
+    t.main()[0].setBounds({ x: 60, y: 60, width: 1000, height: 700 });
+    // Closing the window quits the app there.
+    t.main()[0].close();
+    expect(kept(t.userData)).toEqual({ x: 60, y: 60, width: 1000, height: 700, maximized: false });
+    const dir = t.userData;
+    t.restore();
+    t = startApp({ platform: 'win32', displays: [LAPTOP], userData: dir });
+    await t.ready();
+    expect(t.main()[0].opts).toMatchObject({ x: 60, y: 60, width: 1000, height: 700, minWidth: 800, minHeight: 600 });
+    t.main()[0].emit('ready-to-show');
+    expect(t.main()[0].show).toHaveBeenCalled();
+    expect(t.main()[0].maximize).not.toHaveBeenCalled();
+  });
+
+  it('writes it down a moment after the window is moved or resized, once for a whole drag', async () => {
+    t = startApp({ displays: [LAPTOP] });
+    await t.ready();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const write = vi.spyOn(fs, 'writeFileSync');
+    try {
+      const win = t.main()[0];
+      for (let i = 0; i < 20; i++) win.setBounds({ x: 60 + i, y: 60, width: 1000 + i, height: 700 });
+      expect(fs.existsSync(stateFile(t.userData))).toBe(false);
+      vi.advanceTimersByTime(2000);
+      expect(kept(t.userData)).toEqual({ x: 79, y: 60, width: 1019, height: 700, maximized: false });
+      expect(write.mock.calls.filter(c => String(c[0]).includes('window-state'))).toHaveLength(1);
+      // Nothing moved since: nothing written again.
+      win.emit('move');
+      vi.advanceTimersByTime(2000);
+      expect(write.mock.calls.filter(c => String(c[0]).includes('window-state'))).toHaveLength(1);
+    } finally { write.mockRestore(); }
+  });
+
+  it('writes it down at once when the Mac window is put away, and uses it when the window is made again', async () => {
+    t = startApp({ platform: 'darwin', displays: [LAPTOP] });
+    await t.ready();
+    const win = t.main()[0];
+    win.setBounds({ x: 200, y: 100, width: 900, height: 650 });
+    win.close(); // Cmd+W: hidden, not gone
+    expect(win.hide).toHaveBeenCalled();
+    expect(kept(t.userData)).toEqual({ x: 200, y: 100, width: 900, height: 650, maximized: false });
+    // Gone altogether, then asked for from the Dock.
+    win.destroy();
+    t.app.emit('activate');
+    expect(t.main()[0].opts).toMatchObject({ x: 200, y: 100, width: 900, height: 650 });
+  });
+
+  it('opens maximized again when it was, over the size it had before', async () => {
+    t = startApp({ platform: 'win32', displays: [LAPTOP] });
+    await t.ready();
+    const win = t.main()[0];
+    win.setBounds({ x: 60, y: 60, width: 1000, height: 700 });
+    win.maximize();
+    win.close();
+    expect(kept(t.userData)).toEqual({ x: 60, y: 60, width: 1000, height: 700, maximized: true });
+    const dir = t.userData;
+    t.restore();
+    t = startApp({ platform: 'win32', displays: [LAPTOP], userData: dir });
+    await t.ready();
+    expect(t.main()[0].opts).toMatchObject({ x: 60, y: 60, width: 1000, height: 700 });
+    // Not before the page is ready to show: maximize() would show the window early.
+    expect(t.main()[0].maximize).not.toHaveBeenCalled();
+    t.main()[0].emit('ready-to-show');
+    expect(t.main()[0].maximize).toHaveBeenCalledTimes(1);
+    expect(t.main()[0].show).toHaveBeenCalled();
+  });
+
+  it('opens the usual window when the file is not what La Forge wrote', async () => {
+    for (const text of ['', 'not json', '[1,2,3]', '{"x":"0","y":0,"width":1000,"height":700}', '{"x":-5000,"y":-5000,"width":1000,"height":700}', JSON.stringify({ x: 0, y: 0, width: 1e9, height: -1 })]) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
+      fs.writeFileSync(stateFile(dir), text);
+      t = startApp({ displays: [LAPTOP], userData: dir });
+      await t.ready();
+      expect(t.main()[0].opts, text).toMatchObject({ width: 1200, height: 800 });
+      expect(t.main()[0].opts, text).not.toHaveProperty('x');
+      t.restore(); t = null;
+    }
+  });
+
+  it('still opens, and still closes, when the data folder cannot be written', async () => {
+    t = startApp({ platform: 'win32', displays: [LAPTOP] });
+    await t.ready();
+    const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => { throw new Error('EACCES'); });
+    try {
+      t.main()[0].setBounds({ x: 60, y: 60, width: 1000, height: 700 });
+      expect(() => t.main()[0].close()).not.toThrow();
+      expect(t.main()).toHaveLength(0);
+    } finally { write.mockRestore(); }
   });
 });
