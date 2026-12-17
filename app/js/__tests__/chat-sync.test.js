@@ -230,4 +230,67 @@ describe('ChatSync', () => {
     await ChatSync.sync();
     expect(writes).toEqual(['chat:' + c.id, 'memory:notes']);
   });
+  describe('asking a new device once', () => {
+    const prompt = () => document.querySelector('.chat-sync-ask');
+    const button = (name) => [...prompt().querySelectorAll('button')].find(b => b.textContent.trim() === name);
+    beforeEach(() => { document.body.innerHTML = ''; });
+
+    it('asks a device with sync off when the account syncs elsewhere, and Sync turns it on and merges', async () => {
+      const c = ChatStore.createChat({});
+      await ChatSync.sync();
+      devices.syncOn = false;
+      on('b');
+      expect(ChatSync.enabled()).toBe(false);
+      expect(await ChatSync.offerOnce()).toBe(true);
+      expect(prompt().textContent).toContain('Sync your chats to this device?');
+      button('Sync').click();
+      expect(prompt()).toBeNull();
+      expect(ChatSync.enabled()).toBe(true);
+      await ChatSync.sync();
+      expect(ChatStore.chat(c.id)).toBeTruthy();
+    });
+
+    it('does not ask again after Not now, and the Settings switch still works', async () => {
+      ChatStore.createChat({});
+      await ChatSync.sync();
+      devices.syncOn = false;
+      on('b');
+      expect(await ChatSync.offerOnce()).toBe(true);
+      button('Not now').click();
+      expect(prompt()).toBeNull();
+      expect(ChatSync.enabled()).toBe(false);
+      expect(await ChatSync.offerOnce()).toBe(false);
+      expect(prompt()).toBeNull();
+      ChatSync.setEnabled(true);
+      expect(ChatSync.enabled()).toBe(true);
+    });
+
+    it('asks nothing when the account has never synced, when sync is on here, or signed out', async () => {
+      devices.syncOn = false;
+      on('b');
+      expect(await ChatSync.offerOnce()).toBe(false);
+      on('a');
+      ChatStore.createChat({});
+      localStorage.setItem(Utils.KEYS.chatSync('u1'), JSON.stringify({ pulled: null, items: {}, on: true }));
+      await ChatSync.sync();
+      expect(await ChatSync.offerOnce()).toBe(false);
+      State.set('user', null);
+      expect(await ChatSync.offerOnce()).toBe(false);
+      expect(prompt()).toBeNull();
+    });
+
+    it('asks when the account signs in on a device with sync off', async () => {
+      ChatStore.createChat({});
+      await ChatSync.sync();
+      devices.syncOn = false;
+      on('b');
+      State.set('user', null);
+      ChatSync.start();
+      State.set('user', { id: 'u1' });
+      await new Promise(r => setTimeout(r, 0));
+      await new Promise(r => setTimeout(r, 0));
+      expect(prompt()).not.toBeNull();
+      ChatSync._reset();
+    });
+  });
 });

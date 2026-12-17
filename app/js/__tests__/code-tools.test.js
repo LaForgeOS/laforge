@@ -100,6 +100,24 @@ describe('CodeTools', () => {
     await expect(ToolRegistry.execute('code-read', { path: 'a' })).rejects.toThrow(/desktop app/);
   });
 
+  it('lists a long folder in parts, saying where the next part starts', async () => {
+    const entries = Array.from({ length: 1000 }, (_, i) => ({ name: 'f' + i, type: 'file' }));
+    const h = host({ list: vi.fn(async (d, opts) => ({ path: d, entries: opts && opts.offset ? [{ name: 'last', type: 'file' }] : entries, truncated: !(opts && opts.offset) })) });
+    window.NiceDesktop = { code: h };
+    expect(ToolRegistry.resolve('code-list').schema.properties.offset.type).toBe('number');
+    const first = await ToolRegistry.execute('code-list', { path: 'big' });
+    expect(h.list).toHaveBeenLastCalledWith('big', { offset: 0 });
+    expect(first.entries).toHaveLength(1000);
+    expect(first.note).toBe('More entries follow: list again with offset 1000.');
+    const next = await ToolRegistry.execute('code-list', { path: 'big', offset: 1000 });
+    expect(h.list).toHaveBeenLastCalledWith('big', { offset: 1000 });
+    expect(next.entries).toEqual([{ name: 'last', type: 'file' }]);
+    expect(next.note).toBeUndefined();
+    // An offset that is no count lists from the start.
+    await ToolRegistry.execute('code-list', { offset: 'x' });
+    expect(h.list).toHaveBeenLastCalledWith('.', { offset: 0 });
+  });
+
   it('reads with a default line limit and passes the host\'s notes on', async () => {
     const h = host({ read: vi.fn(async (p) => ({ path: p, content: 'x', startLine: 1, endLine: 1, totalLines: 1, encoding: 'lossy', linesCut: true })) });
     window.NiceDesktop = { code: h };
@@ -270,6 +288,24 @@ describe('CodeTools browser', () => {
   it('says the browser is in the desktop app when there is none', async () => {
     window.NiceDesktop = { code: host() };
     await expect(ToolRegistry.execute('code-browser-read', {})).rejects.toThrow(/desktop app/);
+  });
+
+  // The browser waits up to 5 seconds (10 for back) for a page that is
+  // still loading, and the agent loop sees a stop only once the call is
+  // back: Stop ends the wait, and the page is left to load.
+  it('lets Stop end a read, a screenshot or a back that waits for a loading page', async () => {
+    const never = () => new Promise(() => {});
+    const b = browser({ read: vi.fn(never), screenshot: vi.fn(never), back: vi.fn(never) });
+    window.NiceDesktop = { browser: b };
+    const calls = ['code-browser-read', 'code-browser-shot', 'code-browser-back'].map(id => ToolRegistry.execute(id, {}));
+    calls.forEach(p => p.catch(() => {}));
+    await Promise.resolve();
+    CodeTools.stopWaits();
+    for (const p of calls) await expect(p).rejects.toThrow('Stopped.');
+    // Later calls are not stopped by an earlier Stop.
+    const ok = browser();
+    window.NiceDesktop = { browser: ok };
+    await expect(ToolRegistry.execute('code-browser-back', {})).resolves.toMatchObject({ url: expect.any(String) });
   });
 
   it('reads a page as text and a list of refs, marked as data', async () => {

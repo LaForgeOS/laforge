@@ -199,7 +199,7 @@ describe('a model list that failed to load', () => {
     await OwnKeys.load();
     document.removeEventListener(OwnKeys.EVENT, heard);
     expect(llm.models).toHaveBeenCalledTimes(3);
-    expect(llm.models.mock.calls.at(-1)).toEqual(['anthropic']);
+    expect(llm.models.mock.calls.at(-1)[0]).toBe('anthropic');
     expect(OwnKeys.groups().get('anthropic')).toMatchObject({ models: [{ id: 'claude-x', label: 'Claude X' }], error: null });
     expect(OwnKeys.models().map(m => m.id)).toEqual(['byo:anthropic:claude-x', 'byo:openai:gpt-5']);
     expect(heard).toHaveBeenCalled();
@@ -279,11 +279,11 @@ describe('two model lists that failed to load', () => {
     llm.models.mockClear();
 
     await OwnKeys.ready('claude-4-7-opus');
-    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['anthropic']]);
     expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
     // The other key's last try was as long ago: it is not put off by this one.
     await OwnKeys.ready('gpt-5-mini');
-    expect(llm.models.mock.calls).toEqual([['anthropic'], ['openai']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['anthropic'], ['openai']]);
     expect(OwnKeys.blocked('gpt-5-mini')).toBe(false);
   });
 
@@ -304,7 +304,7 @@ describe('two model lists that failed to load', () => {
     expect(OwnKeys.ready('claude-4-7-opus')).toBe(a);
     release();
     await a; await b;
-    expect(llm.models.mock.calls).toEqual([['anthropic'], ['openai']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['anthropic'], ['openai']]);
     expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
     expect(OwnKeys.blocked('gpt-5-mini')).toBe(false);
   });
@@ -321,13 +321,13 @@ describe('two model lists that failed to load', () => {
 
     // Anthropic is tried and fails again: its ten seconds start over.
     await OwnKeys.ready('claude-4-7-opus');
-    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['anthropic']]);
     later(4000);
     await OwnKeys.ready('claude-4-7-opus');
-    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['anthropic']]);
     // OpenAI's have long passed, and a plain load asks for it alone.
     await OwnKeys.load();
-    expect(llm.models.mock.calls).toEqual([['anthropic'], ['openai']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['anthropic'], ['openai']]);
     expect(OwnKeys.blocked('gpt-5-mini')).toBe(false);
     expect(OwnKeys.groups().get('anthropic').error).toBe('Could not reach anthropic');
     // Anthropic again only once its own ten seconds are up.
@@ -337,7 +337,7 @@ describe('two model lists that failed to load', () => {
     later(1000);
     state.anthropicUp = true;
     await OwnKeys.load();
-    expect(llm.models.mock.calls.at(-1)).toEqual(['anthropic']);
+    expect(llm.models.mock.calls.at(-1)[0]).toBe('anthropic');
     expect(llm.models).toHaveBeenCalledTimes(3);
     expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
   });

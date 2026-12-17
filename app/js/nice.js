@@ -783,7 +783,8 @@ const NICE = (() => {
   // A question waiting in Code (leave for a step, or a long step's price) is
   // drawn only in Code, and the toast that says so is gone in a few seconds.
   // Until it is answered the switch's Code side carries a dot (app.css) and
-  // says so in its name and on hover. Code tells the page when a question
+  // says so in its name and on hover; so does the button that opens a
+  // closed sidebar. Code tells the page when a question
   // starts or stops waiting (CodeView.ASK_EVENT); each change of page asks
   // it again, in case a question was put away without a word.
   function _initCodeAsk() {
@@ -794,6 +795,15 @@ const NICE = (() => {
       btn.classList.toggle('is-asking', waiting);
       btn.setAttribute('aria-label', label);
       btn.dataset.tip = label;
+      // Closed, the sidebar hides the switch: the button that opens it
+      // carries the dot, and a screen reader hears why after its name.
+      ['app-float-toggle', 'mobile-sidebar-toggle'].forEach(id => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.classList.toggle('is-asking', waiting);
+        if (waiting) b.setAttribute('aria-description', 'Code is waiting for your answer');
+        else b.removeAttribute('aria-description');
+      });
     };
     const asking = () => typeof CodeView.asking === 'function' && !!CodeView.asking();
     document.addEventListener(CodeView.ASK_EVENT || 'nice:code-ask', (e) => paint(!!(e.detail && e.detail.waiting)));

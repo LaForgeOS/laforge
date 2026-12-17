@@ -167,3 +167,28 @@ describe('a request on a model whose server is gone or not running', () => {
     expect(err.message).not.toContain('sk-gateway-secret-123');
   });
 });
+
+// A server may list more models than are kept (1,000): asked for it, the
+// list says how many there were, so Models can say the rest are left out.
+describe('a list longer than is kept', () => {
+  it('says how many the server listed, when asked', async () => {
+    const many = { data: Array.from({ length: 1234 }, (_, i) => ({ id: 'm' + String(i).padStart(4, '0') })) };
+    const { host } = hostWith(() => json(200, many));
+    const ep = await host.addEndpoint({ base: 'http://localhost:11434/v1' });
+    expect(ep.models).toHaveLength(1000);
+    expect(ep.total).toBe(1234);
+    const plain = await host.models(ep.id);
+    expect(Array.isArray(plain)).toBe(true);
+    expect(plain).toHaveLength(1000);
+    const r = await host.models(ep.id, { withTotal: true });
+    expect(r.models).toHaveLength(1000);
+    expect(r.total).toBe(1234);
+  });
+
+  it('gives the same count as the list when nothing was left out', async () => {
+    const { host } = hostWith(() => json(200, MODELS));
+    const ep = await host.addEndpoint({ base: 'http://localhost:11434/v1' });
+    expect(ep.total).toBe(1);
+    expect(await host.models(ep.id, { withTotal: true })).toEqual({ models: [{ id: 'llama3.2:latest', label: 'llama3.2:latest' }], total: 1 });
+  });
+});

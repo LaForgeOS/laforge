@@ -178,6 +178,7 @@ const Utils = (() => {
        and bypass this SSOT. */
     chats:           (userId) => 'nice-chats-' + (userId || 'guest'),
     chatDrafts:      (userId) => 'nice-chat-drafts-' + (userId || 'guest'),
+    chatUnsent:      (userId) => 'nice-chat-unsent-' + (userId || 'guest'), // a message typed and not sent, by place (this device's only)
     memory:          (userId) => 'nice-memory-' + (userId || 'guest'),
     chatSync:        (userId) => 'nice-chat-sync-' + (userId || 'guest'),
   };

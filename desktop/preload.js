@@ -113,7 +113,8 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     setKey: (provider, key) => call('llm:set-key', provider, key),
     /** Removes a provider's key, or a custom endpoint with its key. */
     clearKey: (provider) => call('llm:clear-key', provider),
-    models: (provider) => call('llm:models', provider),
+    /** The provider's models; with { withTotal: true }, { models, total }: total is how many it listed (more when the list was cut). */
+    models: (provider, opts) => call('llm:models', provider, opts),
     /** A nice-ai-shaped request with model 'byo:<provider>:<model>'; resolves to a nice-ai-shaped reply. */
     chat: (body) => call('llm:chat', body),
     /** The same, streamed: onText(piece) gets the reply's text as it is

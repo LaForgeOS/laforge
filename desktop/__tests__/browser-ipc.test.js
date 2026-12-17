@@ -115,3 +115,21 @@ describe('the bridge and the main process', () => {
     expect(boot(undefined).zoom()).toBe(1);
   });
 });
+
+// A model list's count of what the server listed (Models says "1,000 of
+// 1,234 models") is asked for by the page and passed on by both sides.
+describe('a model list with its count, on its way to the host', () => {
+  it('is asked for by the bridge and passed on by the main process', async () => {
+    const exposed = {};
+    const invoke = vi.fn(async () => ({ ok: true, value: { models: [], total: 0 } }));
+    const electron = { contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } }, ipcRenderer: { invoke, on: vi.fn(), removeListener: vi.fn(), send: vi.fn() } };
+    const load = Module._load;
+    Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
+    delete require.cache[require.resolve('../preload.js')];
+    try { require('../preload.js'); } finally { Module._load = load; }
+    await exposed.NiceDesktop.llm.models('cabc12345', { withTotal: true });
+    expect(invoke).toHaveBeenLastCalledWith('llm:models', 'cabc12345', { withTotal: true });
+    const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    expect(main).toContain("handle('llm:models', (event, provider, opts) => llm().models(provider, { withTotal: !!(opts && opts.withTotal === true) }));");
+  });
+});

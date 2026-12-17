@@ -278,7 +278,8 @@ const ChatSync = (() => {
     const uid = _userId();
     if (!uid) return false;
     if (!on) _afresh();
-    _writeState(uid, on ? { ..._readState(uid), on: true } : { pulled: null, items: {}, born: _born() });
+    _writeState(uid, on ? { ..._readState(uid), on: true, asked: true } : { pulled: null, items: {}, born: _born(), asked: true });
+    _closeAsk();
     if (on) sync();
     const done = enabled() === !!on;
     if (!done && typeof Notify !== 'undefined') {
@@ -297,6 +298,66 @@ const ChatSync = (() => {
     _afresh();
     if (!uid || _readState(uid).on !== true) return true;
     return _writeState(uid, { pulled: null, items: {}, on: true, born: _born() });
+  }
+
+  // Asking a device once: an account that syncs on another device is asked,
+  // on a device where sync is off, whether this one should sync too. The
+  // answer is kept on the device, so it is asked once; Settings › Chats
+  // still turns it on or off.
+  let _asking = false;
+  function _closeAsk() {
+    if (typeof document === 'undefined') return;
+    const el = document.querySelector('.chat-sync-ask');
+    if (el) el.remove();
+  }
+  function _showAsk(uid) {
+    let box = document.getElementById('notify-container');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'notify-container';
+      box.className = 'notify-container';
+      document.body.appendChild(box);
+    }
+    const el = document.createElement('div');
+    el.className = 'notify-toast chat-sync-ask';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', 'Sync chats');
+    el.innerHTML = `
+      <div class="notify-toast-bar"></div>
+      <div class="notify-toast-body">
+        <strong class="notify-toast-title">Sync your chats to this device?</strong>
+        <span class="notify-toast-msg">Your account syncs chats on another device. You can change this later in Settings.</span>
+      </div>
+      <button type="button" class="toast-undo" data-answer="yes">Sync</button>
+      <button type="button" class="toast-undo" data-answer="no">Not now</button>`;
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-answer]');
+      if (!b || _userId() !== uid) { if (b) el.remove(); return; }
+      if (b.dataset.answer === 'yes') setEnabled(true);
+      else { _writeState(uid, { ..._readState(uid), asked: true }); el.remove(); }
+    });
+    box.appendChild(el);
+  }
+
+  /** Asks this device once whether to sync, when sync is off here and the
+      account has synced on another device. True when it asked. */
+  async function offerOnce() {
+    const uid = _userId();
+    const c = _client();
+    if (_asking || !uid || !c || typeof document === 'undefined') return false;
+    const st = _readState(uid);
+    if (st.on === true || st.asked === true || document.querySelector('.chat-sync-ask')) return false;
+    if (typeof SB !== 'undefined' && SB.isOnline && !SB.isOnline()) return false;
+    _asking = true;
+    try {
+      const { data, error } = await c.from(TABLE).select('item_id').limit(1);
+      if (error || !data || !data.length) return false;
+      // Signed out, turned on or answered while the read was on its way.
+      const now = _readState(uid);
+      if (_userId() !== uid || now.on === true || now.asked === true) return false;
+      _showAsk(uid);
+      return true;
+    } catch { return false; } finally { _asking = false; }
   }
 
   /** One round: read what changed elsewhere, then send what changed here. */
@@ -371,7 +432,8 @@ const ChatSync = (() => {
     const uid = (user && user.id) || null;
     if (uid === _uid) return;
     _uid = uid;
-    if (uid) sync();
+    _closeAsk();
+    if (uid) { if (enabled()) sync(); else offerOnce(); }
   }
 
   function start() {
@@ -388,7 +450,7 @@ const ChatSync = (() => {
   function _reset() {
     clearTimeout(_timer); clearInterval(_poll);
     _timer = 0; _poll = 0; _running = null; _again = false; _applying = false; _uid = null;
-    _held = null; _refused = new Map();
+    _held = null; _refused = new Map(); _asking = false;
     if (_started && typeof document !== 'undefined') {
       document.removeEventListener(ChatStore.EVENT, _onChange);
       if (typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onChange);
@@ -397,7 +459,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, enabled, setEnabled, forget, hash, merge, mergeMemory, TABLE, _reset };
+  return { start, sync, enabled, setEnabled, offerOnce, forget, hash, merge, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;

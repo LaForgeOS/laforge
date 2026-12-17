@@ -132,3 +132,30 @@ describe('where a server\'s models are switched on for the chat', () => {
     expect(section.textContent).not.toContain('the chat and Code');
   });
 });
+
+// A server that lists more models than the app keeps (1,000) says so on
+// its row, so the user knows why one they expect is missing.
+describe('a server that lists more models than are kept', () => {
+  it('says how many of them are shown', async () => {
+    const llm = desktop([OLLAMA]);
+    const kept = Array.from({ length: 1000 }, (_, i) => ({ id: 'm' + i, label: 'm' + i }));
+    llm.models.mockImplementation(async (p, opts) => (opts && opts.withTotal ? { models: kept, total: 1234 } : kept));
+    await OwnKeys.load();
+    expect(llm.models).toHaveBeenCalledWith('cabc12345', { withTotal: true });
+    expect(OwnKeys.groups().get('cabc12345').models).toHaveLength(1000);
+    VaultView.render(el);
+    expect(row('cabc12345').textContent).toContain('1,000 of 1,234 models');
+  });
+
+  it('counts as before when the whole list is kept, or the desktop app gives only the list', async () => {
+    const llm = desktop([OLLAMA]);
+    llm.models.mockImplementation(async (p, opts) => {
+      const list = [{ id: 'llama3.2', label: 'llama3.2' }, { id: 'qwen3', label: 'qwen3' }];
+      return opts && opts.withTotal ? { models: list, total: 2 } : list;
+    });
+    await OwnKeys.load();
+    VaultView.render(el);
+    expect(row('cabc12345').textContent).toContain('2 models');
+    expect(row('cabc12345').textContent).not.toContain(' of ');
+  });
+});
