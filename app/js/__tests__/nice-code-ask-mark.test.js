@@ -18,6 +18,9 @@ const html = readFileSync(resolve(__dirname, '..', '..', 'index.html'), 'utf-8')
 const css = readFileSync(resolve(__dirname, '..', '..', 'css', 'app.css'), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '');
 const m = src.match(/\n  function _initCodeAsk\(\) \{\n[\s\S]*?\n  \}\n/);
 const SWITCH = html.match(/<div class="app-mode"[\s\S]*?<\/div>/);
+// The buttons that open a closed sidebar: the floating mark, and the
+// narrow window's top bar.
+const OPENERS = [html.match(/<button[^>]*id="app-float-toggle"[\s\S]*?<\/button>/), html.match(/<button[^>]*id="mobile-sidebar-toggle"[\s\S]*?<\/button>/)];
 
 const WAITING = 'Code is waiting for your answer';
 // Each run listens on a document and a window of its own.
@@ -35,7 +38,7 @@ const code = () => document.getElementById('app-mode-code');
 const nice = () => document.querySelector('.app-mode-btn[data-mode="nice"]');
 
 describe('a question waiting in Code, on the NICE / Code switch', () => {
-  beforeEach(() => { document.body.innerHTML = SWITCH[0]; });
+  beforeEach(() => { document.body.innerHTML = SWITCH[0] + OPENERS.map(o => o[0]).join(''); });
 
   it('finds the function and the switch', () => {
     expect(m).toBeTruthy();
@@ -56,6 +59,23 @@ describe('a question waiting in Code, on the NICE / Code switch', () => {
     // NICE's side is left as it was.
     expect(nice().classList.contains('is-asking')).toBe(false);
     expect(nice().getAttribute('aria-label')).toBe('NICE');
+  });
+
+  // With the sidebar closed the switch is out of sight: the button that
+  // opens the sidebar carries the dot too, and says why to a screen reader.
+  it('marks the buttons that open a closed sidebar too', () => {
+    const page = start({ ASK_EVENT: 'nice:code-ask', asking: () => false });
+    const openers = ['app-float-toggle', 'mobile-sidebar-toggle'].map(id => document.getElementById(id));
+    for (const b of openers) { expect(b).toBeTruthy(); expect(b.classList.contains('is-asking')).toBe(false); expect(b.hasAttribute('aria-description')).toBe(false); }
+    page.say(true);
+    for (const b of openers) { expect(b.classList.contains('is-asking')).toBe(true); expect(b.getAttribute('aria-description')).toBe(WAITING); }
+    // Their own names are left to the sidebar.
+    expect(openers[0].getAttribute('aria-label')).toBe('Open sidebar');
+    page.say(false);
+    for (const b of openers) { expect(b.classList.contains('is-asking')).toBe(false); expect(b.hasAttribute('aria-description')).toBe(false); }
+    const rule = css.match(/\.app-float-toggle\.is-asking::after,\s*\.mobile-bar-btn\.is-asking::after\s*\{([^}]*)\}/);
+    expect(rule).toBeTruthy();
+    expect(rule[1].replace(/\s+/g, '')).toContain('background:var(--dot-busy');
   });
 
   it('clears the mark when the question is answered', () => {
