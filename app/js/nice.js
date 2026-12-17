@@ -780,6 +780,27 @@ const NICE = (() => {
     sidebar.classList.toggle('open', localStorage.getItem(Utils.KEYS.sidebarCollapsed) !== '1');
   }
 
+  // A question waiting in Code (leave for a step, or a long step's price) is
+  // drawn only in Code, and the toast that says so is gone in a few seconds.
+  // Until it is answered the switch's Code side carries a dot (app.css) and
+  // says so in its name and on hover. Code tells the page when a question
+  // starts or stops waiting (CodeView.ASK_EVENT); each change of page asks
+  // it again, in case a question was put away without a word.
+  function _initCodeAsk() {
+    const btn = document.getElementById('app-mode-code');
+    if (!btn || typeof CodeView === 'undefined') return;
+    const paint = (waiting) => {
+      const label = waiting ? 'Code is waiting for your answer' : 'Code';
+      btn.classList.toggle('is-asking', waiting);
+      btn.setAttribute('aria-label', label);
+      btn.dataset.tip = label;
+    };
+    const asking = () => typeof CodeView.asking === 'function' && !!CodeView.asking();
+    document.addEventListener(CodeView.ASK_EVENT || 'nice:code-ask', (e) => paint(!!(e.detail && e.detail.waiting)));
+    window.addEventListener('hashchange', () => paint(asking()));
+    paint(asking());
+  }
+
   function _initSidebar() {
     const sidebar = document.getElementById('app-sidebar');
     const overlay = document.getElementById('sidebar-overlay');
@@ -917,6 +938,7 @@ const NICE = (() => {
     window.addEventListener('nice:navsync', syncMode);
     window.addEventListener('hashchange', syncMode);
     syncMode();
+    _initCodeAsk();
 
     // On a phone the La Forge mark in the top bar opens and closes the
     // sidebar; its label and state follow the drawer however it moves.
@@ -2711,6 +2733,31 @@ const NICE = (() => {
     State.set('enabled_models', enabled);
   }
 
+  // The Mac window's buttons keep their size when the page is zoomed (View >
+  // Zoom In / Zoom Out / Actual Size), so the room left for them is 80px
+  // divided by the zoom factor (--win-btns, app.css). The factor goes on
+  // <html> as --win-zoom. The window's own width does not change with zoom
+  // and the page's does, so it is one over the other, and a change of zoom
+  // resizes the page. Read from the code: not seen on screen yet.
+  function _followWinZoom() {
+    const root = document.documentElement;
+    let shown = '';
+    const sync = () => {
+      const factor = window.outerWidth / window.innerWidth;
+      // Zoom runs from 25% to 500%. Anything else is no reading (a window
+      // with no width yet), and the last one stays.
+      if (!Number.isFinite(factor) || factor < 0.25 || factor > 5) return;
+      // Two places: the page's width is whole px, so a third would flicker
+      // as the window is dragged.
+      const zoom = String(Math.round(factor * 100) / 100);
+      if (zoom === shown) return;
+      shown = zoom;
+      root.style.setProperty('--win-zoom', zoom);
+    };
+    window.addEventListener('resize', sync);
+    sync();
+  }
+
   /* ── Init ── */
   function init() {
     _initErrorHandlers();
@@ -2718,6 +2765,7 @@ const NICE = (() => {
     // corner, and its header rows move the window (app.css).
     if (window.NiceDesktop && window.NiceDesktop.isDesktop && window.NiceDesktop.platform === 'darwin') {
       document.documentElement.classList.add('desktop-mac');
+      _followWinZoom();
     }
     // The iPhone and iPad app draws the page under the status bar. The
     // banner stack, which the layout already sits below, takes the status

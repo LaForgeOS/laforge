@@ -1240,6 +1240,13 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 .app-mode-btn:hover { color:var(--text); }
 .app-mode-btn.is-on { background:var(--bg); color:var(--text); }
+/* A question waiting in Code: a dot on the switch's Code side until it is
+   answered (nice.js _initCodeAsk). The same dot as the other alerts. */
+.app-mode-btn { position:relative; }
+.app-mode-btn.is-asking::after {
+  content:""; position:absolute; top:3px; right:4px;
+  width:7px; height:7px; border-radius:50%; background:var(--dot-busy, #f97316);
+}
 .side-theme-btn {
   display:flex; align-items:center; justify-content:center;
   width:36px; height:36px; padding:0; flex-shrink:0;

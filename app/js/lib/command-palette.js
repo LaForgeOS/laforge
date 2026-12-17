@@ -94,7 +94,7 @@ const CommandPalette = (() => {
     _staticCommands().forEach(c => {
       // A command named exactly what was typed wins over any chat title.
       const exact = q && String(c.label || '').toLowerCase() === q ? 2 : 0;
-      const score = _fuzzyScore(q, c.label + ' ' + c.keywords + ' ' + (c.search || '')) + exact;
+      const score = _commandScore(q, c) + exact;
       if (score > 0 || !q) items.push({ id: c.id, label: c.label, icon: c.icon, score, type: c.kind });
     });
 
@@ -156,6 +156,38 @@ const CommandPalette = (() => {
       if (text[i] === query[qi]) qi++;
     }
     return qi === query.length ? qi : 0;
+  }
+
+  // A command's score. Its name is matched the loose way: a whole word, part
+  // of a word, or letters in order ("stg" finds Settings). Its keywords and
+  // search words only count when the typed text is one of them or starts one,
+  // and rank just under the same match in a name. Letters scattered through
+  // the keywords used to list Billing for "code" and for "alerts".
+  function _commandScore(q, c) {
+    if (!q) return 1;
+    const label = String(c.label || '');
+    const named = _fuzzyScore(q, label);
+    // Scattered letters must begin a word of the name, so "docs" does not
+    // find Keyboard Shortcuts.
+    const loose = named > 0 && named < 10;
+    const inName = loose && !_startsWord(q.charAt(0), label) ? 0 : named;
+    return Math.max(inName, _wordScore(q, (c.keywords || '') + ' ' + (c.search || '')));
+  }
+
+  function _startsWord(ch, text) {
+    return String(text).toLowerCase().split(/[^a-z0-9]+/).some(w => w.charAt(0) === ch);
+  }
+
+  // Whole words score as in _fuzzyScore less a half; the start of a word
+  // scores as "part of a word" less a half. Anything else is no match.
+  function _wordScore(query, text) {
+    const words = (t) => String(t).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(' ');
+    const q = words(query);
+    if (!q) return 0;
+    const hay = ' ' + words(text) + ' ';
+    if (hay.includes(' ' + q + ' ')) return 14.5 + q.length;
+    if (hay.includes(' ' + q)) return 9.5 + q.length;
+    return 0;
   }
 
   function _renderResults() {
