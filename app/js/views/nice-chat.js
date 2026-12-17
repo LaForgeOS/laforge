@@ -378,8 +378,11 @@ const NiceChatView = (() => {
     t.innerHTML = _connBtnHTML(chat);
     const next = t.content.firstElementChild;
     next.setAttribute('aria-expanded', btn.getAttribute('aria-expanded') || 'false');
+    // Nothing about it changed: it stays, and keeps focus if it has it.
+    if (next.outerHTML === btn.outerHTML) return false;
     if (_cmenu && _cmenu.btn === btn) _cmenu.btn = next;
     btn.replaceWith(next);
+    return true;
   }
   function _setPicked(ids) {
     const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
@@ -511,16 +514,25 @@ const NiceChatView = (() => {
     return { kind: 'connector', title: `${where}: ${_toolWords(step.action)}${failed ? ' (not done)' : ''}` };
   }
   // A call that would change something: the user says whether it goes.
-  // What it would do is shown field by field, each kept short.
+  // What it would do is shown field by field, each kept short. The model
+  // chose the fields, their order and their length, so what is left out is
+  // said: how long a shortened value is, and the names of fields not shown.
+  const APPROVE_FIELDS = 8, APPROVE_CHARS = 160, APPROVE_NAMES = 12;
   async function _approveTool(chatId, model, linked, ask, turn) {
     if (turn.stop || typeof Confirm === 'undefined') return false;
     const name = String(ask.tool || '');
     const where = linked.byTool.get(name) || 'A connector';
     const input = ask.input && typeof ask.input === 'object' ? (ask.input.input && typeof ask.input.input === 'object' ? ask.input.input : ask.input) : {};
-    const lines = Object.entries(input).slice(0, 8).map(([k, v]) => {
-      const text = typeof v === 'string' ? v : JSON.stringify(v);
-      return `${_toolWords(k)}: ${String(text).replace(/\s+/g, ' ').slice(0, 160)}${String(text).length > 160 ? '…' : ''}`;
+    const fields = Object.entries(input);
+    const lines = fields.slice(0, APPROVE_FIELDS).map(([k, v]) => {
+      const text = String(typeof v === 'string' ? v : JSON.stringify(v));
+      const flat = text.replace(/\s+/g, ' ');
+      return `${_toolWords(k)}: ${flat.slice(0, APPROVE_CHARS)}${flat.length > APPROVE_CHARS ? `… (${text.length.toLocaleString()} characters in all)` : ''}`;
     });
+    if (fields.length > APPROVE_FIELDS) {
+      const rest = fields.slice(APPROVE_FIELDS).map(([k]) => _toolWords(k).slice(0, 40));
+      lines.push(`And ${rest.length} more not shown: ${rest.slice(0, APPROVE_NAMES).join(', ')}${rest.length > APPROVE_NAMES ? `, and ${rest.length - APPROVE_NAMES} others` : ''}`);
+    }
     const chat = ChatStore.chat(chatId);
     const yes = await Confirm.ask({
       title: `Let ${_label(model)} ${_toolWords(name)} in ${where}?`,
@@ -858,7 +870,7 @@ const NiceChatView = (() => {
           <span class="nc-pane-meta">${project ? _esc(project.name) + ' · ' : ''}${_esc(_label(_chatModel(c)))}</span>
           <button type="button" class="nc-head-btn nc-pane-close" data-act="pane-close" data-id="${_attr(c.id)}" aria-label="Hide ${_attr(title)}" title="Hide">${Utils.icon('x', 'icon-xs')}</button>
         </header>
-        <div class="nc-pane-body">${msgs.map(m => _msgHTML(c, m)).join('')}</div>
+        <div class="nc-pane-body">${msgs.map(m => _msgHTML(c, m, true)).join('')}</div>
       </section>`;
   }
 
@@ -914,7 +926,10 @@ const NiceChatView = (() => {
     if (_el && _route && _route.kind === 'chat' && _shown === 'page') { _paintThread(); _paintPanes(); }
   }
 
-  function _msgHTML(chat, m) {
+  // pane: the message stands in a pane beside the conductor. Retry, Edit
+  // and a code block's panel belong to the chat's own page (the pane's
+  // title opens it), so a pane leaves them out; Copy and Read aloud stay.
+  function _msgHTML(chat, m, pane) {
     if (m.role === 'user') {
       const files = (m.files || []).length
         ? `<div class="nc-msg-files">${m.files.map(f => `<span class="nc-file">${_fileIcon(f.kind)}<span class="nc-file-name">${_esc(f.name)}</span></span>`).join('')}</div>`
@@ -924,14 +939,14 @@ const NiceChatView = (() => {
       if (m.from === 'conductor' && typeof Conductor !== 'undefined') {
         return `<div class="nc-msg nc-msg-user nc-msg-conductor" data-id="${_attr(m.id)}"><div class="nc-from">${Utils.icon('sparkle', 'icon-xs')}<span>${_esc(Conductor.name())} asked</span></div>${bubble}</div>`;
       }
-      if (_editing && _editing.chatId === chat.id && _editing.id === m.id) {
+      if (!pane && _editing && _editing.chatId === chat.id && _editing.id === m.id) {
         return `<div class="nc-msg nc-msg-user nc-msg-editing" data-id="${_attr(m.id)}">${files}
           <textarea class="nc-edit-text" aria-label="Edit your message" rows="3">${_esc(_editing.text)}</textarea>
           <div class="nc-edit-acts"><button type="button" class="btn btn-sm" data-act="edit-cancel">Cancel</button><button type="button" class="btn btn-sm btn-primary" data-act="edit-send">Send</button></div>
         </div>`;
       }
       // Edit, hidden while a reply is on its way here (_paintSend).
-      const edit = m.text
+      const edit = m.text && !pane
         ? `<div class="nc-msg-acts"><button type="button" class="nc-msg-act" data-act="edit" data-id="${_attr(m.id)}" aria-label="Edit this message">${Utils.icon('edit', 'icon-xs')}<span>Edit</span></button></div>`
         : '';
       return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}${edit}</div>`;
@@ -939,18 +954,18 @@ const NiceChatView = (() => {
     const who = `<div class="nc-who">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m, m.model || _chatModel(chat))}</div>`;
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
+    const retry = pane ? '' : `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     let body;
     if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live">${_md(_liveText(m.id))}</div>`;
     else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
     else if (m.status === 'stopped') {
-      const retry = `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
       body = String(m.text || '').trim()
         ? `<div class="nc-md">${_md(m.text)}</div><p class="nc-note nc-stopped">Stopped</p>${retry}`
         : `<p class="nc-note">Stopped.</p>${retry}`;
     }
-    else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p><button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
+    else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p>${retry}`;
     else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md">${_md(m.text)}</div>` : ''}`;
-    else body = `<div class="nc-md">${_codeActs(_md(m.text), m)}</div>${_searchHTML(m)}`;
+    else body = `<div class="nc-md">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
     // Read aloud, under a finished reply in words.
     const done = !m.status || m.status === 'stopped';
     const acts = done && String(m.text || '').trim() && _canRead() ? `<div class="nc-msg-acts nc-reply-acts">${_readActHTML(m)}</div>` : '';
@@ -976,7 +991,7 @@ const NiceChatView = (() => {
     if (b.lang === 'html' || b.lang === 'svg') return true;
     return (!b.lang || b.lang === 'xml') && /^\s*(<!doctype html|<html[\s>]|<svg[\s>])/i.test(b.code);
   }
-  function _codeActs(html, m) {
+  function _codeActs(html, m, pane) {
     const blocks = _codeBlocks(m.text);
     if (!blocks.length) return html;
     let i = -1;
@@ -988,7 +1003,7 @@ const NiceChatView = (() => {
       const preview = _previewable(b)
         ? `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('play', 'icon-xs')}<span>Preview</span></button>`
         : `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('code', 'icon-xs')}<span>Edit</span></button>`;
-      return `<div class="nc-code">${pre}<div class="nc-code-acts">${preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
+      return `<div class="nc-code">${pre}<div class="nc-code-acts">${pane ? '' : preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
     });
   }
   function _blockOf(chatId, msgId, i) {
@@ -1579,8 +1594,17 @@ const NiceChatView = (() => {
       _addFiles([...e.dataTransfer.files]);
     });
     input.addEventListener('paste', (e) => {
-      const list = [...(e.clipboardData?.files || [])];
+      const data = e.clipboardData;
+      const list = [...(data?.files || [])];
       if (!list.length) return;
+      // Cells or a paragraph copied in a spreadsheet or a document come
+      // with a picture of themselves: the words were meant, so they paste
+      // as text. A screenshot has no text, an image copied from a web page
+      // no plain text, and a copied file its name but nothing rich: those
+      // are attached.
+      const types = [...(data.types || [])];
+      const rich = types.includes('text/html') || types.includes('text/rtf');
+      if (rich && typeof data.getData === 'function' && String(data.getData('text/plain') || '').trim()) return;
       e.preventDefault();
       _addFiles(list);
     });
@@ -1716,6 +1740,9 @@ const NiceChatView = (() => {
     }
     const btn = e.target.closest('[data-act]');
     if (!btn || !_el.contains(btn)) return;
+    // A button in a pane beside the conductor acts on that pane's chat.
+    const pane = btn.closest('[data-pane]');
+    const chatId = pane ? pane.dataset.pane : (_route && _route.id);
     if (btn.dataset.act === 'new-project') newProject();
     else if (btn.dataset.act === 'instr-edit') _editInstructions(true);
     else if (btn.dataset.act === 'instr-cancel') _editInstructions(false);
@@ -1725,7 +1752,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'retry') _retry(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'temp') _toggleTemp();
     else if (btn.dataset.act === 'connectors') _toggleConnMenu(btn);
-    else if (btn.dataset.act === 'speak') _readAloud(_route.id, btn.dataset.id);
+    else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'edit-cancel') _endEdit();
     else if (btn.dataset.act === 'edit-send') _resend();
@@ -1735,7 +1762,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'image-save') _saveImage(btn.dataset.id, Number(btn.dataset.i) || 0);
     else if (btn.dataset.act === 'side') { if (_artifact) { _artifact = null; _sideOpen = true; _repaintKeepingFocus(); } else _setSide(!_sideOpen); }
     else if (btn.dataset.act === 'artifact') _openArtifact(_route.id, btn.dataset.id, btn.dataset.i);
-    else if (btn.dataset.act === 'code-copy') _copyCode(_route.id, btn.dataset.id, btn.dataset.i, btn);
+    else if (btn.dataset.act === 'code-copy') _copyCode(chatId, btn.dataset.id, btn.dataset.i, btn);
     else if (btn.dataset.act === 'artifact-close') _closeArtifact();
     else if (btn.dataset.act === 'artifact-save') { if (_saveArtifact()) _el?.querySelector('#nc-artifact-edit')?.focus({ preventScroll: true }); }
     else if (btn.dataset.act === 'artifact-revert') _revertArtifact();
@@ -2053,11 +2080,47 @@ const NiceChatView = (() => {
         if (t && chat) t.textContent = _titleOf(chat);
         return;
       }
-      if (!moved && change.type !== 'external' && change.type !== 'account' && change.type !== 'project') return;
+      // Another device's changes (ChatSync): the open chat's new messages
+      // and title are drawn in place, so the thread keeps its scroll and
+      // the prompt its text, and its model and the bar's other settings
+      // (Search, Research, Image, connectors, Effort) when those changed:
+      // the next send uses the chat's, so the bar must not show older
+      // ones. Only a change to the project in its heading redraws the page.
+      if (change.type === 'sync') {
+        const chat = ChatStore.chat(_route.id);
+        const project = chat.project_id ? ChatStore.project(chat.project_id) : null;
+        const link = _el.querySelector('.nc-head-project');
+        const shown = link ? link.getAttribute('href') + ' ' + link.textContent : '';
+        if (shown === (project ? `#/project/${encodeURIComponent(project.id)} ${project.name}` : '')) {
+          _paintThread();
+          const searched = _press('#nc-browse', _browseOn(chat));
+          _press('#nc-research', _researchOn(chat));
+          _press('#nc-image', _imageOn(chat));
+          if (_paintConnBtn() && _cmenu) _repaintConnMenu();
+          // Each menu is redrawn only if what it shows changed (it may be
+          // open). Effort follows the model, and loses Max with Search on.
+          const effort = _el.querySelector('#nc-effort');
+          const { levels, current } = _effortOptions(chat, _chatModel(chat));
+          if (_modelOptions(chat).current !== _pickedModel()) _paintModel();
+          else if (searched || (effort ? effort.dataset.value : null) !== (levels.length ? current : null)) _paintEffort();
+          _paintContext();
+          if (_route.conductor) _paintPanes();
+          return;
+        }
+      } else if (!moved && change.type !== 'external' && change.type !== 'account' && change.type !== 'project') return;
     } else if (change.type === 'message') {
       return;
     }
     _repaintKeepingFocus();
+  }
+
+  // Sets one of the bar's on/off buttons; true when that changed it.
+  function _press(q, on) {
+    const b = _el.querySelector(q);
+    const v = on ? 'true' : 'false';
+    if (!b || b.getAttribute('aria-pressed') === v) return false;
+    b.setAttribute('aria-pressed', v);
+    return true;
   }
 
   function _paintThread() {
@@ -2092,6 +2155,10 @@ const NiceChatView = (() => {
       const html = _msgHTML(chat, m);
       const cur = inner.children[i];
       if (cur && cur.dataset.id === m.id && _drawn.get(cur) === html) return;
+      // The message being edited keeps its box. Its HTML follows each key
+      // typed, and a new node would take the caret and focus with it, as
+      // often as another chat's streaming reply paints this thread.
+      if (cur && cur.dataset.id === m.id && cur.classList.contains('nc-msg-editing') && _editing && _editing.chatId === chat.id && _editing.id === m.id) return;
       const t = document.createElement('template');
       t.innerHTML = html;
       const node = t.content.firstElementChild;
@@ -2739,8 +2806,16 @@ const NiceChatView = (() => {
     _restoreAddress(typed);
   }
 
+  // The boxes a redraw rebuilds from what was typed in them: the prompt, a
+  // project's instructions and a message being edited.
+  const TYPED_BOXES = ['#nc-input', '#nc-instr-text', '.nc-edit-text'];
   function _repaintKeepingFocus() {
-    const focused = document.activeElement && document.activeElement.id === 'nc-input';
+    // The one being typed in keeps its caret and scroll as well as focus:
+    // a box rebuilt from HTML has its caret at the start, so the next
+    // words typed would land in front of those already there.
+    const act = document.activeElement;
+    const sel = act && act.matches ? TYPED_BOXES.find(q => act.matches(q)) : null;
+    const typing = sel && { sel, start: act.selectionStart, end: act.selectionEnd, dir: act.selectionDirection, top: act.scrollTop };
     const typed = _typedAddress();
     const box = _el && _el.querySelector('#nc-artifact-edit');
     const editing = box && { focused: document.activeElement === box, start: box.selectionStart, end: box.selectionEnd, top: box.scrollTop };
@@ -2748,7 +2823,12 @@ const NiceChatView = (() => {
     const asking = ask && { value: ask.value, focused: document.activeElement === ask };
     _paint();
     _restoreAddress(typed);
-    if (focused) _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+    const again = typing && _el && _el.querySelector(typing.sel);
+    if (again) {
+      again.focus({ preventScroll: true });
+      try { again.setSelectionRange(typing.start, typing.end, typing.dir || 'none'); } catch {}
+      again.scrollTop = typing.top;
+    }
     const box2 = editing && _el.querySelector('#nc-artifact-edit');
     if (box2) { box2.scrollTop = editing.top; try { box2.setSelectionRange(editing.start, editing.end); } catch {} if (editing.focused) box2.focus({ preventScroll: true }); }
     const ask2 = asking && _el.querySelector('#nc-artifact-ask-text');
@@ -2789,7 +2869,8 @@ const NiceChatView = (() => {
     if (!pending) return;
     // Open at once, before any text: other tabs leave a reply on its way be.
     ChatStore.saveDraft(chatId, pending.id, '');
-    const turn = { stop: false };
+    // uid: the account it began in (see the delete listener below).
+    const turn = { stop: false, uid: _uid() };
     _turns.set(chatId, turn);
     if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
 
@@ -3123,7 +3204,27 @@ const NiceChatView = (() => {
     if (last) _clearLive(last.id);
     if (last) _stoppedBy.set(last.id, turn);
     if (last) ChatStore.updateMessage(chatId, last.id, { status: 'stopped', text: partial });
-    if (_el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(ChatStore.chat(chatId));
+    // The chat may be gone (deleted mid-reply, below): nothing to paint.
+    const chat = ChatStore.chat(chatId);
+    if (chat && _el && _route && _route.kind === 'chat' && _route.id === chatId) _paintSend(chat);
+  }
+
+  // A chat deleted while its reply is being written stops the reply, so
+  // nothing more of it is asked for or charged: deleted from its menu, from
+  // the sidebar on any page (so this listens whether or not the view is on
+  // screen), with its project, or on another device (a sync). Archiving a
+  // chat and changing account stop nothing: after an account change the
+  // store holds the other account's chats, so a reply begun in the first
+  // one is not "deleted" by what is synced or deleted there, and finishes
+  // if the user comes back to it.
+  const _uid = () => (State.get('user') || {}).id || null;
+  if (typeof document !== 'undefined') {
+    document.addEventListener(ChatStore.EVENT, (e) => {
+      const change = e.detail || {};
+      if (!change.deleted && change.type !== 'sync') return;
+      const uid = _uid();
+      for (const [id, turn] of [..._turns]) if (turn.uid === uid && !ChatStore.chat(id)) _stop(id);
+    });
   }
 
   /* ── What the conductor has done in other chats ──

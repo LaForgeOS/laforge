@@ -3300,5 +3300,406 @@ describe('NiceChatView, connectors', () => {
     const steps = [...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim());
     expect(steps).toEqual(['Gmail: gmail search', 'Gmail: gmail send (not done)']);
   });
+
+  it('says which fields are not shown and how long a shortened one is', async () => {
+    const ask = vi.fn(async () => true);
+    globalThis.Confirm = { ask };
+    onTestFinished(() => { delete globalThis.Confirm; });
+    const c = ChatStore.createChat();
+    ChatStore.setChatConnectors(c.id, ['c-gmail']);
+    const input = { to: 'sam@example.com', subject: 'Hi', body: 'Dear Sam, ' + 'x'.repeat(1230), a: 1, b: 2, c: 3, d: 4, e: 5, bcc: 'else@example.com', reply_to: 'r@example.com' };
+    AgentExecutor.converse = (blueprint, opts) => ({
+      send: async () => {
+        await opts.onApprovalNeeded({ tool: 'gmail_send', input });
+        await opts.onApprovalNeeded({ tool: 'gmail_send', input: { to: 'sam@example.com', body: 'Short' } });
+        return { text: 'Sent.', done: true };
+      },
+    });
+    mount('/chat/' + c.id, { id: c.id });
+    type('Write to Sam');
+    send();
+    await settle();
+    const message = ask.mock.calls[0][0].message;
+    expect(message).toContain('to: sam@example.com');
+    expect(message).toContain('body: Dear Sam, ' + 'x'.repeat(150) + '… (1,240 characters in all)');
+    expect(message).toContain('e: 5');
+    expect(message).not.toContain('else@example.com');
+    expect(message.split('\n').at(-1)).toBe('And 2 more not shown: bcc, reply to');
+    // A call that fits says nothing more.
+    expect(ask.mock.calls[1][0].message).toMatch(/to: sam@example\.com\nbody: Short$/);
+  });
 });
 
+
+describe('NiceChatView, a box being typed in keeps its place', () => {
+  it('leaves a message being edited alone while another chat\'s reply streams', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const a = ChatStore.createChat();
+    const b = ChatStore.createChat();
+    const q = ChatStore.addMessage(b.id, { role: 'user', text: 'Name a cafe' });
+    ChatStore.addMessage(b.id, { role: 'assistant', text: 'Bean There', model: 'grok-4-3' });
+    mount('/chat/' + a.id, { id: a.id });
+    release = 'hold';
+    type('A long story, please');
+    send();
+    await flush();
+    calls[0].opts.onDelta('Once');
+    mocks.Router.navigate('#/chat/' + encodeURIComponent(b.id));
+    el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`).click();
+    const box = el.querySelector('.nc-edit-text');
+    expect(document.activeElement).toBe(box);
+    box.value = 'Name a bakery';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    box.setSelectionRange(6, 6);
+    // The other chat's reply moves on: this thread is painted again.
+    calls[0].opts.onDelta('Once upon');
+    await new Promise(r => setTimeout(r, 30));
+    expect(el.querySelector('.nc-edit-text')).toBe(box);
+    expect(document.activeElement).toBe(box);
+    expect(box.selectionStart).toBe(6);
+    // Cancel still puts the message back as it was.
+    el.querySelector('[data-act="edit-cancel"]').click();
+    expect(el.querySelector('.nc-edit-text')).toBeNull();
+    expect(el.querySelector(`.nc-msg[data-id="${q.id}"] .nc-bubble`).textContent).toBe('Name a cafe');
+    release();
+    await settle();
+  });
+
+  it('keeps the caret where it was in the prompt when the whole page is redrawn', () => {
+    const p = ChatStore.createProject('Shop');
+    const c = ChatStore.createChat({ projectId: p.id, title: 'Prices' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+    mount('/chat/' + c.id, { id: c.id });
+    const box = type('and then compare it with last year');
+    box.focus();
+    box.setSelectionRange(8, 12);
+    // Its project is renamed (the sidebar, another tab): a full redraw.
+    ChatStore.renameProject(p.id, 'Shop two');
+    const now = el.querySelector('#nc-input');
+    expect(now).not.toBe(box);
+    expect(el.querySelector('.nc-head-project').textContent).toBe('Shop two');
+    expect(document.activeElement).toBe(now);
+    expect(now.value).toBe('and then compare it with last year');
+    expect([now.selectionStart, now.selectionEnd]).toEqual([8, 12]);
+  });
+
+  it('keeps focus and the caret in a project\'s instructions, and in a message being edited, through a redraw', () => {
+    const p = ChatStore.createProject('Shop');
+    mount('/project/' + p.id, { id: p.id });
+    el.querySelector('[data-act="instr-edit"]').click();
+    const box = el.querySelector('#nc-instr-text');
+    box.value = 'Answer as our head roaster.';
+    box.dispatchEvent(new Event('input'));
+    box.setSelectionRange(6, 6);
+    ChatStore.renameProject(p.id, 'Shop two');
+    const now = el.querySelector('#nc-instr-text');
+    expect(now).not.toBe(box);
+    expect(document.activeElement).toBe(now);
+    expect(now.value).toBe('Answer as our head roaster.');
+    expect(now.selectionStart).toBe(6);
+
+    const c = ChatStore.createChat({ projectId: p.id });
+    const q = ChatStore.addMessage(c.id, { role: 'user', text: 'Name a cafe' });
+    mocks.Router.navigate('#/chat/' + encodeURIComponent(c.id));
+    el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`).click();
+    const edit = el.querySelector('.nc-edit-text');
+    edit.value = 'Name a bakery';
+    edit.dispatchEvent(new Event('input', { bubbles: true }));
+    edit.setSelectionRange(4, 4);
+    ChatStore.renameProject(p.id, 'Shop three');
+    const edit2 = el.querySelector('.nc-edit-text');
+    expect(edit2).not.toBe(edit);
+    expect(document.activeElement).toBe(edit2);
+    expect(edit2.value).toBe('Name a bakery');
+    expect(edit2.selectionStart).toBe(4);
+  });
+});
+
+describe('NiceChatView, a reply whose chat goes', () => {
+  async function held(chat) {
+    mount('/chat/' + chat.id, { id: chat.id });
+    release = 'hold';
+    type('A long story, please');
+    send();
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].opts.shouldStop()).toBe(false);
+    return calls[0];
+  }
+
+  it('stops the reply when its chat is deleted', async () => {
+    const c = ChatStore.createChat();
+    const call = await held(c);
+    ChatStore.deleteChat(c.id);
+    expect(call.opts.shouldStop()).toBe(true);
+    // The page went back to NICE, and the late reply is dropped.
+    expect(path).toBe('/');
+    release();
+    await settle();
+    expect(ChatStore.chat(c.id)).toBeFalsy();
+  });
+
+  it('stops it when the chat is deleted from another page, and when its project is', async () => {
+    const p = ChatStore.createProject('Shop');
+    const c = ChatStore.createChat({ projectId: p.id });
+    const call = await held(c);
+    // The sidebar deletes from any page: the chat view is not on screen.
+    NiceChatView.destroy();
+    ChatStore.deleteProject(p.id);
+    expect(call.opts.shouldStop()).toBe(true);
+    release();
+    await settle();
+  });
+
+  it('stops it when another device deleted the chat', async () => {
+    const c = ChatStore.createChat();
+    const call = await held(c);
+    ChatStore.applySync([{ kind: 'chat', id: c.id, deleted: true }]);
+    expect(call.opts.shouldStop()).toBe(true);
+    release();
+    await settle();
+  });
+
+  it('lets it finish when the chat is only archived, or another chat is deleted', async () => {
+    const c = ChatStore.createChat();
+    const other = ChatStore.createChat();
+    const call = await held(c);
+    ChatStore.deleteChat(other.id);
+    ChatStore.archiveChat(c.id, true);
+    expect(call.opts.shouldStop()).toBe(false);
+    replies = [{ text: 'The end.', done: true }];
+    release();
+    await settle();
+    expect(ChatStore.messages(c.id)[1]).toMatchObject({ text: 'The end.' });
+  });
+
+  it('lets it finish when the account changed and came back, whatever was synced or deleted in the other one', async () => {
+    const c = ChatStore.createChat();
+    const call = await held(c);
+    call.opts.onDelta('Once upon a time');
+    State.set('user', { id: 'u2', email: 'other@test.com' });
+    // The other account's own chats: one arrives from another device, one is deleted.
+    ChatStore.applySync([{ kind: 'chat', id: 'zzz', data: { chat: { id: 'zzz', title: 'x' }, messages: [] } }]);
+    ChatStore.deleteChat(ChatStore.createChat().id);
+    expect(call.opts.shouldStop()).toBe(false);
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    replies = [{ text: 'The end.', done: true }];
+    release();
+    await settle();
+    expect(call.opts.shouldStop()).toBe(false);
+    const last = ChatStore.messages(c.id).at(-1);
+    expect(last.text).toBe('The end.');
+    expect(last.status).toBeFalsy();
+  });
+
+  it('still stops it when the chat is deleted after the account came back', async () => {
+    const c = ChatStore.createChat();
+    const call = await held(c);
+    State.set('user', { id: 'u2', email: 'other@test.com' });
+    ChatStore.applySync([{ kind: 'chat', id: 'zzz', data: { chat: { id: 'zzz', title: 'x' }, messages: [] } }]);
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    expect(call.opts.shouldStop()).toBe(false);
+    ChatStore.deleteChat(c.id);
+    expect(call.opts.shouldStop()).toBe(true);
+    release();
+    await settle();
+  });
+});
+
+describe('NiceChatView, the chats beside the conductor', () => {
+  function withPane() {
+    ChatStore.conductorChat(true);
+    const c = ChatStore.createChat({ title: 'Roast notes' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Name a cafe' });
+    const code = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n```js\nconst a = 1;\n```\n', model: 'gemini-2-5-flash' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'And another' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'It failed', model: 'gemini-2-5-flash', status: 'error' });
+    ChatStore.showConductorPane(c.id);
+    return { c, code };
+  }
+
+  it('offers in a pane only what works there: no Retry, Edit or code panel', () => {
+    const { c } = withPane();
+    mount('/nice');
+    const pane = el.querySelector(`[data-pane="${c.id}"]`);
+    expect(pane.querySelectorAll('.nc-msg')).toHaveLength(4);
+    expect(pane.querySelector('[data-act="retry"]')).toBeNull();
+    expect(pane.querySelector('[data-act="edit"]')).toBeNull();
+    expect(pane.querySelector('[data-act="artifact"]')).toBeNull();
+    // The chat itself still has them.
+    mocks.Router.navigate('#/chat/' + encodeURIComponent(c.id));
+    for (const act of ['retry', 'edit', 'artifact', 'code-copy']) expect(el.querySelector(`[data-act="${act}"]`)).toBeTruthy();
+  });
+
+  it('copies a pane\'s code and reads a pane\'s reply aloud', async () => {
+    const { c, code } = withPane();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const spoken = [];
+    globalThis.CoreVoice = { canSpeak: () => true, isLocal: () => true, getConfig: () => ({ provider: 'phonon', label: 'NICE' }), speak: (text) => { spoken.push(text); }, stop: vi.fn() };
+    onTestFinished(() => { delete globalThis.CoreVoice; });
+    mount('/nice');
+    const pane = () => el.querySelector(`[data-pane="${c.id}"]`);
+    pane().querySelector('[data-act="code-copy"]').click();
+    await flush();
+    expect(writeText).toHaveBeenCalledWith('const a = 1;');
+    const speak = () => pane().querySelector(`.nc-msg[data-id="${code.id}"] [data-act="speak"]`);
+    speak().click();
+    expect(spoken).toHaveLength(1);
+    expect(spoken[0]).toContain('Here:');
+    expect(speak().getAttribute('aria-pressed')).toBe('true');
+    expect(speak().textContent).toBe('Stop reading');
+  });
+});
+
+describe('NiceChatView, a chat changed on another device', () => {
+  it('draws the messages and title a sync brought into the open chat', () => {
+    const c = ChatStore.createChat({ title: 'Cafes' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'One' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'A' });
+    mount('/chat/' + c.id, { id: c.id });
+    const box = type('half a thought');
+    const remote = JSON.parse(JSON.stringify(ChatStore.syncItems().find(x => x.id === c.id)));
+    remote.data.messages.push({ id: 'r1', role: 'user', text: 'From the phone', model: null, created_at: new Date().toISOString() });
+    remote.data.messages.push({ id: 'r2', role: 'assistant', text: 'Phone answer', model: 'grok-4-3', created_at: new Date().toISOString() });
+    remote.data.chat.title = 'Renamed on the phone';
+    remote.data.chat.model = 'grok-4-3';
+    ChatStore.applySync([remote]);
+    expect([...el.querySelectorAll('.nc-thread-inner .nc-msg')].map(n => n.dataset.id).slice(2)).toEqual(['r1', 'r2']);
+    expect(el.querySelector('.nc-title').textContent).toBe('Renamed on the phone');
+    // The model it now uses shows too, and the box being typed in is not rebuilt.
+    expect(el.querySelector('#nc-model-wrap').textContent).toContain('Grok 4.3');
+    expect(el.querySelector('#nc-input')).toBe(box);
+    expect(box.value).toBe('half a thought');
+    // A sync that changes no model leaves the picker as it is (it may be open).
+    const picker = el.querySelector('#nc-model');
+    const first = el.querySelector('.nc-thread-inner .nc-msg');
+    remote.data.messages.push({ id: 'r3', role: 'user', text: 'More', model: null, created_at: new Date().toISOString() });
+    ChatStore.applySync([remote]);
+    expect(el.querySelectorAll('.nc-thread-inner .nc-msg')).toHaveLength(5);
+    expect(el.querySelector('#nc-model')).toBe(picker);
+    expect(el.querySelector('.nc-thread-inner .nc-msg')).toBe(first);
+  });
+
+  it('shows the Search, Research, Image and connector settings a sync changed, so the next send is what the bar says', async () => {
+    State.set('mcp_connections', [{ id: 'c-gmail', name: 'Gmail', catalog_id: 'google-gmail', status: 'connected', available_tools: ['gmail_search'] }]);
+    globalThis.ToolRegistry = { register: () => {}, deregister: () => {} };
+    onTestFinished(() => { State.set('mcp_connections', null); delete globalThis.ToolRegistry; });
+    const c = ChatStore.createChat({ title: 'Cafes' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'One' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'A' });
+    mount('/chat/' + c.id, { id: c.id });
+    const box = type('half a thought');
+    const pressed = (id) => el.querySelector(id).getAttribute('aria-pressed');
+    const sync = (change) => {
+      const remote = JSON.parse(JSON.stringify(ChatStore.syncItems().find(x => x.id === c.id)));
+      Object.assign(remote.data.chat, change);
+      ChatStore.applySync([remote]);
+    };
+    expect([pressed('#nc-browse'), pressed('#nc-research'), pressed('#nc-image')]).toEqual(['false', 'false', 'false']);
+    sync({ research: true, browse: true, connectors: ['c-gmail'] });
+    expect([pressed('#nc-browse'), pressed('#nc-research'), pressed('#nc-image')]).toEqual(['true', 'true', 'false']);
+    expect(el.querySelector('#nc-connectors').getAttribute('aria-label')).toBe('Connectors, 1 on');
+    const first = el.querySelector('.nc-thread-inner .nc-msg');
+    sync({ research: false, image: true });
+    expect([pressed('#nc-browse'), pressed('#nc-research'), pressed('#nc-image')]).toEqual(['true', 'false', 'true']);
+    // Drawn in place: the thread and the box being typed in are not rebuilt.
+    expect(el.querySelector('.nc-thread-inner .nc-msg')).toBe(first);
+    expect(el.querySelector('#nc-input')).toBe(box);
+    expect(box.value).toBe('half a thought');
+    // A sync that changes none of them leaves the connectors button alone (it may hold focus).
+    const conn = el.querySelector('#nc-connectors');
+    conn.focus();
+    sync({ title: 'Renamed on the phone' });
+    expect(el.querySelector('#nc-connectors')).toBe(conn);
+    expect(document.activeElement).toBe(conn);
+    // Research turned on elsewhere shows before the send that costs more.
+    sync({ research: true, image: false });
+    expect(pressed('#nc-research')).toBe('true');
+    send();
+    await settle();
+    expect(calls[0].opts.tools).toEqual(expect.arrayContaining(['nice-research-web-1', 'nice-research-read-1']));
+  });
+
+  it('shows the Effort a sync changed, and drops Max when a sync turned Search on', () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat({ title: 'Cafes' });
+    ChatStore.setChatModel(c.id, 'grok-4-3');
+    ChatStore.addMessage(c.id, { role: 'user', text: 'One' });
+    mount('/chat/' + c.id, { id: c.id });
+    const sync = (change) => {
+      const remote = JSON.parse(JSON.stringify(ChatStore.syncItems().find(x => x.id === c.id)));
+      Object.assign(remote.data.chat, change);
+      ChatStore.applySync([remote]);
+    };
+    const values = () => [...el.querySelectorAll('#nc-effort .bp-cselect-option')].map(o => o.dataset.value);
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('High');
+    sync({ effort: 'low' });
+    expect(el.querySelector('#nc-effort .bp-cselect-label').textContent).toBe('Low');
+    // Nothing of it changed: the menu is left as it is (it may be open).
+    const menu = el.querySelector('#nc-effort');
+    sync({ title: 'Renamed on the phone' });
+    expect(el.querySelector('#nc-effort')).toBe(menu);
+    expect(values()).toContain('max');
+    sync({ browse: true });
+    expect(values()).not.toContain('max');
+  });
+
+  it('redraws the heading when a sync moved the open chat to another project', () => {
+    const p = ChatStore.createProject('Shop');
+    const c = ChatStore.createChat({ title: 'Cafes' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'One' });
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelector('.nc-head-project')).toBeNull();
+    const remote = JSON.parse(JSON.stringify(ChatStore.syncItems().find(x => x.id === c.id)));
+    remote.data.chat.project_id = p.id;
+    ChatStore.applySync([remote]);
+    expect(el.querySelector('.nc-head-project').textContent).toBe('Shop');
+  });
+
+  it('follows a synced chat in a pane beside the conductor', () => {
+    ChatStore.conductorChat(true);
+    const c = ChatStore.createChat({ title: 'Cafes' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'One' });
+    ChatStore.showConductorPane(c.id);
+    mount('/nice');
+    const remote = JSON.parse(JSON.stringify(ChatStore.syncItems().find(x => x.id === c.id)));
+    remote.data.messages.push({ id: 'r2', role: 'assistant', text: 'Phone answer', model: null, created_at: new Date().toISOString() });
+    ChatStore.applySync([remote]);
+    expect(el.querySelector(`[data-pane="${c.id}"] .nc-msg[data-id="r2"]`)).toBeTruthy();
+  });
+});
+
+describe('NiceChatView, pasting', () => {
+  const png = () => new File(['x'], 'image.png', { type: 'image/png' });
+  function paste(data) {
+    const e = new Event('paste', { bubbles: true, cancelable: true });
+    e.clipboardData = { files: data.files || [], types: data.types || [], getData: (t) => (data.text && data.text[t]) || '' };
+    el.querySelector('#nc-input').dispatchEvent(e);
+    return e;
+  }
+
+  it('lets text paste as text when the clipboard also holds a picture of it', async () => {
+    mount('/');
+    // Cells copied in a spreadsheet: the text, its HTML and a rendering.
+    const cells = paste({ files: [png()], types: ['text/plain', 'text/html', 'Files'], text: { 'text/plain': 'a\tb', 'text/html': '<table><tr><td>a</td><td>b</td></tr></table>' } });
+    expect(cells.defaultPrevented).toBe(false);
+    const rtf = paste({ files: [png()], types: ['text/plain', 'text/rtf', 'Files'], text: { 'text/plain': 'A paragraph' } });
+    expect(rtf.defaultPrevented).toBe(false);
+    await settle();
+    expect(el.querySelector('#nc-files .nc-file')).toBeNull();
+  });
+
+  it('still attaches a screenshot, a copied web image and a copied file', async () => {
+    mount('/');
+    expect(paste({ files: [png()], types: ['Files'] }).defaultPrevented).toBe(true);
+    // Copy image on a web page: HTML for the <img>, no words.
+    expect(paste({ files: [new File(['x'], 'web.png', { type: 'image/png' })], types: ['text/html', 'Files'], text: { 'text/html': '<img src="x.png">' } }).defaultPrevented).toBe(true);
+    // A file copied in a file manager: its name as text, nothing rich.
+    expect(paste({ files: [new File(['a,b'], 'data.csv', { type: 'text/csv' })], types: ['text/plain', 'Files'], text: { 'text/plain': 'data.csv' } }).defaultPrevented).toBe(true);
+    await settle();
+    expect([...el.querySelectorAll('#nc-files .nc-file-name')].map(n => n.textContent)).toEqual(['image.png', 'web.png', 'data.csv']);
+    // Plain text alone is the browser's to paste.
+    expect(paste({ types: ['text/plain'], text: { 'text/plain': 'words' } }).defaultPrevented).toBe(false);
+  });
+});

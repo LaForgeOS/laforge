@@ -7,7 +7,7 @@
  *   - "Continue this chat" copies it into the reader's chats.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 const mocks = installViewMocks();
@@ -61,6 +61,17 @@ describe('ChatShare', () => {
     const r = await ChatShare.link(chat, messages);
     expect(r.url).toContain('#/shared/');
     expect(r.long).toBe(false);
+  });
+
+  it('makes a link to the site from the desktop app, whose own address opens nowhere else', async () => {
+    onTestFinished(() => { delete window.NiceDesktop; });
+    const here = await ChatShare.link(chat, messages);
+    expect(here.url.startsWith(location.origin + location.pathname + '#/shared/')).toBe(true);
+    window.NiceDesktop = { isDesktop: true };
+    const desk = await ChatShare.link(chat, messages);
+    expect(desk.url.startsWith('https://laforgeos.com/app/#/shared/')).toBe(true);
+    // The same chat either way.
+    expect(desk.url.split('#/shared/')[1]).toBe(here.url.split('#/shared/')[1]);
   });
 });
 

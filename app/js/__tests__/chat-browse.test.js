@@ -95,6 +95,29 @@ describe('ChatBrowse.describe', () => {
   });
 });
 
+describe('ChatBrowse.addressesIn', () => {
+  it('keeps the brackets that are part of an address, and drops the ones around it', async () => {
+    expect(ChatBrowse.addressesIn('See https://en.wikipedia.org/wiki/Mercury_(planet).')).toEqual(['https://en.wikipedia.org/wiki/Mercury_(planet)']);
+    expect(ChatBrowse.addressesIn('https://example.com/a?q=(x)&b=1 and https://learn.test/string.format(v=vs.110)!')).toEqual(['https://example.com/a?q=(x)&b=1', 'https://learn.test/string.format(v=vs.110)']);
+    expect(ChatBrowse.addressesIn('(see https://example.com/a)')).toEqual(['https://example.com/a']);
+    expect(ChatBrowse.addressesIn('(see https://example.com/a.), then')).toEqual(['https://example.com/a']);
+    expect(ChatBrowse.addressesIn('[x](https://example.com/a) [y](https://en.wikipedia.org/wiki/Mercury_(planet)).')).toEqual(['https://example.com/a', 'https://en.wikipedia.org/wiki/Mercury_(planet)']);
+    expect(ChatBrowse.addressesIn('[x](https://example.com/a)and more')).toEqual(['https://example.com/a']);
+    // An address that follows a bracketed one with nothing between them is found too.
+    const both = ['https://a.com/1', 'https://b.com/2'];
+    expect(ChatBrowse.addressesIn('Compare (https://a.com/1),(https://b.com/2)')).toEqual(both);
+    expect(ChatBrowse.addressesIn('(https://a.com/1)/(https://b.com/2)')).toEqual(both);
+    expect(ChatBrowse.addressesIn('Read both:(https://a.com/1);https://b.com/2')).toEqual(both);
+    expect(ChatBrowse.addressesIn('https://a.com/1)|https://b.com/2')).toEqual(both);
+    expect(ChatBrowse.addressesIn('[a](https://a.com/1)[b](https://b.com/2)')).toEqual(both);
+    expect(ChatBrowse.addressesIn('(https://en.wikipedia.org/wiki/Mercury_(planet)),(https://b.com/2)')).toEqual(['https://en.wikipedia.org/wiki/Mercury_(planet)', 'https://b.com/2']);
+    // The whole address is what the server is asked for.
+    ChatBrowse.allow(ChatBrowse.addressesIn('Summarise https://en.wikipedia.org/wiki/Mercury_(planet) please'));
+    await ChatBrowse.read('https://en.wikipedia.org/wiki/Mercury_(planet)');
+    expect(fetchPage).toHaveBeenCalledWith('https://en.wikipedia.org/wiki/Mercury_(planet)');
+  });
+});
+
 describe('ChatBrowse sessions', () => {
   beforeEach(() => {
     ChatBrowse._reset();

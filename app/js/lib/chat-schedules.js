@@ -25,6 +25,7 @@ const ChatSchedules = (() => {
   const DELIVER_EVERY = 120000;
   const LOOKBACK_DAYS = 30;
   const SEEN_MAX = 2000;
+  const PAGE = 200;              // finished runs asked for in one read
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const RUN_FIELDS = 'id,schedule_id,status,manual,prompt,model,reply,error,steps,cost_micros,tokens_in,tokens_out,queued_at,finished_at';
 
@@ -161,20 +162,32 @@ const ChatSchedules = (() => {
       const c = _client(), uid = _userId();
       if (!c || !uid || typeof ChatStore === 'undefined') return 0;
       const since = new Date(Date.now() - LOOKBACK_DAYS * 86400000).toISOString();
-      const { data, error } = await c.from(RUNS)
-        .select(RUN_FIELDS + ',chat_schedules(id,title,model,connectors)')
-        .in('status', ['done', 'error']).gte('finished_at', since)
-        .order('finished_at', { ascending: true }).limit(200);
-      if (error || !Array.isArray(data) || _userId() !== uid) return 0;
       const seen = _seen(uid);
+      // Newest first, a read at a time, until a read holds nothing new.
+      // (Asked for oldest first, the newest answers waited behind every
+      // older run in the window once it held more than one read.) A device
+      // that has been away reads on until it has all it missed. If a read
+      // fails nothing is put in, so the next try starts from the same place.
+      const fresh = [], got = new Set();
+      for (let from = 0; from < SEEN_MAX; from += PAGE) {
+        const { data, error } = await c.from(RUNS)
+          .select(RUN_FIELDS + ',chat_schedules(id,title,model,connectors)')
+          .in('status', ['done', 'error']).gte('finished_at', since)
+          .order('finished_at', { ascending: false }).order('id', { ascending: false })
+          .range(from, from + PAGE - 1);
+        if (error || !Array.isArray(data) || _userId() !== uid) return 0;
+        const news = data.filter(run => !seen.has(run.id) && !got.has(run.id));
+        news.forEach(run => { got.add(run.id); fresh.push(run); });
+        if (!news.length || data.length < PAGE) break;
+      }
       let put = 0;
-      for (const run of data) {
-        if (seen.has(run.id)) continue;
+      // Oldest first, so the list of runs put in here keeps its newest.
+      for (const run of fresh.reverse()) {
         const s = run.chat_schedules || { id: run.schedule_id, title: 'Scheduled chat' };
         if (ChatStore.addScheduledRun(s, run)) put++;
         seen.add(run.id);
       }
-      if (put || data.length) _keepSeen(uid, seen);
+      if (fresh.length) _keepSeen(uid, seen);
       return put;
     })().catch(() => 0).finally(() => { _delivering = null; });
     return _delivering;

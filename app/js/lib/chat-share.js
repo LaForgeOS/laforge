@@ -87,7 +87,10 @@ const ChatShare = (() => {
   async function link(chat, messages) {
     const data = await encode(chat, messages);
     if (pack(chat, messages).m.length === 0) return { error: 'empty' };
-    const base = (typeof location !== 'undefined' ? location.origin + location.pathname : 'https://laforgeos.com/app/');
+    // The desktop app's own page (nice://app) opens nowhere else, so a link
+    // made there goes to the site.
+    const desk = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop;
+    const base = (typeof location !== 'undefined' && !desk ? location.origin + location.pathname : 'https://laforgeos.com/app/');
     const url = base + '#/shared/' + data;
     if (url.length > MAX_LINK) return { error: 'too-long' };
     return { url, long: url.length > LONG_LINK };
