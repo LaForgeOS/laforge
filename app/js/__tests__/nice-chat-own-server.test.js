@@ -392,7 +392,7 @@ describe('NiceChatView after a launch, with a model on the user\'s own server pi
       mount('/');
       expect(menu().dataset.value).toBe(MODEL);
       await settle();
-      expect(llm.models).toHaveBeenCalledWith('cx');
+      expect(llm.models).toHaveBeenCalledWith('cx', { withTotal: true });
       expect(menu().dataset.value).toBe(MODEL);
       expect(options()).toEqual(expect.arrayContaining([MODEL, 'byo:cx:m2']));
       // An old chat on the server's other model lists both too.

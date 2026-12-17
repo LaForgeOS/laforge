@@ -22,7 +22,7 @@ const OwnKeys = (() => {
   const _esc = (s) => Utils.esc(s);
   const _attr = (s) => Utils.escAttr(s);
 
-  let _groups = new Map();      // provider id → { label, models: [{ id, label }], error }
+  let _groups = new Map();      // provider id → { label, models: [{ id, label }], error, total? (listed, when more than kept) }
   let _checked = false;         // a load has finished (or failed): the lists can be believed
   let _load = null;             // the load in flight, or the last one finished
   let _busy = null;             // while a load is in flight: { again }, the lists a retry asks for (null: every list)
@@ -136,7 +136,13 @@ const OwnKeys = (() => {
       let left = ask.length;
       const reads = new Map(ask.map(p => [p.id, (async () => {
         let g;
-        try { g = { label: p.label, models: await llm.models(p.id), error: null }; }
+        // total: how many the server listed, when it is more than are kept.
+        try {
+          const r = await llm.models(p.id, { withTotal: true });
+          const models = Array.isArray(r) ? r : ((r && r.models) || []);
+          const total = r && !Array.isArray(r) && Number(r.total) > models.length ? Number(r.total) : null;
+          g = { label: p.label, models, error: null, ...(total ? { total } : {}) };
+        }
         catch (e) { g = { label: p.label, models: [], error: (e && e.message) || 'Could not list models.' }; }
         if (_load !== run) return;
         next.set(p.id, g);

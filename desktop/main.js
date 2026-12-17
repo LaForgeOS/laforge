@@ -613,7 +613,7 @@ const llm = () => _llm || (_llm = createLlmHost({ file: path.join(app.getPath('u
 handle('llm:providers', () => llm().providers());
 handle('llm:set-key', (event, provider, key) => llm().setKey(provider, key));
 handle('llm:clear-key', (event, provider) => llm().clearKey(provider));
-handle('llm:models', (event, provider) => llm().models(provider));
+handle('llm:models', (event, provider, opts) => llm().models(provider, { withTotal: !!(opts && opts.withTotal === true) }));
 handle('llm:add-endpoint', (event, endpoint) => llm().addEndpoint(endpoint));
 handle('llm:chat', (event, body) => llm().chat(body));
 
