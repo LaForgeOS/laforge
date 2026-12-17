@@ -25,6 +25,20 @@ const NavCommands = (() => {
 
   // Cycle to the next built-in theme. Owned here because "Toggle Theme" is a
   // bus command now, not a palette-private thunk.
+  // Settings holds Import, and Settings is for a signed-in account. Someone
+  // on their own keys can export from here, so they can restore from here.
+  function _importData() {
+    if (typeof DataIO === 'undefined' || typeof document === 'undefined') return;
+    const pick = document.createElement('input');
+    pick.type = 'file';
+    pick.accept = '.json,application/json';
+    pick.addEventListener('change', () => {
+      const file = pick.files && pick.files[0];
+      if (file) DataIO.importData(file);
+    });
+    pick.click();
+  }
+
   function _cycleTheme() {
     if (typeof Theme === 'undefined') return;
     const themes = Theme.BUILTIN;
@@ -44,12 +58,25 @@ const NavCommands = (() => {
     };
   }
 
+  // Voice and Remote are not on every device. The palette lists each only
+  // where the sidebar or the account menu offers it too.
+  function _voiceHere() {
+    return typeof VoiceEngine !== 'undefined' && !!VoiceEngine.supported();
+  }
+  function _remoteHere() {
+    if (typeof RemoteView === 'undefined') return false;
+    const desktop = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop;
+    return !!desktop || (typeof NativeApp !== 'undefined' && NativeApp.isApp());
+  }
+
   /* Canonical command set. `route` (nav) navigates; `run` (action) fires a
      side-effect-free UI action. Routes mirror the command palette's existing
-     paths byte-for-byte so palette behavior is unchanged. */
+     paths byte-for-byte so palette behavior is unchanged. `when` (optional)
+     says whether this device offers the page; list() leaves it out if not. */
   const COMMANDS = [
     // ── Navigation ──
     { id: 'open-home',              name: 'Home',              kind: 'nav', route: '/',                      icon: '#icon-home',      skinKey: 'titles.home',       keywords: 'home chat new nice',                                     desc: 'Open the NICE chat.' },
+    { id: 'open-code',              name: 'Code',              kind: 'nav', route: '/code',                  icon: '#icon-code',      skinKey: null,                keywords: 'code folder agent terminal files',                       desc: 'Open Code.' },
     { id: 'open-wallet',            name: 'Billing',           kind: 'nav', route: '/billing',               icon: '#icon-credit-card', skinKey: null,              keywords: 'billing wallet usage balance tokens credits plan payment purchase', desc: 'Open Billing.' },
     { id: 'open-vault',             name: 'Models',            kind: 'nav', route: '/models',                icon: '#icon-brain',     skinKey: 'nav.vault',         keywords: 'models vault keys api own',                               desc: 'Open your models.' },
     { id: 'open-scheduled',         name: 'Scheduled',         kind: 'nav', route: '/scheduled',             icon: '#icon-clock',        skinKey: null,             keywords: 'scheduled schedule recurring cron daily weekly', search: 'tasks automations reminders', desc: 'Open Scheduled chats.' },
@@ -59,10 +86,16 @@ const NavCommands = (() => {
     { id: 'open-settings',          name: 'Settings',          kind: 'nav', route: '/settings',              icon: '#icon-settings',  skinKey: 'nav.settings',      keywords: 'settings preferences config',                            desc: 'Open Settings.' },
     { id: 'open-themes',            name: 'Themes',            kind: 'nav', route: '/themes',                icon: '#icon-palette',   skinKey: null,                keywords: 'themes look appearance dark light colors font',         desc: 'Open Themes.' },
     { id: 'open-theme-editor',      name: 'Theme Editor',      kind: 'nav', route: '/theme-editor',          icon: '#icon-settings',  skinKey: 'nav.theme-creator', keywords: 'theme editor creator custom colors builder',             desc: 'Open the Theme Editor.' },
+    { id: 'open-alerts',            name: 'Alerts',            kind: 'nav', route: '/alerts',                icon: '#icon-bell',      skinKey: null,                keywords: 'alerts notifications',                                   desc: 'Open Alerts.' },
+    { id: 'open-docs',              name: 'Documentation',     kind: 'nav', route: '/docs',                  icon: '#icon-help',      skinKey: null,                keywords: 'docs help guide',                                        desc: 'Open the Documentation.' },
+    { id: 'open-voice',             name: 'Voice',             kind: 'nav', route: '/voice',                 icon: '#icon-voice',     skinKey: null,                keywords: 'voice talk speak',                                       desc: 'Open Voice.',  when: _voiceHere },
+    { id: 'open-remote',            name: 'Remote',            kind: 'nav', route: '/remote',                icon: '#icon-devices',   skinKey: null,                keywords: 'remote phone pair',                                      desc: 'Open Remote.', when: _remoteHere },
     // ── UI actions ──
+    { id: 'new-chat',          name: 'New Chat',           kind: 'action', icon: '#icon-plus',      keywords: 'new chat start',                                  desc: 'Start a new chat.',                 run: () => { if (typeof NICE !== 'undefined' && NICE.newChat) NICE.newChat(); } },
     { id: 'cycle-theme',       name: 'Toggle Theme',       kind: 'action', icon: '#icon-settings',  keywords: 'theme dark light switch hud',                     desc: 'Cycle to the next theme.',          run: _cycleTheme },
     { id: 'show-shortcuts',    name: 'Keyboard Shortcuts', kind: 'action', icon: '#icon-build',     keywords: 'keyboard shortcuts help keys',                    desc: 'Show keyboard shortcuts.',          run: () => { if (typeof Keyboard !== 'undefined') Keyboard.showHelp(); } },
     { id: 'export-data',       name: 'Export Data',        kind: 'action', icon: '#icon-build',     keywords: 'export download backup data json',                desc: 'Export all your La Forge data as JSON.', run: () => { if (typeof DataIO !== 'undefined') DataIO.exportData(); } },
+    { id: 'import-data',       name: 'Import Data',        kind: 'action', icon: '#icon-build',     keywords: 'import restore backup data json',                 desc: 'Restore La Forge data from an exported file.', run: _importData },
   ];
 
   let _registered = false;
@@ -89,7 +122,7 @@ const NavCommands = (() => {
      matches. */
   function list() {
     const skinOn = typeof Skin !== 'undefined' && Skin.isActive();
-    return COMMANDS.map(c => {
+    return COMMANDS.filter(c => !c.when || c.when()).map(c => {
       const label = (skinOn && c.skinKey) ? Skin.text(c.skinKey, c.name) : c.name;
       return { id: c.id, label, keywords: c.keywords, search: c.search || '', icon: c.icon, kind: c.kind, route: c.route };
     });

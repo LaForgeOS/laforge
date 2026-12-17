@@ -157,7 +157,7 @@ const IntegrationsView = (() => {
         <div class="integrations-section">
           ${_bar === el ? toolbar : ''}
           <div class="mcp-catalog-grid" id="intg-mcp-grid">
-            ${_renderMcpCards(MCP_CATALOG, _conns(), 'grid')}
+            ${_cardsHTML()}
           </div>
           <div style="margin-top:12px">
             <button class="btn btn-sm" id="btn-add-custom-mcp"${_pending() ? ' disabled' : ''}>
@@ -195,18 +195,9 @@ const IntegrationsView = (() => {
                 <select id="mcp-transport" class="filter-select builder-select">
                   <option value="streamable-http">Streamable HTTP</option>
                   <option value="sse">SSE (Server-Sent Events)</option>
-                  <option value="stdio">Stdio</option>
                 </select>
               </div>
-              <div class="auth-field">
-                <label for="mcp-auth">Authentication</label>
-                <select id="mcp-auth" class="filter-select builder-select">
-                  <option value="none">None</option>
-                  <option value="api_key">API Key</option>
-                  <option value="oauth">OAuth</option>
-                  <option value="bearer">Bearer Token</option>
-                </select>
-              </div>
+              <p class="auth-sub">The server has to work without a sign-in, or carry its access in the URL. La Forge can't keep a separate key or token for it yet.</p>
               <div class="auth-error" id="mcp-error"></div>
               <button type="submit" class="auth-submit">Connect Server</button>
             </form>
@@ -399,6 +390,103 @@ const IntegrationsView = (() => {
         </div>
       </div>`;
     }).join('');
+  }
+
+  /* ── Custom servers ──────────────────────────────────────────────
+     A row no catalogue entry stands for: a server added with Add Custom
+     MCP, or one whose entry has left the catalogue. Each gets a card of
+     its own. Without one it was saved and shown nowhere, with no way to
+     disconnect it. */
+  function _customConns(mcps) {
+    return mcps.filter(c => !MCP_CATALOG.some(m => c.catalog_id === m.id || (c.catalog_id && c.catalog_id.startsWith(m.id + '-'))));
+  }
+
+  // The host only: the rest of a server's URL can carry its access token.
+  function _hostOf(url) {
+    try { return new URL(url).host; } catch (_) { return ''; }
+  }
+
+  const _customName = (conn) => String(conn.name || 'Custom server');
+
+  // connIds whose server is being asked for its tools.
+  const _discovering = new Set();
+
+  function _renderCustomActions(conn, sizeCls) {
+    const id = Utils.escAttr(conn.id);
+    const tools = (conn.available_tools || []).length;
+    // Chats offer a connection only once it has tools, and nothing else
+    // asks a server that listed none. The gateway reaches a server by its
+    // saved row, so a signed-out row has no one to ask. Not disabled while
+    // it asks: the cards are redrawn, and a disabled button drops the focus.
+    const asking = _discovering.has(conn.id);
+    const find = tools || !_isPersistedId(conn.id) ? '' : `<button type="button" class="btn ${sizeCls} mcp-discover-btn" data-conn-id="${id}"${asking ? ' aria-disabled="true"' : ''}>${asking ? 'Asking…' : 'Find tools'}</button>`;
+    const state = conn.status === 'error' ? '<span class="status-dot dot-r"></span> Disconnect' : '<span class="status-dot dot-g"></span> Connected';
+    return `${find}<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="" data-conn-id="${id}">${state}</button>${_renderToolsButton(conn, sizeCls)}`;
+  }
+
+  function _renderCustomCards(rows, viewMode) {
+    return rows.map(conn => {
+      const tools = conn.available_tools || [];
+      const name = _esc(_customName(conn));
+      const desc = _esc(['Custom server', _hostOf(conn.server_url)].filter(Boolean).join(' · '));
+      const icon = (cls) => `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-globe"/></svg>`;
+      if (viewMode === 'list') {
+        return `<div class="intg-list-row intg-list-row--connected" data-custom="${Utils.escAttr(conn.id)}">
+          <div class="intg-list-icon">${icon('intg-list-icon-svg')}</div>
+          <span class="intg-list-name">${name}</span>
+          <span class="intg-list-desc">${desc}${tools.length ? '' : ' · No tools yet'}</span>
+          ${_renderCustomActions(conn, 'btn-xs')}
+        </div>`;
+      }
+      return `<div class="mcp-catalog-card mcp-catalog-card--connected" data-custom="${Utils.escAttr(conn.id)}">
+        <div class="mcp-catalog-top">
+          <div class="mcp-catalog-icon">${icon('mcp-catalog-icon-svg')}</div>
+          <div class="mcp-catalog-info">
+            <span class="mcp-catalog-name">${name}${_renderScopeBadge(tools)}</span>
+            <span class="mcp-catalog-desc">${desc}</span>
+          </div>
+        </div>
+        <div class="mcp-catalog-tools">${tools.length ? _renderToolPills(tools, conn) : '<span class="mcp-tool-pill mcp-tool-pill--more">No tools yet</span>'}</div>
+        <div class="mcp-catalog-footer">
+          <span class="mcp-catalog-transport"></span>
+          <span class="mcp-catalog-acts">${_renderCustomActions(conn, 'btn-sm')}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  /* Ask a saved server for its tools (through the gateway) and say how it
+     went. A row is saved as "connected" before anything has reached the
+     server, so this answer is the first word on whether it works. */
+  async function _discoverCustom(connId, name) {
+    if (_discovering.has(connId)) return;
+    const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
+    // Pressed from the card: each redraw replaces the button, so the focus
+    // is handed to the one the card shows now.
+    const held = !!document.activeElement?.classList?.contains('mcp-discover-btn');
+    const redraw = () => {
+      _onChange();
+      if (!held || !_showing() || (document.activeElement && document.activeElement !== document.body)) return;
+      const card = [..._mounted.querySelectorAll('[data-custom]')].find(c => c.dataset.custom === connId);
+      (card?.querySelector('.mcp-discover-btn') || card?.querySelector('.mcp-disconnect-btn'))?.focus();
+    };
+    let tools = null;
+    _discovering.add(connId);
+    redraw();
+    try {
+      if (!_isPersistedId(connId) || typeof McpBridge === 'undefined') throw new Error('unavailable');
+      tools = await McpBridge.discoverTools(connId);
+    } catch (_) {
+      tools = null;
+    } finally {
+      _discovering.delete(connId);
+      redraw();
+    }
+    // Disconnected, or another account, while the server answered.
+    if (!_conns().some(c => c.id === connId)) return;
+    if (!tools) say(`Could not reach ${name}`, 'It is saved, but La Forge could not read its tools. Check the URL and that the server needs no sign-in, then press Find tools on its card.', 'error');
+    else if (!tools.length) say(`${name} has no tools`, 'The server answered and listed no tools, so chats have nothing to use. Press Find tools on its card to ask again.', 'error');
+    else say('Custom MCP Connected', `${name} is now connected to your account.`, 'system');
   }
 
   /* ── Tool classification helpers ──────────────────────────────── */
@@ -602,13 +690,22 @@ const IntegrationsView = (() => {
   /* ── Filter & View Logic ─────────────────────────────────────── */
   let _mcpView = 'grid', _mcpQ = '';
 
-  function _applyFilters(el) {
+  // The catalogue's cards, then one for each custom server.
+  function _cardsHTML() {
     let filtered = MCP_CATALOG;
-    if (_mcpQ) filtered = filtered.filter(m => (m.name + ' ' + m.desc).toLowerCase().includes(_mcpQ));
+    let custom = _customConns(_conns());
+    if (_mcpQ) {
+      filtered = filtered.filter(m => (m.name + ' ' + m.desc).toLowerCase().includes(_mcpQ));
+      custom = custom.filter(c => (_customName(c) + ' custom server ' + _hostOf(c.server_url)).toLowerCase().includes(_mcpQ));
+    }
+    return _renderMcpCards(filtered, _conns(), _mcpView) + _renderCustomCards(custom, _mcpView);
+  }
+
+  function _applyFilters(el) {
     const grid = el.querySelector('#intg-mcp-grid');
     if (grid) {
       grid.className = _mcpView === 'list' ? 'intg-list-container' : 'mcp-catalog-grid';
-      grid.innerHTML = _renderMcpCards(filtered, _conns(), _mcpView);
+      grid.innerHTML = _cardsHTML();
     }
   }
 
@@ -656,6 +753,8 @@ const IntegrationsView = (() => {
         if (mcpReconn) return _connectMcp(mcpReconn.dataset.catalogId, el, { reconnect: true });
         const mcpTools = e.target.closest('.mcp-tools-btn');
         if (mcpTools) return _openToolPicker(mcpTools.dataset.connId);
+        const mcpFind = e.target.closest('.mcp-discover-btn');
+        if (mcpFind) return _discoverCustom(mcpFind.dataset.connId, _cardName(mcpFind.dataset.connId, ''));
         const mcpDisc = e.target.closest('.mcp-disconnect-btn');
         if (mcpDisc) return _askDisconnect(mcpDisc.dataset.connId, mcpDisc.dataset.catalogId, el);
         if (e.target.closest('.intg-retry-btn')) { _loadMcps(); _paint(el); }
@@ -991,7 +1090,8 @@ const IntegrationsView = (() => {
     // The cards may have been redrawn since the dialog opened, so hand focus
     // back to whichever button the card shows now.
     if (!target || !(el instanceof Element)) return;
-    const btn = [...el.querySelectorAll('button[data-catalog-id]')].find(b => b.dataset.catalogId === target.catalogId);
+    // Custom servers all have an empty catalogue id: theirs goes by the row.
+    const btn = [...el.querySelectorAll('button[data-catalog-id]')].find(b => b.dataset.catalogId === (target.catalogId || '') && (target.catalogId || b.dataset.connId === target.connId));
     if (btn) btn.focus();
   }
 
@@ -1053,19 +1153,25 @@ const IntegrationsView = (() => {
     const name = document.getElementById('mcp-name').value.trim();
     const url = document.getElementById('mcp-url').value.trim();
     const transport = document.getElementById('mcp-transport').value;
-    const auth = document.getElementById('mcp-auth').value;
+    // The form has nowhere to enter a key or token, so none is claimed.
+    const auth = 'none';
     if (!name || !url) { errEl.textContent = 'Name and URL are required.'; return; }
 
+    // The row goes in (and gets its card) and the form closes. Whether it
+    // is connected is for the server to say: see _discoverCustom.
     const finish = (conn) => {
       _setConns([..._conns(), conn]);
       document.getElementById('modal-add-mcp')?.classList.remove('open');
       document.getElementById('mcp-custom-form')?.reset();
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Custom MCP Connected', message: `${name} is now connected to your account.`, type: 'system' });
     };
 
     const user = State.get('user');
     if (!user) {
       finish({ id: 'mc-' + Date.now(), name, server_url: url, transport, auth_type: auth, available_tools: [], status: 'connected', catalog_id: null, created_at: new Date().toISOString() });
+      // No account, so no saved row for the gateway to reach the server by.
+      // Signing in does not keep it either: the account's saved servers
+      // are loaded in place of what is on the page, so it is added again.
+      if (typeof Notify !== 'undefined') Notify.send({ title: `${name} is not saved`, message: 'You are signed out, so it is only on this page. Sign in, then add it again to use it in chats.', type: 'system' });
       return;
     }
 
@@ -1088,6 +1194,7 @@ const IntegrationsView = (() => {
       return;
     }
     finish(row);
+    await _discoverCustom(row.id, name);
   }
 
   function _openZapierConnect() {

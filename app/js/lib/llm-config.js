@@ -101,6 +101,16 @@ const LLMConfig = (() => {
     return TokenConfig.pricingFor(id);
   }
 
+  // Whether a model costs more than `primary`, in or out. Unknown rates
+  // (either side) count as not dearer.
+  function _dearerThan(primary) {
+    const own = _rates(primary);
+    return (id) => {
+      const r = own && _rates(id);
+      return !!r && (r.input > own.input || r.output > own.output);
+    };
+  }
+
   // Returns ordered fallback entries for a given primary model.
   // Only includes models the user has enabled; gemini-2-5-flash always included last.
   // Never one that costs more than the primary, in or out: the chain is in
@@ -113,11 +123,7 @@ const LLMConfig = (() => {
       ? Object.keys(enabledModels).filter(k => enabledModels[k]).map(_canonicalize)
       : [];
     const idx = CAPABILITY_CHAIN.findIndex(m => m.id === canonical);
-    const own = _rates(canonical);
-    const dearer = (id) => {
-      const r = own && _rates(id);
-      return !!r && (r.input > own.input || r.output > own.output);
-    };
+    const dearer = _dearerThan(canonical);
     return CAPABILITY_CHAIN
       .slice(idx >= 0 ? idx + 1 : 0)
       .filter(m => (m.id === 'gemini-2-5-flash' || enabled.includes(m.id)) && !dearer(m.id));
@@ -210,11 +216,22 @@ const LLMConfig = (() => {
     for (const k of Object.keys(rawEnabled)) enabledModels[_canonicalize(k)] = rawEnabled[k];
     const knowsAccess = Object.keys(enabledModels).length > 0;
     const isAccessible = (id) => id === 'gemini-2-5-flash' || !!enabledModels[id];
-    if (knowsAccess && !isAccessible(model)) {
+    // A free model that was picked is always on, as in available(): one
+    // added after the user saved their switches has no key in the map, and
+    // the menus offer it all the same. Only one TokenConfig lists:
+    // isFreeModel is also true of any id it does not know, and a model
+    // since removed (a chat saved on it) is still moved to one that is on.
+    const free = (id) => typeof TokenConfig !== 'undefined' && !!TokenConfig.getModel && !!TokenConfig.getModel(id) && TokenConfig.isFreeModel(id);
+    if (knowsAccess && !isAccessible(model) && !free(model)) {
+      // Never to one that costs more, as in buildFallbackChain: the walk is
+      // in capability order, not price order (Grok sits below Haiku at many
+      // times its price), and a chat whose model was switched off must not
+      // quietly cost more than the model it shows.
+      const dearer = _dearerThan(model);
       const idx = CAPABILITY_CHAIN.findIndex(m => m.id === model);
       const next = CAPABILITY_CHAIN
         .slice(idx >= 0 ? idx + 1 : 0)
-        .find(m => isAccessible(m.id));
+        .find(m => isAccessible(m.id) && !dearer(m.id));
       model = next ? next.id : 'gemini-2-5-flash';
     }
     params.model = model;

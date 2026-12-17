@@ -453,9 +453,13 @@ static class Program {
   /* ── The field with the keyboard ──────────────────────────────────── */
 
   // UI Automation, on a thread of its own with a time limit: an app that
-  // has stopped answering must not hang the helper.
+  // has stopped answering must not hang the helper. When nothing is read
+  // (no element has the keyboard, or reading it failed) that is an error,
+  // not an empty answer: the app must not take it for a field that is safe
+  // to type in.
   static Dictionary<string, object> FocusInfo() {
     var r = new Dictionary<string, object>();
+    bool read = false;
     var t = new Thread(delegate () {
       try {
         AutomationElement e = AutomationElement.FocusedElement;
@@ -463,12 +467,15 @@ static class Program {
         var c = e.Current;
         lock (r) {
           r["secure"] = c.IsPassword;
-          if (c.ControlType != null) r["role"] = c.ControlType.ProgrammaticName;
+          // Always a role once the element was read: the app takes an
+          // answer with none as not knowing the field, and types nothing.
+          r["role"] = c.ControlType != null ? c.ControlType.ProgrammaticName : "ControlType.Custom";
           if (!string.IsNullOrEmpty(c.Name)) r["title"] = c.Name;
           if (!string.IsNullOrEmpty(c.AutomationId)) r["identifier"] = c.AutomationId;
           if (!string.IsNullOrEmpty(c.HelpText)) r["help"] = c.HelpText;
           if (!string.IsNullOrEmpty(c.ItemStatus)) r["description"] = c.ItemStatus;
           if (!string.IsNullOrEmpty(c.LocalizedControlType)) r["label"] = c.LocalizedControlType;
+          read = true;
         }
       } catch { }
     });
@@ -476,7 +483,10 @@ static class Program {
     t.SetApartmentState(ApartmentState.MTA);
     t.Start();
     if (!t.Join(2000)) throw new Fail("The app in front did not say which field has the keyboard.");
-    lock (r) return new Dictionary<string, object>(r);
+    lock (r) {
+      if (!read) throw new Fail("The app in front did not say which field has the keyboard.");
+      return new Dictionary<string, object>(r);
+    }
   }
 
   /* ── Input ────────────────────────────────────────────────────────── */

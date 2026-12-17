@@ -169,7 +169,9 @@ const McpBridge = (() => {
                 input: { type: 'object', description: 'Tool-specific input parameters' },
               },
             },
-            execute: _createExecutor(conn.id, toolName),
+            // A tool whose own schema has a parameter called "input" takes
+            // its arguments as they come; see _createExecutor.
+            execute: _createExecutor(conn.id, toolName, !!(def.inputSchema && def.inputSchema.properties && Object.prototype.hasOwnProperty.call(def.inputSchema.properties, 'input'))),
           });
 
           // Belt-and-suspenders: register an explicit alias so the
@@ -259,7 +261,11 @@ const McpBridge = (() => {
    * Create an executor function for an MCP tool.
    * Returns a function that invokes the tool via the gateway.
    */
-  function _createExecutor(connectionId, toolName) {
+  /* `ownInput`: the tool has a parameter named "input" of its own. Other
+     tools may be called with their arguments wrapped in { input: … } (the
+     placeholder schema of a tool that gave none says so), and are unwrapped;
+     unwrapping this one would send that one parameter and drop the rest. */
+  function _createExecutor(connectionId, toolName, ownInput = false) {
     return async (input) => {
       if (typeof SB === 'undefined' || !SB.functions) {
         throw new Error('Supabase functions not available');
@@ -270,7 +276,7 @@ const McpBridge = (() => {
           action: 'invoke',
           connectionId,
           tool: toolName,
-          input: input?.input || input || {},
+          input: (ownInput ? input : (input?.input || input)) || {},
         },
       });
 

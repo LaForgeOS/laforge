@@ -65,11 +65,18 @@ const MAX_SEARCH_TIMEOUT_MS = 60000;
 const SEARCH_MAX_FILES = 20000;
 const MAX_GLOB_CHARS = 1000;
 const MAX_SEARCHES = 4;                   // running at once, per workspace
+const MAX_RUNS = 8;                       // commands running at once, per workspace
 const PATH_LOOKUP_TIMEOUT_MS = 5000;
 // After a lookup fails it is tried again after a minute, then 5, then every 30.
 const PATH_RETRY_MS = Object.freeze([60000, 300000, 1800000]);
 const PATH_START = '__NICE_PATH_START__';
 const PATH_END = '__NICE_PATH_END__';
+const ENV_START = '__NICE_ENV_START__';
+const ENV_END = '__NICE_ENV_END__';
+// What the lookup shell's environment says about that shell itself, and a
+// terminal type its profile may set for a terminal a command does not have.
+const LOOKUP_SHELL_OWN = new Set(['SHLVL', 'PWD', 'OLDPWD', '_', 'TERM']);
+const MAC_LOCALE = 'en_US.UTF-8';
 const SKIP_DIRS = ['.git', 'node_modules', '.hg', '.svn', 'dist', 'build', '.next', '.cache', 'coverage'];
 // Where the search worker keeps its counts in the shared array: one slot
 // each, then one per SKIP_DIRS name (folders of that name skipped).
@@ -87,6 +94,7 @@ const BROAD_STAT_TIMEOUT_MS = 500;        // isBroad: each folder it looks at, o
 
 let _nextRunId = 1;     // unique across workspaces, so ids never collide
 let _loginPath = null;  // PATH from the user's login shell, once a lookup has worked
+let _loginEnv = null;   // that shell's whole environment, when it printed one
 let _pathLookup = null; // the lookup in flight, shared by runs that start together
 let _pathFailedAt = 0;  // when the last lookup failed
 let _pathFailures = 0;  // lookups failed in a row
@@ -176,6 +184,8 @@ function runTag(v) {
   }
   return out;
 }
+
+const _hasBom = (buf) => buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
 
 async function _rename(from, to) {
   for (let i = 1; ; i++) {
@@ -326,13 +336,32 @@ function _parseLoginPath(out) {
   return b === -1 ? '' : s.slice(a + PATH_START.length, b);
 }
 
+/* The environment printed between the markers, as an object; null when
+   they are not both there or nothing is between them. `env -0` ends each
+   variable with a NUL, so a value may hold line breaks. */
+function _parseLoginEnv(out) {
+  const s = String(out || '');
+  const a = s.indexOf(ENV_START);
+  if (a === -1) return null;
+  const b = s.indexOf(ENV_END, a + ENV_START.length);
+  if (b === -1) return null;
+  const env = {};
+  for (const pair of s.slice(a + ENV_START.length, b).split('\0')) {
+    const eq = pair.indexOf('=');
+    if (eq > 0) env[pair.slice(0, eq)] = pair.slice(eq + 1);
+  }
+  return Object.keys(env).length ? env : null;
+}
+
 /* An app opened from the Finder gets a bare PATH (/usr/bin:/bin:…), so
-   Homebrew's node, npm and git are missing. Ask the user's shell, as an
-   interactive login shell for zsh and bash so PATH additions in .zshrc and
-   .bashrc count, and as a plain login shell when that prints nothing (an
-   rc file that execs another shell or tmux never reaches the printf). The
-   answer is kept once a lookup works. After one fails, commands get the
-   app's PATH, and the lookup, which can hold a run up to twice
+   Homebrew's node, npm and git are missing, and none of what the user's
+   profile exports (JAVA_HOME, ANDROID_HOME, GOPATH), which the terminal,
+   a login shell, does have. Ask the user's shell, as an interactive login
+   shell for zsh and bash so what .zshrc and .bashrc set counts, and as a
+   plain login shell when that prints nothing (an rc file that execs
+   another shell or tmux never reaches the printf). The answer is kept once
+   a lookup works. After one fails, commands get the app's PATH and
+   environment, and the lookup, which can hold a run up to twice
    PATH_LOOKUP_TIMEOUT_MS, is tried again after a minute, then 5 minutes,
    then every 30. */
 function _commandPath() {
@@ -347,23 +376,29 @@ function _commandPath() {
   const interactive = INTERACTIVE_SHELLS.has(path.basename(sh.file));
   _pathLookup = (async () => {
     let found = await _askShellPath(sh.file, interactive ? ['-l', '-i', '-c'] : ['-l', '-c']);
-    if (!found && interactive) found = await _askShellPath(sh.file, ['-l', '-c']);
-    if (found) _loginPath = found;
-    else {
+    if (!found.path && interactive) found = await _askShellPath(sh.file, ['-l', '-c']);
+    if (found.path) {
+      _loginPath = found.path;
+      _loginEnv = found.env;
+    } else {
       _pathFailedAt = Date.now();
       _pathFailures++;
     }
     _pathLookup = null;
-    return found || process.env.PATH || '';
+    return found.path || process.env.PATH || '';
   })();
   return _pathLookup;
 }
 
-/* One lookup: the PATH the shell prints between markers (a profile can
-   print anything around them), or '' when they do not come in time. The
-   shell gets no stdin and its own session (no terminal to grab). */
+/* One lookup: { path, env }, the PATH and the whole environment the shell
+   prints between markers (a profile can print anything around them). path
+   is '' when its markers do not come in time. env is printed first, by
+   `env` under its full name, since a profile can alias or shadow the short
+   one; where that is missing or has no -0, nothing comes between its
+   markers, env is null and the PATH alone is used, as before. The shell
+   gets no stdin and its own session (no terminal to grab). */
 function _askShellPath(file, flags) {
-  const script = `printf '${PATH_START}%s${PATH_END}' "$PATH"`;
+  const script = `printf '${ENV_START}'; /usr/bin/env -0; printf '${ENV_END}${PATH_START}%s${PATH_END}' "$PATH"`;
   return new Promise((resolve) => {
     let out = '';
     let child = null;
@@ -374,7 +409,7 @@ function _askShellPath(file, flags) {
       done = true;
       clearTimeout(timer);
       if (child && child.pid > 1) _endGroup(child.pid);
-      resolve(_parseLoginPath(out));
+      resolve({ path: _parseLoginPath(out), env: _parseLoginEnv(out) });
     };
     try {
       child = childProcess.spawn(file, [...flags, script], { env: process.env, stdio: ['ignore', 'pipe', 'ignore'], detached: true });
@@ -409,14 +444,26 @@ function _endGroup(pgid) {
 }
 
 /* Commands get the user's environment minus what only matters to the app
-   itself (Electron and Node switches that would change how tools run). */
+   itself (Electron and Node switches that would change how tools run):
+   the app's own, then on top of it what the login shell had once a lookup
+   has printed it, so a variable the profile sets or changes reads as it
+   does in the terminal. What describes the lookup shell itself is left
+   out. On a Mac a command with no locale at all gets a UTF-8 one (an app
+   opened from the Dock has none, and Ruby, perl and sort then read UTF-8
+   files as ASCII); only on a Mac, as for the terminal (pty-host.js). */
 function _commandEnv(pathVar) {
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (k.startsWith('ELECTRON_') || k === 'NODE_OPTIONS' || k.startsWith('npm_')) continue;
-    env[k] = v;
-  }
+  const take = (from, skip) => {
+    for (const [k, v] of Object.entries(from)) {
+      if (k.startsWith('ELECTRON_') || k === 'NODE_OPTIONS' || k.startsWith('npm_')) continue;
+      if (skip && skip.has(k)) continue;
+      env[k] = v;
+    }
+  };
+  take(process.env);
+  if (_loginEnv) take(_loginEnv, LOOKUP_SHELL_OWN);
   env.PATH = pathVar;
+  if (process.platform === 'darwin' && !env.LC_ALL && !env.LC_CTYPE && !env.LANG) env.LANG = MAC_LOCALE;
   return env;
 }
 
@@ -424,6 +471,7 @@ class Workspace {
   constructor(root) {
     this.root = root;
     this._procs = new Map();    // run id → record, while the command runs or its process group lingers
+    this._running = 0;          // commands started and not yet settled
     this._searches = new Set(); // searches from call to answer, each { stop }
     this._writing = new Map();           // file → its last change, while one is under way
     this._gen = 0;              // bumped by killAll: work that was on its way must not start after it
@@ -440,6 +488,32 @@ class Workspace {
     const st = await fsp.stat(real);
     if (!st.isDirectory()) throw new CodeHostError('ENOTDIR', 'Not a folder: ' + dir);
     return new Workspace(real);
+  }
+
+  /**
+   * How many times killAll has run. A caller that waits on something before
+   * it starts work here (main.js looks whether the folder is still there)
+   * reads it before and after: when it moved, the work must not start.
+   */
+  get generation() { return this._gen; }
+
+  /**
+   * True when the folder this workspace was opened on is no longer there:
+   * renamed, moved, deleted or on a drive that was unplugged, or something
+   * else now stands at its path (a file, or a link to another folder).
+   * Every call then fails in its own words ("no such file", "leads outside
+   * the workspace"), none of which says the folder itself went; main.js
+   * asks this first and says so. A folder that only could not be looked at
+   * (no permission, a network drive that did not answer) is not called
+   * gone: the call goes on and reports what it meets.
+   */
+  async gone() {
+    try {
+      if (await fsp.realpath(this.root) !== this.root) return true;
+      return !(await fsp.stat(this.root)).isDirectory();
+    } catch (e) {
+      return !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
+    }
   }
 
   /**
@@ -595,8 +669,9 @@ class Workspace {
       if (buf.length > MAX_WRITE_BYTES) return big;
       if (buf.includes(0)) return { problem: 'it contains NUL bytes', lineEnds: null };
       const lineEnds = _lineEnds(buf).kind;
-      if (!Buffer.from(buf.toString('utf8'), 'utf8').equals(buf)) return { problem: 'it is not valid UTF-8', lineEnds };
-      return { problem: null, lineEnds };
+      const bom = _hasBom(buf);
+      if (!Buffer.from(buf.toString('utf8'), 'utf8').equals(buf)) return { problem: 'it is not valid UTF-8', lineEnds, bom };
+      return { problem: null, lineEnds, bom };
     } finally {
       await fh.close();
     }
@@ -698,7 +773,11 @@ class Workspace {
    */
   async readFile(p, { offset = 0, limit = 0 } = {}) {
     const abs = await this.resolve(p);
-    const { text: raw, exact, ends } = await this._readText(abs, p);
+    const { text: withMark, exact, ends } = await this._readText(abs, p);
+    // A byte-order mark is not part of the text: it comes back as `bom`,
+    // and writeFile puts it back.
+    const bom = withMark.charCodeAt(0) === 0xfeff;
+    const raw = bom ? withMark.slice(1) : withMark;
     const lineEndings = ends.kind;
     const text = lineEndings === 'crlf' ? raw.replace(/\r\n/g, '\n') : raw;
     const lines = text === '' ? [] : text.split('\n');
@@ -716,7 +795,7 @@ class Workspace {
     });
     // The content is exactly the lines asked for, with the file's final newline when they reach the end.
     const content = slice.join('\n') + (endsWithNewline && end === total && slice.length ? '\n' : '');
-    return { path: this.rel(abs), content, encoding: exact ? 'utf8' : 'lossy', exact, lineEndings, totalLines: total, startLine: start + 1, endLine: end, linesCut: cut };
+    return { path: this.rel(abs), content, encoding: exact ? 'utf8' : 'lossy', exact, lineEndings, totalLines: total, startLine: start + 1, endLine: end, linesCut: cut, ...(bom ? { bom: true } : {}) };
   }
 
   /**
@@ -725,7 +804,9 @@ class Workspace {
    * as is one that cannot be read to check it (write-only). Over a file
    * whose every line ends in CRLF (readFile's 'crlf', valid UTF-8 or not),
    * LF line ends are written as CRLF (convertedToCrlf) unless lineEndings
-   * is 'keep'.
+   * is 'keep'. A file that starts with a byte-order mark keeps it (keptBom):
+   * readFile leaves the mark out of the text, and some Windows tools read
+   * the file wrongly without it.
    */
   /* Changes to one file run one after another: two at once would each
      read the file as it was, and the second to finish would undo the first. */
@@ -756,6 +837,7 @@ class Workspace {
       if (e.code !== 'ENOENT') throw e;
     }
     let text = content;
+    let keptBom = false;
     if (existing) {
       if (existing.isDirectory()) throw new CodeHostError('EISDIR', 'Is a folder: ' + p);
       if (!existing.isFile()) throw new CodeHostError('ENOTFILE', 'Not a regular file: ' + p);
@@ -765,11 +847,12 @@ class Workspace {
       } catch (e) {
         if (e.code !== 'EACCES' && e.code !== 'EPERM') throw e;
         if (!_flag(overwrite)) throw new CodeHostError('EACCES', `Not replacing ${p}: it cannot be read, so it cannot be checked first. Pass overwrite to replace it anyway.`);
-        checked = { problem: null, lineEnds: null };
+        checked = { problem: null, lineEnds: null, bom: false };
       }
       const { problem, lineEnds } = checked;
       if (problem && !_flag(overwrite)) throw new CodeHostError('EENCODING', `Not replacing ${p}: ${problem}, so text written over it would lose bytes. Pass overwrite to replace it anyway.`);
       if (lineEnds === 'crlf' && lineEndings !== 'keep') text = content.replace(/\r?\n/g, '\r\n');
+      if (checked.bom && text.charCodeAt(0) !== 0xfeff) { text = '\ufeff' + text; keptBom = true; }
     }
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > MAX_WRITE_BYTES) throw tooBig(bytes);
@@ -777,7 +860,7 @@ class Workspace {
     const target = path.join(dir, path.basename(abs));
     if (target !== abs) await this._refuseGit(target, p);
     await this._writeText(target, text, existing ? existing.mode : null, p);
-    return { path: this.rel(target), created: !existing, bytes, convertedToCrlf: text !== content };
+    return { path: this.rel(target), created: !existing, bytes, convertedToCrlf: text.replace(/^\ufeff/, '') !== content.replace(/^\ufeff/, ''), ...(keptBom ? { keptBom: true } : {}) };
   }
 
   /**
@@ -830,15 +913,24 @@ class Workspace {
     return { path: this.rel(abs), replacements: all ? hits.length : 1, before, after };
   }
 
-  async listDir(p = '.') {
+  /**
+   * A folder's entries, folders first, at most MAX_LIST_ENTRIES of them
+   * from entry `offset` (0-based) on. `truncated` says more come after
+   * these: the next part starts at offset + entries.length. The whole
+   * folder is sorted before it is cut, so the parts join to the whole as
+   * long as the folder stays as it is. Past the end, there are no entries.
+   */
+  async listDir(p = '.', opts) {
     const abs = await this.resolve(p);
     const entries = await fsp.readdir(abs, { withFileTypes: true });
     entries.sort((a, b) => (b.isDirectory() - a.isDirectory()) || a.name.localeCompare(b.name));
-    const out = entries.slice(0, MAX_LIST_ENTRIES).map(e => ({
+    const start = Math.min(_count(opts && typeof opts === 'object' ? opts.offset : 0), entries.length);
+    const end = Math.min(entries.length, start + MAX_LIST_ENTRIES);
+    const out = entries.slice(start, end).map(e => ({
       name: e.name,
       type: e.isDirectory() ? 'dir' : e.isSymbolicLink() ? 'link' : 'file',
     }));
-    return { path: this.rel(abs), entries: out, truncated: entries.length > MAX_LIST_ENTRIES };
+    return { path: this.rel(abs), entries: out, truncated: end < entries.length };
   }
 
   /**
@@ -962,6 +1054,10 @@ class Workspace {
     // The page can call a run off before it has an id (Stop pressed while the
     // PATH lookup is still running): then it never spawns.
     if (shouldStart && !shouldStart()) throw new CodeHostError('ESTOPPED', 'Stopped before it started.');
+    // Counted from here, with nothing awaited before the spawn, so commands
+    // asked for in one burst can't all get past the limit together.
+    if (this._running >= MAX_RUNS) throw new CodeHostError('EBUSY', `${MAX_RUNS} commands are already running; wait for one to finish or stop one.`);
+    this._running++;
     const sh = _shell();
     const win = process.platform === 'win32';
     const emit = (d) => {
@@ -980,6 +1076,7 @@ class Workspace {
       const settle = (error) => {
         if (rec.settled) return;
         rec.settled = true;
+        this._running--;
         clearTimeout(rec.timer);
         // Whatever the command left running in its group is stopped with it.
         const lingering = this._groupAlive(rec);
@@ -1197,12 +1294,13 @@ function serializeError(e) {
 
 function _resetCommandPath() {
   _loginPath = null;
+  _loginEnv = null;
   _pathLookup = null;
   _pathFailedAt = 0;
   _pathFailures = 0;
 }
 
 module.exports = {
-  Workspace, CodeHostError, serializeError, runTag, _globToRegExp, _parseLoginPath, _resetCommandPath, SEARCH_COUNT,
-  limits: { MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_LINE_CHARS, MAX_OUTPUT_CHARS, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, KILL_GRACE_MS, MAX_SEARCH_MATCHES, MAX_SEARCH_MATCHES_CAP, SEARCH_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS, MAX_SEARCHES, MAX_TAG_CHARS, MAX_GLOB_CHARS, PATH_RETRY_MS },
+  Workspace, CodeHostError, serializeError, runTag, _globToRegExp, _parseLoginPath, _parseLoginEnv, _resetCommandPath, SEARCH_COUNT,
+  limits: { MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_LINE_CHARS, MAX_LIST_ENTRIES, MAX_OUTPUT_CHARS, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, KILL_GRACE_MS, MAX_SEARCH_MATCHES, MAX_SEARCH_MATCHES_CAP, SEARCH_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS, MAX_SEARCHES, MAX_RUNS, MAX_TAG_CHARS, MAX_GLOB_CHARS, PATH_RETRY_MS },
 };

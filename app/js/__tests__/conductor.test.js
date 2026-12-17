@@ -339,3 +339,28 @@ describe('the chats beside the conductor', () => {
     expect(ChatStore.conductorPanes().map(x => x.id)).toEqual([c.id]);
   });
 });
+
+// MemoryStore.add says { error: 'storage' } when the device had no room for
+// the note (and tells the user itself). The model must hear that too, as a
+// result it can read, not as a thrown "Cannot read properties of undefined".
+describe('remember on a device whose storage is full', () => {
+  let real;
+  beforeEach(() => { loadModule('lib/memory-store.js'); });
+  afterEach(() => {
+    if (real) { localStorage.setItem = real; real = null; }
+    delete globalThis.MemoryStore;
+  });
+
+  it('says the note could not be saved', () => {
+    real = localStorage.setItem;
+    localStorage.setItem = function () { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; };
+    let r;
+    expect(() => { r = Conductor.remember({ text: 'Shop is in Leeds' }); }).not.toThrow();
+    expect(r).toEqual({ error: 'The note could not be saved: this device is out of storage.' });
+    expect(MemoryStore.list()).toEqual([]);
+  });
+
+  it('still remembers when there is room', () => {
+    expect(Conductor.remember({ text: 'Shop is in Leeds' })).toMatchObject({ remembered: 'Shop is in Leeds' });
+  });
+});

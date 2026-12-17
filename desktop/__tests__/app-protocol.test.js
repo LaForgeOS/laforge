@@ -5,7 +5,7 @@ import path from 'path';
 
 const require = createRequire(import.meta.url);
 const { EventEmitter } = require('events');
-const { resolveAppRequest, CSP, ORIGIN, cspFor, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, drivenFromOutside } = require('../app-protocol.js');
+const { resolveAppRequest, CSP, ORIGIN, cspFor, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, drivenFromOutside, DRIVING_SWITCHES } = require('../app-protocol.js');
 
 const ROOT = path.resolve('/repo');
 
@@ -164,8 +164,21 @@ describe('drivenFromOutside', () => {
   const started = (...switches) => (s) => switches.includes(s);
 
   it('says the built app was started to be driven, for each debugging switch', () => {
-    for (const s of ['remote-debugging-port', 'remote-debugging-pipe', 'inspect', 'inspect-brk']) {
+    expect(DRIVING_SWITCHES).toEqual(expect.arrayContaining(['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'inspect-port', 'inspect-publish-uid']));
+    for (const s of DRIVING_SWITCHES) {
       expect(drivenFromOutside({ packaged: true, testBuild: false, hasSwitch: started(s) })).toBe(true);
+    }
+  });
+
+  // Chromium starts the program these name as the app's own child process.
+  it('says so too for each switch that names a program for the app to start', () => {
+    for (const s of ['gpu-launcher', 'browser-subprocess-path', 'renderer-cmd-prefix', 'utility-cmd-prefix', 'ppapi-plugin-launcher', 'zygote-cmd-prefix', 'nacl-loader-cmd-prefix']) {
+      expect(DRIVING_SWITCHES).toContain(s);
+      expect(drivenFromOutside({ packaged: true, testBuild: false, hasSwitch: started(s) })).toBe(true);
+      expect(drivenFromOutside({ packaged: true, testBuild: false, hasSwitch: started('user-data-dir', s) })).toBe(true);
+      // The development app and a test build are not held to it.
+      expect(drivenFromOutside({ packaged: false, testBuild: false, hasSwitch: started(s) })).toBe(false);
+      expect(drivenFromOutside({ packaged: true, testBuild: true, hasSwitch: started(s) })).toBe(false);
     }
   });
 

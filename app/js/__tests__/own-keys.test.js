@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
 
 /* OwnKeys is loaded by setup.js. A fake window.NiceDesktop.llm, shaped like
    desktop/preload.js. */
@@ -21,7 +24,7 @@ function fakeLlm({ keys = { openai: true }, models = { openai: [{ id: 'gpt-5', l
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)); };
 
 beforeEach(() => { OwnKeys._test.reset(); localStorage.removeItem(Utils.KEYS.ownModels); delete window.NiceDesktop; });
-afterEach(() => { delete window.NiceDesktop; document.body.innerHTML = ''; });
+afterEach(() => { delete window.NiceDesktop; document.body.innerHTML = ''; vi.useRealTimers(); });
 
 describe('OwnKeys', () => {
   it('reads and makes own-key ids', () => {
@@ -163,5 +166,245 @@ describe('OwnKeys', () => {
     expect(OwnKeys.canSearch('byo:moonshot:kimi-x')).toBe(false);
     expect(OwnKeys.canSearch('byo:nvidia:nemotron')).toBe(false);
     expect(OwnKeys.canSearch('gemini-2-5-flash')).toBe(false);
+  });
+});
+
+/* A list that did not load (a server started after the app, no network at
+   launch) is asked for again, but not on every call: views call load() from
+   the event it fires. */
+describe('a model list that failed to load', () => {
+  // Only the clock is faked: the lists are read through real promises.
+  const clock = () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-16T12:00:00Z')); };
+  const later = (ms) => vi.setSystemTime(Date.now() + ms);
+  const twoKeys = () => fakeLlm({ keys: { openai: true, anthropic: true }, models: { openai: [{ id: 'gpt-5', label: 'GPT-5' }], anthropic: [{ id: 'claude-x', label: 'Claude X' }] } });
+
+  it('is asked for again once ten seconds have passed, and only that list', async () => {
+    clock();
+    const llm = twoKeys();
+    llm.models.mockImplementationOnce(async () => { throw { code: 'ENETWORK', message: 'Could not reach Anthropic: ENOTFOUND' }; });
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    expect(OwnKeys.groups().get('anthropic')).toMatchObject({ models: [], error: 'Could not reach Anthropic: ENOTFOUND' });
+    expect(llm.models).toHaveBeenCalledTimes(2);
+
+    // At once, and from the redraws the load's own event sets off: no new request.
+    await OwnKeys.load();
+    later(9000);
+    await OwnKeys.load();
+    expect(llm.models).toHaveBeenCalledTimes(2);
+
+    later(1500);
+    const heard = vi.fn();
+    document.addEventListener(OwnKeys.EVENT, heard);
+    await OwnKeys.load();
+    document.removeEventListener(OwnKeys.EVENT, heard);
+    expect(llm.models).toHaveBeenCalledTimes(3);
+    expect(llm.models.mock.calls.at(-1)).toEqual(['anthropic']);
+    expect(OwnKeys.groups().get('anthropic')).toMatchObject({ models: [{ id: 'claude-x', label: 'Claude X' }], error: null });
+    expect(OwnKeys.models().map(m => m.id)).toEqual(['byo:anthropic:claude-x', 'byo:openai:gpt-5']);
+    expect(heard).toHaveBeenCalled();
+
+    // Every list is in: nothing is asked for again, however long it has been.
+    later(60000);
+    await OwnKeys.load();
+    expect(llm.models).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps trying at that pace while it still fails, and one try serves every caller', async () => {
+    clock();
+    const llm = twoKeys();
+    const down = async (p) => { if (p === 'anthropic') throw { code: 'EKEY', message: 'Anthropic refused the key.' }; return [{ id: 'gpt-5', label: 'GPT-5' }]; };
+    llm.models.mockImplementation(down);
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    later(10000);
+    const [a, b] = [OwnKeys.load(), OwnKeys.load()];
+    expect(a).toBe(b);
+    await a;
+    expect(llm.models).toHaveBeenCalledTimes(3);
+    expect(OwnKeys.groups().get('anthropic').error).toBe('Anthropic refused the key.');
+    // The lists that loaded were kept.
+    expect(OwnKeys.models().map(m => m.id)).toEqual(['byo:openai:gpt-5']);
+    await OwnKeys.load();
+    expect(llm.models).toHaveBeenCalledTimes(3);
+    later(10000);
+    await OwnKeys.load();
+    expect(llm.models).toHaveBeenCalledTimes(4);
+  });
+
+  it('is read again, with every other list, when asked outright', async () => {
+    const llm = twoKeys();
+    llm.models.mockImplementationOnce(async () => { throw { code: 'ENETWORK', message: 'Could not reach Anthropic: ENOTFOUND' }; });
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    await OwnKeys.load(true);
+    expect(llm.models).toHaveBeenCalledTimes(4);
+    expect(OwnKeys.groups().get('anthropic').error).toBeNull();
+  });
+});
+
+/* Each key's list has its own pace. A request asks again only for its own
+   model's list (OwnKeys.ready), and that must not put off the next try of
+   another key's list that failed at the same time. */
+describe('two model lists that failed to load', () => {
+  const clock = () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-16T12:00:00Z')); };
+  const later = (ms) => vi.setSystemTime(Date.now() + ms);
+  // Both keys' lists fail until `up`; `hold` keeps Anthropic's answer back until released.
+  function offline() {
+    const state = { up: false, anthropicUp: true, hold: null };
+    const llm = fakeLlm({ keys: { openai: true, anthropic: true } });
+    llm.models.mockImplementation(async (p) => {
+      if (!state.up || (p === 'anthropic' && !state.anthropicUp)) throw { code: 'ENETWORK', message: 'Could not reach ' + p };
+      if (p === 'anthropic' && state.hold) await state.hold;
+      return p === 'anthropic' ? [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }] : [{ id: 'gpt-6-luna', label: 'GPT-6 Luna' }];
+    });
+    return { llm, state };
+  }
+  beforeEach(() => {
+    localStorage.removeItem(Utils.KEYS.payWith);
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    OwnKeys.setPayWith('gpt-5-mini', 'key');
+  });
+  afterEach(() => { localStorage.removeItem(Utils.KEYS.payWith); });
+
+  it('asks for each again on the first request that needs it, one after the other', async () => {
+    clock();
+    const { llm, state } = offline();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(true);
+    expect(OwnKeys.blocked('gpt-5-mini')).toBe(true);
+    state.up = true;
+    later(11000);
+    llm.models.mockClear();
+
+    await OwnKeys.ready('claude-4-7-opus');
+    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
+    // The other key's last try was as long ago: it is not put off by this one.
+    await OwnKeys.ready('gpt-5-mini');
+    expect(llm.models.mock.calls).toEqual([['anthropic'], ['openai']]);
+    expect(OwnKeys.blocked('gpt-5-mini')).toBe(false);
+  });
+
+  it('asks for the second when its request arrives while the first is still being read', async () => {
+    clock();
+    const { llm, state } = offline();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    state.up = true;
+    let release;
+    state.hold = new Promise(r => { release = r; });
+    later(11000);
+    llm.models.mockClear();
+
+    const a = OwnKeys.ready('claude-4-7-opus');
+    const b = OwnKeys.ready('gpt-5-mini');
+    // A second request on the first key is served by the try in flight.
+    expect(OwnKeys.ready('claude-4-7-opus')).toBe(a);
+    release();
+    await a; await b;
+    expect(llm.models.mock.calls).toEqual([['anthropic'], ['openai']]);
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
+    expect(OwnKeys.blocked('gpt-5-mini')).toBe(false);
+  });
+
+  it('paces each by its own last try', async () => {
+    clock();
+    const { llm, state } = offline();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    state.up = true;
+    state.anthropicUp = false;
+    later(11000);
+    llm.models.mockClear();
+
+    // Anthropic is tried and fails again: its ten seconds start over.
+    await OwnKeys.ready('claude-4-7-opus');
+    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    later(4000);
+    await OwnKeys.ready('claude-4-7-opus');
+    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    // OpenAI's have long passed, and a plain load asks for it alone.
+    await OwnKeys.load();
+    expect(llm.models.mock.calls).toEqual([['anthropic'], ['openai']]);
+    expect(OwnKeys.blocked('gpt-5-mini')).toBe(false);
+    expect(OwnKeys.groups().get('anthropic').error).toBe('Could not reach anthropic');
+    // Anthropic again only once its own ten seconds are up.
+    later(5000);
+    await OwnKeys.load();
+    expect(llm.models).toHaveBeenCalledTimes(2);
+    later(1000);
+    state.anthropicUp = true;
+    await OwnKeys.load();
+    expect(llm.models.mock.calls.at(-1)).toEqual(['anthropic']);
+    expect(llm.models).toHaveBeenCalledTimes(3);
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
+  });
+
+  it('gives way to a full read asked for while a retry is in flight', async () => {
+    clock();
+    const { llm, state } = offline();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    state.up = true;
+    let release;
+    state.hold = new Promise(r => { release = r; });
+    later(11000);
+    llm.models.mockClear();
+
+    const a = OwnKeys.ready('claude-4-7-opus');
+    const b = OwnKeys.ready('gpt-5-mini');   // waits its turn behind the first
+    const all = OwnKeys.load(true);          // Refresh on Models › Keys
+    release();
+    await Promise.all([a, b, all]);
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
+    expect(OwnKeys.blocked('gpt-5-mini')).toBe(false);
+    // The full read served the waiting request: no third round.
+    expect(llm.models.mock.calls.filter(c => c[0] === 'openai')).toHaveLength(1);
+  });
+});
+
+/* The lists are read when the app opens if anything depends on them: a
+   model paid with a key, or a model of the user's own switched on for the
+   chat (without its list the chat's menu has no such model, and a new chat
+   goes to the default one instead). */
+describe('when the app opens', () => {
+  const file = resolve(dirname(fileURLToPath(import.meta.url)), '../lib/own-keys.js');
+  // The module as a page load runs it, apart from the one setup.js loaded.
+  const boot = () => new Function(readFileSync(file, 'utf-8') + '\nreturn OwnKeys;')();
+  const serverLlm = () => {
+    const llm = fakeLlm({ keys: {} });
+    llm.providers.mockImplementation(async () => [{ id: 'cabc12345', label: 'Ollama', hasKey: true, custom: true, base: 'http://localhost:11434/v1', keyed: false }]);
+    llm.models.mockImplementation(async () => [{ id: 'llama3.2', label: 'llama3.2' }]);
+    return llm;
+  };
+  beforeEach(() => { localStorage.removeItem(Utils.KEYS.payWith); });
+  afterEach(() => { localStorage.removeItem(Utils.KEYS.payWith); localStorage.removeItem(Utils.KEYS.ownModels); });
+
+  it('reads the lists when one of the user\'s own models is switched on, so the chat offers it', async () => {
+    const llm = serverLlm();
+    window.NiceDesktop = { llm };
+    localStorage.setItem(Utils.KEYS.ownModels, JSON.stringify(['byo:cabc12345:llama3.2']));
+    const saved = globalThis.OwnKeys;
+    try {
+      globalThis.OwnKeys = boot();
+      await flush();
+      expect(llm.providers).toHaveBeenCalledTimes(1);
+      expect(OwnKeys.checked()).toBe(true);
+      expect(LLMConfig.available()).toContain('byo:cabc12345:llama3.2');
+    } finally { globalThis.OwnKeys = saved; }
+  });
+
+  it('still reads them for a model paid with a key, and reads nothing when nothing needs them', async () => {
+    const llm = serverLlm();
+    window.NiceDesktop = { llm };
+    boot();
+    await flush();
+    expect(llm.providers).not.toHaveBeenCalled();
+    localStorage.setItem(Utils.KEYS.payWith, JSON.stringify({ 'claude-4-7-opus': 'key' }));
+    boot();
+    await flush();
+    expect(llm.providers).toHaveBeenCalledTimes(1);
   });
 });

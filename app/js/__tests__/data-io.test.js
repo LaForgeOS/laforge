@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
 
 // DataIO is loaded globally by setup.js
 
@@ -97,5 +100,194 @@ describe('DataIO', () => {
     expect(keys).toContain('nice-budget');
     expect(keys).toContain('ns-theme');
     expect(keys).not.toContain('unrelated-key');
+  });
+
+  /* ── What a file may hold, and what an import may write ── */
+
+  async function exported() {
+    let blob = null;
+    globalThis.URL.createObjectURL = vi.fn((b) => { blob = b; return 'blob:test'; });
+    globalThis.URL.revokeObjectURL = vi.fn();
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {};
+    try { globalThis.DataIO.exportData(); } finally { HTMLAnchorElement.prototype.click = click; }
+    const text = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob); });
+    return { text, keys: Object.keys(JSON.parse(text).localStorage) };
+  }
+
+  // Runs an import of `envelope` to its end: the reload, or a notice that it failed.
+  async function imported(envelope, { yes = true } = {}) {
+    const asked = [];
+    const failed = [];
+    globalThis.Confirm = { ask: async (o) => { asked.push(o.message); return yes; } };
+    const send = globalThis.Notify && globalThis.Notify.send;
+    globalThis.Notify = { send: (n) => { if (n.type === 'error') failed.push(n.message); } };
+    const reload = globalThis.DataIO._reload;
+    let reloaded = 0;
+    globalThis.DataIO._reload = () => { reloaded++; };
+    try {
+      globalThis.DataIO.importData(new File([JSON.stringify({ version: '1.0', exportDate: '2026-12-01T10:00:00Z', ...envelope })], 'x.json', { type: 'application/json' }));
+      for (let i = 0; i < 100 && !reloaded && !failed.length && !(asked.length && !yes); i++) await new Promise(r => setTimeout(r, 5));
+      await new Promise(r => setTimeout(r, 5));
+    } finally {
+      globalThis.DataIO._reload = reload;
+      if (send) globalThis.Notify = { send }; else delete globalThis.Notify;
+    }
+    return { asked, failed, reloaded };
+  }
+
+  const record = (title, text) => JSON.stringify({ v: 1, projects: [], chats: [{ id: 'c', title }], messages: { c: [{ id: 'm', role: 'user', text }] } });
+
+  it('exports the signed-in account\'s chats and notes, and no other account\'s', async () => {
+    State.set('user', { id: 'me-111', email: 'me@example.test' });
+    localStorage.setItem(Utils.KEYS.chats('me-111'), record('Mine', 'my own words'));
+    localStorage.setItem(Utils.KEYS.chatDrafts('me-111'), '{}');
+    localStorage.setItem(Utils.KEYS.memory('me-111'), '{"on":true,"items":[{"id":"m1","text":"my note"}]}');
+    localStorage.setItem('nice-schedule-runs-me-111', '["r1"]');
+    localStorage.setItem(Utils.KEYS.chats('other-222'), record('Theirs', 'their private words'));
+    localStorage.setItem(Utils.KEYS.chatDrafts('other-222'), '{"d":{"text":"their half typed reply"}}');
+    localStorage.setItem(Utils.KEYS.memory('other-222'), '{"on":true,"items":[{"id":"m1","text":"their note"}]}');
+    localStorage.setItem('nice-schedule-runs-other-222', '["their-run"]');
+    localStorage.setItem(Utils.KEYS.chats(null), record('Signed out', 'typed while signed out'));
+    localStorage.setItem(Utils.KEYS.chatModel, 'gemini-2-5-flash');
+    const { text, keys } = await exported();
+    expect(keys).toEqual(expect.arrayContaining([Utils.KEYS.chats('me-111'), Utils.KEYS.chatDrafts('me-111'), Utils.KEYS.memory('me-111'), 'nice-schedule-runs-me-111', Utils.KEYS.chatModel]));
+    expect(keys.filter(k => k.includes('other-222') || k.endsWith('-guest'))).toEqual([]);
+    expect(text).toContain('my own words');
+    for (const theirs of ['their private words', 'their half typed reply', 'their note', 'their-run', 'typed while signed out']) expect(text).not.toContain(theirs);
+  });
+
+  it('exports the signed-out record only when nobody is signed in', async () => {
+    State.set('user', null);
+    localStorage.setItem(Utils.KEYS.chats(null), record('Signed out', 'typed while signed out'));
+    localStorage.setItem(Utils.KEYS.chats('other-222'), record('Theirs', 'their private words'));
+    const { text, keys } = await exported();
+    expect(keys).toContain(Utils.KEYS.chats(null));
+    expect(keys).not.toContain(Utils.KEYS.chats('other-222'));
+    expect(text).not.toContain('their private words');
+  });
+
+  it('leaves this device\'s own records out of an export: Remote pairs, what was synced, the log, the session', async () => {
+    State.set('user', { id: 'me-111' });
+    localStorage.setItem('nice-remote-pairs', JSON.stringify([{ id: 'p1', key: 'PAIRING-KEY-256-BITS', role: 'remote', name: 'Phone' }]));
+    localStorage.setItem(Utils.KEYS.chatSync('me-111'), '{"pulled":"2026-12-01T00:00:00Z","items":{},"on":true}');
+    localStorage.setItem(Utils.KEYS.chatSync('other-222'), '{"pulled":null,"items":{},"on":true}');
+    localStorage.setItem(Utils.KEYS.auditLog, JSON.stringify([{ action: 'Signed in as someone@example.test' }]));
+    localStorage.setItem(Utils.KEYS.ephemeralSession, '1');
+    localStorage.setItem(Utils.KEYS.lastActive, '1700000000000');
+    localStorage.setItem('nice-quick-notes', '100');
+    const { text, keys } = await exported();
+    expect(keys).toEqual(['nice-quick-notes']);
+    expect(text).not.toContain('PAIRING-KEY-256-BITS');
+    expect(text).not.toContain('someone@example.test');
+  });
+
+  it('leaves out the Remote pairs under the name lib/remote.js keeps them', () => {
+    // DataIO names the key itself: if Remote renames it, this says so
+    // before a pairing key ends up in a file again.
+    const remote = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../lib/remote.js'), 'utf8');
+    expect(remote).toMatch(/const PAIRS_KEY = 'nice-remote-pairs';/);
+  });
+
+  it('imports this account\'s chats and settings, and nothing a file should not bring', async () => {
+    State.set('user', { id: 'me-111' });
+    localStorage.setItem('nice-remote-pairs', '[]');
+    localStorage.setItem(Utils.KEYS.chats('other-222'), record('Theirs', 'their own, as they left it'));
+    localStorage.setItem(Utils.KEYS.lastActive, '1800000000000');
+    const out = await imported({
+      localStorage: {
+        'nice-remote-pairs': JSON.stringify([{ id: 'planted', key: 'K', role: 'remote' }]),
+        [Utils.KEYS.chatSync('me-111')]: '{"pulled":null,"items":{},"on":true}',
+        [Utils.KEYS.chats('me-111')]: record('Mine', 'restored'),
+        [Utils.KEYS.chats('other-222')]: record('Theirs', 'an old copy from the file'),
+        [Utils.KEYS.auditLog]: '[]',
+        [Utils.KEYS.lastActive]: '1',
+        [Utils.KEYS.ephemeralSession]: '1',
+        'nice-auth': '{"refresh_token":"x"}',
+        'nice-quick-notes': '7',
+      },
+      stateData: { user: { id: 'someone-else' }, notifications: [{ id: 'n1' }] },
+    });
+    expect(out.reloaded).toBe(1);
+    expect(localStorage.getItem(Utils.KEYS.chats('me-111'))).toContain('restored');
+    expect(localStorage.getItem('nice-quick-notes')).toBe('7');
+    // Not from a file: a pairing, the sync switch, another account's chats,
+    // the log, the session's own records, or who is signed in.
+    expect(localStorage.getItem('nice-remote-pairs')).toBe('[]');
+    expect(localStorage.getItem(Utils.KEYS.chatSync('me-111'))).toBeNull();
+    expect(localStorage.getItem(Utils.KEYS.chats('other-222'))).toContain('as they left it');
+    expect(localStorage.getItem(Utils.KEYS.auditLog)).toBeNull();
+    expect(localStorage.getItem(Utils.KEYS.lastActive)).toBe('1800000000000');
+    expect(localStorage.getItem(Utils.KEYS.ephemeralSession)).toBeNull();
+    expect(localStorage.getItem('nice-auth')).toBeNull();
+    expect(State.get('user')).toEqual({ id: 'me-111' });
+    expect(State.get('notifications')).toEqual([{ id: 'n1' }]);
+    // It says the chats are replaced, and that another account's are left out.
+    expect(out.asked[0]).toContain('replaces the chats on this device');
+    expect(out.asked[0]).toContain('another account');
+    expect(out.asked[0]).not.toMatch(/—/);
+  });
+
+  it('says only settings are restored when the file has no chats for this account', async () => {
+    State.set('user', { id: 'me-111' });
+    const out = await imported({ localStorage: { 'nice-quick-notes': '7', 'ns-theme': 'matrix' } });
+    expect(out.asked[0]).toContain('2 settings will be restored');
+    expect(out.asked[0]).not.toContain('chats');
+  });
+
+  it('says to sign out, not to sign in, for chats in the file that were made while signed out', async () => {
+    State.set('user', { id: 'me-111' });
+    localStorage.setItem(Utils.KEYS.chats(null), record('Signed out', 'as it was here'));
+    const out = await imported({ localStorage: { [Utils.KEYS.chats(null)]: record('Signed out', 'typed while signed out'), 'ns-theme': 'matrix' } });
+    expect(out.asked[0]).toContain(' Chats in the file that were made while signed out are left out. To import them, sign out first.');
+    expect(out.asked[0]).not.toContain('another account');
+    expect(out.asked[0]).not.toContain('sign in');
+    expect(localStorage.getItem(Utils.KEYS.chats(null))).toContain('as it was here');
+  });
+
+  it('says to sign in to the account for another account\'s chats in the file, signed in or out', async () => {
+    const theirs = ' Chats in the file from another account are left out. To import them, sign in to that account first.';
+    State.set('user', { id: 'me-111' });
+    let out = await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), 'ns-theme': 'matrix' } });
+    expect(out.asked[0]).toContain(theirs);
+    expect(out.asked[0]).not.toContain('signed out');
+    State.set('user', null);
+    out = await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), 'ns-theme': 'matrix' } });
+    expect(out.asked[0]).toContain(theirs);
+    expect(out.asked[0]).not.toContain('signed out');
+    // A file with both kinds says both.
+    State.set('user', { id: 'me-111' });
+    out = await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), [Utils.KEYS.chats(null)]: record('Signed out', 'typed while signed out'), 'ns-theme': 'matrix' } });
+    expect(out.asked[0]).toContain(theirs);
+    expect(out.asked[0]).toContain('sign out first.');
+  });
+
+  it('writes nothing when the import is turned down', async () => {
+    State.set('user', { id: 'me-111' });
+    localStorage.setItem('nice-quick-notes', '1');
+    const out = await imported({ localStorage: { 'nice-quick-notes': '7' } }, { yes: false });
+    expect(out.reloaded).toBe(0);
+    expect(localStorage.getItem('nice-quick-notes')).toBe('1');
+  });
+
+  it('imports all of a file or none of it when storage runs out, and says so', async () => {
+    State.set('user', { id: 'me-111' });
+    localStorage.setItem('nice-quick-notes', '1');
+    localStorage.setItem(Utils.KEYS.chats('me-111'), record('Mine', 'as it was'));
+    const real = localStorage.setItem;
+    let full = true;
+    localStorage.setItem = function (k, v) {
+      if (full && k === Utils.KEYS.chats('me-111') && String(v).includes('from the file')) { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; }
+      return real.call(localStorage, k, v);
+    };
+    let out;
+    try {
+      out = await imported({ localStorage: { 'nice-quick-notes': '7', 'ns-theme': 'matrix', [Utils.KEYS.chats('me-111')]: record('Mine', 'from the file') } });
+    } finally { full = false; localStorage.setItem = real; }
+    expect(out.reloaded).toBe(0);
+    expect(out.failed).toEqual(['This browser is out of storage, so nothing was imported.']);
+    expect(localStorage.getItem('nice-quick-notes')).toBe('1');
+    expect(localStorage.getItem('ns-theme')).toBeNull();
+    expect(localStorage.getItem(Utils.KEYS.chats('me-111'))).toContain('as it was');
   });
 });

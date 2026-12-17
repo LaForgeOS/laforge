@@ -181,3 +181,149 @@ describe('Markdown.render quotes', () => {
     expect(Markdown.render('> <img src=x onerror=alert(1)>')).toBe('<p><blockquote class="monitor-quote">&lt;img src=x onerror=alert(1)&gt;</blockquote></p>');
   });
 });
+
+describe('Markdown.render code blocks', () => {
+  it('draws code with $ sequences in it as it was written', () => {
+    const code = "echo \"$&\" '$$' `$'` $` $1 $<name>\nsed 's/a/$&$&/'";
+    const html = Markdown.render('Before\n```sh\n' + code + '\n```\nAfter');
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    expect(div.querySelector('pre code').textContent).toBe(code);
+    expect(div.querySelectorAll('pre').length).toBe(1);
+    expect(div.textContent).toContain('After');
+  });
+
+  it('takes a language that is not only letters', () => {
+    for (const lang of ['c++', 'c#', 'objective-c', 'shell-session', 'f#']) {
+      const html = Markdown.render('```' + lang + '\n#include <a>\nint x = __LINE__;\n```');
+      expect(html).toContain('data-lang="' + lang + '"');
+      expect(html).toContain('#include &lt;a&gt;');
+      expect(html).not.toContain('<strong>');
+    }
+  });
+
+  it('draws a block that has not closed yet as code, not as prose', () => {
+    const html = Markdown.render('Here it is:\n```python\n# Load the data\ndef __init__(self):\n    pass');
+    const div = document.createElement('div');
+    div.innerHTML = html;
+    expect(div.querySelectorAll('pre').length).toBe(1);
+    expect(div.querySelector('pre code').textContent).toBe('# Load the data\ndef __init__(self):\n    pass');
+    expect(div.querySelector('h1, h2, h3, strong')).toBeNull();
+    expect(div.textContent).toContain('Here it is:');
+    // Closed blocks before it are still their own.
+    expect(Markdown.fences('```js\na\n```\ntext\n```css\nb').map(f => [f.lang, f.code, f.closed])).toEqual([['js', 'a\n', true], ['css', 'b', false]]);
+  });
+
+  it('does not take three backticks inside a line for the start of a block', () => {
+    expect(Markdown.fences('Use ```x``` here\nand go on')).toEqual([]);
+    expect(Markdown.fences('a ``` b\nc')).toEqual([]);
+    const text = 'Use ```x``` then\n```js\nreal()\n```';
+    expect(Markdown.fences(text).map(f => f.code)).toEqual(['real()\n']);
+  });
+});
+
+describe('Markdown.render numbered steps', () => {
+  const lists = (text) => {
+    const box = document.createElement('div');
+    box.innerHTML = Markdown.render(text);
+    return [...box.querySelectorAll('ol')];
+  };
+
+  it('keeps each step\'s number when blank lines or code part the steps', () => {
+    const html = Markdown.render('1. a\n\n2. b\n\n3. c');
+    expect(html).toContain('<ol><li class="monitor-ol-item">a</li></ol>');
+    expect(html).toContain('<ol start="2"><li class="monitor-ol-item">b</li></ol>');
+    expect(html).toContain('<ol start="3"><li class="monitor-ol-item">c</li></ol>');
+    const steps = lists('1. Install it:\n\n   ```bash\n   npm i\n   ```\n\n2. Run it:\n\n   ```python\n   run()\n   ```\n\n3. Done');
+    expect(steps.map(ol => ol.start)).toEqual([1, 2, 3]);
+  });
+
+  it('starts a list at the number it was written with', () => {
+    expect(Markdown.render('3. x\n4. y')).toBe('<p><ol start="3"><li class="monitor-ol-item">x</li><li class="monitor-ol-item">y</li></ol></p>');
+    expect(Markdown.render('Then:\n7) x\n8) y\nDone')).toBe('<p>Then:<ol start="7"><li class="monitor-ol-item">x</li><li class="monitor-ol-item">y</li></ol>Done</p>');
+    // One list numbers itself; a list under a bullet has its own start.
+    expect(lists('1. a\n1. b\n1. c').map(ol => [ol.start, ol.children.length])).toEqual([[1, 3]]);
+    expect(lists('- top\n  5. five\n  6. six').map(ol => ol.start)).toEqual([5]);
+  });
+
+  it('shows code under a step without the step\'s indent', () => {
+    const text = '1. Run:\n\n   ```python\n   def f():\n       return 1\n   ```\n2. Done';
+    expect(Markdown.render(text)).toContain('<code>def f():\n    return 1</code>');
+    expect(Markdown.fences(text).map(f => [f.indent, f.code])).toEqual([['   ', 'def f():\n    return 1\n']]);
+    // A line with less indent than the fence keeps what it has; one not indented is left alone.
+    expect(Markdown.fences('  ```\n  a\n b\nc\n  ```')[0].code).toBe('a\nb\nc\n');
+    expect(Markdown.fences('```js\n  a\n```')[0]).toMatchObject({ indent: '', code: '  a\n' });
+    // A fence opened inside a line has no indent of its own.
+    expect(Markdown.fences('   Use: ```js\n   a\n```')[0]).toMatchObject({ indent: '', code: '   a\n' });
+    // One still being written.
+    expect(Markdown.fences('1. Run:\n   ```sh\n   ls\n     -l')[0]).toMatchObject({ indent: '   ', code: 'ls\n  -l', closed: false });
+    expect(Markdown.render('1. Run:\n   ```sh\n   ls\n     -l')).toContain('<code>ls\n  -l</code>');
+  });
+});
+
+describe('Markdown.render emphasis', () => {
+  it('leaves names like __init__ as they were written', () => {
+    const html = Markdown.render('Define __init__ and check __name__ == "__main__", then obj.__dict__ and __FILE__.');
+    expect(html).not.toContain('<strong>');
+    expect(html).toBe('<p>Define __init__ and check __name__ == "__main__", then obj.__dict__ and __FILE__.</p>');
+    expect(Markdown.render('snake__case__name')).toBe('<p>snake__case__name</p>');
+  });
+
+  it('still makes bold of ** and of __ around more than a name', () => {
+    expect(Markdown.render('**bold** and __two words__ and **__init__**')).toBe('<p><strong>bold</strong> and <strong>two words</strong> and <strong>__init__</strong></p>');
+  });
+
+  it('leaves stars with spaces inside them as stars', () => {
+    expect(Markdown.render('a * b * c')).toBe('<p>a * b * c</p>');
+    expect(Markdown.render('2 * 3 and *ok* and *two words*')).toBe('<p>2 * 3 and <em>ok</em> and <em>two words</em></p>');
+  });
+
+  it('draws inline code as it was written, whatever is in it', () => {
+    const html = Markdown.render('Use `__init__`, `*args, **kwargs`, `a * b * c` and `~~x~~`.');
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    expect([...box.querySelectorAll('code.monitor-inline-code')].map(c => c.textContent)).toEqual(['__init__', '*args, **kwargs', 'a * b * c', '~~x~~']);
+    expect(box.querySelector('strong, em, del')).toBeNull();
+    // Around the code, the marks still work.
+    expect(Markdown.render('**run `x_y` now**')).toBe('<p><strong>run <code class="monitor-inline-code">x_y</code> now</strong></p>');
+    // And a tag in it is still text.
+    expect(Markdown.render('`<img src=x onerror=alert(1)>`')).toBe('<p><code class="monitor-inline-code">&lt;img src=x onerror=alert(1)&gt;</code></p>');
+  });
+
+  it('strikes ~~text~~ through', () => {
+    expect(Markdown.render('~~x~~')).toBe('<p><del>x</del></p>');
+    expect(Markdown.render('More ~~old words~~ text, about ~5 or ~~ nothing')).toBe('<p>More <del>old words</del> text, about ~5 or ~~ nothing</p>');
+    expect(Markdown.render('~~<b onclick=x>~~')).toBe('<p><del>&lt;b onclick=x&gt;</del></p>');
+  });
+});
+
+describe('Markdown.render headings and rules', () => {
+  it('draws #### to ###### as headings', () => {
+    expect(Markdown.render('#### Summary')).toBe('<p><h4 class="monitor-h">Summary</h4></p>');
+    expect(Markdown.render('###### Small <i>')).toBe('<p><h4 class="monitor-h">Small &lt;i&gt;</h4></p>');
+    expect(Markdown.render('####### seven')).toBe('<p>####### seven</p>');
+    // A line of bare hashes is not the heading of the paragraph under it.
+    for (const h of ['#', '##', '###', '####']) {
+      const out = Markdown.render('before\n\n' + h + '\n\nafter the hashes');
+      expect(out).not.toMatch(/<h\d[^>]*>after the hashes/);
+      expect(out).toContain('after the hashes');
+    }
+    expect(Markdown.render('### Three')).toBe('<p><h4 class="monitor-h">Three</h4></p>');
+  });
+
+  it('draws a line of ---, *** or ___ as a rule between its sections', () => {
+    expect(Markdown.render('a\n\n---\n\nb')).toBe('<p>a</p><hr><p>b</p>');
+    expect(Markdown.render('a\n***\nb\n\n  _____  \n\nc')).toBe('<p>a</p><hr><p>b</p><hr><p>c</p>');
+    expect(Markdown.render('---')).toBe('<hr>');
+  });
+
+  it('leaves dashes that are not a whole line alone', () => {
+    // A table's rule, a bullet, dashes in a sentence, and two dashes.
+    expect(Markdown.render('| a | b |\n|---|---|\n| 1 | 2 |')).toContain('<table');
+    expect(Markdown.render('| a | b |\n|---|---|\n| 1 | 2 |')).not.toContain('<hr>');
+    expect(Markdown.render('- one\n- two')).toBe('<p><ul><li>one</li><li>two</li></ul></p>');
+    expect(Markdown.render('a --- b\n--')).toBe('<p>a --- b<br>--</p>');
+    // In a code block it is code.
+    expect(Markdown.render('```yaml\n---\na: 1\n```')).not.toContain('<hr>');
+  });
+});

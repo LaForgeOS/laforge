@@ -208,6 +208,60 @@ describe('LLMConfig', () => {
       });
     });
 
+    it('never moves a switched-off model to one that costs more', () => {
+      const rates = (id) => (TokenConfig.isFreeModel(id) ? { input: 0, output: 0 } : TokenConfig.pricingFor(id));
+      const allBut = (off) => Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, id !== off]));
+      // Haiku off: the next model down in capability that is on is Grok, at
+      // many times Haiku's price. The chat still shows Haiku.
+      withState(allBut('claude-5-5-haiku'), () => {
+        expect(LLMConfig.forBlueprint({ config: { llm_engine: 'claude-5-5-haiku' } }).model).not.toBe('grok-4-3');
+      });
+      // Whichever model is off, what answers in its place costs no more, in or out.
+      for (const off of Object.keys(TokenConfig.MODELS)) {
+        if (TokenConfig.isFreeModel(off)) continue;
+        withState(allBut(off), () => {
+          const got = LLMConfig.forBlueprint({ config: { llm_engine: off } }).model;
+          expect(got, off).not.toBe(off);
+          expect(rates(got).input, `${off} → ${got} input`).toBeLessThanOrEqual(rates(off).input);
+          expect(rates(got).output, `${off} → ${got} output`).toBeLessThanOrEqual(rates(off).output);
+        });
+      }
+      // Still the most capable one that fits: Opus off goes to Gemini Pro
+      // (the same price), not straight to the free model.
+      withState(allBut('claude-4-7-opus'), () => {
+        expect(LLMConfig.forBlueprint({ config: { llm_engine: 'claude-4-7-opus' } }).model).toBe('gemini-2-5-pro');
+      });
+    });
+
+    it('keeps a free model the saved switches predate, as the menus offer it', () => {
+      // Gemma was added after this user saved their switches: no key for it.
+      withState({ 'gemini-2-5-flash': true, 'claude-4-6-sonnet': true }, () => {
+        expect(LLMConfig.available()).toContain('gemma-4-31b');
+        expect(LLMConfig.forBlueprint({ config: { llm_engine: 'gemma-4-31b' } }).model).toBe('gemma-4-31b');
+      });
+    });
+
+    it('still moves a model the catalog no longer lists, and never to one that costs', () => {
+      // A chat or agent saved on a model since removed, with no alias. It is
+      // not a free model that was picked: it is not sent as it is, and what
+      // answers in its place is free, since what it cost is not known.
+      const allOn = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, true]));
+      for (const gone of ['made-up-model', 'gpt-4o', 'claude-3-opus']) {
+        expect(TokenConfig.getModel(LLMConfig.canonicalize(gone)), gone).toBeNull();
+        for (const map of [allOn, { 'gemini-2-5-flash': true, 'claude-4-6-sonnet': true }]) {
+          withState(map, () => {
+            const got = LLMConfig.forBlueprint({ config: { llm_engine: gone } }).model;
+            expect(got, gone).not.toBe(gone);
+            expect(TokenConfig.getModel(got), `${gone} → ${got}`).not.toBeNull();
+            expect(TokenConfig.isFreeModel(got), `${gone} → ${got}`).toBe(true);
+          });
+        }
+      }
+      withState(allOn, () => {
+        expect(LLMConfig.forBlueprint({ config: { llm_engine: 'made-up-model' } }).model).toBe('gemma-4-31b');
+      });
+    });
+
     it('keeps the resolved model when the user has it enabled', () => {
       withState({ 'claude-4-6-sonnet': true, 'gemini-2-5-flash': true }, () => {
         const bp = { config: { llm_engine: 'claude-sonnet-4-6' } };

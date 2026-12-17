@@ -19,7 +19,13 @@ const BrowserPanel = (() => {
   // Code's mode, model and session menus, a chat's own menus (model,
   // effort), and the sidebar's menu for a row.
   const MENUS = '.mode-menu-pop, .code-session-pop, .bp-cselect-menu, .side-ship-menu';
-  const PICK_TIP = 'Select an element or annotate (⇧⌘S): sends a screenshot plus the element\'s HTML, styles and selector';
+  // The shortcut is named in the keys this keyboard has: the Mac's signs on
+  // a Mac, iPhone or iPad, the keys by name elsewhere (as Keyboard does).
+  // Read when a panel is drawn.
+  function _pickTip() {
+    const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '');
+    return 'Select an element or annotate (' + (mac ? '⇧⌘S' : 'Ctrl+Shift+S') + '): sends a screenshot plus the element\'s HTML, styles and selector';
+  }
   const ICON = (id, cls = '') => `<svg class="icon icon-sm${cls}" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#${id}"/></svg>`;
 
   let _state = null;          // the page's last state, shared by every panel
@@ -63,11 +69,41 @@ const BrowserPanel = (() => {
     catch (e) { _setState({ ...(_state || {}), error: (e && e.message) || String(e) }); throw e; }
   }
 
+  // What went wrong, for the user. The desktop app's own sentences stand
+  // as they are ("The page crashed."); a load's error code is named as one.
+  const _says = (error) => (/^ERR_/.test(error) ? 'That page did not open: ' + error : String(error));
+
+  // What the address bar shows: the address being opened while its page is
+  // on the way (a slow site), else the page's own. Everything else goes by
+  // the page that is open (st.url): where it is drawn, its site, Reload.
+  const _address = (st) => (st && (st.pending || st.url)) || '';
+
+  // The reason the last address typed did not open goes when the user
+  // changes the address, or asks for another.
+  function _forget(panel) {
+    if (!panel.refused) return;
+    if (_state && _state.error === panel.refused) _state = { ..._state, error: null };
+    panel.refused = '';
+    _paint(panel, false);
+  }
+
+  // The user is writing somewhere (their next message). Only what has the
+  // keyboard now is seen: a view that takes its own field away before it
+  // mounts this panel (Code's Terminal tab) says so with `focus: false`.
+  function _writing() {
+    const at = document.activeElement;
+    return !!at && at !== document.body && (at.tagName === 'TEXTAREA' || at.tagName === 'INPUT' || !!at.isContentEditable);
+  }
+
   // Draw the address bar and viewport into body. opts:
   //   prefix      element ids ('code-browser' → #code-browser-url, …)
   //   emptyText   what the viewport says while nothing is open
   //   clip        selector of the box the page must stay inside
   //   isShown()   whether the panel is on screen (its tab picked, open)
+  //   focus       true when the user asked for the panel (its tab, its
+  //               key): the address bar takes the keyboard while no page
+  //               is open. false: never. Not given: unless the user is
+  //               writing somewhere, as when the agent brings the panel up.
   // Returns { unmount({ keep }) }: keep leaves the page where it is, for a
   // view that mounts again at once (re-rendering the same tab), so the page
   // doesn't blink.
@@ -83,18 +119,32 @@ const BrowserPanel = (() => {
           <button type="button" class="web-pane-btn web-pane-fwd" data-nav="forward" aria-label="Forward" title="Forward">${ICON('icon-arrow-left')}</button>
           <button type="button" class="web-pane-btn" data-nav="reload" aria-label="Reload" title="Reload">${ICON('icon-refresh')}</button>
           <input id="${p}-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Address" placeholder="Type an address">
-          ${opts.onPick && br.pick ? `<button type="button" class="web-pane-btn web-pane-pick" data-pick aria-pressed="false" aria-label="Select an element or annotate" title="${PICK_TIP}">${ICON('icon-pointer')}</button>` : ''}
+          ${opts.onPick && br.pick ? `<button type="button" class="web-pane-btn web-pane-pick" data-pick aria-pressed="false" aria-label="Select an element or annotate" title="${_pickTip()}">${ICON('icon-pointer')}</button>` : ''}
         </form>
+        <p class="web-pane-empty web-pane-note" id="${p}-note" role="status" hidden></p>
         <div class="web-pane-view" id="${p}-view"><p class="web-pane-empty" id="${p}-empty"></p></div>
       </div>`;
-    const panel = { body, opts, box: body.querySelector('.web-pane') };
+    // refused: why the last address typed did not open, said until the
+    // user changes it. The page's own state says nothing of it, and each
+    // new state (a title, the end of a load) would take the line away.
+    const panel = { body, opts, box: body.querySelector('.web-pane'), refused: '' };
     const input = body.querySelector(`#${p}-url`);
     // The address follows the page until the user types in it.
-    input.addEventListener('input', () => { input.dataset.edited = '1'; });
+    input.addEventListener('input', () => { input.dataset.edited = '1'; _forget(panel); });
     body.querySelector(`#${p}-form`).addEventListener('submit', (e) => {
       e.preventDefault();
+      const typed = input.value;
+      _forget(panel);
       delete input.dataset.edited;
-      open(input.value).catch(() => {});
+      // Not opened (words, not an address): what was typed stays, to be
+      // put right, under the line that says why.
+      open(typed).catch((err) => {
+        if (!input.isConnected) return;
+        input.value = typed;
+        input.dataset.edited = '1';
+        panel.refused = (err && err.message) || String(err);
+        _paint(panel, false);
+      });
     });
     body.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => {
       if (b.getAttribute('aria-disabled') === 'true') return;
@@ -107,14 +157,15 @@ const BrowserPanel = (() => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       delete input.dataset.edited;
-      input.value = (_state && _state.url) || '';
+      input.value = _address(_state);
       input.select();
+      _forget(panel);
     });
     _mounted = panel;
     _subscribePickKey();
     _paint(panel, true);
     Promise.resolve(br.state()).then(st => { if (st) _setState(st); }).catch(() => {});
-    if (!_state || !_state.url) input.focus();
+    if ((!_state || !_state.url) && opts.focus !== false && (opts.focus || !_writing())) input.focus();
     _startPlacing();
     return {
       unmount(o) {
@@ -132,7 +183,7 @@ const BrowserPanel = (() => {
     const p = panel.opts.prefix;
     const st = _state || {};
     const input = box.querySelector(`#${p}-url`);
-    if (input && (fresh || !input.dataset.edited)) input.value = st.url || '';
+    if (input && (fresh || !input.dataset.edited)) input.value = _address(st);
     const nav = (n, on) => { const b = box.querySelector(`[data-nav="${n}"]`); if (b) b.setAttribute('aria-disabled', on ? 'false' : 'true'); };
     nav('back', !!st.canGoBack);
     nav('forward', !!st.canGoForward);
@@ -147,8 +198,15 @@ const BrowserPanel = (() => {
       pick.setAttribute('aria-pressed', _picking ? 'true' : 'false');
       pick.setAttribute('aria-disabled', st.url || _picking ? 'false' : 'true');
     }
+    // With a page open, an error has a line of its own above the page:
+    // the page is drawn over the viewport, and would cover it there.
+    // What the page has to say comes first, then why the address typed
+    // did not open.
+    const said = st.error ? _says(st.error) : panel.refused ? _says(panel.refused) : '';
+    const note = box.querySelector(`#${p}-note`);
+    if (note) { note.textContent = st.url ? said : ''; note.hidden = !(st.url && said); }
     const empty = box.querySelector(`#${p}-empty`);
-    if (empty) empty.textContent = st.url ? '' : (st.error ? 'That page did not open: ' + st.error : panel.opts.emptyText);
+    if (empty) empty.textContent = st.url ? '' : (said || panel.opts.emptyText);
   }
 
   // Where the page should be drawn now: over the mounted panel's viewport

@@ -87,6 +87,9 @@ self.addEventListener('install', e => {
 // update at once instead of showing the prompt.
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+  // The account is out (signed out, or deleted): what was kept of its API
+  // answers goes. The app itself stays kept.
+  if (e.data && e.data.type === 'FORGET_ACCOUNT_DATA') e.waitUntil(caches.delete(DATA_CACHE));
   if (e.data && e.data.type === 'ALONE?' && e.ports && e.ports[0]) {
     const port = e.ports[0];
     // A waiting worker controls no window yet, so it counts every app
@@ -135,8 +138,31 @@ function networkFirst(e, offline) {
   return Promise.race([net, stalled]).catch(offline);
 }
 
+// Whose answer a request to the API gets, read from the token it carries:
+// the account's id, 'anon' when nobody is signed in (the token is the
+// project's own key, or there is none), or null when it cannot be told.
+// No address names the account, so a copy kept by address alone would be
+// served to whoever asks next: on a shared browser, one person's chats
+// and profile to another.
+function whose(request) {
+  const h = request.headers;
+  const auth = (h && h.get('authorization')) || '';
+  if (!auth) return 'anon';
+  const token = auth.replace(/^Bearer\s+/i, '');
+  if (token === (h.get('apikey') || null)) return 'anon';
+  try {
+    const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return claims && typeof claims.sub === 'string' && claims.sub ? claims.sub : null;
+  } catch (_) {
+    return null;
+  }
+}
+// Where an API answer is kept: its address, and whose it is.
+const dataKey = (url, who) => url + (url.includes('?') ? '&' : '?') + 'sw-kept-for=' + encodeURIComponent(who);
+
 // Fetch strategy:
-// - Supabase API: network-first with data cache fallback
+// - Supabase API: network-first; when the network fails, the copy kept for
+//   the same account (never another's, and nothing when it cannot be told whose)
 // - JS/CSS files: network-first (fresh code, kept copy when offline or stalled)
 // - Navigation requests: network-first, then the kept app, then the offline page
 // - Everything else: stale-while-revalidate
@@ -144,16 +170,21 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
 
-  // Supabase API calls: network-first with cached data fallback
+  // Supabase API calls: network-first, with the same account's kept copy
+  // when the network fails. A request whose account cannot be told is left
+  // to the network alone.
   if (url.hostname.includes('supabase')) {
+    const who = whose(e.request);
+    if (!who) return;
+    const key = dataKey(e.request.url, who);
     e.respondWith(
       fetch(e.request).then(resp => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
-          caches.open(DATA_CACHE).then(cache => cache.put(e.request, clone));
+          e.waitUntil(caches.open(DATA_CACHE).then(cache => cache.put(key, clone)).catch(() => {}));
         }
         return resp;
-      }).catch(() => caches.match(e.request))
+      }).catch(() => caches.open(DATA_CACHE).then(cache => cache.match(key)))
     );
     return;
   }

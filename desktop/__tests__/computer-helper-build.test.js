@@ -64,3 +64,58 @@ describe('packaging without the helper', () => {
     expect(config.mac.extraResources).toEqual([{ from: 'native/bin/laforge-computer', to: 'laforge-computer' }]);
   });
 });
+
+// The Mac helper itself, built from source here and asked which key gives a
+// letter on a keyboard layout. It presses nothing and needs no permission.
+// Only where there is a Mac with Xcode's command line tools.
+const { execFileSync, spawn: spawnProc } = require('child_process');
+const os = require('os');
+const hasSwift = process.platform === 'darwin' && (() => { try { execFileSync('xcrun', ['--find', 'swiftc'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+
+describe.skipIf(!hasSwift)('the Mac helper and the keyboard layout', () => {
+  const fs = require('fs');
+  let dir, ask, child;
+  const start = () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nice-helper-'));
+    const file = path.join(dir, 'helper');
+    execFileSync('xcrun', ['swiftc', '-O', path.join(__dirname, '..', 'native', 'computer-helper.swift'), '-o', file], { stdio: 'pipe' });
+    child = spawnProc(file, [], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const waiting = new Map();
+    let buf = '', n = 0;
+    child.stdout.on('data', (d) => {
+      buf += d;
+      for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
+        const j = JSON.parse(buf.slice(0, i));
+        const done = waiting.get(j.id);
+        if (done) { waiting.delete(j.id); done(j); }
+      }
+    });
+    ask = (req) => new Promise((resolve) => { const id = ++n; waiting.set(id, resolve); child.stdin.write(JSON.stringify({ id, ...req }) + '\n'); });
+  };
+  afterEach(() => { if (child) { child.kill(); child = null; } if (dir) { fs.rmSync(dir, { recursive: true, force: true }); dir = null; } });
+  const codes = async (layout, chars, holdCmd = false) => {
+    const out = {};
+    for (const ch of chars) out[ch] = (await ask({ cmd: 'keycode', char: ch, layout, holdCmd })).code;
+    return out;
+  };
+
+  it('finds each letter where the layout has it, not where a US keyboard does', async () => {
+    start();
+    const US = require('../computer-host').KEY_CODES;
+    // On a US keyboard the answer is the table the app has always used.
+    expect(await codes('com.apple.keylayout.US', ['a', 'q', 'w', 'z', 'm', 'y', '1', ';', '-'])).toEqual({ a: US.a, q: US.q, w: US.w, z: US.z, m: US.m, y: US.y, 1: US[1], ';': US[';'], '-': US['-'] });
+    // French: A and Q change places, as do Z and W; M is where ; is.
+    expect(await codes('com.apple.keylayout.French', ['a', 'q', 'z', 'w', 'm'])).toEqual({ a: US.q, q: US.a, z: US.w, w: US.z, m: US[';'] });
+    // German: Z and Y change places.
+    expect(await codes('com.apple.keylayout.German', ['z', 'y', 'a'])).toEqual({ z: US.y, y: US.z, a: US.a });
+    // Dvorak moves nearly everything; with QWERTY shortcuts, cmd puts it back.
+    expect(await codes('com.apple.keylayout.Dvorak', ['q', 'z'])).toEqual({ q: US.x, z: US['/'] });
+    expect(await codes('com.apple.keylayout.DVORAK-QWERTYCMD', ['q', 'z'], true)).toEqual({ q: US.q, z: US.z });
+    // A digit a French keyboard only types with shift has no key of its
+    // own: no answer, and the app keeps the US position.
+    expect((await ask({ cmd: 'keycode', char: '1', layout: 'com.apple.keylayout.French' })).code).toBeUndefined();
+    // The layout in use answers too, and an unknown one is an error.
+    expect((await ask({ cmd: 'keycode', char: 'a' })).ok).toBe(true);
+    expect(await ask({ cmd: 'keycode', char: 'a', layout: 'no.such.layout' })).toMatchObject({ ok: false, error: 'ENOLAYOUT' });
+  }, 180000);
+});

@@ -11,6 +11,7 @@ const RemoteView = (() => {
   const title = 'Remote';
   const QR_SRC = './vendor/qrcode-generator-2.0.4.js';
   const ANSWER_MS = 6000;   // how long the computer has to answer before it reads as away
+  const RETRY_MS = 5000;    // how often a computer that isn't answering is tried again
 
   let _el = null;
   let _pairing = null;     // the computer's open pairing: { pair, link }
@@ -24,6 +25,10 @@ const RemoteView = (() => {
   let _status = '';        // '', 'waiting', 'live', 'away', 'refused'
   let _note = '';
   let _awayTimer = 0;
+  let _retry = 0;
+  let _answered = null;    // the question an answer was just sent for: its buttons wait for the computer
+  let _out = null;         // the message last sent, until the computer says it has it: { id, text, back, note }
+  let _outSeq = 0;
 
   const _esc = (s) => Utils.esc(String(s == null ? '' : s));
   const _attr = (s) => Utils.escAttr(String(s == null ? '' : s));
@@ -40,6 +45,7 @@ const RemoteView = (() => {
     if (_tick) { clearInterval(_tick); _tick = 0; }
     if (_offChanged) { _offChanged(); _offChanged = null; }
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
+    if (_retry) { clearInterval(_retry); _retry = 0; }
     if (_link) { _link.close(); _link = null; }
     document.removeEventListener('visibilitychange', _onVisible);
     _el = null;
@@ -58,7 +64,8 @@ const RemoteView = (() => {
 
   function _paintHost() {
     if (!_el) return;
-    Remote.sweep();
+    // RemoteHost's sweep also stops listening for a code that ran out.
+    RemoteHost.sweep();
     const paired = Remote.pairs().filter(p => p.role === 'remote' && !p.pending);
     const open = _pairing && _pairing.pair.expires > Date.now() && Remote.pairs().some(p => p.id === _pairing.pair.id && p.pending) ? _pairing : null;
     if (!open) _pairing = null;
@@ -77,7 +84,9 @@ const RemoteView = (() => {
     const btn = _el.querySelector('#remote-pair');
     if (btn) btn.addEventListener('click', _startPairing);
     const cancel = _el.querySelector('#remote-pair-cancel');
-    if (cancel) cancel.addEventListener('click', () => { if (_pairing) Remote.removePair(_pairing.pair.id); _pairing = null; _paintHost(); });
+    // Called off at RemoteHost, which holds the channel: the code is
+    // forgotten and nothing more is heard from it or sent to it.
+    if (cancel) cancel.addEventListener('click', () => { const was = _pairing; _pairing = null; if (was) RemoteHost.cancel(was.pair.id); _paintHost(); });
     _el.querySelectorAll('[data-forget]').forEach(b => b.addEventListener('click', () => RemoteHost.forget(b.dataset.forget)));
     if (open) _drawQR(open.link);
     if (_tick) { clearInterval(_tick); _tick = 0; }
@@ -169,13 +178,26 @@ const RemoteView = (() => {
     _hostPair = host;
     _snap = null;
     _note = '';
+    _answered = null;
+    _out = null;
     _setStatus('waiting');
+    if (!_retry) _retry = setInterval(_tryAgain, RETRY_MS);
     try {
       _link = await Remote.connect(host, _onBody, (s) => { if (s === 'live') _ask({ t: 'hello', device: _deviceName() }); });
     } catch (e) {
       _note = e.message || String(e);
       _setStatus('away');
     }
+  }
+
+  // A computer that isn't answering is tried again every few seconds, so
+  // the phone comes back by itself once La Forge is open there. Only while
+  // it reads as away and the page is in front. It is sent past _ask, which
+  // would start the wait for an answer over each time.
+  function _tryAgain() {
+    if (_status !== 'away' || !_link || !_hostPair || document.visibilityState === 'hidden') return;
+    const user = _user();
+    _link.send({ t: 'hello', device: _deviceName(), user: user ? user.id : '' });
   }
 
   function _deviceName() {
@@ -187,9 +209,44 @@ const RemoteView = (() => {
   function _ask(body) {
     if (!_link) return;
     const user = _user();
-    _link.send({ ...body, user: user ? user.id : '' });
+    const went = _link.send({ ...body, user: user ? user.id : '' });
+    // A message that could not be sent goes back in the box.
+    if (body.t === 'send') Promise.resolve(went).then((ok) => { if (ok === false && _out && _out.id === body.id) { _giveBack('That message didn\'t go. Send it again.'); _paintRemote(); } }, () => {});
     if (_awayTimer) clearTimeout(_awayTimer);
-    _awayTimer = setTimeout(() => { _awayTimer = 0; if (_status !== 'refused') _setStatus('away'); }, ANSWER_MS);
+    _awayTimer = setTimeout(() => {
+      _awayTimer = 0;
+      if (_status === 'refused') return;
+      // No word from the computer: an answer just tapped can be given
+      // again, and a message that may not have arrived is handed back.
+      _answered = null;
+      _giveBack('That message may not have reached Code. Look at the thread before you send it again.');
+      _setStatus('away');
+    }, ANSWER_MS);
+  }
+
+  // The message last sent goes back in the box, unless something has been
+  // typed there since. It stays known, in case the computer says late that
+  // it did arrive.
+  function _giveBack(note) {
+    if (!_out || _out.back) return;
+    _out.back = true;
+    if (note) { _note = note; _out.note = note; }
+    const input = _el && _el.querySelector('#remote-input');
+    if (input && !input.value.trim()) input.value = _out.text;
+  }
+
+  // The computer's word on a message: it has it, or why not.
+  function _onSent(body) {
+    if (body.why) _note = String(body.why);
+    if (!_out || String(body.id || '') !== _out.id) return;
+    if (body.why) _giveBack();
+    else if (_out.back) {
+      // It arrived after all: what was handed back is taken out again.
+      const input = _el && _el.querySelector('#remote-input');
+      if (input && input.value === _out.text) input.value = '';
+      if (_out.note && _note === _out.note) _note = '';
+    }
+    _out = null;
   }
 
   function _onVisible() {
@@ -202,12 +259,14 @@ const RemoteView = (() => {
     if (body.t === 'unpaired') {
       Remote.removePair(_hostPair.id);
       if (_link) { _link.close(); _link = null; }
+      if (_retry) { clearInterval(_retry); _retry = 0; }
       _hostPair = null;
       if (_el) _renderRemote();
       return;
     }
-    if (body.t === 'sent' && body.why) _note = String(body.why);
-    if (body.t === 'snap' && body.s) _snap = body.s;
+    if (body.t === 'sent') _onSent(body);
+    // Where things stand now: a question still there can be answered again.
+    if (body.t === 'snap' && body.s) { _snap = body.s; _answered = null; }
     _setStatus('live');
   }
 
@@ -265,13 +324,25 @@ const RemoteView = (() => {
       const text = input.value.trim();
       if (!text || !_canSend() || (_snap && _snap.busy)) return;
       _note = '';
+      // Kept until the computer says it has it (_onSent, _giveBack).
+      _out = { id: String(++_outSeq), text, back: false, note: '' };
       input.value = '';
-      _ask({ t: 'send', text });
+      _ask({ t: 'send', id: _out.id, text });
     });
     _el.querySelector('.remote-console').addEventListener('click', (e) => {
       const b = e.target.closest('[data-answer], [data-act]');
       if (!b) return;
-      if (b.dataset.answer) { _ask({ t: 'answer', ok: b.dataset.answer !== 'deny', always: b.dataset.answer === 'always' }); return; }
+      if (b.dataset.answer) {
+        // The answer names the question on screen, so the computer takes it
+        // for that one only. Once tapped, the buttons wait for its reply:
+        // a second tap must not answer whatever Code asks next.
+        const ask = _snap && _snap.ask;
+        if (!ask || _answered !== null) return;
+        _answered = _askKey(ask);
+        _ask({ t: 'answer', ...(ask.id != null ? { ask: ask.id } : {}), ok: b.dataset.answer !== 'deny', always: b.dataset.answer === 'always' });
+        _paintRemote();
+        return;
+      }
       if (b.dataset.act === 'stop') { _ask({ t: 'stop' }); return; }
       if (b.dataset.act === 'forget') _forgetHost();
     });
@@ -279,20 +350,36 @@ const RemoteView = (() => {
 
   const _canSend = () => _status === 'live' && !!(_snap && _snap.folder);
 
+  // A question's id as the computer gave it ('' from one that gives none).
+  const _askKey = (ask) => (ask.id == null ? '' : String(ask.id));
+
+  // The question Code is asking. Its id is in the card, so a new question
+  // is always drawn afresh. One too long to show whole (ask.cut) is not
+  // allowed from here: a command, an address or what is typed on a page
+  // can only be denied, and a long edit says how much is not shown.
+  function _askHTML(ask) {
+    const held = _answered !== null && _answered === _askKey(ask) ? ' disabled' : '';
+    const blind = !!ask.cut && ask.kind !== 'edit' && ask.kind !== 'write';
+    const left = Number(ask.left) > 0 ? Math.round(Number(ask.left)).toLocaleString('en-US') + ' more characters are' : 'The rest is';
+    const cutNote = !ask.cut ? '' : blind ? 'Too long to show here. Answer it on your computer.' : `${left} not shown here. See all of it on your computer.`;
+    return `<div class="code-ask" role="group" aria-label="${ask.cost ? 'Price' : 'Permission'}" data-ask="${_attr(_askKey(ask))}">
+        <div class="code-ask-q"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_esc(ask.question)}</span></div>
+        ${ask.detail ? `<pre class="code-ask-pre"><code>${_esc(ask.detail)}</code></pre>` : ''}
+        ${cutNote ? `<p class="code-ask-note">${_esc(cutNote)}</p>` : ''}
+        <div class="code-ask-btns">
+          ${blind ? '' : `<button type="button" class="btn btn-primary btn-sm" data-answer="once"${held}>${ask.cost ? 'Continue' : 'Allow'}</button>`}
+          ${!blind && ask.always ? `<button type="button" class="btn btn-sm" data-answer="always"${held}>${_esc(ask.always)}</button>` : ''}
+          <button type="button" class="btn btn-sm" data-answer="deny"${held}>${ask.cost ? 'Stop' : 'Deny'}</button>
+        </div>
+      </div>`;
+  }
+
   function _threadHTML() {
     const s = _snap;
     const ask = s && s.ask;
     return `
       ${s && s.thread.length ? s.thread.map(_msgHTML).join('') : `<p class="code-thread-empty">${_canSend() ? 'Send a message and Code starts work on your computer.' : ''}</p>`}
-      ${ask ? `<div class="code-ask" role="group" aria-label="${ask.cost ? 'Price' : 'Permission'}">
-        <div class="code-ask-q"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_esc(ask.question)}</span></div>
-        ${ask.detail ? `<pre class="code-ask-pre"><code>${_esc(ask.detail)}</code></pre>` : ''}
-        <div class="code-ask-btns">
-          <button type="button" class="btn btn-primary btn-sm" data-answer="once">${ask.cost ? 'Continue' : 'Allow'}</button>
-          ${ask.always ? `<button type="button" class="btn btn-sm" data-answer="always">${_esc(ask.always)}</button>` : ''}
-          <button type="button" class="btn btn-sm" data-answer="deny">${ask.cost ? 'Stop' : 'Deny'}</button>
-        </div>
-      </div>` : ''}
+      ${ask ? _askHTML(ask) : ''}
       ${s && s.busy ? `<div class="code-msg code-msg-working"><div class="code-working-line"><span class="status-dot dot-a" aria-hidden="true"></span><span>${_esc(s.working || 'Working…')}</span></div>${s.out ? `<pre class="code-working-out">${_esc(s.out)}</pre>` : ''}</div>` : ''}
       ${_note && _status === 'live' ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(_note)}</span></div>` : ''}`;
   }
@@ -331,6 +418,7 @@ const RemoteView = (() => {
   function _forgetHost() {
     if (!confirm(`Unpair ${(_hostPair && _hostPair.name) || 'this computer'}? You'll need to scan a new code to pair again.`)) return;
     if (_link) { _link.send({ t: 'bye', user: (_user() || {}).id || '' }); _link.close(); _link = null; }
+    if (_retry) { clearInterval(_retry); _retry = 0; }
     Remote.removePair(_hostPair.id);
     _hostPair = null;
     _snap = null;
@@ -359,19 +447,46 @@ const RemoteView = (() => {
     return '';
   }
 
+  const SAME_MS = 2000;      // a link that starts the app arrives twice within this
+  const SESSION_MS = 10000;  // how long a link waits to learn who is signed in
+
   // The app was opened by a link: a pairing code takes effect.
   function listen() {
     const cap = window.Capacitor;
     const app = cap && cap.Plugins && cap.Plugins.App;
     if (!app || typeof app.addListener !== 'function') return;
-    // A link that launched the app arrives both as the launch URL and as
-    // an open event: it's taken once.
-    let last = '';
-    const take = (url) => {
-      if (!url || !String(url).startsWith('com.laforgeos.app://pair') || url === last) return;
-      last = url;
+    const finish = (url) => {
       const why = acceptLink(url);
       if (typeof Notify !== 'undefined') Notify.send(why ? { title: 'Couldn\'t pair', message: why, type: 'error' } : { title: 'Paired', message: 'This device can now work Code on your computer.', type: 'success' });
+    };
+    // A link that started the app can arrive before the session is
+    // restored. It is held until it is known who is signed in (State's
+    // user is set, to an account or to none), and not for ever.
+    let held = null;
+    const drop = () => {
+      if (!held) return;
+      clearTimeout(held.timer);
+      State.off('user', held.on);
+      held = null;
+    };
+    // A link that launched the app arrives both as the launch URL and as
+    // an open event: it's taken once. The same link later is a new scan
+    // (after signing in, say) and is taken again.
+    let last = '', lastAt = 0;
+    const take = (url) => {
+      if (!url || !String(url).startsWith('com.laforgeos.app://pair')) return;
+      const now = Date.now();
+      if (url === last && now - lastAt < SAME_MS) return;
+      last = url; lastAt = now;
+      drop();
+      const unknown = typeof State !== 'undefined' && State.get('user') === undefined && typeof State.on === 'function';
+      if (unknown && Remote.readPairLink(url)) {
+        const on = (user) => { if (user === undefined) return; drop(); finish(url); };
+        held = { on, timer: setTimeout(() => { drop(); finish(url); }, SESSION_MS) };
+        State.on('user', on);
+        return;
+      }
+      finish(url);
     };
     app.addListener('appUrlOpen', (e) => take(e && e.url));
     if (typeof app.getLaunchUrl === 'function') app.getLaunchUrl().then((r) => take(r && r.url)).catch(() => {});

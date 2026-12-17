@@ -26,6 +26,28 @@ describe('the browser\'s options on their way to the host', () => {
     // The toolbar's own: nothing said, so the load is the user's.
     await br.back();
     expect(invoke).toHaveBeenLastCalledWith('browser:back', undefined);
+    // Where to read on from, when a long page was cut.
+    await br.read({ from: 20000 });
+    expect(invoke).toHaveBeenLastCalledWith('browser:read', { from: 20000 });
+  });
+
+  // Code's Stop for a computer action in flight, and where a long folder's
+  // listing goes on from.
+  it('carry Code\'s stop of a computer action, and a listing\'s offset', async () => {
+    const exposed = {};
+    const invoke = vi.fn(async () => ({ ok: true, value: true }));
+    const electron = { contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } }, ipcRenderer: { invoke, on: vi.fn(), removeListener: vi.fn(), send: vi.fn() } };
+    const load = Module._load;
+    delete require.cache[require.resolve('../preload.js')];
+    Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
+    try { require('../preload.js'); } finally { Module._load = load; }
+    await expect(exposed.NiceDesktop.computer.stop()).resolves.toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith('computer:stop');
+    await exposed.NiceDesktop.code.list('src', { offset: 1000 });
+    expect(invoke).toHaveBeenLastCalledWith('code:list', 'src', { offset: 1000 });
+    // The first part, asked for as before.
+    await exposed.NiceDesktop.code.list('src');
+    expect(invoke).toHaveBeenLastCalledWith('code:list', 'src', undefined);
   });
 
   it('lets the page hear that an update was refused, and stop listening', () => {
@@ -49,5 +71,47 @@ describe('the browser\'s options on their way to the host', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     expect(main).toContain("handle('browser:open', (event, url, opts) => _browser(event).open(url, opts || {}));");
     expect(main).toContain("handle('browser:back', (event, opts) => _browser(event).back(opts || {}));");
+  });
+});
+
+// A function on the bridge that nothing answers fails without a word (a
+// send) or with "No handler registered" (an invoke). Every channel the
+// bridge uses must be one main.js has, and every one it listens on must be
+// one main.js sends.
+describe('the bridge and the main process', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const all = (text, re) => [...new Set([...text.matchAll(re)].map(m => m[1]))].sort();
+  const preload = read('preload.js');
+  const main = read('main.js');
+
+  it('agree on every channel the page can call', () => {
+    const asked = all(preload, /\b(?:call|ipcRenderer\.invoke|ipcRenderer\.send)\(\s*'([^']+)'/g);
+    const answered = all(main, /\b(?:handle|ipcMain\.handle|ipcMain\.on)\(\s*'([^']+)'/g);
+    expect(asked.length).toBeGreaterThan(40);
+    expect(asked.filter(c => !answered.includes(c))).toEqual([]);
+    // And none is answered that the page has no way to ask for.
+    expect(answered.filter(c => !asked.includes(c))).toEqual([]);
+  });
+
+  it('agree on every channel the page listens to', () => {
+    const heard = all(preload, /ipcRenderer\.on\(\s*'([^']+)'/g);
+    const sent = all(main, /\bsend\(\s*'([^']+)'/g);
+    expect(heard.length).toBeGreaterThan(5);
+    expect(heard.filter(c => !sent.includes(c))).toEqual([]);
+  });
+  it("hands the page its zoom factor from the frame, and 1 when the frame cannot say", () => {
+    const load = Module._load;
+    const boot = (webFrame) => {
+      const exposed = {};
+      const electron = { contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } }, ipcRenderer: { invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn(), send: vi.fn() }, webFrame };
+      delete require.cache[require.resolve('../preload.js')];
+      Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
+      try { require('../preload.js'); } finally { Module._load = load; }
+      return exposed.NiceDesktop;
+    };
+    expect(boot({ getZoomFactor: () => 1.2 }).zoom()).toBe(1.2);
+    expect(boot({ getZoomFactor: () => 0 }).zoom()).toBe(1);
+    expect(boot({ getZoomFactor: () => { throw new Error('gone'); } }).zoom()).toBe(1);
+    expect(boot(undefined).zoom()).toBe(1);
   });
 });

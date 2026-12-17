@@ -17,7 +17,7 @@
      onHeard(text)    the user's words so far, as they come
      onSaid(text)     the reply, as it starts to be spoken
      onLevel(0..1)    the microphone's level, for a meter
-     onError(code)    'mic-blocked' | 'speech-unreachable' | 'no-reply'
+     onError(code)    'mic-blocked' | 'mic-missing' | 'speech-unreachable' | 'no-reply'
                       | 'voice-credit' | 'voice-signed-out' | 'voice-blocked'
                       | 'voice-unavailable'
                       | whatever opts.ask reported as its error
@@ -93,12 +93,16 @@ const VoiceEngine = (() => {
     const media = typeof navigator !== 'undefined' && navigator.mediaDevices;
     const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
     if (!media || !media.getUserMedia || !AC || typeof requestAnimationFrame !== 'function') return;
+    // This opening. The microphone answers a moment after it is asked for:
+    // one turned off meanwhile (_closeMic), or asked for again, is let go
+    // of when it does, so none is left open with nothing to close it.
+    const mine = s.mic = {};
     let stream = null;
     // Echo cancelling keeps the speech coming out of the speakers from
     // reading as a voice coming in.
     try { stream = await media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch { return; }
     const drop = () => { try { stream.getTracks().forEach(t => t.stop()); } catch {} };
-    if (_s !== s) { drop(); return; }
+    if (_s !== s || s.mic !== mine) { drop(); return; }
     let ctx = null, node = null;
     try {
       ctx = new AC();
@@ -112,7 +116,7 @@ const VoiceEngine = (() => {
     const buf = new Uint8Array(node.fftSize);
     let last = 0;
     const tick = (now) => {
-      if (_s !== s) return;
+      if (_s !== s || s.mic !== mine) return;
       s.frame = requestAnimationFrame(tick);
       if (now - last < LEVEL_EVERY) return;
       last = now;
@@ -133,6 +137,12 @@ const VoiceEngine = (() => {
       try { ctx.close(); } catch {}
     };
     s.frame = requestAnimationFrame(tick);
+  }
+
+  // Lets go of the microphone, and of one still being opened.
+  function _closeMic(s) {
+    s.mic = null;
+    if (s.closeMic) { s.closeMic(); s.closeMic = null; }
   }
 
   /* ── Listening ── */
@@ -172,6 +182,9 @@ const VoiceEngine = (() => {
       const why = ev && ev.error;
       if (why === 'not-allowed' || why === 'service-not-allowed') { _tell(s, 'onError', 'mic-blocked'); stop(); }
       else if (why === 'network') { _tell(s, 'onError', 'speech-unreachable'); stop(); }
+      // No microphone, or one that cannot be read: listening again would
+      // only ask for it over and over, with 'Listening' on screen.
+      else if (why === 'audio-capture') { _tell(s, 'onError', 'mic-missing'); stop(); }
       // no-speech and aborted end it quietly: onend listens again.
     };
     sr.onend = () => {
@@ -226,7 +239,7 @@ const VoiceEngine = (() => {
   function start(opts) {
     if (_s) stop();
     if (!supported() || !opts || typeof opts.ask !== 'function') return false;
-    const s = _s = { opts, state: 'off', sr: null, timer: null, again: null, heard: '', muted: false, turn: null, frame: 0, loudSince: 0, closeMic: null };
+    const s = _s = { opts, state: 'off', sr: null, timer: null, again: null, heard: '', muted: false, turn: null, frame: 0, loudSince: 0, mic: null, closeMic: null };
     _openMic(s);
     _listen(s);
     return true;
@@ -244,13 +257,24 @@ const VoiceEngine = (() => {
     if (was === 'speaking' && typeof CoreVoice !== 'undefined') CoreVoice.stop();
   }
 
-  /** The microphone off (true) or on again, without ending the conversation. */
+  /**
+   * The microphone off (true) or on again, without ending the conversation.
+   * Off is off: the microphone itself is let go of, not only left unheard,
+   * so the system's sign that it is in use goes out. It is opened again
+   * when turned back on.
+   */
   function setMuted(on) {
     const s = _s;
     if (!s || s.muted === !!on) return;
     s.muted = !!on;
-    if (s.muted) { if (s.state === 'listening') { _dropSR(s); _set(s, 'muted'); } }
-    else if (s.state === 'muted') _listen(s);
+    if (s.muted) {
+      _closeMic(s);
+      _tell(s, 'onLevel', 0);
+      if (s.state === 'listening') { _dropSR(s); _set(s, 'muted'); }
+    } else {
+      _openMic(s);
+      if (s.state === 'muted') _listen(s);
+    }
   }
 
   function muted() { return !!(_s && _s.muted); }
@@ -263,7 +287,7 @@ const VoiceEngine = (() => {
     _dropSR(s);
     s.turn = null;
     if (was === 'thinking' && s.opts.stopAsk) { try { s.opts.stopAsk(); } catch {} }
-    if (s.closeMic) { s.closeMic(); s.closeMic = null; }
+    _closeMic(s);
     const onState = s.opts.onState;
     _s = null;
     if (typeof CoreVoice !== 'undefined') CoreVoice.stop();

@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 import { EventEmitter } from 'events';
 
 const require = createRequire(import.meta.url);
-const { createAutoUpdate, FIRST_CHECK_MS, EVERY_MS } = require('../auto-update.js');
+const { createAutoUpdate, FIRST_CHECK_MS, EVERY_MS, CHECK_TIMEOUT_MS } = require('../auto-update.js');
 const { autoUpdateMessage } = require('../app-menu.js');
 
 // electron-updater's autoUpdater, as far as auto-update.js uses it. `found`
@@ -47,7 +47,7 @@ describe('automatic updates', () => {
 
   it('says up to date when nothing is newer', async () => {
     const au = createAutoUpdate({ updater: fakeUpdater(null) });
-    expect(await au.check()).toEqual({ status: 'idle', version: null, error: null });
+    expect(await au.check()).toEqual({ status: 'idle', version: null, error: null, failures: 0 });
   });
 
   it('downloads a newer release, then says it is ready, once', async () => {
@@ -80,7 +80,7 @@ describe('automatic updates', () => {
     const e = new Error('Cannot update while running on a read-only volume.');
     u.emit('error', e);
     u.emit('error', e);
-    expect(au.state()).toEqual({ status: 'refused', version: '3.10.0', error: 'Cannot update while running on a read-only volume.' });
+    expect(au.state()).toEqual({ status: 'refused', version: '3.10.0', error: 'Cannot update while running on a read-only volume.', failures: 0 });
     expect(onRefused).toHaveBeenCalledTimes(1);
     expect(onRefused).toHaveBeenCalledWith('3.10.0');
     // Restart would only wait for an install that isn't coming.
@@ -172,6 +172,75 @@ describe('automatic updates', () => {
     expect(u.checkForUpdates).toHaveBeenCalledTimes(2);
   });
 
+  it('answers within its time limit when the update server says nothing, and lets the ask go on', async () => {
+    const u = fakeUpdater(null);
+    let end;
+    // As electron-updater does: one ask at a time, handed to every caller.
+    let inFlight = null;
+    u.checkForUpdates = vi.fn(() => {
+      if (!inFlight) { u.emit('checking-for-update'); inFlight = new Promise((resolve) => { end = resolve; }); }
+      return inFlight;
+    });
+    const timers = [];
+    const setTimer = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+    const clearTimer = vi.fn();
+    const log = vi.fn();
+    const au = createAutoUpdate({ updater: u, log, setTimer, clearTimer });
+    const first = au.check();
+    expect(timers.at(-1).ms).toBe(CHECK_TIMEOUT_MS);
+    expect(CHECK_TIMEOUT_MS).toBeLessThanOrEqual(20 * 1000);
+    timers.at(-1).fn();
+    expect(await first).toMatchObject({ status: 'error', error: 'The update server did not answer.' });
+    expect(log).toHaveBeenCalled();
+    // Asked again: it joins the ask still on its way and is not left waiting either.
+    const second = au.check();
+    timers.at(-1).fn();
+    expect(await second).toMatchObject({ status: 'error' });
+    // The ask answers at last: nothing newer.
+    u.emit('update-not-available', {});
+    end(null);
+    await inFlight;
+    await Promise.resolve();
+    expect(au.state()).toMatchObject({ status: 'idle' });
+    // And an ask that answers in time clears its timer.
+    inFlight = null;
+    const third = au.check();
+    u.emit('update-not-available', {});
+    end(null);
+    expect(await third).toMatchObject({ status: 'idle' });
+    expect(clearTimer).toHaveBeenCalledWith(timers.length);
+  });
+
+  it('is an error state too when the updater throws at once', async () => {
+    const u = fakeUpdater(null);
+    u.checkForUpdates = vi.fn(() => { throw new Error('not set up'); });
+    const au = createAutoUpdate({ updater: u, log: () => {} });
+    expect(await au.check()).toMatchObject({ status: 'error', error: 'not set up' });
+  });
+
+  it('counts the downloads of a version that failed, until one finishes or another version comes', async () => {
+    const u = fakeUpdater('3.10.0');
+    const au = createAutoUpdate({ updater: u, log: () => {} });
+    expect(await au.check()).toMatchObject({ status: 'downloading', failures: 0 });
+    u.emit('error', new Error('checksum mismatch'));
+    expect(au.state()).toMatchObject({ status: 'error', failures: 1 });
+    // Check for Updates tries again, and can say it is a second try.
+    expect(await au.check()).toMatchObject({ status: 'downloading', version: '3.10.0', failures: 1 });
+    expect(autoUpdateMessage(au.state(), '3.9.0')).toMatchObject({ message: 'Trying again to download La Forge 3.10.0', download: true, restart: false });
+    u.emit('error', new Error('checksum mismatch'));
+    expect(au.state().failures).toBe(2);
+    // An ask of its own failing is not a failed download.
+    u.found = new Error('offline');
+    expect(await au.check()).toMatchObject({ status: 'error', failures: 2 });
+    // Another version starts from nothing.
+    u.found = '3.11.0';
+    expect(await au.check()).toMatchObject({ status: 'downloading', version: '3.11.0', failures: 0 });
+    u.emit('error', new Error('cut off'));
+    expect(await au.check()).toMatchObject({ failures: 1 });
+    u.finishDownload();
+    expect(au.state()).toMatchObject({ status: 'ready', failures: 0 });
+  });
+
   it('never rejects: a failed check is an error state', async () => {
     const log = vi.fn();
     const au = createAutoUpdate({ updater: fakeUpdater(new Error('latest-mac.yml not found')), log });
@@ -199,7 +268,14 @@ describe('what Check for Updates says on a Mac that updates itself', () => {
   it('offers Restart once ready', () => {
     expect(autoUpdateMessage({ status: 'ready', version: '3.10.0' }, '3.9.0')).toMatchObject({ message: 'La Forge 3.10.0 is ready', restart: true });
   });
+  it('says when a still newer release has come out since', () => {
+    const said = autoUpdateMessage({ status: 'ready', version: '3.10.0' }, '3.9.0', { newest: '3.11.0' });
+    expect(said).toMatchObject({ message: 'La Forge 3.10.0 is ready', restart: true });
+    expect(said.detail).toContain('La Forge 3.11.0 has come out since; it downloads by itself after the restart.');
+    expect(autoUpdateMessage({ status: 'ready', version: '3.10.0' }, '3.9.0').detail).not.toContain('has come out since');
+  });
   it('says it is downloading', () => {
+    expect(autoUpdateMessage({ status: 'downloading', version: '3.10.0', failures: 0 }, '3.9.0')).toMatchObject({ message: 'Downloading La Forge 3.10.0', restart: false });
     expect(autoUpdateMessage({ status: 'downloading', version: '3.10.0' }, '3.9.0')).toMatchObject({ message: 'Downloading La Forge 3.10.0', restart: false });
   });
   it('says up to date', () => {

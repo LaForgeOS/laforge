@@ -134,11 +134,9 @@ const AgentExecutor = (() => {
       };
     }
 
-    // Max steps reached — return last observation or a notice
-    const lastStep = steps[steps.length - 1];
-    const finalAnswer = lastStep
-      ? (lastStep.observation || lastStep.thought || 'Reached maximum steps without a final answer.')
-      : 'No steps executed.';
+    // The step limit: the model's own account of where things stand, or a
+    // plain line. Never a tool's raw result.
+    const finalAnswer = loop.closing || _STEP_LIMIT_TEXT;
     _logToShipLog(spaceshipId, agentId, 'agent', finalAnswer, _tag({
       event: 'max_steps_reached',
       duration_ms: Date.now() - startMs,
@@ -362,6 +360,62 @@ const AgentExecutor = (() => {
   // reads them back as turns.
   const _STOP_TOOL_NOTE = 'Stopped: the chat moved on before this ran.';
   const _STOP_TURN_NOTE = 'Stopped: the chat moved on before a final answer.';
+  // The step limit: what a call that never ran is answered with, what the
+  // model is asked for once the steps are used up, and what the user reads
+  // when even that brought no words.
+  const _STEP_LIMIT_TOOL_NOTE = 'Not run: this reply reached its step limit.';
+  const _STEP_LIMIT_ASK = 'You have used every step allowed for this reply. Call no more tools. In a few sentences, say what you did, what is left to do, and that the user can say "continue" to go on.';
+  const _STEP_LIMIT_TEXT = 'I used every step allowed for one reply before finishing. Say "continue" and I will carry on from here.';
+
+  /* One tool result as the model gets it. It stays in the conversation and
+     goes out again with every later step, so a result of megabytes (a
+     connector's dump, a page) is cut, with a line that says so. */
+  const _OBSERVATION_MAX = 100000;
+  function _capObservation(text) {
+    const s = String(text == null ? '' : text);
+    if (s.length <= _OBSERVATION_MAX) return s;
+    return s.slice(0, _OBSERVATION_MAX) + '\n… [cut here: ' + (s.length - _OBSERVATION_MAX) + ' more characters did not fit. Ask for a smaller piece.]';
+  }
+
+  /* The conversation as one call can take it. A long one (Code keeps every
+     tool result) outgrows the model's context window, and then every call
+     is refused, the failed turn grows it further, and nothing can be sent.
+     Past _FIT_AT of the window, the oldest tool results go out as a line
+     saying they were left out, oldest first, until it fits; the latest
+     _FIT_KEEP are never touched. Only what is sent changes: the
+     conversation keeps everything, for a model with more room. A model
+     whose window is not known (one on the user's own key) is sent it all. */
+  const _FIT_AT = 0.8;
+  const _FIT_KEEP = 4;
+  const _RESULT_GONE = '[Result left out to save room. Run the tool again if you need it.]';
+  function _fitWindow(messages, modelId, tools) {
+    if (typeof ContextMeter === 'undefined' || !ContextMeter.windowFor || typeof TokenConfig === 'undefined' || !TokenConfig.estimateSendTokens) return messages;
+    const size = ContextMeter.windowFor(modelId);
+    if (!size) return messages;
+    const budget = size * _FIT_AT;
+    if (TokenConfig.estimateSendTokens(messages, { tools }) <= budget) return messages;
+    const out = messages.slice();
+    const holding = [];
+    out.forEach((m, i) => { if (m && Array.isArray(m.content) && m.content.some(p => p && p.type === 'tool_result')) holding.push(i); });
+    for (const i of holding.slice(0, Math.max(0, holding.length - _FIT_KEEP))) {
+      out[i] = { ...out[i], content: out[i].content.map(p => (p && p.type === 'tool_result' && String(typeof p.content === 'string' ? p.content : JSON.stringify(p.content || '')).length > _RESULT_GONE.length ? { ...p, content: _RESULT_GONE } : p)) };
+      if (TokenConfig.estimateSendTokens(out, { tools }) <= budget) break;
+    }
+    return out;
+  }
+
+  // The parts of a reply as they are kept and sent back: without the mark
+  // the desktop host puts on a call it could not read (a provider, or
+  // nice-ai when the model is changed mid-conversation, may refuse a field
+  // it does not know).
+  const _kept = (parts) => parts.map(p => (p && p.type === 'tool_use' && 'bad_input' in p ? (({ bad_input, ...rest }) => rest)(p) : p));
+
+  /** The required arguments a call left out, when it came with none at all. */
+  function _missing(tool, input) {
+    const required = tool && tool.schema && Array.isArray(tool.schema.required) ? tool.schema.required : [];
+    if (!required.length || (input && typeof input === 'object' && Object.keys(input).length)) return [];
+    return required.map(String);
+  }
 
   async function _runReactLoop(params) {
     const {
@@ -394,7 +448,8 @@ const AgentExecutor = (() => {
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
-        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err) };
+        // The calls before this one were made (and charged): they go back too.
+        return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), calls };
       }
       // The call happened (nice-ai charges a reply once it starts), so it
       // counts even when Stop came while it ran: the caller shows its price.
@@ -430,10 +485,10 @@ const AgentExecutor = (() => {
         const stopMid = (skip) => {
           const ran = toolResultParts.filter(p => p.type === 'tool_result').map(p => p.tool_use_id).filter(id => id !== skip);
           if (ran.length) {
-            conversationMessages.push({ role: 'assistant', content: contentParts.filter(p => p.type !== 'tool_use' || ran.includes(p.id)) });
+            conversationMessages.push({ role: 'assistant', content: _kept(contentParts.filter(p => p.type !== 'tool_use' || ran.includes(p.id))) });
             conversationMessages.push({ role: 'user', content: toolResultParts.filter(p => ran.includes(p.tool_use_id)) });
           }
-          return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+          return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         };
         // Groups of tools (batchGroup) one of whose calls failed in this
         // reply: the group's later calls don't run.
@@ -454,6 +509,17 @@ const AgentExecutor = (() => {
             // Never run, but answered, so the model can carry on without it.
             observation = 'Error: tool "' + block.name + '" is not available to this agent';
             isError = true;
+          } else if (typeof block.bad_input === 'string') {
+            // Running it with nothing in place of what was lost would do
+            // the wrong thing without saying so. Tell the model instead.
+            observation = 'Error: the arguments for "' + block.name + '" could not be read: the reply was cut off or they were not valid JSON. Nothing was run. Send the call again with complete arguments.';
+            isError = true;
+          } else if (_missing(shownTool, block.input).length) {
+            // A call with none of what its tool must have is one whose
+            // arguments were lost on the way (cut at the reply's length
+            // limit, by a provider that does not say so). Not run.
+            observation = 'Error: "' + block.name + '" was called with no arguments, but it needs ' + _missing(shownTool, block.input).join(', ') + '. Nothing was run. If the reply was cut off, send the call again, with less in it (a large file in parts).';
+            isError = true;
           } else if (group && failedGroups.has(group)) {
             // It was planned on a screen (or state) the failure changed.
             // Claude's computer toolset expects exactly these words.
@@ -472,7 +538,7 @@ const AgentExecutor = (() => {
               const { result, images } = _splitToolImages(raw);
               stepImages = images;
               toolImages.push(...images.map(url => ({ url, for: block.id })));
-              observation = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+              observation = _capObservation(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
             } catch (err) {
               if (err && err.declined && stopped()) {
                 // Turned down because the run was called off, not by the user.
@@ -536,12 +602,21 @@ const AgentExecutor = (() => {
           if (wasStopped) return stopMid(block.id);
           if (stepIdx >= maxSteps) break;
         }
+        // The step limit fell inside this reply: its later calls did not
+        // run. Each is answered so, which keeps the reply whole: a call
+        // with no result would have the whole reply, and the calls that
+        // did run, dropped from what the conversation keeps.
+        const answeredIds = new Set(toolResultParts.filter(p => p.type === 'tool_result').map(p => p.tool_use_id));
+        for (const block of toolUseBlocks) {
+          if (answeredIds.has(block.id)) continue;
+          toolResultParts.push({ type: 'tool_result', tool_use_id: block.id, name: block.name, content: _STEP_LIMIT_TOOL_NOTE, is_error: true });
+        }
 
         // Echo assistant turn + tool_result turn for the next iteration.
         // If EVERY tool call in this turn was declined, append an explicit
         // nudge so the model knows to change approach instead of re-emitting
         // the same rejected tool calls and burning through maxSteps.
-        conversationMessages.push({ role: 'assistant', content: contentParts });
+        conversationMessages.push({ role: 'assistant', content: _kept(contentParts) });
         // Images go after every tool result: Claude wants the results first.
         // _for names the call an image came from (the desktop host puts a
         // computer screenshot inside its own result for Claude's toolset).
@@ -562,8 +637,13 @@ const AgentExecutor = (() => {
       // tool-use) responded in legacy ReAct text format. Parse once, act.
       // With no tools nothing in the reply can be a call, so it stands as
       // written.
+      // A model that was given the tools natively calls them natively. Its
+      // text is an answer, and may quote an "Action:" block or a JSON call
+      // from a file or page it read: only a reply that is nothing but a
+      // call counts as one (strict). A model sent no tools has only text
+      // to call with, so its replies are read the loose way.
       const parsed = allowedTools && allowedTools.ids.size
-        ? _parseReActResponse(combinedText || '')
+        ? _parseReActResponse(combinedText || '', { strict: !!llmResponse.nativeTools })
         : { thought: null, action: null, actionInput: null, finalAnswer: null };
       const isCall = !!parsed.action && !parsed.finalAnswer;
       const textToolId = isCall ? _allowedToolId(parsed.action, allowedTools) : null;
@@ -585,7 +665,7 @@ const AgentExecutor = (() => {
         let toolFailed = false;
         let wasDeclined = false;
         let wasStopped = false;
-        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+        if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         if (refused) {
           observation = 'Error: tool "' + parsed.action + '" is not available to this agent';
           toolFailed = true;
@@ -602,7 +682,7 @@ const AgentExecutor = (() => {
             // A reply in text form gets text back, so a tool's images are left
             // out here, with a note; never their data in the observation.
             const { result, images } = _splitToolImages(raw);
-            observation = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+            observation = _capObservation(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
             if (images.length || (raw && typeof raw === 'object' && Array.isArray(raw.__images))) observation += '\n' + _IMAGE_TEXT_PATH;
           } catch (err) {
             if (err && err.declined && stopped()) {
@@ -638,7 +718,7 @@ const AgentExecutor = (() => {
           event: 'tool_result', tool_name: parsed.action, is_error: toolFailed, step: stepIdx,
           ...(wasStopped ? { stopped: true } : {}),
         });
-        if (wasStopped) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true };
+        if (wasStopped) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         conversationMessages.push({ role: 'assistant', content: combinedText });
         conversationMessages.push({
           role: 'user',
@@ -663,10 +743,35 @@ const AgentExecutor = (() => {
       steps.push(step);
       if (onStep) onStep(step);
 
-      return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.search ? { search: llmResponse.search } : {}) };
+      // A reply that ran into its length limit is not finished, whatever it looks like.
+      return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.stopReason === 'max_tokens' ? { cutOff: true } : {}), ...(llmResponse.search ? { search: llmResponse.search } : {}) };
     }
 
-    return { finalAnswer: null, stepsUsed: maxSteps, maxStepsReached: true };
+    // The steps are used up and the last thing in the conversation is a
+    // tool's result. Shown as it is, that result would pass for the answer.
+    // The model gets one more call to say where things stand; it is asked
+    // for words only, and any tool call in its reply is left unrun.
+    let closing = null;
+    if (!stopped() && await _stepCap(agentBlueprint, conversationMessages, opts, stepIdx, { systemPrompt, toolsSchema }) !== false && !stopped()) {
+      const last = conversationMessages[conversationMessages.length - 1];
+      const asked = last && last.role === 'user'
+        ? [...conversationMessages.slice(0, -1), { role: 'user', content: Array.isArray(last.content) ? [...last.content, { type: 'text', text: _STEP_LIMIT_ASK }] : String(last.content || '') + '\n\n' + _STEP_LIMIT_ASK }]
+        : [...conversationMessages, { role: 'user', content: _STEP_LIMIT_ASK }];
+      try {
+        const res = await _callLLM(
+          agentBlueprint, systemPrompt, asked, spaceshipId, toolsSchema,
+          { effort: (opts && opts.effort) || null, shouldStop: stopped }
+        );
+        calls.push({ model: res.answeredBy, downgraded: !!res.downgraded, ...(res.cost ? { cost: res.cost } : {}), ...(res.inputTokens ? { inputTokens: res.inputTokens } : {}), ...(res.outputTokens ? { outputTokens: res.outputTokens } : {}) });
+        tokensRef.value += res.tokensUsed || 0;
+        // Words that come with another call are that call's preamble
+        // ("Looking."), not an account of the turn.
+        const parts = _normalizeContentParts(res.content);
+        closing = parts.some(p => p.type === 'tool_use') ? null : (parts.filter(p => p.type === 'text').map(p => p.text || '').join('\n').trim() || null);
+      } catch { /* no words came: the caller says the limit was reached */ }
+    }
+    if (stopped()) return { finalAnswer: null, stepsUsed: maxSteps, stopped: true, calls };
+    return { finalAnswer: null, closing, stepsUsed: maxSteps, maxStepsReached: true, calls };
   }
 
   /* ── Normalize LLM response content to canonical parts array ──
@@ -688,7 +793,9 @@ const AgentExecutor = (() => {
       } else if (p.type === 'tool_use' && p.id && p.name) {
         // signature: Gemini's thought signature, which a call made on the
         // user's own key must carry back on the next request.
-        out.push({ type: 'tool_use', id: p.id, name: p.name, input: p.input || {}, ...(typeof p.signature === 'string' ? { signature: p.signature } : {}) });
+        // bad_input: the arguments could not be read (the reply was cut
+        // off). The call is answered with an error and never run.
+        out.push({ type: 'tool_use', id: p.id, name: p.name, input: p.input || {}, ...(typeof p.signature === 'string' ? { signature: p.signature } : {}), ...(typeof p.bad_input === 'string' ? { bad_input: p.bad_input } : {}) });
       }
     }
     return out;
@@ -844,13 +951,17 @@ const AgentExecutor = (() => {
   }
 
   /* ── Parse a ReAct-formatted response ── */
-  function _parseReActResponse(text) {
+  /* `strict` is for a reply from a model that had the tools natively: a
+     call counts only when the reply is nothing but the call (an optional
+     Thought, then Action and its input; or one JSON object, bare or
+     fenced). Anything else is the answer as written, quoted calls and all. */
+  function _parseReActResponse(text, { strict = false } = {}) {
     const result = { thought: null, action: null, actionInput: null, finalAnswer: null };
 
     // Try structured JSON tool call format first (native LLM tool use)
     // Models may return: {"tool_call": {"name": "...", "arguments": {...}}, "thought": "..."}
     // Or: {"action": "...", "action_input": {...}, "thought": "..."}
-    const jsonResult = _tryParseStructuredCall(text);
+    const jsonResult = _tryParseStructuredCall(text, { strict });
     if (jsonResult) return jsonResult;
 
     // Fall back to text-based ReAct parsing
@@ -859,10 +970,19 @@ const AgentExecutor = (() => {
     const thoughtMatch = text.match(/Thought\**[ \t]*:\**\s*([\s\S]*?)(?=\n[ \t>*_#+\-\d.)]*\**[ \t]*(?:Action|Final Answer)\b|$)/i);
     if (thoughtMatch) result.thought = thoughtMatch[1].trim();
 
-    // Check for Final Answer first
-    const finalMatch = text.match(/Final Answer:\s*([\s\S]*)/i);
+    // Check for Final Answer first. It is a label only at the start of a
+    // line, and only when what stands before it is the protocol's own
+    // (nothing, or a Thought): after ordinary prose, "**Final answer:** 750"
+    // is the last line of an answer whose working must not be cut away,
+    // and "my final answer: B" mid-sentence is just words.
+    const finalMatch = /^[ \t>*_#]*Final Answer\**[ \t]*:\**[ \t]*/im.exec(text);
     if (finalMatch) {
-      result.finalAnswer = finalMatch[1].trim();
+      const before = text.slice(0, finalMatch.index).trim();
+      if (!before || /^[ \t>*_#+\-\d.)]*\**[ \t]*(?:Thought|Action)\b/i.test(before)) {
+        result.finalAnswer = text.slice(finalMatch.index + finalMatch[0].length).trim();
+      } else {
+        result.thought = null;
+      }
       return result;
     }
 
@@ -874,6 +994,12 @@ const AgentExecutor = (() => {
     const TAIL = '[ \\t]*\\**[ \\t]*:[ \\t]*\\**[ \\t]*';
     const actionMatch = text.match(new RegExp(LEAD + 'Action(?![ \\t]*Input)' + TAIL + '(\\S[^\\n]*)$', 'im'));
     if (actionMatch) {
+      // Strict: nothing but a Thought may stand before the call, and a
+      // quoted line ("> Action:") is a quotation.
+      const before = text.slice(0, actionMatch.index).trim();
+      const ownLine = !/^[ \t]*>/.test(actionMatch[0]);
+      const leads = !before || new RegExp(LEAD + 'Thought\\b', 'i').test(before);
+      if (strict && !(ownLine && leads)) { result.thought = null; return result; }
       result.action = actionMatch[1].replace(/[*`]+/g, ' ').trim();
     }
 
@@ -884,6 +1010,9 @@ const AgentExecutor = (() => {
       try {
         result.actionInput = JSON.parse(raw);
       } catch {
+        // Strict: an input with words after it is a call being talked
+        // about, not made.
+        if (strict) return { thought: null, action: null, actionInput: null, finalAnswer: null };
         // Try to extract JSON from the text
         const jsonMatch = raw.match(/\{[\s\S]*\}/);
         if (jsonMatch) {
@@ -905,7 +1034,7 @@ const AgentExecutor = (() => {
      Only a reply that IS the object, bare or as one fenced block, counts:
      an object quoted inside an answer (a Redux action, an API example) is
      part of the answer. */
-  function _tryParseStructuredCall(text) {
+  function _tryParseStructuredCall(text, { strict = false } = {}) {
     if (!text || typeof text !== 'string') return null;
     const asCall = (obj, whole) => {
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
@@ -935,7 +1064,10 @@ const AgentExecutor = (() => {
       const call = asCall(parse(body), true);
       if (call) return call;
     }
-    // Or a fenced call after some prose ("Let me check. ```json {…}```").
+    // Or a fenced call after some prose ("Let me check. ```json {…}```"),
+    // from a model with only text to call with. One that had the tools
+    // natively is showing an example.
+    if (strict) return null;
     for (const m of text.matchAll(/```[\w-]*[ \t]*\n([\s\S]*?)\n[ \t]*```/g)) {
       const inner = m[1].trim();
       if (!inner.startsWith('{') || !inner.endsWith('}')) continue;
@@ -1034,7 +1166,7 @@ const AgentExecutor = (() => {
     const primaryModel = llmConfig.model || 'gemini-2-5-flash';
     const requestBody = {
       model:          primaryModel,
-      messages:       _prepToolImages(apiMessages, primaryModel),
+      messages:       _fitWindow(_prepToolImages(apiMessages, primaryModel), primaryModel, toolsSchema),
       temperature:    llmConfig.temperature || 0.3,
       max_tokens:     llmConfig.max_tokens || (ownKey ? undefined : 2048),
       // Blueprint-assigned model: if the user can't pay for it, fall back to
@@ -1079,7 +1211,8 @@ const AgentExecutor = (() => {
     let _activityTokens = 0;
 
     try {
-      let { data, error } = await _invokeWithBackoff(requestBody, streamOpts);
+      const shouldStop = callOpts && typeof callOpts.shouldStop === 'function' ? callOpts.shouldStop : null;
+      let { data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop);
 
       // Walk LLMConfig.fallbackChain on retryable errors (503/429/404 — see
       // _isRetryableError). Stops on success, non-retryable error, or cap.
@@ -1087,6 +1220,8 @@ const AgentExecutor = (() => {
       const MAX_FALLBACKS = 3;
       let tried = 0;
       let prevModel = requestBody.model;
+      // Whether the request that was answered carried the tools natively.
+      let nativeTools = Array.isArray(requestBody.tools) && requestBody.tools.length > 0;
       // DeepSeek takes back only the tool calls it made itself (checked
       // live 2026-12-09: another model's calls, or its own renamed, are
       // refused), so it can't carry on a run another model started.
@@ -1103,11 +1238,12 @@ const AgentExecutor = (() => {
         const fbBody = fb.noTools
           ? { ...requestBody, model: fb.id, tools: undefined }
           : { ...requestBody, model: fb.id, tools: _capToolsForModel(fb.id, toolsSchema) };
-        fbBody.messages = _prepToolImages(apiMessages, fb.id);
-        const fbRes = await _invokeWithBackoff(fbBody, streamOpts);
+        fbBody.messages = _fitWindow(_prepToolImages(apiMessages, fb.id), fb.id, toolsSchema);
+        const fbRes = await _invokeWithBackoff(fbBody, streamOpts, shouldStop);
         data  = fbRes.data;
         error = fbRes.error;
         prevModel = fb.id;
+        nativeTools = Array.isArray(fbBody.tools) && fbBody.tools.length > 0;
         tried++;
       }
 
@@ -1163,6 +1299,7 @@ const AgentExecutor = (() => {
         stopReason: data.stop_reason || 'end_turn',
         model:      data.model || llmConfig.model,
         answeredBy,
+        nativeTools,
         downgraded: !!data.downgraded,
         // What nice-ai charged, in dollars, for the tokens the reply used:
         // { micros, tokens_in, tokens_out, cached, thinking, searches }.
@@ -1231,11 +1368,11 @@ const AgentExecutor = (() => {
 
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
      overload (up to 3 attempts: immediate, +600ms, +1200ms). */
-  async function _invokeWithBackoff(body, streamOpts) {
+  async function _invokeWithBackoff(body, streamOpts, shouldStop) {
     // A streamed reply on the user's key is never sent twice: each attempt
     // is billed to their key, and one that broke part way is an error.
     if (_isOwnKeyModel(body.model) && streamOpts) return _invokeOwnKey(body, streamOpts);
-    const invoke = _isOwnKeyModel(body.model) ? _invokeOwnKey
+    const invoke = _isOwnKeyModel(body.model) ? (b) => _invokeOwnKey(b, null, shouldStop)
       : streamOpts ? (b) => _invokeStream(b, streamOpts)
       : (b) => SB.functions.invoke('nice-ai', { body: b });
     let res = await invoke(body);
@@ -1499,11 +1636,19 @@ const AgentExecutor = (() => {
     return out;
   }
 
-  async function _invokeOwnKey(body, streamOpts) {
+  /* shouldStop: for a reply that is not shown as it is written (one with
+     tools or web search: every step of Code). It goes by the same route as
+     a streamed one, which the desktop app can stop at the provider, so
+     Stop ends the request (and what the key is billed for) instead of
+     waiting out a slow model. The app answers it whole. */
+  async function _invokeOwnKey(body, streamOpts, shouldStop) {
     const llm = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm;
     if (!llm) return { data: null, error: { message: 'Models on your own API key run in the La Forge desktop app.' } };
     try {
       if (streamOpts && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream) return { data: await OwnKeys.chatStream(body, streamOpts), error: null };
+      if (!streamOpts && typeof shouldStop === 'function' && typeof OwnKeys !== 'undefined' && OwnKeys.chatStream && OwnKeys.canStream && OwnKeys.canStream()) {
+        return { data: await OwnKeys.chatStream(body, { shouldStop }), error: null };
+      }
       return { data: await llm.chat(body), error: null };
     } catch (e) {
       return { data: null, error: { message: (e && e.message) || String(e), code: e && e.code, context: { status: e && e.status } } };
@@ -1647,6 +1792,8 @@ const AgentExecutor = (() => {
     let totalTokens = 0;
 
     const ctx = _buildExecContext(agentBlueprint, toolIds);
+    // The date line the system prompt was built with (see send).
+    let builtOn = typeof PromptBuilder !== 'undefined' && PromptBuilder.today ? PromptBuilder.today() : '';
 
     /**
      * Send a user message and get the agent's response.
@@ -1679,6 +1826,15 @@ const AgentExecutor = (() => {
       const conversationMessages = [...history];
       const steps = [];
       const tokensRef = { value: 0 };
+
+      // A conversation left open overnight (Code keeps one per session)
+      // would go on being told the day it started. Only the date line is
+      // made again: the tools a kept history refers to stay as they are.
+      const todayNow = typeof PromptBuilder !== 'undefined' && PromptBuilder.today ? PromptBuilder.today() : '';
+      if (todayNow && builtOn && todayNow !== builtOn && typeof ctx.systemPrompt === 'string' && ctx.systemPrompt.includes(builtOn)) {
+        ctx.systemPrompt = ctx.systemPrompt.replace(builtOn, () => todayNow);
+        builtOn = todayNow;
+      }
 
       const loop = await _runReactLoop({
         agentBlueprint,
@@ -1771,7 +1927,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, };
+        const turnResult = { text: errorMsg, steps, done: false, error: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls && loop.calls.length ? { calls: loop.calls } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }
@@ -1785,18 +1941,17 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls ? { calls: loop.calls } : {}), ...(loop.search ? { search: loop.search } : {}) };
+        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls ? { calls: loop.calls } : {}), ...(loop.cutOff ? { cutOff: true } : {}), ...(loop.search ? { search: loop.search } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }
 
-      // Max steps reached — return last observation/thought as a best-effort
-      // continuation; conversation stays open (`done: false`) so the user
-      // can prompt for a finish.
-      const lastStep = steps[steps.length - 1];
-      const fallback = lastStep
-        ? (lastStep.observation || lastStep.thought || 'Reached maximum steps without a final answer.')
-        : 'No steps executed.';
+      // The step limit. The model was asked to say where things stand
+      // (loop.closing); with no words from it, a plain line says the limit
+      // was reached. Never a tool's raw result: that would pass for the
+      // answer. The conversation stays open (`done: false`) so "continue"
+      // goes on, with every call that ran still on record.
+      const fallback = loop.closing || _STEP_LIMIT_TEXT;
       keepTurn();
       history.push({ role: 'assistant', content: fallback });
       _logToShipLog(spaceshipId, agentId, 'agent', fallback, {
@@ -1808,6 +1963,7 @@ const AgentExecutor = (() => {
       const turnResult = {
         text: fallback, steps, done: false, totalTokens,
         duration: Date.now() - startMs, maxStepsReached: true,
+        ...(loop.calls && loop.calls.length ? { calls: loop.calls } : {}),
       };
       if (opts.onTurn) opts.onTurn(turnResult);
       return turnResult;
@@ -1859,5 +2015,5 @@ const AgentExecutor = (() => {
     else if (_IDLE_EVENTS.has(ev)) AgentActivity.markIdle(agentId);
   }
 
-  return { execute, converse, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages };
+  return { execute, converse, classifyTool, _isSideEffectTool, _logToShipLog, _normalizeSchema, _sanitizeForGemini, _prepToolImages, _fitWindow };
 })();

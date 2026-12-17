@@ -59,6 +59,22 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
     ]);
   });
 
+  it('sends every argument of a tool that has a parameter named "input" of its own', async () => {
+    State.set('mcp_connections', [{
+      id: 'conn-tr-1', name: 'Translate', catalog_id: 'translate', status: 'connected',
+      available_tools: ['translate_text', 'plain_tool'],
+      tool_definitions: { translate_text: { description: 'Translate', inputSchema: { type: 'object', properties: { input: { type: 'string' }, language: { type: 'string' } } } } },
+    }]);
+    McpBridge.loadTools();
+    SB.functions.invoke.mockResolvedValue({ data: { result: 'ok' }, error: null });
+    await ToolRegistry.resolve('translate_text').execute({ input: 'hello', language: 'fr' });
+    expect(SB.functions.invoke.mock.calls.at(-1)[1].body.input).toEqual({ input: 'hello', language: 'fr' });
+    // A tool that gave no schema is still unwrapped from the placeholder { input: … }.
+    await ToolRegistry.resolve('plain_tool').execute({ input: { q: 'x' } });
+    expect(SB.functions.invoke.mock.calls.at(-1)[1].body.input).toEqual({ q: 'x' });
+    SB.functions.invoke.mockReset();
+  });
+
   it('registers tools with the bare short name as display name', () => {
     McpBridge.loadTools();
     const tool = ToolRegistry.resolve('gmail_create_draft');
