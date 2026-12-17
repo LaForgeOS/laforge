@@ -97,9 +97,33 @@ describe('Code\'s Browser tab and the keyboard', () => {
     expect(document.activeElement).toBe(el.querySelector('#code-browser-url'));
   });
 
-  // Both wait for views/code.js to say who asked for the tab: _renderPanel(enter)
-  // handing `enter` to _renderBrowser, and that passing `focus: !!enter` to
-  // BrowserPanel.mount. Until then the panel can only go by what has the keyboard.
-  it.todo('goes to the address bar when the Browser tab\'s key is pressed from the prompt box');
-  it.todo('stays out of the address bar when the agent opens its first page while the user types in the Terminal tab');
+  // views/code.js says who asked for the tab: _renderPanel(enter) hands
+  // `enter` to _renderBrowser, which passes `focus: !!enter` to
+  // BrowserPanel.mount.
+  it('goes to the address bar when the Browser tab\'s key is pressed from the prompt box', async () => {
+    const prompt = el.querySelector('#code-input');
+    prompt.focus();
+    prompt.value = 'half a thought';
+    const mac = /Mac/i.test(navigator.platform || '');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', shiftKey: true, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true }));
+    await flush();
+    expect(el.querySelector('#code-browser-url')).not.toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('#code-browser-url'));
+  });
+
+  it('stays out of the address bar when the agent opens its first page while the user types in the Terminal tab', async () => {
+    el.querySelector('#code-mode .mode-menu-item[data-value="full"]').click();
+    el.querySelector('#code-tab-terminal').click();
+    await flush();
+    const term = el.querySelector('#code-term-input');
+    term.focus();
+    term.value = 'npm run';
+    expect(document.activeElement).toBe(term);
+    await expect(opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'localhost:3000' } })).resolves.toBe(true);
+    await flush();
+    // The Browser tab took the terminal's place; what the user types next
+    // must not land in its address bar.
+    expect(el.querySelector('#code-browser-url')).not.toBeNull();
+    expect(document.activeElement).not.toBe(el.querySelector('#code-browser-url'));
+  });
 });

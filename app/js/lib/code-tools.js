@@ -284,16 +284,22 @@ const CodeTools = (() => {
       name: 'browser_read',
       api: 'browser',
       sideEffect: false,
-      description: 'Read the page open in the browser: its text and a list of the links, buttons and fields on it, each with a ref (like [12]) to pass to browser_click and browser_type. Refs last until the page changes; read again after a click or navigation.',
-      schema: { type: 'object', properties: {} },
-      run: (h) => h.read().then(r => {
+      description: 'Read the page open in the browser: its text and a list of the links, buttons and fields on it, each with a ref (like [12]) to pass to browser_click and browser_type. Refs last until the page changes; read again after a click or navigation. A long page\'s text comes in parts: pass from to read on where the last part ended.',
+      schema: { type: 'object', properties: { from: { type: 'number', description: 'Characters of the page\'s text to skip, to read a later part (optional)' } } },
+      // No `from`, or one that is no count: the page from its start, asked
+      // for as before.
+      run: (h, input) => (Number(input.from) > 0 ? h.read({ from: Math.floor(Number(input.from)) }) : h.read()).then(r => {
         _elements = new Map((r.elements || []).map(e => [String(e.ref), e]));
+        // Scrolling does not move the text a read returns, so the way to
+        // the rest is named: where this part ended, counted from the start.
+        const text = String(r.text == null ? '' : r.text);
+        const on = (Number(r.textFrom) || 0) + text.length;
         return {
           note: PAGE_NOTE,
           url: r.url, title: r.title,
           ...(r.status && r.status >= 400 ? { status: r.status } : {}),
           ...(r.error ? { error: r.error } : {}),
-          text: r.text + (r.textCut ? '\n… [' + r.textCut + ' more characters; scroll and read again for later parts]' : ''),
+          text: text + (r.textCut ? '\n… [' + r.textCut + ' more characters; call browser_read with from: ' + on + ']' : ''),
           elements: (r.elements || []).map(_elementLine).join('\n') + (r.moreElements ? '\n… ' + r.moreElements + ' more not listed' : ''),
           scroll: r.scroll,
         };
@@ -590,6 +596,31 @@ const CodeTools = (() => {
     return { kind: 'other', title: t.name };
   }
 
+  /**
+   * Why an edit, a write or a command cannot run as the model wrote it, in
+   * the desktop app's own words (desktop/code-host.js), or ''. For the
+   * approval gate: the user is not asked to allow a call that is refused
+   * as soon as it starts (no command, no path, no text; also what a
+   * cut-off call turns into). It only ever turns a call down: one this
+   * lets through is still checked by the desktop app when it runs.
+   */
+  function badCall(key, input) {
+    const t = get(key);
+    const i = input || {};
+    if (!t) return '';
+    if (t.id === 'code-run') return typeof i.command !== 'string' || !i.command.trim() ? 'Command is empty.' : '';
+    if (t.id !== 'code-write' && t.id !== 'code-edit') return '';
+    if (typeof i.path !== 'string') return 'Path must be a string.';
+    // The host reads an empty path as the folder itself, which is no file.
+    // Only the empty one: a name of spaces is a file's name there, and it
+    // writes it, so that call is asked about like any other.
+    if (!i.path) return 'Path is empty.';
+    if (t.id === 'code-write') return typeof i.content !== 'string' ? 'Content must be a string.' : '';
+    if (typeof i.old_text !== 'string' || typeof i.new_text !== 'string') return 'Old and new text must be strings.';
+    if (!i.old_text) return 'Old text is empty.';
+    return i.old_text === i.new_text ? 'Old and new text are the same.' : '';
+  }
+
   const _num = (v, dflt) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : (dflt != null ? dflt : '?'));
   const _at = (i) => ' at (' + _num(i.x) + ', ' + _num(i.y) + ')';
   const _with = (m) => (m ? ' with ' + String(m) : '');
@@ -714,7 +745,7 @@ const CodeTools = (() => {
     return String(command || '').trim().split(/\s+/).join(' ');
   }
 
-  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, sameCommand, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
+  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, badCall, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, sameCommand, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
     _test: { reset: () => { _elements = new Map(); } } };
 })();
 

@@ -71,6 +71,10 @@ const CodeView = (() => {
   const PLAN_NOTE = '(Plan mode is on. Only read: list, search and read files, and look at the browser. Do not edit or write files, run commands, or open or act on web pages; those calls are refused. Finish with a short numbered plan of the changes you would make, then stop. The user approves the plan before anything changes.)';
   const PLAN_REFUSAL = 'Code is in plan mode, so nothing may change yet. Keep reading, then give the user your plan and stop; they approve it before you edit files, run commands or use websites.';
   const PLAN_GO = 'The plan is approved. Go ahead and carry it out.';
+  // The gate's answer to a call that cannot run as written (no command, no
+  // path, no text): the reason follows. Said so the model does not take
+  // it for the user's no, which it is told not to retry.
+  const BAD_CALL = 'This call could not run as written, and the user was not asked: ';
   // With the first message after Plan is left, however it was left: the
   // notes above stay in the history, and nothing else says they are over.
   const PLAN_OFF = '(Plan mode is off now. You may edit files, run commands and use websites again; the user is still asked first where their permission mode says so.)';
@@ -143,6 +147,7 @@ const CodeView = (() => {
   let _openFile = null;          // { path, content, totalLines, endLine } | { path, error }
   let _treeSeq = 0;              // the latest tree paint wins
   let _readSeq = 0;              // the latest file click wins
+  const FILE_LINES = 2000;       // lines of a file read at a time
 
 
   // Diff tab. Before an edit or write runs, Code reads what the file holds
@@ -187,7 +192,7 @@ const CodeView = (() => {
   // The user stopped computer control (the bar's Stop, or its hotkey): the
   // turn stops as with the Stop button.
   function _onComputerStopped() {
-    if (_busyNow() && !_turn.stopAsked) _stop();
+    if (_busyNow() && !_turn.stopAsked) _stop(true);
   }
   // On the user's own key: an own-key model, or a La Forge one they pay for
   // with their key (LLMConfig.resolve).
@@ -262,6 +267,10 @@ const CodeView = (() => {
   // The sidebar lists Code's recent folders, so it redraws whenever the open
   // folder changes.
   const FOLDER_EVENT = 'nice:code-folder';
+  // Fired on document when a question starts or stops waiting for the
+  // user, with detail { waiting }: for what shows Code from other pages
+  // (the NICE / Code switch) to mark it. CodeView.asking() says it now.
+  const ASK_EVENT = 'nice:code-ask';
 
   async function _switchFolder(open) {
     const host = _host();
@@ -609,6 +618,8 @@ ${_esc(_draft)}</textarea>
     _paintSend();
     _renderThread();
     _paintTasks();
+    // Back from another page: the folder is listed as it is now.
+    _dirCache.clear();
     _renderPanel();
     // Adding it again is a no-op: the same listener is registered once.
     document.addEventListener(_ownKeysEvent(), _onOwnKeys);
@@ -754,6 +765,10 @@ ${_esc(_draft)}</textarea>
       if (inside) { const t = _el.querySelector(`[data-panel="${tab}"]`); if (t) t.focus(); }
       return;
     }
+    // The Files tab coming into view lists the folder again: the user's
+    // own commands in the Terminal tab, or another app, may have made,
+    // moved or removed files since it was last listed.
+    if (tab === 'files' && !(s.open && s.tab === 'files')) _dirCache.clear();
     _savePanel({ open: true, tab });
     _paintPanelState();
     _renderPanel(!!enter);
@@ -806,6 +821,24 @@ ${_esc(_draft)}</textarea>
     return `${TokenConfig.ratePair(m.id)} per 1M tokens`;
   }
 
+  // Why a model on the user's own key or server is not in any list yet,
+  // though its key may well be there: the desktop app has not answered
+  // with the lists (the page is drawn first after a restart or a reload),
+  // or that key's list did not load (a server started after the app). ''
+  // when the lists are in and can be believed: the key is gone, or it no
+  // longer lists the model.
+  function _listDue(id) {
+    if (typeof OwnKeys === 'undefined' || !OwnKeys.available() || !OwnKeys.parse) return '';
+    const p = OwnKeys.parse(id);
+    if (!p) return '';
+    // Lists arrive one at a time. Until every one is in, this key's own
+    // may still be on its way; once it has come it is believed at once.
+    const g = OwnKeys.groups().get(p.provider);
+    const reading = !!OwnKeys.reading && OwnKeys.reading(p.provider);
+    if (OwnKeys.checked && !OwnKeys.checked() && (!g || reading)) return 'your models are loading';
+    return g && g.error ? 'its model list did not load' : '';
+  }
+
   // The model menu's rows (ModeMenu) and the model that is current.
   function _modelRows(current) {
     const groupsAll = typeof OwnKeys !== 'undefined' ? [...OwnKeys.groups()] : [];
@@ -829,10 +862,16 @@ ${_esc(_draft)}</textarea>
     const allOwn = groupsAll.flatMap(([p, g]) => g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label })));
     const shown = hosted.some(m => m.id === saved) || own.includes(saved);
     const kept = !shown && saved ? (allHosted.find(m => m.id === saved) || allOwn.find(m => m.id === saved)) : null;
-    const value = shown || kept ? saved : (hosted[0] ? hosted[0].id : own[0]);
+    // The saved pick on the user's own key stays the pick while its list
+    // is still to come. Dropped for the first La Forge model here, it
+    // stayed dropped when the list arrived, and the next message went to
+    // a model the user did not choose (or was refused, signed out).
+    const due = !shown && !kept && saved ? _listDue(saved) : '';
+    const value = shown || kept || due ? saved : (hosted[0] ? hosted[0].id : own[0]);
     const modes = [
       ...(note ? [{ info: note }] : []),
       ...(kept ? [{ group: 'In use (hidden by your filter)' }, { id: kept.id, label: kept.label || kept.id, note: _price(kept) }] : []),
+      ...(due ? [{ group: `Saved last (${due})` }, { id: saved, label: OwnKeys.label(saved), note: '' }] : []),
       // The user's own models first: their servers and keys, then La Forge's.
       ...groups.flatMap(([p, g]) => g.models.length ? [{ group: g.label + (OwnKeys.isCustom && OwnKeys.isCustom(p) ? ' (your server)' : ' (your key)') }, ...g.models.map(m => ({ id: OwnKeys.idFor(p, m.id), label: m.label, note: '' }))] : []),
       // What is true of every priced row is said once, of the group.
@@ -1122,7 +1161,18 @@ ${_esc(_draft)}</textarea>
       back = !say && !_draft.trim();
     }
     else {
-      _addMsg({ role: 'assistant', text: (turn && turn.text) || '', final: true });
+      // A turn that ends with no words (some models do, after their tool
+      // calls) drew an empty block over the usage line. It is said instead;
+      // with no final answer, a reopened session counts the turn as
+      // unanswered (CodeSessions.historyOf), as it did the blank one.
+      const reply = String((turn && turn.text) || '');
+      if (reply.trim()) _addMsg({ role: 'assistant', text: reply, final: true });
+      else if (!(turn && (turn.cutOff || turn.maxStepsReached))) {
+        const stepped = _thread.slice(_thread.map(m => m.role).lastIndexOf('user') + 1).some(m => m.role === 'tool');
+        _addMsg({ role: 'note', text: stepped
+          ? 'The model ended this turn without a reply. Send "continue" to let it go on, or pick another model.'
+          : 'The model sent back an empty reply. Send your message again, or pick another model.' });
+      }
       // Stopped by the model's length limit, not because it was done.
       if (turn && turn.cutOff) _addMsg({ role: 'note', text: 'This reply reached the model\'s length limit and stops part-way. Send "continue" for the rest.' });
       // Every step used: the text above is where things stand, not an end.
@@ -1157,7 +1207,9 @@ ${_esc(_draft)}</textarea>
     _paintTasks();
   }
 
-  function _stop() {
+  // `byComputer`: the stop came from computer control's own bar or hotkey,
+  // which has stopped its action already.
+  function _stop(byComputer) {
     if (!_busyNow() || _turn.stopAsked) return;
     _turn.stopAsked = true;
     // A prompt waiting is answered no; the agent loop sees the stop and
@@ -1165,6 +1217,15 @@ ${_esc(_draft)}</textarea>
     // start is stopped when its 'start' event comes.
     _answer(false);
     if (_agentRun && _agentRun.id != null) _kill(_agentRun.id);
+    // So is a computer action in flight (a long wait, a run of keys or
+    // typing): the loop reads the stop only between calls, and the action
+    // would run to its end in the other app. Only in a conversation that
+    // has the computer tools, and where the desktop app can (an older one
+    // has no stop).
+    const computer = !byComputer && _convoComputer ? _computer() : null;
+    if (computer && typeof computer.stop === 'function') {
+      try { Promise.resolve(computer.stop()).catch(() => {}); } catch { /* the turn still stops */ }
+    }
     _paintSend();
     _paintWorking();
   }
@@ -1210,6 +1271,36 @@ ${_esc(_draft)}</textarea>
     return false;
   }
 
+  // A question now waits (`p`), or none does (null).
+  function _setPending(p) {
+    const was = !!_pending;
+    _pending = p;
+    if (was !== !!p && typeof document !== 'undefined') document.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: { waiting: !!p } }));
+  }
+
+  // The turn stands still until the question is answered, and the question
+  // is drawn only in Code. With the user on another page, or in another
+  // app, it is said where they are, once: a toast with the way back (and
+  // the system's own notification when the window is not the one in use,
+  // which Notify adds). What is asked stays in Code: toasts are kept in the
+  // alerts list, and a command or a file's name has no place there.
+  function _tellAsking(d) {
+    if (typeof Notify === 'undefined') return;
+    const shown = !!_el && !!_el.querySelector('.code-view');
+    const here = typeof document === 'undefined' || (!document.hidden && document.hasFocus());
+    if (shown && here) return;
+    // A toast that fails must not take the question with it.
+    try {
+      Notify.send({
+        title: 'Code needs your answer',
+        message: d.kind === 'cost' ? 'It waits for your go-ahead before a long step.' : 'It waits for you to allow or deny its next step.',
+        type: 'info',
+        actionLabel: 'Open Code',
+        undo: () => { location.hash = '#/code'; },
+      });
+    } catch { /* the question still waits in Code */ }
+  }
+
   // ToolRegistry's approval gate: resolves true to run the call, false for
   // the user's no, and { refuse } while Plan is on.
   async function _ask(req, gen) {
@@ -1217,6 +1308,12 @@ ${_esc(_draft)}</textarea>
     const d = CodeTools.describe(req.tool, req.input);
     if (d.kind === 'other') return false;
     if (_mode === 'plan') return _planRefusal();
+    // A call the desktop app refuses as soon as it starts is not put to
+    // the user (an empty "$" to allow, a write to no file). It is turned
+    // down here with the reason, never let through: the gate does not
+    // rest on this copy of the desktop app's checks.
+    const bad = CodeTools.badCall ? CodeTools.badCall(req.tool, req.input) : '';
+    if (bad) return { refuse: BAD_CALL + bad };
     if (d.kind === 'edit' || d.kind === 'write') {
       // The Diff tab compares with what the file holds now. The read takes
       // a moment, so it comes first: the folder, Plan, Stop, the mode and
@@ -1224,6 +1321,18 @@ ${_esc(_draft)}</textarea>
       await _snapshot(d.path);
       if (gen !== _gen) return false;
       if (_mode === 'plan') { _snapWait.delete(String(d.path)); return _planRefusal(); }
+      // A write over a file that is there replaces all of it: the prompt
+      // says so, from what was just read. `before` is the file's text,
+      // null for no such file, undefined when it is there but could not
+      // be read as text. A count only for a text that came back whole,
+      // and none for a file with nothing in it: 0 lines, as the desktop
+      // app counts it.
+      const rec = d.kind === 'write' ? _snapWait.get(String(d.path)) : null;
+      if (rec) {
+        d.replaces = rec.before !== null;
+        d.isNew = rec.before === null;
+        if (typeof rec.before === 'string' && !rec.cut) d.oldLines = rec.before === '' ? 0 : rec.before.split('\n').length - (rec.before.endsWith('\n') ? 1 : 0);
+      }
     }
     if (d.kind === 'browse') d.site = CodeTools.siteOf(d.url);
     if (d.kind === 'page') {
@@ -1244,8 +1353,9 @@ ${_esc(_draft)}</textarea>
     if (!ok) {
       _answer(false);
       ok = await new Promise(resolve => {
-        _pending = { gen, d, input: req.input || {}, resolve };
+        _setPending({ gen, d, input: req.input || {}, resolve });
         _paintAsk(true);
+        _tellAsking(d);
       });
     }
     if (ok !== true) return ok;
@@ -1327,8 +1437,9 @@ ${_esc(_draft)}</textarea>
     if (_preapproved(d)) return true;
     _answer(false);
     return new Promise(resolve => {
-      _pending = { gen, d, input: {}, resolve };
+      _setPending({ gen, d, input: {}, resolve });
       _paintAsk(true);
+      _tellAsking(d);
     });
   }
 
@@ -1336,7 +1447,7 @@ ${_esc(_draft)}</textarea>
   function _answer(ok, always, refuse) {
     const p = _pending;
     if (!p) return;
-    _pending = null;
+    _setPending(null);
     if (ok && always) {
       if (p.d.kind === 'run') {
         if (CodeTools.canRemember(p.d.command)) { _allowCmds.add(CodeTools.commandPrefix(p.d.command)); _allowExact.add(CodeTools.sameCommand(p.d.command)); }
@@ -1369,7 +1480,7 @@ ${_esc(_draft)}</textarea>
   function _askQuestionHTML(d) {
     if (d.kind === 'cost') return _esc(`This step costs about ${TokenConfig.formatDollars(d.micros)}.`);
     if (d.kind === 'run') return 'Allow Code to run this command?';
-    if (d.kind === 'edit' || d.kind === 'write') return _esc(d.kind === 'edit' ? 'Allow Code to edit ' : 'Allow Code to write ') + `<code>${_esc(d.path || '')}</code>?`;
+    if (d.kind === 'edit' || d.kind === 'write') return _esc(d.kind === 'edit' ? 'Allow Code to edit ' : d.replaces ? 'Allow Code to replace ' : 'Allow Code to write ') + `<code>${_esc(d.path || '')}</code>?`;
     if (d.kind === 'browse') return 'Allow Code to open this page?';
     const what = { click: 'click on ', type: 'type on ', key: 'press keys on ' }[d.action] || 'act on ';
     return _esc('Allow Code to ' + what) + (d.site ? `<code>${_esc(d.site)}</code>?` : 'this page?');
@@ -1396,6 +1507,9 @@ ${_esc(_draft)}</textarea>
       .join('\n<span class="code-diff-gap" aria-hidden="true">  ⋯</span>\n');
   }
 
+  // A line break stands between a note and the block beside it. It
+  // changes nothing in the card here; a paired phone is sent these words
+  // as one text, where the note would run into the block's first line.
   function _askBodyHTML(d, input) {
     if (d.kind === 'cost') {
       return `<p class="code-ask-note">${_esc('Each step sends the conversation so far, with the files and output Code has read, and is charged for the tokens it uses. This is its input, with Code\'s instructions and tools, and room for a long reply.')}</p>`;
@@ -1407,15 +1521,18 @@ ${_esc(_draft)}</textarea>
       const target = `<p class="code-ask-note">${_esc(d.action === 'type' ? 'Into ' : '')}${_esc(d.element || '')}</p>`;
       if (d.action !== 'type') return target;
       const notes = [d.clear ? 'Replaces what the field holds.' : '', d.submit ? 'Then presses Enter.' : ''].filter(Boolean).join(' ');
-      return `${target}<pre class="code-ask-pre"><code>${_esc(d.text || '')}</code></pre>${notes ? `<p class="code-ask-note">${_esc(notes)}</p>` : ''}`;
+      return `${target}\n<pre class="code-ask-pre"><code>${_esc(d.text || '')}</code></pre>${notes ? `\n<p class="code-ask-note">${_esc(notes)}</p>` : ''}`;
     }
     if (d.kind === 'edit') {
-      return `<pre class="code-ask-pre code-diff"><code>${_editDiffHTML(input.old_text, input.new_text)}</code></pre>${input.replace_all ? '<p class="code-ask-note">Every occurrence in the file.</p>' : ''}`;
+      return `<pre class="code-ask-pre code-diff"><code>${_editDiffHTML(input.old_text, input.new_text)}</code></pre>${input.replace_all ? '\n<p class="code-ask-note">Every occurrence in the file.</p>' : ''}`;
     }
     const all = _lines(input.content);
     const shown = all.slice(0, PREVIEW_LINES).map(l => `<span class="code-diff-add">+ ${_esc(l)}</span>`).join('\n');
-    const more = all.length > PREVIEW_LINES ? `<p class="code-ask-note">${all.length - PREVIEW_LINES} more lines.</p>` : '';
-    return `<pre class="code-ask-pre code-diff"><code>${shown}</code></pre>${more}`;
+    const more = all.length > PREVIEW_LINES ? `\n<p class="code-ask-note">${all.length - PREVIEW_LINES} more lines.</p>` : '';
+    // The lines below read the same for a new file and for one replaced.
+    const now = d.oldLines == null ? '' : d.oldLines === 0 ? ' (empty now)' : ` (${d.oldLines} ${d.oldLines === 1 ? 'line' : 'lines'} now)`;
+    const fate = d.replaces ? 'Replaces the whole file' + now + '.' : d.isNew ? 'New file.' : '';
+    return `${fate ? `<p class="code-ask-note">${fate}</p>\n` : ''}<pre class="code-ask-pre code-diff"><code>${shown}</code></pre>${more}`;
   }
 
   // The prompt sits at the end of the thread, above the working line. It is
@@ -1497,15 +1614,22 @@ ${_esc(_draft)}</textarea>
       _paintWorking();
       return;
     }
-    let status = /^Action blocked/.test(obs) && obs.endsWith(PLAN_REFUSAL) ? 'planned' : /^Action blocked/.test(obs) ? 'denied' : /^Stopped:/.test(obs) ? 'stopped' : /^Error:/.test(obs) ? 'error' : 'ok';
-    let detail = obs;
+    // A call turned down for its arguments failed; the user did not deny it.
+    const badAt = obs.indexOf(BAD_CALL);
+    const bad = /^Action blocked/.test(obs) && badAt !== -1;
+    let status = bad ? 'error' : /^Action blocked/.test(obs) && obs.endsWith(PLAN_REFUSAL) ? 'planned' : /^Action blocked/.test(obs) ? 'denied' : /^Stopped:/.test(obs) ? 'stopped' : /^Error:/.test(obs) ? 'error' : 'ok';
+    let detail = bad ? obs.slice(badAt + BAD_CALL.length) : obs;
     let named = '';   // the file's path as the desktop app names it
     try {
       const r = JSON.parse(obs);
       if (r && typeof r === 'object') {
         if (d.kind === 'run') {
-          const failed = (r.exitCode !== 0 && r.exitCode != null) || r.timedOut || r.error;
-          detail = [r.stdout, r.stderr, r.error].filter(Boolean).join('\n').trim() + (r.exitCode !== 0 && r.exitCode != null ? '\nExit code ' + r.exitCode : '');
+          // One that Stop (or a reload) killed did not finish either: it
+          // is not shown as done. ('stopped' is for a call that never ran.)
+          const failed = (r.exitCode !== 0 && r.exitCode != null) || r.timedOut || r.stopped || r.error;
+          // Neither end leaves an exit code, so the step says which it was.
+          const ended = r.timedOut ? 'Stopped after the time limit.' : r.stopped ? 'Stopped before it finished.' : '';
+          detail = ([r.stdout, r.stderr, r.error].filter(Boolean).join('\n').trim() + (r.exitCode !== 0 && r.exitCode != null ? '\nExit code ' + r.exitCode : '') + (ended ? '\n' + ended : '')).trim();
           if (failed && status === 'ok') status = 'error';
         }
         else if (d.kind === 'read') detail = r.content || '';
@@ -1534,8 +1658,9 @@ ${_esc(_draft)}</textarea>
       _agentRun = null;
       // A command may have made, moved or removed files, also one that
       // failed or was stopped part-way: the Files tab lists the folder
-      // again. One that never ran (denied, or planned) changed nothing.
-      if (status !== 'denied' && status !== 'planned') _filesChanged(null);
+      // again. One that never ran (denied, planned, or with no command to
+      // run) changed nothing.
+      if (status !== 'denied' && status !== 'planned' && !bad) _filesChanged(null);
     }
     if (d.kind === 'edit' || d.kind === 'write') {
       if (status === 'ok') _filesChanged(_landed(d.path, named), d.path);
@@ -1850,7 +1975,7 @@ ${_esc(_draft)}</textarea>
     // Re-rendering the Browser tab keeps the page placed (no blink).
     if (_webPane) { _webPane.unmount({ keep: tab === 'browser' }); _webPane = null; }
     if (_termPane) { _termPane.unmount(); _termPane = null; }
-    if (tab === 'terminal') _renderTerminal(enter); else if (tab === 'browser') _renderBrowser(); else if (tab === 'diff') _renderDiff(); else _renderFiles();
+    if (tab === 'terminal') _renderTerminal(enter); else if (tab === 'browser') _renderBrowser(enter); else if (tab === 'diff') _renderDiff(); else _renderFiles();
   }
 
   // Browser
@@ -1863,11 +1988,16 @@ ${_esc(_draft)}</textarea>
     _showPanel('browser');
   }
 
-  function _renderBrowser() {
+  // `enter`: the user asked for the tab (a click, its key), so the address
+  // bar takes the keyboard while no page is open. Brought up by the agent,
+  // or drawn again, it never does: the user may be typing, and the field
+  // they typed in (the terminal's) may just have gone with its tab.
+  function _renderBrowser(enter) {
     const body = _el && _el.querySelector('#code-panel-body');
     if (!body || !_browser()) return;
     _webPane = BrowserPanel.mount(body, {
       prefix: 'code-browser',
+      focus: !!enter,
       emptyText: 'Nothing is open. Type an address above, or ask Code to open a page.',
       clip: '.code-panel',
       isShown: () => { const s = _panelState(); return !!_el && s.open && s.tab === 'browser'; },
@@ -1907,12 +2037,36 @@ ${_esc(_draft)}</textarea>
     catch { _linkDirs.delete(p); _expanded.delete(p); return false; }
   }
 
+  // Why a folder did not list or a file did not open, for the Files tab.
+  // The desktop app's errors are Node's own, with the full path on the
+  // disk in them: the common ones are said in words by their code, and
+  // the rest keep their message without where the folder is. `what`:
+  // 'root' (the open folder), 'dir' or 'file'.
+  function _fileError(e, what) {
+    const code = e && e.code;
+    const message = (e && e.message) || '';
+    if (code === 'ENOENT') {
+      return what === 'root' ? 'This folder is not there any more. It may have been moved or deleted.'
+        : `This ${what === 'dir' ? 'folder' : 'file'} is not there any more. Refresh to list the folder again.`;
+    }
+    if (code === 'EACCES' || code === 'EPERM') return 'You don\'t have permission to open this.';
+    if (code === 'ELOOP') return 'This link points back at itself.';
+    if (code === 'EBINARY') return 'This is a binary file.';
+    if (code === 'ETOOBIG') {
+      // The limit is the desktop app's, read from what it said.
+      const m = /limit is (\d+)/.exec(message);
+      const mb = m ? Math.round(Number(m[1]) / 1048576) : 0;
+      return 'This file is too large to show here' + (mb ? ` (over ${mb} MB)` : '') + '.';
+    }
+    return _plainError(message) || (what === 'file' ? 'Could not open this file.' : 'Could not list this folder.');
+  }
+
   // `rows` collects { path, type, open } for each row, at its data-row, for
   // the paint to put in _rowInfo.
   async function _treeHTML(dir, depth, rows) {
     let listing;
     try { listing = await _list(dir); }
-    catch (e) { return `<div class="code-tree-err" style="--depth:${depth}">${_esc(e.message || 'Could not list this folder')}</div>`; }
+    catch (e) { return `<div class="code-tree-err" style="--depth:${depth}">${_esc(_fileError(e, dir === '.' ? 'root' : 'dir'))}</div>`; }
     const html = [];
     for (const e of listing.entries) {
       const p = _join(dir, e.name);
@@ -1953,6 +2107,13 @@ ${_esc(_draft)}</textarea>
     if (_openFile) {
       const f = _openFile;
       const refocus = _focusIn(body) !== null;
+      // The file already drawn (read again after an edit, or more of it
+      // shown) keeps the reader's place. Any other starts at its first
+      // line: the body is the one scroller for the tree and the file, and
+      // would show a file opened from far down a long tree part-way through.
+      const was = body.querySelector('.code-file-path');
+      const same = !!was && was.textContent === f.path;
+      const onMore = !!document.activeElement && document.activeElement.id === 'code-file-more';
       body.innerHTML = `
         <div class="code-file-hdr">
           <button type="button" class="code-icon-btn" id="code-file-back" aria-label="Back to files" title="Back to files"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-arrow-left"/></svg></button>
@@ -1960,10 +2121,15 @@ ${_esc(_draft)}</textarea>
         </div>
         ${f.error
           ? `<div class="code-tree-err">${_esc(f.error)}</div>`
-          : `<div class="code-file-view"><pre class="code-file-nums" aria-hidden="true">${_lineNumbers(f.content)}</pre><pre class="code-file-body"><code>${_esc(f.content)}</code></pre></div>${f.endLine < f.totalLines ? `<div class="code-file-more">Showing lines 1 to ${f.endLine} of ${f.totalLines}.</div>` : ''}`}`;
+          : `<div class="code-file-view"><pre class="code-file-nums" aria-hidden="true">${_lineNumbers(f.content)}</pre><pre class="code-file-body"><code>${_esc(f.content)}</code></pre></div>${f.endLine < f.totalLines ? `<div class="code-file-more"><span>Showing lines 1 to ${f.endLine} of ${f.totalLines}.${f.moreError ? ' ' + _esc(f.moreError) : ''}</span> <button type="button" class="btn btn-sm" id="code-file-more">Show more</button></div>` : ''}`}`;
+      if (!same) { body.scrollTop = 0; body.scrollLeft = 0; }
       const back = body.querySelector('#code-file-back');
       back.addEventListener('click', () => { _openFile = null; _readSeq++; _renderFiles(f.path); });
-      if (refocus) back.focus();
+      const more = body.querySelector('#code-file-more');
+      if (more) more.addEventListener('click', () => _showMore(f));
+      // The keyboard stays on the way to the rest, without moving the page.
+      if (onMore && more) more.focus({ preventScroll: true });
+      else if (refocus) back.focus();
       return;
     }
     const gen = _gen;
@@ -1989,9 +2155,36 @@ ${_esc(_draft)}</textarea>
     }
   }
 
+  // The next part of a long file, added under what is shown. Dropped when
+  // the reader has gone elsewhere meanwhile (another file, Back, another
+  // folder), or when the file is no longer the one this part follows.
+  async function _showMore(f) {
+    if (_openFile !== f || f.error || f.reading || !(f.endLine < f.totalLines)) return;
+    const gen = _gen, req = _readSeq;
+    f.reading = true;
+    let r = null, failed = '';
+    try { r = await _host().read(f.path, { offset: f.endLine, limit: FILE_LINES }); }
+    catch (e) { failed = _fileError(e, 'file'); }
+    f.reading = false;
+    if (gen !== _gen || req !== _readSeq || _openFile !== f) return;
+    if (r && r.startLine === f.endLine + 1) {
+      // (Nothing came when the file now ends where the part shown does.)
+      if (r.endLine > f.endLine) f.content += '\n' + r.content;
+      f.endLine = r.endLine;
+      f.totalLines = r.totalLines;
+      f.moreError = '';
+    }
+    // Shorter now than what is shown: it changed on disk, and is read again from its start.
+    else if (r) { _onTreeClick({ path: f.path, type: 'file', open: false }); return; }
+    else f.moreError = failed;
+    _renderFiles();
+  }
+
   async function _onTreeClick({ path: p, type, open }) {
     if (open) {
       _expanded.delete(p);
+      // Opened again, it is listed afresh, with what is inside it.
+      for (const k of [..._dirCache.keys()]) if (k === p || k.startsWith(p + '/')) _dirCache.delete(k);
       _renderFiles();
       return;
     }
@@ -2013,10 +2206,12 @@ ${_esc(_draft)}</textarea>
     }
     let file;
     try {
-      const r = await _host().read(p, { limit: 2000 });
+      // The open file read again (an edit landed) comes back as far as the reader had it.
+      const had = _openFile && !_openFile.error && _openFile.path === p ? _openFile.endLine : 0;
+      const r = await _host().read(p, { limit: Math.max(FILE_LINES, had || 0) });
       file = { path: p, content: r.content, totalLines: r.totalLines, endLine: r.endLine };
     } catch (e) {
-      file = { path: p, error: e.code === 'EBINARY' ? 'This is a binary file.' : (e.message || 'Could not open this file.') };
+      file = { path: p, error: _fileError(e, 'file') };
     }
     if (gen !== _gen || req !== _readSeq) return;
     _openFile = file;
@@ -2515,6 +2710,7 @@ ${_esc(_draft)}</textarea>
 
   return {
     title, ownHead: true, render, destroy, openFolder: _openFolder, openRecent, shortcuts, FOLDER_EVENT, remote,
+    ASK_EVENT, asking: () => !!_pending && _pending.gen === _gen,
     _test: { reset: _resetAll, pathOf: (row) => (_rowInfo.get(row) || {}).path },
   };
 })();

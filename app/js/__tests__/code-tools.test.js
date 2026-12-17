@@ -32,6 +32,34 @@ describe('CodeTools', () => {
     expect(ToolRegistry.resolve('read_file').id).toBe('code-read');
   });
 
+  it('names why an edit, a write or a command cannot run as written, and nothing else', () => {
+    const bad = CodeTools.badCall;
+    expect(bad('run_command', {})).toBe('Command is empty.');
+    expect(bad('code-run', { command: ' \n' })).toBe('Command is empty.');
+    expect(bad('run_command', { command: 42 })).toBe('Command is empty.');
+    expect(bad('write_file', { content: 'x' })).toBe('Path must be a string.');
+    expect(bad('write_file', { path: '', content: 'x' })).toBe('Path is empty.');
+    expect(bad('edit_file', { path: '', old_text: 'x', new_text: 'y' })).toBe('Path is empty.');
+    // A name of only spaces is a file's name to the desktop app, which writes it: asked about, like any other.
+    expect(bad('write_file', { path: ' ', content: 'x' })).toBe('');
+    expect(bad('write_file', { path: '\t', content: 'x' })).toBe('');
+    expect(bad('write_file', { path: 'a' })).toBe('Content must be a string.');
+    expect(bad('write_file', { path: 'a', content: 42 })).toBe('Content must be a string.');
+    expect(bad('edit_file', { path: 'a' })).toBe('Old and new text must be strings.');
+    expect(bad('edit_file', { path: 'a', old_text: 'x' })).toBe('Old and new text must be strings.');
+    expect(bad('edit_file', { path: 'a', old_text: '', new_text: 'y' })).toBe('Old text is empty.');
+    expect(bad('edit_file', { path: 'a', old_text: 'x', new_text: 'x' })).toBe('Old and new text are the same.');
+    // A call with its arguments passes, also one that writes an empty file or removes text.
+    expect(bad('run_command', { command: 'ls' })).toBe('');
+    expect(bad('write_file', { path: 'a', content: '' })).toBe('');
+    expect(bad('edit_file', { path: 'a', old_text: 'x', new_text: '' })).toBe('');
+    // Other tools are not judged here, nor a tool it does not know.
+    expect(bad('read_file', {})).toBe('');
+    expect(bad('browser_open', {})).toBe('');
+    expect(bad('no_such_tool', {})).toBe('');
+    expect(bad('run_command', null)).toBe('Command is empty.');
+  });
+
   it('takes a task list, cleaned up, and changes nothing', async () => {
     CodeTools.register();
     window.NiceDesktop = { code: {} };
@@ -257,6 +285,30 @@ describe('CodeTools browser', () => {
       '[3] textbox "Email" value="a@b.c" placeholder="you@example.com"',
       '… 3 more not listed',
     ]);
+  });
+
+  it('reads on from where a long page was cut', async () => {
+    const b = browser();
+    window.NiceDesktop = { browser: b };
+    // A first read asks for nothing special, and names the way on.
+    const first = await ToolRegistry.execute('code-browser-read', {});
+    expect(b.read).toHaveBeenLastCalledWith();
+    expect(first.text).toContain('5 more characters; call browser_read with from: 7');
+    expect(first.text).not.toMatch(/scroll and read again/);
+    // The next part: the characters to skip go to the browser, and the
+    // way on counts from the start of the page.
+    b.read.mockResolvedValueOnce({ url: page.url, title: 'App', text: 'later', textFrom: 7, textCut: 2, elements: [], scroll: { y: 0, height: 900, view: 600 } });
+    const next = await ToolRegistry.execute('code-browser-read', { from: 7 });
+    expect(b.read).toHaveBeenLastCalledWith({ from: 7 });
+    expect(next.text).toContain('2 more characters; call browser_read with from: 12');
+    // The last part says nothing more is left.
+    b.read.mockResolvedValueOnce({ url: page.url, title: 'App', text: 'end', textFrom: 12, textCut: 0, elements: [], scroll: { y: 0, height: 900, view: 600 } });
+    expect((await ToolRegistry.execute('code-browser-read', { from: 12 })).text).toBe('end');
+    // A from that is no count of characters is not sent on.
+    await ToolRegistry.execute('code-browser-read', { from: 'later' });
+    expect(b.read).toHaveBeenLastCalledWith();
+    const tool = ToolRegistry.get ? ToolRegistry.get('code-browser-read') : null;
+    if (tool) expect(tool.schema.properties.from.type).toBe('number');
   });
 
   it('names elements from the last read in its words for a click or typing', async () => {
