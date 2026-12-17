@@ -258,6 +258,32 @@ describe('terminalEnv', () => {
     terminalEnv(env);
     expect(env).toEqual({ A: '1', NODE_OPTIONS: 'x' });
   });
+
+  // An app opened from the Dock or Finder has no LANG at all.
+  it('gives a Mac terminal a UTF-8 locale when the app was started with none', () => {
+    expect(terminalEnv({ PATH: '/usr/bin' }, 'darwin').LANG).toBe('en_US.UTF-8');
+    // Set but empty is no locale either.
+    expect(terminalEnv({ LANG: '', LC_ALL: '', LC_CTYPE: '' }, 'darwin').LANG).toBe('en_US.UTF-8');
+  });
+
+  it('leaves a locale the user set as it is', () => {
+    expect(terminalEnv({ LANG: 'de_DE.UTF-8' }, 'darwin').LANG).toBe('de_DE.UTF-8');
+    expect(terminalEnv({ LC_ALL: 'C' }, 'darwin').LANG).toBeUndefined();
+    expect(terminalEnv({ LC_CTYPE: 'ja_JP.eucJP' }, 'darwin').LANG).toBeUndefined();
+  });
+
+  it('adds none on Windows, nor on Linux, where that locale may not be installed', () => {
+    expect(terminalEnv({ PATH: 'x' }, 'win32').LANG).toBeUndefined();
+    expect(terminalEnv({ PATH: 'x' }, 'linux').LANG).toBeUndefined();
+  });
+
+  it('is what a terminal on a Mac starts with', () => {
+    const lib = fakePty();
+    const host = createPtyHost({ loadPty: () => lib, platform: 'darwin', env: { PATH: '/usr/bin', SHELL: '/bin/zsh' } });
+    host.open(1, { cwd: CWD }, {});
+    expect(lib.procs[0].opts.env).toMatchObject({ LANG: 'en_US.UTF-8', TERM: 'xterm-256color' });
+    host.killAll();
+  });
 });
 
 describe('the node-pty helper fix', () => {

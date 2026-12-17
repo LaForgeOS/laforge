@@ -33,6 +33,7 @@ const RATE_CHARS = 1024 * 1024;
 // that ignores it is killed after this long.
 const KILL_GRACE_MS = 2000;
 const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'ksh']);
+const MAC_LOCALE = 'en_US.UTF-8';
 
 class PtyHostError extends Error {
   constructor(code, message) {
@@ -54,13 +55,18 @@ function shellFor(platform, env) {
 
 /* The user's environment minus what only matters to the app itself, as for
    commands (code-host.js), plus what tells programs they are in a terminal
-   that draws colour. */
-function terminalEnv(env) {
+   that draws colour. An app opened from the Dock or Finder has no LANG at
+   all, and without a locale `ls` prints accented names as question marks
+   and the shell garbles typed ones, so a Mac terminal gets a UTF-8 one
+   unless the user set a locale. Only on a Mac: every Mac has this locale,
+   and a Linux system that lacks it would warn on every command. */
+function terminalEnv(env, platform = process.platform) {
   const out = {};
   for (const [k, v] of Object.entries(env)) {
     if (k.startsWith('ELECTRON_') || k === 'NODE_OPTIONS' || k.startsWith('npm_')) continue;
     out[k] = v;
   }
+  if (platform === 'darwin' && !out.LC_ALL && !out.LC_CTYPE && !out.LANG) out.LANG = MAC_LOCALE;
   out.TERM = 'xterm-256color';
   out.COLORTERM = 'truecolor';
   out.TERM_PROGRAM = 'LaForge';
@@ -108,7 +114,7 @@ function createPtyHost({ loadPty = () => require('node-pty'), platform = process
         cols: _clamp(cols, MIN_COLS, MAX_COLS, 80),
         rows: _clamp(rows, MIN_ROWS, MAX_ROWS, 24),
         cwd,
-        env: terminalEnv(env),
+        env: terminalEnv(env, platform),
       });
     } catch (e) {
       throw new PtyHostError('ENOPTY', 'The terminal could not start: ' + ((e && e.message) || e));

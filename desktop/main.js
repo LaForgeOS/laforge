@@ -3,24 +3,25 @@
  * Lightweight wrapper loading the NICE web app locally.
  */
 
-const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const AppProtocol = require('./app-protocol');
-const { Workspace, serializeError, runTag } = require('./code-host');
+const { Workspace, CodeHostError, serializeError, runTag } = require('./code-host');
 const { createLlmHost } = require('./llm-host');
 const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck, isNewer, DOWNLOAD_URL } = require('./update-check');
-const { menuTemplate, updateMessage, autoUpdateMessage } = require('./app-menu');
+const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage } = require('./app-menu');
 const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
 
-// The built app leaves when it is started with a debugging switch: nothing
-// outside it gets to drive its page (app-protocol.js says why).
+// The built app leaves when it is started with a debugging switch, or one
+// that names a program for it to start: nothing outside it gets to drive
+// its page or run as its child (app-protocol.js says why).
 if (AppProtocol.drivenFromOutside({ packaged: app.isPackaged, testBuild: require('./package.json').testBuild === true, hasSwitch: (s) => app.commandLine.hasSwitch(s) })) app.exit(1);
 
 // The app's data (sign-in, saved keys, recent folders) and the Keychain
@@ -30,6 +31,14 @@ if (AppProtocol.drivenFromOutside({ packaged: app.isPackaged, testBuild: require
 // Before anything reads a path or the key store.
 const DATA_NAME = 'nice-spaceship-desktop';
 app.setName(DATA_NAME);
+// The built app's id (appId in electron-builder.config.js; a test holds the
+// two together). The Windows installer stamps it on the Start menu and
+// desktop shortcuts, so the running app must say the same one: under
+// Electron's default id Windows does not tie the window or its
+// notifications to the shortcut, and a pinned one gets a second taskbar
+// button.
+const APP_ID = 'com.laforgeos.desktop';
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 // --user-data-dir (a throwaway profile for testing) still wins.
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), DATA_NAME));
 app.setAboutPanelOptions({ applicationName: 'La Forge', applicationVersion: require('./package.json').version });
@@ -121,6 +130,22 @@ function serveApp() {
 let mainWindow = null;
 let tray = null;
 
+// Every message box goes through here. For its title: Windows shows one in
+// the box's title bar, and with none given it shows the app's name, which
+// is the data folder's (DATA_NAME); macOS shows no title. And for where it
+// opens: on the window when that is in view, else by itself, since a box
+// attached to a window that is put away or minimized may never be seen.
+function _messageBox(win, options) {
+  const onWindow = win && !win.isDestroyed() && win.isVisible() ? win : undefined;
+  return dialog.showMessageBox(onWindow, { title: 'La Forge', ...options });
+}
+
+// On a Mac, closing the window puts it away (see createWindow). These say
+// when a close is for good: La Forge is quitting, or restarting to install
+// an update.
+let _quitting = false;
+let _installing = false;
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -181,9 +206,45 @@ function createWindow() {
     _closeComputer(contentsId);
   });
 
+  // A right-click's menu: Copy, Paste, spelling, links (app-menu.js).
+  const win = mainWindow;
+  contents.on('context-menu', (e, params) => {
+    const template = contextMenuTemplate(params, {
+      replace: (word) => contents.replaceMisspelling(word),
+      learn: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+      open: (url) => { if (EXTERNAL.test(url)) shell.openExternal(url); },
+      copy: (text) => clipboard.writeText(text),
+    });
+    if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+  });
+
   // Show when ready (prevents white flash)
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+  });
+
+  // On a Mac the app stays in the Dock and the menu bar when its window is
+  // closed, so it looks as if it were still working. Closing the window
+  // (Cmd+W, the red button) therefore only puts it away: the page lives on,
+  // and with it Code's run, a reply on its way and the terminals. The Dock,
+  // the menu bar icon and a second start show it again. It closes for good
+  // when La Forge quits. Elsewhere closing the window quits the app.
+  // Computer control does not live on: the apps the user allowed were
+  // allowed "until you reload or close La Forge", and with no window on
+  // screen nothing but the bar would say the mouse and keyboard are still
+  // in use. It ends here, as it did when closing destroyed the page; what
+  // the page asks for next starts with no app allowed.
+  win.on('close', (e) => {
+    if (process.platform !== 'darwin' || _quitting || _installing) return;
+    e.preventDefault();
+    _closeComputer(contentsId);
+    // Hidden while full screen, a window leaves its black Space behind.
+    if (win.isFullScreen()) {
+      win.once('leave-full-screen', () => win.hide());
+      win.setFullScreen(false);
+    } else {
+      win.hide();
+    }
   });
 
   mainWindow.on('closed', () => {
@@ -247,6 +308,28 @@ function _workspace(event) {
   return ws;
 }
 
+// The window's workspace for a call that works in its folder. A folder
+// renamed, moved or deleted while it is open here would fail each call in
+// its own way ("no such file", "leads outside the workspace", a terminal
+// that ends at once), so the agent takes a file for missing and writes it
+// again. Said once, as what it is. The folder stays this window's: put
+// back, or its drive plugged in again, it works as before.
+// Looking takes a moment, long on a slow or sleeping drive, in which the
+// page can reload, the window close or another folder be opened. Each of
+// those ends with the workspace's killAll, and what was asked for before
+// it must not start after it: nothing would stop that command or terminal
+// any more. So the call is refused when a killAll came while it looked.
+async function _workspaceThere(event) {
+  const ws = _workspace(event);
+  const gen = ws.generation;
+  const gone = await ws.gone();
+  if (ws.generation !== gen || workspaces.get(event.sender.id) !== ws) throw new CodeHostError('ESTOPPED', 'Stopped: the page reloaded or the folder changed.');
+  if (gone) {
+    throw Object.assign(new Error((path.basename(ws.root) || ws.root) + ' is not there any more. It may have been moved, renamed or deleted. Open it again from where it is now.'), { code: 'EFOLDERGONE' });
+  }
+  return ws;
+}
+
 const _describe = (ws) => ws ? { root: ws.root, name: path.basename(ws.root) || ws.root } : null;
 
 // Opens a folder as this window's workspace after the broad-folder warning,
@@ -257,7 +340,7 @@ async function _openWorkspace(event, dir) {
   const broad = await Workspace.isBroad(dir);
   if (broad) {
     const what = { disk: 'your whole disk', home: 'your whole home folder', 'above-home': 'the folder that holds your home folder', volume: 'a whole drive' }[broad] || 'a folder this broad';
-    const ok = await dialog.showMessageBox(win, {
+    const ok = await _messageBox(win, {
       type: 'warning',
       buttons: ['Choose another folder', 'Open anyway'],
       defaultId: 0,
@@ -331,6 +414,8 @@ function _autoUpdate() {
       // macOS turned the update away: the page takes Restart back and
       // links to the download page instead.
       onRefused: (version) => {
+        // No restart follows: closing the window puts it away again.
+        _installing = false;
         for (const w of BrowserWindow.getAllWindows()) {
           if (!w.isDestroyed()) w.webContents.send('desktop:update-refused', { current: app.getVersion(), latest: version, newer: true, url: DOWNLOAD_URL });
         }
@@ -355,7 +440,17 @@ handle('desktop:latest-release', async () => {
   if (st.status === 'error') return answer;
   return answer && { ...answer, auto: true, ready: false };
 });
-handle('desktop:install-update', () => (autoUpdate ? autoUpdate.install() : false));
+// Restarts to install a ready update; false when there is none. The updater
+// closes every window before the app hears that it is quitting, so the Mac
+// window has to know now that this close is for good, or it would only be
+// put away and the restart would wait for ever.
+function _installUpdate() {
+  if (!autoUpdate) return false;
+  _installing = true;
+  if (!autoUpdate.install()) _installing = false;
+  return _installing;
+}
+handle('desktop:install-update', () => _installUpdate());
 
 handle('code:recent', (event) => {
   const ws = workspaces.get(event.sender.id);
@@ -367,14 +462,14 @@ handle('code:open-recent', async (event, id) => {
 handle('code:forget-recent', (event, id) => recentFolders().remove(_recentEntry(id).id));
 handle('code:reveal-recent', (event, id) => { shell.showItemInFolder(_presentEntry(id).root); return true; });
 handle('code:workspace', (event) => _describe(workspaces.get(event.sender.id)));
-handle('code:read', (event, p, opts) => _workspace(event).readFile(p, opts || {}));
-handle('code:write', (event, p, content, opts) => {
+handle('code:read', async (event, p, opts) => (await _workspaceThere(event)).readFile(p, opts || {}));
+handle('code:write', async (event, p, content, opts) => {
   const o = opts || {};
-  return _workspace(event).writeFile(p, content, { overwrite: o.overwrite, lineEndings: o.lineEndings });
+  return (await _workspaceThere(event)).writeFile(p, content, { overwrite: o.overwrite, lineEndings: o.lineEndings });
 });
-handle('code:edit', (event, p, oldText, newText, opts) => _workspace(event).editFile(p, oldText, newText, opts || {}));
-handle('code:list', (event, p) => _workspace(event).listDir(p || '.'));
-handle('code:search', (event, pattern, opts) => _workspace(event).search(pattern, opts || {}));
+handle('code:edit', async (event, p, oldText, newText, opts) => (await _workspaceThere(event)).editFile(p, oldText, newText, opts || {}));
+handle('code:list', async (event, p) => (await _workspaceThere(event)).listDir(p || '.'));
+handle('code:search', async (event, pattern, opts) => (await _workspaceThere(event)).search(pattern, opts || {}));
 // Tags the page called off before their run had an id, per page.
 const cancelledTags = new Map();
 const _cancelled = (sender) => {
@@ -382,11 +477,11 @@ const _cancelled = (sender) => {
   return cancelledTags.get(sender.id);
 };
 
-handle('code:run', (event, command, opts) => {
+handle('code:run', async (event, command, opts) => {
   const sender = event.sender;
   const o = opts || {};
   const tag = runTag(o.tag);
-  return _workspace(event).run(command, {
+  return (await _workspaceThere(event)).run(command, {
     timeoutMs: o.timeoutMs,
     cwd: o.cwd,
     shouldStart: () => !(tag != null && _cancelled(sender).delete(tag)),
@@ -410,8 +505,10 @@ handle('code:cancel', (event, tag) => {
    { id, exitCode }, only to the page that opened the terminal; they end
    when its folder changes or the page goes. */
 const terminals = createPtyHost();
-handle('term:open', (event, opts) => {
-  const ws = _workspace(event);
+handle('term:open', async (event, opts) => {
+  // In a folder that is gone a shell starts and ends at once, with no word
+  // of why: the page shows this sentence instead.
+  const ws = await _workspaceThere(event);
   const sender = event.sender;
   const send = (channel, payload) => { if (!sender.isDestroyed()) sender.send(channel, payload); };
   const o = opts || {};
@@ -581,11 +678,23 @@ async function _captureScreen({ display, width, height }) {
   return src ? src.thumbnail : null;
 }
 
+// The name an app is asked about by. Visual Studio Code calls itself
+// "Code", the agent's own name, and "Let Code control Code?" tells nobody
+// which app is meant: an app of that name goes by its file's name instead
+// (Visual Studio Code.app), when that says more.
+function _appName(appInfo) {
+  const name = appInfo.name || appInfo.bundleId || 'this app';
+  if (name.trim().toLowerCase() !== 'code' || typeof appInfo.path !== 'string') return name;
+  const file = appInfo.path.split(/[\\/]/).filter(Boolean).pop() || '';
+  const base = file.replace(/\.(app|exe)$/i, '').trim();
+  return base && base.toLowerCase() !== 'code' ? base : name;
+}
+
 // Asked in this process, so a page can never answer it.
 async function _askApp(appInfo, tier) {
-  const name = appInfo.name || appInfo.bundleId || 'this app';
+  const name = _appName(appInfo);
   app.focus({ steal: true });
-  const r = await dialog.showMessageBox({
+  const r = await _messageBox(null, {
     type: 'question',
     buttons: ['Allow', 'Don’t allow'],
     // Return says no: a key meant for another app must never say yes here.
@@ -621,7 +730,7 @@ function _computer(event) {
       indicator: { show: () => _computerBar().show(), hide: () => { if (![...computers.values()].some(o => o.host !== host && o.host.active)) _computerBar().hide(); } },
       onStop: () => { if (!sender.isDestroyed()) sender.send('computer:stopped'); },
       own: _isMac
-        ? { pid: process.pid, bundleId: app.isPackaged ? 'com.laforgeos.desktop' : 'com.github.Electron', path: app.isPackaged ? path.resolve(process.execPath, '..', '..', '..') : null }
+        ? { pid: process.pid, bundleId: app.isPackaged ? APP_ID : 'com.github.Electron', path: app.isPackaged ? path.resolve(process.execPath, '..', '..', '..') : null }
         : { pid: process.pid, bundleId: path.basename(process.execPath).toLowerCase(), path: process.execPath },
       platform: process.platform,
       // Windows: the helper works in physical pixels, Electron in DIPs.
@@ -645,7 +754,7 @@ handle('computer:set-enabled', async (event, on) => {
   if (!_computerSupported()) throw Object.assign(new Error('This build of La Forge doesn\u2019t have computer control.'), { code: 'EUNSUPPORTED' });
   // Turning it on is the user's own yes, in this process.
   const win = BrowserWindow.fromWebContents(event.sender);
-  const r = await dialog.showMessageBox(win, {
+  const r = await _messageBox(win, {
     type: 'warning',
     buttons: ['Turn on', 'Cancel'],
     defaultId: 0,
@@ -702,13 +811,20 @@ function createTray() {
   tray.setToolTip('La Forge');
   tray.setContextMenu(contextMenu);
 
-  tray.on('click', () => {
-    if (mainWindow) {
-      mainWindow.isVisible() ? mainWindow.focus() : mainWindow.show();
-    } else {
-      createWindow();
-    }
-  });
+  // On Windows a left click on the icon is only a click, and shows the
+  // window. On a Mac the same click also opens the menu above: acted on, it
+  // pulled La Forge in front of what the person was doing, or opened a new
+  // window, before they had chosen anything. There the menu's Open La Forge
+  // is the way to the window.
+  if (process.platform !== 'darwin') {
+    tray.on('click', () => {
+      if (mainWindow) {
+        mainWindow.isVisible() ? mainWindow.focus() : mainWindow.show();
+      } else {
+        createWindow();
+      }
+    });
+  }
 }
 
 function navigateTo(hash) {
@@ -753,14 +869,14 @@ async function _checkForUpdates() {
     }
     const said = autoUpdateMessage(st, app.getVersion(), { newest });
     if (said) {
-      const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+      const { response } = await _messageBox(mainWindow, {
         type: 'info', message: said.message, detail: said.detail,
         buttons: said.restart ? ['Restart', 'Later'] : said.download ? ['Download', 'Later'] : ['OK'],
         defaultId: 0, cancelId: said.restart || said.download ? 1 : 0,
       });
       // Restart with nothing to install any more: macOS refused the update
       // while this was open. Say what there is now.
-      if (said.restart && response === 0 && !autoUpdate.install()) return _checkForUpdates();
+      if (said.restart && response === 0 && !_installUpdate()) return _checkForUpdates();
       if (said.download && response === 0) shell.openExternal(DOWNLOAD_URL);
       return;
     }
@@ -768,7 +884,7 @@ async function _checkForUpdates() {
   // Asked by hand, so asked afresh: the answer kept for the page's banner
   // may be hours older than the newest release.
   const { message, detail, download } = updateMessage(await updateCheck.check({ fresh: true }));
-  const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+  const { response } = await _messageBox(mainWindow, {
     type: 'info', message, detail,
     buttons: download ? ['Download', 'Later'] : ['OK'],
     defaultId: 0, cancelId: download ? 1 : 0,
@@ -778,7 +894,7 @@ async function _checkForUpdates() {
 
 function _about() {
   if (process.platform === 'darwin') { app.showAboutPanel(); return; }
-  dialog.showMessageBox(mainWindow || undefined, {
+  _messageBox(mainWindow, {
     type: 'info', title: 'About La Forge', message: 'La Forge',
     detail: `Version ${app.getVersion()}\nAI models working together, and Code for your own folders.\nhttps://laforgeos.com`,
     buttons: ['OK'],
@@ -812,13 +928,17 @@ app.whenReady().then(() => {
   createTray();
   if (autoUpdate && !process.env.LAFORGE_SMOKE_OUT) autoUpdate.start();
 
-  // A click on the Dock icon with the window closed opens it again. Not
-  // by counting windows: computer control's bar is one too.
+  // A click on the Dock icon with the window closed shows it again (on a
+  // Mac a closed window is only put away), or opens one when it is gone.
+  // Not by counting windows: computer control's bar is one too.
   app.on('activate', () => {
     if (!mainWindow) createWindow();
+    else if (!mainWindow.isVisible()) mainWindow.show();
   });
 });
 
+// From here on the Mac window's close is for good (see createWindow).
+app.on('before-quit', () => { _quitting = true; });
 app.on('before-quit', _killEverything);
 app.on('will-quit', _killEverything);
 app.on('will-quit', () => {

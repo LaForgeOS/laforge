@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import { EventEmitter } from 'events';
 import fs from 'fs';
@@ -13,12 +13,15 @@ const Module = require('module');
    app, open its window and answer the page. */
 /* `updater` stands in for electron-updater's autoUpdater, in a build that
    says it may update itself (package.json's autoUpdate, set when signing). */
-function startApp({ platform = process.platform, packaged = false, switches = null, updater = null } = {}) {
+/* `modules` stands in for main.js's own files, by the name it asks for
+   them ('./computer-host'). */
+function startApp({ platform = process.platform, packaged = false, switches = null, updater = null, modules = {} } = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
   const windows = [];
   let nextId = 1;
   class FakeContents extends EventEmitter {
-    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; }
+    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn() }; }
+    replaceMisspelling = vi.fn();
     setWindowOpenHandler() {}
     send(...a) { this.sent.push(a); }
     isDestroyed() { return false; }
@@ -26,23 +29,32 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     getZoomFactor() { return 1; }
   }
   class FakeWindow extends EventEmitter {
-    constructor(opts) { super(); this.opts = opts; this.webContents = new FakeContents(); this.destroyed = false; windows.push(this); }
+    constructor(opts) { super(); this.opts = opts; this.webContents = new FakeContents(); this.destroyed = false; this.visible = opts.show !== false; this.fullScreen = false; windows.push(this); }
     static getAllWindows() { return windows.filter(w => !w.destroyed); }
     static fromWebContents(wc) { return windows.find(w => w.webContents === wc) || null; }
     loadURL = vi.fn();
-    show = vi.fn();
+    show = vi.fn(() => { this.visible = true; });
     focus = vi.fn();
-    hide = vi.fn();
+    hide = vi.fn(() => { this.visible = false; });
     showInactive = vi.fn();
     restore = vi.fn();
     setBounds() {}
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
     isMinimized() { return false; }
-    isVisible() { return true; }
+    isVisible() { return this.visible; }
+    isFullScreen() { return this.fullScreen; }
+    // As macOS does it: the window says it has left full screen a moment later.
+    setFullScreen(on) { setImmediate(() => { this.fullScreen = on; this.emit(on ? 'enter-full-screen' : 'leave-full-screen'); }); }
     isDestroyed() { return this.destroyed; }
-    close() { this.destroyed = true; this.emit('closed'); }
-    destroy() { this.close(); }
+    // As Electron does it: 'close' first, which a listener can refuse.
+    close() {
+      const e = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      this.emit('close', e);
+      if (!e.defaultPrevented) this.destroy();
+      return !e.defaultPrevented;
+    }
+    destroy() { this.destroyed = true; this.emit('closed'); }
   }
   const app = new EventEmitter();
   let ready;
@@ -50,7 +62,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     isPackaged: packaged,
     setName() {}, getName: () => 'nice-spaceship-desktop', getVersion: () => '9.9.9',
     setPath() {}, getPath: (n) => (n === 'userData' ? userData : os.tmpdir()),
-    setAboutPanelOptions() {}, showAboutPanel: vi.fn(),
+    setAboutPanelOptions() {}, showAboutPanel: vi.fn(), setAppUserModelId: vi.fn(),
     requestSingleInstanceLock: () => true,
     commandLine: { hasSwitch: (s) => (switches ? switches.includes(s) : true), appendSwitch() {}, getSwitchValue: () => '' },
     whenReady: () => new Promise((r) => { ready = r; }),
@@ -59,12 +71,16 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   });
   const handlers = new Map();
   const dialog = { showMessageBox: vi.fn(async () => ({ response: 1 })), showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) };
+  const trays = [];
+  // Every menu opened with popup(), as its template.
+  const popups = [];
   const electron = {
     app, dialog,
     BrowserWindow: FakeWindow,
     WebContentsView: class {},
-    Tray: class { setToolTip() {} setContextMenu() {} on() {} },
-    Menu: { buildFromTemplate: (t) => t, setApplicationMenu: vi.fn() },
+    Tray: class extends EventEmitter { constructor() { super(); trays.push(this); } setToolTip() {} setContextMenu(m) { this.menu = m; } },
+    Menu: { buildFromTemplate: (t) => Object.assign([...t], { popup: (o) => popups.push({ template: t, options: o }) }), setApplicationMenu: vi.fn() },
+    clipboard: { writeText: vi.fn() },
     Notification: { isSupported: () => false },
     nativeImage: { createFromPath: () => ({ setTemplateImage() {}, resize() { return this; } }) },
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
@@ -87,6 +103,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     if (request === 'electron') return electron;
     if (updater && request === 'electron-updater') return { autoUpdater: updater };
     if (updater && request === './package.json') return { ...realPackage, autoUpdate: true };
+    if (Object.prototype.hasOwnProperty.call(modules, request)) return modules[request];
     return load.call(this, request, ...rest);
   };
   // The built app reads its web files from beside itself.
@@ -103,7 +120,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     const sender = main()[0].webContents;
     return handlers.get(channel)({ sender, senderFrame: sender.mainFrame }, ...args);
   };
-  return { app, electron, dialog, handlers, windows, FakeWindow, main, invoke, restore, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
+  return { app, electron, dialog, handlers, windows, trays, popups, FakeWindow, main, invoke, restore, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
 }
 
 describe('the main process', () => {
@@ -122,7 +139,8 @@ describe('the main process', () => {
     await t.ready();
     // Some other window of the app's, as the bar is.
     new t.FakeWindow({ title: 'bar' });
-    t.main()[0].close();
+    // The window is gone altogether (on a Mac its close button only puts it away).
+    t.main()[0].destroy();
     expect(t.main()).toHaveLength(0);
     t.app.emit('activate');
     expect(t.main()).toHaveLength(1);
@@ -135,7 +153,7 @@ describe('the main process', () => {
   it('opens the window again when La Forge is started a second time with its window closed', async () => {
     t = startApp({ platform: 'darwin' });
     await t.ready();
-    t.main()[0].close();
+    t.main()[0].destroy();
     t.app.emit('second-instance');
     expect(t.main()).toHaveLength(1);
     // With the window open, it comes forward instead.
@@ -149,6 +167,12 @@ describe('the main process', () => {
     t = startApp({ packaged: true, switches: ['remote-debugging-port'] });
     expect(t.app.exit).toHaveBeenCalledWith(1);
     t.restore();
+    // A switch that names a program for the app to start as its own child.
+    for (const s of ['gpu-launcher', 'browser-subprocess-path']) {
+      t = startApp({ packaged: true, switches: ['user-data-dir', s] });
+      expect(t.app.exit).toHaveBeenCalledWith(1);
+      t.restore();
+    }
     t = startApp({ packaged: true, switches: ['user-data-dir'] });
     expect(t.app.exit).not.toHaveBeenCalled();
     t.restore();
@@ -167,6 +191,133 @@ describe('the main process', () => {
     expect(await call({ sender, senderFrame: { url: 'nice://app/app/' } })).toMatchObject({ ok: false, error: { code: 'EFORBIDDEN' } });
     sender.mainFrame.url = 'https://example.com/';
     expect(await call({ sender, senderFrame: sender.mainFrame })).toMatchObject({ ok: false, error: { code: 'EFORBIDDEN' } });
+    t.restore();
+  });
+
+  it('says the open folder is gone, in one sentence, on every call that needs it', async () => {
+    t = startApp();
+    await t.ready();
+    // Not made a real path here: the temp folder is a link on a Mac and a
+    // short name on Windows (C:\\Users\\RUNNER~1), and the workspace keeps the
+    // real, long one. Its root is taken from what the app answers.
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-folder-'));
+    const dir = path.join(base, 'my-project');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'hello\n');
+    try {
+      t.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [dir] });
+      const opened = (await t.invoke('code:open-folder')).value;
+      expect(opened.name).toBe('my-project');
+      expect((await t.invoke('code:list', '.')).ok).toBe(true);
+
+      // Renamed in the Finder while it is open here.
+      fs.renameSync(dir, path.join(base, 'renamed'));
+      const gone = { ok: false, error: { code: 'EFOLDERGONE', message: 'my-project is not there any more. It may have been moved, renamed or deleted. Open it again from where it is now.' } };
+      expect(await t.invoke('code:list', '.')).toEqual(gone);
+      expect(await t.invoke('code:read', 'a.txt')).toEqual(gone);
+      expect(await t.invoke('code:write', 'b.txt', 'x')).toEqual(gone);
+      expect(await t.invoke('code:edit', 'a.txt', 'hello', 'bye')).toEqual(gone);
+      expect(await t.invoke('code:search', 'hello')).toEqual(gone);
+      expect(await t.invoke('code:run', 'echo hi')).toEqual(gone);
+      // A terminal says why it cannot start, in place of a shell that ends at once.
+      expect(await t.invoke('term:open', { cols: 80, rows: 24 })).toEqual(gone);
+      // The window still knows which folder it had open.
+      expect((await t.invoke('code:workspace')).value).toEqual(opened);
+
+      // Back where it was, it works again.
+      fs.renameSync(path.join(base, 'renamed'), dir);
+      expect((await t.invoke('code:read', 'a.txt')).ok).toBe(true);
+    } finally {
+      t.main()[0].destroy();
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+    t.restore();
+  });
+
+  describe('work asked for just before the page goes or the folder changes', () => {
+    // The window's folder is looked at before each call (is it still
+    // there?), and that takes a moment in which the page can reload.
+    let base;
+    const openFolder = async (name) => {
+      const dir = path.join(base, name);
+      fs.mkdirSync(dir);
+      t.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [dir] });
+      expect((await t.invoke('code:open-folder')).ok).toBe(true);
+      return dir;
+    };
+    const stopped = { ok: false, error: { code: 'ESTOPPED', message: 'Stopped: the page reloaded or the folder changed.' } };
+    beforeEach(() => { base = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-race-')); });
+    afterEach(() => {
+      for (const w of t ? t.main() : []) w.destroy();
+      fs.rmSync(base, { recursive: true, force: true });
+    });
+
+    it('does not start a command or a search after the reload', async () => {
+      t = startApp();
+      await t.ready();
+      const dir = await openFolder('proj');
+      fs.writeFileSync(path.join(dir, 'a.txt'), 'hello\n');
+      const contents = t.main()[0].webContents;
+      const run = t.invoke('code:run', 'echo ran > marker.txt');
+      const search = t.invoke('code:search', 'hello');
+      // Cmd+R straight after.
+      contents.emit('did-navigate');
+      expect(await run).toEqual(stopped);
+      expect(await search).toEqual(stopped);
+      expect(fs.existsSync(path.join(dir, 'marker.txt'))).toBe(false);
+      // The page that loads next works in the folder as before.
+      expect((await t.invoke('code:search', 'hello')).ok).toBe(true);
+      t.restore();
+    });
+
+    it('does not open a terminal after the reload, where nothing would end it', async () => {
+      const opened = [];
+      const ptyHost = { open: (owner, o) => { opened.push(o.cwd); return { id: opened.length, shell: 'zsh' }; }, write() {}, resize() {}, kill() {}, killAll() {}, count: () => 0 };
+      t = startApp({ modules: { './pty-host': { createPtyHost: () => ptyHost } } });
+      await t.ready();
+      await openFolder('proj');
+      const asked = t.invoke('term:open', { cols: 80, rows: 24 });
+      t.main()[0].webContents.emit('did-navigate');
+      expect(await asked).toEqual(stopped);
+      expect(opened).toEqual([]);
+      expect((await t.invoke('term:open', { cols: 80, rows: 24 })).ok).toBe(true);
+      expect(opened).toHaveLength(1);
+      t.restore();
+    });
+
+    it('does not start in the old folder once another one is open', async () => {
+      const opened = [];
+      const ptyHost = { open: (owner, o) => { opened.push(o.cwd); return { id: opened.length, shell: 'zsh' }; }, write() {}, resize() {}, kill() {}, killAll() {}, count: () => 0 };
+      t = startApp({ modules: { './pty-host': { createPtyHost: () => ptyHost } } });
+      await t.ready();
+      const old = await openFolder('old');
+      // The look at the old folder takes until the new one is open.
+      const { Workspace } = require('../code-host.js');
+      let look;
+      const looking = new Promise((r) => { look = r; });
+      const gone = vi.spyOn(Workspace.prototype, 'gone').mockImplementation(async () => { await looking; return false; });
+      try {
+        const run = t.invoke('code:run', 'echo ran > marker.txt');
+        const term = t.invoke('term:open', { cols: 80, rows: 24 });
+        await openFolder('new');
+        look();
+        expect(await run).toEqual(stopped);
+        expect(await term).toEqual(stopped);
+        expect(fs.existsSync(path.join(old, 'marker.txt'))).toBe(false);
+        expect(opened).toEqual([]);
+      } finally {
+        gone.mockRestore();
+      }
+      t.restore();
+    });
+  });
+
+  it('still says no folder is open when none is', async () => {
+    t = startApp();
+    await t.ready();
+    for (const [channel, ...args] of [['code:list', '.'], ['code:read', 'a.txt'], ['code:run', 'echo hi'], ['term:open', {}], ['code:kill', 1]]) {
+      expect(await t.invoke(channel, ...args), channel).toMatchObject({ ok: false, error: { code: 'ENOWORKSPACE' } });
+    }
     t.restore();
   });
 
@@ -347,6 +498,334 @@ describe('the main process', () => {
       vi.useRealTimers();
       globalThis.fetch = realFetch;
     }
+  });
+
+  describe('closing the window on a Mac', () => {
+    // What the 'closed' teardown does: the page is told nothing, its work is killed.
+    const open = async (opts) => {
+      t = startApp({ platform: 'darwin', ...opts });
+      await t.ready();
+      return t.main()[0];
+    };
+
+    it('puts the window away and keeps its page, so what runs there goes on', async () => {
+      const win = await open();
+      const closed = vi.fn();
+      win.on('closed', closed);
+      // Cmd+W, the red button, or File > Close.
+      expect(win.close()).toBe(false);
+      expect(win.hide).toHaveBeenCalledTimes(1);
+      expect(closed).not.toHaveBeenCalled();
+      expect(win.isDestroyed()).toBe(false);
+      expect(t.main()).toHaveLength(1);
+      t.restore();
+    });
+
+    it('shows that same window again from the Dock, the menu bar icon and a second start', async () => {
+      const win = await open();
+      win.show.mockClear();
+      for (const again of [() => t.app.emit('activate'), () => t.trays[0].menu.find(i => i.label === 'Open La Forge').click(), () => t.app.emit('second-instance')]) {
+        win.close();
+        expect(win.isVisible()).toBe(false);
+        again();
+        expect(win.isVisible()).toBe(true);
+        expect(t.main()).toEqual([win]);
+      }
+      // A click on the Dock icon with the window in view leaves it alone.
+      win.show.mockClear();
+      t.app.emit('activate');
+      expect(win.show).not.toHaveBeenCalled();
+      t.restore();
+    });
+
+    it('leaves full screen first: a hidden full-screen window leaves a black screen behind', async () => {
+      const win = await open();
+      win.fullScreen = true;
+      expect(win.close()).toBe(false);
+      expect(win.hide).not.toHaveBeenCalled();
+      await new Promise(r => setImmediate(r));
+      expect(win.isFullScreen()).toBe(false);
+      expect(win.hide).toHaveBeenCalledTimes(1);
+      t.restore();
+    });
+
+    it('ends computer control, as closing the window always has: the apps allowed are asked about again', async () => {
+      const helper = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
+      try {
+        const hosts = [];
+        const win = await open({ modules: { './computer-host': { createHelper: () => ({ close() {} }), createComputerHost: () => { const h = { act: async () => ({}), end() {}, stop() {}, destroy: vi.fn(), log: () => [] }; hosts.push(h); return h; } } } });
+        await t.invoke('computer:act', 'screenshot', {});
+        expect(hosts).toHaveLength(1);
+        expect(win.close()).toBe(false);
+        expect(hosts[0].destroy).toHaveBeenCalledTimes(1);
+        // The page lives on: what it asks for next starts with nothing allowed.
+        await t.invoke('computer:act', 'screenshot', {});
+        expect(hosts).toHaveLength(2);
+
+        // At once, also when the window first has to leave full screen.
+        win.show();
+        win.fullScreen = true;
+        win.close();
+        expect(win.hide).toHaveBeenCalledTimes(1);
+        expect(hosts[1].destroy).toHaveBeenCalledTimes(1);
+        await new Promise(r => setImmediate(r));
+      } finally {
+        helper.mockRestore();
+      }
+      t.restore();
+    });
+
+    it('shows a dialog by itself while the window is put away: a sheet on a hidden window is never seen', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: 'desktop-v9.9.9' }) }));
+      try {
+        const win = await open();
+        const check = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0].flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…');
+        win.emit('ready-to-show');
+        check.click();
+        await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(1));
+        expect(t.dialog.showMessageBox.mock.calls[0][0]).toBe(win);
+        win.close();
+        check.click();
+        await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2));
+        expect(t.dialog.showMessageBox.mock.calls[1][0]).toBeUndefined();
+        expect(t.dialog.showMessageBox.mock.calls[1][1]).toMatchObject({ message: 'La Forge is up to date' });
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+      t.restore();
+    });
+
+    it('closes for good when La Forge quits', async () => {
+      const win = await open();
+      t.app.emit('before-quit');
+      expect(win.close()).toBe(true);
+      expect(win.hide).not.toHaveBeenCalled();
+      expect(t.main()).toHaveLength(0);
+      t.restore();
+    });
+
+    it('closes for good when it restarts to install an update, and not when there was none to install', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+      try {
+        const updater = new EventEmitter();
+        updater.checkForUpdates = vi.fn(async () => null);
+        // The updater closes every window, and quits only once all are closed.
+        let closedAll = null;
+        updater.quitAndInstall = vi.fn(() => { closedAll = t.main().map(w => w.close()); });
+        const win = await open({ packaged: true, switches: [], updater });
+        // Restart pressed with nothing ready: the window is still only put away.
+        expect((await t.invoke('desktop:install-update')).value).toBe(false);
+        expect(win.close()).toBe(false);
+        win.show();
+        updater.emit('update-available', { version: '10.0.0' });
+        updater.emit('update-downloaded', { version: '10.0.0' });
+        // Restart on the page's banner.
+        expect((await t.invoke('desktop:install-update')).value).toBe(true);
+        expect(closedAll).toEqual([true]);
+        t.restore(); t = null;
+
+        // The same from Check for Updates.
+        closedAll = null;
+        await open({ packaged: true, switches: [], updater });
+        updater.emit('update-downloaded', { version: '10.0.0' });
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+        t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0].flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…').click();
+        await vi.waitFor(() => expect(closedAll).toEqual([true]));
+        t.restore(); t = null;
+      } finally {
+        vi.useRealTimers();
+        globalThis.fetch = realFetch;
+      }
+    });
+
+    it('goes back to putting the window away when macOS refuses the update after Restart', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+      try {
+        const updater = new EventEmitter();
+        updater.checkForUpdates = vi.fn(async () => null);
+        // The install is on its way, and no window has been closed yet.
+        updater.quitAndInstall = vi.fn();
+        const win = await open({ packaged: true, switches: [], updater });
+        updater.emit('update-available', { version: '10.0.0' });
+        updater.emit('update-downloaded', { version: '10.0.0' });
+        expect((await t.invoke('desktop:install-update')).value).toBe(true);
+        updater.emit('error', new Error('Code signature did not pass validation'));
+        // La Forge runs on: Cmd+W must not end what the page is doing.
+        expect(win.close()).toBe(false);
+        expect(win.hide).toHaveBeenCalledTimes(1);
+        t.restore(); t = null;
+      } finally {
+        vi.useRealTimers();
+        globalThis.fetch = realFetch;
+      }
+    });
+
+    it('is left as it was on Windows: closing the window closes it', async () => {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      const win = t.main()[0];
+      expect(win.close()).toBe(true);
+      expect(win.hide).not.toHaveBeenCalled();
+      expect(t.main()).toHaveLength(0);
+      t.restore();
+    });
+  });
+
+  describe('the menu bar and tray icon', () => {
+    // On a Mac one click opens the icon's menu and is also reported as a
+    // click; on Windows a left click is only a click.
+    it('opens its menu on a Mac without also bringing the window forward or opening a new one', async () => {
+      t = startApp({ platform: 'darwin' });
+      await t.ready();
+      expect(t.trays).toHaveLength(1);
+      expect(t.trays[0].listenerCount('click')).toBe(0);
+      // The menu's own item is the way to the window.
+      t.main()[0].destroy();
+      t.trays[0].menu.find(i => i.label === 'Open La Forge').click();
+      expect(t.main()).toHaveLength(1);
+      t.restore();
+    });
+
+    it('shows or opens the window on a click on Windows', async () => {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      expect(t.trays[0].listenerCount('click')).toBe(1);
+      const win = t.main()[0];
+      win.emit('ready-to-show');
+      t.trays[0].emit('click');
+      expect(win.focus).toHaveBeenCalled();
+      win.destroy();
+      t.trays[0].emit('click');
+      expect(t.main()).toHaveLength(1);
+      t.restore();
+    });
+  });
+
+  describe('on Windows', () => {
+    it('runs under the app id its installer gives the shortcuts, and only there', async () => {
+      const { appId } = require('../electron-builder.config.js');
+      t = startApp({ platform: 'win32' });
+      expect(t.app.setAppUserModelId).toHaveBeenCalledWith(appId);
+      t.restore();
+      t = startApp({ platform: 'darwin' });
+      expect(t.app.setAppUserModelId).not.toHaveBeenCalled();
+      t.restore();
+    });
+
+    it('titles every dialog La Forge, not the name of its data folder', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: 'desktop-v9.9.9' }) }));
+      const helper = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
+      try {
+        const hosts = [];
+        t = startApp({ platform: 'win32', modules: { './computer-host': { createHelper: () => ({ close() {} }), createComputerHost: (o) => { hosts.push(o); return { act: async () => ({}), end() {}, stop() {}, destroy() {}, log: () => [] }; } } } });
+        await t.ready();
+        // Check for Updates.
+        t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0].flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…').click();
+        await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(1));
+        // Turning computer control on, and Code asking about an app.
+        await t.invoke('computer:set-enabled', true);
+        await t.invoke('computer:act', 'screenshot', {});
+        await hosts[0].ask({ pid: 7, name: 'Notepad', path: 'C:\\Windows\\notepad.exe' }, 'full');
+        // Opening a whole drive in Code.
+        t.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path.parse(os.homedir()).root] });
+        helper.mockRestore();
+        await t.invoke('code:open-folder');
+        expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(4);
+        for (const call of t.dialog.showMessageBox.mock.calls) expect(call.at(-1), call.at(-1).message).toMatchObject({ title: 'La Forge' });
+      } finally {
+        helper.mockRestore();
+        globalThis.fetch = realFetch;
+      }
+      t.restore();
+    });
+  });
+
+  describe('a right-click in the window', () => {
+    const rightClick = (params) => {
+      const contents = t.main()[0].webContents;
+      contents.emit('context-menu', {}, { editFlags: {}, dictionarySuggestions: [], ...params });
+      return t.popups.at(-1);
+    };
+    const said = (menu) => menu.template.map(i => i.label || i.role || i.type);
+
+    it('offers Copy for selected text, in the window it was made in', async () => {
+      t = startApp();
+      await t.ready();
+      const menu = rightClick({ selectionText: 'a reply', isEditable: false, editFlags: { canCopy: true } });
+      expect(said(menu)).toEqual(['copy']);
+      expect(menu.options).toEqual({ window: t.main()[0] });
+      t.restore();
+    });
+
+    it('opens no menu where there is nothing to offer', async () => {
+      t = startApp();
+      await t.ready();
+      rightClick({ selectionText: '', isEditable: false });
+      expect(t.popups).toHaveLength(0);
+      t.restore();
+    });
+
+    it('corrects a misspelled word in the prompt box, or adds it to the dictionary', async () => {
+      t = startApp();
+      await t.ready();
+      const contents = t.main()[0].webContents;
+      const menu = rightClick({ isEditable: true, misspelledWord: 'teh', dictionarySuggestions: ['the', 'tech'], editFlags: { canPaste: true, canSelectAll: true } });
+      expect(said(menu).slice(0, 3)).toEqual(['the', 'tech', 'Add to Dictionary']);
+      menu.template[0].click();
+      expect(contents.replaceMisspelling).toHaveBeenCalledWith('the');
+      menu.template[2].click();
+      expect(contents.session.addWordToSpellCheckerDictionary).toHaveBeenCalledWith('teh');
+      t.restore();
+    });
+
+    it('copies a web link or opens it in the browser, and offers neither for any other kind of link', async () => {
+      t = startApp();
+      await t.ready();
+      const menu = rightClick({ linkURL: 'https://example.com/a?b=1' });
+      menu.template.find(i => i.label === 'Copy Link').click();
+      expect(t.electron.clipboard.writeText).toHaveBeenCalledWith('https://example.com/a?b=1');
+      menu.template.find(i => i.label === 'Open Link in Browser').click();
+      expect(t.electron.shell.openExternal).toHaveBeenCalledWith('https://example.com/a?b=1');
+      t.popups.length = 0;
+      for (const linkURL of ['file:///etc/passwd', 'nice://app/app/#/code', 'javascript:alert(1)', 'smb://server/share']) rightClick({ linkURL });
+      expect(t.popups).toHaveLength(0);
+      t.restore();
+    });
+  });
+
+  it('names Visual Studio Code in full when Code asks to control it: its own name is also "Code"', async () => {
+    const helper = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
+    try {
+      const hosts = [];
+      t = startApp({ platform: 'darwin', modules: { './computer-host': { createHelper: () => ({ close() {} }), createComputerHost: (o) => { hosts.push(o); return { act: async () => ({}), end() {}, stop() {}, destroy() {}, log: () => [] }; } } } });
+      await t.ready();
+      await t.invoke('computer:act', 'screenshot', {});
+      const asked = async (appInfo, tier) => {
+        t.dialog.showMessageBox.mockClear();
+        await hosts[0].ask(appInfo, tier);
+        return t.dialog.showMessageBox.mock.calls[0].at(-1);
+      };
+      const vscode = { pid: 9, bundleId: 'com.microsoft.VSCode', name: 'Code', path: '/Applications/Visual Studio Code.app' };
+      let said = await asked(vscode, 'click');
+      expect(said.message).toBe('Let Code control Visual Studio Code?');
+      expect(said.detail).toContain('Code will be able to click and scroll in Visual Studio Code, but not type or press keys there.');
+      said = await asked(vscode, 'full');
+      expect(said.detail).toContain('Code will be able to click, type and press keys in Visual Studio Code.');
+      // Any other app keeps the name it goes by.
+      expect((await asked({ pid: 3, bundleId: 'com.apple.TextEdit', name: 'TextEdit', path: '/System/Applications/TextEdit.app' }, 'full')).message).toBe('Let Code control TextEdit?');
+      expect((await asked({ pid: 4, bundleId: 'com.example.x', name: 'Xcode', path: '/Applications/Xcode-beta.app' }, 'full')).message).toBe('Let Code control Xcode?');
+      // No file to name it by: as before.
+      expect((await asked({ pid: 5, name: 'Code' }, 'full')).message).toBe('Let Code control Code?');
+    } finally {
+      helper.mockRestore();
+    }
+    t.restore();
   });
 
   it('makes "Don\'t allow" the default answer when Code asks to control an app', () => {

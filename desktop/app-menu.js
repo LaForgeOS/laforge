@@ -93,6 +93,47 @@ function menuTemplate({ platform, act, packaged = false }) {
   ];
 }
 
+/* The menu a right-click opens in the window. A web browser brings its own;
+   Electron has none unless the app builds one, so without this there was no
+   Copy or Paste by mouse, and no way to correct a word the prompt box
+   underlines as misspelled. Built from Chromium's own account of what was
+   clicked (the 'context-menu' event's params); empty when there is nothing
+   to offer, and then no menu opens.
+   act: { replace(word), learn(word), open(url), copy(text) }. */
+function contextMenuTemplate(params, act) {
+  const p = params || {};
+  const flags = p.editFlags || {};
+  const groups = [];
+  if (p.isEditable && p.misspelledWord) {
+    const fixes = (Array.isArray(p.dictionarySuggestions) ? p.dictionarySuggestions : []).slice(0, 5);
+    groups.push([
+      ...(fixes.length ? fixes.map(s => ({ label: s, click: () => act.replace(s) })) : [{ label: 'No spelling suggestions', enabled: false }]),
+      { label: 'Add to Dictionary', click: () => act.learn(p.misspelledWord) },
+    ]);
+  }
+  // Only a link to the web: the app's own links are followed by a click,
+  // and nothing else is handed to the browser or the clipboard from here.
+  const link = typeof p.linkURL === 'string' && /^https?:\/\//i.test(p.linkURL) ? p.linkURL : '';
+  if (link) {
+    groups.push([
+      { label: 'Open Link in Browser', click: () => act.open(link) },
+      { label: 'Copy Link', click: () => act.copy(link) },
+    ]);
+  }
+  if (p.isEditable) {
+    groups.push([
+      { role: 'cut', enabled: !!flags.canCut },
+      { role: 'copy', enabled: !!flags.canCopy },
+      { role: 'paste', enabled: !!flags.canPaste },
+      { type: 'separator' },
+      { role: 'selectAll', enabled: !!flags.canSelectAll },
+    ]);
+  } else if (String(p.selectionText || '').trim()) {
+    groups.push([{ role: 'copy' }]);
+  }
+  return groups.flatMap((g, i) => (i ? [{ type: 'separator' }, ...g] : g));
+}
+
 /* What Check for Updates says, from update-check's answer
    ({ current, latest, newer, url } or null). */
 function updateMessage(answer) {
@@ -129,4 +170,4 @@ function autoUpdateMessage(state, current, { newest = null } = {}) {
   }
 }
 
-module.exports = { menuTemplate, updateMessage, autoUpdateMessage, LINKS };
+module.exports = { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage, LINKS };

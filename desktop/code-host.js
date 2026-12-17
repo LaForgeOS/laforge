@@ -71,6 +71,12 @@ const PATH_LOOKUP_TIMEOUT_MS = 5000;
 const PATH_RETRY_MS = Object.freeze([60000, 300000, 1800000]);
 const PATH_START = '__NICE_PATH_START__';
 const PATH_END = '__NICE_PATH_END__';
+const ENV_START = '__NICE_ENV_START__';
+const ENV_END = '__NICE_ENV_END__';
+// What the lookup shell's environment says about that shell itself, and a
+// terminal type its profile may set for a terminal a command does not have.
+const LOOKUP_SHELL_OWN = new Set(['SHLVL', 'PWD', 'OLDPWD', '_', 'TERM']);
+const MAC_LOCALE = 'en_US.UTF-8';
 const SKIP_DIRS = ['.git', 'node_modules', '.hg', '.svn', 'dist', 'build', '.next', '.cache', 'coverage'];
 // Where the search worker keeps its counts in the shared array: one slot
 // each, then one per SKIP_DIRS name (folders of that name skipped).
@@ -88,6 +94,7 @@ const BROAD_STAT_TIMEOUT_MS = 500;        // isBroad: each folder it looks at, o
 
 let _nextRunId = 1;     // unique across workspaces, so ids never collide
 let _loginPath = null;  // PATH from the user's login shell, once a lookup has worked
+let _loginEnv = null;   // that shell's whole environment, when it printed one
 let _pathLookup = null; // the lookup in flight, shared by runs that start together
 let _pathFailedAt = 0;  // when the last lookup failed
 let _pathFailures = 0;  // lookups failed in a row
@@ -329,13 +336,32 @@ function _parseLoginPath(out) {
   return b === -1 ? '' : s.slice(a + PATH_START.length, b);
 }
 
+/* The environment printed between the markers, as an object; null when
+   they are not both there or nothing is between them. `env -0` ends each
+   variable with a NUL, so a value may hold line breaks. */
+function _parseLoginEnv(out) {
+  const s = String(out || '');
+  const a = s.indexOf(ENV_START);
+  if (a === -1) return null;
+  const b = s.indexOf(ENV_END, a + ENV_START.length);
+  if (b === -1) return null;
+  const env = {};
+  for (const pair of s.slice(a + ENV_START.length, b).split('\0')) {
+    const eq = pair.indexOf('=');
+    if (eq > 0) env[pair.slice(0, eq)] = pair.slice(eq + 1);
+  }
+  return Object.keys(env).length ? env : null;
+}
+
 /* An app opened from the Finder gets a bare PATH (/usr/bin:/bin:…), so
-   Homebrew's node, npm and git are missing. Ask the user's shell, as an
-   interactive login shell for zsh and bash so PATH additions in .zshrc and
-   .bashrc count, and as a plain login shell when that prints nothing (an
-   rc file that execs another shell or tmux never reaches the printf). The
-   answer is kept once a lookup works. After one fails, commands get the
-   app's PATH, and the lookup, which can hold a run up to twice
+   Homebrew's node, npm and git are missing, and none of what the user's
+   profile exports (JAVA_HOME, ANDROID_HOME, GOPATH), which the terminal,
+   a login shell, does have. Ask the user's shell, as an interactive login
+   shell for zsh and bash so what .zshrc and .bashrc set counts, and as a
+   plain login shell when that prints nothing (an rc file that execs
+   another shell or tmux never reaches the printf). The answer is kept once
+   a lookup works. After one fails, commands get the app's PATH and
+   environment, and the lookup, which can hold a run up to twice
    PATH_LOOKUP_TIMEOUT_MS, is tried again after a minute, then 5 minutes,
    then every 30. */
 function _commandPath() {
@@ -350,23 +376,29 @@ function _commandPath() {
   const interactive = INTERACTIVE_SHELLS.has(path.basename(sh.file));
   _pathLookup = (async () => {
     let found = await _askShellPath(sh.file, interactive ? ['-l', '-i', '-c'] : ['-l', '-c']);
-    if (!found && interactive) found = await _askShellPath(sh.file, ['-l', '-c']);
-    if (found) _loginPath = found;
-    else {
+    if (!found.path && interactive) found = await _askShellPath(sh.file, ['-l', '-c']);
+    if (found.path) {
+      _loginPath = found.path;
+      _loginEnv = found.env;
+    } else {
       _pathFailedAt = Date.now();
       _pathFailures++;
     }
     _pathLookup = null;
-    return found || process.env.PATH || '';
+    return found.path || process.env.PATH || '';
   })();
   return _pathLookup;
 }
 
-/* One lookup: the PATH the shell prints between markers (a profile can
-   print anything around them), or '' when they do not come in time. The
-   shell gets no stdin and its own session (no terminal to grab). */
+/* One lookup: { path, env }, the PATH and the whole environment the shell
+   prints between markers (a profile can print anything around them). path
+   is '' when its markers do not come in time. env is printed first, by
+   `env` under its full name, since a profile can alias or shadow the short
+   one; where that is missing or has no -0, nothing comes between its
+   markers, env is null and the PATH alone is used, as before. The shell
+   gets no stdin and its own session (no terminal to grab). */
 function _askShellPath(file, flags) {
-  const script = `printf '${PATH_START}%s${PATH_END}' "$PATH"`;
+  const script = `printf '${ENV_START}'; /usr/bin/env -0; printf '${ENV_END}${PATH_START}%s${PATH_END}' "$PATH"`;
   return new Promise((resolve) => {
     let out = '';
     let child = null;
@@ -377,7 +409,7 @@ function _askShellPath(file, flags) {
       done = true;
       clearTimeout(timer);
       if (child && child.pid > 1) _endGroup(child.pid);
-      resolve(_parseLoginPath(out));
+      resolve({ path: _parseLoginPath(out), env: _parseLoginEnv(out) });
     };
     try {
       child = childProcess.spawn(file, [...flags, script], { env: process.env, stdio: ['ignore', 'pipe', 'ignore'], detached: true });
@@ -412,14 +444,26 @@ function _endGroup(pgid) {
 }
 
 /* Commands get the user's environment minus what only matters to the app
-   itself (Electron and Node switches that would change how tools run). */
+   itself (Electron and Node switches that would change how tools run):
+   the app's own, then on top of it what the login shell had once a lookup
+   has printed it, so a variable the profile sets or changes reads as it
+   does in the terminal. What describes the lookup shell itself is left
+   out. On a Mac a command with no locale at all gets a UTF-8 one (an app
+   opened from the Dock has none, and Ruby, perl and sort then read UTF-8
+   files as ASCII); only on a Mac, as for the terminal (pty-host.js). */
 function _commandEnv(pathVar) {
   const env = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (k.startsWith('ELECTRON_') || k === 'NODE_OPTIONS' || k.startsWith('npm_')) continue;
-    env[k] = v;
-  }
+  const take = (from, skip) => {
+    for (const [k, v] of Object.entries(from)) {
+      if (k.startsWith('ELECTRON_') || k === 'NODE_OPTIONS' || k.startsWith('npm_')) continue;
+      if (skip && skip.has(k)) continue;
+      env[k] = v;
+    }
+  };
+  take(process.env);
+  if (_loginEnv) take(_loginEnv, LOOKUP_SHELL_OWN);
   env.PATH = pathVar;
+  if (process.platform === 'darwin' && !env.LC_ALL && !env.LC_CTYPE && !env.LANG) env.LANG = MAC_LOCALE;
   return env;
 }
 
@@ -444,6 +488,32 @@ class Workspace {
     const st = await fsp.stat(real);
     if (!st.isDirectory()) throw new CodeHostError('ENOTDIR', 'Not a folder: ' + dir);
     return new Workspace(real);
+  }
+
+  /**
+   * How many times killAll has run. A caller that waits on something before
+   * it starts work here (main.js looks whether the folder is still there)
+   * reads it before and after: when it moved, the work must not start.
+   */
+  get generation() { return this._gen; }
+
+  /**
+   * True when the folder this workspace was opened on is no longer there:
+   * renamed, moved, deleted or on a drive that was unplugged, or something
+   * else now stands at its path (a file, or a link to another folder).
+   * Every call then fails in its own words ("no such file", "leads outside
+   * the workspace"), none of which says the folder itself went; main.js
+   * asks this first and says so. A folder that only could not be looked at
+   * (no permission, a network drive that did not answer) is not called
+   * gone: the call goes on and reports what it meets.
+   */
+  async gone() {
+    try {
+      if (await fsp.realpath(this.root) !== this.root) return true;
+      return !(await fsp.stat(this.root)).isDirectory();
+    } catch (e) {
+      return !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR');
+    }
   }
 
   /**
@@ -1215,12 +1285,13 @@ function serializeError(e) {
 
 function _resetCommandPath() {
   _loginPath = null;
+  _loginEnv = null;
   _pathLookup = null;
   _pathFailedAt = 0;
   _pathFailures = 0;
 }
 
 module.exports = {
-  Workspace, CodeHostError, serializeError, runTag, _globToRegExp, _parseLoginPath, _resetCommandPath, SEARCH_COUNT,
+  Workspace, CodeHostError, serializeError, runTag, _globToRegExp, _parseLoginPath, _parseLoginEnv, _resetCommandPath, SEARCH_COUNT,
   limits: { MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_LINE_CHARS, MAX_OUTPUT_CHARS, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, KILL_GRACE_MS, MAX_SEARCH_MATCHES, MAX_SEARCH_MATCHES_CAP, SEARCH_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS, MAX_SEARCHES, MAX_RUNS, MAX_TAG_CHARS, MAX_GLOB_CHARS, PATH_RETRY_MS },
 };
