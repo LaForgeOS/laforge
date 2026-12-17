@@ -318,10 +318,144 @@ describe('CodeView in the desktop app', () => {
     const { el } = await openWorkspace({ 'a.txt': '', 'b.txt': '', 'src/c.js': '' }, { truncated: ['.'] });
     const more = el.querySelectorAll('.code-tree-more');
     expect(more).toHaveLength(1);
-    expect(more[0].textContent).toBe('Only the first 3 items are shown.');
+    expect(more[0].querySelector('span').textContent).toBe('Only the first 3 items are shown.');
     rowFor(el, 'src').click();
     await flush();
     expect(el.querySelectorAll('.code-tree-more')).toHaveLength(1);
+  });
+
+  /* A folder of `count` files named f0000.txt on, listed 1,000 at a time
+     from an offset, as the desktop app lists one. */
+  async function longFolder(count) {
+    const { host, el } = await openWorkspace({ 'big/x': '', 'z.txt': '' });
+    const names = Array.from({ length: count }, (_, i) => 'f' + String(i).padStart(4, '0') + '.txt');
+    const part = (o = {}) => {
+      const start = o.offset || 0, end = Math.min(names.length, start + 1000);
+      return { path: 'big', entries: names.slice(start, end).map(name => ({ name, type: 'file' })), truncated: end < names.length };
+    };
+    host.list.mockImplementation(async (dir, o) => (dir === '.' ? { path: '.', entries: [{ name: 'big', type: 'dir' }, { name: 'z.txt', type: 'file' }], truncated: false } : part(o)));
+    rowFor(el, 'big').click();
+    await flush();
+    return {
+      host, el, part,
+      more: () => el.querySelector('.code-tree-more'),
+      button: () => el.querySelector('.code-tree-more button'),
+      rows: () => [...el.querySelectorAll('.code-tree-row')].map(r => CodeView._test.pathOf(r)),
+    };
+  }
+
+  it('shows the rest of a long folder a part at a time, where the reader is', async () => {
+    const { host, el, more, button, rows } = await longFolder(2500);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown.');
+    expect(button().textContent).toBe('Show more');
+    expect(button().getAttribute('aria-label')).toBe('Show more of big');
+    expect(rows()).toHaveLength(1002);
+    const body = el.querySelector('#code-panel-body');
+    body.scrollTop = 900;
+    button().focus();
+    button().click();
+    await flush();
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 1000 });
+    // Under what was listed, inside its folder, before the folder's neighbours.
+    expect(rows()).toHaveLength(2002);
+    expect(rows().slice(999, 1003)).toEqual(['big/f0998.txt', 'big/f0999.txt', 'big/f1000.txt', 'big/f1001.txt']);
+    expect(rows()[2001]).toBe('z.txt');
+    expect(more().querySelector('span').textContent).toBe('Only the first 2000 items are shown.');
+    // The reader stays where they were, with the keyboard on the way to the rest.
+    expect(body.scrollTop).toBe(900);
+    expect(document.activeElement).toBe(button());
+    button().click();
+    await flush();
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 2000 });
+    expect(rows()).toHaveLength(2502);
+    expect(rows()[2500]).toBe('big/f2499.txt');
+    expect(more()).toBeNull();
+    // The button is gone: the keyboard goes on to the first of what came.
+    expect(CodeView._test.pathOf(document.activeElement)).toBe('big/f2000.txt');
+    expect(body.scrollTop).toBe(900);
+  });
+
+  it('lists a long folder again as far as the reader had it, and from its start once it was closed', async () => {
+    const { host, el, more, button, rows } = await longFolder(2500);
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(2002);
+    // An edit lands: the folder is listed again, and not cut back to its first part.
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send: vi.fn(() => new Promise(() => {})) })) };
+    State.set('user', { id: 'u1' });
+    submitPrompt(el, 'go');
+    await flush();
+    host.list.mockClear();
+    AgentExecutor.converse.mock.calls[0][1].onStep({ action: 'write_file', actionInput: { path: 'big/new.txt', content: 'x' }, observation: JSON.stringify({ path: 'big/new.txt' }) });
+    await flush();
+    expect(host.list.mock.calls.filter(c => c[0] === 'big')).toEqual([['big'], ['big', { offset: 1000 }]]);
+    expect(rows()).toHaveLength(2002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 2000 items are shown.');
+    // So does Refresh.
+    el.querySelector('#code-refresh-files').click();
+    await flush();
+    expect(rows()).toHaveLength(2002);
+    // Closed and opened again, it starts over.
+    rowFor(el, 'big').click();
+    await flush();
+    rowFor(el, 'big').click();
+    await flush();
+    expect(rows()).toHaveLength(1002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown.');
+  });
+
+  it('says so under the folder when the rest of it can no longer be listed, and keeps what was listed', async () => {
+    const { host, more, button, rows } = await longFolder(2500);
+    host.list.mockRejectedValueOnce({ code: 'EACCES', message: 'EACCES: permission denied, scandir \'/Users/me/project/big\'' });
+    button().focus();
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(1002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown. You don\'t have permission to open this.');
+    expect(more().textContent).not.toContain('/Users/me');
+    // The way to try again is still there, with the keyboard on it.
+    expect(document.activeElement).toBe(button());
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(2002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 2000 items are shown.');
+  });
+
+  it('drops a later part of a folder that comes back after the folder was listed afresh', async () => {
+    const { host, el, part, more, button, rows } = await longFolder(2500);
+    const late = deferred();
+    host.list.mockImplementationOnce(() => late.promise);
+    button().click();
+    // A second press while the part is on its way asks for nothing.
+    button().click();
+    expect(host.list.mock.calls.filter(c => c[1] && c[1].offset === 1000)).toHaveLength(1);
+    el.querySelector('#code-refresh-files').click();
+    await flush();
+    late.resolve(part({ offset: 1000 }));
+    await flush();
+    expect(rows()).toHaveLength(1002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown.');
+  });
+
+  it('leaves out of a later part what is hidden or already listed, and takes the button away when nothing new comes', async () => {
+    const { host, more, button, rows } = await longFolder(2500);
+    // The folder changed between the two parts: one name comes again.
+    host.list.mockResolvedValueOnce({ path: 'big', entries: [{ name: 'f0999.txt', type: 'file' }, { name: '.DS_Store', type: 'file' }, { name: 'f1000.txt', type: 'file' }], truncated: true });
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(1003);
+    expect(rows().filter(p => p === 'big/f0999.txt')).toHaveLength(1);
+    expect(rows()).not.toContain('big/.DS_Store');
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 1000 });
+    // A part that brings nothing new while more is said to remain would
+    // do so for ever: the line stays, the button goes.
+    host.list.mockResolvedValueOnce({ path: 'big', entries: [{ name: 'f0000.txt', type: 'file' }], truncated: true });
+    button().click();
+    await flush();
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 1003 });
+    expect(rows()).toHaveLength(1003);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1001 items are shown.');
+    expect(button()).toBeNull();
   });
 
   // The tree and an opened file share one scroller, the panel's body.
@@ -4490,6 +4624,92 @@ describe('CodeView browser', () => {
   }
   const showTab = async (el) => { el.querySelector('#code-tab-browser').click(); await flush(); };
   const viewport = (el) => el.querySelector('#code-browser-view');
+
+  /* A turn that runs until the test ends it, one reply per message. */
+  async function agentTurn() {
+    const br = fakeBrowser();
+    const code = fakeHost({ 'a.js': 'x' });
+    window.NiceDesktop = { code, browser: br };
+    await code.openFolder();
+    const replies = [];
+    const send = vi.fn(() => { const d = deferred(); replies.push(d); return d.promise; });
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+    await flush();
+    submitPrompt(el, 'go');
+    await flush();
+    const opts = AgentExecutor.converse.mock.calls[0][1];
+    // The turn ends (its reply comes back) and the next message starts one.
+    const next = async () => { replies[replies.length - 1].resolve({ text: '', stopped: true }); await flush(); submitPrompt(el, 'again'); await flush(); };
+    return { br, el, opts, next };
+  }
+
+  // The browser waits up to 30 seconds for a page that never answers, and
+  // the agent loop sees a stop only between calls.
+  it('stops the page the agent is opening, or one its click set loading, when Stop is pressed', async () => {
+    const { br, el, opts, next } = await agentTurn();
+    setMode(el, 'full');
+    await expect(opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'http://localhost:3000/hang' } })).resolves.toBe(true);
+    expect(br.stop).not.toHaveBeenCalled();
+    submitPrompt(el);
+    expect(br.stop).toHaveBeenCalledTimes(1);
+    expect(sendLabel(el)).toBe('Stopping');
+    expect(opts.shouldStop()).toBe(true);
+    // Esc in the prompt, during a click that waits for its page.
+    await next();
+    await br.open('localhost:3000');
+    await expect(opts.onApprovalNeeded({ tool: 'browser_click', input: { ref: '4' } })).resolves.toBe(true);
+    el.querySelector('#code-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(br.stop).toHaveBeenCalledTimes(2);
+    // A paired phone's Stop, and a browser that fails to stop: the turn still stops.
+    await next();
+    br.stop.mockImplementationOnce(() => { throw new Error('gone'); });
+    await expect(opts.onApprovalNeeded({ tool: 'browser_press_key', input: { keys: 'Enter' } })).resolves.toBe(true);
+    CodeView.remote.stop();
+    expect(br.stop).toHaveBeenCalledTimes(3);
+    expect(sendLabel(el)).toBe('Stopping');
+    await next();
+    br.stop.mockRejectedValueOnce({ code: 'EGONE', message: 'No window.' });
+    await expect(opts.onApprovalNeeded({ tool: 'browser_type', input: { text: 'x' } })).resolves.toBe(true);
+    submitPrompt(el);
+    await flush();
+    expect(br.stop).toHaveBeenCalledTimes(4);
+    expect(sendLabel(el)).toBe('Stopping');
+  });
+
+  // The browser is shared: Stop is for the agent, and a page the user is
+  // loading by hand in the Browser tab is theirs.
+  it('leaves the browser alone on Stop when no browser call of the agent\'s is running', async () => {
+    const { br, el, opts, next } = await agentTurn();
+    // The model is thinking.
+    submitPrompt(el);
+    expect(sendLabel(el)).toBe('Stopping');
+    // The question about a page still waits: nothing was opened.
+    await next();
+    const asked = opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'http://localhost:3000/' } });
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    submitPrompt(el);
+    await expect(asked).resolves.toBe(false);
+    // The agent's page has finished opening, and the model is thinking again.
+    await next();
+    setMode(el, 'full');
+    const input = { url: 'http://localhost:3000/' };
+    await expect(opts.onApprovalNeeded({ tool: 'browser_open', input })).resolves.toBe(true);
+    opts.onStep({ action: 'browser_open', actionInput: input, observation: JSON.stringify({ url: 'http://localhost:3000/', title: 'Page' }) });
+    submitPrompt(el);
+    // Another kind of call is running: a command.
+    await next();
+    await expect(opts.onApprovalNeeded({ tool: 'run_command', input: { command: 'sleep 60' } })).resolves.toBe(true);
+    submitPrompt(el);
+    // A browser call that ended with its turn, before the next turn's Stop.
+    await next();
+    await expect(opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'http://localhost:3000/' } })).resolves.toBe(true);
+    await next();
+    submitPrompt(el);
+    expect(sendLabel(el)).toBe('Stopping');
+    expect(br.stop).not.toHaveBeenCalled();
+  });
 
   it('has no Browser tab on a desktop app without one', async () => {
     const { el } = await openWorkspace({ 'a.js': 'x' });

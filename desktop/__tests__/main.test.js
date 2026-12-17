@@ -831,6 +831,108 @@ describe('the main process', () => {
     t.restore();
   });
 
+  it('hands a folder listing where to list on from, and nothing else the page sends with it', async () => {
+    t = startApp();
+    await t.ready();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-list-'));
+    fs.writeFileSync(path.join(dir, 'a.txt'), '');
+    fs.writeFileSync(path.join(dir, 'b.txt'), '');
+    const { Workspace } = require('../code-host.js');
+    const listDir = vi.spyOn(Workspace.prototype, 'listDir');
+    try {
+      t.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [dir] });
+      await t.invoke('code:open-folder');
+      expect((await t.invoke('code:list', '.', { offset: 1 })).value.entries).toEqual([{ name: 'b.txt', type: 'file' }]);
+      expect(listDir).toHaveBeenLastCalledWith('.', { offset: 1 });
+      // Nothing said: from the first entry, as before.
+      expect((await t.invoke('code:list', '.')).value.entries).toHaveLength(2);
+      expect(listDir).toHaveBeenLastCalledWith('.', {});
+      // Only a count of entries gets through.
+      for (const bad of [{ offset: -1 }, { offset: '1' }, { offset: Infinity }, { offset: NaN }, { offset: {} }, 'x', 7, [3], null]) {
+        await t.invoke('code:list', '.', bad);
+        expect(listDir).toHaveBeenLastCalledWith('.', {});
+      }
+      await t.invoke('code:list', '.', { offset: 1.9, other: 'x' });
+      expect(listDir).toHaveBeenLastCalledWith('.', { offset: 1 });
+    } finally {
+      listDir.mockRestore();
+      t.main()[0].destroy();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    t.restore();
+  });
+
+  // Code's own Stop (its button, Esc, a paired phone) reaches the action
+  // in flight as the bar's Stop does. The helper is one for all windows and
+  // a stop closes it, so only the page that asks is stopped, and only while
+  // something of its own runs.
+  it('stops a computer action for Code\'s own Stop as the bar does: only the asking page\'s, and only while one runs', async () => {
+    const helperFile = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
+    const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
+    fs.writeFileSync(path.join(userData, 'computer-control.json'), JSON.stringify({ enabled: true }));
+    let barOpts = null;
+    try {
+      const helper = { call: vi.fn(async () => ({})), close: vi.fn() };
+      const bar = { show: vi.fn(), hide: vi.fn() };
+      t = startApp({ platform: 'darwin', userData, modules: {
+        './computer-host': { ...require('../computer-host.js'), createHelper: () => helper },
+        './computer-bar': { createBar: (o) => { barOpts = o; return bar; }, HOTKEY_LABEL: 'Cmd+Shift+Esc' },
+      } });
+      await t.ready();
+      const page = t.main()[0].webContents;
+      const other = new t.FakeWindow({ title: 'Another window' }).webContents;
+      const from = (sender, channel, ...args) => t.handlers.get(channel)({ sender, senderFrame: sender.mainFrame }, ...args);
+      const stops = async (sender) => (await from(sender, 'computer:log')).value.filter(e => e.action === 'stop');
+      const soon = () => new Promise(r => setTimeout(r, 20));
+
+      // Before the page has used the computer there is nothing to stop.
+      expect(await t.invoke('computer:stop')).toEqual({ ok: true, value: true });
+      expect(helper.close).not.toHaveBeenCalled();
+
+      // A long wait in each of two windows.
+      const mine = t.invoke('computer:act', 'wait', { seconds: 30 });
+      const theirs = from(other, 'computer:act', 'wait', { seconds: 30 });
+      await soon();
+      expect(await t.invoke('computer:stop')).toEqual({ ok: true, value: true });
+      expect(await mine).toMatchObject({ ok: false, error: { code: 'ESTOPPED' } });
+      // As the bar's Stop: the helper lets go, the log says who stopped it, the page hears of it.
+      expect(helper.close).toHaveBeenCalledTimes(1);
+      expect(helper.call).toHaveBeenCalledWith('release');
+      expect(await stops(page)).toEqual([expect.objectContaining({ action: 'stop', ok: true, detail: 'Stopped by the user' })]);
+      expect(page.sent).toContainEqual(['computer:stopped']);
+      // The other window's action goes on, and its bar stays.
+      expect(await stops(other)).toEqual([]);
+      expect(other.sent).not.toContainEqual(['computer:stopped']);
+      expect(bar.hide).not.toHaveBeenCalled();
+      // Stopped until the next message, as after the bar's Stop.
+      expect(await t.invoke('computer:act', 'wait', { seconds: 0.01 })).toMatchObject({ ok: false, error: { code: 'ESTOPPED' } });
+
+      // A turn that has ended has nothing running: Stop leaves the helper
+      // the other window is using, writes nothing, and the next turn works.
+      await t.invoke('computer:resume');
+      expect((await t.invoke('computer:act', 'wait', { seconds: 0.01 })).ok).toBe(true);
+      await t.invoke('computer:end');
+      expect(await t.invoke('computer:stop')).toEqual({ ok: true, value: true });
+      expect(helper.close).toHaveBeenCalledTimes(1);
+      expect(await stops(page)).toHaveLength(1);
+      expect((await t.invoke('computer:act', 'wait', { seconds: 0.01 })).ok).toBe(true);
+      await t.invoke('computer:end');
+
+      // Not from any other page.
+      expect(await t.handlers.get('computer:stop')({ sender: other, senderFrame: { url: 'https://example.com/' } })).toMatchObject({ ok: false, error: { code: 'EFORBIDDEN' } });
+      expect(await stops(other)).toEqual([]);
+
+      // The bar's own Stop ends every window's.
+      barOpts.onStop();
+      expect(await theirs).toMatchObject({ ok: false, error: { code: 'ESTOPPED' } });
+      expect(await stops(other)).toHaveLength(1);
+    } finally {
+      if (barOpts) barOpts.onStop();
+      helperFile.mockRestore();
+    }
+    t.restore();
+  });
+
   it('names Visual Studio Code in full when Code asks to control it: its own name is also "Code"', async () => {
     const helper = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
     try {

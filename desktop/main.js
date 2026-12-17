@@ -546,7 +546,15 @@ handle('code:write', async (event, p, content, opts) => {
   return (await _workspaceThere(event)).writeFile(p, content, { overwrite: o.overwrite, lineEndings: o.lineEndings });
 });
 handle('code:edit', async (event, p, oldText, newText, opts) => (await _workspaceThere(event)).editFile(p, oldText, newText, opts || {}));
-handle('code:list', async (event, p) => (await _workspaceThere(event)).listDir(p || '.'));
+// list() takes where to list on from (a count of entries), for a folder
+// with more in it than one listing holds. Only that gets through, and only
+// as a whole number that is not negative: anything else lists from the
+// first entry.
+function _listOpts(opts) {
+  const offset = opts && typeof opts === 'object' && !Array.isArray(opts) ? opts.offset : undefined;
+  return typeof offset === 'number' && Number.isFinite(offset) && offset >= 0 ? { offset: Math.floor(offset) } : {};
+}
+handle('code:list', async (event, p, opts) => (await _workspaceThere(event)).listDir(p || '.', _listOpts(opts)));
 handle('code:search', async (event, pattern, opts) => (await _workspaceThere(event)).search(pattern, opts || {}));
 // Tags the page called off before their run had an id, per page.
 const cancelledTags = new Map();
@@ -867,6 +875,11 @@ handle('computer:open-privacy', (event, which) => {
 });
 handle('computer:act', (event, action, input) => _computer(event).act(String(action || ''), input || {}));
 handle('computer:end', (event) => { const c = computers.get(event.sender.id); if (c) c.host.end(); return true; });
+// Code's own Stop, for an action in flight. As the bar's Stop, but only
+// for the page that asks, and only while something of its own runs: a stop
+// closes the helper every window shares and writes "Stopped by the user"
+// in the log, which a page with nothing running must not be able to do.
+handle('computer:stop', (event) => { const c = computers.get(event.sender.id); if (c && c.host.active) c.host.stop(); return true; });
 handle('computer:resume', (event) => { const c = computers.get(event.sender.id); if (c) c.host.resume(); return true; });
 handle('computer:log', (event) => { const c = computers.get(event.sender.id); return c ? c.host.log() : []; });
 

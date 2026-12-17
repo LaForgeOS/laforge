@@ -913,15 +913,24 @@ class Workspace {
     return { path: this.rel(abs), replacements: all ? hits.length : 1, before, after };
   }
 
-  async listDir(p = '.') {
+  /**
+   * A folder's entries, folders first, at most MAX_LIST_ENTRIES of them
+   * from entry `offset` (0-based) on. `truncated` says more come after
+   * these: the next part starts at offset + entries.length. The whole
+   * folder is sorted before it is cut, so the parts join to the whole as
+   * long as the folder stays as it is. Past the end, there are no entries.
+   */
+  async listDir(p = '.', opts) {
     const abs = await this.resolve(p);
     const entries = await fsp.readdir(abs, { withFileTypes: true });
     entries.sort((a, b) => (b.isDirectory() - a.isDirectory()) || a.name.localeCompare(b.name));
-    const out = entries.slice(0, MAX_LIST_ENTRIES).map(e => ({
+    const start = Math.min(_count(opts && typeof opts === 'object' ? opts.offset : 0), entries.length);
+    const end = Math.min(entries.length, start + MAX_LIST_ENTRIES);
+    const out = entries.slice(start, end).map(e => ({
       name: e.name,
       type: e.isDirectory() ? 'dir' : e.isSymbolicLink() ? 'link' : 'file',
     }));
-    return { path: this.rel(abs), entries: out, truncated: entries.length > MAX_LIST_ENTRIES };
+    return { path: this.rel(abs), entries: out, truncated: end < entries.length };
   }
 
   /**
@@ -1293,5 +1302,5 @@ function _resetCommandPath() {
 
 module.exports = {
   Workspace, CodeHostError, serializeError, runTag, _globToRegExp, _parseLoginPath, _parseLoginEnv, _resetCommandPath, SEARCH_COUNT,
-  limits: { MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_LINE_CHARS, MAX_OUTPUT_CHARS, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, KILL_GRACE_MS, MAX_SEARCH_MATCHES, MAX_SEARCH_MATCHES_CAP, SEARCH_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS, MAX_SEARCHES, MAX_RUNS, MAX_TAG_CHARS, MAX_GLOB_CHARS, PATH_RETRY_MS },
+  limits: { MAX_READ_BYTES, MAX_WRITE_BYTES, MAX_LINE_CHARS, MAX_LIST_ENTRIES, MAX_OUTPUT_CHARS, DEFAULT_TIMEOUT_MS, MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, KILL_GRACE_MS, MAX_SEARCH_MATCHES, MAX_SEARCH_MATCHES_CAP, SEARCH_TIMEOUT_MS, MIN_SEARCH_TIMEOUT_MS, MAX_SEARCHES, MAX_RUNS, MAX_TAG_CHARS, MAX_GLOB_CHARS, PATH_RETRY_MS },
 };

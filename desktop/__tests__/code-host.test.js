@@ -580,6 +580,43 @@ describe('files', () => {
     expect(r.entries.map(e => e.name)).toEqual(['src', 'README.md']);
     expect(r.entries[0].type).toBe('dir');
   });
+
+  // A folder with more in it than one listing holds: the rest comes from
+  // an offset, in the same order, so the parts join to the whole.
+  it('lists a long folder a part at a time, from an offset', async () => {
+    const big = path.join(root, 'big');
+    fs.mkdirSync(big);
+    const max = limits.MAX_LIST_ENTRIES;
+    for (let i = 0; i < max + 5; i++) fs.writeFileSync(path.join(big, 'f' + String(i).padStart(5, '0') + '.txt'), '');
+    fs.mkdirSync(path.join(big, 'zz-folder'));
+    const all = ['zz-folder', ...Array.from({ length: max + 5 }, (_, i) => 'f' + String(i).padStart(5, '0') + '.txt')];
+
+    const first = await ws.listDir('big');
+    expect(first.entries).toHaveLength(max);
+    expect(first.truncated).toBe(true);
+    const rest = await ws.listDir('big', { offset: max });
+    expect(rest.path).toBe('big');
+    expect(rest.truncated).toBe(false);
+    // Sorted before it is cut: folders first over the whole folder, and no name twice.
+    expect([...first.entries, ...rest.entries].map(e => e.name)).toEqual(all);
+    expect(first.entries[0]).toEqual({ name: 'zz-folder', type: 'dir' });
+
+    // A part in the middle says more remain; one from the end, or past it, is the last.
+    const mid = await ws.listDir('big', { offset: 3 });
+    expect(mid.entries).toHaveLength(max);
+    expect(mid.entries[0].name).toBe(all[3]);
+    expect(mid.truncated).toBe(true);
+    expect(await ws.listDir('big', { offset: max + 6 })).toEqual({ path: 'big', entries: [], truncated: false });
+    expect(await ws.listDir('big', { offset: 99999 })).toEqual({ path: 'big', entries: [], truncated: false });
+    // A numeric string counts, and a fraction is cut to a whole number, as for a file's lines.
+    expect((await ws.listDir('big', { offset: String(max) })).entries).toEqual(rest.entries);
+    expect((await ws.listDir('big', { offset: max + 0.9 })).entries).toEqual(rest.entries);
+    // Anything that is no count lists from the start.
+    for (const bad of [-1, NaN, Infinity, 'x', null, {}, [5], true]) {
+      expect((await ws.listDir('big', { offset: bad })).entries[0].name).toBe('zz-folder');
+    }
+    for (const bad of [null, 7, 'x', []]) expect((await ws.listDir('big', bad)).entries[0].name).toBe('zz-folder');
+  });
 });
 
 describe('search', () => {

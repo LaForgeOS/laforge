@@ -133,9 +133,15 @@ const CodeView = (() => {
   // The command the agent is running: its tag and id from the host's
   // 'start' event, and its output so far for the working line.
   let _agentRun = null;               // { tag, id, out }
+  // The browser call of the agent's that is running (browser_open, a click,
+  // typed text, a key): from the gate's yes to the call's step.
+  let _agentWeb = null;               // { gen }
 
   // Files tab
-  const _dirCache = new Map();   // dir path → { entries, truncated }
+  const _dirCache = new Map();   // dir path → { entries, truncated, next, moreError?, stuck?, reading? }
+  // How far into a long folder the reader went with Show more: dir path →
+  // entries read. Listed again, the folder comes back that far.
+  const _dirHad = new Map();
   const _expanded = new Set(['.']);
   // Links that listed as folders. Refresh clears _dirCache but not this, so
   // an open linked folder stays open.
@@ -144,6 +150,8 @@ const CodeView = (() => {
   // row's path from here, never from an attribute: HTML parsing turns a \r
   // in one into \n, and macOS puts a file named "Icon\r" in some folders.
   const _rowInfo = new WeakMap();
+  // Each drawn Show more button of a long folder → that folder's path.
+  const _moreInfo = new WeakMap();
   let _openFile = null;          // { path, content, totalLines, endLine } | { path, error }
   let _treeSeq = 0;              // the latest tree paint wins
   let _readSeq = 0;              // the latest file click wins
@@ -311,6 +319,7 @@ const CodeView = (() => {
     _ws = ws;
     _resetConversation();
     _dirCache.clear();
+    _dirHad.clear();
     _expanded.clear();
     _expanded.add('.');
     _openFile = null;
@@ -1140,7 +1149,7 @@ ${_esc(_draft)}</textarea>
     catch (e) { failure = e; }
     // The turn is over: the "controlling your computer" bar goes.
     if (computer) computer.end().catch(() => {});
-    if (_turn === turnState) { _turn = null; _agentRun = null; }
+    if (_turn === turnState) { _turn = null; _agentRun = null; _agentWeb = null; }
     // The folder changed while this reply was on its way: it belongs to
     // a conversation that is gone.
     if (turnState.gen !== _gen) return;
@@ -1217,6 +1226,17 @@ ${_esc(_draft)}</textarea>
     // start is stopped when its 'start' event comes.
     _answer(false);
     if (_agentRun && _agentRun.id != null) _kill(_agentRun.id);
+    // So is the page the agent is opening, or one its click or key set
+    // loading: the browser waits up to 30 seconds for a page that never
+    // answers, and the loop reads the stop only once the call is back.
+    // Only while a browser call of the agent's own runs: the browser is
+    // shared, and a page the user is loading by hand in the Browser tab is
+    // theirs.
+    const web = _agentWeb && _agentWeb.gen === _gen ? _browser() : null;
+    _agentWeb = null;
+    if (web) {
+      try { Promise.resolve(web.stop()).catch(() => {}); } catch { /* the turn still stops */ }
+    }
     // So is a computer action in flight (a long wait, a run of keys or
     // typing): the loop reads the stop only between calls, and the action
     // would run to its end in the other app. Only in a conversation that
@@ -1362,6 +1382,8 @@ ${_esc(_draft)}</textarea>
     // What was allowed is this site: the browser refuses the call if the
     // page has moved to another one by the time it runs.
     if (web) CodeTools.approveSite(req.input, d.site);
+    // It runs now, until its step: Stop ends its page load too (_stop).
+    if (web) _agentWeb = { gen };
     return true;
   }
 
@@ -1599,6 +1621,8 @@ ${_esc(_draft)}</textarea>
 
   function _onStep(step, gen) {
     if (gen !== _gen || !step || !step.action) return;
+    // Calls run one at a time: whichever was running is back.
+    _agentWeb = null;
     const thought = String(step.thought || '').trim();
     if (thought && thought !== _lastThought) _addMsg({ role: 'assistant', text: thought });
     _lastThought = thought;
@@ -2010,11 +2034,33 @@ ${_esc(_draft)}</textarea>
   async function _list(dir) {
     if (_dirCache.has(dir)) return _dirCache.get(dir);
     const gen = _gen;
-    const r = await _host().list(dir);
-    // Git's own folder and the Finder's file are no part of the project to browse.
-    const listing = { entries: ((r && r.entries) || []).filter(e => !HIDDEN_FILES.includes(e && e.name)), truncated: !!(r && r.truncated) };
+    const listing = { entries: [], truncated: false, next: 0 };
+    _addPart(listing, await _host().list(dir));
+    // Listed again (Refresh, an edit landed): a long folder comes back as
+    // far as the reader had it. A part that fails leaves what came.
+    const had = _dirHad.get(dir) || 0;
+    while (listing.truncated && listing.next < had) {
+      let r;
+      try { r = await _host().list(dir, { offset: listing.next }); } catch { break; }
+      if (!_addPart(listing, r)) break;
+    }
     if (gen === _gen) _dirCache.set(dir, listing);
     return listing;
+  }
+
+  // Adds a part of a folder's listing (the desktop app's answer) to what is
+  // held, and says whether it brought anything new. `next` counts what the
+  // desktop app sent, which is where its next part starts. A name already
+  // held is left out: the folder changed between the two parts.
+  function _addPart(listing, r) {
+    const raw = (r && r.entries) || [];
+    const held = new Set(listing.entries.map(e => e && e.name));
+    // Git's own folder and the Finder's file are no part of the project to browse.
+    const fresh = raw.filter(e => !HIDDEN_FILES.includes(e && e.name) && !held.has(e && e.name));
+    listing.entries.push(...fresh);
+    listing.next += raw.length;
+    listing.truncated = !!(r && r.truncated);
+    return fresh.length > 0;
   }
 
   const _join = (dir, name) => dir === '.' ? name : dir + '/' + name;
@@ -2062,7 +2108,8 @@ ${_esc(_draft)}</textarea>
   }
 
   // `rows` collects { path, type, open } for each row, at its data-row, for
-  // the paint to put in _rowInfo.
+  // the paint to put in _rowInfo, and { more: dir } for a long folder's
+  // Show more, at its data-more, for _moreInfo.
   async function _treeHTML(dir, depth, rows) {
     let listing;
     try { listing = await _list(dir); }
@@ -2082,7 +2129,9 @@ ${_esc(_draft)}</textarea>
       if (open) html.push(await _treeHTML(p, depth + 1, rows));
     }
     if (listing.truncated) {
-      html.push(`<div class="code-tree-more" style="--depth:${depth}">Only the first ${listing.entries.length} items are shown.</div>`);
+      // The way to the rest, unless the last part brought nothing new.
+      const idx = listing.stuck ? -1 : rows.push({ more: dir }) - 1;
+      html.push(`<div class="code-tree-more" style="--depth:${depth}"><span>Only the first ${listing.entries.length} items are shown.${listing.moreError ? ' ' + _esc(listing.moreError) : ''}</span>${idx < 0 ? '' : ` <button type="button" class="btn btn-sm" data-more="${idx}" aria-label="${_attr('Show more of ' + (dir === '.' ? 'this folder' : dir))}">Show more</button>`}</div>`);
     }
     return html.join('');
   }
@@ -2139,11 +2188,17 @@ ${_esc(_draft)}</textarea>
     const target = _el.querySelector('#code-panel-body');
     if (!target) return;
     const focused = _focusIn(target);
+    // The folder whose Show more has the keyboard, if one has.
+    const onMore = _moreInfo.get(document.activeElement);
     target.innerHTML = `<div class="code-tree">${html || '<div class="code-tree-err">This folder is empty.</div>'}
       </div><div class="code-tree-foot"><button type="button" class="btn btn-sm" id="code-refresh-files">Refresh</button></div>`;
     const rowEls = [...target.querySelectorAll('.code-tree-row')];
     rowEls.forEach(row => _rowInfo.set(row, rows[Number(row.dataset.row)]));
+    const moreEls = [...target.querySelectorAll('.code-tree-more button')];
+    moreEls.forEach(btn => _moreInfo.set(btn, rows[Number(btn.dataset.more)].more));
     target.querySelector('.code-tree').addEventListener('click', (e) => {
+      const more = _moreInfo.get(e.target.closest('.code-tree-more button'));
+      if (more !== undefined) { _showMoreDir(more); return; }
       const info = _rowInfo.get(e.target.closest('.code-tree-row'));
       if (info) _onTreeClick(info);
     });
@@ -2151,8 +2206,40 @@ ${_esc(_draft)}</textarea>
     refresh.addEventListener('click', () => { _dirCache.clear(); _renderFiles(); });
     if (focused !== null) {
       const want = focusPath !== undefined ? focusPath : focused;
-      (rowEls.find(r => _rowInfo.get(r).path === want) || refresh).focus();
+      // The keyboard stays on the way to the rest of a folder, without
+      // moving the page: there, or on the row _showMoreDir names.
+      const more = focusPath === undefined && onMore !== undefined ? moreEls.find(btn => _moreInfo.get(btn) === onMore) : null;
+      (more || rowEls.find(r => _rowInfo.get(r).path === want) || refresh).focus({ preventScroll: onMore !== undefined });
     }
+  }
+
+  // The next part of a long folder, added under what is listed. Dropped
+  // when the folder was listed afresh meanwhile (Refresh, an edit, closed
+  // and opened again, another folder). A failed read leaves what was
+  // listed, with the reason and the button.
+  async function _showMoreDir(dir) {
+    const listing = _dirCache.get(dir);
+    if (!listing || !listing.truncated || listing.stuck || listing.reading) return;
+    listing.reading = true;
+    const from = listing.entries.length;
+    let r = null, failed = '';
+    try { r = await _host().list(dir, { offset: listing.next }); }
+    catch (e) { failed = _fileError(e, 'dir'); }
+    listing.reading = false;
+    if (_dirCache.get(dir) !== listing) return;
+    if (r) {
+      // Nothing new while more is said to remain: asking again would bring
+      // the same, so the button goes and the line stays.
+      if (!_addPart(listing, r) && listing.truncated) listing.stuck = true;
+      listing.moreError = '';
+      _dirHad.set(dir, listing.next);
+    }
+    else listing.moreError = failed;
+    // The last part takes the button away: the keyboard, when it was
+    // there, goes on to the first entry that came.
+    const first = listing.entries[from];
+    const onIt = _moreInfo.get(document.activeElement) === dir;
+    _renderFiles(onIt && first && !listing.truncated ? _join(dir, first.name) : undefined);
   }
 
   // The next part of a long file, added under what is shown. Dropped when
@@ -2183,8 +2270,10 @@ ${_esc(_draft)}</textarea>
   async function _onTreeClick({ path: p, type, open }) {
     if (open) {
       _expanded.delete(p);
-      // Opened again, it is listed afresh, with what is inside it.
+      // Opened again, it is listed afresh, with what is inside it, and
+      // from its first part.
       for (const k of [..._dirCache.keys()]) if (k === p || k.startsWith(p + '/')) _dirCache.delete(k);
+      for (const k of [..._dirHad.keys()]) if (k === p || k.startsWith(p + '/')) _dirHad.delete(k);
       _renderFiles();
       return;
     }

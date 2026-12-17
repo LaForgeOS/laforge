@@ -31,6 +31,25 @@ describe('the browser\'s options on their way to the host', () => {
     expect(invoke).toHaveBeenLastCalledWith('browser:read', { from: 20000 });
   });
 
+  // Code's Stop for a computer action in flight, and where a long folder's
+  // listing goes on from.
+  it('carry Code\'s stop of a computer action, and a listing\'s offset', async () => {
+    const exposed = {};
+    const invoke = vi.fn(async () => ({ ok: true, value: true }));
+    const electron = { contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } }, ipcRenderer: { invoke, on: vi.fn(), removeListener: vi.fn(), send: vi.fn() } };
+    const load = Module._load;
+    delete require.cache[require.resolve('../preload.js')];
+    Module._load = function (request, ...rest) { return request === 'electron' ? electron : load.call(this, request, ...rest); };
+    try { require('../preload.js'); } finally { Module._load = load; }
+    await expect(exposed.NiceDesktop.computer.stop()).resolves.toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith('computer:stop');
+    await exposed.NiceDesktop.code.list('src', { offset: 1000 });
+    expect(invoke).toHaveBeenLastCalledWith('code:list', 'src', { offset: 1000 });
+    // The first part, asked for as before.
+    await exposed.NiceDesktop.code.list('src');
+    expect(invoke).toHaveBeenLastCalledWith('code:list', 'src', undefined);
+  });
+
   it('lets the page hear that an update was refused, and stop listening', () => {
     const exposed = {};
     const on = vi.fn(), removeListener = vi.fn();
