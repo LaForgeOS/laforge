@@ -26,7 +26,8 @@
  * reply's text handed over as it is written (Anthropic, OpenAI and Google;
  * a reply with tools or a web search comes whole). A stream that breaks,
  * or ends without its provider's finish, is an error (ECUTOFF), never a
- * finished reply; a stop (signal) is ESTOPPED.
+ * finished reply; a stop (signal) is ESTOPPED. A request Claude declines
+ * (stop_reason "refusal") is an error too (EREFUSED), whole or streamed.
  *
  * Custom endpoints: any server that speaks OpenAI's chat API, on this
  * computer (Ollama, LM Studio, llama.cpp), on the user's network, or in the
@@ -67,6 +68,10 @@ function _effortValue(provider, level) {
 const _level = (body, streamed) => (body.effort === 'max' && !streamed ? 'high' : body.effort);
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_MODELS = 300;
+// A server the user added may be a router that lists several hundred models
+// under their makers' names; cut at 300 by name, the makers late in the
+// alphabet never showed. Still a brake on a list that never ends.
+const MAX_CUSTOM_MODELS = 1000;
 
 // OpenAI-compatible providers differ in base URL and in which listed
 // models can chat.
@@ -156,6 +161,14 @@ function normalizeBase(input) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('EINVAL', 'The address must start with http:// or https://.');
   if (u.username || u.password) fail('EINVAL', 'Put the key in the key field, not in the address.');
   if (u.protocol === 'http:' && !_isPrivateHost(u.hostname)) {
+    // A plain machine name (gpu-box) is most likely on the user's network,
+    // but the resolver may add a search domain and give it a public
+    // address, so it is not taken over plain http. It has no certificate
+    // either, so "use https" would be advice that can't be followed: say
+    // what does work.
+    if (!u.hostname.includes('.') && !u.hostname.includes(':')) {
+      fail('EINVAL', 'La Forge can\'t tell that "' + u.hostname + '" is on your own network. Use the server\'s IP address or its .local name (' + u.hostname + '.local).');
+    }
     fail('EINVAL', 'Use https:// for a server outside this computer and your own network, so nothing is sent unencrypted.');
   }
   let pathname = u.pathname.replace(/\/+$/, '');
@@ -493,7 +506,7 @@ async function listModels(fetchFn, p, key) {
   return models
     .filter(m => typeof m.id === 'string' && m.id && m.id.length <= 200)
     .sort((a, b) => a.label.localeCompare(b.label))
-    .slice(0, MAX_MODELS);
+    .slice(0, p.custom ? MAX_CUSTOM_MODELS : MAX_MODELS);
 }
 
 /* ── Requests ──────────────────────────────────────────────────────── */
@@ -643,8 +656,9 @@ function _anthropicBody(model, body, { streamed = false } = {}) {
   if (system) out.system = system;
   if (effort) out.output_config = { effort };
   if (streamed) out.stream = true;
-  // Opus 4.7 and the Claude 5.x models refuse a temperature.
-  if (typeof body.temperature === 'number' && !/^claude-(opus-4-7|[a-z]+-5)/.test(String(model || ''))) out.temperature = body.temperature;
+  // Opus 4.7 and later (4.8 too) and the Claude 5.x models refuse a
+  // temperature with a 400; the older ones still take one.
+  if (typeof body.temperature === 'number' && !/^claude-(opus-4-[7-9](-|$)|[a-z]+-([5-9]|\d\d)(-|$))/.test(String(model || ''))) out.temperature = body.temperature;
   if (Array.isArray(body.tools) && body.tools.length) {
     out.tools = body.tools.filter(t => !(toolset && _isComputerTool(t.name)))
       .map(t => ({ name: t.name, description: t.description || '', input_schema: t.parameters || { type: 'object', properties: {} } }));
@@ -653,7 +667,17 @@ function _anthropicBody(model, body, { streamed = false } = {}) {
   return out;
 }
 
-function _anthropicReply(r) {
+/* Claude declined the request: HTTP 200 with stop_reason "refusal" and, on
+   the models that give one, a category. It is an error that says so
+   (EREFUSED), never a finished reply with nothing in it. `partial`: text
+   had already been written when it stopped. */
+function _refused(label, r, partial) {
+  const cat = r && r.stop_details && typeof r.stop_details.category === 'string' ? r.stop_details.category.replace(/[^a-z0-9_ -]/gi, '').slice(0, 40) : '';
+  fail('EREFUSED', label + (partial ? ' stopped the reply part-way and declined the rest' : ' declined this request') + (cat ? ' (' + cat + ').' : '.'));
+}
+
+function _anthropicReply(r, label = 'Anthropic') {
+  if (r.stop_reason === 'refusal') _refused(label, r, false);
   const content = (r.content || []).map(p => {
     if (p.type === 'text') return { type: 'text', text: p.text || '' };
     if (p.type === 'tool_use' && p.toolset_name === 'computer') return { type: 'tool_use', id: p.id, ...computerPlain(p.name, p.input) };
@@ -846,6 +870,10 @@ async function _searchClaude(fetchFn, p, auth, model, body) {
     req.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCH_USES - used }];
     const msgs = blocks.length ? [...req.messages, { role: 'assistant', content: blocks }] : req.messages;
     r = await _request(fetchFn, p.base + '/messages', { ...auth, body: { ...req, messages: msgs } });
+    // Declined: said as it is, under its own code. chat() asks again
+    // without search after an EPROVIDER, and a plain request would be
+    // declined the same way and billed a second time.
+    if (r.stop_reason === 'refusal') _refused(p.label, r, false);
     blocks.push(...(r.content || []));
     used += (r.usage && r.usage.server_tool_use && r.usage.server_tool_use.web_search_requests) || 0;
     inTok += (r.usage && r.usage.input_tokens) || 0;
@@ -997,7 +1025,7 @@ async function chat(fetchFn, store, request, endpoints, { signal } = {}) {
 
 async function _plainChat(fetchFn, p, auth, model, body) {
   if (p.kind === 'anthropic') {
-    return _anthropicReply(await _request(fetchFn, p.base + '/messages', { ...auth, body: _anthropicBody(model, body) }));
+    return _anthropicReply(await _request(fetchFn, p.base + '/messages', { ...auth, body: _anthropicBody(model, body) }), p.label);
   }
   if (p.kind === 'gemini') {
     const url = p.base + '/models/' + encodeURIComponent(model) + ':generateContent';
@@ -1100,6 +1128,8 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
         else if (data.type === 'content_block_delta' && data.delta && data.delta.type === 'text_delta') add(data.delta.text);
         else if (data.type === 'message_delta') {
           if (data.delta && data.delta.stop_reason) stop = data.delta.stop_reason;
+          // Declined, before any text or part way: not a finished reply.
+          if (stop === 'refusal') _refused(label, data.delta, !!text);
           if (data.usage && data.usage.output_tokens) outTok = data.usage.output_tokens;
         } else if (data.type === 'message_stop') finished = true;
       } else if (kind === 'openai') {

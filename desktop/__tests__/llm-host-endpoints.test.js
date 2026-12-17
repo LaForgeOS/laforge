@@ -60,6 +60,25 @@ describe('the address', () => {
     }
   });
 
+  it('tells a server named by its plain machine name how it can be added, not to use https', () => {
+    // A name with no dot may be given a public address by the resolver's
+    // search domain, so it stays refused over plain http; the message says
+    // what does work for a server on the user's own network.
+    for (const bad of ['http://gpu-box:11434', 'http://nas/v1', 'gpu-box:11434']) {
+      let err = null;
+      try { normalizeBase(bad); } catch (e) { err = e; }
+      expect(err, bad).toMatchObject({ code: 'EINVAL' });
+      expect(err.message, bad).toMatch(/IP address/);
+      expect(err.message, bad).toMatch(/\.local/);
+      expect(err.message, bad).not.toMatch(/outside this computer/);
+    }
+    expect(() => normalizeBase('http://gpu-box:11434')).toThrow('gpu-box.local');
+    // With a certificate, any name is fine.
+    expect(normalizeBase('https://gpu-box:8443')).toBe('https://gpu-box:8443/v1');
+    // A public name keeps the advice it can follow.
+    expect(() => normalizeBase('http://api.example.com/v1')).toThrow(/Use https:\/\/ for a server outside this computer/);
+  });
+
   it('refuses what is not an address to call, and a key in the address', () => {
     expect(() => normalizeBase('')).toThrow(/address/);
     expect(() => normalizeBase('ftp://localhost/v1')).toThrow(/http/);
@@ -167,6 +186,25 @@ describe('the list of servers', () => {
     await host.addEndpoint({ label: 'LM Studio', base: 'http://localhost:1234/v1' });
     await expect(host.addEndpoint({ label: 'Again', base: 'http://localhost:1234/v1/' })).rejects.toThrow(/already added/);
     expect(host.providers().filter(p => p.custom)).toHaveLength(1);
+  });
+
+  it('lists every model of a router with several hundred, not only the first 300 by name', async () => {
+    const makers = ['anthropic', 'google', 'meta-llama', 'mistralai', 'openai', 'perplexity', 'qwen', 'x-ai', 'z-ai'];
+    const data = makers.flatMap(m => Array.from({ length: 50 }, (_, i) => ({ id: m + '/model-' + String(i).padStart(2, '0') })));
+    const { host } = hostWith((url) => (url.endsWith('/models') ? json(200, { data }) : json(200, reply('ok'))));
+    const out = await host.addEndpoint({ label: 'Router', base: 'https://router.example.com/api/v1', key: 'sk-or-abcdefgh12345' });
+    expect(out.models).toHaveLength(450);
+    expect(out.models.at(-1).id).toBe('z-ai/model-49');
+    const listed = await host.models(out.id);
+    expect(listed.map(m => m.id)).toContain('qwen/model-00');
+    expect(listed.map(m => m.id)).toContain('x-ai/model-49');
+  });
+
+  it('still stops at a number of models, so an endless list cannot fill the menus', async () => {
+    const data = Array.from({ length: 1500 }, (_, i) => ({ id: 'm-' + String(i).padStart(4, '0') }));
+    const { host } = hostWith((url) => (url.endsWith('/models') ? json(200, { data }) : json(200, reply('ok'))));
+    const out = await host.addEndpoint({ label: 'Big', base: 'http://localhost:9000/v1' });
+    expect(out.models).toHaveLength(1000);
   });
 
   it('removes a server and its key, after which its models are refused', async () => {

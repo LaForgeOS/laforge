@@ -97,12 +97,14 @@ const VaultView = (() => {
     _bindEvents(el);
     // The key lists say which cards can pay with a key: draw again once
     // they are in (a no-op when already loaded).
-    if (_hasOwnKeys()) OwnKeys.load(); // cached once loaded
+    if (_hasOwnKeys()) OwnKeys.load(); // cached once loaded; a list that failed is asked for again, paced
   }
 
   /* ── Paying with the user's own key (desktop app, OwnKeys) ───── */
   const _hasOwnKeys = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
-  const _typingKey = () => !!(_el && [..._el.querySelectorAll('.vault-key-form input, .vault-server-form input, .vault-server-form select')].some(i => (i.tagName === 'INPUT' && i.value) || i === document.activeElement));
+  // A field still as it was drawn is not one being typed in: the Add server
+  // form opens with its preset's name and address already filled.
+  const _typingKey = () => !!(_el && [..._el.querySelectorAll('.vault-key-form input, .vault-server-form input, .vault-server-form select')].some(i => (i.tagName === 'INPUT' && i.value !== i.defaultValue) || i === document.activeElement));
 
   /* Under a card's switch: in the desktop app with a key for its maker,
      "Pay with" La Forge tokens or that key; on the website, where keys
@@ -167,6 +169,13 @@ const VaultView = (() => {
     { id: 'other', label: 'Other', base: '' },
   ];
 
+  /* Reads the lists again (OwnKeys.load(true)). On every server, since a
+     model pulled or loaded there after the app opened shows only once its
+     list is read again; and on anything whose list failed (a server that
+     was not running yet, no network when the app opened), where it reads
+     "Try again". */
+  const _refreshBtn = (p, failed, what) => `<button type="button" class="btn btn-sm" data-key-refresh="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr(failed ? 'Try ' + what + ' again' : 'Refresh the models of ' + p.label)}">${failed ? 'Try again' : 'Refresh'}</button>`;
+
   function _renderServers() {
     if (!OwnKeys.canAddEndpoints || !OwnKeys.canAddEndpoints()) return '';
     const servers = OwnKeys.providerList().filter(p => p.custom);
@@ -180,6 +189,7 @@ const VaultView = (() => {
             <div class="vault-key-hd">
               <span class="vault-key-name vault-server-name">${_esc(p.label)}<span class="vault-server-base">${_esc(p.base)}</span></span>
               <span class="vault-key-status">${status}</span>
+              ${_refreshBtn(p, !!(g && g.error), p.label)}
               <button type="button" class="btn btn-sm" data-key-remove="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr('Remove ' + p.label)}">Remove</button>
             </div>
           </div>`;
@@ -222,6 +232,7 @@ const VaultView = (() => {
             <div class="vault-key-hd">
               <span class="vault-key-name">${_esc(p.label)}</span>
               ${p.hasKey ? `<span class="vault-key-status">${status}</span>
+              ${g && g.error ? _refreshBtn(p, true, 'your ' + p.label + ' key') : ''}
               <button type="button" class="btn btn-sm" data-key-remove="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr('Remove your ' + p.label + ' key')}">Remove</button>` : ''}
             </div>
             ${p.hasKey ? '' : _keyFormHTML(p.id, p.label, null)}
@@ -241,6 +252,33 @@ const VaultView = (() => {
   /* The models the user's keys unlock that La Forge doesn't list (a key's
      models that are no La Forge model's twin), each with its switch for
      the chat's and Code's menus (OwnKeys.setOn). Desktop app only. */
+  /* On Models › Keys, draws each row's state again (its models or error,
+     and its buttons) and leaves every field as it is, so nothing typed is
+     lost. False when the rows themselves changed (a key or server added
+     or removed), which takes the whole page. */
+  function _repaintKeys(el) {
+    if (!_keysView()) return false;
+    const fresh = document.createElement('div');
+    fresh.innerHTML = _renderKeysView();
+    const rowsOf = (root) => [...root.querySelectorAll('.vault-key-row')];
+    const now = rowsOf(el), next = rowsOf(fresh);
+    const same = now.length > 0 && now.length === next.length && now.every((r, i) => r.dataset.provider === next[i].dataset.provider
+      && !!r.querySelector('.vault-key-form') === !!next[i].querySelector('.vault-key-form'));
+    if (!same) return false;
+    // The keyboard stays on the row's button it was on.
+    const at = document.activeElement;
+    const held = at && at.closest && el.contains(at) && at.closest('.vault-key-hd');
+    const heldAttr = held && (at.hasAttribute('data-key-remove') ? 'data-key-remove' : 'data-key-refresh');
+    now.forEach((r, i) => {
+      const hd = next[i].querySelector('.vault-key-hd');
+      const old = r.querySelector('.vault-key-hd');
+      old.replaceWith(hd);
+      _bindKeyButtons(el, hd);
+      if (old === held) (hd.querySelector(`[${heldAttr}]`) || hd.querySelector('[data-key-remove]'))?.focus();
+    });
+    return true;
+  }
+
   function _renderOwnSection() {
     if (!_hasOwnKeys()) return '';
     const twins = new Set(MODEL_CATALOG.map(m => OwnKeys.twin(m.id)).filter(Boolean));
@@ -467,7 +505,7 @@ const VaultView = (() => {
       render(el);
       [...el.querySelectorAll('.vault-pay')].find(g => g.dataset.payModel === id)?.querySelector('[data-pay="key"]')?.focus();
     }));
-    el.querySelectorAll('[data-key-remove]').forEach(b => b.addEventListener('click', () => _removeKey(el, b.dataset.keyRemove)));
+    _bindKeyButtons(el, el);
     el.querySelectorAll('.vault-server-form').forEach(form => {
       form.addEventListener('submit', (e) => { e.preventDefault(); _addServer(el, form); });
       // A preset fills the name and address, unless they were typed over.
@@ -564,6 +602,28 @@ const VaultView = (() => {
     }
   }
 
+  // The Remove and Refresh buttons of the key rows under `root`.
+  function _bindKeyButtons(el, root) {
+    root.querySelectorAll('[data-key-remove]').forEach(b => b.addEventListener('click', () => _removeKey(el, b.dataset.keyRemove)));
+    root.querySelectorAll('[data-key-refresh]').forEach(b => b.addEventListener('click', () => _refreshLists(el, b)));
+  }
+
+  async function _refreshLists(el, btn) {
+    const provider = btn.dataset.keyRefresh;
+    btn.disabled = true; btn.textContent = 'Checking…';
+    try { await OwnKeys.load(true); } catch { /* the redraw shows what was read */ }
+    if (!_showing(el) || !_keysView()) return;
+    // Only the rows: a server's address or a key typed below, not yet
+    // saved, stays in its field.
+    if (!_repaintKeys(el)) render(el);
+    // Not if the keyboard went to a field while the lists were read.
+    const at = document.activeElement;
+    if (at && at !== document.body && el.contains(at) && !at.closest('.vault-key-hd')) return;
+    // A key whose list loaded has no button any more: its Remove is next to where it was.
+    const next = (attr, key) => [...el.querySelectorAll(`[${attr}]`)].find(b => b.dataset[key] === provider);
+    (next('data-key-refresh', 'keyRefresh') || next('data-key-remove', 'keyRemove'))?.focus();
+  }
+
   async function _removeKey(el, provider) {
     const p = OwnKeys.providerList().find(x => x.id === provider);
     const label = p ? p.label : provider;
@@ -608,8 +668,11 @@ const VaultView = (() => {
   if (typeof document !== 'undefined' && typeof OwnKeys !== 'undefined') {
     document.addEventListener(OwnKeys.EVENT, (e) => {
       if (!e.detail || !_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
-      // Not while a key is being typed: the redraw would empty the field.
-      if (e.detail.kind === 'models' && !_typingKey()) render(_el);
+      // On Models › Keys the rows alone are drawn again, so a list that
+      // loaded on a later try shows and the fields and the keyboard stay
+      // put. Else the whole page, but not while a key is being typed: the
+      // redraw would empty the field.
+      if (e.detail.kind === 'models') { if (!_repaintKeys(_el) && !_typingKey()) render(_el); }
       // Switched elsewhere: the switches here follow, without a redraw.
       else if (e.detail.kind === 'switched') _el.querySelectorAll('input[data-own-model]').forEach(cb => { cb.checked = OwnKeys.isOn(cb.dataset.ownModel); });
     });

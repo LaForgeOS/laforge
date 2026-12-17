@@ -24,7 +24,9 @@ const OwnKeys = (() => {
 
   let _groups = new Map();      // provider id → { label, models: [{ id, label }], error }
   let _checked = false;         // a load has finished (or failed): the lists can be believed
-  let _load = null;             // the load in flight
+  let _load = null;             // the load in flight, or the last one finished
+  let _busy = null;             // while a load is in flight: { again }, the lists a retry asks for (null: every list)
+  let _failedAt = new Map();    // provider id → when its list last failed to load
   let _providers = [];          // [{ id, label, hasKey, custom?, base?, keyed? }] as last read
 
   const _llm = () => (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.llm) || null;
@@ -61,16 +63,41 @@ const OwnKeys = (() => {
   /* The models of every provider the user has a key for. A provider whose
      list does not load keeps its group with no models and the error (its
      key may have been revoked; Models › Keys shows it). A failed read of the
-     providers is not cached: the next call tries again. */
-  function load(force) {
+     providers is not cached: the next call tries again.
+
+     Nor is a list that failed kept for good: a server started after the
+     app, or a key read before the network was up, would stay broken until
+     the app was restarted. The next call after RETRY_MS asks for the failed
+     lists again (the ones that loaded are kept), and one try serves every
+     caller meanwhile: views call load() from the event it fires, so an
+     unpaced retry would never stop. Each list keeps its own time: a try
+     for one key's list (ready()) does not put off another's. load(true)
+     reads every list again now (a key saved or removed, Refresh on
+     Models › Keys). */
+  const RETRY_MS = 10000;
+  const load = (force) => _read(force, null);
+
+  // `only`: on a paced retry, the one failed provider to ask again (ready()).
+  function _read(force, only) {
     const llm = _llm();
     if (!llm) return Promise.resolve(_groups);
-    if (_load && !force) return _load;
+    let again = null;   // a retry: the failed lists to ask for again
+    if (_load && !force) {
+      if (_busy) {
+        // The try in flight serves this caller too, unless it is a retry
+        // that leaves this caller's provider out: that one's turn is next.
+        if (!only || !_busy.again || _busy.again.has(only)) return _load;
+        return _load.then(() => _read(false, only));
+      }
+      const now = Date.now();
+      again = new Set([..._groups].filter(([id, g]) => g.error && (!only || id === only) && now - (_failedAt.get(id) || 0) >= RETRY_MS).map(([id]) => id));
+      if (!again.size) return _load;
+    }
     const run = (async () => {
       let providers = [];
       try { providers = await llm.providers(); }
       catch {
-        if (_load === run) _load = null;
+        if (_load === run) { _load = null; _busy = null; }
         // Checked, and found nothing: a model set to a key says so.
         _checked = true;
         _emit('models');
@@ -78,6 +105,8 @@ const OwnKeys = (() => {
       }
       const next = new Map();
       await Promise.all(providers.filter(p => p.hasKey).map(async (p) => {
+        // A retry asks only for the lists that failed.
+        if (again && !again.has(p.id) && _groups.has(p.id)) { next.set(p.id, { ..._groups.get(p.id), label: p.label }); return; }
         try { next.set(p.id, { label: p.label, models: await llm.models(p.id), error: null }); }
         catch (e) { next.set(p.id, { label: p.label, models: [], error: (e && e.message) || 'Could not list models.' }); }
       }));
@@ -87,11 +116,16 @@ const OwnKeys = (() => {
         : { id: p.id, label: p.label, hasKey: !!p.hasKey }));
       // In the provider order the desktop app lists them.
       _groups = new Map(providers.filter(p => next.has(p.id)).map(p => [p.id, next.get(p.id)]));
+      // Counted from when this run ends; a failed list it did not ask for keeps its time.
+      const now = Date.now();
+      _failedAt = new Map([..._groups].filter(([, g]) => g.error).map(([id]) => [id, again && !again.has(id) && _failedAt.has(id) ? _failedAt.get(id) : now]));
+      _busy = null;
       _checked = true;
       _emit('models');
       return _groups;
     })();
     _load = run;
+    _busy = { again };
     return run;
   }
 
@@ -231,9 +265,16 @@ const OwnKeys = (() => {
     return `This model is set to pay with your own ${maker} key, but ${why}. Check Models › Keys, or switch it to La Forge credit on its card.`;
   }
 
-  /** Waits for the key lists, so resolve() sees them, when a choice could depend on them. */
+  /* Waits for the key lists, so resolve() sees them, when a choice could
+     depend on them. A list that failed is asked for again here too (paced,
+     as in load), but only this model's own: a request does not start a
+     try on some other server that is slow to say it is down. If a try for
+     another key's list is in flight, this one's follows it. */
   function ready(id) {
-    return available() && payWith(id) === 'key' ? load() : Promise.resolve(_groups);
+    if (!available() || payWith(id) !== 'key') return Promise.resolve(_groups);
+    const t = typeof ModelCatalog !== 'undefined' && ModelCatalog.ownTwin ? ModelCatalog.ownTwin(id) : null;
+    const g = t && _groups.get(t.provider);
+    return _load && !(g && g.error) ? _load : _read(false, g && g.error ? t.provider : null);
   }
 
   /* The desktop app streams replies and takes effort levels for these
@@ -364,11 +405,16 @@ const OwnKeys = (() => {
     _providers = [];
     _checked = false;
     _load = null;
+    _busy = null;
+    _failedAt = new Map();
   }
 
   // A model paid with a key shows that key's price and menus from the
-  // start: the lists load once the app has, rather than on first use.
-  if (typeof document !== 'undefined' && available() && Object.keys(_readPay()).length) {
+  // start: the lists load once the app has, rather than on first use. So
+  // do the user's own models switched on for the chat: until the lists are
+  // read the chat's menu has none of them, and a new chat would go to the
+  // default model instead of the one picked last.
+  if (typeof document !== 'undefined' && available() && (Object.keys(_readPay()).length || _readOn().length)) {
     const start = () => load();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else setTimeout(start, 0);

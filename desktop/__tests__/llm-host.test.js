@@ -329,6 +329,16 @@ describe('chat', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('says so when Claude declines a request, instead of handing back an empty reply', async () => {
+    const { fetch, host } = hostWith(() => json(200, { data: [{ id: 'claude-fable-5-2' }] }));
+    await host.setKey('anthropic', KEY);
+    fetch.mockImplementation(async () => json(200, { model: 'claude-fable-5-2', content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'cyber', explanation: null }, usage: { input_tokens: 5, output_tokens: 0 } }));
+    await expect(host.chat({ model: 'byo:anthropic:claude-fable-5-2', messages })).rejects.toMatchObject({ code: 'EREFUSED', message: 'Anthropic declined this request (cyber).' });
+    // No category: still a refusal, in plain words.
+    fetch.mockImplementation(async () => json(200, { content: [], stop_reason: 'refusal', stop_details: null }));
+    await expect(host.chat({ model: 'byo:anthropic:claude-fable-5-2', messages })).rejects.toMatchObject({ code: 'EREFUSED', message: 'Anthropic declined this request.' });
+  });
+
   it('codes rate limits and missing models so the caller can retry or say so', async () => {
     const { fetch, host } = hostWith(() => json(200, { data: [] }));
     await host.setKey('openai', 'sk-abcdefgh12345');
@@ -449,6 +459,16 @@ describe('web search', () => {
     await expect(searchWith('openai', 'm-1', () => json(503, { error: { message: 'down' } }))).rejects.toMatchObject({ code: 'EPROVIDER', status: 503 });
   });
 
+  it('does not ask again without search when Claude declines the request', async () => {
+    const { fetch, host } = hostWith(() => json(200, { data: [{ id: 'claude-fable-5-2' }] }));
+    await host.setKey('anthropic', KEY);
+    fetch.mockClear();
+    fetch.mockImplementation(async () => json(200, { content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'bio' }, usage: { input_tokens: 5, output_tokens: 0 } }));
+    await expect(host.chat({ model: 'byo:anthropic:claude-fable-5-2', web_search: true, messages })).rejects.toMatchObject({ code: 'EREFUSED', message: expect.stringMatching(/declined/) });
+    // One request, on the user's bill once: a second, plain one would be declined the same way.
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('treats a search reply with no answer as a failed search', async () => {
     const { out } = await searchWith('xai', 'm-1', (url) => url.endsWith('/responses')
       ? json(200, { status: 'incomplete', output: [{ type: 'reasoning' }] })
@@ -491,6 +511,18 @@ describe('provider rules', () => {
     expect(_geminiBody({ messages: msgs, temperature: 0.3 }, 'gemini-3-pro').generationConfig).toEqual({ maxOutputTokens: 32768 });
     expect(_geminiBody({ messages: msgs }, 'gemini-2.0-flash').generationConfig).toEqual({ maxOutputTokens: 8192 });
     expect(_geminiBody({ messages: msgs, temperature: 0.3 }, 'gemini-2.5-flash').generationConfig.temperature).toBe(0.3);
+  });
+
+  it('sends Claude a temperature only where the model still takes one', () => {
+    const msgs = [{ role: 'user', content: 'hi' }];
+    const sent = (model) => _anthropicBody(model, { messages: msgs, temperature: 0.3 }).temperature;
+    // Opus 4.7 and 4.8 and every Claude 5 model answer 400 to one.
+    for (const model of ['claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']) {
+      expect(sent(model), model).toBeUndefined();
+    }
+    for (const model of ['claude-opus-4-6', 'claude-opus-4-5', 'claude-opus-4-1', 'claude-opus-4-20250514', 'claude-sonnet-4-6', 'claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307']) {
+      expect(sent(model), model).toBe(0.3);
+    }
   });
 
   it('reads Google\'s 400 for a bad key as a refused key, and a blocked prompt as an error', async () => {
