@@ -2584,6 +2584,41 @@ describe('CodeView agent tools', () => {
     expect(ask(el)).not.toBeNull();
   });
 
+  it('does not ask about a write, an edit or a command when the open folder is gone', async () => {
+    const { el, host, opts } = await started({ 'README.md': 'one\n' });
+    const gone = { code: 'EFOLDERGONE', message: 'proj is not there any more. It may have been moved, renamed or deleted. Open it again from where it is now.' };
+    host.read.mockRejectedValue(gone);
+    host.list.mockRejectedValue(gone);
+    for (const call of [
+      { tool: 'write_file', input: { path: 'n.txt', content: 'x' } },
+      { tool: 'edit_file', input: { path: 'README.md', old_text: 'one', new_text: 'two' } },
+      { tool: 'run_command', input: { command: 'npm test' } },
+    ]) {
+      const answer = await opts.onApprovalNeeded(call);
+      expect(answer && answer.refuse, call.tool).toContain('This call could not run as written, and the user was not asked: proj is not there any more.');
+      expect(ask(el), call.tool).toBeNull();
+    }
+    // Any other failure to list leaves a command to the user, as before.
+    host.list.mockRejectedValue({ code: 'EACCES', message: 'no' });
+    opts.onApprovalNeeded({ tool: 'run_command', input: { command: 'npm test' } });
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    click(el, 'deny');
+    await flush();
+  });
+
+  it('counts the steps of a turn that used them all without its closing call', async () => {
+    const calls = Array.from({ length: 31 }, () => ({ cost: { micros: 1000, tokens_in: 10, tokens_out: 5 } }));
+    const send = vi.fn(async () => ({ text: 'Not finished.', done: false, maxStepsReached: true, calls }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(n => n.startsWith('30 steps · 310 in · 155 out'))).toBe(true);
+    expect(notes.some(n => n.startsWith('31 steps'))).toBe(false);
+  });
+
   it('says in the prompt when a write replaces a file that is there', async () => {
     const { el, host, opts } = await started({ 'README.md': 'one\ntwo\nthree\n', 'img.png': null, 'empty.txt': '', 'one.txt': 'only\n' });
     const asked = async (input) => {

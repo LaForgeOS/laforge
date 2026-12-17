@@ -1341,6 +1341,11 @@ ${_esc(_draft)}</textarea>
       await _snapshot(d.path);
       if (gen !== _gen) return false;
       if (_mode === 'plan') { _snapWait.delete(String(d.path)); return _planRefusal(); }
+      // With the open folder gone the call cannot run: the model is told,
+      // and the user is not asked to allow it (nor told a file that was
+      // never there would be replaced).
+      const lost = _snapWait.get(String(d.path));
+      if (lost && lost.gone) { _snapWait.delete(String(d.path)); return { refuse: BAD_CALL + lost.gone }; }
       // A write over a file that is there replaces all of it: the prompt
       // says so, from what was just read. `before` is the file's text,
       // null for no such file, undefined when it is there but could not
@@ -1353,6 +1358,14 @@ ${_esc(_draft)}</textarea>
         d.isNew = rec.before === null;
         if (typeof rec.before === 'string' && !rec.cut) d.oldLines = rec.before === '' ? 0 : rec.before.split('\n').length - (rec.before.endsWith('\n') ? 1 : 0);
       }
+    }
+    if (d.kind === 'run' && _host() && typeof _host().list === 'function') {
+      // The same for a command: it would start in a folder that is gone.
+      let gone = '';
+      try { await _host().list('.'); } catch (e) { if (e && e.code === 'EFOLDERGONE') gone = String(e.message || 'The open folder is not there any more.'); }
+      if (gen !== _gen) return false;
+      if (_mode === 'plan') return _planRefusal();
+      if (gone) return { refuse: BAD_CALL + gone };
     }
     if (d.kind === 'browse') d.site = CodeTools.siteOf(d.url);
     if (d.kind === 'page') {
@@ -1433,8 +1446,16 @@ ${_esc(_draft)}</textarea>
     if (typeof TokenConfig === 'undefined') return null;
     if (!costed.length) return _ownUsage(turn);
     const sum = (k) => costed.reduce((n, c) => n + (Number(c.cost[k]) || 0), 0);
-    const steps = turn.calls.length;
+    const steps = _stepCount(turn);
     return `${steps} ${steps === 1 ? 'step' : 'steps'} · ${TokenConfig.formatTokens(sum('tokens_in'))} in · ${TokenConfig.formatTokens(sum('tokens_out'))} out · ${TokenConfig.formatDollars(sum('micros'))}`;
+  }
+
+  // The steps a turn took. A turn that used them all makes one more call,
+  // for its closing words: its tokens are counted, but it is no step, or
+  // the line would say 31 under a note that says all 30 were used.
+  function _stepCount(turn) {
+    const n = turn.calls.length;
+    return turn.maxStepsReached ? Math.min(n, MAX_STEPS) : n;
   }
 
   function _ownUsage(turn) {
@@ -1442,7 +1463,7 @@ ${_esc(_draft)}</textarea>
     const own = turn.calls.filter(c => c && OwnKeys.isOwnKey(c.model));
     const sum = (k) => own.reduce((n, c) => n + (Number(c[k]) || 0), 0);
     if (!own.length || !(sum('inputTokens') + sum('outputTokens'))) return null;
-    const steps = turn.calls.length;
+    const steps = _stepCount(turn);
     const where = own.some(c => OwnKeys.payNote && OwnKeys.payNote(c.model) === 'Your server') ? 'on your server' : 'on your key';
     return `${steps} ${steps === 1 ? 'step' : 'steps'} · ${TokenConfig.formatTokens(sum('inputTokens'))} in · ${TokenConfig.formatTokens(sum('outputTokens'))} out · ${where}`;
   }
@@ -2166,7 +2187,7 @@ ${_esc(_draft)}</textarea>
       body.innerHTML = `
         <div class="code-file-hdr">
           <button type="button" class="code-icon-btn" id="code-file-back" aria-label="Back to files" title="Back to files"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-arrow-left"/></svg></button>
-          <span class="code-file-path">${_esc(f.path)}</span>
+          <span class="code-file-path" title="${_esc(f.path)}">${_esc(f.path)}</span>
         </div>
         ${f.error
           ? `<div class="code-tree-err">${_esc(f.error)}</div>`
@@ -2326,7 +2347,12 @@ ${_esc(_draft)}</textarea>
       rec.before = r.content;
       rec.path = typeof r.path === 'string' ? r.path : '';
       rec.cut = !!r.linesCut;
-    } catch (e) { rec.before = e && e.code === 'ENOENT' ? null : undefined; }
+    } catch (e) {
+      rec.before = e && e.code === 'ENOENT' ? null : undefined;
+      // The open folder itself is gone: no call can run, and the sentence
+      // that says so is the desktop app's.
+      if (e && e.code === 'EFOLDERGONE') rec.gone = String(e.message || 'The open folder is not there any more.');
+    }
     if (gen === _gen) _snapWait.set(asked, rec);
   }
 
