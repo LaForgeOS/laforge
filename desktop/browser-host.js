@@ -45,8 +45,15 @@ const PICK_TAIL_MS = 500;               // how long after a pick a press in the 
 const EARLY_MS = 100;                  // how long before a load is heard to start its page may have taken the keyboard
 const SHOW_WAIT_MS = 3000;             // how long input waits for the browser's first showing
 const TAKEN_OVER_MS = 5000;            // how long open() waits for a page whose load another navigation took over
+const REFUSAL_MS = 300;                // how long open() waits, its load over with no page, to hear that it was a file
+const STOPPED_MS = 1000;               // how long open() waits, its page arrived, for the load to be said to have stopped
 const STILL_LOADING = 'The page is still loading after ' + (LOAD_TIMEOUT_MS / 1000) + ' seconds.';
 const NO_DOWNLOADS = 'This browser does not download files. Open the link in your own browser to save it.';
+const NOT_LOADED = 'The page did not load.';
+// Said to the agent only, with the page it is still on: neither is an
+// error, and the pane has nothing to say of either.
+const NO_EARLIER = 'There is no earlier page.';
+const LOAD_STOPPED = 'The load was stopped before the page opened.';
 // A click whose press went out and that the page never answered. It says
 // the click was sent, so the agent does not click a second time once the
 // dialog is answered.
@@ -823,6 +830,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   let pendingUrl = null;
   let openSeq = 0;                 // counts open() calls: only the newest speaks for the page
   let opening = 0;                 // the open() whose load is being waited for, or 0
+  let stopped = 0;                 // the open() whose load stop() ended, or 0
+  let arrivals = 0;                // counts the pages that have arrived
   const consoleLines = [];
   let destroyed = false;
   let everShown = false;           // a view takes input only once it has been on screen
@@ -1041,10 +1050,12 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       if (mod && String(input.key).toLowerCase() === 's') { e.preventDefault(); onPickKey(); }
     });
     // A page has arrived (the main frame's): the address bar follows it again.
-    c.on('did-navigate', (e, url, code) => { lastStatus = Number.isInteger(code) ? code : null; pendingUrl = null; _tell(); });
+    c.on('did-navigate', (e, url, code) => { arrivals++; lastStatus = Number.isInteger(code) ? code : null; pendingUrl = null; _tell(); });
     c.on('did-fail-load', (e, code, desc, url, isMainFrame) => {
       // A file that was refused fails its load too: the refusal says why.
-      if (isMainFrame && code !== -3 && lastError !== NO_DOWNLOADS) { lastError = desc || 'The page did not load.'; _tell(); }
+      // The page that failed is not the one before it: that page's status
+      // goes with it. No page arrives to give another (did-navigate).
+      if (isMainFrame && code !== -3 && lastError !== NO_DOWNLOADS) { lastError = desc || NOT_LOADED; lastStatus = null; _tell(); }
     });
     // A slow page that has arrived is no longer "still loading". Nor is an
     // address on its way once nothing is loading, unless open() is still
@@ -1108,10 +1119,17 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     return true;
   }
 
-  async function _waitLoaded(ms) {
+  async function _waitLoaded(ms, every) {
     const c = wc();
     const start = Date.now();
-    while (c && !c.isDestroyed() && c.isLoading() && Date.now() - start < ms) await _sleep(50);
+    while (c && !c.isDestroyed() && c.isLoading() && Date.now() - start < ms) await _sleep(every || 50);
+  }
+
+  // A file's load ends a moment before its download is refused, which is
+  // what says it was a file: that moment is waited out.
+  async function _waitRefused(ms) {
+    const start = Date.now();
+    while (lastError !== NO_DOWNLOADS && !destroyed && Date.now() - start < ms) await _sleep(10);
   }
 
   async function open(raw, opts) {
@@ -1136,33 +1154,54 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     opening = mine;
     if (!(opts && opts.keepKeyboard)) _ownLoad(c);
     _tell();
-    let late = false;
+    let late = false, aborted = false, halted = false;
+    const before = arrivals;
     try {
       await _withTimeout(c.loadURL(url), LOAD_TIMEOUT_MS, 'Loading ' + url);
     } catch (e) {
       // ERR_ABORTED: a redirect or a newer navigation took over; the page that
       // ends up loading is what counts.
       // A file it refused to download says so already.
-      const aborted = /ERR_ABORTED|\(-3\)/.test(String(e && e.message));
+      const msg = String((e && e.message) || e);
+      aborted = /ERR_ABORTED|\(-3\)/.test(msg);
       late = e.code === 'ETIMEDOUT';
+      // Stopped (the toolbar's Stop, Code's Stop): Electron fails the load
+      // that was waiting, and nothing failed. The page that was showing
+      // still is, with nothing to say of the one that was stopped.
+      halted = stopped === mine;
       if (newest()) {
-        if (!aborted && !late && lastError !== NO_DOWNLOADS) {
-          lastError = String((e && e.message) || e).replace(/^Error:\s*/, '');
-        }
-        if (late) lastError = STILL_LOADING;
         // Taken over, the address asked for may still be on its way, or
         // the page may be sending itself on (/ to /login) as any page can:
         // neither is an error. It is given a moment to stop loading, and
         // where it is then is what is said.
         if (aborted) await _waitLoaded(TAKEN_OVER_MS);
+        // A load that ended with no page and no reason of its own
+        // (ERR_FAILED, or taken over by one that brought no page) may have
+        // been a file: the refusal, heard a moment later, is the reason.
+        const noReason = aborted || /^ERR_FAILED\b/.test(msg);
+        if (noReason && !halted && arrivals === before) await _waitRefused(REFUSAL_MS);
+      }
+      // Asked again: a newer open() may have started while this one waited.
+      if (newest()) {
+        if (!aborted && !late && !halted && lastError !== NO_DOWNLOADS) {
+          lastError = msg.replace(/^Error:\s*/, '');
+        }
+        if (late) lastError = STILL_LOADING;
       }
     }
+    // A page is said to be done a moment before its load is said to have
+    // stopped, and so is the error page of one that did not load. That
+    // moment is waited out, so a page that is done is not said to be
+    // loading; one that goes on loading still is.
+    if (newest() && !late && !aborted) await _waitLoaded(STOPPED_MS, 10);
+    if (stopped === mine) stopped = 0;
     if (opening === mine) opening = 0;
     // A page still on its way after LOAD_TIMEOUT_MS stays in the address
     // bar until its load ends (did-navigate, did-stop-loading).
     if (newest() && !late) pendingUrl = null;
     _tell();
-    return state();
+    // The agent asked for a page and is on another: it is told why.
+    return halted && newest() && arrivals === before ? { ...state(), note: LOAD_STOPPED } : state();
   }
 
   function _nav(fn) {
@@ -1176,6 +1215,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   // for the page it lands on, as a click does: its result is that page,
   // not the one being left. The toolbar's answers at once, however slow
   // the page: the state that follows is sent as it changes.
+  // With no page to go back to, the agent is told so: the page it is
+  // still on would otherwise read as the one it went back to.
   function back(opts) {
     const agent = !!(opts && opts.keepKeyboard);
     let went = false;
@@ -1185,12 +1226,15 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       h.goBack();
       went = true;
     });
-    return agent && went ? _settle() : now;
+    if (!agent) return now;
+    return went ? _settle() : { ...now, note: NO_EARLIER };
   }
   const forward = () => _nav((c, h) => { if (h.canGoForward()) { _ownLoad(c); h.goForward(); } });
   const reload = () => _nav((c) => { _ownLoad(c); c.reload(); });
-  // A stopped load is over: its address is no longer on its way.
-  const stop = () => _nav((c) => { pendingUrl = null; c.stop(); });
+  // A stopped load is over: its address is no longer on its way. The
+  // open() that was waiting for it is marked, so it does not take the
+  // load's end for a failure.
+  const stop = () => _nav((c) => { pendingUrl = null; stopped = opening; c.stop(); });
 
   // `crashed`: a crashed page will do too (its console is kept here).
   function _page(crashed) {
@@ -1223,6 +1267,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     await _waitLoaded(5000);
     const from = Math.max(0, Math.floor(Number(opts && opts.from) || 0));
     const r = await _run(pageSnapshot, { textMax: TEXT_MAX, elementsMax: ELEMENTS_MAX, textFrom: from }, 'Reading the page');
+    // A page that did not load shows Chromium's own error page, which has
+    // an address of its own (chrome-error://...) and nothing to read. What
+    // is said is the address that failed, as the state has it, and why.
+    if (r && !isWebUrl(r.url)) return { ...r, url: state().url, status: lastStatus, error: lastError || NOT_LOADED };
     return { ...r, status: lastStatus, ...(lastError ? { error: lastError } : {}) };
   }
 

@@ -341,6 +341,19 @@ describe('CodeTools browser', () => {
     expect(c.messages).toBe('error: boom (http://localhost:3000/app.js:4)');
   });
 
+  it('passes on what the browser has to say of where it is: no earlier page to go back to, a load that was stopped', async () => {
+    const b = browser({
+      back: vi.fn(async () => ({ ...page, note: 'There is no earlier page.' })),
+      open: vi.fn(async () => ({ ...page, note: 'The load was stopped before the page opened.' })),
+    });
+    window.NiceDesktop = { browser: b };
+    expect(await ToolRegistry.execute('code-browser-back', {})).toEqual({ url: page.url, title: 'App', note: 'There is no earlier page.' });
+    expect(await ToolRegistry.execute('code-browser-open', { url: 'localhost:3000/slow' })).toEqual({ url: page.url, title: 'App', note: 'The load was stopped before the page opened.' });
+    // Nothing to say: nothing is added.
+    b.back.mockResolvedValueOnce(page);
+    expect(await ToolRegistry.execute('code-browser-back', {})).toEqual({ url: page.url, title: 'App' });
+  });
+
   it('tells the browser which site each approved call was allowed on', async () => {
     const b = browser();
     window.NiceDesktop = { browser: b };

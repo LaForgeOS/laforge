@@ -266,7 +266,10 @@ const CodeTools = (() => {
   function approveSite(input, site) { if (input && typeof input === 'object') _approved.set(input, String(site || '')); }
   const _expect = (input) => (_approved.has(input) ? { expectHost: _approved.get(input) } : {});
 
-  const _pageState = (st) => ({ url: st.url, title: st.title, ...(st.status && st.status >= 400 ? { status: st.status } : {}), ...(st.error ? { error: st.error } : {}), ...(st.loading ? { loading: true } : {}) });
+  // `note`: the browser's own words (never the page's) for a call that
+  // left the page where it was: no earlier page to go back to, a load the
+  // user stopped.
+  const _pageState = (st) => ({ url: st.url, title: st.title, ...(st.status && st.status >= 400 ? { status: st.status } : {}), ...(st.error ? { error: st.error } : {}), ...(st.loading ? { loading: true } : {}), ...(st.note ? { note: String(st.note) } : {}) });
 
   const BROWSER_TOOLS = [
     {

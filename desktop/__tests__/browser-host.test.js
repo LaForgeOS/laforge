@@ -1921,6 +1921,33 @@ describe('a download', () => {
     expect((await b.open('example.com')).error).toBeNull();
   });
 
+  it('is named when the refusal is heard a moment after the open has failed', async () => {
+    // As Electron does: the load ends first, the download is refused after.
+    for (const why of ['ERR_FAILED (-2)', 'ERR_ABORTED (-3)']) {
+      c.loadURL = function (u) { setTimeout(() => downloads(c), 20); return Promise.reject(new Error(why + ' loading \'' + u + '\'')); };
+      const st = await b.open('example.com/file.zip');
+      expect(st).toMatchObject({ url: 'https://example.com/', error: NOTE });
+      expect(JSON.stringify(st)).not.toContain('ERR_');
+    }
+  });
+
+  it('is not waited for long, nor at all by a load that failed for a reason of its own', async () => {
+    vi.useFakeTimers();
+    try {
+      c.loadURL = function (u) { return Promise.reject(new Error('ERR_CONNECTION_REFUSED (-102) loading \'' + u + '\'')); };
+      let st = null;
+      b.open('example.com/down').then((x) => { st = x; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(st.error).toMatch(/^ERR_CONNECTION_REFUSED/);
+      // No file after all: the failure is said as it was, within half a second.
+      c.loadURL = function (u) { return Promise.reject(new Error('ERR_FAILED (-2) loading \'' + u + '\'')); };
+      st = null;
+      b.open('example.com/odd').then((x) => { st = x; });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(st.error).toMatch(/^ERR_FAILED/);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('from a page that is not this browser\'s is cancelled all the same, and changes nothing here', async () => {
     f.notify.mockClear();
     const item = downloads({});
@@ -1991,6 +2018,27 @@ describe('going back', () => {
   });
 });
 
+describe('going back with nowhere to go', () => {
+  it('tells the agent there is no earlier page, and the toolbar\'s Back nothing new', async () => {
+    B._resetSession();
+    const f = fakes();
+    const b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    // Nothing open at all.
+    expect(b.back({ keepKeyboard: true }).note).toBe('There is no earlier page.');
+    await b.open('example.com/a');
+    const c = f.views[0].webContents;
+    const st = b.back({ keepKeyboard: true });
+    expect(st).toMatchObject({ url: 'https://example.com/a', note: 'There is no earlier page.' });
+    expect(c.navigationHistory.goBack).not.toHaveBeenCalled();
+    expect(b.back()).not.toHaveProperty('note');
+    expect(b.state()).not.toHaveProperty('note');
+    // With a page to go back to, it goes, and has nothing to add.
+    c.navigationHistory.canGoBack = () => true;
+    expect(await b.back({ keepKeyboard: true })).not.toHaveProperty('note');
+    expect(c.navigationHistory.goBack).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the address being opened', () => {
   let f, b, c, arrive, fail;
   beforeEach(async () => {
@@ -2033,6 +2081,47 @@ describe('the address being opened', () => {
     b.open('example.com/slow');
     expect(b.state().pending).toBe('https://example.com/slow');
     expect(b.stop().pending).toBe('');
+  });
+
+  it('leaves no error behind when the load is stopped: a stopped load did not fail', async () => {
+    const opened = b.open('example.com/slow');
+    // Stopped, Electron fails the load that was waiting.
+    c.stop = () => fail('ERR_FAILED (-2)');
+    expect(b.stop().pending).toBe('');
+    const st = await opened;
+    // The page that was showing still is, and the pane's line stays empty.
+    expect(st).toMatchObject({ url: 'https://example.com/a', pending: '', error: null });
+    expect(b.state().error).toBeNull();
+    expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://example.com/a', error: null }));
+    for (const [st] of f.notify.mock.calls) expect(st.error).toBeNull();
+    // The agent, whose open it was, is told why it is not on the page it asked for.
+    expect(st.note).toBe('The load was stopped before the page opened.');
+    expect(b.state()).not.toHaveProperty('note');
+  });
+
+  it('has nothing to add when the page had arrived before its load was stopped', async () => {
+    const opened = b.open('example.com/slow');
+    // The page is there, the rest of it still coming.
+    c.url = 'https://example.com/slow';
+    c.emit('did-navigate', {}, c.url, 200);
+    c.stop = () => fail('ERR_FAILED (-2)');
+    b.stop();
+    const st = await opened;
+    expect(st).toMatchObject({ url: 'https://example.com/slow', error: null });
+    expect(st).not.toHaveProperty('note');
+  });
+
+  it('still says so when a later load fails by itself, after one that was stopped', async () => {
+    const first = b.open('example.com/slow');
+    c.stop = () => fail('ERR_FAILED (-2)');
+    b.stop();
+    await first;
+    c.stop = () => {};
+    const second = b.open('example.com/slow');
+    fail('ERR_FAILED (-2)');
+    const st = await second;
+    expect(st.error).toMatch(/^ERR_FAILED/);
+    expect(st).not.toHaveProperty('note');
   });
 
   it('goes when the load fails', async () => {
@@ -2158,5 +2247,129 @@ describe('a page that keeps sending itself on', () => {
     abortFirst();
     await vi.advanceTimersByTimeAsync(100);
     await expect(first).resolves.toMatchObject({ pending: 'https://example.com/two' });
+  });
+});
+
+describe('a page that did not load', () => {
+  let f, b, c;
+  // As Electron does: the main frame's failure is heard, then the load is
+  // failed. Chromium shows its own error page, which says the address that
+  // failed is its address.
+  const dead = function (u) {
+    this.url = u;
+    this.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', u, true);
+    return Promise.reject(new Error('ERR_CONNECTION_REFUSED (-102) loading \'' + u + '\''));
+  };
+  const arrives = (code) => function (u) { this.url = u; this.emit('did-navigate', {}, u, code); return Promise.resolve(); };
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com/a');
+    c = f.views[0].webContents;
+  });
+
+  it('does not keep the status of the page before it', async () => {
+    c.loadURL = arrives(500);
+    expect(await b.open('example.com/broken')).toMatchObject({ status: 500, error: null });
+    c.loadURL = dead;
+    const st = await b.open('example.com/down');
+    expect(st.error).toMatch(/^ERR_CONNECTION_REFUSED/);
+    expect(st.status).toBeNull();
+    expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ status: null }));
+    // Going back to it fails the same way, with no open() to say so.
+    c.loadURL = arrives(404);
+    await b.open('example.com/missing');
+    c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    c.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', 'https://example.com/down', true);
+    expect(b.state()).toMatchObject({ status: null, error: 'ERR_CONNECTION_REFUSED' });
+  });
+
+  it('leaves the status of the page that is still showing: a frame in it that failed, a load taken over, a file refused', async () => {
+    c.loadURL = arrives(404);
+    await b.open('example.com/missing');
+    c.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', 'https://ads.example/', false);
+    expect(b.state().status).toBe(404);
+    c.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://example.com/next', true);
+    expect(b.state().status).toBe(404);
+    f.ses.emit('will-download', { preventDefault: vi.fn() }, { cancel: vi.fn() }, c);
+    c.emit('did-fail-load', {}, -2, 'ERR_FAILED', 'https://example.com/file.zip', true);
+    expect(b.state().status).toBe(404);
+  });
+
+  it('is read as the address that failed and why, never as the error page\'s own address', async () => {
+    c.loadURL = dead;
+    await b.open('example.com/down');
+    // What the reading script finds in Chromium's error page.
+    c.answer = (code) => (code.includes('pageSnapshot') ? { url: 'chrome-error://chromewebdata/', title: '', text: '', textFrom: 0, textCut: 0, elements: [], moreElements: 0 } : true);
+    const r = await b.read();
+    expect(r).toMatchObject({ url: 'https://example.com/down', text: '', status: null, error: expect.stringMatching(/^ERR_CONNECTION_REFUSED/) });
+    expect(JSON.stringify(r)).not.toContain('chrome-error');
+    // The reason is said even when none was kept.
+    c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    expect(await b.read()).toMatchObject({ url: 'https://example.com/down', error: 'The page did not load.' });
+    // A page that did load is read as itself.
+    c.loadURL = arrives(200);
+    await b.open('example.com/a');
+    c.answer = (code) => (code.includes('pageSnapshot') ? { url: 'https://example.com/a#top', title: 't', text: 'hi', elements: [], moreElements: 0 } : true);
+    const ok = await b.read();
+    expect(ok).toMatchObject({ url: 'https://example.com/a#top', text: 'hi' });
+    expect(ok).not.toHaveProperty('error');
+  });
+});
+
+describe('a page that has arrived', () => {
+  let f, b, c;
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com/a');
+    c = f.views[0].webContents;
+    vi.useFakeTimers();
+  });
+  afterEach(() => { vi.useRealTimers(); });
+  // As Electron does: the load is said to be done a moment before it is
+  // said to have stopped.
+  const stopsSoon = (c, ms) => setTimeout(() => { c.loading = false; c.emit('did-stop-loading'); }, ms);
+
+  it('is not said to be loading still: the open waits the moment it takes the load to stop', async () => {
+    c.loadURL = function (u) { this.url = u; this.loading = true; this.emit('did-navigate', {}, u, 200); stopsSoon(this, 3); return Promise.resolve(); };
+    const opened = b.open('example.com/b');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await opened).toMatchObject({ url: 'https://example.com/b', loading: false, error: null });
+    expect(f.notify).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://example.com/b', loading: false }));
+  });
+
+  it('nor is the error page of one that did not load', async () => {
+    c.loadURL = function (u) {
+      this.url = u; this.loading = true;
+      this.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', u, true);
+      stopsSoon(this, 3);
+      return Promise.reject(new Error('ERR_CONNECTION_REFUSED (-102) loading \'' + u + '\''));
+    };
+    const opened = b.open('example.com/down');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await opened).toMatchObject({ loading: false, error: expect.stringMatching(/^ERR_CONNECTION_REFUSED/) });
+  });
+
+  it('is said to be loading when it really goes on loading, after a second at most', async () => {
+    c.loadURL = function (u) { this.url = u; this.loading = true; this.emit('did-navigate', {}, u, 200); return Promise.resolve(); };
+    let st = null;
+    b.open('example.com/busy').then((x) => { st = x; });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(st).toBeNull();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(st).toMatchObject({ url: 'https://example.com/busy', loading: true, error: null });
+  });
+
+  it('does not hold up an open that a newer one replaced', async () => {
+    c.loadURL = function (u) { this.loading = true; return Promise.resolve(); };
+    let first = null;
+    b.open('example.com/one').then((x) => { first = x; });
+    c.loadURL = function () { this.loading = true; return new Promise(() => {}); };
+    b.open('example.com/two');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(first).toMatchObject({ pending: 'https://example.com/two' });
   });
 });
