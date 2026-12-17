@@ -232,11 +232,17 @@ class EndpointStore {
   }
 }
 
-// 'c' and 8 hex digits: fits ENDPOINT_ID and a model id's provider part.
-function _newEndpointId(taken) {
+/* 'c' and 8 hex digits: fits ENDPOINT_ID and a model id's provider part.
+   Made from the address, so a server removed and added again comes back
+   under the id its chats and the models switched on for it still hold.
+   A random one only if another server already has that id. */
+function _newEndpointId(taken, base) {
+  const free = (id) => !taken.has(id) && !Object.prototype.hasOwnProperty.call(PROVIDERS, id);
+  const fromAddress = 'c' + crypto.createHash('sha256').update(String(base)).digest('hex').slice(0, 8);
+  if (free(fromAddress)) return fromAddress;
   for (;;) {
     const id = 'c' + crypto.randomBytes(4).toString('hex');
-    if (!taken.has(id) && !Object.prototype.hasOwnProperty.call(PROVIDERS, id)) return id;
+    if (free(id)) return id;
   }
 }
 
@@ -412,6 +418,17 @@ function _refuseRedirect(res, label) {
   fail('EPROVIDER', label + ' answered with a redirect' + (to ? ' to ' + to : '') + ' instead of a reply. Use the address the API itself is at.', res.status);
 }
 
+/* A request that got no answer, as an error in words: it ran out of time,
+   or could not be made, with the system's reason (ECONNREFUSED, ENOTFOUND)
+   when fetch gives one. A refused connection is most often a server on
+   this computer that is not running, so that one asks. One wording for a
+   model list, a whole reply and a streamed one. */
+function _failNoAnswer(e, label, key) {
+  const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+  const why = (e && e.cause && e.cause.code) || (e && e.message);
+  fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(why, key) + (why === 'ECONNREFUSED' ? '. Is it running?' : ''));
+}
+
 /* `signal` stops the request (ESTOPPED), while it is being sent and while
    its reply is being read. */
 async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key, label, timeoutMs = TIMEOUT_MS, signal }) {
@@ -431,9 +448,7 @@ async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key,
   } catch (e) {
     if (e instanceof LlmHostError) throw e;
     if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
-    const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    const why = (e && e.cause && e.cause.code) || (e && e.message);
-    fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(why, key) + (why === 'ECONNREFUSED' ? '. Is it running?' : ''));
+    _failNoAnswer(e, label, key);
   }
   if (!res.ok) throw _errorFor(res.status, text, key, label);
   try { return JSON.parse(text); }
@@ -482,11 +497,17 @@ async function _checkKey(fetchFn, p, key, models) {
 
 /* ── Models ────────────────────────────────────────────────────────── */
 
+/* A model list is short and quick to send. One that never answers (an
+   address on a network this computer isn't on, a machine asleep) shouldn't
+   hold the form for minutes: half a minute when a key or server is first
+   checked, a maker's as much as a server's. Less when a saved one's list
+   is read again (when the app opens, Refresh on Models › Keys): it
+   answered once, and the page shows "Checking…" on its row until this is
+   up. */
 const LIST_TIMEOUT_MS = 30000;
-async function listModels(fetchFn, p, key) {
-  // A server that never answers (an address on a network this computer
-  // isn't on) shouldn't hold the form for minutes.
-  const auth = { headers: _authHeaders(p, key), key, label: p.label, ...(p.custom ? { timeoutMs: LIST_TIMEOUT_MS } : {}) };
+const LIST_AGAIN_TIMEOUT_MS = 15000;
+async function listModels(fetchFn, p, key, timeoutMs = LIST_TIMEOUT_MS) {
+  const auth = { headers: _authHeaders(p, key), key, label: p.label, timeoutMs };
   let models;
   if (p.kind === 'anthropic') {
     const r = await _request(fetchFn, p.base + '/models?limit=1000', auth);
@@ -962,7 +983,13 @@ async function _searchCompat(fetchFn, p, auth, model, body, kind) {
 /** 'byo:<provider>:<model>' → { provider, model }. The model id may hold ':'. */
 function parseModel(id, endpoints) {
   const m = /^byo:([a-z][a-z0-9]*):(.+)$/.exec(String(id || ''));
-  if (!m || !(Object.prototype.hasOwnProperty.call(PROVIDERS, m[1]) || (endpoints && endpoints.has(m[1])))) fail('EINVAL', 'Not a model on your own key: ' + String(id));
+  if (!m) fail('EINVAL', 'Not a model on your own key: ' + String(id));
+  // An id of the right shape whose server is not here: a chat still set
+  // to a server that was removed since. Said in words the user can act
+  // on, without the id.
+  if (!(Object.prototype.hasOwnProperty.call(PROVIDERS, m[1]) || (endpoints && endpoints.has(m[1])))) {
+    fail('EINVAL', 'The server or key this model runs on is not saved on this computer. Pick another model, or add it on the Models page, under Keys.');
+  }
   return { provider: m[1], model: m[2] };
 }
 
@@ -1103,8 +1130,7 @@ async function _openStream(fetchFn, url, { headers = {}, body, key, label, signa
     });
   } catch (e) {
     if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
-    const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(e && e.message, key));
+    _failNoAnswer(e, label, key);
   }
   _refuseRedirect(res, label);
   if (!res.ok) throw _errorFor(res.status, await _replyText(res, label), key, label);
@@ -1229,12 +1255,16 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       if (k && !(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
       const list = endpoints.list();
       if (list.some(e => e.base === url)) fail('EINVAL', 'That server is already added.');
-      const id = _newEndpointId(new Set(list.map(e => e.id)));
+      const id = _newEndpointId(new Set(list.map(e => e.id)), url);
       const p = _endpointProvider({ id, label: name, base: url });
       const models = await listModels(fetchFn, p, k || null);
       if (!models.length) fail('EPROVIDER', name + ' answered, but lists no models. Load or download a model there, then try again.');
       // The server first (it may be one too many), then its key: neither
       // is left behind without the other.
+      // An id made from the address can be one this address had before. A
+      // key still kept under it (the list of servers was lost, its keys
+      // were not) is not this server's unless it was typed again now.
+      if (!k && store.has(id)) store.clear(id);
       endpoints.add({ id, label: name, base: url });
       if (k) {
         try { await store.set(id, k); } catch (e) { try { endpoints.remove(id); } catch {} throw e; }
@@ -1246,7 +1276,7 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       const p = _provider(providerId, eps);
       const key = await store.get(providerId);
       if (!key && !p.custom) fail('ENOKEY', 'There is no ' + p.label + ' key.');
-      return listModels(fetchFn, p, key);
+      return listModels(fetchFn, p, key, LIST_AGAIN_TIMEOUT_MS);
     },
     chat: (body) => chat(fetchFn, store, body, endpoints),
     /** The same, the reply's text handed to onText as it comes; signal stops it (ESTOPPED). */
