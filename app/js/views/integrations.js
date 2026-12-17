@@ -724,7 +724,7 @@ const IntegrationsView = (() => {
       const now = State.get('user');
       return seq === _loadSeq && !!now && now.id === user.id;
     };
-    SB.db('mcp_connections').list({ userId: user.id }).then(rows => {
+    return SB.db('mcp_connections').list({ userId: user.id }).then(rows => {
       if (!Array.isArray(rows)) throw new Error('No rows');
       if (current()) State.set('mcp_connections', rows);
     }).catch(() => {
@@ -969,6 +969,24 @@ const IntegrationsView = (() => {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: `Please sign in to connect ${name}.`, type: 'error' });
       return;
     }
+    // The desktop app: sign-in happens in the user's own browser, from a
+    // one-time start link the desktop asks the server for, and the browser
+    // hands back through a laforge:// link (desktopConnected below).
+    const desk = typeof window !== 'undefined' && window.NiceDesktop && typeof window.NiceDesktop.connectorStart === 'function' ? window.NiceDesktop : null;
+    const service = (String(baseUrl).match(/\/functions\/v1\/([a-z0-9-]+)-oauth$/) || [])[1];
+    if (desk && service) {
+      let started = false;
+      try {
+        const session = await SB.auth.getSession();
+        if (session?.access_token) started = await desk.connectorStart(service, session.access_token) === true;
+      } catch (_) { /* reported below */ }
+      if (typeof Notify !== 'undefined') {
+        Notify.send(started
+          ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to La Forge.`, type: 'system' }
+          : { title: 'Connection failed', message: `Could not start connecting ${name}, please try again.`, type: 'error' });
+      }
+      return;
+    }
     let consentUrl = null;
     try {
       const session = await SB.auth.getSession();
@@ -990,6 +1008,18 @@ const IntegrationsView = (() => {
       return;
     }
     window.location.href = consentUrl;
+  }
+
+  /** The desktop app's browser finished a connector's sign-in and handed
+   *  back laforge://connected?service=<id>. Any web page can open that link,
+   *  so it only reloads: it says the connector is connected when the server
+   *  has it so. */
+  async function desktopConnected(service) {
+    try { await _loadMcps(); } catch (_) { return; }
+    const conn = _matchConnection(String(service), _conns());
+    if (!conn || conn.status === 'error') return;
+    const toast = OAUTH_RETURN_TOASTS[String(service).replace(/-/g, '_') + '_connected'];
+    if (toast && typeof Notify !== 'undefined') Notify.send({ title: toast.title, message: toast.message, type: 'system' });
   }
 
   function _initiateGoogleOAuth()     { _initiateOAuthGeneric('Google services', GOOGLE_OAUTH_URL); }
@@ -1287,5 +1317,5 @@ const IntegrationsView = (() => {
     _closeToolPicker();
   }
 
-  return { title, render, destroy, MCP_CATALOG, _isPersistedId, _disconnectMcp, _askDisconnect, _connectMcp, _addCustomMcp, _connectZapier, _initiateOAuthGeneric };
+  return { title, render, destroy, MCP_CATALOG, _isPersistedId, _disconnectMcp, _askDisconnect, _connectMcp, _addCustomMcp, _connectZapier, _initiateOAuthGeneric, desktopConnected };
 })();

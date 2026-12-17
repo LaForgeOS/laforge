@@ -6,7 +6,7 @@
  * provider. Any failure stays in the app with an error toast.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -131,6 +131,51 @@ describe('IntegrationsView._initiateOAuthGeneric', () => {
       await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
       expect(loc.href).toBe(START_PAGE);
     }
+  });
+});
+
+describe('IntegrationsView in the desktop app', () => {
+  afterEach(() => { delete window.NiceDesktop; });
+
+  it('signs in in the user\'s browser from a server start link, with no request from the page', async () => {
+    const connectorStart = vi.fn(async () => true);
+    window.NiceDesktop = { isDesktop: true, connectorStart };
+    await IntegrationsView._initiateOAuthGeneric('Stripe', 'https://api.laforgeos.com/functions/v1/stripe-oauth');
+    expect(connectorStart).toHaveBeenCalledWith('stripe', 'jwt-abc');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(loc.href).toBe(START_PAGE);
+    expect(lastToast()).toMatchObject({ title: 'Finish in your browser', message: 'Sign in to Stripe in your browser, then come back to La Forge.' });
+  });
+
+  it('says so when the browser could not be sent there', async () => {
+    window.NiceDesktop = { isDesktop: true, connectorStart: vi.fn(async () => { throw { code: 'ESTART', message: 'Could not start signing in.' }; }) };
+    await IntegrationsView._initiateOAuthGeneric('Stripe', 'https://api.nicespaceship.ai/functions/v1/stripe-oauth');
+    expect(lastToast()).toMatchObject({ title: 'Connection failed', message: 'Could not start connecting Stripe, please try again.', type: 'error' });
+    expect(loc.href).toBe(START_PAGE);
+  });
+
+  it('reloads connections when the browser hands a connector back, and says it is connected only when it is', async () => {
+    let rows = [];
+    const list = vi.fn(async () => rows);
+    const db = SB.db;
+    SB.db = () => ({ list });
+    try {
+      rows = [{ id: 'r1', catalog_id: 'stripe', status: 'connected' }];
+      await IntegrationsView.desktopConnected('stripe');
+      expect(list).toHaveBeenCalledWith({ userId: 'user-1' });
+      expect(State.get('mcp_connections')).toEqual(rows);
+      expect(lastToast()).toMatchObject({ title: 'Stripe Connected' });
+
+      Notify.send.mockClear();
+      rows = [];
+      await IntegrationsView.desktopConnected('github');
+      expect(Notify.send).not.toHaveBeenCalled();
+
+      // A hyphenated connector finds its own message.
+      rows = [{ id: 'r2', catalog_id: 'cf-browser', status: 'connected' }];
+      await IntegrationsView.desktopConnected('cf-browser');
+      expect(lastToast()).toMatchObject({ title: 'Cloudflare Browser Connected' });
+    } finally { SB.db = db; }
   });
 });
 
