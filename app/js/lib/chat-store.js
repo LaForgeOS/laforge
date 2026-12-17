@@ -30,6 +30,12 @@ const ChatStore = (() => {
   // change), so this tab's temporary chats come back on the next read.
   let _held = null;
   let _heldKey = null;
+  // 0 while storage holds what this tab holds. When storage is full and a
+  // change stays in memory only, the number of that stretch of unsaved
+  // changes, a new one each time: ChatSync must not record as synced what
+  // a reload would lose, and tells one stretch from the next by it.
+  let _unsaved = 0;
+  let _stretches = 0;
 
   function _userId() {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
@@ -45,6 +51,8 @@ const ChatStore = (() => {
     if (_cache && _cacheKey === key) return _cache;
     let data = null;
     try { data = JSON.parse(localStorage.getItem(key) || 'null'); } catch { data = null; }
+    // Read from storage: whatever was held unsaved is gone from this tab.
+    _unsaved = 0;
     if (!data || data.v !== VERSION || !Array.isArray(data.projects) || !Array.isArray(data.chats) || typeof data.messages !== 'object' || !data.messages) {
       data = _empty();
     }
@@ -77,9 +85,11 @@ const ChatStore = (() => {
   function _write(data, change) {
     try {
       localStorage.setItem(_key(), JSON.stringify(_persisted(data)));
+      _unsaved = 0;
     } catch (e) {
       // Storage full: the change stays in memory for this visit, and the
       // user hears that it will not survive a reload.
+      if (!_unsaved) _unsaved = ++_stretches;
       if (typeof Notify !== 'undefined') {
         Notify.send({ title: 'Chats not saved', message: 'This browser is out of storage, so recent chats will be gone after a reload.', type: 'error' });
       }
@@ -88,6 +98,10 @@ const ChatStore = (() => {
     _cacheKey = _heldKey = _key();
     _emit(change);
   }
+
+  /** 0 when storage holds this tab's chats; otherwise the number of the
+      stretch of changes it could not save (storage full). */
+  function unsaved() { return _cache && _cacheKey === _key() ? _unsaved : 0; }
 
   function _emit(change) {
     if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent(EVENT, { detail: change || {} }));
@@ -209,9 +223,16 @@ const ChatStore = (() => {
 
   /* ── Chats ── */
   // projectId null lists the loose chats; undefined lists every chat.
+  // A chat whose project is no longer here counts as loose, so it stays
+  // in a list: sync can take a project away (deleted on another device)
+  // and leave a chat this device had changed. The chat itself is not
+  // touched, so it is back in its project if the project comes back.
   function chats(projectId) {
-    const all = _read().chats;
-    const list = projectId === undefined ? all : all.filter(c => (c.project_id || null) === (projectId || null));
+    const data = _read();
+    const all = data.chats;
+    const live = new Set(data.projects.map(p => p.id));
+    const of = (c) => (c.project_id && live.has(c.project_id) ? c.project_id : null);
+    const list = projectId === undefined ? all : all.filter(c => of(c) === (projectId || null));
     return list.filter(c => !c.archived_at && !c.conductor && !c.temporary).sort(_byRecent);
   }
 
@@ -453,7 +474,11 @@ const ChatStore = (() => {
   // A reply still being written stays behind. Linked pages come along with
   // their text, so the fork's model has what the thread was built on; the
   // account's page-text budget (_trimPages) still holds.
-  function forkChat(id) {
+  // Every copied message has a new id, and what a message's files and
+  // pictures are kept under is its id (FileStore): `each(fromId, toId)` is
+  // told of each copy once the fork is saved, so the caller can keep them
+  // under the new one too.
+  function forkChat(id, each) {
     const data = _read();
     const c = data.chats.find(x => x.id === id);
     if (!c || c.temporary) return null;
@@ -461,11 +486,13 @@ const ChatStore = (() => {
     const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
     const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.image ? { image: true } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(Array.isArray(c.connectors) && c.connectors.length ? { connectors: c.connectors.slice() } : {}) };
     data.chats.push(f);
+    const pairs = [];
     data.messages[f.id] = (data.messages[id] || [])
       .filter(m => m.status !== 'pending')
       .map(m => {
         const copy = JSON.parse(JSON.stringify(m));
         copy.id = _id();
+        pairs.push([m.id, copy.id]);
         // Its own time, so the page-text budget trims the fork before the
         // chat it came from.
         copy.created_at = now;
@@ -473,6 +500,7 @@ const ChatStore = (() => {
       });
     _trimPages(data);
     _write(data, { type: 'chat', id: f.id });
+    if (typeof each === 'function') pairs.forEach(([from, to]) => each(from, to));
     return f;
   }
 
@@ -907,7 +935,7 @@ const ChatStore = (() => {
   }
 
   function _reset() {
-    _cache = null; _cacheKey = null; _held = null; _heldKey = null; _open.clear(); _tab = null;
+    _cache = null; _cacheKey = null; _held = null; _heldKey = null; _unsaved = 0; _open.clear(); _tab = null;
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
     if (_recheck) { clearTimeout(_recheck); _recheck = 0; }
     _stopBeat();
@@ -920,7 +948,7 @@ const ChatStore = (() => {
     archiveProject, archiveChat, archived,
     chats, chat, createChat, addScheduledRun, scheduleChatId, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
-    syncItems, applySync,
+    syncItems, applySync, unsaved,
     _reset, _flushDrafts,
   };
 })();

@@ -21,30 +21,38 @@ const res = (body, status = 200) => ({ status, body, clone() { return this; }, t
 const abs = (u) => new URL(typeof u === 'string' ? u : u.url, ORIGIN + '/app/').href;
 
 function boot({ net }) {
-  const store = new Map();
-  const match = async (req, opts = {}) => {
+  // Each named cache its own store, as a browser keeps them.
+  const stores = new Map();
+  const storeOf = (name) => { if (!stores.has(name)) stores.set(name, new Map()); return stores.get(name); };
+  const matchIn = (list) => async (req, opts = {}) => {
     const url = abs(req);
-    if (store.has(url)) return store.get(url);
+    for (const store of list()) if (store.has(url)) return store.get(url);
     if (!opts.ignoreSearch) return undefined;
     const bare = url.split('?')[0];
-    for (const [k, v] of store) if (k.split('?')[0] === bare) return v;
+    for (const store of list()) for (const [k, v] of store) if (k.split('?')[0] === bare) return v;
     return undefined;
   };
-  const cache = {
-    match,
-    put: async (req, r) => { store.set(abs(req), r); },
-    add: async (req) => { const r = await net(abs(req)); if (r.status !== 200) throw new Error('bad'); store.set(abs(req), r); },
-    addAll: async (reqs) => { for (const q of reqs) await cache.add(q); },
+  const cacheOf = (name) => {
+    const store = storeOf(name);
+    const cache = {
+      match: matchIn(() => [store]),
+      put: async (req, r) => { store.set(abs(req), r); },
+      add: async (req) => { const r = await net(abs(req)); if (r.status !== 200) throw new Error('bad'); store.set(abs(req), r); },
+      addAll: async (reqs) => { for (const q of reqs) await cache.add(q); },
+    };
+    return cache;
   };
-  const caches = { open: async () => cache, match, keys: async () => [], delete: async () => true };
+  const caches = { open: async (name) => cacheOf(name), match: matchIn(() => [...stores.values()]), keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name) };
   const handlers = {};
   const self = { location: { origin: ORIGIN }, addEventListener: (t, f) => { handlers[t] = f; }, registration: { scope: ORIGIN + '/app/' }, clients: { claim() {}, matchAll: async () => [] }, skipWaiting() {} };
   class Request { constructor(url) { this.url = abs(url); } }
-  const fetch = (req) => net(abs(req));
-  const api = new Function('self', 'caches', 'fetch', 'location', 'Request', SRC + '\nreturn { shellAssets, PRECACHE_ASSETS, WAIT };')(self, caches, fetch, { hostname: 'laforgeos.com' }, Request);
-  const run = async (type, event) => { let out; const waits = []; handlers[type]({ ...event, respondWith: (p) => { out = p; }, waitUntil: (p) => { waits.push(p); } }); const r = await out; await Promise.all(waits); return r; };
-  const get = (url, mode = 'no-cors') => run('fetch', { request: { url: abs(url), method: 'GET', mode } });
-  return { api, store, run, get };
+  const fetch = (req) => net(abs(req), req);
+  const api = new Function('self', 'caches', 'fetch', 'location', 'Request', SRC + '\nreturn { shellAssets, PRECACHE_ASSETS, WAIT, CACHE_NAME, DATA_CACHE };')(self, caches, fetch, { hostname: 'laforgeos.com' }, Request);
+  const seen = { answered: false };
+  const run = async (type, event) => { let out; const waits = []; seen.answered = false; handlers[type]({ ...event, respondWith: (p) => { out = p; seen.answered = true; }, waitUntil: (p) => { waits.push(p); } }); const r = await out; await Promise.all(waits); return r; };
+  const headersOf = (h) => ({ get: (name) => { const k = Object.keys(h).find(x => x.toLowerCase() === String(name).toLowerCase()); return k ? h[k] : null; } });
+  const get = (url, mode = 'no-cors', headers = {}) => run('fetch', { request: { url: abs(url), method: 'GET', mode, headers: headersOf(headers) } });
+  return { api, store: storeOf(api.CACHE_NAME), data: storeOf(api.DATA_CACHE), stores, seen, run, get };
 }
 
 const site = (down) => async (url) => {
@@ -139,5 +147,88 @@ describe('with the server failing or stalled', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(sw.store.get(ORIGIN + asked).body).toBe('fresh');
     } finally { vi.useRealTimers(); }
+  });
+});
+
+/* What the account's API answers are kept for: the same account, offline.
+   They were once kept by address alone, and no address names the account:
+   on a shared browser the next person's failed request was answered with
+   the last person's rows, and ChatSync then sent them into the wrong account. */
+describe('answers from the account\'s API', () => {
+  const API = 'https://abcdefgh.supabase.co';
+  const ROWS = API + '/rest/v1/chat_sync_items?select=kind,item_id,data,deleted,updated_at&order=updated_at.asc&limit=500';
+  const USER = API + '/auth/v1/user';
+  const KEY = 'project-anon-key';
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const token = (claims) => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64(claims) + '.signature';
+  const as = (sub) => ({ apikey: KEY, Authorization: 'Bearer ' + token({ sub, role: 'authenticated', email: sub + '@example.test' }) });
+  const nobody = { apikey: KEY, Authorization: 'Bearer ' + KEY };
+
+  // The server answers by who asks, as row security does.
+  let down, sw;
+  const whoAsked = (req) => { const a = req.headers.get('authorization') || ''; const m = /"sub":"([^"]+)"/.exec(a.includes('.') ? Buffer.from(a.split('.')[1], 'base64').toString() : ''); return m ? m[1] : 'nobody'; };
+  beforeEach(() => {
+    down = {};
+    sw = boot({ net: async (url, req) => { if (down.on) throw new TypeError('Failed to fetch'); return res('answer for ' + whoAsked(req)); } });
+  });
+  const offline = async (url, headers) => { down.on = true; try { return await sw.get(url, 'cors', headers); } catch (e) { return undefined; } finally { down.on = false; } };
+
+  it('are never given to another account, or to someone signed out', async () => {
+    expect((await sw.get(ROWS, 'cors', as('user-a'))).body).toBe('answer for user-a');
+    expect((await sw.get(USER, 'cors', as('user-a'))).body).toBe('answer for user-a');
+    // The next person on this browser, whose own request fails.
+    expect(await offline(ROWS, as('user-b'))).toBeUndefined();
+    expect(await offline(USER, as('user-b'))).toBeUndefined();
+    expect(await offline(ROWS, nobody)).toBeUndefined();
+    expect(await offline(ROWS, {})).toBeUndefined();
+  });
+
+  it('are still there for the same account when the network is gone', async () => {
+    await sw.get(ROWS, 'cors', as('user-a'));
+    await sw.get(ROWS, 'cors', as('user-b'));
+    expect((await offline(ROWS, as('user-a'))).body).toBe('answer for user-a');
+    expect((await offline(ROWS, as('user-b'))).body).toBe('answer for user-b');
+    // A later sign-in of the same account carries a new token: still its own.
+    const later = { apikey: KEY, Authorization: 'Bearer ' + token({ sub: 'user-a', role: 'authenticated', iat: 2 }) };
+    expect((await offline(ROWS, later)).body).toBe('answer for user-a');
+  });
+
+  it('keeps what anyone may read for whoever is signed out', async () => {
+    await sw.get(API + '/rest/v1/catalog?select=*', 'cors', nobody);
+    expect((await offline(API + '/rest/v1/catalog?select=*', nobody)).body).toBe('answer for nobody');
+    expect(await offline(API + '/rest/v1/catalog?select=*', as('user-a'))).toBeUndefined();
+  });
+
+  it('keeps nothing when it cannot tell whose the answer is', async () => {
+    const odd = { apikey: KEY, Authorization: 'Bearer not-a-token-it-can-read' };
+    // Left to the network alone: the worker does not answer, or keep.
+    await sw.get(ROWS, 'cors', odd);
+    expect(sw.seen.answered).toBe(false);
+    expect(sw.data.size).toBe(0);
+    expect(await offline(ROWS, odd)).toBeUndefined();
+  });
+
+  it('never serves a copy kept by address alone, as older versions kept them', async () => {
+    sw.data.set(ROWS, res('rows of whoever was here before'));
+    sw.store.set(ROWS, res('rows of whoever was here before'));
+    expect(await offline(ROWS, as('user-b'))).toBeUndefined();
+    expect(await offline(ROWS, nobody)).toBeUndefined();
+  });
+
+  it('drops them all when the page says the account is out', async () => {
+    await sw.get(ROWS, 'cors', as('user-a'));
+    expect(sw.data.size).toBe(1);
+    await sw.run('message', { data: { type: 'FORGET_ACCOUNT_DATA' } });
+    expect(sw.stores.has(sw.api.DATA_CACHE)).toBe(false);
+    expect(await offline(ROWS, as('user-a'))).toBeUndefined();
+  });
+
+  it('keeps the app itself when the account\'s answers are dropped', async () => {
+    const app = boot({ net: site({}) });
+    await app.run('install', {});
+    const kept = app.store.size;
+    expect(kept).toBeGreaterThan(50);
+    await app.run('message', { data: { type: 'FORGET_ACCOUNT_DATA' } });
+    expect(app.store.size).toBe(kept);
   });
 });

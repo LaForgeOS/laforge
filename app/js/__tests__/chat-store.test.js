@@ -51,6 +51,25 @@ describe('ChatStore', () => {
     expect(c.project_id).toBeNull();
   });
 
+  it('lists a chat with the loose ones once its project was deleted on another device', () => {
+    const p = ChatStore.createProject('Launch');
+    const kept = ChatStore.createChat({ projectId: p.id, title: 'Changed here since' });
+    const loose = ChatStore.createChat({ title: 'Loose' });
+    // The other device's delete arrives (ChatSync): the project goes, and
+    // the chat this device changed stays.
+    ChatStore.applySync([{ kind: 'project', id: p.id, deleted: true }]);
+    expect(ChatStore.projects()).toEqual([]);
+    expect(ChatStore.chat(kept.id)).toBeTruthy();
+    expect(ChatStore.chats(null).map(c => c.id).sort()).toEqual([kept.id, loose.id].sort());
+    expect(ChatStore.chats(p.id)).toEqual([]);
+    expect(ChatStore.chats().map(c => c.id)).toContain(kept.id);
+    // The chat itself is as it was: if the project comes back, so does its place.
+    expect(ChatStore.chat(kept.id).project_id).toBe(p.id);
+    ChatStore.applySync([{ kind: 'project', id: p.id, data: p }]);
+    expect(ChatStore.chats(p.id).map(c => c.id)).toEqual([kept.id]);
+    expect(ChatStore.chats(null).map(c => c.id)).toEqual([loose.id]);
+  });
+
   it('deletes a project with its chats and their messages', () => {
     const p = ChatStore.createProject('Launch');
     const a = ChatStore.createChat({ projectId: p.id });
@@ -345,6 +364,23 @@ describe('ChatStore moving and forking a chat', () => {
     expect(new Set([...msgs, ...ChatStore.messages(c.id)].map(m => m.id)).size).toBe(5);
     expect(ChatStore.messages(c.id)[0].pages[0].text).toBe('long page text');
     expect(ChatStore.forkChat('missing')).toBe(null);
+  });
+
+  it('says which message of the fork came from which, so their files can follow', () => {
+    const c = ChatStore.createChat();
+    const u = ChatStore.addMessage(c.id, { role: 'user', text: 'Read this', files: [{ name: 'sales.csv' }] });
+    const a = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here is a chart' });
+    ChatStore.updateMessage(c.id, a.id, { images: [{ name: 'chart.png' }] });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
+    const pairs = [];
+    const f = ChatStore.forkChat(c.id, (from, to) => pairs.push([from, to]));
+    const msgs = ChatStore.messages(f.id);
+    // Each finished message once, in order; the one still being written not at all.
+    expect(pairs).toEqual([[u.id, msgs[0].id], [a.id, msgs[1].id]]);
+    expect(msgs[0].files.map(x => x.name)).toEqual(['sales.csv']);
+    expect(msgs[1].images).toEqual([{ name: 'chart.png' }]);
+    // Told once the fork is saved: it is there whatever the caller then does.
+    expect(JSON.parse(localStorage.getItem('nice-chats-u1')).messages[f.id].map(m => m.id)).toEqual(pairs.map(x => x[1]));
   });
 });
 
