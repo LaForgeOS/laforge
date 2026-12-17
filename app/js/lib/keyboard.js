@@ -21,10 +21,11 @@ const Keyboard = (() => {
     { chord: ['g', 't'], label: 'Go Settings',     action: () => Router.navigate('#/settings') },
     // Single key
     { chord: ['?'],      label: 'Show Shortcuts',   action: () => Keyboard.showHelp() },
-    // Modifier shortcuts (handled separately in _handleKey, listed here for help overlay)
-    { chord: ['⌘',','],     label: 'Settings',        action: () => {} },
-    { chord: ['⌘','/'],     label: 'Show Shortcuts',  action: () => {} },
-    { chord: ['⌘','⇧','O'], label: 'New Chat',        action: () => {} },
+    // Modifier shortcuts (handled separately in _handleKey, listed here for help overlay).
+    // Written with the Mac's signs; _sectionsHTML names the keys of the keyboard in use.
+    { chord: ['⌘',','],     label: 'Settings',        held: true, action: () => {} },
+    { chord: ['⌘','/'],     label: 'Show Shortcuts',  held: true, action: () => {} },
+    { chord: ['⌘','⇧','O'], label: 'New Chat',        held: true, action: () => {} },
   ];
 
   function init() {
@@ -95,11 +96,18 @@ const Keyboard = (() => {
   function _sectionsHTML() {
     const rows = (pick) => SHORTCUTS.filter(pick).map(_shortcutRow).join('');
     const code = typeof CodeView !== 'undefined' && typeof CodeView.shortcuts === 'function' ? CodeView.shortcuts() : [];
+    // The handlers take ⌘ or Ctrl alike; the list names the one this keyboard
+    // has. A Windows keyboard has no ⌘ or ⇧ on it, and Code's rows already
+    // say Ctrl and Shift there. Read each time the list opens.
+    const mac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '');
+    const names = { '⌘': 'Ctrl', '⇧': 'Shift' };
+    const held = SHORTCUTS.filter(s => s.held)
+      .map(s => mac ? s : Object.assign({}, s, { chord: s.chord.map(k => names[k] || k) }));
     return [
       ['Navigation', rows(s => s.chord[0] === 'g')],
       ['Actions', rows(s => s.chord[0] === 'n')],
       ['Code', code.map(_shortcutRow).join('')],
-      ['Global', '<div class="kb-row"><kbd>Cmd</kbd>+<kbd>K</kbd><span>Command Palette</span></div>' + rows(s => s.chord[0] === '⌘') + rows(s => s.chord[0] === '?')],
+      ['Global', '<div class="kb-row"><kbd>' + (mac ? 'Cmd' : 'Ctrl') + '</kbd>+<kbd>K</kbd><span>Command Palette</span></div>' + held.map(_shortcutRow).join('') + rows(s => s.chord[0] === '?')],
     ].filter(([, html]) => html).map(([title, html]) => '<div class="kb-section-title">' + title + '</div>' + html).join('');
   }
 

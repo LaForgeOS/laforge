@@ -237,6 +237,11 @@ const Theme = (() => {
       localStorage.setItem(_K_THEME, name);
     }
 
+    // A font picked on Themes outlives a change of theme. The reset above
+    // took it off with the old theme's, while [data-font] and the pressed
+    // button still said it was on; it came back only at the next launch.
+    if (typeof Font !== 'undefined' && Font.current() !== 'auto') Font.set(Font.current());
+
     // Update theme-color meta for PWA
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {

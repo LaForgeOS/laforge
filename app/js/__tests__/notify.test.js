@@ -33,11 +33,13 @@ describe('Notify', () => {
     expect(container.querySelectorAll('.notify-toast').length).toBe(2);
   });
 
-  it('should respect notifications=false in settings', () => {
+  it('still shows the message in the app with Push Notifications off', () => {
+    // The switch is about alerts from the system; a failed save must still be said.
     localStorage.setItem('nice-settings', JSON.stringify({ notifications: false }));
-    Notify.send({ title: 'Suppressed', message: 'nope', type: 'system' });
-    const container = document.getElementById('notify-container');
-    expect(container).toBeNull();
+    Notify.send({ title: 'Could not save', message: 'Try again.', type: 'error' });
+    const toasts = document.querySelectorAll('#notify-container .notify-toast');
+    expect(toasts.length).toBe(1);
+    expect(toasts[0].querySelector('.notify-toast-title').textContent).toBe('Could not save');
   });
 
   it('should respect per-category disabling', () => {
@@ -122,6 +124,76 @@ describe('Notify', () => {
   });
 });
 
+// The system's own notification is for when the toast cannot be seen. The
+// desktop app's page has the permission from the start (desktop/main.js), so
+// without this every toast was also handed to Notification Center.
+describe('Notify — the system notification', () => {
+  let Sys;
+  let focused;
+  let hidden;
+  const toasts = () => document.querySelectorAll('#notify-container .notify-toast').length;
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.getElementById('notify-container')?.remove();
+    Sys = vi.fn(function () {});
+    Sys.permission = 'granted';
+    vi.stubGlobal('Notification', Sys);
+    focused = true;
+    hidden = false;
+    vi.spyOn(document, 'hasFocus').mockImplementation(() => focused);
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    Notify.init();
+  });
+  afterEach(() => {
+    // Back to no permission for the tests after these.
+    Sys.permission = 'default';
+    Notify.init();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete document.hidden;
+  });
+
+  it('is not raised while the app is in front: the toast is enough', () => {
+    Notify.send({ title: 'Settings Saved', message: 'Done.', type: 'success' });
+    expect(toasts()).toBe(1);
+    expect(Sys).not.toHaveBeenCalled();
+  });
+
+  it('is raised when the window is not the one in use', () => {
+    focused = false;
+    Notify.send({ title: 'Task done', message: 'Your export is ready.', type: 'task_complete' });
+    expect(toasts()).toBe(1);
+    expect(Sys).toHaveBeenCalledTimes(1);
+    expect(Sys.mock.calls[0][0]).toBe('Task done');
+    expect(Sys.mock.calls[0][1]).toMatchObject({ body: 'Your export is ready.', tag: 'task_complete' });
+  });
+
+  it('is raised when the window is hidden or minimised', () => {
+    hidden = true;
+    Notify.send({ title: 'Task done', message: 'm', type: 'task_complete' });
+    expect(Sys).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not raised with Push Notifications off, wherever the window is', () => {
+    localStorage.setItem('nice-settings', JSON.stringify({ notifications: false }));
+    focused = false;
+    hidden = true;
+    Notify.send({ title: 'Could not save', message: 'Try again.', type: 'error' });
+    expect(toasts()).toBe(1);
+    expect(Sys).not.toHaveBeenCalled();
+  });
+
+  it('is never raised without permission', () => {
+    Sys.permission = 'default';
+    Notify.init();
+    focused = false;
+    Notify.send({ title: 'x', message: 'y', type: 'system' });
+    expect(toasts()).toBe(1);
+    expect(Sys).not.toHaveBeenCalled();
+  });
+});
+
 describe('Notify — notification store + PWA badge', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -145,10 +217,16 @@ describe('Notify — notification store + PWA badge', () => {
     expect(notifs.filter(n => !n.read).length).toBe(2);
   });
 
-  it('does not record a notification that settings suppress', () => {
-    localStorage.setItem('nice-settings', JSON.stringify({ notifications: false }));
+  it('does not record a notification whose category is switched off', () => {
+    localStorage.setItem('nice-settings', JSON.stringify({ notifCategories: { system: false } }));
     Notify.send({ title: 'Nope', message: 'x', type: 'system' });
     expect((State.get('notifications') || []).length).toBe(0);
+  });
+
+  it('records it with Push Notifications off, as it shows it', () => {
+    localStorage.setItem('nice-settings', JSON.stringify({ notifications: false }));
+    Notify.send({ title: 'Kept', message: 'x', type: 'system' });
+    expect(State.get('notifications').map(n => n.title)).toEqual(['Kept']);
   });
 
   it('updateBadge sets the badge to the true unread count and clears at zero (no phantom +1)', () => {
