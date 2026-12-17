@@ -536,6 +536,9 @@ test.describe('Code layout', () => {
     // Answered from further up: the card going, the step, and the turn's
     // last message leave them there.
     at = await up();
+    // A question just shown ignores Enter for a moment, so a key meant for
+    // the prompt box cannot answer it.
+    await page.waitForTimeout(800);
     await page.keyboard.press('Enter');
     await expect(page.locator('.code-ask')).toHaveCount(0);
     await expect(page.locator('#code-thread')).toContainText('npm test');
