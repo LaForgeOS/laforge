@@ -282,6 +282,19 @@ const CodeTools = (() => {
   // user stopped.
   const _pageState = (st) => ({ url: st.url, title: st.title, ...(st.status && st.status >= 400 ? { status: st.status } : {}), ...(st.error ? { error: st.error } : {}), ...(st.loading ? { loading: true } : {}), ...(st.note ? { note: String(st.note) } : {}) });
 
+  // Reading, a screenshot and going back wait for a page that is still
+  // loading (5 seconds, 10 for back), and the agent loop sees a stop only
+  // once the call is back. stopWaits() (the Code view's Stop) ends those
+  // waits at once; the page is left to load, as it may be the user's.
+  const _waiting = new Set();
+  function _untilStopped(p) {
+    let out;
+    const stopped = new Promise((_, reject) => { out = () => reject(new Error('Stopped.')); });
+    _waiting.add(out);
+    return Promise.race([p, stopped]).finally(() => _waiting.delete(out));
+  }
+  function stopWaits() { const all = [..._waiting]; _waiting.clear(); all.forEach(fn => fn()); }
+
   const BROWSER_TOOLS = [
     {
       id: 'code-browser-open',
@@ -302,7 +315,7 @@ const CodeTools = (() => {
       schema: { type: 'object', properties: { from: { type: 'number', description: 'Characters of the page\'s text to skip, to read a later part (optional)' } } },
       // No `from`, or one that is no count: the page from its start, asked
       // for as before.
-      run: (h, input) => (Number(input.from) > 0 ? h.read({ from: Math.floor(Number(input.from)) }) : h.read()).then(r => {
+      run: (h, input) => _untilStopped(Number(input.from) > 0 ? h.read({ from: Math.floor(Number(input.from)) }) : h.read()).then(r => {
         _elements = new Map((r.elements || []).map(e => [String(e.ref), e]));
         // Scrolling does not move the text a read returns, so the way to
         // the rest is named: where this part ended, counted from the start.
@@ -363,7 +376,7 @@ const CodeTools = (() => {
       description: 'Take a screenshot of what the browser shows, to see the layout, styling, images or anything browser_read can\'t tell you. Only the latest two screenshots stay in the conversation.',
       schema: { type: 'object', properties: {} },
       // AgentExecutor moves __images into the conversation as images.
-      run: (h) => h.screenshot().then(r => ({ url: r.url, title: r.title, width: r.width, height: r.height, __images: [r.dataUrl] })),
+      run: (h) => _untilStopped(h.screenshot()).then(r => ({ url: r.url, title: r.title, width: r.width, height: r.height, __images: [r.dataUrl] })),
     },
     {
       id: 'code-browser-scroll',
@@ -381,7 +394,7 @@ const CodeTools = (() => {
       sideEffect: false,
       description: 'Go back to the previous page in the browser.',
       schema: { type: 'object', properties: {} },
-      run: (h) => h.back({ keepKeyboard: true }).then(_pageState),
+      run: (h) => _untilStopped(h.back({ keepKeyboard: true })).then(_pageState),
     },
     {
       id: 'code-browser-console',
@@ -759,8 +772,8 @@ const CodeTools = (() => {
     return String(command || '').trim().split(/\s+/).join(' ');
   }
 
-  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, badCall, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, sameCommand, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
-    _test: { reset: () => { _elements = new Map(); } } };
+  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, badCall, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, sameCommand, isSimpleCommand, canRemember, prefixCovers, stopWaits, READ_LIMIT, READ_CHARS,
+    _test: { reset: () => { _elements = new Map(); _waiting.clear(); } } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = CodeTools;

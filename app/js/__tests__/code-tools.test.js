@@ -290,6 +290,24 @@ describe('CodeTools browser', () => {
     await expect(ToolRegistry.execute('code-browser-read', {})).rejects.toThrow(/desktop app/);
   });
 
+  // The browser waits up to 5 seconds (10 for back) for a page that is
+  // still loading, and the agent loop sees a stop only once the call is
+  // back: Stop ends the wait, and the page is left to load.
+  it('lets Stop end a read, a screenshot or a back that waits for a loading page', async () => {
+    const never = () => new Promise(() => {});
+    const b = browser({ read: vi.fn(never), screenshot: vi.fn(never), back: vi.fn(never) });
+    window.NiceDesktop = { browser: b };
+    const calls = ['code-browser-read', 'code-browser-shot', 'code-browser-back'].map(id => ToolRegistry.execute(id, {}));
+    calls.forEach(p => p.catch(() => {}));
+    await Promise.resolve();
+    CodeTools.stopWaits();
+    for (const p of calls) await expect(p).rejects.toThrow('Stopped.');
+    // Later calls are not stopped by an earlier Stop.
+    const ok = browser();
+    window.NiceDesktop = { browser: ok };
+    await expect(ToolRegistry.execute('code-browser-back', {})).resolves.toMatchObject({ url: expect.any(String) });
+  });
+
   it('reads a page as text and a list of refs, marked as data', async () => {
     const b = browser();
     window.NiceDesktop = { browser: b };
