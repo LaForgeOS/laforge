@@ -2187,7 +2187,7 @@ ${_esc(_draft)}</textarea>
       body.innerHTML = `
         <div class="code-file-hdr">
           <button type="button" class="code-icon-btn" id="code-file-back" aria-label="Back to files" title="Back to files"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-arrow-left"/></svg></button>
-          <span class="code-file-path" title="${_esc(f.path)}">${_esc(f.path)}</span>
+          <span class="code-file-path" title="${_attr(f.path)}">${_esc(f.path)}</span>
         </div>
         ${f.error
           ? `<div class="code-tree-err">${_esc(f.error)}</div>`
