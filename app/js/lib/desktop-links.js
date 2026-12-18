@@ -59,7 +59,7 @@ const DesktopLinks = (() => {
         _claims.add(link.claim);
       }
       if (typeof IntegrationsView !== 'undefined' && typeof IntegrationsView.desktopConnected === 'function') {
-        IntegrationsView.desktopConnected(link.service, link.claim);
+        IntegrationsView.desktopConnected(link.service, link.claim, link.declined === true);
       }
       return;
     }

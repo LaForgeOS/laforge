@@ -10,6 +10,9 @@
      ?code=<code>    an account sign-in came back from Supabase (PKCE):
                      laforge://auth?code=<code>. Worth nothing without the
                      verifier the app kept. Taken out of the address after.
+     ?service=<id>&error=…
+                     a connector's sign-in was declined at the provider:
+                     laforge://connected?service=<id>&declined=1.
      ?error=…        the sign-in failed: the app stops waiting.
 
    It shows no text from the address: anyone can make a link to this page. */
@@ -28,7 +31,7 @@ const DesktopReturn = (() => {
       if (!SERVICE.test(service)) return null;
       const claim = q.get('claim') || '';
       if (!error && CLAIM.test(claim)) return { kind: 'held', ok: true, link: 'laforge://connected?service=' + service + '&claim=' + claim, secret: true };
-      return { kind: 'connected', ok: !error, link: 'laforge://connected?service=' + service };
+      return { kind: 'connected', ok: !error, link: 'laforge://connected?service=' + service + (error ? '&declined=1' : '') };
     }
     const code = q.get('code');
     if (code) return CODE.test(code) ? { kind: 'auth', ok: true, link: 'laforge://auth?code=' + encodeURIComponent(code), secret: true } : null;

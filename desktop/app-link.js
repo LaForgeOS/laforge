@@ -9,6 +9,9 @@
                                         was started for, claims it. The page
                                         then reloads its connections and says
                                         so only when the server has the row.
+     laforge://connected?service=<id>&declined=1
+                                        the user said no on the provider's
+                                        page: the page says it didn't connect.
      laforge://auth?code=<code>         an account sign-in came back. The code
                                         is worth nothing without the PKCE
                                         verifier the page kept, and is used
@@ -23,7 +26,7 @@ const CODE = /^[A-Za-z0-9._~-]{1,512}$/;
 const CLAIM = /^[A-Za-z0-9_-]{43}$/;
 const MAX_LENGTH = 2048;
 
-/** { kind: 'connected', service } | { kind: 'auth', code } | { kind: 'auth', error } | null */
+/** { kind: 'connected', service[, claim | declined] } | { kind: 'auth', code } | { kind: 'auth', error } | null */
 function parseAppLink(raw) {
   if (typeof raw !== 'string' || raw.length > MAX_LENGTH) return null;
   let u;
@@ -35,6 +38,7 @@ function parseAppLink(raw) {
   if (what === 'connected') {
     const service = q.get('service') || '';
     if (!SERVICE.test(service)) return null;
+    if (q.get('declined') === '1') return { kind: 'connected', service, declined: true };
     const claim = q.get('claim') || '';
     return CLAIM.test(claim) ? { kind: 'connected', service, claim } : { kind: 'connected', service };
   }

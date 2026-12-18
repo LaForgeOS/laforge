@@ -55,8 +55,8 @@ describe('desktop-return', () => {
     const r = land('?error=access_denied&error_description=The+user+said+no');
     expect(r.go).toHaveBeenCalledWith('laforge://auth?error=The%20user%20said%20no');
     expect(r.title).toBe('Sign-in did not finish');
-    const c = land('?service=github&error=denied');
-    expect(c.go).toHaveBeenCalledWith('laforge://connected?service=github');
+    const c = land('?service=github&error=declined');
+    expect(c.go).toHaveBeenCalledWith('laforge://connected?service=github&declined=1');
     expect(c.title).toBe('Not connected');
   });
 

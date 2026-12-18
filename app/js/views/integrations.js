@@ -1016,10 +1016,12 @@ const IntegrationsView = (() => {
    *  any other user, so a start link someone forwarded connects nothing.
    *  Any web page can open such a link, so after that it only reloads: it
    *  says the connector is connected when the server has it so. */
-  async function desktopConnected(service, claim) {
+  async function desktopConnected(service, claim, declined) {
     const desk = typeof window !== 'undefined' && window.NiceDesktop && typeof window.NiceDesktop.connectorClaim === 'function' ? window.NiceDesktop : null;
     const name = (MCP_CATALOG.find(m => m.id === service) || {}).name || 'this connector';
     const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
+    // The user said no on the provider's page: nothing was saved or held.
+    if (declined === true) return say('Not connected', `Signing in to ${name} didn't finish. Connect it again when you're ready.`, 'error');
     if (claim && desk) {
       let session = null;
       try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }

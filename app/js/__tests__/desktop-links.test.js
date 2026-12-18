@@ -59,11 +59,19 @@ describe('DesktopLinks', () => {
     const d = desktop([{ kind: 'connected', service: 'stripe' }]);
     DesktopLinks.start();
     await tick();
-    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe', undefined);
+    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe', undefined, false);
     d.send({ kind: 'connected', service: 'github', claim: 'c'.repeat(43) });
     await tick();
-    expect(IntegrationsView.desktopConnected).toHaveBeenLastCalledWith('github', 'c'.repeat(43));
+    expect(IntegrationsView.desktopConnected).toHaveBeenLastCalledWith('github', 'c'.repeat(43), false);
     expect(IntegrationsView.desktopConnected).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands on a sign-in declined at the provider', async () => {
+    const d = desktop();
+    DesktopLinks.start();
+    d.send({ kind: 'connected', service: 'stripe', declined: true });
+    await tick();
+    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe', undefined, true);
   });
 
   it('claims a held sign-in once, even when its link comes again (the return page\'s button after it opened the app)', async () => {
@@ -75,7 +83,7 @@ describe('DesktopLinks', () => {
     d.send({ ...link });
     await tick();
     expect(IntegrationsView.desktopConnected).toHaveBeenCalledTimes(1);
-    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe', 'c'.repeat(43));
+    expect(IntegrationsView.desktopConnected).toHaveBeenCalledWith('stripe', 'c'.repeat(43), false);
   });
 
   it('signs in in the browser and exchanges the code it brings back with its own verifier', async () => {

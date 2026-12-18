@@ -207,6 +207,14 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
     expect(lastToast()).toMatchObject({ title: 'Connection failed', message: 'Could not finish connecting Stripe, please try again.' });
   });
 
+  it('says a sign-in declined at the provider did not connect, and claims nothing', async () => {
+    const connectorClaim = vi.fn();
+    window.NiceDesktop = { isDesktop: true, connectorClaim };
+    await IntegrationsView.desktopConnected('stripe', undefined, true);
+    expect(connectorClaim).not.toHaveBeenCalled();
+    expect(lastToast()).toMatchObject({ title: 'Not connected', message: "Signing in to Stripe didn't finish. Connect it again when you're ready.", type: 'error' });
+  });
+
   it('asks a signed-out app to sign in first', async () => {
     session = null;
     const connectorClaim = vi.fn();
