@@ -50,6 +50,25 @@ const SB = (() => {
     return _client;
   }
 
+  /** A client for one account sign-in in the desktop app's browser
+      (DesktopLinks.signIn): PKCE, so the browser hands back a code that is
+      worth nothing without the verifier this client keeps, in memory. Its
+      own storage key and no saved session, so it never touches the app's
+      client; the session it gets is handed to that client. The app's own
+      client keeps its flow, so the website and email links are unchanged. */
+  function pkceClient() {
+    if (typeof supabase === 'undefined') return null;
+    return supabase.createClient(URL, KEY, {
+      auth: {
+        flowType: 'pkce',
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: 'nice-auth-desktop-sign-in',
+      },
+    });
+  }
+
   /** Run a database call. It once tried three times, but the client
       already tries a failed read four times itself (1 s, 2 s, 4 s apart):
       stacked, a page waited 22 seconds to say a load had failed, and a
@@ -293,5 +312,5 @@ const SB = (() => {
     }
   };
 
-  return { get client() { return client(); }, auth, db, realtime, functions, isReady, isOnline, _url: URL, _key: KEY };
+  return { get client() { return client(); }, auth, db, realtime, functions, isReady, isOnline, pkceClient, _url: URL, _key: KEY };
 })();

@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const AppProtocol = require('./app-protocol');
+const AppLink = require('./app-link');
 const { Workspace, CodeHostError, serializeError, runTag } = require('./code-host');
 const { createLlmHost } = require('./llm-host');
 const { createBrowser } = require('./browser-host');
@@ -46,15 +47,51 @@ app.setAboutPanelOptions({ applicationName: 'La Forge', applicationVersion: requ
 // at once would fight over its sign-in and saved files. A second launch
 // shows the first one's window instead.
 if (!app.requestSingleInstanceLock()) app.exit(0);
-app.on('second-instance', () => {
+app.on('second-instance', (_event, argv) => {
+  // On Windows a laforge:// link starts a second La Forge with the link
+  // among its arguments: it comes here instead (app-link.js).
+  const link = AppLink.linkFromArgv(argv);
+  if (link) { _appLink(link); return; }
   // Before the app is ready there is no window to show yet: it opens its own.
   if (!app.isReady()) return;
+  _bringForward();
+});
+
+// laforge:// links: the user's browser handing a sign-in back (app-link.js).
+// The built app is the one that answers them. The development app takes
+// them over only when asked (LAFORGE_DEV_APP_LINKS=1), so `npm start` does
+// not quietly become the handler in place of the installed app.
+let _readyForWindows = false;
+const appLinks = AppLink.createLinkQueue();
+if (app.isPackaged) app.setAsDefaultProtocolClient(AppLink.SCHEME);
+else if (process.env.LAFORGE_DEV_APP_LINKS === '1') {
+  // Electron run on this folder: the link must start it with the folder too.
+  app.setAsDefaultProtocolClient(AppLink.SCHEME, process.execPath, [path.resolve(process.argv[1] || '.')]);
+}
+// A Mac hands links to the running app (or starts it with one, before it is
+// ready), whatever its arguments.
+app.on('open-url', (event, url) => { event.preventDefault(); _appLink(url); });
+// Windows and Linux start the app with the link as an argument.
+{ const first = AppLink.linkFromArgv(process.argv); if (first) appLinks.push(AppLink.parseAppLink(first)); }
+
+function _appLink(url) {
+  const link = AppLink.parseAppLink(url);
+  if (!link) return;
+  appLinks.push(link);
+  // Before the app is ready the window isn't there: the page takes the link
+  // when it starts.
+  if (!_readyForWindows) return;
+  _bringForward();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:app-link');
+}
+
+function _bringForward() {
   // On a Mac the app stays running with its window closed: open it again.
   if (!mainWindow) { createWindow(); return; }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
-});
+}
 
 // nice://app/app/…, /public/… and /assets/… are served from the repository
 // root, or from Resources/web in the built app (electron-builder.config.js).
@@ -529,6 +566,64 @@ function _installUpdate() {
   return _installing;
 }
 handle('desktop:install-update', () => _installUpdate());
+
+// The laforge:// links that came in, each handed over once (app-link.js).
+handle('desktop:take-app-links', () => appLinks.take());
+
+// A connector's sign-in happens in the user's own browser, where the
+// provider's pages and saved passwords are. The server makes a one-time,
+// short-lived start link for this signed-in user; the browser opening it
+// gets the cookie the server's callback checks, so the flow is bound to that
+// browser as on the website. Asked from here, not the page, so no cookie or
+// cross-origin rule of the app's own page is involved, and only that start
+// link is ever opened.
+const CONNECT_API = 'https://' + AppProtocol.API_HOSTS[0];
+handle('desktop:connector-start', async (_event, service, token) => {
+  if (typeof service !== 'string' || !AppLink.SERVICE.test(service) || typeof token !== 'string' || !token || token.length > 8192) {
+    throw new CodeHostError('EINVAL', 'Not a connector this app can sign in to.');
+  }
+  let body = null;
+  try {
+    const res = await fetch(`${CONNECT_API}/functions/v1/${service}-oauth/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ desktop: true }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (res.ok) body = await res.json();
+  } catch { /* said below */ }
+  const url = body && body.url;
+  if (!AppLink.isStartLink(url, CONNECT_API, service)) throw new CodeHostError('ESTART', 'Could not start signing in.');
+  await shell.openExternal(url);
+  return true;
+});
+
+// The browser finished; the server holds that sign-in until this app's user
+// claims it (laforge://connected?…&claim=…). Only the user the flow was
+// started for can, so a start link someone forwarded connects nothing.
+handle('desktop:connector-claim', async (_event, service, claim, token) => {
+  if (typeof service !== 'string' || !AppLink.SERVICE.test(service) || typeof claim !== 'string' || !AppLink.CLAIM.test(claim)
+    || typeof token !== 'string' || !token || token.length > 8192) {
+    throw new CodeHostError('EINVAL', 'Not a sign-in this app can finish.');
+  }
+  let res = null;
+  try {
+    res = await fetch(`${CONNECT_API}/functions/v1/${service}-oauth/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ claim }),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch { /* said below */ }
+  if (res && res.ok) {
+    const body = await res.json().catch(() => null);
+    if (body && body.connected === true) return true;
+  }
+  const status = res ? res.status : 0;
+  if (status === 403) throw new CodeHostError('EOTHERACCOUNT', 'This sign-in was started for a different La Forge account.');
+  if (status === 404) throw new CodeHostError('EEXPIRED', 'This sign-in expired.');
+  throw new CodeHostError('ECLAIM', 'Could not finish connecting.');
+});
 
 handle('code:recent', (event) => {
   const ws = workspaces.get(event.sender.id);
@@ -1018,6 +1113,7 @@ function setAppMenu() {
 }
 
 app.whenReady().then(() => {
+  _readyForWindows = true;
   setAppMenu();
   serveApp();
   createWindow();

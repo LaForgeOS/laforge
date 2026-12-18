@@ -267,3 +267,19 @@ describe('SB.realtime', () => {
     expect(distinct.size).toBe(topics.length);
   });
 });
+
+describe('SB.pkceClient (desktop sign-in in the browser)', () => {
+  it('is a separate client that uses PKCE and keeps its verifier and session in memory only', () => {
+    SB.client; // the app's own client, made first
+    supabase.createClient.mockClear();
+    const pk = SB.pkceClient();
+    expect(pk).toBeTruthy();
+    expect(supabase.createClient).toHaveBeenCalledTimes(1);
+    const [, , opts] = supabase.createClient.mock.calls[0];
+    expect(opts.auth).toMatchObject({ flowType: 'pkce', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false });
+    // Not the app's storage key: two clients on one key fight over it.
+    expect(opts.auth.storageKey).not.toBe('nice-auth');
+    // The app's own client keeps its flow: email links and the website are unchanged.
+    expect(SB.client).not.toBe(pk);
+  });
+});

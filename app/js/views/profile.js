@@ -337,12 +337,19 @@ const ProfileView = (() => {
         await NativeApp.signIn(c, provider);
         return;
       }
+      // In the desktop app, sign-in happens in the user's own browser and
+      // comes back through a laforge:// link (DesktopLinks).
+      if (typeof DesktopLinks !== 'undefined' && DesktopLinks.isDesktop()) {
+        if (errEl) { errEl.style.color = 'var(--accent)'; errEl.textContent = 'Finish signing in in your browser.'; }
+        if (await DesktopLinks.signIn(c, provider) && errEl) errEl.textContent = '';
+        return;
+      }
       // No '#' in the return address: Supabase appends '#access_token=…', and a
       // second '#' hides the tokens from the client (see AuthModal's RETURN_URL).
       const { error } = await c.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + '/app/' } });
       if (error) throw error;
     } catch (err) {
-      if (errEl) errEl.textContent = err.message || 'Sign in failed';
+      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || 'Sign in failed'; }
     }
   }
 
