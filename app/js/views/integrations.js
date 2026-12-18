@@ -961,6 +961,10 @@ const IntegrationsView = (() => {
     announce(row);
   }
 
+  // Desktop connectors whose start link is being fetched: a double-click on
+  // Connect would otherwise open the browser twice.
+  const _desktopStarting = new Set();
+
   /** Start an OAuth connection. POST /start binds the flow to this signed-in
    *  user and this browser, then returns the provider's consent URL. */
   async function _initiateOAuthGeneric(name, baseUrl) {
@@ -975,11 +979,13 @@ const IntegrationsView = (() => {
     const desk = typeof window !== 'undefined' && window.NiceDesktop && typeof window.NiceDesktop.connectorStart === 'function' ? window.NiceDesktop : null;
     const service = (String(baseUrl).match(/\/functions\/v1\/([a-z0-9-]+)-oauth$/) || [])[1];
     if (desk && service) {
+      if (_desktopStarting.has(service)) return;
+      _desktopStarting.add(service);
       let started = false;
       try {
         const session = await SB.auth.getSession();
         if (session?.access_token) started = await desk.connectorStart(service, session.access_token) === true;
-      } catch (_) { /* reported below */ }
+      } catch (_) { /* reported below */ } finally { _desktopStarting.delete(service); }
       if (typeof Notify !== 'undefined') {
         Notify.send(started
           ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to La Forge.`, type: 'system' }

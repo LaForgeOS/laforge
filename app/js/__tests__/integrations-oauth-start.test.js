@@ -147,6 +147,23 @@ describe('IntegrationsView in the desktop app', () => {
     expect(lastToast()).toMatchObject({ title: 'Finish in your browser', message: 'Sign in to Stripe in your browser, then come back to La Forge.' });
   });
 
+  it('opens one browser tab for a double-click on Connect, and lets a later click start again', async () => {
+    let finish;
+    const connectorStart = vi.fn(() => new Promise(r => { finish = r; }));
+    window.NiceDesktop = { isDesktop: true, connectorStart };
+    const URL_ = 'https://api.laforgeos.com/functions/v1/stripe-oauth';
+    const first = IntegrationsView._initiateOAuthGeneric('Stripe', URL_);
+    const second = IntegrationsView._initiateOAuthGeneric('Stripe', URL_);
+    await second;
+    await new Promise(r => setTimeout(r, 0));
+    finish(true);
+    await first;
+    expect(connectorStart).toHaveBeenCalledTimes(1);
+    connectorStart.mockImplementation(async () => true);
+    await IntegrationsView._initiateOAuthGeneric('Stripe', URL_);
+    expect(connectorStart).toHaveBeenCalledTimes(2);
+  });
+
   it('says so when the browser could not be sent there', async () => {
     window.NiceDesktop = { isDesktop: true, connectorStart: vi.fn(async () => { throw { code: 'ESTART', message: 'Could not start signing in.' }; }) };
     await IntegrationsView._initiateOAuthGeneric('Stripe', 'https://api.nicespaceship.ai/functions/v1/stripe-oauth');
