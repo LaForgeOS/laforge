@@ -32,6 +32,34 @@ describe('CodeTools', () => {
     expect(ToolRegistry.resolve('read_file').id).toBe('code-read');
   });
 
+  it('names why an edit, a write or a command cannot run as written, and nothing else', () => {
+    const bad = CodeTools.badCall;
+    expect(bad('run_command', {})).toBe('Command is empty.');
+    expect(bad('code-run', { command: ' \n' })).toBe('Command is empty.');
+    expect(bad('run_command', { command: 42 })).toBe('Command is empty.');
+    expect(bad('write_file', { content: 'x' })).toBe('Path must be a string.');
+    expect(bad('write_file', { path: '', content: 'x' })).toBe('Path is empty.');
+    expect(bad('edit_file', { path: '', old_text: 'x', new_text: 'y' })).toBe('Path is empty.');
+    // A name of only spaces is a file's name to the desktop app, which writes it: asked about, like any other.
+    expect(bad('write_file', { path: ' ', content: 'x' })).toBe('');
+    expect(bad('write_file', { path: '\t', content: 'x' })).toBe('');
+    expect(bad('write_file', { path: 'a' })).toBe('Content must be a string.');
+    expect(bad('write_file', { path: 'a', content: 42 })).toBe('Content must be a string.');
+    expect(bad('edit_file', { path: 'a' })).toBe('Old and new text must be strings.');
+    expect(bad('edit_file', { path: 'a', old_text: 'x' })).toBe('Old and new text must be strings.');
+    expect(bad('edit_file', { path: 'a', old_text: '', new_text: 'y' })).toBe('Old text is empty.');
+    expect(bad('edit_file', { path: 'a', old_text: 'x', new_text: 'x' })).toBe('Old and new text are the same.');
+    // A call with its arguments passes, also one that writes an empty file or removes text.
+    expect(bad('run_command', { command: 'ls' })).toBe('');
+    expect(bad('write_file', { path: 'a', content: '' })).toBe('');
+    expect(bad('edit_file', { path: 'a', old_text: 'x', new_text: '' })).toBe('');
+    // Other tools are not judged here, nor a tool it does not know.
+    expect(bad('read_file', {})).toBe('');
+    expect(bad('browser_open', {})).toBe('');
+    expect(bad('no_such_tool', {})).toBe('');
+    expect(bad('run_command', null)).toBe('Command is empty.');
+  });
+
   it('takes a task list, cleaned up, and changes nothing', async () => {
     CodeTools.register();
     window.NiceDesktop = { code: {} };
@@ -79,6 +107,44 @@ describe('CodeTools', () => {
     expect(h.read).toHaveBeenCalledWith('a.js', { offset: 0, limit: CodeTools.READ_LIMIT });
     expect(r.note).toContain('Not exact UTF-8');
     expect(r.note).toContain('long lines were cut');
+  });
+
+  it('stops a read at a line once it is as long as one result may be, and says how to read on', async () => {
+    // 5,000 lines of 400 characters: 2 MB, which the host allows.
+    const line = 'x'.repeat(399);
+    const all = Array.from({ length: 5000 }, () => line).join('\n') + '\n';
+    const h = host({ read: vi.fn(async (p) => ({ path: p, content: all, startLine: 101, endLine: 5100, totalLines: 9000, encoding: 'utf8' })) });
+    window.NiceDesktop = { code: h };
+    const r = await ToolRegistry.execute('code-read', { path: 'big.js', offset: 100 });
+    expect(r.content.length).toBeLessThanOrEqual(CodeTools.READ_CHARS);
+    expect(r.content.endsWith(line + '\n')).toBe(true);
+    const lines = r.content.split('\n').length - 1;
+    expect(lines).toBe(Math.floor(CodeTools.READ_CHARS / 400));
+    expect(r.startLine).toBe(101);
+    expect(r.endLine).toBe(100 + lines);
+    expect(r.totalLines).toBe(9000);
+    // offset is 0-based, so the last line's number is where the next read starts.
+    expect(r.note).toContain('Read on with offset ' + r.endLine);
+    // One line longer than the whole budget still comes back, cut.
+    h.read.mockResolvedValueOnce({ path: 'min.js', content: 'y'.repeat(200000) + '\nz\n', startLine: 1, endLine: 2, totalLines: 2, encoding: 'utf8' });
+    const one = await ToolRegistry.execute('code-read', { path: 'min.js' });
+    expect(one.content.length).toBe(CodeTools.READ_CHARS);
+    expect(one.endLine).toBe(1);
+    // An ordinary file is untouched.
+    h.read.mockResolvedValueOnce({ path: 'a.js', content: 'a\nb\n', startLine: 1, endLine: 2, totalLines: 2, encoding: 'utf8' });
+    expect(await ToolRegistry.execute('code-read', { path: 'a.js' })).toEqual({ path: 'a.js', startLine: 1, endLine: 2, totalLines: 2, content: 'a\nb\n' });
+  });
+
+  it('passes overwrite on to the host only when the model sets it', async () => {
+    const h = host({ write: vi.fn(async (p) => ({ path: p, created: false, bytes: 1 })) });
+    window.NiceDesktop = { code: h };
+    await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x', overwrite: true });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: true });
+    await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x' });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false });
+    await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x', overwrite: 'yes' });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false });
+    expect(CodeTools.TOOLS.find(t => t.id === 'code-write').schema.properties.overwrite.type).toBe('boolean');
   });
 
   it('turns host errors into readable ones', async () => {
@@ -137,6 +203,40 @@ describe('CodeTools', () => {
       'powershell.exe Remove-Item', 'bash.exe script.sh', 'C:/Python/python.exe x.py']) {
       expect(CodeTools.canRemember(c)).toBe(false);
     }
+    // A program with no subcommands is allowed word for word: what was
+    // approved is that command, not everything that starts like it.
+    for (const [allowed, later] of [['rm tmp.log', 'rm tmp.log src/app.js package.json'], ['cat README.md', 'cat README.md ../other/.env'], ['curl https://example.com/a', 'curl https://example.com/a -o .git/hooks/pre-commit'], ['ls src', 'ls src -la']]) {
+      expect(CodeTools.canRemember(allowed)).toBe(true);
+      expect(CodeTools.remembersExactly(allowed)).toBe(true);
+      expect(CodeTools.commandPrefix(allowed)).toBe(allowed);
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), allowed)).toBe(true);
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), '  ' + allowed.replace(' ', '   '))).toBe(true);
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), later)).toBe(false);
+    }
+    // A subcommand's allowance never covers an option that runs a program or writes a file.
+    expect(CodeTools.remembersExactly('git grep TODO')).toBe(false);
+    expect(CodeTools.prefixCovers('git grep', 'git grep TODO src')).toBe(true);
+    for (const c of ['git grep --open-files-in-pager=./x.sh TODO', 'git grep -O./x.sh TODO', 'git diff --output=.git/hooks/pre-commit', 'git diff --ext-diff', 'git log -c core.pager=x',
+      'go test -exec ./x.sh ./...', 'cargo test --config x', 'npm test --script-shell=./x.sh', 'git fetch --upload-pack=./x.sh origin', 'git status -s']) {
+      expect(CodeTools.prefixCovers(CodeTools.commandPrefix(c), c)).toBe(false);
+    }
+    // After a bare "--" the words go to the script, and are covered.
+    expect(CodeTools.prefixCovers('npm test', 'npm test -- --watch -t name')).toBe(true);
+    expect(CodeTools.prefixCovers('npm test', 'npm test --prefix /tmp -- --watch')).toBe(false);
+    // Subcommands whose next words are a program to run are never remembered.
+    for (const c of ['git bisect run ./x.sh', 'git submodule foreach ./x.sh', 'git rebase main', 'go run x.go', 'cargo run', 'docker compose exec web sh', 'docker compose run web', 'gh api repos/x/y']) {
+      expect(CodeTools.canRemember(c)).toBe(false);
+    }
+    expect(CodeTools.sameCommand('  git   log --oneline  -5 ')).toBe('git log --oneline -5');
+    // Where the third word is the real subcommand, it is part of what is remembered.
+    expect(CodeTools.commandPrefix('npm run build -- --watch')).toBe('npm run build');
+    expect(CodeTools.prefixCovers('npm run build', 'npm run build -- --watch')).toBe(true);
+    expect(CodeTools.prefixCovers('npm run build', 'npm run deploy')).toBe(false);
+    expect(CodeTools.prefixCovers('npm run', 'npm run deploy')).toBe(false);
+    expect(CodeTools.commandPrefix('gh pr view 12')).toBe('gh pr view');
+    expect(CodeTools.prefixCovers('gh pr view', 'gh pr merge 12')).toBe(false);
+    expect(CodeTools.prefixCovers('gh pr', 'gh pr merge 12')).toBe(false);
+    expect(CodeTools.commandPrefix('docker compose up -d')).toBe('docker compose up');
     for (const c of ['npm test && rm -rf ~', 'npm test; ls', 'npm test | sh', 'npm test $(rm x)', 'npm test `rm x`', 'npm test > out', 'npm test\nrm x', 'npm test \\\nrm']) {
       expect(CodeTools.isSimpleCommand(c)).toBe(false);
       expect(CodeTools.prefixCovers('npm test', c)).toBe(false);
@@ -187,6 +287,30 @@ describe('CodeTools browser', () => {
     ]);
   });
 
+  it('reads on from where a long page was cut', async () => {
+    const b = browser();
+    window.NiceDesktop = { browser: b };
+    // A first read asks for nothing special, and names the way on.
+    const first = await ToolRegistry.execute('code-browser-read', {});
+    expect(b.read).toHaveBeenLastCalledWith();
+    expect(first.text).toContain('5 more characters; call browser_read with from: 7');
+    expect(first.text).not.toMatch(/scroll and read again/);
+    // The next part: the characters to skip go to the browser, and the
+    // way on counts from the start of the page.
+    b.read.mockResolvedValueOnce({ url: page.url, title: 'App', text: 'later', textFrom: 7, textCut: 2, elements: [], scroll: { y: 0, height: 900, view: 600 } });
+    const next = await ToolRegistry.execute('code-browser-read', { from: 7 });
+    expect(b.read).toHaveBeenLastCalledWith({ from: 7 });
+    expect(next.text).toContain('2 more characters; call browser_read with from: 12');
+    // The last part says nothing more is left.
+    b.read.mockResolvedValueOnce({ url: page.url, title: 'App', text: 'end', textFrom: 12, textCut: 0, elements: [], scroll: { y: 0, height: 900, view: 600 } });
+    expect((await ToolRegistry.execute('code-browser-read', { from: 12 })).text).toBe('end');
+    // A from that is no count of characters is not sent on.
+    await ToolRegistry.execute('code-browser-read', { from: 'later' });
+    expect(b.read).toHaveBeenLastCalledWith();
+    const tool = ToolRegistry.get ? ToolRegistry.get('code-browser-read') : null;
+    if (tool) expect(tool.schema.properties.from.type).toBe('number');
+  });
+
   it('names elements from the last read in its words for a click or typing', async () => {
     window.NiceDesktop = { browser: browser() };
     expect(CodeTools.describe('browser_click', { ref: '2' }).title).toBe('Click [2]');
@@ -215,6 +339,19 @@ describe('CodeTools browser', () => {
     expect(b.scroll).toHaveBeenCalledWith('down');
     const c = await ToolRegistry.execute('code-browser-console', {});
     expect(c.messages).toBe('error: boom (http://localhost:3000/app.js:4)');
+  });
+
+  it('passes on what the browser has to say of where it is: no earlier page to go back to, a load that was stopped', async () => {
+    const b = browser({
+      back: vi.fn(async () => ({ ...page, note: 'There is no earlier page.' })),
+      open: vi.fn(async () => ({ ...page, note: 'The load was stopped before the page opened.' })),
+    });
+    window.NiceDesktop = { browser: b };
+    expect(await ToolRegistry.execute('code-browser-back', {})).toEqual({ url: page.url, title: 'App', note: 'There is no earlier page.' });
+    expect(await ToolRegistry.execute('code-browser-open', { url: 'localhost:3000/slow' })).toEqual({ url: page.url, title: 'App', note: 'The load was stopped before the page opened.' });
+    // Nothing to say: nothing is added.
+    b.back.mockResolvedValueOnce(page);
+    expect(await ToolRegistry.execute('code-browser-back', {})).toEqual({ url: page.url, title: 'App' });
   });
 
   it('tells the browser which site each approved call was allowed on', async () => {

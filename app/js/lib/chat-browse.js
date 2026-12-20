@@ -61,9 +61,23 @@ const ChatBrowse = (() => {
   let _shared = session();
   function allow(list, base) { _shared.allow(list, base); }
 
-  // The http(s) addresses written in a message.
+  // The http(s) addresses written in a message. A closing bracket is part
+  // of an address only when it closes one opened inside it, as in
+  // wikipedia.org/wiki/Mercury_(planet); one that closes the sentence's own
+  // "(see …)" or a Markdown link ends the address, and the search goes on
+  // from there: another address may follow it with no space between, as
+  // in "(https://a.test/1),(https://b.test/2)".
   function addressesIn(text) {
-    return (String(text || '').match(/https?:\/\/[^\s<>"'`)\]]+/g) || []).map(u => u.replace(/[.,;:!?]+$/, ''));
+    const s = String(text || ''), re = /https?:\/\/[^\s<>"'`\]]+/g, out = [];
+    for (let m; (m = re.exec(s));) {
+      let u = m[0], open = 0;
+      for (let i = 0; i < u.length; i++) {
+        if (u[i] === '(') open++;
+        else if (u[i] === ')' && --open < 0) { u = u.slice(0, i); re.lastIndex = m.index + i; break; }
+      }
+      out.push(u.replace(/[.,;:!?]+$/, ''));
+    }
+    return out;
   }
 
   function _mayRead(scope, href) {

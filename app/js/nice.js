@@ -237,6 +237,11 @@ const Theme = (() => {
       localStorage.setItem(_K_THEME, name);
     }
 
+    // A font picked on Themes outlives a change of theme. The reset above
+    // took it off with the old theme's, while [data-font] and the pressed
+    // button still said it was on; it came back only at the next launch.
+    if (typeof Font !== 'undefined' && Font.current() !== 'auto') Font.set(Font.current());
+
     // Update theme-color meta for PWA
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
@@ -775,6 +780,27 @@ const NICE = (() => {
     sidebar.classList.toggle('open', localStorage.getItem(Utils.KEYS.sidebarCollapsed) !== '1');
   }
 
+  // A question waiting in Code (leave for a step, or a long step's price) is
+  // drawn only in Code, and the toast that says so is gone in a few seconds.
+  // Until it is answered the switch's Code side carries a dot (app.css) and
+  // says so in its name and on hover. Code tells the page when a question
+  // starts or stops waiting (CodeView.ASK_EVENT); each change of page asks
+  // it again, in case a question was put away without a word.
+  function _initCodeAsk() {
+    const btn = document.getElementById('app-mode-code');
+    if (!btn || typeof CodeView === 'undefined') return;
+    const paint = (waiting) => {
+      const label = waiting ? 'Code is waiting for your answer' : 'Code';
+      btn.classList.toggle('is-asking', waiting);
+      btn.setAttribute('aria-label', label);
+      btn.dataset.tip = label;
+    };
+    const asking = () => typeof CodeView.asking === 'function' && !!CodeView.asking();
+    document.addEventListener(CodeView.ASK_EVENT || 'nice:code-ask', (e) => paint(!!(e.detail && e.detail.waiting)));
+    window.addEventListener('hashchange', () => paint(asking()));
+    paint(asking());
+  }
+
   function _initSidebar() {
     const sidebar = document.getElementById('app-sidebar');
     const overlay = document.getElementById('sidebar-overlay');
@@ -912,6 +938,7 @@ const NICE = (() => {
     window.addEventListener('nice:navsync', syncMode);
     window.addEventListener('hashchange', syncMode);
     syncMode();
+    _initCodeAsk();
 
     // On a phone the La Forge mark in the top bar opens and closes the
     // sidebar; its label and state follow the drawer however it moves.
@@ -1631,8 +1658,48 @@ const NICE = (() => {
    * on the account (Settings → Sign out of all devices).
    */
   async function signOut({ scope = 'local' } = {}) {
-    if (typeof SB !== 'undefined') await SB.auth.signOut({ scope });
+    // Asked for here, and the page reloads: the listener below has nothing
+    // to tell the user.
+    _askedOut = true;
+    try {
+      if (typeof SB !== 'undefined') await SB.auth.signOut({ scope });
+    } catch (err) {
+      // The flag still up: the listener heard no SIGNED_OUT, so the failure
+      // ended nothing (every device's sign-out keeps the session until the
+      // server answers). Taken down: the session did end. With no connection
+      // the client drops this device's session first and only then fails to
+      // tell the server. The account is out, so reload like any sign-out;
+      // throwing here left an emptied page with nothing said.
+      if (_askedOut) {
+        _askedOut = false;
+        throw err;
+      }
+    }
     window.location.reload();
+  }
+  // Up while the page itself is signing out. The auth listener takes it down
+  // when it hears SIGNED_OUT.
+  let _askedOut = false;
+
+  /* Whether an auth event is someone signing in just now, which lands on the
+     chat, or the client repeating itself about an account the page already
+     has. The client says SIGNED_IN again each time the window is shown, at
+     start-up for a stored session, and in every tab when one tab hears it;
+     none of those may move the page. `known` is the account the page already
+     counts as in. `restored` says the page started with its session stored,
+     not handed back in the address. Returns { land, known }. */
+  function _signInStep({ event, user, known, restored, sawInitial }) {
+    if (!user) return { land: false, known: null };
+    if (user.id === known) return { land: false, known };
+    if (event === 'SIGNED_IN') {
+      // Start-up: the stored session, announced before INITIAL_SESSION.
+      if (restored && !sawInitial) return { land: false, known: user.id };
+      return { land: true, known: user.id };
+    }
+    // A sign-in handed back in the address is reported in INITIAL_SESSION
+    // first; its SIGNED_IN follows, and that is the one that lands.
+    if (event === 'INITIAL_SESSION' && !restored) return { land: false, known };
+    return { land: false, known: user.id };
   }
 
   /* ── Auth state listener ── */
@@ -1642,7 +1709,13 @@ const NICE = (() => {
     // Ephemeral session: if "Remember me" was unchecked, sign out on new browser session
     if (localStorage.getItem(Utils.KEYS.ephemeralSession) === '1' && !sessionStorage.getItem(Utils.KEYS.ephemeralSession)) {
       localStorage.removeItem(Utils.KEYS.ephemeralSession);
-      SB.auth.signOut().catch(() => {});
+      // The page's own doing, like signOut above, so the listener keeps
+      // quiet: the client can show the stored account for a moment first,
+      // and the "You are signed out" toast would greet the launch. The
+      // client reports before this call settles; after that the quiet is
+      // over, whether or not anything ended.
+      _askedOut = true;
+      SB.auth.signOut().catch(() => {}).then(() => { _askedOut = false; });
     }
 
     // Loads the signed-in account's MCP connections into State up front (the
@@ -1657,15 +1730,27 @@ const NICE = (() => {
     const hold = () => {
       if (State.get('user')) _teardownAccount();
       State.set('user', null);
+      known = null;
     };
     if (twoStep) TwoStep.onSignOut(() => signOut().catch(() => window.location.reload()));
 
+    // What _signInStep goes by. Read before listening: the client stores a
+    // sign-in that came back in the address (#access_token=…) and clears
+    // the address at any moment after.
+    let known = null;
+    let sawInitial = false;
+    const restored = Utils.hasAuthSession() && !/[#&?]access_token=/.test(location.href);
+
     SB.auth.onAuthChange((user, session, event) => {
+      if (event === 'INITIAL_SESSION') sawInitial = true;
       if (twoStep) {
         const g = TwoStep.gate(user ? session : null, event);
         if (g.hold) { hold(); return; }
         event = g.event;
       }
+      const before = State.get('user');
+      const step = _signInStep({ event, user, known, restored, sawInitial });
+      known = step.known;
       State.set('user', user);
       if (user) {
         // Send the user back to where they were before signing in, if a
@@ -1673,14 +1758,15 @@ const NICE = (() => {
         // INITIAL_SESSION on page load should leave the current route
         // alone (otherwise a refresh on #/bridge would yank back to a
         // stale stash from a prior session).
-        if (event === 'SIGNED_IN') {
+        if (step.land) {
           // Fresh sign-in lands on the NICE chat. Only honor a stashed return
           // when it's a real content destination worth deep-linking back to
           // (a chat, a project). Utility pages (Settings / Security / Profile /
           // Wallet / Theme editor) are a poor place to land right after
-          // signing in, so they fall back to the chat. (This branch only fires
-          // on an actual sign-in event; INITIAL_SESSION on refresh leaves the
-          // current route alone.)
+          // signing in, so they fall back to the chat. (Only a sign-in made
+          // just now gets here; _signInStep turns away the client's repeats,
+          // which used to throw the user onto a new chat each time the window
+          // was shown again.)
           const ret = _authPopReturn();
           const utility = /^#\/(settings|security|profile|billing|wallet|theme-editor)\b/;
           const dest = (ret && !utility.test(ret)) ? ret : '#/';
@@ -1701,6 +1787,18 @@ const NICE = (() => {
         if (typeof Notify !== 'undefined' && Notify.load) Notify.load(user);
       } else {
         _teardownAccount();
+        // Signed out from somewhere else (all devices, a changed password, a
+        // session the server no longer takes): the chats leave the sidebar,
+        // and with nothing said that reads as chats lost. Say what happened,
+        // and put the sign-in banner back. Only the message is new here.
+        if (event === 'SIGNED_OUT') {
+          if (before && !_askedOut) {
+            State.set('guestMode', true);
+            _showGuestBanner();
+            if (typeof Notify !== 'undefined' && Notify.toast) Notify.toast('You are signed out', 'Sign in again to see your chats.', 'warning');
+          }
+          _askedOut = false;
+        }
       }
       // Handle session expiry — prompt re-login
       if (event === 'TOKEN_REFRESHED' && !user) {
@@ -1776,7 +1874,8 @@ const NICE = (() => {
   let _tokenBalanceSub = null;
 
   // Stops what streams for an account once it is out: notifications and
-  // the token balance.
+  // the token balance. The service worker also drops the API answers it
+  // kept for reading offline (sw.js files them under the account).
   function _teardownAccount() {
     if (typeof Notify !== 'undefined' && Notify.teardownRealtime) Notify.teardownRealtime();
     if (_tokenBalanceSub) {
@@ -1787,6 +1886,10 @@ const NICE = (() => {
     State.set('credit_usage', null);
     clearTimeout(_usageTimer);
     _usageSeq++; // a read still in flight belongs to the old account
+    try {
+      const sw = typeof navigator !== 'undefined' && navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (sw) sw.postMessage({ type: 'FORGET_ACCOUNT_DATA' });
+    } catch { /* the worker is gone: nothing to tell */ }
   }
 
   /* The last 30 days of spend (TokenConfig.summarizeUsage of the
@@ -2630,6 +2733,33 @@ const NICE = (() => {
     State.set('enabled_models', enabled);
   }
 
+  // The Mac window's buttons keep their size when the page is zoomed (View >
+  // Zoom In / Zoom Out / Actual Size), so the room left for them is 80px
+  // divided by the zoom factor (--win-btns, app.css). The factor goes on
+  // <html> as --win-zoom. It is the desktop app's own reading: the window's
+  // width over the page's is wrong while the window is maximized, restored
+  // or leaves full screen, when the two change at different moments, and
+  // that put the sidebar's button under the window's. A change of zoom
+  // resizes the page, so that is when it is read again.
+  function _followWinZoom() {
+    const root = document.documentElement;
+    const read = window.NiceDesktop && window.NiceDesktop.zoom;
+    if (typeof read !== 'function') return;
+    let shown = '';
+    const sync = () => {
+      let factor = NaN;
+      try { factor = Number(read()); } catch { /* no reading: the last one stays */ }
+      // Zoom runs from 25% to 500%. Anything else is no reading.
+      if (!Number.isFinite(factor) || factor < 0.25 || factor > 5) return;
+      const zoom = String(Math.round(factor * 100) / 100);
+      if (zoom === shown) return;
+      shown = zoom;
+      root.style.setProperty('--win-zoom', zoom);
+    };
+    window.addEventListener('resize', sync);
+    sync();
+  }
+
   /* ── Init ── */
   function init() {
     _initErrorHandlers();
@@ -2637,6 +2767,7 @@ const NICE = (() => {
     // corner, and its header rows move the window (app.css).
     if (window.NiceDesktop && window.NiceDesktop.isDesktop && window.NiceDesktop.platform === 'darwin') {
       document.documentElement.classList.add('desktop-mac');
+      _followWinZoom();
     }
     // The iPhone and iPad app draws the page under the status bar. The
     // banner stack, which the layout already sits below, takes the status
@@ -2804,7 +2935,8 @@ const NICE = (() => {
     if (el) el.hidden = !(count > 0);
   }
 
-  return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus };
+  // _initAuth is here for the tests, which hand it the auth client's events.
+  return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth };
 })();
 
 /* ── Boot ──

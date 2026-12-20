@@ -13,6 +13,11 @@
    the notes of both; a project changed on both keeps this device's. A reply still being written waits until it is done.
    The files of synced chats go with them, in the account's storage (FileSync).
 
+   What was synced is only written down while the chats themselves are
+   saved. On a device whose storage is full (ChatStore.unsaved) it is kept
+   in memory instead, so a restart finds the record as it was when the
+   chats were last saved, and takes the rest back from the account.
+
    Off until the account turns it on, on each device (Settings › Chats):
    until then nothing about a chat leaves the device.
 ═══════════════════════════════════════════════════════════════════ */
@@ -26,6 +31,11 @@ const ChatSync = (() => {
   const OVERLAP_MS = 120000;
   const PAGE = 500;
   const BATCH_CHARS = 2000000;
+  // The table keeps a row under 5,000,000 bytes, and turns away a write
+  // that breaks one of its checks with this code.
+  const ROW_BYTES = 4900000;
+  const REFUSED = '23514';
+  const GONE = 'deleted'; // what _refused keeps for a refused delete
 
   let _uid = null;
   let _timer = 0;
@@ -34,10 +44,20 @@ const ChatSync = (() => {
   let _again = false;
   let _applying = false;
   let _started = false;
+  // What was synced while the chats could not be saved: { uid, st, run },
+  // run being ChatStore's number for that stretch of unsaved changes.
+  let _held = null;
+  // Rows the table refused, by item, with the hash refused: not sent again
+  // until the item changes.
+  let _refused = new Map();
+  // Goes up when what was synced is forgotten (sync turned on or off, an
+  // import): a round begun before then keeps nothing.
+  let _epoch = 0;
 
   const _client = () => (typeof SB !== 'undefined' && SB.client) || null;
   const _userId = () => { const u = typeof State !== 'undefined' ? State.get('user') : null; return (u && u.id) || null; };
   const _key = (it) => it.kind + ':' + it.id;
+  const _unsaved = () => (typeof ChatStore.unsaved === 'function' ? ChatStore.unsaved() : 0);
 
   function _readState(uid) {
     try {
@@ -47,7 +67,7 @@ const ChatSync = (() => {
     return { pulled: null, items: {} };
   }
   function _writeState(uid, s) {
-    try { localStorage.setItem(Utils.KEYS.chatSync(uid), JSON.stringify(s)); } catch { /* next time */ }
+    try { localStorage.setItem(Utils.KEYS.chatSync(uid), JSON.stringify(s)); return true; } catch { return false; /* next time */ }
   }
 
   // FNV-1a over the item's JSON: enough to tell a changed item from the same one.
@@ -63,17 +83,21 @@ const ChatSync = (() => {
   // Everything synced: ChatStore's projects and chats, and the memory notes
   // (MemoryStore) as one item.
   const MEMORY_ITEM = 'notes';
+  const NOTES_KEY = 'memory:' + MEMORY_ITEM;
   const _hasMemory = () => typeof MemoryStore !== 'undefined' && typeof MemoryStore.syncData === 'function';
   function _items() {
     const out = ChatStore.syncItems();
     if (_hasMemory()) out.push({ kind: 'memory', id: MEMORY_ITEM, data: MemoryStore.syncData() });
     return out;
   }
+  // False when the notes could not be written (storage full).
   function _apply(changes) {
     const chats = changes.filter(x => x.kind !== 'memory');
     if (chats.length) ChatStore.applySync(chats);
-    const notes = changes.find(x => x.kind === 'memory' && !x.deleted);
-    if (notes && _hasMemory()) MemoryStore.applySync(notes.data);
+    // Only notes shaped like notes, so a no from MemoryStore means storage.
+    const notes = changes.find(x => x.kind === 'memory' && !x.deleted && x.data && Array.isArray(x.data.items));
+    if (notes && _hasMemory()) return MemoryStore.applySync(notes.data) !== false;
+    return true;
   }
 
   // A chat changed here and elsewhere: the messages of both, by id (this
@@ -113,9 +137,16 @@ const ChatSync = (() => {
     return rows;
   }
 
-  async function _pull(c, st) {
+  // `gone` says whether the round no longer stands (the account changed
+  // while the rows were on their way). `round.notes` is set false when the
+  // notes read could not be written here.
+  async function _pull(c, st, gone, round) {
     const rows = await _pullRows(c, st.pulled);
+    // Before anything is read or written: the stores now belong to whoever
+    // is signed in, and these rows may be another account's.
+    if (gone()) return;
     if (!rows.length) return;
+    const was = { pulled: st.pulled, notes: st.items[NOTES_KEY] };
     const local = new Map(_items().map(it => [_key(it), it]));
     const changes = [];
     const taken = new Set(); // items taken as they came, not merged
@@ -140,49 +171,87 @@ const ChatSync = (() => {
       // Otherwise this device's change (or its delete) goes out next.
     }
     if (changes.length) {
+      let kept = true;
       _applying = true;
-      try { _apply(changes); } finally { _applying = false; }
+      try { kept = _apply(changes); } finally { _applying = false; }
       // An item taken as it came is now what this device last synced, as
       // this device keeps it; a merged one differs, so it goes out next.
       for (const it of _items()) if (taken.has(_key(it))) st.items[_key(it)].hash = hash(it);
+      // The notes could not be written: they are read again next round, and
+      // this device's are not sent over the ones it could not take.
+      if (!kept) {
+        st.pulled = was.pulled;
+        if (was.notes) st.items[NOTES_KEY] = was.notes; else delete st.items[NOTES_KEY];
+        round.notes = false;
+      }
     }
   }
 
-  async function _push(c, uid, st) {
+  // A row's size as the table counts it: bytes, not characters. No text
+  // takes more than three bytes a character, so a short one is not measured.
+  function _bytes(s) {
+    if (s.length * 3 <= ROW_BYTES || typeof TextEncoder === 'undefined') return s.length;
+    return new TextEncoder().encode(s).length;
+  }
+
+  async function _push(c, uid, st, round) {
     const out = [];
     const seen = new Set();
     for (const it of _items()) {
       const k = _key(it);
       seen.add(k);
       if (_pending(it)) continue;
+      if (it.kind === 'memory' && round.notes === false) continue;
       const h = hash(it);
       const had = st.items[k];
       if (had && !had.deleted && had.hash === h) continue;
+      if (_refused.get(k) === h) continue;
       // No notes, never synced: nothing to tell the other devices.
       if (it.kind === 'memory' && !it.data.items.length && !had) continue;
       out.push({ k, h, row: { user_id: uid, kind: it.kind, item_id: it.id, data: it.data, deleted: false } });
     }
     for (const [k, had] of Object.entries(st.items)) {
-      if (seen.has(k) || had.deleted) continue;
+      if (seen.has(k) || had.deleted || _refused.get(k) === GONE) continue;
       const at = k.indexOf(':');
       out.push({ k, h: null, row: { user_id: uid, kind: k.slice(0, at), item_id: k.slice(at + 1), data: {}, deleted: true } });
     }
     // In batches of about BATCH_CHARS, so one long chat never holds up the rest.
     let batch = [], size = 0;
-    const send = async () => {
-      if (!batch.length) return;
-      const { data, error } = await c.from(TABLE).upsert(batch.map(b => b.row), { onConflict: 'user_id,kind,item_id' }).select('kind,item_id,updated_at');
+    const write = async (list) => {
+      const { data, error } = await c.from(TABLE).upsert(list.map(b => b.row), { onConflict: 'user_id,kind,item_id' }).select('kind,item_id,updated_at');
       if (error) throw error;
       for (const r of data || []) {
-        const b = batch.find(x => x.row.kind === r.kind && x.row.item_id === r.item_id);
+        const b = list.find(x => x.row.kind === r.kind && x.row.item_id === r.item_id);
         if (b) st.items[b.k] = b.h ? { hash: b.h, at: r.updated_at } : { hash: null, deleted: true, at: r.updated_at };
       }
+    };
+    // One row the table will not take fails the whole request: its rows
+    // then go one at a time, so only that one stays behind, and it is not
+    // sent again as it is. Any other failure (offline, signed out) ends
+    // the round, as before.
+    const alone = async (b) => {
+      try { await write([b]); }
+      catch (e) {
+        if (!e || e.code !== REFUSED) throw e;
+        _refused.set(b.k, b.h || GONE);
+      }
+    };
+    const send = async () => {
+      if (!batch.length) return;
+      const list = batch;
       batch = []; size = 0;
+      if (list.length === 1) return alone(list[0]);
+      try { await write(list); }
+      catch (e) {
+        if (!e || e.code !== REFUSED) throw e;
+        for (const b of list) await alone(b);
+      }
     };
     for (const b of out) {
       if (b.row.kind === 'memory') continue;
-      const n = JSON.stringify(b.row.data).length;
-      if (n > 4900000) continue; // over a row's limit: kept on this device only
+      const json = JSON.stringify(b.row.data);
+      if (_bytes(json) > ROW_BYTES) continue; // over a row's limit: kept on this device only
+      const n = json.length;
       if (size + n > BATCH_CHARS) await send();
       batch.push(b); size += n;
     }
@@ -192,17 +261,42 @@ const ChatSync = (() => {
     if (notes) { batch = [notes]; try { await send(); } catch { batch = []; } }
   }
 
+  // What was synced is forgotten: nothing held in memory, and a round on
+  // its way keeps nothing. The record that starts afresh carries a new
+  // `born`, so a round on its way in another tab keeps nothing either.
+  function _afresh() { _epoch++; _held = null; _refused = new Map(); }
+  const _born = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
   /** Whether this device syncs the signed-in account's chats. */
   function enabled() { const uid = _userId(); return !!uid && _readState(uid).on === true; }
 
   /** Turns sync on or off on this device. Off forgets what was synced, so
-      turning it on again starts afresh (and merges). */
+      turning it on again starts afresh (and merges). False when it could
+      not be done (signed out, or the switch could not be saved: the user
+      is told, as ChatStore tells of chats it could not save). */
   function setEnabled(on) {
     const uid = _userId();
     if (!uid) return false;
-    _writeState(uid, on ? { ..._readState(uid), on: true } : { pulled: null, items: {} });
+    if (!on) _afresh();
+    _writeState(uid, on ? { ..._readState(uid), on: true } : { pulled: null, items: {}, born: _born() });
     if (on) sync();
-    return true;
+    const done = enabled() === !!on;
+    if (!done && typeof Notify !== 'undefined') {
+      Notify.send({ title: on ? 'Sync chats not turned on' : 'Sync chats not turned off', message: 'This browser is out of storage, so the switch could not be saved.', type: 'error' });
+    }
+    return done;
+  }
+
+  /** The chats on this device are about to be replaced from a file (DataIO's
+      import): what was synced is forgotten, as when sync is turned off and
+      on, so the next round merges them with the account's. Otherwise every
+      chat the file lacks would be sent as deleted. False if that could not
+      be written down, and then the chats must not be replaced. */
+  function forget() {
+    const uid = _userId();
+    _afresh();
+    if (!uid || _readState(uid).on !== true) return true;
+    return _writeState(uid, { pulled: null, items: {}, on: true, born: _born() });
   }
 
   /** One round: read what changed elsewhere, then send what changed here. */
@@ -212,11 +306,33 @@ const ChatSync = (() => {
     const c = _client();
     if (!uid || !c || !enabled() || (typeof SB !== 'undefined' && SB.isOnline && !SB.isOnline())) return false;
     _running = (async () => {
-      const st = _readState(uid);
+      // While the chats cannot be saved, the round goes on from what the
+      // last one held in memory, as long as it is the same stretch of
+      // unsaved changes; storage has what matches the saved chats.
+      const run = _unsaved();
+      const epoch = _epoch;
+      const st = run && _held && _held.uid === uid && _held.run === run ? _held.st : _readState(uid);
+      _held = null;
+      const round = { notes: true };
+      // The stretch of unsaved changes this round counts on: the one it
+      // began with, or the first that begins while it runs (a change made
+      // while the read was on its way, or chats read with no room to save).
+      let counted = run;
+      // The account changed, what was synced was forgotten, or the unsaved
+      // chats this round counts on left memory (another tab's took their
+      // place): the round stops, and keeps nothing.
+      const gone = () => {
+        const now = _unsaved();
+        if (!counted) counted = now;
+        return _userId() !== uid || _epoch !== epoch || (counted !== 0 && now !== counted);
+      };
+      // Another tab forgot what was synced (it imported a file, or turned
+      // sync off): this round's record is of chats that tab replaced.
+      const reborn = () => _readState(uid).born !== st.born;
       try {
-        await _pull(c, st);
-        if (_userId() !== uid) return false;
-        await _push(c, uid, st);
+        await _pull(c, st, gone, round);
+        if (gone() || reborn()) return false;
+        await _push(c, uid, st, round);
         // With this device's chats now up to date, its files are tidied too.
         if (typeof FileSync !== 'undefined') FileSync.tidy();
         return true;
@@ -225,7 +341,13 @@ const ChatSync = (() => {
         return false;
       } finally {
         // Turned off meanwhile: what this round learnt is not kept.
-        if (_userId() === uid && enabled()) _writeState(uid, st);
+        if (!gone() && enabled() && !reborn()) {
+          const now = _unsaved();
+          // Written down only while the chats it speaks of are saved: a
+          // restart must never find more marked as synced than it has.
+          if (!now) _writeState(uid, st);
+          else _held = { uid, st, run: now };
+        }
       }
     })();
     try { return await _running; }
@@ -266,6 +388,7 @@ const ChatSync = (() => {
   function _reset() {
     clearTimeout(_timer); clearInterval(_poll);
     _timer = 0; _poll = 0; _running = null; _again = false; _applying = false; _uid = null;
+    _held = null; _refused = new Map();
     if (_started && typeof document !== 'undefined') {
       document.removeEventListener(ChatStore.EVENT, _onChange);
       if (typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onChange);
@@ -274,7 +397,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, enabled, setEnabled, hash, merge, mergeMemory, TABLE, _reset };
+  return { start, sync, enabled, setEnabled, forget, hash, merge, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;

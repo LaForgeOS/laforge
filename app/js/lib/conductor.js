@@ -222,6 +222,9 @@ const Conductor = (() => {
     const r = MemoryStore.add(input && input.text, 'nice');
     if (r.error === 'empty') return { error: 'There is nothing to remember in that.' };
     if (r.error === 'full') return { error: 'Memory is full (' + MemoryStore.MAX_ITEMS + ' notes). Ask the user which to forget.' };
+    // The device had no room for it (MemoryStore has told the user).
+    if (r.error === 'storage') return { error: 'The note could not be saved: this device is out of storage.' };
+    if (!r.item) return { error: 'The note could not be saved.' };
     return { remembered: r.item.text, id: r.item.id };
   }
 

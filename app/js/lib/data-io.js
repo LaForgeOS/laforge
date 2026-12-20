@@ -1,6 +1,9 @@
 /* ═══════════════════════════════════════════════════════════════════
    Data Import / Export
-   Backup and restore this device's La Forge data (chats, settings) as JSON.
+   Backup and restore this device's La Forge data (chats, settings) as JSON:
+   the signed-in account's chats and notes, and the settings. What belongs
+   to the device itself, or to another account on it, stays out of a file
+   and is never written from one.
 ═══════════════════════════════════════════════════════════════════ */
 
 const DataIO = (() => {
@@ -12,8 +15,26 @@ const DataIO = (() => {
   // in its prompt box: they hold command output and the paths of folders
   // on its disk (CodeSessions).
   const _local = (key) => key === Utils.KEYS.codeSessions || key === Utils.KEYS.codeDrafts;
+  // This device's own records, which mean nothing (or harm) anywhere else,
+  // and which no file may write here:
+  //  - the Remote pairs (lib/remote.js): each holds the key that lets a
+  //    phone send messages to Code on this computer;
+  //  - what ChatSync last synced, and its switch (Utils.KEYS.chatSync):
+  //    sync is turned on on each device, and a record that does not match
+  //    the chats beside it makes the next round delete or roll back chats;
+  //  - the log of what was done here, by every account that used the device;
+  //  - when the device was last used and how its session ends (IdleTimeout).
+  const _device = (key) => key === 'nice-remote-pairs' || key.startsWith('nice-chat-sync-')
+    || key === Utils.KEYS.auditLog || key === Utils.KEYS.lastActive || key === Utils.KEYS.ephemeralSession;
+  // Kept per account (ChatStore, MemoryStore, ChatSchedules): a shared
+  // computer never shows one person's chats to another, so a file holds
+  // the signed-in account's only (the signed-out record's when nobody is
+  // signed in), and an import writes no other account's.
+  const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-'];
+  const _userId = () => { const u = State.get('user'); return (u && u.id) || null; };
+  const _others = (key) => { const p = ACCOUNT_KEYS.find(x => key.startsWith(x)); return !!p && key !== p + (_userId() || 'guest'); };
   const STATE_KEYS = ['notifications'];
-  const _portable = (key) => !_session(key) && !_local(key) && PREFIX_KEYS.some(p => key.startsWith(p));
+  const _portable = (key) => !_session(key) && !_local(key) && !_device(key) && !_others(key) && PREFIX_KEYS.some(p => key.startsWith(p));
 
   /**
    * Export all NICE data as a downloadable JSON file.
@@ -82,19 +103,57 @@ const DataIO = (() => {
         }
 
         const entries = Object.entries(envelope.localStorage).filter(([key]) => _portable(key));
-        const count = entries.length;
         const date = envelope.exportDate ? new Date(envelope.exportDate).toLocaleDateString() : 'unknown';
-        if (!await Confirm.ask({ title: 'Import La Forge data?', message: `From ${date}: ${count} settings will be restored, and the page reloads after.`, confirm: 'Import' })) return;
+        // Said as it is: the chats here are replaced, not added to; and
+        // chats saved under another account stay out, as do the ones made
+        // while signed out (for those there is no account to sign in to).
+        const uid = _userId();
+        const left = Object.keys(envelope.localStorage).filter(key => key.startsWith('nice-chats-') && _others(key));
+        const guest = Utils.KEYS.chats(null);
+        const chats = entries.some(([key]) => key === Utils.KEYS.chats(uid));
+        const notes = entries.some(([key]) => key === Utils.KEYS.memory(uid));
+        const settings = entries.length - (chats ? 1 : 0);
+        const syncing = typeof ChatSync !== 'undefined' && ChatSync.enabled();
+        const message = (chats
+          ? `From ${date}: this replaces the chats on this device with the ones in the file, and restores ${settings} settings.`
+            + (syncing ? ' Sync chats is on, so they are then merged with the chats in your account.' : '') + ' The page reloads after.'
+          : `From ${date}: ${settings} settings will be restored, and the page reloads after.`)
+          + (left.some(key => key !== guest)
+            ? ' Chats in the file from another account are left out. To import them, sign in to that account first.' : '')
+          + (left.includes(guest)
+            ? ' Chats in the file that were made while signed out are left out. To import them, sign out first.' : '');
+        if (!await Confirm.ask({ title: 'Import La Forge data?', message, confirm: 'Import' })) return;
+        // Signed out or switched while the question was up: the file was
+        // sorted for the account that asked.
+        if (_userId() !== uid) return;
 
-        // Restore localStorage
-        entries.forEach(([key, val]) => {
-          localStorage.setItem(key, String(val));
-        });
+        const full = () => _fail('This browser is out of storage, so nothing was imported.');
+        // Chats or notes from a file are not the ones this device last
+        // synced: ChatSync forgets what it synced first, so its next round
+        // merges them with the account's. Left as it was, it would send
+        // every chat the file lacks as deleted, to every device.
+        if ((chats || notes) && typeof ChatSync !== 'undefined' && ChatSync.forget && !ChatSync.forget()) { full(); return; }
 
-        // Restore State data
-        if (envelope.stateData) {
-          Object.entries(envelope.stateData).forEach(([key, val]) => {
-            State.set(key, val);
+        // All of the file or none of it: out of room part way, what was
+        // there is put back (what shrinks first, so each fits).
+        const before = entries.map(([key]) => [key, localStorage.getItem(key)]);
+        try {
+          entries.forEach(([key, val]) => { localStorage.setItem(key, String(val)); });
+        } catch (err) {
+          before.map(([key, old]) => [key, old, (old || '').length - (localStorage.getItem(key) || '').length])
+            .sort((a, b) => a[2] - b[2])
+            .forEach(([key, old]) => {
+              try { if (old === null) localStorage.removeItem(key); else localStorage.setItem(key, old); } catch { /* keeps the file's */ }
+            });
+          full();
+          return;
+        }
+
+        // Restore State data: only what an export writes. A file does not
+        // get to say who is signed in, or anything else the app holds.
+        if (envelope.stateData && typeof envelope.stateData === 'object') {
+          STATE_KEYS.forEach(key => {
+            if (Object.prototype.hasOwnProperty.call(envelope.stateData, key)) State.set(key, envelope.stateData[key]);
           });
         }
 
@@ -102,7 +161,9 @@ const DataIO = (() => {
           Notify.send({ title: 'Data Imported', message: 'Reloading to apply changes...', type: 'system' });
         }
 
-        setTimeout(() => location.reload(), 500);
+        // At once: until the page reloads, the app still holds the chats
+        // it had, and its next save would put them back over the file's.
+        api._reload();
       } catch (err) {
         _fail('The file could not be read: ' + err.message);
       }
@@ -111,5 +172,6 @@ const DataIO = (() => {
     reader.readAsText(file);
   }
 
-  return { exportData, importData };
+  const api = { exportData, importData, _reload: () => location.reload() };
+  return api;
 })();

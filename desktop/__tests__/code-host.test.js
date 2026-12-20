@@ -8,7 +8,7 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 const cp = require('child_process');
 const { EventEmitter } = require('events');
-const { Workspace, runTag, _globToRegExp, _parseLoginPath, _resetCommandPath, limits } = require('../code-host.js');
+const { Workspace, runTag, _globToRegExp, _parseLoginPath, _parseLoginEnv, _resetCommandPath, limits } = require('../code-host.js');
 
 let tmp, root, outside, ws;
 
@@ -48,6 +48,34 @@ describe('Workspace.open', () => {
   it('refuses a missing folder and a file', async () => {
     expect(await code(Workspace.open(path.join(tmp, 'nope')))).toBe('ENOENT');
     expect(await code(Workspace.open(path.join(root, 'README.md')))).toBe('ENOTDIR');
+  });
+});
+
+describe('a workspace whose folder went away', () => {
+  it('says so once the folder is renamed, moved or deleted, and not before', async () => {
+    expect(await ws.gone()).toBe(false);
+    fs.renameSync(root, path.join(tmp, 'moved'));
+    expect(await ws.gone()).toBe(true);
+    // Put back, it is there again.
+    fs.renameSync(path.join(tmp, 'moved'), root);
+    expect(await ws.gone()).toBe(false);
+    fs.rmSync(root, { recursive: true, force: true });
+    expect(await ws.gone()).toBe(true);
+  });
+
+  it('counts a file, or a link to another folder, left at its place as gone', async () => {
+    fs.renameSync(root, path.join(tmp, 'moved'));
+    fs.writeFileSync(root, 'a file now');
+    expect(await ws.gone()).toBe(true);
+    fs.rmSync(root);
+    try { fs.symlinkSync(path.join(tmp, 'moved'), root, 'dir'); } catch { return; } // Windows without the right to make links
+    expect(await ws.gone()).toBe(true);
+  });
+
+  it('does not call a folder gone when it only could not be looked at', async () => {
+    const fsp = require('fs').promises;
+    vi.spyOn(fsp, 'realpath').mockRejectedValue(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }));
+    expect(await ws.gone()).toBe(false);
   });
 });
 
@@ -552,6 +580,43 @@ describe('files', () => {
     expect(r.entries.map(e => e.name)).toEqual(['src', 'README.md']);
     expect(r.entries[0].type).toBe('dir');
   });
+
+  // A folder with more in it than one listing holds: the rest comes from
+  // an offset, in the same order, so the parts join to the whole.
+  it('lists a long folder a part at a time, from an offset', async () => {
+    const big = path.join(root, 'big');
+    fs.mkdirSync(big);
+    const max = limits.MAX_LIST_ENTRIES;
+    for (let i = 0; i < max + 5; i++) fs.writeFileSync(path.join(big, 'f' + String(i).padStart(5, '0') + '.txt'), '');
+    fs.mkdirSync(path.join(big, 'zz-folder'));
+    const all = ['zz-folder', ...Array.from({ length: max + 5 }, (_, i) => 'f' + String(i).padStart(5, '0') + '.txt')];
+
+    const first = await ws.listDir('big');
+    expect(first.entries).toHaveLength(max);
+    expect(first.truncated).toBe(true);
+    const rest = await ws.listDir('big', { offset: max });
+    expect(rest.path).toBe('big');
+    expect(rest.truncated).toBe(false);
+    // Sorted before it is cut: folders first over the whole folder, and no name twice.
+    expect([...first.entries, ...rest.entries].map(e => e.name)).toEqual(all);
+    expect(first.entries[0]).toEqual({ name: 'zz-folder', type: 'dir' });
+
+    // A part in the middle says more remain; one from the end, or past it, is the last.
+    const mid = await ws.listDir('big', { offset: 3 });
+    expect(mid.entries).toHaveLength(max);
+    expect(mid.entries[0].name).toBe(all[3]);
+    expect(mid.truncated).toBe(true);
+    expect(await ws.listDir('big', { offset: max + 6 })).toEqual({ path: 'big', entries: [], truncated: false });
+    expect(await ws.listDir('big', { offset: 99999 })).toEqual({ path: 'big', entries: [], truncated: false });
+    // A numeric string counts, and a fraction is cut to a whole number, as for a file's lines.
+    expect((await ws.listDir('big', { offset: String(max) })).entries).toEqual(rest.entries);
+    expect((await ws.listDir('big', { offset: max + 0.9 })).entries).toEqual(rest.entries);
+    // Anything that is no count lists from the start.
+    for (const bad of [-1, NaN, Infinity, 'x', null, {}, [5], true]) {
+      expect((await ws.listDir('big', { offset: bad })).entries[0].name).toBe('zz-folder');
+    }
+    for (const bad of [null, 7, 'x', []]) expect((await ws.listDir('big', bad)).entries[0].name).toBe('zz-folder');
+  });
 });
 
 describe('search', () => {
@@ -907,6 +972,122 @@ describe('the login shell PATH', () => {
   }, 15000);
 });
 
+describe('what commands get from the login shell besides its PATH', () => {
+  it('reads the environment between its markers, each variable ended by a NUL', () => {
+    const out = 'motd\n__NICE_ENV_START__HOME=/Users/me\0JAVA_HOME=/opt/java\0EQ=a=b\0LINES=one\ntwo\0__NICE_ENV_END____NICE_PATH_START__/usr/bin__NICE_PATH_END__';
+    expect(_parseLoginEnv(out)).toEqual({ HOME: '/Users/me', JAVA_HOME: '/opt/java', EQ: 'a=b', LINES: 'one\ntwo' });
+    expect(_parseLoginPath(out)).toBe('/usr/bin');
+  });
+
+  it('reads none when the block is missing, cut short or empty', () => {
+    expect(_parseLoginEnv('__NICE_PATH_START__/usr/bin__NICE_PATH_END__')).toBe(null);
+    expect(_parseLoginEnv('__NICE_ENV_START__A=1\0')).toBe(null);
+    // env was not there to run, or has no -0.
+    expect(_parseLoginEnv('__NICE_ENV_START____NICE_ENV_END__')).toBe(null);
+    expect(_parseLoginEnv('')).toBe(null);
+  });
+
+  // A fake zsh that sets up what a profile would, then runs the lookup's own script in sh.
+  const profileShell = (profile) => {
+    const bin = path.join(tmp, 'shellbin');
+    fs.mkdirSync(bin, { recursive: true });
+    const fake = path.join(bin, 'zsh');
+    fs.writeFileSync(fake, ['#!/bin/sh', 'd="$(dirname "$0")"', 'case "$*" in', '  *__NICE_PATH_START__*)', ...profile, '    for a; do script="$a"; done', '    exec /bin/sh -c "$script"', '    ;;', '  *) exec /bin/sh "$@" ;;', 'esac', ''].join('\n'));
+    fs.chmodSync(fake, 0o755);
+    return fake;
+  };
+  const withEnv = async (fake, change, fn) => {
+    const saved = {};
+    for (const k of ['SHELL', ...Object.keys(change)]) saved[k] = process.env[k];
+    try {
+      process.env.SHELL = fake;
+      for (const [k, v] of Object.entries(change)) { if (v == null) delete process.env[k]; else process.env[k] = v; }
+      _resetCommandPath();
+      await fn();
+    } finally {
+      for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+      _resetCommandPath();
+    }
+  };
+  const said = async (script) => (await ws.run(script)).stdout;
+
+  it.skipIf(process.platform === 'win32')('gives commands the variables the profile exports, as the terminal has them', async () => {
+    const fake = profileShell([
+      '    export ANDROID_HOME=/sdk/android',
+      '    export TWO_LINES="$(printf \'a\\nb\')"',
+      '    PATH="/sdk/bin:$PATH"',
+    ]);
+    await withEnv(fake, { ANDROID_HOME: null, TWO_LINES: null }, async () => {
+      expect(await said('printf "%s|%s" "$ANDROID_HOME" "$TWO_LINES"')).toBe('/sdk/android|a\nb');
+      expect((await said('printf %s "$PATH"')).startsWith('/sdk/bin:')).toBe(true);
+    });
+  }, 15000);
+
+  it.skipIf(process.platform === 'win32')('lets the profile\'s value win, and keeps what only the app had', async () => {
+    const fake = profileShell(['    export JAVA_HOME=/from/profile', '    unset ONLY_THE_APP']);
+    await withEnv(fake, { JAVA_HOME: '/from/the/app', ONLY_THE_APP: 'kept' }, async () => {
+      expect(await said('printf "%s|%s" "$JAVA_HOME" "$ONLY_THE_APP"')).toBe('/from/profile|kept');
+    });
+  }, 15000);
+
+  it.skipIf(process.platform === 'win32')('still drops the app\'s own switches, and what belongs to the lookup shell itself', async () => {
+    const fake = profileShell([
+      '    export NODE_OPTIONS=--from-profile ELECTRON_RUN_AS_NODE=1 npm_config_x=1',
+      // What a shell keeps for itself, and a terminal type for a command that has no terminal.
+      '    export OLDPWD="$d" TERM=from-profile',
+    ]);
+    await withEnv(fake, { OLDPWD: null, TERM: null }, async () => {
+      const out = await said('printenv NODE_OPTIONS ELECTRON_RUN_AS_NODE npm_config_x OLDPWD TERM; echo end');
+      expect(out).toBe('end\n');
+    });
+  }, 15000);
+
+  it.skipIf(process.platform === 'win32')('keeps to the PATH alone when the shell printed no environment', async () => {
+    const bin = path.join(tmp, 'shellbin');
+    fs.mkdirSync(bin, { recursive: true });
+    const fake = path.join(bin, 'zsh');
+    fs.writeFileSync(fake, ['#!/bin/sh', 'case "$*" in', '  *__NICE_PATH_START__*) export NOT_PRINTED=1; printf "__NICE_PATH_START__%s__NICE_PATH_END__" "/only/path:/usr/bin:/bin" ;;', '  *) exec /bin/sh "$@" ;;', 'esac', ''].join('\n'));
+    fs.chmodSync(fake, 0o755);
+    await withEnv(fake, { FROM_THE_APP: 'yes', NOT_PRINTED: null }, async () => {
+      expect(await said('printf "%s|%s|%s" "$PATH" "$FROM_THE_APP" "${NOT_PRINTED-none}"')).toBe('/only/path:/usr/bin:/bin|yes|none');
+    });
+  }, 15000);
+
+  // An app opened from the Dock or Finder has no LANG: Ruby, perl and sort
+  // then read UTF-8 files as ASCII.
+  const noLocale = { LANG: null, LC_ALL: null, LC_CTYPE: null };
+  const pathOnly = () => profileShell(['    printf "__NICE_PATH_START__%s__NICE_PATH_END__" "$PATH"', '    exit 0']);
+
+  it.runIf(process.platform === 'darwin')('gives commands on a Mac a UTF-8 locale when the app was started with none', async () => {
+    await withEnv(pathOnly(), noLocale, async () => {
+      expect(await said('printf %s "$LANG"')).toBe('en_US.UTF-8');
+      expect((await said('locale charmap')).trim()).toBe('UTF-8');
+    });
+    // Set but empty is no locale either.
+    await withEnv(pathOnly(), { LANG: '', LC_ALL: '', LC_CTYPE: null }, async () => {
+      expect(await said('printf %s "$LANG"')).toBe('en_US.UTF-8');
+    });
+  }, 15000);
+
+  it.runIf(process.platform === 'darwin')('leaves a locale the user set as it is, in the app\'s environment or the profile', async () => {
+    await withEnv(pathOnly(), { ...noLocale, LC_ALL: 'C' }, async () => {
+      expect(await said('printf "%s|%s" "${LANG-none}" "$LC_ALL"')).toBe('none|C');
+    });
+    await withEnv(pathOnly(), { ...noLocale, LANG: 'de_DE.UTF-8' }, async () => {
+      expect(await said('printf %s "$LANG"')).toBe('de_DE.UTF-8');
+    });
+    await withEnv(profileShell(['    export LANG=C.UTF-8']), noLocale, async () => {
+      expect(await said('printf %s "$LANG"')).toBe('C.UTF-8');
+    });
+  }, 15000);
+
+  it.runIf(process.platform === 'linux')('adds no locale on Linux, where en_US.UTF-8 may not be installed', async () => {
+    await withEnv(pathOnly(), noLocale, async () => {
+      expect(await said('printf %s "${LANG-none}"')).toBe('none');
+    });
+  }, 15000);
+});
+
 describe('run tags', () => {
   it('takes strings and finite numbers, back as strings of at most 200 code points', () => {
     expect(runTag(null)).toBe(null);
@@ -1030,6 +1211,14 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
     expect((await ws.run('echo ok')).stdout).toBe('ok\n');
   });
 
+  it('says through its generation that killAll ran, for a caller that waited before starting work', async () => {
+    const before = ws.generation;
+    await ws.gone();
+    expect(ws.generation).toBe(before);
+    ws.killAll();
+    expect(ws.generation).not.toBe(before);
+  });
+
   it('takes null, NaN, Infinity, negative and huge timeouts as the default or the cap, not 1 s', async () => {
     const odd = [null, NaN, Infinity, -5, 'x', 1e12];
     const rs = await Promise.all(odd.map(t => ws.run('sleep 1.3; echo done', { timeoutMs: t })));
@@ -1146,6 +1335,55 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
 });
 
 describe('what the test round found', () => {
+  it('keeps a file\'s byte-order mark through a read and a write', async () => {
+    const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+    fs.writeFileSync(path.join(root, 'bom.cs'), Buffer.concat([BOM, Buffer.from('using System;\r\nclass A {}\r\n')]));
+    const r = await ws.readFile('bom.cs');
+    // The mark is not part of the text the model (or the Files tab) sees.
+    expect(r.content).toBe('using System;\nclass A {}\n');
+    expect(r.bom).toBe(true);
+    expect(await ws.writeFile('bom.cs', r.content.replace('class A', 'class B'))).toMatchObject({ keptBom: true, convertedToCrlf: true });
+    const after = fs.readFileSync(path.join(root, 'bom.cs'));
+    expect(after.subarray(0, 3).equals(BOM)).toBe(true);
+    expect(after.subarray(3).toString()).toBe('using System;\r\nclass B {}\r\n');
+    // An edit keeps it too, and content that brings its own mark gets one, not two.
+    await ws.editFile('bom.cs', 'using System;', 'using System.IO;');
+    await ws.writeFile('bom.cs', '\ufeffx\n');
+    expect(fs.readFileSync(path.join(root, 'bom.cs')).equals(Buffer.concat([BOM, Buffer.from('x\r\n')]))).toBe(true);
+    // A file without one is not given one.
+    expect(await ws.readFile('README.md')).not.toHaveProperty('bom');
+    expect(await ws.writeFile('README.md', '# Hi\n', { overwrite: true })).not.toHaveProperty('keptBom');
+    expect(read('README.md')).toBe('# Hi\n');
+  });
+
+  it('finds a match at the very start of a file with a byte-order mark', async () => {
+    fs.writeFileSync(path.join(root, 'src', 'bom.js'), '\ufeffimport x from "y";\n');
+    const r = await ws.search('^import', { path: 'src' });
+    // The path comes back with the system's own separator.
+    const bom = path.join('src', 'bom.js');
+    expect(r.matches.map(m => m.path)).toContain(bom);
+    expect(r.matches.find(m => m.path === bom).text.charCodeAt(0)).not.toBe(0xfeff);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses one command more than the limit, and takes one again when a slot frees', async () => {
+    const started = [];
+    // One more than the limit, asked in the same breath: exactly one is
+    // refused, though none had spawned when the last was asked.
+    const runs = [];
+    for (let i = 0; i <= limits.MAX_RUNS; i++) runs.push(ws.run('sleep 30', { onData: (d) => { if (d.stream === 'start') started.push(d.id); } }).then(r => ({ r }), e => ({ e })));
+    const until = Date.now() + 10000;
+    while (started.length < limits.MAX_RUNS && Date.now() < until) await sleep(25);
+    expect(started).toHaveLength(limits.MAX_RUNS);
+    expect(await code(ws.run('echo extra'))).toBe('EBUSY');
+    ws.kill(started[0]);
+    while (ws._running >= limits.MAX_RUNS && Date.now() < until) await sleep(25);
+    expect((await ws.run('echo again')).stdout.trim()).toBe('again');
+    ws.killAll({ hard: true });
+    const ended = await Promise.all(runs);
+    expect(ended.filter(x => x.e).map(x => x.e.code)).toEqual(['EBUSY']);
+    expect(ws._running).toBe(0);
+  }, 30000);
+
   it('keeps both of two edits to one file made at once', async () => {
     fs.writeFileSync(path.join(root, 'f.txt'), 'alpha\nbeta\ngamma\n');
     const done = await Promise.allSettled([

@@ -469,3 +469,247 @@ describe('adding a key on the Models page', () => {
     expect(el.querySelector('.vault-key-list img')).toBeNull();
   });
 });
+
+/* A list that failed, or one that has changed since the app opened (a model
+   pulled into Ollama), can be read again from Models › Keys, and a request
+   on a model set to a key asks for that key's list again before it fails. */
+describe('reading the lists again', () => {
+  const OLLAMA = { id: 'cabc12345', label: 'Ollama', hasKey: true, custom: true, base: 'http://localhost:11434/v1', keyed: false };
+  const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0)); };
+  let el, savedRouter;
+  beforeEach(() => {
+    savedRouter = globalThis.Router;
+    globalThis.Router = { ...savedRouter, hashQuery: () => (location.hash.includes('show=keys') ? { show: 'keys' } : {}) };
+    el = document.createElement('div');
+    document.body.appendChild(el);
+    location.hash = '#/models?show=keys';
+  });
+  afterEach(() => { el.remove(); globalThis.Router = savedRouter; vi.useRealTimers(); });
+  const row = (p) => [...el.querySelectorAll('.vault-key-row')].find(r => r.dataset.provider === p);
+  const again = (p) => row(p).querySelector('[data-key-refresh]');
+
+  function host({ anthropic = true } = {}) {
+    const state = { ollama: [{ id: 'llama3.2', label: 'llama3.2' }], ollamaUp: true, anthropicUp: true };
+    const llm = {
+      state,
+      providers: vi.fn(async () => [{ id: 'anthropic', label: 'Anthropic', hasKey: anthropic }, OLLAMA]),
+      models: vi.fn(async (p) => {
+        if (p === 'anthropic') { if (!state.anthropicUp) throw { code: 'ENETWORK', message: 'Could not reach Anthropic: ENOTFOUND' }; return [{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }]; }
+        if (!state.ollamaUp) throw { code: 'ENETWORK', message: 'Could not reach Ollama: ECONNREFUSED. Is it running?' };
+        return state.ollama.slice();
+      }),
+      addEndpoint: vi.fn(), setKey: vi.fn(), clearKey: vi.fn(), chat: vi.fn(),
+    };
+    return llm;
+  }
+
+  it('offers Try again on a server that was not running, and shows its models once it is', async () => {
+    const llm = host();
+    llm.state.ollamaUp = false;
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    expect(row('cabc12345').textContent).toContain('Could not reach Ollama: ECONNREFUSED. Is it running?');
+    expect(again('cabc12345').textContent).toBe('Try again');
+    llm.state.ollamaUp = true;
+    again('cabc12345').click();
+    expect(again('cabc12345').disabled).toBe(true);
+    await flush();
+    expect(row('cabc12345').textContent).toContain('1 model');
+    expect(row('cabc12345').textContent).not.toContain('Could not reach');
+    expect(OwnKeys.models().map(m => m.id)).toContain('byo:cabc12345:llama3.2');
+    // The same button, now a plain Refresh, keeps the keyboard's place.
+    expect(again('cabc12345').textContent).toBe('Refresh');
+    expect(document.activeElement).toBe(again('cabc12345'));
+  });
+
+  it('offers Refresh on every server, for a model added there since the app opened', async () => {
+    const llm = host();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    expect(row('cabc12345').textContent).toContain('1 model');
+    llm.state.ollama.push({ id: 'qwen3:8b', label: 'qwen3:8b' });
+    again('cabc12345').click();
+    await flush();
+    expect(row('cabc12345').textContent).toContain('2 models');
+    expect(OwnKeys.models().map(m => m.id)).toContain('byo:cabc12345:qwen3:8b');
+  });
+
+  it('offers Try again on a key whose list did not load, and nothing more on one that did', async () => {
+    const llm = host();
+    llm.state.anthropicUp = false;
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    expect(row('anthropic').textContent).toContain('Could not reach Anthropic: ENOTFOUND');
+    expect(again('anthropic').textContent).toBe('Try again');
+    llm.state.anthropicUp = true;
+    again('anthropic').click();
+    await flush();
+    expect(row('anthropic').textContent).toContain('Key saved · 1 model');
+    expect(again('anthropic')).toBeNull();
+    expect(document.activeElement).toBe(row('anthropic').querySelector('[data-key-remove]'));
+  });
+
+  it('does not draw Keys over another page when the lists come back after leaving', async () => {
+    const llm = host();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    again('cabc12345').click();
+    el.innerHTML = '<p>another page</p>';
+    await flush();
+    expect(el.textContent).toBe('another page');
+  });
+
+  it('keeps what is typed but not yet saved when the lists are read again', async () => {
+    const llm = host({ anthropic: false });
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    const field = (n) => el.querySelector(`.vault-server-form [name="${n}"]`);
+    const keyField = () => row('anthropic').querySelector('.vault-key-form input[name="key"]');
+    field('kind').value = 'other';
+    field('label').value = 'GPU box';
+    field('base').value = 'http://192.168.1.50:8000/v1';
+    field('key').value = 'typed-not-saved';
+    keyField().value = 'pasted-not-saved';
+    llm.state.ollama.push({ id: 'qwen3:8b', label: 'qwen3:8b' });
+    again('cabc12345').click();
+    await flush();
+    expect(row('cabc12345').textContent).toContain('2 models');
+    expect(field('kind').value).toBe('other');
+    expect(field('label').value).toBe('GPU box');
+    expect(field('base').value).toBe('http://192.168.1.50:8000/v1');
+    expect(field('key').value).toBe('typed-not-saved');
+    expect(keyField().value).toBe('pasted-not-saved');
+    expect(document.activeElement).toBe(again('cabc12345'));
+    // The buttons drawn again still work.
+    llm.state.ollama.push({ id: 'phi4', label: 'phi4' });
+    again('cabc12345').click();
+    // Back in a field before the lists are in: the keyboard is left there.
+    field('base').focus();
+    await flush();
+    expect(row('cabc12345').textContent).toContain('3 models');
+    expect(field('base').value).toBe('http://192.168.1.50:8000/v1');
+    expect(document.activeElement).toBe(field('base'));
+  });
+
+  it('shows a list that loaded on a later try, with Keys open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T12:00:00Z'));
+    const llm = host();
+    llm.state.ollamaUp = false;
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    llm.state.ollamaUp = true;
+    vi.setSystemTime(Date.now() + 15000);
+    llm.models.mockClear();
+    // Opening Models › Keys asks for the failed list again (paced).
+    VaultView.render(el);
+    expect(row('cabc12345').textContent).toContain('Could not reach Ollama');
+    await flush();
+    expect(llm.models.mock.calls).toEqual([['cabc12345']]);
+    expect(row('cabc12345').textContent).toContain('1 model');
+    expect(row('cabc12345').textContent).not.toContain('Could not reach');
+    expect(again('cabc12345').textContent).toBe('Refresh');
+  });
+
+  it('shows it while a key is being typed too, and leaves the field alone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T12:00:00Z'));
+    const llm = host({ anthropic: false });
+    llm.state.ollamaUp = false;
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    const input = row('anthropic').querySelector('.vault-key-form input[name="key"]');
+    input.focus();
+    input.value = 'half-a-key';
+    llm.state.ollamaUp = true;
+    vi.setSystemTime(Date.now() + 15000);
+    await OwnKeys.load();
+    await flush();
+    expect(row('cabc12345').textContent).toContain('1 model');
+    expect(again('cabc12345').textContent).toBe('Refresh');
+    // The same field, still holding the key and the keyboard.
+    expect(input.isConnected).toBe(true);
+    expect(input.value).toBe('half-a-key');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('keeps the keyboard on a row\'s button when the row is drawn again under it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T12:00:00Z'));
+    const llm = host({ anthropic: false });
+    llm.state.ollamaUp = false;
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    row('anthropic').querySelector('.vault-key-form input[name="key"]').value = 'half-a-key';
+    row('cabc12345').querySelector('[data-key-remove]').focus();
+    llm.state.ollamaUp = true;
+    vi.setSystemTime(Date.now() + 15000);
+    await OwnKeys.load();
+    await flush();
+    expect(row('cabc12345').textContent).toContain('1 model');
+    expect(document.activeElement).toBe(row('cabc12345').querySelector('[data-key-remove]'));
+    expect(row('anthropic').querySelector('.vault-key-form input[name="key"]').value).toBe('half-a-key');
+  });
+
+  it('draws the whole page again when the rows change, unless something is typed', async () => {
+    const llm = host();
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    VaultView.render(el);
+    // The Add server form opens with its preset filled in: that is not typing.
+    expect(el.querySelector('.vault-server-form [name="base"]').value).toBe('http://localhost:11434/v1');
+    const BOX = { id: 'cdef67890', label: 'GPU box', hasKey: true, custom: true, base: 'http://192.168.1.50:8000/v1', keyed: false };
+    llm.providers.mockImplementation(async () => [{ id: 'anthropic', label: 'Anthropic', hasKey: true }, OLLAMA, BOX]);
+    await OwnKeys.load(true);
+    await flush();
+    expect(row('cdef67890').textContent).toContain('GPU box');
+
+    // With an address typed, the page is left as it is.
+    el.querySelector('.vault-server-form [name="base"]').value = 'http://10.0.0.7:1234/v1';
+    llm.providers.mockImplementation(async () => [{ id: 'anthropic', label: 'Anthropic', hasKey: true }, OLLAMA]);
+    await OwnKeys.load(true);
+    await flush();
+    expect(el.querySelector('.vault-server-form [name="base"]').value).toBe('http://10.0.0.7:1234/v1');
+    expect(row('cdef67890')).toBeTruthy();
+  });
+
+  it("asks for a key's list again before a request on it fails, and not for another server's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-16T12:00:00Z'));
+    const llm = host();
+    llm.state.anthropicUp = false;
+    llm.state.ollamaUp = false;
+    window.NiceDesktop = { llm };
+    OwnKeys.setPayWith('claude-4-7-opus', 'key');
+    await OwnKeys.load();
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(true);
+    llm.state.anthropicUp = true;
+    llm.models.mockClear();
+
+    // Straight after the failure: not asked again yet, and still blocked.
+    await OwnKeys.ready('claude-4-7-opus');
+    expect(llm.models).not.toHaveBeenCalled();
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(true);
+
+    vi.setSystemTime(Date.now() + 10000);
+    await OwnKeys.ready('claude-4-7-opus');
+    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
+    expect(LLMConfig.resolve('claude-4-7-opus')).toBe('byo:anthropic:claude-opus-5-5');
+
+    // The server that is still down is not this model's to wait for.
+    vi.setSystemTime(Date.now() + 60000);
+    llm.models.mockClear();
+    await OwnKeys.ready('claude-4-7-opus');
+    expect(llm.models).not.toHaveBeenCalled();
+    expect(OwnKeys.groups().get('cabc12345').error).toMatch(/Is it running/);
+  });
+});
+

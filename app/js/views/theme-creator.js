@@ -76,6 +76,19 @@ const ThemeCreatorView = (() => {
   const LIVE_KEY = Utils.KEYS.guiSettings;
   let _liveValues = {};
   let _selectedTheme = null;
+  // What has been changed here and not saved: each variable with the value
+  // the page had inline before its first change ('' for none). Save Settings
+  // writes these and nothing else, and leaving the editor puts them back.
+  const _edited = new Map();
+  // The three corner sizes only this editor sets. Theme.set clears the rest.
+  const OWN_VARS = ['--card-radius', '--btn-radius', '--prompt-radius'];
+  // The fonts and corner sizes. The light and dark twin of a theme lend
+  // these to each other: Match system turns one into the other unasked, and
+  // a heading font picked by day should not go at dusk. Colours are not
+  // lent, a colour picked against white is wrong against black.
+  const SHAPE_VARS = ['--font-h', '--font-d', '--font-b', '--radius', ...OWN_VARS];
+  const _themeId = () => (typeof Theme !== 'undefined' && Theme.current ? Theme.current() : '');
+  const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
   /* ── Google Fonts loader ─────────────────────────────────────── */
   function _loadGoogleFont(fontValue) {
@@ -363,7 +376,7 @@ const ThemeCreatorView = (() => {
         _setVar('--glow', 'none');
         _setVar('--glow-hi', 'none');
       } else {
-        const accentColor = _liveValues['--accent'] || '#ffffff';
+        const accentColor = _toHex(_liveValues['--accent'], '#ffffff');
         _setVar('--glow', `0 0 ${size}px ${accentColor}40`);
         _setVar('--glow-hi', `0 0 ${size * 2}px ${accentColor}60`);
       }
@@ -402,17 +415,31 @@ const ThemeCreatorView = (() => {
 
     // Export CSS
 
-    // Save Settings — persist current live values to localStorage
+    // Save Settings: keep what was changed here, for the theme in use.
+    // Only the changes: the rest is the theme's own, and most themes give
+    // surfaces and borders as see-through rgba() that a colour field cannot
+    // hold. Saving all twelve as hex painted them solid at the next start.
     document.getElementById('tc-save')?.addEventListener('click', () => {
-      localStorage.setItem(LIVE_KEY, JSON.stringify(_liveValues));
+      // They go into this theme's entry. With nothing changed nothing is
+      // written, and what another theme has saved is never touched.
+      if (_edited.size) {
+        const theme = _themeId();
+        const store = _readSaved()?.store || { themes: {} };
+        const entry = _entryOf(store, theme) || {};
+        _edited.forEach((_, key) => { entry[key] = _liveValues[key]; });
+        store.themes[theme] = entry;
+        localStorage.setItem(LIVE_KEY, JSON.stringify(store));
+        _edited.clear();
+      }
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Settings Saved', message: 'Your GUI settings have been saved.', type: 'system' });
     });
 
     // Reset — also clear the persisted settings so the reset survives a reload
     // (restoreSaved() reads LIVE_KEY on boot and would otherwise resurrect them)
     document.getElementById('tc-reset')?.addEventListener('click', () => {
-      localStorage.removeItem(LIVE_KEY);
+      _forgetSaved(_themeId());
       _clearInlineVars();
+      _edited.clear();
       _liveValues = {};
       _selectedTheme = null;
       Theme.init();
@@ -446,8 +473,10 @@ const ThemeCreatorView = (() => {
   }
 
   function _setVar(key, value) {
+    const style = document.documentElement.style;
+    if (!_edited.has(key)) _edited.set(key, style.getPropertyValue(key));
     _liveValues[key] = value;
-    document.documentElement.style.setProperty(key, value);
+    style.setProperty(key, value);
     _updateActiveCode();
   }
 
@@ -461,11 +490,10 @@ const ThemeCreatorView = (() => {
   function _loadCurrentVars() {
     const style = getComputedStyle(document.documentElement);
     _liveValues = {};
+    // The theme's own value, as it is: _toHex makes the hex a colour field
+    // or a settings code needs, and nothing here is saved unless changed.
     CSS_VARS.forEach(v => {
-      let val = style.getPropertyValue(v.key).trim();
-      if (val.startsWith('rgb')) val = _rgbToHex(val);
-      if (val === 'none' || val === '') val = v.default;
-      _liveValues[v.key] = val;
+      _liveValues[v.key] = style.getPropertyValue(v.key).trim();
     });
     _liveValues['--font-h'] = style.getPropertyValue('--font-h').trim() || style.getPropertyValue('--font-d').trim();
     _liveValues['--font-b'] = style.getPropertyValue('--font-b').trim();
@@ -548,23 +576,123 @@ const ThemeCreatorView = (() => {
     });
   }
 
-  function destroy() {}
+  // Leaving the editor: a change that was not saved goes back to what the
+  // page had. It would be gone at the next start anyway, and until then it
+  // showed on every page with nothing to say it was not kept.
+  function destroy() {
+    const style = document.documentElement.style;
+    _edited.forEach((was, key) => {
+      if (was) style.setProperty(key, was);
+      else style.removeProperty(key);
+    });
+    _edited.clear();
+  }
 
   const _esc = Utils.esc;
+
+  // The saved settings, an entry for each theme:
+  //   { themes: { nice: { '--accent': '#ff00aa' }, matrix: { '--bg': ... } } }
+  // They belong to the theme they were saved on: over another theme they
+  // would mix two looks while Themes names only one. And with one entry for
+  // every theme, Save Settings on a second theme threw away the first's.
+  // An older save is one flat list of variables, with the theme it was
+  // saved on or, older still, without. It is read as the entry for that
+  // theme (the theme in use when none was recorded); `moved` says so.
+  function _readSaved() {
+    let raw;
+    try { raw = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null'); } catch { return null; }
+    if (!_isObj(raw)) return null;
+    if (_isObj(raw.themes)) return { store: raw, moved: false };
+    const { theme, ...vars } = raw;
+    const named = typeof theme === 'string' && theme ? theme : '';
+    if (!named) _dropFlattened(vars);
+    const id = named || _themeId();
+    return { store: { themes: { [id]: vars } }, moved: !!id };
+  }
+
+  // A save from before only the changes were kept holds all twelve colours
+  // the way the colour fields showed them: rgba() with its alpha dropped,
+  // and "none" or nothing as the field's default. A saved colour that is
+  // exactly that form of the theme's own value was never picked, so it
+  // goes and the theme's see-through value shows again. Where the page
+  // already has the saved value there is nothing to compare, and it stays.
+  function _dropFlattened(vars) {
+    const style = getComputedStyle(document.documentElement);
+    CSS_VARS.forEach(v => {
+      const own = style.getPropertyValue(v.key).trim();
+      let flat = own.startsWith('rgb') ? _rgbToHex(own) : own;
+      if (flat === 'none' || flat === '') flat = v.default;
+      if (vars[v.key] === flat && own !== flat) delete vars[v.key];
+    });
+  }
+
+  function _entryOf(store, id) {
+    const entry = Object.prototype.hasOwnProperty.call(store.themes, id) ? store.themes[id] : null;
+    return _isObj(entry) ? entry : null;
+  }
+
+  // The other one of a light and dark pair, or '' for a theme with one look.
+  function _twinOf(id) {
+    const pair = typeof Theme !== 'undefined' && Theme.pairOf ? Theme.pairOf(id) : null;
+    return pair ? (pair.light === id ? pair.dark : pair.light) : '';
+  }
+
+  // What a theme shows: its own entry, over the fonts and corner sizes of
+  // its twin where it has none of its own.
+  function _lookFor(store, id) {
+    const look = {};
+    const twin = _entryOf(store, _twinOf(id));
+    if (twin) SHAPE_VARS.forEach(k => { if (k in twin) look[k] = twin[k]; });
+    return Object.assign(look, _entryOf(store, id));
+  }
+
+  // Reset to Default is for the theme on screen: its entry goes, with the
+  // fonts and corner sizes its twin lends it, or they would still show.
+  // What other themes have saved stays.
+  function _forgetSaved(id) {
+    const read = _readSaved();
+    if (!read) return;
+    const { themes } = read.store;
+    delete themes[id];
+    const twin = _entryOf(read.store, _twinOf(id));
+    if (twin) SHAPE_VARS.forEach(k => delete twin[k]);
+    const left = Object.keys(themes).some(k => _isObj(themes[k]) && Object.keys(themes[k]).length);
+    try {
+      if (left) localStorage.setItem(LIVE_KEY, JSON.stringify(read.store));
+      else localStorage.removeItem(LIVE_KEY);
+    } catch { /* the look on screen is reset all the same */ }
+  }
 
   /** Restore saved GUI settings on app init (called from nice.js) */
   function restoreSaved() {
     try {
-      const saved = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null');
-      if (!saved) return;
+      const read = _readSaved();
+      if (!read) return;
+      // An older save is kept in the new form. If the write is refused
+      // (storage is full, and chats live there too) the settings are still
+      // applied below, and moved again at the next start.
+      if (read.moved) {
+        try { localStorage.setItem(LIVE_KEY, JSON.stringify(read.store)); } catch { /* applied this time anyway */ }
+      }
       // Only theme variables. The saved settings can arrive in an imported
       // file, and any other property here (display, visibility) would be
       // applied to the whole app.
-      for (const [key, value] of Object.entries(saved)) {
+      for (const [key, value] of Object.entries(_lookFor(read.store, _themeId()))) {
         if (!key.startsWith('--') || typeof value !== 'string' || value.length > 200) continue;
         document.documentElement.style.setProperty(key, value);
       }
     } catch { /* ignore */ }
+  }
+
+  // Another theme was picked. Theme.set has cleared the colours, fonts and
+  // radius it knows; the corner sizes set here go too, with any change that
+  // was not saved, and the new theme gets the settings saved for it.
+  if (typeof document !== 'undefined') {
+    document.addEventListener('nice:theme-change', () => {
+      OWN_VARS.forEach(k => document.documentElement.style.removeProperty(k));
+      _edited.clear();
+      restoreSaved();
+    });
   }
 
   return { title, render, destroy, restoreSaved };

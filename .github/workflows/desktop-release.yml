@@ -3,10 +3,11 @@ name: Desktop release
 # Builds the desktop app for Mac (Apple silicon and Intel disk images) and
 # Windows (x64 and Arm installers), then publishes them as one GitHub
 # release. Push a tag like desktop-v3.5.0, or run this workflow by hand with
-# the version. The files keep the same names in every release
-# (LaForge-mac-arm64.dmg, LaForge-mac-x64.dmg, LaForge-win-x64.exe,
-# LaForge-win-arm64.exe), so the download page's links to
-# releases/latest/download/ always get the newest build.
+# the version: from main, or from any branch as a dry run, which publishes
+# nothing. The desktop tests run first. The files keep the same names in
+# every release (LaForge-mac-arm64.dmg, LaForge-mac-x64.dmg,
+# LaForge-win-x64.exe, LaForge-win-arm64.exe), so the download page's links
+# to releases/latest/download/ always get the newest build.
 #
 # The Mac app is signed with the Developer ID and notarized (see Build), and
 # updates itself from the same address: each release also carries
@@ -44,6 +45,35 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
+      # Publishing makes this build the latest release: the download page
+      # serves it and signed Macs install it by themselves. So only main is
+      # published, or a desktop-v tag on a commit of main. Any branch can
+      # still be built to try it, with the dry run box ticked.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Publish only from main
+        env:
+          # Empty on a tag push, which has no inputs: that is not a dry run.
+          DRY_RUN: ${{ inputs.dry_run }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "A dry run publishes nothing, so any branch will do."
+            exit 0
+          fi
+          if [[ "$REF" != "refs/heads/main" && "$REF" != refs/tags/desktop-v* ]]; then
+            echo "::error::A release is published only from main or a desktop-v tag, not from $REF. To try a build from here, tick the dry run box."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_SHA is not on main, so it is not published. Merge it first, or tick the dry run box to try a build."
+            exit 1
+          fi
+          echo "$REF is on main."
+
       - name: Choose the version
         id: version
         env:
@@ -59,8 +89,32 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "tag=desktop-v$v" >> "$GITHUB_OUTPUT"
 
+  # The desktop tests, on the systems the app ships for (as ci.yml's desktop
+  # job): CI runs them only for main and its pull requests, and a release
+  # can be started from a commit it never saw.
+  test:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Desktop unit tests
+        run: npx vitest run desktop
+
   build:
-    needs: version
+    needs: [version, test]
     strategy:
       fail-fast: true
       matrix:

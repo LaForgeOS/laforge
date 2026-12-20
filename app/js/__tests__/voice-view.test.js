@@ -15,7 +15,11 @@
  *   - the centerpiece is put back over the stage when the menu opens or
  *     closes, since on a phone that slides the page without resizing it,
  *   - the tap that opens the screen, and any tap on it, takes the browser's
- *     leave to play sound; a tap elsewhere does not.
+ *     leave to play sound; a tap elsewhere does not,
+ *   - a microphone that is blocked or cannot be used is said in words that
+ *     fit where the app runs, and stays said once the conversation ended,
+ *   - Start shows only while no conversation runs, and a screen left during
+ *     the first download and come back to starts one conversation, not two.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -419,6 +423,57 @@ describe('VoiceView, when a turn goes wrong', () => {
   });
 });
 
+describe('VoiceView, when the microphone cannot be used', () => {
+  const status = () => el.querySelector('#voice-status');
+  // The engine reports the error, then ends the conversation.
+  const end = (code) => { engine.opts.onError(code); engine.state = 'off'; engine.opts.onState('off'); };
+  afterEach(() => { delete window.NiceDesktop; });
+
+  it('says no microphone could be used, and keeps saying it once the conversation has ended', async () => {
+    await open();
+    end('mic-missing');
+    expect(status().textContent).toBe('The microphone could not be used. Check that one is connected and no other app is holding it, then start again.');
+    expect(status().classList.contains('is-problem')).toBe(true);
+    expect(el.querySelector('#voice-start').hidden).toBe(false);
+  });
+
+  it('names the site for a blocked microphone on the web', async () => {
+    await open();
+    end('mic-blocked');
+    expect(status().textContent).toBe('The microphone is blocked. Allow it for this site, then start again.');
+  });
+
+  it.each([
+    ['darwin', 'The microphone is blocked. Allow La Forge in System Settings, under Privacy & Security, Microphone, then start again.'],
+    ['win32', 'The microphone is blocked. Allow La Forge in Settings, under Privacy & security, Microphone, then start again.'],
+    ['linux', 'The microphone is blocked. Allow La Forge in your system settings, then start again.'],
+  ])('names where to allow it in the desktop app, which has no site (%s)', async (platform, words) => {
+    window.NiceDesktop = { isDesktop: true, platform };
+    await open();
+    end('mic-blocked');
+    expect(status().textContent).toBe(words);
+    expect(status().classList.contains('is-problem')).toBe(true);
+  });
+});
+
+describe('VoiceView, its controls', () => {
+  it('follow the conversation: Start when it is off, the microphone button while it runs', async () => {
+    await open();
+    const start = el.querySelector('#voice-start'), mute = el.querySelector('#voice-mute');
+    expect(start.hidden).toBe(true);
+    expect(mute.hidden).toBe(false);
+    engine.state = 'off';
+    engine.opts.onState('off');
+    expect(start.hidden).toBe(false);
+    expect(mute.hidden).toBe(true);
+    // It runs again without Start having been clicked (a start that replaced another).
+    engine.state = 'listening';
+    engine.opts.onState('listening');
+    expect(start.hidden).toBe(true);
+    expect(mute.hidden).toBe(false);
+  });
+});
+
 describe('leave to play sound', () => {
   const prime = CoreVoice.prime;
   beforeEach(() => { prime.mockClear(); });
@@ -492,5 +547,59 @@ describe('VoiceView in the desktop app, where the words are made on the device',
     await open();
     expect(LocalHearing.load).not.toHaveBeenCalled();
     expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+  });
+
+  /* Leaving during the download and coming back: the router hands every
+     view the same container, so the first visit's wait must not start a
+     conversation of its own when the download ends. */
+  describe('left during the download, and come back to', () => {
+    let loads;
+    const tick = () => new Promise(r => setTimeout(r, 0));
+    beforeEach(() => {
+      loads = [];
+      LocalHearing.load = vi.fn(() => new Promise((res) => loads.push(res)));
+      // As the real engine does: a second start ends the first conversation.
+      VoiceEngine.start = vi.fn((opts) => {
+        if (engine.opts) engine.opts.onState('off');
+        engine.opts = opts; engine.state = 'listening'; opts.onState('listening');
+        return true;
+      });
+    });
+
+    it('starts one conversation, with the microphone button and no Start', async () => {
+      await open();
+      VoiceView.destroy();
+      await open();
+      expect(loads).toHaveLength(2);
+      loads.forEach(res => res());
+      await tick();
+      expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+      expect(el.querySelector('#voice-start').hidden).toBe(true);
+      expect(el.querySelector('#voice-mute').hidden).toBe(false);
+    });
+
+    it('starts none when the screen was left and not come back to', async () => {
+      await open();
+      VoiceView.destroy();
+      loads.forEach(res => res());
+      await tick();
+      expect(VoiceEngine.start).not.toHaveBeenCalled();
+    });
+
+    it('starts one when Start was clicked before leaving', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      LocalHearing.load = vi.fn(() => Promise.reject(new Error('offline')));
+      await open();
+      await tick();
+      LocalHearing.load = vi.fn(() => new Promise((res) => loads.push(res)));
+      el.querySelector('#voice-start').click();
+      VoiceView.destroy();
+      await open();
+      expect(loads).toHaveLength(2);
+      loads.forEach(res => res());
+      await tick();
+      expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
   });
 });

@@ -70,6 +70,71 @@ describe('TerminalPanel', () => {
     expect(term.blur).toHaveBeenCalledTimes(1);
   });
 
+  it('sends a large paste in pieces, in order, with what is typed after it behind', async () => {
+    const { term } = await mounted();
+    const big = Array.from({ length: 1200000 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('');
+    term.type(big);
+    term.type('ls\r');
+    await vi.waitFor(() => expect(host.write.mock.calls.at(-1)[1]).toBe('ls\r'));
+    const sent = host.write.mock.calls.map(c => c[1]);
+    expect(sent.length).toBeGreaterThan(2);
+    expect(sent.every(p => p.length <= 65536)).toBe(true);
+    expect(sent.slice(0, -1).join('')).toBe(big);
+    // Once it has gone, a key is sent at once again.
+    await flush();
+    term.type('x');
+    expect(host.write.mock.calls.at(-1)[1]).toBe('x');
+  });
+
+  it('stops a paste when its shell ends part-way', async () => {
+    const { term, panel } = await mounted();
+    host.write.mockImplementationOnce(async () => true).mockImplementationOnce(async () => { throw { code: 'ENOTERM' }; });
+    term.type('y'.repeat(300000));
+    await vi.waitFor(() => expect(panel.dataset.state).toBe('ended'));
+    expect(host.write).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the terminal font before it measures, but not for long', async () => {
+    let loaded;
+    const load = vi.fn(() => new Promise((r) => { loaded = r; }));
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { load } });
+    try {
+      TerminalPanel.mount(box, { key: 'f', label: 'Terminal' });
+      await flush();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(load.mock.calls[0][0]).toMatch(/^\d+(\.\d+)?px /);
+      expect(xterm.made.length ? box.querySelector('.xterm') : null).toBeNull();
+      loaded();
+      await flush();
+      expect(box.querySelector('.term-holder .xterm')).not.toBeNull();
+      // A font that never comes does not hold the terminal back for good.
+      TerminalPanel._reset();
+      box.innerHTML = '';
+      vi.useFakeTimers();
+      load.mockImplementation(() => new Promise(() => {}));
+      TerminalPanel.mount(box, { key: 'g', label: 'Terminal' });
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(box.querySelector('.term-holder .xterm')).not.toBeNull();
+    } finally { vi.useRealTimers(); delete document.fonts; }
+  });
+
+  it('fits once more when the first fit changed what fits', async () => {
+    const { term } = await mounted();
+    const fit = term._fit;
+    const before = fit.fits || 0;
+    // As when the font arrived between two measures: the rows no longer match.
+    fit.proposeDimensions = () => ({ cols: 80, rows: 20 });
+    const holder = box.querySelector('.term-holder');
+    Object.defineProperty(holder, 'clientWidth', { configurable: true, value: 600 });
+    Object.defineProperty(holder, 'clientHeight', { configurable: true, value: 400 });
+    document.dispatchEvent(new Event('nice:theme-change'));
+    expect(fit.fits).toBe(before + 2);
+    fit.proposeDimensions = () => ({ cols: term.cols, rows: term.rows });
+    const mid = fit.fits;
+    document.dispatchEvent(new Event('nice:theme-change'));
+    expect(fit.fits).toBe(mid + 1);
+  });
+
   it('sends what is typed to its shell and draws that shell\'s output only', async () => {
     const { term } = await mounted();
     term.type('ls\r');

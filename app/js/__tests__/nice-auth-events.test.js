@@ -1,0 +1,337 @@
+/**
+ * What the page does with the auth client's events (nice.js _initAuth).
+ * The client says SIGNED_IN far more often than someone signs in: each time
+ * the window is shown again, at start-up for a stored session, and in every
+ * tab when one tab hears it. Pinned here:
+ *   - only a sign-in made just now lands on the chat (or the page stashed
+ *     before signing in); a repeat leaves the page where it is,
+ *   - a sign-in handed back in the address still lands, though the client
+ *     reports it in INITIAL_SESSION first,
+ *   - a two-step sign-in lands once its code is given,
+ *   - an account signed out under the page is told so, with the sign-in
+ *     banner; a sign-out the page asked for stays quiet, the one at start-up
+ *     for a session that was not to be remembered included,
+ *   - a sign-out that ended the session reloads even if its call then failed.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi, onTestFinished } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+import { installViewMocks, loadModule } from './helpers/view-harness.js';
+
+installViewMocks();
+if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+loadModule('lib/two-step.js');
+const RealTwoStep = globalThis.TwoStep;
+loadModule('nice.js');
+
+const A = { id: 'u1', email: 'a@example.test' };
+const B = { id: 'u2', email: 'b@example.test' };
+const sess = (user) => ({ access_token: 'x.y.z', user });
+// A session token that says which level it has (aal1: password only).
+const token = (aal) => 'h.' + btoa(JSON.stringify({ sub: 'u1', aal })) + '.s';
+
+let fire;     // hands the page an auth event, as SB.auth.onAuthChange would
+let signOut;  // SB.auth.signOut
+
+// Starts the listener. `stored` is a session kept from an earlier visit.
+// `href` is what the address holds as the page starts.
+function start({ stored = false, twoStep = false, href = '' } = {}) {
+  if (stored) localStorage.setItem('nice-auth', JSON.stringify(sess(A)));
+  if (href) location.hash = href;
+  if (twoStep) { globalThis.TwoStep = RealTwoStep; RealTwoStep._test.reset(); }
+  else delete globalThis.TwoStep;
+  NICE._initAuth();
+}
+
+beforeEach(() => {
+  sessionStorage.clear();
+  fire = null;
+  signOut = vi.fn(async () => {});
+  globalThis.SB = {
+    client: null,
+    isReady: () => false,
+    db: () => ({ create: async () => ({}) }),
+    auth: {
+      onAuthChange: (fn) => { fire = (user, event, session) => fn(user, user ? (session || sess(user)) : null, event); },
+      // The start-up check is not what is tested here: it never answers.
+      getUser: () => new Promise(() => {}),
+      getSession: async () => null,
+      signOut,
+    },
+  };
+  globalThis.McpBridge = { watchAccount: () => {} };
+  globalThis.AuditLog = { log: vi.fn() };
+  globalThis.Notify = { send: vi.fn(), toast: vi.fn(), subscribePush: async () => null, load: vi.fn(), teardownRealtime: vi.fn() };
+  location.hash = '#/';
+});
+
+afterEach(() => { delete globalThis.TwoStep; });
+
+describe('a SIGNED_IN that is not a sign-in', () => {
+  it('leaves the page where it is when the window is shown again', () => {
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    location.hash = '#/models';
+    // Hidden then shown: the client checks its session and says SIGNED_IN.
+    fire(A, 'SIGNED_IN');
+    expect(location.hash).toBe('#/models');
+    location.hash = '#/chat/abc';
+    fire(A, 'TOKEN_REFRESHED');
+    fire(A, 'SIGNED_IN');
+    expect(location.hash).toBe('#/chat/abc');
+    expect(State.get('user')).toEqual(A);
+  });
+
+  it('leaves the page alone at start-up, when the stored session is announced before INITIAL_SESSION', () => {
+    sessionStorage.setItem('nice-auth-return', '#/code');
+    start({ stored: true });
+    location.hash = '#/settings';
+    fire(A, 'SIGNED_IN');
+    fire(A, 'INITIAL_SESSION');
+    expect(location.hash).toBe('#/settings');
+    // And a stash left from an earlier visit is not spent on it.
+    expect(sessionStorage.getItem('nice-auth-return')).toBe('#/code');
+  });
+
+  it('still leaves the page alone after the start-up check lost the account for a moment', () => {
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    // Supabase out of reach at start-up: the check clears the account in State.
+    State.set('user', null);
+    location.hash = '#/models';
+    fire(A, 'SIGNED_IN');
+    expect(location.hash).toBe('#/models');
+    expect(State.get('user')).toEqual(A);
+  });
+});
+
+describe('with the auth client the app ships', () => {
+  it('keeps the page when the window is hidden and shown again', async () => {
+    // The vendored client itself, with a stored session far from expiry, so
+    // it has no reason to use the network (and fails the test if it tries).
+    const here = dirname(fileURLToPath(import.meta.url));
+    const src = readFileSync(resolve(here, '../../vendor/supabase-js-2.119.2.js'), 'utf8');
+    const lib = new Function(src + '\n;return supabase;')();
+    const fetched = vi.fn(async () => { throw new Error('no network in this test'); });
+    vi.stubGlobal('fetch', fetched);
+    onTestFinished(() => vi.unstubAllGlobals());
+    const exp = Math.floor(Date.now() / 1000) + 86400;
+    const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    const jwt = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: A.id, exp, aal: 'aal1' }) + '.sig';
+    localStorage.setItem('nice-auth', JSON.stringify({ access_token: jwt, refresh_token: 'r', token_type: 'bearer', expires_in: 86400, expires_at: exp, user: A }));
+    // As lib/supabase.js makes it.
+    const client = lib.createClient('https://example.test', 'anon', { auth: { persistSession: true, storageKey: 'nice-auth', autoRefreshToken: true, detectSessionInUrl: true } });
+    onTestFinished(() => client.auth.stopAutoRefresh());
+    const events = [];
+    SB.auth.onAuthChange = (fn) => client.auth.onAuthStateChange((event, session) => { events.push(event); fn(session?.user || null, session, event); });
+    const settle = (ms) => new Promise(r => setTimeout(r, ms));
+
+    location.hash = '#/chat/abc';
+    NICE._initAuth();
+    await settle(150);
+    expect(events).toContain('INITIAL_SESSION');
+    expect(State.get('user')).toMatchObject({ id: A.id });
+    expect(location.hash).toBe('#/chat/abc');
+
+    events.length = 0;
+    location.hash = '#/models';
+    let vis = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
+    onTestFinished(() => { delete document.visibilityState; });
+    window.dispatchEvent(new Event('visibilitychange'));
+    await settle(50);
+    vis = 'visible';
+    window.dispatchEvent(new Event('visibilitychange'));
+    await settle(150);
+    // The client did say SIGNED_IN; the page stayed.
+    expect(events).toContain('SIGNED_IN');
+    expect(location.hash).toBe('#/models');
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe('a sign-in made just now', () => {
+  it('lands on the chat, or on the page stashed before signing in', () => {
+    start();
+    fire(null, 'INITIAL_SESSION');
+    location.hash = '#/models';
+    fire(A, 'SIGNED_IN');
+    expect(location.hash).toBe('#/');
+
+    fire(null, 'SIGNED_OUT');
+    location.hash = '#/profile';
+    sessionStorage.setItem('nice-auth-return', '#/chat/abc');
+    fire(B, 'SIGNED_IN');
+    expect(location.hash).toBe('#/chat/abc');
+    // Once: the same account announced again goes nowhere.
+    location.hash = '#/models';
+    fire(B, 'SIGNED_IN');
+    expect(location.hash).toBe('#/models');
+  });
+
+  it('lands after a stored session turned out to be no good', () => {
+    start({ stored: true });
+    fire(null, 'INITIAL_SESSION');
+    location.hash = '#/profile';
+    fire(A, 'SIGNED_IN');
+    expect(location.hash).toBe('#/');
+  });
+
+  it('lands when the sign-in comes back in the address, which INITIAL_SESSION reports first', () => {
+    // Google's return: no session stored when the page starts.
+    sessionStorage.setItem('nice-auth-return', '#/chat/abc');
+    start();
+    location.hash = '';
+    fire(A, 'INITIAL_SESSION');
+    expect(location.hash).toBe('');
+    fire(A, 'SIGNED_IN');
+    expect(location.hash).toBe('#/chat/abc');
+  });
+
+  it('lands on a sign-in that comes back in the address over a stored session that had gone stale', () => {
+    start({ stored: true, href: '#access_token=abc&refresh_token=r&token_type=bearer' });
+    // The client takes the tokens and clears the address; either order lands once.
+    location.hash = '';
+    fire(B, 'SIGNED_IN');
+    expect(location.hash).toBe('#/');
+    location.hash = '#/models';
+    fire(B, 'INITIAL_SESSION');
+    fire(B, 'SIGNED_IN');
+    expect(location.hash).toBe('#/models');
+  });
+
+  it('lands once a two-step account has given its code', () => {
+    const owes = { id: 'u1', email: 'a@example.test', factors: [{ factor_type: 'totp', status: 'verified' }] };
+    start({ twoStep: true });
+    fire(null, 'INITIAL_SESSION');
+    location.hash = '#/profile';
+    // Password accepted, code still owed: held back, nothing moves.
+    fire(owes, 'SIGNED_IN', { access_token: token('aal1'), user: owes });
+    expect(State.get('user')).toBeNull();
+    expect(location.hash).toBe('#/profile');
+    // The code is given: the client reports the stronger session.
+    fire(owes, 'MFA_CHALLENGE_VERIFIED', { access_token: token('aal2'), user: owes });
+    expect(State.get('user')).toEqual(owes);
+    expect(location.hash).toBe('#/');
+  });
+});
+
+describe('an account signed out under the page', () => {
+  it('is told so, and gets the sign-in banner', () => {
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    State.set('guestMode', false);
+    // Signed out of all devices from another one; a refused refresh token.
+    fire(null, 'SIGNED_OUT');
+    expect(State.get('user')).toBeNull();
+    expect(Notify.toast).toHaveBeenCalledTimes(1);
+    expect(Notify.toast.mock.calls[0].slice(0, 2)).toEqual(['You are signed out', 'Sign in again to see your chats.']);
+    expect(document.getElementById('guest-banner')).toBeTruthy();
+    expect(State.get('guestMode')).toBe(true);
+  });
+
+  it('says nothing when no account was showing', () => {
+    start();
+    fire(null, 'INITIAL_SESSION');
+    fire(null, 'SIGNED_OUT');
+    expect(Notify.toast).not.toHaveBeenCalled();
+    expect(document.getElementById('guest-banner')).toBeNull();
+  });
+
+  it('says nothing when the page asked for it, and is not left deaf by a sign-out that failed', async () => {
+    // NICE.signOut ends in a reload, which jsdom does not have and says so.
+    const vc = globalThis.jsdom.virtualConsole;
+    const said = vc.listeners('jsdomError');
+    vc.removeAllListeners('jsdomError');
+    onTestFinished(() => said.forEach(fn => vc.on('jsdomError', fn)));
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    signOut.mockImplementationOnce(async () => { fire(null, 'SIGNED_OUT'); });
+    await NICE.signOut();
+    expect(Notify.toast).not.toHaveBeenCalled();
+    expect(document.getElementById('guest-banner')).toBeNull();
+
+    // A sign-out that fails ends nothing, so a later one from elsewhere is news.
+    fire(A, 'SIGNED_IN');
+    signOut.mockImplementationOnce(async () => { throw new Error('no connection'); });
+    await expect(NICE.signOut()).rejects.toThrow('no connection');
+    fire(null, 'SIGNED_OUT');
+    expect(Notify.toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes a sign-out whose session ended though the server could not be told', async () => {
+    // With no connection the client drops this device's session, says
+    // SIGNED_OUT, and then fails. The account is out: reload as any sign-out.
+    const vc = globalThis.jsdom.virtualConsole;
+    const said = vc.listeners('jsdomError');
+    vc.removeAllListeners('jsdomError');
+    const reloads = vi.fn();
+    vc.on('jsdomError', reloads);
+    onTestFinished(() => { vc.removeAllListeners('jsdomError'); said.forEach(fn => vc.on('jsdomError', fn)); });
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    signOut.mockImplementationOnce(async () => { fire(null, 'SIGNED_OUT'); throw new Error('Failed to fetch'); });
+    await expect(NICE.signOut()).resolves.toBeUndefined();
+    expect(reloads).toHaveBeenCalledTimes(1);
+    expect(String(reloads.mock.calls[0][0]?.message)).toMatch(/navigation/);
+    expect(Notify.toast).not.toHaveBeenCalled();
+
+    // And a failure that ended nothing still throws, with no reload.
+    fire(A, 'SIGNED_IN');
+    signOut.mockImplementationOnce(async () => { throw new Error('no connection'); });
+    await expect(NICE.signOut({ scope: 'global' })).rejects.toThrow('no connection');
+    expect(reloads).toHaveBeenCalledTimes(1);
+    expect(State.get('user')).toEqual(A);
+  });
+
+  it('says nothing when the page clears the account itself before the client reports it', () => {
+    // Deleting an account, and the idle expiry: the page is already saying
+    // what happened, and "sign in again" would be wrong for a deleted one.
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    State.set('user', null);
+    fire(null, 'SIGNED_OUT');
+    expect(Notify.toast).not.toHaveBeenCalled();
+    expect(document.getElementById('guest-banner')).toBeNull();
+  });
+});
+
+describe('a session that was not to be remembered', () => {
+  // "Remember me" left unchecked: the next launch signs the account out.
+  const forget = () => localStorage.setItem(Utils.KEYS.ephemeralSession, '1');
+  const tick = () => new Promise(r => setTimeout(r));
+
+  it('is ended at start-up without a word, though the client shows the account first', async () => {
+    forget();
+    // As the client does it: the stored session is announced, then ended.
+    signOut.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      fire(A, 'SIGNED_IN');
+      fire(A, 'INITIAL_SESSION');
+      fire(null, 'SIGNED_OUT');
+    });
+    start({ stored: true });
+    await tick();
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(State.get('user')).toBeNull();
+    expect(Notify.toast).not.toHaveBeenCalled();
+    expect(document.getElementById('guest-banner')).toBeNull();
+
+    // The quiet is for that sign-out only: a later one from elsewhere is news.
+    fire(A, 'SIGNED_IN');
+    fire(null, 'SIGNED_OUT');
+    expect(Notify.toast).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not leave the page deaf when that sign-out fails or reports nothing', async () => {
+    forget();
+    signOut.mockImplementationOnce(async () => { throw new Error('Supabase not available'); });
+    start({ stored: true });
+    await tick();
+    fire(A, 'INITIAL_SESSION');
+    fire(null, 'SIGNED_OUT');
+    expect(Notify.toast).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // CommandPalette is loaded globally by setup.js
 
@@ -148,5 +148,68 @@ describe('CommandPalette chat search edges', () => {
     const results = CommandPalette._search('settings');
     expect(results[0].label).toBe('Settings');
     expect(results.some(r => r.path === '/chat/c2')).toBe(true);
+  });
+});
+
+describe('CommandPalette command ranking', () => {
+  // Voice and Remote are offered only on some devices; offer both here.
+  let had;
+  beforeEach(() => {
+    State._reset();
+    had = { cs: globalThis.ChatStore, ve: globalThis.VoiceEngine, rv: globalThis.RemoteView, nd: window.NiceDesktop };
+    globalThis.ChatStore = { projects: () => [], chats: () => [], messages: () => [] };
+    globalThis.VoiceEngine = { supported: () => true };
+    globalThis.RemoteView = {};
+    window.NiceDesktop = { isDesktop: true };
+  });
+  afterEach(() => {
+    const put = (o, k, v) => { if (v === undefined) delete o[k]; else o[k] = v; };
+    put(globalThis, 'ChatStore', had.cs);
+    put(globalThis, 'VoiceEngine', had.ve);
+    put(globalThis, 'RemoteView', had.rv);
+    put(window, 'NiceDesktop', had.nd);
+  });
+
+  const labels = (q) => CommandPalette._search(q).map(r => r.label);
+
+  it('lists only the page named by a plain word', () => {
+    expect(labels('code')).toEqual(['Code']);
+    expect(labels('alerts')).toEqual(['Alerts']);
+    expect(labels('docs')).toEqual(['Documentation']);
+    expect(labels('voice')).toEqual(['Voice']);
+    expect(labels('remote')).toEqual(['Remote']);
+    expect(labels('billing')).toEqual(['Billing']);
+    expect(labels('settings')).toEqual(['Settings']);
+    expect(labels('new chat')).toEqual(['New Chat']);
+  });
+
+  it('does not match letters scattered through the keywords', () => {
+    // c, o, d, e are all in Billing's keywords, in that order.
+    expect(labels('code')).not.toContain('Billing');
+    expect(labels('alerts')).not.toContain('Billing');
+  });
+
+  it('still finds a page by a keyword, whole or by its start', () => {
+    expect(labels('wallet')).toEqual(['Billing']);
+    expect(labels('notif')).toEqual(['Alerts']);
+    expect(labels('mcp')).toEqual(['Connectors']);
+    expect(labels('sign out')).toEqual(['Security']);
+  });
+
+  it('does not match a keyword from its middle', () => {
+    // "edit" is inside "credits" (Billing) and starts "Editor".
+    expect(labels('edit')).toEqual(['Theme Editor']);
+  });
+
+  it('puts a name match above a keyword match', () => {
+    // "chat" is in New Chat's name and in Home's keywords.
+    expect(labels('chat').slice(0, 2)).toEqual(['New Chat', 'Home']);
+    // "theme" is a whole word in two names and starts a third.
+    expect(labels('theme')).toEqual(['Theme Editor', 'Toggle Theme', 'Themes']);
+  });
+
+  it('still matches scattered letters in a name', () => {
+    expect(labels('stg')).toContain('Settings');
+    expect(labels('thed')).toContain('Theme Editor');
   });
 });

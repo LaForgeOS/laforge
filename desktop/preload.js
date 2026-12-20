@@ -3,7 +3,7 @@
  * Exposes safe APIs to the renderer process via contextBridge.
  */
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 async function call(channel, ...args) {
   const r = await ipcRenderer.invoke(channel, ...args);
@@ -19,9 +19,12 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
   platform: process.platform,
   isDesktop: true,
 
-  // Notification bridge
-  notify: (title, body) => {
-    ipcRenderer.send('desktop-notify', { title, body });
+  /** The page's zoom factor (1 at Actual Size), as View > Zoom In and Zoom Out set it. */
+  zoom: () => {
+    try {
+      const z = webFrame.getZoomFactor();
+      return Number.isFinite(z) && z > 0 ? z : 1;
+    } catch { return 1; }
   },
 
   // App version (passed in by main.js: a sandboxed preload cannot require files)
@@ -60,7 +63,8 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     /** opts.overwrite replaces an existing file that is not exact UTF-8 text, which is otherwise refused (EENCODING). Over a CRLF file, LF is written as CRLF unless opts.lineEndings is 'keep'. */
     write: (path, content, opts) => call('code:write', path, content, opts),
     edit: (path, oldText, newText, opts) => call('code:edit', path, oldText, newText, opts),
-    list: (path) => call('code:list', path),
+    /** Resolves to { path, entries: [{ name, type }], truncated }. opts.offset: how many entries to skip, to list on where a long folder was cut (truncated says more remain). */
+    list: (path, opts) => call('code:list', path, opts),
     search: (pattern, opts) => call('code:search', pattern, opts),
     /** opts.tag, a string or a number (anything else is EINVAL), comes back on every event of this run. */
     run: (command, opts) => call('code:run', command, opts),
@@ -140,8 +144,9 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     forward: () => call('browser:forward'),
     reload: () => call('browser:reload'),
     stop: () => call('browser:stop'),
-    /** { url, title, text, textCut, elements: [{ ref, role, name, href?, value?, placeholder?, checked? }], moreElements, scroll, status } */
-    read: () => call('browser:read'),
+    /** { url, title, text, textFrom, textCut, elements: [{ ref, role, name, href?, value?, placeholder?, checked? }], moreElements, scroll, status }
+     *  opts.from: how many characters of the text to skip, to read on where a long page was cut (textCut says how many are left). */
+    read: (opts) => call('browser:read', opts),
     /** opts.expectHost here, in type() and in key(): refuse unless the page is on this host:port when the input goes in. */
     click: (ref, opts) => call('browser:click', ref, opts),
     /** Types into the element with this ref (or wherever focus is, for null). opts: { clear, submit, expectHost }. */
@@ -186,20 +191,17 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     act: (action, input) => call('computer:act', action, input),
     /** The agent's turn is over: the "controlling your computer" bar goes. */
     end: () => call('computer:end'),
+    /** Code's own Stop: ends this page's action in flight, as the bar's Stop does. Nothing happens when none runs. */
+    stop: () => call('computer:stop'),
     /** A new turn: actions run again after a stop. */
     resume: () => call('computer:resume'),
     /** This session's actions: [{ at, action, app?, detail?, ok, error? }]. */
     log: () => call('computer:log'),
-    /** fn() when the user stops it (the bar's Stop or ⌘⇧Esc). Returns an unsubscribe. */
+    /** fn() when the user stops it (the bar's Stop, ⌘⇧Esc, or stop() above). Returns an unsubscribe. */
     onStopped: (fn) => {
       const listener = () => fn();
       ipcRenderer.on('computer:stopped', listener);
       return () => ipcRenderer.removeListener('computer:stopped', listener);
     },
   },
-
-  // Window controls
-  minimize: () => ipcRenderer.send('window-minimize'),
-  maximize: () => ipcRenderer.send('window-maximize'),
-  close: () => ipcRenderer.send('window-close'),
 });

@@ -223,20 +223,83 @@ const RemoteHost = (() => {
   const _code = () => (typeof CodeView !== 'undefined' && CodeView.remote) ? CodeView.remote : null;
   const _desktop = () => !!(window.NiceDesktop && window.NiceDesktop.isDesktop);
 
-  /* A snapshot as big as fits: the oldest messages go first. */
+  /* A snapshot as big as can be sent. What is measured is what goes out,
+     the bytes of its text: a thread in Russian or Japanese is two or three
+     bytes a character, and one counted in characters would be refused by
+     the channel, leaving the phone to say the computer isn't answering.
+     The oldest messages go first. A question Code is asking is kept ahead
+     of the thread: when one message is left and it is still too much, that
+     message and the live output are shortened, and the question last. */
+  const SNAP_BYTES = 85000;   // sealed, this stays under Remote.MAX_CHARS
+  const MARK = '\n…';
+  const _enc = new TextEncoder();
+  const _bytes = (v) => _enc.encode(JSON.stringify(v)).length;
+
+  // Shortens obj[key] until the snapshot fits or nothing is left of it.
+  // Returns how many characters were taken off.
+  function _trim(s, obj, key) {
+    let gone = 0;
+    for (let over = _bytes(s) - SNAP_BYTES; over > 0 && obj[key]; over = _bytes(s) - SNAP_BYTES) {
+      let text = String(obj[key]);
+      if (text.endsWith(MARK)) text = text.slice(0, -MARK.length);
+      const mine = _bytes(text);
+      // By its share of the bytes, and always by something.
+      const keep = Math.min(text.length - 1, Math.floor(text.length * Math.max(0, mine - over - 16) / mine * 0.97));
+      gone += text.length - Math.max(0, keep);
+      obj[key] = keep > 0 ? text.slice(0, keep) + MARK : '';
+    }
+    return gone;
+  }
+
   function _fit(snap) {
-    const s = { ...snap, thread: snap.thread.slice() };
-    while (s.thread.length > 1 && JSON.stringify(s).length > Remote.MAX_CHARS * 0.6) s.thread.shift();
+    const s = { ...snap, thread: (snap.thread || []).slice(), ask: snap.ask ? { ...snap.ask } : null };
+    while (s.thread.length > 1 && _bytes(s) > SNAP_BYTES) s.thread.shift();
+    if (_bytes(s) <= SNAP_BYTES) return s;
+    if (s.thread.length) {
+      const m = s.thread[0] = { ...s.thread[0] };
+      _trim(s, m, 'detail');
+      _trim(s, m, 'text');
+      if (_bytes(s) > SNAP_BYTES) s.thread = [];
+    }
+    _trim(s, s, 'out');
+    if (s.ask) {
+      const gone = _trim(s, s.ask, 'detail');
+      // The phone must know it is not shown all of what it is asked to allow.
+      if (gone) { s.ask.cut = true; s.ask.left = (Number(s.ask.left) || 0) + gone; }
+    }
     return s;
   }
 
+  const NOTHING = { folder: '', busy: false, thread: [], ask: null };
+  const _snapNow = () => { const code = _code(); return { t: 'snap', s: code ? _fit(code.snapshot()) : NOTHING }; };
+  const _kept = (id) => Remote.pairs().find(p => p.id === id && p.role === 'remote') || null;
+
+  // Only a phone that took up its pairing follows the work: a code still
+  // waiting to be scanned, or one cancelled, is sent nothing.
   async function _sendAll(body) {
-    for (const link of _links.values()) link.send(body);
+    for (const [id, link] of _links) {
+      const p = _kept(id);
+      if (p && !p.pending) link.send(body);
+    }
   }
 
   function _changed() { document.dispatchEvent(new CustomEvent(CHANGED)); }
 
+  // Stops listening for a pair and forgets it, without a word to the other side.
+  function _drop(id) {
+    const link = _links.get(id);
+    if (link) { link.close(); _links.delete(id); }
+    Remote.removePair(id);
+    _changed();
+  }
+
   async function _onBody(pair, body) {
+    // The pair as it is kept now, not as it was when this side joined: a
+    // code that ran out or was cancelled, or a pair that was removed,
+    // answers nothing at all, whoever is asking.
+    const kept = _kept(pair.id);
+    if (!kept || (kept.pending && kept.expires < Date.now())) { _drop(pair.id); return; }
+    Object.assign(pair, kept);
     const user = _user();
     // Only a phone signed in to this same account works this computer.
     if (!user || body.user !== user.id) {
@@ -265,27 +328,44 @@ const RemoteHost = (() => {
       if (!why && typeof Notify !== 'undefined') Notify.send({ title: 'Remote', message: `${pair.name} sent Code a message.`, type: 'info' });
       link.send({ t: 'sent', id: body.id || '', why });
     } else if (body.t === 'answer') {
-      if (code) code.answer(!!body.ok, !!body.always);
+      // The phone names the question it was shown, and Code takes the
+      // answer for that one only. An answer that names none is dropped.
+      const named = (typeof body.ask === 'string' && body.ask !== '') || typeof body.ask === 'number';
+      if (code && named) code.answer(!!body.ok, !!body.always, body.ask);
     } else if (body.t === 'stop') {
       if (code) code.stop();
     }
     // hello, get and everything else: the phone sees where things stand.
-    if (code) link.send({ t: 'snap', s: _fit(code.snapshot()) });
-    else link.send({ t: 'snap', s: { folder: '', busy: false, thread: [], ask: null } });
+    link.send(_snapNow());
+  }
+
+  // A phone that has been told this computer isn't answering hears as soon
+  // as it is: where Code stands, sent when the channel comes up.
+  function _greet(id) {
+    const link = _links.get(id);
+    const p = _kept(id);
+    if (link && p && !p.pending && _user()) link.send(_snapNow());
   }
 
   async function _join(pair) {
     if (_links.has(pair.id)) return;
-    const link = await Remote.connect(pair, (body) => _onBody(pair, body));
+    const link = await Remote.connect(pair, (body) => _onBody(pair, body), (s) => { if (s === 'live') _greet(pair.id); });
     _links.set(pair.id, link);
+    // The channel may have come up before the link was kept.
+    if (link.live) _greet(pair.id);
+  }
+
+  /** Drops codes no phone took up in time, and stops listening for them. */
+  function sweep() {
+    Remote.sweep();
+    for (const [id, link] of _links) if (!_kept(id)) { link.close(); _links.delete(id); }
   }
 
   /** Listens for every paired phone. Safe to call again after a change. */
   async function start() {
     if (!_desktop() || typeof SB === 'undefined' || !SB.client) return;
-    Remote.sweep();
+    sweep();
     const mine = Remote.pairs().filter(p => p.role === 'remote');
-    for (const [id, link] of _links) if (!mine.some(p => p.id === id)) { link.close(); _links.delete(id); }
     for (const p of mine) { try { await _join(p); } catch { /* tried again on the next start */ } }
     const code = _code();
     if (code && !_offWatch && _links.size) _offWatch = code.watch((snap) => _sendAll({ t: 'snap', s: _fit(snap) }));
@@ -299,9 +379,15 @@ const RemoteHost = (() => {
     const name = platform === 'darwin' ? 'your Mac' : platform === 'win32' ? 'your PC' : 'your computer';
     const made = Remote.newPairing({ name, userId: user.id });
     await start();
+    // The code stops working when its time is up, whether or not the
+    // Remote page is still open to sweep it.
+    setTimeout(() => { sweep(); _changed(); }, Remote.PAIR_MS + 1000);
     _changed();
     return made;
   }
+
+  /** Calls off a pairing code: nothing more is heard from it or sent to it. */
+  function cancel(id) { _drop(id); }
 
   function forget(id) {
     const link = _links.get(id);
@@ -310,5 +396,5 @@ const RemoteHost = (() => {
     _changed();
   }
 
-  return { start, pair, forget, CHANGED, _links };
+  return { start, pair, cancel, forget, sweep, CHANGED, _links };
 })();

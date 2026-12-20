@@ -1,0 +1,215 @@
+/**
+ * Connectors: a custom MCP server.
+ *
+ * The page drew a card for each catalogue entry and nothing else, so a
+ * server added with Add Custom MCP was saved and then shown nowhere: no
+ * card, no Disconnect. It was also saved as "connected" with no tools and
+ * nothing ever asked the server for them, so no chat could use it. And the
+ * form offered API Key, OAuth and Bearer Token with no field for one.
+ */
+
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import { installViewMocks, loadModule } from './helpers/view-harness.js';
+
+const mocks = installViewMocks();
+
+beforeAll(() => {
+  loadModule('views/integrations.js');
+});
+
+const ID = '11111111-2222-4333-8444-555555555555';
+const custom = (over = {}) => ({ id: ID, catalog_id: null, name: 'My Tools Server', server_url: 'https://mcp.example.com/sse?token=secret', status: 'connected', available_tools: [], ...over });
+const flush = () => new Promise(r => setTimeout(r));
+
+let el;
+let discover;
+let created;
+beforeEach(() => {
+  State._reset();
+  el = document.createElement('div');
+  document.body.innerHTML = '';
+  document.body.append(el);
+  created = [];
+  mocks.SB.db = () => ({
+    list: async () => [],
+    create: async (row) => { created.push(row); return { ...row, id: ID }; },
+    remove: async () => {},
+  });
+  // The gateway's answer: by default the server lists two tools, and
+  // McpBridge puts them on the row as the real one does.
+  discover = vi.fn(async (id) => {
+    const tools = [{ name: 'lookup' }, { name: 'send_note' }];
+    State.set('mcp_connections', State.get('mcp_connections').map(c => (c.id === id ? { ...c, available_tools: tools.map(t => t.name) } : c)));
+    return tools;
+  });
+  globalThis.McpBridge = { discoverTools: discover, toolsOn: (c) => c.available_tools || [] };
+});
+
+const cardFor = (name) => [...el.querySelectorAll('.mcp-catalog-card, .intg-list-row')]
+  .find(c => c.querySelector('.mcp-catalog-name, .intg-list-name')?.textContent.trim().startsWith(name));
+
+function fillForm(name, url) {
+  el.querySelector('#btn-add-custom-mcp').click();
+  el.querySelector('#mcp-name').value = name;
+  el.querySelector('#mcp-url').value = url;
+  el.querySelector('#mcp-custom-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+}
+
+describe('Connectors: a custom server has a card', () => {
+  it('draws a card with Disconnect for a row that matches no catalogue entry', () => {
+    State.set('mcp_connections', [custom()]);
+    IntegrationsView.render(el);
+    const card = cardFor('My Tools Server');
+    expect(card).toBeTruthy();
+    expect(el.querySelector('#intg-mcp-grid').contains(card)).toBe(true);
+    expect(card.querySelector('.mcp-disconnect-btn').dataset.connId).toBe(ID);
+    // The address shows the host only: the rest can carry an access token.
+    expect(card.textContent).toContain('mcp.example.com');
+    expect(card.textContent).not.toContain('secret');
+  });
+
+  it('draws it in the list view and keeps it through a search', () => {
+    State.set('mcp_connections', [custom()]);
+    IntegrationsView.render(el);
+    el.querySelector('#mcp-view-list').click();
+    expect(cardFor('My Tools Server').querySelector('.mcp-disconnect-btn').dataset.connId).toBe(ID);
+    const search = el.querySelector('#intg-mcp-search');
+    search.value = 'my tools';
+    search.dispatchEvent(new window.Event('input', { bubbles: true }));
+    expect(cardFor('My Tools Server')).toBeTruthy();
+    search.value = 'slack';
+    search.dispatchEvent(new window.Event('input', { bubbles: true }));
+    expect(cardFor('My Tools Server')).toBeFalsy();
+  });
+
+  it('does not run a name as markup', () => {
+    State.set('mcp_connections', [custom({ name: '<img src=x onerror=alert(1)>' })]);
+    IntegrationsView.render(el);
+    expect(el.querySelector('#intg-mcp-grid img')).toBeNull();
+    expect(el.querySelector('#intg-mcp-grid').textContent).toContain('<img src=x');
+  });
+
+  it('gives a catalogue row its own card and no second one', () => {
+    State.set('mcp_connections', [{ id: ID, catalog_id: 'google-gmail', name: 'Gmail', status: 'connected', available_tools: ['gmail_search'] }]);
+    IntegrationsView.render(el);
+    expect(el.querySelectorAll('.mcp-disconnect-btn')).toHaveLength(1);
+    expect(el.querySelector('[data-custom]')).toBeNull();
+  });
+
+  it('asks before disconnecting it, by its own name', () => {
+    State.set('mcp_connections', [custom()]);
+    IntegrationsView.render(el);
+    cardFor('My Tools Server').querySelector('.mcp-disconnect-btn').click();
+    expect(document.getElementById('disconnect-title').textContent).toBe('Disconnect My Tools Server?');
+    document.getElementById('disconnect-cancel').click();
+  });
+
+  it('offers to ask a server with no tools for them again', async () => {
+    State.set('user', { id: 'u1' });
+    State.set('mcp_connections', [custom()]);
+    IntegrationsView.render(el);
+    const card = cardFor('My Tools Server');
+    expect(card.textContent).toContain('No tools yet');
+    card.querySelector('.mcp-discover-btn').click();
+    await flush();
+    expect(discover).toHaveBeenCalledWith(ID);
+    expect(cardFor('My Tools Server').textContent).toContain('send_note');
+    expect(cardFor('My Tools Server').querySelector('.mcp-discover-btn')).toBeNull();
+  });
+});
+
+describe('Connectors: adding a custom server', () => {
+  beforeEach(() => {
+    State.set('user', { id: 'u1' });
+    State.set('mcp_connections', []);
+    IntegrationsView.render(el);
+  });
+
+  it('asks the server for its tools and says Connected once it has them', async () => {
+    fillForm('My Tools Server', 'https://mcp.example.com');
+    await flush();
+    expect(discover).toHaveBeenCalledWith(ID);
+    expect(State.get('mcp_connections')[0].available_tools).toEqual(['lookup', 'send_note']);
+    expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+    expect(mocks.Notify.send.mock.calls[0][0]).toMatchObject({ title: 'Custom MCP Connected', type: 'system' });
+    expect(cardFor('My Tools Server').querySelector('.mcp-disconnect-btn')).toBeTruthy();
+  });
+
+  it('does not say Connected when the server could not be reached', async () => {
+    discover.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+    fillForm('My Tools Server', 'https://mcp.example.com');
+    await flush();
+    const sent = mocks.Notify.send.mock.calls.map(c => c[0]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].type).toBe('error');
+    expect(sent[0].title + ' ' + sent[0].message).not.toMatch(/connected/i);
+    // It is saved, so it has a card to try again from or remove.
+    const card = cardFor('My Tools Server');
+    expect(card.querySelector('.mcp-discover-btn')).toBeTruthy();
+    expect(card.querySelector('.mcp-disconnect-btn')).toBeTruthy();
+  });
+
+  it('does not say Connected when the server lists no tools', async () => {
+    discover.mockResolvedValueOnce([]);
+    fillForm('My Tools Server', 'https://mcp.example.com');
+    await flush();
+    const sent = mocks.Notify.send.mock.calls.map(c => c[0]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].type).toBe('error');
+    expect(sent[0].title + ' ' + sent[0].message).not.toMatch(/is now connected/i);
+  });
+
+  it('offers no sign-in choice it has no field for, and no Stdio for a URL', async () => {
+    expect(el.querySelector('#mcp-auth')).toBeNull();
+    expect([...el.querySelectorAll('#mcp-transport option')].map(o => o.value)).toEqual(['streamable-http', 'sse']);
+    fillForm('My Tools Server', 'https://mcp.example.com');
+    await flush();
+    expect(created[0]).toMatchObject({ auth_type: 'none', transport: 'streamable-http' });
+  });
+});
+
+describe('Connectors: Find tools keeps the keyboard', () => {
+  it('leaves the focus on the card while it asks and after', async () => {
+    State.set('user', { id: 'u1' });
+    State.set('mcp_connections', [custom()]);
+    IntegrationsView.render(el);
+    let answer;
+    discover.mockImplementationOnce(() => new Promise(r => { answer = r; }));
+    const find = cardFor('My Tools Server').querySelector('.mcp-discover-btn');
+    find.focus();
+    find.click();
+    const asking = cardFor('My Tools Server').querySelector('.mcp-discover-btn');
+    expect(asking.textContent).toBe('Asking…');
+    expect(document.activeElement).toBe(asking);
+    // A second press while it asks does not ask twice.
+    asking.click();
+    expect(discover).toHaveBeenCalledTimes(1);
+    answer([]);
+    await flush();
+    const again = cardFor('My Tools Server').querySelector('.mcp-discover-btn');
+    expect(again.textContent).toBe('Find tools');
+    expect(document.activeElement).toBe(again);
+  });
+
+  // Signing in loads that account's saved servers in place of what is on
+  // the page, and this one was never saved: it has to be added again.
+  it('says a server added signed out is not saved, and to add it again after signing in', async () => {
+    IntegrationsView.render(el);
+    fillForm('My Tools Server', 'https://mcp.example.com/sse');
+    await flush();
+    expect(created).toHaveLength(0);
+    expect(State.get('mcp_connections')[0].id.startsWith('mc-')).toBe(true);
+    expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+    const toast = mocks.Notify.send.mock.calls[0][0];
+    expect(toast.title).toBe('My Tools Server is not saved');
+    expect(toast.message).toBe('You are signed out, so it is only on this page. Sign in, then add it again to use it in chats.');
+  });
+
+  it('has no Find tools for a server added signed out', () => {
+    State.set('mcp_connections', [custom({ id: 'mc-1700000000000' })]);
+    IntegrationsView.render(el);
+    const card = cardFor('My Tools Server');
+    expect(card.querySelector('.mcp-discover-btn')).toBeNull();
+    expect(card.querySelector('.mcp-disconnect-btn')).toBeTruthy();
+  });
+});

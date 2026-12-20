@@ -4,7 +4,9 @@
  *   - each account keeps its own notes, trimmed, capped, once each,
  *   - the prompt carries them while memory is on, and nothing when off,
  *   - Settings adds and forgets notes and turns memory off,
- *   - NICE remembers and forgets, and says so when memory is off or full.
+ *   - NICE remembers and forgets, and says so when memory is off or full,
+ *   - a note the device had no room to save is not reported as saved, and
+ *     the same goes for the Sync chats switch.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -42,6 +44,58 @@ describe('MemoryStore', () => {
     expect(MemoryStore.promptBlock()).toContain(`<user_memory>\n- [${item.id}] Shop is in Leeds\n</user_memory>`);
     MemoryStore.setEnabled(false);
     expect(MemoryStore.promptBlock()).toBe('');
+  });
+});
+
+describe('MemoryStore on a device whose storage is full', () => {
+  let real;
+  const full = () => {
+    real = localStorage.setItem;
+    localStorage.setItem = function () { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; };
+  };
+  afterEach(() => { if (real) { localStorage.setItem = real; real = null; } });
+  const told = () => Notify.send.mock.calls.map(c => c[0]).filter(n => n.type === 'error');
+
+  it('says a note was not saved, and does not hand it back as kept', () => {
+    full();
+    expect(MemoryStore.add('Shop is in Leeds')).toEqual({ error: 'storage' });
+    expect(MemoryStore.list()).toEqual([]);
+    expect(told()).toEqual([{ title: 'Memory not saved', message: 'This browser is out of storage, so the change to memory was not kept.', type: 'error' }]);
+  });
+
+  it('says so too for a note changed or forgotten, and leaves it as it was', () => {
+    const { item } = MemoryStore.add('Shop is in Leeds');
+    full();
+    expect(MemoryStore.update(item.id, 'Shop is in York')).toBeNull();
+    expect(MemoryStore.remove(item.id)).toBe(false);
+    expect(MemoryStore.list().map(x => x.text)).toEqual(['Shop is in Leeds']);
+    expect(told()).toHaveLength(2);
+  });
+
+  it('keeps notes from another device out of the notices: ChatSync tries those again', () => {
+    full();
+    expect(MemoryStore.applySync({ on: true, items: [{ id: 'm1', text: 'From the phone' }] })).toBe(false);
+    expect(told()).toEqual([]);
+    // Not notes at all: still a no, as before.
+    expect(MemoryStore.applySync({ items: 'nope' })).toBe(false);
+  });
+
+  it('does not report Sync chats as turned on when the switch could not be saved', () => {
+    loadModule('lib/chat-sync.js');
+    try {
+      full();
+      expect(ChatSync.setEnabled(true)).toBe(false);
+      expect(ChatSync.enabled()).toBe(false);
+      // And it says so, since the box in Settings stays as it was clicked.
+      expect(told()).toEqual([{ title: 'Sync chats not turned on', message: 'This browser is out of storage, so the switch could not be saved.', type: 'error' }]);
+      localStorage.setItem = real; real = null;
+      Notify.send.mockClear();
+      expect(ChatSync.setEnabled(true)).toBe(true);
+      expect(ChatSync.setEnabled(false)).toBe(true);
+      State.set('user', null);
+      expect(ChatSync.setEnabled(true)).toBe(false);
+      expect(told()).toEqual([]);
+    } finally { ChatSync._reset(); delete globalThis.ChatSync; }
   });
 });
 

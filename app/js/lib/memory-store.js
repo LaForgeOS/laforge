@@ -24,9 +24,20 @@ const MemoryStore = (() => {
     return { on: true, items: [] };
   }
 
+  // False when storage is full. Nothing is kept then, not even for this
+  // visit (every read is from storage), so the user is told; a write that
+  // came from another device (sync) is tried again by ChatSync instead.
   function _write(d, change) {
-    try { localStorage.setItem(_key(), JSON.stringify(d)); } catch { /* full: kept for this visit only */ }
+    let saved = true;
+    try { localStorage.setItem(_key(), JSON.stringify(d)); }
+    catch {
+      saved = false;
+      if ((!change || change.type !== 'sync') && typeof Notify !== 'undefined') {
+        Notify.send({ title: 'Memory not saved', message: 'This browser is out of storage, so the change to memory was not kept.', type: 'error' });
+      }
+    }
     if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent(EVENT, { detail: change || {} }));
+    return saved;
   }
 
   const _clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, ITEM_MAX);
@@ -42,7 +53,8 @@ const MemoryStore = (() => {
     _write(d, { type: 'enabled' });
   }
 
-  /** Adds a note: { item } or { error: 'empty' | 'full' }. The same note twice is kept once. */
+  /** Adds a note: { item } or { error: 'empty' | 'full' | 'storage' } ('storage':
+      the device had no room to save it). The same note twice is kept once. */
   function add(text, source) {
     const t = _clean(text);
     if (!t) return { error: 'empty' };
@@ -52,7 +64,7 @@ const MemoryStore = (() => {
     if (d.items.length >= MAX_ITEMS) return { error: 'full' };
     const item = { id: _id(), text: t, source: source === 'nice' ? 'nice' : 'user', created_at: new Date().toISOString() };
     d.items.push(item);
-    _write(d, { type: 'add', id: item.id });
+    if (!_write(d, { type: 'add', id: item.id })) return { error: 'storage' };
     return { item };
   }
 
@@ -62,16 +74,14 @@ const MemoryStore = (() => {
     const item = d.items.find(x => x.id === id);
     if (!item || !t) return null;
     item.text = t;
-    _write(d, { type: 'update', id });
-    return item;
+    return _write(d, { type: 'update', id }) ? item : null;
   }
 
   function remove(id) {
     const d = _read();
     if (!d.items.some(x => x.id === id)) return false;
     d.items = d.items.filter(x => x.id !== id);
-    _write(d, { type: 'remove', id });
-    return true;
+    return _write(d, { type: 'remove', id });
   }
 
   /** What the system prompt says of the user's notes, or '' with memory off or empty. */
@@ -87,7 +97,8 @@ const MemoryStore = (() => {
   /** The notes and the switch, as one item for another device. */
   function syncData() { return _read(); }
 
-  /** Notes from another device: kept if shaped like notes, capped, written as one change. */
+  /** Notes from another device: kept if shaped like notes, capped, written
+      as one change. False if they were not notes, or could not be saved. */
   function applySync(d) {
     if (!d || !Array.isArray(d.items)) return false;
     const seen = new Set();
@@ -95,8 +106,7 @@ const MemoryStore = (() => {
       .filter(x => x && typeof x.id === 'string' && typeof x.text === 'string' && _clean(x.text) && !seen.has(x.id) && seen.add(x.id))
       .slice(0, MAX_ITEMS)
       .map(x => ({ id: x.id, text: _clean(x.text), source: x.source === 'nice' ? 'nice' : 'user', ...(x.created_at ? { created_at: String(x.created_at) } : {}) }));
-    _write({ on: d.on !== false, items }, { type: 'sync' });
-    return true;
+    return _write({ on: d.on !== false, items }, { type: 'sync' });
   }
 
   return { EVENT, MAX_ITEMS, ITEM_MAX, list, enabled, setEnabled, add, update, remove, promptBlock, syncData, applySync };

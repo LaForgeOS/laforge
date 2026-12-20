@@ -26,6 +26,11 @@
 const CodeTools = (() => {
   const READ_LIMIT = 2000;          // lines per read unless the agent asks for a slice
   const OUTPUT_FOR_MODEL = 12000;   // characters of command output the model sees per stream
+  // Characters of a file one read gives the model. Every result stays in
+  // the conversation and is sent again with each step, so one read of a
+  // large file (the host allows 2 MB) could fill the model's context by
+  // itself. Past this the read stops at a line and says how to read on.
+  const READ_CHARS = 60000;
 
   // Commands the agent runs carry tags starting with this, so the Code view
   // can show their output and stop them.
@@ -87,14 +92,30 @@ const CodeTools = (() => {
         required: ['path'],
       },
       run: (h, input) => h.read(input.path, { offset: input.offset || 0, limit: input.limit || READ_LIMIT }).then(r => {
+        // Whole lines up to READ_CHARS; always at least the first.
+        let content = String(r.content == null ? '' : r.content);
+        let endLine = r.endLine;
+        let more = '';
+        if (content.length > READ_CHARS) {
+          const lines = content.split('\n');
+          let kept = 0, chars = 0;
+          while (kept < lines.length && (kept === 0 || chars + lines[kept].length + 1 <= READ_CHARS)) { chars += lines[kept].length + 1; kept++; }
+          if (kept < lines.length) {
+            content = lines.slice(0, kept).join('\n') + '\n';
+            if (content.length > READ_CHARS) content = content.slice(0, READ_CHARS);
+            endLine = r.startLine + kept - 1;
+            more = `Lines ${r.startLine} to ${endLine} of ${r.totalLines}: the rest did not fit in one read. Read on with offset ${endLine}.`;
+          }
+        }
         const notes = [
+          more,
           r.encoding === 'lossy' ? 'Not exact UTF-8: some bytes could not be shown. Do not rewrite this file with write_file.' : '',
           r.linesCut ? 'Some very long lines were cut.' : '',
         ].filter(Boolean);
         return {
-          path: r.path, startLine: r.startLine, endLine: r.endLine, totalLines: r.totalLines,
+          path: r.path, startLine: r.startLine, endLine, totalLines: r.totalLines,
           ...(notes.length ? { note: notes.join(' ') } : {}),
-          content: r.content,
+          content,
         };
       }),
     },
@@ -154,10 +175,13 @@ const CodeTools = (() => {
         properties: {
           path: { type: 'string', description: 'Path relative to the open folder' },
           content: { type: 'string', description: 'The full file content' },
+          overwrite: { type: 'boolean', description: 'Replace a file that is not UTF-8 text. Only after write_file refused without it and said to pass it (optional)' },
         },
         required: ['path', 'content'],
       },
-      run: (h, input) => h.write(input.path, input.content).then(r => ({ path: r.path, created: r.created, bytes: r.bytes })),
+      // The host refuses to write text over a file that is not exact UTF-8
+      // unless told to, and tells the model to pass this.
+      run: (h, input) => h.write(input.path, input.content, { overwrite: input.overwrite === true }).then(r => ({ path: r.path, created: r.created, bytes: r.bytes })),
     },
     {
       id: 'code-run',
@@ -242,7 +266,10 @@ const CodeTools = (() => {
   function approveSite(input, site) { if (input && typeof input === 'object') _approved.set(input, String(site || '')); }
   const _expect = (input) => (_approved.has(input) ? { expectHost: _approved.get(input) } : {});
 
-  const _pageState = (st) => ({ url: st.url, title: st.title, ...(st.status && st.status >= 400 ? { status: st.status } : {}), ...(st.error ? { error: st.error } : {}), ...(st.loading ? { loading: true } : {}) });
+  // `note`: the browser's own words (never the page's) for a call that
+  // left the page where it was: no earlier page to go back to, a load the
+  // user stopped.
+  const _pageState = (st) => ({ url: st.url, title: st.title, ...(st.status && st.status >= 400 ? { status: st.status } : {}), ...(st.error ? { error: st.error } : {}), ...(st.loading ? { loading: true } : {}), ...(st.note ? { note: String(st.note) } : {}) });
 
   const BROWSER_TOOLS = [
     {
@@ -260,16 +287,22 @@ const CodeTools = (() => {
       name: 'browser_read',
       api: 'browser',
       sideEffect: false,
-      description: 'Read the page open in the browser: its text and a list of the links, buttons and fields on it, each with a ref (like [12]) to pass to browser_click and browser_type. Refs last until the page changes; read again after a click or navigation.',
-      schema: { type: 'object', properties: {} },
-      run: (h) => h.read().then(r => {
+      description: 'Read the page open in the browser: its text and a list of the links, buttons and fields on it, each with a ref (like [12]) to pass to browser_click and browser_type. Refs last until the page changes; read again after a click or navigation. A long page\'s text comes in parts: pass from to read on where the last part ended.',
+      schema: { type: 'object', properties: { from: { type: 'number', description: 'Characters of the page\'s text to skip, to read a later part (optional)' } } },
+      // No `from`, or one that is no count: the page from its start, asked
+      // for as before.
+      run: (h, input) => (Number(input.from) > 0 ? h.read({ from: Math.floor(Number(input.from)) }) : h.read()).then(r => {
         _elements = new Map((r.elements || []).map(e => [String(e.ref), e]));
+        // Scrolling does not move the text a read returns, so the way to
+        // the rest is named: where this part ended, counted from the start.
+        const text = String(r.text == null ? '' : r.text);
+        const on = (Number(r.textFrom) || 0) + text.length;
         return {
           note: PAGE_NOTE,
           url: r.url, title: r.title,
           ...(r.status && r.status >= 400 ? { status: r.status } : {}),
           ...(r.error ? { error: r.error } : {}),
-          text: r.text + (r.textCut ? '\n… [' + r.textCut + ' more characters; scroll and read again for later parts]' : ''),
+          text: text + (r.textCut ? '\n… [' + r.textCut + ' more characters; call browser_read with from: ' + on + ']' : ''),
           elements: (r.elements || []).map(_elementLine).join('\n') + (r.moreElements ? '\n… ' + r.moreElements + ' more not listed' : ''),
           scroll: r.scroll,
         };
@@ -566,6 +599,31 @@ const CodeTools = (() => {
     return { kind: 'other', title: t.name };
   }
 
+  /**
+   * Why an edit, a write or a command cannot run as the model wrote it, in
+   * the desktop app's own words (desktop/code-host.js), or ''. For the
+   * approval gate: the user is not asked to allow a call that is refused
+   * as soon as it starts (no command, no path, no text; also what a
+   * cut-off call turns into). It only ever turns a call down: one this
+   * lets through is still checked by the desktop app when it runs.
+   */
+  function badCall(key, input) {
+    const t = get(key);
+    const i = input || {};
+    if (!t) return '';
+    if (t.id === 'code-run') return typeof i.command !== 'string' || !i.command.trim() ? 'Command is empty.' : '';
+    if (t.id !== 'code-write' && t.id !== 'code-edit') return '';
+    if (typeof i.path !== 'string') return 'Path must be a string.';
+    // The host reads an empty path as the folder itself, which is no file.
+    // Only the empty one: a name of spaces is a file's name there, and it
+    // writes it, so that call is asked about like any other.
+    if (!i.path) return 'Path is empty.';
+    if (t.id === 'code-write') return typeof i.content !== 'string' ? 'Content must be a string.' : '';
+    if (typeof i.old_text !== 'string' || typeof i.new_text !== 'string') return 'Old and new text must be strings.';
+    if (!i.old_text) return 'Old text is empty.';
+    return i.old_text === i.new_text ? 'Old and new text are the same.' : '';
+  }
+
   const _num = (v, dflt) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 10) / 10 : (dflt != null ? dflt : '?'));
   const _at = (i) => ' at (' + _num(i.x) + ', ' + _num(i.y) + ')';
   const _with = (m) => (m ? ' with ' + String(m) : '');
@@ -596,9 +654,30 @@ const CodeTools = (() => {
     } catch { return ''; }
   }
 
-  /** The words of a command that "always allow" remembers: its first two (e.g. "npm test", "git status"). */
+  const _progOf = (word) => String(word || '').split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
+  /* Programs whose second word names what they do (git status, npm test):
+     for these an allowance is a prefix, and later words may vary. Any other
+     program's arguments are what it acts on (rm tmp.log, cat README.md,
+     curl a URL), so its allowance is that exact command and nothing more. */
+  const SUBCOMMAND_PROGS = new Set(['git', 'npm', 'pnpm', 'yarn', 'bun', 'cargo', 'go', 'docker', 'kubectl', 'gh', 'pip', 'pip3',
+    'brew', 'dotnet', 'gradle', 'gradlew', 'mvn', 'composer', 'swift', 'rustup', 'poetry', 'uv', 'terraform', 'helm', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier']);
+  // Pairs whose third word is the real subcommand: "npm run build" must not
+  // cover "npm run deploy", nor "gh pr view" cover "gh pr merge".
+  const NESTED = (prog, second) => prog === 'gh' || second === 'run' || second === 'run-script' || (prog === 'docker' && second === 'compose');
+
+  /** What "always allow" remembers for a command: the words that name what
+      it does ("npm test", "git status", "npm run build"), or, for a program
+      with no subcommands, the whole command. */
   function commandPrefix(command) {
-    return String(command || '').trim().split(/\s+/).slice(0, 2).join(' ');
+    const words = String(command || '').trim().split(/\s+/).filter(Boolean);
+    const prog = _progOf(words[0]);
+    if (!SUBCOMMAND_PROGS.has(prog)) return words.join(' ');
+    return words.slice(0, NESTED(prog, String(words[1] || '').toLowerCase()) && words[2] && !/^-/.test(words[2]) ? 3 : 2).join(' ');
+  }
+
+  /** Whether the allowance for this command is the command itself, word for word. */
+  function remembersExactly(command) {
+    return !SUBCOMMAND_PROGS.has(_progOf(String(command || '').trim().split(/\s+/)[0]));
   }
 
   /* Keep these two lists and the canRemember cases in code-tools.test.js
@@ -613,7 +692,10 @@ const CodeTools = (() => {
   // Subcommands that run other code or set what later runs: npm exec,
   // pnpm dlx, git config (a pager or "!" alias is a shell command).
   const OPEN_ENDED_PAIRS = new Set(['npm exec', 'npm x', 'pnpm exec', 'pnpm dlx', 'yarn exec', 'yarn dlx', 'bun x', 'bun exec',
-    'git config', 'git -c', 'docker run', 'docker exec', 'kubectl exec']);
+    'git config', 'git -c', 'docker run', 'docker exec', 'kubectl exec', 'kubectl run',
+    // Their next words are a program to run.
+    'git bisect', 'git submodule', 'git rebase', 'git filter-branch', 'go run', 'cargo run', 'cargo install', 'uv run', 'poetry run',
+    'docker compose exec', 'docker compose run', 'gh extension', 'gh alias', 'gh api']);
 
   /* A command "always allow" may cover: one program and its arguments, with
      no shell operators, so "npm test && rm -rf ~" is never covered by an
@@ -631,22 +713,42 @@ const CodeTools = (() => {
     if (!isSimpleCommand(command)) return false;
     const words = String(command).trim().split(/\s+/);
     if (words.length < 2) return false;
-    const prog = words[0].split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
+    const prog = _progOf(words[0]);
     if (OPEN_ENDED.has(prog) || /^python\d/.test(prog) || /[=*?\[\]~'"]/.test(words[0] + words[1])) return false;
     if (OPEN_ENDED_PAIRS.has(prog + ' ' + words[1].toLowerCase())) return false;
+    if (words[2] && OPEN_ENDED_PAIRS.has(prog + ' ' + words[1].toLowerCase() + ' ' + words[2].toLowerCase())) return false;
     // A flag, in its Unix or Windows form (cmd /c), is asked about each time.
     return !/^[-/]/.test(words[1]);
   }
 
-  /** Whether an allowance for `prefix` covers `command`. */
+  /** Whether an allowance for `prefix` (from commandPrefix) covers `command`. */
   function prefixCovers(prefix, command) {
     if (!isSimpleCommand(command)) return false;
     const words = String(command).trim().split(/\s+/);
-    const want = String(prefix).split(' ');
-    return want.every((w, i) => words[i] === w);
+    const want = String(prefix).trim().split(/\s+/);
+    if (!want.every((w, i) => words[i] === w)) return false;
+    // No subcommands: only the very command that was allowed.
+    if (!SUBCOMMAND_PROGS.has(_progOf(want[0]))) return words.length === want.length;
+    // A nested pair allowed bare ("gh pr") covers nothing longer.
+    if (commandPrefix(command) !== want.join(' ')) return false;
+    // An option can turn a harmless subcommand into one that runs a
+    // program or writes a file (git grep --open-files-in-pager=./x.sh,
+    // git diff --output=…, go test -exec …), and no list of those is
+    // complete. So an allowance covers plain arguments only; anything
+    // with an option is asked about, unless it is the very command that
+    // was allowed (the Code view remembers that one whole) or the option
+    // follows a bare "--" and so goes to the script, not the program.
+    const rest = words.slice(want.length);
+    const bare = rest.indexOf('--');
+    return !(bare < 0 ? rest : rest.slice(0, bare)).some(w => w.startsWith('-'));
   }
 
-  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT,
+  /** A command as it is compared with one allowed whole: its words, single-spaced. */
+  function sameCommand(command) {
+    return String(command || '').trim().split(/\s+/).join(' ');
+  }
+
+  return { IDS, COMPUTER_IDS, TOOLS, AGENT_TAG, register, get, describe, badCall, tasksOf, MAX_TASKS, elementLabel, siteOf, approveSite, commandPrefix, remembersExactly, sameCommand, isSimpleCommand, canRemember, prefixCovers, READ_LIMIT, READ_CHARS,
     _test: { reset: () => { _elements = new Map(); } } };
 })();
 

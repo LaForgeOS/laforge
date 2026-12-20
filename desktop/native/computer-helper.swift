@@ -16,6 +16,7 @@
 
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import Foundation
 
 let ownPid = getpid()
@@ -59,35 +60,85 @@ func frontmostPid() -> pid_t? {
   return NSWorkspace.shared.frontmostApplication?.processIdentifier
 }
 
-// The app whose window is on top at a point, front to back as the window
-// server lists them. The menu bar belongs to the app in front.
+// The app that would get a click at a point. The menu bar belongs to the
+// app in front.
 func pidAt(_ p: CGPoint) -> pid_t? { return hitAt(p).pid }
+
+// The window a mouse-down at a point would hit, as the window server itself
+// decides it: its owner and its layer. The list of windows on screen can't
+// say this. Some cover the whole display and let every click through (the
+// Dock's, and Notification Center's while a banner shows), and the pointer
+// is a window too: going by the list, those were the app at every point
+// under them, and a click meant for the app beneath was asked about, and
+// approved, as theirs. nil when the window server names no window.
+var askedWindowServer = false
+func windowAt(_ p: CGPoint) -> (pid: pid_t, owner: String, layer: Int)? {
+  // AppKit asks the window server, and can only once its app object exists.
+  // Nothing shows for it: the helper has no Dock icon and never comes forward.
+  if !askedWindowServer { _ = NSApplication.shared.setActivationPolicy(.prohibited); askedWindowServer = true }
+  // AppKit counts up from the bottom of the main display, CGEvent down from its top.
+  let top = CGDisplayBounds(CGMainDisplayID()).height
+  let n = NSWindow.windowNumber(at: NSPoint(x: p.x, y: top - p.y), belowWindowWithWindowNumber: 0)
+  guard n > 0,
+        let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(n)) as? [[String: Any]],
+        let w = list.first, let owner = num(w[kCGWindowOwnerPID as String]) else { return nil }
+  return (pid_t(owner), w[kCGWindowOwnerName as String] as? String ?? "", Int(num(w[kCGWindowLayer as String]) ?? 0))
+}
 
 // The same, and whether the point is in the menu bar (the window server's
 // own window): its commands do what keys do, so the app says so.
 func hitAt(_ p: CGPoint) -> (pid: pid_t?, menuBar: Bool) {
-  let opts: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-  guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { return (nil, false) }
-  for w in list {
-    guard let b = w[kCGWindowBounds as String] as? NSDictionary,
-          let rect = CGRect(dictionaryRepresentation: b),
-          rect.contains(p) else { continue }
-    if let alpha = num(w[kCGWindowAlpha as String]), alpha <= 0.01 { continue }
-    guard let owner = num(w[kCGWindowOwnerPID as String]) else { continue }
-    let pid = pid_t(owner)
-    let ownerName = w[kCGWindowOwnerName as String] as? String ?? ""
-    if ownerName == "Window Server" { return (frontmostPid(), true) }
-    return (pid, false)
+  guard let w = windowAt(p) else { return (nil, false) }
+  // The desktop itself, whichever of its windows it is: Finder draws it.
+  if w.layer <= Int(CGWindowLevelForKey(.desktopIconWindow)) {
+    return (NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier, false)
   }
-  // The desktop itself: Finder draws it.
-  return (NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier, false)
+  if w.owner == "Window Server" { return (menuBarOwner(p) ?? frontmostPid(), true) }
+  return (w.pid, false)
+}
+
+// The menu bar is one window, but not one app's: the menus on the left are
+// the app in front's, and each item on the right (Wi-Fi, the clock, another
+// app's icon) belongs to the app that put it there. Accessibility says whose
+// the thing under the point is; nil when it can't (no permission yet, or
+// nothing there), and the caller falls back to the app in front.
+func menuBarOwner(_ p: CGPoint) -> pid_t? {
+  guard AXIsProcessTrusted() else { return nil }
+  let sys = AXUIElementCreateSystemWide()
+  AXUIElementSetMessagingTimeout(sys, 0.5)
+  var el: AXUIElement?
+  guard AXUIElementCopyElementAtPosition(sys, Float(p.x), Float(p.y), &el) == .success, let found = el else { return nil }
+  var pid: pid_t = 0
+  guard AXUIElementGetPid(found, &pid) == .success, pid > 0 else { return nil }
+  return pid
+}
+
+// The app that has the keyboard. That is the app in front, except when a
+// panel takes the keys without its app coming forward (Spotlight, a
+// launcher, a menu bar item's window): what is typed then goes to the
+// panel. Accessibility says which app it is; the app in front when it
+// can't say.
+func keyboardPid() -> pid_t? {
+  if AXIsProcessTrusted() {
+    let sys = AXUIElementCreateSystemWide()
+    AXUIElementSetMessagingTimeout(sys, 0.5)
+    var v: CFTypeRef?
+    if AXUIElementCopyAttributeValue(sys, kAXFocusedApplicationAttribute as CFString, &v) == .success,
+       let raw = v, CFGetTypeID(raw) == AXUIElementGetTypeID() {
+      var pid: pid_t = 0
+      if AXUIElementGetPid(raw as! AXUIElement, &pid) == .success, pid > 0 { return pid }
+    }
+  }
+  return frontmostPid()
 }
 
 // Refuses when the app that would get the input is not the one approved.
+// For the keyboard that is two questions, and both must name the approved
+// app: which app is in front, as it always was, and which app has the keys.
 func expect(_ req: [String: Any], at p: CGPoint?) throws {
   guard let want = num(req["expectPid"]) else { return }
-  let got = p != nil ? pidAt(p!) : frontmostPid()
-  if got == nil || Int(got!) != Int(want) {
+  let asked = p != nil ? [pidAt(p!)] : [frontmostPid(), keyboardPid()]
+  for got in asked where got == nil || Int(got!) != Int(want) {
     let name = got.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName } ?? "another app"
     throw Fail(message: "EMOVED:" + name)
   }
@@ -166,6 +217,54 @@ func scroll(_ p: CGPoint, dx: Int32, dy: Int32, _ f: CGEventFlags) {
   }
 }
 
+// A shortcut is a letter, not a place on the keyboard: "cmd+z" must press
+// the key that says Z, which sits elsewhere on a French or German keyboard
+// than on a US one, and anywhere at all on Dvorak. This is the key that
+// gives `ch` on a layout, with cmd held or not (Dvorak with QWERTY shortcuts
+// answers differently). The number pad is left out, so a digit or sign is
+// the main keyboard's or none. nil when the layout has no such key
+// unshifted: the caller then uses the US position.
+var layoutMaps: [String: [String: CGKeyCode]] = [:]
+let NUMBER_PAD: Set<Int> = [65, 67, 69, 71, 75, 76, 78, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92]
+
+func inputSource(_ id: String?) -> TISInputSource? {
+  guard let id = id else { return TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() }
+  let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
+  guard let list = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] else { return nil }
+  return list.first
+}
+
+func layoutKeyCode(_ ch: String, cmd: Bool, layout: String? = nil) -> CGKeyCode? {
+  guard let src = inputSource(layout) else { return nil }
+  var id = layout ?? ""
+  if layout == nil, let raw = TISGetInputSourceProperty(src, kTISPropertyInputSourceID) {
+    id = Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+  }
+  let cacheKey = id + (cmd ? "|cmd" : "|")
+  if layoutMaps[cacheKey] == nil {
+    var map: [String: CGKeyCode] = [:]
+    if let raw = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) {
+      let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+      data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
+        guard let kl = buf.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return }
+        let mods = UInt32(cmd ? (cmdKey >> 8) & 0xff : 0)
+        for code in 0..<127 where !NUMBER_PAD.contains(code) {
+          var dead: UInt32 = 0
+          var len = 0
+          var chars = [UniChar](repeating: 0, count: 4)
+          let err = UCKeyTranslate(kl, UInt16(code), UInt16(kUCKeyActionDown), mods, UInt32(LMGetKbdType()),
+                                   OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 4, &len, &chars)
+          guard err == noErr, len == 1, chars[0] > 0x20, chars[0] != 0x7f else { continue }
+          let s = String(utf16CodeUnits: chars, count: 1).lowercased()
+          if map[s] == nil { map[s] = CGKeyCode(code) }
+        }
+      }
+    }
+    layoutMaps[cacheKey] = map
+  }
+  return layoutMaps[cacheKey]?[ch.lowercased()]
+}
+
 func key(_ code: CGKeyCode, _ f: CGEventFlags) {
   let d = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)
   d?.flags = f
@@ -208,15 +307,23 @@ func axString(_ el: AXUIElement, _ attr: String) -> String? {
   return s
 }
 
-// What has the keyboard in the app in front: enough to tell a password or
-// card field. Empty when the app doesn't say.
-func focusInfo() -> [String: Any] {
+// What has the keyboard, in the app that has it: enough to tell a password
+// or card field. `none` when the app says that nothing has it. When the app
+// doesn't say (it isn't answering, or tells Accessibility nothing of its
+// fields) that is an error, not an empty answer: the app must not take it
+// for a field that is safe to type in.
+func focusInfo() throws -> [String: Any] {
   var info: [String: Any] = [:]
-  guard let pid = frontmostPid() else { return info }
+  guard let pid = keyboardPid() else { throw Fail(message: "No app has the keyboard.") }
   info["pid"] = Int(pid)
+  if let name = NSRunningApplication(processIdentifier: pid)?.localizedName { info["app"] = name }
   let app = AXUIElementCreateApplication(pid)
   var v: CFTypeRef?
-  guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v) == .success, let raw = v else { return info }
+  let err = AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &v)
+  if err == .noValue { info["none"] = true; return info }
+  guard err == .success, let raw = v, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+    throw Fail(message: "The app did not say which field has the keyboard.")
+  }
   let el = raw as! AXUIElement
   for (k, attr) in [("role", kAXRoleAttribute), ("subrole", kAXSubroleAttribute), ("title", kAXTitleAttribute),
                     ("description", kAXDescriptionAttribute), ("placeholder", kAXPlaceholderValueAttribute as String),
@@ -233,7 +340,7 @@ func focusInfo() -> [String: Any] {
 
 func findApp(_ name: String) -> URL? {
   // A name or a bundle id, never a path: only what is installed in the
-  // folders below can be opened.
+  // folders below, or is running, can be opened.
   if name.contains("/") || name.contains("..") { return nil }
   let ws = NSWorkspace.shared
   if name.contains("."), !name.contains("/"), let u = ws.urlForApplication(withBundleIdentifier: name) { return u }
@@ -254,6 +361,17 @@ func findApp(_ name: String) -> URL? {
       if let b = Bundle(url: url), let shown = (b.localizedInfoDictionary?["CFBundleDisplayName"] ?? b.infoDictionary?["CFBundleDisplayName"] ?? b.infoDictionary?["CFBundleName"]) as? String,
          shown.lowercased() == want { return url }
     }
+  }
+  // An app that is running, by the name it shows: Finder, and apps kept
+  // somewhere else (a folder inside Applications, say).
+  for app in ws.runningApplications where app.activationPolicy == .regular {
+    if let shown = app.localizedName, shown.lowercased() == want, let url = app.bundleURL, url.pathExtension == "app" { return url }
+  }
+  // Where Finder and a few of the system's own apps live (Archive Utility).
+  // Last, and by file name only, so a name finds an app in Applications first.
+  for d in ["/System/Library/CoreServices", "/System/Library/CoreServices/Applications"] {
+    let direct = URL(fileURLWithPath: d).appendingPathComponent(name.hasSuffix(".app") ? name : name + ".app")
+    if fm.fileExists(atPath: direct.path) { return direct }
   }
   return nil
 }
@@ -277,7 +395,7 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     let c = cursor()
     return ["x": Double(c.x), "y": Double(c.y)]
   case "focus":
-    return focusInfo()
+    return try focusInfo()
   case "resolve":
     guard let name = req["name"] as? String, !name.isEmpty, let url = findApp(name) else { throw Fail(message: "ENOAPP") }
     let b = Bundle(url: url)
@@ -321,11 +439,24 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
     for _ in 0..<times {
       for k in codes {
         guard let code = num(k["code"]) else { continue }
-        key(CGKeyCode(code), CGEventFlags(rawValue: UInt64(num(k["flags"]) ?? 0)))
+        let f = CGEventFlags(rawValue: UInt64(num(k["flags"]) ?? 0))
+        // `char`: the key is a letter, digit or sign, so it is found on the
+        // keyboard layout in use; `code` is where a US keyboard has it.
+        var use = CGKeyCode(code)
+        if let ch = k["char"] as? String, ch.count == 1, let found = layoutKeyCode(ch, cmd: f.contains(.maskCommand)) { use = found }
+        key(use, f)
         pause(25)
       }
     }
     return [:]
+  case "keycode":
+    // Which key gives a character on a layout (the one in use, or one named
+    // by its input source id). Presses nothing: the build's own check.
+    guard let ch = req["char"] as? String, ch.count == 1 else { throw Fail(message: "No char.") }
+    let layout = req["layout"] as? String
+    if layout != nil && inputSource(layout) == nil { throw Fail(message: "ENOLAYOUT") }
+    guard let code = layoutKeyCode(ch, cmd: req["holdCmd"] as? Bool ?? false, layout: layout) else { return [:] }
+    return ["code": Int(code)]
   case "type":
     try expect(req, at: nil)
     guard let text = req["text"] as? String else { throw Fail(message: "No text.") }
@@ -351,7 +482,15 @@ func handle(_ req: [String: Any]) throws -> [String: Any] {
 Thread.detachNewThread {
   while let line = readLine(strippingNewline: true) {
     guard let data = line.data(using: .utf8),
-          let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
+          let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+      // A line that can't be read (half an emoji in its text, say) still
+      // gets its answer when its id can be made out: the app waits for one.
+      if let m = line.range(of: "\"id\"\\s*:\\s*[0-9]+", options: .regularExpression),
+         let id = Int(line[m].split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) {
+        DispatchQueue.main.sync { send(["id": id, "ok": false, "error": "The request could not be read."]) }
+      }
+      continue
+    }
     let id = req["id"] ?? NSNull()
     DispatchQueue.main.sync {
       do {

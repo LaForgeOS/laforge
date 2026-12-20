@@ -121,7 +121,7 @@ function walk(dir) {
     if (!buf) continue;
     if (buf.includes(0)) { bump(SEARCH_COUNT.binary); continue; }
     bump(SEARCH_COUNT.files);
-    const lines = buf.toString('utf8').split(/\r?\n/);
+    const lines = buf.toString('utf8').replace(/^\ufeff/, '').split(/\r?\n/);
     if (lines[lines.length - 1] === '') lines.pop();
     for (let i = 0; i < lines.length; i++) {
       const m = re.exec(lines[i]);

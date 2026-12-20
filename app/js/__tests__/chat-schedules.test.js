@@ -22,6 +22,8 @@ loadModule('lib/chat-schedules.js');
 loadModule('views/scheduled.js');
 
 let schedules, runs, calls;
+let asked = []; // each read of a table: { name, from, lim }
+let failFrom = null; // a read that starts at this row fails
 function server() {
   const table = (name) => (name === 'chat_schedules' ? schedules : runs);
   return {
@@ -32,7 +34,7 @@ function server() {
       return { data: id, error: null };
     }),
     from: (name) => {
-      const q = { filters: [], lim: 1e9, op: 'select', row: null };
+      const q = { filters: [], lim: 1e9, from: 0, sort: [], op: 'select', row: null };
       const rowsNow = () => table(name).filter(r => q.filters.every(f => f(r)));
       const result = () => {
         if (q.op === 'insert') {
@@ -54,12 +56,17 @@ function server() {
           calls.push(['delete', name]);
           return { data: null, error: null };
         }
-        return { data: rowsNow().slice(0, q.lim).map(r => JSON.parse(JSON.stringify(r))), error: null };
+        const rows = rowsNow();
+        rows.sort((a, b) => q.sort.reduce((d, o) => d || String(a[o.by]).localeCompare(String(b[o.by])) * (o.up ? 1 : -1), 0));
+        asked.push({ name, from: q.from, lim: q.lim });
+        if (failFrom !== null && q.from === failFrom) return { data: null, error: { message: 'timeout' } };
+        return { data: rows.slice(q.from, q.from + q.lim).map(r => JSON.parse(JSON.stringify(r))), error: null };
       };
       const api = {
         select: () => api,
-        order: () => api,
+        order: (by, o) => { q.sort.push({ by, up: !o || o.ascending !== false }); return api; },
         limit: (n) => { q.lim = n; return api; },
+        range: (a, b) => { q.from = a; q.lim = b - a + 1; return api; },
         eq: (k, v) => { q.filters.push(r => r[k] === v); return api; },
         in: (k, vs) => { q.filters.push(r => vs.includes(r[k])); return api; },
         gte: (k, v) => { q.filters.push(r => String(r[k]) >= v); return api; },
@@ -79,7 +86,7 @@ const settle = async () => { for (let i = 0; i < 6; i++) await flush(); };
 const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
 
 beforeEach(() => {
-  schedules = []; runs = []; calls = [];
+  schedules = []; runs = []; calls = []; asked = []; failFrom = null;
   localStorage.clear();
   ChatStore._reset();
   ChatSchedules._reset();
@@ -168,6 +175,37 @@ describe('ChatSchedules: answers into chats', () => {
     runs.push(doneRun('r2', 1));
     expect(await ChatSchedules.deliver()).toBe(1);
     expect(ChatStore.messages(ChatStore.scheduleChatId('s1')).map(m => m.id)).toEqual(['r2:q', 'r2:a']);
+  });
+
+  it('puts the newest answers in when there are more finished runs than one read holds', async () => {
+    // 260 finished runs, one every two hours: r000 the oldest, r259 the newest.
+    const id = (i) => 'r' + String(i).padStart(3, '0');
+    runs = Array.from({ length: 260 }, (_, i) => doneRun(id(i), (260 - i) * 120));
+    // A device that has had none of them gets them all, oldest first.
+    expect(await ChatSchedules.deliver()).toBe(260);
+    const chatId = ChatStore.scheduleChatId('s1');
+    const got = () => ChatStore.messages(chatId).filter(m => m.role === 'assistant').map(m => m.id);
+    expect(got()).toEqual(Array.from({ length: 260 }, (_, i) => id(i) + ':a'));
+    // The next one to finish arrives though 200 older ones are still in the
+    // window.
+    runs.push(doneRun('r260', 1));
+    expect(await ChatSchedules.deliver()).toBe(1);
+    expect(got().at(-1)).toBe('r260:a');
+    // With nothing new, one read is enough to know it.
+    asked = [];
+    expect(await ChatSchedules.deliver()).toBe(0);
+    expect(asked).toEqual([{ name: 'chat_schedule_runs', from: 0, lim: 200 }]);
+    expect(got()).toHaveLength(261);
+  });
+
+  it('puts nothing in when a later read fails, so the older answers still come next time', async () => {
+    const id = (i) => 'r' + String(i).padStart(3, '0');
+    runs = Array.from({ length: 260 }, (_, i) => doneRun(id(i), (260 - i) * 120));
+    failFrom = 200;
+    expect(await ChatSchedules.deliver()).toBe(0);
+    expect(ChatStore.chat(ChatStore.scheduleChatId('s1'))).toBeFalsy();
+    failFrom = null;
+    expect(await ChatSchedules.deliver()).toBe(260);
   });
 
   it('signed out, does nothing', async () => {

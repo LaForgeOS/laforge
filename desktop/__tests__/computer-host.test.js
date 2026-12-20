@@ -5,7 +5,7 @@ import { EventEmitter } from 'events';
 
 const require = createRequire(import.meta.url);
 const C = require('../computer-host.js');
-const { barHtml, STOP_URL } = require('../computer-bar.js');
+const { barHtml, createBar, STOP_URL } = require('../computer-bar.js');
 
 const MBP = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 }, scaleFactor: 2 };
 
@@ -92,7 +92,14 @@ describe('coordinates', () => {
 describe('keys', () => {
   const F = C.FLAGS;
   it('reads shortcuts and key names the way models write them', () => {
-    expect(C.parseKeys('cmd+s')).toEqual([{ code: C.KEY_CODES.s, flags: F.cmd, label: 'cmd+s' }]);
+    expect(C.parseKeys('cmd+s')).toEqual([{ code: C.KEY_CODES.s, flags: F.cmd, label: 'cmd+s', char: 's' }]);
+    // A key named by what it types carries the character, for the helper
+    // to find on the keyboard in use; a named key does not, nor any on Windows.
+    expect(C.parseKeys('cmd+Z')[0]).toMatchObject({ char: 'z', flags: F.cmd });
+    expect(C.parseKeys('cmd+;')[0].char).toBe(';');
+    expect(C.parseKeys('Return')[0]).not.toHaveProperty('char');
+    expect(C.parseKeys('cmd+space')[0]).not.toHaveProperty('char');
+    expect(C.parseKeys('ctrl+s', 'win32')[0]).not.toHaveProperty('char');
     expect(C.parseKeys('Return')[0].code).toBe(36);
     expect(C.parseKeys('Enter')[0].code).toBe(36);
     expect(C.parseKeys('ctrl+shift+Tab')[0]).toMatchObject({ code: 48, flags: F.ctrl | F.shift });
@@ -105,9 +112,21 @@ describe('keys', () => {
     expect(C.parseKeys('ArrowUp')[0].code).toBe(126);
   });
 
-  it('takes a capital letter as that letter with shift, and cmd++ as cmd with plus', () => {
-    expect(C.parseKeys('cmd+T')[0]).toMatchObject({ code: C.KEY_CODES.t, flags: F.cmd | F.shift });
+  it('takes a capital letter on its own as that letter with shift, and cmd++ as cmd with plus', () => {
+    expect(C.parseKeys('T')[0]).toMatchObject({ code: C.KEY_CODES.t, flags: F.shift, text: 'T' });
+    expect(C.parseKeys('shift+T')[0].flags).toBe(F.shift);
     expect(C.parseKeys('cmd++')[0]).toMatchObject({ code: C.KEY_CODES['='], flags: F.cmd | F.shift });
+  });
+
+  it('reads a shortcut written with a capital as the shortcut, not with shift added: "Cmd+Q" is Quit, not Log Out', () => {
+    expect(C.parseKeys('Cmd+Q')[0]).toMatchObject({ code: C.KEY_CODES.q, flags: F.cmd, char: 'q' });
+    expect(C.parseKeys('cmd+T')[0].flags).toBe(F.cmd);
+    expect(C.parseKeys('Ctrl+C')[0].flags).toBe(F.ctrl);
+    expect(C.parseKeys('Alt+F')[0].flags).toBe(F.alt);
+    expect(C.parseKeys('Ctrl+S', 'win32')[0]).toMatchObject({ code: 0x53, flags: F.ctrl });
+    // Shift is still there when the shortcut says it.
+    expect(C.parseKeys('cmd+shift+T')[0].flags).toBe(F.cmd | F.shift);
+    expect(C.parseKeys('Cmd+Shift+Z')[0].flags).toBe(F.cmd | F.shift);
   });
 
   it('refuses unknown keys, bare modifiers and nothing, saying what to do', () => {
@@ -136,6 +155,10 @@ describe('which apps, and how', () => {
     expect(C.tierOf({ bundleId: 'com.microsoft.VSCode' }, own)).toBe('click');
     expect(C.tierOf({ bundleId: 'com.jetbrains.intellij' }, own)).toBe('click');
     expect(C.tierOf({ bundleId: 'dev.warp.Warp-Stable' }, own)).toBe('click');
+    // Shortcuts runs shell scripts, as Script Editor and Automator do.
+    expect(C.tierOf({ bundleId: 'com.apple.ScriptEditor2' }, own)).toBe('click');
+    expect(C.tierOf({ bundleId: 'com.apple.Automator' }, own)).toBe('click');
+    expect(C.tierOf({ bundleId: 'com.apple.shortcuts' }, own)).toBe('click');
     expect(C.tierOf({ bundleId: 'com.apple.TextEdit' }, own)).toBe('full');
     expect(C.tierOf({ name: 'Something with no bundle' }, own)).toBe('full');
   });
@@ -181,6 +204,33 @@ describe('what is never typed', () => {
     expect(C.hasCardNumber('4111 1111 1111 1112')).toBe(false);
     expect(C.hasCardNumber('Call 020 7946 0958')).toBe(false);
     expect(C.hasCardNumber('Hello from La Forge')).toBe(false);
+  });
+
+  it('still knows a card number however it is spaced, and with other numbers beside it', () => {
+    expect(C.hasCardNumber('4111111111111111')).toBe(true);
+    expect(C.hasCardNumber('card 4111-1111-1111-1111, exp 12/29')).toBe(true);
+    expect(C.hasCardNumber('4111 1111 1111 1111 123')).toBe(true);
+    expect(C.hasCardNumber('ref 99 4111 1111 1111 1111')).toBe(true);
+    expect(C.hasCardNumber('3782 822463 10005')).toBe(true);
+    expect(C.hasCardNumber('41 11 11 11 11 11 11 11')).toBe(true);
+    expect(C.hasCardNumber('6011000000000004 2029')).toBe(true);
+  });
+
+  it('does not take ordinary long numbers and lists of numbers for cards', () => {
+    expect(C.hasCardNumber('1734307200000 1734393600000')).toBe(false);
+    expect(C.hasCardNumber('tel 555 0100 555 0101 555 0102')).toBe(false);
+    expect(C.hasCardNumber('3.14159 26535 89793 23846')).toBe(false);
+    // A number too long for a card is not one, whatever its digits.
+    expect(C.hasCardNumber('id 4111111111111111000000')).toBe(false);
+    // Unbroken 18-digit ids: one in ten at the very most, where over half were refused.
+    let seed = 12345, refused = 0;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+    for (let i = 0; i < 200; i++) {
+      let id = String(1 + next() % 9);
+      while (id.length < 18) id += next() % 10;
+      if (C.hasCardNumber('Order ' + id)) refused++;
+    }
+    expect(refused).toBeLessThanOrEqual(20);
   });
 });
 
@@ -349,8 +399,8 @@ describe('the computer host', () => {
     await t.host.act('key', { keys: 'cmd+s', repeat: 2 });
     // One press a call, so the helper checks the app in front before each.
     expect(t.sent('key')).toEqual([
-      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd }], repeat: 1, expectPid: 101 },
-      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd }], repeat: 1, expectPid: 101 },
+      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd, char: 's' }], repeat: 1, expectPid: 101 },
+      { keys: [{ code: C.KEY_CODES.s, flags: C.FLAGS.cmd, char: 's' }], repeat: 1, expectPid: 101 },
     ]);
   });
 
@@ -643,6 +693,100 @@ describe('what the test round found', () => {
   });
 });
 
+describe('what the polish round found', () => {
+  const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  it('never cuts a character in half between pieces of typed text', async () => {
+    const t = setup();
+    // The 200th and 201st units are the two halves of one emoji.
+    const text = 'a'.repeat(199) + '\u{1F600}' + ' done';
+    await t.host.act('type', { text });
+    const pieces = t.sent('type').map(a => a.text);
+    expect(pieces.join('')).toBe(text);
+    expect(pieces.length).toBe(2);
+    for (const p of pieces) expect(LONE.test(p)).toBe(false);
+  });
+
+  it('never cuts a line break in two, which the Mac would press as two Returns', async () => {
+    const t = setup();
+    const text = 'a'.repeat(199) + '\r\nb';
+    await t.host.act('type', { text });
+    const pieces = t.sent('type').map(a => a.text);
+    expect(pieces.join('')).toBe(text);
+    for (const p of pieces) expect(p.endsWith('\r')).toBe(false);
+  });
+
+  it('never sends the helper half a character the model wrote by itself', async () => {
+    const t = setup();
+    await t.host.act('type', { text: 'x\ud83dy' });
+    expect(t.sent('type').map(a => a.text).join('')).toBe('x\ufffdy');
+  });
+
+  it('asks about a refused app again in the user\'s next turn, once', async () => {
+    const t = setup();
+    t.ask.mockResolvedValue(false);
+    await expect(t.host.act('click', { x: 1, y: 1 })).rejects.toMatchObject({ code: 'EDENIED' });
+    // Not again in the turn the user said no in.
+    await expect(t.host.act('click', { x: 1, y: 1 })).rejects.toMatchObject({ code: 'EDENIED' });
+    expect(t.ask).toHaveBeenCalledTimes(1);
+    // The user's next message: they may have changed their mind.
+    t.host.end();
+    t.host.resume();
+    t.ask.mockResolvedValue(true);
+    await t.host.act('click', { x: 1, y: 1 });
+    expect(t.ask).toHaveBeenCalledTimes(2);
+    expect(t.sent('click')).toHaveLength(1);
+    // What was allowed stays allowed.
+    t.host.resume();
+    await t.host.act('click', { x: 1, y: 1 });
+    expect(t.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('types nothing when the keyboard belongs to another app than the one in front', async () => {
+    const t = setup();
+    // A launcher's panel takes the keys without coming forward.
+    t.state.focus = { pid: 99, app: 'Spotlight', role: 'AXTextField' };
+    await expect(t.host.act('type', { text: 'hi' })).rejects.toMatchObject({ code: 'EMOVED', message: expect.stringContaining('Spotlight has the keyboard') });
+    await expect(t.host.act('key', { keys: 'a' })).rejects.toMatchObject({ code: 'EMOVED' });
+    expect(t.sent('type')).toEqual([]);
+    expect(t.sent('key')).toEqual([]);
+    // The app in front's own field is fine.
+    t.state.focus = { pid: 101, role: 'AXTextField' };
+    await t.host.act('type', { text: 'hi' });
+    expect(t.sent('type')).toHaveLength(1);
+  });
+
+  it('types nothing when the answer about the field names no field', async () => {
+    const t = setup();
+    // The app said nothing of what has the keyboard.
+    t.state.focus = { pid: 101 };
+    await expect(t.host.act('type', { text: 'hello' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    await expect(t.host.act('key', { keys: 'a' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    t.state.focus = {};
+    await expect(t.host.act('type', { text: 'hello' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    // A role with nothing in it names no field either.
+    for (const role of ['', '  ']) {
+      t.state.focus = { pid: 101, role };
+      await expect(t.host.act('type', { text: 'hello' })).rejects.toMatchObject({ code: 'EFOCUS' });
+      await expect(t.host.act('key', { keys: 'a' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    }
+    expect(t.sent('type')).toEqual([]);
+    expect(t.sent('key')).toEqual([]);
+    // The app saying that nothing has it is an answer.
+    t.state.focus = { pid: 101, none: true };
+    await t.host.act('type', { text: 'hello' });
+    expect(t.sent('type')).toHaveLength(1);
+  });
+
+  it('still refuses keys that spell a card number, with other keys before it or pressed twice', async () => {
+    const t = setup();
+    const card = '4 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1';
+    await expect(t.host.act('key', { keys: '1 2 3 Tab ' + card })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    await expect(t.host.act('key', { keys: card, repeat: 2 })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    expect(t.sent('key')).toEqual([]);
+  });
+});
+
 describe('the helper process, when it dies or is closed', () => {
   function fakeSpawn() {
     const made = [];
@@ -695,6 +839,27 @@ describe('the helper process, when it dies or is closed', () => {
 });
 
 describe('the bar', () => {
+  it('stays on every Space without turning La Forge into a background app with no Dock icon', () => {
+    const made = [];
+    class Win {
+      constructor(opts) { this.opts = opts; this.webContents = { on() {}, setWindowOpenHandler() {} }; made.push(this); }
+      setAlwaysOnTop() {}
+      setVisibleOnAllWorkspaces(...args) { this.spaces = args; }
+      on() {} loadURL() {} setBounds() {} showInactive() {} hide() {} destroy() {}
+    }
+    const bar = createBar({
+      BrowserWindow: Win,
+      screen: { getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1512, height: 944 } }) },
+      globalShortcut: { register: () => true, unregister() {} },
+      onStop() {},
+    });
+    bar.show();
+    expect(made).toHaveLength(1);
+    // Electron changes the whole app's type on this call unless told not to.
+    expect(made[0].spaces).toEqual([true, { visibleOnFullScreen: true, skipTransformProcessType: true }]);
+    bar.destroy();
+  });
+
   it('runs no script and stops by a link its window catches', () => {
     const html = barHtml();
     expect(html).not.toMatch(/<script/i);
@@ -747,6 +912,27 @@ describe('on Windows', () => {
   it('refuses a password field that UI Automation reports', () => {
     expect(C.sensitiveField({ secure: true, role: 'ControlType.Edit' })).toMatch(/password field/);
     expect(C.sensitiveField({ secure: false, role: 'ControlType.Edit', title: 'Text editor' })).toBeNull();
+  });
+
+  it('types where UI Automation read the field, whatever kind it is, and nowhere it read nothing', async () => {
+    const t = win();
+    // A control of a kind UI Automation has no name for is still a field
+    // that was read: the helper gives it a role all the same.
+    t.state.focus = { secure: false, role: 'ControlType.Custom' };
+    await t.host.act('type', { text: 'hi' });
+    expect(t.sent('type')).toHaveLength(1);
+    t.state.focus = { secure: true, role: 'ControlType.Edit' };
+    await expect(t.host.act('type', { text: 'hi' })).rejects.toMatchObject({ code: 'ESENSITIVE' });
+    // Nothing read: the helper says so, where it used to answer with nothing.
+    t.state.fail = ['focus', 'The app in front did not say which field has the keyboard.'];
+    await expect(t.host.act('type', { text: 'hi' })).rejects.toMatchObject({ code: 'EFOCUS' });
+    expect(t.sent('type')).toHaveLength(1);
+    // The helper's source, since it can't be built off Windows: a role for
+    // every element it read, and an error when it read none.
+    const cs = require('fs').readFileSync(require('path').join(__dirname, '..', 'native', 'computer-helper.cs'), 'utf8');
+    const focusInfo = cs.slice(cs.indexOf('static Dictionary<string, object> FocusInfo()'), cs.indexOf('/* ── Input'));
+    expect(focusInfo).toMatch(/r\["role"\] = c\.ControlType != null \? c\.ControlType\.ProgrammaticName : "ControlType\.Custom";/);
+    expect(focusInfo).toMatch(/if \(!read\) throw new Fail\(/);
   });
 
   it('sends the helper physical pixels and reads the pointer back in points', async () => {
@@ -806,5 +992,131 @@ describe('on Windows', () => {
     t.helper.call.mockImplementation(async (cmd) => (cmd === 'info' ? { trusted: true } : cmd === 'resolve' || cmd === 'frontmost' ? notepad : {}));
     expect(await t.host.act('open_app', { app: 'Notepad' })).toEqual({ done: true, app: 'Notepad', inFront: true });
     expect(t.ask).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Visual Studio Code calls itself "Code", the agent's own name. The question
+// (main.js) already names it by its file; what the model reads back must too,
+// or it is told "Code can't type in Code".
+describe('an app that is itself called Code', () => {
+  const vscode = { pid: 201, bundleId: 'com.microsoft.VSCode', name: 'Code', path: '/Applications/Visual Studio Code.app' };
+
+  it('goes by its file\'s name in refusals and results', async () => {
+    const t = setup();
+    t.state.at = vscode; t.state.front = vscode;
+    await expect(t.host.act('type', { text: 'x' })).rejects.toMatchObject({
+      code: 'EAPP', message: expect.stringMatching(/^Code can't type in Visual Studio Code\. /),
+    });
+    expect(await t.host.act('click', { x: 10, y: 10 })).toEqual({ done: true, app: 'Visual Studio Code' });
+    expect(t.host.approvedApps()).toEqual(['Visual Studio Code']);
+    // The user is still asked about the app as the helper gave it.
+    expect(t.ask.mock.calls[0][0]).toMatchObject({ name: 'Code', path: '/Applications/Visual Studio Code.app' });
+  });
+
+  it('does on Windows too, by its .exe (not run on Windows)', async () => {
+    const win = { pid: 202, name: 'Code', path: 'C:\\Program Files\\Microsoft VS Code\\Visual Studio Code.exe' };
+    const t = setup({ platform: 'win32' });
+    t.state.at = win; t.state.front = win;
+    expect(await t.host.act('click', { x: 10, y: 10 })).toEqual({ done: true, app: 'Visual Studio Code' });
+  });
+
+  it('keeps the name it has when the file says no more, and every other app keeps its own', async () => {
+    for (const [app, name] of [
+      [{ pid: 203, bundleId: 'com.microsoft.VSCode', name: 'Code', path: 'C:\\Users\\me\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe' }, 'Code'],
+      [{ pid: 204, bundleId: 'com.microsoft.VSCode', name: 'Code' }, 'Code'],
+      [{ pid: 205, bundleId: 'com.example.x', name: 'Xcode', path: '/Applications/Xcode-beta.app' }, 'Xcode'],
+    ]) {
+      const t = setup();
+      t.state.at = app; t.state.front = app;
+      expect(await t.host.act('click', { x: 10, y: 10 })).toEqual({ done: true, app: name });
+    }
+  });
+
+  // When it takes the mouse or keyboard from the approved app, the helper
+  // names it as it names itself, with no path. The host looks the app up.
+  // A helper that answers as the fake does, with `then` run after each call.
+  const after = (t, then) => {
+    const answer = t.helper.call.getMockImplementation();
+    t.helper.call.mockImplementation(async (cmd, args) => {
+      try { return await answer(cmd, args); } finally { then(cmd); }
+    });
+  };
+
+  it('goes by its file\'s name when it has taken the keyboard from the approved app', async () => {
+    const t = setup();
+    t.state.focus = { pid: 201, app: 'Code', role: 'AXTextArea' };
+    // It has come forward by the time the field is looked at.
+    after(t, (cmd) => { if (cmd === 'focus') t.state.front = vscode; });
+    await expect(t.host.act('type', { text: 'x' })).rejects.toMatchObject({
+      code: 'EMOVED', message: 'Visual Studio Code has the keyboard now, not TextEdit. Take a new screenshot before acting again.',
+    });
+    expect(t.sent('type')).toEqual([]);
+  });
+
+  it('is "Another app", never "Code", when the look finds another app, no path, or nothing', async () => {
+    for (const front of [null, { pid: 201, bundleId: 'com.microsoft.VSCode', name: 'Code' }, 'fails']) {
+      const t = setup();
+      t.state.focus = { pid: 201, app: ' code ', role: 'AXTextArea' };
+      // null: TextEdit is still in front (a panel took the keys without coming forward).
+      after(t, (cmd) => {
+        if (cmd !== 'focus') return;
+        if (front === 'fails') t.state.fail = ['frontmost', 'The computer-control helper did not answer.'];
+        else if (front) t.state.front = front;
+      });
+      await expect(t.host.act('type', { text: 'x' })).rejects.toMatchObject({
+        code: 'EMOVED', message: 'Another app has the keyboard now, not TextEdit. Take a new screenshot before acting again.',
+      });
+    }
+  });
+
+  it('goes by its file\'s name when it is found under a click meant for another app', async () => {
+    const t = setup();
+    // As the helper does: VS Code's window is there by the time of the click.
+    t.state.fail = ['click', 'EMOVED:Code'];
+    after(t, (cmd) => { if (cmd === 'click') t.state.at = vscode; });
+    await expect(t.host.act('click', { x: 10, y: 10 })).rejects.toMatchObject({
+      code: 'EMOVED', message: 'Visual Studio Code is there now, not the app this was meant for. Take a new screenshot before acting again.',
+    });
+    // Looked up where the click was meant to land.
+    const [click] = t.sent('click');
+    expect(t.sent('appAt')).toEqual([{ x: click.x, y: click.y }, { x: click.x, y: click.y }]);
+  });
+
+  it('goes by its file\'s name when it has come forward between key presses', async () => {
+    const t = setup();
+    t.state.fail = ['key', 'EMOVED:Code'];
+    after(t, (cmd) => { if (cmd === 'key') t.state.front = vscode; });
+    await expect(t.host.act('key', { keys: 'cmd+Tab' })).rejects.toMatchObject({
+      code: 'EMOVED', message: expect.stringMatching(/^Visual Studio Code is there now, /),
+    });
+  });
+
+  it('is "Another app" under a click or a key press when the look does not find it', async () => {
+    // The approved app is back under the point, and in front, by the time of the look.
+    for (const [action, input, cmd] of [['click', { x: 10, y: 10 }, 'click'], ['key', { keys: 'cmd+Tab' }, 'key']]) {
+      const t = setup();
+      t.state.fail = [cmd, 'EMOVED:Code'];
+      await expect(t.host.act(action, input)).rejects.toMatchObject({
+        code: 'EMOVED', message: 'Another app is there now, not the app this was meant for. Take a new screenshot before acting again.',
+      });
+    }
+    // And when the helper can't be asked.
+    const t = setup();
+    t.state.fail = ['click', 'EMOVED:Code'];
+    after(t, (cmd) => { if (cmd === 'click') t.state.fail = ['appAt', 'The computer-control helper did not answer.']; });
+    await expect(t.host.act('click', { x: 10, y: 10 })).rejects.toMatchObject({
+      code: 'EMOVED', message: expect.stringMatching(/^Another app is there now, /),
+    });
+  });
+
+  it('leaves every other app\'s name as the helper gave it, with no second look', async () => {
+    const t = setup();
+    t.state.fail = ['click', 'EMOVED:Xcode'];
+    await expect(t.host.act('click', { x: 10, y: 10 })).rejects.toMatchObject({ code: 'EMOVED', message: expect.stringMatching(/^Xcode is there now, /) });
+    expect(t.sent('appAt')).toHaveLength(1);
+    const k = setup();
+    k.state.focus = { pid: 99, app: 'Xcode', role: 'AXTextArea' };
+    await expect(k.host.act('type', { text: 'x' })).rejects.toMatchObject({ code: 'EMOVED', message: expect.stringMatching(/^Xcode has the keyboard now, not TextEdit\. /) });
+    expect(k.sent('frontmost')).toHaveLength(1);
   });
 });

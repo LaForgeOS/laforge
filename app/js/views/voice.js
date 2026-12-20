@@ -16,6 +16,11 @@ const VoiceView = (() => {
   const _attr = Utils.escAttr;
 
   let _el = null;
+  // Which showing of the screen this is. The router hands every view the
+  // same container, so a wait begun on one visit (the first download of a
+  // model) cannot tell by the element that the screen was left and opened
+  // again: it goes by this number.
+  let _run = 0;
   let _onKey = null;
   let _watch = null;     // ResizeObserver on the stage
   let _onResize = null;
@@ -45,6 +50,7 @@ const VoiceView = (() => {
 
   const ERRORS = {
     'mic-blocked': 'The microphone is blocked. Allow it for this site, then start again.',
+    'mic-missing': 'The microphone could not be used. Check that one is connected and no other app is holding it, then start again.',
     'speech-unreachable': 'Speech recognition could not be reached. Check the connection, then start again.',
     'hearing-unavailable': 'The speech model could not be downloaded. Check the connection, then start again.',
     'signed-out': 'Sign in to talk.',
@@ -55,6 +61,17 @@ const VoiceView = (() => {
     'voice-unavailable': 'The voice could not be played. The reply is on screen.',
     'voice-blocked': 'The browser is holding the sound back. Tap the screen once, then say it again. The reply is on screen.',
   };
+
+  // The desktop app has no site to allow the microphone for: it is allowed
+  // in the system's own settings, and the words say where.
+  function _micBlocked() {
+    const d = typeof window !== 'undefined' && window.NiceDesktop;
+    if (!d) return ERRORS['mic-blocked'];
+    const where = d.platform === 'darwin' ? 'System Settings, under Privacy & Security, Microphone'
+      : d.platform === 'win32' ? 'Settings, under Privacy & security, Microphone'
+      : 'your system settings';
+    return `The microphone is blocked. Allow La Forge in ${where}, then start again.`;
+  }
 
   // A browser, on a phone above all, plays no sound the user has not asked
   // for with a tap, and a reply comes seconds after the last one. The tap
@@ -71,6 +88,7 @@ const VoiceView = (() => {
   /* ── Render ── */
   function render(el) {
     _el = el;
+    const run = ++_run;
     el.classList.add('view-no-scroll');
     const name = _name();
     const can = typeof VoiceEngine !== 'undefined' && VoiceEngine.supported();
@@ -124,7 +142,7 @@ const VoiceView = (() => {
     el.querySelector('#voice-start')?.addEventListener('click', () => {
       if (!_signedIn()) { _begin(); return; }
       _showStart(false);
-      _ready().then((ok) => { if (ok && _el === el) _begin(); });
+      _ready().then((ok) => { if (ok && _run === run) _begin(); });
     });
     el.querySelector('#voice-pick')?.addEventListener('click', () => _togglePicker());
     el.querySelector('#voice-picker')?.addEventListener('click', _onPick);
@@ -146,7 +164,7 @@ const VoiceView = (() => {
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
     if (!_signedIn()) { _say(ERRORS['signed-out']); _showStart(true); return; }
-    _ready().then((ok) => { if (ok && _el === el) _begin(); });
+    _ready().then((ok) => { if (ok && _run === run) _begin(); });
   }
 
   // A model made to run on the device is fetched the first time it is
@@ -156,14 +174,14 @@ const VoiceView = (() => {
   // that will not load is not waited for: the conversation goes on, and
   // the reply stays on screen.
   async function _ready() {
-    const el = _el;
+    const run = _run;
     if (VoiceEngine.hearsLocally && VoiceEngine.hearsLocally() && typeof LocalHearing !== 'undefined' && !LocalHearing.loaded()) {
       _say('Getting ready to hear you…');
       try {
-        await LocalHearing.load((pct) => { if (_el === el) _say(`Getting ready to hear you… ${Math.round(pct)}%`); });
+        await LocalHearing.load((pct) => { if (_run === run) _say(`Getting ready to hear you… ${Math.round(pct)}%`); });
       } catch (e) {
         console.warn('[NICE] speech model did not load:', e && e.message ? e.message : e);
-        if (_el === el) { _say(ERRORS['hearing-unavailable'], true); _showStart(true); }
+        if (_run === run) { _say(ERRORS['hearing-unavailable'], true); _showStart(true); }
         return false;
       }
     }
@@ -271,7 +289,8 @@ const VoiceView = (() => {
       mute.setAttribute('aria-label', off ? 'Turn the microphone on' : 'Turn the microphone off');
       mute.classList.toggle('is-off', off);
     }
-    if (state === 'off') _showStart(true);
+    // The controls follow the conversation: Start only while none runs.
+    _showStart(state === 'off');
     _paintPick();
     _fatal = false;
   }
@@ -280,9 +299,9 @@ const VoiceView = (() => {
   let _problem = false; // one the conversation carries on after: up until the user speaks
   function _onError(code) {
     if (code === 'stopped') return; // the user spoke over it: nothing to say
-    _fatal = code === 'mic-blocked' || code === 'speech-unreachable';
+    _fatal = code === 'mic-blocked' || code === 'mic-missing' || code === 'speech-unreachable';
     _problem = !_fatal;
-    _say(ERRORS[code] || ERRORS['no-reply'], true);
+    _say(code === 'mic-blocked' ? _micBlocked() : (ERRORS[code] || ERRORS['no-reply']), true);
   }
 
   /* ── Choosing the voice ──
@@ -436,6 +455,7 @@ const VoiceView = (() => {
   }
 
   function destroy() {
+    _run++;
     if (typeof VoiceEngine !== 'undefined') VoiceEngine.stop();
     if (_onKey) document.removeEventListener('keydown', _onKey);
     if (_onResize) window.removeEventListener('resize', _onResize);

@@ -196,5 +196,5 @@ const PromptBuilder = (() => {
     return blocks.join('\n\n');
   }
 
-  return { build };
+  return { build, today: _todayLine };
 })();

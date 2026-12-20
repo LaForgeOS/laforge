@@ -97,12 +97,14 @@ const VaultView = (() => {
     _bindEvents(el);
     // The key lists say which cards can pay with a key: draw again once
     // they are in (a no-op when already loaded).
-    if (_hasOwnKeys()) OwnKeys.load(); // cached once loaded
+    if (_hasOwnKeys()) OwnKeys.load(); // cached once loaded; a list that failed is asked for again, paced
   }
 
   /* ── Paying with the user's own key (desktop app, OwnKeys) ───── */
   const _hasOwnKeys = () => typeof OwnKeys !== 'undefined' && OwnKeys.available();
-  const _typingKey = () => !!(_el && [..._el.querySelectorAll('.vault-key-form input, .vault-server-form input, .vault-server-form select')].some(i => (i.tagName === 'INPUT' && i.value) || i === document.activeElement));
+  // A field still as it was drawn is not one being typed in: the Add server
+  // form opens with its preset's name and address already filled.
+  const _typingKey = () => !!(_el && [..._el.querySelectorAll('.vault-key-form input, .vault-server-form input, .vault-server-form select')].some(i => (i.tagName === 'INPUT' && i.value !== i.defaultValue) || i === document.activeElement));
 
   /* Under a card's switch: in the desktop app with a key for its maker,
      "Pay with" La Forge tokens or that key; on the website, where keys
@@ -112,10 +114,12 @@ const VaultView = (() => {
     if (typeof OwnKeys === 'undefined' || !ModelCatalog.ownTwin || !ModelCatalog.ownTwin(model.id)) return '';
     const maker = OwnKeys.twinMaker(model.id);
     if (!_hasOwnKeys()) return `<p class="vault-pay-note">Use your own ${_esc(maker)} key in the desktop app</p>`;
-    // Until the desktop app says which keys it has, nothing to offer yet.
-    if (!OwnKeys.checked()) return '';
     const provider = ModelCatalog.ownTwin(model.id).provider;
     const hasKey = OwnKeys.providerList().some(p => p.id === provider && p.hasKey);
+    // Until the desktop app says which keys it has, nothing to offer yet;
+    // nor for a maker whose key's models are still being read. The lists
+    // come in one by one, so a card does not wait on some other server.
+    if (!OwnKeys.checked() && (!OwnKeys.providerList().length || (hasKey && !OwnKeys.groups().has(provider)))) return '';
     const blocked = OwnKeys.blocked(model.id);
     // A key that doesn't list this model: nothing to pay with here.
     if (hasKey && !OwnKeys.twin(model.id) && !blocked) return '';
@@ -167,6 +171,16 @@ const VaultView = (() => {
     { id: 'other', label: 'Other', base: '' },
   ];
 
+  /* Reads the lists again (OwnKeys.load(true)). On every server, since a
+     model pulled or loaded there after the app opened shows only once its
+     list is read again; and on anything whose list failed (a server that
+     was not running yet, no network when the app opened), where it reads
+     "Try again". */
+  const _refreshBtn = (p, failed, what) => `<button type="button" class="btn btn-sm" data-key-refresh="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr(failed ? 'Try ' + what + ' again' : 'Refresh the models of ' + p.label)}">${failed ? 'Try again' : 'Refresh'}</button>`;
+
+  /* Under the list, a line says where a server's models are switched on
+     for the chat: the row says "2 models", and nothing else on this page
+     tells why the chat's menu does not have them yet. */
   function _renderServers() {
     if (!OwnKeys.canAddEndpoints || !OwnKeys.canAddEndpoints()) return '';
     const servers = OwnKeys.providerList().filter(p => p.custom);
@@ -174,12 +188,13 @@ const VaultView = (() => {
       const g = OwnKeys.groups().get(p.id);
       const status = g && g.error ? `<span class="status-dot dot-r" aria-hidden="true"></span>${_esc(g.error)}`
         : g ? `<span class="status-dot dot-g" aria-hidden="true"></span>${g.models.length} ${g.models.length === 1 ? 'model' : 'models'}${p.keyed ? ' · key saved' : ''}`
-        : '';
+        : 'Checking…';   // its list has not come back yet
       return `
           <div class="vault-key-row" data-provider="${Utils.escAttr(p.id)}">
             <div class="vault-key-hd">
               <span class="vault-key-name vault-server-name">${_esc(p.label)}<span class="vault-server-base">${_esc(p.base)}</span></span>
               <span class="vault-key-status">${status}</span>
+              ${_refreshBtn(p, !!(g && g.error), p.label)}
               <button type="button" class="btn btn-sm" data-key-remove="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr('Remove ' + p.label)}">Remove</button>
             </div>
           </div>`;
@@ -189,7 +204,8 @@ const VaultView = (() => {
         <div class="vault-section">
           <div class="vault-section-hdr"><h3 class="vault-section-title" aria-level="2">Your own servers</h3></div>
           <p class="vault-stacks-intro">Run models on this computer with Ollama, LM Studio or llama.cpp, or connect any server that speaks OpenAI's API, on your network or in the cloud. Requests go straight from this computer to the server. Nothing passes through La Forge, and there is nothing to pay us.</p>
-          ${rows ? `<div class="vault-key-list">${rows}</div>` : ''}
+          ${rows ? `<div class="vault-key-list">${rows}</div>
+          <p class="vault-subsection-note">To use a server's models in the chat, switch them on at the bottom of the <a href="#/models">Models page</a>, under "From your keys and servers". Code lists them all.</p>` : ''}
           <form class="vault-server-form" novalidate>
             <div class="vault-server-grid">
               <label class="vault-key-label" for="vault-server-kind">Server</label>
@@ -216,23 +232,28 @@ const VaultView = (() => {
       const g = OwnKeys.groups().get(p.id);
       const status = !p.hasKey ? ''
         : g && g.error ? `<span class="status-dot dot-r" aria-hidden="true"></span>${_esc(g.error)}`
-        : `<span class="status-dot dot-g" aria-hidden="true"></span>Key saved${g ? ` · ${g.models.length} ${g.models.length === 1 ? 'model' : 'models'}` : ''}`;
+        : `<span class="status-dot dot-g" aria-hidden="true"></span>Key saved · ${g ? `${g.models.length} ${g.models.length === 1 ? 'model' : 'models'}` : 'Checking…'}`;
       return `
           <div class="vault-key-row" data-provider="${Utils.escAttr(p.id)}">
             <div class="vault-key-hd">
               <span class="vault-key-name">${_esc(p.label)}</span>
               ${p.hasKey ? `<span class="vault-key-status">${status}</span>
+              ${g && g.error ? _refreshBtn(p, true, 'your ' + p.label + ' key') : ''}
               <button type="button" class="btn btn-sm" data-key-remove="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr('Remove your ' + p.label + ' key')}">Remove</button>` : ''}
             </div>
             ${p.hasKey ? '' : _keyFormHTML(p.id, p.label, null)}
           </div>`;
     }).join('');
+    // The rows are drawn as soon as the desktop app names the keys and
+    // servers; each one's models follow as its list arrives, so a server
+    // that does not answer leaves the rest of the page in reach.
+    const known = OwnKeys.checked() || OwnKeys.providerList().length > 0;
     return `
-        ${OwnKeys.checked() ? _renderServers() : ''}
+        ${known ? _renderServers() : ''}
         <div class="vault-section">
           <div class="vault-section-hdr"><h3 class="vault-section-title" aria-level="2">Your API keys</h3></div>
           <p class="vault-stacks-intro">Use a model on your own account with its maker: the maker bills you, not La Forge. Each key is checked with its maker, kept encrypted on this computer and sent only to that maker. On a model's card, "Pay with" picks your key or La Forge credit.</p>
-          ${!OwnKeys.checked() ? '<p class="vault-subsection-note">Reading your keys…</p>'
+          ${!known ? '<p class="vault-subsection-note">Reading your keys…</p>'
             : rows ? `<div class="vault-key-list">${rows}</div>`
             : '<p class="vault-subsection-note"><span class="status-dot dot-r" aria-hidden="true"></span> The desktop app didn\'t say which keys it has. Reload the page to try again.</p>'}
         </div>`;
@@ -240,7 +261,38 @@ const VaultView = (() => {
 
   /* The models the user's keys unlock that La Forge doesn't list (a key's
      models that are no La Forge model's twin), each with its switch for
-     the chat's and Code's menus (OwnKeys.setOn). Desktop app only. */
+     the chat's menu (OwnKeys.setOn; Code's menu lists them all). Desktop
+     app only. */
+  /* On Models › Keys, draws each row's state again (its models or error,
+     and its buttons) and leaves every field as it is, so nothing typed is
+     lost. False when the rows themselves changed (a key or server added
+     or removed), which takes the whole page. */
+  function _repaintKeys(el) {
+    if (!_keysView()) return false;
+    const fresh = document.createElement('div');
+    fresh.innerHTML = _renderKeysView();
+    const rowsOf = (root) => [...root.querySelectorAll('.vault-key-row')];
+    const now = rowsOf(el), next = rowsOf(fresh);
+    const same = now.length > 0 && now.length === next.length && now.every((r, i) => r.dataset.provider === next[i].dataset.provider
+      && !!r.querySelector('.vault-key-form') === !!next[i].querySelector('.vault-key-form'));
+    if (!same) return false;
+    // The keyboard stays on the row's button it was on.
+    const at = document.activeElement;
+    const held = at && at.closest && el.contains(at) && at.closest('.vault-key-hd');
+    const heldAttr = held && (at.hasAttribute('data-key-remove') ? 'data-key-remove' : 'data-key-refresh');
+    now.forEach((r, i) => {
+      const hd = next[i].querySelector('.vault-key-hd');
+      const old = r.querySelector('.vault-key-hd');
+      // A list being read again has nothing new to show yet: its row stays
+      // as it is, with "Checking…" on the button that was pressed.
+      if (OwnKeys.reading(r.dataset.provider) && old.querySelector('[data-key-refresh]:disabled')) return;
+      old.replaceWith(hd);
+      _bindKeyButtons(el, hd);
+      if (old === held) (hd.querySelector(`[${heldAttr}]`) || hd.querySelector('[data-key-remove]'))?.focus();
+    });
+    return true;
+  }
+
   function _renderOwnSection() {
     if (!_hasOwnKeys()) return '';
     const twins = new Set(MODEL_CATALOG.map(m => OwnKeys.twin(m.id)).filter(Boolean));
@@ -261,7 +313,7 @@ const VaultView = (() => {
             <h3 class="vault-section-title" aria-level="2">From your keys and servers</h3>
             <a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Keys</a>
           </div>
-          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat and Code.</p>
+          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat. Code lists them all.</p>
           ${rows ? `<div class="intg-list-container vault-own-list">${rows}</div>`
             : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on La Forge\'s list above.' : 'Add a key or your own server (Ollama, LM Studio, llama.cpp) under Keys to use models on your own account.'}</p>`}
         </div>`;
@@ -467,7 +519,7 @@ const VaultView = (() => {
       render(el);
       [...el.querySelectorAll('.vault-pay')].find(g => g.dataset.payModel === id)?.querySelector('[data-pay="key"]')?.focus();
     }));
-    el.querySelectorAll('[data-key-remove]').forEach(b => b.addEventListener('click', () => _removeKey(el, b.dataset.keyRemove)));
+    _bindKeyButtons(el, el);
     el.querySelectorAll('.vault-server-form').forEach(form => {
       form.addEventListener('submit', (e) => { e.preventDefault(); _addServer(el, form); });
       // A preset fills the name and address, unless they were typed over.
@@ -564,6 +616,29 @@ const VaultView = (() => {
     }
   }
 
+  // The Remove and Refresh buttons of the key rows under `root`.
+  function _bindKeyButtons(el, root) {
+    root.querySelectorAll('[data-key-remove]').forEach(b => b.addEventListener('click', () => _removeKey(el, b.dataset.keyRemove)));
+    root.querySelectorAll('[data-key-refresh]').forEach(b => b.addEventListener('click', () => _refreshLists(el, b)));
+  }
+
+  async function _refreshLists(el, btn) {
+    const provider = btn.dataset.keyRefresh;
+    btn.disabled = true; btn.textContent = 'Checking…';
+    // Every list is read again; this waits for its own row's alone.
+    try { await OwnKeys.reload(provider); } catch { /* the redraw shows what was read */ }
+    if (!_showing(el) || !_keysView()) return;
+    // Only the rows: a server's address or a key typed below, not yet
+    // saved, stays in its field.
+    if (!_repaintKeys(el)) render(el);
+    // Not if the keyboard went to a field while the lists were read.
+    const at = document.activeElement;
+    if (at && at !== document.body && el.contains(at) && !at.closest('.vault-key-hd')) return;
+    // A key whose list loaded has no button any more: its Remove is next to where it was.
+    const next = (attr, key) => [...el.querySelectorAll(`[${attr}]`)].find(b => b.dataset[key] === provider);
+    (next('data-key-refresh', 'keyRefresh') || next('data-key-remove', 'keyRemove'))?.focus();
+  }
+
   async function _removeKey(el, provider) {
     const p = OwnKeys.providerList().find(x => x.id === provider);
     const label = p ? p.label : provider;
@@ -575,7 +650,11 @@ const VaultView = (() => {
     try { await OwnKeys.removeKey(provider); } catch { /* the redraw shows what is saved */ }
     if (_showing(el)) {
       render(el);
-      [...el.querySelectorAll('.vault-key-form')].find(f => f.dataset.provider === provider)?.querySelector('input')?.focus();
+      // A maker's row now has a field for a new key. A server's row is
+      // gone: the next server's Remove takes the keyboard, or the Add
+      // server form when none is left, so it is not dropped on the page.
+      if (p && p.custom) (el.querySelector('.vault-server-name')?.closest('.vault-key-row')?.querySelector('[data-key-remove]') || el.querySelector('.vault-server-form [name="kind"]'))?.focus();
+      else [...el.querySelectorAll('.vault-key-form')].find(f => f.dataset.provider === provider)?.querySelector('input')?.focus();
     }
   }
 
@@ -603,13 +682,37 @@ const VaultView = (() => {
     if (_planKey() !== _drawn) render(_el);
   }
   if (typeof document !== 'undefined') document.addEventListener('nice:subscription-change', _onPlan);
+
+  /* The whole page drawn again for something the user did not just do (a
+     list that came in late: a server that never answered gives up fifteen
+     seconds on). The keyboard stays on the control it was on, in the page
+     or its header row, and the page does not scroll to it. The control is
+     found again by what it is: its tag, name and link, its own data-
+     values and those of the card, row or form it sits in (compared as
+     values, never a selector built from an id). Nothing is focused when
+     the keyboard was elsewhere, or the control is gone. */
+  const _mark = (n) => {
+    const box = n.parentElement && n.parentElement.closest('.vault-pay, .vault-key-form, .vault-server-form, .vault-key-row, .vault-model-card');
+    return JSON.stringify([n.tagName, n.getAttribute('name'), n.getAttribute('type'), n.getAttribute('href'), { ...n.dataset }, box ? { ...box.dataset } : null]);
+  };
+  function _redrawInPlace(el) {
+    const roots = () => [el, typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null].filter(Boolean);
+    const at = document.activeElement;
+    const mark = at && roots().some(r => r.contains(at)) ? _mark(at) : null;
+    render(el);
+    if (!mark) return;
+    roots().flatMap(r => [...r.querySelectorAll('a[href], button, input, select')]).find(n => _mark(n) === mark)?.focus({ preventScroll: true });
+  }
   // The key lists loaded or changed (a key added or removed under Keys):
   // what the cards can pay with changes.
   if (typeof document !== 'undefined' && typeof OwnKeys !== 'undefined') {
     document.addEventListener(OwnKeys.EVENT, (e) => {
       if (!e.detail || !_el || !_el.isConnected || !_el.querySelector('.vault-wrap')) return;
-      // Not while a key is being typed: the redraw would empty the field.
-      if (e.detail.kind === 'models' && !_typingKey()) render(_el);
+      // On Models › Keys the rows alone are drawn again, so a list that
+      // loaded on a later try shows and the fields and the keyboard stay
+      // put. Else the whole page, but not while a key is being typed: the
+      // redraw would empty the field.
+      if (e.detail.kind === 'models') { if (!_repaintKeys(_el) && !_typingKey()) _redrawInPlace(_el); }
       // Switched elsewhere: the switches here follow, without a redraw.
       else if (e.detail.kind === 'switched') _el.querySelectorAll('input[data-own-model]').forEach(cb => { cb.checked = OwnKeys.isOn(cb.dataset.ownModel); });
     });

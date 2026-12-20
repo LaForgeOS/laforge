@@ -57,3 +57,30 @@ describe('DocsView Pricing page', () => {
     expect(1000 + TokenConfig.bonusCents(1000) / 100).toBe(1250);
   });
 });
+
+// Getting Started said Voice "is not in the desktop app yet" (it is: the
+// desktop app hears on the device), that Themes "opens a panel at the foot
+// of the sidebar" (it opens the Themes page), and listed "Usage" in the
+// account menu, which calls that page Billing.
+describe('DocsView Getting Started', () => {
+  const text = () => {
+    const el = document.createElement('div');
+    window.location.hash = '#/docs?s=getting-started';
+    DocsView.render(el);
+    return el.textContent;
+  };
+
+  it('says where Voice works, the desktop app included', () => {
+    expect(text()).not.toMatch(/not in the desktop app yet/);
+    expect(text()).toContain('In a browser it needs speech recognition (Chrome, Edge or Safari). The desktop app hears on your computer, and downloads what it needs the first time.');
+  });
+
+  it('says Themes opens its page, not a panel in the sidebar', () => {
+    expect(text()).not.toMatch(/panel at the foot of the sidebar/);
+    expect(text()).toContain('Themes in the account menu opens the Themes page, to pick a look, switch light or dark, and choose a font.');
+  });
+
+  it('names the account menu\'s pages as the menu does', () => {
+    expect(text()).toContain('The account button at the bottom opens Settings, Billing, Documentation, Themes, Scheduled, Connectors, Models, and Security.');
+  });
+});

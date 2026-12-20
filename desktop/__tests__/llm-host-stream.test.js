@@ -148,6 +148,58 @@ describe('a reply the provider stops part way', () => {
   });
 });
 
+describe('a reply that ran into its length limit', () => {
+  // The page says "this reply stops part-way" from stop_reason: it must not
+  // come back as a finished one, streamed or whole.
+  it('says so for Claude, streamed and whole', async () => {
+    const { fetch, host } = await hostFor('anthropic');
+    fetch.mockImplementation(async () => sse([
+      { event: 'message_start', data: { type: 'message_start', message: { model: 'claude-fable-5-2', usage: { input_tokens: 9 } } } },
+      { event: 'content_block_delta', data: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Half an ans' } } },
+      { event: 'message_delta', data: { type: 'message_delta', delta: { stop_reason: 'max_tokens' }, usage: { output_tokens: 8192 } } },
+      { event: 'message_stop', data: { type: 'message_stop' } },
+    ]));
+    expect(await host.chatStream({ model: 'byo:anthropic:claude-fable-5-2', messages: msgs }, {})).toMatchObject({ content: [{ type: 'text', text: 'Half an ans' }], stop_reason: 'max_tokens' });
+    fetch.mockImplementation(async () => json(200, { model: 'claude-fable-5-2', content: [{ type: 'text', text: 'Half an ans' }], stop_reason: 'max_tokens', usage: { input_tokens: 9, output_tokens: 8192 } }));
+    expect(await host.chat({ model: 'byo:anthropic:claude-fable-5-2', messages: msgs })).toMatchObject({ content: [{ type: 'text', text: 'Half an ans' }], stop_reason: 'max_tokens' });
+    // All of it spent thinking: nothing written, and still not a finished reply.
+    fetch.mockImplementation(async () => json(200, { model: 'claude-fable-5-2', content: [{ type: 'thinking', thinking: '' }], stop_reason: 'max_tokens', usage: { input_tokens: 9, output_tokens: 8192 } }));
+    expect(await host.chat({ model: 'byo:anthropic:claude-fable-5-2', messages: msgs })).toMatchObject({ content: [], stop_reason: 'max_tokens' });
+  });
+
+  it('says so for OpenAI and Gemini streams', async () => {
+    const o = await hostFor('openai');
+    o.fetch.mockImplementation(async () => sse([{ data: { choices: [{ delta: { content: 'Half' }, finish_reason: 'length' }] } }, { data: '[DONE]' }]));
+    expect((await o.host.chatStream({ model: 'byo:openai:gpt-6.2-sol', messages: msgs }, {})).stop_reason).toBe('max_tokens');
+    const g = await hostFor('google');
+    g.fetch.mockImplementation(async () => sse([{ data: { candidates: [{ content: { parts: [{ text: 'Half' }] }, finishReason: 'MAX_TOKENS' }] } }]));
+    expect((await g.host.chatStream({ model: 'byo:google:gemini-4-carbon', messages: msgs }, {})).stop_reason).toBe('max_tokens');
+  });
+});
+
+describe('a reply Claude declines', () => {
+  const start = { event: 'message_start', data: { type: 'message_start', message: { model: 'claude-fable-5-2', usage: { input_tokens: 9 } } } };
+  const stop = { event: 'message_stop', data: { type: 'message_stop' } };
+
+  it('is an error that says so, not an empty finished reply', async () => {
+    const { fetch, host } = await hostFor('anthropic');
+    fetch.mockImplementation(async () => sse([start,
+      { event: 'message_delta', data: { type: 'message_delta', delta: { stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'cyber' } }, usage: { output_tokens: 0 } } }, stop]));
+    await expect(host.chatStream({ model: 'byo:anthropic:claude-fable-5-2', messages: msgs }, {})).rejects.toMatchObject({ code: 'EREFUSED', message: 'Anthropic declined this request (cyber).' });
+  });
+
+  it('does not leave the text written before it standing as a whole answer', async () => {
+    const { fetch, host } = await hostFor('anthropic');
+    fetch.mockImplementation(async () => sse([start,
+      { event: 'content_block_delta', data: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Here is how' } } },
+      { event: 'message_delta', data: { type: 'message_delta', delta: { stop_reason: 'refusal' }, usage: { output_tokens: 3 } } }, stop]));
+    const pieces = [];
+    await expect(host.chatStream({ model: 'byo:anthropic:claude-fable-5-2', messages: msgs }, { onText: (t) => pieces.push(t) }))
+      .rejects.toMatchObject({ code: 'EREFUSED', message: 'Anthropic stopped the reply part-way and declined the rest.' });
+    expect(pieces).toEqual(['Here is how']);
+  });
+});
+
 describe('streamed replies', () => {
   it('reads Anthropic\'s stream, text only, with usage', async () => {
     const { fetch, host } = await hostFor('anthropic');

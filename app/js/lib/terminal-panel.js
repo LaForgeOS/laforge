@@ -19,6 +19,8 @@ const TerminalPanel = (() => {
   const VENDOR = { css: './vendor/xterm-6.0.0.css', js: './vendor/xterm-6.0.0.js', fit: './vendor/xterm-addon-fit-0.11.0.js' };
   const SCROLLBACK = 5000;
   const REFIT_MS = 60;
+  const FONT_WAIT_MS = 1500;    // the longest a terminal waits for its font before opening
+  const WRITE_PIECE = 65536;    // characters per write to the shell (the desktop app caps one write)
   const ENDED_NOTE = 'The shell ended. Press Enter to start a new one.';
   // A terminal takes every key, Tab and Escape included, so one chord is
   // kept back to leave it by keyboard.
@@ -165,7 +167,21 @@ const TerminalPanel = (() => {
       // page goes; a write it no longer knows shows that it has ended.
       if (s.state === 'open' && s.id != null) {
         const id = s.id;
-        api.write(id, data).catch((e) => { if (e && e.code === 'ENOTERM' && s.id === id) _ended(s); });
+        const ended = (e) => { if (e && e.code === 'ENOTERM' && s.id === id) _ended(s); };
+        // The desktop app refuses one write over about a million
+        // characters, so a large paste went nowhere, without a word. It
+        // goes in pieces, in order, and what is typed meanwhile waits its
+        // turn behind them.
+        if (data.length <= WRITE_PIECE && !s.sending) { api.write(id, data).catch(ended); return; }
+        const pieces = [];
+        for (let i = 0; i < data.length; i += WRITE_PIECE) pieces.push(data.slice(i, i + WRITE_PIECE));
+        const run = (s.sending || Promise.resolve()).then(async () => {
+          for (const piece of pieces) {
+            if (s.id !== id || s.state !== 'open') return;
+            await api.write(id, piece);
+          }
+        }).catch(ended).then(() => { if (s.sending === run) s.sending = null; });
+        s.sending = run;
       }
       else if (s.state === 'ended' && data === '\r') { term.reset(); _start(s); }
     });
@@ -179,7 +195,30 @@ const TerminalPanel = (() => {
 
   function _fit(s) {
     if (!s.host || !s.host.isConnected || !s.holder.clientWidth || !s.holder.clientHeight) return;
-    try { s.fit.fit(); } catch { /* not laid out yet */ }
+    try {
+      s.fit.fit();
+      // A fit can change the size of a cell (the font arrived since the
+      // last measure), and then the rows it just set no longer fit: the
+      // last ones fall below the panel. Fit once more when it would differ.
+      const next = typeof s.fit.proposeDimensions === 'function' ? s.fit.proposeDimensions() : null;
+      if (next && (next.cols !== s.term.cols || next.rows !== s.term.rows)) s.fit.fit();
+    } catch { /* not laid out yet */ }
+  }
+
+  /* The terminal's font, loaded before it is measured. The first terminal
+     of a run can open before anything has used the monospace font; xterm
+     then measures the fallback's cell and keeps it, and the rows are fitted
+     to the wrong height. Never waits long: a font that does not come is
+     not worth a blank terminal. */
+  function _fontReady(el) {
+    const fonts = typeof document !== 'undefined' && document.fonts;
+    if (!fonts || typeof fonts.load !== 'function') return Promise.resolve();
+    let spec;
+    try { spec = _fontSize(el) + 'px ' + _font(el); } catch { return Promise.resolve(); }
+    return Promise.race([
+      Promise.resolve().then(() => fonts.load(spec)).catch(() => {}),
+      new Promise((r) => setTimeout(r, FONT_WAIT_MS)),
+    ]);
   }
 
   function _restyle(s) {
@@ -190,7 +229,13 @@ const TerminalPanel = (() => {
   }
 
   // A new font or size changes how many columns and rows fit.
-  const _onTheme = () => { for (const s of _sessions.values()) { _restyle(s); _fit(s); } };
+  // A theme's font may not be loaded yet either: fitted again once it is.
+  const _onTheme = () => {
+    for (const s of _sessions.values()) {
+      _restyle(s); _fit(s);
+      if (s.host) _fontReady(s.host).then(() => _fit(s));
+    }
+  };
 
   /**
    * Shows the terminal for `key` in `el`. opts.label names it for screen
@@ -211,7 +256,7 @@ const TerminalPanel = (() => {
     let refit = 0;
     let session = null;
 
-    _load().then(() => {
+    _load().then(() => _fontReady(host)).then(() => {
       if (gone || !host.isConnected) return;
       _subscribe();
       document.addEventListener('nice:theme-change', _onTheme);

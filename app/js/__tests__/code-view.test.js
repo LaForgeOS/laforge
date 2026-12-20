@@ -318,10 +318,330 @@ describe('CodeView in the desktop app', () => {
     const { el } = await openWorkspace({ 'a.txt': '', 'b.txt': '', 'src/c.js': '' }, { truncated: ['.'] });
     const more = el.querySelectorAll('.code-tree-more');
     expect(more).toHaveLength(1);
-    expect(more[0].textContent).toBe('Only the first 3 items are shown.');
+    expect(more[0].querySelector('span').textContent).toBe('Only the first 3 items are shown.');
     rowFor(el, 'src').click();
     await flush();
     expect(el.querySelectorAll('.code-tree-more')).toHaveLength(1);
+  });
+
+  /* A folder of `count` files named f0000.txt on, listed 1,000 at a time
+     from an offset, as the desktop app lists one. */
+  async function longFolder(count) {
+    const { host, el } = await openWorkspace({ 'big/x': '', 'z.txt': '' });
+    const names = Array.from({ length: count }, (_, i) => 'f' + String(i).padStart(4, '0') + '.txt');
+    const part = (o = {}) => {
+      const start = o.offset || 0, end = Math.min(names.length, start + 1000);
+      return { path: 'big', entries: names.slice(start, end).map(name => ({ name, type: 'file' })), truncated: end < names.length };
+    };
+    host.list.mockImplementation(async (dir, o) => (dir === '.' ? { path: '.', entries: [{ name: 'big', type: 'dir' }, { name: 'z.txt', type: 'file' }], truncated: false } : part(o)));
+    rowFor(el, 'big').click();
+    await flush();
+    return {
+      host, el, part,
+      more: () => el.querySelector('.code-tree-more'),
+      button: () => el.querySelector('.code-tree-more button'),
+      rows: () => [...el.querySelectorAll('.code-tree-row')].map(r => CodeView._test.pathOf(r)),
+    };
+  }
+
+  it('shows the rest of a long folder a part at a time, where the reader is', async () => {
+    const { host, el, more, button, rows } = await longFolder(2500);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown.');
+    expect(button().textContent).toBe('Show more');
+    expect(button().getAttribute('aria-label')).toBe('Show more of big');
+    expect(rows()).toHaveLength(1002);
+    const body = el.querySelector('#code-panel-body');
+    body.scrollTop = 900;
+    button().focus();
+    button().click();
+    await flush();
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 1000 });
+    // Under what was listed, inside its folder, before the folder's neighbours.
+    expect(rows()).toHaveLength(2002);
+    expect(rows().slice(999, 1003)).toEqual(['big/f0998.txt', 'big/f0999.txt', 'big/f1000.txt', 'big/f1001.txt']);
+    expect(rows()[2001]).toBe('z.txt');
+    expect(more().querySelector('span').textContent).toBe('Only the first 2000 items are shown.');
+    // The reader stays where they were, with the keyboard on the way to the rest.
+    expect(body.scrollTop).toBe(900);
+    expect(document.activeElement).toBe(button());
+    button().click();
+    await flush();
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 2000 });
+    expect(rows()).toHaveLength(2502);
+    expect(rows()[2500]).toBe('big/f2499.txt');
+    expect(more()).toBeNull();
+    // The button is gone: the keyboard goes on to the first of what came.
+    expect(CodeView._test.pathOf(document.activeElement)).toBe('big/f2000.txt');
+    expect(body.scrollTop).toBe(900);
+  });
+
+  it('lists a long folder again as far as the reader had it, and from its start once it was closed', async () => {
+    const { host, el, more, button, rows } = await longFolder(2500);
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(2002);
+    // An edit lands: the folder is listed again, and not cut back to its first part.
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send: vi.fn(() => new Promise(() => {})) })) };
+    State.set('user', { id: 'u1' });
+    submitPrompt(el, 'go');
+    await flush();
+    host.list.mockClear();
+    AgentExecutor.converse.mock.calls[0][1].onStep({ action: 'write_file', actionInput: { path: 'big/new.txt', content: 'x' }, observation: JSON.stringify({ path: 'big/new.txt' }) });
+    await flush();
+    expect(host.list.mock.calls.filter(c => c[0] === 'big')).toEqual([['big'], ['big', { offset: 1000 }]]);
+    expect(rows()).toHaveLength(2002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 2000 items are shown.');
+    // So does Refresh.
+    el.querySelector('#code-refresh-files').click();
+    await flush();
+    expect(rows()).toHaveLength(2002);
+    // Closed and opened again, it starts over.
+    rowFor(el, 'big').click();
+    await flush();
+    rowFor(el, 'big').click();
+    await flush();
+    expect(rows()).toHaveLength(1002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown.');
+  });
+
+  it('says so under the folder when the rest of it can no longer be listed, and keeps what was listed', async () => {
+    const { host, more, button, rows } = await longFolder(2500);
+    host.list.mockRejectedValueOnce({ code: 'EACCES', message: 'EACCES: permission denied, scandir \'/Users/me/project/big\'' });
+    button().focus();
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(1002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown. You don\'t have permission to open this.');
+    expect(more().textContent).not.toContain('/Users/me');
+    // The way to try again is still there, with the keyboard on it.
+    expect(document.activeElement).toBe(button());
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(2002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 2000 items are shown.');
+  });
+
+  it('drops a later part of a folder that comes back after the folder was listed afresh', async () => {
+    const { host, el, part, more, button, rows } = await longFolder(2500);
+    const late = deferred();
+    host.list.mockImplementationOnce(() => late.promise);
+    button().click();
+    // A second press while the part is on its way asks for nothing.
+    button().click();
+    expect(host.list.mock.calls.filter(c => c[1] && c[1].offset === 1000)).toHaveLength(1);
+    el.querySelector('#code-refresh-files').click();
+    await flush();
+    late.resolve(part({ offset: 1000 }));
+    await flush();
+    expect(rows()).toHaveLength(1002);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1000 items are shown.');
+  });
+
+  it('leaves out of a later part what is hidden or already listed, and takes the button away when nothing new comes', async () => {
+    const { host, more, button, rows } = await longFolder(2500);
+    // The folder changed between the two parts: one name comes again.
+    host.list.mockResolvedValueOnce({ path: 'big', entries: [{ name: 'f0999.txt', type: 'file' }, { name: '.DS_Store', type: 'file' }, { name: 'f1000.txt', type: 'file' }], truncated: true });
+    button().click();
+    await flush();
+    expect(rows()).toHaveLength(1003);
+    expect(rows().filter(p => p === 'big/f0999.txt')).toHaveLength(1);
+    expect(rows()).not.toContain('big/.DS_Store');
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 1000 });
+    // A part that brings nothing new while more is said to remain would
+    // do so for ever: the line stays, the button goes.
+    host.list.mockResolvedValueOnce({ path: 'big', entries: [{ name: 'f0000.txt', type: 'file' }], truncated: true });
+    button().click();
+    await flush();
+    expect(host.list).toHaveBeenLastCalledWith('big', { offset: 1003 });
+    expect(rows()).toHaveLength(1003);
+    expect(more().querySelector('span').textContent).toBe('Only the first 1001 items are shown.');
+    expect(button()).toBeNull();
+  });
+
+  // The tree and an opened file share one scroller, the panel's body.
+  it('opens a file at its first line from a scrolled tree, and keeps the reader\'s place when the same file is drawn again', async () => {
+    const { host, el } = await openWorkspace({ 'a.js': 'one', 'b.js': 'two', 'img.png': null });
+    const body = el.querySelector('#code-panel-body');
+    body.scrollTop = 500;
+    body.scrollLeft = 40;
+    expect(body.scrollTop).toBe(500);
+    rowFor(el, 'a.js').click();
+    await flush();
+    expect(el.querySelector('.code-file-path').textContent).toBe('a.js');
+    expect([body.scrollTop, body.scrollLeft]).toEqual([0, 0]);
+    // The agent edits the open file: it is read and drawn again where the reader is.
+    body.scrollTop = 300;
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send: vi.fn(() => new Promise(() => {})) })) };
+    State.set('user', { id: 'u1' });
+    submitPrompt(el, 'go');
+    await flush();
+    const opts = AgentExecutor.converse.mock.calls[0][1];
+    host.read.mockResolvedValueOnce({ path: 'a.js', content: 'one more', totalLines: 1, startLine: 1, endLine: 1 });
+    opts.onStep({ action: 'edit_file', actionInput: { path: 'a.js', old_text: 'one', new_text: 'one more' }, observation: JSON.stringify({ path: 'a.js', replacements: 1 }) });
+    await flush();
+    expect(el.querySelector('.code-file-body').textContent).toBe('one more');
+    expect(body.scrollTop).toBe(300);
+    // A file that can't be shown starts at the top as well.
+    el.querySelector('#code-file-back').click();
+    await flush();
+    body.scrollTop = 200;
+    rowFor(el, 'img.png').click();
+    await flush();
+    expect(el.querySelector('.code-tree-err').textContent).toBe('This is a binary file.');
+    expect(body.scrollTop).toBe(0);
+  });
+
+  it('says in plain words why a folder or a file could not be opened, without the disk path', async () => {
+    const { host, el } = await openWorkspace({ 'sub/x.txt': '', 'a.txt': 'a', 'big.bin': 'b', 'loop': 'l', 'gone.txt': 'g', 'odd.txt': 'o' });
+    const said = () => el.querySelector('.code-tree-err').textContent;
+    const open = async (name, error) => {
+      host.read.mockRejectedValueOnce(error);
+      rowFor(el, name).click();
+      await flush();
+      const text = said();
+      el.querySelector('#code-file-back').click();
+      await flush();
+      return text;
+    };
+    expect(await open('a.txt', { code: 'EACCES', message: 'EACCES: permission denied, open \'/Users/me/project/a.txt\'' })).toBe('You don\'t have permission to open this.');
+    expect(await open('gone.txt', { code: 'ENOENT', message: 'ENOENT: no such file or directory, open \'/Users/me/project/gone.txt\'' })).toBe('This file is not there any more. Refresh to list the folder again.');
+    expect(await open('big.bin', { code: 'ETOOBIG', message: 'File is 20972000 bytes; the limit is 2097152.' })).toBe('This file is too large to show here (over 2 MB).');
+    expect(await open('loop', { code: 'ELOOP', message: 'ELOOP: too many symbolic links encountered, realpath \'/Users/me/project/loop\'' })).toBe('This link points back at itself.');
+    // Anything else keeps its own words, without where the folder is on the disk.
+    expect(await open('odd.txt', { code: 'EIO', message: 'EIO: i/o error, read \'/Users/me/project/odd.txt\'' })).toBe('EIO: i/o error, read \'odd.txt\'');
+    // A folder the user may not list.
+    host.list.mockImplementation(async (dir) => {
+      if (dir === 'sub') throw { code: 'EACCES', message: 'EACCES: permission denied, scandir \'/Users/me/project/sub\'' };
+      throw { code: 'ENOENT', message: 'ENOENT: no such file or directory, scandir \'/Users/me/project\'' };
+    });
+    rowFor(el, 'sub').click();
+    await flush();
+    expect(said()).toBe('You don\'t have permission to open this.');
+    // The open folder itself was moved or deleted: Refresh says so.
+    el.querySelector('#code-refresh-files').click();
+    await flush();
+    expect(said()).toBe('This folder is not there any more. It may have been moved or deleted.');
+    expect(el.querySelector('#code-panel-body').textContent).not.toMatch(/scandir|ENOENT|\/Users\/me/);
+  });
+
+  it('lists the folder again when the Files tab is shown, and a folder when it is opened again', async () => {
+    const files = { 'a.txt': '', 'sub/x.txt': '' };
+    const { host, el } = await openWorkspace(files);
+    const rows = () => [...el.querySelectorAll('.code-tree-row')].map(r => r.textContent.trim());
+    expect(rows()).toEqual(['sub', 'a.txt']);
+    // The user makes files in the Terminal tab, or in another app.
+    el.querySelector('#code-tab-terminal').click();
+    await flush();
+    files['b.txt'] = '';
+    files['sub/y.txt'] = '';
+    el.querySelector('#code-tab-files').click();
+    await flush();
+    expect(rows()).toEqual(['sub', 'a.txt', 'b.txt']);
+    expect(host.list.mock.calls.filter(c => c[0] === '.')).toHaveLength(2);
+    rowFor(el, 'sub').click();
+    await flush();
+    expect(rows()).toEqual(['sub', 'x.txt', 'y.txt', 'a.txt', 'b.txt']);
+    // Closing a folder and opening it again lists it afresh; the rest is not asked for again.
+    files['sub/z.txt'] = '';
+    files['c.txt'] = '';
+    rowFor(el, 'sub').click();
+    await flush();
+    rowFor(el, 'sub').click();
+    await flush();
+    expect(rows()).toEqual(['sub', 'x.txt', 'y.txt', 'z.txt', 'a.txt', 'b.txt']);
+    // The panel closed and opened again with its key or button lists again too.
+    el.querySelector('#code-panel-close').click();
+    el.querySelector('[data-panel="files"]').click();
+    await flush();
+    expect(rows()).toEqual(['sub', 'x.txt', 'y.txt', 'z.txt', 'a.txt', 'b.txt', 'c.txt']);
+    // And so does coming back to Code from another page.
+    files['d.txt'] = '';
+    CodeView.destroy();
+    await CodeView.render(el);
+    await flush();
+    expect(rows()).toContain('d.txt');
+  });
+
+  it('shows the rest of a long file a part at a time, where the reader is', async () => {
+    const { host, el } = await openWorkspace({ 'long.txt': 'x' });
+    const part = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => 'line ' + (from + i)).join('\n');
+    host.read.mockImplementation(async (p, o = {}) => {
+      const start = o.offset || 0, end = Math.min(5000, start + (o.limit || 5000));
+      return { path: p, content: part(start + 1, end), totalLines: 5000, startLine: start + 1, endLine: end };
+    });
+    rowFor(el, 'long.txt').click();
+    await flush();
+    const more = () => el.querySelector('.code-file-more');
+    const lines = () => el.querySelector('.code-file-body').textContent.split('\n');
+    expect(more().textContent).toContain('Showing lines 1 to 2000 of 5000.');
+    const body = el.querySelector('#code-panel-body');
+    body.scrollTop = 900;
+    more().querySelector('button').focus();
+    more().querySelector('button').click();
+    await flush();
+    expect(host.read).toHaveBeenLastCalledWith('long.txt', { offset: 2000, limit: 2000 });
+    expect(lines()).toHaveLength(4000);
+    expect(lines()[1999]).toBe('line 2000');
+    expect(lines()[2000]).toBe('line 2001');
+    expect(el.querySelector('.code-file-nums').textContent.split('\n')).toHaveLength(4000);
+    expect(more().textContent).toContain('Showing lines 1 to 4000 of 5000.');
+    // The reader stays where they were, with the keyboard on the way to the rest.
+    expect(body.scrollTop).toBe(900);
+    expect(document.activeElement).toBe(more().querySelector('button'));
+    more().querySelector('button').click();
+    await flush();
+    expect(lines()).toHaveLength(5000);
+    expect(lines()[4999]).toBe('line 5000');
+    expect(more()).toBeNull();
+    // An edit lands in the open file: it is read again as far as the reader had it.
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send: vi.fn(() => new Promise(() => {})) })) };
+    State.set('user', { id: 'u1' });
+    submitPrompt(el, 'go');
+    await flush();
+    AgentExecutor.converse.mock.calls[0][1].onStep({ action: 'edit_file', actionInput: { path: 'long.txt', old_text: 'a', new_text: 'b' }, observation: JSON.stringify({ path: 'long.txt', replacements: 1 }) });
+    await flush();
+    expect(host.read).toHaveBeenLastCalledWith('long.txt', { limit: 5000 });
+    expect(lines()).toHaveLength(5000);
+  });
+
+  it('says so under the file when the rest of it can no longer be read, and reads a file that changed from its start', async () => {
+    const { host, el } = await openWorkspace({ 'long.txt': 'x' });
+    host.read.mockResolvedValueOnce({ path: 'long.txt', content: 'first', totalLines: 5000, startLine: 1, endLine: 2000 });
+    rowFor(el, 'long.txt').click();
+    await flush();
+    const more = () => el.querySelector('.code-file-more');
+    host.read.mockRejectedValueOnce({ code: 'ENOENT', message: 'ENOENT: no such file or directory, open \'/Users/me/project/long.txt\'' });
+    more().querySelector('button').click();
+    await flush();
+    // What was read stays, with the reason and the way to try again.
+    expect(el.querySelector('.code-file-body').textContent).toBe('first');
+    expect(more().textContent).toContain('This file is not there any more.');
+    expect(more().querySelector('button')).not.toBeNull();
+    // Shorter now than the part shown: the next part would not follow it.
+    host.read.mockResolvedValueOnce({ path: 'long.txt', content: '', totalLines: 10, startLine: 11, endLine: 10 });
+    host.read.mockResolvedValueOnce({ path: 'long.txt', content: 'all ten', totalLines: 10, startLine: 1, endLine: 10 });
+    more().querySelector('button').click();
+    await flush();
+    expect(el.querySelector('.code-file-body').textContent).toBe('all ten');
+    expect(more()).toBeNull();
+  });
+
+  it('drops a later part of a file that comes back after another file was opened', async () => {
+    const { host, el } = await openWorkspace({ 'long.txt': 'x', 'b.txt': 'short' });
+    host.read.mockResolvedValueOnce({ path: 'long.txt', content: 'first', totalLines: 5000, startLine: 1, endLine: 2000 });
+    rowFor(el, 'long.txt').click();
+    await flush();
+    const late = deferred();
+    host.read.mockImplementationOnce(() => late.promise);
+    el.querySelector('.code-file-more button').click();
+    el.querySelector('#code-file-back').click();
+    await flush();
+    rowFor(el, 'b.txt').click();
+    await flush();
+    late.resolve({ path: 'long.txt', content: 'second', totalLines: 5000, startLine: 2001, endLine: 4000 });
+    await flush();
+    expect(el.querySelector('.code-file-path').textContent).toBe('b.txt');
+    expect(el.querySelector('.code-file-body').textContent).toBe('short');
   });
 
   it('keeps the tree, the file viewer and the terminal out of the page\'s live region', async () => {
@@ -616,6 +936,18 @@ describe('CodeView in the desktop app', () => {
     expect(host.run).toHaveBeenLastCalledWith('ls', expect.anything());
   });
 
+  it('leaves the keyboard in the prompt when Code opens on the one-command line, and takes it when the tab is clicked', async () => {
+    localStorage.setItem(Utils.KEYS.codePanel, JSON.stringify({ open: true, tab: 'terminal' }));
+    try {
+      const { el } = await openWorkspace({ a: '' });
+      expect(el.querySelector('#code-term-input')).not.toBeNull();
+      expect(document.activeElement).not.toBe(el.querySelector('#code-term-input'));
+      el.querySelector('.code-panel-tab[data-tab="files"]').click();
+      el.querySelector('.code-panel-tab[data-tab="terminal"]').click();
+      expect(document.activeElement).toBe(el.querySelector('#code-term-input'));
+    } finally { localStorage.removeItem(Utils.KEYS.codePanel); }
+  });
+
   it('remembers the panel tab and can close it', async () => {
     const { el } = await openWorkspace({ a: '' });
     el.querySelector('.code-panel-tab[data-tab="terminal"]').click();
@@ -728,7 +1060,7 @@ describe('CodeView in the desktop app', () => {
     expect(note).toContain('Sign in');
     expect(note).toContain("La Forge's hosted models");
     expect(note).toContain('your own API key');
-    expect(note).toContain('Manage API keys');
+    expect(note).toContain('Manage keys and servers');
     // Nothing went out: no message in the thread, and the words still in the box.
     expect(el.querySelector('.code-msg-user')).toBeNull();
     expect(el.querySelector('#code-input').value).toBe('hello');
@@ -1208,6 +1540,23 @@ describe('Code CSS', () => {
     expect(scroller.style.getPropertyValue('scroll-padding-bottom')).toBe(foot.getPropertyValue('height'));
   });
 
+  it('keeps Back to files over the line numbers, and in view when a file is scrolled sideways', () => {
+    const hdr = rule('.code-file-hdr').style;
+    const nums = rule('.code-file-nums').style;
+    expect(hdr.getPropertyValue('position')).toBe('sticky');
+    expect(parseFloat(hdr.getPropertyValue('top'))).toBe(0);
+    expect(parseFloat(hdr.getPropertyValue('left'))).toBe(0);
+    expect(nums.getPropertyValue('position')).toBe('sticky');
+    expect(Number(hdr.getPropertyValue('z-index'))).toBeGreaterThan(Number(nums.getPropertyValue('z-index')));
+  });
+
+  it('stops a deep folder\'s indent from taking the whole row', () => {
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../css/app.css'), 'utf8');
+    const row = css.slice(css.indexOf('.code-tree-row {'), css.indexOf('}', css.indexOf('.code-tree-row {')));
+    expect(row).toMatch(/min\(var\(--depth, 0\), \d+\) \* 14px/);
+    expect(row).not.toMatch(/calc\(12px \+ var\(--depth/);
+  });
+
   it('runs the view to the foot of the screen on phones, clear of the home indicator', () => {
     const inset = rule('.app-main:has(.code-view)', '(max-width:768px)').style.getPropertyValue('padding-bottom');
     expect(inset).toBe('env(safe-area-inset-bottom, 0px)');
@@ -1249,10 +1598,11 @@ describe('CodeView agent tools', () => {
     expect(snap.ask).toMatchObject({ question: 'Allow Code to run this command?', always: 'Always allow npm test' });
     expect(snap.ask.detail).toContain('$ npm test');
     expect(await CodeView.remote.send('another')).toBe('Code is still working on the last message.');
-    expect(CodeView.remote.answer(true, false)).toBe(true);
+    // The phone names the question it answers (code-remote.test.js).
+    expect(CodeView.remote.answer(true, false, snap.ask.id)).toBe(true);
     await expect(answer).resolves.toBe(true);
     expect(ask(el)).toBeNull();
-    expect(CodeView.remote.answer(true, false)).toBe(false);
+    expect(CodeView.remote.answer(true, false, snap.ask.id)).toBe(false);
     stop();
   });
 
@@ -1318,6 +1668,84 @@ describe('CodeView agent tools', () => {
     opts.onApprovalNeeded(edit);
     await flush();
     expect(ask(el)).not.toBeNull();
+  });
+
+  it('leaves the keyboard where the user is writing when a question lands', async () => {
+    const { el, opts } = await started();
+    const input = el.querySelector('#code-input');
+    // Mid-sentence in the next message: the Space that follows must not press Allow.
+    input.focus();
+    input.value = 'then also';
+    const answer = opts.onApprovalNeeded(run('rm -rf build'));
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    expect(el.querySelector('.code-msg-working').textContent).toContain('Waiting for your answer');
+    click(el, 'deny');
+    await expect(answer).resolves.toBe(false);
+    // The same for a price question, and for writing in another field (the terminal's).
+    input.focus();
+    input.value = 'and';
+    opts.onCostAsk({ model: 'claude-4-7-opus', micros: 60000, stepIndex: 2 });
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    expect(document.activeElement).toBe(input);
+    click(el, 'deny');
+    await flush();
+    const other = document.createElement('textarea');
+    el.appendChild(other);
+    other.focus();
+    opts.onApprovalNeeded(edit);
+    await flush();
+    expect(document.activeElement).toBe(other);
+    click(el, 'deny');
+    await flush();
+    // In the prompt box with nothing written, the keyboard goes to Allow as before.
+    input.value = '';
+    input.focus();
+    opts.onApprovalNeeded(edit);
+    await flush();
+    expect(document.activeElement).toBe(ask(el).querySelector('[data-answer="once"]'));
+  });
+
+  it('ignores Enter and Space on a question for a moment after it lands', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { el, opts } = await started();
+      opts.onApprovalNeeded(edit);
+      await flush();
+      const allow = ask(el).querySelector('[data-answer="once"]');
+      const press = (type, key) => { const e = new KeyboardEvent(type, { key, bubbles: true, cancelable: true }); allow.dispatchEvent(e); return e.defaultPrevented; };
+      expect(press('keydown', ' ')).toBe(true);
+      expect(press('keyup', ' ')).toBe(true);
+      expect(press('keydown', 'Enter')).toBe(true);
+      // Tab is never held back.
+      expect(press('keydown', 'Tab')).toBe(false);
+      vi.advanceTimersByTime(800);
+      expect(press('keydown', 'Enter')).toBe(false);
+      expect(press('keydown', ' ')).toBe(false);
+      expect(press('keyup', ' ')).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('says what to do when the conversation has outgrown the model, not to send again', async () => {
+    const { model, el } = await started();
+    model.reply.resolve({ error: true, text: 'Error: prompt is too long: 214012 tokens > 200000 maximum', steps: [], done: false });
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(t => /grown too long/.test(t) && /new session/.test(t))).toBe(true);
+    expect(notes.some(t => /to send again/.test(t))).toBe(false);
+    expect(el.querySelector('#code-input').value).toBe('go');
+  });
+
+  it('says so when a turn used every step, under the account of where it stands', async () => {
+    const { model, el } = await started();
+    model.reply.resolve({ text: 'I edited two files; the tests are still to run. Say continue.', steps: [], done: false, maxStepsReached: true, calls: [{ model: 'claude-4-7-opus', cost: { micros: 1000, tokens_in: 10, tokens_out: 1 } }] });
+    await flush();
+    const msgs = [...el.querySelectorAll('.code-msg-assistant')].map(n => n.textContent);
+    expect(msgs.at(-1)).toContain('the tests are still to run');
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(t => /used all 30 steps/.test(t) && /continue/.test(t))).toBe(true);
   });
 
   it('follows a turn to its latest line only while the reader is there', async () => {
@@ -2019,6 +2447,295 @@ describe('CodeView agent tools', () => {
     await expect(waiting).resolves.toBe(true);
   });
 
+  it('allows a command with no subcommands word for word, and says so on the button', async () => {
+    const { el, opts } = await started();
+    const first = opts.onApprovalNeeded(run('rm tmp.log'));
+    await flush();
+    expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow exactly: rm tmp.log');
+    click(el, 'always');
+    await expect(first).resolves.toBe(true);
+    // The same command again is not asked about.
+    await expect(opts.onApprovalNeeded(run('rm tmp.log'))).resolves.toBe(true);
+    expect(ask(el)).toBeNull();
+    // Anything added to it is.
+    const more = opts.onApprovalNeeded(run('rm tmp.log src/app.js package.json'));
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    click(el, 'deny');
+    await expect(more).resolves.toBe(false);
+  });
+
+  it('covers the allowed command with its options, plain arguments after it, and no other option', async () => {
+    const { el, opts } = await started();
+    const first = opts.onApprovalNeeded(run('git log --oneline -5'));
+    await flush();
+    expect(ask(el).querySelector('[data-answer="always"]').textContent).toBe('Always allow git log');
+    click(el, 'always');
+    await expect(first).resolves.toBe(true);
+    // The very command again, and the subcommand with plain arguments.
+    await expect(opts.onApprovalNeeded(run('git  log --oneline -5'))).resolves.toBe(true);
+    await expect(opts.onApprovalNeeded(run('git log src/a.js'))).resolves.toBe(true);
+    expect(ask(el)).toBeNull();
+    // Another option is asked about: one can write a file or run a program.
+    const other = opts.onApprovalNeeded(run('git log --output=.git/hooks/pre-commit'));
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    click(el, 'deny');
+    await expect(other).resolves.toBe(false);
+  });
+
+  it('lists the folder again after a command, also one that failed, and not after one that was denied', async () => {
+    const files = { 'a.js': 'x', 'old.js': 'y' };
+    const { el, host, opts } = await started(files);
+    const rows = () => [...el.querySelectorAll('.code-tree-row')].map(r => r.textContent.trim());
+    expect(rows()).toEqual(['a.js', 'old.js']);
+    delete files['old.js'];
+    files['new.js'] = 'z';
+    const lists = host.list.mock.calls.length;
+    opts.onStep({ action: 'run_command', actionInput: { command: 'mv old.js new.js' }, observation: 'Action blocked: The user declined.' });
+    await flush();
+    expect(host.list.mock.calls.length).toBe(lists);
+    opts.onStep({ action: 'run_command', actionInput: { command: 'mv old.js new.js' }, observation: JSON.stringify({ exitCode: 1, stdout: '', stderr: 'partly' }) });
+    await flush();
+    expect(rows()).toEqual(['a.js', 'new.js']);
+  });
+
+  it('says so when the model ends a turn with no words, instead of showing an empty reply', async () => {
+    const { model, el } = await started();
+    model.reply.resolve({ text: '', done: true });
+    await flush();
+    const notes = () => [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(el.querySelector('.code-msg-assistant')).toBeNull();
+    expect(notes()).toContain('The model sent back an empty reply. Send your message again, or pick another model.');
+    expect(sendLabel(el)).toBe('Send');
+    // After steps the work may be done: it is asked to go on, not to start over.
+    const next = deferred();
+    model.send.mockImplementationOnce(() => next.promise);
+    submitPrompt(el, 'again');
+    await flush();
+    model.opts().onStep({ action: 'read_file', actionInput: { path: 'a.js' }, observation: JSON.stringify({ content: 'x' }) });
+    next.resolve({ text: '  \n', done: true });
+    await flush();
+    expect(el.querySelector('.code-msg-assistant')).toBeNull();
+    expect(notes()).toContain('The model ended this turn without a reply. Send "continue" to let it go on, or pick another model.');
+    // The saved conversation closes such a turn as unanswered, as before.
+    const history = CodeSessions.latest('/Users/me/project').history;
+    expect(history.filter(h => h.role === 'assistant').every(h => /ended before it was answered/.test(h.content))).toBe(true);
+  });
+
+  it('says why a command stopped at its time limit, and marks one that Stop killed as not finished', async () => {
+    const { el, opts } = await started();
+    const steps = () => [...el.querySelectorAll('.code-step')];
+    opts.onStep({ action: 'run_command', actionInput: { command: 'sleep 20' }, observation: JSON.stringify({ exitCode: null, timedOut: true, stdout: '', stderr: '' }) });
+    expect(steps().at(-1).dataset.status).toBe('error');
+    expect(steps().at(-1).querySelector('.code-step-out').textContent).toBe('Stopped after the time limit.');
+    opts.onStep({ action: 'run_command', actionInput: { command: 'echo started; sleep 30' }, observation: JSON.stringify({ exitCode: null, stopped: true, stdout: 'started\n', stderr: '' }) });
+    expect(steps().at(-1).dataset.status).toBe('error');
+    expect(steps().at(-1).querySelector('.code-step-out').textContent).toBe('started\nStopped before it finished.');
+    // It did run: not the label of a call that never started.
+    expect(steps().at(-1).querySelector('.code-step-title').textContent).toBe('Run echo started; sleep 30');
+    // One that ended on its own is as before.
+    opts.onStep({ action: 'run_command', actionInput: { command: 'true' }, observation: JSON.stringify({ exitCode: 0, stdout: 'fine', stderr: '' }) });
+    expect(steps().at(-1).dataset.status).toBe('ok');
+    expect(steps().at(-1).querySelector('.code-step-out').textContent).toBe('fine');
+  });
+
+  it('does not ask about a call that cannot run: it is turned down with the reason, for the model', async () => {
+    const { el, host, opts } = await started();
+    const refused = async (tool, input, why) => {
+      const answer = await opts.onApprovalNeeded({ tool, input });
+      expect(ask(el)).toBeNull();
+      expect(answer).toEqual({ refuse: expect.stringContaining(why) });
+      return answer.refuse;
+    };
+    const reads = host.read.mock.calls.length;
+    await refused('run_command', {}, 'Command is empty.');
+    await refused('run_command', { command: '   ' }, 'Command is empty.');
+    await refused('write_file', { content: 'x' }, 'Path must be a string.');
+    await refused('write_file', { path: 'w.txt' }, 'Content must be a string.');
+    await refused('write_file', { path: 'w.txt', content: 42 }, 'Content must be a string.');
+    await refused('edit_file', { path: 'a.js' }, 'Old and new text must be strings.');
+    const reason = await refused('edit_file', { path: 'a.js', old_text: '', new_text: 'X' }, 'Old text is empty.');
+    // Nothing was read for the Diff tab, and no mode lets such a call through.
+    expect(host.read.mock.calls.length).toBe(reads);
+    setMode(el, 'full');
+    await refused('run_command', {}, 'Command is empty.');
+    // The step reads as a call that failed, not as the user's no.
+    opts.onStep({ action: 'edit_file', actionInput: { path: 'a.js', old_text: '', new_text: 'X' }, observation: 'Action blocked: ' + reason });
+    const step = [...el.querySelectorAll('.code-step')].at(-1);
+    expect(step.dataset.status).toBe('error');
+    expect(step.querySelector('.code-step-title').textContent).toBe('Edit a.js');
+    expect(step.querySelector('.code-step-out').textContent).toBe('Old text is empty.');
+    // A command that never ran changed no files: the folder is not listed again.
+    const lists = host.list.mock.calls.length;
+    opts.onStep({ action: 'run_command', actionInput: {}, observation: 'Action blocked: ' + reason.replace('Old text is empty.', 'Command is empty.') });
+    await flush();
+    expect(host.list.mock.calls.length).toBe(lists);
+    expect([...el.querySelectorAll('.code-step')].at(-1).dataset.status).toBe('error');
+    // Through the real gate: the tool never runs, and the model is told why.
+    CodeTools.register();
+    await expect(ToolRegistry.execute('code-run', {}, { approvalMode: 'review', onApprovalNeeded: opts.onApprovalNeeded }))
+      .rejects.toMatchObject({ declined: true, refused: true, message: expect.stringMatching(/^Action blocked: .*the user was not asked: Command is empty\.$/) });
+    expect(host.run).not.toHaveBeenCalled();
+    // A call with its arguments is asked about as before.
+    setMode(el, 'ask');
+    opts.onApprovalNeeded({ tool: 'write_file', input: { path: 'w.txt', content: '' } });
+    await flush();
+    expect(ask(el)).not.toBeNull();
+  });
+
+  it('does not ask about a write, an edit or a command when the open folder is gone', async () => {
+    const { el, host, opts } = await started({ 'README.md': 'one\n' });
+    const gone = { code: 'EFOLDERGONE', message: 'proj is not there any more. It may have been moved, renamed or deleted. Open it again from where it is now.' };
+    host.read.mockRejectedValue(gone);
+    host.list.mockRejectedValue(gone);
+    for (const call of [
+      { tool: 'write_file', input: { path: 'n.txt', content: 'x' } },
+      { tool: 'edit_file', input: { path: 'README.md', old_text: 'one', new_text: 'two' } },
+      { tool: 'run_command', input: { command: 'npm test' } },
+    ]) {
+      const answer = await opts.onApprovalNeeded(call);
+      expect(answer && answer.refuse, call.tool).toContain('This call could not run as written, and the user was not asked: proj is not there any more.');
+      expect(ask(el), call.tool).toBeNull();
+    }
+    // Any other failure to list leaves a command to the user, as before.
+    host.list.mockRejectedValue({ code: 'EACCES', message: 'no' });
+    opts.onApprovalNeeded({ tool: 'run_command', input: { command: 'npm test' } });
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    click(el, 'deny');
+    await flush();
+  });
+
+  it('counts the steps of a turn that used them all without its closing call', async () => {
+    const calls = Array.from({ length: 31 }, () => ({ cost: { micros: 1000, tokens_in: 10, tokens_out: 5 } }));
+    const send = vi.fn(async () => ({ text: 'Not finished.', done: false, maxStepsReached: true, calls }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    submitPrompt(el, 'fix it');
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(n => n.startsWith('30 steps · 310 in · 155 out'))).toBe(true);
+    expect(notes.some(n => n.startsWith('31 steps'))).toBe(false);
+  });
+
+  it('says in the prompt when a write replaces a file that is there', async () => {
+    const { el, host, opts } = await started({ 'README.md': 'one\ntwo\nthree\n', 'img.png': null, 'empty.txt': '', 'one.txt': 'only\n' });
+    const asked = async (input) => {
+      opts.onApprovalNeeded({ tool: 'write_file', input });
+      await flush();
+      const text = ask(el).textContent.replace(/\s+/g, ' ').trim();
+      click(el, 'deny');
+      await flush();
+      return text;
+    };
+    const there = await asked({ path: 'README.md', content: 'gone' });
+    expect(there).toContain('Allow Code to replace README.md?');
+    expect(there).toContain('Replaces the whole file (3 lines now).');
+    const fresh = await asked({ path: 'new.txt', content: 'hello' });
+    expect(fresh).toContain('Allow Code to write new.txt?');
+    expect(fresh).toContain('New file.');
+    // There, but not readable as text: it is replaced all the same, and never called new.
+    const binary = await asked({ path: 'img.png', content: 'text now' });
+    expect(binary).toContain('Allow Code to replace img.png?');
+    expect(binary).toContain('Replaces the whole file.');
+    expect(binary).not.toContain('New file');
+    // A read cut short gives no count.
+    host.read.mockResolvedValueOnce({ path: 'README.md', content: 'one', totalLines: 1, startLine: 1, endLine: 1, linesCut: true });
+    const cut = await asked({ path: 'README.md', content: 'gone' });
+    expect(cut).toContain('Replaces the whole file.');
+    expect(cut).not.toMatch(/lines? now/);
+    // A file with nothing in it has no line to count: the desktop app calls it 0 lines.
+    const empty = await asked({ path: 'empty.txt', content: 'first' });
+    expect(empty).toContain('Allow Code to replace empty.txt?');
+    expect(empty).toContain('Replaces the whole file (empty now).');
+    expect(empty).not.toMatch(/lines? now/);
+    expect(await asked({ path: 'one.txt', content: 'other' })).toContain('Replaces the whole file (1 line now).');
+    // A paired phone is told the same.
+    opts.onApprovalNeeded({ tool: 'write_file', input: { path: 'README.md', content: 'gone' } });
+    await flush();
+    expect(CodeView.remote.snapshot().ask).toMatchObject({ question: 'Allow Code to replace README.md?' });
+    // On its own line there: the phone draws all of it in one block.
+    expect(CodeView.remote.snapshot().ask.detail).toBe('Replaces the whole file (3 lines now).\n+ gone');
+    click(el, 'deny');
+    await flush();
+    opts.onApprovalNeeded({ tool: 'write_file', input: { path: 'new.txt', content: 'hello' } });
+    await flush();
+    expect(CodeView.remote.snapshot().ask.detail).toBe('New file.\n+ hello');
+  });
+
+  it('gives a paired phone each note of a question on its own line', async () => {
+    const { el, opts } = await started({ 'a.js': 'x\nx\n' });
+    const detail = async (req) => {
+      opts.onApprovalNeeded(req);
+      await flush();
+      const text = CodeView.remote.snapshot().ask.detail;
+      click(el, 'deny');
+      await flush();
+      return text;
+    };
+    const long = Array.from({ length: 42 }, (_, i) => 'l' + i).join('\n');
+    expect(await detail({ tool: 'write_file', input: { path: 'new.txt', content: long } })).toMatch(/^New file\.\n\+ l0\n[^]*\+ l39\n2 more lines\.$/);
+    expect(await detail({ tool: 'edit_file', input: { path: 'a.js', old_text: 'x', new_text: 'y', replace_all: true } })).toMatch(/[^\n]\nEvery occurrence in the file\.$/);
+  });
+
+  it('says on the page the user is on that Code waits for an answer', async () => {
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const heard = vi.fn();
+    document.addEventListener(CodeView.ASK_EVENT, heard);
+    try {
+      const { el, opts } = await started();
+      mocks.Notify.send.mockClear();
+      // In Code, with the window in use: the question itself is in view.
+      opts.onApprovalNeeded(run('npm test'));
+      await flush();
+      expect(mocks.Notify.send).not.toHaveBeenCalled();
+      expect(heard).toHaveBeenCalledTimes(1);
+      expect(heard.mock.calls[0][0].detail).toEqual({ waiting: true });
+      expect(CodeView.asking()).toBe(true);
+      click(el, 'deny');
+      expect(heard.mock.calls.at(-1)[0].detail).toEqual({ waiting: false });
+      expect(CodeView.asking()).toBe(false);
+      // On another page: Code keeps working, and its question is said there.
+      CodeView.destroy();
+      location.hash = '#/';
+      const waiting = opts.onApprovalNeeded(run('rm -rf build'));
+      await flush();
+      expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+      const note = mocks.Notify.send.mock.calls[0][0];
+      expect(note).toMatchObject({ title: 'Code needs your answer', type: 'info', actionLabel: 'Open Code' });
+      // What it asks about stays in Code: toasts are kept in the alerts list.
+      expect(note.message).not.toMatch(/rm -rf|build/);
+      expect(note.message).not.toContain('—');
+      note.undo();
+      expect(location.hash).toBe('#/code');
+      // Said once for a question, however often the view is drawn while it waits.
+      await CodeView.render(el);
+      await flush();
+      expect(ask(el)).not.toBeNull();
+      expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+      click(el, 'once');
+      await expect(waiting).resolves.toBe(true);
+      // In Code but with another app in front: said too, for the system's notification.
+      focused.mockReturnValue(false);
+      opts.onCostAsk({ model: 'gemini-2-5-flash', micros: 90000 });
+      await flush();
+      expect(mocks.Notify.send).toHaveBeenCalledTimes(2);
+      expect(mocks.Notify.send.mock.calls[1][0].title).toBe('Code needs your answer');
+    } finally {
+      focused.mockRestore();
+      document.removeEventListener(CodeView.ASK_EVENT, heard);
+    }
+  });
+
+  it('says a reply stopped at the model\'s length limit', async () => {
+    const { model, el } = await started();
+    model.reply.resolve({ text: 'A long answer that stops mid', steps: [], done: true, cutOff: true });
+    await flush();
+    const notes = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent);
+    expect(notes.some(t => /length limit/.test(t) && /continue/.test(t))).toBe(true);
+  });
+
   it('offers no Always allow for a shell or interpreter', async () => {
     const { el, opts } = await started();
     const waiting = opts.onApprovalNeeded(run("sh -c 'ls'"));
@@ -2268,6 +2985,102 @@ describe('CodeView on your own API keys', () => {
     expect(localStorage.getItem(Utils.KEYS.codeModel)).toBe('byo:anthropic:claude-x');
   });
 
+  // After a restart the page is drawn before the desktop app has answered
+  // with the keys and their models.
+  it('keeps the own-key model saved last while the key lists are still on their way', async () => {
+    const lists = deferred();
+    const llm = fakeLlm({ keys: { anthropic: true } });
+    llm.models = vi.fn(() => lists.promise);
+    localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
+    const el = await openWithKeys(llm);
+    expect(OwnKeys.checked()).toBe(false);
+    // Not yet listed, and not dropped for a La Forge model.
+    expect(modelNow(el)).toBe('byo:anthropic:claude-x');
+    expect(options(el)[0]).toEqual(['Saved last (your models are loading)', ['byo:anthropic:claude-x']]);
+    lists.resolve([{ id: 'claude-x', label: 'Claude X' }]);
+    await flush();
+    expect(OwnKeys.checked()).toBe(true);
+    expect(modelNow(el)).toBe('byo:anthropic:claude-x');
+    expect(modelMenu(el).querySelector('.mode-menu-label').textContent).toBe('Claude X');
+    expect(options(el)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-x']], ['La Forge', ['gemini-2-5-flash']]]);
+    // Signed out, the message goes to the user's key, not to a hosted model.
+    const send = vi.fn(async () => ({ text: 'hi', done: true }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    submitPrompt(el, 'hello');
+    await flush();
+    expect(AgentExecutor.converse.mock.calls[0][0].config.llm_engine).toBe('byo:anthropic:claude-x');
+    expect(localStorage.getItem(Utils.KEYS.codeModel)).toBe('byo:anthropic:claude-x');
+  });
+
+  it('sends on the saved own-key model when the message goes before the lists are in', async () => {
+    const llm = fakeLlm({ keys: { anthropic: true } });
+    llm.models = vi.fn(() => new Promise(() => {}));
+    localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
+    const send = vi.fn(async () => ({ text: 'hi', done: true }));
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const el = await openWithKeys(llm);
+    submitPrompt(el, 'hello');
+    await flush();
+    expect(el.querySelector('.code-msg-error')).toBeNull();
+    expect(AgentExecutor.converse.mock.calls[0][0].config.llm_engine).toBe('byo:anthropic:claude-x');
+  });
+
+  it('keeps the saved model while its key\'s list failed to load, and lists it once it does', async () => {
+    const llm = fakeLlm({ keys: { anthropic: true } });
+    llm.models = vi.fn(async () => { throw { message: 'The server did not answer.' }; });
+    localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
+    const el = await openWithKeys(llm);
+    await flush();
+    expect(OwnKeys.checked()).toBe(true);
+    expect(modelNow(el)).toBe('byo:anthropic:claude-x');
+    expect(options(el)[0]).toEqual(['Saved last (its model list did not load)', ['byo:anthropic:claude-x']]);
+    // The server is up now: Refresh on Models › Keys, or the paced retry.
+    llm.models = vi.fn(async () => [{ id: 'claude-x', label: 'Claude X' }]);
+    await OwnKeys.load(true);
+    await flush();
+    expect(modelNow(el)).toBe('byo:anthropic:claude-x');
+    expect(options(el)[0]).toEqual(['Anthropic (your key)', ['byo:anthropic:claude-x']]);
+  });
+
+  it('falls back to a La Forge model once the lists are in without the saved one', async () => {
+    // The key was removed since: no provider has one.
+    localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
+    const gone = await openWithKeys(fakeLlm({ keys: {} }));
+    await flush();
+    expect(modelNow(gone)).toBe('gemini-2-5-flash');
+    expect(options(gone)).toEqual([['La Forge', ['gemini-2-5-flash']]]);
+  });
+
+  it('believes a key\'s own list as soon as it is in, while another key\'s is still on its way', async () => {
+    const slow = deferred();
+    const llm = fakeLlm({ keys: { anthropic: true, openai: true } });
+    llm.models = vi.fn((p) => (p === 'openai' ? slow.promise : Promise.resolve([{ id: 'claude-y', label: 'Claude Y' }])));
+    // Saved on the slow key: kept while its list is out.
+    localStorage.setItem(Utils.KEYS.codeModel, 'byo:openai:gpt-x');
+    const el = await openWithKeys(llm);
+    await flush();
+    expect(OwnKeys.checked()).toBe(false);
+    expect(modelNow(el)).toBe('byo:openai:gpt-x');
+    slow.resolve([{ id: 'gpt-x', label: 'GPT X' }]);
+    await flush();
+    expect(modelNow(el)).toBe('byo:openai:gpt-x');
+    expect(options(el).map(g => g[0])).toEqual(['Anthropic (your key)', 'OpenAI (your key)', 'La Forge']);
+  });
+
+  it('falls back to a La Forge model when the key no longer lists the saved one', async () => {
+    localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
+    const other = await openWithKeys(fakeLlm({ keys: { anthropic: true }, models: { anthropic: [{ id: 'claude-y', label: 'Claude Y' }] } }));
+    await flush();
+    expect(modelNow(other)).toBe('gemini-2-5-flash');
+    expect(options(other)).toEqual([['Anthropic (your key)', ['byo:anthropic:claude-y']], ['La Forge', ['gemini-2-5-flash']]]);
+  });
+
+  it('does not keep an own-key model where the desktop app holds no keys', async () => {
+    localStorage.setItem(Utils.KEYS.codeModel, 'byo:anthropic:claude-x');
+    const { el } = await openWorkspace({ a: '' });
+    expect(modelNow(el)).toBe('gemini-2-5-flash');
+  });
+
   it('has no key button: its model menu goes to Models › Keys and keeps the model', async () => {
     const llm = fakeLlm();
     const el = await openWithKeys(llm);
@@ -2480,6 +3293,21 @@ describe('CodeView sessions', () => {
     expect(title(el)).toBe('First thing');
     expect(texts(el).slice(0, 2)).toEqual(['First thing', 'Answer to: First thing']);
     expect(el.querySelector('#code-session-pop').hidden).toBe(true);
+  });
+
+  it('does not say a reopened session changed no file: its earlier edits are only not kept', async () => {
+    model();
+    const { el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    await said(el, 'First thing');
+    openMenu(el).querySelector('.code-session-new').click();
+    await said(el, 'Second thing');
+    [...openMenu(el).querySelectorAll('.code-session-row .code-session-item')].find(b => b.textContent.includes('First thing')).click();
+    await flush();
+    el.querySelector('#code-tab-diff').click();
+    await flush();
+    const text = el.querySelector('#code-panel-body').textContent;
+    expect(text).toContain('before this session was reopened');
+    expect(text).not.toContain('has not changed a file');
   });
 
   it('shows a reopened session from its latest message, and keeps to it while the view settles', async () => {
@@ -3832,6 +4660,92 @@ describe('CodeView browser', () => {
   const showTab = async (el) => { el.querySelector('#code-tab-browser').click(); await flush(); };
   const viewport = (el) => el.querySelector('#code-browser-view');
 
+  /* A turn that runs until the test ends it, one reply per message. */
+  async function agentTurn() {
+    const br = fakeBrowser();
+    const code = fakeHost({ 'a.js': 'x' });
+    window.NiceDesktop = { code, browser: br };
+    await code.openFolder();
+    const replies = [];
+    const send = vi.fn(() => { const d = deferred(); replies.push(d); return d.promise; });
+    globalThis.AgentExecutor = { converse: vi.fn(() => ({ send })) };
+    const { el } = await mountView(CodeView, { state: { user: { id: 'u1' } } });
+    await flush();
+    submitPrompt(el, 'go');
+    await flush();
+    const opts = AgentExecutor.converse.mock.calls[0][1];
+    // The turn ends (its reply comes back) and the next message starts one.
+    const next = async () => { replies[replies.length - 1].resolve({ text: '', stopped: true }); await flush(); submitPrompt(el, 'again'); await flush(); };
+    return { br, el, opts, next };
+  }
+
+  // The browser waits up to 30 seconds for a page that never answers, and
+  // the agent loop sees a stop only between calls.
+  it('stops the page the agent is opening, or one its click set loading, when Stop is pressed', async () => {
+    const { br, el, opts, next } = await agentTurn();
+    setMode(el, 'full');
+    await expect(opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'http://localhost:3000/hang' } })).resolves.toBe(true);
+    expect(br.stop).not.toHaveBeenCalled();
+    submitPrompt(el);
+    expect(br.stop).toHaveBeenCalledTimes(1);
+    expect(sendLabel(el)).toBe('Stopping');
+    expect(opts.shouldStop()).toBe(true);
+    // Esc in the prompt, during a click that waits for its page.
+    await next();
+    await br.open('localhost:3000');
+    await expect(opts.onApprovalNeeded({ tool: 'browser_click', input: { ref: '4' } })).resolves.toBe(true);
+    el.querySelector('#code-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(br.stop).toHaveBeenCalledTimes(2);
+    // A paired phone's Stop, and a browser that fails to stop: the turn still stops.
+    await next();
+    br.stop.mockImplementationOnce(() => { throw new Error('gone'); });
+    await expect(opts.onApprovalNeeded({ tool: 'browser_press_key', input: { keys: 'Enter' } })).resolves.toBe(true);
+    CodeView.remote.stop();
+    expect(br.stop).toHaveBeenCalledTimes(3);
+    expect(sendLabel(el)).toBe('Stopping');
+    await next();
+    br.stop.mockRejectedValueOnce({ code: 'EGONE', message: 'No window.' });
+    await expect(opts.onApprovalNeeded({ tool: 'browser_type', input: { text: 'x' } })).resolves.toBe(true);
+    submitPrompt(el);
+    await flush();
+    expect(br.stop).toHaveBeenCalledTimes(4);
+    expect(sendLabel(el)).toBe('Stopping');
+  });
+
+  // The browser is shared: Stop is for the agent, and a page the user is
+  // loading by hand in the Browser tab is theirs.
+  it('leaves the browser alone on Stop when no browser call of the agent\'s is running', async () => {
+    const { br, el, opts, next } = await agentTurn();
+    // The model is thinking.
+    submitPrompt(el);
+    expect(sendLabel(el)).toBe('Stopping');
+    // The question about a page still waits: nothing was opened.
+    await next();
+    const asked = opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'http://localhost:3000/' } });
+    await flush();
+    expect(ask(el)).not.toBeNull();
+    submitPrompt(el);
+    await expect(asked).resolves.toBe(false);
+    // The agent's page has finished opening, and the model is thinking again.
+    await next();
+    setMode(el, 'full');
+    const input = { url: 'http://localhost:3000/' };
+    await expect(opts.onApprovalNeeded({ tool: 'browser_open', input })).resolves.toBe(true);
+    opts.onStep({ action: 'browser_open', actionInput: input, observation: JSON.stringify({ url: 'http://localhost:3000/', title: 'Page' }) });
+    submitPrompt(el);
+    // Another kind of call is running: a command.
+    await next();
+    await expect(opts.onApprovalNeeded({ tool: 'run_command', input: { command: 'sleep 60' } })).resolves.toBe(true);
+    submitPrompt(el);
+    // A browser call that ended with its turn, before the next turn's Stop.
+    await next();
+    await expect(opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'http://localhost:3000/' } })).resolves.toBe(true);
+    await next();
+    submitPrompt(el);
+    expect(sendLabel(el)).toBe('Stopping');
+    expect(br.stop).not.toHaveBeenCalled();
+  });
+
   it('has no Browser tab on a desktop app without one', async () => {
     const { el } = await openWorkspace({ 'a.js': 'x' });
     expect(el.querySelector('#code-tab-browser')).toBeNull();
@@ -4154,8 +5068,30 @@ describe('CodeView browser', () => {
     expect(ask(el).textContent).toContain('Into [3]');
     expect(ask(el).querySelector('pre code').textContent).toBe('hello <b>');
     expect(ask(el).textContent).toContain('Replaces what the field holds. Then presses Enter.');
+    // A paired phone draws the question in one block: each part on its own line.
+    expect(CodeView.remote.snapshot().ask.detail).toBe('Into [3]\nhello <b>\nReplaces what the field holds. Then presses Enter.');
     click(el, 'once');
     await expect(waiting).resolves.toBe(true);
+  });
+
+  // A question about a page brings the Browser tab up itself, so that tab
+  // being in view says nothing of where the user is. With another app in
+  // front they are still told Code waits.
+  it('says a question about a page waits when another app is in front, with the Browser tab up', async () => {
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    try {
+      const { el, opts } = await withBrowser({ agent: true });
+      mocks.Notify.send.mockClear();
+      const waiting = opts.onApprovalNeeded({ tool: 'browser_open', input: { url: 'example.com' } });
+      await flush();
+      expect(el.querySelector('#code-tab-browser').getAttribute('aria-selected')).toBe('true');
+      expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
+      expect(mocks.Notify.send.mock.calls[0][0]).toMatchObject({ title: 'Code needs your answer', actionLabel: 'Open Code' });
+      click(el, 'deny');
+      await expect(waiting).resolves.toBe(false);
+    } finally {
+      focused.mockRestore();
+    }
   });
 
   it('leaves websites out of Accept edits, and lets Full access cover them', async () => {
@@ -4236,6 +5172,65 @@ describe('CodeView computer control', () => {
     expect(model.opts().shouldStop()).toBe(false);
     computer.fireStop();
     expect(model.opts().shouldStop()).toBe(true);
+  });
+
+  // An action in flight (a long wait, a run of keys) only ends early when
+  // the desktop app is told: the agent loop sees a stop between calls.
+  it('tells the desktop app to stop the action in flight when Code\'s own Stop is pressed', async () => {
+    const computer = { ...fakeComputer(true), stop: vi.fn(async () => true) };
+    slowModel();
+    const el = await openWith(computer);
+    submitPrompt(el, 'wait a minute');
+    await flush();
+    expect(computer.stop).not.toHaveBeenCalled();
+    submitPrompt(el);
+    expect(computer.stop).toHaveBeenCalledTimes(1);
+    expect(sendLabel(el)).toBe('Stopping');
+  });
+
+  it('stops from a paired phone too, also when the desktop app fails to stop the action', async () => {
+    const computer = { ...fakeComputer(true), stop: vi.fn(async () => { throw { code: 'EUNKNOWN', message: 'gone' }; }) };
+    slowModel();
+    const el = await openWith(computer);
+    submitPrompt(el, 'go');
+    await flush();
+    // A bridge that fails to stop does not break Code's own stop.
+    CodeView.remote.stop();
+    await flush();
+    expect(computer.stop).toHaveBeenCalledTimes(1);
+    expect(sendLabel(el)).toBe('Stopping');
+  });
+
+  it('does not stop the computer again when the stop came from its own bar, nor in a turn without the computer tools', async () => {
+    const computer = { ...fakeComputer(true), stop: vi.fn(async () => true) };
+    const model = slowModel();
+    const el = await openWith(computer);
+    submitPrompt(el, 'go');
+    await flush();
+    computer.fireStop();
+    expect(model.opts().shouldStop()).toBe(true);
+    expect(computer.stop).not.toHaveBeenCalled();
+    // Computer control off: the conversation has none of its tools.
+    CodeView._test.reset();
+    const off = { ...fakeComputer(false), stop: vi.fn(async () => true) };
+    window.NiceDesktop.computer = off;
+    await CodeView.render(el);
+    await flush();
+    submitPrompt(el, 'go');
+    await flush();
+    submitPrompt(el);
+    expect(sendLabel(el)).toBe('Stopping');
+    expect(off.stop).not.toHaveBeenCalled();
+  });
+
+  it('stops with an older desktop app that has no way to stop an action', async () => {
+    const computer = fakeComputer(true);
+    slowModel();
+    const el = await openWith(computer);
+    submitPrompt(el, 'go');
+    await flush();
+    expect(() => submitPrompt(el)).not.toThrow();
+    expect(sendLabel(el)).toBe('Stopping');
   });
 
   it('tells the model it is on Windows, with ctrl shortcuts and no administrator apps', async () => {

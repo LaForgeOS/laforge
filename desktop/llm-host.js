@@ -26,7 +26,8 @@
  * reply's text handed over as it is written (Anthropic, OpenAI and Google;
  * a reply with tools or a web search comes whole). A stream that breaks,
  * or ends without its provider's finish, is an error (ECUTOFF), never a
- * finished reply; a stop (signal) is ESTOPPED.
+ * finished reply; a stop (signal) is ESTOPPED. A request Claude declines
+ * (stop_reason "refusal") is an error too (EREFUSED), whole or streamed.
  *
  * Custom endpoints: any server that speaks OpenAI's chat API, on this
  * computer (Ollama, LM Studio, llama.cpp), on the user's network, or in the
@@ -67,6 +68,10 @@ function _effortValue(provider, level) {
 const _level = (body, streamed) => (body.effort === 'max' && !streamed ? 'high' : body.effort);
 const MAX_BODY_BYTES = 16 * 1024 * 1024;
 const MAX_MODELS = 300;
+// A server the user added may be a router that lists several hundred models
+// under their makers' names; cut at 300 by name, the makers late in the
+// alphabet never showed. Still a brake on a list that never ends.
+const MAX_CUSTOM_MODELS = 1000;
 
 // OpenAI-compatible providers differ in base URL and in which listed
 // models can chat.
@@ -156,6 +161,14 @@ function normalizeBase(input) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('EINVAL', 'The address must start with http:// or https://.');
   if (u.username || u.password) fail('EINVAL', 'Put the key in the key field, not in the address.');
   if (u.protocol === 'http:' && !_isPrivateHost(u.hostname)) {
+    // A plain machine name (gpu-box) is most likely on the user's network,
+    // but the resolver may add a search domain and give it a public
+    // address, so it is not taken over plain http. It has no certificate
+    // either, so "use https" would be advice that can't be followed: say
+    // what does work.
+    if (!u.hostname.includes('.') && !u.hostname.includes(':')) {
+      fail('EINVAL', 'La Forge can\'t tell that "' + u.hostname + '" is on your own network. Use the server\'s IP address or its .local name (' + u.hostname + '.local).');
+    }
     fail('EINVAL', 'Use https:// for a server outside this computer and your own network, so nothing is sent unencrypted.');
   }
   let pathname = u.pathname.replace(/\/+$/, '');
@@ -219,11 +232,17 @@ class EndpointStore {
   }
 }
 
-// 'c' and 8 hex digits: fits ENDPOINT_ID and a model id's provider part.
-function _newEndpointId(taken) {
+/* 'c' and 8 hex digits: fits ENDPOINT_ID and a model id's provider part.
+   Made from the address, so a server removed and added again comes back
+   under the id its chats and the models switched on for it still hold.
+   A random one only if another server already has that id. */
+function _newEndpointId(taken, base) {
+  const free = (id) => !taken.has(id) && !Object.prototype.hasOwnProperty.call(PROVIDERS, id);
+  const fromAddress = 'c' + crypto.createHash('sha256').update(String(base)).digest('hex').slice(0, 8);
+  if (free(fromAddress)) return fromAddress;
   for (;;) {
     const id = 'c' + crypto.randomBytes(4).toString('hex');
-    if (!taken.has(id) && !Object.prototype.hasOwnProperty.call(PROVIDERS, id)) return id;
+    if (free(id)) return id;
   }
 }
 
@@ -335,19 +354,82 @@ function _redact(text, key) {
   return s.replace(/\b(sk-[A-Za-z0-9_*-]{4,}|sk_[A-Za-z0-9_*-]{4,}|xai-[A-Za-z0-9_*-]{4,}|gsk_[A-Za-z0-9_*-]{4,}|AIza[A-Za-z0-9_*-]{4,}|nvapi-[A-Za-z0-9_*-]{4,})/g, '[key]');
 }
 
+const ERROR_MAX_CHARS = 500;
 function _errorFor(status, body, key, label) {
   let msg = '';
   try {
     const j = JSON.parse(body);
     const e = j && (j.error || j);
     msg = typeof e === 'string' ? e : (e && (e.message || e.msg)) || '';
-  } catch { msg = String(body || '').slice(0, 300); }
-  msg = _redact(msg, key).slice(0, 500);
+  } catch {
+    // Not JSON. A short line of plain text is worth showing; a web page is
+    // not: at a custom address it may be some other machine's page (a
+    // router's sign-in, an intranet site), and none of it is for the model
+    // picker to quote.
+    const plain = String(body || '').trim();
+    msg = /^</.test(plain) || /<(html|body|head|title|script)\b/i.test(plain) ? '' : plain.slice(0, 300);
+  }
+  // Long enough to act on; one cut short says so, and not mid-word.
+  msg = _redact(msg, key);
+  if (msg.length > ERROR_MAX_CHARS) msg = msg.slice(0, ERROR_MAX_CHARS).replace(/\s+\S*$/, '') + '…';
   // Google answers a bad key with 400.
   if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(msg))) return new LlmHostError('EKEY', label + ' refused the key' + (msg ? ': ' + msg : '.'), status);
   if (status === 429) return new LlmHostError('ERATELIMIT', label + ' is rate limiting this key' + (msg ? ': ' + msg : '.'), status);
   if (status === 404) return new LlmHostError('ENOMODEL', label + ' does not have that model' + (msg ? ': ' + msg : '.'), status);
   return new LlmHostError('EPROVIDER', label + ' answered ' + status + (msg ? ': ' + msg : '.'), status);
+}
+
+// The most of one whole reply that is read: far more than any real one,
+// and a brake on a server that never stops sending.
+const REPLY_MAX_CHARS = 64 * 1024 * 1024;
+
+/* A reply's text, up to REPLY_MAX_CHARS (ECUTOFF past it). Read piece by
+   piece where the reply allows, so an endless one is dropped early instead
+   of filling memory first. */
+async function _replyText(res, label) {
+  const tooLong = () => fail('ECUTOFF', label + ' sent a reply too long to read.');
+  const reader = res.body && typeof res.body.getReader === 'function' ? res.body.getReader() : null;
+  if (!reader) {
+    const text = await res.text();
+    if (text.length > REPLY_MAX_CHARS) tooLong();
+    return text;
+  }
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    if (text.length > REPLY_MAX_CHARS) {
+      try { await reader.cancel(); } catch { /* already closed */ }
+      tooLong();
+    }
+  }
+  return text + decoder.decode();
+}
+
+/* A provider's API answers where it is asked. A redirect means the address
+   is not the API's (a sign-in page, another host), and following it would
+   carry the request, and for some providers the key, somewhere the user did
+   not name. So redirects are not followed: they are an error that says
+   where the server pointed. */
+function _refuseRedirect(res, label) {
+  if (!res || res.status < 300 || res.status >= 400 || res.status === 304) return;
+  let to = '';
+  // Where it pointed, without any query: often just https for http.
+  try { const u = new URL(res.headers.get('location')); to = u.origin + u.pathname; } catch { /* no usable address */ }
+  fail('EPROVIDER', label + ' answered with a redirect' + (to ? ' to ' + to : '') + ' instead of a reply. Use the address the API itself is at.', res.status);
+}
+
+/* A request that got no answer, as an error in words: it ran out of time,
+   or could not be made, with the system's reason (ECONNREFUSED, ENOTFOUND)
+   when fetch gives one. A refused connection is most often a server on
+   this computer that is not running, so that one asks. One wording for a
+   model list, a whole reply and a streamed one. */
+function _failNoAnswer(e, label, key) {
+  const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+  const why = (e && e.cause && e.cause.code) || (e && e.message);
+  fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(why, key) + (why === 'ECONNREFUSED' ? '. Is it running?' : ''));
 }
 
 /* `signal` stops the request (ESTOPPED), while it is being sent and while
@@ -360,15 +442,16 @@ async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key,
       method,
       headers: body ? { 'content-type': 'application/json', ...headers } : headers,
       body: body ? JSON.stringify(body) : undefined,
+      redirect: 'manual',
       signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
     });
+    _refuseRedirect(res, label);
     // The reply can stall or break part way too.
-    text = await res.text();
+    text = await _replyText(res, label);
   } catch (e) {
+    if (e instanceof LlmHostError) throw e;
     if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
-    const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    const why = (e && e.cause && e.cause.code) || (e && e.message);
-    fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(why, key) + (why === 'ECONNREFUSED' ? '. Is it running?' : ''));
+    _failNoAnswer(e, label, key);
   }
   if (!res.ok) throw _errorFor(res.status, text, key, label);
   try { return JSON.parse(text); }
@@ -417,11 +500,17 @@ async function _checkKey(fetchFn, p, key, models) {
 
 /* ── Models ────────────────────────────────────────────────────────── */
 
+/* A model list is short and quick to send. One that never answers (an
+   address on a network this computer isn't on, a machine asleep) shouldn't
+   hold the form for minutes: half a minute when a key or server is first
+   checked, a maker's as much as a server's. Less when a saved one's list
+   is read again (when the app opens, Refresh on Models › Keys): it
+   answered once, and the page shows "Checking…" on its row until this is
+   up. */
 const LIST_TIMEOUT_MS = 30000;
-async function listModels(fetchFn, p, key) {
-  // A server that never answers (an address on a network this computer
-  // isn't on) shouldn't hold the form for minutes.
-  const auth = { headers: _authHeaders(p, key), key, label: p.label, ...(p.custom ? { timeoutMs: LIST_TIMEOUT_MS } : {}) };
+const LIST_AGAIN_TIMEOUT_MS = 15000;
+async function listModels(fetchFn, p, key, timeoutMs = LIST_TIMEOUT_MS) {
+  const auth = { headers: _authHeaders(p, key), key, label: p.label, timeoutMs };
   let models;
   if (p.kind === 'anthropic') {
     const r = await _request(fetchFn, p.base + '/models?limit=1000', auth);
@@ -441,7 +530,7 @@ async function listModels(fetchFn, p, key) {
   return models
     .filter(m => typeof m.id === 'string' && m.id && m.id.length <= 200)
     .sort((a, b) => a.label.localeCompare(b.label))
-    .slice(0, MAX_MODELS);
+    .slice(0, p.custom ? MAX_CUSTOM_MODELS : MAX_MODELS);
 }
 
 /* ── Requests ──────────────────────────────────────────────────────── */
@@ -591,8 +680,9 @@ function _anthropicBody(model, body, { streamed = false } = {}) {
   if (system) out.system = system;
   if (effort) out.output_config = { effort };
   if (streamed) out.stream = true;
-  // Opus 4.7 and the Claude 5.x models refuse a temperature.
-  if (typeof body.temperature === 'number' && !/^claude-(opus-4-7|[a-z]+-5)/.test(String(model || ''))) out.temperature = body.temperature;
+  // Opus 4.7 and later (4.8 too) and the Claude 5.x models refuse a
+  // temperature with a 400; the older ones still take one.
+  if (typeof body.temperature === 'number' && !/^claude-(opus-4-[7-9](-|$)|[a-z]+-([5-9]|\d\d)(-|$))/.test(String(model || ''))) out.temperature = body.temperature;
   if (Array.isArray(body.tools) && body.tools.length) {
     out.tools = body.tools.filter(t => !(toolset && _isComputerTool(t.name)))
       .map(t => ({ name: t.name, description: t.description || '', input_schema: t.parameters || { type: 'object', properties: {} } }));
@@ -601,7 +691,17 @@ function _anthropicBody(model, body, { streamed = false } = {}) {
   return out;
 }
 
-function _anthropicReply(r) {
+/* Claude declined the request: HTTP 200 with stop_reason "refusal" and, on
+   the models that give one, a category. It is an error that says so
+   (EREFUSED), never a finished reply with nothing in it. `partial`: text
+   had already been written when it stopped. */
+function _refused(label, r, partial) {
+  const cat = r && r.stop_details && typeof r.stop_details.category === 'string' ? r.stop_details.category.replace(/[^a-z0-9_ -]/gi, '').slice(0, 40) : '';
+  fail('EREFUSED', label + (partial ? ' stopped the reply part-way and declined the rest' : ' declined this request') + (cat ? ' (' + cat + ').' : '.'));
+}
+
+function _anthropicReply(r, label = 'Anthropic') {
+  if (r.stop_reason === 'refusal') _refused(label, r, false);
   const content = (r.content || []).map(p => {
     if (p.type === 'text') return { type: 'text', text: p.text || '' };
     if (p.type === 'tool_use' && p.toolset_name === 'computer') return { type: 'tool_use', id: p.id, ...computerPlain(p.name, p.input) };
@@ -672,9 +772,17 @@ function _openaiReply(r) {
   if (typeof msg.content === 'string' && msg.content) content.push({ type: 'text', text: msg.content });
   (msg.tool_calls || []).forEach((c, i) => {
     if (!c || !c.function) return;
-    let input = {};
-    try { input = JSON.parse(c.function.arguments || '{}') || {}; } catch { input = {}; }
-    content.push({ type: 'tool_use', id: c.id || 'call_' + i, name: c.function.name, input });
+    // Arguments come as text. A reply cut off part-way leaves text that is
+    // not JSON; running the tool with nothing in its place would do the
+    // wrong thing quietly, so the call is marked and its caller answers the
+    // model with an error instead (bad_input holds what did arrive).
+    let input = {}, bad = null;
+    const raw = c.function.arguments;
+    try {
+      input = JSON.parse(raw == null || raw === '' ? '{}' : raw);
+      if (!input || typeof input !== 'object' || Array.isArray(input)) { input = {}; bad = String(raw); }
+    } catch { input = {}; bad = String(raw); }
+    content.push({ type: 'tool_use', id: c.id || 'call_' + i, name: c.function.name, input, ...(bad !== null ? { bad_input: bad.slice(0, 200) } : {}) });
   });
   const hasCalls = content.some(x => x.type === 'tool_use');
   const stop = hasCalls ? 'tool_use' : choice.finish_reason === 'length' ? 'max_tokens' : 'end_turn';
@@ -786,6 +894,10 @@ async function _searchClaude(fetchFn, p, auth, model, body) {
     req.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: SEARCH_USES - used }];
     const msgs = blocks.length ? [...req.messages, { role: 'assistant', content: blocks }] : req.messages;
     r = await _request(fetchFn, p.base + '/messages', { ...auth, body: { ...req, messages: msgs } });
+    // Declined: said as it is, under its own code. chat() asks again
+    // without search after an EPROVIDER, and a plain request would be
+    // declined the same way and billed a second time.
+    if (r.stop_reason === 'refusal') _refused(p.label, r, false);
     blocks.push(...(r.content || []));
     used += (r.usage && r.usage.server_tool_use && r.usage.server_tool_use.web_search_requests) || 0;
     inTok += (r.usage && r.usage.input_tokens) || 0;
@@ -874,7 +986,13 @@ async function _searchCompat(fetchFn, p, auth, model, body, kind) {
 /** 'byo:<provider>:<model>' → { provider, model }. The model id may hold ':'. */
 function parseModel(id, endpoints) {
   const m = /^byo:([a-z][a-z0-9]*):(.+)$/.exec(String(id || ''));
-  if (!m || !(Object.prototype.hasOwnProperty.call(PROVIDERS, m[1]) || (endpoints && endpoints.has(m[1])))) fail('EINVAL', 'Not a model on your own key: ' + String(id));
+  if (!m) fail('EINVAL', 'Not a model on your own key: ' + String(id));
+  // An id of the right shape whose server is not here: a chat still set
+  // to a server that was removed since. Said in words the user can act
+  // on, without the id.
+  if (!(Object.prototype.hasOwnProperty.call(PROVIDERS, m[1]) || (endpoints && endpoints.has(m[1])))) {
+    fail('EINVAL', 'The server or key this model runs on is not saved on this computer. Pick another model, or add it on the Models page, under Keys.');
+  }
   return { provider: m[1], model: m[2] };
 }
 
@@ -937,7 +1055,7 @@ async function chat(fetchFn, store, request, endpoints, { signal } = {}) {
 
 async function _plainChat(fetchFn, p, auth, model, body) {
   if (p.kind === 'anthropic') {
-    return _anthropicReply(await _request(fetchFn, p.base + '/messages', { ...auth, body: _anthropicBody(model, body) }));
+    return _anthropicReply(await _request(fetchFn, p.base + '/messages', { ...auth, body: _anthropicBody(model, body) }), p.label);
   }
   if (p.kind === 'gemini') {
     const url = p.base + '/models/' + encodeURIComponent(model) + ':generateContent';
@@ -1010,14 +1128,15 @@ async function _openStream(fetchFn, url, { headers = {}, body, key, label, signa
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream', ...headers },
       body: JSON.stringify(body),
+      redirect: 'manual',
       signal: AbortSignal.any(signals),
     });
   } catch (e) {
     if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
-    const timeout = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    fail(timeout ? 'ETIMEDOUT' : 'ENETWORK', timeout ? label + ' did not answer in time.' : 'Could not reach ' + label + ': ' + _redact(e && e.message, key));
+    _failNoAnswer(e, label, key);
   }
-  if (!res.ok) throw _errorFor(res.status, await res.text(), key, label);
+  _refuseRedirect(res, label);
+  if (!res.ok) throw _errorFor(res.status, await _replyText(res, label), key, label);
   if (!res.body) fail('EPROVIDER', label + ' sent no reply.');
   return res;
 }
@@ -1038,6 +1157,8 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
         else if (data.type === 'content_block_delta' && data.delta && data.delta.type === 'text_delta') add(data.delta.text);
         else if (data.type === 'message_delta') {
           if (data.delta && data.delta.stop_reason) stop = data.delta.stop_reason;
+          // Declined, before any text or part way: not a finished reply.
+          if (stop === 'refusal') _refused(label, data.delta, !!text);
           if (data.usage && data.usage.output_tokens) outTok = data.usage.output_tokens;
         } else if (data.type === 'message_stop') finished = true;
       } else if (kind === 'openai') {
@@ -1137,12 +1258,16 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       if (k && !(await secureStoreAvailable(safeStorage))) fail('ENOSTORE', 'This computer has no secure key store available, so La Forge will not save the key.');
       const list = endpoints.list();
       if (list.some(e => e.base === url)) fail('EINVAL', 'That server is already added.');
-      const id = _newEndpointId(new Set(list.map(e => e.id)));
+      const id = _newEndpointId(new Set(list.map(e => e.id)), url);
       const p = _endpointProvider({ id, label: name, base: url });
       const models = await listModels(fetchFn, p, k || null);
       if (!models.length) fail('EPROVIDER', name + ' answered, but lists no models. Load or download a model there, then try again.');
       // The server first (it may be one too many), then its key: neither
       // is left behind without the other.
+      // An id made from the address can be one this address had before. A
+      // key still kept under it (the list of servers was lost, its keys
+      // were not) is not this server's unless it was typed again now.
+      if (!k && store.has(id)) store.clear(id);
       endpoints.add({ id, label: name, base: url });
       if (k) {
         try { await store.set(id, k); } catch (e) { try { endpoints.remove(id); } catch {} throw e; }
@@ -1154,7 +1279,7 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       const p = _provider(providerId, eps);
       const key = await store.get(providerId);
       if (!key && !p.custom) fail('ENOKEY', 'There is no ' + p.label + ' key.');
-      return listModels(fetchFn, p, key);
+      return listModels(fetchFn, p, key, LIST_AGAIN_TIMEOUT_MS);
     },
     chat: (body) => chat(fetchFn, store, body, endpoints),
     /** The same, the reply's text handed to onText as it comes; signal stops it (ESTOPPED). */
@@ -1162,4 +1287,4 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
   };
 }
 
-module.exports = { createLlmHost, normalizeBase, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply, computerMember, computerPlain, usesComputerToolset, COMPUTER_TOOLSET };
+module.exports = { REPLY_MAX_CHARS, createLlmHost, normalizeBase, searchKind, STREAMS, KeyStore, secureStoreAvailable, LlmHostError, PROVIDERS, parseModel, _redact, _anthropicBody, _openaiBody, _geminiBody, _anthropicReply, _openaiReply, _geminiReply, computerMember, computerPlain, usesComputerToolset, COMPUTER_TOOLSET };

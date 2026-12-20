@@ -26,23 +26,28 @@ const Notify = (() => {
   }
 
   /**
-   * Send a push notification (if permitted) and store in-app.
+   * Show a toast and store it in-app; also raise the system's own
+   * notification when that is on and the toast would not be seen.
    * @param {Object} opts
    * @param {string} opts.title
    * @param {string} opts.message
    * @param {string} opts.type - one of: agent_error, task_complete, task_failed, fleet_deployed, budget_alert, system
    */
   function send({ title, message, type = 'system', undo, actionLabel, persistent }) {
-    // Check settings
     const settings = JSON.parse(localStorage.getItem(Utils.KEYS.settings) || '{}');
-    if (settings.notifications === false) return;
 
     // Check per-category settings
     const categories = settings.notifCategories || {};
     if (categories[type] === false) return;
 
-    // Browser push notification
-    if (_permission === 'granted') {
+    // The system's own notification. Settings > Push Notifications turns
+    // this off and nothing else: it used to drop the toast and the stored
+    // entry too, so a failed save said nothing at all. And it is only for
+    // when the toast cannot be seen (window hidden, minimised, or not the
+    // one in use): the desktop app's page has the permission from the
+    // start, so every toast was also going to the system's list.
+    const away = document.hidden || !document.hasFocus();
+    if (settings.notifications !== false && _permission === 'granted' && away) {
       try {
         new Notification(title, {
           body: message,

@@ -66,6 +66,8 @@ const LocalHearing = (() => {
   const FLOOR = 0.006;       // the quietest a room is taken to be
   const ABOVE = 2.6;         // speech is this many times the room's level…
   const LEAST = 0.014;       // …and at least this loud
+  const ROOM_FRAMES = 31;    // the last two seconds of a stretch: speech rises and falls in them, a steady sound does not
+  const STEADY = 2;          // a sound whose loudest is within this many times its quietest has not varied as speech does (less than ABOVE: with the floor at its quietest, none of it is loud)
 
   let _asr = null;           // the loaded pipeline: { key, run, dispose }
   let _loading = null;       // the load in progress: { key, promise }
@@ -293,6 +295,9 @@ const LocalHearing = (() => {
         speech: null,                   // the frames of the speech going on, or null
         quietMs: 0, speechMs: 0, sinceInterim: 0,
         floor: FLOOR,
+        recent: [],                     // the levels of the stretch's last ROOM_FRAMES frames
+        frames: 0,                      // how many frames the stretch has had since it began
+        unheard: false,                 // the stretch began before the room had been heard quiet
         finals: [],                     // what has been said, part by part
         interim: '',
         queue: Promise.resolve(),       // one model run at a time, in order
@@ -303,6 +308,33 @@ const LocalHearing = (() => {
       const onFrame = (frame) => {
         if (r.done || r.ending || this._r !== r) return;
         const level = _level(frame);
+        if (r.speech) {
+          // The room is followed during speech too. A fan, a hum or held
+          // music is above the level a quiet room is taken to have, so it
+          // starts a stretch that no quiet would ever end: the words
+          // were heard and the turn never taken. Speech rises and falls
+          // and a steady sound does not, so two seconds that stayed level
+          // are the room as it is now, and the floor rises to them. The
+          // quiet that ends the stretch is judged against that. Only level
+          // seconds count: the quietest moment of someone talking is their
+          // voice, and a floor raised to it would end their speech while
+          // it went on, the first time they spoke more softly.
+          r.recent.push(level);
+          r.frames++;
+          if (r.recent.length > ROOM_FRAMES) r.recent.shift();
+          if (r.recent.length === ROOM_FRAMES) {
+            const low = Math.min(...r.recent);
+            if (Math.max(...r.recent) <= low * STEADY) {
+              r.floor = Math.max(r.floor, low);
+              // Steady from its first frame, with no quiet heard before
+              // it, it was the room all along and no one speaking: it is
+              // let go without being written out, so a model is not asked
+              // what a fan said. After quiet it may be a soft, level
+              // voice, and is written out when it ends.
+              if (r.frames === ROOM_FRAMES && r.unheard) { this._drop(r); return; }
+            }
+          }
+        }
         const loud = level > Math.max(LEAST, r.floor * ABOVE);
         if (!r.speech) {
           if (!loud) {
@@ -312,8 +344,12 @@ const LocalHearing = (() => {
             if (r.before.length > PRE_FRAMES) r.before.shift();
             return;
           }
+          // Before the room has been heard quiet for a moment, what
+          // starts a stretch may be the room itself.
+          r.unheard = r.before.length < PRE_FRAMES;
           r.speech = [...r.before, frame];
           r.before = [];
+          r.recent = [level]; r.frames = 1;
           r.quietMs = 0; r.speechMs = ms(frame); r.sinceInterim = 0;
           return;
         }
@@ -357,6 +393,13 @@ const LocalHearing = (() => {
         r.interim = text;
         this._emit(r);
       }, () => { r.busy = false; });
+    }
+
+    // What was taken for speech was the room: nothing of it is written
+    // out, and words written so far for it (interim results) are taken back.
+    _drop(r) {
+      r.speech = null; r.interim = ''; r.quietMs = 0; r.speechMs = 0; r.before = [];
+      this._emit(r, true);
     }
 
     // A stretch of speech has ended: its words, in full.

@@ -118,15 +118,28 @@ function resolveAppRequest(url, root) {
 /* The built app is not driven from outside. Chromium's debugging switches
    hand whoever starts the app with them its page, and through the page
    Code's commands, saved keys' use and computer control, under La Forge's
-   name and with the permissions macOS gave it. So the built app leaves
-   when started with one. (That it can't be run as plain Node or with
-   Node's inspector is set when it is built: electron-builder.config.js,
-   electronFuses.) The development app and a test build keep them: that is
-   how automated tests drive the app. */
-const DEBUG_SWITCHES = ['remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins', 'inspect', 'inspect-brk', 'inspect-port', 'inspect-publish-uid'];
+   name and with the permissions macOS gave it. Its launcher switches go
+   further: each names a program of the caller's choosing, which Chromium
+   starts as the app's own child process, with those same permissions. So
+   the built app leaves when started with any of them. (That it can't be
+   run as plain Node or with Node's inspector is set when it is built:
+   electron-builder.config.js, electronFuses.) The development app and a
+   test build keep them: that is how automated tests drive the app.
+   This is a list of the switches known to do this, not of the ones that
+   are safe: Chromium has many more switches, and a new one that hands
+   over the app must be added here. */
+const DRIVING_SWITCHES = [
+  // The page, over the debugging protocol.
+  'remote-debugging-port', 'remote-debugging-pipe', 'remote-debugging-address', 'remote-allow-origins',
+  // The main process, over Node's inspector.
+  'inspect', 'inspect-brk', 'inspect-port', 'inspect-publish-uid',
+  // A program to start in place of, or in front of, a child process (the
+  // last two only on Linux).
+  'gpu-launcher', 'browser-subprocess-path', 'renderer-cmd-prefix', 'utility-cmd-prefix', 'ppapi-plugin-launcher', 'zygote-cmd-prefix', 'nacl-loader-cmd-prefix',
+];
 function drivenFromOutside({ packaged, testBuild, hasSwitch }) {
   if (!packaged || testBuild === true) return false;
-  return DEBUG_SWITCHES.some(s => hasSwitch(s));
+  return DRIVING_SWITCHES.some(s => hasSwitch(s));
 }
 
 /**
@@ -179,4 +192,4 @@ function fileHeaders(mime, csp) {
   return { 'content-type': mime, 'x-content-type-options': 'nosniff', 'content-security-policy': csp, 'cache-control': 'no-cache' };
 }
 
-module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, MODEL_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, DEBUG_SWITCHES, drivenFromOutside };
+module.exports = { SCHEME, HOST, ORIGIN, CSP, API_HOSTS, MODEL_HOSTS, SERVED_DIRS, cspFor, resolveAppRequest, isAppPage, replacesAppPage, stopWhenPageGoes, fileHeaders, DRIVING_SWITCHES, drivenFromOutside };
