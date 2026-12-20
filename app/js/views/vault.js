@@ -181,13 +181,20 @@ const VaultView = (() => {
   /* Under the list, a line says where a server's models are switched on
      for the chat: the row says "2 models", and nothing else on this page
      tells why the chat's menu does not have them yet. */
+  // "2 models", or "1,000 of 1,234 models" for a server that lists more
+  // than the app keeps.
+  function _modelCount(g) {
+    const n = g.models.length;
+    if (g.total > n) return `${n.toLocaleString('en-US')} of ${Number(g.total).toLocaleString('en-US')} models`;
+    return `${n} ${n === 1 ? 'model' : 'models'}`;
+  }
   function _renderServers() {
     if (!OwnKeys.canAddEndpoints || !OwnKeys.canAddEndpoints()) return '';
     const servers = OwnKeys.providerList().filter(p => p.custom);
     const rows = servers.map(p => {
       const g = OwnKeys.groups().get(p.id);
       const status = g && g.error ? `<span class="status-dot dot-r" aria-hidden="true"></span>${_esc(g.error)}`
-        : g ? `<span class="status-dot dot-g" aria-hidden="true"></span>${g.models.length} ${g.models.length === 1 ? 'model' : 'models'}${p.keyed ? ' · key saved' : ''}`
+        : g ? `<span class="status-dot dot-g" aria-hidden="true"></span>${_modelCount(g)}${p.keyed ? ' · key saved' : ''}`
         : 'Checking…';   // its list has not come back yet
       return `
           <div class="vault-key-row" data-provider="${Utils.escAttr(p.id)}">

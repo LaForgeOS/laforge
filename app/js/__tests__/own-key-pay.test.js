@@ -610,7 +610,7 @@ describe('reading the lists again', () => {
     VaultView.render(el);
     expect(row('cabc12345').textContent).toContain('Could not reach Ollama');
     await flush();
-    expect(llm.models.mock.calls).toEqual([['cabc12345']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['cabc12345']]);
     expect(row('cabc12345').textContent).toContain('1 model');
     expect(row('cabc12345').textContent).not.toContain('Could not reach');
     expect(again('cabc12345').textContent).toBe('Refresh');
@@ -700,7 +700,7 @@ describe('reading the lists again', () => {
 
     vi.setSystemTime(Date.now() + 10000);
     await OwnKeys.ready('claude-4-7-opus');
-    expect(llm.models.mock.calls).toEqual([['anthropic']]);
+    expect(llm.models.mock.calls.map(c => c.slice(0, 1))).toEqual([['anthropic']]);
     expect(OwnKeys.blocked('claude-4-7-opus')).toBe(false);
     expect(LLMConfig.resolve('claude-4-7-opus')).toBe('byo:anthropic:claude-opus-5-5');
 

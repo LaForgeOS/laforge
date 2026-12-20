@@ -128,6 +128,39 @@ describe('NiceChatView', () => {
     expect(calls).toEqual([]);
   });
 
+  // The page goes with a quit (or a reload): what was typed and not sent
+  // is kept on this device, by account and by place, until it is sent.
+  it('keeps a message typed and not sent across a quit, for its account only', async () => {
+    mount('/');
+    type('Half a thought');
+    NiceChatView.destroy(); el.remove();
+    NiceChatView._resetForTest();          // the app quits: nothing in memory
+    mount('/');
+    expect(el.querySelector('#nc-input').value).toBe('Half a thought');
+    // Another account on the same device does not see it.
+    NiceChatView.destroy(); el.remove();
+    NiceChatView._resetForTest();
+    State.set('user', { id: 'u2', email: 'other@test.com' });
+    mount('/');
+    expect(el.querySelector('#nc-input').value).toBe('');
+    NiceChatView.destroy(); el.remove();
+    NiceChatView._resetForTest();
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    // Sent, it is let go; so is a box emptied by hand.
+    mount('/');
+    expect(el.querySelector('#nc-input').value).toBe('Half a thought');
+    send();
+    await settle();
+    NiceChatView.destroy(); el.remove();
+    NiceChatView._resetForTest();
+    mount('/');
+    expect(el.querySelector('#nc-input').value).toBe('');
+    type('x'); type('');
+    expect(Object.keys(JSON.parse(localStorage.getItem(Utils.KEYS.chatUnsent('u1')) || '{}'))).toEqual([]);
+    // It is this device's: a backup leaves it out.
+    expect(Utils.KEYS.chatUnsent('u1')).toBe('nice-chat-unsent-u1');
+  });
+
   it('makes a chat from Home, opens it, and shows the reply', async () => {
     mount('/');
     replies = [{ text: 'Hi **there**', done: true, calls: [{ model: 'gemini-2-5-flash', downgraded: false }] }];

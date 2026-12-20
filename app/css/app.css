@@ -1247,6 +1247,13 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   content:""; position:absolute; top:3px; right:4px;
   width:7px; height:7px; border-radius:50%; background:var(--dot-busy, #f97316);
 }
+/* With the sidebar closed, the button that opens it carries the dot. */
+.app-float-toggle, .mobile-bar-btn { position:relative; }
+.app-float-toggle.is-asking::after,
+.mobile-bar-btn.is-asking::after {
+  content:""; position:absolute; top:2px; right:2px;
+  width:7px; height:7px; border-radius:50%; background:var(--dot-busy, #f97316);
+}
 .side-theme-btn {
   display:flex; align-items:center; justify-content:center;
   width:36px; height:36px; padding:0; flex-shrink:0;

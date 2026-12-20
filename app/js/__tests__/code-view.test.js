@@ -4712,6 +4712,18 @@ describe('CodeView browser', () => {
     expect(sendLabel(el)).toBe('Stopping');
   });
 
+  // A read, a screenshot or a back waits for a loading page with no
+  // approval asked (they act on nothing), so Stop ends any such wait.
+  it('ends a browser read, screenshot or back waiting on a page when Stop is pressed', async () => {
+    const { el } = await agentTurn();
+    const spy = vi.spyOn(CodeTools, 'stopWaits');
+    try {
+      submitPrompt(el);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(sendLabel(el)).toBe('Stopping');
+    } finally { spy.mockRestore(); }
+  });
+
   // The browser is shared: Stop is for the agent, and a page the user is
   // loading by hand in the Browser tab is theirs.
   it('leaves the browser alone on Stop when no browser call of the agent\'s is running', async () => {

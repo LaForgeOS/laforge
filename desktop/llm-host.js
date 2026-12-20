@@ -510,6 +510,11 @@ async function _checkKey(fetchFn, p, key, models) {
 const LIST_TIMEOUT_MS = 30000;
 const LIST_AGAIN_TIMEOUT_MS = 15000;
 async function listModels(fetchFn, p, key, timeoutMs = LIST_TIMEOUT_MS) {
+  return (await _listModels(fetchFn, p, key, timeoutMs)).models;
+}
+// The list as kept, and how many the provider listed (more than are kept
+// when it was cut), so the page can say the rest are left out.
+async function _listModels(fetchFn, p, key, timeoutMs = LIST_TIMEOUT_MS) {
   const auth = { headers: _authHeaders(p, key), key, label: p.label, timeoutMs };
   let models;
   if (p.kind === 'anthropic') {
@@ -527,10 +532,10 @@ async function listModels(fetchFn, p, key, timeoutMs = LIST_TIMEOUT_MS) {
       .map(m => ({ id: m && (m.id || m.name), label: m && (m.id || m.name) }))
       .filter(m => typeof m.id === 'string' && (!p.chatModel || p.chatModel(m.id)));
   }
-  return models
+  const all = models
     .filter(m => typeof m.id === 'string' && m.id && m.id.length <= 200)
-    .sort((a, b) => a.label.localeCompare(b.label))
-    .slice(0, p.custom ? MAX_CUSTOM_MODELS : MAX_MODELS);
+    .sort((a, b) => a.label.localeCompare(b.label));
+  return { models: all.slice(0, p.custom ? MAX_CUSTOM_MODELS : MAX_MODELS), total: all.length };
 }
 
 /* ── Requests ──────────────────────────────────────────────────────── */
@@ -1249,7 +1254,8 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       return endpoints.remove(providerId);
     },
     /** Adds a server that speaks OpenAI's chat API, once its model list
-        answers. Resolves to { id, label, base, models }. */
+        answers. Resolves to { id, label, base, models, total }: total is
+        how many the server listed, more than models when the list was cut. */
     async addEndpoint({ label, base, key } = {}) {
       const url = normalizeBase(base);
       const name = _cleanLabel(label) || new URL(url).host;
@@ -1260,7 +1266,7 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       if (list.some(e => e.base === url)) fail('EINVAL', 'That server is already added.');
       const id = _newEndpointId(new Set(list.map(e => e.id)), url);
       const p = _endpointProvider({ id, label: name, base: url });
-      const models = await listModels(fetchFn, p, k || null);
+      const { models, total } = await _listModels(fetchFn, p, k || null);
       if (!models.length) fail('EPROVIDER', name + ' answered, but lists no models. Load or download a model there, then try again.');
       // The server first (it may be one too many), then its key: neither
       // is left behind without the other.
@@ -1272,14 +1278,16 @@ function createLlmHost({ file, endpointsFile, safeStorage, fetch: fetchFn = glob
       if (k) {
         try { await store.set(id, k); } catch (e) { try { endpoints.remove(id); } catch {} throw e; }
       }
-      return { id, label: name, base: url, models };
+      return { id, label: name, base: url, models, total };
     },
-    async models(providerId) {
+    /** The provider's models; with opts.withTotal, { models, total } (total: how many it listed). */
+    async models(providerId, opts) {
       const eps = endpoints.map();
       const p = _provider(providerId, eps);
       const key = await store.get(providerId);
       if (!key && !p.custom) fail('ENOKEY', 'There is no ' + p.label + ' key.');
-      return listModels(fetchFn, p, key, LIST_AGAIN_TIMEOUT_MS);
+      const r = await _listModels(fetchFn, p, key, LIST_AGAIN_TIMEOUT_MS);
+      return opts && opts.withTotal === true ? r : r.models;
     },
     chat: (body) => chat(fetchFn, store, body, endpoints),
     /** The same, the reply's text handed to onText as it comes; signal stops it (ESTOPPED). */

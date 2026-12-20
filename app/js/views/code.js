@@ -1237,6 +1237,9 @@ ${_esc(_draft)}</textarea>
     if (web) {
       try { Promise.resolve(web.stop()).catch(() => {}); } catch { /* the turn still stops */ }
     }
+    // A read, a screenshot or a back waiting for a page to load (up to 10
+    // seconds) is let go; the page itself loads on.
+    if (typeof CodeTools !== 'undefined' && typeof CodeTools.stopWaits === 'function') CodeTools.stopWaits();
     // So is a computer action in flight (a long wait, a run of keys or
     // typing): the loop reads the stop only between calls, and the action
     // would run to its end in the other app. Only in a conversation that
