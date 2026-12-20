@@ -11,6 +11,7 @@
    every call answers as if nothing were kept.
    When the account syncs chats, FileSync keeps a copy in the account too:
    put() sends a file up, and getMany() fetches one this device lacks.
+   clearAll() lets go of the whole store, every account's (Delete Account).
 ═══════════════════════════════════════════════════════════════════ */
 const FileStore = (() => {
   const DB = 'nice-files';
@@ -117,9 +118,27 @@ const FileStore = (() => {
     });
   }
 
+  /** Lets go of every file kept on this device, for every account: the
+      whole store goes (Delete Account). True once it is gone; false when
+      it couldn't be, or another tab still has it open (it goes when that
+      tab closes). */
+  async function clearAll() {
+    const db = _db ? await _db : null;
+    if (db) { try { db.close(); } catch { /* closed already */ } }
+    _db = null;
+    if (typeof indexedDB === 'undefined') return false;
+    return new Promise((resolve) => {
+      let r;
+      try { r = indexedDB.deleteDatabase(DB); } catch { resolve(false); return; }
+      r.onsuccess = () => resolve(true);
+      r.onerror = () => resolve(false);
+      r.onblocked = () => resolve(false);
+    });
+  }
+
   function _reset() { _db = null; }
 
-  return { put, getMany, remove, prune, MAX_BYTES, _reset };
+  return { put, getMany, remove, prune, clearAll, MAX_BYTES, _reset };
 })();
 
 if (typeof window !== 'undefined') window.FileStore = FileStore;

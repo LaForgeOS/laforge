@@ -138,6 +138,72 @@ describe('SettingsView — account-deletion submit', () => {
     expect(location.href).toBe('/');
   });
 
+  it('says what it clears on this device, and no longer that chats stay', async () => {
+    await mount();
+    const said = els().modal.textContent;
+    expect(said).not.toMatch(/stay in it/);
+    expect(document.getElementById('delete-account-device').textContent)
+      .toBe('It also clears everything La Forge keeps in this browser, for every account used in it: chats, their files and pictures, and settings.');
+  });
+
+  it('says in the desktop app that the user\'s own API keys stay', async () => {
+    window.NiceDesktop = { isDesktop: true };
+    try {
+      await mount();
+      const said = document.getElementById('delete-account-device').textContent;
+      expect(said).toMatch(/keeps in this app, for every account/);
+      expect(said).toMatch(/Your own API keys stay in the app; remove them on Models > Keys\./);
+    } finally { delete window.NiceDesktop; }
+  });
+
+  it('clears the files and pictures kept on this device once the account is deleted', async () => {
+    mocks.SB.isReady = () => true;
+    vi.stubGlobal('location', { href: '' });
+    vi.stubGlobal('FileStore', { clearAll: vi.fn(async () => true) });
+    await mount();
+    const { input, form } = els();
+    type(input, 'DELETE');
+    await submit(form);
+    expect(FileStore.clearAll).toHaveBeenCalledTimes(1);
+    expect(location.href).toBe('/');
+  });
+
+  it('still leaves the page when the files cannot be cleared, or take too long', async () => {
+    mocks.SB.isReady = () => true;
+    vi.stubGlobal('location', { href: '' });
+    vi.stubGlobal('FileStore', { clearAll: vi.fn(async () => { throw new Error('blocked'); }) });
+    await mount();
+    let f = els();
+    type(f.input, 'DELETE');
+    await submit(f.form);
+    expect(location.href).toBe('/');
+
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      location.href = '';
+      vi.stubGlobal('FileStore', { clearAll: vi.fn(() => new Promise(() => {})) });
+      await mount();
+      f = els();
+      type(f.input, 'DELETE');
+      f.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(location.href).toBe('');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(location.href).toBe('/');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('leaves the files alone when the account was not deleted', async () => {
+    mocks.SB.isReady = () => true;
+    mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ error: { message: 'Server exploded' } }) };
+    vi.stubGlobal('FileStore', { clearAll: vi.fn(async () => true) });
+    await mount();
+    const { input, form } = els();
+    type(input, 'DELETE');
+    await submit(form);
+    expect(FileStore.clearAll).not.toHaveBeenCalled();
+  });
+
   it('surfaces the edge-function error and re-enables the button', async () => {
     mocks.SB.isReady = () => true;
     mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ error: { message: 'Server exploded' } }) };

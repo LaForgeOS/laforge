@@ -284,7 +284,8 @@ const SettingsView = (() => {
               </button>
             </div>
             <div class="modal-body">
-              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your connections and billing records. <strong>This cannot be undone.</strong> Chats saved in this browser stay in it.</p>
+              <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, connections and billing records. <strong>This cannot be undone.</strong></p>
+              <p class="settings-row-desc" id="delete-account-device">It also clears everything La Forge keeps in this ${window.NiceDesktop && window.NiceDesktop.isDesktop ? 'app' : 'browser'}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>
@@ -628,6 +629,12 @@ const SettingsView = (() => {
         State.set('user', null);
         try { await SB.auth.signOut({ scope: 'global' }); } catch { /* already gone */ }
         try { localStorage.clear(); } catch { /* ignore */ }
+        // The chats' files and pictures too, as the dialog says. A tab
+        // holding the store open would keep it until it closes: the page
+        // doesn't wait more than two seconds for that.
+        if (typeof FileStore !== 'undefined' && FileStore.clearAll) {
+          try { await Promise.race([FileStore.clearAll(), new Promise(r => setTimeout(r, 2000))]); } catch { /* they stay */ }
+        }
         if (typeof Notify !== 'undefined') Notify.send({ title: 'Account deleted', message: 'Your account and data have been permanently removed.', type: 'system' });
         location.href = '/';
       } catch (err) {
