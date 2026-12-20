@@ -7,6 +7,9 @@
    last used to localStorage, and a tab's timer, when it fires, goes by the
    latest use in any tab. Using any tab also puts away a warning showing
    in the others.
+   Work the user set going counts as use while it runs: a Code turn, or a
+   message from a paired phone (hold() and use()). A Code question waiting
+   for an answer does not, so an unattended device still signs out.
 ═══════════════════════════════════════════════════════════════════ */
 const IdleTimeout = (() => {
   const WARN_MS = 30 * 60 * 1000;
@@ -22,6 +25,8 @@ const IdleTimeout = (() => {
   let _local = 0;     // this tab's latest use
   let _written = 0;   // when this tab last wrote it
   let _warned = false;
+  let _holds = 0;     // work running now (hold())
+  let _beat = null;   // while any runs, a use every WRITE_MS
 
   function _shared() {
     try { const t = Number(localStorage.getItem(KEY)); return Number.isFinite(t) ? t : 0; } catch { return 0; }
@@ -62,6 +67,29 @@ const IdleTimeout = (() => {
     if (_warned) _check();
   }
 
+  /** Something the user did, outside this page's own events: a message
+      from their paired phone. */
+  function use() { if (_opts) _onUse(); }
+
+  /**
+   * Work the user set going is running: it counts as use until the
+   * returned function is called (once; later calls do nothing). Its end
+   * is a use too, so the 30 minutes count from there.
+   */
+  function hold() {
+    _holds++;
+    use();
+    if (!_beat) _beat = setInterval(use, WRITE_MS);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      _holds--;
+      use();
+      if (_holds <= 0) { _holds = 0; clearInterval(_beat); _beat = null; }
+    };
+  }
+
   function _onStorage(e) {
     if (e.key === KEY && _warned) _check();
   }
@@ -91,5 +119,5 @@ const IdleTimeout = (() => {
     _warned = false;
   }
 
-  return { start, stop, lastActive, WARN_MS, LOGOUT_MS, KEY };
+  return { start, stop, use, hold, lastActive, WARN_MS, LOGOUT_MS, KEY };
 })();

@@ -160,6 +160,23 @@ describe('RemoteHost', () => {
     expect(code.stop).toHaveBeenCalled();
   });
 
+  it('counts the phone\'s messages, answers and stops as use, for the idle sign-out', async () => {
+    globalThis.IdleTimeout = { use: vi.fn() };
+    try {
+      await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+      await phone.send({ t: 'get', user: 'u1' });
+      expect(IdleTimeout.use).not.toHaveBeenCalled();
+      await phone.send({ t: 'send', text: 'run the tests', user: 'u1' });
+      expect(IdleTimeout.use).toHaveBeenCalledTimes(1);
+      await phone.send({ t: 'answer', ok: true, always: false, ask: 7, user: 'u1' });
+      await phone.send({ t: 'stop', user: 'u1' });
+      expect(IdleTimeout.use).toHaveBeenCalledTimes(3);
+      // Not from a phone on another account.
+      await phone.send({ t: 'send', text: 'x', user: 'someone-else' });
+      expect(IdleTimeout.use).toHaveBeenCalledTimes(3);
+    } finally { delete globalThis.IdleTimeout; }
+  });
+
   it('passes on no answer that does not name its question', async () => {
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
     await phone.send({ t: 'answer', ok: true, always: true, user: 'u1' });

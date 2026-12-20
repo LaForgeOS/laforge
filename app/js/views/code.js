@@ -1126,6 +1126,7 @@ ${_esc(_draft)}</textarea>
     if (files.length) { _attach = []; _paintAttach(); }
     const turnState = { gen: _gen, stopAsked: false };
     _turn = turnState;
+    _syncIdle();
     _paintTasks();
     _turnNo++;
     _snapWait.clear();
@@ -1150,6 +1151,7 @@ ${_esc(_draft)}</textarea>
     // The turn is over: the "controlling your computer" bar goes.
     if (computer) computer.end().catch(() => {});
     if (_turn === turnState) { _turn = null; _agentRun = null; _agentWeb = null; }
+    _syncIdle();
     // The folder changed while this reply was on its way: it belongs to
     // a conversation that is gone.
     if (turnState.gen !== _gen) return;
@@ -1294,10 +1296,21 @@ ${_esc(_draft)}</textarea>
     return false;
   }
 
+  // A turn at work counts as use, so the idle sign-out waits for it; a
+  // question waiting for the user does not, so a device left alone with
+  // one still signs out (IdleTimeout).
+  let _idleRelease = null;
+  function _syncIdle() {
+    const working = _busyNow() && !_pending;
+    if (working && !_idleRelease && typeof IdleTimeout !== 'undefined' && IdleTimeout.hold) _idleRelease = IdleTimeout.hold();
+    else if (!working && _idleRelease) { _idleRelease(); _idleRelease = null; }
+  }
+
   // A question now waits (`p`), or none does (null).
   function _setPending(p) {
     const was = !!_pending;
     _pending = p;
+    _syncIdle();
     if (was !== !!p && typeof document !== 'undefined') document.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: { waiting: !!p } }));
   }
 
@@ -2692,6 +2705,7 @@ ${_esc(_draft)}</textarea>
     _follow = () => {};
     _el = null;
     _turn = null;
+    _syncIdle();
     _termHistory = [];
     _termHistoryAt = -1;
     _treeSeq = 0;
