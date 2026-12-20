@@ -211,6 +211,52 @@ describe('SB.auth', () => {
     expect(result).toBeNull();
   });
 
+  describe('checkUser: only the server saying so signs the account out', () => {
+    const stored = { id: 'u1', email: 'a@example.test' };
+    const err = (name, status, message = 'x') => Object.assign(new Error(message), { name, status });
+    beforeEach(() => {
+      localStorage.setItem('nice-auth', JSON.stringify({ access_token: 'a.b.c', user: stored }));
+      navigator.onLine = true;
+    });
+
+    it('gives the server\'s account when it answers', async () => {
+      _mockAuth.getUser.mockResolvedValue({ data: { user: { id: 'u1', email: 'new@example.test' } }, error: null });
+      expect(await SB.auth.checkUser()).toEqual({ user: { id: 'u1', email: 'new@example.test' }, reachable: true });
+    });
+
+    it('signs out when the server says the session is no good', async () => {
+      for (const e of [err('AuthApiError', 401, 'JWT expired'), err('AuthApiError', 403), err('AuthSessionMissingError', 400)]) {
+        _mockAuth.getUser.mockResolvedValue({ data: { user: null }, error: e });
+        expect(await SB.auth.checkUser()).toEqual({ user: null, reachable: true });
+      }
+      _mockAuth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+      expect(await SB.auth.checkUser()).toEqual({ user: null, reachable: true });
+    });
+
+    it('keeps the stored account when the server can\'t be reached or fails', async () => {
+      for (const e of [err('AuthRetryableFetchError', 0, 'Failed to fetch'), err('AuthApiError', 503), err('TypeError', undefined, 'Failed to fetch')]) {
+        _mockAuth.getUser.mockResolvedValue({ data: { user: null }, error: e });
+        expect(await SB.auth.checkUser()).toEqual({ user: stored, reachable: false });
+      }
+      _mockAuth.getUser.mockRejectedValue(err('AuthRetryableFetchError', 0));
+      expect(await SB.auth.checkUser()).toEqual({ user: stored, reachable: false });
+    });
+
+    it('keeps it when the device says it is offline, whatever the error', async () => {
+      navigator.onLine = false;
+      try {
+        _mockAuth.getUser.mockResolvedValue({ data: { user: null }, error: err('AuthApiError', 401) });
+        expect(await SB.auth.checkUser()).toEqual({ user: stored, reachable: false });
+      } finally { navigator.onLine = true; }
+    });
+
+    it('has no account to keep when none is stored', async () => {
+      localStorage.removeItem('nice-auth');
+      _mockAuth.getUser.mockResolvedValue({ data: { user: null }, error: err('AuthRetryableFetchError', 0) });
+      expect(await SB.auth.checkUser()).toEqual({ user: null, reachable: false });
+    });
+  });
+
   it('onAuthChange passes event type to callback', () => {
     const cb = vi.fn();
     _mockAuth.onAuthStateChange.mockImplementation((handler) => {

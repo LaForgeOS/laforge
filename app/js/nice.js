@@ -1830,14 +1830,29 @@ const NICE = (() => {
     // The stored session can be older than the account: two-step sign-in
     // may have been turned on elsewhere. Check again with the fresh user; a
     // session that cannot be read counts as one without its code.
-    SB.auth.getUser().then(async user => {
+    // Only the server saying the session is no good signs the account out
+    // here: opened offline, or with the server failing, the account kept on
+    // this device stays in, and is checked again once the device is back
+    // online.
+    const check = () => (SB.auth.checkUser ? SB.auth.checkUser() : SB.auth.getUser().then(user => ({ user, reachable: true })));
+    const settle = async ({ user, reachable }) => {
       if (user && twoStep) {
         const session = await SB.auth.getSession();
         if (TwoStep.gate(Object.assign({}, session || {}, { user }), 'INITIAL_SESSION').hold) { hold(); return; }
       }
+      if (!reachable) {
+        const listen = () => { window.removeEventListener('online', listen); check().then(settle).catch(() => {}); };
+        window.addEventListener('online', listen);
+        // The client may already have shown the stored account; this only
+        // keeps it, never puts one in place of another.
+        const now = State.get('user');
+        if (!user || (now && now.id !== user.id)) return;
+        if (now) return;
+      }
       State.set('user', user);
       if (user) { _loadTokenBalance(user); _loadAdminFlag(user); }
-    }).catch(() => {
+    };
+    check().then(settle).catch(() => {
       State.set('user', null);
     });
   }
