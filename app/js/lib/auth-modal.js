@@ -239,6 +239,13 @@ const AuthModal = (() => {
         if (await NativeApp.signIn(c, 'google')) close();
         return;
       }
+      // In the desktop app, sign-in happens in the user's own browser and
+      // comes back through a laforge:// link (DesktopLinks).
+      if (typeof DesktopLinks !== 'undefined' && DesktopLinks.isDesktop()) {
+        if (errEl) { errEl.style.color = 'var(--accent)'; errEl.textContent = 'Finish signing in in your browser.'; }
+        if (await DesktopLinks.signIn(c, 'google')) close();
+        return;
+      }
       const { error } = await c.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: RETURN_URL },
@@ -246,7 +253,7 @@ const AuthModal = (() => {
       if (error) throw error;
       close();
     } catch (err) {
-      if (errEl) errEl.textContent = err.message || 'Google sign-in failed';
+      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || 'Google sign-in failed'; }
     }
   }
 
@@ -264,6 +271,13 @@ const AuthModal = (() => {
         if (await NativeApp.signIn(c, 'github')) close();
         return;
       }
+      // In the desktop app, sign-in happens in the user's own browser and
+      // comes back through a laforge:// link (DesktopLinks).
+      if (typeof DesktopLinks !== 'undefined' && DesktopLinks.isDesktop()) {
+        if (errEl) { errEl.style.color = 'var(--accent)'; errEl.textContent = 'Finish signing in in your browser.'; }
+        if (await DesktopLinks.signIn(c, 'github')) close();
+        return;
+      }
       const { error } = await c.auth.signInWithOAuth({
         provider: 'github',
         options: { redirectTo: RETURN_URL },
@@ -271,7 +285,7 @@ const AuthModal = (() => {
       if (error) throw error;
       close();
     } catch (err) {
-      if (errEl) errEl.textContent = err.message || 'GitHub sign-in failed';
+      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || 'GitHub sign-in failed'; }
     }
   }
 

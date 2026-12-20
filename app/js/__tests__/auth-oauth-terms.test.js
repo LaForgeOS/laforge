@@ -254,3 +254,42 @@ describe('OAuth in the iPhone and iPad app', () => {
     expect(signInWithOAuth).not.toHaveBeenCalled();
   });
 });
+
+describe('Google, Microsoft and GitHub sign-in in the desktop app', () => {
+  const signIn = vi.fn(async () => true);
+  beforeEach(() => {
+    signIn.mockClear();
+    signInWithOAuth.mockClear();
+    globalThis.DesktopLinks = { isDesktop: () => true, signIn };
+  });
+  afterEach(() => { delete globalThis.DesktopLinks; });
+
+  it('signs in in the browser from the sign-in dialog, and closes it once signed in', async () => {
+    document.body.innerHTML = '';
+    AuthModal.close();
+    AuthModal.open();
+    document.getElementById('am-github-btn').click();
+    await vi.waitFor(() => expect(signIn).toHaveBeenCalledWith(SB.client, 'github'));
+    expect(signInWithOAuth).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.getElementById('am-github-btn')).toBeNull());
+  });
+
+  it('says where to finish while it waits', async () => {
+    let finish;
+    signIn.mockImplementationOnce(() => new Promise(r => { finish = r; }));
+    document.body.innerHTML = '';
+    AuthModal.close();
+    AuthModal.open();
+    document.getElementById('am-google-btn').click();
+    await vi.waitFor(() => expect(signIn).toHaveBeenCalledWith(SB.client, 'google'));
+    expect(document.getElementById('am-si-error').textContent).toBe('Finish signing in in your browser.');
+    finish(false);
+  });
+
+  it('signs in in the browser from the profile page too, Microsoft included', async () => {
+    document.body.innerHTML = '<div class="auth-error" id="si-error"></div>';
+    await ProfileView._handleOAuth('azure');
+    expect(signIn).toHaveBeenCalledWith(SB.client, 'azure');
+    expect(signInWithOAuth).not.toHaveBeenCalled();
+  });
+});
