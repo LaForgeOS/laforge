@@ -146,14 +146,42 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       # The Mac app is signed with NICE SPACESHIP's Developer ID and
-      # notarized by Apple when these secrets are set (Settings > Secrets >
-      # Actions); without them it is signed ad hoc, as before, and macOS asks
-      # people to choose Open Anyway. They go to the Mac build only: given a
+      # notarized by Apple with these secrets (Settings > Secrets > Actions).
+      # A release stops without any of them: an ad hoc app published as the
+      # latest release would replace the signed one on the download page,
+      # and signed copies could no longer update. A dry run without them
+      # still builds, signed ad hoc. They go to the Mac build only: given a
       # certificate, electron-builder would try to sign the Windows app too.
       #   MAC_CERT_P12_BASE64  Developer ID Application certificate, .p12, base64
       #   MAC_CERT_PASSWORD    the password it was exported with
       #   APPLE_API_KEY_P8     App Store Connect API key (.p8 file's text)
       #   APPLE_API_KEY_ID, APPLE_API_ISSUER  that key's ID and issuer ID
+      - name: Publish only a signed Mac app
+        if: matrix.platform == 'mac'
+        env:
+          # Empty on a tag push, which has no inputs: that is not a dry run.
+          DRY_RUN: ${{ inputs.dry_run }}
+          HAS_MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
+          HAS_MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD != '' }}
+          HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+          HAS_APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
+          HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in MAC_CERT_P12_BASE64 MAC_CERT_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            has="HAS_$name"
+            [[ "${!has:-}" == "true" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} == 0 )); then
+            echo "All the signing secrets are set."
+          elif [[ "${DRY_RUN:-}" == "true" ]]; then
+            echo "Not set: ${missing[*]}. A dry run publishes nothing, so the Mac app is built signed ad hoc."
+          else
+            echo "::error::Not set: ${missing[*]}. A release publishes only a signed, notarized Mac app. Set them under Settings > Secrets > Actions, or tick the dry run box to try a build."
+            exit 1
+          fi
+
       - name: Build
         working-directory: desktop
         env:

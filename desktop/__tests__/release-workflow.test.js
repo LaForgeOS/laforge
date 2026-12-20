@@ -139,4 +139,51 @@ describe('the desktop release workflow', () => {
       expect(job('publish')).toMatch(/^ {4}if: \$\{\{ !inputs\.dry_run \}\}$/m);
     });
   });
+
+  describe('publishes only a signed Mac app', () => {
+    const build = job('build');
+    const guard = script(build, 'Publish only a signed Mac app');
+    const SECRETS = ['MAC_CERT_P12_BASE64', 'MAC_CERT_PASSWORD', 'APPLE_API_KEY_P8', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'];
+    const all = Object.fromEntries(SECRETS.map(n => ['HAS_' + n, 'true']));
+    const run = (env) => {
+      const r = spawnSync('bash', ['-c', guard], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+      return { code: r.status, said: r.stdout + r.stderr };
+    };
+    const posix = process.platform !== 'win32';
+
+    it('is a Mac step of the build job, before the build, told about each secret', () => {
+      expect(guard).toBeTruthy();
+      const at = build.indexOf('- name: Publish only a signed Mac app');
+      expect(at).toBeGreaterThan(-1);
+      expect(at).toBeLessThan(build.indexOf('- name: Build'));
+      const step = build.slice(at, build.indexOf('- name: Build'));
+      expect(step).toMatch(/if: matrix\.platform == 'mac'/);
+      expect(step).toMatch(/DRY_RUN: \$\{\{ inputs\.dry_run \}\}/);
+      for (const n of SECRETS) expect(step).toContain(`HAS_${n}: \${{ secrets.${n} != '' }}`);
+      // Only whether each is set reaches the script, never a value.
+      expect(step).not.toMatch(/: \$\{\{ secrets\.[A-Z_]+ \}\}/);
+    });
+
+    it.runIf(posix)('lets a release through with every secret set', () => {
+      expect(run({ ...all, DRY_RUN: 'false' }).code).toBe(0);
+      expect(run({ ...all, DRY_RUN: '' }).code).toBe(0);
+    });
+
+    it.runIf(posix)('stops a release, or a tag push, missing any one secret, and names it', () => {
+      for (const n of SECRETS) {
+        for (const dryRun of ['false', '']) {
+          const r = run({ ...all, ['HAS_' + n]: 'false', DRY_RUN: dryRun });
+          expect(r.code, n).toBe(1);
+          expect(r.said).toMatch(new RegExp('::error::Not set: ' + n + '\\b'));
+        }
+      }
+      expect(run({ DRY_RUN: 'false' }).code).toBe(1);
+    });
+
+    it.runIf(posix)('lets a dry run build without them', () => {
+      const r = run({ DRY_RUN: 'true' });
+      expect(r.code).toBe(0);
+      expect(r.said).toMatch(/ad hoc/);
+    });
+  });
 });
