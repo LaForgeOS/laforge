@@ -462,4 +462,25 @@ describe('RemoteView on the computer', () => {
       expect(q('#remote-pair')).toBeTruthy();
     } finally { globalThis.RemoteHost = real; delete globalThis.qrcode; }
   });
+
+  it('says the code keeps working for any phone of the account until it is removed, not only once', async () => {
+    window.NiceDesktop = { isDesktop: true, platform: 'darwin' };
+    globalThis.qrcode = () => ({ addData() {}, make() {}, getModuleCount: () => 1, isDark: () => false });
+    const real = globalThis.RemoteHost;
+    const made = Remote.newPairing({ name: 'your Mac', userId: 'u1' });
+    globalThis.RemoteHost = { CHANGED: real.CHANGED, pair: vi.fn(async () => made), cancel: vi.fn((id) => Remote.removePair(id)), sweep: vi.fn(() => Remote.sweep()), forget: vi.fn() };
+    try {
+      RemoteView.render(el);
+      q('#remote-pair').click();
+      await settle();
+      const said = q('#remote-left').textContent;
+      expect(said).toMatch(/^This code works for \d+:\d\d more\./);
+      expect(said).not.toMatch(/only once/);
+      expect(said).toMatch(/until you remove it under Paired devices/);
+      expect(q('.remote-h').textContent).toBe('Paired devices');
+      vi.advanceTimersByTime(1000);
+      expect(q('#remote-left').textContent).not.toBe(said);
+      q('#remote-pair-cancel').click();
+    } finally { globalThis.RemoteHost = real; delete globalThis.qrcode; }
+  });
 });

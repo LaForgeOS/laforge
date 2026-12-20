@@ -91,6 +91,8 @@ const RemoteView = (() => {
     if (open) _drawQR(open.link);
     if (_tick) { clearInterval(_tick); _tick = 0; }
     if (open) _tick = setInterval(() => { if (!_pairing || _pairing.pair.expires <= Date.now()) _paintHost(); else _paintLeft(); }, 1000);
+    // Said from the first moment, not a second later.
+    if (open) _paintLeft();
   }
 
   function _pairingHTML() {
@@ -110,7 +112,10 @@ const RemoteView = (() => {
     const left = _el && _el.querySelector('#remote-left');
     if (!left || !_pairing) return;
     const s = Math.max(0, Math.round((_pairing.pair.expires - Date.now()) / 1000));
-    left.textContent = `This code works for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} more, and only once.`;
+    // The code carries the pairing's own key, which stays in use: any phone
+    // signed in to this account that has it can work Code here until the
+    // pairing is removed, not only the first.
+    left.textContent = `This code works for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} more. Any phone signed in to your account that has it can work Code here until you remove it under Paired devices, so show it only to your own.`;
   }
 
   async function _startPairing() {
