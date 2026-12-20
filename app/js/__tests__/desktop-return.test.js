@@ -76,7 +76,7 @@ describe('desktop-return', () => {
 
 describe('the site serves desktop-return', () => {
   it('with a strict policy, no referrer and no caching', () => {
-    const headers = readFileSync(resolve(ROOT, '_headers'), 'utf-8');
+    const headers = readFileSync(resolve(ROOT, '_headers'), 'utf-8').replace(/\r\n/g, '\n');
     const block = headers.split(/\n(?=\/)/).find(b => b.startsWith('/desktop-return\n'));
     expect(block).toBeTruthy();
     expect(block).toMatch(/Content-Security-Policy: default-src 'none'; script-src 'self'/);
