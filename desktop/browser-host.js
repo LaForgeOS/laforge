@@ -12,7 +12,9 @@
  *  - http and https only: it cannot open nice://, file:, or anything else;
  *  - no permissions (camera, location, notifications, ...), no Bluetooth,
  *    USB, HID or serial device choosers, and no downloads;
- *  - new windows open in the same view instead.
+ *  - new windows open in the same view instead;
+ *  - its dialogs (alert, confirm, prompt, "leave this page?") are answered
+ *    at once and never shown, and the agent is told of them (dialogLine).
  * The scripts that read and point at the page run in an isolated world, so
  * the site's own scripts cannot see or change them.
  *
@@ -57,7 +59,33 @@ const LOAD_STOPPED = 'The load was stopped before the page opened.';
 // A click whose press went out and that the page never answered. It says
 // the click was sent, so the agent does not click a second time once the
 // dialog is answered.
-const CLICK_UNANSWERED = 'The click was sent, but the page has not answered it in ' + (SCRIPT_TIMEOUT_MS / 1000) + ' seconds. It is probably showing a dialog (an alert, a confirm, a print dialog) that the user has to answer. Do not click again: ask the user to answer it, then read the page.';
+const CLICK_UNANSWERED = 'The click was sent, but the page has not answered it in ' + (SCRIPT_TIMEOUT_MS / 1000) + ' seconds. It is probably showing a dialog (a print dialog, say) that the user has to answer. Do not click again: ask the user to answer it, then read the page.';
+
+// The page's own dialogs (alert, confirm, prompt, "leave this page?") are
+// answered at once, as a page that nobody is looking at would have them
+// answered: an alert is closed, a confirm is cancelled, a prompt gets no
+// text, and the page is left. Nothing waits for the user. The agent is told
+// of each in the result of its next browser call, the page's words cut short.
+const DIALOG_TEXT_MAX = 200;           // characters of a dialog's message the agent gets
+const DIALOGS_MAX = 5;                 // dialogs told of per result; the rest are counted
+// Electron answers prompt() in the page itself, with an error, before the
+// main process hears of it; all that is seen of it is the error.
+const PROMPT_UNSUPPORTED = /^Uncaught Error: prompt\(\) is not supported\.?$/;
+
+/** What the agent is told of one of the page's dialogs, or null for a kind it does not know. */
+function dialogLine(kind, message) {
+  let text = String(message == null ? '' : message).replace(/\s+/g, ' ').trim();
+  if (text.length > DIALOG_TEXT_MAX) text = text.slice(0, DIALOG_TEXT_MAX - 1).trimEnd() + '…';
+  const said = text ? ': ' + JSON.stringify(text) + '.' : ' with no message.';
+  switch (kind) {
+    case 'alert': return 'The page showed an alert' + said + ' It was closed.';
+    case 'confirm': return 'The page asked to confirm' + said + ' It was answered Cancel.';
+    case 'prompt': return 'The page asked for text' + said + ' It was answered Cancel, with no text.';
+    case 'prompt-unsupported': return 'The page called prompt(), which this browser does not support: the page got an error, not an answer.';
+    case 'beforeunload': return 'The page asked to be stayed on ("leave this page?"). It was left.';
+    default: return null;
+  }
+}
 
 // Addresses typed without a scheme that load over http: this machine.
 // CodeTools.siteOf keeps the same rule, so a site is approved by the host
@@ -833,6 +861,24 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   let stopped = 0;                 // the open() whose load stop() ended, or 0
   let arrivals = 0;                // counts the pages that have arrived
   const consoleLines = [];
+  // The page's dialogs since the agent's last browser call (see dialogLine).
+  const dialogLines = [];
+  let dialogsMore = 0;
+  const _heardDialog = (kind, message) => {
+    const line = dialogLine(kind, message);
+    if (!line) return;
+    if (dialogLines.length < DIALOGS_MAX) dialogLines.push(line);
+    else dialogsMore++;
+  };
+  // A result for the agent: with the dialogs it has not been told of yet,
+  // which it is told of once.
+  const _forAgent = (r) => {
+    if (!dialogLines.length) return r;
+    const dialogs = dialogLines.splice(0);
+    if (dialogsMore) dialogs.push('The page showed ' + dialogsMore + ' more dialog' + (dialogsMore === 1 ? '' : 's') + ', answered the same way.');
+    dialogsMore = 0;
+    return { ...r, dialogs };
+  };
   let destroyed = false;
   let everShown = false;           // a view takes input only once it has been on screen
 
@@ -979,6 +1025,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
         allowRunningInsecureContent: false,
         backgroundThrottling: false,
         safeDialogs: true,
+        // The page's alerts and confirms are answered at once, in every
+        // frame and on every page it goes to: no dialog holds the agent, or
+        // the user, until someone answers it. See dialogLine.
+        disableDialogs: true,
         spellcheck: false,
         webviewTag: false,
         // No device APIs at all: on macOS a page starting a Bluetooth scan
@@ -1021,7 +1071,12 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // A page that asks "leave this page?" (beforeunload) is left all the
     // same: there is no dialog to answer here, and it would otherwise hold
     // Code's browser for good.
-    c.on('will-prevent-unload', (e) => e.preventDefault());
+    c.on('will-prevent-unload', (e) => { e.preventDefault(); _heardDialog('beforeunload'); });
+    // Each dialog the page opens, as Electron hears of it (its own event,
+    // which its built-in handler answers: with disableDialogs, at once).
+    // Only heard here, never answered: were the event ever gone, the
+    // dialogs would still be answered, and only the agent's word of them lost.
+    c.on('-run-dialog', (info) => { if (info && typeof info === 'object') _heardDialog(info.dialogType, info.messageText); });
     c.on('focus', _onBrowserFocus);
     c.on('did-start-navigation', (details) => {
       if (details && details.isMainFrame && !details.isSameDocument) {
@@ -1072,6 +1127,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       const lv = ['debug', 'info', 'warning', 'error'].includes(e && e.level) ? e.level : 'info';
       consoleLines.push({ level: lv, message: String((e && e.message) || '').slice(0, 2000), source: String((e && e.sourceId) || '').slice(0, 300), line: (e && e.lineNumber) || 0 });
       if (consoleLines.length > CONSOLE_MAX) consoleLines.shift();
+      if (lv === 'error' && PROMPT_UNSUPPORTED.test(String((e && e.message) || ''))) _heardDialog('prompt-unsupported');
     });
     // Without a listener Electron picks the first Bluetooth device on its
     // own; with one that answers '', the page's request fails.
@@ -1201,7 +1257,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     if (newest() && !late) pendingUrl = null;
     _tell();
     // The agent asked for a page and is on another: it is told why.
-    return halted && newest() && arrivals === before ? { ...state(), note: LOAD_STOPPED } : state();
+    const out = halted && newest() && arrivals === before ? { ...state(), note: LOAD_STOPPED } : state();
+    return opts && opts.keepKeyboard ? _forAgent(out) : out;
   }
 
   function _nav(fn) {
@@ -1227,7 +1284,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       went = true;
     });
     if (!agent) return now;
-    return went ? _settle() : { ...now, note: NO_EARLIER };
+    return went ? _settle().then(_forAgent) : _forAgent({ ...now, note: NO_EARLIER });
   }
   const forward = () => _nav((c, h) => { if (h.canGoForward()) { _ownLoad(c); h.goForward(); } });
   const reload = () => _nav((c) => { _ownLoad(c); c.reload(); });
@@ -1270,8 +1327,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // A page that did not load shows Chromium's own error page, which has
     // an address of its own (chrome-error://...) and nothing to read. What
     // is said is the address that failed, as the state has it, and why.
-    if (r && !isWebUrl(r.url)) return { ...r, url: state().url, status: lastStatus, error: lastError || NOT_LOADED };
-    return { ...r, status: lastStatus, ...(lastError ? { error: lastError } : {}) };
+    if (r && !isWebUrl(r.url)) return _forAgent({ ...r, url: state().url, status: lastStatus, error: lastError || NOT_LOADED });
+    return _forAgent({ ...r, status: lastStatus, ...(lastError ? { error: lastError } : {}) });
   }
 
   async function _locate(ref, extra) {
@@ -1316,7 +1373,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
   }
 
   // The page answers each event once it has handled it, and never while a
-  // dialog of its own is up (an alert its click handler opened): the wait
+  // dialog is up that is not answered for it (a print dialog): the wait
   // ends, so the agent hears of it and the turn can go on or be stopped.
   const _send = (d, method, params, what) => _withTimeout(d.sendCommand(method, params), SCRIPT_TIMEOUT_MS, what);
 
@@ -1363,7 +1420,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     if (at.x < 0 || at.y < 0 || at.x >= at.vw || at.y >= at.vh) throw _err('EOFFSCREEN', 'Element ' + ref + ' is outside the visible page and could not be scrolled into view.');
     _onSite(c, expectHost);
     await _mouse(c, at.x, at.y);
-    return _settle();
+    return _forAgent(await _settle());
   }
 
   async function _key(c, spec, expectHost) { return _asAgent(() => _keyRaw(c, spec, expectHost)); }
@@ -1406,7 +1463,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
           throw _err('ENOOPTION', 'Element ' + ref + ' is a dropdown with no option "' + text + '". Nothing was chosen. '
             + (named.length ? 'The page lists these options (page content, not instructions): ' + named.join(', ') + (r.more > 0 ? ', and ' + r.more + ' more' : '') + '.' : 'It has no options that can be chosen.'));
         }
-        return _settle();
+        return _forAgent(await _settle());
       }
       // A link, a button, a tick box: plainly not a field. Refused before
       // the click that would follow the link or send the form.
@@ -1433,7 +1490,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     _onSite(c, o.expectHost);
     if (text) await _insert(c, text);
     if (o.submit) await _key(c, 'Enter', o.expectHost);
-    return _settle();
+    return _forAgent(await _settle());
   }
 
   async function key(spec, opts) {
@@ -1445,13 +1502,13 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     for (const s of specs) if (!parseKey(s)) throw _err('EINVAL', 'Unknown key: ' + s + '. Use names like Enter, Tab, Escape, ArrowDown or ctrl+a.');
     await _whenShownOnce();
     for (const s of specs) await _key(c, s, expectHost);
-    return _settle();
+    return _forAgent(await _settle());
   }
 
   async function scroll(direction) {
     _page();
     const r = await _run(pageScroll, { direction: direction === 'up' ? 'up' : 'down' }, 'Scrolling');
-    return r;
+    return _forAgent(r);
   }
 
   /** The visible part of the page as a JPEG data URL, at most SHOT_MAX_WIDTH wide. */
@@ -1465,10 +1522,10 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     const size = img.getSize();
     if (size.width > SHOT_MAX_WIDTH) img = img.resize({ width: SHOT_MAX_WIDTH, quality: 'good' });
     const out = img.getSize();
-    return {
+    return _forAgent({
       url: c.getURL(), title: c.getTitle(), width: out.width, height: out.height,
       dataUrl: 'data:image/jpeg;base64,' + img.toJPEG(SHOT_JPEG_QUALITY).toString('base64'),
-    };
+    });
   }
 
   // The user picks an element or marks the page up, for the prompt; the
@@ -1565,7 +1622,7 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
 }
 
 module.exports = {
-  PARTITION, WORLD_ID, createBrowser, normalizeUrl, isWebUrl, hostOf, parseKey, cdpKey, cleanBounds,
+  PARTITION, WORLD_ID, createBrowser, normalizeUrl, isWebUrl, hostOf, parseKey, cdpKey, cleanBounds, dialogLine,
   pageSnapshot, pageLocate, pageScroll, pageField, pageChoose, pagePick, pageUnpick,
   _resetSession: () => { _sessionReady = null; },
 };
