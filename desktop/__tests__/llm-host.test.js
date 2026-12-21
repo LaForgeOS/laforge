@@ -518,11 +518,23 @@ describe('provider rules', () => {
   it('sets output limits each provider takes', () => {
     const msgs = [{ role: 'user', content: 'hi' }];
     expect(_anthropicBody('claude-3-haiku-20240307', { messages: msgs }).max_tokens).toBe(4096);
-    expect(_anthropicBody('claude-sonnet-4-5', { messages: msgs }).max_tokens).toBe(8192);
+    expect(_anthropicBody('claude-3-5-sonnet-20241022', { messages: msgs }).max_tokens).toBe(8192);
+    expect(_anthropicBody('claude-opus-4-1-20250805', { messages: msgs, effort: 'high' }).max_tokens).toBe(32000);
+    expect(_anthropicBody('claude-sonnet-4-5', { messages: msgs }).max_tokens).toBe(32000);
+    expect(_anthropicBody('claude-sonnet-4-5', { messages: msgs, effort: 'high' }).max_tokens).toBe(64000);
+    for (const effort of [undefined, 'low', 'medium']) expect(_anthropicBody('claude-opus-5-5', { messages: msgs, effort }).max_tokens).toBe(32000);
+    expect(_anthropicBody('claude-fable-5-2', { messages: msgs, effort: 'high' }).max_tokens).toBe(64000);
+    expect(_anthropicBody('claude-opus-5-5', { messages: msgs, effort: 'high', max_tokens: 500 }).max_tokens).toBe(500);
     expect(_openaiBody(PROVIDERS.openai, 'o3', { messages: msgs }).max_completion_tokens).toBe(32000);
     expect(_openaiBody(PROVIDERS.groq, 'llama', { messages: msgs, temperature: 0.3 })).toMatchObject({ max_tokens: 8192, temperature: 0.3 });
     expect(_openaiBody(PROVIDERS.openai, 'gpt-4-turbo', { messages: msgs }).max_completion_tokens).toBe(4096);
     expect(_openaiBody(PROVIDERS.openai, 'gpt-4o', { messages: msgs }).max_completion_tokens).toBe(8192);
+    // A server of the user's own sets its own limit unless the caller names one.
+    const own = { id: 'ep1', label: 'Ollama', kind: 'openai', base: 'http://localhost:11434/v1', custom: true };
+    const sent = _openaiBody(own, 'llama3.2', { messages: msgs });
+    expect(sent.max_tokens).toBeUndefined();
+    expect(sent.max_completion_tokens).toBeUndefined();
+    expect(_openaiBody(own, 'llama3.2', { messages: msgs, max_tokens: 2000 }).max_tokens).toBe(2000);
     expect(_geminiBody({ messages: msgs, temperature: 0.3 }, 'gemini-3-pro').generationConfig).toEqual({ maxOutputTokens: 32768 });
     expect(_geminiBody({ messages: msgs }, 'gemini-2.0-flash').generationConfig).toEqual({ maxOutputTokens: 8192 });
     expect(_geminiBody({ messages: msgs, temperature: 0.3 }, 'gemini-2.5-flash').generationConfig.temperature).toBe(0.3);

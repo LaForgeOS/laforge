@@ -638,6 +638,18 @@ function usesComputerToolset(model, body) {
   return _toolsetModel(model) && Array.isArray(body && body.tools) && body.tools.some(t => t && t.name === 'computer_screenshot');
 }
 
+// Thinking spends from the same budget as the answer, so a small cap cuts
+// long answers and tool calls short. Claude 3 stops at 4096 output tokens,
+// 3.5 at 8192, Opus 4 and 4.1 at 32K; 3.7, Sonnet 4, Haiku 4.5 and Opus 4.5
+// at 64K, and later models (4.6 on, Claude 5) at 128K.
+function _anthropicMaxOut(model, effort) {
+  const m = String(model || '');
+  if (/^claude-3-(haiku|opus|sonnet)/.test(m)) return 4096;
+  if (/^claude-3-5-/.test(m)) return 8192;
+  if (/^claude-opus-4-(0|1|2025)/.test(m) || m === 'claude-opus-4') return 32000;
+  return effort === 'high' || effort === 'max' ? 64000 : 32000;
+}
+
 function _anthropicBody(model, body, { streamed = false } = {}) {
   const { system, messages } = _splitSystem(body.messages);
   const effort = _effortValue('anthropic', _level(body, streamed));
@@ -650,9 +662,7 @@ function _anthropicBody(model, body, { streamed = false } = {}) {
   };
   const out = {
     model,
-    // Claude 3 models stop at 4096 output tokens; later ones take more, and
-    // thinking at High or Max spends from the same budget.
-    max_tokens: body.max_tokens || (/^claude-3-(haiku|opus|sonnet)/.test(model) ? 4096 : effort === 'max' ? 32000 : effort === 'high' ? 16000 : 8192),
+    max_tokens: body.max_tokens || _anthropicMaxOut(model, effort),
     messages: messages.map(m => {
       const parts = _parts(m.content);
       // With the toolset, a computer call's screenshot goes inside its own
@@ -720,8 +730,10 @@ function _anthropicReply(r, label = 'Anthropic') {
 
 const _reasoning = (p, model) => !!p.newParams && /^(o\d|gpt-[5-9])/.test(model);
 // Reasoning spends from the same budget as the answer. Older GPT-4 and 3.5
-// models stop at 4096.
-const _maxOut = (p, model, body) => body.max_tokens || (_reasoning(p, model) ? 32000 : /^gpt-(3\.5|4)(-turbo|-\d|$)/.test(model) ? 4096 : 8192);
+// models stop at 4096. A server of the user's own knows its model's limit,
+// and a strict one refuses a cap above it, so it gets none unless the caller
+// asks for one.
+const _maxOut = (p, model, body) => body.max_tokens || (p.custom ? undefined : _reasoning(p, model) ? 32000 : /^gpt-(3\.5|4)(-turbo|-\d|$)/.test(model) ? 4096 : 8192);
 
 // OpenAI's chat endpoint refuses function tools alongside reasoning on these
 // (nice-ai's OPENAI_TOOLS_WITHOUT_REASONING): their tool calls go without it.
@@ -758,7 +770,8 @@ function _openaiBody(p, model, body, { streamed = false } = {}) {
   // OpenAI's reasoning models take max_completion_tokens and only the
   // default temperature.
   const reasoning = _reasoning(p, model);
-  req[p.newParams ? 'max_completion_tokens' : 'max_tokens'] = _maxOut(p, model, body);
+  const cap = _maxOut(p, model, body);
+  if (cap) req[p.newParams ? 'max_completion_tokens' : 'max_tokens'] = cap;
   if (typeof body.temperature === 'number' && !reasoning && !p.noTemperature) req.temperature = body.temperature;
   const effort = p.id === 'openai' ? _effortValue('openai', _level(body, streamed)) : null;
   if (effort) req.reasoning_effort = effort;
