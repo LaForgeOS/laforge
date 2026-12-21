@@ -42,6 +42,14 @@ describe('Settings: Sync chats', () => {
     expect(box.checked).toBe(true);
   });
 
+  it('says where chats are kept with it off: this browser, this account, not other devices', async () => {
+    vi.stubGlobal('ChatSync', { enabled: () => false, setEnabled: vi.fn() });
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    const desc = el.querySelector('#settings-chats .settings-row-desc').textContent;
+    expect(desc).toContain('Off, they are kept only in this browser, for this account, and your other devices don\'t have them.');
+    expect(desc).not.toContain('on this device');
+  });
+
   it('stays as clicked when the choice was saved', async () => {
     let on = false;
     vi.stubGlobal('ChatSync', { enabled: () => on, setEnabled: vi.fn((v) => { on = v; return true; }) });

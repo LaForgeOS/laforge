@@ -11,6 +11,8 @@
    every call answers as if nothing were kept.
    When the account syncs chats, FileSync keeps a copy in the account too:
    put() sends a file up, and getMany() fetches one this device lacks.
+   takeSignedOut() gives the files kept while signed out to the account
+   that signs in, with the chats they belong to (ChatStore).
    clearAll() lets go of the whole store, every account's (Delete Account).
 ═══════════════════════════════════════════════════════════════════ */
 const FileStore = (() => {
@@ -118,6 +120,35 @@ const FileStore = (() => {
     });
   }
 
+  /** The files kept while signed out go to the account now signed in, as
+      its chats did (ChatStore): each is kept under the account instead, and
+      the guest's copy goes. One the account already has under the same
+      message stays the account's. With sync on, each goes up as a new
+      file does (put). Resolves to the message ids moved. */
+  async function takeSignedOut() {
+    const user = _user();
+    if (user === 'guest') return [];
+    const moved = [];
+    const done = await _tx('readwrite', async (os) => {
+      const rows = (await _req(os.index('user').getAll('guest'))) || [];
+      const have = await Promise.all(rows.map(row => _req(os.getKey(_key(user, row.msg))).catch(() => null)));
+      rows.forEach((row, i) => {
+        if (have[i] === undefined || have[i] === null) {
+          os.put({ ...row, key: _key(user, row.msg), user });
+          moved.push(row);
+        }
+        os.delete(row.key);
+      });
+      return true;
+    });
+    if (done !== true) return [];
+    // One at a time, as put() would have sent them.
+    if (moved.length && typeof FileSync !== 'undefined') {
+      (async () => { for (const row of moved) { if (_user() !== user) break; await FileSync.upload(row.msg, row.files); } })().catch(() => {});
+    }
+    return moved.map(row => row.msg);
+  }
+
   /** Lets go of every file kept on this device, for every account: the
       whole store goes (Delete Account). True once it is gone; false when
       it couldn't be, or another tab still has it open (it goes when that
@@ -138,7 +169,7 @@ const FileStore = (() => {
 
   function _reset() { _db = null; }
 
-  return { put, getMany, remove, prune, clearAll, MAX_BYTES, _reset };
+  return { put, getMany, remove, prune, takeSignedOut, clearAll, MAX_BYTES, _reset };
 })();
 
 if (typeof window !== 'undefined') window.FileStore = FileStore;
