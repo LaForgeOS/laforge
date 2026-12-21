@@ -376,6 +376,27 @@ describe('VoiceView, placing the centerpiece', () => {
     main.remove();
   });
 
+  it('follows the page\'s entrance, which may start after the slide is over', async () => {
+    side.classList.remove('open');
+    where = { ...where, left: 0 };
+    await open();
+    await new Promise(r => setTimeout(r, 500));
+    // The router's rise starts late (as in Safari): the page comes in from
+    // a little lower, and settles where it belongs.
+    where = { ...where, top: 106 };
+    el.dispatchEvent(new Event('animationstart'));
+    await frames();
+    expect(xy()).toEqual(['195px', '306px']);
+    where = { ...where, top: 100 };
+    el.dispatchEvent(new Event('animationcancel'));
+    expect(xy()).toEqual(['195px', '300px']);
+    // An animation inside the page is not the page's entrance.
+    where = { ...where, top: 140 };
+    const inner = el.querySelector('#voice-stage');
+    inner.dispatchEvent(new Event('animationend', { bubbles: true }));
+    expect(xy()).toEqual(['195px', '300px']);
+  });
+
   it('stops following once the screen is left', async () => {
     await open();
     VoiceView.destroy();
