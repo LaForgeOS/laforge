@@ -19,8 +19,6 @@
   font-display: swap;
 }
 
-@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-
 :root {
   --bg: #000;
   --surface: #0f0f11;
@@ -116,7 +114,15 @@ main p { text-wrap: pretty; }
 main > section + section { margin-top: var(--gap); }
 
 /* ── Hero: centred, the mark over the line ─────────────────────────── */
-.hero { padding-top: clamp(56px, 8vw, 120px); }
+.hero { position: relative; isolation: isolate; padding-top: clamp(56px, 8vw, 120px); }
+/* Sparks off the forge, behind the mark and the line (home.js). The picture
+   fades out at its edges, so it has no frame. */
+.hero-field {
+  position: absolute; z-index: -1; left: 0; top: 0; width: 100%; height: clamp(520px, 58vw, 800px); pointer-events: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 62%, transparent), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+          mask-image: linear-gradient(transparent, #000 14%, #000 62%, transparent), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
 .hero-copy { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 1040px; margin: 0 auto; }
 .hero-mark { width: clamp(52px, 5.6vw, 76px); margin-bottom: clamp(26px, 3vw, 40px); }
 .lead { margin-top: 32px; font-size: 20px; line-height: 1.55; color: var(--mist); max-width: 33em; }
@@ -127,43 +133,21 @@ main > section + section { margin-top: var(--gap); }
    The map fades out at its edges, so it has no frame. */
 .stage { margin: clamp(40px, 5vw, 72px) auto 0; max-width: 860px; display: grid; justify-items: center; gap: 8px; }
 .stage .graph-map { max-width: 700px; }
-.graph-map::before {
-  content: ""; position: absolute; inset: -6% -14%; z-index: -1; pointer-events: none;
-  background: radial-gradient(closest-side, rgba(185, 163, 255, .16), rgba(127, 178, 255, .06) 55%, transparent);
-}
 .graph-map { position: relative; aspect-ratio: 600 / 520; width: 100%; }
-.graph-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.orbit { fill: none; stroke: rgba(255, 255, 255, .12); stroke-width: 1; stroke-dasharray: 2 6; transform-origin: 300px 260px; animation: turn 60s linear infinite; }
-.orbit-2 { animation-duration: 90s; animation-direction: reverse; }
-@keyframes turn { to { transform: rotate(360deg); } }
-.edge { stroke: rgba(255, 255, 255, .14); stroke-width: 1.2; transition: stroke .3s; }
-.edge.on { stroke: var(--lilac); stroke-width: 1.8; }
-.packet { fill: #fff; filter: drop-shadow(0 0 6px var(--lilac)) drop-shadow(0 0 12px var(--sky)); }
-.core {
-  position: absolute; left: 50%; top: 50%; width: 27%; aspect-ratio: 1; translate: -50% -50%;
-  display: grid; place-items: center; border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, #17142a, #0a0a10 70%);
-  box-shadow: 0 0 70px -14px rgba(185, 163, 255, .6), inset 0 0 30px rgba(185, 163, 255, .2);
-}
-.core::before {
-  content: ""; position: absolute; inset: -2px; border-radius: 50%; padding: 2px;
-  background: conic-gradient(from var(--spin), var(--sky), var(--lilac), var(--rose), var(--sky));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  animation: spin 6s linear infinite;
-}
-@keyframes spin { to { --spin: 360deg; } }
-.core b { font-weight: 650; font-size: clamp(18px, 2vw, 26px); letter-spacing: .02em; }
-.core.beat { animation: beat .5s var(--ease); }
-@keyframes beat { 40% { transform: scale(1.06); box-shadow: 0 0 110px -8px rgba(185, 163, 255, .9); } }
+.graph-field { position: absolute; inset: 0; width: 100%; height: 100%; }
+.core-name { position: absolute; left: 50%; top: 50%; translate: -50% -50%; font-weight: 650; font-size: clamp(18px, 2vw, 26px); letter-spacing: .02em; text-shadow: 0 0 14px #000, 0 0 4px #000; }
+/* A model's name, under its light. */
 .node {
   position: absolute; translate: -50% -50%; white-space: nowrap;
-  padding: 7px 12px; border-radius: 10px; font: 500 12.5px/1.2 var(--mono);
-  background: #0b0b0d; border: 1px solid rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .82);
-  transition: border-color .3s, color .3s, box-shadow .3s;
+  font: 500 12.5px/1.2 var(--mono); color: rgba(255, 255, 255, .78);
+  text-shadow: 0 0 10px #000, 0 0 3px #000; transition: color .3s;
 }
 .node.local::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--local); vertical-align: 1px; }
-.node.on { border-color: var(--lilac); color: #fff; box-shadow: 0 0 24px -4px rgba(185, 163, 255, .7); }
+.node.on { color: #fff; }
+.n-1 { left: 50%; top: 8%; } .n-2 { left: 79%; top: 22%; } .n-3 { left: 88%; top: 50%; } .n-4 { left: 79%; top: 78%; }
+.n-5 { left: 50%; top: 92%; } .n-6 { left: 21%; top: 78%; } .n-7 { left: 12%; top: 50%; } .n-8 { left: 21%; top: 22%; }
+/* With the script, each name rides with its model (home.js sets transform). */
+.graph-map.live .node { left: 0; top: 0; translate: none; will-change: transform; }
 
 .log { width: min(100%, 620px); padding: 20px 22px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; height: 248px; overflow: hidden; text-align: left; }
 .log-ask { color: #fff; padding-bottom: 12px; border-bottom: 1px solid var(--line); height: calc(2 * 1.6em + 12px); overflow: hidden; line-height: 1.6; }
@@ -179,8 +163,6 @@ main > section + section { margin-top: var(--gap); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } }
 .caret::after { content: ""; display: inline-block; width: 2px; height: 1em; margin-left: 2px; vertical-align: -0.12em; background: currentColor; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.n-1 { left: 50%; top: 8%; } .n-2 { left: 79%; top: 22%; } .n-3 { left: 88%; top: 50%; } .n-4 { left: 79%; top: 78%; }
-.n-5 { left: 50%; top: 92%; } .n-6 { left: 21%; top: 78%; } .n-7 { left: 12%; top: 50%; } .n-8 { left: 21%; top: 22%; }
 
 /* ── Numbered rows: a number, a name, the words. Hairlines, no boxes ── */
 .rows { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
@@ -358,7 +340,7 @@ main > section + section { margin-top: var(--gap); }
   .hero .actions .btn, .final .actions .btn { justify-content: center; }
   .rows > li { grid-template-columns: 1fr; gap: 8px; }
   .rows > li > :last-child { grid-column: 1; }
-  .node { font-size: 10px; padding: 4px 7px; border-radius: 7px; }
+  .node { font-size: 10px; }
   .node.local::before { width: 5px; height: 5px; margin-right: 4px; }
   .n-3 { left: 84%; } .n-7 { left: 14%; }
   .term-bar em:not(.term-model) { display: none; }
@@ -376,7 +358,7 @@ main > section + section { margin-top: var(--gap); }
   .brand img { width: 92px; }
   .top-actions { gap: 6px; }
   .pill, .menu-toggle { padding: 0 11px; font-size: 13px; }
-  .node { font-size: 9px; padding: 3px 5px; }
+  .node { font-size: 9px; }
   .n-3 { left: 83%; } .n-4 { left: 76%; } .n-2 { left: 77%; }
 }
 
