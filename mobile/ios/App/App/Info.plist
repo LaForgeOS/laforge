@@ -19,7 +19,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>La Forge</string>
+	<string>La Forge</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,8 +34,23 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- Only the system's own encryption (HTTPS and the web view's Web
+	     Crypto), which export rules exempt: App Store Connect then asks
+	     nothing about it for each build. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- What iOS shows when the page first asks. Without them the app
+	     quits at that moment instead: the microphone for dictation and
+	     Voice, speech recognition for dictation, the camera for "Take
+	     Photo" in the file picker (the chat attaches images). -->
+	<key>NSCameraUsageDescription</key>
+	<string>La Forge uses the camera when you take a photo to attach to a chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>La Forge uses the microphone when you dictate a message or talk to NICE.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>La Forge turns what you say into text when you dictate a message.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -45,7 +60,7 @@
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
