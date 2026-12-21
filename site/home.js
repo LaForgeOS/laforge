@@ -521,11 +521,15 @@
           else { for (k = 0; k < 8; k++) { var e8 = k * TURN / 8; stamp(c, (x + Math.cos(e8) * s * 1.6) * u, (y + Math.sin(e8) * s * 1.6) * u, big * 0.7, 0.95, k ? hue : 'ink'); } }
           // Its tag: the app's own logo on a small disc just outside it, lit while the app is at work.
           if (logosIn) {
-            var tx = (x + Math.cos(a) * 31) * u, ty = (y + Math.sin(a) * 27) * u, tr = 11.5 * u, lg = 13 * u;
+            // Never smaller than a fingertip can read: the disc and logo hold a floor on small screens.
+            var tr = Math.max(11.5 * u, 10.5), lg = Math.max(13.5 * u, 12.5), tx = (x + Math.cos(a) * 31) * u, ty = (y + Math.sin(a) * 27) * u;
+            // At work, the tag glows in its app's color and a ring of that color closes round it.
+            stamp(c, tx, ty, tr * 5.5, 0.55 * on, hue);
             c.globalCompositeOperation = 'source-over';
-            c.globalAlpha = 1; c.beginPath(); c.arc(tx, ty, tr, 0, TURN); c.fillStyle = 'rgba(12, 12, 18, 0.92)'; c.fill();
-            c.lineWidth = 1; c.strokeStyle = 'rgba(255, 255, 255, ' + (0.16 + 0.5 * on) + ')'; c.stroke();
-            c.globalAlpha = 0.72 + 0.28 * on; c.drawImage(logos, i * 96, 0, 96, 96, tx - lg / 2, ty - lg / 2, lg, lg);
+            c.globalAlpha = 1; c.beginPath(); c.arc(tx, ty, tr, 0, TURN); c.fillStyle = 'rgba(12, 12, 18, 0.94)'; c.fill();
+            c.lineWidth = 1; c.strokeStyle = 'rgba(255, 255, 255, 0.2)'; c.stroke();
+            if (on > 0.02) { c.globalAlpha = on; c.lineWidth = 1.5; c.strokeStyle = PAINT[hue]; c.beginPath(); c.arc(tx, ty, tr, -Math.PI / 2, -Math.PI / 2 + TURN * clamp(on * 1.25)); c.stroke(); }
+            c.globalAlpha = 0.8 + 0.2 * on; c.drawImage(logos, i * 96, 0, 96, 96, tx - lg / 2, ty - lg / 2, lg, lg);
             c.globalCompositeOperation = 'lighter';
           }
           if (done >= 0 && done < 0.42) comet(c, 0, 0, x * 0.5, y * 0.5, x, y, done / 0.42, u, 'ink');
