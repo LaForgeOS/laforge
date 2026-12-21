@@ -916,8 +916,8 @@ class Workspace {
   /**
    * A folder's entries, folders first, at most MAX_LIST_ENTRIES of them
    * from entry `offset` (0-based) on. `truncated` says more come after
-   * these: the next part starts at offset + entries.length. The whole
-   * folder is sorted before it is cut, so the parts join to the whole as
+   * these: the next part starts at offset + entries.length. `total` is
+   * how many the whole folder holds. The whole folder is sorted before it is cut, so the parts join to the whole as
    * long as the folder stays as it is. Past the end, there are no entries.
    */
   async listDir(p = '.', opts) {
@@ -930,7 +930,7 @@ class Workspace {
       name: e.name,
       type: e.isDirectory() ? 'dir' : e.isSymbolicLink() ? 'link' : 'file',
     }));
-    return { path: this.rel(abs), entries: out, truncated: end < entries.length };
+    return { path: this.rel(abs), entries: out, truncated: end < entries.length, total: entries.length };
   }
 
   /**

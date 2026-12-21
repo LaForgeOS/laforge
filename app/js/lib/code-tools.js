@@ -132,12 +132,19 @@ const CodeTools = (() => {
         },
       },
       // The host lists a part at a time (1,000 entries); the model is told
-      // where the next part starts, as it is for a long read.
+      // which part it has, of how many (an older desktop app gives no
+      // total), and where the next part starts, as it is for a long read.
       run: (h, input) => {
         const offset = Number(input.offset) > 0 ? Math.floor(Number(input.offset)) : 0;
         return h.list(input.path || '.', { offset }).then(r => {
-          const n = offset + ((r && r.entries) || []).length;
-          return r && r.truncated ? { ...r, note: 'More entries follow: list again with offset ' + n + '.' } : r;
+          const got = ((r && r.entries) || []).length;
+          const n = offset + got;
+          const total = r && Number.isInteger(r.total) && r.total >= (got ? n : 0) ? r.total : null;
+          const num = (x) => x.toLocaleString('en-US');
+          const of = total != null ? ' of ' + num(total) : '';
+          if (r && r.truncated) return { ...r, note: `Entries ${num(offset + 1)} to ${num(n)}${of}: more entries follow. List again with offset ${n} for the rest.` };
+          if (!r || !offset || total == null) return r;
+          return { ...r, note: got ? `Entries ${num(offset + 1)} to ${num(n)}${of}: the last part.` : `No entries from offset ${offset}: the folder holds ${num(total)}.` };
         });
       },
     },

@@ -173,4 +173,40 @@ describe('a server that lists more models than are kept', () => {
     expect(row('cabc12345').textContent).toContain('2 models');
     expect(row('cabc12345').textContent).not.toContain(' of ');
   });
+
+  it('says a list an older desktop app cut is the first 1,000, with no total to give', async () => {
+    const llm = desktop([OLLAMA]);
+    const kept = Array.from({ length: OwnKeys.SERVER_MAX_MODELS }, (_, i) => ({ id: 'm' + i, label: 'm' + i }));
+    llm.models.mockImplementation(async () => kept);
+    await OwnKeys.load();
+    expect(OwnKeys.groups().get('cabc12345').capped).toBe(true);
+    VaultView.render(el);
+    expect(row('cabc12345').textContent).toContain('1,000 models (the first 1,000 the server lists)');
+    expect(row('cabc12345').textContent).not.toContain('1000 models');
+  });
+
+  it('counts a long list that was not cut with a thousands comma', async () => {
+    const llm = desktop([OLLAMA]);
+    const all = Array.from({ length: 1000 }, (_, i) => ({ id: 'm' + i, label: 'm' + i }));
+    llm.models.mockImplementation(async () => ({ models: all, total: 1000 }));
+    await OwnKeys.load();
+    expect(OwnKeys.groups().get('cabc12345').capped).toBeUndefined();
+    VaultView.render(el);
+    expect(row('cabc12345').textContent).toContain('1,000 models');
+    expect(row('cabc12345').textContent).not.toContain('the first');
+  });
+
+  it('says "at least" when an older desktop app adds a server whose list it cut', async () => {
+    const llm = desktop([]);
+    const kept = Array.from({ length: 1000 }, (_, i) => ({ id: 'm' + String(i).padStart(4, '0'), label: 'm' + String(i).padStart(4, '0') }));
+    const add = llm.addEndpoint.getMockImplementation();
+    llm.addEndpoint.mockImplementation(async (e) => ({ ...(await add(e)), label: 'OpenRouter', models: kept }));
+    llm.models.mockImplementation(async () => kept);
+    await OwnKeys.load();
+    VaultView.render(el);
+    el.querySelector('.vault-server-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(el.querySelector('.vault-server-added').textContent).toBe(`OpenRouter lists at least 1,000 models. The first ${OwnKeys.ON_AT_ADD}, A to Z, are switched on in the chat; switch on others at the bottom of the Models page.`);
+    expect(row('cabc12345').textContent).toContain('1,000 models (the first 1,000 the server lists)');
+  });
 });
