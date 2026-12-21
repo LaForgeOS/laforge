@@ -7,8 +7,9 @@
    reduced motion the page just jumps.
 
    The phone menu. On a wide screen the header's
-   links sit in a row and need no script. On a phone the Menu button opens
-   them as a sheet; a link, Escape or a wider window closes it. */
+   links sit in a row and need no script. On a phone the three-line button
+   opens them as a sheet, with Open La Forge and Download at its foot; a
+   link, Escape or a wider window closes it. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -21,7 +22,7 @@
     top.classList.toggle('nav-open', open);
     root.classList.toggle('nav-lock', open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    toggle.textContent = open ? 'Close' : 'Menu';
+    toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
   };
   toggle.addEventListener('click', function () { setOpen(!top.classList.contains('nav-open')); });
   // Following a link closes the sheet, so the page shows where it went.

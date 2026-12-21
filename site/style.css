@@ -129,7 +129,6 @@ main > section + section { margin-top: var(--gap); }
   -webkit-mask-composite: source-in; mask-composite: intersect;
 }
 .hero-copy { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 1040px; margin: 0 auto; }
-.hero-mark { width: clamp(52px, 5.6vw, 76px); margin-bottom: clamp(26px, 3vw, 40px); }
 .lead { margin-top: 32px; font-size: 20px; line-height: 1.55; color: var(--mist); max-width: 33em; }
 .hero .actions { justify-content: center; }
 .fine { margin-top: 22px; font-size: 14px; color: var(--mist); }
@@ -422,3 +421,30 @@ main li { text-wrap: pretty; }
 
 /* A place the page jumped to takes focus without a ring; it is not a control. */
 main [tabindex="-1"]:focus { outline: none; }
+
+/* ── The phone header ───────────────────────────────────────────────────
+   The menu button is three lines that cross into an X while the sheet is
+   open. On a phone the header holds only the name and that button: Open
+   La Forge and Download move to the foot of the sheet. Without the script
+   there is no sheet, so the two buttons stay in the header. */
+.menu-actions { display: none; }
+.menu-toggle { width: 44px; height: 44px; padding: 0; border-radius: 50%; box-shadow: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.menu-toggle span { display: block; width: 22px; height: 1.5px; border-radius: 1px; background: var(--text); transition: transform .28s var(--ease), opacity .18s; }
+.top.nav-open .menu-toggle span:nth-child(1) { transform: translateY(7.5px) rotate(45deg); }
+.top.nav-open .menu-toggle span:nth-child(2) { opacity: 0; }
+.top.nav-open .menu-toggle span:nth-child(3) { transform: translateY(-7.5px) rotate(-45deg); }
+@media (max-width: 900px) {
+  .top-actions { gap: 6px; }
+  .js .top-actions { margin-right: -11px; }
+}
+@media (max-width: 620px) {
+  .js .top-actions .pill { display: none; }
+  .brand img { width: 112px; }
+  .top.nav-open .menu { display: flex; flex-direction: column; }
+  .top.nav-open .menu-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
+  .top.nav-open .menu-actions .btn { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .menu-toggle span { transition: none; } }
+
+/* The hero has no mark of its own, since the header shows it; the room above the headline is the arch's. */
+.hero { padding-top: clamp(96px, 11vw, 176px); }
