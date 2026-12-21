@@ -594,9 +594,11 @@ describe('files', () => {
     const first = await ws.listDir('big');
     expect(first.entries).toHaveLength(max);
     expect(first.truncated).toBe(true);
+    expect(first.total).toBe(max + 6);
     const rest = await ws.listDir('big', { offset: max });
     expect(rest.path).toBe('big');
     expect(rest.truncated).toBe(false);
+    expect(rest.total).toBe(max + 6);
     // Sorted before it is cut: folders first over the whole folder, and no name twice.
     expect([...first.entries, ...rest.entries].map(e => e.name)).toEqual(all);
     expect(first.entries[0]).toEqual({ name: 'zz-folder', type: 'dir' });
@@ -606,8 +608,8 @@ describe('files', () => {
     expect(mid.entries).toHaveLength(max);
     expect(mid.entries[0].name).toBe(all[3]);
     expect(mid.truncated).toBe(true);
-    expect(await ws.listDir('big', { offset: max + 6 })).toEqual({ path: 'big', entries: [], truncated: false });
-    expect(await ws.listDir('big', { offset: 99999 })).toEqual({ path: 'big', entries: [], truncated: false });
+    expect(await ws.listDir('big', { offset: max + 6 })).toEqual({ path: 'big', entries: [], truncated: false, total: max + 6 });
+    expect(await ws.listDir('big', { offset: 99999 })).toEqual({ path: 'big', entries: [], truncated: false, total: max + 6 });
     // A numeric string counts, and a fraction is cut to a whole number, as for a file's lines.
     expect((await ws.listDir('big', { offset: String(max) })).entries).toEqual(rest.entries);
     expect((await ws.listDir('big', { offset: max + 0.9 })).entries).toEqual(rest.entries);

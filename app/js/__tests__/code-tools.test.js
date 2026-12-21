@@ -108,7 +108,8 @@ describe('CodeTools', () => {
     const first = await ToolRegistry.execute('code-list', { path: 'big' });
     expect(h.list).toHaveBeenLastCalledWith('big', { offset: 0 });
     expect(first.entries).toHaveLength(1000);
-    expect(first.note).toBe('More entries follow: list again with offset 1000.');
+    // An older desktop app gives no total: the note says where the rest start.
+    expect(first.note).toBe('Entries 1 to 1,000: more entries follow. List again with offset 1000 for the rest.');
     const next = await ToolRegistry.execute('code-list', { path: 'big', offset: 1000 });
     expect(h.list).toHaveBeenLastCalledWith('big', { offset: 1000 });
     expect(next.entries).toEqual([{ name: 'last', type: 'file' }]);
@@ -116,6 +117,29 @@ describe('CodeTools', () => {
     // An offset that is no count lists from the start.
     await ToolRegistry.execute('code-list', { offset: 'x' });
     expect(h.list).toHaveBeenLastCalledWith('.', { offset: 0 });
+  });
+
+  it('says how many a long folder holds, and which part the agent has', async () => {
+    const part = (from, to) => Array.from({ length: to - from }, (_, i) => ({ name: 'f' + (from + i), type: 'file' }));
+    const h = host({ list: vi.fn(async (d, opts) => {
+      const at = (opts && opts.offset) || 0;
+      const entries = part(Math.min(at, 4213), Math.min(at + 1000, 4213));
+      return { path: d, entries, truncated: at + entries.length < 4213, total: 4213 };
+    }) });
+    window.NiceDesktop = { code: h };
+    const first = await ToolRegistry.execute('code-list', { path: 'big' });
+    expect(first.total).toBe(4213);
+    expect(first.note).toBe('Entries 1 to 1,000 of 4,213: more entries follow. List again with offset 1000 for the rest.');
+    expect((await ToolRegistry.execute('code-list', { path: 'big', offset: 3000 })).note)
+      .toBe('Entries 3,001 to 4,000 of 4,213: more entries follow. List again with offset 4000 for the rest.');
+    expect((await ToolRegistry.execute('code-list', { path: 'big', offset: 4000 })).note).toBe('Entries 4,001 to 4,213 of 4,213: the last part.');
+    expect((await ToolRegistry.execute('code-list', { path: 'big', offset: 9000 })).note).toBe('No entries from offset 9000: the folder holds 4,213.');
+  });
+
+  it('adds no note to a folder that fits in one part', async () => {
+    const h = host({ list: vi.fn(async (d) => ({ path: d, entries: [{ name: 'a', type: 'file' }], truncated: false, total: 1 })) });
+    window.NiceDesktop = { code: h };
+    expect((await ToolRegistry.execute('code-list', {})).note).toBeUndefined();
   });
 
   it('reads with a default line limit and passes the host\'s notes on', async () => {
