@@ -161,6 +161,38 @@ describe('NiceChatView', () => {
     expect(Utils.KEYS.chatUnsent('u1')).toBe('nice-chat-unsent-u1');
   });
 
+  // Typed signed out and not sent: it follows the chats to the account
+  // that signs in, where the account has nothing typed of its own.
+  it('gives a message typed signed out to the account that signs in', () => {
+    ChatStore.init(); // it moves the text, with the chats, at each sign-in
+    const p = ChatStore.createProject('Trip');
+    mount('/project/' + p.id, { id: p.id });
+    type('The account\'s own words');
+    NiceChatView.destroy(); el.remove();
+    State.set('user', null);
+    mount('/');
+    type('Typed signed out');
+    NiceChatView.destroy(); el.remove();
+    // Typed signed out where the account has text of its own.
+    const guestKey = Utils.KEYS.chatUnsent(null);
+    const guest = JSON.parse(localStorage.getItem(guestKey));
+    guest['project:' + p.id] = { text: 'Not this one', at: Date.now() };
+    localStorage.setItem(guestKey, JSON.stringify(guest));
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    expect(localStorage.getItem(guestKey)).toBeNull();
+    mount('/');
+    expect(el.querySelector('#nc-input').value).toBe('Typed signed out');
+    NiceChatView.destroy(); el.remove();
+    mount('/project/' + p.id, { id: p.id });
+    expect(el.querySelector('#nc-input').value).toBe('The account\'s own words');
+    // A second account gets none of it.
+    NiceChatView.destroy(); el.remove();
+    State.set('user', null);
+    State.set('user', { id: 'u2', email: 'other@test.com' });
+    mount('/');
+    expect(el.querySelector('#nc-input').value).toBe('');
+  });
+
   it('makes a chat from Home, opens it, and shows the reply', async () => {
     mount('/');
     replies = [{ text: 'Hi **there**', done: true, calls: [{ model: 'gemini-2-5-flash', downgraded: false }] }];

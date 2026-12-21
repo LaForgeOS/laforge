@@ -32,7 +32,7 @@ const MemoryStore = (() => {
     try { localStorage.setItem(_key(), JSON.stringify(d)); }
     catch {
       saved = false;
-      if ((!change || change.type !== 'sync') && typeof Notify !== 'undefined') {
+      if ((!change || (change.type !== 'sync' && change.type !== 'account')) && typeof Notify !== 'undefined') {
         Notify.send({ title: 'Memory not saved', message: 'This browser is out of storage, so the change to memory was not kept.', type: 'error' });
       }
     }
@@ -109,7 +109,46 @@ const MemoryStore = (() => {
     return _write({ on: d.on !== false, items }, { type: 'sync' });
   }
 
-  return { EVENT, MAX_ITEMS, ITEM_MAX, list, enabled, setEnabled, add, update, remove, promptBlock, syncData, applySync };
+  /* ── Notes made signed out ──
+     The guest's notes (Utils.KEYS.memory(null)) go to the account that
+     signs in, as its chats do (ChatStore): each joins the account's notes
+     unless the account has it already (the same id or the same words), up
+     to MAX_ITEMS. The account's switch stays; an account with no notes on
+     this device yet takes the guest's. The guest's record goes once the
+     account's is saved, so a second account signing in later doesn't get
+     them; with storage full it stays for a later sign-in. With sync on,
+     they go up as any change to the notes does (ChatSync). ChatStore calls
+     it at each sign-in, with the chats. True when notes were moved. */
+  function takeSignedOut() {
+    const u = typeof State !== 'undefined' ? State.get('user') : null;
+    if (!u || !u.id) return false;
+    const guestKey = Utils.KEYS.memory(null);
+    let raw = null, had = null;
+    try { raw = localStorage.getItem(guestKey); had = localStorage.getItem(_key()); } catch { return false; }
+    if (raw === null) return false;
+    let g = null;
+    try { g = JSON.parse(raw); } catch { g = null; }
+    const d = _read();
+    const ids = new Set(d.items.map(x => x.id));
+    const words = new Set(d.items.map(x => x.text.toLowerCase()));
+    let took = 0;
+    for (const x of (g && Array.isArray(g.items) ? g.items : [])) {
+      if (d.items.length >= MAX_ITEMS) break;
+      const t = x && typeof x.id === 'string' && typeof x.text === 'string' ? _clean(x.text) : '';
+      if (!t || ids.has(x.id) || words.has(t.toLowerCase())) continue;
+      d.items.push({ id: x.id, text: t, source: x.source === 'nice' ? 'nice' : 'user', ...(x.created_at ? { created_at: String(x.created_at) } : {}) });
+      ids.add(x.id);
+      words.add(t.toLowerCase());
+      took++;
+    }
+    const off = had === null && g && g.on === false;
+    if (off) d.on = false;
+    if ((took || off) && !_write(d, { type: 'account' })) return false;
+    try { localStorage.removeItem(guestKey); } catch { /* left for the next sign-in */ }
+    return took > 0;
+  }
+
+  return { EVENT, MAX_ITEMS, ITEM_MAX, list, enabled, setEnabled, add, update, remove, promptBlock, syncData, applySync, takeSignedOut };
 })();
 
 if (typeof window !== 'undefined') window.MemoryStore = MemoryStore;

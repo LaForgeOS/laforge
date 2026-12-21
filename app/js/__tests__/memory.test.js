@@ -45,6 +45,58 @@ describe('MemoryStore', () => {
     MemoryStore.setEnabled(false);
     expect(MemoryStore.promptBlock()).toBe('');
   });
+
+  it('gives the notes kept signed out to the account that signs in, and clears the guest copy', () => {
+    ChatStore.init(); // it moves them, with the chats, at each sign-in
+    MemoryStore.add('Shop is in Leeds');
+    State.set('user', null);
+    const leeds = MemoryStore.add('shop is in leeds').item;
+    const uk = MemoryStore.add('Writes in UK English').item;
+    State.set('user', { id: 'u1' });
+    // The account's own note stays; the new one joins it, with its id.
+    expect(MemoryStore.list().map(x => x.text)).toEqual(['Shop is in Leeds', 'Writes in UK English']);
+    expect(MemoryStore.list().find(x => x.id === leeds.id)).toBeUndefined();
+    expect(MemoryStore.list()[1].id).toBe(uk.id);
+    expect(localStorage.getItem('nice-memory-guest')).toBeNull();
+    // A second account gets none of them.
+    State.set('user', { id: 'u2' });
+    expect(MemoryStore.list()).toEqual([]);
+  });
+
+  it('keeps the account\'s memory switch, and takes the guest\'s only for an account with no notes here', () => {
+    ChatStore.init();
+    MemoryStore.add('Shop is in Leeds');
+    State.set('user', null);
+    MemoryStore.add('Writes in UK English');
+    MemoryStore.setEnabled(false);
+    State.set('user', { id: 'u1' });
+    expect(MemoryStore.enabled()).toBe(true);
+    expect(MemoryStore.list()).toHaveLength(2);
+    State.set('user', null);
+    MemoryStore.setEnabled(false);
+    State.set('user', { id: 'u3' });
+    expect(MemoryStore.enabled()).toBe(false);
+    expect(localStorage.getItem('nice-memory-guest')).toBeNull();
+  });
+
+  it('keeps the guest copy when the account\'s notes cannot be saved (storage full)', () => {
+    ChatStore.init();
+    State.set('user', null);
+    MemoryStore.add('Writes in UK English');
+    const real = localStorage.setItem;
+    localStorage.setItem = function () { throw new Error('QuotaExceededError'); };
+    Notify.send.mockClear();
+    try {
+      State.set('user', { id: 'u1' });
+      expect(localStorage.getItem('nice-memory-guest')).not.toBeNull();
+      expect(Notify.send).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Memory not saved' }));
+    } finally { localStorage.setItem = real; }
+    // The next sign-in, with room again, moves it.
+    State.set('user', null);
+    State.set('user', { id: 'u1' });
+    expect(MemoryStore.list().map(x => x.text)).toEqual(['Writes in UK English']);
+    expect(localStorage.getItem('nice-memory-guest')).toBeNull();
+  });
 });
 
 describe('MemoryStore on a device whose storage is full', () => {
