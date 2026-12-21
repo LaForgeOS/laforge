@@ -1106,8 +1106,14 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* The open sidebar's width on desktop and tablet: 280px, or what the user
    dragged it to (Resizer sets --sidebar-w), never so wide that the page
    beside it drops under 480px. Phones keep their 280px drawer, whose
-   width is --drawer-w: the bar and the page it pushes aside read it too. */
-:root { --side-w:min(var(--sidebar-w, 280px), max(200px, 100vw - 480px)); --drawer-w:280px; }
+   width is --drawer-w: the bar and the page it pushes aside read it too.
+   Both take in the screen's left safe area (a phone on its side, its
+   camera cut-out on the left), which the sidebar keeps clear as padding:
+   everything placed after the sidebar moves along with it. */
+:root {
+  --side-w:calc(min(var(--sidebar-w, 280px), max(200px, 100vw - 480px)) + env(safe-area-inset-left, 0px));
+  --drawer-w:calc(280px + env(safe-area-inset-left, 0px));
+}
 .app-sidebar.open { width:var(--side-w); }
 /* Sidebar backdrop — visibility is derived from the sidebar's own state
    so the two can never desync. Previously had its own .open class that
@@ -5824,6 +5830,18 @@ html[data-theme] .nice-ai-input:focus-visible {
    (--app-banner-height), so the sidebar needs no padding of its own. */
 .native-app .app-banners { padding-top:env(safe-area-inset-top, 0px); background:var(--bg); }
 .native-app .app-sidebar { padding-top:0; }
+/* The sides. The page asks to fill the whole screen (viewport-fit=cover),
+   so on a phone turned on its side, in Safari as in the app, it runs under
+   the camera cut-out on one side and the rounded corners on both. What
+   sits at an edge moves in by that side's safe area (0 elsewhere): the
+   sidebar's own content (its width takes the left one in, see --side-w),
+   the page when no sidebar is beside it, the page's right edge, the phone
+   bar, the banners and the floating mark. */
+.app-sidebar { padding-left:env(safe-area-inset-left, 0px); }
+.app-main { padding-right:env(safe-area-inset-right, 0px); }
+.app-sidebar:not(.open) ~ .app-main { padding-left:env(safe-area-inset-left, 0px); }
+.app-mobile-bar { padding-left:calc(12px + env(safe-area-inset-left, 0px)); padding-right:calc(12px + env(safe-area-inset-right, 0px)); }
+.app-sidebar:not(.open) ~ .app-float-toggle { left:calc(12px + env(safe-area-inset-left, 0px)); }
 
 /* ─────────────────────────────────────────────────────────────────
    REMOTE (views/remote.js)
@@ -10884,7 +10902,9 @@ body.preview-active .nice-ai {
 .app-banners { position:fixed; top:0; left:0; right:0; z-index:9999; }
 .app-banner {
   background:var(--bg-alt); color:var(--text);
-  padding:6px 16px; text-align:center;
+  /* The sides take in a phone-on-its-side's safe areas (see PWA SAFE AREAS). */
+  padding:6px calc(16px + env(safe-area-inset-right, 0px)) 6px calc(16px + env(safe-area-inset-left, 0px));
+  text-align:center;
   font-size:var(--text-sm); font-family:var(--font-b);
   line-height:var(--lh-base);
   border-bottom:1px solid var(--border);
@@ -11942,6 +11962,19 @@ body.preview-active .nice-ai {
    puts the overflow above the scroll's reach). */
 .nc-hero > :first-child { margin-top:auto; }
 .nc-hero > :last-child { margin-bottom:auto; }
+/* A short screen (a phone on its side: under 400px tall, with the message
+   box below) leaves the start page 100 to 150px: at full size the greeting,
+   New project and Temporary needed 250, and Temporary sat below the fold
+   with nothing to say it was there. Closer together and smaller, with the
+   two buttons side by side under the greeting, they fit. */
+@media (max-height:500px) {
+  .nc-hero { gap:12px; padding:12px 24px; }
+  .nc-greeting { font-size:var(--text-xl); }
+  .nc-hero .nc-cta { padding:8px 20px; }
+  .nc-hero.nc-hero-home { flex-flow:row wrap; justify-content:center; align-content:center; }
+  .nc-hero.nc-hero-home > * { margin:0; }
+  .nc-hero.nc-hero-home > .nc-greeting { flex-basis:100%; }
+}
 .nc-greeting {
   margin:0; color:var(--text); font-family:var(--font-h); font-size:var(--text-2xl);
   font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display);
@@ -12456,6 +12489,15 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   /* The Browser panel covers the chat on a phone; its close button returns. */
   .nc-side { position:absolute; inset:0; z-index:5; width:auto; min-width:0; max-width:none; border-left:0; }
   .nc-split { position:relative; }
+}
+/* A short screen (a phone on its side, its browser's bars taking a share:
+   300 to 400px left): the box keeps less room below it, and a long message
+   grows it to a third of the screen, not 200px, so the chat above it, or
+   the start page, stays in sight. */
+@media (max-height:500px) {
+  .nc-dock { padding-bottom:10px; }
+  .nc .nc-prompt textarea.nc-input,
+  .nc .nc-prompt textarea.nc-input:focus { max-height:33vh; }
 }
 
 /* ── Sidebar in NICE: Projects and Chats ── */
