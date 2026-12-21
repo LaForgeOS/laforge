@@ -7,7 +7,8 @@ import { join } from 'path';
  * app, the code frame's own on it. Pinned:
  *   - code works out a figure from a CSV file it reads whole,
  *   - it can't read La Forge's storage or reach the network,
- *   - a run that never ends is stopped, and the next run still works.
+ *   - a run that never ends is stopped, and the next run still works,
+ *   - an error says what went wrong, not the worker's stack.
  */
 function policy(path) {
   const lines = readFileSync(join(__dirname, '..', '_headers'), 'utf8').split('\n');
@@ -46,12 +47,18 @@ test('runs code on a file in a sandbox with no storage or network', async ({ pag
     const loop = await CodeRunner.run('while (true) {}', {});
     const after = await CodeRunner.run('return 6 * 7', {});
     const bad = await CodeRunner.run('csv("missing.csv")', { 'a.csv': 'x' });
-    return { sum, reach, loop, after, bad };
+    const ref = await CodeRunner.run('const a = 1;\nreturn a + nope;', {});
+    return { sum, reach, loop, after, bad, ref };
   }, rows);
   expect(r.sum.output).toBe('rows 5000');
   expect(JSON.parse(r.sum.result)).toEqual({ York: 6250000, Leeds: 6252500 });
   expect(r.reach.result).toBe('none blocked');
   expect(r.loop.error).toMatch(/^Stopped: the code ran past 10 seconds/);
   expect(r.after.result).toBe('42');
-  expect(r.bad.error).toContain('No file named missing.csv. Files: a.csv');
+  // An error says what went wrong, and where in the code where the
+  // browser tells: never the stack, which names the worker by its whole
+  // data: address and in Safari and Firefox leaves the message out.
+  expect(r.bad.error).toMatch(/^Error: No file named missing\.csv\. Files: a\.csv( \(line 1\))?$/);
+  expect(r.ref.error).toMatch(/^ReferenceError: .*nope.*?( \(line 2\))?$/);
+  expect(r.ref.error).not.toContain('data:');
 });
