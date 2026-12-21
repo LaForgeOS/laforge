@@ -498,7 +498,7 @@
     // color; two are always under way, half a turn apart.
     apps: {
       build: function (r) { var hues = ['sky', 'lilac', 'mint', 'warm', 'rose'], out = []; for (var i = 0; i < 12; i++) out.push([hues[i % 5], Math.floor(r() * 4)]); return out; },
-      paint: function (c, apps, now, u) {
+      paint: function (c, apps, now, u, f) {
         var N = apps.length, RX = 185, RY = 112, i, k, pulse = 0, tone = 'lilac', ring = -1;
         stamp(c, 0, 0, 520 * u, 0.2, 'sky');
         motes(c, now, u, 11);
@@ -515,23 +515,24 @@
           var s = 5 + 2 * on, shape = (i + apps[i][1]) % 4, big = (8 + 3 * on) * u;
           stamp(c, x * u, y * u, (46 + 50 * on + 6 * Math.sin(now * 0.0013 + i * 2.1)) * u, 0.35 + 0.55 * on + 0.07 * Math.sin(now * 0.0013 + i * 2.1), hue);
           if (done >= 0 && done < 0.3) ring = done / 0.3;
-          if (shape === 0) for (k = 0; k < 4; k++) stamp(c, (x + (k % 2 ? s : -s)) * u, (y + (k < 2 ? -s : s)) * u, big, 0.95, k === apps[i][1] ? 'ink' : hue);
+          // The app is its own logo, standing in a ring of lights with a glow behind it for depth.
+          // A light runs round the ring; at work the whole ring lights in the app's color.
+          if (logosIn) {
+            var lg = Math.max(17 * u, 14), rr = Math.max(16 * u, lg * 0.92), px = x * u, py = y * u;
+            for (k = 0; k < 14; k++) {
+              var ra = k * TURN / 14, lit = Math.pow(Math.max(0, Math.cos(ra - (still ? 1 : now * 0.0011) - i * 1.7)), 6);
+              stamp(c, px + Math.cos(ra) * rr, py + Math.sin(ra) * rr, (3.6 + 2.4 * lit + 1.6 * on) * u + 0.8, 0.3 + 0.6 * Math.max(lit, on), lit > 0.6 ? 'ink' : hue);
+            }
+            c.globalCompositeOperation = 'source-over';
+            c.shadowColor = PAINT[hue]; c.shadowBlur = (7 + 12 * on) * f.ratio;
+            c.globalAlpha = 0.86 + 0.14 * on; c.drawImage(logos, i * 96, 0, 96, 96, px - lg / 2, py - lg / 2, lg, lg);
+            c.shadowBlur = 0; c.shadowColor = 'transparent';
+            c.globalCompositeOperation = 'lighter';
+          }
+          else if (shape === 0) for (k = 0; k < 4; k++) stamp(c, (x + (k % 2 ? s : -s)) * u, (y + (k < 2 ? -s : s)) * u, big, 0.95, k === apps[i][1] ? 'ink' : hue);
           else if (shape === 1) { for (k = 0; k < 4; k++) { var e4 = k * TURN / 4; stamp(c, (x + Math.cos(e4) * s * 1.5) * u, (y + Math.sin(e4) * s * 1.5) * u, big, 0.95, hue); } stamp(c, x * u, y * u, big, 1, 'ink'); }
           else if (shape === 2) for (k = 0; k < 3; k++) { for (var h = 0; h <= k + 1; h++) stamp(c, (x + (k - 1) * s * 1.4) * u, (y + s * 1.4 - h * s * 0.9) * u, big * 0.8, 0.95, h === k + 1 ? 'ink' : hue); }
           else { for (k = 0; k < 8; k++) { var e8 = k * TURN / 8; stamp(c, (x + Math.cos(e8) * s * 1.6) * u, (y + Math.sin(e8) * s * 1.6) * u, big * 0.7, 0.95, k ? hue : 'ink'); } }
-          // Its tag: the app's own logo on a small disc just outside it, lit while the app is at work.
-          if (logosIn) {
-            // Never smaller than a fingertip can read: the disc and logo hold a floor on small screens.
-            var tr = Math.max(11.5 * u, 10.5), lg = Math.max(13.5 * u, 12.5), tx = (x + Math.cos(a) * 31) * u, ty = (y + Math.sin(a) * 27) * u;
-            // At work, the tag glows in its app's color and a ring of that color closes round it.
-            stamp(c, tx, ty, tr * 5.5, 0.55 * on, hue);
-            c.globalCompositeOperation = 'source-over';
-            c.globalAlpha = 1; c.beginPath(); c.arc(tx, ty, tr, 0, TURN); c.fillStyle = 'rgba(12, 12, 18, 0.94)'; c.fill();
-            c.lineWidth = 1; c.strokeStyle = 'rgba(255, 255, 255, 0.2)'; c.stroke();
-            if (on > 0.02) { c.globalAlpha = on; c.lineWidth = 1.5; c.strokeStyle = PAINT[hue]; c.beginPath(); c.arc(tx, ty, tr, -Math.PI / 2, -Math.PI / 2 + TURN * clamp(on * 1.25)); c.stroke(); }
-            c.globalAlpha = 0.8 + 0.2 * on; c.drawImage(logos, i * 96, 0, 96, 96, tx - lg / 2, ty - lg / 2, lg, lg);
-            c.globalCompositeOperation = 'lighter';
-          }
           if (done >= 0 && done < 0.42) comet(c, 0, 0, x * 0.5, y * 0.5, x, y, done / 0.42, u, 'ink');
           // It asks first: a small green ring opens on the way out as the request is allowed through.
           if (done >= 0.08 && done < 0.36) { var ok = Math.exp(-Math.pow((done - 0.21) / 0.07, 2)); for (k = 0; k < 14; k++) { var g8 = k * TURN / 14; stamp(c, (x * 0.5 + Math.cos(g8) * (7 + 5 * ok)) * u, (y * 0.5 + Math.sin(g8) * (7 + 5 * ok)) * u, 3.6 * u + 0.6, 0.9 * ok, 'mint'); } }
