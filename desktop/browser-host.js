@@ -68,9 +68,41 @@ const CLICK_UNANSWERED = 'The click was sent, but the page has not answered it i
 // of each in the result of its next browser call, the page's words cut short.
 const DIALOG_TEXT_MAX = 200;           // characters of a dialog's message the agent gets
 const DIALOGS_MAX = 5;                 // dialogs told of per result; the rest are counted
-// Electron answers prompt() in the page itself, with an error, before the
-// main process hears of it; all that is seen of it is the error.
+// Electron replaces the main frame's prompt() with one that throws ("prompt()
+// is not supported."), before the page's first script runs and before the
+// main process could hear of it. Frames keep Chromium's own, which
+// disableDialogs answers with no text. So the main frame's is put back to
+// that, through the DevTools protocol (no preload): a script run in each new
+// page, after Electron's, has prompt() hand its message to a world of this
+// browser's own and return null; there Chromium's prompt() asks, and is
+// answered and heard as a frame's is. With no debugger to set that up, the
+// page still gets the error, which is all that is heard of it then.
 const PROMPT_UNSUPPORTED = /^Uncaught Error: prompt\(\) is not supported\.?$/;
+const PROMPT_EVENT = '__laforge_prompt__';
+const PROMPT_WORLD = 'laforge-dialogs';
+function pagePrompt(name) {
+  if (window.top !== window) return;
+  const doc = document;
+  const send = EventTarget.prototype.dispatchEvent;
+  const Ev = CustomEvent;
+  window.prompt = function prompt(message) {
+    try { send.call(doc, new Ev(name, { detail: message === undefined ? '' : String(message) })); } catch {}
+    return null;
+  };
+}
+function worldPrompt(name) {
+  if (window.top !== window) return;
+  document.addEventListener(name, (e) => {
+    e.stopImmediatePropagation();
+    prompt(typeof e.detail === 'string' ? e.detail : '');
+  }, true);
+}
+const PROMPT_SETUP = [
+  // New documents run the scripts only while the Page domain is on.
+  ['Page.enable', {}],
+  ['Page.addScriptToEvaluateOnNewDocument', { source: '(' + pagePrompt + ')(' + JSON.stringify(PROMPT_EVENT) + ')', runImmediately: true }],
+  ['Page.addScriptToEvaluateOnNewDocument', { source: '(' + worldPrompt + ')(' + JSON.stringify(PROMPT_EVENT) + ')', worldName: PROMPT_WORLD, runImmediately: true }],
+];
 
 /** What the agent is told of one of the page's dialogs, or null for a kind it does not know. */
 function dialogLine(kind, message) {
@@ -1136,6 +1168,8 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     // Electron answers with the first one in the user's store, which can
     // be one that names them (a work or government identity).
     c.on('select-client-certificate', (e, url, list, callback) => { e.preventDefault(); callback(); });
+    // Before its first page: that page's prompt() is answered as a frame's.
+    _cdp(c);
     win.contentView.addChildView(view);
     view.setBounds({ x: 0, y: 0, ...DEFAULT_SIZE });
     view.setVisible(false);
@@ -1366,10 +1400,21 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
     if (_pickEnd) throw _err('EBUSY', 'The user is picking something in the page. Wait for them to finish, then try again.');
   }
 
+  // The DevTools protocol, attached once: newly attached, it first sets up
+  // the main frame's prompt() (see PROMPT_SETUP). Not waited for: on a page
+  // that has not loaded yet, its answers come as the first load starts.
   function _cdp(c) {
     const d = c.debugger;
     if (!d) return null;
-    try { if (!d.isAttached()) d.attach('1.3'); return d; } catch { return null; }
+    try {
+      if (!d.isAttached()) {
+        d.attach('1.3');
+        for (const [method, params] of PROMPT_SETUP) {
+          try { Promise.resolve(d.sendCommand(method, params)).catch(() => {}); } catch {}
+        }
+      }
+      return d;
+    } catch { return null; }
   }
 
   // The page answers each event once it has handled it, and never while a
@@ -1623,6 +1668,6 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
 
 module.exports = {
   PARTITION, WORLD_ID, createBrowser, normalizeUrl, isWebUrl, hostOf, parseKey, cdpKey, cleanBounds, dialogLine,
-  pageSnapshot, pageLocate, pageScroll, pageField, pageChoose, pagePick, pageUnpick,
+  pageSnapshot, pageLocate, pageScroll, pageField, pageChoose, pagePick, pageUnpick, pagePrompt, worldPrompt, PROMPT_SETUP,
   _resetSession: () => { _sessionReady = null; },
 };
