@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { onlyAt, notOnPhone } from './devices.js';
 
 /**
  * La Forge E2E Smoke Tests
@@ -64,6 +65,7 @@ test.describe('Smoke Tests', () => {
   });
 
   test('sidebar navigation works', async ({ page }) => {
+    notOnPhone('the docked sidebar; on a phone it is a drawer, which "responsive layout at mobile width" covers');
     await waitForApp(page);
     const sidebar = page.locator('#app-sidebar');
     await expect(sidebar).toBeVisible();
@@ -193,6 +195,7 @@ test.describe('Smoke Tests', () => {
   });
 
   test('responsive layout at mobile width', async ({ page }) => {
+    onlyAt('phone');
     await page.setViewportSize({ width: 375, height: 812 });
     await waitForApp(page);
     await expect(page.locator('#app-view')).toBeVisible();
@@ -209,6 +212,16 @@ test.describe('Smoke Tests', () => {
     await mark.click();
     await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
     await expect(mark).toHaveAttribute('aria-expanded', 'true');
+    // The page slides aside past the screen's edge and is cut off there:
+    // the layout keeps the screen's width, and the drawer's foot, the
+    // account button, stays on screen (Chrome on Android once widened the
+    // layout to hold the page and pushed it below).
+    // Android widened it a frame or so after the slide ended: look after that.
+    await page.locator('.app-main').evaluate((m) => Promise.all(m.getAnimations().map((a) => a.finished)));
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => innerWidth)).toBe(375);
+    const account = await page.locator('#side-more-btn').boundingBox();
+    expect(account.y + account.height).toBeLessThanOrEqual(812);
     // Connectors is in the account menu, inside the drawer.
     await page.locator('#side-more-btn').click();
     await expect(page.locator('#side-popover .side-popover-item', { hasText: 'Connectors' })).toBeVisible();
@@ -232,6 +245,7 @@ test.describe('Smoke Tests', () => {
 test.describe('Touch tablet', () => {
   test.use({ viewport: { width: 834, height: 1194 }, hasTouch: true });
   test('the closed sidebar\'s mark covers no page title', async ({ page }) => {
+    onlyAt('tablet');
     await waitForApp(page);
     expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false);
     await navigateTo(page, '#/settings', 'Settings');
@@ -365,6 +379,7 @@ test.describe('Auth Flow', () => {
 
 test.describe('Dashboard', () => {
   test('the account button opens the account menu', async ({ page }) => {
+    notOnPhone();
     await waitForApp(page);
     await page.evaluate(() => { Theme.set('nice'); });
     const button = page.locator('#side-more-btn');
@@ -422,6 +437,7 @@ test.describe('Dashboard', () => {
   });
 
   test('Code lists its recent folders in the sidebar instead of projects', async ({ page }) => {
+    notOnPhone('Code is in the desktop app, where the sidebar is docked');
     await waitForApp(page);
     await page.evaluate(() => {
       Theme.set('nice');
@@ -471,6 +487,7 @@ test.describe('Dashboard', () => {
   });
 
   test('NICE opens on a chat, with its projects and chats in the sidebar', async ({ page }) => {
+    notOnPhone();
     await waitForApp(page);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

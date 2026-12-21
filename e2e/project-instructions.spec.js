@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SIZES, onlyAt } from './devices.js';
 
 /**
  * A project's instructions and files at a phone's, a tablet's and a desktop's size:
@@ -12,12 +13,6 @@ import { test, expect } from '@playwright/test';
  *   - nothing on the page throws.
  */
 
-const SIZES = {
-  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-  tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true },
-  desktop: { viewport: { width: 1440, height: 900 } },
-};
-
 const RULES = 'Answer as our head roaster.\nPrices are in pounds.\nKeep replies under 150 words, and never recommend a competitor by name, even when asked which roaster is best.';
 
 for (const [size, device] of Object.entries(SIZES)) {
@@ -25,6 +20,7 @@ for (const [size, device] of Object.entries(SIZES)) {
     test.use(device);
 
     test('are written on the project page and go with its chats', async ({ page }) => {
+      onlyAt(size);
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       const systems = [];

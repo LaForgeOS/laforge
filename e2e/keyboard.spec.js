@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { onlyAt } from './devices.js';
 
 /**
  * The app by keyboard alone. Pinned:
@@ -18,6 +19,7 @@ test.describe('keyboard, desktop', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   test.beforeEach(async ({ page }) => {
+    onlyAt('desktop');
     await page.route(/supabase\.co\//, route => route.abort());
     await page.goto('./#/models');
     await ready(page);
@@ -60,6 +62,7 @@ test.describe('keyboard, phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
   test.beforeEach(async ({ page }) => {
+    onlyAt('phone');
     await page.route(/supabase\.co\//, route => route.abort());
     await page.goto('./#/');
     await ready(page);

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SIZES, onlyAt } from './devices.js';
 
 /**
  * The voice screen (#/voice) in every theme, at a phone's, a tablet's and a
@@ -17,12 +18,6 @@ import { test, expect } from '@playwright/test';
  */
 
 const THEMES = ['nice', 'nice-dark', 'hal-9000', 'jarvis', 'lcars', 'grid', 'matrix', 'cyberpunk', 'rx-78-2', '16bit', 'office', 'office-dark'];
-const SIZES = {
-  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-  tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true },
-  desktop: { viewport: { width: 1440, height: 900 } },
-};
-
 async function openVoice(page) {
   // The stand-in user is not a real account: nothing goes to the server for it.
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -41,6 +36,29 @@ async function openVoice(page) {
     CoreVoice.speak = (text, opts) => { window.__clip = opts; CoreReactor.setState('speaking'); CoreReactor.setVol(0.8); };
     CoreVoice.stop = () => { const c = window.__clip; window.__clip = null; CoreReactor.detachAnalyser(); if (c) c.onEnd(); };
   });
+}
+
+// Goes to `hash` (switching the theme on the way, if given), and returns
+// once the router has taken the change. The router draws the page on each
+// hash change, whatever the address then is: a change it has not taken yet
+// on a slow machine drew the voice screen a second time, under the test.
+async function go(page, hash, theme) {
+  await page.evaluate(([h, t]) => new Promise((done) => {
+    if (location.hash !== h) addEventListener('hashchange', () => done(), { once: true });
+    else done();
+    location.hash = h;
+    if (t) Theme.set(t);
+  }), [hash, theme]);
+  await page.waitForFunction(() => !!Router.drawn());
+}
+
+// The view's entrance has ended: the router starts its rise a frame after
+// drawing the view and ends it 200ms later. Measured during it, the
+// centerpiece is still moving (a slower engine, WebKit, is still there
+// after a fixed wait).
+async function entered(page) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.waitForFunction(() => !document.querySelector('.view-exit, .view-enter') && !document.getAnimations().some((a) => a.animationName === 'viewEnter'));
 }
 
 const LONG = 'The launch site has two chats open. Draft two of the pricing page is done and waiting for your review, the FAQ still needs answers on refunds and on team seats, and the hero image was swapped for the darker one you asked for yesterday. Shall I send the FAQ to the writer now?';
@@ -71,14 +89,16 @@ for (const [size, device] of Object.entries(SIZES)) {
   test.describe(`voice screen, ${size}`, () => {
     test.use(device);
     test('every theme keeps its centerpiece placed and its words on screen through a turn', async ({ page }) => {
+      onlyAt(size);
+      test.setTimeout(150000); // twelve themes, each through a whole turn
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await openVoice(page);
       for (const theme of THEMES) {
-        await page.evaluate((t) => { location.hash = '#/'; Theme.set(t); }, theme);
-        await page.evaluate(() => { location.hash = '#/voice'; });
+        await go(page, '#/', theme);
+        await go(page, '#/voice');
         await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
-        await page.waitForTimeout(400); // the view's entrance
+        await entered(page);
         const listening = await look(page);
         await say(page, 'where does the launch site stand and what is left to do before we ship it on Friday morning');
         await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'thinking');

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SIZES, onlyAt } from './devices.js';
 
 /**
  * Editing a sent message at a phone's, a tablet's and a desktop's size:
@@ -7,17 +8,12 @@ import { test, expect } from '@playwright/test';
  * stand-in answering nice-ai's calls here: nothing reaches a real model.
  */
 
-const SIZES = {
-  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-  tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true },
-  desktop: { viewport: { width: 1440, height: 900 } },
-};
-
 for (const [size, device] of Object.entries(SIZES)) {
   test.describe(`Edit a sent message, ${size}`, () => {
     test.use(device);
 
     test('opens it in place and sends it again', async ({ page }) => {
+      onlyAt(size);
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       const asked = [];
