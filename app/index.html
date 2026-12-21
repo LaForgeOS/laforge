@@ -278,7 +278,8 @@
   <div class="side-header">
     <div class="side-header-nav">
       <button type="button" class="side-theme-btn" id="app-sidebar-toggle" aria-controls="app-sidebar" aria-expanded="true" aria-label="Close sidebar" data-tip="Close sidebar">
-        <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-collapse"/></svg>
+        <svg class="icon icon-sm side-close-panel" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-collapse"/></svg>
+        <svg class="icon icon-sm side-close-x" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-x"/></svg>
       </button>
       <button type="button" class="side-theme-btn side-history-btn" id="app-nav-back" aria-label="Back" data-tip="Back">
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-chevron-left"/></svg>
@@ -387,13 +388,11 @@
 <!-- The open sidebar's edge on desktop and tablet: drag to resize (Resizer). -->
 <div class="pane-resizer side-resizer" data-resize="sidebar" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" aria-controls="app-sidebar" aria-valuenow="280" tabindex="0"></div>
 
-<!-- Mobile top bar (hidden on desktop): one button that opens and closes
-     the sidebar, where the chats and the account menu live. It carries the
-     sidebar icon the desktop uses beside the La Forge mark, so it reads as
-     the menu and not only as a logo. -->
+<!-- Mobile top bar (hidden on desktop): the La Forge mark, which opens the
+     sidebar, where the chats and the account menu live. Open, the sidebar
+     shows its own close button (an X on a phone) in the mark's place. -->
 <div class="app-mobile-bar" id="app-mobile-bar">
   <button type="button" class="mobile-bar-btn mobile-bar-btn-nice" id="mobile-sidebar-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="app-sidebar">
-    <svg class="icon mobile-bar-open-icon" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-collapse"/></svg>
     <svg class="mobile-bar-nice-logo" aria-hidden="true"><use href="#icon-laforge"/></svg>
   </button>
 </div>
