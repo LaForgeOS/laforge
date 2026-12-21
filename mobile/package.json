@@ -4,6 +4,9 @@
   "private": true,
   "description": "La Forge for iPhone and iPad (and later Android), built with Capacitor around the web app",
   "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "web": "node scripts/copy-web.js",
     "sync": "node scripts/copy-web.js && cap sync",
