@@ -155,6 +155,56 @@ describe('OwnKeys', () => {
     expect(llm.providers).toHaveBeenCalled();
   });
 
+  it('switches a new server\'s models on for the chat, once, when it is added', async () => {
+    const list = [{ id: 'llama3.2:latest', label: 'llama3.2:latest' }, { id: 'qwen3:8b', label: 'qwen3:8b' }];
+    const llm = fakeLlm();
+    const servers = [];
+    const base = llm.providers.getMockImplementation();
+    llm.providers.mockImplementation(async () => [...(await base()), ...servers]);
+    llm.models.mockImplementation(async (p) => (p === 'cabc12345' ? list : p === 'openai' ? [{ id: 'gpt-5', label: 'GPT-5' }] : []));
+    llm.addEndpoint = vi.fn(async (e) => {
+      servers.push({ id: 'cabc12345', label: e.label, hasKey: true, custom: true, base: e.base, keyed: false });
+      return { id: 'cabc12345', label: e.label, base: e.base, models: list, total: 2 };
+    });
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    OwnKeys.setOn('byo:openai:gpt-5', true);
+    const kinds = [];
+    const on = (e) => kinds.push(e.detail.kind);
+    document.addEventListener(OwnKeys.EVENT, on);
+    const out = await OwnKeys.addEndpoint({ label: 'Ollama', base: 'http://localhost:11434/v1' });
+    document.removeEventListener(OwnKeys.EVENT, on);
+    expect(out.on).toBe(2);
+    // After what was on already, in one switch.
+    expect(OwnKeys.switchedOn()).toEqual(['byo:openai:gpt-5', 'byo:cabc12345:llama3.2:latest', 'byo:cabc12345:qwen3:8b']);
+    expect(kinds.filter(k => k === 'switched')).toHaveLength(1);
+    // A model the user switches off stays off when the lists are read again.
+    OwnKeys.setOn('byo:cabc12345:qwen3:8b', false);
+    await OwnKeys.load(true);
+    await OwnKeys.reload('cabc12345');
+    expect(OwnKeys.isOn('byo:cabc12345:qwen3:8b')).toBe(false);
+    expect(OwnKeys.switchedOn()).toEqual(['byo:openai:gpt-5', 'byo:cabc12345:llama3.2:latest']);
+  });
+
+  it('switches on no more than ON_AT_ADD of a server that lists a great many', async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({ id: 'm' + String(i).padStart(4, '0'), label: 'm' + String(i).padStart(4, '0') }));
+    const llm = fakeLlm();
+    llm.addEndpoint = vi.fn(async (e) => ({ id: 'cxyz98765', label: 'OpenRouter', base: e.base, models: many, total: 1234 }));
+    window.NiceDesktop = { llm };
+    const out = await OwnKeys.addEndpoint({ base: 'https://openrouter.ai/api/v1', key: 'k' });
+    expect(OwnKeys.ON_AT_ADD).toBe(20);
+    expect(out.on).toBe(20);
+    const saved = JSON.parse(localStorage.getItem(Utils.KEYS.ownModels));
+    expect(saved).toEqual(many.slice(0, 20).map(m => 'byo:cxyz98765:' + m.id));
+  });
+
+  it('switches nothing on when a key is saved for a maker', async () => {
+    window.NiceDesktop = { llm: fakeLlm({ keys: {} }) };
+    await OwnKeys.saveKey('openai', 'sk-test');
+    expect(OwnKeys.models().length).toBeGreaterThan(0);
+    expect(OwnKeys.switchedOn()).toEqual([]);
+  });
+
   it('says which own-key models the desktop app can search with', () => {
     expect(OwnKeys.canSearch('byo:anthropic:claude-x')).toBe(true);
     expect(OwnKeys.canSearch('byo:google:gemini-x')).toBe(true);

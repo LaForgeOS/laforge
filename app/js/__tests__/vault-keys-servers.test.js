@@ -97,7 +97,7 @@ describe('where a server\'s models are switched on for the chat', () => {
     await OwnKeys.load();
     VaultView.render(el);
     expect(hint()).toBeTruthy();
-    expect(hint().textContent.trim()).toBe('To use a server\'s models in the chat, switch them on at the bottom of the Models page, under "From your keys and servers". Code lists them all.');
+    expect(hint().textContent.trim()).toBe('A server\'s models are switched on in the chat when you add it. To switch any off or on, go to the bottom of the Models page, under "From your keys and servers". Code lists them all.');
     expect(hint().querySelector('a').getAttribute('href')).toBe('#/models');
     expect(hint().closest('.vault-section').querySelector('.vault-server-form')).not.toBeNull();
   });
@@ -110,7 +110,7 @@ describe('where a server\'s models are switched on for the chat', () => {
     expect(hint()).toBeUndefined();
   });
 
-  it('is there once a server has been added, and adding switches nothing on by itself', async () => {
+  it('is there once a server has been added, and the server\'s models are on in the chat', async () => {
     desktop([]);
     await OwnKeys.load();
     VaultView.render(el);
@@ -118,8 +118,23 @@ describe('where a server\'s models are switched on for the chat', () => {
     await flush();
     expect(row('cabc12345').textContent).toContain('2 models');
     expect(hint()).toBeTruthy();
-    // Which models the chat offers stays the user's choice.
-    expect(OwnKeys.switchedOn()).toEqual([]);
+    expect(OwnKeys.switchedOn()).toEqual(['byo:cabc12345:llama3.2', 'byo:cabc12345:qwen3']);
+    // Every one is on, so there is nothing more to say.
+    expect(el.querySelector('.vault-server-added').textContent).toBe('');
+  });
+
+  it('says so when a server lists more models than are switched on at once', async () => {
+    const llm = desktop([]);
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: 'm' + String(i).padStart(3, '0'), label: 'm' + String(i).padStart(3, '0') }));
+    const add = llm.addEndpoint.getMockImplementation();
+    llm.addEndpoint.mockImplementation(async (e) => ({ ...(await add(e)), label: 'OpenRouter', models: many, total: 300 }));
+    llm.models.mockImplementation(async () => many);
+    await OwnKeys.load();
+    VaultView.render(el);
+    el.querySelector('.vault-server-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(OwnKeys.switchedOn()).toHaveLength(OwnKeys.ON_AT_ADD);
+    expect(el.querySelector('.vault-server-added').textContent).toBe(`OpenRouter lists 300 models. The first ${OwnKeys.ON_AT_ADD}, A to Z, are switched on in the chat; switch on others at the bottom of the Models page.`);
   });
 
   it('says the switches are for the chat, since Code lists every model', async () => {
@@ -128,7 +143,7 @@ describe('where a server\'s models are switched on for the chat', () => {
     location.hash = '#/models';
     VaultView.render(el);
     const section = el.querySelector('.vault-own-list').closest('.vault-section');
-    expect(section.textContent).toContain('switch on the ones you want in the chat. Code lists them all.');
+    expect(section.textContent).toContain('switch on the ones you want in the chat. A server\'s models start switched on when you add it. Code lists them all.');
     expect(section.textContent).not.toContain('the chat and Code');
   });
 });
