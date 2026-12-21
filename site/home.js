@@ -330,80 +330,162 @@
     c.font = '500 ' + Math.max(9, 11.5 * u).toFixed(1) + 'px "Geist Mono", ui-monospace, monospace';
     c.fillText(text, x * u, y * u);
   }
+  // A line of lights between two points.
+  function dots(c, ax, ay, bx, by, n, u, size, alpha, hue) {
+    for (var k = 0; k <= n; k++) stamp(c, (ax + (bx - ax) * k / n) * u, (ay + (by - ay) * k / n) * u, size * u + 0.7, alpha, hue);
+  }
+  // Faint motes behind a picture, twinkling in place.
+  function motes(c, now, u, seed) {
+    for (var k = 0; k < 34; k++) {
+      var x = Math.sin(k * 12.9898 + seed) * 43758.5453, y = Math.sin(k * 78.233 + seed) * 12345.678;
+      x = (x - Math.floor(x) - 0.5) * 470; y = (y - Math.floor(y) - 0.5) * 310;
+      stamp(c, x * u, y * u, (3 + (k % 4)) * u + 0.6, 0.1 + 0.12 * Math.sin(now * 0.0011 + k * 1.7), k % 5 ? 'ink' : 'sky');
+    }
+  }
   var DRAW = {
-    // The source, read: lines of code as rows of lights. A reader's light
-    // goes through them line by line, and each line it has read gets a green light.
+    // The source, read: a window of code, each word a run of lights in the
+    // color of what it is. A reader's light goes through it line by line,
+    // every line it has read gets a green light. One line holds a flaw: it
+    // shows red, a fix comes in, and it turns green. When the last line is
+    // read a light runs once round the window.
     source: {
       build: function (r) {
-        var lines = [], depth = [0, 1, 1, 2, 2, 1, 0, 0, 1, 1, 0];
+        var lines = [], depth = [0, 1, 1, 2, 2, 2, 1, 1, 0, 0, 1, 1, 0], hues = ['lilac', 'ink', 'ink', 'sky', 'warm', 'ink'];
         for (var i = 0; i < depth.length; i++) {
           var cells = [], at = depth[i] * 3, n = 2 + Math.floor(r() * 3);
-          for (var w = 0; w < n; w++) { var len = 2 + Math.floor(r() * 7); for (var k = 0; k < len && at < 40; k++) cells.push(at++); at += 1; }
+          for (var w = 0; w < n; w++) {
+            var len = 2 + Math.floor(r() * 7), hue = w ? hues[1 + Math.floor(r() * 5)] : hues[0];
+            for (var k = 0; k < len && at < 38; k++) cells.push([at++, hue]);
+            at += 1;
+          }
           lines.push(cells);
         }
         return lines;
       },
       paint: function (c, lines, now, u) {
-        var t = now % 9600, reader = t / 9600 * (lines.length + 3) - 0.5, rest = clamp((reader - lines.length - 0.4) / 1.6);
-        stamp(c, 0, 0, 520 * u, 0.16 + 0.12 * rest, 'sky');
-        for (var i = 0; i < lines.length; i++) {
-          var cells = lines[i], y = (i - (lines.length - 1) / 2) * 25, read = clamp(reader - i), last = cells[cells.length - 1];
-          for (var k = 0; k < cells.length; k++) {
-            var seen = cells[k] / (last + 1) < read;
-            stamp(c, (-190 + cells[k] * 8.6) * u, y * u, (seen ? 7.4 : 5.6) * u + 0.6, seen ? 0.95 : 0.42, seen ? (k % 5 ? 'ink' : 'sky') : 'sky');
+        var CYCLE = 12500, t = now % CYCLE, reader = t / CYCLE * (lines.length + 4.6) - 0.5, rest = clamp((reader - lines.length - 0.3) / 2.6);
+        // The whole reading fades out before it starts again. Line six holds a flaw: found in red, then fixed.
+        var fade = still ? 1 : clamp((CYCLE - t) / 700), FLAW = 5;
+        motes(c, now, u, 3);
+        var L = -214, R = 214, T = -146, B = 146, i, k, STEP = 19.5, X0 = -168, DX = 8.6;
+        stamp(c, 0, 0, 560 * u, 0.2 + 0.1 * Math.sin(rest * Math.PI), 'sky');
+        // The window: a frame, three lights in its bar, and a gutter of line numbers.
+        dots(c, L, T, R, T, 60, u, 2.8, 0.5, 'sky'); dots(c, L, B, R, B, 60, u, 2.8, 0.5, 'sky');
+        dots(c, L, T, L, B, 40, u, 2.8, 0.5, 'sky'); dots(c, R, T, R, B, 40, u, 2.8, 0.5, 'sky');
+        dots(c, L, T + 24, R, T + 24, 60, u, 2, 0.16, 'sky');
+        stamp(c, (L + 16) * u, (T + 12) * u, 7 * u, 0.7, 'rose'); stamp(c, (L + 30) * u, (T + 12) * u, 7 * u, 0.7, 'warm'); stamp(c, (L + 44) * u, (T + 12) * u, 7 * u, 0.7, 'mint');
+        // Once every line is read, a light runs round the frame.
+        if (rest > 0 && rest < 1) {
+          var round = 2 * (R - L) + 2 * (B - T);
+          for (k = 0; k < 26; k++) {
+            var d = ((rest * 1.25 - k * 0.006) % 1 + 1) % 1 * round, x, y;
+            if (d < R - L) { x = L + d; y = T; } else if (d < R - L + B - T) { x = R; y = T + d - (R - L); }
+            else if (d < 2 * (R - L) + B - T) { x = R - (d - (R - L) - (B - T)); y = B; } else { x = L; y = B - (d - 2 * (R - L) - (B - T)); }
+            stamp(c, x * u, y * u, (k ? 12 - k * 0.3 : 30) * u, (k ? 0.8 * (1 - k / 26) : 0.9) * Math.sin(rest * Math.PI), 'mint');
           }
-          if (read > 0 && read < 1) { var hx = -190 + read * (last + 1) * 8.6; stamp(c, hx * u, y * u, 46 * u, 0.7, 'lilac'); stamp(c, hx * u, y * u, 12 * u, 1, 'ink'); }
+        }
+        for (i = 0; i < lines.length; i++) {
+          var cells = lines[i], ly = T + 44 + i * STEP, read = clamp(reader - i), last = cells[cells.length - 1][0];
+          stamp(c, (L + 18) * u, ly * u, 4 * u + 0.6, read >= 1 ? 0.7 : 0.3, read >= 1 ? 'mint' : 'sky');
+          // The line being read lies in a band of light.
+          if (read > 0 && read < 1) { c.globalAlpha = 0.3; c.drawImage(glow.lilac, (L + 30) * u, (ly - 13) * u, (R - L - 40) * u, 26 * u); }
+          for (k = 0; k < cells.length; k++) {
+            var seen = cells[k][0] / (last + 1) < read, mend = i === FLAW ? clamp((reader - i - 1.2) / 1.4) : 1, bad = i === FLAW && seen && k > cells.length - 6 && mend < 1;
+            stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, (seen ? 7.2 : 5.4) * u + 0.6, seen ? 0.36 + 0.59 * fade : 0.36, bad ? 'rose' : seen ? cells[k][1] : 'sky');
+            if (bad) stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, 20 * u, 0.5 * (0.6 + 0.4 * Math.sin(now * 0.012)), 'rose');
+          }
+          if (read > 0 && read < 1) { var hx = X0 + read * (last + 1) * DX; stamp(c, hx * u, ly * u, 50 * u, 0.75, 'lilac'); stamp(c, hx * u, ly * u, 13 * u, 1, 'ink'); }
           if (read >= 1) {
-            var born = clamp((reader - i - 1) * 3), tx = 196;
-            stamp(c, tx * u, y * u, 9 * u, born, 'mint');
-            stamp(c, tx * u, y * u, 30 * u, 0.4 * born, 'mint');
+            var born = clamp((reader - i - 1) * 3) * fade, fixed = i !== FLAW || reader - i > 2.6, sign = fixed ? 'mint' : 'rose';
+            if (i === FLAW && fixed) born *= clamp((reader - i - 2.6) * 3) * 0.5 + 0.5;
+            stamp(c, (R - 20) * u, ly * u, 9 * u, born, sign); stamp(c, (R - 20) * u, ly * u, (26 + 30 * (1 - born)) * u, 0.4 * born + 0.5 * born * (1 - born), sign);
+            // The fix arrives: a light comes in along the line to the flaw.
+            if (i === FLAW && !fixed) { var fx = clamp((reader - i - 1.2) / 1.4); stamp(c, (R - 20 - (R - 20 - X0 - last * DX) * fx) * u, ly * u, 30 * u, 0.8 * Math.sin(fx * Math.PI), 'mint'); }
           }
         }
       }
     },
-    // Where models come from: four sources on the left, one chat on the
-    // right, and work arriving from each in turn.
+    // Where models come from: four sources on the left, each drawn as what
+    // it is, and one chat on the right. The chat's prompt goes out to each
+    // in turn in white, the answer comes back in that source's color, and
+    // the chat's ring takes the color of whatever last came in.
     models: {
       build: function () { return [['your computer', 'mint'], ['your keys', 'sky'], ['any server', 'lilac'], ['hosted', 'warm']]; },
       paint: function (c, from, now, u) {
-        var heat = 0, i, k;
-        stamp(c, 40 * u, 0, 520 * u, 0.2, 'lilac');
+        var heat = 0, latest = 'lilac', best = 9, i, k, SX = -150, CX = 150;
+        stamp(c, 40 * u, 0, 540 * u, 0.2, 'lilac');
+        motes(c, now, u, 7);
         for (i = 0; i < from.length; i++) {
-          var y = (i - 1.5) * 74, done = (now / 3400 + i / from.length) % 1, on = Math.exp(-done * 5);
-          heat = Math.max(heat, done > 0.62 ? Math.exp(-(done - 0.62) * 9) : 0);
-          for (k = 1; k < 26; k++) { var q = k / 26, f = 1 - q; stamp(c, (f * f * -150 + 2 * f * q * 10 + q * q * 160) * u, (f * f * y + 2 * f * q * y) * u, 3.4 * u + 0.8, 0.22, 'ink'); }
-          if (done < 0.62) comet(c, -150, y, 10, y, 160, 0, done / 0.62, u, from[i][1]);
-          mark(c, -150, y - 6, u, from[i][1], on);
-          words(c, from[i][0], -150, y + 27, u);
+          var y = (i - 1.5) * 74, hue = from[i][1], done = (now / 5200 + i / from.length) % 1, out = done / 0.26, trip = (done - 0.3) / 0.42, since = done - 0.72;
+          if (since >= 0 && since < best) { best = since; latest = hue; heat = Math.exp(-since * 7); }
+          var busy = out < 1 ? 0.5 * Math.sin(out * Math.PI) : trip > 0 && trip < 1 ? Math.sin(trip * Math.PI) : 0;
+          for (k = 1; k < 30; k++) { var q = k / 30, f = 1 - q; stamp(c, (f * f * SX + 2 * f * q * 20 + q * q * CX) * u, (f * f * y + 2 * f * q * y) * u, 3.2 * u + 0.8, 0.2 + 0.3 * busy, busy > 0.1 ? hue : 'ink'); }
+          if (out < 1) comet(c, CX, 0, 20, y, SX, y, out, u, 'ink');
+          if (trip > 0 && trip < 1) comet(c, SX, y, 20, y, CX, 0, trip, u, hue);
+          var gx = SX, gy = y - 6, on = done > 0.26 && done < 0.72 ? Math.sin((done - 0.26) / 0.46 * Math.PI) : 0;
+          stamp(c, gx * u, gy * u, (60 + 40 * on) * u, 0.45 + 0.4 * on, hue);
+          if (i === 0) {
+            // A computer: a screen and its stand.
+            dots(c, gx - 13, gy - 10, gx + 13, gy - 10, 6, u, 4, 0.9, hue); dots(c, gx - 13, gy + 6, gx + 13, gy + 6, 6, u, 4, 0.9, hue);
+            dots(c, gx - 13, gy - 10, gx - 13, gy + 6, 4, u, 4, 0.9, hue); dots(c, gx + 13, gy - 10, gx + 13, gy + 6, 4, u, 4, 0.9, hue);
+            dots(c, gx - 7, gy + 13, gx + 7, gy + 13, 3, u, 4, 0.9, hue); stamp(c, gx * u, (gy - 2) * u, 9 * u, 1, 'ink');
+          } else if (i === 1) {
+            // A key: a ring, a shaft and two teeth.
+            for (k = 0; k < 12; k++) { var a = k * TURN / 12; stamp(c, (gx - 9 + Math.cos(a) * 7) * u, (gy + Math.sin(a) * 7) * u, 4 * u + 0.6, 0.9, hue); }
+            dots(c, gx - 2, gy, gx + 16, gy, 5, u, 4, 0.9, hue); dots(c, gx + 10, gy, gx + 10, gy + 6, 2, u, 4, 0.9, hue); dots(c, gx + 16, gy, gx + 16, gy + 6, 2, u, 4, 0.9, hue);
+            stamp(c, (gx - 9) * u, gy * u, 6 * u, 1, 'ink');
+          } else if (i === 2) {
+            // A server: three shelves, a light on each.
+            for (k = -1; k <= 1; k++) { dots(c, gx - 13, gy + k * 9, gx + 13, gy + k * 9, 6, u, 4, 0.85, hue); stamp(c, (gx + 9) * u, (gy + k * 9) * u, 6 * u, 0.5 + 0.5 * Math.sin(now * 0.004 + k * 2), 'ink'); }
+          } else {
+            // A cloud.
+            for (k = 0; k <= 10; k++) { var b = Math.PI + k * Math.PI / 10; stamp(c, (gx + Math.cos(b) * 13) * u, (gy - 1 + Math.sin(b) * 11) * u, 4 * u + 0.6, 0.9, hue); }
+            dots(c, gx - 15, gy + 5, gx + 15, gy + 5, 7, u, 4, 0.9, hue); stamp(c, gx * u, (gy - 2) * u, 8 * u, 1, 'ink');
+          }
+          words(c, from[i][0], gx, y + 27, u);
         }
-        // The chat: a bigger ring that takes whatever arrives.
-        stamp(c, 160 * u, 0, (150 + 70 * heat) * u, 0.5 + 0.4 * heat, 'lilac');
-        stamp(c, 160 * u, 0, 26 * u, 1, 'ink');
-        for (k = 0; k < 48; k++) { var a = k * TURN / 48 + (still ? 0 : now * 0.0002); stamp(c, (160 + Math.cos(a) * 34) * u, Math.sin(a) * 34 * u, (k % 4 ? 4.6 : 7) * u + 0.6, 0.85, k % 3 ? 'lilac' : 'sky'); }
-        words(c, 'your chat', 160, 62, u);
+        // The chat: a lattice that turns slowly, inside a ring.
+        stamp(c, CX * u, 0, (160 + 80 * heat) * u, 0.5 + 0.4 * heat, latest);
+        stamp(c, CX * u, 0, 16 * u, 1, 'ink');
+        var turn = still ? 0 : now * 0.0003;
+        for (k = 0; k < 6; k++) { var p = turn + k * TURN / 6; stamp(c, (CX + Math.cos(p) * 15) * u, Math.sin(p) * 15 * u, 8 * u, 0.95, k % 2 ? 'ink' : latest); }
+        for (k = 0; k < 52; k++) { var g = k * TURN / 52 - turn * 0.6; stamp(c, (CX + Math.cos(g) * 36) * u, Math.sin(g) * 36 * u, (k % 4 ? 4.6 : 7.4) * u + 0.6, 0.6 + 0.4 * heat, k % 4 ? latest : 'ink'); }
+        for (k = 0; k < 40; k++) { var o = k * TURN / 40 + turn * 0.3; stamp(c, (CX + Math.cos(o) * (46 + 16 * (1 - heat))) * u, Math.sin(o) * (46 + 16 * (1 - heat)) * u, 3 * u + 0.6, 0.35 * heat, latest); }
+        words(c, 'your chat', CX, 72, u);
       }
     },
-    // Your apps: a ring of them round one chat. The chat asks one, and the
-    // answer comes back; then the next.
+    // Your apps: a ring of them round one chat, joined by a faint orbit.
+    // The chat asks one in white, and the answer comes back in the app's
+    // color; two are always under way, half a turn apart.
     apps: {
-      build: function (r) { var hues = ['sky', 'lilac', 'mint', 'warm', 'rose'], out = []; for (var i = 0; i < 12; i++) out.push(hues[Math.floor(r() * hues.length)]); return out; },
+      build: function (r) { var hues = ['sky', 'lilac', 'mint', 'warm', 'rose'], out = []; for (var i = 0; i < 12; i++) out.push([hues[i % 5], Math.floor(r() * 4)]); return out; },
       paint: function (c, apps, now, u) {
-        var turn = now / 1500, active = Math.floor(turn) % apps.length, done = turn % 1, i, k;
-        stamp(c, 0, 0, 500 * u, 0.2, 'sky');
-        for (i = 0; i < apps.length; i++) {
-          var a = i * TURN / apps.length - Math.PI / 2, x = Math.cos(a) * 185, y = Math.sin(a) * 112, on = i === active ? Math.sin(done * Math.PI) : 0;
-          for (k = 2; k < 13; k++) stamp(c, x * k / 14 * u, y * k / 14 * u, 3.2 * u + 0.8, 0.16 + 0.5 * on, on > 0.05 ? apps[i] : 'ink');
-          // An app: four lights in a square, as an icon is.
-          stamp(c, x * u, y * u, (46 + 40 * on) * u, 0.35 + 0.5 * on, apps[i]);
-          for (k = 0; k < 4; k++) stamp(c, (x + (k % 2 ? 5 : -5)) * u, (y + (k < 2 ? -5 : 5)) * u, 8 * u, 0.95, k === i % 4 ? 'ink' : apps[i]);
-          if (i === active) {
-            if (done < 0.5) comet(c, 0, 0, x * 0.5, y * 0.5, x, y, done * 2, u, 'ink');
-            else comet(c, x, y, x * 0.5, y * 0.5, 0, 0, done * 2 - 1, u, apps[i]);
+        var N = apps.length, RX = 185, RY = 112, i, k, pulse = 0, tone = 'lilac';
+        stamp(c, 0, 0, 520 * u, 0.2, 'sky');
+        motes(c, now, u, 11);
+        for (k = 0; k < 120; k++) { var o = k * TURN / 120; stamp(c, Math.cos(o) * RX * u, Math.sin(o) * RY * u, 2.6 * u + 0.6, 0.16, 'ink'); }
+        for (i = 0; i < N; i++) {
+          var a = i * TURN / N - Math.PI / 2, x = Math.cos(a) * RX, y = Math.sin(a) * RY, hue = apps[i][0], on = 0, done = -1;
+          for (k = 0; k < 2; k++) {
+            var turn = now / 1900 + k * 0.5, who = (Math.floor(turn) * 5 + k * 6) % N;
+            if (who === i) done = turn % 1;
           }
+          if (done >= 0) { on = Math.sin(done * Math.PI); if (done > 0.92) { pulse = (done - 0.92) / 0.08; tone = hue; } }
+          for (k = 2; k < 13; k++) stamp(c, x * k / 14 * u, y * k / 14 * u, 3.2 * u + 0.8, 0.14 + 0.5 * on, on > 0.05 ? hue : 'ink');
+          // An app: four lights in a square, as an icon is, one of them white.
+          var s = 5 + 2 * on, shape = (i + apps[i][1]) % 4, big = (8 + 3 * on) * u;
+          stamp(c, x * u, y * u, (46 + 50 * on) * u, 0.35 + 0.55 * on, hue);
+          if (shape === 0) for (k = 0; k < 4; k++) stamp(c, (x + (k % 2 ? s : -s)) * u, (y + (k < 2 ? -s : s)) * u, big, 0.95, k === apps[i][1] ? 'ink' : hue);
+          else if (shape === 1) { for (k = 0; k < 4; k++) { var e4 = k * TURN / 4; stamp(c, (x + Math.cos(e4) * s * 1.5) * u, (y + Math.sin(e4) * s * 1.5) * u, big, 0.95, hue); } stamp(c, x * u, y * u, big, 1, 'ink'); }
+          else if (shape === 2) for (k = 0; k < 3; k++) { for (var h = 0; h <= k + 1; h++) stamp(c, (x + (k - 1) * s * 1.4) * u, (y + s * 1.4 - h * s * 0.9) * u, big * 0.8, 0.95, h === k + 1 ? 'ink' : hue); }
+          else { for (k = 0; k < 8; k++) { var e8 = k * TURN / 8; stamp(c, (x + Math.cos(e8) * s * 1.6) * u, (y + Math.sin(e8) * s * 1.6) * u, big * 0.7, 0.95, k ? hue : 'ink'); } }
+          if (done >= 0 && done < 0.42) comet(c, 0, 0, x * 0.5, y * 0.5, x, y, done / 0.42, u, 'ink');
+          if (done > 0.5 && done < 0.92) comet(c, x, y, x * 0.5, y * 0.5, 0, 0, (done - 0.5) / 0.42, u, hue);
+          // The answer being found: a small ring opens at the app.
+          if (done > 0.36 && done < 0.6) { var w = (done - 0.36) / 0.24; for (k = 0; k < 16; k++) { var e = k * TURN / 16; stamp(c, (x + Math.cos(e) * (10 + 18 * w)) * u, (y + Math.sin(e) * (10 + 18 * w)) * u, 4 * u, 0.8 * (1 - w), hue); } }
         }
-        var pulse = Math.exp(-((done + 0.02) % 1) * 5);
-        stamp(c, 0, 0, (120 + 60 * pulse) * u, 0.55 + 0.35 * pulse, 'lilac'); stamp(c, 0, 0, 24 * u, 1, 'ink');
-        for (k = 0; k < 40; k++) { var b = k * TURN / 40; stamp(c, Math.cos(b) * 30 * u, Math.sin(b) * 30 * u, 4.6 * u + 0.6, 0.85, k % 3 ? 'lilac' : 'sky'); }
+        stamp(c, 0, 0, (130 + 70 * pulse) * u, 0.5 + 0.4 * pulse, tone); stamp(c, 0, 0, 22 * u, 1, 'ink');
+        for (k = 0; k < 44; k++) { var b = k * TURN / 44 + (still ? 0 : now * 0.00025); stamp(c, Math.cos(b) * 30 * u, Math.sin(b) * 30 * u, (k % 4 ? 4.4 : 7) * u + 0.6, 0.85, k % 4 ? 'lilac' : 'ink'); }
       }
     }
   };
