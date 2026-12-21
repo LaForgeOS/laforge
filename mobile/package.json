@@ -2,7 +2,7 @@
   "name": "laforge-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "La Forge for iPhone and iPad (and later Android), built with Capacitor around the web app",
+  "description": "La Forge for iPhone, iPad and Android, built with Capacitor around the web app",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=24"
@@ -10,9 +10,12 @@
   "scripts": {
     "web": "node scripts/copy-web.js",
     "sync": "node scripts/copy-web.js && cap sync",
-    "ios": "node scripts/copy-web.js && cap sync ios && cap open ios"
+    "sync:android": "node scripts/copy-web.js && cap sync android",
+    "ios": "node scripts/copy-web.js && cap sync ios && cap open ios",
+    "android": "node scripts/copy-web.js && cap sync android && cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "9.2.0",
     "@capacitor/app": "9.0.2",
     "@capacitor/core": "9.2.0",
     "@capacitor/ios": "9.2.0"

@@ -1,0 +1,75 @@
+/**
+ * The Android app (mobile/android, Capacitor), pinned by reading its files:
+ *   - it starts at https://localhost/app/: Android adds the start path to
+ *     the host as it is, so the path keeps its leading slash (without it the
+ *     app opened https://localhostapp/ and showed an error page),
+ *   - the app's own address opens it, for the end of sign-in and for a
+ *     pairing code, as on iPhone,
+ *   - it can ask for the microphone, for voice and dictation,
+ *   - Google and GitHub sign-in has its plugin (WebAuth), registered on the
+ *     web view, under the name the page calls,
+ *   - its version and build number come from the release workflow.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
+const ANDROID = 'mobile/android/app';
+
+describe('The Android app', () => {
+  it('starts at /app/, with the slash Android needs', () => {
+    const config = JSON.parse(read('mobile/capacitor.config.json'));
+    expect(config.appId).toBe('com.laforgeos.app');
+    expect(config.server.appStartPath).toBe('/app/');
+    const gradle = read(`${ANDROID}/build.gradle`);
+    expect(gradle).toContain('applicationId "com.laforgeos.app"');
+  });
+
+  it('opens on the app\'s own address, which sign-in and pairing come back to', () => {
+    const manifest = read(`${ANDROID}/src/main/AndroidManifest.xml`);
+    const strings = read(`${ANDROID}/src/main/res/values/strings.xml`);
+    expect(strings).toContain('<string name="custom_url_scheme">com.laforgeos.app</string>');
+    const filter = manifest.slice(manifest.indexOf('android.intent.action.VIEW') - 100, manifest.indexOf('@string/custom_url_scheme') + 60);
+    expect(filter).toContain('android.intent.category.BROWSABLE');
+    expect(filter).toContain('<data android:scheme="@string/custom_url_scheme" />');
+    // The page's address for the end of sign-in is that scheme.
+    expect(read('app/js/lib/native-app.js')).toContain("const SCHEME = 'com.laforgeos.app';");
+    // One copy of the app takes them: the link reaches the running page.
+    expect(manifest).toContain('android:launchMode="singleTask"');
+  });
+
+  it('can ask for the microphone, and keeps no backup of the session', () => {
+    const manifest = read(`${ANDROID}/src/main/AndroidManifest.xml`);
+    expect(manifest).toContain('<uses-permission android:name="android.permission.RECORD_AUDIO" />');
+    expect(manifest).toContain('android:allowBackup="false"');
+    // Sign-in's browser tab: the browsers that offer one are visible to the app.
+    expect(manifest).toContain('android.support.customtabs.action.CustomTabsService');
+  });
+
+  it('has the WebAuth plugin the page signs in with, registered before the web view starts', () => {
+    const plugin = read(`${ANDROID}/src/main/java/com/laforgeos/app/WebAuthPlugin.java`);
+    expect(plugin).toContain('@CapacitorPlugin(name = "WebAuth")');
+    expect(plugin).toMatch(/@PluginMethod\s+public void start\(PluginCall call\)/);
+    // Its answers are the ones NativeApp.signIn reads.
+    for (const code of ['"CANCELED"', '"INVALID"', '"FAILED"']) expect(plugin).toContain(code);
+    expect(plugin).toContain('ret.put("url", url);');
+    expect(read('app/js/lib/native-app.js')).toContain("cap.nativePromise('WebAuth', 'start', { url: data.url, callbackScheme: SCHEME })");
+    const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
+    expect(main.indexOf('registerPlugin(WebAuthPlugin.class);')).toBeGreaterThan(-1);
+    expect(main.indexOf('registerPlugin(WebAuthPlugin.class);')).toBeLessThan(main.indexOf('super.onCreate'));
+  });
+
+  it('takes its version and build number from the release workflow', () => {
+    const gradle = read(`${ANDROID}/build.gradle`);
+    expect(gradle).toContain("versionCode((project.findProperty('versionCode') ?: '1') as Integer)");
+    expect(gradle).toContain("versionName((project.findProperty('versionName') ?: '1.0.0') as String)");
+    const workflow = read('.github/workflows/android-play.yml');
+    expect(workflow).toContain('-PversionCode=$(( CODE * 100 + ATTEMPT )) -PversionName="$VERSION"');
+    // Signed only with the upload key from the environment.
+    expect(gradle).toContain("System.getenv('ANDROID_KEYSTORE_PATH')");
+    expect(workflow).toContain('export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/keys/upload.jks"');
+  });
+});
