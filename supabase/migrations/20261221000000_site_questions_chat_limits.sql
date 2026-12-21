@@ -1,11 +1,10 @@
 -- Room for a conversation on genxdev.com's question bar.
 --
 -- The bar became a chat, and twelve questions an hour ran out in one sitting
--- (it ran out on the studio itself, testing). A visitor now gets sixty an
--- hour, which a person chatting doesn't reach, and everyone together two
--- thousand a day, which still bounds the bill at about two dollars a day on
--- the model site-ask uses. The count so far is cleared, so nobody starts
--- the new limits already past the old ones.
+-- (it ran out on the studio itself, testing). A visitor now gets
+-- twenty-five an hour (Ben, 2026-12-20: "Do 25"). Everyone together still
+-- gets four hundred a day, which bounds the bill. The count so far is
+-- cleared, so nobody starts the new limit already past the old one.
 
 BEGIN;
 
@@ -16,8 +15,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  each_hour constant int := 60;
-  each_day constant int := 2000;
+  each_hour constant int := 25;
+  each_day constant int := 400;
 BEGIN
   IF p_visitor IS NULL OR char_length(p_visitor) <> 43 THEN
     RAISE EXCEPTION 'site_ask_take: not a visitor';
