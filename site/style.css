@@ -469,7 +469,8 @@ main [tabindex="-1"]:focus { outline: none; }
   .js .top.nav-open .menu-list > li:nth-child(4) { transition-delay: .28s; }
   .js .top.nav-open .menu-list > li:nth-child(5) { transition-delay: .34s; }
   .js .top.nav-open .menu-list > li:nth-child(6) { transition-delay: .40s; }
-  .js .top.nav-open .menu-actions { transition-delay: .46s; }
+  .js .top.nav-open .menu-list > li:nth-child(7) { transition-delay: .46s; }
+  .js .top.nav-open .menu-actions { transition-delay: .52s; }
 }
 @media (max-width: 620px) {
   .js .top .menu { display: flex; flex-direction: column; }
@@ -513,3 +514,13 @@ main [tabindex="-1"]:focus { outline: none; }
 .btn, .pill { transition: background-color .15s, box-shadow .25s; }
 .btn-primary:hover, .pill:not(.pill-quiet):hover { box-shadow: 0 0 0 5px rgba(255, 255, 255, .14); }
 @media (max-width: 620px) { .map-key { gap: 6px 16px; font-size: 12px; } }
+
+/* ── Themes: the app's own voice-screen centerpieces, one at a time ── */
+.themes-stage { position: relative; width: min(100%, 440px); aspect-ratio: 1; justify-self: center; }
+.theme-chips { list-style: none; margin: 26px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.theme-chip { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--mist); font: 500 13px var(--sans); cursor: pointer; transition: color .25s, box-shadow .25s, background-color .25s; }
+.theme-chip:hover { color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); }
+.theme-chip[aria-pressed="true"] { color: #000; background: #fff; box-shadow: none; }
+html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
+@media (max-width: 900px) { .themes-stage { width: min(100%, 360px); } }
+@media (prefers-reduced-motion: reduce) { .themes-stage .tc, .themes-stage .tc * { animation: none !important; transition: none !important; } }

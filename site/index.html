@@ -18,6 +18,8 @@
   <meta property="og:image" content="https://laforgeos.com/assets/laforge-icon-512.png">
   <link rel="stylesheet" href="/style.css">
   <script src="/site.js" defer></script>
+  <link rel="stylesheet" href="/theme-cores.css">
+  <script src="/theme-cores.js" defer></script>
   <script src="/home.js" defer></script>
 </head>
 <body class="home">
@@ -33,6 +35,7 @@
           <li><a class="menu-link" href="/#models">Models</a></li>
           <li><a class="menu-link" href="/#nice">NICE</a></li>
           <li><a class="menu-link" href="/#code">Code</a></li>
+          <li><a class="menu-link" href="/#themes">Themes</a></li>
           <li><a class="menu-link" href="/#pricing">Pricing</a></li>
           <li><a class="menu-link" href="/app/#/docs">Docs</a></li>
         </ul>
@@ -172,6 +175,26 @@
       <canvas class="pic" data-kind="apps" aria-hidden="true"></canvas>
     </section>
 
+    <section class="feature" id="themes">
+      <div class="feature-copy" data-reveal="fade">
+        <h2>Why be boring?</h2>
+        <p>Pick a theme and the whole app changes, down to the voice it speaks in. Run LCARS from Star Trek, enter the Matrix, visit the Grid, or keep the good old&nbsp;Office.</p>
+        <ul class="theme-chips" aria-label="Themes">
+            <li><button type="button" class="theme-chip" data-theme-pick="nice-dark" aria-pressed="true">NICE</button></li>
+            <li><button type="button" class="theme-chip" data-theme-pick="lcars" aria-pressed="false">LCARS</button></li>
+            <li><button type="button" class="theme-chip" data-theme-pick="matrix" aria-pressed="false">The Matrix</button></li>
+            <li><button type="button" class="theme-chip" data-theme-pick="grid" aria-pressed="false">The Grid</button></li>
+            <li><button type="button" class="theme-chip" data-theme-pick="office-dark" aria-pressed="false">The Office</button></li>
+            <li><button type="button" class="theme-chip" data-theme-pick="cyberpunk" aria-pressed="false">Cyberpunk</button></li>
+            <li><button type="button" class="theme-chip" data-theme-pick="rx-78-2" aria-pressed="false">RX-78-2</button></li>
+            <li><button type="button" class="theme-chip" data-theme-pick="16bit" aria-pressed="false">16-BIT</button></li>
+        </ul>
+      </div>
+      <!-- home.js draws each theme's voice-screen centerpiece here, the
+           app's own (theme-cores.js), and steps through them. -->
+      <div class="themes-stage" data-themes aria-hidden="true"></div>
+    </section>
+
     <section class="pricing" id="pricing">
       <h2>Free on your own models.</h2>
       <div class="plans">
@@ -215,6 +238,7 @@
           <li><a href="/#models">Your models</a></li>
           <li><a href="/#nice">NICE</a></li>
           <li><a href="/#code">Code</a></li>
+          <li><a href="/#themes">Themes</a></li>
           <li><a href="/#connect">Connected apps</a></li>
           <li><a href="/#pricing">Pricing</a></li>
         </ul>
