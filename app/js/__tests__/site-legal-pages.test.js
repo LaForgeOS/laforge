@@ -32,6 +32,14 @@ describe('the site\'s legal pages', () => {
     }
   });
 
+  it.each(LEGAL)('%s gets the site pages\' content security policy', (name) => {
+    const headers = readFileSync(resolve(SITE, '../_headers'), 'utf-8');
+    const block = headers.split(/\n(?=\S)/).find(b => b.startsWith(`/${name}\n`));
+    expect(block, `_headers has a /${name} block`).toBeTruthy();
+    expect(block).toContain("Content-Security-Policy: default-src 'none';");
+    expect(block).toContain("frame-ancestors 'none'");
+  });
+
   it('lists all three in the sitemap', () => {
     const map = read('sitemap.xml');
     for (const name of LEGAL) expect(map).toContain(`<loc>https://laforgeos.com/${name}</loc>`);
