@@ -552,7 +552,8 @@ describe('createBrowser', () => {
     const c = f.views[0].webContents;
     const sent = [];
     let attached = false;
-    c.debugger = { isAttached: () => attached, attach: vi.fn(() => { attached = true; }), sendCommand: vi.fn(async (m, p) => { sent.push([m, p]); }) };
+    // The page's prompt() is set up as it attaches (see 'the main frame's prompt()').
+    c.debugger = { isAttached: () => attached, attach: vi.fn(() => { attached = true; }), sendCommand: vi.fn(async (m, p) => { if (!m.startsWith('Page.')) sent.push([m, p]); }) };
     await b.click('1');
     expect(c.debugger.attach).toHaveBeenCalledWith('1.3');
     expect(sent.map(([m, p]) => m + ':' + p.type)).toEqual(['Input.dispatchMouseEvent:mouseMoved', 'Input.dispatchMouseEvent:mousePressed', 'Input.dispatchMouseEvent:mouseReleased']);
@@ -1787,7 +1788,7 @@ describe('input sent through the DevTools protocol', () => {
     let attached = false;
     c.debugger = {
       isAttached: () => attached, attach: vi.fn(() => { attached = true; }),
-      sendCommand: vi.fn((m, p) => { sent.push([m, p]); return hang(m, p) ? new Promise(() => {}) : Promise.resolve(); }),
+      sendCommand: vi.fn((m, p) => { if (m.startsWith('Page.')) return Promise.resolve(); sent.push([m, p]); return hang(m, p) ? new Promise(() => {}) : Promise.resolve(); }),
     };
   });
   afterEach(() => { vi.useRealTimers(); Object.defineProperty(process, 'platform', platform); });
@@ -2496,5 +2497,105 @@ describe('the page\'s dialogs', () => {
     dialog('alert', 'n9');
     dialog('alert', 'n10');
     expect((await b.read()).dialogs).toHaveLength(2);
+  });
+});
+
+describe('the main frame\'s prompt()', () => {
+  const { pagePrompt, worldPrompt, PROMPT_SETUP } = B;
+  const native = window.prompt;
+  afterEach(() => { window.prompt = native; });
+
+  // A browser whose every view has a debugger, logged with its loads.
+  const withDebugger = (setup) => {
+    B._resetSession();
+    const f = fakes();
+    const log = [];
+    const Base = f.WebContentsView;
+    f.WebContentsView = class extends Base {
+      constructor(opts) {
+        super(opts);
+        const c = this.webContents;
+        let attached = false;
+        c.debugger = {
+          isAttached: () => attached,
+          attach: vi.fn((v) => { log.push('attach ' + v); attached = true; }),
+          detach: () => { attached = false; },
+          sendCommand: vi.fn((m, p) => { log.push(m); return Promise.resolve(); }),
+        };
+        const load = c.loadURL.bind(c);
+        c.loadURL = (u) => { log.push('load ' + u); return load(u); };
+        if (setup) setup(c);
+      }
+    };
+    const b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    return { f, b, log };
+  };
+
+  it('is set up through the DevTools protocol before the first page loads, once', async () => {
+    const { f, b, log } = withDebugger();
+    await b.open('example.com');
+    expect(log).toEqual(['attach 1.3', 'Page.enable', 'Page.addScriptToEvaluateOnNewDocument', 'Page.addScriptToEvaluateOnNewDocument', 'load https://example.com/']);
+    const calls = f.views[0].webContents.debugger.sendCommand.mock.calls;
+    // One script in the page's own world, one in a world of the browser's.
+    expect(calls[1][1]).toMatchObject({ runImmediately: true });
+    expect(calls[1][1].worldName).toBeUndefined();
+    expect(calls[2][1]).toMatchObject({ worldName: 'laforge-dialogs', runImmediately: true });
+    // The scripts stay for every page after: nothing is sent again.
+    await b.open('example.com/next');
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    await b.click('1');
+    expect(log).toContain('Input.dispatchMouseEvent');
+    expect(log.filter(l => l.startsWith('Page.'))).toHaveLength(3);
+  });
+
+  it('is set up again when the debugger was let go', async () => {
+    const { f, b, log } = withDebugger();
+    await b.open('example.com');
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    f.views[0].webContents.debugger.detach();
+    log.length = 0;
+    await b.click('1');
+    expect(log.slice(0, 4)).toEqual(['attach 1.3', 'Page.enable', 'Page.addScriptToEvaluateOnNewDocument', 'Page.addScriptToEvaluateOnNewDocument']);
+  });
+
+  it('opens the page all the same when the protocol is not there or fails', async () => {
+    let { b } = withDebugger((c) => { c.debugger.sendCommand = vi.fn(() => Promise.reject(new Error('target closed'))); });
+    expect((await b.open('example.com')).url).toBe('https://example.com/');
+    ({ b } = withDebugger((c) => { c.debugger.sendCommand = vi.fn(() => { throw new Error('not attached'); }); }));
+    expect((await b.open('example.com')).url).toBe('https://example.com/');
+    ({ b } = withDebugger((c) => { c.debugger.attach = vi.fn(() => { throw new Error('Another debugger is already attached'); }); }));
+    expect((await b.open('example.com')).url).toBe('https://example.com/');
+  });
+
+  it('answers no text in the page, and hands the message on', () => {
+    // The script as the page runs it.
+    window.eval(PROMPT_SETUP.find(([, p]) => p.source && !p.worldName)[1].source);
+    expect(window.prompt).not.toBe(native);
+    const heard = [];
+    const hear = (e) => heard.push(e.detail);
+    document.addEventListener('__laforge_prompt__', hear);
+    expect(window.prompt('Your name?', 'Ann')).toBeNull();
+    expect(window.prompt()).toBeNull();
+    expect(window.prompt(42)).toBeNull();
+    document.removeEventListener('__laforge_prompt__', hear);
+    expect(heard).toEqual(['Your name?', '', '42']);
+    // A page that sets its own prompt() still can.
+    window.prompt = () => 'mine';
+    expect(window.prompt('x')).toBe('mine');
+    pagePrompt('other-name');
+    expect(window.prompt('y')).toBeNull();
+  });
+
+  it('asks Chromium\'s own prompt() in the browser\'s world, where it is answered and heard', () => {
+    window.prompt = vi.fn(() => null);
+    worldPrompt('__test_prompt__');
+    // The page's own listeners do not hear of it.
+    const page = vi.fn();
+    document.addEventListener('__test_prompt__', page);
+    document.dispatchEvent(new CustomEvent('__test_prompt__', { detail: 'Your name?' }));
+    document.dispatchEvent(new CustomEvent('__test_prompt__', { detail: { not: 'text' } }));
+    document.removeEventListener('__test_prompt__', page);
+    expect(window.prompt.mock.calls).toEqual([['Your name?'], ['']]);
+    expect(page).not.toHaveBeenCalled();
   });
 });
