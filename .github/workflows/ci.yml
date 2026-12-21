@@ -35,8 +35,9 @@ jobs:
 
       # Against dist/, the site as built: the app there is the one bundled
       # script that ships, not the separate files in the repository.
+      # Desktop Chromium here; Safari and the phones in the job below.
       - name: End-to-end tests
-        run: npx playwright test
+        run: npx playwright test --project=chromium
         env:
           E2E_ROOT: dist
 
@@ -56,6 +57,55 @@ jobs:
             echo "::error::Minified bundle exceeds the 1MB budget ($SIZE bytes)"
             exit 1
           fi
+
+  # The same end-to-end tests in Safari's engine and on a phone's and a
+  # tablet's screen: the website in Safari, and the iPhone, iPad and Android
+  # apps, which show the same page in the system's web view (WebKit on Apple
+  # devices, Chromium on Android). One job per device (playwright.config.js).
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: webkit
+            browser: webkit
+          - project: iphone
+            browser: webkit
+          - project: ipad
+            browser: webkit
+          - project: android
+            browser: chromium
+    name: e2e (${{ matrix.project }})
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the site
+        run: node scripts/build-site.js
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: End-to-end tests
+        run: npx playwright test --project=${{ matrix.project }}
+        env:
+          E2E_ROOT: dist
+
+      - name: Upload E2E results
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-results-${{ matrix.project }}
+          path: test-results/
+          retention-days: 7
 
   # The desktop app ships for Mac and Windows; its code takes a different
   # path on each (shells, files, keys). The Linux job above fakes those

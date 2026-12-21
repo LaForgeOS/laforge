@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SIZES, onlyAt } from './devices.js';
 
 /**
  * NICE at work across projects and chats, at a phone's, a tablet's and a
@@ -13,12 +14,6 @@ import { test, expect } from '@playwright/test';
  *     and nothing spills off the page,
  *   - nothing on the page throws.
  */
-
-const SIZES = {
-  phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
-  tablet: { viewport: { width: 820, height: 1180 }, hasTouch: true },
-  desktop: { viewport: { width: 1440, height: 900 } },
-};
 
 const said = (m) => typeof m.content === 'string' ? m.content : (m.content || []).filter(p => p.type === 'text').map(p => p.text).join('\n');
 const isAsk = (m) => m.role === 'user' && !(Array.isArray(m.content) && m.content.some(p => p.type === 'tool_result'));
@@ -77,6 +72,7 @@ for (const [size, device] of Object.entries(SIZES)) {
     test.use(device);
 
     test('makes a project and chats, then NICE works in them and shows them beside it', async ({ page }) => {
+      onlyAt(size);
       test.setTimeout(90000);
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));

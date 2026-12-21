@@ -8,8 +8,15 @@ import { test, expect } from '@playwright/test';
  *   - "Continue this chat" makes it the reader's own chat.
  */
 
-test('a chat shared by link opens for someone else and continues as theirs', async ({ browser }) => {
-  const owner = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+test('a chat shared by link opens for someone else and continues as theirs', async ({ browser, browserName }) => {
+  // Only Chromium takes clipboard permissions; Safari lets a page write to
+  // the clipboard from a click without one. What the app copies is kept as
+  // it goes to the clipboard, so every engine reads it the same way.
+  const owner = await browser.newContext(browserName === 'chromium' ? { permissions: ['clipboard-write'] } : {});
+  await owner.addInitScript(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = (text) => write(text).then(() => { window.__copied = text; });
+  });
   const page = await owner.newPage();
   await page.route(/supabase\.co\//, (route) => route.abort());
   await page.goto('./#/');
@@ -26,8 +33,9 @@ test('a chat shared by link opens for someone else and continues as theirs', asy
   await page.click('[data-act="chat-menu"]');
   await page.click('.nc-chat-menu [data-act="share"]');
   await page.click('text=Copy link');
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText().catch(() => ''))).toContain('#/shared/z');
-  const url = await page.evaluate(() => navigator.clipboard.readText());
+  await expect(page.getByText('Link copied')).toBeVisible();
+  const url = await page.evaluate(() => window.__copied);
+  expect(url).toContain('#/shared/z');
   // Compressed: much shorter than the conversation it holds.
   expect(url.length).toBeLessThan(1200);
 

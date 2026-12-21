@@ -1,4 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { chromiumOnly } from './devices.js';
+
+// Code runs only in the desktop app, which is Chromium (Electron), in a
+// window: never in Safari or on a phone.
+test.beforeEach(() => chromiumOnly('Code runs only in the desktop app, which is Chromium'));
 
 // The live database is never asked: these run as a fake or signed-out user,
 // and every request they made there was refused (about 10,000 a week in its logs).
