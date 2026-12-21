@@ -1829,6 +1829,11 @@ html:not([data-theme]) .app-main,
   /* The open sidebar has its own close button and tap-outside. */
   .app-sidebar.open ~ .app-mobile-bar #mobile-sidebar-toggle { visibility:hidden; }
   .app-sidebar.open ~ .app-main { margin-left:0; transform:translateX(var(--drawer-w)); transition:transform .3s ease; }
+  /* The open drawer slides the page its width past the screen's right
+     edge. Left to spill, Chrome on Android widens the layout to hold it
+     (375px became 655px, and as much taller), and the drawer, fixed to
+     that layout, hung its foot with the account button below the screen. */
+  html { overflow-x:hidden; }
   /* Below the 48px top bar, so 48px shorter than the screen: at full
      height its foot hung below the screen, out of reach of its own scroll
      (the old tab bar sat over that strip and hid it). */
