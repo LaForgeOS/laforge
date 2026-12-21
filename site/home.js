@@ -519,6 +519,15 @@
           else if (shape === 1) { for (k = 0; k < 4; k++) { var e4 = k * TURN / 4; stamp(c, (x + Math.cos(e4) * s * 1.5) * u, (y + Math.sin(e4) * s * 1.5) * u, big, 0.95, hue); } stamp(c, x * u, y * u, big, 1, 'ink'); }
           else if (shape === 2) for (k = 0; k < 3; k++) { for (var h = 0; h <= k + 1; h++) stamp(c, (x + (k - 1) * s * 1.4) * u, (y + s * 1.4 - h * s * 0.9) * u, big * 0.8, 0.95, h === k + 1 ? 'ink' : hue); }
           else { for (k = 0; k < 8; k++) { var e8 = k * TURN / 8; stamp(c, (x + Math.cos(e8) * s * 1.6) * u, (y + Math.sin(e8) * s * 1.6) * u, big * 0.7, 0.95, k ? hue : 'ink'); } }
+          // Its tag: the app's own logo on a small disc just outside it, lit while the app is at work.
+          if (logosIn) {
+            var tx = (x + Math.cos(a) * 31) * u, ty = (y + Math.sin(a) * 27) * u, tr = 11.5 * u, lg = 13 * u;
+            c.globalCompositeOperation = 'source-over';
+            c.globalAlpha = 1; c.beginPath(); c.arc(tx, ty, tr, 0, TURN); c.fillStyle = 'rgba(12, 12, 18, 0.92)'; c.fill();
+            c.lineWidth = 1; c.strokeStyle = 'rgba(255, 255, 255, ' + (0.16 + 0.5 * on) + ')'; c.stroke();
+            c.globalAlpha = 0.72 + 0.28 * on; c.drawImage(logos, i * 96, 0, 96, 96, tx - lg / 2, ty - lg / 2, lg, lg);
+            c.globalCompositeOperation = 'lighter';
+          }
           if (done >= 0 && done < 0.42) comet(c, 0, 0, x * 0.5, y * 0.5, x, y, done / 0.42, u, 'ink');
           // It asks first: a small green ring opens on the way out as the request is allowed through.
           if (done >= 0.08 && done < 0.36) { var ok = Math.exp(-Math.pow((done - 0.21) / 0.07, 2)); for (k = 0; k < 14; k++) { var g8 = k * TURN / 14; stamp(c, (x * 0.5 + Math.cos(g8) * (7 + 5 * ok)) * u, (y * 0.5 + Math.sin(g8) * (7 + 5 * ok)) * u, 3.6 * u + 0.6, 0.9 * ok, 'mint'); } }
@@ -594,6 +603,10 @@
     }
   };
   function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
+  // The apps' own logos, one sheet of twelve, for the tags in the apps picture.
+  var logos = new Image(), logosIn = false;
+  logos.onload = function () { logosIn = true; if (still) pics.forEach(function (f) { if (f.wide) drawPic(f, 4200); }); };
+  logos.src = '/assets/app-logos.svg';
   var pics = [];
   document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
     var f = field(canvas), kind = DRAW[canvas.dataset.kind];
