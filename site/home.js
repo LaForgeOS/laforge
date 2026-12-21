@@ -1,8 +1,8 @@
 /* laforgeos.com front page: the two pictures in the hero and the scroll
    reveals. The page reads whole without this file: the models' names stand
    around NICE and the log shows the first scene's steps. With it, sections
-   fade in as they reach the screen, small lights rise behind the
-   headline, and the map plays NICE handing work between models, step by step,
+   fade in as they reach the screen, an arch of models passes light over
+   the headline, and the map plays NICE handing work between models, step by step,
    in a loop. Both pictures are drawn in points of light on a canvas, timed
    by the clock so a fast screen and a slow one move alike. People who ask
    their system for less motion get both pictures still and every section
@@ -77,16 +77,30 @@
     return ctx && glow.ink ? { canvas: canvas, ctx: ctx, seen: true } : null;
   }
 
-  // ── The drift: small lights rising behind the hero ──────────────────
-  // Soft points of light, spread evenly over the whole of the hero's top,
-  // each rising slowly and swaying a little as it goes. Nothing bursts.
+  // ── The hero's picture: every kind of model, talking ─────────────────
+  // An arch of models stands over and behind the headline. The ones at its
+  // feet run on your computer (a green base under each); the ones over the
+  // top run in the cloud (a puff above each). A closed-weight model is a
+  // sealed ball inside an unbroken ring. An open-weight model shows its
+  // weights, a small lattice of lights, inside a ring with a gap. Light
+  // passes between all of them, along curves that bow over the headline.
+  // The models hold their places; only the light moves. Behind it all,
+  // small lights rise slowly, spread evenly over the picture.
+  var title = document.querySelector('.hero h1');
   var forge = field(document.querySelector('.hero-field'));
+  //            where it runs, and whether its weights are open
+  var KINDS = [['local', 'open'], ['local', 'open'], ['cloud', 'open'], ['cloud', 'closed'], ['cloud', 'open'],
+               ['cloud', 'closed'], ['cloud', 'open'], ['local', 'open'], ['local', 'open']];
+  function curve(l, t) {
+    var f = 1 - t;
+    return [f * f * l.a.x + 2 * f * t * l.cx + t * t * l.b.x, f * f * l.a.y + 2 * f * t * l.cy + t * t * l.b.y];
+  }
   function placeForge() {
     if (!forge || !fit(forge)) return;
     // One light to each cell of a grid, placed anywhere inside its cell:
     // even over the picture, with no rows to see.
     var r = seeded(20261221), cell = Math.max(46, Math.min(68, forge.wide / 22));
-    var cols = Math.ceil(forge.wide / cell), rows = Math.ceil(forge.high / cell);
+    var cols = Math.ceil(forge.wide / cell), rows = Math.ceil(forge.high / cell), i, j;
     forge.dust = [];
     for (var row = 0; row < rows; row++) for (var col = 0; col < cols; col++) {
       var pick = r();
@@ -95,16 +109,100 @@
         rise: 0.35 + r() * 0.9, sway: 4 + r() * 10, name: pick < 0.7 ? 'ink' : pick < 0.82 ? 'lilac' : pick < 0.93 ? 'sky' : 'warm'
       });
     }
+    // The arch, centred on the headline and reaching up to under the bar.
+    var box = forge.canvas.getBoundingClientRect(), h = title ? title.getBoundingClientRect() : box;
+    var phone = forge.wide < 620, mx = forge.wide / 2, my = h.top + h.height / 2 - box.top;
+    var rx = Math.min(forge.wide * 0.42, 600), ry = Math.max(120, my - (phone ? 92 : 104));
+    forge.unit = Math.max(0.62, Math.min(1.15, forge.wide / 1200));
+    forge.dim = phone ? 0.6 : 1;
+    forge.nodes = KINDS.map(function (k, n) {
+      var a = (205 - n * 230 / (KINDS.length - 1)) * Math.PI / 180;
+      return { x: mx + Math.cos(a) * rx, y: my - Math.sin(a) * ry, local: k[0] === 'local', open: k[1] === 'open', heat: 0, turn: r() * TURN };
+    });
+    // Every model has a line to the next few along the arch, and some reach
+    // right across it. Each line bows out through the arch, over the words.
+    forge.links = [];
+    for (i = 0; i < KINDS.length; i++) for (j = i + 1; j < KINDS.length; j++) {
+      var gap = j - i;
+      if (gap > 3 && !(gap === 4 && i % 2 === 0) && gap !== 8 && !(gap === 6 && i === 1)) continue;
+      var A = forge.nodes[i], B = forge.nodes[j], hx = (A.x + B.x) / 2, hy = (A.y + B.y) / 2;
+      var dx = (hx - mx) / rx, dy = (hy - my) / ry, far = Math.sqrt(dx * dx + dy * dy);
+      // One between the two feet goes over the top, never under the words.
+      if (far < 0.08 || dy > 0.2) { dx = 0; dy = -1; far = 1; }
+      var out = (gap === 1 ? 1.03 : 0.9 + r() * 0.2) / far, px = Math.max(forge.wide * 0.08, Math.min(forge.wide * 0.92, mx + dx * out * rx)), py = my + dy * out * ry;
+      var l = { a: A, b: B, cx: Math.max(forge.wide * 0.04, Math.min(forge.wide * 0.96, 2 * px - hx)), cy: 2 * py - hy, i: i, j: j };
+      l.len = Math.sqrt((B.x - A.x) * (B.x - A.x) + (B.y - A.y) * (B.y - A.y)) * 1.15;
+      forge.links.push(l);
+    }
+    forge.packets = []; forge.send = 0; forge.random = seeded(20261223);
   }
-  function drawForge(now) {
-    var c = forge.ctx;
+  function post(now, back) {
+    var r = forge.random, l = forge.links[Math.floor(r() * forge.links.length)];
+    forge.packets.push({ l: l, back: r() < 0.5, start: now - (back || 0), dur: 1100 + l.len * 2.2 });
+  }
+  function drawForge(now, dt) {
+    var c = forge.ctx, u = forge.unit, dim = forge.dim, i, k, p, n;
     begin(forge);
-    for (var i = 0; i < forge.dust.length; i++) {
+    for (i = 0; i < forge.dust.length; i++) {
       var d = forge.dust[i], y = (((d.y - now * d.rise * 0.0000075) % 1) + 1) % 1;
       var x = d.x * forge.wide + Math.sin(now * 0.00022 * d.rise + d.beat) * d.sway;
       // Each one fades in at the bottom and out at the top, so none pops.
       var edge = Math.min(1, y * 7, (1 - y) * 7);
       stamp(c, x, y * forge.high, d.size, (0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.0008 + d.beat))) * edge, d.name);
+    }
+
+    // The lines, in dots.
+    for (i = 0; i < forge.links.length; i++) {
+      var l = forge.links[i], dots = Math.max(8, Math.round(l.len / 15));
+      for (k = 1; k < dots; k++) { p = curve(l, k / dots); stamp(c, p[0], p[1], 3.2 * u + 1, 0.16 * dim, 'ink'); }
+    }
+
+    // Light on its way from one model to another.
+    if (!still) while (forge.send <= now) { post(now); forge.send = Math.max(forge.send, now - 400) + 300; }
+    var going = [];
+    for (i = 0; i < forge.packets.length; i++) {
+      var pk = forge.packets[i], done = (now - pk.start) / pk.dur, from = pk.back ? pk.l.b : pk.l.a, to = pk.back ? pk.l.a : pk.l.b;
+      if (done >= 1 && !pk.landed) { pk.landed = true; to.heat = 1; }
+      if (done > 1.35) continue;
+      going.push(pk);
+      var tone = from.local ? 'mint' : from.open ? 'sky' : 'lilac';
+      for (k = 0; k < 16; k++) {
+        var q = done - k * 0.022;
+        if (q < 0 || q > 1) continue;
+        var e = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;
+        p = curve(pk.l, pk.back ? 1 - e : e);
+        if (!k) { stamp(c, p[0], p[1], 46 * u, 0.7 * dim, tone); stamp(c, p[0], p[1], 15 * u, dim, 'ink'); }
+        else stamp(c, p[0], p[1], (12 - k * 0.5) * u, 0.75 * (1 - k / 16) * dim, tone);
+      }
+    }
+    forge.packets = going;
+
+    // The models.
+    for (i = 0; i < forge.nodes.length; i++) {
+      n = forge.nodes[i];
+      if (dt) n.heat *= Math.exp(-dt / 420);
+      var hot = n.heat, hue = n.open ? 'sky' : 'lilac', a;
+      stamp(c, n.x, n.y, (74 + 50 * hot) * u, (0.42 + 0.4 * hot) * dim, hue);
+      if (n.open) {
+        // Weights you can see, and a ring with a way in.
+        stamp(c, n.x, n.y, 7 * u, dim, 'ink');
+        for (k = 0; k < 6; k++) { a = k * TURN / 6 + 0.52; stamp(c, n.x + Math.cos(a) * 8.5 * u, n.y + Math.sin(a) * 8.5 * u, 6 * u, 0.9 * dim, k % 2 ? 'ink' : 'sky'); }
+        var way = n.turn + (still ? 0 : now * 0.00022);
+        for (k = 0; k < 30; k++) { if (k < 7) continue; a = way + k * TURN / 30; stamp(c, n.x + Math.cos(a) * 19 * u, n.y + Math.sin(a) * 19 * u, 4.6 * u, 0.8 * dim, 'sky'); }
+      } else {
+        // Sealed: one ball, and a ring with no way in.
+        stamp(c, n.x, n.y, 26 * u, dim, 'lilac'); stamp(c, n.x, n.y, 15 * u, dim, 'ink');
+        for (k = 0; k < 44; k++) { a = k * TURN / 44; stamp(c, n.x + Math.cos(a) * 19 * u, n.y + Math.sin(a) * 19 * u, 5 * u, 0.9 * dim, 'lilac'); }
+      }
+      if (n.local) {
+        // On your desk.
+        for (k = -4; k <= 4; k++) stamp(c, n.x + k * 6 * u, n.y + 30 * u, 5 * u, 0.9 * dim, 'mint');
+        stamp(c, n.x, n.y + 30 * u, 60 * u, 0.22 * dim, 'mint');
+      } else {
+        // In the cloud.
+        for (k = 0; k < 9; k++) { a = Math.PI + k * Math.PI / 8; stamp(c, n.x + Math.cos(a) * 15 * u, n.y - 31 * u + Math.sin(a) * 8 * u, 4 * u, 0.55 * dim, 'ink'); }
+        for (k = -3; k <= 3; k++) stamp(c, n.x + k * 5 * u, n.y - 31 * u, 3.6 * u, 0.4 * dim, 'ink');
+      }
     }
   }
 
@@ -216,7 +314,7 @@
     if (document.hidden) { last = 0; return; }
     var dt = last ? Math.min(50, now - last) : 16, any = false;
     last = now;
-    if (forge && forge.seen && forge.wide) { drawForge(now); any = true; }
+    if (forge && forge.seen && forge.wide) { drawForge(now, dt); any = true; }
     if (map && map.seen && map.wide) { drawMap(now, dt); any = true; }
     if (any) frame = requestAnimationFrame(run); else last = 0;
   }
@@ -225,7 +323,7 @@
     placeForge(); placeMap();
     if (!still) return wake();
     // Held still: both pictures at rest.
-    if (forge && forge.wide) drawForge(4000);
+    if (forge && forge.wide) { for (var t = 0; t < 7; t++) post(4000, 300 + t * 260); drawForge(4000, 0); }
     if (map && map.wide) drawMap(4000, 0);
   }
   place();
