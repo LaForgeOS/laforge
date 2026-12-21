@@ -1,0 +1,165 @@
+name: iPhone app to TestFlight
+
+# Builds the iPhone and iPad app (mobile/, Capacitor around the web app),
+# signs it for the App Store and uploads it to App Store Connect, where it
+# reaches TestFlight once Apple has processed it (usually a few minutes to
+# half an hour). Run it by hand with the version people see, e.g. 1.0.0:
+# from main, or from any branch as a dry run, which builds the app unsigned
+# to check it compiles and uploads nothing.
+#
+# Each upload needs a build number App Store Connect hasn't seen for that
+# version: this workflow's run number, with the attempt (12.1, 12.2) so a
+# re-run doesn't collide with the one before.
+#
+# Signing is Xcode's own: given the App Store Connect API key, it makes or
+# fetches the App Store distribution certificate and profile in Apple's
+# cloud (-allowProvisioningUpdates), so no certificate is stored here. The
+# key is the one the desktop release notarizes with:
+#   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER
+# For cloud signing it needs the Admin role in App Store Connect (Users and
+# Access > Integrations), and the app must exist there first, with the
+# bundle ID com.laforgeos.app.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version people see, e.g. 1.0.0'
+        required: true
+        type: string
+      dry_run:
+        description: 'Build unsigned to check it; upload nothing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # TestFlight builds are what testers install, and a later App Store
+      # release is one of them: only main goes up. Any branch can still be
+      # built to try it, with the dry run box ticked.
+      - name: Upload only from main, with a version like 1.0.0
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          REF: ${{ github.ref }}
+          VERSION: ${{ inputs.version }}
+          HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+          HAS_APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID != '' }}
+          HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::The version must be numbers like 1.0.0, not '$VERSION'."
+            exit 1
+          fi
+          [[ "$DRY_RUN" == "true" ]] && exit 0
+          if [[ "$REF" != "refs/heads/main" ]]; then
+            echo "::error::Only main is uploaded to TestFlight. Run it from main, or tick the dry run box."
+            exit 1
+          fi
+          missing=()
+          for name in APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            has="HAS_$name"
+            [[ "${!has:-}" == "true" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Not set: ${missing[*]}. Set them under Settings > Secrets > Actions, or tick the dry run box."
+            exit 1
+          fi
+
+      # The newest Xcode on the machine: App Store Connect takes only builds
+      # made with a recent iOS SDK.
+      - name: Use the newest Xcode
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install the app's packages
+        working-directory: mobile
+        run: npm ci
+
+      # The web app into the app (copy-web.js), and Capacitor's config and
+      # plugins into the Xcode project.
+      - name: Copy the web app in
+        working-directory: mobile
+        run: npm run sync
+
+      - name: Build the archive
+        working-directory: mobile/ios/App
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          args=(-project App.xcodeproj -scheme App -configuration Release
+                -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive"
+                MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD")
+          if [[ "$DRY_RUN" == "true" ]]; then
+            xcodebuild archive "${args[@]}" CODE_SIGNING_ALLOWED=NO
+          else
+            mkdir -p "$RUNNER_TEMP/keys"
+            key="$RUNNER_TEMP/keys/AuthKey_$API_KEY_ID.p8"
+            printf '%s' "$API_KEY_P8" > "$key"
+            echo "AUTH=(-allowProvisioningUpdates -authenticationKeyPath $key -authenticationKeyID $API_KEY_ID -authenticationKeyIssuerID $API_ISSUER)" > "$RUNNER_TEMP/auth.sh"
+            source "$RUNNER_TEMP/auth.sh"
+            xcodebuild archive "${args[@]}" "${AUTH[@]}"
+          fi
+
+      # What App Store Connect would refuse or what would quit the app on a
+      # phone, checked before anything goes up.
+      - name: Check the app
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          plist="$app/Info.plist"
+          read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$plist"; }
+          [[ "$(read_key CFBundleIdentifier)" == "com.laforgeos.app" ]]
+          [[ "$(read_key CFBundleShortVersionString)" == "$VERSION" ]]
+          [[ "$(read_key CFBundleVersion)" == "$BUILD" ]]
+          for key in NSCameraUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription ITSAppUsesNonExemptEncryption; do
+            read_key "$key" > /dev/null || { echo "::error::Info.plist has no $key."; exit 1; }
+          done
+          [[ -f "$app/PrivacyInfo.xcprivacy" ]] || { echo "::error::The privacy manifest is not in the app."; exit 1; }
+          [[ -f "$app/public/index.html" && -f "$app/public/app/index.html" ]] || { echo "::error::The web app is not in the app."; exit 1; }
+          echo "com.laforgeos.app $VERSION ($BUILD), $(du -sh "$app" | cut -f1)"
+
+      - name: Sign and upload to App Store Connect
+        if: ${{ !inputs.dry_run }}
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/auth.sh"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          echo "Uploaded. It shows in TestFlight once Apple has processed it."
+
+      - name: Forget the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/auth.sh"
