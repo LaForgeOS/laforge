@@ -510,7 +510,7 @@
             if (who === i) done = turn % 1;
           }
           if (done >= 0) { on = Math.sin(done * Math.PI); if (done > 0.92) { pulse = (done - 0.92) / 0.08; tone = hue; } }
-          for (k = 2; k < 13; k++) stamp(c, x * k / 14 * u, y * k / 14 * u, 3.2 * u + 0.8, 0.14 + 0.5 * on, on > 0.05 ? hue : 'ink');
+          for (k = 2; k < 12; k++) stamp(c, x * k / 14 * u, y * k / 14 * u, 3.2 * u + 0.8, 0.14 + 0.5 * on, on > 0.05 ? hue : 'ink');
           // An app: four lights in a square, as an icon is, one of them white.
           var s = 5 + 2 * on, shape = (i + apps[i][1]) % 4, big = (8 + 3 * on) * u;
           stamp(c, x * u, y * u, (46 + 50 * on + 6 * Math.sin(now * 0.0013 + i * 2.1)) * u, 0.35 + 0.55 * on + 0.07 * Math.sin(now * 0.0013 + i * 2.1), hue);
@@ -518,14 +518,22 @@
           // The app is its own logo, standing in a ring of lights with a glow behind it for depth.
           // A light runs round the ring; at work the whole ring lights in the app's color.
           if (logosIn) {
-            var lg = Math.max(17 * u, 14), rr = Math.max(16 * u, lg * 0.92), px = x * u, py = y * u;
-            for (k = 0; k < 14; k++) {
-              var ra = k * TURN / 14, lit = Math.pow(Math.max(0, Math.cos(ra - (still ? 1 : now * 0.0011) - i * 1.7)), 6);
-              stamp(c, px + Math.cos(ra) * rr, py + Math.sin(ra) * rr, (3.6 + 2.4 * lit + 1.6 * on) * u + 0.8, 0.3 + 0.6 * Math.max(lit, on), lit > 0.6 ? 'ink' : hue);
+            var lg = Math.max(19 * u, 15), rr = Math.max(18.5 * u, lg * 0.95), px = x * u, py = y * u;
+            // The request landing: a short white bloom on the logo.
+            var land = done >= 0 ? Math.exp(-Math.pow((done - 0.42) / 0.05, 2)) : 0;
+            // Two rings for depth: a near one of sixteen lights, every fourth white as the chat's is, and a faint far one that shows at work.
+            for (k = 0; k < 16; k++) {
+              var ra = k * TURN / 16, lit = Math.pow(Math.max(0, Math.cos(ra - (still ? 1 : now * 0.0011) - i * 1.7)), 6), lead = k % 4 === 0;
+              stamp(c, px + Math.cos(ra) * rr, py + Math.sin(ra) * rr, ((lead ? 4.6 : 3.4) + 2.2 * lit + 1.4 * on) * u + 0.8, (lead ? 0.5 : 0.3) + 0.55 * Math.max(lit, on), lead || lit > 0.6 ? 'ink' : hue);
             }
+            if (on > 0.03) for (k = 0; k < 24; k++) { var rb2 = k * TURN / 24 + 0.13; stamp(c, px + Math.cos(rb2) * rr * 1.32, py + Math.sin(rb2) * rr * 1.32, 2.6 * u + 0.6, 0.45 * on, hue); }
+            if (land > 0.02) stamp(c, px, py, lg * 3.2, 0.75 * land, 'ink');
             c.globalCompositeOperation = 'source-over';
-            c.shadowColor = PAINT[hue]; c.shadowBlur = (7 + 12 * on) * f.ratio;
-            c.globalAlpha = 0.86 + 0.14 * on; c.drawImage(logos, i * 96, 0, 96, 96, px - lg / 2, py - lg / 2, lg, lg);
+            // A dark shadow under the logo lifts it off the glow; the colored one is its light.
+            c.shadowColor = 'rgba(0, 0, 0, 0.7)'; c.shadowBlur = 3 * f.ratio; c.shadowOffsetY = 1.5 * f.ratio;
+            c.globalAlpha = 0.9 + 0.1 * on; c.drawImage(logos, i * 96, 0, 96, 96, px - lg / 2, py - lg / 2, lg, lg);
+            c.shadowOffsetY = 0; c.shadowColor = PAINT[hue]; c.shadowBlur = (9 + 14 * on) * f.ratio;
+            c.globalAlpha = 0.35 + 0.4 * on; c.drawImage(logos, i * 96, 0, 96, 96, px - lg / 2, py - lg / 2, lg, lg);
             c.shadowBlur = 0; c.shadowColor = 'transparent';
             c.globalCompositeOperation = 'lighter';
           }
@@ -533,12 +541,14 @@
           else if (shape === 1) { for (k = 0; k < 4; k++) { var e4 = k * TURN / 4; stamp(c, (x + Math.cos(e4) * s * 1.5) * u, (y + Math.sin(e4) * s * 1.5) * u, big, 0.95, hue); } stamp(c, x * u, y * u, big, 1, 'ink'); }
           else if (shape === 2) for (k = 0; k < 3; k++) { for (var h = 0; h <= k + 1; h++) stamp(c, (x + (k - 1) * s * 1.4) * u, (y + s * 1.4 - h * s * 0.9) * u, big * 0.8, 0.95, h === k + 1 ? 'ink' : hue); }
           else { for (k = 0; k < 8; k++) { var e8 = k * TURN / 8; stamp(c, (x + Math.cos(e8) * s * 1.6) * u, (y + Math.sin(e8) * s * 1.6) * u, big * 0.7, 0.95, k ? hue : 'ink'); } }
-          if (done >= 0 && done < 0.42) comet(c, 0, 0, x * 0.5, y * 0.5, x, y, done / 0.42, u, 'ink');
+          // Lights stop at the logo's ring, never across the logo.
+          var edge = 1 - 21 / Math.sqrt(x * x + y * y), ex = x * edge, ey = y * edge;
+          if (done >= 0 && done < 0.42) comet(c, 0, 0, x * 0.5, y * 0.5, ex, ey, done / 0.42, u, 'ink');
           // It asks first: a small green ring opens on the way out as the request is allowed through.
           if (done >= 0.08 && done < 0.36) { var ok = Math.exp(-Math.pow((done - 0.21) / 0.07, 2)); for (k = 0; k < 14; k++) { var g8 = k * TURN / 14; stamp(c, (x * 0.5 + Math.cos(g8) * (7 + 5 * ok)) * u, (y * 0.5 + Math.sin(g8) * (7 + 5 * ok)) * u, 3.6 * u + 0.6, 0.9 * ok, 'mint'); } }
-          if (done > 0.5 && done < 0.92) comet(c, x, y, x * 0.5, y * 0.5, 0, 0, (done - 0.5) / 0.42, u, hue);
+          if (done > 0.5 && done < 0.92) comet(c, ex, ey, x * 0.5, y * 0.5, 0, 0, (done - 0.5) / 0.42, u, hue);
           // The answer being found: a small ring opens at the app.
-          if (done > 0.36 && done < 0.6) { var w = (done - 0.36) / 0.24; for (k = 0; k < 16; k++) { var e = k * TURN / 16; stamp(c, (x + Math.cos(e) * (10 + 18 * w)) * u, (y + Math.sin(e) * (10 + 18 * w)) * u, 4 * u, 0.8 * (1 - w), hue); } }
+          if (done > 0.36 && done < 0.6) { var w = (done - 0.36) / 0.24; for (k = 0; k < 16; k++) { var e = k * TURN / 16; stamp(c, (x + Math.cos(e) * (22 + 16 * w)) * u, (y + Math.sin(e) * (22 + 16 * w)) * u, 4 * u, 0.8 * (1 - w) * clamp(w * 6), hue); } }
         }
         if (ring >= 0) for (k = 0; k < 40; k++) { var rb = k * TURN / 40; stamp(c, Math.cos(rb) * (34 + 44 * ring) * u, Math.sin(rb) * (34 + 44 * ring) * u, 4 * u + 0.6, 0.6 * (1 - ring), 'lilac'); }
         stamp(c, 0, 0, (130 + 70 * pulse) * u, 0.5 + 0.4 * pulse, tone); stamp(c, 0, 0, 22 * u, 1, 'ink');
