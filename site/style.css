@@ -482,14 +482,13 @@ main [tabindex="-1"]:focus { outline: none; }
 
 /* ── Visuals and effects ────────────────────────────────────────────────
    Pictures are in color; the interface stays monochrome. */
-/* A key to the hero's picture. */
-.hero-key { list-style: none; margin: 26px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 12.5px; color: var(--mist); }
-.hero-key li { display: inline-flex; align-items: center; gap: 8px; }
-.hero-key li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.hero-key .k-open::before { box-shadow: inset 0 0 0 1.5px var(--sky); border-radius: 50%; clip-path: polygon(0 0, 100% 0, 100% 62%, 62% 62%, 62% 100%, 0 100%); }
-.hero-key .k-closed::before { background: var(--lilac); box-shadow: 0 0 10px var(--lilac); }
-.hero-key .k-local::before { width: 14px; height: 2px; border-radius: 1px; background: var(--local); box-shadow: 0 0 8px var(--local); }
-.hero-key .k-cloud::before { width: 14px; height: 7px; border-radius: 14px 14px 0 0; box-shadow: inset 0 1.5px 0 0 #fff, inset 1.5px 0 0 0 #fff, inset -1.5px 0 0 0 #fff; opacity: .7; }
+/* A key under NICE's map. */
+.map-key { list-style: none; margin: 4px 0 14px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; font-size: 12.5px; color: var(--mist); }
+.map-key li { display: inline-flex; align-items: center; gap: 8px; }
+.map-key li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.map-key .k-cloud::before { background: var(--lilac); box-shadow: 0 0 10px var(--lilac); }
+.map-key .k-local::before { background: var(--local); box-shadow: 0 0 10px var(--local); }
+.map-key .k-files::before { width: 7px; height: 11px; border-radius: 0; background: radial-gradient(circle, #ffcf9e 1.1px, transparent 1.5px) 0 0 / 3.5px 3.67px; }
 /* Words fade in where they stand; nothing slides. */
 .js [data-reveal="fade"]:not(.is-in) { transform: none; }
 .js [data-reveal="fade"] { transition: opacity 1.1s var(--ease); }
@@ -513,4 +512,4 @@ main [tabindex="-1"]:focus { outline: none; }
 /* Buttons answer the pointer with a soft ring. */
 .btn, .pill { transition: background-color .15s, box-shadow .25s; }
 .btn-primary:hover, .pill:not(.pill-quiet):hover { box-shadow: 0 0 0 5px rgba(255, 255, 255, .14); }
-@media (max-width: 620px) { .hero-key { gap: 6px 16px; font-size: 12px; } }
+@media (max-width: 620px) { .map-key { gap: 6px 16px; font-size: 12px; } }
