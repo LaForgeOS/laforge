@@ -1804,26 +1804,25 @@ html:not([data-theme]) .app-main,
 .mobile-bar-btn:hover { color:var(--accent); }
 
 .mobile-bar-btn-nice {
-  display:inline-flex; align-items:center; justify-content:center; gap:8px;
-  /* The only way into the menu on a phone: a tinted pill, so it reads as a
-     button, 40px tall in the 48px bar and wider than a 44px tap target. */
-  min-height:40px; padding:0 12px 0 10px;
+  /* The La Forge mark alone, as on desktop, in a 44px tap target. */
+  display:inline-flex; align-items:center; justify-content:center;
+  width:44px; height:44px; padding:0; margin-left:-8px;
   border-radius:var(--radius, 8px);
   color:var(--accent);
-  /* Tinted from the icon's own colour, so it shows on every theme's bar:
-     a grey wash under a black mark, a light one under a white mark. */
-  background:color-mix(in srgb, currentColor 12%, transparent);
   text-decoration:none;
 }
 .mobile-bar-btn-nice:hover { color:var(--accent); opacity:.85; }
 .mobile-bar-btn-nice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-/* The sidebar icon, turned to point the way the sidebar opens. */
-.mobile-bar-open-icon { width:20px; height:20px; display:block; transform:scaleX(-1); }
 .mobile-bar-nice-logo {
   height:22px; width:22px; fill:currentColor; display:block;
 }
 
+#app-sidebar-toggle .side-close-x { display:none; }
 @media (max-width:768px) {
+  /* In the phone drawer the close button is an X: the mark that opened it
+     is under the drawer, and a sidebar icon there read as another menu. */
+  #app-sidebar-toggle .side-close-panel { display:none; }
+  #app-sidebar-toggle .side-close-x { display:block; }
   .app-mobile-bar { display:flex; }
   .app-sidebar { width:var(--drawer-w); transform:translateX(-100%); transition:transform .3s ease; top:var(--app-banner-height, 0px); z-index:302; }
   /* Slid shut, the drawer is off screen: it leaves the tab order and a
