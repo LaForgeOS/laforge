@@ -1,6 +1,6 @@
 {
   "name": "nice-spaceship-desktop",
-  "version": "3.10.1",
+  "version": "3.10.2",
   "description": "La Forge desktop app: AI models working together, and Code for your own folders",
   "main": "main.js",
   "scripts": {
