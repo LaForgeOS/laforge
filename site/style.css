@@ -448,3 +448,34 @@ main [tabindex="-1"]:focus { outline: none; }
 
 /* The hero has no mark of its own, since the header shows it; the room above the headline is the arch's. */
 .hero { padding-top: clamp(96px, 11vw, 176px); }
+
+/* ── The phone menu arrives gradually ───────────────────────────────────
+   With the script, the sheet is always laid out and only its opacity
+   changes, so it can fade in and out. Its links follow one after another,
+   each rising a little into place. Hidden, it takes no clicks or focus. */
+@media (max-width: 900px) {
+  .js .top .menu {
+    display: block; position: fixed; inset: var(--head) 0 0; overflow-y: auto; padding: 24px var(--gutter) 48px; background: var(--bg);
+    opacity: 0; visibility: hidden; transition: opacity .34s cubic-bezier(.4, 0, .6, 1), visibility 0s linear .34s;
+  }
+  .js .top.nav-open .menu { opacity: 1; visibility: visible; transition: opacity .5s cubic-bezier(.2, 0, .2, 1), visibility 0s; }
+  .js .top .menu-list { flex-direction: column; align-items: stretch; gap: 6px; }
+  .js .top .menu-link { display: block; padding: 0; font-size: 30px; line-height: 1.3; letter-spacing: -0.03em; color: var(--text); }
+  .js .top .menu-list > li, .js .top .menu-actions { opacity: 0; transform: translateY(12px); transition: opacity .25s ease, transform .25s ease; }
+  .js .top.nav-open .menu-list > li, .js .top.nav-open .menu-actions { opacity: 1; transform: none; transition: opacity .6s cubic-bezier(.2, 0, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1); }
+  .js .top.nav-open .menu-list > li:nth-child(1) { transition-delay: .10s; }
+  .js .top.nav-open .menu-list > li:nth-child(2) { transition-delay: .16s; }
+  .js .top.nav-open .menu-list > li:nth-child(3) { transition-delay: .22s; }
+  .js .top.nav-open .menu-list > li:nth-child(4) { transition-delay: .28s; }
+  .js .top.nav-open .menu-list > li:nth-child(5) { transition-delay: .34s; }
+  .js .top.nav-open .menu-list > li:nth-child(6) { transition-delay: .40s; }
+  .js .top.nav-open .menu-actions { transition-delay: .46s; }
+}
+@media (max-width: 620px) {
+  .js .top .menu { display: flex; flex-direction: column; }
+  .js .top .menu-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
+  .js .top .menu-actions .btn { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .js .top .menu, .js .top .menu-list > li, .js .top .menu-actions { transition: none !important; transform: none; }
+}
