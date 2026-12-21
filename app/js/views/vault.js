@@ -181,11 +181,14 @@ const VaultView = (() => {
   /* Under the list, a line says a server's models come on in the chat when
      it is added (OwnKeys.addEndpoint), and where to switch them off or on. */
   // "2 models", or "1,000 of 1,234 models" for a server that lists more
-  // than the app keeps.
+  // than the app keeps; when an older desktop app cut the list without
+  // saying how long it was, "1,000 models (the first 1,000 the server lists)".
   function _modelCount(g) {
     const n = g.models.length;
-    if (g.total > n) return `${n.toLocaleString('en-US')} of ${Number(g.total).toLocaleString('en-US')} models`;
-    return `${n} ${n === 1 ? 'model' : 'models'}`;
+    const num = (x) => Number(x).toLocaleString('en-US');
+    if (g.total > n) return `${num(n)} of ${num(g.total)} models`;
+    if (g.capped) return `${num(n)} models (the first ${num(n)} the server lists)`;
+    return `${num(n)} ${n === 1 ? 'model' : 'models'}`;
   }
   function _renderServers() {
     if (!OwnKeys.canAddEndpoints || !OwnKeys.canAddEndpoints()) return '';
@@ -615,9 +618,11 @@ const VaultView = (() => {
       render(el);
       // A server that lists more than are switched on at once says which are.
       const listed = out ? Math.max(Number(out.total) || 0, (out.models || []).length) : 0;
+      // An older desktop app gives no total: a list as long as it keeps was likely cut.
+      const atLeast = out && !(Number(out.total) > 0) && listed >= (OwnKeys.SERVER_MAX_MODELS || 1000) ? 'at least ' : '';
       const added = el.querySelector('.vault-server-added');
       if (added && out && out.on && listed > out.on) {
-        added.textContent = `${out.label || 'The server'} lists ${listed.toLocaleString('en-US')} models. The first ${out.on}, A to Z, are switched on in the chat; switch on others at the bottom of the Models page.`;
+        added.textContent = `${out.label || 'The server'} lists ${atLeast}${listed.toLocaleString('en-US')} models. The first ${out.on}, A to Z, are switched on in the chat; switch on others at the bottom of the Models page.`;
       }
       [...el.querySelectorAll('[data-key-remove]')].find(b => b.dataset.keyRemove === (out && out.id))?.focus();
     } catch (e) {

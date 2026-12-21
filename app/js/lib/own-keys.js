@@ -23,7 +23,10 @@ const OwnKeys = (() => {
   const _esc = (s) => Utils.esc(s);
   const _attr = (s) => Utils.escAttr(s);
 
-  let _groups = new Map();      // provider id → { label, models: [{ id, label }], error, total? (listed, when more than kept) }
+  let _groups = new Map();      // provider id → { label, models: [{ id, label }], error, total? (listed, when more than kept), capped? (cut, total not known) }
+  // The most models the desktop app keeps of a server's list
+  // (desktop/llm-host.js MAX_CUSTOM_MODELS).
+  const SERVER_MAX_MODELS = 1000;
   let _checked = false;         // a load has finished (or failed): the lists can be believed
   let _load = null;             // the load in flight, or the last one finished
   let _busy = null;             // while a load is in flight: { again }, the lists a retry asks for (null: every list)
@@ -138,11 +141,14 @@ const OwnKeys = (() => {
       const reads = new Map(ask.map(p => [p.id, (async () => {
         let g;
         // total: how many the server listed, when it is more than are kept.
+        // An older desktop app gives the list alone: a server's that is as
+        // long as the most it keeps was likely cut, by how much not known.
         try {
           const r = await llm.models(p.id, { withTotal: true });
           const models = Array.isArray(r) ? r : ((r && r.models) || []);
           const total = r && !Array.isArray(r) && Number(r.total) > models.length ? Number(r.total) : null;
-          g = { label: p.label, models, error: null, ...(total ? { total } : {}) };
+          const capped = Array.isArray(r) && p.custom && models.length >= SERVER_MAX_MODELS;
+          g = { label: p.label, models, error: null, ...(total ? { total } : {}), ...(capped ? { capped: true } : {}) };
         }
         catch (e) { g = { label: p.label, models: [], error: (e && e.message) || 'Could not list models.' }; }
         if (_load !== run) return;
@@ -522,7 +528,7 @@ const OwnKeys = (() => {
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, reload: _reload, reading, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, saveKey, removeKey, providerList, KEYS_ROUTE,
-    isCustom, isLocal, addEndpoint, canAddEndpoints, payNote, ON_AT_ADD,
+    isCustom, isLocal, addEndpoint, canAddEndpoints, payNote, ON_AT_ADD, SERVER_MAX_MODELS,
     payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
     canStream, effortOnKey, maxOnKey, chatStream,
     _test: { reset: _reset },
