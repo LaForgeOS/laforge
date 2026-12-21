@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { SIZES, onlyAt } from './devices.js';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -29,8 +30,9 @@ test.use({ serviceWorkers: 'allow' });
 
 const PAGE = '<!DOCTYPE html><html><body><p id="out">waiting</p><script>let seen; try { seen = localStorage.length } catch (e) { seen = "blocked" } document.getElementById("out").textContent = "ran: " + (6 * 7) + ", storage: " + seen;</script></body></html>';
 
-for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+for (const [name, { viewport: size }] of Object.entries(SIZES)) {
   test(`previews a reply's page under the site's policies, ${size.width}px`, async ({ page }) => {
+    onlyAt(name);
     await page.setViewportSize(size);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -56,6 +58,8 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
       ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here it is:\n\n```html\n' + html + '\n```' });
       Router.navigate('#/chat/' + c.id);
     }, PAGE);
+    // The chat drawn (the router swaps the page in), not the page before it.
+    await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('[data-act="artifact"]'));
     await page.click('[data-act="artifact"]');
     const out = page.frameLocator('.nc-artifact-frame').locator('#out');
     await expect(out).toHaveText('ran: 42, storage: blocked');
