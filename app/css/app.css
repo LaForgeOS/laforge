@@ -1154,6 +1154,8 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   .app-float-open { display:none; transform:scaleX(-1); }
   .app-float-toggle:focus-visible .app-float-mark { display:none; }
   .app-float-toggle:focus-visible .app-float-open { display:block; }
+  /* After the mark, on a touch tablet too: it shows there as well. */
+  .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr, .voice-head) { padding-left:56px; }
 }
 /* The hover swap only where a pointer hovers: on a touch tablet a tap
    would set a sticky hover and could spend the first tap on it. */
@@ -1161,7 +1163,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   .app-float-toggle:hover { background:var(--tint, var(--surface2)); }
   .app-float-toggle:hover .app-float-mark { display:none; }
   .app-float-toggle:hover .app-float-open { display:block; }
-  .app-sidebar:not(.open) ~ .app-main :is(.page-head, .nc-head, .code-chat-hdr, .voice-head) { padding-left:56px; }
 }
 /* The Mac desktop app: its window buttons sit at the top-left of the
    sidebar header (main.js trafficLightPosition), so the toggle starts after
