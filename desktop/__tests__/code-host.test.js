@@ -616,7 +616,7 @@ describe('files', () => {
       expect((await ws.listDir('big', { offset: bad })).entries[0].name).toBe('zz-folder');
     }
     for (const bad of [null, 7, 'x', []]) expect((await ws.listDir('big', bad)).entries[0].name).toBe('zz-folder');
-  });
+  }, 30000); // Writing a thousand files takes several seconds on a Windows runner.
 });
 
 describe('search', () => {
