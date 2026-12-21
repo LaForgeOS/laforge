@@ -116,4 +116,51 @@ describe('IdleTimeout', () => {
     expect(calls).toEqual([]);
     pane.remove();
   });
+
+  it('does not sign out while work the user set going runs, and counts 30 minutes from its end', () => {
+    start();
+    const release = IdleTimeout.hold();
+    vi.advanceTimersByTime(3 * 60 * MIN);
+    expect(calls).toEqual([]);
+    // Other tabs hear of it too.
+    expect(Date.now() - Number(localStorage.getItem(IdleTimeout.KEY))).toBeLessThanOrEqual(15 * 1000);
+    release();
+    vi.advanceTimersByTime(30 * MIN - 1);
+    expect(calls).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(calls).toEqual(['warn']);
+    vi.advanceTimersByTime(5 * MIN);
+    expect(calls).toEqual(['warn', 'dismiss', 'expire']);
+  });
+
+  it('puts a showing warning away once work starts, and holds while any work runs', () => {
+    start();
+    vi.advanceTimersByTime(31 * MIN);
+    expect(calls).toEqual(['warn']);
+    const a = IdleTimeout.hold();
+    expect(calls).toEqual(['warn', 'dismiss']);
+    const b = IdleTimeout.hold();
+    a();
+    a();   // a second call of the same release does nothing
+    vi.advanceTimersByTime(60 * MIN);
+    expect(calls).toEqual(['warn', 'dismiss']);
+    b();
+    vi.advanceTimersByTime(36 * MIN);
+    expect(calls).toEqual(['warn', 'dismiss', 'warn', 'dismiss', 'expire']);
+  });
+
+  it('counts a use from outside the page, such as a message from the paired phone', () => {
+    start();
+    vi.advanceTimersByTime(25 * MIN);
+    IdleTimeout.use();
+    vi.advanceTimersByTime(25 * MIN);
+    expect(calls).toEqual([]);
+    vi.advanceTimersByTime(5 * MIN);
+    expect(calls).toEqual(['warn']);
+  });
+
+  it('does nothing with a use while stopped (signed out)', () => {
+    IdleTimeout.use();
+    expect(localStorage.getItem(IdleTimeout.KEY)).toBeNull();
+  });
 });

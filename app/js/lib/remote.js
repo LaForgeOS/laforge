@@ -322,6 +322,9 @@ const RemoteHost = (() => {
     } else {
       return;   // a pairing not yet taken up only answers hello
     }
+    // The user at work on their phone is using La Forge: the idle sign-out
+    // here counts from it. Asking where things stand ('get') is not use.
+    if (['send', 'answer', 'stop'].includes(body.t) && typeof IdleTimeout !== 'undefined' && IdleTimeout.use) IdleTimeout.use();
     const code = _code();
     if (body.t === 'send') {
       const why = code ? await code.send(body.text) : 'Code isn\'t loaded.';
