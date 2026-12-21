@@ -291,6 +291,9 @@ describe('RemoteHost', () => {
   });
 
   /* A snapshot is cut to what the channel carries, measured as it is sent. */
+  // Cutting a long snapshot seals it more than once, which can take longer
+  // than a few ticks on a busy machine: wait for the snapshot itself.
+  const snapSent = () => vi.waitFor(() => { const s = got.at(-1); expect(s && s.t).toBe('snap'); return s; }, { timeout: 5000 });
 
   const sealedSize = async (snap) => (await Remote.seal({ id: 'p1', key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', role: 'remote' }, { t: 'snap', s: snap })).length;
 
@@ -301,7 +304,7 @@ describe('RemoteHost', () => {
   ])('sends a long thread in %s', async (_name, ch) => {
     code.snapshot = vi.fn(() => ({ folder: 'site', busy: false, ask: null, thread: Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: ch.repeat(4000) })) }));
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
-    const snap = got.at(-1);
+    const snap = await snapSent();
     expect(snap).toMatchObject({ t: 'snap', s: { folder: 'site' } });
     expect(snap.s.thread.length).toBeGreaterThan(0);
     // The newest messages are the ones kept.
@@ -317,7 +320,7 @@ describe('RemoteHost', () => {
       ask: { id: 'r-1', kind: 'run', question: 'Allow Code to run this command?', detail, always: '' },
     }));
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
-    const snap = got.at(-1);
+    const snap = await snapSent();
     expect(snap.t).toBe('snap');
     expect(snap.s.ask.detail).toBe(detail);
     expect(snap.s.ask.cut).toBeFalsy();
@@ -334,7 +337,7 @@ describe('RemoteHost', () => {
       ask: { id: 'r-1', kind: 'run', question: 'Allow Code to run this command?', detail, always: '' },
     }));
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
-    const snap = got.at(-1);
+    const snap = await snapSent();
     expect(snap.t).toBe('snap');
     expect(snap.s.ask.id).toBe('r-1');
     expect(snap.s.ask.cut).toBe(true);
@@ -348,7 +351,7 @@ describe('RemoteHost', () => {
   it('cuts a single message that is too long on its own', async () => {
     code.snapshot = vi.fn(() => ({ folder: 'site', busy: false, ask: null, thread: [{ role: 'assistant', text: 'あ'.repeat(200000) }] }));
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
-    const snap = got.at(-1);
+    const snap = await snapSent();
     expect(snap.t).toBe('snap');
     expect(snap.s.thread).toHaveLength(1);
     expect(snap.s.thread[0].text.length).toBeGreaterThan(20000);
