@@ -217,7 +217,9 @@ const OwnKeys = (() => {
     if (!x) return false;
     let h;
     try { h = new URL(x.base).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { return false; }
-    if (h === 'localhost' || /\.(localhost|local|lan|home\.arpa)$/.test(h) || h === '::1' || /^f[cd][0-9a-f]{2}:/.test(h)) return true;
+    if (h === 'localhost' || /\.(localhost|local|lan|home\.arpa)$/.test(h) || h === '::1' || /^f[cd][0-9a-f]{2}:/.test(h) || /^fe[89ab][0-9a-f]:/.test(h)) return true;
+    // A plain machine name with no dot (gpu-box).
+    if (/^[a-z0-9_-]+$/.test(h)) return true;
     const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
     if (!v4) return false;
     const a = Number(v4[1]), b = Number(v4[2]);

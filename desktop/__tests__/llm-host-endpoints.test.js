@@ -60,23 +60,26 @@ describe('the address', () => {
     }
   });
 
-  it('tells a server named by its plain machine name how it can be added, not to use https', () => {
-    // A name with no dot may be given a public address by the resolver's
-    // search domain, so it stays refused over plain http; the message says
-    // what does work for a server on the user's own network.
-    for (const bad of ['http://gpu-box:11434', 'http://nas/v1', 'gpu-box:11434']) {
+  it('takes a plain machine name or a .local name over http, as on the user\'s own network', () => {
+    expect(normalizeBase('http://gpu-box:11434')).toBe('http://gpu-box:11434/v1');
+    expect(normalizeBase('gpu-box:11434')).toBe('http://gpu-box:11434/v1');
+    expect(normalizeBase('http://NAS/v1')).toBe('http://nas/v1');
+    expect(normalizeBase('http://my_server:8080/v1')).toBe('http://my_server:8080/v1');
+    expect(normalizeBase('http://gpu-box.local:11434')).toBe('http://gpu-box.local:11434/v1');
+    expect(normalizeBase('http://studio.home.arpa/v1')).toBe('http://studio.home.arpa/v1');
+    // With a certificate, any name is fine.
+    expect(normalizeBase('https://gpu-box:8443')).toBe('https://gpu-box:8443/v1');
+  });
+
+  it('refuses a public name over http, and says what does work', () => {
+    for (const bad of ['http://example.com:11434', 'http://api.example.com/v1', 'http://gpu-box.example.com/v1', 'http://gpu-box./v1']) {
       let err = null;
       try { normalizeBase(bad); } catch (e) { err = e; }
       expect(err, bad).toMatchObject({ code: 'EINVAL' });
-      expect(err.message, bad).toMatch(/IP address/);
+      expect(err.message, bad).toMatch(/Use https:\/\/ for a server outside this computer/);
+      expect(err.message, bad).toMatch(/machine name/);
       expect(err.message, bad).toMatch(/\.local/);
-      expect(err.message, bad).not.toMatch(/outside this computer/);
     }
-    expect(() => normalizeBase('http://gpu-box:11434')).toThrow('gpu-box.local');
-    // With a certificate, any name is fine.
-    expect(normalizeBase('https://gpu-box:8443')).toBe('https://gpu-box:8443/v1');
-    // A public name keeps the advice it can follow.
-    expect(() => normalizeBase('http://api.example.com/v1')).toThrow(/Use https:\/\/ for a server outside this computer/);
   });
 
   it('refuses what is not an address to call, and a key in the address', () => {
