@@ -2796,11 +2796,14 @@ const NICE = (() => {
       document.documentElement.classList.add('desktop-mac');
       _followWinZoom();
     }
-    // The iPhone and iPad app draws the page under the status bar. The
+    // The phone and tablet app draws the page under the status bar. The
     // banner stack, which the layout already sits below, takes the status
     // bar's height (app.css), so it's there even with no banner showing.
     if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
       document.documentElement.classList.add('native-app', 'native-' + NativeApp.platform());
+      // The status bar's icons read against the theme, not the phone's mode.
+      NativeApp.matchBars();
+      document.addEventListener('nice:theme-change', NativeApp.matchBars);
       _bannerStack();
       _updateBannerHeight();
       // A pairing code scanned with the Camera opens the app with it.

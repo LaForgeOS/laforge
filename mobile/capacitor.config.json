@@ -8,6 +8,6 @@
     "scheme": "La Forge"
   },
   "server": {
-    "appStartPath": "app/"
+    "appStartPath": "/app/"
   }
 }

@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
-   La Forge — the iPhone and iPad app
-   The phone app (mobile/, Capacitor) runs this same page in a native web
-   view, which sets window.Capacitor. In a browser or the desktop app
+   La Forge — the phone and tablet app (iPhone, iPad and Android)
+   The app (mobile/, Capacitor) runs this same page in a native web view,
+   which sets window.Capacitor. In a browser or the desktop app
    NativeApp.isApp() is false and nothing here runs.
 ═══════════════════════════════════════════════════════════════════ */
 
@@ -75,5 +75,51 @@ const NativeApp = (() => {
     return true;
   }
 
-  return { isApp, platform, signIn, RETURN_URL, _readReturn };
+  /* A colour as [r, g, b] (0-255), from #rgb, #rrggbb or rgb()/rgba(); null
+     otherwise, and for a transparent one, which has no colour to read. */
+  function _rgb(c) {
+    const v = String(c || '').trim();
+    let m = v.match(/^#([0-9a-f]{3})$/i);
+    if (m) return [...m[1]].map(h => parseInt(h + h, 16));
+    m = v.match(/^#([0-9a-f]{6})/i);
+    if (m) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
+    m = v.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/i);
+    if (!m || (m[4] !== undefined && +m[4] === 0)) return null;
+    return [+m[1], +m[2], +m[3]];
+  }
+
+  /* Whether light text reads better on this colour than dark: its relative
+     luminance (WCAG) is under 0.179, where the two contrast alike. */
+  function _isDark(c) {
+    const rgb = _rgb(c);
+    if (!rgb) return false;
+    const [r, g, b] = rgb.map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.179;
+  }
+
+  /* The page's own background (--bg), as the browser resolves it. */
+  function _pageColour() {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;width:0;height:0;background:var(--bg)';
+    document.documentElement.appendChild(probe);
+    const resolved = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return _rgb(resolved) ? resolved : getComputedStyle(document.documentElement).getPropertyValue('--bg');
+  }
+
+  /**
+   * The status bar's icons (and, on Android, the navigation bar's) follow the
+   * page, not the phone: with the phone in dark mode and a light theme, the
+   * system's white icons vanished on the page's white. Dark icons on a light
+   * page, light on a dark one; called at start and on each change of theme.
+   */
+  function matchBars() {
+    const cap = _cap();
+    const bars = cap && cap.Plugins && cap.Plugins.SystemBars;
+    if (!bars || typeof bars.setStyle !== 'function') return;
+    // DARK is Capacitor's style for a dark page: light icons.
+    Promise.resolve(bars.setStyle({ style: _isDark(_pageColour()) ? 'DARK' : 'LIGHT' })).catch(() => {});
+  }
+
+  return { isApp, platform, signIn, matchBars, RETURN_URL, _readReturn, _isDark };
 })();

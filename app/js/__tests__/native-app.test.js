@@ -92,3 +92,53 @@ describe('NativeApp', () => {
     await expect(NativeApp.signIn(fakeClient(), 'google')).rejects.toThrow('Not in the app.');
   });
 });
+
+// With the phone in dark mode and a light theme, the system's white status
+// bar icons vanished on the page's white: they follow the page instead.
+describe('NativeApp.matchBars', () => {
+  let setStyle;
+  beforeEach(() => {
+    setStyle = vi.fn(async () => {});
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', nativePromise: vi.fn(), Plugins: { SystemBars: { setStyle } } };
+  });
+  afterEach(() => { delete window.Capacitor; document.documentElement.style.removeProperty('--bg'); });
+
+  it('asks for dark icons on a light page', () => {
+    document.documentElement.style.setProperty('--bg', '#ffffff');
+    NativeApp.matchBars();
+    expect(setStyle).toHaveBeenCalledWith({ style: 'LIGHT' });
+  });
+
+  it('asks for light icons on a dark page', () => {
+    document.documentElement.style.setProperty('--bg', '#080808');
+    NativeApp.matchBars();
+    expect(setStyle).toHaveBeenCalledWith({ style: 'DARK' });
+  });
+
+  it('reads #rgb, #rrggbb and rgb(), and splits at the contrast crossover', () => {
+    expect(NativeApp._isDark('#000')).toBe(true);
+    expect(NativeApp._isDark('#fff')).toBe(false);
+    expect(NativeApp._isDark('rgb(10, 10, 10)')).toBe(true);
+    expect(NativeApp._isDark('rgba(250, 250, 250, 1)')).toBe(false);
+    // Either side of luminance 0.179: #757575 (0.178) and #767676 (0.181).
+    expect(NativeApp._isDark('#757575')).toBe(true);
+    expect(NativeApp._isDark('#767676')).toBe(false);
+    // Unreadable or transparent: treated as light, the default theme.
+    expect(NativeApp._isDark('oklch(0.5 0 0)')).toBe(false);
+    expect(NativeApp._isDark('rgba(0, 0, 0, 0)')).toBe(false);
+  });
+
+  it('does nothing in a browser, or without the plugin', () => {
+    delete window.Capacitor;
+    expect(() => NativeApp.matchBars()).not.toThrow();
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: {} };
+    expect(() => NativeApp.matchBars()).not.toThrow();
+  });
+
+  it('runs at start and on every change of theme, in the app', () => {
+    const nice = readFileSync(resolve(here, '../nice.js'), 'utf-8');
+    const block = nice.slice(nice.indexOf("classList.add('native-app'"), nice.indexOf('_bannerStack();', nice.indexOf("classList.add('native-app'")));
+    expect(block).toContain('NativeApp.matchBars();');
+    expect(block).toContain("document.addEventListener('nice:theme-change', NativeApp.matchBars);");
+  });
+});

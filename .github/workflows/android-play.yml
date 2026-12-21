@@ -1,0 +1,198 @@
+name: Android app to Google Play
+
+# Builds the Android phone and tablet app (mobile/, Capacitor around the web
+# app), signs it with the upload key and sends it to Google Play's internal
+# testing track. Run it by hand with the version people see, e.g. 1.0.0:
+# from main, or from any branch as a dry run, which builds it unsigned to
+# check it compiles and uploads nothing.
+#
+# Every run also keeps a debug copy (app-debug.apk) as an artifact, which
+# installs on any Android phone or tablet with "Install unknown apps" on.
+#
+# Each upload needs a version code Google Play hasn't seen: this workflow's
+# run number times 100, plus the attempt, so a re-run doesn't collide.
+#
+# Signing is Play App Signing: Google keeps the key the app is signed with
+# for the store, and this workflow signs with the upload key, which only
+# proves an upload is ours. Its secrets:
+#   ANDROID_KEYSTORE_BASE64   the upload keystore (.jks), base64
+#   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# And to upload, a Google Cloud service account with release rights on the
+# app in Play Console (Users and permissions), as its JSON key:
+#   PLAY_SERVICE_ACCOUNT_JSON
+# Without it the signed bundle is kept as an artifact for a hand upload.
+# Google Play takes a new app's first bundle only from Play Console, by
+# hand: create the app there (package com.laforgeos.app), upload the first
+# signed app-release.aab under Testing > Internal testing, and later runs
+# can send theirs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version people see, e.g. 1.0.0'
+        required: true
+        type: string
+      dry_run:
+        description: 'Build unsigned to check it; upload nothing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-play
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # What testers install, and a later store release is one of them:
+      # only main is signed and sent. Any branch can still be built to try
+      # it, with the dry run box ticked.
+      - name: Sign only from main, with a version like 1.0.0
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          REF: ${{ github.ref }}
+          VERSION: ${{ inputs.version }}
+          HAS_ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::The version must be numbers like 1.0.0, not '$VERSION'."
+            exit 1
+          fi
+          [[ "$DRY_RUN" == "true" ]] && exit 0
+          if [[ "$REF" != "refs/heads/main" ]]; then
+            echo "::error::Only main is signed for Google Play. Run it from main, or tick the dry run box."
+            exit 1
+          fi
+          missing=()
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            has="HAS_$name"
+            [[ "${!has:-}" == "true" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Not set: ${missing[*]}. Set them under Settings > Secrets > Actions, or tick the dry run box."
+            exit 1
+          fi
+
+      # The Android build (Gradle 9, the Android Gradle plugin 9) needs Java 21.
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      # Capacitor's command line (cap sync) needs Node 24 or later.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install the app's packages
+        working-directory: mobile
+        run: npm ci
+
+      # The web app into the app (copy-web.js), and Capacitor's config and
+      # plugins into the Android project.
+      - name: Copy the web app in
+        working-directory: mobile
+        run: npm run sync:android
+
+      - name: Write the upload key
+        if: ${{ !inputs.dry_run }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/keys/upload.jks"
+
+      - name: Build the bundle and the debug copy
+        working-directory: mobile/android
+        env:
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ github.run_number }}
+          ATTEMPT: ${{ github.run_attempt }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$DRY_RUN" == "true" ]] || export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/keys/upload.jks"
+          ./gradlew --no-daemon bundleRelease assembleDebug \
+            -PversionCode=$(( CODE * 100 + ATTEMPT )) -PversionName="$VERSION"
+
+      # What Google Play would refuse, or what would leave the app blank on
+      # a phone, checked before anything goes up.
+      - name: Check the app
+        working-directory: mobile/android/app/build/outputs
+        env:
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ github.run_number }}
+          ATTEMPT: ${{ github.run_attempt }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          badging=$("$aapt2" dump badging apk/debug/app-debug.apk)
+          grep -q "package: name='com.laforgeos.app' versionCode='$(( CODE * 100 + ATTEMPT ))' versionName='$VERSION'" <<< "$badging" \
+            || { echo "::error::The app's package, version code or version is wrong."; grep '^package' <<< "$badging"; exit 1; }
+          for permission in android.permission.INTERNET android.permission.RECORD_AUDIO; do
+            grep -q "uses-permission: name='$permission'" <<< "$badging" || { echo "::error::The app doesn't ask for $permission."; exit 1; }
+          done
+          aab=bundle/release/app-release.aab
+          for file in base/assets/public/index.html base/assets/public/app/index.html base/assets/capacitor.config.json; do
+            unzip -l "$aab" "$file" > /dev/null || { echo "::error::$file is not in the bundle."; exit 1; }
+          done
+          if [[ "$DRY_RUN" != "true" ]]; then
+            jarsigner -verify "$aab" > /dev/null || { echo "::error::The bundle isn't signed."; exit 1; }
+          fi
+          echo "com.laforgeos.app $VERSION ($(( CODE * 100 + ATTEMPT ))), bundle $(du -h "$aab" | cut -f1), debug copy $(du -h apk/debug/app-debug.apk | cut -f1)"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: la-forge-android-${{ inputs.version }}-${{ github.run_number }}.${{ github.run_attempt }}
+          path: |
+            mobile/android/app/build/outputs/bundle/release/app-release.aab
+            mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      - name: Say where it went
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [[ "$HAS_PLAY" == "true" ]]; then
+            echo "Sending the bundle to Google Play's internal testing track."
+          else
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON isn't set, so nothing was sent to Google Play. The signed app-release.aab is in this run's artifacts, to upload by hand in Play Console."
+          fi
+
+      - name: Upload to Google Play (internal testing)
+        if: ${{ !inputs.dry_run && env.HAS_PLAY == 'true' }}
+        # r0adkll/upload-google-play v1.1.5
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.laforgeos.app
+          releaseFiles: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          mappingFile: mobile/android/app/build/outputs/mapping/release/mapping.txt
+          track: internal
+          status: completed
+
+      - name: Forget the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

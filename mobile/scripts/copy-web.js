@@ -2,11 +2,13 @@
 /* Copies the web app into www/, the folder Capacitor bundles into the
    phone app. Like the desktop app, it carries app/, public/ and assets/
    under the same paths the site serves them from, so the page's
-   <base href="/app/"> works unchanged at capacitor://localhost/app/.
-   Capacitor answers every path without a file extension (/, /app/, a
-   route) with www/index.html, so that file is the app's own page; the app
-   starts at /app/ (capacitor.config.json, server.appStartPath), where its
-   links are hash changes as on the web. */
+   <base href="/app/"> works unchanged at capacitor://localhost/app/ on
+   iPhone and iPad and https://localhost/app/ on Android. Capacitor answers
+   every path without a file extension (/, /app/, a route) with
+   www/index.html, so that file is the app's own page; the app starts at
+   /app/ (capacitor.config.json, server.appStartPath, with its leading
+   slash: Android adds the path to the host as it is), where its links are
+   hash changes as on the web. */
 const fs = require('fs');
 const path = require('path');
 
