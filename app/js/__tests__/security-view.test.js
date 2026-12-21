@@ -72,6 +72,21 @@ describe('SecurityView', () => {
     expect(el.querySelector('#sec-data').textContent).not.toContain('Delete your account');
   });
 
+  it('with sync off, says chats are kept in this browser for this account, and what sign-in does to signed-out ones', async () => {
+    vi.stubGlobal('ChatSync', { enabled: () => false });
+    let { el } = await mount({ user: USER, mcp_connections: [] });
+    let data = el.querySelector('#sec-data').textContent;
+    expect(data).toContain('Chats stay in this browser');
+    expect(data).toContain('saved in this browser only, under this account');
+    expect(data).toContain('your other devices don\'t have them');
+    expect(data).not.toContain('on this device');
+    SecurityView.destroy();
+    ({ el } = await mount({ user: null }));
+    data = el.querySelector('#sec-data').textContent;
+    expect(data).toContain('When you sign in, they move to that account.');
+    expect(data).not.toContain('turn on sync');
+  });
+
   it('lists connected apps and marks a broken one', async () => {
     const { el } = await mount({ user: USER, mcp_connections: [
       { id: 'a', name: 'GitHub', status: 'connected', created_at: '2026-11-01T00:00:00Z' },

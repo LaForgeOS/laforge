@@ -913,6 +913,80 @@ const ChatStore = (() => {
     return changed;
   }
 
+  /* ── Chats made signed out ──
+     The guest's record (Utils.KEYS.chats(null)) is let go to the account
+     that signs in: its projects and chats join the account's, and the
+     guest's record goes, so a second account signing in later doesn't get
+     them too. A chat or project the account already has (the same id) stays
+     as the account's. The account has one conversation with its conductor,
+     so the guest's messages with it join that one. Temporary chats are not
+     in the record, and are not kept. With sync on, the chats moved are new
+     here, and go to the account as any new chat does (ChatSync). The files
+     and pictures of their messages follow (FileStore). */
+  function _readGuest(key) {
+    let g = null;
+    try { g = JSON.parse(localStorage.getItem(key) || 'null'); } catch { g = null; }
+    if (!g || g.v !== VERSION || !Array.isArray(g.projects) || !Array.isArray(g.chats) || typeof g.messages !== 'object' || !g.messages) return null;
+    return g;
+  }
+
+  // Puts the guest's projects and chats into `data`, the signed-in
+  // account's record. { key, took }, or false when there is no guest record.
+  function _takeSignedOut(data) {
+    if (!_userId()) return false;
+    const key = Utils.KEYS.chats(null);
+    const guest = _readGuest(key);
+    if (!guest) return false;
+    const projects = new Set(data.projects.map(p => p.id));
+    const chats = new Set(data.chats.map(c => c.id));
+    let conductor = data.chats.find(c => c.conductor) || null;
+    let took = false;
+    for (const p of guest.projects) {
+      if (!p || typeof p.id !== 'string' || projects.has(p.id)) continue;
+      data.projects.push(p);
+      projects.add(p.id);
+      took = true;
+    }
+    for (const c of guest.chats) {
+      if (!c || typeof c.id !== 'string' || c.temporary) continue;
+      const list = (Array.isArray(guest.messages[c.id]) ? guest.messages[c.id] : []).filter(m => m && typeof m.id === 'string');
+      if (c.conductor && conductor) {
+        const mine = data.messages[conductor.id] = data.messages[conductor.id] || [];
+        const have = new Set(mine.map(m => m.id));
+        const add = list.filter(m => !have.has(m.id));
+        if (!add.length) continue;
+        mine.push(...add);
+        mine.sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')));
+        const last = add.reduce((t, m) => (String(m.created_at || '') > t ? String(m.created_at) : t), String(conductor.updated_at || ''));
+        if (last) conductor.updated_at = last;
+        took = true;
+        continue;
+      }
+      if (chats.has(c.id)) continue;
+      data.chats.push(c);
+      data.messages[c.id] = list;
+      chats.add(c.id);
+      if (c.conductor) conductor = c;
+      took = true;
+    }
+    return { key, took };
+  }
+
+  // Moves the guest's chats into the signed-in account's record (`data`,
+  // the record just read), writes it, and lets the guest's go once the
+  // account's is saved. True when it wrote the account's record.
+  function _adoptSignedOut(data, change) {
+    const t = _takeSignedOut(data);
+    if (!t) return false;
+    if (t.took) _write(data, change);
+    // Storage full: the account's copy is in memory only, so the guest's
+    // stays until a later sign-in saves it (the ids already here are passed over).
+    if (_unsaved) return t.took;
+    try { localStorage.removeItem(t.key); } catch { /* left for the next sign-in */ }
+    if (typeof FileStore !== 'undefined' && typeof FileStore.takeSignedOut === 'function') FileStore.takeSignedOut().catch(() => {});
+    return t.took;
+  }
+
   function init() {
     if (typeof window !== 'undefined') {
       // Closing, reloading or put away (a phone may end a hidden page
@@ -927,15 +1001,20 @@ const ChatStore = (() => {
     }
     if (typeof State !== 'undefined') {
       State.on('user', () => {
-        if (_cacheKey === _key()) return;
-        _cache = null;
+        // The record may have been read already for this account (a view
+        // drew first): the chats made signed out still join it.
+        const same = _cacheKey === _key();
+        if (!same) _cache = null;
         const data = _read();
-        if (_settleStale(data)) _write(data, { type: 'external' });
-        else _emit({ type: 'account' });
+        const settled = !same && _settleStale(data);
+        if (_adoptSignedOut(data, { type: 'account' })) return;
+        if (settled) _write(data, { type: 'external' });
+        else if (!same) _emit({ type: 'account' });
       });
     }
     const data = _read();
-    if (_settleStale(data)) _write(data, { type: 'external' });
+    const settled = _settleStale(data);
+    if (!_adoptSignedOut(data, { type: 'account' }) && settled) _write(data, { type: 'external' });
   }
 
   function _reset() {
