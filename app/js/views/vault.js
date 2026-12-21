@@ -178,9 +178,8 @@ const VaultView = (() => {
      "Try again". */
   const _refreshBtn = (p, failed, what) => `<button type="button" class="btn btn-sm" data-key-refresh="${Utils.escAttr(p.id)}" aria-label="${Utils.escAttr(failed ? 'Try ' + what + ' again' : 'Refresh the models of ' + p.label)}">${failed ? 'Try again' : 'Refresh'}</button>`;
 
-  /* Under the list, a line says where a server's models are switched on
-     for the chat: the row says "2 models", and nothing else on this page
-     tells why the chat's menu does not have them yet. */
+  /* Under the list, a line says a server's models come on in the chat when
+     it is added (OwnKeys.addEndpoint), and where to switch them off or on. */
   // "2 models", or "1,000 of 1,234 models" for a server that lists more
   // than the app keeps.
   function _modelCount(g) {
@@ -212,7 +211,8 @@ const VaultView = (() => {
           <div class="vault-section-hdr"><h3 class="vault-section-title" aria-level="2">Your own servers</h3></div>
           <p class="vault-stacks-intro">Run models on this computer with Ollama, LM Studio or llama.cpp, or connect any server that speaks OpenAI's API, on your network or in the cloud. Requests go straight from this computer to the server. Nothing passes through La Forge, and there is nothing to pay us.</p>
           ${rows ? `<div class="vault-key-list">${rows}</div>
-          <p class="vault-subsection-note">To use a server's models in the chat, switch them on at the bottom of the <a href="#/models">Models page</a>, under "From your keys and servers". Code lists them all.</p>` : ''}
+          <p class="vault-subsection-note">A server's models are switched on in the chat when you add it. To switch any off or on, go to the bottom of the <a href="#/models">Models page</a>, under "From your keys and servers". Code lists them all.</p>
+          <p class="vault-subsection-note vault-server-added" role="status"></p>` : ''}
           <form class="vault-server-form" novalidate>
             <div class="vault-server-grid">
               <label class="vault-key-label" for="vault-server-kind">Server</label>
@@ -320,7 +320,7 @@ const VaultView = (() => {
             <h3 class="vault-section-title" aria-level="2">From your keys and servers</h3>
             <a class="btn btn-sm" href="${OwnKeys.KEYS_ROUTE}">Keys</a>
           </div>
-          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat. Code lists them all.</p>
+          <p class="vault-stacks-intro">Your keys stay on this computer. A La Forge model above can run on its maker's key instead of credit: pick "Pay with" on its card, and the maker bills you. These are the other models your keys and servers unlock; switch on the ones you want in the chat. A server's models start switched on when you add it. Code lists them all.</p>
           ${rows ? `<div class="intg-list-container vault-own-list">${rows}</div>`
             : `<p class="vault-subsection-note">${OwnKeys.models().length ? 'Every model your keys unlock is on La Forge\'s list above.' : 'Add a key or your own server (Ollama, LM Studio, llama.cpp) under Keys to use models on your own account.'}</p>`}
         </div>`;
@@ -613,6 +613,12 @@ const VaultView = (() => {
       form.querySelector('[name="key"]').value = '';
       if (!_showing(el)) return;
       render(el);
+      // A server that lists more than are switched on at once says which are.
+      const listed = out ? Math.max(Number(out.total) || 0, (out.models || []).length) : 0;
+      const added = el.querySelector('.vault-server-added');
+      if (added && out && out.on && listed > out.on) {
+        added.textContent = `${out.label || 'The server'} lists ${listed.toLocaleString('en-US')} models. The first ${out.on}, A to Z, are switched on in the chat; switch on others at the bottom of the Models page.`;
+      }
       [...el.querySelectorAll('[data-key-remove]')].find(b => b.dataset.keyRemove === (out && out.id))?.focus();
     } catch (e) {
       if (!form.isConnected) return;

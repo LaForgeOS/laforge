@@ -8,7 +8,8 @@
    Ids are 'byo:<provider>:<model>'. Code offers every own-key model in its
    model menu. Space and the prompt panel's model menu offer the ones the
    user switches on under "From your keys and servers" on the Models page, kept in
-   Utils.KEYS.ownModels on this computer only, like the keys.
+   Utils.KEYS.ownModels on this computer only, like the keys. A server's
+   models start switched on when it is added (addEndpoint); a key's start off.
 
    Keys are added and removed on the Models page: in a model's card or
    under Models › Keys (saveKey, removeKey; openKeys goes there).
@@ -258,6 +259,24 @@ const OwnKeys = (() => {
     _emit('switched');
   }
 
+  /* A server's models come on for the chat when it is added, so the user
+     can pick one there at once. Only then: a list read again (Refresh, the
+     app opening) switches nothing, and a model switched off stays off. A
+     server that lists a great many (a cloud router) brings the first
+     ON_AT_ADD, A to Z as the desktop app sorts them; the rest wait on the
+     Models page. One write and one event for them all. */
+  const ON_AT_ADD = 20;
+  function _switchOnAdded(provider, list) {
+    const ids = (Array.isArray(list) ? list : []).slice(0, ON_AT_ADD)
+      .map(m => m && typeof m.id === 'string' && m.id ? idFor(provider, m.id) : null).filter(Boolean);
+    if (!ids.length) return 0;
+    const was = _readOn();
+    const now = [...was, ...ids.filter(id => !was.includes(id))];
+    try { localStorage.setItem(Utils.KEYS.ownModels, JSON.stringify(now)); } catch { return 0; }
+    _emit('switched');
+    return ids.length;
+  }
+
   /** The switched-on models that can run now: their provider has a key and lists them. In switch-on order. */
   function switchedOn() {
     if (!available()) return [];
@@ -450,15 +469,18 @@ const OwnKeys = (() => {
   /* Adds a server that speaks OpenAI's chat API: one on this computer
      (Ollama, LM Studio, llama.cpp), on the user's network, or in the cloud.
      The desktop app checks it by listing its models and keeps the key, if
-     there is one, as it keeps the others. Rejects with { code, message }. */
+     there is one, as it keeps the others. Its models are switched on for
+     the chat (_switchOnAdded); the answer's `on` says how many. Rejects
+     with { code, message }. */
   async function addEndpoint({ label, base, key } = {}) {
     const llm = _llm();
     if (!llm || typeof llm.addEndpoint !== 'function') throw { code: 'ENODESKTOP', message: 'Update the La Forge desktop app to add your own servers.' };
     if (!String(base || '').trim()) throw { code: 'EINVAL', message: 'Enter the server\'s address first.' };
     const out = await llm.addEndpoint({ label: String(label || '').trim(), base: String(base).trim(), key: typeof key === 'string' ? key.trim() : '' });
+    const on = out && out.id ? _switchOnAdded(out.id, out.models) : 0;
     _emit('keys');
     await _reload(out && out.id);
-    return out;
+    return out ? { ...out, on } : out;
   }
 
   /** Whether this desktop app can add servers. */
@@ -500,7 +522,7 @@ const OwnKeys = (() => {
   return {
     EVENT, PREFIX, available, isOwnKey, idFor, parse, canSearch, load, reload: _reload, reading, groups, models, label, providerLabel,
     isOn, setOn, switchedOn, chat, openKeys, saveKey, removeKey, providerList, KEYS_ROUTE,
-    isCustom, isLocal, addEndpoint, canAddEndpoints, payNote,
+    isCustom, isLocal, addEndpoint, canAddEndpoints, payNote, ON_AT_ADD,
     payWith, setPayWith, twin, twinMaker, resolve, ready, blocked, unavailable, checked,
     canStream, effortOnKey, maxOnKey, chatStream,
     _test: { reset: _reset },

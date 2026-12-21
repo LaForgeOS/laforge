@@ -9301,6 +9301,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 /* Its link reads as part of the sentence, underlined: never the browser's own blue. */
 .vault-subsection-note a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
 .vault-subsection-note a:hover { color:var(--text); }
+.vault-server-added:empty { margin:0; }
 
 @media (max-width: 768px) {
   .vault-stack-grid { grid-template-columns: 1fr; }
