@@ -306,6 +306,121 @@
     map.packets = going;
   }
 
+  // ── The rows' pictures ───────────────────────────────────────────────
+  // One small picture to a row, drawn the same way: points of light that
+  // hold their places while light moves between them. Each is drawn from
+  // its middle, in units that shrink with the picture.
+  function mark(c, x, y, u, hue, heat) {
+    stamp(c, x * u, y * u, (64 + 50 * heat) * u, 0.5 + 0.4 * heat, hue);
+    stamp(c, x * u, y * u, 14 * u, 1, 'ink');
+    for (var k = 0; k < 30; k++) { var a = k * TURN / 30; stamp(c, (x + Math.cos(a) * 17) * u, (y + Math.sin(a) * 17) * u, 4.4 * u + 0.6, 0.8, hue); }
+  }
+  function comet(c, ax, ay, mx, my, bx, by, done, u, hue) {
+    for (var k = 0; k < 14; k++) {
+      var q = done - k * 0.024;
+      if (q < 0 || q > 1) continue;
+      var e = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2, f = 1 - e;
+      var x = (f * f * ax + 2 * f * e * mx + e * e * bx) * u, y = (f * f * ay + 2 * f * e * my + e * e * by) * u;
+      if (!k) { stamp(c, x, y, 40 * u, 0.8, hue); stamp(c, x, y, 13 * u, 1, 'ink'); }
+      else stamp(c, x, y, (11 - k * 0.5) * u, 0.7 * (1 - k / 14), hue);
+    }
+  }
+  function words(c, text, x, y, u) {
+    c.globalAlpha = 0.62; c.fillStyle = '#fff'; c.textAlign = 'center';
+    c.font = '500 ' + Math.max(9, 11.5 * u).toFixed(1) + 'px "Geist Mono", ui-monospace, monospace';
+    c.fillText(text, x * u, y * u);
+  }
+  var DRAW = {
+    // The source, read: lines of code as rows of lights. A reader's light
+    // goes through them line by line, and each line it has read gets a green light.
+    source: {
+      build: function (r) {
+        var lines = [], depth = [0, 1, 1, 2, 2, 1, 0, 0, 1, 1, 0];
+        for (var i = 0; i < depth.length; i++) {
+          var cells = [], at = depth[i] * 3, n = 2 + Math.floor(r() * 3);
+          for (var w = 0; w < n; w++) { var len = 2 + Math.floor(r() * 7); for (var k = 0; k < len && at < 40; k++) cells.push(at++); at += 1; }
+          lines.push(cells);
+        }
+        return lines;
+      },
+      paint: function (c, lines, now, u) {
+        var t = now % 9600, reader = t / 9600 * (lines.length + 3) - 0.5, rest = clamp((reader - lines.length - 0.4) / 1.6);
+        stamp(c, 0, 0, 520 * u, 0.16 + 0.12 * rest, 'sky');
+        for (var i = 0; i < lines.length; i++) {
+          var cells = lines[i], y = (i - (lines.length - 1) / 2) * 25, read = clamp(reader - i), last = cells[cells.length - 1];
+          for (var k = 0; k < cells.length; k++) {
+            var seen = cells[k] / (last + 1) < read;
+            stamp(c, (-190 + cells[k] * 8.6) * u, y * u, (seen ? 7.4 : 5.6) * u + 0.6, seen ? 0.95 : 0.42, seen ? (k % 5 ? 'ink' : 'sky') : 'sky');
+          }
+          if (read > 0 && read < 1) { var hx = -190 + read * (last + 1) * 8.6; stamp(c, hx * u, y * u, 46 * u, 0.7, 'lilac'); stamp(c, hx * u, y * u, 12 * u, 1, 'ink'); }
+          if (read >= 1) {
+            var born = clamp((reader - i - 1) * 3), tx = 196;
+            stamp(c, tx * u, y * u, 9 * u, born, 'mint');
+            stamp(c, tx * u, y * u, 30 * u, 0.4 * born, 'mint');
+          }
+        }
+      }
+    },
+    // Where models come from: four sources on the left, one chat on the
+    // right, and work arriving from each in turn.
+    models: {
+      build: function () { return [['your computer', 'mint'], ['your keys', 'sky'], ['any server', 'lilac'], ['hosted', 'warm']]; },
+      paint: function (c, from, now, u) {
+        var heat = 0, i, k;
+        stamp(c, 40 * u, 0, 520 * u, 0.2, 'lilac');
+        for (i = 0; i < from.length; i++) {
+          var y = (i - 1.5) * 74, done = (now / 3400 + i / from.length) % 1, on = Math.exp(-done * 5);
+          heat = Math.max(heat, done > 0.62 ? Math.exp(-(done - 0.62) * 9) : 0);
+          for (k = 1; k < 26; k++) { var q = k / 26, f = 1 - q; stamp(c, (f * f * -150 + 2 * f * q * 10 + q * q * 160) * u, (f * f * y + 2 * f * q * y) * u, 3.4 * u + 0.8, 0.22, 'ink'); }
+          if (done < 0.62) comet(c, -150, y, 10, y, 160, 0, done / 0.62, u, from[i][1]);
+          mark(c, -150, y - 6, u, from[i][1], on);
+          words(c, from[i][0], -150, y + 27, u);
+        }
+        // The chat: a bigger ring that takes whatever arrives.
+        stamp(c, 160 * u, 0, (150 + 70 * heat) * u, 0.5 + 0.4 * heat, 'lilac');
+        stamp(c, 160 * u, 0, 26 * u, 1, 'ink');
+        for (k = 0; k < 48; k++) { var a = k * TURN / 48 + (still ? 0 : now * 0.0002); stamp(c, (160 + Math.cos(a) * 34) * u, Math.sin(a) * 34 * u, (k % 4 ? 4.6 : 7) * u + 0.6, 0.85, k % 3 ? 'lilac' : 'sky'); }
+        words(c, 'your chat', 160, 62, u);
+      }
+    },
+    // Your apps: a ring of them round one chat. The chat asks one, and the
+    // answer comes back; then the next.
+    apps: {
+      build: function (r) { var hues = ['sky', 'lilac', 'mint', 'warm', 'rose'], out = []; for (var i = 0; i < 12; i++) out.push(hues[Math.floor(r() * hues.length)]); return out; },
+      paint: function (c, apps, now, u) {
+        var turn = now / 1500, active = Math.floor(turn) % apps.length, done = turn % 1, i, k;
+        stamp(c, 0, 0, 500 * u, 0.2, 'sky');
+        for (i = 0; i < apps.length; i++) {
+          var a = i * TURN / apps.length - Math.PI / 2, x = Math.cos(a) * 185, y = Math.sin(a) * 112, on = i === active ? Math.sin(done * Math.PI) : 0;
+          for (k = 2; k < 13; k++) stamp(c, x * k / 14 * u, y * k / 14 * u, 3.2 * u + 0.8, 0.16 + 0.5 * on, on > 0.05 ? apps[i] : 'ink');
+          // An app: four lights in a square, as an icon is.
+          stamp(c, x * u, y * u, (46 + 40 * on) * u, 0.35 + 0.5 * on, apps[i]);
+          for (k = 0; k < 4; k++) stamp(c, (x + (k % 2 ? 5 : -5)) * u, (y + (k < 2 ? -5 : 5)) * u, 8 * u, 0.95, k === i % 4 ? 'ink' : apps[i]);
+          if (i === active) {
+            if (done < 0.5) comet(c, 0, 0, x * 0.5, y * 0.5, x, y, done * 2, u, 'ink');
+            else comet(c, x, y, x * 0.5, y * 0.5, 0, 0, done * 2 - 1, u, apps[i]);
+          }
+        }
+        var pulse = Math.exp(-((done + 0.02) % 1) * 5);
+        stamp(c, 0, 0, (120 + 60 * pulse) * u, 0.55 + 0.35 * pulse, 'lilac'); stamp(c, 0, 0, 24 * u, 1, 'ink');
+        for (k = 0; k < 40; k++) { var b = k * TURN / 40; stamp(c, Math.cos(b) * 30 * u, Math.sin(b) * 30 * u, 4.6 * u + 0.6, 0.85, k % 3 ? 'lilac' : 'sky'); }
+      }
+    }
+  };
+  function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
+  var pics = [];
+  document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
+    var f = field(canvas), kind = DRAW[canvas.dataset.kind];
+    if (!f || !kind) return;
+    f.kind = kind; f.data = kind.build(seeded(20261230 + n));
+    pics.push(f);
+  });
+  function drawPic(f, now) {
+    begin(f);
+    f.ctx.translate(f.wide / 2, f.high / 2);
+    f.kind.paint(f.ctx, f.data, now, Math.min(f.wide / 480, f.high / 320));
+  }
+
   // ── One clock for both pictures ──────────────────────────────────────
   // They run only while on screen with the tab in front.
   var frame = 0, last = 0;
@@ -316,21 +431,24 @@
     last = now;
     if (forge && forge.seen && forge.wide) { drawForge(now, dt); any = true; }
     if (map && map.seen && map.wide) { drawMap(now, dt); any = true; }
+    pics.forEach(function (f) { if (f.seen && f.wide) { drawPic(f, now); any = true; } });
     if (any) frame = requestAnimationFrame(run); else last = 0;
   }
   function wake() { if (!still && !frame) { last = 0; frame = requestAnimationFrame(run); } }
   function place() {
-    placeForge(); placeMap();
-    if (!still) return wake();
+    placeForge(); placeMap(); pics.forEach(fit);
+    // A canvas is wiped when it is sized, so every picture is drawn once here, on screen or not.
+    if (!still) { var t0 = performance.now(); pics.forEach(function (f) { if (f.wide) drawPic(f, t0); }); if (map && map.wide) drawMap(t0, 0); return wake(); }
     // Held still: both pictures at rest.
     if (forge && forge.wide) { for (var t = 0; t < 7; t++) post(4000, 300 + t * 260); drawForge(4000, 0); }
     if (map && map.wide) drawMap(4000, 0);
+    pics.forEach(function (f) { if (f.wide) drawPic(f, 4200); });
   }
   place();
   window.addEventListener('resize', place);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
   if ('IntersectionObserver' in window) {
-    [forge, map].forEach(function (f) {
+    [forge, map].concat(pics).forEach(function (f) {
       if (f) new IntersectionObserver(function (e) { f.seen = e[0].isIntersecting; wake(); }, { rootMargin: '80px' }).observe(f.canvas);
     });
   }

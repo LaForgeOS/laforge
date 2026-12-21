@@ -371,3 +371,25 @@ main > section + section { margin-top: var(--gap); }
   html { scroll-behavior: auto; }
   .js [data-reveal]:not(.is-in), .js .term:not(.is-in) .term-lines li, .js .acronym:not(.is-in) span { opacity: 1; transform: none; }
 }
+
+/* ── The home page's rows ────────────────────────────────────────────────
+   One subject to a row: a few words beside a picture. The picture takes the
+   wider side, and the sides swap from one row to the next. */
+.feature { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
+.feature:nth-of-type(odd) { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); }
+.feature:nth-of-type(odd) > .feature-copy { order: 2; }
+.feature-copy > p { margin-top: 20px; font-size: 18px; line-height: 1.6; color: var(--mist); max-width: 30em; text-wrap: pretty; }
+.feature .actions { margin-top: 28px; }
+.feature .apps { margin-top: 26px; font-size: 15px; letter-spacing: 0; font-weight: 400; gap: 4px 16px; color: var(--mist); }
+.feature .apps li:nth-child(even) { color: var(--mist); }
+.pic { display: block; width: 100%; aspect-ratio: 3 / 2; }
+.feature .graph { margin: 0; display: grid; justify-items: center; gap: 8px; }
+.feature .log { width: 100%; }
+.pricing > h2 { margin-bottom: clamp(32px, 4vw, 56px); }
+.hero { padding-bottom: clamp(24px, 4vw, 56px); }
+.page { padding-top: clamp(56px, 8vw, 120px); }
+.page h1 { font-size: clamp(40px, 6vw, 84px); line-height: 1.02; letter-spacing: -0.045em; }
+@media (max-width: 900px) {
+  .feature, .feature:nth-of-type(odd) { grid-template-columns: minmax(0, 1fr); }
+  .feature:nth-of-type(odd) > .feature-copy { order: 0; }
+}
