@@ -108,7 +108,8 @@ describe('a server on this computer, with no key', () => {
     expect(url).toBe('http://localhost:11434/v1/chat/completions');
     expect(init.headers.authorization).toBeUndefined();
     const sent = JSON.parse(init.body);
-    expect(sent).toMatchObject({ model: 'llama3.2:latest', temperature: 0.3, max_tokens: 8192 });
+    expect(sent).toMatchObject({ model: 'llama3.2:latest', temperature: 0.3 });
+    expect(sent.max_tokens).toBeUndefined();
     expect(sent.reasoning_effort).toBeUndefined();
   });
 

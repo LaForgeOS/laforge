@@ -50,7 +50,7 @@ describe('effort, as each provider takes it', () => {
     expect(_anthropicBody('claude-opus-5-5', { messages: msgs, effort: 'medium' }).output_config).toEqual({ effort: 'medium' });
     const max = _anthropicBody('claude-opus-5-5', { messages: msgs, effort: 'max' }, { streamed: true });
     expect(max.output_config).toEqual({ effort: 'max' });
-    expect(max.max_tokens).toBe(32000);
+    expect(max.max_tokens).toBe(64000);
     expect(max.stream).toBe(true);
   });
 
