@@ -662,6 +662,53 @@
     }
   };
   function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
+  // ── Themes: the app's own voice-screen centerpieces, one at a time.
+  // Each fades in, listens, thinks and speaks, then gives way to the next.
+  // A press on a name shows that one and stops the stepping.
+  (function () {
+    var stage = document.querySelector('[data-themes]');
+    if (!stage || typeof ThemeCores === 'undefined') return;
+    var chips = [].slice.call(document.querySelectorAll('[data-theme-pick]'));
+    var at = -1, picked = false, shown = false, since = 0, timer = 0, raf = 0;
+    function show(n) {
+      at = n; since = performance.now();
+      var id = chips[n].getAttribute('data-theme-pick');
+      chips.forEach(function (c, k) { c.setAttribute('aria-pressed', k === n ? 'true' : 'false'); });
+      var put = function () {
+        stage.setAttribute('data-theme', id);
+        // The page allows no style attributes in markup, so each is set through the DOM.
+        stage.innerHTML = ThemeCores.html(id).replace(/ style="([^"]*)"/g, ' data-s="$1"');
+        [].forEach.call(stage.querySelectorAll('[data-s]'), function (el) {
+          el.getAttribute('data-s').split(';').forEach(function (pair) { var cut = pair.indexOf(':'); if (cut > 0) el.style.setProperty(pair.slice(0, cut).trim(), pair.slice(cut + 1).trim()); });
+          el.removeAttribute('data-s');
+        });
+        if (!still && stage.animate) stage.animate({ opacity: [0, 1] }, { duration: 700, easing: 'cubic-bezier(.2,0,.2,1)' });
+      };
+      if (!still && stage.firstChild && stage.animate) stage.animate({ opacity: [1, 0] }, { duration: 420, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).onfinish = function () { stage.getAnimations().forEach(function (a) { a.cancel(); }); put(); };
+      else put();
+    }
+    // One turn of talk: quiet, the user speaks, it thinks, it answers.
+    function voice(now) {
+      raf = 0;
+      if (!shown) return;
+      var t = (now - since) / 1000, state = t < 1 ? 'idle' : t < 2.8 ? 'listening' : t < 4 ? 'streaming' : t < 7 ? 'speaking' : 'idle';
+      var loud = state === 'listening' || state === 'speaking' ? clamp(0.42 + 0.3 * Math.sin(t * 9.1) + 0.2 * Math.sin(t * 23.7 + 1) + 0.12 * Math.sin(t * 4.3)) : 0;
+      if (stage.getAttribute('data-jv-state') !== state) stage.setAttribute('data-jv-state', state);
+      stage.style.setProperty('--jv-vol', loud.toFixed(3));
+      if (!picked && t > 7.8) show((at + 1) % chips.length);
+      else if (picked && t > 8.6) since = now;
+      raf = requestAnimationFrame(voice);
+    }
+    chips.forEach(function (c, n) { c.addEventListener('click', function () { picked = true; show(n); }); });
+    show(0);
+    if (still) { stage.setAttribute('data-jv-state', 'idle'); return; }
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (es) {
+      shown = es[0].isIntersecting;
+      if (shown && !raf) { since = performance.now(); raf = requestAnimationFrame(voice); }
+    }, { rootMargin: '80px' }).observe(stage);
+    else { shown = true; raf = requestAnimationFrame(voice); }
+  })();
+
   // The apps' own logos, one sheet of twelve, for the tags in the apps picture.
   var logos = new Image(), logosIn = false;
   logos.onload = function () { logosIn = true; if (still) pics.forEach(function (f) { if (f.wide) drawPic(f, 4200); }); };

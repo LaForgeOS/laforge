@@ -57,6 +57,12 @@
 /site.js
   Cache-Control: public, max-age=3600
 
+/theme-cores.css
+  Cache-Control: public, max-age=3600
+
+/theme-cores.js
+  Cache-Control: public, max-age=3600
+
 /assets/*
   Cache-Control: public, max-age=86400
 
