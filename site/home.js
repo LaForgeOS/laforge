@@ -1,8 +1,8 @@
 /* laforgeos.com front page: the two pictures in the hero and the scroll
    reveals. The page reads whole without this file: the models' names stand
    around NICE and the log shows the first scene's steps. With it, sections
-   fade in as they reach the screen, sparks fly off the forge behind the
-   mark, and the map plays NICE handing work between models, step by step,
+   fade in as they reach the screen, small lights rise behind the
+   headline, and the map plays NICE handing work between models, step by step,
    in a loop. Both pictures are drawn in points of light on a canvas, timed
    by the clock so a fast screen and a slow one move alike. People who ask
    their system for less motion get both pictures still and every section
@@ -77,83 +77,34 @@
     return ctx && glow.ink ? { canvas: canvas, ctx: ctx, seen: true } : null;
   }
 
-  // ── The forge: sparks behind the mark ────────────────────────────────
-  // Every few seconds the forge strikes: a fan of sparks leaves the mark,
-  // arcs out and falls, and a ring of light spreads on the floor under it.
-  // Between strikes, embers rise and drift.
-  var mark = document.querySelector('.hero-mark');
-  var forge = mark && field(document.querySelector('.hero-field'));
-  if (forge) { forge.sparks = []; forge.dust = []; forge.struck = -1e9; forge.next = 700; forge.due = 0; forge.random = seeded(20261221); }
+  // ── The drift: small lights rising behind the hero ──────────────────
+  // Soft points of light, spread evenly over the whole of the hero's top,
+  // each rising slowly and swaying a little as it goes. Nothing bursts.
+  var forge = field(document.querySelector('.hero-field'));
   function placeForge() {
     if (!forge || !fit(forge)) return;
-    var box = forge.canvas.getBoundingClientRect(), m = mark.getBoundingClientRect(), r = forge.random;
-    forge.ox = m.left + m.width / 2 - box.left; forge.oy = m.top + m.height / 2 - box.top;
-    forge.unit = Math.max(0.62, Math.min(1.2, forge.wide / 1100));
-    if (!forge.dust.length) for (var i = 0; i < 110; i++) forge.dust.push({ x: r(), y: r(), size: 2.5 + r() * 5, beat: r() * TURN, rise: 0.3 + r() });
-  }
-  function strike(now) {
-    var r = forge.random, u = forge.unit;
-    forge.struck = now;
-    for (var i = 0; i < 70; i++) {
-      var a = -Math.PI / 2 + (r() - 0.5) * 2.9, speed = (70 + r() * r() * 440) * u, pick = r();
-      forge.sparks.push({
-        x: forge.ox + (r() - 0.5) * 18 * u, y: forge.oy + (r() - 0.5) * 18 * u,
-        vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, age: 0, life: 1100 + r() * 2500, size: (8 + r() * 13) * u,
-        name: pick < 0.55 ? 'warm' : pick < 0.74 ? 'ink' : pick < 0.87 ? 'lilac' : pick < 0.95 ? 'sky' : 'rose'
+    // One light to each cell of a grid, placed anywhere inside its cell:
+    // even over the picture, with no rows to see.
+    var r = seeded(20261221), cell = Math.max(46, Math.min(68, forge.wide / 22));
+    var cols = Math.ceil(forge.wide / cell), rows = Math.ceil(forge.high / cell);
+    forge.dust = [];
+    for (var row = 0; row < rows; row++) for (var col = 0; col < cols; col++) {
+      var pick = r();
+      forge.dust.push({
+        x: (col + r()) / cols, y: (row + r()) / rows, size: 3 + r() * r() * 9, beat: r() * TURN,
+        rise: 0.35 + r() * 0.9, sway: 4 + r() * 10, name: pick < 0.7 ? 'ink' : pick < 0.82 ? 'lilac' : pick < 0.93 ? 'sky' : 'warm'
       });
     }
   }
-  function ember() {
-    var r = forge.random, u = forge.unit, pick = r();
-    forge.sparks.push({
-      x: forge.ox + (r() - 0.5) * 260 * u, y: forge.oy + (r() - 0.1) * 90 * u,
-      vx: (r() - 0.5) * 26 * u, vy: -(16 + r() * 44) * u, age: 0, life: 3000 + r() * 3400, size: (5 + r() * 8) * u,
-      name: pick < 0.6 ? 'warm' : pick < 0.85 ? 'lilac' : 'sky', floats: true, sway: r() * TURN
-    });
-  }
-  function stepForge(dt, now) {
-    var u = forge.unit, s = dt / 1000, slow = Math.exp(-1.5 * s), kept = [];
-    if (now >= forge.next) { strike(now); forge.next = now + 2600 + forge.random() * 1900; }
-    forge.due -= dt;
-    while (forge.due <= 0) { ember(); forge.due += 95; }
-    for (var i = 0; i < forge.sparks.length; i++) {
-      var p = forge.sparks[i];
-      p.age += dt;
-      if (p.age >= p.life) continue;
-      if (p.floats) p.vx += Math.sin(now * 0.0011 + p.sway) * 7 * u * s;
-      else { p.vy += 210 * u * s; p.vx *= slow; p.vy *= slow; }
-      p.x += p.vx * s; p.y += p.vy * s;
-      kept.push(p);
-    }
-    forge.sparks = kept;
-  }
   function drawForge(now) {
-    var c = forge.ctx, u = forge.unit, ox = forge.ox, oy = forge.oy, i, k;
+    var c = forge.ctx;
     begin(forge);
-    // Dust in the air, rising slowly.
-    for (i = 0; i < forge.dust.length; i++) {
-      var d = forge.dust[i], y = (((d.y - now * d.rise * 0.000006) % 1) + 1) % 1;
-      stamp(c, d.x * forge.wide, y * forge.high, d.size * 1.5, 0.16 + 0.26 * (0.5 + 0.5 * Math.sin(now * 0.0009 + d.beat)), 'ink');
-    }
-    // The glow of the work, hotter for a moment at each strike.
-    var since = now - forge.struck, heat = Math.exp(-since / 520);
-    stamp(c, ox, oy, (520 + 120 * heat) * u, 0.3 + 0.25 * heat, 'lilac');
-    stamp(c, ox, oy, (260 + 110 * heat) * u, 0.16 + 0.5 * heat, 'warm');
-    // The ring a strike sends out, lying flat.
-    if (since < 2400) {
-      var reach = (50 + 340 * (1 - Math.exp(-since / 640))) * u, fade = Math.pow(1 - since / 2400, 2);
-      for (k = 0; k < 72; k++) {
-        var a = k / 72 * TURN;
-        stamp(c, ox + Math.cos(a) * reach, oy + Math.sin(a) * reach * 0.3, (7 + 3 * Math.sin(a)) * u, 0.85 * fade * (0.6 + 0.4 * Math.sin(a)), k % 3 ? 'lilac' : 'warm');
-      }
-    }
-    for (i = 0; i < forge.sparks.length; i++) {
-      var p = forge.sparks[i], t = p.age / p.life, left = Math.pow(1 - t, 1.6), born = Math.min(1, p.age / 180);
-      if (p.floats) { stamp(c, p.x, p.y, p.size * 2.2, 0.7 * left * born, p.name); continue; }
-      stamp(c, p.x, p.y, p.size * 2.4, 0.95 * left, p.name);
-      stamp(c, p.x, p.y, p.size, left, 'ink');
-      // A short tail back along its path.
-      for (k = 1; k < 5; k++) stamp(c, p.x - p.vx * k * 0.02, p.y - p.vy * k * 0.02, p.size * (2 - k * 0.3), 0.5 * left * (1 - k / 5), p.name);
+    for (var i = 0; i < forge.dust.length; i++) {
+      var d = forge.dust[i], y = (((d.y - now * d.rise * 0.0000075) % 1) + 1) % 1;
+      var x = d.x * forge.wide + Math.sin(now * 0.00022 * d.rise + d.beat) * d.sway;
+      // Each one fades in at the bottom and out at the top, so none pops.
+      var edge = Math.min(1, y * 7, (1 - y) * 7);
+      stamp(c, x, y * forge.high, d.size, (0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.0008 + d.beat))) * edge, d.name);
     }
   }
 
@@ -265,7 +216,7 @@
     if (document.hidden) { last = 0; return; }
     var dt = last ? Math.min(50, now - last) : 16, any = false;
     last = now;
-    if (forge && forge.seen && forge.wide) { stepForge(dt, now); drawForge(now); any = true; }
+    if (forge && forge.seen && forge.wide) { drawForge(now); any = true; }
     if (map && map.seen && map.wide) { drawMap(now, dt); any = true; }
     if (any) frame = requestAnimationFrame(run); else last = 0;
   }
@@ -273,8 +224,8 @@
   function place() {
     placeForge(); placeMap();
     if (!still) return wake();
-    // Held still: one strike caught half a second on, and the map at rest.
-    if (forge && forge.wide) { forge.sparks = []; forge.random = seeded(20261221); strike(0); for (var t = 16; t <= 480; t += 16) stepForge(16, t); drawForge(480); }
+    // Held still: both pictures at rest.
+    if (forge && forge.wide) drawForge(4000);
     if (map && map.wide) drawMap(4000, 0);
   }
   place();
