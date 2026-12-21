@@ -377,3 +377,24 @@ describe('the start-up check of the stored account', () => {
     expect(State.get('user')).toBeNull();
   });
 });
+
+describe('the banner stack', () => {
+  it('follows its whole height, the padding the iPhone app gives the status bar included', () => {
+    document.getElementById('app-banners')?.remove();
+    const watched = [];
+    const Real = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; watched.push(this); } observe(el, opts) { this.el = el; this.opts = opts; } disconnect() {} };
+    onTestFinished(() => { globalThis.ResizeObserver = Real; document.getElementById('app-banners')?.remove(); document.documentElement.style.removeProperty('--app-banner-height'); });
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    State.set('guestMode', false);
+    fire(null, 'SIGNED_OUT');
+    const stack = document.getElementById('app-banners');
+    const ro = watched.find(w => w.el === stack);
+    // A content box would miss the status bar's room arriving as padding.
+    expect(ro.opts).toEqual({ box: 'border-box' });
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, get: () => 107 });
+    ro.fn([]);
+    expect(document.documentElement.style.getPropertyValue('--app-banner-height')).toBe('107px');
+  });
+});
