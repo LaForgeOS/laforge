@@ -46,7 +46,9 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: calc(var(--head) + 24px); background: var(--bg); }
+/* Without the script a link to a place on the page glides there; with it (site.js) the page fades instead. */
+html:not(.js) { scroll-behavior: smooth; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--head) + 24px); background: var(--bg); }
 html.nav-lock { overflow: hidden; }
 body {
   margin: 0;
@@ -417,3 +419,6 @@ main li { text-wrap: pretty; }
   .feature-copy > p { font-size: 17px; }
 }
 .repo li { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); align-items: baseline; }
+
+/* A place the page jumped to takes focus without a ring; it is not a control. */
+main [tabindex="-1"]:focus { outline: none; }
