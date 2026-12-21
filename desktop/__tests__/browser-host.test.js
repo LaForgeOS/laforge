@@ -5,7 +5,7 @@ import { EventEmitter } from 'events';
 
 const require = createRequire(import.meta.url);
 const B = require('../browser-host.js');
-const { normalizeUrl, isWebUrl, hostOf, parseKey, cleanBounds, pageSnapshot, pageLocate, pageScroll, pageField, pageChoose, pagePick, pageUnpick, createBrowser } = B;
+const { normalizeUrl, isWebUrl, hostOf, parseKey, cleanBounds, pageSnapshot, pageLocate, pageScroll, pageField, pageChoose, pagePick, pageUnpick, createBrowser, dialogLine } = B;
 
 describe('normalizeUrl', () => {
   it('turns what people type into http(s) addresses', () => {
@@ -1792,7 +1792,7 @@ describe('input sent through the DevTools protocol', () => {
   });
   afterEach(() => { vi.useRealTimers(); Object.defineProperty(process, 'platform', platform); });
 
-  it('gives up on a click the page never answers (an alert its handler opened), so the turn goes on', async () => {
+  it('gives up on a click the page never answers (a print dialog its handler opened), so the turn goes on', async () => {
     vi.useFakeTimers();
     hang = (m, p) => p.type === 'mouseReleased';
     const clicked = b.click('1').catch(e => e);
@@ -1801,7 +1801,7 @@ describe('input sent through the DevTools protocol', () => {
     expect(e).toMatchObject({ code: 'ETIMEDOUT' });
     // The click went out: told so, the agent does not click a second time
     // once the dialog is answered.
-    expect(e.message).toBe('The click was sent, but the page has not answered it in 10 seconds. It is probably showing a dialog (an alert, a confirm, a print dialog) that the user has to answer. Do not click again: ask the user to answer it, then read the page.');
+    expect(e.message).toBe('The click was sent, but the page has not answered it in 10 seconds. It is probably showing a dialog (a print dialog, say) that the user has to answer. Do not click again: ask the user to answer it, then read the page.');
   });
 
   it('lets the button go when the page never answers the press itself, and says the click was sent', async () => {
@@ -2371,5 +2371,130 @@ describe('a page that has arrived', () => {
     b.open('example.com/two');
     await vi.advanceTimersByTimeAsync(0);
     expect(first).toMatchObject({ pending: 'https://example.com/two' });
+  });
+});
+
+describe('dialogLine', () => {
+  it('says what the page asked and how it was answered', () => {
+    expect(dialogLine('alert', 'Saved!')).toBe('The page showed an alert: "Saved!". It was closed.');
+    expect(dialogLine('confirm', 'Delete this?')).toBe('The page asked to confirm: "Delete this?". It was answered Cancel.');
+    expect(dialogLine('prompt', 'Your name?')).toBe('The page asked for text: "Your name?". It was answered Cancel, with no text.');
+    expect(dialogLine('prompt-unsupported')).toMatch(/^The page called prompt\(\), which this browser does not support/);
+    expect(dialogLine('beforeunload')).toBe('The page asked to be stayed on ("leave this page?"). It was left.');
+    expect(dialogLine('alert', '')).toBe('The page showed an alert with no message. It was closed.');
+    expect(dialogLine('something-else', 'x')).toBeNull();
+  });
+
+  it('keeps a long message short and on one line', () => {
+    const line = dialogLine('alert', 'Line one\n\n  line two ' + 'x'.repeat(500));
+    const quoted = JSON.parse(line.slice(line.indexOf('"'), line.lastIndexOf('"') + 1));
+    expect(quoted.length).toBe(200);
+    expect(quoted.startsWith('Line one line two x')).toBe(true);
+    expect(quoted.endsWith('…')).toBe(true);
+    // Quotes in the page's words stay inside the quoted part.
+    expect(dialogLine('confirm', 'Say "yes"')).toBe('The page asked to confirm: "Say \\"yes\\"". It was answered Cancel.');
+  });
+});
+
+describe('the page\'s dialogs', () => {
+  let f, b, c;
+  beforeEach(async () => {
+    B._resetSession();
+    f = fakes();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1 });
+    await b.open('example.com');
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    c = f.views[0].webContents;
+  });
+  // Electron's own event for a dialog in the page, with the callback its
+  // built-in handler answers.
+  const dialog = (type, message) => { const answer = vi.fn(); c.emit('-run-dialog', { dialogType: type, messageText: message, defaultPromptText: '', frame: { url: c.url } }, answer); return answer; };
+
+  it('has Electron answer them at once instead of showing them', () => {
+    expect(f.views[0].opts.webPreferences).toMatchObject({ disableDialogs: true, safeDialogs: true });
+    // A page that closes itself gets a new view, which answers them the same way.
+    c.closed = true;
+    c.emit('destroyed');
+    return b.open('example.com/again').then(() => {
+      expect(f.views[1].opts.webPreferences.disableDialogs).toBe(true);
+    });
+  });
+
+  it('tells the agent of them in its next result, once, and leaves the answering to Electron', async () => {
+    const answers = [dialog('alert', 'Saved!'), dialog('confirm', 'Delete this?'), dialog('prompt', 'Your name?')];
+    // Electron's handler answers (with disableDialogs: at once); this one only listens.
+    for (const a of answers) expect(a).not.toHaveBeenCalled();
+    const r = await b.click('1');
+    expect(r.url).toBe('https://example.com/');
+    expect(r.dialogs).toEqual([
+      'The page showed an alert: "Saved!". It was closed.',
+      'The page asked to confirm: "Delete this?". It was answered Cancel.',
+      'The page asked for text: "Your name?". It was answered Cancel, with no text.',
+    ]);
+    expect((await b.read()).dialogs).toBeUndefined();
+  });
+
+  it('tells of them in every kind of result the agent gets', async () => {
+    const calls = {
+      open: () => b.open('example.com/next', { keepKeyboard: true }),
+      back: () => b.back({ keepKeyboard: true }),
+      read: () => b.read(),
+      click: () => b.click('1'),
+      type: () => b.type('1', 'hi'),
+      key: () => b.key('Enter'),
+      scroll: () => b.scroll('down'),
+      screenshot: () => b.screenshot(),
+    };
+    c.capturePage = vi.fn(async () => ({ isEmpty: () => false, getSize: () => ({ width: 800, height: 600 }), toJPEG: () => Buffer.from('jpg') }));
+    for (const [name, call] of Object.entries(calls)) {
+      dialog('alert', name);
+      const r = await call();
+      expect(r.dialogs, name).toEqual(['The page showed an alert: "' + name + '". It was closed.']);
+    }
+  });
+
+  it('keeps them for the agent while the user browses from the toolbar', async () => {
+    dialog('alert', 'Hi');
+    expect((await b.open('example.com/mine')).dialogs).toBeUndefined();
+    expect(b.back().dialogs).toBeUndefined();
+    expect(b.state().dialogs).toBeUndefined();
+    expect(f.notify.mock.calls.every(([st]) => st.dialogs === undefined)).toBe(true);
+    expect((await b.read()).dialogs).toEqual(['The page showed an alert: "Hi". It was closed.']);
+  });
+
+  it('keeps hearing them on the pages the browser goes on to', async () => {
+    c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'https://example.com/2' });
+    await b.open('example.com/2', { keepKeyboard: true });
+    dialog('confirm', 'Leave the form?');
+    expect((await b.read()).dialogs).toEqual(['The page asked to confirm: "Leave the form?". It was answered Cancel.']);
+  });
+
+  it('leaves a page that asks to be stayed on, and says so', async () => {
+    const e = { preventDefault: vi.fn() };
+    c.emit('will-prevent-unload', e);
+    expect(e.preventDefault).toHaveBeenCalled();
+    expect((await b.open('example.com/next', { keepKeyboard: true })).dialogs).toEqual(['The page asked to be stayed on ("leave this page?"). It was left.']);
+  });
+
+  it('tells of a prompt() the page got an error for (Electron does not support it)', async () => {
+    c.emit('console-message', { level: 'error', message: 'Uncaught Error: prompt() is not supported.', sourceId: 'https://example.com/', lineNumber: 3 });
+    // Said once, not for every other error the page logs.
+    c.emit('console-message', { level: 'error', message: 'Uncaught TypeError: x is undefined' });
+    c.emit('console-message', { level: 'info', message: 'Uncaught Error: prompt() is not supported.' });
+    expect((await b.read()).dialogs).toEqual(['The page called prompt(), which this browser does not support: the page got an error, not an answer.']);
+  });
+
+  it('counts the ones past the first few, and skips kinds it does not know', async () => {
+    dialog('beforeunload-ish', 'odd');
+    c.emit('-run-dialog', null);
+    for (let i = 1; i <= 8; i++) dialog('alert', 'n' + i);
+    const r = await b.read();
+    expect(r.dialogs).toHaveLength(6);
+    expect(r.dialogs[0]).toBe('The page showed an alert: "n1". It was closed.');
+    expect(r.dialogs[4]).toBe('The page showed an alert: "n5". It was closed.');
+    expect(r.dialogs[5]).toBe('The page showed 3 more dialogs, answered the same way.');
+    dialog('alert', 'n9');
+    dialog('alert', 'n10');
+    expect((await b.read()).dialogs).toHaveLength(2);
   });
 });
