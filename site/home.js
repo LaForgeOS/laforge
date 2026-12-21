@@ -154,7 +154,7 @@
     // The lines, in dots.
     for (i = 0; i < forge.links.length; i++) {
       var l = forge.links[i], dots = Math.max(8, Math.round(l.len / 15));
-      for (k = 1; k < dots; k++) { p = curve(l, k / dots); stamp(c, p[0], p[1], 3.2 * u + 1, 0.16 * dim, 'ink'); }
+      for (k = 1; k < dots; k++) { p = curve(l, k / dots); stamp(c, p[0], p[1], 3.2 * u + 1, (0.13 + 0.09 * Math.sin(k * 0.55 - now * 0.0016 + i * 1.3)) * dim, 'ink'); }
     }
 
     // Light on its way from one model to another.
@@ -162,7 +162,7 @@
     var going = [];
     for (i = 0; i < forge.packets.length; i++) {
       var pk = forge.packets[i], done = (now - pk.start) / pk.dur, from = pk.back ? pk.l.b : pk.l.a, to = pk.back ? pk.l.a : pk.l.b;
-      if (done >= 1 && !pk.landed) { pk.landed = true; to.heat = 1; }
+      if (done >= 1 && !pk.landed) { pk.landed = true; to.heat = 1; to.rang = now; }
       if (done > 1.35) continue;
       going.push(pk);
       var tone = from.local ? 'mint' : from.open ? 'sky' : 'lilac';
@@ -182,7 +182,10 @@
       n = forge.nodes[i];
       if (dt) n.heat *= Math.exp(-dt / 420);
       var hot = n.heat, hue = n.open ? 'sky' : 'lilac', a;
-      stamp(c, n.x, n.y, (74 + 50 * hot) * u, (0.42 + 0.4 * hot) * dim, hue);
+      stamp(c, n.x, n.y, (74 + 50 * hot + 7 * Math.sin(now * 0.0011 + i * 1.9)) * u, (0.42 + 0.4 * hot) * dim, hue);
+      // Something arrived: a ring opens out from the model and fades.
+      var rung = n.rang ? (now - n.rang) / 950 : 2;
+      if (rung < 1) { var out = 1 - Math.pow(1 - rung, 3); for (k = 0; k < 36; k++) { a = k * TURN / 36; stamp(c, n.x + Math.cos(a) * (22 + 34 * out) * u, n.y + Math.sin(a) * (22 + 34 * out) * u, 4 * u + 0.6, 0.7 * (1 - rung) * dim, hue); } }
       if (n.open) {
         // Weights you can see, and a ring with a way in.
         stamp(c, n.x, n.y, 7 * u, dim, 'ink');
@@ -247,6 +250,19 @@
       stamp(c, Math.cos(a) * RX * 0.56 * u, Math.sin(a) * RY * 0.56 * u, 4.5 * u + 1.5, 0.2 + 0.25 * (0.5 + 0.5 * Math.sin(a)), 'lilac');
     }
 
+    // A faint outer orbit, with a few lights going slowly round it.
+    for (k = 0; k < 110; k++) {
+      a = k / 110 * TURN;
+      var lit = Math.pow(Math.max(0, Math.cos(a * 1.5 - (still ? 1 : now * 0.00042))), 10);
+      stamp(c, Math.cos(a) * RX * 1.2 * u, Math.sin(a) * RY * 1.2 * u, (3 + 4 * lit) * u + 1, 0.08 + 0.5 * lit, lit > 0.3 ? 'sky' : 'ink');
+    }
+    // Each time NICE acts, a ring goes out from it toward the models.
+    var wave = (now - map.beat) / 1300;
+    if (wave > 0 && wave < 1) {
+      var reach = 1 - Math.pow(1 - wave, 3);
+      for (k = 0; k < 90; k++) { a = k / 90 * TURN; stamp(c, Math.cos(a) * (70 + (RX - 70) * reach) * u, Math.sin(a) * (70 + (RY - 70) * reach) * u, 5 * u + 1, 0.55 * (1 - wave), 'lilac'); }
+    }
+
     // NICE: a glow, a turning ball of lights, and a rim in its three colors.
     var R = 60 * u * (1 + 0.07 * pulse), turn = still ? 0.6 : now * 0.00034, tc = Math.cos(turn), ts = Math.sin(turn);
     stamp(c, 0, 0, (460 + 80 * pulse) * u, 0.45 + 0.3 * pulse, 'lilac');
@@ -276,6 +292,8 @@
       }
       stamp(c, x, y, (64 + 60 * heat) * u, (0.75 + 0.25 * heat) * dim, tone);
       stamp(c, x, y, (17 + 9 * heat) * u, dim, 'ink');
+      // A model at work wears a ring.
+      if (heat > 0.04) for (k = 0; k < 22; k++) { var hr = k * TURN / 22 - (still ? 0 : now * 0.0009); stamp(c, x + Math.cos(hr) * (21 + 7 * heat) * u, y + Math.sin(hr) * (21 + 7 * heat) * u, 4 * u + 1, 0.85 * heat * dim, k % 3 ? tone : 'ink'); }
       for (k = 0; k < 4; k++) {
         var round = (still ? 0 : now * 0.0011 * (i % 2 ? 1 : -1)) + k * TURN / 4 + i;
         stamp(c, x + Math.cos(round) * (12 + 5 * heat) * u, y + Math.sin(round) * (12 + 5 * heat) * u * 0.5, 5.5 * u + 1, 0.8 * dim, tone);
@@ -374,6 +392,7 @@
         dots(c, L, T, L, B, 40, u, 2.8, 0.5, 'sky'); dots(c, R, T, R, B, 40, u, 2.8, 0.5, 'sky');
         dots(c, L, T + 24, R, T + 24, 60, u, 2, 0.16, 'sky');
         stamp(c, (L + 16) * u, (T + 12) * u, 7 * u, 0.7, 'rose'); stamp(c, (L + 30) * u, (T + 12) * u, 7 * u, 0.7, 'warm'); stamp(c, (L + 44) * u, (T + 12) * u, 7 * u, 0.7, 'mint');
+        dots(c, -34, T + 12, 34, T + 12, 9, u, 3.4, 0.4, 'ink');
         // Once every line is read, a light runs round the frame.
         if (rest > 0 && rest < 1) {
           var round = 2 * (R - L) + 2 * (B - T);
@@ -394,7 +413,7 @@
             stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, (seen ? 7.2 : 5.4) * u + 0.6, seen ? 0.36 + 0.59 * fade : 0.36, bad ? 'rose' : seen ? cells[k][1] : 'sky');
             if (bad) stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, 20 * u, 0.5 * (0.6 + 0.4 * Math.sin(now * 0.012)), 'rose');
           }
-          if (read > 0 && read < 1) { var hx = X0 + read * (last + 1) * DX; stamp(c, hx * u, ly * u, 50 * u, 0.75, 'lilac'); stamp(c, hx * u, ly * u, 13 * u, 1, 'ink'); }
+          if (read > 0 && read < 1) { var hx = X0 + read * (last + 1) * DX; stamp(c, hx * u, ly * u, 50 * u, 0.75, 'lilac'); stamp(c, hx * u, ly * u, 13 * u, 1, 'ink'); if (still || Math.sin(now * 0.011) > -0.2) dots(c, hx + 9, ly - 7, hx + 9, ly + 7, 3, u, 4, 0.9, 'ink'); }
           if (read >= 1) {
             var born = clamp((reader - i - 1) * 3) * fade, fixed = i !== FLAW || reader - i > 2.6, sign = fixed ? 'mint' : 'rose';
             if (i === FLAW && fixed) born *= clamp((reader - i - 2.6) * 3) * 0.5 + 0.5;
@@ -418,11 +437,13 @@
         for (i = 0; i < from.length; i++) {
           var y = (i - 1.5) * 74, hue = from[i][1], done = (now / 5200 + i / from.length) % 1, out = done / 0.26, trip = (done - 0.3) / 0.42, since = done - 0.72;
           if (since >= 0 && since < best) { best = since; latest = hue; heat = Math.exp(-since * 7); }
-          var busy = out < 1 ? 0.5 * Math.sin(out * Math.PI) : trip > 0 && trip < 1 ? Math.sin(trip * Math.PI) : 0;
+          var busy = out < 1 ? 0.5 * Math.sin(out * Math.PI) : trip > 0 && trip < 1.26 ? Math.sin(trip / 1.26 * Math.PI) : 0;
           for (k = 1; k < 30; k++) { var q = k / 30, f = 1 - q; stamp(c, (f * f * SX + 2 * f * q * 20 + q * q * CX) * u, (f * f * y + 2 * f * q * y) * u, 3.2 * u + 0.8, 0.2 + 0.3 * busy, busy > 0.1 ? hue : 'ink'); }
           if (out < 1) comet(c, CX, 0, 20, y, SX, y, out, u, 'ink');
-          if (trip > 0 && trip < 1) comet(c, SX, y, 20, y, CX, 0, trip, u, hue);
-          var gx = SX, gy = y - 6, on = done > 0.26 && done < 0.72 ? Math.sin((done - 0.26) / 0.46 * Math.PI) : 0;
+          for (k = 0; k < 3; k++) { var part = trip - k * 0.13; if (part > 0 && part < 1) comet(c, SX, y, 20, y, CX, 0, part, u, hue); }
+          var rang = (done - 0.26) / 0.2;
+          if (rang > 0 && rang < 1) for (k = 0; k < 28; k++) { var ra = k * TURN / 28; stamp(c, (SX + Math.cos(ra) * (22 + 20 * rang)) * u, (y - 6 + Math.sin(ra) * (22 + 20 * rang)) * u, 4 * u + 0.6, 0.7 * (1 - rang), hue); }
+          var gx = SX, gy = y - 6, on = done > 0.26 && done < 0.83 ? Math.sin((done - 0.26) / 0.57 * Math.PI) : 0;
           stamp(c, gx * u, gy * u, (60 + 40 * on) * u, 0.45 + 0.4 * on, hue);
           if (i === 0) {
             // A computer: a screen and its stand.
@@ -460,7 +481,7 @@
     apps: {
       build: function (r) { var hues = ['sky', 'lilac', 'mint', 'warm', 'rose'], out = []; for (var i = 0; i < 12; i++) out.push([hues[i % 5], Math.floor(r() * 4)]); return out; },
       paint: function (c, apps, now, u) {
-        var N = apps.length, RX = 185, RY = 112, i, k, pulse = 0, tone = 'lilac';
+        var N = apps.length, RX = 185, RY = 112, i, k, pulse = 0, tone = 'lilac', ring = -1;
         stamp(c, 0, 0, 520 * u, 0.2, 'sky');
         motes(c, now, u, 11);
         for (k = 0; k < 120; k++) { var o = k * TURN / 120; stamp(c, Math.cos(o) * RX * u, Math.sin(o) * RY * u, 2.6 * u + 0.6, 0.16, 'ink'); }
@@ -474,7 +495,8 @@
           for (k = 2; k < 13; k++) stamp(c, x * k / 14 * u, y * k / 14 * u, 3.2 * u + 0.8, 0.14 + 0.5 * on, on > 0.05 ? hue : 'ink');
           // An app: four lights in a square, as an icon is, one of them white.
           var s = 5 + 2 * on, shape = (i + apps[i][1]) % 4, big = (8 + 3 * on) * u;
-          stamp(c, x * u, y * u, (46 + 50 * on) * u, 0.35 + 0.55 * on, hue);
+          stamp(c, x * u, y * u, (46 + 50 * on + 6 * Math.sin(now * 0.0013 + i * 2.1)) * u, 0.35 + 0.55 * on + 0.07 * Math.sin(now * 0.0013 + i * 2.1), hue);
+          if (done >= 0 && done < 0.3) ring = done / 0.3;
           if (shape === 0) for (k = 0; k < 4; k++) stamp(c, (x + (k % 2 ? s : -s)) * u, (y + (k < 2 ? -s : s)) * u, big, 0.95, k === apps[i][1] ? 'ink' : hue);
           else if (shape === 1) { for (k = 0; k < 4; k++) { var e4 = k * TURN / 4; stamp(c, (x + Math.cos(e4) * s * 1.5) * u, (y + Math.sin(e4) * s * 1.5) * u, big, 0.95, hue); } stamp(c, x * u, y * u, big, 1, 'ink'); }
           else if (shape === 2) for (k = 0; k < 3; k++) { for (var h = 0; h <= k + 1; h++) stamp(c, (x + (k - 1) * s * 1.4) * u, (y + s * 1.4 - h * s * 0.9) * u, big * 0.8, 0.95, h === k + 1 ? 'ink' : hue); }
@@ -484,6 +506,7 @@
           // The answer being found: a small ring opens at the app.
           if (done > 0.36 && done < 0.6) { var w = (done - 0.36) / 0.24; for (k = 0; k < 16; k++) { var e = k * TURN / 16; stamp(c, (x + Math.cos(e) * (10 + 18 * w)) * u, (y + Math.sin(e) * (10 + 18 * w)) * u, 4 * u, 0.8 * (1 - w), hue); } }
         }
+        if (ring >= 0) for (k = 0; k < 40; k++) { var rb = k * TURN / 40; stamp(c, Math.cos(rb) * (34 + 44 * ring) * u, Math.sin(rb) * (34 + 44 * ring) * u, 4 * u + 0.6, 0.6 * (1 - ring), 'lilac'); }
         stamp(c, 0, 0, (130 + 70 * pulse) * u, 0.5 + 0.4 * pulse, tone); stamp(c, 0, 0, 22 * u, 1, 'ink');
         for (k = 0; k < 44; k++) { var b = k * TURN / 44 + (still ? 0 : now * 0.00025); stamp(c, Math.cos(b) * 30 * u, Math.sin(b) * 30 * u, (k % 4 ? 4.4 : 7) * u + 0.6, 0.85, k % 4 ? 'lilac' : 'ink'); }
       }
