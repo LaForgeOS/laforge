@@ -12,8 +12,6 @@
 
   // ── Reveals ──────────────────────────────────────────────────────────
   var reveal = document.querySelectorAll('[data-reveal]');
-  var services = document.querySelectorAll('.services li');
-  for (var i = 0; i < services.length; i++) services[i].style.transitionDelay = (i * 35) + 'ms';
   if (still || !('IntersectionObserver' in window)) {
     for (var j = 0; j < reveal.length; j++) reveal[j].classList.add('is-in');
   } else {
@@ -68,7 +66,7 @@
 
   var NAMES = {
     claude: 'Claude Opus 5.5', qwen: 'qwen3-coder', gpt: 'GPT-6.1 Terra', mistral: 'mistral-small-4',
-    deepseek: 'DeepSeek V4.1', gemini: 'Gemini 3.5 Flash', gemma: 'gemma4', kimi: 'Kimi K3.1 Pro'
+    deepseek: 'DeepSeek V4.1 Flash', gemini: 'Gemini 4 Carbon', gemma: 'gemma4', kimi: 'Kimi K3.1 Pro'
   };
   // A step either sends work out to a model (to) or brings a model's work
   // back to NICE (from).
