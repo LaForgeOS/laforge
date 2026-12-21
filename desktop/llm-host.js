@@ -35,8 +35,9 @@
  * its name and address in endpoints.json beside the keys file, and its key,
  * when it has one, in the key store under the endpoint's id. Its models are
  * 'byo:<endpoint id>:<model>' and are called like OpenAI's, streamed. Plain
- * http is taken only for this computer and private network addresses, so
- * a key never crosses the internet unencrypted.
+ * http is taken only for this computer and the user's own network (private
+ * addresses, plain machine names, .local names), so a key never crosses
+ * the internet unencrypted.
  *
  * web_search: true (with no tools) has the model search the web with its
  * provider's own tool, as nice-ai does for NICE's models, on the user's
@@ -137,10 +138,13 @@ const ENDPOINT_ID = /^c[a-z0-9]{8}$/;
 
 /* Whether a host is this computer or a private network address, where
    plain http is acceptable: localhost, loopback, RFC 1918, link-local,
-   unique local IPv6, and .local / .lan / .home.arpa names. */
+   unique local IPv6, .local / .lan / .home.arpa names, and a plain machine
+   name with no dot (gpu-box), which a home or office network gives out
+   and the public internet doesn't. */
 function _isPrivateHost(hostname) {
   const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.home.arpa')) return true;
+  if (/^[a-z0-9_-]+$/.test(h)) return true;
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
   if (v4) {
     const [a, b] = [Number(v4[1]), Number(v4[2])];
@@ -161,15 +165,7 @@ function normalizeBase(input) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') fail('EINVAL', 'The address must start with http:// or https://.');
   if (u.username || u.password) fail('EINVAL', 'Put the key in the key field, not in the address.');
   if (u.protocol === 'http:' && !_isPrivateHost(u.hostname)) {
-    // A plain machine name (gpu-box) is most likely on the user's network,
-    // but the resolver may add a search domain and give it a public
-    // address, so it is not taken over plain http. It has no certificate
-    // either, so "use https" would be advice that can't be followed: say
-    // what does work.
-    if (!u.hostname.includes('.') && !u.hostname.includes(':')) {
-      fail('EINVAL', 'La Forge can\'t tell that "' + u.hostname + '" is on your own network. Use the server\'s IP address or its .local name (' + u.hostname + '.local).');
-    }
-    fail('EINVAL', 'Use https:// for a server outside this computer and your own network, so nothing is sent unencrypted.');
+    fail('EINVAL', 'Use https:// for a server outside this computer and your own network, so nothing is sent unencrypted. Over http, use localhost, a private IP address, a machine name like gpu-box, or a .local name.');
   }
   let pathname = u.pathname.replace(/\/+$/, '');
   if (!pathname) pathname = '/v1';

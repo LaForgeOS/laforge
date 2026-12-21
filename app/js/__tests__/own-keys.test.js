@@ -140,6 +140,23 @@ describe('OwnKeys', () => {
     expect(OwnKeys.canSearch('byo:cabc12345:llama3.2:latest')).toBe(false);
   });
 
+  it('counts a server on the user\'s own network as local, as the desktop app takes it over http', async () => {
+    const llm = fakeLlm();
+    const base = llm.providers.getMockImplementation();
+    const servers = { cbox00001: 'http://gpu-box:11434/v1', clan00002: 'http://gpu-box.local:11434/v1', cip000003: 'http://192.168.1.20:11434/v1', cpub00004: 'https://gpu-box.example.com/v1', cpub00005: 'https://openrouter.ai/api/v1' };
+    llm.providers.mockImplementation(async () => [
+      ...(await base()),
+      ...Object.entries(servers).map(([id, b]) => ({ id, label: id, hasKey: true, custom: true, base: b, keyed: false })),
+    ]);
+    window.NiceDesktop = { llm };
+    await OwnKeys.load();
+    expect(OwnKeys.isLocal('cbox00001')).toBe(true);
+    expect(OwnKeys.isLocal('clan00002')).toBe(true);
+    expect(OwnKeys.isLocal('cip000003')).toBe(true);
+    expect(OwnKeys.isLocal('cpub00004')).toBe(false);
+    expect(OwnKeys.isLocal('cpub00005')).toBe(false);
+  });
+
   it('adds a server through the desktop app, then reads its models; an older app says to update', async () => {
     window.NiceDesktop = { llm: fakeLlm() };
     expect(OwnKeys.canAddEndpoints()).toBe(false);
