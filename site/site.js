@@ -71,9 +71,9 @@
     if (busy) return;
     if (still.matches) { arrive(target, url.hash); return; }
     busy = true;
-    fade(0, 170, 'cubic-bezier(.4,0,1,1)').then(function () {
+    fade(0, 360, 'cubic-bezier(.4,0,.6,1)').then(function () {
       arrive(target, url.hash);
-      return fade(1, 420, 'cubic-bezier(0,0,.2,1)');
+      return fade(1, 760, 'cubic-bezier(.2,0,.2,1)');
     }).catch(function () {}).then(function () { clear(); busy = false; });
   });
   // Back and forward between places on the page jump, as the fade did.
@@ -83,6 +83,6 @@
   });
   // Arriving from another page part way down: fade in there.
   if (location.hash.length > 1 && !still.matches && document.getElementById(decodeURIComponent(location.hash.slice(1)))) {
-    parts.forEach(function (part) { part.animate({ opacity: [0, 1] }, { duration: 420, easing: 'cubic-bezier(0,0,.2,1)' }); });
+    parts.forEach(function (part) { part.animate({ opacity: [0, 1] }, { duration: 760, easing: 'cubic-bezier(.2,0,.2,1)' }); });
   }
 })();
