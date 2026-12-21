@@ -111,12 +111,12 @@
     }
     // The arch, centred on the headline and reaching up to under the bar.
     var box = forge.canvas.getBoundingClientRect(), h = title ? title.getBoundingClientRect() : box;
-    var phone = forge.wide < 620, mx = forge.wide / 2, my = h.top + h.height / 2 - box.top;
-    var rx = Math.min(forge.wide * 0.42, 600), ry = Math.max(120, my - (phone ? 92 : 104));
+    var phone = forge.wide < 620, mx = forge.wide / 2, my = (phone ? h.top - 10 : h.top + h.height / 2) - box.top;
+    var rx = Math.min(forge.wide * 0.42, 600), ry = Math.max(phone ? 60 : 120, my - (phone ? 88 : 104));
     forge.unit = Math.max(0.62, Math.min(1.15, forge.wide / 1200));
     forge.dim = phone ? 0.6 : 1;
     forge.nodes = KINDS.map(function (k, n) {
-      var a = (205 - n * 230 / (KINDS.length - 1)) * Math.PI / 180;
+      var a = (phone ? 186 - n * 192 / (KINDS.length - 1) : 205 - n * 230 / (KINDS.length - 1)) * Math.PI / 180;
       return { x: mx + Math.cos(a) * rx, y: my - Math.sin(a) * ry, local: k[0] === 'local', open: k[1] === 'open', heat: 0, turn: r() * TURN };
     });
     // Every model has a line to the next few along the arch, and some reach
@@ -415,15 +415,16 @@
         }
         for (i = 0; i < lines.length; i++) {
           var cells = lines[i], ly = T + 44 + i * STEP, read = clamp(reader - i), last = cells[cells.length - 1][0];
-          stamp(c, (L + 18) * u, ly * u, 4 * u + 0.6, read >= 1 ? 0.7 : 0.3, read >= 1 ? 'mint' : 'sky');
+          stamp(c, (L + 18) * u, ly * u, 4.4 * u + 0.6, read >= 1 ? 0.8 : 0.45, read >= 1 ? 'mint' : 'sky');
+          for (k = 0; k < cells[0][0]; k += 3) dots(c, X0 + k * DX, ly - 8, X0 + k * DX, ly + 8, 3, u, 2.4, 0.22, 'sky');
           // The line being read lies in a band of light.
           if (read > 0 && read < 1) { c.globalAlpha = 0.3; c.drawImage(glow.lilac, (L + 30) * u, (ly - 13) * u, (R - L - 40) * u, 26 * u); }
           for (k = 0; k < cells.length; k++) {
             var seen = cells[k][0] / (last + 1) < read, mend = i === FLAW ? clamp((reader - i - 1.2) / 1.4) : 1, bad = i === FLAW && seen && k > cells.length - 6 && mend < 1;
-            stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, (seen ? 7.2 : 5.4) * u + 0.6, seen ? 0.36 + 0.59 * fade : 0.36, bad ? 'rose' : seen ? cells[k][1] : 'sky');
+            stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, (seen ? 7.4 : 6.2) * u + 0.6, seen ? 0.52 + 0.46 * fade : 0.52, bad ? 'rose' : seen ? cells[k][1] : 'sky');
             if (bad) stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, 20 * u, 0.5 * (0.6 + 0.4 * Math.sin(now * 0.012)), 'rose');
           }
-          if (read > 0 && read < 1) { var hx = X0 + read * (last + 1) * DX; stamp(c, hx * u, ly * u, 50 * u, 0.75, 'lilac'); stamp(c, hx * u, ly * u, 13 * u, 1, 'ink'); if (still || Math.sin(now * 0.011) > -0.2) dots(c, hx + 9, ly - 7, hx + 9, ly + 7, 3, u, 4, 0.9, 'ink'); }
+          if (read > 0 && read < 1) { var hx = X0 + read * (last + 1) * DX; stamp(c, hx * u, ly * u, 50 * u, 0.75, 'lilac'); stamp(c, hx * u, ly * u, 13 * u, 1, 'ink'); dots(c, hx + 9, ly - 7, hx + 9, ly + 7, 3, u, 4, still ? 0.9 : 0.55 + 0.4 * Math.sin(now * 0.006), 'ink'); }
           if (read >= 1) {
             var born = clamp((reader - i - 1) * 3) * fade, fixed = i !== FLAW || reader - i > 2.6, sign = fixed ? 'mint' : 'rose';
             if (i === FLAW && fixed) born *= clamp((reader - i - 2.6) * 3) * 0.5 + 0.5;
@@ -488,7 +489,7 @@
         for (row = 0; row < 3; row++) for (col = 0; col < 9; col++) {
           if (row === 2 && col > 5) continue;
           var has = clamp((wrote - row) * 9 - col) * clamp((3 - wrote) * 6);
-          stamp(c, (CX - 34 + col * 8.5) * u, (90 + row * 11) * u, 5 * u + 0.6, 0.14 + 0.8 * has, has > 0.05 ? (col % 4 ? 'ink' : latest) : 'ink');
+          stamp(c, (CX - 34 + col * 8.5) * u, (90 + row * 11) * u, 5.8 * u + 0.6, 0.24 + 0.74 * has, has > 0.05 ? (col % 4 ? 'ink' : latest) : 'ink');
         }
       }
     },
@@ -538,7 +539,8 @@
       paint: function (c, d, now, u, f) {
         var X = -f.wide / 2 / u + 8, A = X + 6, B = X + 122, k, t = (now / 2600) % 1, go = t < 0.5 ? t * 2 : 2 - t * 2;
         dots(c, A, 0, B, 0, 16, u, 3, 0.25, 'ink');
-        comet(c, t < 0.5 ? A : B, 0, (A + B) / 2, -14, t < 0.5 ? B : A, 0, t < 0.5 ? t * 2 : t * 2 - 1, u * 0.7, 'mint');
+        var leg = t < 0.5 ? t * 2 : t * 2 - 1; leg = leg * leg * (3 - 2 * leg);
+        comet(c, t < 0.5 ? A : B, 0, (A + B) / 2, -14, t < 0.5 ? B : A, 0, leg, u * 0.7, t < 0.5 ? 'mint' : 'lilac');
         stamp(c, A * u, 0, 44 * u, 0.5 + 0.3 * (1 - go), 'mint'); stamp(c, B * u, 0, 44 * u, 0.5 + 0.3 * go, 'lilac');
         for (k = 0; k < 16; k++) { var a = k * TURN / 16; stamp(c, (A + Math.cos(a) * 11) * u, Math.sin(a) * 11 * u, 3.6 * u + 0.6, 0.85, 'mint'); stamp(c, (B + Math.cos(a) * 11) * u, Math.sin(a) * 11 * u, 3.6 * u + 0.6, 0.85, 'lilac'); }
         stamp(c, A * u, 0, 9 * u, 1, 'ink'); stamp(c, B * u, 0, 9 * u, 1, 'ink');
