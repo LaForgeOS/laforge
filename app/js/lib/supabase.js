@@ -28,6 +28,30 @@ const SB = (() => {
     window.addEventListener('offline', () => { _online = false; });
   }
 
+  // An auth error that says nothing of the session: the server wasn't
+  // reached, or failed. Its answers in the 400s (bad or missing session,
+  // a user gone) are what count as signed out.
+  function _unreachable(err) {
+    if (!_online || (typeof navigator !== 'undefined' && navigator.onLine === false)) return true;
+    if (!err) return false;
+    if (err.name === 'AuthRetryableFetchError') return true;
+    const status = Number(err.status);
+    if (status >= 500) return true;
+    if (status >= 400 && status < 500) return false;
+    return typeof Utils !== 'undefined' && Utils.isNetworkError ? Utils.isNetworkError(err) : false;
+  }
+
+  // The account of the session kept on this device ('nice-auth'), read
+  // as stored: the client's own read refreshes a run-out token first,
+  // and gives nothing when it can't.
+  function _storedUser() {
+    try {
+      const v = JSON.parse(localStorage.getItem('nice-auth') || 'null');
+      const s = v && (v.currentSession || v);
+      return s && s.user && s.user.id ? s.user : null;
+    } catch { return null; }
+  }
+
   function client() {
     if (!_client && typeof supabase !== 'undefined') {
       _client = supabase.createClient(URL, KEY, {
@@ -156,6 +180,29 @@ const SB = (() => {
       } catch {
         return null;
       }
+    },
+
+    /**
+     * The signed-in account, asked of the server: { user, reachable }.
+     * Only the server saying the session is no good (an answer in the 400s,
+     * a session gone) signs the account out. When the server can't be
+     * asked (offline, or it fails) the account stored on this device
+     * stands, with reachable false, even when its token has run out: the
+     * client refreshes it once the server answers again.
+     */
+    async checkUser() {
+      const c = client();
+      if (!c) return { user: null, reachable: true };
+      let error = null;
+      try {
+        const res = await c.auth.getUser();
+        const user = res && res.data && res.data.user;
+        if (user) return { user, reachable: true };
+        error = res && res.error;
+        if (!error) return { user: null, reachable: true };
+      } catch (e) { error = e; }
+      if (!_unreachable(error)) return { user: null, reachable: true };
+      return { user: _storedUser(), reachable: false };
     },
 
     async getSession() {

@@ -335,3 +335,45 @@ describe('a session that was not to be remembered', () => {
     expect(Notify.toast).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the start-up check of the stored account', () => {
+  const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+
+  it('keeps a signed-in account when opened offline, and checks it again once online', async () => {
+    let answer = { user: A, reachable: false };
+    SB.auth.checkUser = vi.fn(async () => answer);
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    await flush();
+    expect(State.get('user')).toEqual(A);
+    // Back online, the server now says the session is no good.
+    answer = { user: null, reachable: true };
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(SB.auth.checkUser).toHaveBeenCalledTimes(2);
+    expect(State.get('user')).toBeNull();
+  });
+
+  it('shows the stored account when the client has not shown it yet', async () => {
+    SB.auth.checkUser = vi.fn(async () => ({ user: A, reachable: false }));
+    start({ stored: true });
+    await flush();
+    expect(State.get('user')).toEqual(A);
+  });
+
+  it('never puts the stored account in place of another', async () => {
+    SB.auth.checkUser = vi.fn(async () => ({ user: A, reachable: false }));
+    start({ stored: true });
+    fire(B, 'SIGNED_IN');
+    await flush();
+    expect(State.get('user')).toEqual(B);
+  });
+
+  it('signs out when the server answers that the session is no good', async () => {
+    SB.auth.checkUser = vi.fn(async () => ({ user: null, reachable: true }));
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    await flush();
+    expect(State.get('user')).toBeNull();
+  });
+});
