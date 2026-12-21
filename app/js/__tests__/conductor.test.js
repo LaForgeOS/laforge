@@ -173,7 +173,7 @@ describe('the conductor\'s tools', () => {
 
   it('is told its name, and that it only reads', () => {
     expect(Conductor.systemPrompt()).toMatch(/^You are NICE, the conductor/);
-    expect(Conductor.systemPrompt()).toMatch(/Neural Intelligent Command Engine/);
+    expect(Conductor.systemPrompt()).toMatch(/Neural Intelligence Command Engine/);
     Conductor.rename('Geordi');
     expect(Conductor.systemPrompt()).toMatch(/^You are Geordi, the conductor/);
     expect(Conductor.systemPrompt()).toMatch(/Answer to the name Geordi/);

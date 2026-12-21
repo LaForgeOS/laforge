@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Conductor
    The one assistant that sits above the chats: NICE, the Neural
-   Intelligent Command Engine, or whatever name its owner gave it. It has
+   Intelligence Command Engine, or whatever name its owner gave it. It has
    its own conversation (ChatStore.conductorChat) and tools that look
    across the account's projects and chats on this device: it lists them,
    reads a chat, sends a message into a chat for that chat's model to
@@ -372,7 +372,7 @@ const Conductor = (() => {
     const n = name();
     const voice = !!(opts && opts.voice);
     return 'You are ' + n + ', the conductor in La Forge, an app where people chat with AI models. '
-      + (n === DEFAULT ? 'NICE stands for Neural Intelligent Command Engine. ' : 'Answer to the name ' + n + '. ')
+      + (n === DEFAULT ? 'NICE stands for Neural Intelligence Command Engine. ' : 'Answer to the name ' + n + '. ')
       + 'The user keeps projects, each holding chats, and every chat is a conversation with one AI model. '
       + 'You sit above them: you can list the projects and chats, read any chat, send a message into a chat for its model to answer, and start a new chat on a model you choose. '
       + 'So the user can ask you what is going on without opening each chat, and can have you put one model to work or pass one model\'s work to another. '
