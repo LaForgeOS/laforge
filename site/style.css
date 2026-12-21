@@ -500,6 +500,36 @@ main [tabindex="-1"]:focus { outline: none; }
 .plan:hover { border-top-color: rgba(255, 255, 255, .55); }
 /* The closing line stands on a horizon of light. */
 .final { position: relative; isolation: isolate; padding-bottom: clamp(96px, 9vw, 140px); }
+/* On wide screens the menu sits in the middle of the bar, whatever the widths of the logo and the buttons either side. */
+@media (min-width: 901px) {
+  /* Each side is at least as wide as what it holds, so on a narrow bar the buttons keep their shape and the menu gives up its centre instead. */
+  .top-in { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+  .top-actions .pill { white-space: nowrap; }
+  .top-in > .brand { justify-self: start; }
+  .top-in > .top-actions { justify-self: end; margin-left: 0; }
+}
+/* How it runs, start to finish: each row's picture, small, in order along a line.
+   A light runs the line from the first to the last. */
+.timeline { list-style: none; margin: clamp(48px, 6vw, 84px) 0 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.timeline li { position: relative; }
+.timeline a { display: grid; justify-items: center; padding: 0 6px; color: var(--mist); text-decoration: none; transition: color .25s; }
+.timeline a:hover { color: var(--text); }
+.pic-mini { width: 100%; aspect-ratio: 3 / 2; opacity: .9; transition: opacity .25s; }
+.timeline a:hover .pic-mini { opacity: 1; }
+.step-name { position: relative; margin-top: 30px; font-size: 13px; letter-spacing: 0; text-wrap: balance; }
+/* The line, with a node at each step. */
+.timeline li::before { content: ""; position: absolute; left: 0; right: 0; bottom: calc(1.5em + 15px); height: 1px; background: rgba(255, 255, 255, .16); }
+.timeline li:first-child::before { left: 50%; } .timeline li:last-child::before { right: 50%; }
+.timeline li::after { content: ""; position: absolute; left: 50%; bottom: calc(1.5em + 11px); width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #0b0b10; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55); animation: step-lit 9s linear infinite; }
+.timeline li:nth-child(2)::after { animation-delay: 1.5s; } .timeline li:nth-child(3)::after { animation-delay: 3s; } .timeline li:nth-child(4)::after { animation-delay: 4.5s; }
+.timeline li:nth-child(5)::after { animation-delay: 6s; } .timeline li:nth-child(6)::after { animation-delay: 7.5s; }
+@keyframes step-lit { 0%, 22%, 100% { background: #0b0b10; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55), 0 0 0 0 rgba(185, 163, 255, 0); } 6% { background: #fff; box-shadow: inset 0 0 0 1.5px #fff, 0 0 18px 4px rgba(185, 163, 255, .8); } }
+@media (max-width: 900px) { .timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 28px; }
+  .timeline li:nth-child(3)::before { right: 50%; } .timeline li:nth-child(4)::before { left: 50%; } }
+@media (max-width: 520px) { .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .timeline li:nth-child(3)::before, .timeline li:nth-child(4)::before { left: 0; right: 0; }
+  .timeline li:nth-child(even)::before { right: 50%; } .timeline li:nth-child(odd)::before { left: 50%; } .step-name { font-size: 12.5px; } }
+@media (prefers-reduced-motion: reduce) { .timeline li::after { animation: none; } }
 .final-field { position: absolute; z-index: -1; left: 0; top: -70px; width: 100%; height: calc(100% + 70px); aspect-ratio: auto;
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 92%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); -webkit-mask-composite: source-in;
   mask-image: linear-gradient(180deg, transparent, #000 30%, #000 92%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-composite: intersect; }

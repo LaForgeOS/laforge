@@ -351,7 +351,9 @@
       else stamp(c, x, y, (11 - k * 0.5) * u, 0.7 * (1 - k / 14), hue);
     }
   }
+  var tiny = false;
   function words(c, text, x, y, u) {
+    if (tiny) return;
     c.globalAlpha = 0.62; c.fillStyle = '#fff'; c.textAlign = 'center';
     c.font = '500 ' + Math.max(9, 11.5 * u).toFixed(1) + 'px "Geist Mono", ui-monospace, monospace';
     c.fillText(text, x * u, y * u);
@@ -518,7 +520,7 @@
           // The app is its own logo, standing in a ring of lights with a glow behind it for depth.
           // A light runs round the ring; at work the whole ring lights in the app's color.
           if (logosIn) {
-            var lg = Math.max(19 * u, 15), rr = Math.max(18.5 * u, lg * 0.95), px = x * u, py = y * u;
+            var lg = tiny ? 19 * u : Math.max(19 * u, 15), rr = Math.max(18.5 * u, lg * 0.95), px = x * u, py = y * u;
             // The request landing: a short white bloom on the logo.
             var land = done >= 0 ? Math.exp(-Math.pow((done - 0.42) / 0.05, 2)) : 0;
             // Two rings for depth: a near one of sixteen lights, every fourth white as the chat's is, and a faint far one that shows at work.
@@ -616,6 +618,48 @@
         }
       }
     }
+    ,
+    // The timeline's small pictures of the rows that are not canvases of their own.
+    // NICE: its ball of lights, two orbits, and the models round it, one at a time in touch.
+    conduct: {
+      build: function (r) { var ball = [], i; for (i = 0; i < 46; i++) { var a = r() * TURN, d = Math.sqrt(r()) * 40; ball.push([Math.cos(a) * d, Math.sin(a) * d, r(), r() * TURN]); } return ball; },
+      paint: function (c, ball, now, u) {
+        var k, i, RX = 190, RY = 112, tones = ['lilac', 'sky', 'mint', 'mint', 'lilac', 'sky', 'mint', 'sky'], turn = now / 1500, who = Math.floor(turn) * 3 % 8, part = turn % 1, spin = still ? 0 : now * 0.00006;
+        stamp(c, 0, 0, 420 * u, 0.3, 'lilac');
+        for (k = 0; k < 90; k++) { var o = k * TURN / 90; stamp(c, Math.cos(o) * RX * u, Math.sin(o) * RY * u, 3 * u + 0.6, 0.22, 'ink'); if (k % 2) stamp(c, Math.cos(o) * RX * 0.56 * u, Math.sin(o) * RY * 0.56 * u, 2.6 * u + 0.6, 0.16, 'ink'); }
+        for (i = 0; i < 8; i++) {
+          var a = i * TURN / 8 + 0.4 + spin, x = Math.cos(a) * RX, y = Math.sin(a) * RY, hot = i === who ? Math.sin(part * Math.PI) : 0;
+          stamp(c, x * u, y * u, (54 + 60 * hot) * u, 0.45 + 0.5 * hot, tones[i]); stamp(c, x * u, y * u, 13 * u, 1, 'ink');
+          if (hot > 0) { dots(c, x * 0.3, y * 0.3, x * 0.9, y * 0.9, 9, u, 4, 0.5 * hot, tones[i]); comet(c, part < 0.5 ? 0 : x, part < 0.5 ? 0 : y, x * 0.5, y * 0.5, part < 0.5 ? x : 0, part < 0.5 ? y : 0, part < 0.5 ? part * 2 : part * 2 - 1, u, part < 0.5 ? 'ink' : tones[i]); }
+        }
+        for (k = 0; k < ball.length; k++) stamp(c, ball[k][0] * u, ball[k][1] * u, (6 + 8 * ball[k][2]) * u, 0.4 + 0.5 * Math.sin(now * 0.002 + ball[k][3]), k % 3 ? (k % 2 ? 'sky' : 'lilac') : 'rose');
+        for (k = 0; k < 44; k++) { var rb = k * TURN / 44; stamp(c, Math.cos(rb) * 46 * u, Math.sin(rb) * 46 * u, 5 * u + 0.6, 0.85, k % 3 ? 'lilac' : 'rose'); }
+      }
+    },
+    // Code: a terminal. A prompt is typed, lines of work come one by one, and the last is a green pass.
+    term: {
+      build: function (r) { var rows = [], i; for (i = 0; i < 7; i++) rows.push([i ? 1 + Math.floor(r() * 2) : 0, 8 + Math.floor(r() * 16), i === 6 ? 'mint' : i === 3 ? 'rose' : i === 4 ? 'mint' : i ? 'ink' : 'lilac']); return rows; },
+      paint: function (c, rows, now, u) {
+        var L = -200, R = 200, T = -130, B = 130, t = (now % 9000) / 9000, typed = t * 9.4, fade = still ? 1 : clamp((1 - t) * 14), i, k;
+        if (still) typed = 9;
+        stamp(c, 0, 0, 520 * u, 0.22, 'lilac');
+        dots(c, L, T, R, T, 50, u, 3, 0.5, 'lilac'); dots(c, L, B, R, B, 50, u, 3, 0.5, 'lilac'); dots(c, L, T, L, B, 32, u, 3, 0.5, 'lilac'); dots(c, R, T, R, B, 32, u, 3, 0.5, 'lilac');
+        dots(c, L, T + 30, R, T + 30, 50, u, 2.2, 0.2, 'lilac');
+        stamp(c, (L + 20) * u, (T + 15) * u, 9 * u, 0.7, 'rose'); stamp(c, (L + 38) * u, (T + 15) * u, 9 * u, 0.7, 'warm'); stamp(c, (L + 56) * u, (T + 15) * u, 9 * u, 0.7, 'mint');
+        for (i = 0; i < rows.length; i++) {
+          var row = rows[i], y = T + 58 + i * 29, got = clamp(typed - i * 1.2), n = Math.round(row[1] * got), x0 = L + 30 + row[0] * 22;
+          if (i === 0) stamp(c, (L + 22) * u, y * u, 9 * u, 0.9 * fade, 'lilac');
+          for (k = 0; k < n; k++) stamp(c, (x0 + k * 13) * u, y * u, 8.5 * u + 0.6, 0.9 * fade, row[2]);
+          if (got > 0 && got < 1) { stamp(c, (x0 + n * 13) * u, y * u, 34 * u, 0.7, row[2]); stamp(c, (x0 + n * 13) * u, y * u, 12 * u, 1, 'ink'); }
+          if (i === 6 && got >= 1) stamp(c, (x0 + row[1] * 13 + 30) * u, y * u, (26 + 20 * Math.sin(now * 0.004)) * u, 0.7 * fade, 'mint');
+        }
+      }
+    },
+    // Free on your own models: the first price's picture, centred and drawn to this frame.
+    mine: {
+      build: function () { return null; },
+      paint: function (c, d, now, u) { var s = u * 3; stamp(c, 0, 0, 480 * u, 0.2, 'mint'); DRAW.own.paint(c, d, now, s, { wide: 144 * s }); }
+    }
   };
   function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
   // The apps' own logos, one sheet of twelve, for the tags in the apps picture.
@@ -626,12 +670,12 @@
   document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
     var f = field(canvas), kind = DRAW[canvas.dataset.kind];
     if (!f || !kind) return;
-    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.small = canvas.classList.contains('pic-small');
+    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.small = canvas.classList.contains('pic-small'); f.mini = canvas.classList.contains('pic-mini');
     pics.push(f);
   });
   function drawPic(f, now) {
     begin(f);
-    f.ctx.translate(f.wide / 2, f.high / 2);
+    f.ctx.translate(f.wide / 2, f.high / 2); tiny = !!f.mini;
     f.kind.paint(f.ctx, f.data, now, f.small ? f.high / 64 : Math.min(f.wide / 480, f.high / 320), f);
   }
 
