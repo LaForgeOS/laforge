@@ -362,7 +362,7 @@ const NiceChatView = (() => {
         ${temp}
       </div>`;
     }
-    return `<div class="nc-hero">
+    return `<div class="nc-hero nc-hero-home">
       <h1 class="nc-greeting">${_esc(_greeting())}${name ? ', ' + _esc(name) : ''}</h1>
       <button type="button" class="nc-cta" data-act="new-project">New project</button>
       ${temp}

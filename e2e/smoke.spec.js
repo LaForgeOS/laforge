@@ -263,6 +263,39 @@ test.describe('Touch tablet', () => {
   });
 });
 
+// The smallest phone turned on its side, signed out so the sign-in banner
+// takes its share too: about 150px are left between the bar and the box.
+test.describe('Phone on its side', () => {
+  test.use({ viewport: { width: 667, height: 375 }, hasTouch: true });
+  test('the start page shows New project and Temporary clear of the message box', async ({ page }) => {
+    onlyAt('phone');
+    await waitForApp(page);
+    const dock = await page.locator('.nc-dock').boundingBox();
+    for (const name of ['New project', 'Temporary']) {
+      const button = page.locator('.nc-hero').getByRole('button', { name });
+      await expect(button).toBeVisible();
+      const box = await button.boundingBox();
+      expect(box.y + box.height, `${name} ends above the box`).toBeLessThanOrEqual(dock.y);
+      // Nothing lies over its middle.
+      const onTop = await button.evaluate((b) => {
+        const r = b.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return top === b || b.contains(top);
+      });
+      expect(onTop, `${name} can be tapped`).toBe(true);
+    }
+  });
+
+  test('a long message grows the box to a third of the screen at most', async ({ page }) => {
+    onlyAt('phone');
+    await waitForApp(page);
+    await page.locator('#nc-input').fill('A long message.\n'.repeat(40));
+    await expect.poll(() => page.locator('#nc-input').evaluate((t) => t.getBoundingClientRect().height)).toBeGreaterThan(80);
+    const height = await page.locator('#nc-input').evaluate((t) => t.getBoundingClientRect().height);
+    expect(height).toBeLessThanOrEqual(375 / 3 + 1);
+  });
+});
+
 // ═══════════════════════════════════════════════════════════════════
 // Route Tests — verify navigation between views
 // ═══════════════════════════════════════════════════════════════════

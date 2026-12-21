@@ -221,11 +221,12 @@ describe('The Mac sidebar\'s default width', () => {
 
   it('is the phone layout\'s drawer width too, which every other window keeps at 280px', () => {
     // A zoomed-in Mac window shows the drawer, with the same header row.
-    expect(value(':root', '--drawer-w')).toBe('280px');
+    // 280px, and the left safe area of a phone on its side (0 elsewhere).
+    expect(value(':root', '--drawer-w')).toBe('calc(280px+env(safe-area-inset-left,0px))');
     const rest = value('.desktop-mac', '--drawer-w').match(/^calc\(var\(--win-btns\)\+(\d+)px\)$/);
     expect(rest, value('.desktop-mac', '--drawer-w')).toBeTruthy();
     expect(80 + Number(rest[1])).toBeGreaterThanOrEqual(302);
-    expect(css.indexOf('--drawer-w:calc(')).toBeGreaterThan(css.indexOf('--drawer-w:280px'));
+    expect(css.indexOf('--drawer-w:calc(var(--win-btns)')).toBeGreaterThan(css.indexOf('--drawer-w:calc(280px'));
     // The drawer, and the bar and the page it pushes aside, read that one
     // width: no rule of the phone layout keeps a 280px of its own.
     expect(value('.app-sidebar', 'width', PHONE)).toBe('var(--drawer-w)');
@@ -235,5 +236,68 @@ describe('The Mac sidebar\'s default width', () => {
     const fixed = [...PHONE.matchAll(/([^{}]*\.app-(?:sidebar|mobile-bar|main)[^{}]*)\{([^{}]*)\}/g)]
       .filter(m => /280px/.test(m[2])).map(m => m[1].trim());
     expect(fixed).toEqual([]);
+  });
+});
+
+// The page fills the whole screen (viewport-fit=cover), so a phone on its
+// side puts the camera cut-out over one edge of it. Each part at an edge
+// moves in by that side's safe area.
+describe('A phone on its side', () => {
+  const LEFT = 'env(safe-area-inset-left,0px)';
+  const RIGHT = 'env(safe-area-inset-right,0px)';
+  it('asks for the whole screen, so the safe areas are its to keep clear', () => {
+    const html = readFileSync(resolve(HERE, '../../index.html'), 'utf8');
+    expect(html).toMatch(/name="viewport"[^>]*viewport-fit=cover/);
+  });
+
+  it('widens the sidebar by the left safe area and keeps its content out of it', () => {
+    const root = blocks(':root', TOP).join(';');
+    expect(root).toMatch(new RegExp('--side-w:calc\\(min\\(.*\\)\\+' + esc(LEFT) + '\\)'));
+    expect(root).toContain('--drawer-w:calc(280px+' + LEFT + ')');
+    expect(value('.app-sidebar', 'padding-left', TOP)).toBe(LEFT);
+    // The page beside an open sidebar starts where it ends.
+    expect(value('.app-sidebar.open ~ .app-main', 'margin-left', TOP)).toBe('var(--side-w)');
+  });
+
+  it('moves the page, the phone bar, the banners and the floating mark in from both sides', () => {
+    expect(value('.app-main', 'padding-right', TOP)).toBe(RIGHT);
+    expect(value('.app-sidebar:not(.open) ~ .app-main', 'padding-left', TOP)).toBe(LEFT);
+    expect(value('.app-mobile-bar', 'padding-left', TOP)).toBe('calc(12px+' + LEFT + ')');
+    expect(value('.app-mobile-bar', 'padding-right', TOP)).toBe('calc(12px+' + RIGHT + ')');
+    // A banner's text, not the strip, so its colour still reaches the edges.
+    const banner = blocks('.app-banner', TOP).join(';');
+    expect(banner).toContain('padding:6pxcalc(16px+' + RIGHT + ')6pxcalc(16px+' + LEFT + ')');
+    expect(banner, 'no later side padding undoes it').not.toMatch(/padding-(left|right):/);
+    expect(value('.app-banners', 'padding-left', TOP)).toBe('');
+    expect(value('.app-sidebar:not(.open) ~ .app-float-toggle', 'left', TOP)).toBe('calc(12px+' + LEFT + ')');
+  });
+
+  it('is not undone by the phone layout, which zeroes the page\'s padding before these rules', () => {
+    const phonePad = css.indexOf('margin-left:0; margin-top:calc(48px + var(--app-banner-height, 0px)); padding:0;');
+    expect(phonePad).toBeGreaterThan(0);
+    expect(css.indexOf('.app-main { padding-right:env(safe-area-inset-right, 0px); }')).toBeGreaterThan(phonePad);
+  });
+});
+
+// A phone on its side has 300 to 400px of height, less its browser's bars.
+describe('A short screen', () => {
+  const SHORT = media('(max-height:500px)');
+  it('shows the start page whole: smaller, with New project and Temporary side by side', () => {
+    expect(value('.nc-hero', 'gap', SHORT)).toBe('12px');
+    expect(value('.nc-greeting', 'font-size', SHORT)).toBe('var(--text-xl)');
+    expect(value('.nc-hero.nc-hero-home', 'flex-flow', SHORT)).toBe('rowwrap');
+    expect(value('.nc-hero.nc-hero-home > .nc-greeting', 'flex-basis', SHORT)).toBe('100%');
+    // Its buttons drop the auto margins that centre the column (.nc-hero > :first-child
+    // weighs as much), so this rule comes after them.
+    expect(value('.nc-hero.nc-hero-home > *', 'margin', SHORT)).toBe('0');
+    expect(css.indexOf('.nc-hero.nc-hero-home > *')).toBeGreaterThan(css.indexOf('.nc-hero > :last-child'));
+    const home = readFileSync(resolve(HERE, '../views/nice-chat.js'), 'utf8');
+    expect(home).toContain('<div class="nc-hero nc-hero-home">');
+  });
+
+  it('lets a long message grow the box to a third of the screen, not over the chat', () => {
+    expect(value('.nc .nc-prompt textarea.nc-input,\n.nc .nc-prompt textarea.nc-input:focus', 'max-height', SHORT)).toBe('33vh');
+    // It comes after the box's own 200px, which has the same weight.
+    expect(css.lastIndexOf('max-height:33vh')).toBeGreaterThan(css.indexOf('max-height:200px; resize:none'));
   });
 });
