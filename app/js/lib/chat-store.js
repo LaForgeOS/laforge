@@ -919,7 +919,8 @@ const ChatStore = (() => {
      guest's record goes, so a second account signing in later doesn't get
      them too. A chat or project the account already has (the same id) stays
      as the account's. The account has one conversation with its conductor,
-     so the guest's messages with it join that one. Temporary chats are not
+     so the guest's messages with it join that one, and the name and voice
+     the guest gave it come too when the account has none. Temporary chats are not
      in the record, and are not kept. With sync on, the chats moved are new
      here, and go to the account as any new chat does (ChatSync). The files
      and pictures of their messages follow (FileStore). */
@@ -969,6 +970,20 @@ const ChatStore = (() => {
       if (c.conductor) conductor = c;
       took = true;
     }
+    // The name and voice given to the conductor signed out, when the
+    // account has given it none of its own.
+    const name = _clean(guest.conductor_name, CONDUCTOR_NAME_MAX);
+    if (name && !_clean(data.conductor_name, CONDUCTOR_NAME_MAX)) { data.conductor_name = name; took = true; }
+    const voice = _clean(guest.conductor_voice, NAME_MAX);
+    const voices = Object.entries(_voiceChoices(guest))
+      .map(([k, v]) => [_voiceKey(k), _clean(v, NAME_MAX)])
+      .filter(([, v]) => v)
+      .slice(-VOICE_CHOICES_MAX);
+    if ((voice || voices.length) && !_clean(data.conductor_voice, NAME_MAX) && !Object.keys(_voiceChoices(data)).length) {
+      if (voice) data.conductor_voice = voice;
+      if (voices.length) data.conductor_voices = Object.fromEntries(voices);
+      took = true;
+    }
     return { key, took };
   }
 
@@ -987,6 +1002,42 @@ const ChatStore = (() => {
     return t.took;
   }
 
+  /* The rest kept signed out goes with the chats: the memory notes
+     (MemoryStore.takeSignedOut) and the text typed and not sent
+     (Utils.KEYS.chatUnsent, NiceChatView's, by place). A place where the
+     account has text of its own keeps the account's. Each guest record goes
+     once the account's is saved, so a second account signing in later
+     doesn't get it; with storage full it stays for a later sign-in. */
+  function _takeUnsent(uid) {
+    const guestKey = Utils.KEYS.chatUnsent(null), key = Utils.KEYS.chatUnsent(uid);
+    const read = (k) => {
+      let d = null;
+      try { d = JSON.parse(localStorage.getItem(k) || 'null'); } catch { d = null; }
+      return d && typeof d === 'object' && !Array.isArray(d) ? d : null;
+    };
+    let had;
+    try { had = localStorage.getItem(guestKey); } catch { return; }
+    if (had === null) return;
+    const guest = read(guestKey) || {};
+    const all = read(key) || {};
+    let took = false;
+    for (const [place, d] of Object.entries(guest)) {
+      if (Object.prototype.hasOwnProperty.call(all, place) || !d || typeof d.text !== 'string' || !d.text.trim()) continue;
+      Object.defineProperty(all, place, { value: { text: d.text, at: Number(d.at) || 0 }, enumerable: true, writable: true, configurable: true });
+      took = true;
+    }
+    try {
+      if (took) localStorage.setItem(key, JSON.stringify(all));
+      localStorage.removeItem(guestKey);
+    } catch { /* storage full: left for the next sign-in */ }
+  }
+  function _adoptOthers() {
+    const uid = _userId();
+    if (!uid) return;
+    if (typeof MemoryStore !== 'undefined' && typeof MemoryStore.takeSignedOut === 'function') MemoryStore.takeSignedOut();
+    _takeUnsent(uid);
+  }
+
   function init() {
     if (typeof window !== 'undefined') {
       // Closing, reloading or put away (a phone may end a hidden page
@@ -1001,6 +1052,7 @@ const ChatStore = (() => {
     }
     if (typeof State !== 'undefined') {
       State.on('user', () => {
+        _adoptOthers();
         // The record may have been read already for this account (a view
         // drew first): the chats made signed out still join it.
         const same = _cacheKey === _key();
@@ -1012,6 +1064,7 @@ const ChatStore = (() => {
         else if (!same) _emit({ type: 'account' });
       });
     }
+    _adoptOthers();
     const data = _read();
     const settled = _settleStale(data);
     if (!_adoptSignedOut(data, { type: 'account' }) && settled) _write(data, { type: 'external' });

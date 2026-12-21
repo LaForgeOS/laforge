@@ -120,6 +120,32 @@ describe('ChatStore: chats made signed out', () => {
     expect(ChatStore.chats()).toHaveLength(2);
   });
 
+  it('gives the account the conductor\'s name and voice chosen signed out, only when it has none', () => {
+    State.set('user', null);
+    ChatStore.init();
+    ChatStore.setConductorName('Jarvis');
+    ChatStore.setConductorVoice('Ava', 'nice');
+    ChatStore.setConductorVoice('Leo', 'hal');
+    State.set('user', { id: 'u1' });
+    expect(ChatStore.conductorName()).toBe('Jarvis');
+    expect(ChatStore.conductorVoice('nice')).toBe('Ava');
+    expect(ChatStore.conductorVoice('hal')).toBe('Leo');
+    expect(stored('nice-chats-u1').conductor_name).toBe('Jarvis');
+    expect(localStorage.getItem(GUEST)).toBeNull();
+    // An account that chose its own keeps them.
+    State.set('user', null);
+    ChatStore.setConductorName('Friday');
+    ChatStore.setConductorVoice('Zoe', 'hal');
+    State.set('user', { id: 'u1' });
+    expect(ChatStore.conductorName()).toBe('Jarvis');
+    expect(ChatStore.conductorVoice('hal')).toBe('Leo');
+    expect(localStorage.getItem(GUEST)).toBeNull();
+    // A second account gets none of the first guest's choices.
+    State.set('user', { id: 'u2' });
+    expect(ChatStore.conductorName()).toBe('');
+    expect(ChatStore.conductorVoice('nice')).toBe('');
+  });
+
   it('keeps the guest copy while the account\'s record cannot be saved (storage full)', () => {
     const { a } = signedOutChats();
     const real = localStorage.setItem.bind(localStorage);

@@ -311,10 +311,12 @@ const NiceChatView = (() => {
     }
     return out;
   }
-  /** What was typed at `place` and not sent: from this page, or kept from an earlier one. */
+  /** What was typed at `place` and not sent: from this page, or kept from an
+      earlier one. Nothing here is looked for again: text typed signed out
+      may have come to the account since (ChatStore). */
   function _draftText(place) {
     const k = _dk(place);
-    if (!(k in _draft)) { const d = _readUnsent(_unsentKey())[place]; _draft[k] = d ? d.text : ''; }
+    if (!_draft[k]) { const d = _readUnsent(_unsentKey())[place]; _draft[k] = d ? d.text : ''; }
     return _draft[k] || '';
   }
   function _setDraft(place, text) {
