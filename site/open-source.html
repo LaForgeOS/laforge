@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why La Forge is open source</title>
+  <meta name="description" content="Why La Forge is open source: you can check it, nobody can lock you in, and the models are your choice. The license, the code and common questions.">
+  <link rel="canonical" href="https://laforgeos.com/open-source">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="theme-color" content="#000000">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="top-in">
+      <a class="brand" href="/" aria-label="La Forge home">
+        <img src="/assets/laforge-lockup-light.png" alt="La Forge" width="176" height="45">
+      </a>
+      <nav class="menu" id="menu" aria-label="Main">
+        <ul class="menu-list">
+          <li><a class="menu-link" href="/#open">Open source</a></li>
+          <li><a class="menu-link" href="/#models">Models</a></li>
+          <li><a class="menu-link" href="/#nice">NICE</a></li>
+          <li><a class="menu-link" href="/#code">Code</a></li>
+          <li><a class="menu-link" href="/#pricing">Pricing</a></li>
+          <li><a class="menu-link" href="/app/#/docs">Docs</a></li>
+        </ul>
+      </nav>
+      <div class="top-actions">
+        <a class="pill pill-quiet" href="/download">Download</a>
+        <a class="pill" href="/app/">Open La Forge</a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu">Menu</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+    <section class="why">
+      <div class="section-head">
+        <h1>Why open source</h1>
+        <p>The biggest AI models are closed. You rent them, and you take the company's word for everything else. The app you run them in should not ask for the same trust. The OS in La Forge OS stands for open source.</p>
+      </div>
+      <ol class="rows">
+        <li>
+          <span class="num">01</span>
+          <h3>You can check it</h3>
+          <p>Most AI apps ask you to trust what they do with your keys, your files and your chats. This one shows you. Read the code yourself, or have someone you trust read it.</p>
+        </li>
+        <li>
+          <span class="num">02</span>
+          <h3>More eyes, fewer holes</h3>
+          <p>Anyone can look for a flaw and report it in private. The fix lands in public, where you can see what changed and when.</p>
+        </li>
+        <li>
+          <span class="num">03</span>
+          <h3>Nobody can lock you in</h3>
+          <p>The license lets you run your own copy, change it and keep it. No company can raise its price, take a feature away or switch it off.</p>
+        </li>
+        <li>
+          <span class="num">04</span>
+          <h3>It improves in the open</h3>
+          <p>Report a bug, suggest an idea or send a fix. The people who use it can shape it, and you keep the copyright in what you write.</p>
+        </li>
+        <li>
+          <span class="num">05</span>
+          <h3>The models are your choice</h3>
+          <p>A closed app picks your models for you. La Forge runs the closed ones on your own keys, and it runs open-weight models you can download, study and keep on your own machine.</p>
+        </li>
+      </ol>
+
+      <div class="open-grid">
+        <div>
+          <h3>The license, in plain words</h3>
+          <p>We publish the web app, the desktop app, Code and NICE on GitHub under Apache 2.0. It lets you:</p>
+          <ul class="rights">
+            <li><b>Use it for anything,</b> at home or at work, for free, on as many machines as you like.</li>
+            <li><b>Read every line</b> and see what the app does with your keys, files and chats.</li>
+            <li><b>Change it.</b> Run your own copy and adapt it to your team.</li>
+            <li><b>Share your version.</b> Give it away or sell it.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Get the code</h3>
+          <pre class="shell" aria-label="Get and run the code"><span class="c">$</span> git clone https://github.com/LaForgeOS/laforge
+<span class="c">$</span> cd laforge &amp;&amp; npm ci
+<span class="c">$</span> npm run dev</pre>
+          <ul class="repo">
+            <li><code>app/</code> The web app at laforgeos.com/app</li>
+            <li><code>desktop/</code> The desktop app for Mac and Windows</li>
+            <li><code>site/</code> This website</li>
+          </ul>
+          <a class="link" href="https://github.com/LaForgeOS/laforge">LaForgeOS/laforge on GitHub</a>
+        </div>
+      </div>
+      <p class="note">One part stays private: our hosted service, which handles sign-in, our models and billing. Everything that runs on your device is public, and your own models never touch our servers.</p>
+    </section>
+
+    <section class="faq" id="faq">
+      <div class="section-head">
+        <h2>Questions about open source</h2>
+      </div>
+      <ul class="powers">
+        <li><h3>Can I use it at work?</h3><p>Yes. The license allows commercial use. Run it at your company, build on it, or sell what you make with it.</p></li>
+        <li><h3>What do I owe in return?</h3><p>Very little. Keep the license, the NOTICE file and our copyright line in your copy, and mark the files you changed.</p></li>
+        <li><h3>Can I call my version La Forge?</h3><p>No. The license covers the code, not our name or logo. Give your version its own name. You can still say it's based on La Forge.</p></li>
+        <li><h3>Can you see my keys and files?</h3><p>Your keys stay encrypted on your computer and go only to their provider. On your own models, requests go straight to the model, not through us. Your chats stay on your device unless you turn on sync.</p></li>
+        <li><h3>What isn't open?</h3><p>Our hosted service: the servers behind sign-in, our models, billing and connected apps. That code is private. Your own models never use it.</p></li>
+        <li><h3>How can I help?</h3><p>Report a bug or suggest an idea on GitHub, or send a pull request. You keep the copyright in what you write. Report security problems privately.</p></li>
+      </ul>
+    </section>
+
+    <section class="final">
+      <h2>Read it. Run it. Make it yours.</h2>
+      <div class="actions">
+        <a class="btn btn-primary" href="/app/">Open La Forge</a>
+        <a class="btn" href="/download">Download</a>
+        <a class="btn" href="https://github.com/LaForgeOS/laforge">Read the source</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-cols">
+      <div class="foot-col">
+        <p>Product</p>
+        <ul>
+          <li><a href="/#models">Your models</a></li>
+          <li><a href="/#nice">NICE</a></li>
+          <li><a href="/#code">Code</a></li>
+          <li><a href="/#connect">Connected apps</a></li>
+          <li><a href="/#pricing">Pricing</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <p>Open source</p>
+        <ul>
+          <li><a href="/open-source">Why open source</a></li>
+          <li><a href="/open-source#faq">Questions</a></li>
+          <li><a href="https://github.com/LaForgeOS/laforge">The source on GitHub</a></li>
+          <li><a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0 license</a></li>
+          <li><a href="https://github.com/LaForgeOS/laforge/blob/main/CONTRIBUTING.md">How to contribute</a></li>
+          <li><a href="https://github.com/LaForgeOS/laforge/blob/main/SECURITY.md">Report a security problem</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <p>Get La Forge</p>
+        <ul>
+          <li><a href="/download">Download the desktop app</a></li>
+          <li><a href="/app/">Open in your browser</a></li>
+          <li><a href="/app/#/docs">Documentation</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <p>Studio</p>
+        <ul>
+          <li><a href="https://genxdev.com">GenX Dev</a></li>
+          <li><a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a></li>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/terms">Terms</a></li>
+          <li><a href="/accessibility">Accessibility</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-base">
+      <img src="/assets/laforge-mark.svg" alt="" width="22" height="22">
+      <p>© 2026 La Forge. Open source.</p>
+      <p>Licensed under <a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0</a></p>
+    </div>
+  </footer>
+</body>
+</html>
