@@ -393,3 +393,27 @@ main > section + section { margin-top: var(--gap); }
   .feature, .feature:nth-of-type(odd) { grid-template-columns: minmax(0, 1fr); }
   .feature:nth-of-type(odd) > .feature-copy { order: 0; }
 }
+
+/* ── Fit at every width ─────────────────────────────────────────────────
+   Lists wrap as paragraphs do, so no word ends up alone. Three prices sit
+   side by side from a tablet up. On a phone the main button takes a line
+   and the other two share the next. Four questions make two columns. */
+main li { text-wrap: pretty; }
+.faq .powers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) and (max-width: 980px) {
+  .plans { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .plan .price { font-size: 40px; }
+  .plan p:not(.price) { font-size: 15.5px; }
+}
+@media (max-width: 900px) {
+  .feature { gap: 28px; }
+  .feature .pic, .feature .graph, .feature .term { max-width: 640px; margin-inline: auto; width: 100%; }
+}
+@media (max-width: 620px) {
+  .faq .powers { grid-template-columns: 1fr; }
+  .hero .actions, .final .actions { display: grid; grid-template-columns: 1fr 1fr; max-width: 340px; gap: 10px; }
+  .hero .actions .btn-primary, .final .actions .btn-primary { grid-column: 1 / -1; }
+  .hero .actions .btn, .final .actions .btn { white-space: nowrap; padding-inline: 12px; }
+  .feature-copy > p { font-size: 17px; }
+}
+.repo li { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); align-items: baseline; }
