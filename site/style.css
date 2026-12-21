@@ -27,7 +27,9 @@
   --edge: rgba(255, 255, 255, .28);
   --text: #fff;
   --mist: rgba(255, 255, 255, .62);
-  --dim: rgba(255, 255, 255, .3);
+  /* The quietest text: 4.6:1 on the black page, the least that small text
+     needs to be read (.3 was 2.5:1). */
+  --dim: rgba(255, 255, 255, .46);
   --sky: #7fb2ff;
   --lilac: #b9a3ff;
   --rose: #ff9ecb;

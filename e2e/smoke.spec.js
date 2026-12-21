@@ -227,6 +227,28 @@ test.describe('Smoke Tests', () => {
   });
 });
 
+// A touch tablet (an iPad) shows the closed sidebar's floating mark too, but
+// has no hover: the header rows must still start after the mark.
+test.describe('Touch tablet', () => {
+  test.use({ viewport: { width: 834, height: 1194 }, hasTouch: true });
+  test('the closed sidebar\'s mark covers no page title', async ({ page }) => {
+    await waitForApp(page);
+    expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false);
+    await navigateTo(page, '#/settings', 'Settings');
+    const toggle = page.locator('#app-sidebar-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click();
+    const float = page.locator('#app-float-toggle');
+    await expect(float).toBeVisible();
+    await expect(page.locator('#app-page-head-title')).toHaveText('Settings');
+    // Once the sidebar has closed (its width eases out), the header row's
+    // content starts after its left padding: past the mark.
+    await expect.poll(() => page.locator('.app-main').evaluate((m) => Math.round(m.getBoundingClientRect().left))).toBe(0);
+    const mark = await float.boundingBox();
+    const start = await page.locator('.page-head').evaluate((h) => h.getBoundingClientRect().left + parseFloat(getComputedStyle(h).paddingLeft));
+    expect(start).toBeGreaterThanOrEqual(mark.x + mark.width);
+  });
+});
+
 // ═══════════════════════════════════════════════════════════════════
 // Route Tests — verify navigation between views
 // ═══════════════════════════════════════════════════════════════════

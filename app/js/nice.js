@@ -2638,7 +2638,9 @@ const NICE = (() => {
     document.body.prepend(stack);
     if (window.ResizeObserver) {
       stack._resizeObserver = new ResizeObserver(_updateBannerHeight);
-      stack._resizeObserver.observe(stack);
+      // Its whole box: in the iPhone app the status bar's room is padding
+      // (app.css), and it arrives after start-up, with no change of content.
+      stack._resizeObserver.observe(stack, { box: 'border-box' });
     } else {
       window.addEventListener('resize', _updateBannerHeight);
     }

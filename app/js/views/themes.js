@@ -63,7 +63,9 @@ const ThemesView = (() => {
       muted: c['--text-muted'] || c['--text'] || '#888888',
       line: c['--border-hi'] || c['--border'] || 'transparent',
       accent,
-      onAccent: (_hexLum(accent) ?? 0) > 0.4 ? '#000000' : '#ffffff',
+      // The theme's own text on its accent; else black or white, whichever
+      // reads better (black from a luminance of 0.179, where the two match).
+      onAccent: c['--on-accent'] || ((_hexLum(accent) ?? 0) > 0.179 ? '#000000' : '#ffffff'),
     };
   }
 
