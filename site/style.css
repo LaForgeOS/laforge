@@ -650,3 +650,10 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .feature .apps li.at-work, .feature .apps li:hover { color: #fff; }
 .feature .apps li.at-work::before, .feature .apps li:hover::before { opacity: 1; filter: drop-shadow(0 0 6px rgba(190, 175, 255, .9)); }
 @media (max-width: 700px) { .feature .apps { gap: 10px 16px; padding-inline: 6px; } }
+
+/* ── The hero's two buttons stand side by side at every width, each the same size on small screens. ── */
+@media (max-width: 900px) {
+  .hero .actions { display: grid; grid-template-columns: 1fr 1fr; flex-direction: row; width: 100%; max-width: 340px; gap: 10px; margin-inline: auto; }
+  .hero .actions .btn-primary { grid-column: auto; }
+  .hero .actions .btn { justify-content: center; white-space: nowrap; padding-inline: 12px; }
+}
