@@ -116,10 +116,14 @@ for (const [size, device] of Object.entries(SIZES)) {
 
       const box = await page.evaluate(() => {
         const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-        const stage = r(document.querySelector('.nc-stage'));
+        // On a desktop the stage only places its parts (display: contents):
+        // its room is the view's, under the header.
+        const view = document.querySelector('.nc-stage').parentElement;
+        const stage = r(view), head = r(view.querySelector('.nc-head'));
+        stage.t = head.b; stage.h = stage.b - head.b;
         const panes = document.querySelector('#nc-panes');
         return {
-          stage, thread: r(document.querySelector('#nc-thread')), panes: r(panes),
+          stage, thread: r(document.querySelector('#nc-thread')), panes: r(panes), dock: r(document.querySelector('.nc-dock')),
           each: [...panes.querySelectorAll('.nc-pane')].map(p => ({ w: p.getBoundingClientRect().width, title: p.querySelector('.nc-pane-title').getBoundingClientRect().width })),
           wide: document.documentElement.scrollWidth <= innerWidth,
         };
@@ -132,6 +136,13 @@ for (const [size, device] of Object.entries(SIZES)) {
       for (const p of box.each) {
         expect(p.w).toBeGreaterThanOrEqual(Math.min(280, box.panes.w * 0.7));
         expect(p.title).toBeGreaterThanOrEqual(40);
+      }
+      // On a desktop the message box sits under its conversation, not under
+      // the chats, which run the whole height beside both.
+      if (size === 'desktop') {
+        expect(box.dock.r).toBeLessThanOrEqual(box.panes.l + 1);
+        expect(box.dock.t).toBeGreaterThanOrEqual(box.thread.b - 1);
+        expect(box.panes.b).toBeGreaterThan(box.dock.t);
       }
       expect(box.wide).toBe(true);
       expect(errors).toEqual([]);

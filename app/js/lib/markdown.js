@@ -28,6 +28,7 @@ const Markdown = (() => {
   // numbered item its number after a colon (\x00LIo0:3\x00), since a list
   // starts at the number its first item was written with.
   const LIST_ITEM = /^([ \t]*)(?:([-*+•])|(\d{1,9})[.)])[ \t]+(?=\S)/gm;
+  const QUOTED_ITEM = /^([ \t]*&gt;[ \t]?)([ \t]*)(?:([-*+•])|(\d{1,9})[.)])[ \t]+(?=\S)/gm;
 
   // Consecutive item lines become lists, nested by indent. A line indented
   // under an item, not an item itself, goes on in that item: a quote there
@@ -65,11 +66,13 @@ const Markdown = (() => {
     });
   }
 
-  // Quotes: consecutive lines starting with >, one level deep.
+  // Quotes: consecutive lines starting with >, one level deep. A list in
+  // one is drawn as a list.
   function _quotes(s) {
     if (!s.includes('&gt;')) return s;
     return s.replace(/(?:^[ \t]*&gt;[ \t]?.*(?:\n|$))+/gm, (block) => {
-      const inner = block.replace(/\n$/, '').split('\n').map(l => l.replace(/^[ \t]*&gt;[ \t]?/, '')).join('\n');
+      let inner = block.replace(/\n$/, '').split('\n').map(l => l.replace(/^[ \t]*&gt;[ \t]?/, '')).join('\n');
+      if (inner.includes('\x00LI')) inner = _lists(inner).replace(/(<\/(?:ul|ol)>)\n(?!\n)/g, '$1').replace(/([^\n])\n(?=<(?:ul|ol)[ >])/g, '$1');
       return '<blockquote class="monitor-quote">' + inner + '</blockquote>' + (block.endsWith('\n') ? '\n' : '');
     });
   }
@@ -173,6 +176,9 @@ const Markdown = (() => {
     s = s.replace(/^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, '\x00HR\x00');
 
     s = s.replace(LIST_ITEM, (m, ind, bullet, num) => '\x00LI' + (bullet ? 'u' : 'o') + ind.replace(/\t/g, '    ').length + (num ? ':' + num : '') + '\x00');
+    // A list quoted whole (a model passing on a reply "word for word"):
+    // its items are held the same way, after the >, for _quotes to draw.
+    s = s.replace(QUOTED_ITEM, (m, q, ind, bullet, num) => q + '\x00LI' + (bullet ? 'u' : 'o') + ind.replace(/\t/g, '    ').length + (num ? ':' + num : '') + '\x00');
 
     // Inline code: `text`. Held aside until the bold, italic and strike
     // passes are done, so what is in it stays as written (`__init__`,

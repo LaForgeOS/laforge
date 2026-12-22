@@ -166,6 +166,12 @@ describe('Markdown.render quotes', () => {
     expect(Markdown.render('Para.\n\n> a quote\n\nNext.')).toBe('<p>Para.</p><p><blockquote class="monitor-quote">a quote</blockquote></p><p>Next.</p>');
   });
 
+  it('draws a list quoted whole as a list inside the quote', () => {
+    expect(Markdown.render('It said, word for word:\n\n> - **Whole milk** is best.\n> - *Oat milk* is next.\n\nDone.'))
+      .toBe('<p>It said, word for word:</p><p><blockquote class="monitor-quote"><ul><li><strong>Whole milk</strong> is best.</li><li><em>Oat milk</em> is next.</li></ul></blockquote></p><p>Done.</p>');
+    expect(Markdown.render('> Steps:\n> 1. One\n> 2. Two')).toBe('<p><blockquote class="monitor-quote">Steps:<ol><li class="monitor-ol-item">One</li><li class="monitor-ol-item">Two</li></ol></blockquote></p>');
+  });
+
   it('keeps a quote indented under a list item inside that item', () => {
     // How NICE reports what another model said.
     const html = Markdown.render('* **Gemma replied with:**\n  > *"Coffee crafted for every palate."*\n  > Second line\n* **Next**');
