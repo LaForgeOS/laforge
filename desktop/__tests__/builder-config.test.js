@@ -4,7 +4,7 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const PATH = '../electron-builder.config.js';
-const ENV = ['MAC_SIGN_IDENTITY', 'CSC_LINK', 'LAFORGE_TEST_BUILD'];
+const ENV = ['MAC_SIGN_IDENTITY', 'CSC_LINK', 'LAFORGE_TEST_BUILD', 'MS_STORE_IDENTITY_NAME', 'MS_STORE_PUBLISHER', 'MS_STORE_PUBLISHER_NAME'];
 const load = (env = {}) => {
   for (const k of ENV) delete process.env[k];
   Object.assign(process.env, env);
@@ -35,6 +35,21 @@ describe('the desktop build config', () => {
     expect(mac.identity).toBeUndefined();
     expect(mac.hardenedRuntime).toBe(true);
     expect(mac.notarize).toBe(true);
+  });
+
+  it('builds the Microsoft Store package under the identity Partner Center gave, with its tiles, the microphone and laforge:// links', () => {
+    const fs = require('fs'), path = require('path');
+    const standIn = load();
+    expect(standIn.appx.identityName).toBe('LaForge.StandIn');
+    const { appx, protocols } = load({ MS_STORE_IDENTITY_NAME: '12345NiceSpaceship.LaForge', MS_STORE_PUBLISHER: 'CN=1A2B3C4D-0000-0000-0000-000000000000', MS_STORE_PUBLISHER_NAME: 'NICE SPACESHIP' });
+    expect(appx).toMatchObject({ identityName: '12345NiceSpaceship.LaForge', publisher: 'CN=1A2B3C4D-0000-0000-0000-000000000000', publisherDisplayName: 'NICE SPACESHIP', displayName: 'La Forge' });
+    expect(appx.capabilities).toContain('microphone');
+    expect(protocols[0].schemes).toEqual(['laforge']);
+    // Without these, electron-builder puts its own stock pictures on the tiles.
+    for (const f of ['StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png', 'Wide310x150Logo.png']) {
+      expect(fs.existsSync(path.join(__dirname, '..', 'build', 'appx', f))).toBe(true);
+    }
+    expect(require('../package.json').scripts['build:store']).toContain('--win appx');
   });
 
   it('builds an app no other program can run as plain Node or attach a debugger to', () => {

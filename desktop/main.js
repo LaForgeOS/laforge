@@ -61,9 +61,12 @@ app.on('second-instance', (_event, argv) => {
 // The built app is the one that answers them. The development app takes
 // them over only when asked (LAFORGE_DEV_APP_LINKS=1), so `npm start` does
 // not quietly become the handler in place of the installed app.
+// The copy from the Microsoft Store has them declared in its package, which
+// Windows reads when it is installed.
 let _readyForWindows = false;
 const appLinks = AppLink.createLinkQueue();
-if (app.isPackaged) app.setAsDefaultProtocolClient(AppLink.SCHEME);
+const fromStore = process.platform === 'win32' && !!process.windowsStore;
+if (app.isPackaged && !fromStore) app.setAsDefaultProtocolClient(AppLink.SCHEME);
 else if (process.env.LAFORGE_DEV_APP_LINKS === '1') {
   // Electron run on this folder: the link must start it with the folder too.
   app.setAsDefaultProtocolClient(AppLink.SCHEME, process.execPath, [path.resolve(process.argv[1] || '.')]);
@@ -543,6 +546,8 @@ function _autoUpdate() {
   }
 }
 handle('desktop:latest-release', async () => {
+  // The Store installs its updates: no banner for one.
+  if (fromStore) return null;
   if (!autoUpdate) return updateCheck.check();
   // The update downloads by itself: the page needs no Download link, only
   // a Restart once it's ready.
@@ -1050,6 +1055,14 @@ function _page(js) {
 }
 
 async function _checkForUpdates() {
+  if (fromStore) {
+    await _messageBox(mainWindow, {
+      type: 'info', message: 'The Microsoft Store keeps La Forge up to date',
+      detail: `This is version ${app.getVersion()}. To get a newer one now, open La Forge in the Microsoft Store and choose Update.`,
+      buttons: ['OK'], defaultId: 0, cancelId: 0,
+    });
+    return;
+  }
   if (autoUpdate) {
     const st = await autoUpdate.check();
     // A ready update is not asked about again until the restart
