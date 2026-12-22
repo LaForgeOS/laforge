@@ -2984,6 +2984,7 @@ const NICE = (() => {
    connection, a server hiccup), starting up throws part-way and the page
    was left blank with nothing said. Say so, with a way to try again. */
 document.addEventListener('DOMContentLoaded', () => {
+  Utils.useWebFonts();
   try {
     NICE.init();
   } catch (err) {

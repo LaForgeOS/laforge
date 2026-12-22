@@ -47,6 +47,11 @@ async function openCode(page, { width, height, sessions = [], browser = false })
   }, { root: ROOT, sessions, browser });
   await page.goto('./#/code');
   await page.locator('.code-view #code-input').waitFor({ state: 'visible', timeout: 30000 });
+  // The web fonts arrive after the first paint (Utils.useWebFonts) and
+  // reflow the thread when they do: measure the page they leave. Offline,
+  // the sheet never arrives and the system font stays.
+  await page.waitForFunction(() => document.getElementById('web-fonts')?.media !== 'print', null, { timeout: 10000 }).catch(() => {});
+  await page.evaluate(() => document.fonts.ready);
   // The panel open, as it is by default: under the chat in a narrow window.
   if (await page.locator('.code-view.code-panel-closed').count()) await page.locator('[data-panel="files"]').click();
 }
