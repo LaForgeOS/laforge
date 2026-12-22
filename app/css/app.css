@@ -1884,10 +1884,14 @@ html:not([data-theme]) .app-main,
   /* The page's name goes after the mark; its actions wrap to rows under
      it at the content's edge, so only the name moves in. Its line is the
      mark's height, so the two sit level. */
-  .page-head-title { margin-left:32px; line-height:36px; }
+  .app-main .page-head .page-head-title { margin-left:32px; line-height:36px; }
+  /* A phone's one top row carries the page's name alone, as an app's
+     navigation bar does: a step larger and semibold, so it reads as the
+     title over the bold names on the cards below it. */
+  .app-main :is(.page-head-title, .nc-title, .voice-name) { font-size:var(--text-md); font-weight:var(--fw-medium); }
 }
 @media (max-width:380px) {
-  .page-head-title { margin-left:40px; } /* the row's inset is 16px here */
+  .app-main .page-head .page-head-title { margin-left:40px; } /* the row's inset is 16px here */
 }
 
 /* ─────────────────────────────────────────────────────────────────
