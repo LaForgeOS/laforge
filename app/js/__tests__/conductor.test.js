@@ -186,6 +186,12 @@ describe('the conductor\'s tools', () => {
   });
 });
 
+it('reads a message with its line breaks, so a list is still a list', () => {
+  const c = ChatStore.createChat({});
+  ChatStore.addMessage(c.id, { role: 'assistant', text: '- **Whole milk** foams well.  \r\n- Oat milk is next.\n\n\n\nROAST' });
+  expect(Conductor.readChat({ chat_id: c.id }).messages[0].text).toBe('- **Whole milk** foams well.\n- Oat milk is next.\n\nROAST');
+});
+
 describe('the conductor at work in other chats', () => {
   let asked, started;
   beforeEach(() => {
