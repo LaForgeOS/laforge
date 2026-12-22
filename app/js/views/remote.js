@@ -165,15 +165,16 @@ const RemoteView = (() => {
   }
 
   function _paintNoHost() {
+    // Under the page's own name (Remote), so a heading, not a second title,
+    // and left-aligned: three steps read down the left edge.
     _el.innerHTML = `
-      <div class="code-empty">
-        <svg class="code-empty-icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-terminal"/></svg>
-        <h1 class="code-empty-title">Work Code on your computer</h1>
-        <p class="code-empty-text">Code runs in the La Forge desktop app, on your computer's folders. Pair this device to send it messages, follow the work and answer its questions from here.</p>
+      <div class="remote-page remote-pair">
+        <h2 class="remote-pair-title">Pair this device with your computer</h2>
+        <p class="remote-lead">Code runs in the La Forge desktop app, in folders on your computer. Once this device is paired, you can send Code messages, follow its work and answer its questions from here.</p>
         <ol class="remote-steps">
           <li>On your computer, open La Forge and choose Remote in the account menu.</li>
           <li>Click Pair a phone or iPad.</li>
-          <li>Point this device's Camera at the code and tap the La Forge link.</li>
+          <li>Open the Camera on this device, point it at the code and tap the La Forge link.</li>
         </ol>
       </div>`;
   }
