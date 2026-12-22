@@ -12428,6 +12428,17 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   /* The ring starts the row here: its words open to the right of it. */
   .nc-ctx-tip { right:auto; left:0; }
 }
+/* The same wherever the box itself is narrow (a tablet with the sidebar
+   open, a narrow window): on one row the buttons left the model's name
+   cut to "Gemini 3...". Judged by the box's room, not the window's. */
+.nc-dock { container-type:inline-size; }
+@container (max-width:600px) {
+  .nc-toolbar { flex-wrap:wrap; }
+  .nc-pick { order:-1; flex:1 0 100%; }
+  .nc-pick .nc-model { flex:1 1 auto; }
+  .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:100%; justify-content:space-between; }
+  .nc-ctx-tip { right:auto; left:0; }
+}
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
 /* The context window meter: a ring left of the model, ink on a gray track,
    with a dot past 80% (busy) and 95% (stop). Its text shows on hover and
