@@ -76,6 +76,7 @@ const look = (page) => page.evaluate(() => {
     state: document.querySelector('.voice-view').dataset.state,
     status: document.getElementById('voice-status').textContent,
     core: [core.l, core.t, core.w, core.h].map(Math.round),
+    stage: [stage.l, stage.t, stage.w, stage.h].map(Math.round),
     centred: Math.abs((core.l + core.r) / 2 - (stage.l + stage.r) / 2) <= 1 && Math.abs((core.t + core.b) / 2 - (stage.t + stage.b) / 2) <= 1,
     inside: core.t >= stage.t - 1 && core.b <= stage.b + 1 && core.l >= stage.l - 1 && core.r <= stage.r + 1,
     onScreen: ctl.b <= innerHeight + 1 && words.t >= stage.b - 1 && core.w >= 120,
