@@ -13116,3 +13116,39 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
    "What a task costs", the Theme Editor's fonts), so a theme's
    border-colour change on focus shows nothing. A ring always shows. */
 html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ── Touch screens: type and tap targets ──
+   A phone or tablet is read at arm's length and pressed with a finger.
+   The smallest steps of the type scale (chips at 8px, captions at 10 and
+   11) grow a step, and prose set as a caption (a card's description, a
+   setting's help) is set as secondary text. The bitmap-font themes keep
+   their own compressed scale. */
+@media (pointer:coarse) {
+  html:not([data-font="pixel"]):not([data-theme="16bit"]) { --text-3xs:0.625rem; --text-2xs:0.6875rem; --text-xs:0.75rem; }
+  .vault-model-desc, .settings-sub, .settings-row-desc, .mcp-catalog-desc { font-size:var(--text-sm); }
+  .btn { font-size:var(--text-sm); }
+}
+/* A finger needs about 44px. Where the layout has room, the small
+   controls grow; the rest keep their drawn size and get a hit area that
+   reaches 44px (::before), over the gap beside them. */
+@media (pointer:coarse) {
+  .btn { min-height:40px; justify-content:center; }
+  .nc-btn, .nc-ctx { width:36px; height:36px; }
+  .nc-model .bp-cselect-trigger, .nc-effort .bp-cselect-trigger { height:40px; }
+  .nc-head-btn { width:40px; height:40px; }
+  .nc-head-btn.nc-temp-btn { width:auto; height:40px; }
+  .nc-cta { min-height:44px; }
+  .voice-close { width:44px; height:44px; }
+  .app-sidebar .side-link { min-height:44px; }
+  .side-ship-more { width:36px; height:36px; }
+  .side-group-add { width:32px; height:32px; }
+  .side-account { min-height:44px; }
+  .auth-submit, .auth-google-btn { min-height:44px; }
+  /* :where, so a control placed absolutely (a row's dot button) stays so. */
+  :where(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .side-voice) { position:relative; }
+  :is(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .side-voice)::before {
+    content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%);
+  }
+}
