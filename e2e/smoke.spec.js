@@ -440,6 +440,34 @@ test.describe('Auth Flow', () => {
 // Dashboard & Agentic Features
 // ═══════════════════════════════════════════════════════════════════
 
+test.describe('Sign-in page', () => {
+  test('is its card alone: one logo, one heading, and a menu button', async ({ page }) => {
+    await waitForApp(page);
+    await expect(page.locator('#guest-banner')).toBeVisible();
+    await page.evaluate(() => { location.hash = '#/profile'; });
+    await expect(page.locator('.auth-card')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in to La Forge' })).toBeVisible();
+    // Its own heading and logo do: no "Profile" row, no strip linking here.
+    await expect(page.locator('#app-page-head')).toBeHidden();
+    await expect(page.locator('#guest-banner')).toBeHidden();
+    await expect(page.locator('.app-float-mark')).toBeHidden();
+    await expect(page.locator('.mobile-bar-nice-logo')).toBeHidden();
+    // The card starts clear of the corner's menu button, which still opens the menu.
+    const phone = page.viewportSize().width <= 768;
+    if (!phone && await page.locator('#app-sidebar.open').count()) await page.locator('#app-sidebar-toggle').click();
+    const button = page.locator(phone ? '#mobile-sidebar-toggle' : '#app-float-toggle');
+    await expect(button.locator('svg:visible')).toHaveCount(1);
+    const [b, c] = [await button.boundingBox(), await page.locator('.auth-card').boundingBox()];
+    expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
+    await button.click();
+    await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
+    // Every other page has its row and the strip back.
+    await page.evaluate(() => { location.hash = '#/settings'; });
+    await expect(page.locator('#app-page-head')).toBeVisible();
+    await expect(page.locator('#guest-banner')).toBeVisible();
+  });
+});
+
 test.describe('Dashboard', () => {
   test('the account button opens the account menu', async ({ page }) => {
     notOnPhone();

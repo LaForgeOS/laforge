@@ -23,14 +23,22 @@ const ProfileView = (() => {
     });
   }
 
+  // The page's header row (its name, "Profile"), off while the sign-in card
+  // is up: the card has the logo and says what it is.
+  function _showHead(on) {
+    const head = document.getElementById('app-page-head');
+    if (head) head.hidden = !on;
+  }
+
   function _renderAuth(el) {
+    _showHead(false);
     el.innerHTML = `
       <div class="auth-wrap">
         <div class="auth-card">
           <div class="auth-logo">
             <svg class="auth-logo-svg" viewBox="-100 -100 200 200" fill="currentColor" aria-hidden="true"><path d="M-86.6025 -50L0 -100L28.8675 -83.3333L-57.735 -33.3333L-57.735 66.6667L-86.6025 50ZM57.735 -66.6667L86.6025 -50L86.6025 50L0 100L-28.8675 83.3333L-28.8675 50L0 66.6667L43.3013 41.6667L43.3013 8.3333L0 33.3333L-28.8675 16.6667L-28.8675 -16.6667L0 0L43.3013 -25L14.4338 -41.6667Z"/></svg>
           </div>
-          <h2 class="auth-title" id="profile-auth-title">Sign in to La Forge</h2>
+          <h1 class="auth-title" id="profile-auth-title">Sign in to La Forge</h1>
           <p class="auth-sub">Where AI models work together</p>
 
           <div class="auth-tabs">
@@ -118,6 +126,7 @@ const ProfileView = (() => {
   }
 
   function _renderProfile(el, user) {
+    _showHead(true);
     const meta = user.user_metadata || {};
     const name = meta.display_name || user.email?.split('@')[0] || Terminology.label('guest');
     const initials = name.slice(0, 2).toUpperCase();

@@ -1,5 +1,6 @@
 /**
- * The phone's menu: closed, the top bar shows the La Forge mark alone,
+ * The phone's menu: closed, the top bar shows the La Forge mark alone
+ * (a plain menu icon on the sign-in page),
  * which opens the sidebar; open, the sidebar's own close button sits in the
  * mark's place, drawn as an X on a phone (the sidebar icon on desktop and
  * tablet, where the sidebar docks beside the page).
@@ -14,10 +15,14 @@ const button = (id) => html.match(new RegExp(`<button[^>]*id="${id}"[\\s\\S]*?</
 const icons = (b) => [...b.matchAll(/<use href="(#[^"]+)"/g)].map(m => m[1]);
 
 describe('the phone menu button', () => {
-  it('is the La Forge mark alone', () => {
+  it('is the La Forge mark alone, or a menu icon on the sign-in page, whose card has the mark', () => {
     const open = button('mobile-sidebar-toggle');
-    expect(icons(open)).toEqual(['#icon-laforge']);
+    expect(icons(open)).toEqual(['#icon-laforge', '#icon-collapse']);
     expect(open).toContain('aria-label="Open menu"');
+    expect(css).toMatch(/\n\.mobile-bar-menu \{ display:none;/);
+    const signIn = '.app-mobile-bar:has(~ .app-main .auth-wrap)';
+    expect(css).toMatch(new RegExp(`${signIn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\.mobile-bar-nice-logo \\{ display:none; \\}`));
+    expect(css).toMatch(new RegExp(`${signIn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\.mobile-bar-menu \\{ display:block; \\}`));
   });
 
   it('is a 44px tap target with no pill behind the mark', () => {
