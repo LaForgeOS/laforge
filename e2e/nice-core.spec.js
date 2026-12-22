@@ -16,10 +16,14 @@ async function openCore(page) {
   await page.goto('./#/');
   await page.waitForFunction(() => typeof Theme !== 'undefined' && typeof Router !== 'undefined' && !!document.querySelector('#app-view'), null, { timeout: 30000 });
   await page.evaluate(() => { Theme.set('nice-dark'); Router.navigate('#/voice'); });
+  // Sized to its box at the screen's pixel ratio (a canvas starts 300 wide),
+  // and something drawn on it.
   await page.waitForFunction(() => {
     const c = document.querySelector('canvas.tc-nice');
-    return c && c.width > 0 && c.clientWidth > 0;
-  }, null, { timeout: 20000 });
+    if (!c || !c.clientWidth || c.width !== Math.round(c.clientWidth * Math.min(devicePixelRatio || 1, 2))) return false;
+    const blank = document.createElement('canvas'); blank.width = c.width; blank.height = c.height;
+    return c.toDataURL() !== blank.toDataURL();
+  }, null, { timeout: 30000 });
   return errors;
 }
 const picture = (page) => page.evaluate(() => document.querySelector('canvas.tc-nice').toDataURL());
@@ -64,9 +68,6 @@ test.describe('with reduced motion', () => {
     // Redrawn, the same frame, each time the screen's layout settles its size.
     let still = await picture(page);
     await expect.poll(async () => { const now = await picture(page), same = now === still; still = now; return same; }, { intervals: [400], timeout: 10000 }).toBe(true);
-    // Drawn, not blank.
-    const blank = await page.evaluate(() => { const c = document.createElement('canvas'), o = document.querySelector('canvas.tc-nice'); c.width = o.width; c.height = o.height; return c.toDataURL(); });
-    expect(still).not.toBe(blank);
     await page.waitForTimeout(500);
     expect(await picture(page)).toBe(still);
     expect(errors).toEqual([]);
