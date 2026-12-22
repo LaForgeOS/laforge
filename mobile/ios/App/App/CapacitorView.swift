@@ -1,6 +1,7 @@
 import SwiftUI
 import Capacitor
 import AuthenticationServices
+import WebKit
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -14,7 +15,30 @@ public struct CapacitorView: UIViewControllerRepresentable {
 class LaForgeBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WebAuthPlugin())
+        if let webView = webView { hideFormBar(in: webView) }
     }
+}
+
+/// iOS puts a bar over the keyboard for a web page's fields (up, down and
+/// a check), and with no keyboard on screen (a hardware one) the bar alone
+/// sits over the bottom of the page, on the prompt. An app has no use for
+/// it: the web view's content view is given a subclass whose accessory view
+/// is nothing, as Capacitor's own keyboard plugin does.
+private func hideFormBar(in webView: WKWebView) {
+    guard let content = webView.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }),
+          let base: AnyClass = object_getClass(content) else { return }
+    let name = "\(NSStringFromClass(base))_LaForgeNoFormBar"
+    var plain: AnyClass? = NSClassFromString(name)
+    if plain == nil, let made = objc_allocateClassPair(base, name, 0) {
+        let getter = #selector(getter: UIResponder.inputAccessoryView)
+        let none: @convention(block) (AnyObject) -> UIView? = { _ in nil }
+        if let method = class_getInstanceMethod(base, getter) {
+            class_addMethod(made, getter, imp_implementationWithBlock(none), method_getTypeEncoding(method))
+        }
+        objc_registerClassPair(made)
+        plain = made
+    }
+    if let plain = plain { object_setClass(content, plain) }
 }
 
 /// Google and GitHub sign-in. Google refuses to sign in inside an app's own
