@@ -630,7 +630,7 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
    with lights up while it works. The logos come from one sheet, a square each. ── */
 .feature .apps { gap: 10px 20px; }
 .feature .apps li { display: inline-flex; align-items: center; gap: 8px; transition: color .5s; }
-.feature .apps li::before { content: ""; flex: none; width: 1em; height: 1em; font-size: 16px; background: url(/assets/app-logos.svg) 0 0 / 17em 1em no-repeat; opacity: .8; transition: opacity .5s, filter .5s; }
+.feature .apps li::before { content: ""; flex: none; width: 1em; height: 1em; font-size: 16px; background: url(/assets/app-logos-2.svg) 0 0 / 17em 1em no-repeat; opacity: .8; transition: opacity .5s, filter .5s; }
 .feature .apps li:nth-child(2)::before { background-position: -1em 0; }
 .feature .apps li:nth-child(3)::before { background-position: -2em 0; }
 .feature .apps li:nth-child(4)::before { background-position: -3em 0; }
