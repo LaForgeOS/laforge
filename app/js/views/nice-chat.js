@@ -42,7 +42,7 @@ const NiceChatView = (() => {
   let _artifact = null;     // a reply's code shown beside the chat: { chatId, msgId, index, lang, code, saved, view: 'preview' | 'code' }
   let _artifactNext = null; // a change asked for in the panel: the reply's code opens there when it lands
   let _sideOpen = false;    // the Browser panel beside a chat
-  let _toolsOpen = false;   // phone: the prompt's row of tools shown under it (the chevron)
+  let _menuOff = null;      // shuts the prompt's + menu when the page is clicked or keyed outside it
   let _webPane = null;      // BrowserPanel mounted in it (desktop app)
   let _sideLive = false;    // desktop: the panel shows the shared browser, not the page text
   let _sideNotice = null;   // why an address typed in the panel didn't open
@@ -433,11 +433,12 @@ const NiceChatView = (() => {
     const n = _pickedConnectors(chat).length;
     const names = _connections().filter(c => _pickedConnectors(chat).includes(c.id)).map(_connLabel);
     const title = n ? 'Connectors: ' + names.join(', ') : 'Connectors: let the model use your connected accounts';
-    return `<button type="button" class="nc-btn nc-conn-btn" id="nc-connectors" data-act="connectors" data-on="${n ? 'true' : 'false'}" aria-haspopup="menu" aria-expanded="false" aria-label="${_attr(n ? `Connectors, ${n} on` : 'Connectors')}" title="${_attr(title)}">${Utils.icon('integrations', 'icon-sm')}${n ? `<span>${n}</span>` : ''}</button>`;
+    return `<button type="button" class="nc-mitem" id="nc-connectors" data-act="connectors" data-on="${n ? 'true' : 'false'}" aria-haspopup="menu" aria-expanded="false" aria-label="${_attr(n ? `Connectors, ${n} on` : 'Connectors')}" title="${_attr(title)}">${Utils.icon('integrations', 'icon-sm')}<span class="nc-mitem-name">Connectors${n ? ` <b>${n}</b>` : ''}</span><span class="nc-mitem-hint">Your connected apps</span>${Utils.icon('chevron-right', 'icon-xs nc-mitem-end')}</button>`;
   }
   function _paintConnBtn() {
     const btn = _el && _route && _el.querySelector('#nc-connectors');
     if (!btn) return;
+    _paintOn();
     const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
     const t = document.createElement('template');
     t.innerHTML = _connBtnHTML(chat);
@@ -471,7 +472,7 @@ const NiceChatView = (() => {
     const cost = _connCostLine(chat);
     return `<p class="nc-conn-head">Let this chat use</p>${items}${cost ? `<p class="nc-conn-cost">${_esc(cost)}</p>` : ''}${_menuDivider}<a class="side-popover-item nc-menu-item" role="menuitem" href="#/connections">${Utils.icon('integrations', 'icon-sm')}<span>Manage connectors</span></a>`;
   }
-  function _toggleConnMenu(btn) {
+  function _toggleConnMenu(btn, anchor) {
     if (_cmenu) { _closeConnMenu(true); return; }
     const menu = document.createElement('div');
     menu.className = 'side-popover nc-chat-menu nc-conn-menu open';
@@ -483,9 +484,9 @@ const NiceChatView = (() => {
       if (e.target.closest('.nc-conn-menu') || (_cmenu && _cmenu.btn && _cmenu.btn.contains(e.target))) return;
       _closeConnMenu(false);
     };
-    _cmenu = { menu, btn, outside };
+    _cmenu = { menu, btn: anchor || btn, outside };
     btn.setAttribute('aria-expanded', 'true');
-    _placeMenu(menu, btn.getBoundingClientRect(), 'below');
+    _placeMenu(menu, (anchor || btn).getBoundingClientRect(), 'below');
     menu.addEventListener('mousedown', (e) => { if (!e.target.closest('[role^="menuitem"]')) e.preventDefault(); });
     menu.addEventListener('click', (e) => {
       const item = e.target.closest('[data-conn]');
@@ -538,8 +539,10 @@ const NiceChatView = (() => {
     document.removeEventListener('touchstart', outside, { capture: true });
     State.off('mcp_connections', _repaintConnMenu);
     const now = _el && _el.querySelector('#nc-connectors');
-    if (now) { now.setAttribute('aria-expanded', 'false'); if (refocus) now.focus(); }
-    else if (btn && btn.isConnected) btn.setAttribute('aria-expanded', 'false');
+    if (now) now.setAttribute('aria-expanded', 'false');
+    if (btn && btn.isConnected && btn !== now && btn.id !== 'nc-more') btn.setAttribute('aria-expanded', 'false');
+    // Back to what opened it: the plus or a chip when the menu's own button is out of sight.
+    if (refocus) (btn && btn.isConnected && btn.offsetParent ? btn : now)?.focus();
   }
 
   // The tools of the chat's connectors, ready for this turn: rows still
@@ -1601,24 +1604,64 @@ const NiceChatView = (() => {
     return CSelect.html('nc-model', 'Model', options, current, LLMConfig.kind ? { head: _kindHead() } : {});
   }
 
+  // The tools that are on, as chips beside the plus: a tap turns one off
+  // (Connectors opens its list). The menu's buttons hold the state.
+  function _onHTML(chat) {
+    if (_isConductor(chat)) return '';
+    const chip = (id, icon, name) => `<button type="button" class="nc-chip" data-for="${id}" aria-label="${_attr(name + ' is on. Turn it off')}" title="${_attr('Turn ' + name + ' off')}">${Utils.icon(icon, 'icon-sm')}<span>${_esc(name)}</span>${Utils.icon('x', 'icon-xs nc-chip-x')}</button>`;
+    const n = _pickedConnectors(chat).length;
+    return (_browseOn(chat) ? chip('nc-browse', 'globe', 'Web search') : '')
+      + (_researchOn(chat) ? chip('nc-research', 'library', 'Research') : '')
+      + (_imageOn(chat) ? chip('nc-image', 'image', 'Image') : '')
+      + (n ? `<button type="button" class="nc-chip" data-for="nc-connectors" aria-haspopup="menu" aria-label="${_attr(`Connectors, ${n} on`)}" title="Connectors">${Utils.icon('integrations', 'icon-sm')}<span>${n}</span></button>` : '');
+  }
+  function _paintOn() {
+    const box = _el && _route && _el.querySelector('#nc-on');
+    if (!box) return;
+    box.innerHTML = _onHTML(_route.kind === 'chat' ? ChatStore.chat(_route.id) : null);
+  }
+
+  // The + menu: Files and the tools, floating over the prompt. Escape, the
+  // plus again, a pick of Files, or a click outside shuts it.
+  function _setMenu(open, refocus) {
+    const menu = _el && _el.querySelector('#nc-menu');
+    const more = _el && _el.querySelector('#nc-more');
+    if (!menu || !more) return;
+    if (_menuOff) { _menuOff(); _menuOff = null; }
+    menu.hidden = !open;
+    more.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const form = more.closest('.nc-prompt');
+    form?.classList.toggle('is-menu', open);
+    if (open) form?.classList.add('is-open');
+    if (!open) { if (refocus) more.focus(); return; }
+    const outside = (e) => { if (!menu.contains(e.target) && !more.contains(e.target)) _setMenu(false); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _setMenu(false, true); } };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', key, true);
+    _menuOff = () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true); };
+    menu.querySelector('.nc-mitem:not([hidden])')?.focus({ preventScroll: true });
+  }
+
   function _promptHTML(chat) {
     const busy = chat && _turns.has(chat.id);
     const where = _route.kind === 'project' ? 'Start a chat in this project…' : _isConductor(chat) ? `Ask ${Conductor.name()}…` : chat && ChatStore.messages(chat.id).length ? 'Reply…' : 'Ask NICE…';
     return `<div class="nc-dock">
-      <form class="nc-prompt${_toolsOpen ? ' is-tools-open' : ''}" id="nc-prompt" autocomplete="off">
+      <form class="nc-prompt${_draftText(_place()) || (_files[_place()] || []).length ? ' is-open' : ''}" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
-          <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
-          <button type="button" class="nc-btn nc-more" id="nc-more" aria-expanded="${_toolsOpen ? 'true' : 'false'}" aria-controls="nc-tools" aria-label="More tools" title="More tools">${Utils.icon('chevron-down', 'icon-sm')}</button>
-          <span class="nc-tools" id="nc-tools">
-          <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
-          <button type="button" class="nc-btn nc-research" id="nc-research" data-act="research"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span>Research</span></button>
-          <button type="button" class="nc-btn nc-research nc-image-btn" id="nc-image" data-act="image"${_isConductor(chat) || typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span>Image</span></button>
-          ${_isConductor(chat) ? '' : _connBtnHTML(chat)}
-          </span>
+          <button type="button" class="nc-btn nc-more" id="nc-more" aria-haspopup="true" aria-expanded="false" aria-controls="nc-menu" aria-label="Add files and tools" title="Add files and tools">${Utils.icon('plus', 'icon-sm')}</button>
+          <div class="nc-menu" id="nc-menu" role="group" aria-label="Add files and tools" hidden>
+            <button type="button" class="nc-mitem" id="nc-attach">${Utils.icon('paperclip', 'icon-sm')}<span class="nc-mitem-name">Files</span><span class="nc-mitem-hint">Photos, documents and more</span></button>
+            ${_isConductor(chat) ? '' : `<div class="nc-mitem-rule" role="separator"></div>
+            <button type="button" class="nc-mitem" id="nc-browse" data-act="browse" aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}<span class="nc-mitem-name">Web search</span><span class="nc-mitem-hint">Look things up as it answers</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
+            <button type="button" class="nc-mitem" id="nc-research" data-act="research" aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span class="nc-mitem-name">Research</span><span class="nc-mitem-hint">A report with its sources</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
+            <button type="button" class="nc-mitem" id="nc-image" data-act="image"${typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span class="nc-mitem-name">Image</span><span class="nc-mitem-hint">Make or change a picture</span>${Utils.icon('check', 'icon-xs nc-mitem-end')}</button>
+            ${_connBtnHTML(chat)}`}
+          </div>
+          <span class="nc-on" id="nc-on">${_onHTML(chat)}</span>
           <span class="nc-toolbar-gap"></span>
           <span class="nc-pick">
             <span class="nc-ctx-wrap" id="nc-ctx-wrap">${_contextHTML(chat)}</span>
@@ -1628,7 +1671,7 @@ const NiceChatView = (() => {
           ${_speech() ? `<span class="nc-wave" id="nc-wave" aria-hidden="true" hidden>${'<i></i>'.repeat(WAVE_BARS)}</span><button type="button" class="nc-btn nc-mic" id="nc-mic" aria-label="Dictate" aria-pressed="false" title="Dictate">${Utils.icon('mic', 'icon-sm')}</button>` : ''}
           ${busy
             ? `<button type="button" class="nc-btn nc-stop" id="nc-stop" aria-label="Stop">${Utils.icon('x', 'icon-sm')}</button>`
-            : `<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`}
+            : `${typeof VoiceEngine !== 'undefined' && VoiceEngine.supported() ? `<a href="#/voice" class="nc-btn nc-voice" id="nc-voice" aria-label="${_attr('Talk to ' + Conductor.name())}" title="${_attr('Talk to ' + Conductor.name())}">${Utils.icon('voice', 'icon-sm')}</a>` : ''}<button type="submit" class="nc-btn nc-send" id="nc-send" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>`}
         </div>
       </form>
     </div>`;
@@ -1667,15 +1710,43 @@ const NiceChatView = (() => {
     input.addEventListener('input', () => { if (!_route) return; _setDraft(_place(), input.value); _grow(input); _paintContext(); });
     _el.querySelector('#nc-stop')?.addEventListener('click', () => { if (_route) _stop(_route.id); });
     const picker = _el.querySelector('#nc-file');
-    _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
-    // Phone: the prompt is one row (add, the text, the model, the mic), and
-    // the chevron beside the plus shows the other tools on a row below.
     const more = _el.querySelector('#nc-more');
-    more?.addEventListener('click', () => {
-      _toolsOpen = !_toolsOpen;
-      form.classList.toggle('is-tools-open', _toolsOpen);
-      more.setAttribute('aria-expanded', _toolsOpen ? 'true' : 'false');
+    more?.addEventListener('click', () => _setMenu(more.getAttribute('aria-expanded') !== 'true'));
+    _el.querySelector('#nc-attach')?.addEventListener('click', () => { _setMenu(false); picker?.click(); });
+    // Up and down move through the menu.
+    _el.querySelector('#nc-menu')?.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const items = [..._el.querySelectorAll('#nc-menu .nc-mitem:not([hidden])')];
+      const at = items.indexOf(document.activeElement);
+      e.preventDefault();
+      items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
     });
+    // A chip turns its tool off; Connectors' opens its list.
+    _el.querySelector('#nc-on')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('.nc-chip');
+      if (!chip) return;
+      if (chip.dataset.for === 'nc-connectors') { const b = _el.querySelector('#nc-connectors'); if (b) _toggleConnMenu(b, chip); return; }
+      _el.querySelector('#' + chip.dataset.for)?.click();
+      _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+    });
+    // A phone: the prompt rests as one pill (the plus, the text, the mic)
+    // and opens up, the text over a row of controls, while it is in use:
+    // focused, or holding text, files or the menu. A press inside it keeps
+    // it open, so a tap on the model is not lost to the box closing under
+    // it. The press itself never opens it: iOS drops the click of a tap
+    // that makes something appear, so the plus would not open its menu.
+    let pressing = false;
+    const isOpen = () => document.activeElement === input || pressing || !!input.value
+      || !!form.querySelector('.nc-file') || form.classList.contains('is-menu')
+      || (form.contains(document.activeElement) && document.activeElement !== form) || !!(_cmenu && _cmenu.menu);
+    form.addEventListener('pointerdown', () => { pressing = true; }, true);
+    form.addEventListener('focusin', () => form.classList.add('is-open'));
+    const settle = () => setTimeout(() => { if (form.isConnected) form.classList.toggle('is-open', isOpen()); }, 250);
+    const release = () => { if (pressing) { pressing = false; settle(); } };
+    form.addEventListener('pointerup', release);
+    form.addEventListener('pointercancel', release);
+    form.addEventListener('focusout', settle);
+    input.addEventListener('input', () => form.classList.toggle('is-open', isOpen()));
     picker?.addEventListener('change', () => { const list = [...picker.files]; picker.value = ''; _addFiles(list); });
     form.addEventListener('dragover', (e) => {
       if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
@@ -1847,14 +1918,17 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'pfile-x' && _route && _route.kind === 'project') ChatStore.removeProjectFile(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'retry') _retry(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'temp') _toggleTemp();
-    else if (btn.dataset.act === 'connectors') _toggleConnMenu(btn);
+    else if (btn.dataset.act === 'connectors') { const more = btn.closest('#nc-menu') && _el.querySelector('#nc-more'); if (more) _setMenu(false); _toggleConnMenu(btn, more || null); }
     else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'edit-cancel') _endEdit();
     else if (btn.dataset.act === 'edit-send') _resend();
-    else if (btn.dataset.act === 'browse') _toggleBrowse(btn);
-    else if (btn.dataset.act === 'research') _toggleResearch(btn);
-    else if (btn.dataset.act === 'image') _toggleImage(btn);
+    else if (btn.dataset.act === 'browse' || btn.dataset.act === 'research' || btn.dataset.act === 'image') {
+      ({ browse: _toggleBrowse, research: _toggleResearch, image: _toggleImage })[btn.dataset.act](btn);
+      _paintOn();
+      // Picked from the + menu: it shuts, and the tool shows as a chip.
+      if (btn.closest('#nc-menu')) { _setMenu(false); _el.querySelector('#nc-input')?.focus({ preventScroll: true }); }
+    }
     else if (btn.dataset.act === 'image-save') _saveImage(btn.dataset.id, Number(btn.dataset.i) || 0);
     // A phone's New chat, top right of the header, as a phone's assistant has it.
     else if (btn.dataset.act === 'new-chat') newChat(null);
@@ -2133,31 +2207,8 @@ const NiceChatView = (() => {
   function _grow(input) {
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 200) + 'px';
-    if (input.id === 'nc-input') _fitPrompt(input);
   }
 
-  // Phone: the prompt is one row while what is typed fits on one line.
-  // Past that, the text takes the box's width, over the buttons, as a
-  // phone's assistant does, and keeps it until the box is empty again (so
-  // it doesn't jump back and forth as a line fills and empties).
-  function _fitPrompt(input) {
-    const form = input.closest('.nc-prompt');
-    if (!form) return;
-    if (!input.value) {
-      if (!form.classList.contains('is-tall')) return;
-      form.classList.remove('is-tall');
-      input.style.height = 'auto';
-      input.style.height = Math.min(input.scrollHeight, 200) + 'px';
-      return;
-    }
-    if (form.classList.contains('is-tall')) return;
-    const line = parseFloat(getComputedStyle(input).lineHeight) || 24;
-    if (input.scrollHeight > line * 1.5 + 12) {
-      form.classList.add('is-tall');
-      input.style.height = 'auto';
-      input.style.height = Math.min(input.scrollHeight, 200) + 'px';
-    }
-  }
 
   function _scrollToEnd() {
     const t = _el && _el.querySelector('#nc-thread');
@@ -3902,6 +3953,7 @@ const NiceChatView = (() => {
   }
 
   function destroy() {
+    if (_menuOff) { _menuOff(); _menuOff = null; }
     _closeChatMenu(false);
     _closeConnMenu(false);
     _stopReading();
@@ -3919,7 +3971,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _toolsOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();

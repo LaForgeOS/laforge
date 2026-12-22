@@ -1,7 +1,7 @@
 /**
  * CSelect (lib/cselect.js): the styleable dropdown. Pinned here: the menu
  * opens below its trigger, and above it when there is no room below (a
- * prompt bar at the foot of the screen).
+ * prompt bar at the foot of the screen), and a press outside it shuts it.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -39,6 +39,16 @@ describe('CSelect', () => {
     expect(name()).toBe('Model A');
     CSelect.set('cs', 'b');
     expect(name()).toBe('Model B');
+  });
+
+  // iOS sends no click for a tap on blank page: the press shuts it.
+  it('shuts at a press outside it, and stays open at one inside', () => {
+    const menu = mountAt(100);
+    expect(menu.hidden).toBe(false);
+    menu.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.hidden).toBe(false);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(menu.hidden).toBe(true);
   });
 
   it('opens below a trigger with room under it', () => {
