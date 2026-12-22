@@ -27,6 +27,7 @@ const VoiceView = (() => {
   let _menu = null;      // MutationObserver on the sidebar: it opening or closing moves the stage
   let _follow = 0;       // the frame that is following a slide, 0 when none is
   let _enter = null;     // follows the router's entrance rise on the view's container
+  let _rise = null;      // MutationObserver on the container's class: the rise's start and end
 
   const _name = () => (typeof Conductor !== 'undefined' ? Conductor.name() : 'NICE');
   const _signedIn = () => !!State.get('user');
@@ -138,6 +139,14 @@ const VoiceView = (() => {
       // the rise, and place it once more where the rise ends.
       _enter = (e) => { if (e.target !== el) return; if (e.type === 'animationstart') _track(); else _place(); };
       for (const t of ['animationstart', 'animationend', 'animationcancel']) el.addEventListener(t, _enter);
+      // The router ends the rise by taking its class off on a timer. On a
+      // slow machine that can come before the animation has run, and
+      // WebKit then drops it with no end or cancel event: the centerpiece
+      // stayed 6px low, where the rise began. Follow the class itself too.
+      if (typeof MutationObserver === 'function') {
+        _rise = new MutationObserver(_track);
+        _rise.observe(el, { attributes: true, attributeFilter: ['class'] });
+      }
       const side = document.getElementById('app-sidebar');
       if (side && typeof MutationObserver === 'function') {
         _menu = new MutationObserver(_track);
@@ -469,9 +478,10 @@ const VoiceView = (() => {
     if (_onResize) window.removeEventListener('resize', _onResize);
     if (_watch) { try { _watch.disconnect(); } catch {} }
     if (_menu) { try { _menu.disconnect(); } catch {} }
+    if (_rise) { try { _rise.disconnect(); } catch {} }
     if (_follow && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(_follow);
     if (_enter && _el) for (const t of ['animationstart', 'animationend', 'animationcancel']) _el.removeEventListener(t, _enter);
-    _onKey = null; _onResize = null; _watch = null; _menu = null; _follow = 0; _enter = null; _fatal = false; _problem = false; _picking = false;
+    _onKey = null; _onResize = null; _watch = null; _menu = null; _rise = null; _follow = 0; _enter = null; _fatal = false; _problem = false; _picking = false;
     if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
     const root = document.documentElement;
     root.classList.remove('voice-on');

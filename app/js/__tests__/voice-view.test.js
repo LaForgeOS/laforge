@@ -397,11 +397,31 @@ describe('VoiceView, placing the centerpiece', () => {
     expect(xy()).toEqual(['195px', '300px']);
   });
 
+  it('settles where the page does when the rise ends with no event (WebKit, a slow machine)', async () => {
+    side.classList.remove('open');
+    where = { ...where, left: 0 };
+    await open();
+    await new Promise(r => setTimeout(r, 500));
+    // The router puts the rise on: the page starts 6px low.
+    where = { ...where, top: 106 };
+    el.classList.add('view-enter');
+    await frames();
+    expect(xy()).toEqual(['195px', '306px']);
+    // Its timer takes the class off before the animation ran: no end, no
+    // cancel, and the page is back where it belongs.
+    await new Promise(r => setTimeout(r, 500));
+    where = { ...where, top: 100 };
+    el.classList.remove('view-enter');
+    await frames();
+    expect(xy()).toEqual(['195px', '300px']);
+  });
+
   it('stops following once the screen is left', async () => {
     await open();
     VoiceView.destroy();
     where = { ...where, left: 0 };
     side.classList.remove('open');
+    el.classList.add('view-enter');
     await frames();
     expect(xy()).toEqual(['', '']);
   });
