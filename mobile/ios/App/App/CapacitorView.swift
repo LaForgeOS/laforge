@@ -45,7 +45,9 @@ public class WebAuthPlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPres
             call.reject("Sign-in needs the address to come back to.", "INVALID")
             return
         }
-        DispatchQueue.main.async {
+        // The block runs once, so holding the plugin for it is fine; the
+        // sheet's own handler below holds it weakly.
+        DispatchQueue.main.async { [self] in
             // One sign-in at a time: a second tap ends the first.
             self.session?.cancel()
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callbackURL, error in

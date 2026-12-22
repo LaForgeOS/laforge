@@ -2,7 +2,7 @@
   "appId": "com.laforgeos.app",
   "appName": "La Forge",
   "webDir": "www",
-  "backgroundColor": "#080808",
+  "backgroundColor": "#ffffff",
   "ios": {
     "contentInset": "never",
     "scheme": "La Forge"

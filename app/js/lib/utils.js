@@ -296,5 +296,17 @@ const Utils = (() => {
     };
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, KEYS };
+  /* The themes' web fonts (index.html's #web-fonts) load as a print
+     stylesheet, so the first paint doesn't wait for Google Fonts. Once the
+     sheet is in, it applies to every screen. A sheet that never arrives
+     (offline) stays print-only, and the system font stands in. */
+  function useWebFonts(doc = document) {
+    const link = doc.getElementById('web-fonts');
+    if (!link || link.media === 'all') return;
+    const apply = () => { link.media = 'all'; };
+    if (link.sheet) apply();
+    else link.addEventListener('load', apply, { once: true });
+  }
+
+  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
 })();
