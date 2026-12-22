@@ -12551,7 +12551,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 @media (max-width:768px) {
   .app-main:has(.nc) { padding-bottom:env(safe-area-inset-bottom, 0px); }
   .nc-dock { padding:8px 12px 12px; }
-  .nc-thread { padding:16px 12px 8px; }
+  .nc-thread { padding:16px 16px 8px; }
   .nc-head { padding:10px 12px; }
   .nc .nc-prompt textarea.nc-input, .nc-title-input, .nc-side .web-pane .web-pane-bar input { font-size:16px; } /* iOS zooms into smaller inputs */
   /* The Browser panel covers the chat on a phone; its close button returns. */
