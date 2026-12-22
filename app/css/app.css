@@ -12001,13 +12001,14 @@ body.preview-active .nice-ai {
    NICE CHAT (#/, #/project/:id, #/chat/:id) — the April 2026 look: a
    quiet page, a centred greeting, hairline borders, and the prompt in one
    rounded box with its controls on a row below the text and quick starts
-   under it. NICE's own looks lay a faint dot grid on the page; the other
-   themes keep their own backgrounds. Like Code, the view fills
+   under it. NICE's dark look lays a faint dot grid on the page; its light
+   look is plain, and the other themes keep their own backgrounds. Like
+   Code, the view fills
    .app-view-content and scrolls only its thread.
 ═══════════════════════════════════════════════════════════════════ */
 .app-main:has(.nc) .app-view-content { overflow:hidden; padding:0; }
 .nc { display:flex; flex-direction:column; height:100%; min-height:0; }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .nc {
+[data-theme="nice-dark"] .nc {
   background-image:radial-gradient(color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1px);
   background-size:24px 24px;
 }
