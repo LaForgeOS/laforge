@@ -254,7 +254,7 @@ const ProfileView = (() => {
 
     errEl.textContent = '';
     btn.disabled = true;
-    btn.textContent = 'Signing in...';
+    btn.textContent = 'Signing in…';
 
     try {
       await SB.auth.signIn(email, pass);
@@ -297,7 +297,7 @@ const ProfileView = (() => {
     errEl.textContent = '';
     if (pass.length < _minPass()) { errEl.textContent = `Use at least ${_minPass()} characters.`; return; }
     btn.disabled = true;
-    btn.textContent = 'Creating account...';
+    btn.textContent = 'Creating account…';
 
     try {
       await SB.auth.signUp(email, pass, name);
