@@ -1395,6 +1395,8 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 }
 .side-menu-id:hover { color:var(--text); }
 .side-menu-sep { height:1px; margin:6px 14px; background:var(--border); }
+/* Signed out, Log out is hidden: no rule is left hanging under the last group. */
+.side-menu-sep:has(+ [hidden]:last-child) { display:none; }
 .side-menu-end { margin-left:auto; flex-shrink:0; width:14px; height:14px; opacity:.7; }
 
 .side-link {
@@ -3171,6 +3173,10 @@ html:not([data-theme]) .app-main,
 .auth-google-btn:hover { border-color:var(--accent); background:rgba(255,255,255,.04); }
 .auth-microsoft-btn:hover { border-color:var(--mono, #0078d4); background:color-mix(in srgb, var(--mono, #0078d4) 8%, transparent); }
 .auth-github-btn:hover { border-color:var(--mono, #6e40c9); background:color-mix(in srgb, var(--mono, #6e40c9) 8%, transparent); }
+/* NICE light has no borders, and the box is the page's own colour: the
+   buttons take a wash of the text colour so they read as buttons. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn, .auth-github-btn) { background:var(--tint); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn, .auth-github-btn):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
 .auth-divider {
   display:flex; align-items:center; gap:var(--space-md); color:var(--text-muted);
   font-family:var(--font-b); font-size:var(--text-xs); letter-spacing:var(--tracking-normal);
@@ -8446,6 +8452,12 @@ html:has(.space-reactor) .jv-pp-reactor {
   backdrop-filter:blur(4px);
 }
 .auth-modal-overlay.open { display:flex; }
+/* Under the banners, as the other dialogs are, and scrolling when the box
+   is taller than the screen (a phone, its keyboard up): the box's margin
+   centres it when it fits and starts it at the top when it doesn't, so
+   its title and close button are never cut off. */
+.auth-modal-overlay { top:var(--app-banner-height, 0px); overflow-y:auto; overscroll-behavior:contain; padding:16px 0; }
+.auth-modal-overlay > .auth-modal { margin:auto; }
 .auth-modal {
   background:var(--bg-alt,#111); border:1px solid var(--border);
   border-radius:var(--radius); padding:2rem; max-width:380px; width:90%;
@@ -8466,6 +8478,8 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 .auth-modal .auth-tab.active { background:var(--accent)20; border-color:var(--accent); color:var(--accent); }
 .auth-modal .auth-footer { text-align:center; font-size:var(--text-2xs); color:var(--text-muted); font-family:var(--font-b); margin-top:var(--space-lg); letter-spacing:var(--tracking-caps); }
+/* NICE's footer is a plain sentence ("Encrypted connection · TLS 1.3"), not a spaced-out label. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .auth-modal .auth-footer { letter-spacing:normal; font-size:var(--text-xs); }
 .auth-link { background:none; border:none; color:var(--text-muted); font-size:.75rem; cursor:pointer; padding:.25rem 0; width:100%; text-align:center; font-family:var(--font-b); }
 .auth-link:hover { color:var(--accent); text-decoration:underline; }
 
@@ -13145,8 +13159,10 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .app-sidebar .side-link { min-height:44px; }
   .side-ship-more { width:36px; height:36px; }
   .side-group-add { width:32px; height:32px; }
-  .side-account { min-height:44px; }
-  .auth-submit, .auth-google-btn { min-height:44px; }
+  .side-account, .side-popover-item, .side-menu-id { min-height:44px; }
+  .side-menu-id { display:flex; align-items:center; }
+  .auth-submit, .auth-google-btn, .auth-microsoft-btn, .auth-github-btn { min-height:44px; }
+  .auth-modal-close { min-width:44px; min-height:44px; top:4px; right:4px; }
   /* :where, so a control placed absolutely (a row's dot button) stays so. */
   :where(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
       .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .side-voice) { position:relative; }
