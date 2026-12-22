@@ -102,7 +102,7 @@ const SettingsView = (() => {
           <h3 class="settings-section-title" aria-level="2">Notifications</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Push Notifications</span>
+              <span class="settings-row-name">Push notifications</span>
               <span class="settings-row-desc">Receive La Forge's alerts on this device.</span>
             </div>
             <label class="settings-switch">
@@ -114,7 +114,7 @@ const SettingsView = (() => {
 
         <!-- Notification Categories -->
         <div class="settings-section">
-          <h3 class="settings-section-title" aria-level="2">Notification Categories</h3>
+          <h3 class="settings-section-title" aria-level="2">Notification types</h3>
           ${[
             { key:'system', label:'System', desc:'General system notifications.' },
           ].map(cat => {
@@ -134,8 +134,8 @@ const SettingsView = (() => {
           }).join('')}
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Toast Duration</span>
-              <span class="settings-row-desc">How long toast notifications stay visible.</span>
+              <span class="settings-row-name">Notice length</span>
+              <span class="settings-row-desc">How long a notice stays on screen.</span>
             </div>
             <select id="set-toast-duration" class="filter-select">
               ${[3,5,10].map(s => `<option value="${s}" ${(settings.toastDuration || 5) === s ? 'selected' : ''}>${s} seconds</option>`).join('')}
@@ -157,7 +157,7 @@ const SettingsView = (() => {
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">High Contrast Mode</span>
+              <span class="settings-row-name">High contrast</span>
               <span class="settings-row-desc">Increase contrast for better readability (WCAG AAA).</span>
             </div>
             <label class="settings-switch">
@@ -191,10 +191,10 @@ const SettingsView = (() => {
           <h3 class="settings-section-title" aria-level="2">Shortcuts</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Keyboard Shortcuts</span>
+              <span class="settings-row-name">Keyboard shortcuts</span>
               <span class="settings-row-desc">View all available keyboard shortcuts.</span>
             </div>
-            <button class="btn btn-sm" id="btn-show-shortcuts">View Shortcuts</button>
+            <button class="btn btn-sm" id="btn-show-shortcuts">Show shortcuts</button>
           </div>
         </div>
 
@@ -217,17 +217,17 @@ const SettingsView = (() => {
 
         <!-- Data Management -->
         <div class="settings-section">
-          <h3 class="settings-section-title" aria-level="2">Data Management</h3>
+          <h3 class="settings-section-title" aria-level="2">Your data</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Export Data</span>
+              <span class="settings-row-name">Export data</span>
               <span class="settings-row-desc">Download your chats and settings from this device as JSON. Files and pictures are not in it.</span>
             </div>
             <button class="btn btn-sm" id="btn-export-data">Export</button>
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Import Data</span>
+              <span class="settings-row-name">Import data</span>
               <span class="settings-row-desc">Restore La Forge data from a previously exported JSON file.</span>
             </div>
             <label class="btn btn-sm" for="btn-import-file" style="cursor:pointer">Import</label>
@@ -237,11 +237,11 @@ const SettingsView = (() => {
 
         <!-- Danger Zone -->
         <div class="settings-section settings-danger">
-          <h3 class="settings-section-title" aria-level="2">Danger Zone</h3>
+          <h3 class="settings-section-title" aria-level="2">Danger zone</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Reset Notifications and Display</span>
-              <span class="settings-row-desc">Notifications, toast time and High Contrast go back to their defaults. Chat sync, memory and the rest stay as they are.</span>
+              <span class="settings-row-name">Reset notifications and display</span>
+              <span class="settings-row-desc">Notifications, notice length and high contrast go back to their defaults. Chat sync, memory and the rest stay as they are.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-reset-settings">Reset</button>
           </div>
@@ -262,7 +262,7 @@ const SettingsView = (() => {
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Delete Account</span>
+              <span class="settings-row-name">Delete account</span>
               <span class="settings-row-desc">Permanently delete your account and all your data. This cannot be undone. Export your data first if you want a copy.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-delete-account">Delete</button>
@@ -546,7 +546,7 @@ const SettingsView = (() => {
     // page and reset the notification ones only; chat sync, memory and
     // Code's computer control are not for one button to turn over.
     document.getElementById('btn-reset-settings')?.addEventListener('click', async () => {
-      if (!await Confirm.ask({ title: 'Reset notifications and display?', message: 'Notifications, toast time and High Contrast go back to their defaults.', confirm: 'Reset', danger: true })) return;
+      if (!await Confirm.ask({ title: 'Reset notifications and display?', message: 'Notifications, notice length and high contrast go back to their defaults.', confirm: 'Reset', danger: true })) return;
       localStorage.removeItem(Utils.KEYS.settings);
       contrastOff();
       if (here.isConnected) render(el);

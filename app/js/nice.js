@@ -2669,7 +2669,8 @@ const NICE = (() => {
   function _guestBannerHTML() {
     // The legal links keep a privacy link visible on the homepage for signed-out
     // visitors, which Google's OAuth verification requires.
-    return `Browse freely. <a href="#/profile" class="guest-banner-link">Sign in</a> to use La Forge's models and connect your apps.`
+    // A phone gets the short line (app.css), so the notice keeps to one row.
+    return `<span class="guest-banner-long">Browse freely. </span><a href="#/profile" class="guest-banner-link">Sign in</a><span class="guest-banner-long"> to use La Forge's models and connect your apps.</span><span class="guest-banner-short"> to chat and connect your apps.</span>`
       + ` <span class="guest-banner-legal"><a href="https://laforgeos.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://laforgeos.com/terms" target="_blank" rel="noopener">Terms</a></span>`;
   }
 

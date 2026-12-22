@@ -256,7 +256,7 @@ const CodeView = (() => {
       <div class="code-empty">
         <svg class="code-empty-icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-terminal"/></svg>
         <h1 class="code-empty-title">Code runs in the La Forge desktop app</h1>
-        <p class="code-empty-text">Code opens a folder on your computer and puts its files and a terminal next to a chat. The agent reads the code, edits files and runs commands there, asking you first before it changes anything. A web page can't reach your files or a terminal, so Code lives in the desktop app.</p>
+        <p class="code-empty-text">Code opens a folder on your computer, with its files and a terminal beside a chat. The agent reads the code, edits files and runs commands, asking you first each time it would change something. A web page can't reach your files, so Code lives in the desktop app.</p>
         <a class="btn btn-sm" href="#/">Back to NICE</a>
       </div>`;
   }

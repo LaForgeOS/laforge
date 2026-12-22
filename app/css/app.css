@@ -1284,6 +1284,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   font-family:var(--font-b); font-size:var(--text-xs); font-weight:var(--fw-medium); line-height:var(--lh-snug);
 }
 .side-tip[hidden] { display:none; }
+/* No pointer to hover with (a phone): the tip only showed when opening the
+   drawer put focus on its close button. The buttons keep their labels. */
+@media (hover:none) { .side-tip { display:none; } }
 .side-history-btn:disabled { opacity:.35; cursor:default; }
 .side-history-btn:disabled:hover { color:var(--nav-text-muted, var(--text-muted)); }
 /* Search sits under the header in NICE, as in Claude. */
@@ -1392,6 +1395,8 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 }
 .side-menu-id:hover { color:var(--text); }
 .side-menu-sep { height:1px; margin:6px 14px; background:var(--border); }
+/* Signed out, Log out is hidden: no rule is left hanging under the last group. */
+.side-menu-sep:has(+ [hidden]:last-child) { display:none; }
 .side-menu-end { margin-left:auto; flex-shrink:0; width:14px; height:14px; opacity:.7; }
 
 .side-link {
@@ -1625,6 +1630,10 @@ html:not([data-theme]) .app-main,
   background:var(--surface);
   border-color:transparent;
 }
+/* Most secondary buttons sit on a white card (a settings section, a
+   connector), where a white chip has no edge and reads as plain text: a
+   wash of the text colour shows on a card and on the canvas alike. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .btn:not(.btn-primary) { background:var(--tint); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .btn:not(.btn-primary):hover,
 :is([data-theme="nice"],[data-theme="nice-dark"]) .c-btn:not(.bp-activated):hover {
   background:var(--tint);
@@ -1632,6 +1641,7 @@ html:not([data-theme]) .app-main,
   border-color:transparent;
   box-shadow:none;
 }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .btn:not(.btn-primary):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
 /* Deploy CTAs (cards + list rows on Blueprints) read as primary action —
    solid ink fill + bg-coloured text, matching the active source filter
    "All" pill. The activated state is a plain chip whose dot carries the
@@ -1851,6 +1861,37 @@ html:not([data-theme]) .app-main,
   /* Room at the foot of a scrolling page, so its last row clears the
      home indicator and a thumb. */
   .app-view-content { padding:8px; padding-bottom:140px; scroll-padding-bottom:140px; }
+
+  /* One top row. A page with a header row of its own (a page's name, a
+     chat's, Voice's) starts at the top of the screen and the mark sits in
+     that row's left corner, as the floating mark does on desktop. In a row
+     of its own above, it left the page's name alone under it, a band of
+     empty bar between. A page with none (the chat's start, Code's notice)
+     keeps the mark's row. */
+  body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) .app-mobile-bar {
+    right:auto; height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  /* The Office draws the mark white on its coloured bar; on the page's
+     own row it takes the accent, as the rest of the row's ink does. */
+  :is([data-theme="office"], [data-theme="office-dark"]) body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) .app-mobile-bar .mobile-bar-btn-nice { color:var(--accent); }
+  .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) {
+    margin-top:var(--app-banner-height, 0px);
+    height:calc(100vh - var(--app-banner-height, 0px));
+    height:calc(100dvh - var(--app-banner-height, 0px));
+  }
+  .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { min-height:52px; padding-left:56px; }
+  .app-main .voice-head { padding-top:10px; padding-bottom:10px; }
+  /* The page's name goes after the mark; its actions wrap to rows under
+     it at the content's edge, so only the name moves in. Its line is the
+     mark's height, so the two sit level. */
+  .app-main .page-head .page-head-title { margin-left:32px; line-height:36px; }
+  /* A phone's one top row carries the page's name alone, as an app's
+     navigation bar does: a step larger and semibold, so it reads as the
+     title over the bold names on the cards below it. */
+  .app-main :is(.page-head-title, .nc-title, .voice-name) { font-size:var(--text-md); font-weight:var(--fw-medium); }
+}
+@media (max-width:380px) {
+  .app-main .page-head .page-head-title { margin-left:40px; } /* the row's inset is 16px here */
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -3136,6 +3177,10 @@ html:not([data-theme]) .app-main,
 .auth-google-btn:hover { border-color:var(--accent); background:rgba(255,255,255,.04); }
 .auth-microsoft-btn:hover { border-color:var(--mono, #0078d4); background:color-mix(in srgb, var(--mono, #0078d4) 8%, transparent); }
 .auth-github-btn:hover { border-color:var(--mono, #6e40c9); background:color-mix(in srgb, var(--mono, #6e40c9) 8%, transparent); }
+/* NICE light has no borders, and the box is the page's own colour: the
+   buttons take a wash of the text colour so they read as buttons. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn, .auth-github-btn) { background:var(--tint); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn, .auth-github-btn):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
 .auth-divider {
   display:flex; align-items:center; gap:var(--space-md); color:var(--text-muted);
   font-family:var(--font-b); font-size:var(--text-xs); letter-spacing:var(--tracking-normal);
@@ -3187,6 +3232,8 @@ html:not([data-theme]) .app-main,
   padding:3px 10px; border:var(--border-width) solid var(--accent);
   color:var(--accent);
 }
+/* NICE: a quiet pill, as the rest of its chips are, not a hard box. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .profile-badge { padding:3px 10px; border:0; border-radius:999px; background:var(--tint); color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
 
 .profile-section {
   display:flex; flex-direction:column; gap:10px;
@@ -5853,6 +5900,9 @@ html[data-theme] .nice-ai-input:focus-visible {
 .remote-qr { width:232px; height:232px; padding:0; border-radius:var(--radius); overflow:hidden; background:#fff; }
 .remote-qr svg { display:block; width:100%; height:100%; }
 .remote-steps { margin:0; padding-left:1.4em; line-height:var(--lh-base); text-align:left; }
+.remote-steps li + li { margin-top:8px; }
+.remote-pair { padding-top:32px; }
+.remote-pair-title { margin:0; font-size:var(--text-xl); font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display); text-wrap:balance; }
 .remote-list { list-style:none; margin:0; padding:0; width:100%; }
 .remote-row { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); }
 .remote-row-name { font-weight:var(--fw-bold, 600); }
@@ -8408,6 +8458,12 @@ html:has(.space-reactor) .jv-pp-reactor {
   backdrop-filter:blur(4px);
 }
 .auth-modal-overlay.open { display:flex; }
+/* Under the banners, as the other dialogs are, and scrolling when the box
+   is taller than the screen (a phone, its keyboard up): the box's margin
+   centres it when it fits and starts it at the top when it doesn't, so
+   its title and close button are never cut off. */
+.auth-modal-overlay { top:var(--app-banner-height, 0px); overflow-y:auto; overscroll-behavior:contain; padding:16px 0; }
+.auth-modal-overlay > .auth-modal { margin:auto; }
 .auth-modal {
   background:var(--bg-alt,#111); border:1px solid var(--border);
   border-radius:var(--radius); padding:2rem; max-width:380px; width:90%;
@@ -8428,6 +8484,8 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 .auth-modal .auth-tab.active { background:var(--accent)20; border-color:var(--accent); color:var(--accent); }
 .auth-modal .auth-footer { text-align:center; font-size:var(--text-2xs); color:var(--text-muted); font-family:var(--font-b); margin-top:var(--space-lg); letter-spacing:var(--tracking-caps); }
+/* NICE's footer is a plain sentence ("Encrypted connection · TLS 1.3"), not a spaced-out label. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .auth-modal .auth-footer { letter-spacing:normal; font-size:var(--text-xs); }
 .auth-link { background:none; border:none; color:var(--text-muted); font-size:.75rem; cursor:pointer; padding:.25rem 0; width:100%; text-align:center; font-family:var(--font-b); }
 .auth-link:hover { color:var(--accent); text-decoration:underline; }
 
@@ -9487,7 +9545,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-low .btn { margin-left:auto; }
 .wallet-save { font-size:var(--text-xs); font-weight:var(--fw-medium); color:var(--text); border:1px solid var(--border); border-radius:999px; padding:2px 8px; }
 .wallet-save[hidden] { display:none; }
-.wallet-best { font-size:var(--text-2xs); text-transform:uppercase; letter-spacing:var(--tracking-caps); font-weight:var(--fw-bold); color:var(--text-muted); }
+.wallet-best { font-size:var(--text-xs); font-weight:var(--fw-medium); color:var(--text-muted); }
 .wallet-buys-pace { margin:0 0 8px; font-size:var(--text-sm); color:var(--text); }
 .wallet-buys-pace[hidden] { display:none; }
 .wallet-head-balance .status-dot { margin-right:6px; align-self:center; }
@@ -10928,8 +10986,11 @@ body.preview-active .nice-ai {
   background:var(--bg-alt); border-bottom:1px solid var(--border);
 }
 .noscript-legal a { color:var(--accent); }
+.guest-banner-short { display:none; }
 @media (max-width:640px) {
-  .app-banner { font-size:var(--text-xs); padding:5px 10px; }
+  .app-banner { font-size:var(--text-xs); padding:6px 12px; }
+  .guest-banner-long { display:none; }
+  .guest-banner-short { display:inline; }
 }
 
 /* ── Wallet cards: stack on mobile ── */
@@ -11979,17 +12040,20 @@ body.preview-active .nice-ai {
   font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display);
 }
 .nc-overline {
-  margin:0 0 -16px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-bold);
-  text-transform:uppercase; letter-spacing:var(--tracking-caps);
+  margin:0 0 -16px; color:var(--text-muted); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
-/* The outlined call to action, spaced capitals as in April. */
+/* The start page's call to action: a quiet button in sentence case, its
+   words as large as the buttons around it. (Spaced capitals read as a
+   label, not something to press.) In NICE, whose light borders are
+   clear, a filled chip like the other secondary buttons. */
 .nc-cta {
-  padding:12px 24px; border:1px solid var(--border); border-radius:calc(var(--radius) * .5);
-  background:transparent; color:var(--text-muted); cursor:pointer;
-  font-family:var(--font-b); font-size:var(--text-xs); font-weight:var(--fw-medium);
-  text-transform:uppercase; letter-spacing:var(--tracking-caps-wide, .12em);
-  transition:color .15s, border-color .15s;
+  padding:10px 20px; border:1px solid var(--border); border-radius:calc(var(--radius) * .75);
+  background:transparent; color:var(--text); cursor:pointer;
+  font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium);
+  transition:color .15s, border-color .15s, background .15s;
 }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .nc-cta { background:var(--surface); border-color:transparent; }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .nc-cta:hover { background:var(--tint); }
 .nc-cta:hover { color:var(--text); border-color:var(--border-hi, var(--text-muted)); }
 .nc-cta:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .nc-muted { margin:0; color:var(--text-muted); font-size:var(--text-sm); }
@@ -12146,6 +12210,9 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 }
 .voice-btn[hidden] { display:none; }
 .voice-btn:hover { background:var(--tint, var(--surface)); }
+/* Start is the one thing to do on the screen: filled, beside a plain End. */
+.voice-btn.voice-start { background:var(--accent); border-color:var(--accent); color:var(--on-accent, var(--bg)); font-weight:var(--fw-medium); }
+.voice-btn.voice-start:hover { background:var(--accent); opacity:.88; }
 .voice-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 #voice-mute { padding:0; position:relative; }
 #voice-mute.is-off { color:var(--text-muted); }
@@ -12370,6 +12437,17 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   /* The ring starts the row here: its words open to the right of it. */
   .nc-ctx-tip { right:auto; left:0; }
 }
+/* The same wherever the box itself is narrow (a tablet with the sidebar
+   open, a narrow window): on one row the buttons left the model's name
+   cut to "Gemini 3...". Judged by the box's room, not the window's. */
+.nc-dock { container-type:inline-size; }
+@container (max-width:600px) {
+  .nc-toolbar { flex-wrap:wrap; }
+  .nc-pick { order:-1; flex:1 0 100%; }
+  .nc-pick .nc-model { flex:1 1 auto; }
+  .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:100%; justify-content:space-between; }
+  .nc-ctx-tip { right:auto; left:0; }
+}
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
 /* The context window meter: a ring left of the model, ink on a gray track,
    with a dot past 80% (busy) and 95% (stop). Its text shows on hover and
@@ -12482,7 +12560,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 @media (max-width:768px) {
   .app-main:has(.nc) { padding-bottom:env(safe-area-inset-bottom, 0px); }
   .nc-dock { padding:8px 12px 12px; }
-  .nc-thread { padding:16px 12px 8px; }
+  .nc-thread { padding:16px 16px 8px; }
   .nc-head { padding:10px 12px; }
   .nc .nc-prompt textarea.nc-input, .nc-title-input, .nc-side .web-pane .web-pane-bar input { font-size:16px; } /* iOS zooms into smaller inputs */
   /* The Browser panel covers the chat on a phone; its close button returns. */
@@ -12504,8 +12582,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .side-group + .side-group { margin-top:16px; }
 .side-group-hdr { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 6px 4px 15px; }
 .side-group-hdr h2 {
-  margin:0; color:var(--nav-text-muted, var(--text-muted)); font-size:var(--text-xs); font-weight:var(--fw-bold);
-  text-transform:uppercase; letter-spacing:var(--tracking-caps);
+  margin:0; color:var(--nav-text-muted, var(--text-muted)); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
 .side-group-add {
   display:flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0;
@@ -13076,3 +13153,41 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
    "What a task costs", the Theme Editor's fonts), so a theme's
    border-colour change on focus shows nothing. A ring always shows. */
 html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ── Touch screens: type and tap targets ──
+   A phone or tablet is read at arm's length and pressed with a finger.
+   The smallest steps of the type scale (chips at 8px, captions at 10 and
+   11) grow a step, and prose set as a caption (a card's description, a
+   setting's help) is set as secondary text. The bitmap-font themes keep
+   their own compressed scale. */
+@media (pointer:coarse) {
+  html:not([data-font="pixel"]):not([data-theme="16bit"]) { --text-3xs:0.625rem; --text-2xs:0.6875rem; --text-xs:0.75rem; }
+  .vault-model-desc, .settings-sub, .settings-row-desc, .mcp-catalog-desc { font-size:var(--text-sm); }
+  .btn { font-size:var(--text-sm); }
+}
+/* A finger needs about 44px. Where the layout has room, the small
+   controls grow; the rest keep their drawn size and get a hit area that
+   reaches 44px (::before), over the gap beside them. */
+@media (pointer:coarse) {
+  .btn { min-height:40px; justify-content:center; }
+  .nc-btn, .nc-ctx { width:36px; height:36px; }
+  .nc-model .bp-cselect-trigger, .nc-effort .bp-cselect-trigger { height:40px; }
+  .nc-head-btn { width:40px; height:40px; }
+  .nc-head-btn.nc-temp-btn { width:auto; height:40px; }
+  .nc-cta { min-height:44px; }
+  .voice-close { width:44px; height:44px; }
+  .app-sidebar .side-link { min-height:44px; }
+  .side-ship-more { width:36px; height:36px; }
+  .side-group-add { width:32px; height:32px; }
+  .side-account, .side-popover-item, .side-menu-id { min-height:44px; }
+  .side-menu-id { display:flex; align-items:center; }
+  .auth-submit, .auth-google-btn, .auth-microsoft-btn, .auth-github-btn { min-height:44px; }
+  .auth-modal-close { min-width:44px; min-height:44px; top:4px; right:4px; }
+  /* :where, so a control placed absolutely (a row's dot button) stays so. */
+  :where(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .side-voice) { position:relative; }
+  :is(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .side-voice)::before {
+    content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%);
+  }
+}

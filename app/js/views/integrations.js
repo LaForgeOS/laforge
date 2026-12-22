@@ -66,27 +66,27 @@ const IntegrationsView = (() => {
      the OAuth callback redirects back here. Adding a new provider is
      a single new row, not another duplicated if-block. */
   const OAUTH_RETURN_TOASTS = {
-    google_connected:    { title: 'Google Connected',       message: 'Your Google account is now linked.' },
-    microsoft_connected: { title: 'Microsoft 365 Connected', message: 'Your Microsoft account is now linked.' },
-    hubspot_connected:   { title: 'HubSpot Connected',      message: 'Your HubSpot account is now linked.' },
-    github_connected:    { title: 'GitHub Connected',       message: 'Your GitHub account is now linked.' },
-    slack_connected:     { title: 'Slack Connected',        message: 'Your Slack workspace is now linked.' },
-    linear_connected:    { title: 'Linear Connected',       message: 'Your Linear workspace is now linked.' },
-    notion_connected:    { title: 'Notion Connected',       message: 'Your Notion workspace is now linked.' },
-    stripe_connected:    { title: 'Stripe Connected',       message: 'Your Stripe account is now linked.' },
-    atlassian_connected: { title: 'Atlassian Connected',    message: 'Your Atlassian site is now linked.' },
-    cloudflare_connected:{ title: 'Cloudflare Connected',   message: 'Your Cloudflare account is now linked.' },
-    cf_browser_connected:{ title: 'Cloudflare Browser Connected', message: 'Browser Rendering is now linked.' },
-    cf_observability_connected:{ title: 'Cloudflare Observability Connected', message: 'Workers Observability is now linked.' },
-    cf_builds_connected:{ title: 'Cloudflare Builds Connected', message: 'Workers Builds is now linked.' },
-    sentry_connected:    { title: 'Sentry Connected',       message: 'Your Sentry organization is now linked.' },
-    calendly_connected:  { title: 'Calendly Connected',     message: 'Your Calendly account is now linked.' },
-    zapier_connected:    { title: 'Zapier Connected',       message: 'Your Zapier MCP server is now linked. Visit mcp.zapier.com to enable specific actions across 9,000+ apps.' },
-    airtable_connected:  { title: 'Airtable Connected',     message: 'Your Airtable workspace is now linked.' },
-    monday_connected:    { title: 'monday.com Connected',   message: 'Your monday.com workspace is now linked.' },
-    klaviyo_connected:   { title: 'Klaviyo Connected',      message: 'Your Klaviyo account is now linked.' },
-    miro_connected:      { title: 'Miro Connected',         message: 'Your Miro account is now linked.' },
-    replicate_connected: { title: 'Replicate Connected',    message: 'Your Replicate account is now linked.' },
+    google_connected:    { title: 'Google connected',       message: 'Your Google account is now linked.' },
+    microsoft_connected: { title: 'Microsoft 365 connected', message: 'Your Microsoft account is now linked.' },
+    hubspot_connected:   { title: 'HubSpot connected',      message: 'Your HubSpot account is now linked.' },
+    github_connected:    { title: 'GitHub connected',       message: 'Your GitHub account is now linked.' },
+    slack_connected:     { title: 'Slack connected',        message: 'Your Slack workspace is now linked.' },
+    linear_connected:    { title: 'Linear connected',       message: 'Your Linear workspace is now linked.' },
+    notion_connected:    { title: 'Notion connected',       message: 'Your Notion workspace is now linked.' },
+    stripe_connected:    { title: 'Stripe connected',       message: 'Your Stripe account is now linked.' },
+    atlassian_connected: { title: 'Atlassian connected',    message: 'Your Atlassian site is now linked.' },
+    cloudflare_connected:{ title: 'Cloudflare connected',   message: 'Your Cloudflare account is now linked.' },
+    cf_browser_connected:{ title: 'Cloudflare Browser connected', message: 'Browser Rendering is now linked.' },
+    cf_observability_connected:{ title: 'Cloudflare Observability connected', message: 'Workers Observability is now linked.' },
+    cf_builds_connected:{ title: 'Cloudflare Builds connected', message: 'Workers Builds is now linked.' },
+    sentry_connected:    { title: 'Sentry connected',       message: 'Your Sentry organization is now linked.' },
+    calendly_connected:  { title: 'Calendly connected',     message: 'Your Calendly account is now linked.' },
+    zapier_connected:    { title: 'Zapier connected',       message: 'Your Zapier MCP server is now linked. Visit mcp.zapier.com to enable specific actions across 9,000+ apps.' },
+    airtable_connected:  { title: 'Airtable connected',     message: 'Your Airtable workspace is now linked.' },
+    monday_connected:    { title: 'monday.com connected',   message: 'Your monday.com workspace is now linked.' },
+    klaviyo_connected:   { title: 'Klaviyo connected',      message: 'Your Klaviyo account is now linked.' },
+    miro_connected:      { title: 'Miro connected',         message: 'Your Miro account is now linked.' },
+    replicate_connected: { title: 'Replicate connected',    message: 'Your Replicate account is now linked.' },
   };
 
   let _oauthHandled = false;
@@ -162,7 +162,7 @@ const IntegrationsView = (() => {
           <div style="margin-top:12px">
             <button class="btn btn-sm" id="btn-add-custom-mcp"${_pending() ? ' disabled' : ''}>
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-plus"/></svg>
-              Add Custom MCP
+              Add custom MCP server
             </button>
           </div>
         </div>
@@ -175,7 +175,7 @@ const IntegrationsView = (() => {
       <div class="modal-overlay" id="modal-add-mcp">
         <div class="modal-box">
           <div class="modal-hdr">
-            <h3 class="modal-title">Add Custom MCP Server</h3>
+            <h3 class="modal-title">Add a custom MCP server</h3>
             <button class="modal-close" id="close-mcp-modal" aria-label="Close">
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
             </button>
@@ -183,7 +183,7 @@ const IntegrationsView = (() => {
           <div class="modal-body">
             <form id="mcp-custom-form" class="auth-form">
               <div class="auth-field">
-                <label for="mcp-name">Server Name</label>
+                <label for="mcp-name">Server name</label>
                 <input type="text" id="mcp-name" required placeholder="e.g. My Custom MCP" />
               </div>
               <div class="auth-field">
@@ -199,7 +199,7 @@ const IntegrationsView = (() => {
               </div>
               <p class="auth-sub">The server has to work without a sign-in, or carry its access in the URL. La Forge can't keep a separate key or token for it yet.</p>
               <div class="auth-error" id="mcp-error"></div>
-              <button type="submit" class="auth-submit">Connect Server</button>
+              <button type="submit" class="auth-submit">Connect server</button>
             </form>
           </div>
         </div>
@@ -486,7 +486,7 @@ const IntegrationsView = (() => {
     if (!_conns().some(c => c.id === connId)) return;
     if (!tools) say(`Could not reach ${name}`, 'It is saved, but La Forge could not read its tools. Check the URL and that the server needs no sign-in, then press Find tools on its card.', 'error');
     else if (!tools.length) say(`${name} has no tools`, 'The server answered and listed no tools, so chats have nothing to use. Press Find tools on its card to ask again.', 'error');
-    else say('Custom MCP Connected', `${name} is now connected to your account.`, 'system');
+    else say('Custom MCP server connected', `${name} is now connected to your account.`, 'system');
   }
 
   /* ── Tool classification helpers ──────────────────────────────── */
@@ -919,7 +919,7 @@ const IntegrationsView = (() => {
 
     const announce = (conn) => {
       _setConns([..._conns(), conn]);
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'MCP Connected', message: `${catalog.name} is now connected to your account.`, type: 'system' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'MCP server connected', message: `${catalog.name} is now connected to your account.`, type: 'system' });
     };
 
     // No account to persist against: keep a local-only row. There is no DB
@@ -1295,7 +1295,7 @@ const IntegrationsView = (() => {
       _setConns(existing ? cur.map(c => (c.id === existing.id ? conn : c)) : [...cur, conn]);
       document.getElementById('modal-zapier')?.classList.remove('open');
       document.getElementById('zapier-form')?.reset();
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier Connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
     };
 
     // Signed out: local-only row, no DB row to reconcile or orphan.

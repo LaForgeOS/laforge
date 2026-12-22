@@ -33,7 +33,7 @@
     {
       id: 'getting-started',
       slug: 'getting-started',
-      label: 'Getting Started',
+      label: 'Getting started',
       icon: 'play',
       marketingIcon: 'fa-play',
       description: 'Sign in, start a chat, and find your way around La Forge.',
@@ -49,7 +49,7 @@
     {
       id: 'models',
       slug: 'ai-models',
-      label: 'AI Models',
+      label: 'AI models',
       icon: 'cpu',
       marketingIcon: 'fa-microchip',
       description: 'Turn La Forge\'s models on or off, or add models on your own API keys and servers.',
@@ -80,10 +80,10 @@
   const BODIES = {
 
     get 'getting-started'() { return `
-      <h1>Getting Started</h1>
+      <h1>Getting started</h1>
       <p class="docs-lead">Welcome to La Forge, an open-source workspace for AI models. Chat with any model in NICE, or let Code work in a folder on your computer.</p>
 
-      <h2>Quick Start</h2>
+      <h2>Quick start</h2>
       <ol>
         <li><strong>Sign in</strong>: create an account or sign in with Google. Gemini 3.5 Flash-Lite and Gemma 4 are free for up to 100 messages a day, with no API keys and no card.</li>
         <li><strong>Start a chat</strong>: type into "Ask NICE…" and press Enter. The menu under the box picks the model for that chat.</li>
@@ -92,7 +92,7 @@
         <li><strong>Open Code</strong>: in the desktop app, Code works in a folder on your computer. It reads the folder on its own and asks before it edits a file or runs a command.</li>
       </ol>
 
-      <h2>Interface Overview</h2>
+      <h2>Interface overview</h2>
       <dl>
         <dt>Sidebar</dt>
         <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Billing, Documentation, Themes, Scheduled, Connectors, Models, and Security.</dd>
@@ -152,10 +152,10 @@
       </ul>
 
       <h2>Coming soon</h2>
-      <p>Five more integrations are pending partner approval: monday.com, Vercel, Asana, Figma, and DocuSign.</p>
+      <p>More are waiting on partner approval, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
 
-      <h2>Adding Custom MCPs</h2>
-      <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, click <strong>Add Custom MCP</strong>, provide the server URL, select the transport (Streamable HTTP or SSE), and configure authentication.</p>
+      <h2>Adding custom MCP servers</h2>
+      <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, choose <strong>Add custom MCP server</strong>, provide the server URL, select the transport (Streamable HTTP or SSE), and configure authentication.</p>
     `; },
 
     /* The 'models' section has dynamic content in-app: docs.js replaces
@@ -164,10 +164,10 @@
        any context where the catalog isn't available. The marker
        attribute `data-models-table` is what docs.js targets. */
     get 'models'() { return `
-      <h1>AI Models</h1>
+      <h1>AI models</h1>
       <p class="docs-lead">La Forge hosts its models, so you never need an API key. Turn them on or off under <strong>Models</strong> in the account menu, and the chat and Code offer the ones you switch on. In the desktop app you can also add models on your own API keys, or connect your own server: Ollama, LM Studio or llama.cpp on your computer, or any server that speaks OpenAI's API.</p>
 
-      <h2>Available Models</h2>
+      <h2>Available models</h2>
       <table data-models-table>
         <thead><tr><th>Model</th><th>Provider</th><th>Price</th><th>Notes</th></tr></thead>
         <tbody>
@@ -175,7 +175,7 @@
         </tbody>
       </table>
 
-      <h2>How Model Selection Works</h2>
+      <h2>How model selection works</h2>
       <ul>
         <li><strong>Default:</strong> Gemini 3.5 Flash-Lite (free for everyone)</li>
         <li><strong>Per chat:</strong> Pick a model in the menu under the box; the chat keeps it, and the next new chat starts on it</li>
@@ -183,7 +183,7 @@
         <li><strong>Your own servers:</strong> Under <strong>Models › Keys</strong> in the desktop app, add Ollama, LM Studio, llama.cpp or any OpenAI-compatible address. Its models join the menus, and requests go straight from your computer to the server</li>
       </ul>
 
-      <h2>Paid Models</h2>
+      <h2>Paid models</h2>
       <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 messages a day; each message comes back a day after it was sent. See and add to your credit under <strong>Billing</strong> in the account menu.</p>
     `; },
 
@@ -209,10 +209,10 @@
     `; },
 
     get 'keyboard'() { return `
-      <h1>Keyboard Shortcuts</h1>
+      <h1>Keyboard shortcuts</h1>
       <p class="docs-lead">Power-user shortcuts for faster navigation. Press <kbd>?</kbd> any time to bring up the live overlay.</p>
 
-      <h2>Modifier Shortcuts</h2>
+      <h2>Modifier shortcuts</h2>
       <table>
         <thead><tr><th>Shortcut</th><th>Action</th></tr></thead>
         <tbody>
@@ -222,7 +222,7 @@
         </tbody>
       </table>
 
-      <h2>Navigation Chords</h2>
+      <h2>Navigation chords</h2>
       <p>Two-key sequences with a 500ms window between presses. Tap <kbd>G</kbd> then a letter (release between presses) to navigate.</p>
       <table>
         <thead><tr><th>Chord</th><th>Action</th></tr></thead>
@@ -235,7 +235,7 @@
         </tbody>
       </table>
 
-      <h2>Command Palette</h2>
+      <h2>Command palette</h2>
       <p>Press <kbd>Cmd+K</kbd> to open the command palette. Type to fuzzy-search across chats, pages, actions, and settings. Hit Enter to execute.</p>
     `; },
 

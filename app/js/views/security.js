@@ -42,7 +42,7 @@ const SecurityView = (() => {
   /* ── Section bodies: repainted when their data changes ──────── */
 
   function _signInBody(user) {
-    if (!user) return _row('Not signed in', 'Sign in to use La Forge\'s models and connect your apps.', '<a class="btn btn-sm" href="#/profile">Sign in</a>');
+    if (!user) return _row('Not signed in', 'Sign in to use La Forge\'s models and connect your apps.', '<a class="btn btn-sm btn-primary" href="#/profile">Sign in</a>');
     const last = user.last_sign_in_at ? Utils.formatDateTime(user.last_sign_in_at) : '';
     return _row(_esc(user.email || 'Your account'), 'Signed in with ' + _esc(_methods(user)) + (last ? '. Last sign-in ' + _esc(last) + '.' : '.'))
       + _row('Sign out of all devices', 'End every session on your account, on every device and browser, including this one. Use it if you lose a device or forget to sign out somewhere.', '<button class="btn btn-sm btn-danger" id="sec-signout-everywhere">Sign out</button>');
