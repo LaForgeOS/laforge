@@ -59,11 +59,12 @@ const ThemeCores = (() => {
   const Forge = (() => {
     const TURN = Math.PI * 2, TILT = 0.42, COS = Math.cos(TILT), SIN = Math.sin(TILT);
     const clamp = (v) => Math.max(0, Math.min(1, v));
-    // The colors on a dark page and on a light one. Every glow is one soft
-    // round light in one of them, made once.
+    // The colors on a dark page, and the grays on a light one, where NICE
+    // is monochrome: warm agents and signals in black, cool ones in a dark
+    // gray. Every glow is one soft round light in one of them, made once.
     const PAINT = {
       dark: { ink: '#ffffff', cool: '#9cc2ff', warm: '#ffcf9e', edge: '#4d86ff', sea: '#2f6dff' },
-      light: { ink: '#000000', cool: '#1d3f8f', warm: '#8a4a12', edge: '#2a5bd7', sea: '#7fa6ff' },
+      light: { ink: '#000000', cool: '#3a3a3a', warm: '#000000', edge: '#6e6e6e', sea: '#b4b4b4' },
     };
     const RINGS = [{ rx: 96, ry: 40, turn: -0.35 }, { rx: 142, ry: 70, turn: 0.25 }, { rx: 188, ry: 66, turn: -0.1 }];
     const live = new Set();
@@ -268,7 +269,8 @@ const ThemeCores = (() => {
       // A fine ring round the core's middle, tilted as the core is.
       ctx.strokeStyle = colors.cool; ctx.lineWidth = 1; ctx.globalAlpha = clamp((dark ? 0.3 : 0.22) + 0.3 * taken);
       ctx.beginPath(); ctx.ellipse(0, 0, 41 * unit, 41 * SIN * unit, 0, 0, TURN); ctx.stroke();
-      stamp(0, 0, (70 + 40 * taken + 40 * voice) * unit, 0.45 * taken + 0.35 * voice, 'warm');
+      // On a light page that glow is drawn in black, so it is kept softer.
+      stamp(0, 0, (70 + 40 * taken + 40 * voice) * unit, (0.45 * taken + 0.35 * voice) * (dark ? 1 : 0.5), 'warm');
       // The core, a small sphere of points turning.
       const cs = Math.cos(f.spin), sn = Math.sin(f.spin);
       ctx.fillStyle = colors.ink;
