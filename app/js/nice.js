@@ -2179,12 +2179,17 @@ const NICE = (() => {
         // An update may already be waiting from a previous visit.
         if (reg.waiting && navigator.serviceWorker.controller) _promptSWUpdate(reg.waiting);
 
-        // A new SW finishing install while a controller is active = an update.
+        // A new SW found while another one runs = an update. Which kind it
+        // is gets read when it is found: Safari can hand the page a first
+        // install's states all at once after the worker has already claimed
+        // it, so a controller read at 'installed' took a first visit for an
+        // update, and the page reloaded itself a moment after it opened.
         reg.addEventListener('updatefound', () => {
           const installing = reg.installing;
           if (!installing) return;
+          const replacing = !!reg.active && reg.active !== installing;
           installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+            if (installing.state === 'installed' && replacing && navigator.serviceWorker.controller) {
               _promptSWUpdate(installing);
             }
           });

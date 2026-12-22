@@ -1,0 +1,113 @@
+/**
+ * nice.js _registerSW(): when a new service worker is an update to offer,
+ * and when it is only the first one a new visitor gets.
+ *
+ * Safari can hand the page a first install's states all at once, after the
+ * worker has already claimed it: by the time 'installed' is heard the page
+ * has a controller. Read then, that looked like an update, and a page only
+ * just opened took it "quietly" by reloading itself (the flaky preview and
+ * code-runner browser tests on WebKit, iPhone and iPad).
+ *
+ * The function is private to nice.js, so it is run here as written: its
+ * text is cut from the file and given stand-ins for what it reaches.
+ */
+
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+
+const src = readFileSync(resolve(__dirname, '..', 'nice.js'), 'utf-8');
+const m = src.match(/\n  function _registerSW\(\) \{\n[\s\S]*?\n  \}\n/);
+
+function fakeWorker(state) {
+  const listeners = [];
+  return {
+    state,
+    addEventListener: (t, fn) => { if (t === 'statechange') listeners.push(fn); },
+    to(s) { this.state = s; listeners.forEach(fn => fn()); },
+  };
+}
+
+// A registration and container the test moves through a worker's life.
+function setup({ active = null, controller = null } = {}) {
+  const regListeners = {};
+  const reg = {
+    active, waiting: null, installing: null,
+    addEventListener: (t, fn) => { regListeners[t] = fn; },
+  };
+  const container = {
+    controller,
+    addEventListener: vi.fn(),
+    register: vi.fn(() => Promise.resolve(reg)),
+  };
+  const had = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container });
+  const prompt = vi.fn();
+  const run = new Function('_promptSWUpdate', '_watchDesktopRelease', `${m[0]}\n_registerSW();`);
+  run(prompt, () => {});
+  const restore = () => {
+    if (had) Object.defineProperty(navigator, 'serviceWorker', had); else delete navigator.serviceWorker;
+  };
+  return { reg, container, prompt, found: () => regListeners.updatefound(), restore };
+}
+
+describe('a new service worker', () => {
+  let t;
+  afterEach(() => { t && t.restore(); t = null; });
+
+  it('finds the function in nice.js', () => {
+    expect(m).toBeTruthy();
+  });
+
+  it('is offered as an update when it replaces one already running', async () => {
+    const old = fakeWorker('activated');
+    t = setup({ active: old, controller: old });
+    await Promise.resolve();
+    const next = fakeWorker('installing');
+    t.reg.installing = next;
+    t.found();
+    t.reg.installing = null; t.reg.waiting = next;
+    next.to('installed');
+    expect(t.prompt).toHaveBeenCalledWith(next);
+  });
+
+  it('is not an update on a first visit, in the order the spec gives', async () => {
+    t = setup();
+    await Promise.resolve();
+    const first = fakeWorker('installing');
+    t.reg.installing = first;
+    t.found();
+    first.to('installed');
+    t.reg.installing = null; t.reg.active = first;
+    first.to('activating');
+    t.container.controller = first;
+    first.to('activated');
+    expect(t.prompt).not.toHaveBeenCalled();
+  });
+
+  it('is not an update on a first visit when Safari hands over its states after the claim', async () => {
+    t = setup();
+    await Promise.resolve();
+    const first = fakeWorker('installing');
+    t.reg.installing = first;
+    t.found();
+    // Already active and controlling the page before 'installed' is heard.
+    t.reg.installing = null; t.reg.active = first;
+    t.container.controller = first;
+    first.to('installed');
+    first.to('activating');
+    first.to('activated');
+    expect(t.prompt).not.toHaveBeenCalled();
+  });
+
+  it('is not an update when found only after it has taken over', async () => {
+    t = setup();
+    await Promise.resolve();
+    const first = fakeWorker('installing');
+    t.reg.installing = first; t.reg.active = first;
+    t.container.controller = first;
+    t.found();
+    first.to('installed');
+    expect(t.prompt).not.toHaveBeenCalled();
+  });
+});
