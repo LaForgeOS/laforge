@@ -12339,6 +12339,19 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
      the fade once it is scrolled to the end. */
   .nc-head ~ .nc-stage.has-panes > .nc-thread { padding-bottom:20px; -webkit-mask-image:linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image:linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); }
 }
+/* On a phone the chats take one row above the message box, each its name
+   and model alone, so NICE's own reply keeps the screen. All of a row but
+   its cross opens the chat; with more than one, they scroll sideways. */
+@media (max-width: 480px) {
+  .nc-stage.has-panes > .nc-panes { flex:0 0 auto; }
+  .nc-stage.has-panes > .nc-panes > .nc-pane { position:relative; }
+  .nc-panes .nc-pane-body { display:none; }
+  .nc-panes .nc-pane-head { min-height:44px; padding:0 2px 0 14px; border-bottom:0; }
+  .nc-panes .nc-pane-title::after { content:''; position:absolute; inset:0; }
+  .nc-panes .nc-pane-title:focus-visible { outline:none; }
+  .nc-panes .nc-pane-title:focus-visible::after { outline:2px solid var(--accent); outline-offset:-2px; border-radius:var(--radius); }
+  .nc-panes .nc-pane-close { position:relative; z-index:1; }
+}
 @media (min-width: 901px) {
   /* Beside its chats, NICE's conversation and its message box share the
      left column; the chats run the full height on the right, newest at

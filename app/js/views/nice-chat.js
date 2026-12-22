@@ -350,7 +350,7 @@ const NiceChatView = (() => {
     _paintContext();
     if (side) _mountSide();
     if ((side || _route.conductor) && typeof Resizer !== 'undefined') Resizer.sync(_el);
-    if (_route.kind === 'chat') _scrollToEnd();
+    if (_route.kind === 'chat') { _scrollToEnd(); _holdEnd(); }
   }
 
   function _homeHTML() {
@@ -2215,6 +2215,29 @@ const NiceChatView = (() => {
   function _scrollToEnd() {
     const t = _el && _el.querySelector('#nc-thread');
     if (t) t.scrollTop = t.scrollHeight;
+  }
+
+  /* A chat opens at its end, then grows as its font arrives, and its last
+     lines slipped under the message box. Hold it at the end while it
+     settles: for three seconds, or until the reader touches the page. */
+  let _letGo = null;
+  function _holdEnd() {
+    if (_letGo) _letGo();
+    const t = _el && _el.querySelector('#nc-thread');
+    const inner = t && t.querySelector('.nc-thread-inner');
+    if (!inner || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { t.scrollTop = t.scrollHeight; });
+    const acts = ['pointerdown', 'wheel', 'keydown'];
+    const timer = setTimeout(() => _letGo && _letGo(), 3000);
+    _letGo = () => {
+      _letGo = null;
+      clearTimeout(timer);
+      ro.disconnect();
+      acts.forEach(a => document.removeEventListener(a, _onAct, true));
+    };
+    function _onAct() { if (_letGo) _letGo(); }
+    acts.forEach(a => document.addEventListener(a, _onAct, { capture: true, passive: true }));
+    ro.observe(inner);
   }
 
   /* ── Store changes: redraw only what moved ── */
