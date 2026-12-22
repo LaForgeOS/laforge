@@ -5,7 +5,7 @@
 // the build command (output directory dist).
 const { cpSync, rmSync, rmdirSync, mkdirSync, existsSync, readFileSync, readdirSync, writeFileSync } = require('fs');
 const { resolve, relative, sep, basename, dirname } = require('path');
-const { BUNDLE, appScriptTags, bundle } = require('./build');
+const { BUNDLE, LAZY_DIR, appScriptTags, bundle, lazyViews } = require('./build');
 
 const ROOT = resolve(__dirname, '..');
 const OUT = resolve(ROOT, 'dist');
@@ -44,12 +44,22 @@ let appHtml = readFileSync(page, 'utf8');
 // and the tests load; served that way a first visit is a request for every
 // one of them. The page in dist/ lists the bundle where the first of them
 // was, and the separate files stay out of dist/: nothing there loads them.
+//
+// The screens that load when first opened (build.js's LAZY) ship apart, a
+// minified file each, which the page lists after the bundle as a prefetch:
+// the browser fetches them when idle, the service worker keeps them (it
+// keeps every script and link the page lists), and LazyViews runs one
+// when its screen is first opened.
 const own = appScriptTags(appHtml);
 writeFileSync(resolve(OUT, 'app', BUNDLE), bundle(appHtml).min);
+const later = lazyViews();
+mkdirSync(resolve(OUT, 'app', LAZY_DIR), { recursive: true });
+for (const v of later) writeFileSync(resolve(OUT, 'app', v.file), v.min);
+const prefetch = later.map(v => `<link rel="prefetch" as="script" data-view="${v.name}" href="./${v.file}?v=0">\n`).join('');
 own.forEach(({ tag, file }, i) => {
   const at = appHtml.indexOf(tag);
   const end = at + tag.length + (appHtml[at + tag.length] === '\n' ? 1 : 0);
-  appHtml = appHtml.slice(0, at) + (i ? '' : `<script defer src="./${BUNDLE}?v=0"></script>\n`) + appHtml.slice(end);
+  appHtml = appHtml.slice(0, at) + (i ? '' : `<script defer src="./${BUNDLE}?v=0"></script>\n${prefetch}`) + appHtml.slice(end);
   rmSync(resolve(OUT, 'app', file));
 });
 for (const dir of [...new Set(own.map(s => dirname(resolve(OUT, 'app', s.file))))].sort((a, b) => b.length - a.length)) {

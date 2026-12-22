@@ -14,7 +14,7 @@ import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const { BUNDLE, appScriptTags, bundle } = createRequire(import.meta.url)(join(ROOT, 'scripts/build.js'));
+const { BUNDLE, LAZY, LAZY_DIR, appScriptTags, bundle, lazyViews } = createRequire(import.meta.url)(join(ROOT, 'scripts/build.js'));
 const HTML = readFileSync(join(ROOT, 'app/index.html'), 'utf8');
 
 describe('the app\'s own script tags', () => {
@@ -41,8 +41,9 @@ describe('the bundle', () => {
   const declared = sources.flatMap(({ f, text }) =>
     [...text.matchAll(/^(const|let|var|function|async function|class)\s+([A-Za-z_$][\w$]*)/gm)].map(m => ({ f, kind: m[1], name: m[2] })));
 
-  it('joins the page\'s scripts in page order', () => {
-    expect(files).toEqual(appScriptTags(HTML).map(s => s.file));
+  it('joins the page\'s scripts in page order, less the screens that load later', () => {
+    const later = new Set(Object.values(LAZY).flat());
+    expect(files).toEqual(appScriptTags(HTML).map(s => s.file).filter(f => !later.has(f)));
     let at = -1;
     for (const f of files) {
       const next = combined.indexOf(`/* === app/${f} === */`);
@@ -88,10 +89,52 @@ describe('the bundle', () => {
     expect(lost).toEqual([]);
     // The two modules written as (function (root, factory) {...}) set their
     // names on the window instead.
-    for (const name of ['DocsContent', 'ModelCatalog', 'LLM_MODELS']) expect(min).toContain(`.${name}=`);
+    for (const name of ['ModelCatalog', 'LLM_MODELS']) expect(min).toContain(`.${name}=`);
+    expect(lazyViews().find(v => v.name === 'DocsView').min).toContain('.DocsContent=');
   });
 
   it('is smaller than what it replaces', () => {
     expect(Buffer.byteLength(min)).toBeLessThan(Buffer.byteLength(combined) * 0.7);
   });
+});
+
+// Screens reached only by their own address ship apart and load when first
+// opened (LazyViews). The bundle has a size budget in ci.yml (1MB): these
+// keep it well under.
+describe('the screens that load later', () => {
+  const later = lazyViews();
+  const NICE = readFileSync(join(ROOT, 'app/js/nice.js'), 'utf8');
+  const onPage = appScriptTags(HTML).map(s => s.file);
+
+  it('are each on the page, in page order, and make their view', () => {
+    for (const v of later) {
+      expect(v.files.every(f => onPage.includes(f)), v.name).toBe(true);
+      expect(v.files.map(f => onPage.indexOf(f)), v.name).toEqual([...v.files.map(f => onPage.indexOf(f))].sort((a, b) => a - b));
+      expect(v.min, v.name).toMatch(new RegExp(`const ${v.name}=`));
+      expect(v.file).toBe(`${LAZY_DIR}/${v.name}.js`);
+    }
+  });
+
+  it('are reached only through their routes, which load them under the same title', () => {
+    const others = onPage.filter(f => !Object.values(LAZY).flat().includes(f) && f !== 'js/nice.js')
+      .map(f => ({ f, text: readFileSync(join(ROOT, 'app', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '') }));
+    for (const v of later) {
+      // Nothing in the bundle calls into a screen that may not be there.
+      expect(others.filter(o => new RegExp(`\\b${v.name}\\b`).test(o.text)).map(o => o.f), v.name).toEqual([]);
+      const code = NICE.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+      const uses = [...code.matchAll(new RegExp(`\\b${v.name}\\b`, 'g'))].length;
+      const routes = [...code.matchAll(new RegExp(`lazy\\('${v.name}', '([^']+)', \\(\\) => typeof ${v.name} !== 'undefined' \\? ${v.name} : null\\)`, 'g'))];
+      expect(routes.length, v.name).toBeGreaterThan(0);
+      // Each mention in nice.js is one of those routes (three to a route).
+      expect(uses, v.name).toBe(routes.length * 3);
+      // The stand-in's title is the screen's own.
+      const own = readFileSync(join(ROOT, 'app', v.files.at(-1)), 'utf8').match(/const title = '([^']+)'/);
+      for (const r of routes) expect(r[1], v.name).toBe(own[1]);
+    }
+  });
+
+  it('keep the bundle under its budget, with room to grow', () => {
+    expect(Buffer.byteLength(min())).toBeLessThan(1048576 * 0.85);
+  });
+  const min = () => bundle(HTML).min;
 });

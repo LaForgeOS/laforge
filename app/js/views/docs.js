@@ -153,8 +153,9 @@ const DocsView = (() => {
     if (!body) return '<p>Section not found.</p>';
 
     // Models section: replace the static fallback table with live rows
-    // pulled from VaultView.MODEL_CATALOG when it's available.
-    if (id === 'models' && typeof VaultView !== 'undefined' && VaultView.MODEL_CATALOG) {
+    // pulled from ModelCatalog (the list Models shows) when it's there.
+    // Not from VaultView: on laforgeos.com Models loads when first opened.
+    if (id === 'models' && typeof ModelCatalog !== 'undefined' && ModelCatalog.MODEL_CATALOG) {
       return body.replace(
         /<tbody>[\s\S]*?<\/tbody>/,
         `<tbody>${_renderLiveModelRows()}</tbody>`
@@ -167,7 +168,7 @@ const DocsView = (() => {
   // The price per 1M tokens and about what a short message costs, from the
   // one balance (none for the free models), in the same words as the menus.
   function _renderLiveModelRows() {
-    return VaultView.MODEL_CATALOG.map(m => {
+    return ModelCatalog.MODEL_CATALOG.map(m => {
       const pool = typeof TokenConfig !== 'undefined' && !TokenConfig.isFreeModel(m.id);
       const tier = !pool ? 'Free'
         : typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(m.id)
