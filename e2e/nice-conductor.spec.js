@@ -164,6 +164,27 @@ for (const [size, device] of Object.entries(SIZES)) {
         // Stacked, there is nothing side by side to divide.
         await expect(page.locator('.nc-stage > .pane-resizer')).toBeHidden();
       }
+      // Each has a tab in the header, inside it and clear of the page's
+      // width. Hidden, a chat comes back lit from its tab. A phone has the
+      // row over its message box instead.
+      const tabs = page.locator('.nc-tab');
+      if (size === 'phone') await expect(tabs.first()).toBeHidden();
+      else {
+        await expect(page.locator('.nc-tab-name')).toHaveText(['Draft the pricing page', 'Tagline']);
+        const head = await page.locator('.nc-head').boundingBox();
+        const row = await page.locator('#nc-tabs').boundingBox();
+        expect(row.y).toBeGreaterThanOrEqual(head.y);
+        expect(row.y + row.height).toBeLessThanOrEqual(head.y + head.height);
+        expect(row.x + row.width).toBeLessThanOrEqual(head.x + head.width);
+        const first = page.locator('.nc-pane', { hasText: 'Draft the pricing page' });
+        await first.locator('.nc-pane-close').click();
+        await expect(first).toHaveCount(0);
+        await expect(tabs.first()).toHaveAccessibleName('Draft the pricing page, not shown');
+        await tabs.first().click();
+        await expect(first).toHaveClass(/is-lit/);
+        await expect(first).toBeInViewport();
+        await expect(first).not.toHaveClass(/is-lit/);
+      }
       // On a phone the chats are one row of names over the message box, and
       // the conversation has the rest: three quarters of the room under the
       // header, message box included (half, when the chats showed whole). The row opens its chat, and

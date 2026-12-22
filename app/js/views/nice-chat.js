@@ -911,6 +911,7 @@ const NiceChatView = (() => {
     const panes = ChatStore.conductorPanes();
     return `<header class="nc-head nc-head-conductor">
         <h1 class="sr-only">${_esc(name)}</h1>
+        <div class="nc-tabs" id="nc-tabs" role="group" aria-label="Go to a chat ${_attr(name)} is working with">${ChatStore.conductorChats().map(_tabHTML).join('')}</div>
         <div class="nc-head-acts"><button type="button" class="nc-head-btn nc-new-chat" data-act="new-chat" aria-label="New chat" title="New chat">${Utils.icon('compose', 'icon-sm')}</button></div>
       </header>
       <div class="nc-stage${panes.length ? ' has-panes' : ''}">
@@ -941,7 +942,56 @@ const NiceChatView = (() => {
       </section>`;
   }
 
+  /* ── A tab for each of those chats, in the header ──
+     Every chat the conductor has read or written in. Its dot says how the
+     chat stands: beating while a reply is being written, full while the
+     chat is shown below, a ring while it is not, a diamond when its last
+     reply failed. A press brings the chat up and lights it. */
+  function _tabHTML(c) {
+    const title = c.title || 'New chat';
+    const last = ChatStore.messages(c.id).at(-1);
+    const shown = ChatStore.conductorPanes().some(p => p.id === c.id);
+    const live = !!last && last.status === 'pending';
+    const failed = !!last && last.status === 'error';
+    const state = live ? 'writing a reply' : failed ? 'the last reply failed' : shown ? 'shown below' : 'not shown';
+    return `<button type="button" class="nc-tab${shown ? ' is-shown' : ''}${live ? ' is-live' : ''}${failed ? ' is-failed' : ''}" data-act="tab" data-id="${_attr(c.id)}" aria-label="${_attr(title + ', ' + state)}" title="${_attr(title + ' · ' + _label(_chatModel(c)) + ' · ' + state)}"><span class="nc-tab-dot" aria-hidden="true"></span><span class="nc-tab-name">${_esc(title)}</span></button>`;
+  }
+  const _tabFor = (id) => _el && _el.querySelector(`.nc-tab[data-id="${CSS.escape(id)}"]`);
+
+  function _paintTabs() {
+    const host = _el && _el.querySelector('#nc-tabs');
+    if (!host) return;
+    const html = ChatStore.conductorChats().map(_tabHTML).join('');
+    if (_drawn.get(host) === html) return;
+    const on = host.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+    host.innerHTML = html;
+    _drawn.set(host, html);
+    if (on) _tabFor(on)?.focus({ preventScroll: true });
+    // The one being written in comes into view when the row is too long.
+    const live = host.querySelector('.is-live');
+    if (live) {
+      const row = host.getBoundingClientRect(), tab = live.getBoundingClientRect();
+      if (tab.right > row.right) host.scrollLeft += tab.right - row.right;
+      else if (tab.left < row.left) host.scrollLeft -= row.left - tab.left;
+    }
+  }
+
+  // Bring a chat up beside the conductor, if it is not there, and light it.
+  let _litTimer = null;
+  function _lightPane(id) {
+    if (!ChatStore.conductorPanes().some(p => p.id === id)) ChatStore.showConductorPane(id);
+    const pane = _el && _el.querySelector(`.nc-pane[data-pane="${CSS.escape(id)}"]`);
+    if (!pane) return;
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    pane.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: still ? 'auto' : 'smooth' });
+    clearTimeout(_litTimer);
+    _el.querySelectorAll('.nc-pane.is-lit').forEach(p => p.classList.remove('is-lit'));
+    pane.classList.add('is-lit');
+    _litTimer = setTimeout(() => pane.classList.remove('is-lit'), 1800);
+  }
+
   function _paintPanes() {
+    _paintTabs();
     const host = _el && _route && _route.conductor ? _el.querySelector('#nc-panes') : null;
     if (!host) return;
     const panes = ChatStore.conductorPanes();
@@ -1941,6 +1991,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'artifact-view' && _artifact) { _artifact.view = btn.dataset.view === 'code' ? 'code' : 'preview'; _repaintKeepingFocus(); _el?.querySelector(`[data-act="artifact-view"][data-view="${_artifact.view}"]`)?.focus(); }
     else if (btn.dataset.act === 'chat-menu') _toggleChatMenu(btn);
     else if (btn.dataset.act === 'pane-close') ChatStore.hideConductorPane(btn.dataset.id);
+    else if (btn.dataset.act === 'tab') _lightPane(btn.dataset.id);
     else if (btn.dataset.act === 'side-close') _setSide(false);
     else if (btn.dataset.act === 'side-view-live') { if (_desk()) _setLive(true); else _setFrame(true); }
     else if (btn.dataset.act === 'side-view-text') { if (_desk()) _setLive(false); else _setFrame(false); }

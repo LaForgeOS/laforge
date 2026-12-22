@@ -300,6 +300,31 @@ const ChatStore = (() => {
     return own.panes.map(id => data.chats.find(c => c.id === id)).filter(c => c && !c.archived_at && !c.conductor);
   }
 
+  // Every chat the conductor has read or written in, for the tabs over its
+  // conversation: in the order it came to them, so a tab holds its place,
+  // the oldest making room past the limit. One archived or deleted is left
+  // out. The chats beside it always have one, from before this was kept too.
+  const CONDUCTOR_CHATS_MAX = 12;
+  function conductorChats() {
+    const data = _read();
+    const own = data.chats.find(c => c.conductor);
+    if (!own) return [];
+    const list = (v) => Array.isArray(v) ? v : [];
+    return [...new Set([...list(own.worked), ...list(own.panes)])]
+      .map(id => data.chats.find(c => c.id === id)).filter(c => c && !c.archived_at && !c.conductor);
+  }
+  function noteConductorChat(chatId) {
+    const data = _read();
+    const own = data.chats.find(c => c.conductor);
+    const c = data.chats.find(x => x.id === chatId);
+    if (!own || !c || c.conductor) return;
+    const worked = Array.isArray(own.worked) ? own.worked : [];
+    if (worked.includes(chatId)) return;
+    // Those gone for good give up their place first.
+    own.worked = [...worked.filter(id => data.chats.some(x => x.id === id)), chatId].slice(-CONDUCTOR_CHATS_MAX);
+    _write(data, { type: 'conductor-panes' });
+  }
+
   function _setPanes(next) {
     const data = _read();
     const own = data.chats.find(c => c.conductor);
@@ -313,6 +338,7 @@ const ChatStore = (() => {
   function showConductorPane(chatId) {
     const c = _read().chats.find(x => x.id === chatId);
     if (!c || c.conductor) return;
+    noteConductorChat(chatId);
     _setPanes(list => [chatId, ...list.filter(id => id !== chatId)]);
   }
   function hideConductorPane(chatId) { _setPanes(list => list.filter(id => id !== chatId)); }
@@ -1080,6 +1106,7 @@ const ChatStore = (() => {
   return {
     EVENT, TITLE_MAX, NAME_MAX, INSTRUCTIONS_MAX, CONDUCTOR_NAME_MAX, PROJECT_FILES_MAX, PROJECT_FILES_CHARS,
     conductorChat, conductorName, setConductorName, conductorVoice, setConductorVoice, conductorPanes, showConductorPane, hideConductorPane, CONDUCTOR_PANES_MAX,
+    conductorChats, noteConductorChat, CONDUCTOR_CHATS_MAX,
     init, projects, project, createProject, renameProject, setProjectInstructions, addProjectFile, addProjectMedia, removeProjectFile, projectFilesChars, isProjectMedia, PROJECT_MEDIA_MAX, deleteProject,
     archiveProject, archiveChat, archived,
     chats, chat, createChat, addScheduledRun, scheduleChatId, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,

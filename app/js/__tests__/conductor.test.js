@@ -335,6 +335,36 @@ describe('the chats beside the conductor', () => {
     expect(ChatStore.conductorPanes().map(c => c.id)).toEqual([ids[1], ids[2]]);
   });
 
+  it('keeps every chat it read or wrote in, in order, twelve at most, hidden or not', () => {
+    const own = ChatStore.conductorChat(true);
+    const [a, b, c] = ['A', 'B', 'C'].map(title => ChatStore.createChat({ title }));
+    ChatStore.showConductorPane(a.id);
+    Conductor.readChat({ chat_id: b.id });
+    ChatStore.noteConductorChat(own.id);
+    ChatStore.noteConductorChat('gone');
+    const ids = () => ChatStore.conductorChats().map(x => x.id);
+    expect(ids()).toEqual([a.id, b.id]);
+    // Reading shows no chat beside it; writing does, and moves no tab.
+    expect(ChatStore.conductorPanes().map(x => x.id)).toEqual([a.id]);
+    ChatStore.showConductorPane(c.id);
+    ChatStore.showConductorPane(a.id);
+    ChatStore.hideConductorPane(a.id);
+    expect(ids()).toEqual([a.id, b.id, c.id]);
+    // Put away it goes, and brought back it returns to its place.
+    ChatStore.archiveChat(b.id);
+    expect(ids()).toEqual([a.id, c.id]);
+    ChatStore.archiveChat(b.id, false);
+    expect(ids()).toEqual([a.id, b.id, c.id]);
+    ChatStore.deleteChat(a.id);
+    expect(ids()).toEqual([b.id, c.id]);
+    const more = Array.from({ length: 12 }, () => ChatStore.createChat({}).id);
+    more.forEach(id => ChatStore.noteConductorChat(id));
+    // Past twelve the oldest go, but one shown beside it keeps its tab.
+    expect(ids()).toEqual([...more, c.id]);
+    ChatStore.hideConductorPane(c.id);
+    expect(ids()).toEqual(more);
+  });
+
   it('leaves out a chat that was archived or deleted, and never lists the conductor\'s own', () => {
     const own = ChatStore.conductorChat(true);
     const a = ChatStore.createChat({}), b = ChatStore.createChat({}), c = ChatStore.createChat({});

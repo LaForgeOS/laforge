@@ -2871,6 +2871,50 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(el.querySelector('#nc-panes').hidden).toBe(true);
   });
 
+  it('gives each chat it works with a tab that says how it stands, and brings it up when pressed', async () => {
+    const a = ChatStore.createChat({ model: 'grok-4-3', title: 'Copy <i>review</i>' });
+    const b = ChatStore.createChat({ model: 'grok-4-3', title: 'FAQ' });
+    mount('/nice');
+    const tab = (c) => el.querySelector(`.nc-tab[data-id="${c.id}"]`);
+    const label = (c) => tab(c).getAttribute('aria-label');
+    expect(el.querySelectorAll('.nc-tab')).toHaveLength(0);
+
+    // Read, it has a tab but is not shown; written in, it is.
+    Conductor.readChat({ chat_id: a.id });
+    expect(tab(a).querySelector('.nc-tab-name').textContent).toBe('Copy <i>review</i>');
+    expect(label(a)).toBe('Copy <i>review</i>, not shown');
+    replies = [{ text: 'Two.', done: true }];
+    await Conductor.sendToChat({ chat_id: b.id, message: 'And this.' });
+    await settle();
+    expect(label(b)).toBe('FAQ, shown below');
+    expect([...el.querySelectorAll('.nc-tab-name')].map(n => n.textContent)).toEqual(['Copy <i>review</i>', 'FAQ']);
+
+    // Pressed, it comes up below, lit, and its tab keeps its place and focus.
+    tab(a).focus();
+    tab(a).click();
+    expect(el.querySelector(`.nc-pane[data-pane="${a.id}"]`).classList.contains('is-lit')).toBe(true);
+    expect(label(a)).toBe('Copy <i>review</i>, shown below');
+    expect(document.activeElement).toBe(tab(a));
+    tab(b).click();
+    expect([...el.querySelectorAll('.nc-pane.is-lit')].map(p => p.dataset.pane)).toEqual([b.id]);
+
+    // Writing, then failed.
+    const m = ChatStore.addMessage(b.id, { role: 'assistant', text: '', status: 'pending' });
+    expect(tab(b).classList.contains('is-live')).toBe(true);
+    expect(label(b)).toBe('FAQ, writing a reply');
+    ChatStore.updateMessage(b.id, m.id, { status: 'error', text: 'No.' });
+    expect(tab(b).classList.contains('is-live')).toBe(false);
+    expect(label(b)).toBe('FAQ, the last reply failed');
+
+    // Renamed it follows; archived or deleted it goes.
+    ChatStore.renameChat(b.id, 'Help');
+    expect(tab(b).querySelector('.nc-tab-name').textContent).toBe('Help');
+    ChatStore.archiveChat(b.id);
+    expect(tab(b)).toBeNull();
+    ChatStore.deleteChat(a.id);
+    expect(el.querySelectorAll('.nc-tab')).toHaveLength(0);
+  });
+
   it('says in the chat itself that the conductor asked, under its name', async () => {
     const c = ChatStore.createChat({ model: 'grok-4-3', title: 'Copy review' });
     mount('/nice');
