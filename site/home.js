@@ -552,6 +552,8 @@
           // The answer being found: a small ring opens at the app.
           if (done > 0.36 && done < 0.6) { var w = (done - 0.36) / 0.24; for (k = 0; k < 16; k++) { var e = k * TURN / 16; stamp(c, (x + Math.cos(e) * (22 + 16 * w)) * u, (y + Math.sin(e) * (22 + 16 * w)) * u, 4 * u, 0.8 * (1 - w) * clamp(w * 6), hue); } }
         }
+        // The list of names beside the picture lights the app at work.
+        if (!f.mini && !still) { var hot = -1; for (k = 0; k < 2; k++) { var t2 = now / 1900 + k * 0.5, d2 = t2 % 1; if (d2 > 0.3 && d2 < 0.95) hot = (Math.floor(t2) * 5 + k * 6) % N; if (hot >= 0) break; } nameApp(f, hot); }
         if (ring >= 0) for (k = 0; k < 40; k++) { var rb = k * TURN / 40; stamp(c, Math.cos(rb) * (34 + 44 * ring) * u, Math.sin(rb) * (34 + 44 * ring) * u, 4 * u + 0.6, 0.6 * (1 - ring), 'lilac'); }
         stamp(c, 0, 0, (130 + 70 * pulse) * u, 0.5 + 0.4 * pulse, tone); stamp(c, 0, 0, 22 * u, 1, 'ink');
         for (k = 0; k < 44; k++) { var b = k * TURN / 44 + (still ? 0 : now * 0.00025); stamp(c, Math.cos(b) * 30 * u, Math.sin(b) * 30 * u, (k % 4 ? 4.4 : 7) * u + 0.6, 0.85, k % 4 ? 'lilac' : 'ink'); }
@@ -662,6 +664,14 @@
     }
   };
   function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
+  // The apps' names in the list: the one the picture is working with carries a class while it works.
+  function nameApp(f, hot) {
+    if (f.hot === hot) return;
+    if (!f.names) f.names = document.querySelectorAll('[data-apps] li');
+    if (f.names[f.hot]) f.names[f.hot].classList.remove('at-work');
+    if (f.names[hot]) f.names[hot].classList.add('at-work');
+    f.hot = hot;
+  }
   // ── Themes: the app's own voice-screen centerpieces, one at a time.
   // Each fades in, listens, thinks and speaks, then gives way to the next.
   // A press on a name shows that one and stops the stepping.
