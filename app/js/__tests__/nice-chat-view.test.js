@@ -1728,6 +1728,20 @@ describe('NiceChatView chat header and menu', () => {
     expect(el.querySelector('.nc-head-acts [data-act="side"]')).not.toBeNull();
   });
 
+  // A phone shows New chat at the header's right (CSS hides it elsewhere):
+  // it opens a new chat, and in an empty one only puts the cursor in the box.
+  it('starts a new chat from the New chat button at the header\'s right', () => {
+    const { c } = seed();
+    mount('/chat/' + c.id, { id: c.id });
+    const btn = el.querySelector('.nc-head-acts .nc-new-chat');
+    expect(btn.getAttribute('aria-label')).toBe('New chat');
+    expect(el.querySelector('.nc-head-acts').lastElementChild).toBe(btn);
+    btn.click();
+    const fresh = ChatStore.chats().find(x => x.id !== c.id && !x.title);
+    expect(fresh).toBeTruthy();
+    expect(mocks.Router.navigate).toHaveBeenLastCalledWith('#/chat/' + encodeURIComponent(fresh.id));
+  });
+
   it('opens the menu with its items, focuses the first, and closes on Escape back to the button', () => {
     const { c } = seed();
     mount('/chat/' + c.id, { id: c.id });
@@ -2711,6 +2725,8 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(el.querySelector('[data-act="chat-menu"]')).toBeNull();
     expect(el.querySelector('[data-act="side"]')).toBeNull();
     expect(el.querySelector('#nc-browse').hidden).toBe(true);
+    // New chat, for a phone's header.
+    expect(el.querySelector('.nc-head-conductor .nc-new-chat').dataset.act).toBe('new-chat');
     // Its conversation exists now, and is not one of the chats.
     expect(ChatStore.conductorChat()).not.toBeNull();
     expect(ChatStore.chats()).toEqual([]);
@@ -2722,7 +2738,7 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(el.querySelector('.nc-title').textContent).toBe('Dwight');
     expect(el.querySelector('#nc-input').placeholder).toBe('Ask Dwight…');
     // The name is changed from its button in the sidebar, not here.
-    expect(el.querySelector('.nc-head-conductor button')).toBeNull();
+    expect(el.querySelector('.nc-head-conductor button:not(.nc-new-chat)')).toBeNull();
 
     Conductor.rename('<b>Geordi</b>');
     expect(el.querySelector('.nc-title').textContent).toBe('<b>Geordi</b>');

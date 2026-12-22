@@ -1886,6 +1886,10 @@ html:not([data-theme]) .app-main,
   body:has(.app-main .nc) .app-mobile-bar { background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
   .app-main .nc-head { background:transparent; border-bottom-color:transparent; }
   .app-main .nc-head-conductor .nc-head-name { display:none; }
+  /* New chat, top right, as a phone's assistant has it: the header's last
+     button, a size up so a thumb finds it. */
+  .app-main .nc-head .nc-new-chat { display:inline-flex; width:40px; height:40px; color:var(--text); }
+  .app-main .nc-head-conductor { justify-content:flex-end; }
   /* With no name row (the chat's start), the page runs up under the mark
      too, its top kept clear for it, so no band of another color is left. */
   .app-main:has(.nc):not(:has(.nc-head)) {
@@ -12596,6 +12600,8 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   background:transparent; color:var(--text-muted); cursor:pointer;
 }
 .nc-head-btn:hover, .nc-head-btn[aria-pressed="true"] { color:var(--text); background:var(--tint, var(--surface)); }
+/* New chat in the header: on a phone only (the sidebar has it elsewhere). */
+.nc-new-chat { display:none; }
 /* Temporary: a switch by the title while the chat is empty (and on the
    start page), then a badge. */
 .nc-temp-wrap { display:contents; }
