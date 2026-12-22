@@ -2742,9 +2742,11 @@ describe('NiceChatView, the conductor (#/nice)', () => {
   afterEach(() => { globalThis.Theme = realTheme; delete globalThis.ToolRegistry; Conductor._reset(); });
   const theme = (id, name) => { globalThis.Theme = { ...realTheme, current: () => id, getTheme: () => ({ id, persona: { name } }) }; };
 
-  it('opens its own conversation under its name, with no chat menu or web search', () => {
+  it('opens its own conversation, its name for a screen reader alone, with no chat menu or web search', () => {
     mount('/nice');
-    expect(el.querySelector('.nc-title').textContent).toBe('NICE');
+    expect(el.querySelector('.nc-head h1').textContent).toBe('NICE');
+    expect(el.querySelector('.nc-head h1').className).toBe('sr-only');
+    expect(el.querySelector('.nc-head use[href="#icon-sparkle"]')).toBeNull();
     expect(el.querySelector('#nc-input').placeholder).toBe('Ask NICE…');
     expect(el.querySelector('.nc-conductor-hint').textContent).toMatch(/NICE can see every project and chat here/);
     expect(el.querySelector('[data-act="chat-menu"]')).toBeNull();
@@ -2760,19 +2762,19 @@ describe('NiceChatView, the conductor (#/nice)', () => {
   it('wears the theme\'s name until its owner gives it one, and follows a rename made elsewhere', () => {
     theme('office', 'Dwight');
     mount('/nice');
-    expect(el.querySelector('.nc-title').textContent).toBe('Dwight');
+    expect(el.querySelector('.nc-head h1').textContent).toBe('Dwight');
     expect(el.querySelector('#nc-input').placeholder).toBe('Ask Dwight…');
     // The name is changed from its button in the sidebar, not here.
     expect(el.querySelector('.nc-head-conductor button:not(.nc-new-chat)')).toBeNull();
 
     Conductor.rename('<b>Geordi</b>');
-    expect(el.querySelector('.nc-title').textContent).toBe('<b>Geordi</b>');
-    expect(el.querySelector('.nc-title').innerHTML).not.toContain('<b>');
+    expect(el.querySelector('.nc-head h1').textContent).toBe('<b>Geordi</b>');
+    expect(el.querySelector('.nc-head h1').innerHTML).not.toContain('<b>');
     expect(el.querySelector('#nc-input').placeholder).toBe('Ask <b>Geordi</b>…');
 
     // Cleared, it goes back to the theme's.
     Conductor.rename('');
-    expect(el.querySelector('.nc-title').textContent).toBe('Dwight');
+    expect(el.querySelector('.nc-head h1').textContent).toBe('Dwight');
   });
 
   it('answers with its tools, as itself, and shows what it looked at', async () => {

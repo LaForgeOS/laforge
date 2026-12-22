@@ -899,9 +899,9 @@ const NiceChatView = (() => {
   const _isConductor = (chat) => !!(chat && chat.conductor) && typeof Conductor !== 'undefined';
   const _titleOf = (chat) => _isConductor(chat) ? Conductor.name() : ((chat && chat.title) || 'New chat');
 
-  // The conductor's conversation: its name (changed from its button in
-  // the sidebar), and no browser pane or chat menu (it is in no list to
-  // move or archive).
+  // The conductor's conversation. Its header shows no name (the prompt below
+  // has it, and the sidebar), only a heading for a screen reader, and no
+  // browser pane or chat menu (it is in no list to move or archive).
   function _conductorHTML(chat) {
     const msgs = ChatStore.messages(chat.id);
     const name = Conductor.name();
@@ -910,10 +910,7 @@ const NiceChatView = (() => {
       </div>`;
     const panes = ChatStore.conductorPanes();
     return `<header class="nc-head nc-head-conductor">
-        <div class="nc-head-name">
-          <span class="nc-conductor-mark" aria-hidden="true">${Utils.icon('sparkle', 'icon-sm')}</span>
-          <h1 class="nc-title">${_esc(name)}</h1>
-        </div>
+        <h1 class="sr-only">${_esc(name)}</h1>
         <div class="nc-head-acts"><button type="button" class="nc-head-btn nc-new-chat" data-act="new-chat" aria-label="New chat" title="New chat">${Utils.icon('compose', 'icon-sm')}</button></div>
       </header>
       <div class="nc-stage${panes.length ? ' has-panes' : ''}">
@@ -2273,7 +2270,7 @@ const NiceChatView = (() => {
       // as does a store reloaded from another tab.
       const moved = change.type === 'chat' && change.id === _route.id && change.moved;
       if (change.type === 'chat' && change.id === _route.id && !moved) {
-        const t = _el.querySelector('.nc-title');
+        const t = _el.querySelector('.nc-head h1');
         const chat = ChatStore.chat(_route.id);
         if (t && chat) t.textContent = _titleOf(chat);
         return;
@@ -2329,7 +2326,7 @@ const NiceChatView = (() => {
     const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
     _patchMessages(inner, chat);
     if (inner.children.length) thread.querySelector('.nc-conductor-hint')?.remove();
-    const title = _el.querySelector('.nc-title');
+    const title = _el.querySelector('.nc-head h1');
     if (title) title.textContent = _titleOf(chat);
     // The Temporary switch turns into its badge once the chat has begun.
     const temp = _el.querySelector('#nc-temp-wrap');
