@@ -619,3 +619,9 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   /* The line runs across the gap between the two columns. */
   .final .timeline li:nth-child(odd)::before { right: -20px; }
 }
+
+/* ── Phones: the rows' headings and paragraphs a touch smaller, 30 and 15 pixels. ── */
+@media (max-width: 700px) {
+  .feature h2, .pricing > h2 { font-size: 30px; }
+  .feature-copy > p { font-size: 15px; }
+}
