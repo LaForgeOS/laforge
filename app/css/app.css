@@ -1284,6 +1284,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   font-family:var(--font-b); font-size:var(--text-xs); font-weight:var(--fw-medium); line-height:var(--lh-snug);
 }
 .side-tip[hidden] { display:none; }
+/* No pointer to hover with (a phone): the tip only showed when opening the
+   drawer put focus on its close button. The buttons keep their labels. */
+@media (hover:none) { .side-tip { display:none; } }
 .side-history-btn:disabled { opacity:.35; cursor:default; }
 .side-history-btn:disabled:hover { color:var(--nav-text-muted, var(--text-muted)); }
 /* Search sits under the header in NICE, as in Claude. */
