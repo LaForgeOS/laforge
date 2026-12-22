@@ -914,6 +914,7 @@ const NiceChatView = (() => {
           <span class="nc-conductor-mark" aria-hidden="true">${Utils.icon('sparkle', 'icon-sm')}</span>
           <h1 class="nc-title">${_esc(name)}</h1>
         </div>
+        <div class="nc-head-acts"><button type="button" class="nc-head-btn nc-new-chat" data-act="new-chat" aria-label="New chat" title="New chat">${Utils.icon('compose', 'icon-sm')}</button></div>
       </header>
       <div class="nc-stage${panes.length ? ' has-panes' : ''}">
         <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
@@ -966,6 +967,7 @@ const NiceChatView = (() => {
         <div class="nc-head-acts">
           <span class="nc-temp-wrap" id="nc-temp-wrap">${_tempHTML(chat)}</span>
           <button type="button" class="nc-head-btn" data-act="side" aria-label="Browser" aria-pressed="${_sideOpen ? 'true' : 'false'}" title="Browser">${Utils.icon('globe', 'icon-sm')}</button>
+          <button type="button" class="nc-head-btn nc-new-chat" data-act="new-chat" aria-label="New chat" title="New chat">${Utils.icon('compose', 'icon-sm')}</button>
         </div>
       </header>
       <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
@@ -1928,6 +1930,8 @@ const NiceChatView = (() => {
       if (btn.closest('#nc-menu')) { _setMenu(false); _el.querySelector('#nc-input')?.focus({ preventScroll: true }); }
     }
     else if (btn.dataset.act === 'image-save') _saveImage(btn.dataset.id, Number(btn.dataset.i) || 0);
+    // A phone's New chat, top right of the header, as a phone's assistant has it.
+    else if (btn.dataset.act === 'new-chat') newChat(null);
     else if (btn.dataset.act === 'side') { if (_artifact) { _artifact = null; _sideOpen = true; _repaintKeepingFocus(); } else _setSide(!_sideOpen); }
     else if (btn.dataset.act === 'artifact') _openArtifact(_route.id, btn.dataset.id, btn.dataset.i);
     else if (btn.dataset.act === 'code-copy') _copyCode(chatId, btn.dataset.id, btn.dataset.i, btn);
