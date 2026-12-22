@@ -657,3 +657,39 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   .hero .actions .btn-primary { grid-column: auto; }
   .hero .actions .btn { justify-content: center; white-space: nowrap; padding-inline: 12px; }
 }
+
+/* ── The menu: three names, each opening a panel of links under the bar.
+   Without script each name is a link to its page and the panels stay shut. ── */
+.menu-trigger { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.menu-trigger .chev { flex: none; opacity: .7; transition: transform .3s var(--ease); }
+.menu-item.open > .menu-trigger { color: var(--text); }
+.menu-item.open > .menu-trigger .chev { transform: rotate(180deg); }
+.panel { visibility: hidden; opacity: 0; }
+.panel-col p { margin-bottom: 14px; font-size: 13px; color: var(--dim); }
+.panel-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.panel-col a { display: grid; gap: 2px; color: var(--text); text-decoration: none; font-size: 15.5px; transition: color .15s; }
+.panel-col a span { font-size: 13.5px; color: var(--mist); }
+.panel-col a:hover { color: #fff; }
+.panel-col a:hover span { color: var(--text); }
+.panel-title { font-size: 26px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 500; color: var(--text); }
+.panel-lead p:not(.panel-title) { margin-top: 12px; color: var(--mist); font-size: 15px; max-width: 24em; text-wrap: pretty; }
+.panel-lead .btn { margin-top: 22px; }
+@media (min-width: 901px) {
+  .menu-list { gap: 10px; }
+  .panel { position: absolute; left: 0; right: 0; top: var(--head); background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .9); transform: translateY(-8px); transition: opacity .3s ease, transform .3s ease, visibility 0s .3s; }
+  .menu-item.open > .panel { visibility: visible; opacity: 1; transform: none; transition: opacity .45s cubic-bezier(.2, 0, .2, 1), transform .5s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
+  .panel-in { width: var(--page); margin: 0 auto; padding: 36px 0 52px; display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 32px clamp(24px, 4vw, 64px); text-align: left; }
+}
+@media (max-width: 900px) {
+  .js .top .menu-trigger { display: flex; justify-content: space-between; width: 100%; }
+  .js .top .menu-trigger .chev { width: 18px; height: 18px; }
+  .panel { display: none; }
+  .menu-item.open > .panel { display: block; visibility: visible; opacity: 1; animation: panel-in .5s cubic-bezier(.2, 0, .2, 1); }
+  .panel-lead { display: none; }
+  .panel-in { display: grid; gap: 26px; padding: 14px 0 22px; text-align: left; }
+  .panel-col p { margin-bottom: 10px; }
+  .panel-col ul { gap: 12px; }
+  .panel-col a { font-size: 17px; }
+}
+@keyframes panel-in { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .panel, .menu-item.open > .panel, .menu-trigger .chev { transition: none; animation: none; transform: none; } }

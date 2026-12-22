@@ -21,22 +21,122 @@
       </a>
       <nav class="menu" id="menu" aria-label="Main">
         <ul class="menu-list">
-          <li><a class="menu-link" href="/#open">Open source</a></li>
-          <li><a class="menu-link" href="/#models">Models</a></li>
-          <li><a class="menu-link" href="/#nice">NICE</a></li>
-          <li><a class="menu-link" href="/#code">Code</a></li>
-          <li><a class="menu-link" href="/#themes">Themes</a></li>
-          <li><a class="menu-link" href="/#pricing">Pricing</a></li>
-          <li><a class="menu-link" href="/app/#/docs">Docs</a></li>
+          <li class="menu-item">
+            <a class="menu-link menu-trigger" href="/open-source" aria-controls="panel-open">Open source<svg class="chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <div class="panel" id="panel-open">
+              <div class="panel-in">
+            <div class="panel-lead">
+              <p class="panel-title">Read every line.</p>
+              <p>The app is open source under Apache 2.0. Run your own copy, and nobody can switch it&nbsp;off.</p>
+              <a class="btn" href="/open-source">Why open source</a>
+            </div>
+            <div class="panel-col">
+              <p>Learn</p>
+              <ul>
+                <li><a href="/open-source">Why open source<span>What you get when the code is public</span></a></li>
+                <li><a href="/open-source#faq">Questions<span>Work use, the name, your keys and files</span></a></li>
+              </ul>
+            </div>
+            <div class="panel-col">
+              <p>The code</p>
+              <ul>
+                <li><a href="https://github.com/LaForgeOS/laforge">Source on GitHub<span>Every line of the app</span></a></li>
+                <li><a href="https://github.com/LaForgeOS/laforge/blob/main/LICENSE">Apache 2.0 license<span>What you may do with it</span></a></li>
+              </ul>
+            </div>
+            <div class="panel-col">
+              <p>Take part</p>
+              <ul>
+                <li><a href="https://github.com/LaForgeOS/laforge/blob/main/CONTRIBUTING.md">How to contribute<span>Report a bug or send a fix</span></a></li>
+                <li><a href="https://github.com/LaForgeOS/laforge/blob/main/SECURITY.md">Report a security problem<span>In private, fixed in public</span></a></li>
+              </ul>
+            </div>
+              </div>
+            </div>
+          </li>
+          <li class="menu-item">
+            <a class="menu-link menu-trigger" href="/#models" aria-controls="panel-models">Models<svg class="chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <div class="panel" id="panel-models">
+              <div class="panel-in">
+            <div class="panel-lead">
+              <p class="panel-title">Your models, from anywhere.</p>
+              <p>Open or closed, on your computer or in the cloud. NICE lets them work in one project&nbsp;together.</p>
+              <a class="btn" href="/#models">How models connect</a>
+            </div>
+            <div class="panel-col">
+              <p>On your computer</p>
+              <ul>
+                <li><a href="/#models">Ollama<span>Open models, run locally</span></a></li>
+                <li><a href="/#models">LM Studio<span>A desktop app for local models</span></a></li>
+                <li><a href="/#models">llama.cpp<span>Or any server that speaks OpenAI&rsquo;s API</span></a></li>
+              </ul>
+            </div>
+            <div class="panel-col">
+              <p>On your keys</p>
+              <ul>
+                <li><a href="/download">Your own API keys<span>Kept encrypted on your computer</span></a></li>
+                <li><a href="/#pricing">Free on your own models<span>No markup, in the desktop app</span></a></li>
+              </ul>
+            </div>
+            <div class="panel-col">
+              <p>Hosted by us</p>
+              <ul>
+                <li><a href="/#pricing">Google, Anthropic and OpenAI<span>Free calls every day with an account</span></a></li>
+                <li><a href="/#pricing">xAI, Groq and DeepSeek<span>Pay only for the tokens you use</span></a></li>
+                <li><a href="/#pricing">Moonshot AI and NVIDIA<span>Credit never expires</span></a></li>
+              </ul>
+            </div>
+              </div>
+            </div>
+          </li>
+          <li class="menu-item">
+            <a class="menu-link menu-trigger" href="/#nice" aria-controls="panel-about">About<svg class="chev" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <div class="panel" id="panel-about">
+              <div class="panel-in">
+            <div class="panel-lead">
+              <p class="panel-title">A free AI workspace.</p>
+              <p>Every line is public, and you choose the models. Use it in your browser or on your&nbsp;desktop.</p>
+              <a class="btn" href="/app/">Open La Forge</a>
+            </div>
+            <div class="panel-col">
+              <p>The app</p>
+              <ul>
+                <li><a href="/#nice">NICE<span>Conducts your models in a project</span></a></li>
+                <li><a href="/#code">Code<span>A coding agent for your folders</span></a></li>
+                <li><a href="/#connect">Connected apps<span>Your apps, in every chat</span></a></li>
+                <li><a href="/#themes">Themes<span>Change the whole look and voice</span></a></li>
+              </ul>
+            </div>
+            <div class="panel-col">
+              <p>Get started</p>
+              <ul>
+                <li><a href="/#pricing">Pricing<span>Free on your own models</span></a></li>
+                <li><a href="/download">Download<span>Mac and Windows</span></a></li>
+                <li><a href="/app/#/docs">Documentation<span>How everything works</span></a></li>
+                <li><a href="/open-source#faq">Questions<span>Short answers</span></a></li>
+              </ul>
+            </div>
+            <div class="panel-col">
+              <p>Studio</p>
+              <ul>
+                <li><a href="https://genxdev.com">GenX Dev<span>The studio behind La Forge</span></a></li>
+                <li><a href="mailto:hello@laforgeos.com">Contact<span>hello@laforgeos.com</span></a></li>
+                <li><a href="/privacy">Privacy<span>What we keep and why</span></a></li>
+                <li><a href="/terms">Terms<span>The rules of the service</span></a></li>
+              </ul>
+            </div>
+              </div>
+            </div>
+          </li>
         </ul>
         <div class="menu-actions">
-          <a class="btn btn-primary" href="/app/">Open La Forge</a>
+          <a class="btn btn-primary" href="/app/">Log in</a>
           <a class="btn" href="/download">Download</a>
         </div>
       </nav>
       <div class="top-actions">
         <a class="pill pill-quiet" href="/download">Download</a>
-        <a class="pill" href="/app/">Open La Forge</a>
+        <a class="pill" href="/app/">Log in</a>
         <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="menu" aria-label="Open menu"><span></span><span></span><span></span></button>
       </div>
     </div>
