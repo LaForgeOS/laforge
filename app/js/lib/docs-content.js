@@ -95,7 +95,7 @@
       <h2>Interface overview</h2>
       <dl>
         <dt>Sidebar</dt>
-        <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Billing, Documentation, Themes, Scheduled, Connectors, Models, and Security.</dd>
+        <dd>At the top, the left button opens or closes the sidebar, and the NICE / Code switch picks what it lists: NICE's projects and chats, or Code's recent folders. The account button at the bottom opens Settings, Credit, Usage, Documentation, Themes, Scheduled, Connectors, Models, and Security.</dd>
         <dt>NICE, your conductor</dt>
         <dd>The button with the colored outline, above Projects, opens NICE (the Neural Intelligence Command Engine): one assistant that can see every project and chat on this device. Ask it where a project stands or what a chat decided, and it reads them and says which ones its answer comes from. It can search the web for anything current, and reads a page you link in your message; the pages its answer came from are listed under the reply. It can also put the models to work: it sends a message into a chat for that chat's model to answer, or starts a new chat on a model you name, and carries one model's work to another. A message it wrote is marked with its name in that chat, and the chats it is working with appear beside it as they are written. Each reply it asks for is charged like any other. Rename it from the menu on its button: hover the button and press the dots at its right. Left unnamed, it takes the theme's name: Computer in LCARS, Dwight in The Office.</dd>
         <dt>Voice</dt>
@@ -184,7 +184,7 @@
       </ul>
 
       <h2>Paid models</h2>
-      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 messages a day; each message comes back a day after it was sent. See and add to your credit under <strong>Billing</strong> in the account menu.</p>
+      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 messages a day; each message comes back a day after it was sent. See and add to your credit under <strong>Credit</strong> in the account menu.</p>
     `; },
 
     get 'tokens'() { return `
@@ -192,11 +192,11 @@
       <p class="docs-lead">The paid AI models draw on your credit, in dollars. You add credit when you need it, and it never expires. There are no plans or subscriptions.</p>
 
       <h2>What a reply costs</h2>
-      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Billing page, with about what a short message costs. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; a web search adds the search provider's fee. Under each reply you see its tokens in and out and what it cost. A reply you stop pays for what it wrote.</p>
+      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Credit page, with about what a short message costs. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; a web search adds the search provider's fee. Under each reply you see its tokens in and out and what it cost. A reply you stop pays for what it wrote.</p>
       <p>Under each reply, the chat shows the tokens it used: the total, then what went in and what came out. Hover the line for what that came to in dollars. In Code, the agent calls the model at every step of a task, and each step sends the conversation so far, so steps grow as the task goes on; before a step that would cost more than 5¢, Code shows about what it costs and asks you to continue or stop. You can allow long steps on a model for the rest of a conversation. Scheduled missions have no one to ask: a step your credit can't cover stops the run, with the reason in its result, and isn't charged. A message on a model you can't pay for moves to the free model. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
 
       <h2>Adding credit</h2>
-      <p>On the Billing page, pick any whole amount from $5 to $1,000 with the slider. Bigger amounts come with bonus credit:</p>
+      <p>On the Credit page, pick any whole amount from $5 to $1,000 with the slider. Bigger amounts come with bonus credit:</p>
       <table>
         <thead><tr><th>You pay</th><th>Bonus</th><th>You get</th></tr></thead>
         <tbody>
@@ -205,7 +205,7 @@
           <tr><td>$50 to $1,000</td><td>25%</td><td>$62.50 to $1,250</td></tr>
         </tbody>
       </table>
-      <p>Between those amounts the bonus rises in a straight line. The Billing page shows what an amount buys, what a task costs on each model, how long your credit lasts at your recent pace, and your spending by model.</p>
+      <p>Between those amounts the bonus rises in a straight line. The Credit page shows what an amount buys, what a task costs on each model, and how long your credit lasts at your recent pace. <strong>Usage</strong>, under Credit in the account menu, shows the last 30 days of spending by model.</p>
     `; },
 
     get 'keyboard'() { return `

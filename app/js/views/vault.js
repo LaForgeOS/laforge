@@ -4,7 +4,7 @@
    the chat, Code and agents offer.
      - Free models: always on, free
      - Paid models: each reply costs the tokens it uses, from the one
-       balance in dollars (added on Billing); anyone signed in can switch them on
+       balance in dollars (added on Credit); anyone signed in can switch them on
 ═══════════════════════════════════════════════════════════════════ */
 
 const VaultView = (() => {
@@ -80,7 +80,7 @@ const VaultView = (() => {
             <div class="vault-subsection">
               <h4 class="vault-subsection-title" aria-level="2">Uses credit</h4>
               <p class="vault-subsection-note">${signedIn
-                ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Billing page</a>.'
+                ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Credit page</a>.'
                 : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply. Under each reply, the chat shows the tokens it used.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}

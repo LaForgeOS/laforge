@@ -178,27 +178,32 @@ describe('CommandPalette command ranking', () => {
     expect(labels('docs')).toEqual(['Documentation']);
     expect(labels('voice')).toEqual(['Voice']);
     expect(labels('remote')).toEqual(['Remote']);
-    expect(labels('billing')).toEqual(['Billing']);
+    expect(labels('credit')).toEqual(['Credit']);
+    expect(labels('usage')).toEqual(['Usage']);
     expect(labels('settings')).toEqual(['Settings']);
     expect(labels('new chat')).toEqual(['New Chat']);
   });
 
   it('does not match letters scattered through the keywords', () => {
-    // c, o, d, e are all in Billing's keywords, in that order.
-    expect(labels('code')).not.toContain('Billing');
-    expect(labels('alerts')).not.toContain('Billing');
+    // c, o, d, e are all in Credit's keywords, in that order.
+    expect(labels('code')).not.toContain('Credit');
+    expect(labels('alerts')).not.toContain('Credit');
   });
 
   it('still finds a page by a keyword, whole or by its start', () => {
-    expect(labels('wallet')).toEqual(['Billing']);
+    expect(labels('wallet')).toEqual(['Credit']);
+    expect(labels('billing')).toEqual(['Credit']); // its name until 2026-12-22
     expect(labels('notif')).toEqual(['Alerts']);
     expect(labels('mcp')).toEqual(['Connectors']);
     expect(labels('sign out')).toEqual(['Security']);
   });
 
-  it('does not match a keyword from its middle', () => {
-    // "edit" is inside "credits" (Billing) and starts "Editor".
-    expect(labels('edit')).toEqual(['Theme Editor']);
+  it('does not match a keyword from its middle, and puts such a name last', () => {
+    // "allet" is inside "wallet", a keyword of Credit's.
+    expect(labels('allet')).toEqual([]);
+    // "edit" is inside "Credit" and starts "Editor".
+    expect(labels('edit')).toEqual(['Theme Editor', 'Credit']);
+    expect(labels('board')).toContain('Keyboard Shortcuts');
   });
 
   it('puts a name match above a keyword match', () => {

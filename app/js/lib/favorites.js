@@ -14,6 +14,7 @@ const Favorites = (() => {
     '/connections':  '#icon-integrations',
     '/models':       '#icon-brain',
     '/billing':      '#icon-credit-card',
+    '/usage':        '#icon-bar-chart',
     '/profile':      '#icon-profile',
     '/settings':     '#icon-settings',
     '/theme-editor': '#icon-palette',

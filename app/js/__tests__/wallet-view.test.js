@@ -1,5 +1,6 @@
 /**
- * Billing (WalletView) render tests.
+ * Credit (WalletView) render tests, and Usage (UsageView), which reads and
+ * draws through it.
  *
  * Pins the page money flows through, on one balance in dollars (billing by
  * real tokens): the balance and its pace, the buy slider (whole dollars with
@@ -11,7 +12,7 @@
  * so prices never drift, and spies only on Subscription.buyCredit.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 const mocks = installViewMocks();
@@ -20,6 +21,7 @@ loadModule('lib/subscription.js');
 loadModule('lib/model-catalog.js'); // real model names
 loadModule('lib/llm-config.js');
 loadModule('views/wallet.js');
+loadModule('views/usage.js');
 
 function configureSub({ paywall = true } = {}) {
   Subscription.paywallEnabled = () => paywall;
@@ -39,8 +41,8 @@ beforeEach(() => {
 });
 
 describe('WalletView', () => {
-  it('exposes the title "Billing"', () => {
-    expect(WalletView.title).toBe('Billing');
+  it('exposes the title "Credit"', () => {
+    expect(WalletView.title).toBe('Credit');
   });
 
   it('paints nothing once the page is left while the balance is still loading', async () => {
@@ -343,22 +345,65 @@ describe('WalletView', () => {
       }, LEDGER, BAL(5_000_000));
     });
 
-    it('groups the last 30 days of charges by model, with their tokens and cost', async () => {
+    it('says what was used in the last 30 days, and leaves the models to Usage', async () => {
       await withLedger(async (el) => {
-        const usage = el.querySelector('#wallet-usage');
-        const rows = usage.querySelectorAll('.wallet-usage-row:not(.wallet-usage-head)');
+        expect(el.querySelector('#wallet-used').textContent).toBe('$0.0186');
+        expect(el.querySelector('#wallet-used-tokens').textContent).toBe('1,200 tokens · 400 in · 800 out');
+        // No credit left: no "about N more tokens" line.
+        expect(el.querySelector('#wallet-more-tokens').hidden).toBe(true);
+        expect(el.querySelector('.wallet-usage-list')).toBeNull();
+        expect(el.querySelector('.wallet-balance a[href="#/usage"]').textContent).toBe('See usage by model');
+      });
+    });
+
+    describe('Usage', () => {
+      const tick = () => new Promise(r => setTimeout(r, 0));
+      const openUsage = async (rows, state = { user: { id: 'u1' } }) => {
+        globalThis.SB.client = rows && fakeLedger(rows);
+        const { el } = await mountView(UsageView, { state });
+        await tick(); await tick();
+        return el;
+      };
+      afterEach(() => { globalThis.SB.client = null; UsageView.destroy(); });
+
+      it('groups the last 30 days of charges by model, with their tokens and cost', async () => {
+        const el = await openUsage(LEDGER);
+        expect(UsageView.title).toBe('Usage');
+        const rows = el.querySelectorAll('.wallet-usage-row:not(.wallet-usage-head)');
         expect(rows.length).toBe(2); // Sonnet + Other; the 40-day-old GPT charge is out of range
         const cells = (r) => [...r.querySelectorAll('[role="cell"]')].map(c => c.textContent.trim());
         expect(cells(rows[0])).toEqual(['Claude Sonnet 5.5', '2', '400 in · 800 out', '$0.0176']);
         expect(cells(rows[1])).toEqual(['Other', '1', '0 in · 0 out', '$0.001']);
-        expect(usage.querySelector('.wallet-usage-total').textContent).toBe('$0.0186');
-        expect(usage.querySelector('.wallet-usage-total-label').textContent).toBe('over 3 replies · 1,200 tokens (400 in · 800 out)');
-        // The credit card and the header: tokens beside dollars.
-        expect(el.querySelector('#wallet-used-tokens').textContent).toBe('1,200 tokens · 400 in · 800 out');
-        // No credit left: no "about N more tokens" line.
-        expect(el.querySelector('#wallet-more-tokens').hidden).toBe(true);
-        expect(usage.textContent).not.toContain('GPT-6 Luna');
-        expect(el.querySelector('#wallet-used').textContent).toBe('$0.0186');
+        expect(el.querySelector('.wallet-usage-total').textContent).toBe('$0.0186');
+        expect(el.querySelector('.wallet-usage-total-label').textContent).toBe('over 3 replies · 1,200 tokens (400 in · 800 out)');
+        expect(el.textContent).not.toContain('GPT-6 Luna');
+      });
+
+      it('counts a month past the 1,000-row cap', async () => {
+        const busy = Array.from({ length: 1500 }, (_, i) => ({ type: 'charge', amount_micros: -1_000, model: 'gpt-5-mini', tokens_in: 10, tokens_out: 10, metadata: {}, created_at: ago(i * 60000) }));
+        const el = await openUsage(busy);
+        expect(el.querySelector('.wallet-usage-total').textContent).toBe('$1.50');
+        expect(el.querySelector('.wallet-usage-total-label').textContent).toMatch(/^over 1,500 replies · [\d.,]+K? tokens \(/);
+      });
+
+      it('reads again when a reply elsewhere is charged', async () => {
+        const rows = [...LEDGER];
+        const el = await openUsage(rows);
+        rows.push({ type: 'charge', amount_micros: -1_000_000, model: 'gpt-5-mini', tokens_in: 1, tokens_out: 1, metadata: {}, created_at: ago(0) });
+        State.set('credit_usage', { tokensIn: 1, tokensOut: 1, micros: 1, replies: 1, lastModel: 'gpt-5-mini' });
+        await tick(); await tick();
+        expect(el.textContent).toContain('GPT-6 Luna');
+      });
+
+      it('says so when nothing was spent, or the server says no', async () => {
+        expect((await openUsage([])).textContent).toContain('Nothing spent in the last 30 days.');
+        expect((await openUsage(null)).textContent).toContain('Could not load your usage.');
+      });
+
+      it('asks someone signed out to sign in', async () => {
+        const el = await openUsage(LEDGER, {});
+        expect(el.querySelector('[data-action="sign-in"]')).toBeTruthy();
+        expect(el.querySelector('.wallet-usage-row')).toBeNull();
       });
     });
 
@@ -372,15 +417,14 @@ describe('WalletView', () => {
       }, LEDGER, BAL(5_000_000));
     });
 
-    it('counts a month past the 1,000-row cap and still shows the purchases', async () => {
+    it('still shows the purchases after a month past the 1,000-row cap', async () => {
       const busy = Array.from({ length: 1500 }, (_, i) => ({
         type: 'charge', amount_micros: -1_000, model: 'gpt-5-mini', tokens_in: 10, tokens_out: 10, metadata: {},
         created_at: new Date(Date.now() - i * 60000).toISOString(),
       }));
       busy.push({ type: 'topup', amount_micros: 50_000_000, model: null, metadata: {}, created_at: new Date(Date.now() - 10 * 86400000).toISOString() });
       await withLedger(async (el) => {
-        expect(el.querySelector('#wallet-usage .wallet-usage-total').textContent).toBe('$1.50');
-        expect(el.querySelector('#wallet-usage .wallet-usage-total-label').textContent).toMatch(/^over 1,500 replies · [\d.,]+K? tokens \(/);
+        expect(el.querySelector('#wallet-used').textContent).toBe('$1.50');
         expect(el.querySelectorAll('#wallet-transactions .wallet-tx-row').length).toBe(1);
         expect(el.querySelector('#wallet-transactions').textContent).toContain('Added credit');
       }, busy);
@@ -500,7 +544,6 @@ describe('WalletView', () => {
       const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: BAL() } });
       await new Promise(r => setTimeout(r, 0));
       expect(el.querySelector('#wallet-transactions').textContent).toContain('Sign in to see');
-      expect(el.querySelector('#wallet-usage').textContent).toContain('Sign in to see');
     });
   });
 

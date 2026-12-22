@@ -189,7 +189,7 @@ const Router = (() => {
   }
 
   /* Draw a view. A render that throws shows the error page. So does one
-     that hands back a promise which fails later (Billing's render is
+     that hands back a promise which fails later (Credit's render is
      async: its failure went unhandled and left a blank page), as long as
      its page is still the one showing. */
   function _draw(view, params, p) {

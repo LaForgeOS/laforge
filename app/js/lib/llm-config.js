@@ -313,7 +313,7 @@ const LLMConfig = (() => {
   }
 
   /* La Forge's own short-message cost for a model, whatever this user pays
-     it with: for price lists (the Billing page). */
+     it with: for price lists (the Credit page). */
   function listCost(id) {
     if (_isOwn(id) || typeof TokenConfig === 'undefined' || TokenConfig.isFreeModel(id)) return 0;
     return TokenConfig.shortMessageMicros(id);

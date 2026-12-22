@@ -289,6 +289,11 @@ const Subscription = (() => {
     }
   }
 
+  /** The server's messages call the Credit page by its old name, Billing. */
+  function creditPage(text) {
+    return typeof text === 'string' ? text.replace(/\bBilling page\b/g, 'Credit page') : text;
+  }
+
   /** Translate a 402 response from `nice-ai` into an actionable toast.
       Returns true if the body was a billing error and was handled. */
   function handleBillingError(body) {
@@ -296,17 +301,17 @@ const Subscription = (() => {
     if (typeof Notify === 'undefined') return true;
 
     // One balance in dollars (billing by real tokens): every block is "not
-    // enough credit", and the way out is the Billing page. Older codes from
+    // enough credit", and the way out is the Credit page. Older codes from
     // a stale server read the same way.
     // free_limit: the day's free messages are used up (nice-ai,
     // _shared/free-limit.ts); credit is still the way on.
     const freeLimit = body.code === 'free_limit';
     const title   = freeLimit ? 'Free messages used up' : 'Not enough credit';
-    const message = body.error || (freeLimit
-      ? "You've used your free messages for today. Add credit on the Billing page to keep going with any model, or come back later."
-      : "You're out of credit. Add credit on the Billing page, or switch to a free model.");
+    const message = creditPage(body.error) || (freeLimit
+      ? "You've used your free messages for today. Add credit on the Credit page to keep going with any model, or come back later."
+      : "You're out of credit. Add credit on the Credit page, or switch to a free model.");
     const action  = 'Add credit';
-    // Persistent, with a way to act on it: Billing, where credit is added.
+    // Persistent, with a way to act on it: Credit, where credit is added.
     Notify.send({
       title, message, type: 'budget_alert', persistent: true,
       actionLabel: action,
@@ -333,7 +338,7 @@ const Subscription = (() => {
     // model instead.
     const name = typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(downgraded.from) : downgraded.from;
     const title = 'Switched to a free model';
-    const message = `Your balance didn't cover ${name}, so a free model answered. Add credit on the Billing page to use ${name} again.`;
+    const message = `Your balance didn't cover ${name}, so a free model answered. Add credit on the Credit page to use ${name} again.`;
     Notify.send({ title, message, type: 'budget_alert' });
     return true;
   }
@@ -644,6 +649,7 @@ const Subscription = (() => {
     upgradeSpaceship,
     openBillingPortal,
     handleBillingError,
+    creditPage,
     handleDowngrade,
     paywallEnabled: _paywallEnabled,
     _aggregate,

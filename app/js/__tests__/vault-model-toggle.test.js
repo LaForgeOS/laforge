@@ -266,7 +266,7 @@ describe('VaultView header row', () => {
     const titles = [...el.querySelectorAll('.vault-subsection-title')].map(t => t.textContent.trim());
     expect(titles).toEqual(['Free', 'Uses credit']);
     expect(el.textContent).not.toMatch(/Included in Pro|add-on/i);
-    expect(el.textContent).toContain('Add credit on the Billing page');
+    expect(el.textContent).toContain('Add credit on the Credit page');
   });
 
   it('lists the paid models cheapest first, by what a short message costs', async () => {

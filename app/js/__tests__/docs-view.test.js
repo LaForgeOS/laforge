@@ -63,7 +63,7 @@ describe('DocsView Pricing page', () => {
 // Getting Started said Voice "is not in the desktop app yet" (it is: the
 // desktop app hears on the device), that Themes "opens a panel at the foot
 // of the sidebar" (it opens the Themes page), and listed "Usage" in the
-// account menu, which calls that page Billing.
+// account menu, which calls that page Credit.
 describe('DocsView Getting Started', () => {
   const text = () => {
     const el = document.createElement('div');
@@ -83,6 +83,6 @@ describe('DocsView Getting Started', () => {
   });
 
   it('names the account menu\'s pages as the menu does', () => {
-    expect(text()).toContain('The account button at the bottom opens Settings, Billing, Documentation, Themes, Scheduled, Connectors, Models, and Security.');
+    expect(text()).toContain('The account button at the bottom opens Settings, Credit, Usage, Documentation, Themes, Scheduled, Connectors, Models, and Security.');
   });
 });

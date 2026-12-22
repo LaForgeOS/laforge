@@ -1568,7 +1568,7 @@ const NiceChatView = (() => {
     // A stopped reply shows what it cost too: it pays for what it wrote.
     if (m.status && m.status !== 'stopped') return '';
     // In tokens: all it used, then what went in and what came out. What
-    // that came to in dollars is the tip, and on the Billing page.
+    // that came to in dollars is the tip, and on the Usage page.
     let text = '', tip = 'What this reply cost from your credit';
     if (typeof m.costMicros === 'number') {
       const n = (v) => TokenConfig.formatTokens(v);

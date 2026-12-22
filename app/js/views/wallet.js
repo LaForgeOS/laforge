@@ -1,18 +1,19 @@
 /* ═══════════════════════════════════════════════════════════════════
-   NICE — Billing (#/billing; #/wallet forwards)
+   NICE — Credit (#/billing, where Stripe returns to; #/wallet forwards)
    One page for money, on one balance in dollars (billing by real tokens,
    2026-12-04): a reply costs the text tokens it really used at its
    model's rate (TokenConfig). What's left and how long it lasts, a slider
    to buy whole dollars of credit with its volume bonus, what a task
-   costs on each model, every model's price, the last 30 days of spend by
-   model, and the purchase history.
+   costs on each model, every model's price, and the purchase history. The
+   last 30 days of spend by model is its own page, Usage (usage.js), which
+   reads and draws it with loadSpend and usageHTML here.
 
    Self-hosters with `window.NICE_CONFIG = { paywallEnabled: false }`
    see a banner explaining that billing is disabled.
 ═══════════════════════════════════════════════════════════════════ */
 
 const WalletView = (() => {
-  const title = 'Billing';
+  const title = 'Credit';
   let _offBalance = null;
   // Counts renders, so a usage query that comes back after the page drew
   // again (another account, or signed out) paints nothing.
@@ -121,7 +122,7 @@ const WalletView = (() => {
             ${user ? `
             <div class="wallet-balance-top">
               <div><span class="wallet-label">Your credit</span><span class="wallet-big">${_usd(left)}</span></div>
-              <div class="wallet-balance-used"><span class="wallet-label">Used in the last 30 days</span><span class="wallet-mid" id="wallet-used">…</span><span class="wallet-label wallet-used-tokens" id="wallet-used-tokens"></span></div>
+              <div class="wallet-balance-used"><span class="wallet-label">Used in the last 30 days</span><span class="wallet-mid" id="wallet-used">…</span><span class="wallet-label wallet-used-tokens" id="wallet-used-tokens"></span><a class="wallet-label wallet-usage-link" href="#/usage">See usage by model</a></div>
             </div>
             <div class="wallet-meter" aria-hidden="true"><span id="wallet-meter-fill" style="width:${left > 0 ? 100 : 0}%"></span></div>
             <p class="wallet-label wallet-meter-caption" id="wallet-meter-caption"></p>
@@ -189,14 +190,6 @@ const WalletView = (() => {
 
         ${user ? `
         <section class="wallet-section">
-          <h3 class="wallet-section-title" aria-level="2">Usage</h3>
-          <p class="wallet-section-sub">What replies cost in the last 30 days. The free models aren't counted.</p>
-          <div class="wallet-usage" id="wallet-usage">
-            <p class="wallet-empty">Loading usage…</p>
-          </div>
-        </section>
-
-        <section class="wallet-section">
           <h3 class="wallet-section-title" aria-level="2">History</h3>
           <p class="wallet-section-sub">Credit you added, and any refunds.</p>
           <div class="wallet-transactions" id="wallet-transactions">
@@ -246,7 +239,7 @@ const WalletView = (() => {
     el.textContent = more ? `About ${TokenConfig.formatTokens(more.n)} more tokens at ${more.name}'s rate.` : '';
   }
 
-  // Top right of the Billing header: the credit left, for anyone signed in.
+  // Top right of the Credit header: the credit left, for anyone signed in.
   function _paintHeadBalance() {
     const big = document.querySelector('.wallet-balance .wallet-big');
     if (big) big.textContent = _usd(_left());
@@ -362,7 +355,7 @@ const WalletView = (() => {
 
   /* ── Usage + history from the credit ledger ────────────────────
      Row security scopes both reads to the user. Charges from the last 30
-     days become the Usage table, grouped by model; everything else
+     days become the balance card's pace and the Usage page; everything else
      (purchases, bonuses, refunds, the conversion of token balances) is
      the History list. */
   const SPEND = new Set(['charge']);
@@ -370,46 +363,51 @@ const WalletView = (() => {
   const PAGE = 1000;
   const USAGE_MAX_PAGES = 20;
 
-  async function _loadTransactions(seq = _renders) {
-    const usageEl = document.getElementById('wallet-usage');
-    const historyEl = document.getElementById('wallet-transactions');
-    if (!usageEl || !historyEl) return;
-    const say = (msg) => { usageEl.innerHTML = historyEl.innerHTML = `<p class="wallet-empty">${_esc(msg)}</p>`; };
+  const _ledger = () => SB.client.from('credit_transactions')
+    .select('type, amount_micros, balance_after_micros, model, tokens_in, tokens_out, metadata, created_at');
 
-    if (typeof SB === 'undefined' || !SB.client) return say('Sign in to see your usage and history.');
-
+  // The last 30 days of charges, newest first. Read in pages of 1,000 (the
+  // server's row cap) so a busy month is counted in full. Throws when the
+  // server says no.
+  async function loadSpend() {
     const since = new Date(Date.now() - USAGE_DAYS * 86400000).toISOString();
-    const ledger = () => SB.client.from('credit_transactions')
-      .select('type, amount_micros, balance_after_micros, model, tokens_in, tokens_out, metadata, created_at');
+    const spend = [];
+    for (let page = 0; page < USAGE_MAX_PAGES; page++) {
+      const { data, error } = await _ledger()
+        .in('type', [...SPEND])
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .range(page * PAGE, page * PAGE + PAGE - 1);
+      if (error) throw error;
+      spend.push(...(data || []));
+      if (!data || data.length < PAGE) break;
+    }
+    return spend;
+  }
 
-    // Spend is read in pages of 1,000 (the server's row cap) so a busy month
-    // is counted in full; history is its own short query, so a month of
-    // spending never pushes the purchases out of view.
+  async function _loadTransactions(seq = _renders) {
+    const historyEl = document.getElementById('wallet-transactions');
+    if (!historyEl) return;
+    if (typeof SB === 'undefined' || !SB.client) {
+      historyEl.innerHTML = '<p class="wallet-empty">Sign in to see your history.</p>';
+      return;
+    }
+
+    // History is its own short query, so a month of spending never pushes
+    // the purchases out of view.
     try {
-      const spend = [];
-      for (let page = 0; page < USAGE_MAX_PAGES; page++) {
-        const { data, error } = await ledger()
-          .in('type', [...SPEND])
-          .gte('created_at', since)
-          .order('created_at', { ascending: false })
-          .range(page * PAGE, page * PAGE + PAGE - 1);
-        if (error) throw error;
-        spend.push(...(data || []));
-        if (!data || data.length < PAGE) break;
-      }
+      const spend = await loadSpend();
       if (seq !== _renders) return;
-      usageEl.innerHTML = _renderUsage(spend);
       _paintPace(spend);
     } catch {
       if (seq !== _renders) return;
-      usageEl.innerHTML = '<p class="wallet-empty">Could not load your usage.</p>';
       // The headline figure waited on "…" for good.
       const used = document.getElementById('wallet-used');
       if (used) used.textContent = 'Could not load';
     }
 
     try {
-      const { data, error } = await ledger()
+      const { data, error } = await _ledger()
         .not('type', 'in', `(${[...SPEND].join(',')})`)
         .order('created_at', { ascending: false })
         .limit(20);
@@ -531,7 +529,7 @@ const WalletView = (() => {
     return `${TokenConfig.formatTokens(i + o)} tokens (${TokenConfig.formatTokens(i)} in · ${TokenConfig.formatTokens(o)} out)`;
   }
 
-  function _renderUsage(spend) {
+  function usageHTML(spend) {
     if (!spend.length) return '<p class="wallet-empty">Nothing spent in the last 30 days.</p>';
     const byModel = new Map();
     let total = 0;
@@ -608,5 +606,5 @@ const WalletView = (() => {
 
   function destroy() { _renders++; if (_offBalance) _offBalance(); _summary = null; }
 
-  return { title, render, destroy, paceText, tokensLeft: _moreTokens };
+  return { title, render, destroy, paceText, tokensLeft: _moreTokens, loadSpend, usageHTML };
 })();

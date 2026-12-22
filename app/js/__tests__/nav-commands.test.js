@@ -26,7 +26,7 @@ describe('NavCommands', () => {
     });
 
     it('points every nav command at a page the app has', () => {
-      const pages = ['/', '/billing', '/models', '/connections', '/security', '/profile', '/settings', '/themes', '/theme-editor', '/scheduled',
+      const pages = ['/', '/billing', '/usage', '/models', '/connections', '/security', '/profile', '/settings', '/themes', '/theme-editor', '/scheduled',
         '/code', '/alerts', '/docs', '/voice', '/remote'];
       NavCommands.COMMANDS.filter(c => c.kind === 'nav').forEach(c => expect(pages).toContain(c.route));
     });
@@ -95,7 +95,7 @@ describe('NavCommands', () => {
   });
 
   describe('the palette finds them (Cmd+K)', () => {
-    it("opens Code for 'code', not Billing", () => {
+    it("opens Code for 'code', not Credit", () => {
       expect(CommandPalette._search('code')[0].label).toBe('Code');
     });
     it("finds Alerts, Documentation and a new chat by name", () => {

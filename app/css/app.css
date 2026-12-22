@@ -9544,7 +9544,7 @@ html:has(.space-reactor) .jv-pp-reactor {
   border-radius: var(--radius, 10px);
 }
 
-/* ── Billing: cards, the buy slider, the task calculator ───── */
+/* ── Credit: cards, the buy slider, the task calculator ───── */
 .wallet-card { background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px); padding:16px 20px; }
 .wallet-card-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
 .wallet-card-head .wallet-section-title { margin:0; }
@@ -9554,6 +9554,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .wallet-balance-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
 .wallet-balance-top > div { display:flex; flex-direction:column; gap:2px; }
 .wallet-balance-used { text-align:right; }
+.wallet-usage-link { color:var(--text); text-decoration:underline; text-underline-offset:2px; margin-top:4px; }
 .wallet-meter { height:6px; border-radius:3px; background:var(--border); overflow:hidden; margin:14px 0 10px; }
 .wallet-meter span { display:block; height:100%; background:var(--accent); transition:width .3s; }
 .wallet-signin { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0 0 12px; }
