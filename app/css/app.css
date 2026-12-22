@@ -10955,8 +10955,11 @@ body.preview-active .nice-ai {
   background:var(--bg-alt); border-bottom:1px solid var(--border);
 }
 .noscript-legal a { color:var(--accent); }
+.guest-banner-short { display:none; }
 @media (max-width:640px) {
-  .app-banner { font-size:var(--text-xs); padding:5px 10px; }
+  .app-banner { font-size:var(--text-xs); padding:6px 12px; }
+  .guest-banner-long { display:none; }
+  .guest-banner-short { display:inline; }
 }
 
 /* ── Wallet cards: stack on mobile ── */
