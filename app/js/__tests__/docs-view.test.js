@@ -8,12 +8,14 @@ installViewMocks();
 beforeAll(() => {
   loadModule('lib/token-config.js');
   loadModule('lib/llm-config.js');
-  globalThis.VaultView = { MODEL_CATALOG: require('../lib/model-catalog.js').MODEL_CATALOG };
+  // The live table reads ModelCatalog itself: on laforgeos.com Models
+  // (VaultView) loads only when first opened, so it may not be there.
+  globalThis.ModelCatalog = require('../lib/model-catalog.js');
   globalThis.DocsContent = require('../lib/docs-content.js');
   loadModule('views/docs.js');
 });
 
-const ModelCatalogList = () => globalThis.VaultView.MODEL_CATALOG;
+const ModelCatalogList = () => globalThis.ModelCatalog.MODEL_CATALOG;
 
 describe('DocsView AI Models table', () => {
   function rows() {

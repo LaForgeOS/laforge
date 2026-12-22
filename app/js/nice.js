@@ -2009,6 +2009,10 @@ const NICE = (() => {
 
   /* ── Register routes ── */
   function _initRoutes() {
+    // Screens reached only by their own address. On laforgeos.com each
+    // ships apart from the app's script and loads when first opened
+    // (LazyViews; build.js's LAZY lists them). Each `get` names its view.
+    const lazy = (name, title, get) => (typeof LazyViews !== 'undefined' ? LazyViews.view(name, title, get) : get());
     Router.on('/', NiceChatView);                    // NICE: start a chat
     Router.on('/project/:id', NiceChatView);         // A NICE project: its chats, start one in it
     Router.on('/chat/:id', NiceChatView);            // One NICE chat
@@ -2021,21 +2025,21 @@ const NICE = (() => {
     Router.on('/code', appRemote ? RemoteView : CodeView);
     if (typeof RemoteView !== 'undefined') Router.on('/remote', RemoteView); // Remote: pair a phone, or work a paired computer
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
-    if (typeof ScheduledView !== 'undefined') Router.on('/scheduled', ScheduledView); // Scheduled chats (ChatSchedules)
-    Router.on('/models', VaultView);                 // Models
-    Router.on('/themes', ThemesView);                // Themes (was a pop-up in the sidebar)
+    Router.on('/scheduled', lazy('ScheduledView', 'Scheduled', () => typeof ScheduledView !== 'undefined' ? ScheduledView : null)); // Scheduled chats (ChatSchedules)
+    Router.on('/models', lazy('VaultView', 'Models', () => typeof VaultView !== 'undefined' ? VaultView : null)); // Models
+    Router.on('/themes', lazy('ThemesView', 'Themes', () => typeof ThemesView !== 'undefined' ? ThemesView : null)); // Themes (was a pop-up in the sidebar)
     // Old names, so OAuth returns and saved links land.
     Router.on('/integrations', { title: 'Connectors', render: () => { location.replace('#/connections'); } });
     Router.on('/vault', { title: 'Models', render: () => { location.replace('#/models'); } });
-    Router.on('/security', SecurityView);
-    Router.on('/profile', ProfileView);
-    Router.on('/alerts', AlertsView);
-    Router.on('/settings', SettingsView);
+    Router.on('/security', lazy('SecurityView', 'Security', () => typeof SecurityView !== 'undefined' ? SecurityView : null));
+    Router.on('/profile', lazy('ProfileView', 'Profile', () => typeof ProfileView !== 'undefined' ? ProfileView : null));
+    Router.on('/alerts', lazy('AlertsView', 'Alerts', () => typeof AlertsView !== 'undefined' ? AlertsView : null));
+    Router.on('/settings', lazy('SettingsView', 'Settings', () => typeof SettingsView !== 'undefined' ? SettingsView : null));
     Router.on('/billing', WalletView);
     Router.on('/wallet', { title: 'Billing', render: () => { location.replace('#/billing'); } });
     Router.on('/theme-editor', ThemeCreatorView);
     Router.on('/theme-creator', ThemeCreatorView);
-    Router.on('/docs', DocsView);                    // Documentation ("Documentation" in the account menu)
+    Router.on('/docs', lazy('DocsView', 'Documentation', () => typeof DocsView !== 'undefined' ? DocsView : null)); // Documentation ("Documentation" in the account menu)
   }
 
   /* ── Modal helpers ── */

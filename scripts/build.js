@@ -14,6 +14,26 @@ const { resolve } = require('path');
 const ROOT = resolve(__dirname, '..');
 const BUNDLE = 'js/nice.bundle.min.js';
 
+// Screens reached only by their own address, which laforgeos.com loads when
+// first opened instead of with the rest (LazyViews): each view's global and
+// the scripts that make it, in page order. build-site.js writes each to
+// LAZY_DIR/<Name>.js and lists it on the page as a prefetch. Kept out of
+// the bundle, which has a size budget (ci.yml). Only screens nothing else
+// calls into belong here: Billing and the theme editor are asked things at
+// start, and Connectors finishes a desktop sign-in on any page.
+const LAZY = {
+  VaultView: ['js/views/vault.js'],
+  SettingsView: ['js/views/settings.js'],
+  ProfileView: ['js/views/profile.js'],
+  SecurityView: ['js/views/security.js'],
+  ScheduledView: ['js/views/scheduled.js'],
+  ThemesView: ['js/views/themes.js'],
+  AlertsView: ['js/views/alerts.js'],
+  DocsView: ['js/lib/docs-content.js', 'js/views/docs.js'],
+};
+const LAZY_DIR = 'js/lazy';
+const LAZY_FILES = new Set(Object.values(LAZY).flat());
+
 // The app's own script tags in a page, in load order: each tag as written
 // and the file it names (js/..., relative to app/). Read from the page so
 // the list can never drift from it. The vendored files are not among them.
@@ -26,25 +46,41 @@ function appScriptTags(html) {
 // binding other modules reach by name. Joined into one script they stay
 // top-level, and esbuild leaves top-level names alone unless told the file
 // is a module, so each is still reachable under its own name.
-function bundle(html = readFileSync(resolve(ROOT, 'app/index.html'), 'utf8')) {
-  const files = appScriptTags(html).map(s => s.file);
-  const combined = files
+function join(files) {
+  return files
     .map(f => `/* === app/${f} === */\n${readFileSync(resolve(ROOT, 'app', f), 'utf8')}`)
     .join('\n\n');
-  const result = require('esbuild').buildSync({
-    stdin: { contents: combined, loader: 'js' },
+}
+
+function minify(contents) {
+  return require('esbuild').buildSync({
+    stdin: { contents, loader: 'js' },
     write: false,
     minify: true,
     target: 'es2020',
     charset: 'utf8',
-  });
-  return { files, combined, min: result.outputFiles[0].text };
+  }).outputFiles[0].text;
 }
 
-module.exports = { BUNDLE, appScriptTags, bundle };
+// The page's scripts, less the screens that load later (LAZY).
+function bundle(html = readFileSync(resolve(ROOT, 'app/index.html'), 'utf8')) {
+  const files = appScriptTags(html).map(s => s.file).filter(f => !LAZY_FILES.has(f));
+  const combined = join(files);
+  return { files, combined, min: minify(combined) };
+}
+
+// Each screen that loads later, as the one minified script it ships as.
+function lazyViews() {
+  return Object.entries(LAZY).map(([name, files]) => ({
+    name, files, file: `${LAZY_DIR}/${name}.js`, min: minify(join(files)),
+  }));
+}
+
+module.exports = { BUNDLE, LAZY, LAZY_DIR, appScriptTags, bundle, lazyViews };
 
 if (require.main === module) {
   const { files, combined, min } = bundle();
+  const later = lazyViews();
   const bundlePath = resolve(ROOT, 'app/js/nice.bundle.js');
   const minPath = resolve(ROOT, 'app', BUNDLE);
   writeFileSync(bundlePath, combined);
@@ -58,4 +94,6 @@ if (require.main === module) {
   console.log(`  ${(origSize / 1024).toFixed(0)}KB → ${(minSize / 1024).toFixed(0)}KB (${pct}% reduction)`);
   console.log(`  ${bundlePath}`);
   console.log(`  ${minPath}`);
+  const laterSize = later.reduce((n, v) => n + Buffer.byteLength(v.min), 0);
+  console.log(`  + ${later.length} screens loaded when first opened: ${(laterSize / 1024).toFixed(0)}KB`);
 }

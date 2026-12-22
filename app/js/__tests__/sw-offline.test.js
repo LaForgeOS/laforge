@@ -76,6 +76,15 @@ describe('what the worker keeps', () => {
     expect(list.some(u => /fonts|googleapis/.test(u))).toBe(false);
   });
 
+  it('keeps the screens laforgeos.com loads when first opened, which its page lists as prefetches', () => {
+    const { api } = boot({ net: site({}) });
+    // As build-site.js writes them, after the bundle.
+    const built = '<script defer src="./js/nice.bundle.min.js?v=9"></script>\n'
+      + '<link rel="prefetch" as="script" data-view="VaultView" href="./js/lazy/VaultView.js?v=9">\n'
+      + '<link rel="prefetch" as="script" data-view="DocsView" href="./js/lazy/DocsView.js?v=9">\n';
+    expect(api.shellAssets(built)).toEqual(['/app/js/nice.bundle.min.js?v=9', '/app/js/lazy/VaultView.js?v=9', '/app/js/lazy/DocsView.js?v=9']);
+  });
+
   it('keeps all of it on install, and one file that fails does not fail the install', async () => {
     const down = {};
     const base = site(down);
