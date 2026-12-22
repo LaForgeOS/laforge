@@ -5898,6 +5898,10 @@ html[data-theme] .nice-ai-input:focus-visible {
    with the page's colour. Everything else already sits below the stack
    (--app-banner-height), so the sidebar needs no padding of its own. */
 .native-app .app-banners { padding-top:env(safe-area-inset-top, 0px); background:var(--bg); }
+/* With no banner in it, only the status bar's room is left: on NICE's light
+   theme it takes the page's gray, not a white band over it, and goes white
+   with the menu when that is open. */
+:is(html:not([data-theme]), [data-theme="nice"]).native-app body:not(:has(.app-sidebar.open)) .app-banners:empty { background:var(--app-surface, var(--bg)); }
 .native-app .app-sidebar { padding-top:0; }
 /* The sides. The page asks to fill the whole screen (viewport-fit=cover),
    so on a phone turned on its side, in Safari as in the app, it runs under
@@ -12313,6 +12317,9 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .nc-pane-meta { flex:0 1000 auto; min-width:0; margin-left:auto; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted); font-size:var(--text-xs); white-space:nowrap; }
 .nc-pane-close { flex-shrink:0; }
 .nc-pane-body { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:14px; padding:12px; scrollbar-width:thin; }
+/* One longer than its card scrolls, and fades at both ends rather than
+   stopping mid-letter; its padding is all that fades when it fits. */
+.nc-pane-body { -webkit-mask-image:linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image:linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent); }
 .nc-pane-body .nc-msg { font-size:var(--text-sm); }
 .nc-pane-body .nc-msg-user { max-width:92%; }
 .nc-pane-body .nc-retry { display:none; }
@@ -12328,6 +12335,9 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
      wide enough to read; its conversation keeps the rest of the height. */
   .nc-stage.has-panes > .nc-panes { flex:0 0 42%; min-height:0; flex-direction:row; padding:0 16px 8px; overflow-x:auto; scroll-snap-type:x mandatory; scroll-padding:0 16px; scrollbar-width:thin; }
   .nc-stage.has-panes > .nc-panes > .nc-pane { flex:1 0 min(300px, 82%); scroll-snap-align:start; }
+  /* The conversation fades out over the chats too, its last line clear of
+     the fade once it is scrolled to the end. */
+  .nc-head ~ .nc-stage.has-panes > .nc-thread { padding-bottom:20px; -webkit-mask-image:linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image:linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); }
 }
 @media (min-width: 901px) {
   /* Beside its chats, NICE's conversation and its message box share the

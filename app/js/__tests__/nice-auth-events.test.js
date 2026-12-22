@@ -397,4 +397,21 @@ describe('the banner stack', () => {
     ro.fn([]);
     expect(document.documentElement.style.getPropertyValue('--app-banner-height')).toBe('107px');
   });
+
+  it('keeps the status bar\'s room in the phone app when signing in takes the banner away', () => {
+    document.getElementById('app-banners')?.remove();
+    const root = document.documentElement;
+    onTestFinished(() => { root.classList.remove('native-app'); document.getElementById('app-banners')?.remove(); root.style.removeProperty('--app-banner-height'); });
+    root.classList.add('native-app');
+    start({ stored: true });
+    fire(A, 'INITIAL_SESSION');
+    fire(null, 'SIGNED_OUT');
+    const stack = document.getElementById('app-banners');
+    expect(stack.querySelector('#guest-banner')).not.toBeNull();
+    Object.defineProperty(stack, 'offsetHeight', { configurable: true, get: () => (stack.children.length ? 95 : 62) });
+    NICE._removeBanner('guest-banner');
+    expect(document.getElementById('guest-banner')).toBeNull();
+    expect(document.getElementById('app-banners')).toBe(stack);
+    expect(root.style.getPropertyValue('--app-banner-height')).toBe('62px');
+  });
 });
