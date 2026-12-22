@@ -1105,8 +1105,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme] .app-sidebar { border-right:none; }
 /* The open sidebar's width on desktop and tablet: 280px, or what the user
    dragged it to (Resizer sets --sidebar-w), never so wide that the page
-   beside it drops under 480px. Phones keep their 280px drawer, whose
-   width is --drawer-w: the bar and the page it pushes aside read it too.
+   beside it drops under 480px. The phone layout's drawer is --drawer-w
+   wide: the whole screen on a phone, 280px on anything wider (a small
+   tablet). The bar and the page it pushes aside read it too.
    Both take in the screen's left safe area (a phone on its side, its
    camera cut-out on the left), which the sidebar keeps clear as padding:
    everything placed after the sidebar moves along with it. */
@@ -1114,6 +1115,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   --side-w:calc(min(var(--sidebar-w, 280px), max(200px, 100vw - 480px)) + env(safe-area-inset-left, 0px));
   --drawer-w:calc(280px + env(safe-area-inset-left, 0px));
 }
+@media (max-width:480px) { :root { --drawer-w:100vw; } }
 .app-sidebar.open { width:var(--side-w); }
 /* Sidebar backdrop — visibility is derived from the sidebar's own state
    so the two can never desync. Previously had its own .open class that
@@ -1798,6 +1800,8 @@ html:not([data-theme]) .app-main,
 /* NICE draws the hairline between the sidebar and the page that the
    universal rule above takes off, as in the April 2026 look. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .app-sidebar { border-right:1px solid var(--border); }
+/* On a phone the drawer is the whole screen: no page beside it to part from. */
+@media (max-width:480px) { :is([data-theme="nice"],[data-theme="nice-dark"]) .app-sidebar { border-right:0; } }
 
 
 /* ── Mobile top bar (hidden by default, shown on mobile) ── */
@@ -1824,7 +1828,7 @@ html:not([data-theme]) .app-main,
 .mobile-bar-btn-nice:hover { color:var(--accent); opacity:.85; }
 .mobile-bar-btn-nice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .mobile-bar-nice-logo {
-  height:22px; width:22px; fill:currentColor; display:block;
+  height:28px; width:28px; fill:currentColor; display:block;
 }
 
 #app-sidebar-toggle .side-close-x { display:none; }
@@ -1883,8 +1887,10 @@ html:not([data-theme]) .app-main,
   /* NICE's screens on a phone: no band at the top. The mark and the
      chat's name sit on the page itself, and NICE's own screen drops its
      name (the prompt below is NICE). */
-  body:has(.app-main .nc) .app-mobile-bar { background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
-  .app-main .nc-head { background:transparent; border-bottom-color:transparent; }
+  body:has(.app-main .nc) .app-mobile-bar { height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
+  /* 52px with New chat's 40px in it, so the mark, the name and the buttons
+     share one line, and the mark holds still from screen to screen. */
+  .app-main .nc-head { padding-top:6px; padding-bottom:6px; background:transparent; border-bottom:0; }
   .app-main .nc-head-conductor .nc-head-name { display:none; }
   /* New chat, top right, as a phone's assistant has it: the header's last
      button, a size up so a thumb finds it. */
@@ -1897,7 +1903,7 @@ html:not([data-theme]) .app-main,
     height:calc(100vh - var(--app-banner-height, 0px));
     height:calc(100dvh - var(--app-banner-height, 0px));
   }
-  .app-main .nc:not(:has(.nc-head)) { padding-top:48px; }
+  .app-main .nc:not(:has(.nc-head)) { padding-top:52px; }
   .app-main .voice-head { padding-top:10px; padding-bottom:10px; }
   /* The page's name goes after the mark; its actions wrap to rows under
      it at the content's edge, so only the name moves in. Its line is the
