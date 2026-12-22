@@ -159,7 +159,12 @@ const CSelect = (() => {
 
     // Document/window listeners self-remove once the root leaves the DOM
     // (the view re-renders via innerHTML), so re-renders never stack leaks.
-    const onDocClick = (e) => { if (!root.isConnected) return document.removeEventListener('click', onDocClick); if (!menu.hidden && !root.contains(e.target)) hide(); };
+    // A press anywhere else shuts it: on a touch screen a tap on blank page
+    // sends no click to the document (iOS), so the press is what counts.
+    const onDocClick = (e) => {
+      if (!root.isConnected) { document.removeEventListener('click', onDocClick); document.removeEventListener('pointerdown', onDocClick, true); return; }
+      if (!menu.hidden && !root.contains(e.target)) hide();
+    };
     const onKey = (e) => {
       if (!root.isConnected) return document.removeEventListener('keydown', onKey);
       if (menu.hidden) return;
@@ -178,6 +183,7 @@ const CSelect = (() => {
     };
     root._cselectReflow = reposition;
     document.addEventListener('click', onDocClick);
+    document.addEventListener('pointerdown', onDocClick, true);
     document.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onReflow, true);
     window.addEventListener('resize', onReflow);

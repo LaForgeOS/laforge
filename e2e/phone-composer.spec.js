@@ -2,14 +2,19 @@ import { test, expect } from '@playwright/test';
 import { SIZES, form } from './devices.js';
 
 /**
- * NICE's prompt on a phone: one row, as a phone's assistant has it. Pinned:
- *   - the plus, the chevron, the text, the model and the mic (or Send, where
- *     the browser can't dictate) on one line, inside the box,
- *   - the other tools folded away until the chevron opens them, on a row
- *     below, and a dot on the chevron when one of them is on,
- *   - Send in the mic's place once something is typed,
- *   - a message past one line takes the box's width, over the buttons,
- *   - on a desktop the toolbar is as it was: every tool showing, no chevron.
+ * NICE's prompt, as a phone's assistant and a desktop's have it. Pinned:
+ *   - a phone at rest: one pill, the plus, the text and the mic (and voice
+ *     where it can be had) on one line inside it, no model,
+ *   - a phone in use, a tablet and a desktop: the text over one row, the
+ *     plus at its left and the model, the mic and the filled circle at its
+ *     right,
+ *   - the filled circle is voice while the box is empty and Send once
+ *     something is typed,
+ *   - the plus opens a menu over the box (Files, Web search, Research,
+ *     Image, Connectors); a tool picked shuts it and shows as a chip beside
+ *     the plus, and the chip turns it off; Escape shuts it; Files opens the
+ *     file picker,
+ *   - no button in the prompt is outlined (the context ring is a ring).
  */
 
 test.beforeEach(async ({ page }) => {
@@ -25,86 +30,119 @@ const open = async (page, size) => {
 
 const box = (page, sel) => page.locator(sel).first().boundingBox();
 const mid = (b) => b.y + b.height / 2;
+const voice = async (page) => (await page.locator('#nc-voice').count()) > 0;
+
+async function noOutlines(page) {
+  const outlined = await page.locator('#nc-prompt button').evaluateAll(bs => bs
+    .filter(b => b.offsetParent && !b.closest('.nc-ctx-wrap') && getComputedStyle(b).borderTopColor !== 'rgba(0, 0, 0, 0)'
+      && getComputedStyle(b).backgroundColor === 'rgba(0, 0, 0, 0)')
+    .map(b => b.id || b.className));
+  expect(outlined).toEqual([]);
+}
+
+// The text over one row: the plus at its left; the model, the mic and the
+// last button at its right, in that order.
+async function rowUnderText(page, last) {
+  const text = await box(page, '#nc-input');
+  const plus = await box(page, '#nc-more');
+  const model = await box(page, '#nc-model-wrap');
+  const end = await box(page, last);
+  expect(text.y + text.height).toBeLessThanOrEqual(plus.y + 1);
+  for (const b of [model, end]) expect(Math.abs(mid(b) - mid(plus))).toBeLessThanOrEqual(4);
+  expect(plus.x).toBeLessThan(model.x);
+  expect(model.x).toBeLessThan(end.x);
+  expect(model.width).toBeGreaterThan(60);
+}
+
+// The menu: over the box, shut by a pick (which leaves a chip), by Escape
+// and by Files (which opens the picker).
+async function menu(page) {
+  const plus = page.locator('#nc-more');
+  const list = page.locator('#nc-menu');
+  await expect(list).toBeHidden();
+  await plus.click();
+  await expect(plus).toHaveAttribute('aria-expanded', 'true');
+  await expect(list).toBeVisible();
+  await expect(list.locator('.nc-mitem-name')).toHaveText(['Files', 'Web search', 'Research', 'Image', 'Connectors']);
+  // (A phone's pill opens up as the plus is pressed: read it once it has.)
+  await expect.poll(async () => {
+    const m = await box(page, '#nc-menu'), p = await box(page, '#nc-prompt');
+    return m.y + m.height - p.y;
+  }).toBeLessThanOrEqual(1);
+  await page.locator('#nc-browse').click();
+  await expect(list).toBeHidden();
+  const chip = page.locator('#nc-on .nc-chip');
+  await expect(chip).toBeVisible();
+  expect(Math.abs(mid(await box(page, '#nc-on .nc-chip')) - mid(await box(page, '#nc-more')))).toBeLessThanOrEqual(4);
+  await chip.click();
+  await expect(chip).toHaveCount(0);
+  await expect(page.locator('#nc-browse')).toHaveAttribute('aria-pressed', 'false');
+
+  await plus.click();
+  await page.keyboard.press('Escape');
+  await expect(list).toBeHidden();
+  await plus.click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#nc-attach').click()]);
+  expect(chooser.isMultiple()).toBe(true);
+  await expect(list).toBeHidden();
+}
 
 test.describe('the prompt on a phone', () => {
   test.beforeEach(() => {
     test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
   });
 
-  test('is one row, with the other tools behind the chevron', async ({ page }) => {
+  test('rests as one pill and opens up while it is used', async ({ page }) => {
     await open(page, 'phone');
-    const mic = await page.locator('#nc-mic').count() > 0;
-    const action = mic ? '#nc-mic' : '#nc-send';
-    if (mic) await expect(page.locator('#nc-send')).toBeHidden();
+    await page.evaluate(() => document.activeElement?.blur());
+    await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
     const prompt = await box(page, '#nc-prompt');
-    const row = [];
-    for (const sel of ['#nc-add', '#nc-more', '#nc-input', '#nc-model-wrap', action]) {
+    const row = ['#nc-more', '#nc-input'];
+    if (await page.locator('#nc-mic').count()) row.push('#nc-mic');
+    // Voice where it can be had; Send waits for something to send.
+    if (await voice(page)) row.push('#nc-voice');
+    await expect(page.locator('#nc-send')).toBeHidden();
+    const plus = await box(page, '#nc-more');
+    let x = 0;
+    for (const sel of row) {
       await expect(page.locator(sel)).toBeVisible();
-      row.push([sel, await box(page, sel)]);
-    }
-    const line = mid(row[0][1]);
-    for (const [sel, b] of row) {
-      expect(Math.abs(mid(b) - line), `${sel} is on the plus's line`).toBeLessThanOrEqual(4);
-      expect(b.x, `${sel} starts inside the box`).toBeGreaterThanOrEqual(prompt.x);
+      const b = await box(page, sel);
+      expect(Math.abs(mid(b) - mid(plus)), `${sel} is on the plus's line`).toBeLessThanOrEqual(4);
+      expect(b.x, `${sel} comes after the one before`).toBeGreaterThanOrEqual(x);
       expect(b.x + b.width, `${sel} ends inside the box`).toBeLessThanOrEqual(prompt.x + prompt.width + 0.5);
+      x = b.x + b.width - 1;
     }
-    // Left to right: plus, chevron, text, model, mic.
-    for (let i = 1; i < row.length; i++) expect(row[i][1].x).toBeGreaterThan(row[i - 1][1].x);
-    // The model's name shows, cut short if it must be, never squeezed out.
-    expect((await box(page, '#nc-model-wrap')).width).toBeGreaterThan(60);
+    await expect(page.locator('#nc-model-wrap')).toBeHidden();
+    await noOutlines(page);
 
-    // The tools are folded away; the chevron opens them on a row below.
-    const more = page.locator('#nc-more');
-    await expect(more).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('#nc-browse')).toBeHidden();
-    await more.click();
-    await expect(more).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#nc-browse')).toBeVisible();
-    await expect(page.locator('#nc-ctx-wrap')).toBeVisible();
-    // (The box grows up from the foot of the screen, so the row moved.)
-    expect((await box(page, '#nc-browse')).y).toBeGreaterThan(mid(await box(page, '#nc-add')) + 10);
-    // A tool turned on, the row folded: the chevron carries a dot.
-    await page.locator('#nc-browse').click();
-    await expect(page.locator('#nc-browse')).toHaveAttribute('aria-pressed', 'true');
-    await more.click();
-    await expect(page.locator('#nc-browse')).toBeHidden();
-    const dot = await more.evaluate(el => getComputedStyle(el, '::after').content);
-    expect(dot).not.toBe('none');
+    // In use: the text over the row, the model's pill after the plus.
+    await page.locator('#nc-input').fill('What is the tallest mountain in the Alps?');
+    await expect(page.locator('#nc-prompt')).toHaveClass(/is-open/);
+    await rowUnderText(page, '#nc-send');
+    if (await voice(page)) await expect(page.locator('#nc-voice')).toBeHidden();
+    // Emptied and left: a pill again.
+    await page.locator('#nc-input').fill('');
+    await page.evaluate(() => document.activeElement?.blur());
+    await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
   });
 
-  test('puts Send in the mic\'s place, and gives a long message the width', async ({ page }) => {
+  test('opens the plus\'s menu over the box', async ({ page }) => {
     await open(page, 'phone');
-    const input = page.locator('#nc-input');
-    await input.fill('Hi');
-    await expect(page.locator('#nc-send')).toBeVisible();
-    await expect(page.locator('#nc-mic')).toBeHidden();
-    // One line: still one row.
-    expect(Math.abs(mid(await box(page, '#nc-input')) - mid(await box(page, '#nc-add')))).toBeLessThanOrEqual(4);
-
-    await input.fill('A longer question that runs past one line on a phone, so the text takes the whole width of the box');
-    const prompt = await box(page, '#nc-prompt');
-    const text = await box(page, '#nc-input');
-    const add = await box(page, '#nc-add');
-    expect(text.width).toBeGreaterThan(prompt.width * 0.85);
-    expect(text.y + text.height).toBeLessThanOrEqual(add.y + 1);
-    // The buttons share the row under it, Send at the right.
-    const send = await box(page, '#nc-send');
-    expect(Math.abs(mid(send) - mid(add))).toBeLessThanOrEqual(4);
-    expect(send.x).toBeGreaterThan(prompt.x + prompt.width * 0.8);
-
-    // Emptied: one row again, the mic back.
-    await input.fill('');
-    expect(Math.abs(mid(await box(page, '#nc-input')) - mid(await box(page, '#nc-add')))).toBeLessThanOrEqual(4);
-    if (await page.locator('#nc-mic').count()) await expect(page.locator('#nc-mic')).toBeVisible();
+    await menu(page);
   });
 });
 
-test('keeps every tool in the toolbar on a desktop', async ({ page }) => {
-  test.skip(!!form() && form() !== 'desktop', 'checks the desktop layout');
-  await open(page, 'desktop');
-  await expect(page.locator('#nc-more')).toBeHidden();
-  await expect(page.locator('#nc-browse')).toBeVisible();
-  await expect(page.locator('#nc-send')).toBeVisible();
-  // The text above the toolbar, as before.
-  expect((await box(page, '#nc-input')).y + 10).toBeLessThan((await box(page, '#nc-add')).y);
-});
+for (const size of ['tablet', 'desktop']) {
+  test(`puts the text over one quiet row on a ${size}, the tools in the plus's menu`, async ({ page }) => {
+    test.skip(!!form() && form() !== size, `checks the ${size} layout`);
+    await open(page, size);
+    const empty = (await voice(page)) ? '#nc-voice' : '#nc-send';
+    await rowUnderText(page, empty);
+    if (empty === '#nc-voice') await expect(page.locator('#nc-send')).toBeHidden();
+    await noOutlines(page);
+    await page.locator('#nc-input').fill('Hello');
+    await rowUnderText(page, '#nc-send');
+    await page.locator('#nc-input').fill('');
+    await menu(page);
+  });
+}

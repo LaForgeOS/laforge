@@ -116,44 +116,50 @@ describe('NiceChatView', () => {
     expect(el.querySelector('.nc-greeting').textContent).toMatch(/^Good (morning|afternoon|evening), ben$/);
   });
 
-  // A phone shows the prompt as one row; the chevron opens the other tools
-  // under it, and they stay open across a redraw until it closes them.
-  it('opens and closes the prompt\'s other tools with the chevron, across a redraw', () => {
+  // The plus opens a menu of Files and the tools over the prompt: a tool
+  // picked from it shuts it and shows as a chip beside the plus, which
+  // turns it off again; Escape shuts it; Files shuts it and opens the
+  // file picker.
+  it('opens the prompt\'s + menu, and shows the tools that are on as chips', () => {
     mount('/');
+    expect(el.querySelector('#nc-add')).toBeNull();
     const more = el.querySelector('#nc-more');
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    expect(more.getAttribute('aria-controls')).toBe('nc-tools');
-    expect(el.querySelector('#nc-tools #nc-browse')).not.toBeNull();
-    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(false);
+    const menu = el.querySelector('#nc-menu');
+    expect(more.getAttribute('aria-controls')).toBe('nc-menu');
+    expect(menu.hidden).toBe(true);
+    expect([...menu.querySelectorAll('.nc-mitem-name')].map(n => n.textContent.trim())).toEqual(['Files', 'Web search', 'Research', 'Image', 'Connectors']);
     more.click();
+    expect(menu.hidden).toBe(false);
     expect(more.getAttribute('aria-expanded')).toBe('true');
-    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(true);
-    NiceChatView.destroy(); el.remove();
-    mount('/');
-    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(true);
-    el.querySelector('#nc-more').click();
-    expect(el.querySelector('#nc-more').getAttribute('aria-expanded')).toBe('false');
-    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(false);
+    el.querySelector('#nc-browse').click();
+    expect(menu.hidden).toBe(true);
+    expect(el.querySelector('#nc-browse').getAttribute('aria-pressed')).toBe('true');
+    const chip = el.querySelector('#nc-on .nc-chip');
+    expect(chip.dataset.for).toBe('nc-browse');
+    expect(chip.textContent).toContain('Web search');
+    chip.click();
+    expect(el.querySelector('#nc-browse').getAttribute('aria-pressed')).toBe('false');
+    expect(el.querySelector('#nc-on').children.length).toBe(0);
+
+    more.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(menu.hidden).toBe(true);
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    more.click();
+    const pick = vi.fn();
+    el.querySelector('#nc-file').click = pick;
+    el.querySelector('#nc-attach').click();
+    expect(pick).toHaveBeenCalledOnce();
+    expect(menu.hidden).toBe(true);
   });
 
-  // Past one line the text takes the box's width (is-tall), and keeps it
-  // until the box is empty, so it doesn't jump as a line fills and empties.
-  it('gives a message past one line the prompt\'s width until the box is emptied', () => {
+  // A tool turned on before a redraw still shows as its chip after it.
+  it('draws the chips of the tools that are on with the prompt', () => {
     mount('/');
-    const input = el.querySelector('#nc-input');
-    const form = el.querySelector('#nc-prompt');
-    let h = 24;
-    Object.defineProperty(input, 'scrollHeight', { configurable: true, get: () => h });
-    type('Hi');
-    expect(form.classList.contains('is-tall')).toBe(false);
-    h = 80;
-    type('A longer message that wraps onto a second line');
-    expect(form.classList.contains('is-tall')).toBe(true);
-    h = 24;
-    type('Short again');
-    expect(form.classList.contains('is-tall')).toBe(true);
-    type('');
-    expect(form.classList.contains('is-tall')).toBe(false);
+    el.querySelector('#nc-research').click();
+    NiceChatView.destroy(); el.remove();
+    mount('/');
+    expect([...el.querySelectorAll('#nc-on .nc-chip')].map(c => c.dataset.for)).toEqual(['nc-research']);
   });
 
   it('asks a signed-out user to sign in and keeps the text', async () => {
@@ -2710,7 +2716,7 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(el.querySelector('.nc-conductor-hint').textContent).toMatch(/NICE can see every project and chat here/);
     expect(el.querySelector('[data-act="chat-menu"]')).toBeNull();
     expect(el.querySelector('[data-act="side"]')).toBeNull();
-    expect(el.querySelector('#nc-browse').hidden).toBe(true);
+    expect(el.querySelector('#nc-browse')).toBeNull();
     // Its conversation exists now, and is not one of the chats.
     expect(ChatStore.conductorChat()).not.toBeNull();
     expect(ChatStore.chats()).toEqual([]);
