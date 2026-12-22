@@ -625,3 +625,10 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   .feature h2, .pricing > h2 { font-size: 30px; }
   .feature-copy > p { font-size: 15px; }
 }
+
+/* ── The hero's two buttons stand side by side at every width, each the same size on small screens. ── */
+@media (max-width: 900px) {
+  .hero .actions { display: grid; grid-template-columns: 1fr 1fr; flex-direction: row; width: 100%; max-width: 340px; gap: 10px; margin-inline: auto; }
+  .hero .actions .btn-primary { grid-column: auto; }
+  .hero .actions .btn { justify-content: center; white-space: nowrap; padding-inline: 12px; }
+}
