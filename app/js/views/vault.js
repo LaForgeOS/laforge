@@ -379,8 +379,8 @@ const VaultView = (() => {
     if (!box) return;
     const shown = [...el.querySelectorAll('.vault-model-card[data-model]')].filter(c => !c.hidden);
     const on = shown.filter(c => c.classList.contains('active')).length;
-    const stat = (n, label) => `<span class="intg-stat"><span class="intg-stat-num">${n}</span> ${label}</span>`;
-    box.innerHTML = stat(on, 'on') + '<span class="intg-stat-sep" aria-hidden="true">·</span>' + stat(shown.length, shown.length === 1 ? 'model' : 'models');
+    // "2 of 18 on": one phrase, read as a sentence ("2 on · 18 models" read as two counts).
+    box.innerHTML = `<span class="intg-stat"><span class="intg-stat-num">${on}</span> of <span class="intg-stat-num">${shown.length}</span> ${shown.length === 1 ? 'model' : 'models'} on</span>`;
   }
 
   function _renderModelCard(model, enabled, available, view = 'grid') {
