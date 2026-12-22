@@ -33,9 +33,27 @@ describe('Phone shell CSS', () => {
     expect(sized, 'a height on .app-main at ≤768px').toBeTruthy();
     expect(squash(sized.style.getPropertyValue('height'))).toContain('-48px');
     expect(squash(sized.style.getPropertyValue('margin-top'))).toContain('48px');
-    // No more specific phone rule puts a full height back on a page.
-    const others = inMedia('(max-width:768px)').filter(r => /^\.app-main\S/.test(r.selectorText || '') && r.style.getPropertyValue('height'));
+    // No more specific phone rule puts a full height back on a page, but
+    // the one for a page with a header row of its own (below).
+    const others = inMedia('(max-width:768px)').filter(r => /^\.app-main\S/.test(r.selectorText || '') && r.style.getPropertyValue('height') && !r.selectorText.startsWith('.app-main:has('));
     expect(others.map(r => r.selectorText)).toEqual([]);
+  });
+
+  it("puts the mark in the header row of a page that has one, not in a row above it", () => {
+    const rows = ':is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)';
+    // That page starts under the banners alone, and is as tall as what is left.
+    const [main] = rulesIn(`.app-main:has(${rows})`, '(max-width:768px)');
+    expect(main, 'the rule for a page with a header row').toBeTruthy();
+    expect(squash(main.style.getPropertyValue('margin-top'))).toBe('var(--app-banner-height,0px)');
+    expect(squash(main.style.getPropertyValue('height'))).not.toContain('48px');
+    // The bar shrinks to the mark and lets the row show through it.
+    const [bar] = rulesIn(`body:has(.app-main ${rows}) .app-mobile-bar`, '(max-width:768px)');
+    expect(bar, 'the bar over a header row').toBeTruthy();
+    expect(bar.style.getPropertyValue('right')).toBe('auto');
+    expect(bar.style.getPropertyValue('background')).toMatch(/transparent/);
+    // The row's words start after the 44px mark.
+    const [heads] = rulesIn('.app-main :is(.nc-head, .code-chat-hdr, .voice-head)', '(max-width:768px)');
+    expect(parseInt(heads.style.getPropertyValue('padding-left'), 10)).toBeGreaterThanOrEqual(52);
   });
 
   it("keeps the content's foot at ≤380px (no padding shorthand there)", () => {

@@ -1851,6 +1851,30 @@ html:not([data-theme]) .app-main,
   /* Room at the foot of a scrolling page, so its last row clears the
      home indicator and a thumb. */
   .app-view-content { padding:8px; padding-bottom:140px; scroll-padding-bottom:140px; }
+
+  /* One top row. A page with a header row of its own (a page's name, a
+     chat's, Voice's) starts at the top of the screen and the mark sits in
+     that row's left corner, as the floating mark does on desktop. In a row
+     of its own above, it left the page's name alone under it, a band of
+     empty bar between. A page with none (the chat's start, Code's notice)
+     keeps the mark's row. */
+  body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) .app-mobile-bar {
+    right:auto; height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) {
+    margin-top:var(--app-banner-height, 0px);
+    height:calc(100vh - var(--app-banner-height, 0px));
+    height:calc(100dvh - var(--app-banner-height, 0px));
+  }
+  .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { min-height:52px; padding-left:56px; }
+  .app-main .voice-head { padding-top:10px; padding-bottom:10px; }
+  /* The page's name goes after the mark; its actions wrap to rows under
+     it at the content's edge, so only the name moves in. Its line is the
+     mark's height, so the two sit level. */
+  .page-head-title { margin-left:32px; line-height:36px; }
+}
+@media (max-width:380px) {
+  .page-head-title { margin-left:40px; } /* the row's inset is 16px here */
 }
 
 /* ─────────────────────────────────────────────────────────────────
