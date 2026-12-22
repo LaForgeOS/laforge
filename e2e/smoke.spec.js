@@ -97,6 +97,10 @@ test.describe('Smoke Tests', () => {
     // Themes opens its own page; Use on a card switches the theme.
     await page.locator('#side-popover .side-popover-item', { hasText: 'Themes' }).click();
     await expect(page).toHaveURL(/#\/themes$/);
+    // Picking a page closes the sidebar; the mark opens it again.
+    await expect(sidebar).not.toHaveClass(/\bopen\b/);
+    await page.locator('#app-float-toggle').click();
+    await expect(sidebar).toHaveClass(/\bopen\b/);
     await expect(page.locator('.theme-card[data-theme-card="nice"]')).toHaveClass(/\bactive\b/);
     await page.locator('.themes-use[data-theme-id="matrix"]').click();
     expect(await page.getAttribute('html', 'data-theme')).toBe('matrix');
@@ -239,6 +243,29 @@ test.describe('Smoke Tests', () => {
     await page.locator('#mobile-sidebar-toggle').click();
     await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
     await page.locator('#app-sidebar-toggle').click();
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    // What works the list keeps the drawer: folding a group, and naming a
+    // new project or renaming it in place. A new chat opens, so it closes.
+    await page.locator('#mobile-sidebar-toggle').click();
+    const fold = page.locator('.side-group-toggle[data-group="chats"]');
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await fold.click();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('.side-group-add[data-new="project"]').click();
+    const rename = page.locator('#side-ships .side-rename');
+    await expect(rename).toBeVisible();
+    await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
+    await rename.fill('Launch');
+    await rename.press('Enter');
+    await expect(page.locator('#side-ships .side-project span')).toHaveText(['Launch']);
+    await page.locator('.side-project-row .side-ship-more').click();
+    await page.locator('#side-ship-menu').getByRole('menuitem', { name: 'Rename' }).click();
+    await expect(rename).toBeVisible();
+    await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
+    await rename.press('Escape');
+    await page.locator('.side-group-add[data-new="chat"]').click();
+    await page.waitForFunction(() => location.hash.startsWith('#/chat/'));
     await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
   });
 });
@@ -504,6 +531,9 @@ test.describe('Dashboard', () => {
     await rows.nth(1).click();
     await expect.poll(() => page.evaluate(() => window.__calls)).toEqual([['open', 'f2']]);
     await expect(page).toHaveURL(/#\/code$/);
+    // Picking a folder closed the sidebar, as picking a chat does.
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    await page.locator('#app-float-toggle').click();
     const row = page.locator('#side-ships .side-ship-row', { hasText: 'api' });
     await row.hover();
     await row.locator('.side-ship-more').click();
@@ -567,6 +597,13 @@ test.describe('Dashboard', () => {
     await chatRow.click();
     await page.waitForFunction((id) => location.hash === '#/chat/' + id, chatId);
     await expect(chatRow).toHaveAttribute('aria-current', 'page');
+    // Picking the chat closed the sidebar, and a reload keeps it closed.
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    await page.reload();
+    await expect(page.locator('.nc-bubble')).toHaveText('Hello <i>there</i>');
+    await expect(page.locator('#app-sidebar')).not.toHaveClass(/\bopen\b/);
+    await page.locator('#app-float-toggle').click();
+    await expect(page.locator('#app-sidebar')).toHaveClass(/\bopen\b/);
     await expect(page.locator('.nc-bubble')).toHaveText('Hello <i>there</i>');
     await expect(page.locator('.nc-msg-assistant .nc-who')).toHaveText('Gemini 3.5 Flash-Lite');
     await expect(page.locator('.nc-msg-assistant strong')).toHaveText('back');

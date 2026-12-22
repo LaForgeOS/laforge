@@ -811,6 +811,22 @@ const NICE = (() => {
     paint(asking());
   }
 
+  // Picking something closes the sidebar at every size, and a reload keeps
+  // it closed. What only works the list leaves it open: search, folding a
+  // group, a row's options, and + on Projects, whose name is typed in the
+  // list. So does the NICE / Code switch where the sidebar is docked: it
+  // changes what is listed there. A click for a new tab or window picks
+  // nothing in this one.
+  function _initCloseOnPick(sidebar) {
+    sidebar.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const phone = _isMobile();
+      if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"]' + (phone ? ', [data-home-link]' : ''))) return;
+      sidebar.classList.remove('open');
+      if (!phone) localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1');
+    });
+  }
+
   function _initSidebar() {
     const sidebar = document.getElementById('app-sidebar');
     const overlay = document.getElementById('sidebar-overlay');
@@ -997,18 +1013,16 @@ const NICE = (() => {
       });
     }
 
-    // The phone drawer closes on an outside tap and after navigating. The
-    // docked desktop sidebar stays put.
+    // The phone drawer closes on an outside tap; the docked sidebar stays.
     document.addEventListener('click', (e) => {
       if (!_isMobile() || !sidebar.classList.contains('open')) return;
-      if (sidebar.contains(e.target)) return;
-      if (e.target.closest('#mobile-sidebar-toggle, .preview-panel, .nice-monitor')) return;
+      // Asked of the tap's path, not of where its target is now: a tap that
+      // redraws the list (+, or folding a group) has taken its button away.
+      if (e.composedPath().includes(sidebar)) return;
+      if (e.target.closest('#mobile-sidebar-toggle, #side-ship-menu, .preview-panel, .nice-monitor')) return;
       sidebar.classList.remove('open');
     });
-    sidebar.addEventListener('click', (e) => {
-      if (!_isMobile()) return;
-      if (e.target.closest('.side-link, .side-voice, [data-home-link], .side-popover-item, .side-menu-id')) sidebar.classList.remove('open');
-    });
+    _initCloseOnPick(sidebar);
 
     _initSidebarShips();
 
