@@ -135,6 +135,10 @@ const ThemeCores = (() => {
       if (!watching) {
         watching = true;
         document.addEventListener('visibilitychange', () => live.forEach(go));
+        // Asked for less motion while it runs: it comes to rest on its still
+        // frame; asked for motion again, it moves on.
+        const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+        if (calm && calm.addEventListener) calm.addEventListener('change', () => live.forEach(go));
       }
       // Sized to its box, redrawn when the box changes; run only while it shows.
       if (typeof ResizeObserver === 'function') { f.sizer = new ResizeObserver(() => { size(f); go(f); }); f.sizer.observe(canvas); }

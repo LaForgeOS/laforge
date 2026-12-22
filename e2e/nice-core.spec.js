@@ -9,8 +9,9 @@ import { test, expect } from '@playwright/test';
  *   - nothing on the page throws.
  */
 
-async function openCore(page) {
+async function openCore(page, { calm = false } = {}) {
   const errors = [];
+  if (calm) await page.emulateMedia({ reducedMotion: 'reduce' });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route(/supabase\.co\//, (route) => route.abort());
   await page.goto('./#/');
@@ -62,14 +63,25 @@ test('NICE\'s core draws, keeps moving, and rests while the tab is hidden', asyn
 });
 
 test.describe('with reduced motion', () => {
-  test.use({ reducedMotion: 'reduce' });
   test('NICE\'s core is one still frame', async ({ page }) => {
-    const errors = await openCore(page);
+    const errors = await openCore(page, { calm: true });
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
     // Redrawn, the same frame, each time the screen's layout settles its size.
     let still = await picture(page);
     await expect.poll(async () => { const now = await picture(page), same = now === still; still = now; return same; }, { intervals: [400], timeout: 10000 }).toBe(true);
     await page.waitForTimeout(500);
     expect(await picture(page)).toBe(still);
+    expect(errors).toEqual([]);
+  });
+
+  test('NICE\'s core comes to rest when reduced motion is turned on, and moves again when it is off', async ({ page }) => {
+    const errors = await openCore(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    let still = await picture(page);
+    await expect.poll(async () => { const now = await picture(page), same = now === still; still = now; return same; }, { intervals: [400], timeout: 10000 }).toBe(true);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForTimeout(300);
+    expect(await picture(page)).not.toBe(still);
     expect(errors).toEqual([]);
   });
 });
