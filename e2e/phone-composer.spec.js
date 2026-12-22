@@ -99,7 +99,9 @@ test.describe('the prompt on a phone', () => {
     const prompt = await box(page, '#nc-prompt');
     const row = ['#nc-more', '#nc-input'];
     if (await page.locator('#nc-mic').count()) row.push('#nc-mic');
-    if (await voice(page)) row.push('#nc-voice'); else row.push('#nc-send');
+    // Voice where it can be had; Send waits for something to send.
+    if (await voice(page)) row.push('#nc-voice');
+    await expect(page.locator('#nc-send')).toBeHidden();
     const plus = await box(page, '#nc-more');
     let x = 0;
     for (const sel of row) {
