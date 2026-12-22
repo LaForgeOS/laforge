@@ -42,6 +42,7 @@ const NiceChatView = (() => {
   let _artifact = null;     // a reply's code shown beside the chat: { chatId, msgId, index, lang, code, saved, view: 'preview' | 'code' }
   let _artifactNext = null; // a change asked for in the panel: the reply's code opens there when it lands
   let _sideOpen = false;    // the Browser panel beside a chat
+  let _toolsOpen = false;   // phone: the prompt's row of tools shown under it (the chevron)
   let _webPane = null;      // BrowserPanel mounted in it (desktop app)
   let _sideLive = false;    // desktop: the panel shows the shared browser, not the page text
   let _sideNotice = null;   // why an address typed in the panel didn't open
@@ -1602,17 +1603,20 @@ const NiceChatView = (() => {
     const busy = chat && _turns.has(chat.id);
     const where = _route.kind === 'project' ? 'Start a chat in this project…' : _isConductor(chat) ? `Ask ${Conductor.name()}…` : chat && ChatStore.messages(chat.id).length ? 'Reply…' : 'Ask NICE…';
     return `<div class="nc-dock">
-      <form class="nc-prompt" id="nc-prompt" autocomplete="off">
+      <form class="nc-prompt${_toolsOpen ? ' is-tools-open' : ''}" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
           <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
+          <button type="button" class="nc-btn nc-more" id="nc-more" aria-expanded="${_toolsOpen ? 'true' : 'false'}" aria-controls="nc-tools" aria-label="More tools" title="More tools">${Utils.icon('chevron-down', 'icon-sm')}</button>
+          <span class="nc-tools" id="nc-tools">
           <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
           <button type="button" class="nc-btn nc-research" id="nc-research" data-act="research"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span>Research</span></button>
           <button type="button" class="nc-btn nc-research nc-image-btn" id="nc-image" data-act="image"${_isConductor(chat) || typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span>Image</span></button>
           ${_isConductor(chat) ? '' : _connBtnHTML(chat)}
+          </span>
           <span class="nc-toolbar-gap"></span>
           <span class="nc-pick">
             <span class="nc-ctx-wrap" id="nc-ctx-wrap">${_contextHTML(chat)}</span>
@@ -1662,6 +1666,14 @@ const NiceChatView = (() => {
     _el.querySelector('#nc-stop')?.addEventListener('click', () => { if (_route) _stop(_route.id); });
     const picker = _el.querySelector('#nc-file');
     _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
+    // Phone: the prompt is one row (add, the text, the model, the mic), and
+    // the chevron beside the plus shows the other tools on a row below.
+    const more = _el.querySelector('#nc-more');
+    more?.addEventListener('click', () => {
+      _toolsOpen = !_toolsOpen;
+      form.classList.toggle('is-tools-open', _toolsOpen);
+      more.setAttribute('aria-expanded', _toolsOpen ? 'true' : 'false');
+    });
     picker?.addEventListener('change', () => { const list = [...picker.files]; picker.value = ''; _addFiles(list); });
     form.addEventListener('dragover', (e) => {
       if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
@@ -2117,6 +2129,30 @@ const NiceChatView = (() => {
   function _grow(input) {
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+    if (input.id === 'nc-input') _fitPrompt(input);
+  }
+
+  // Phone: the prompt is one row while what is typed fits on one line.
+  // Past that, the text takes the box's width, over the buttons, as a
+  // phone's assistant does, and keeps it until the box is empty again (so
+  // it doesn't jump back and forth as a line fills and empties).
+  function _fitPrompt(input) {
+    const form = input.closest('.nc-prompt');
+    if (!form) return;
+    if (!input.value) {
+      if (!form.classList.contains('is-tall')) return;
+      form.classList.remove('is-tall');
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+      return;
+    }
+    if (form.classList.contains('is-tall')) return;
+    const line = parseFloat(getComputedStyle(input).lineHeight) || 24;
+    if (input.scrollHeight > line * 1.5 + 12) {
+      form.classList.add('is-tall');
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 200) + 'px';
+    }
   }
 
   function _scrollToEnd() {
@@ -3879,7 +3915,7 @@ const NiceChatView = (() => {
     _route = null;
   }
 
-  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
+  function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _toolsOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
   return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
 })();
