@@ -1869,6 +1869,9 @@ html:not([data-theme]) .app-main,
   body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) .app-mobile-bar {
     right:auto; height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
   }
+  /* The Office draws the mark white on its coloured bar; on the page's
+     own row it takes the accent, as the rest of the row's ink does. */
+  :is([data-theme="office"], [data-theme="office-dark"]) body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) .app-mobile-bar .mobile-bar-btn-nice { color:var(--accent); }
   .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)) {
     margin-top:var(--app-banner-height, 0px);
     height:calc(100vh - var(--app-banner-height, 0px));
