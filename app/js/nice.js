@@ -2661,7 +2661,10 @@ const NICE = (() => {
     if (banner) banner.remove();
     const stack = document.getElementById('app-banners');
     if (!stack) return;
-    if (stack.children.length) {
+    // In the phone app the stack also holds the status bar's room, so it
+    // stays with no banner in it. It used to go with the sign-in banner,
+    // and the page slid up under the clock as soon as someone signed in.
+    if (stack.children.length || document.documentElement.classList.contains('native-app')) {
       _updateBannerHeight();
       return;
     }
@@ -2975,8 +2978,9 @@ const NICE = (() => {
     if (el) el.hidden = !(count > 0);
   }
 
-  // _initAuth is here for the tests, which hand it the auth client's events.
-  return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth };
+  // _initAuth and _removeBanner are here for the tests: one is handed the
+  // auth client's events, the other is what signing in calls.
+  return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth, _removeBanner };
 })();
 
 /* ── Boot ──

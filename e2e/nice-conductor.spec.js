@@ -143,6 +143,26 @@ for (const [size, device] of Object.entries(SIZES)) {
         expect(box.dock.r).toBeLessThanOrEqual(box.panes.l + 1);
         expect(box.dock.t).toBeGreaterThanOrEqual(box.thread.b - 1);
         expect(box.panes.b).toBeGreaterThan(box.dock.t);
+        // The divider between them: dragged left it widens the chats and
+        // narrows the conversation by as much, and the width is saved; a
+        // double-click puts the default back.
+        const divider = page.getByRole('separator', { name: 'Resize the chats beside the conversation' });
+        const at = await divider.boundingBox();
+        const x = at.x + at.width / 2, y = at.y + at.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - 150, y, { steps: 5 });
+        await page.mouse.up();
+        const widths = () => page.evaluate(() => ['#nc-panes', '#nc-thread'].map(q => Math.round(document.querySelector(q).getBoundingClientRect().width)));
+        const [panes, thread] = await widths();
+        expect(Math.abs(panes - (box.panes.w + 150))).toBeLessThanOrEqual(1);
+        expect(Math.abs(thread - (box.thread.w - 150))).toBeLessThanOrEqual(1);
+        expect(await page.evaluate(() => localStorage.getItem(Utils.KEYS.nicePanesWidth))).toBe(String(panes));
+        await divider.dblclick();
+        expect((await widths())[0]).toBe(Math.round(box.panes.w));
+      } else {
+        // Stacked, there is nothing side by side to divide.
+        await expect(page.locator('.nc-stage > .pane-resizer')).toBeHidden();
       }
       expect(box.wide).toBe(true);
       expect(errors).toEqual([]);

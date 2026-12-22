@@ -166,6 +166,7 @@ const Utils = (() => {
     lastActive: 'nice-last-active', // when any tab was last used, for IdleTimeout
     chatSideWidth: 'nice-chat-side-width',
     codePanelWidth: 'nice-code-panel-width',
+    nicePanesWidth: 'nice-panes-width',
     codeSessions: 'nice-code-sessions',
     codeDrafts: 'nice-code-drafts',
     ephemeralSession: 'nice-ephemeral-session',

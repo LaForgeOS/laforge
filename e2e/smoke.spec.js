@@ -222,6 +222,9 @@ test.describe('Smoke Tests', () => {
     expect(await page.evaluate(() => innerWidth)).toBe(375);
     const account = await page.locator('#side-more-btn').boundingBox();
     expect(account.y + account.height).toBeLessThanOrEqual(812);
+    // On a phone the drawer is the whole screen: no strip of page beside it.
+    const drawer = await page.locator('#app-sidebar').boundingBox();
+    expect([drawer.x, drawer.width]).toEqual([0, 375]);
     // Connectors is in the account menu, inside the drawer.
     await page.locator('#side-more-btn').click();
     await expect(page.locator('#side-popover .side-popover-item', { hasText: 'Connectors' })).toBeVisible();

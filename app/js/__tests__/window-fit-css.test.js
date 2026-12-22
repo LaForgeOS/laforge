@@ -222,7 +222,7 @@ describe('The Mac sidebar\'s default width', () => {
   it('is the phone layout\'s drawer width too, which every other window keeps at 280px', () => {
     // A zoomed-in Mac window shows the drawer, with the same header row.
     // 280px, and the left safe area of a phone on its side (0 elsewhere).
-    expect(value(':root', '--drawer-w')).toBe('calc(280px+env(safe-area-inset-left,0px))');
+    expect(value(':root', '--drawer-w', TOP)).toBe('calc(280px+env(safe-area-inset-left,0px))');
     const rest = value('.desktop-mac', '--drawer-w').match(/^calc\(var\(--win-btns\)\+(\d+)px\)$/);
     expect(rest, value('.desktop-mac', '--drawer-w')).toBeTruthy();
     expect(80 + Number(rest[1])).toBeGreaterThanOrEqual(302);
@@ -236,6 +236,24 @@ describe('The Mac sidebar\'s default width', () => {
     const fixed = [...PHONE.matchAll(/([^{}]*\.app-(?:sidebar|mobile-bar|main)[^{}]*)\{([^{}]*)\}/g)]
       .filter(m => /280px/.test(m[2])).map(m => m[1].trim());
     expect(fixed).toEqual([]);
+  });
+
+  it('gives the drawer the whole screen on a phone', () => {
+    expect(value(':root', '--drawer-w', media('(max-width:480px)'))).toBe('100vw');
+    // After the 280px it takes over from.
+    expect(css.indexOf('--drawer-w:100vw')).toBeGreaterThan(css.indexOf('--drawer-w:calc(280px'));
+  });
+});
+
+describe('A header row', () => {
+  it('draws no band or hairline of its own, and is one height on every page', () => {
+    for (const row of ['.page-head', '.nc-head', '.code-chat-hdr', '.voice-head']) {
+      expect(blocks(row).length, row).toBeGreaterThan(0);
+      for (const prop of ['background', 'background-color', 'border-bottom']) expect(value(row, prop), `${row} ${prop}`).toBe('');
+    }
+    expect(value('.page-head', 'min-height', TOP)).toBe('52px');
+    expect(value('.nc-head', 'min-height', TOP)).toBe('52px');
+    expect(value('.code-chat', '--code-hdr-h', TOP)).toBe('52px');
   });
 });
 
