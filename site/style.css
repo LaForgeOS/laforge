@@ -601,3 +601,21 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   .foot-base { justify-content: center; flex-direction: column; }
   .foot-base p:last-child { margin-left: 0; }
 }
+
+/* ── The closing section on small screens: room to breathe. Space between the
+   heading, each row of the timeline, and the buttons; the line sits clear of
+   the picture above it and the name below. ── */
+@media (max-width: 900px) {
+  .final .timeline { margin-top: clamp(48px, 9vw, 72px); row-gap: clamp(52px, 10vw, 72px); }
+  .final .timeline + .actions { margin-top: clamp(60px, 11vw, 80px); }
+}
+@media (max-width: 520px) {
+  .final { padding-top: 72px; }
+  .final .timeline { column-gap: 20px; }
+  .final .timeline a { padding: 0; }
+  .final .step-name { margin-top: 58px; font-size: 13.5px; }
+  .final .timeline li::before { bottom: calc(1.5em + 24px); }
+  .final .timeline li::after { bottom: calc(1.5em + 20px); }
+  /* The line runs across the gap between the two columns. */
+  .final .timeline li:nth-child(odd)::before { right: -20px; }
+}
