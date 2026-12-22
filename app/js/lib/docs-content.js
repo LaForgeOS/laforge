@@ -155,7 +155,7 @@
       <p>More are waiting on partner approval, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
 
       <h2>Adding custom MCP servers</h2>
-      <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, click <strong>Add Custom MCP</strong>, provide the server URL, select the transport (Streamable HTTP or SSE), and configure authentication.</p>
+      <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, tap <strong>Add custom MCP server</strong>, provide the server URL, select the transport (Streamable HTTP or SSE), and configure authentication.</p>
     `; },
 
     /* The 'models' section has dynamic content in-app: docs.js replaces

@@ -561,7 +561,7 @@ const VaultView = (() => {
 
         if (typeof Notify !== 'undefined') {
           Notify.send({
-            title: cb.checked ? 'Model Enabled' : 'Model Disabled',
+            title: cb.checked ? 'Model on' : 'Model off',
             message: `${model.name} is now ${cb.checked ? 'on' : 'off'} in the chat and Code.`,
             type: 'system',
           });

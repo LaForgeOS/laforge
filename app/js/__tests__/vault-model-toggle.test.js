@@ -69,7 +69,7 @@ describe('VaultView model toggle', () => {
 
     expect(mocks.State.get('enabled_models')[id]).toBe(true);
     expect(JSON.parse(localStorage.getItem(Utils.KEYS.enabledModels))[id]).toBe(true);
-    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Model Enabled' }));
+    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Model on' }));
   });
 
   it('disables a paid model', async () => {
@@ -80,7 +80,7 @@ describe('VaultView model toggle', () => {
     fireChange(cb, false);
 
     expect(mocks.State.get('enabled_models')[id]).toBe(false);
-    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Model Disabled' }));
+    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Model off' }));
   });
 
   it('marks the model card active in sync with the toggle', async () => {

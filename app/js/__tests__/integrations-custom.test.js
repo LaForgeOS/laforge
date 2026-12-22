@@ -131,7 +131,7 @@ describe('Connectors: adding a custom server', () => {
     expect(discover).toHaveBeenCalledWith(ID);
     expect(State.get('mcp_connections')[0].available_tools).toEqual(['lookup', 'send_note']);
     expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
-    expect(mocks.Notify.send.mock.calls[0][0]).toMatchObject({ title: 'Custom MCP Connected', type: 'system' });
+    expect(mocks.Notify.send.mock.calls[0][0]).toMatchObject({ title: 'Custom MCP server connected', type: 'system' });
     expect(cardFor('My Tools Server').querySelector('.mcp-disconnect-btn')).toBeTruthy();
   });
 

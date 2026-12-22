@@ -81,6 +81,6 @@ describe('Settings: Sound Effects', () => {
     await new Promise((r) => setTimeout(r));
     const asked = Confirm.ask.mock.calls[0][0];
     expect(asked.title + ' ' + asked.message).not.toMatch(/sound/i);
-    expect(asked.message).toBe('Notifications, toast time and High Contrast go back to their defaults.');
+    expect(asked.message).toBe('Notifications, notice length and high contrast go back to their defaults.');
   });
 });

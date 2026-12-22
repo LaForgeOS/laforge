@@ -396,7 +396,7 @@ describe('IntegrationsView._connectMcp (standard / persisted)', () => {
     expect(conns[0].id).toBe(DB_UUID);
     expect(IntegrationsView._isPersistedId(conns[0].id)).toBe(true);
     expect(createCalls[0]).toMatchObject({ catalog_id: 'teststd', name: 'Test Std', status: 'connected' });
-    expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'MCP Connected' }));
+    expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'MCP server connected' }));
   });
 
   it('adds nothing and warns when the insert fails', async () => {

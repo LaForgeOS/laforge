@@ -181,7 +181,7 @@ describe('IntegrationsView in the desktop app', () => {
       await IntegrationsView.desktopConnected('stripe');
       expect(list).toHaveBeenCalledWith({ userId: 'user-1' });
       expect(State.get('mcp_connections')).toEqual(rows);
-      expect(lastToast()).toMatchObject({ title: 'Stripe Connected' });
+      expect(lastToast()).toMatchObject({ title: 'Stripe connected' });
 
       Notify.send.mockClear();
       rows = [];
@@ -191,7 +191,7 @@ describe('IntegrationsView in the desktop app', () => {
       // A hyphenated connector finds its own message.
       rows = [{ id: 'r2', catalog_id: 'cf-browser', status: 'connected' }];
       await IntegrationsView.desktopConnected('cf-browser');
-      expect(lastToast()).toMatchObject({ title: 'Cloudflare Browser Connected' });
+      expect(lastToast()).toMatchObject({ title: 'Cloudflare Browser connected' });
     } finally { SB.db = db; }
   });
 });
@@ -209,7 +209,7 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
     window.NiceDesktop = { isDesktop: true, connectorClaim };
     await IntegrationsView.desktopConnected('stripe', CLAIM);
     expect(connectorClaim).toHaveBeenCalledWith('stripe', CLAIM, 'jwt-abc');
-    expect(lastToast()).toMatchObject({ title: 'Stripe Connected' });
+    expect(lastToast()).toMatchObject({ title: 'Stripe connected' });
   });
 
   it('says so when the sign-in was started for another account, or expired', async () => {
