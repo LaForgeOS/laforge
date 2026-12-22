@@ -722,7 +722,7 @@
   // The apps' own logos, one sheet of twelve, for the tags in the apps picture.
   var logos = new Image(), logosIn = false;
   logos.onload = function () { logosIn = true; if (still) pics.forEach(function (f) { if (f.wide) drawPic(f, 4200); }); };
-  logos.src = '/assets/app-logos.svg';
+  logos.src = '/assets/app-logos-2.svg';
   var pics = [];
   document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
     var f = field(canvas), kind = DRAW[canvas.dataset.kind];
