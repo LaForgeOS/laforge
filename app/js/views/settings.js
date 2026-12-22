@@ -179,8 +179,8 @@ const SettingsView = (() => {
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Billing history</span>
-              <span class="settings-row-desc">Credit you added, and what you spent it on.</span>
+              <span class="settings-row-name">Credit history</span>
+              <span class="settings-row-desc">Credit you added, and any refunds.</span>
             </div>
             <div id="set-billing-history" style="font-size:.75rem;color:var(--text-muted);">Loading...</div>
           </div>
@@ -669,11 +669,11 @@ const SettingsView = (() => {
       planNameEl.textContent = `${left} of credit left. The free models need none.`;
     }
 
-    // Billing history lives on the Billing page (token_transactions is the SSOT);
+    // Credit history lives on the Credit page (token_transactions is the SSOT);
     // the old hardcoded "No billing history yet." lied to paying users.
     const historyEl = document.getElementById('set-billing-history');
     if (historyEl) {
-      historyEl.innerHTML = '<a href="#/billing" class="link">See your history on the Billing page</a>';
+      historyEl.innerHTML = '<a href="#/billing" class="link">See your history on the Credit page</a>';
     }
 
   }

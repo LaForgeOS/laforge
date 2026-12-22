@@ -312,7 +312,7 @@ const TokenConfig = (() => {
      _shared/credit-packs.ts exactly, in whole cents. */
   const DOLLARS_MIN = 5, DOLLARS_MAX = 1000;
   const BONUS_POINTS = [[10, 0], [25, 10], [50, 25]];
-  /* The amounts the Billing slider stops at: every $1 to $50, every $5 to
+  /* The amounts the Credit slider stops at: every $1 to $50, every $5 to
      $200, every $25 to $1,000. */
   const BUY_STOPS = (() => {
     const out = [];

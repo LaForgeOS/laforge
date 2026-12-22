@@ -75,7 +75,8 @@ describe('Subscription.handleBillingError', () => {
     Subscription.handleBillingError({ code: 'free_limit', error, reset_at: '2026-12-12T18:00:00.000Z', limit: 100 });
     const arg = Notify.send.mock.calls[0][0];
     expect(arg.title).toBe('Free messages used up');
-    expect(arg.message).toBe(error);
+    // The server still calls the page Billing; the app says what the menu does.
+    expect(arg.message).toBe(error.replace('Billing page', 'Credit page'));
     expect(arg.actionLabel).toBe('Add credit');
     Notify.send.mockClear();
     Subscription.handleBillingError({ code: 'free_limit' });
@@ -88,12 +89,12 @@ describe('Subscription.handleBillingError', () => {
       Subscription.handleBillingError({ code });
       const arg = Notify.send.mock.calls[0][0];
       expect(arg.title).toBe('Not enough credit');
-      expect(arg.message).toBe("You're out of credit. Add credit on the Billing page, or switch to a free model.");
+      expect(arg.message).toBe("You're out of credit. Add credit on the Credit page, or switch to a free model.");
       expect(arg.message).not.toMatch(/\bPro\b|add-on|subscribe/i);
     }
   });
 
-  it('attaches a persistent Billing CTA the user can act on', () => {
+  it('attaches a persistent Add credit button the user can act on', () => {
     globalThis.Router = { navigate: vi.fn() };
     Subscription.handleBillingError({ code: 'insufficient_credit' });
     const arg = Notify.send.mock.calls[0][0];

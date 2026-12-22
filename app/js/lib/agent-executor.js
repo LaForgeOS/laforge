@@ -1252,6 +1252,7 @@ const AgentExecutor = (() => {
         if (error.context && typeof error.context.json === 'function') {
           try { body = await error.context.json(); } catch { /* not JSON */ }
         }
+        if (body && typeof Subscription !== 'undefined' && Subscription.creditPage) body.error = Subscription.creditPage(body.error);
         if (body && body.code && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
           Subscription.handleBillingError(body);
         }

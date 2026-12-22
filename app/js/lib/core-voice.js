@@ -265,8 +265,8 @@ const CoreVoice = (() => {
         const spare = _spare(tv);
         if (typeof Notify !== 'undefined' && Notify.send) {
           Notify.send({ title: 'Not enough credit for voice', type: 'system', message: spare
-            ? 'Replies are spoken in a free voice for now. Add credit on the Billing page to hear this theme\'s own.'
-            : 'Add credit on the Billing page to hear replies.' });
+            ? 'Replies are spoken in a free voice for now. Add credit on the Credit page to hear this theme\'s own.'
+            : 'Add credit on the Credit page to hear replies.' });
         }
         if (!spare) { fail('credit'); return; }
         if (_abort !== abortCtrl) return;

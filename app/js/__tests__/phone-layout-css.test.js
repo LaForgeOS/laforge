@@ -40,7 +40,8 @@ describe('Phone shell CSS', () => {
   });
 
   it("puts the mark in the header row of a page that has one, not in a row above it", () => {
-    const rows = ':is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head)';
+    // The sign-in card has no row, but starts at the top of the screen too.
+    const rows = ':is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)';
     // That page starts under the banners alone, and is as tall as what is left.
     const [main] = rulesIn(`.app-main:has(${rows})`, '(max-width:768px)');
     expect(main, 'the rule for a page with a header row').toBeTruthy();

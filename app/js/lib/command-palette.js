@@ -162,7 +162,7 @@ const CommandPalette = (() => {
   // of a word, or letters in order ("stg" finds Settings). Its keywords and
   // search words only count when the typed text is one of them or starts one,
   // and rank just under the same match in a name. Letters scattered through
-  // the keywords used to list Billing for "code" and for "alerts".
+  // the keywords used to list Billing (now Credit) for "code" and for "alerts".
   function _commandScore(q, c) {
     if (!q) return 1;
     const label = String(c.label || '');
@@ -170,7 +170,10 @@ const CommandPalette = (() => {
     // Scattered letters must begin a word of the name, so "docs" does not
     // find Keyboard Shortcuts.
     const loose = named > 0 && named < 10;
-    const inName = loose && !_startsWord(q.charAt(0), label) ? 0 : named;
+    let inName = loose && !_startsWord(q.charAt(0), label) ? 0 : named;
+    // Letters from the middle of a word come last: "edit" is Theme Editor
+    // before it is Credit.
+    if (inName >= 10 && !_wordScore(q, label)) inName = 9;
     return Math.max(inName, _wordScore(q, (c.keywords || '') + ' ' + (c.search || '')));
   }
 

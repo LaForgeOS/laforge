@@ -1653,7 +1653,7 @@ const NICE = (() => {
     // never reads "Free" for a paying user or carries over from another account.
     const planEl = document.getElementById('side-account-plan');
     if (planEl) {
-      // No plans since 2026-12-03: the menu's Billing row shows the balance.
+      // No plans since 2026-12-03: the menu's Credit row shows the balance.
       planEl.textContent = '';
       planEl.hidden = true;
     }
@@ -1828,7 +1828,7 @@ const NICE = (() => {
           // which used to throw the user onto a new chat each time the window
           // was shown again.)
           const ret = _authPopReturn();
-          const utility = /^#\/(settings|security|profile|billing|wallet|theme-editor)\b/;
+          const utility = /^#\/(settings|security|profile|billing|usage|wallet|theme-editor)\b/;
           const dest = (ret && !utility.test(ret)) ? ret : '#/';
           if (location.hash !== dest) location.hash = dest;
         }
@@ -1970,7 +1970,7 @@ const NICE = (() => {
   /* The last 30 days of spend (TokenConfig.summarizeUsage of the
      credit_transactions 'charge' rows): text tokens in and out, dollars,
      replies and the newest reply's model, for the account menu and the
-     Billing header. Read again a moment after the balance moves. */
+     Credit header. Read again a moment after the balance moves. */
   const USAGE_DAYS = 30;
   let _usageTimer = 0;
   let _usageSeq = 0;
@@ -2085,8 +2085,9 @@ const NICE = (() => {
     Router.on('/profile', lazy('ProfileView', 'Profile', () => typeof ProfileView !== 'undefined' ? ProfileView : null));
     Router.on('/alerts', lazy('AlertsView', 'Alerts', () => typeof AlertsView !== 'undefined' ? AlertsView : null));
     Router.on('/settings', lazy('SettingsView', 'Settings', () => typeof SettingsView !== 'undefined' ? SettingsView : null));
-    Router.on('/billing', WalletView);
-    Router.on('/wallet', { title: 'Billing', render: () => { location.replace('#/billing'); } });
+    Router.on('/billing', WalletView);               // Credit (the address is where Stripe returns to)
+    Router.on('/usage', lazy('UsageView', 'Usage', () => typeof UsageView !== 'undefined' ? UsageView : null)); // Usage
+    Router.on('/wallet', { title: 'Credit', render: () => { location.replace('#/billing'); } });
     Router.on('/theme-editor', ThemeCreatorView);
     Router.on('/theme-creator', ThemeCreatorView);
     Router.on('/docs', lazy('DocsView', 'Documentation', () => typeof DocsView !== 'undefined' ? DocsView : null)); // Documentation ("Documentation" in the account menu)
@@ -2995,7 +2996,7 @@ const NICE = (() => {
     });
   }
 
-  // The Billing row shows about how many tokens the credit buys at the rate
+  // The Credit row shows about how many tokens the credit buys at the rate
   // of the model used last (the credit itself before any paid model has
   // been used; the title always has both). Nothing shows until there is a
   // balance.
@@ -3007,7 +3008,7 @@ const NICE = (() => {
     if (!bal) { el.textContent = ''; el.removeAttribute('title'); return; }
     const left = TokenConfig.formatDollars(TokenConfig.availableMicros(bal));
     const more = typeof WalletView !== 'undefined' && WalletView.tokensLeft ? WalletView.tokensLeft() : null;
-    el.textContent = more ? `${TokenConfig.formatTokens(more.n)} tokens` : left;
+    el.textContent = more ? `${TokenConfig.formatTokens(more.n)} tokens left` : `${left} left`;
     el.title = `${left} of credit left` + (more ? `, about ${TokenConfig.formatTokens(more.n)} tokens at ${more.name}'s rate` : '');
   }
 

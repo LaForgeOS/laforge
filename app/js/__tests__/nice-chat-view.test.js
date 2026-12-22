@@ -3114,7 +3114,7 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     ]);
     expect(made.mock.calls[1][1]).toEqual({ aspect: null });
     // A refusal says why, with Retry.
-    made.mockRejectedValueOnce(new Error('Not enough credit for an image (about $0.08). Add credit on the Billing page.'));
+    made.mockRejectedValueOnce(new Error('Not enough credit for an image (about $0.08). Add credit on the Credit page.'));
     type('One more');
     send();
     await settle();

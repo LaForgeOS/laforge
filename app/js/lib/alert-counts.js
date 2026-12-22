@@ -33,7 +33,7 @@ const AlertCounts = (() => {
     return _state('mcp_connections').filter(m => m.status === 'error').length;
   }
 
-  // Billing: the credit running low. It counts once someone has bought
+  // Credit: running low. It counts once someone has bought
   // credit and has less than WALLET_LOW_MICROS available, so a free user who
   // never bought sees no dot.
   function wallet() {
