@@ -133,6 +133,7 @@ const Conductor = (() => {
     const i = input || {};
     const c = _findChat(i.chat_id || i.chat || i.title);
     if (!c) return { error: 'No chat with that id or title. List the projects and chats first.' };
+    ChatStore.noteConductorChat(c.id);
     const project = c.project_id ? ChatStore.project(c.project_id) : null;
     const all = ChatStore.messages(c.id);
     const want = Math.max(1, Math.min(READ_MAX, Number(i.last) || READ_MAX));

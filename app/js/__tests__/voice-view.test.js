@@ -498,6 +498,14 @@ describe('VoiceView, when the microphone cannot be used', () => {
 });
 
 describe('VoiceView, its controls', () => {
+  it('shows no name in its header, and gives it to a screen reader', async () => {
+    await open();
+    const head = el.querySelector('.voice-head');
+    expect(head.querySelector('h1').className).toBe('sr-only');
+    expect(head.querySelector('h1').textContent).not.toBe('');
+    expect(head.querySelector('use[href="#icon-sparkle"]')).toBeNull();
+  });
+
   it('follow the conversation: Start when it is off, the microphone button while it runs', async () => {
     await open();
     const start = el.querySelector('#voice-start'), mute = el.querySelector('#voice-mute');

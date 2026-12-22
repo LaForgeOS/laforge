@@ -98,7 +98,7 @@ const VoiceView = (() => {
     el.innerHTML = `
       <div class="voice-view" data-state="off">
         <header class="voice-head">
-          <span class="voice-name">${Utils.icon('sparkle', 'icon-sm')}<span>${_esc(name)}</span></span>
+          <h1 class="sr-only">${_esc(name)}</h1>
           <a class="voice-close" href="#/nice" aria-label="End the conversation" title="End">${Utils.icon('x', 'icon-sm')}</a>
         </header>
         <button type="button" class="voice-stage" id="voice-stage" aria-label="Interrupt ${_attr(name)}" tabindex="-1">

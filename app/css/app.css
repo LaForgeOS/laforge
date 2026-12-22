@@ -1885,17 +1885,15 @@ html:not([data-theme]) .app-main,
   }
   .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { min-height:52px; padding-left:56px; }
   /* NICE's screens on a phone: no band at the top. The mark and the
-     chat's name sit on the page itself, and NICE's own screen drops its
-     name (the prompt below is NICE). */
+     chat's name sit on the page itself. */
   body:has(.app-main .nc) .app-mobile-bar { height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
   /* 52px with New chat's 40px in it, so the mark, the name and the buttons
      share one line, and the mark holds still from screen to screen. */
   .app-main .nc-head { padding-top:6px; padding-bottom:6px; }
-  .app-main .nc-head-conductor .nc-head-name { display:none; }
+  .app-main .voice-head { padding-top:4px; padding-bottom:4px; } /* its cross is 44px */
   /* New chat, top right, as a phone's assistant has it: the header's last
      button, a size up so a thumb finds it. */
   .app-main .nc-head .nc-new-chat { display:inline-flex; width:40px; height:40px; color:var(--text); }
-  .app-main .nc-head-conductor { justify-content:flex-end; }
   /* With no name row (the chat's start), the page runs up under the mark
      too, its top kept clear for it, so no band of another color is left. */
   .app-main:has(.nc):not(:has(.nc-head)) {
@@ -1911,7 +1909,7 @@ html:not([data-theme]) .app-main,
   /* A phone's one top row carries the page's name alone, as an app's
      navigation bar does: a step larger and semibold, so it reads as the
      title over the bold names on the cards below it. */
-  .app-main :is(.page-head-title, .nc-title, .voice-name) { font-size:var(--text-md); font-weight:var(--fw-medium); }
+  .app-main :is(.page-head-title, .nc-title) { font-size:var(--text-md); font-weight:var(--fw-medium); }
 }
 @media (max-width:380px) {
   .app-main .page-head .page-head-title { margin-left:40px; } /* the row's inset is 16px here */
@@ -12190,6 +12188,33 @@ body.preview-active .nice-ai {
   display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; min-width:0;
   min-height:52px; padding:8px 16px 8px 24px;
 }
+/* The chats NICE is working with, a tab each at the header's right. */
+.nc-tabs { display:flex; align-items:center; gap:4px; flex:0 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none; }
+.nc-tabs::-webkit-scrollbar { display:none; }
+.nc-tabs:empty { display:none; }
+.nc-tab {
+  display:inline-flex; align-items:center; gap:8px; flex:0 0 auto; max-width:180px; height:32px; padding:0 12px;
+  border:0; border-radius:16px; background:transparent; color:var(--text-muted);
+  font-family:var(--font-b); font-size:var(--text-sm); cursor:pointer;
+}
+.nc-tab.is-shown { color:var(--text); background:color-mix(in srgb, var(--text) 8%, transparent); }
+.nc-tab:hover { color:var(--text); background:color-mix(in srgb, var(--text) 12%, transparent); }
+.nc-tab:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.nc-tab-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* A ring for a chat not shown below, full for one that is. */
+.nc-tab-dot { flex-shrink:0; width:8px; height:8px; box-sizing:border-box; border:1.5px solid currentColor; border-radius:50%; }
+.nc-tab:is(.is-shown, .is-live, .is-failed) .nc-tab-dot { background:currentColor; }
+.nc-tab.is-live { color:var(--text); }
+.nc-tab.is-live .nc-tab-dot { animation:nc-tab-beat 1.2s ease-in-out infinite; }
+/* A shape of its own: NICE's themes have no red. */
+.nc-tab.is-failed .nc-tab-dot { border-radius:1px; transform:rotate(45deg); color:var(--color-error); }
+@keyframes nc-tab-beat { 50% { opacity:.25; transform:scale(.7); } }
+/* Held still, a half says it is under way. */
+@media (prefers-reduced-motion:reduce) { .nc-tab.is-live .nc-tab-dot { animation:none; background:linear-gradient(90deg, currentColor 50%, transparent 50%); } }
+/* A phone has these chats in the row over its message box. */
+@media (max-width:480px) { .nc-tabs { display:none; } }
+/* NICE's own header shows no name, so New chat keeps its right end. */
+.nc-head-conductor { justify-content:flex-end; }
 .nc-head-name { display:flex; align-items:center; gap:4px; min-width:0; }
 /* With no band above it, a scrolled thread fades out under the name rather
    than stopping mid-letter. Unscrolled, its own top padding is what fades. */
@@ -12206,9 +12231,7 @@ body.preview-active .nice-ai {
    which the view places over the stage; the rest get the plain core here. */
 .app-main:has(.voice-view) .app-view-content { overflow:hidden; padding:0; }
 .voice-view { display:flex; flex-direction:column; height:100%; min-height:0; padding-bottom:env(safe-area-inset-bottom, 0px); }
-.voice-head { display:flex; align-items:center; justify-content:space-between; flex-shrink:0; padding:10px 16px; position:relative; z-index:1; }
-.voice-name { display:inline-flex; align-items:center; gap:6px; color:var(--text); font-size:var(--text-base); font-weight:var(--fw-medium); }
-.voice-name svg { color:currentColor; }
+.voice-head { display:flex; align-items:center; justify-content:flex-end; flex-shrink:0; padding:10px 16px; position:relative; z-index:1; }
 .voice-close { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:var(--radius); color:var(--text-muted); }
 button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 .voice-close:hover { background:var(--tint, var(--surface)); color:var(--text); }
@@ -12300,7 +12323,6 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .nc-image img { display:block; width:100%; height:auto; border-radius:var(--radius, 8px); border:1px solid var(--border); background:var(--bg-alt, transparent); }
 .nc-image figcaption { display:flex; gap:6px; margin-top:6px; }
 .nc-image-away { display:flex; align-items:center; gap:6px; }
-.nc-conductor-mark { display:inline-flex; margin-right:2px; color:inherit; }
 .nc-conductor-hint { max-width:460px; margin:0 auto; padding:32px 16px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-snug); }
 .nc-conductor-hint p { margin:0; }
 /* Its conversation, and beside it the chats it is working with. */
@@ -12311,6 +12333,10 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 /* Drawn only where the chats sit beside the conversation (below). */
 .nc-stage > .pane-resizer { display:none; }
 .nc-pane { flex:1 1 0; min-height:0; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg); }
+/* The one its tab was pressed for: a ring that fades. An outline, as
+   NICE's themes draw no shadows. */
+.nc-pane { outline:2px solid transparent; outline-offset:-2px; transition:outline-color .5s ease; }
+.nc-pane.is-lit { outline-color:var(--text); transition-duration:.12s; }
 .nc-pane-head { display:flex; align-items:center; gap:8px; flex-shrink:0; padding:6px 6px 6px 12px; border-bottom:1px solid var(--border); }
 .nc-pane-title { flex:0 1 auto; min-width:3em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-size:var(--text-sm); font-weight:var(--fw-medium); text-decoration:none; }
 .nc-pane-title:hover { text-decoration:underline; }
