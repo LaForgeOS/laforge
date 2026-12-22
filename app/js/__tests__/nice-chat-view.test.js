@@ -1736,6 +1736,25 @@ describe('NiceChatView chat header and menu', () => {
 
   // A phone shows New chat at the header's right (CSS hides it elsewhere):
   // it opens a new chat, and in an empty one only puts the cursor in the box.
+  it('holds an opened chat at its end while its font arrives, until the reader touches the page', () => {
+    const watched = [];
+    const Real = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; this.on = true; watched.push(this); } observe(el) { this.el = el; } disconnect() { this.on = false; } };
+    try {
+      const c = ChatStore.createChat({});
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hello' });
+      mount('/chat/' + c.id, { id: c.id });
+      const thread = el.querySelector('#nc-thread');
+      const ro = watched.find(w => w.el === thread.querySelector('.nc-thread-inner'));
+      Object.defineProperty(thread, 'scrollHeight', { configurable: true, value: 1276 });
+      ro.fn([]);
+      expect(thread.scrollTop).toBe(1276);
+      expect(ro.on).toBe(true);
+      document.dispatchEvent(new Event('wheel'));
+      expect(ro.on).toBe(false);
+    } finally { globalThis.ResizeObserver = Real; }
+  });
+
   it('starts a new chat from the New chat button at the header\'s right', () => {
     const { c } = seed();
     mount('/chat/' + c.id, { id: c.id });
