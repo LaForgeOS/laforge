@@ -6,6 +6,9 @@
    Arriving from another page at a place part way down fades in too. With
    reduced motion the page just jumps.
 
+   The menu's panels. Each of the three names opens a panel of links under
+   the bar; another name, a link, Escape or a click elsewhere closes it.
+
    The phone menu. On a wide screen the header's
    links sit in a row and need no script. On a phone the three-line button
    opens them as a sheet, with Open La Forge and Download at its foot; a
@@ -18,7 +21,9 @@
   var toggle = top && top.querySelector('.menu-toggle');
   if (!toggle) return;
 
+  var shut = null;
   var setOpen = function (open) {
+    if (!open && shut) shut();
     top.classList.toggle('nav-open', open);
     root.classList.toggle('nav-lock', open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -27,13 +32,48 @@
   toggle.addEventListener('click', function () { setOpen(!top.classList.contains('nav-open')); });
   // Following a link closes the sheet, so the page shows where it went.
   top.addEventListener('click', function (e) {
-    if (e.target.closest && e.target.closest('.menu a')) setOpen(false);
+    var link = e.target.closest && e.target.closest('.menu a');
+    if (link && !link.classList.contains('menu-trigger')) { setOpen(false); shut(); }
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !top.classList.contains('nav-open')) return;
     setOpen(false);
     toggle.focus();
   });
+  // The three names in the menu each open a panel of links. Without this
+  // script each name is a plain link to its page.
+  var items = Array.prototype.slice.call(top.querySelectorAll('.menu-item'));
+  shut = function (keep) {
+    items.forEach(function (item) {
+      if (item === keep) return;
+      item.classList.remove('open');
+      item.querySelector('.menu-trigger').setAttribute('aria-expanded', 'false');
+    });
+    top.classList.toggle('panel-open', !!keep);
+  };
+  items.forEach(function (item) {
+    var trigger = item.querySelector('.menu-trigger');
+    trigger.setAttribute('role', 'button');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.addEventListener('click', function (e) {
+      e.preventDefault();
+      var open = !item.classList.contains('open');
+      shut(open ? item : null);
+      item.classList.toggle('open', open);
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    // A button answers to the space bar; a link by itself would not.
+    trigger.addEventListener('keydown', function (e) { if (e.key === ' ') { e.preventDefault(); trigger.click(); } });
+  });
+  document.addEventListener('click', function (e) { if (!top.contains(e.target)) shut(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var open = top.querySelector('.menu-item.open .menu-trigger');
+    if (!open) return;
+    e.stopImmediatePropagation();
+    shut();
+    open.focus();
+  }, true);
   // The sheet has no place on a wide screen.
   var wide = window.matchMedia('(min-width: 901px)');
   var onWide = function () { if (wide.matches) setOpen(false); };
