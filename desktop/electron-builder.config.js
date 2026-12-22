@@ -153,6 +153,28 @@ module.exports = {
     // file for x64 and Arm64). Left out, with a warning, when it wasn't built.
     extraResources: fs.existsSync(outFor('win32')) ? [{ from: 'native/bin/laforge-computer.exe', to: 'laforge-computer.exe' }] : [],
   },
+  // The Microsoft Store's package (`npm run build:store`, which asks for
+  // the appx target in place of the installer). The Store signs it, so it
+  // needs no certificate here, and installs its updates (main.js leaves the
+  // download banner out of it). Its identity is the one Partner Center gives
+  // the reserved name (Product identity), set in the environment:
+  //   MS_STORE_IDENTITY_NAME   Package/Identity/Name, e.g. 12345NiceSpaceship.LaForge
+  //   MS_STORE_PUBLISHER       Package/Identity/Publisher, e.g. CN=1A2B3C4D-...
+  //   MS_STORE_PUBLISHER_NAME  Package/Properties/PublisherDisplayName
+  // Without them it is built under a stand-in identity the Store turns away:
+  // enough to see that it builds. Its laforge:// links are declared in its
+  // manifest from `protocols` above; its tiles are in build/appx.
+  appx: {
+    identityName: process.env.MS_STORE_IDENTITY_NAME || 'LaForge.StandIn',
+    publisher: process.env.MS_STORE_PUBLISHER || 'CN=La Forge stand-in',
+    publisherDisplayName: process.env.MS_STORE_PUBLISHER_NAME || 'La Forge',
+    applicationId: 'LaForge',
+    displayName: 'La Forge',
+    backgroundColor: '#0a0a0a',
+    // Voice and dictation; runFullTrust (a desktop app) is always added.
+    capabilities: ['internetClient', 'microphone'],
+    artifactName: 'LaForge-store-${arch}.${ext}',
+  },
   // Installs for the user alone, with no admin prompt, and adds Start menu
   // and desktop shortcuts named La Forge.
   nsis: {

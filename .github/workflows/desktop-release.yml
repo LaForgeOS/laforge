@@ -15,6 +15,10 @@ name: Desktop release
 # them with their checksums (desktop/auto-update.js). The Windows app isn't
 # signed yet, so SmartScreen asks people to confirm the first run, and it
 # shows a banner with a link to the download page when there's a newer one.
+#
+# The Windows build also makes the Microsoft Store's package
+# (LaForge-store-x64.appx, LaForge-store-arm64.appx), kept with the run as
+# the microsoft-store artifact for uploading in Partner Center.
 
 on:
   push:
@@ -252,6 +256,47 @@ jobs:
           code=$?
           cat "$LAFORGE_SMOKE_OUT" || echo "The app wrote no result."
           exit $code
+
+      # The Microsoft Store's package: built after the installer and kept
+      # with this run for uploading in Partner Center, not published in the
+      # release (the publish job takes only desktop-* artifacts). The Store
+      # signs it. Its identity is the reserved name's, from the repository's
+      # variables (Settings > Secrets and variables > Actions > Variables):
+      #   MS_STORE_IDENTITY_NAME, MS_STORE_PUBLISHER, MS_STORE_PUBLISHER_NAME
+      # Without them it is built under a stand-in the Store turns away.
+      - name: Build the Microsoft Store package
+        if: matrix.platform == 'win'
+        working-directory: desktop
+        env:
+          MS_STORE_IDENTITY_NAME: ${{ vars.MS_STORE_IDENTITY_NAME }}
+          MS_STORE_PUBLISHER: ${{ vars.MS_STORE_PUBLISHER }}
+          MS_STORE_PUBLISHER_NAME: ${{ vars.MS_STORE_PUBLISHER_NAME }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$MS_STORE_IDENTITY_NAME" || -z "$MS_STORE_PUBLISHER" || -z "$MS_STORE_PUBLISHER_NAME" ]]; then
+            echo "::warning::MS_STORE_IDENTITY_NAME, MS_STORE_PUBLISHER and MS_STORE_PUBLISHER_NAME aren't all set: the Store package is built under a stand-in identity, which the Store turns away."
+          fi
+          npx electron-builder --config electron-builder.config.js --win appx --x64 --arm64 --publish never
+          # Each chip's package says what the Store and Windows need: its chip,
+          # the version, laforge:// links (signing in) and the microphone.
+          version=$(node -p "require('./package.json').version")
+          for arch in x64 arm64; do
+            pkg="dist/LaForge-store-$arch.appx"
+            ls -l "$pkg"
+            manifest=$(7z x -so "$pkg" AppxManifest.xml)
+            for want in "ProcessorArchitecture=\"$arch\"" "Version=\"$version.0\"" '<uap:Protocol Name="laforge">' '<DeviceCapability Name="microphone"/>' '<rescap:Capability Name="runFullTrust"/>'; do
+              grep -qF "$want" <<< "$manifest" || { echo "::error::$pkg's manifest has no $want"; echo "$manifest"; exit 1; }
+            done
+            echo "$pkg: $arch, $version, laforge:// links, microphone"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'win'
+        with:
+          name: microsoft-store
+          path: desktop/dist/LaForge-store-*.appx
+          if-no-files-found: error
+          retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:

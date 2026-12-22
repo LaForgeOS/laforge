@@ -17,7 +17,7 @@ const Module = require('module');
    them ('./computer-host'). */
 /* `userData` is the data folder to start with (a second start of the same
    app); `displays` the screens that are connected, the first the primary. */
-function startApp({ platform = process.platform, packaged = false, switches = null, updater = null, modules = {}, userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-')), displays = null } = {}) {
+function startApp({ platform = process.platform, packaged = false, switches = null, updater = null, modules = {}, userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-')), displays = null, store = false } = {}) {
   const windows = [];
   let nextId = 1;
   class FakeContents extends EventEmitter {
@@ -122,9 +122,12 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   // The built app reads its web files from beside itself.
   const hadResources = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
   if (packaged) Object.defineProperty(process, 'resourcesPath', { value: userData, configurable: true });
+  // `store`: the copy installed from the Microsoft Store, as Electron says.
+  if (store) process.windowsStore = true;
   let exported;
   try { exported = require('../main.js'); } finally {
     Module._load = load;
+    delete process.windowsStore;
     if (packaged) { if (hadResources) Object.defineProperty(process, 'resourcesPath', hadResources); else delete process.resourcesPath; }
   }
   const restore = () => Object.defineProperty(process, 'platform', realPlatform);
@@ -347,6 +350,32 @@ describe('the main process', () => {
       expect(r.error.code).toBe('EUNSUPPORTED');
     }
     t.restore();
+  });
+
+  it('leaves updates and laforge:// links to the Microsoft Store in the copy from it', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: 'desktop-v99.0.0' }) }));
+    try {
+      t = startApp({ platform: 'win32', packaged: true, store: true });
+      await t.ready();
+      // Its package declares the links; it registers none itself.
+      expect(t.app.setAsDefaultProtocolClient).not.toHaveBeenCalled();
+      // No banner, and GitHub isn't asked.
+      expect((await t.invoke('desktop:latest-release')).value).toBeNull();
+      const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
+      menu.flatMap(m => m.submenu || []).find(i => i.label === 'Check for Updates…').click();
+      await vi.waitFor(() => expect(t.dialog.showMessageBox).toHaveBeenCalled());
+      expect(t.dialog.showMessageBox.mock.calls[0][1]).toMatchObject({ message: 'The Microsoft Store keeps La Forge up to date', buttons: ['OK'] });
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      t.restore(); t = null;
+      // The installer's copy registers them, and shows the banner.
+      t = startApp({ platform: 'win32', packaged: true });
+      await t.ready();
+      expect(t.app.setAsDefaultProtocolClient).toHaveBeenCalledWith('laforge');
+      expect((await t.invoke('desktop:latest-release')).value).toMatchObject({ latest: '99.0.0', newer: true });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   it('asks GitHub afresh when Check for Updates is chosen, not the answer kept for the banner', async () => {
