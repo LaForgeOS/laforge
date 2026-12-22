@@ -12206,6 +12206,9 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 }
 .voice-btn[hidden] { display:none; }
 .voice-btn:hover { background:var(--tint, var(--surface)); }
+/* Start is the one thing to do on the screen: filled, beside a plain End. */
+.voice-btn.voice-start { background:var(--accent); border-color:var(--accent); color:var(--on-accent, var(--bg)); font-weight:var(--fw-medium); }
+.voice-btn.voice-start:hover { background:var(--accent); opacity:.88; }
 .voice-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 #voice-mute { padding:0; position:relative; }
 #voice-mute.is-off { color:var(--text-muted); }
