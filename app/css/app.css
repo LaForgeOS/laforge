@@ -12384,12 +12384,13 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 }
 .nc-retry:hover { border-color:var(--border-hi, var(--text-muted)); }
 
-/* The prompt: one rounded box, the text above a hairline, the controls
-   on a row below it, the quick starts under the box. */
+/* The prompt: one rounded box, the text above and a quiet row of controls
+   under it (a phone puts both on one row, below), the quick starts under
+   the box. */
 .nc-dock { flex-shrink:0; width:100%; max-width:808px; margin:0 auto; padding:8px 24px 24px; }
 .nc-prompt {
   display:flex; flex-direction:column; padding:12px 12px 8px;
-  border:1px solid var(--border); border-radius:16px; background:var(--panel-bg, var(--bg2));
+  border:1px solid var(--border); border-radius:24px; background:var(--panel-bg, var(--bg2));
   transition:border-color .2s;
 }
 .nc-prompt:focus-within { border-color:var(--border-hi, var(--accent)); }
@@ -12401,11 +12402,44 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   font-family:var(--font-b); font-size:var(--text-base); line-height:var(--lh-base);
 }
 .nc .nc-prompt textarea.nc-input::placeholder { color:var(--text-muted); }
-.nc-toolbar {
-  display:flex; align-items:center; gap:8px; margin-top:6px; padding-top:8px;
-  border-top:1px solid color-mix(in srgb, var(--border) 50%, transparent);
+/* The row under the text: the plus and the tools that are on, then the
+   context ring, the model (plain words, no box), the mic and Send (a
+   filled circle). Bare icons, no outlines. The plus opens the tray: Files
+   and every tool as a named chip, on a line of its own under the row. */
+.nc-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:6px; }
+.nc-toolbar-gap { flex:1; order:3; }
+.nc-prompt .nc-btn { width:36px; height:36px; border-color:transparent; border-radius:50%; }
+.nc-more { order:1; position:relative; color:var(--text); }
+.nc-more svg { transition:transform .2s; }
+.nc-more[aria-expanded="true"] svg { transform:rotate(45deg); }
+.nc-tools { order:2; display:flex; align-items:center; gap:6px; min-width:0; }
+.nc-prompt .nc-tools .nc-btn {
+  width:auto; height:34px; padding:0 12px 0 10px; gap:6px; border-radius:17px; flex-shrink:0;
+  background:color-mix(in srgb, var(--text) 7%, transparent); color:var(--text);
 }
-.nc-toolbar-gap { flex:1; }
+.nc-prompt .nc-tools .nc-btn > span { display:inline; font-size:var(--text-sm); }
+.nc-prompt .nc-tools .nc-btn[aria-pressed="true"],
+.nc-prompt .nc-tools .nc-btn[data-on="true"] { background:var(--accent); color:var(--on-accent, #fff); }
+.nc-prompt .nc-tools .nc-btn[hidden],
+.nc-prompt:not(.is-tools-open) .nc-tools .nc-btn:not([aria-pressed="true"]):not([data-on="true"]) { display:none; }
+.nc-prompt.is-tools-open .nc-tools {
+  order:20; flex:1 0 100%; overflow-x:auto; scrollbar-width:none; padding:6px 2px 2px;
+  /* A chip cut at the edge fades out: there is more to scroll to. */
+  -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  mask-image:linear-gradient(to right, #000 calc(100% - 20px), transparent);
+}
+.nc-tools::-webkit-scrollbar { display:none; }
+.nc-pick { order:4; }
+.nc-wave { order:5; }
+.nc-mic { order:6; }
+.nc-send, .nc-stop { order:7; }
+.nc-prompt .nc-send, .nc-prompt .nc-stop { background:var(--accent); color:var(--on-accent, #fff); }
+/* Send once there is text or a file, the mic until then (and while it
+   records, so it can be stopped). */
+.nc-prompt:has(.nc-mic):has(textarea.nc-input:placeholder-shown):not(:has(.nc-file)) .nc-send { display:none; }
+.nc-prompt:has(textarea.nc-input:not(:placeholder-shown)) .nc-mic:not(.is-rec),
+.nc-prompt:has(.nc-file) .nc-mic:not(.is-rec),
+.nc-prompt:has(.nc-stop) .nc-mic:not(.is-rec) { display:none; }
 .nc-model { min-width:0; }
 .nc-files { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
 .nc-files:empty { display:none; }
@@ -12433,7 +12467,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .nc-wave { display:inline-flex; align-items:center; gap:3px; flex-shrink:0; height:20px; margin:0 2px; }
 .nc-wave[hidden] { display:none; }
 .nc-wave i { display:block; width:2px; height:2px; border-radius:1px; background:var(--text-muted); transition:height .07s linear; }
-.nc-model .bp-cselect-trigger { height:30px; font-size:var(--text-sm); }
+.nc-model .bp-cselect-trigger { height:36px; padding:0 6px 0 10px; gap:4px; border-color:transparent; border-radius:18px; background:transparent; color:var(--text-muted); font-size:var(--text-sm); }
 /* The model's name gives way on a narrow bar: one line, cut short, never
    wrapped (the Effort menu beside it keeps its word). */
 .nc-model .bp-cselect { min-width:0; max-width:100%; display:inline-flex; }
@@ -12442,91 +12476,44 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 /* Effort sits right after the model, quieter, as "Model · Medium" reads. */
 .nc-effort { flex-shrink:0; }
 .nc-effort:empty { display:none; }
-.nc-effort .bp-cselect-trigger { height:30px; font-size:var(--text-sm); color:var(--text-muted); }
-/* The model and its Effort: side by side in the toolbar, and on a phone a
-   row of their own above the buttons, the model taking what Effort leaves,
-   so both stay readable. */
-.nc-pick { display:flex; align-items:center; gap:8px; min-width:0; }
-@media (max-width:480px) {
-  .nc-toolbar { flex-wrap:wrap; }
-  .nc-pick { order:-1; flex:1 0 100%; }
-  .nc-pick .nc-model { flex:1 1 auto; }
-  .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:100%; justify-content:space-between; }
-  /* The ring starts the row here: its words open to the right of it. */
-  .nc-ctx-tip { right:auto; left:0; }
-}
-/* The same wherever the box itself is narrow (a tablet with the sidebar
-   open, a narrow window): on one row the buttons left the model's name
-   cut to "Gemini 3...". Judged by the box's room, not the window's. */
-.nc-dock { container-type:inline-size; }
-@container (max-width:600px) {
-  .nc-toolbar { flex-wrap:wrap; }
-  .nc-pick { order:-1; flex:1 0 100%; }
-  .nc-pick .nc-model { flex:1 1 auto; }
-  .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:100%; justify-content:space-between; }
-  .nc-ctx-tip { right:auto; left:0; }
-}
+.nc-effort .bp-cselect-trigger { height:36px; border-color:transparent; border-radius:18px; background:transparent; font-size:var(--text-sm); color:var(--text-muted); }
+/* The model and its Effort side by side, the model's name cut short
+   before anything wraps. */
+.nc-pick { display:flex; align-items:center; gap:2px; flex:0 1 auto; min-width:0; }
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
-/* The tools sit in the toolbar as they are; the chevron that folds them
-   away is for phones (below). */
-.nc-tools { display:contents; }
-.nc-toolbar .nc-more { display:none; }
 /* A phone: the prompt is one row, as a phone's assistant has it: the plus,
-   the text, the model and the mic, with Send taking the mic's place once
-   there is something to send. The chevron beside the plus opens the other
-   tools (web search, Research, Image, Connectors, the context ring and
-   Effort) on a row below; a dot on it says one of them is on. */
+   the text, the model and the mic (Send once there is something to send).
+   The tray opens under it with Effort and the context ring at its end, and
+   a dot on the plus says a tool is on while the tray is shut. Past one
+   line the text takes the width, over the buttons (is-tall). */
 @media (max-width:480px) {
   .nc-prompt {
     flex-direction:row; flex-wrap:wrap; align-items:flex-end; gap:0 2px;
-    padding:6px; border-radius:24px;
+    padding:6px; border-radius:26px;
   }
   .nc-files { order:0; flex:1 0 100%; margin:2px 4px 6px; }
   .nc-toolbar, .nc-pick { display:contents; }
-  .nc-add { order:1; }
-  .nc-toolbar .nc-more { order:2; display:inline-flex; }
-  .nc-more svg { transition:transform .2s; }
-  .nc-more[aria-expanded="true"] svg { transform:rotate(180deg); }
   .nc .nc-prompt textarea.nc-input,
   .nc .nc-prompt textarea.nc-input:focus { order:3; flex:1 1 0; width:auto; min-width:96px; min-height:36px; padding:6px 4px; }
-  /* The model takes what the three buttons and the text's "Ask NICE…"
-     leave (a wrapping row moves an item down before it shrinks it). */
-  .nc-pick .nc-model { order:4; flex:0 1 auto; max-width:calc(100% - 220px); }
+  .nc-pick .nc-model { order:4; flex:0 1 auto; max-width:calc(100% - 190px); }
   .nc-pick .nc-model .bp-cselect, .nc-pick .nc-model .bp-cselect-trigger { width:auto; justify-content:flex-start; }
   .nc-pick .nc-model .bp-cselect-label { flex:0 1 auto; min-width:0; }
-  .nc-model .bp-cselect-trigger { height:36px; padding:0 4px 0 8px; gap:4px; border-color:transparent; background:transparent; color:var(--text-muted); }
-  /* A message past one line: the text on top, the whole width, and the
-     buttons on a row under it, the model and the mic at its right. */
   .nc .nc-prompt.is-tall textarea.nc-input,
   .nc .nc-prompt.is-tall textarea.nc-input:focus { order:0; flex:1 0 100%; padding:6px 8px 8px; }
-  .nc-prompt.is-tall .nc-pick .nc-model { margin-left:auto; max-width:calc(100% - 120px); }
-  .nc-wave { order:5; align-self:center; }
-  .nc-mic { order:6; }
-  .nc-send, .nc-stop { order:7; }
-  /* The line the tools start below. */
+  .nc-prompt.is-tall .nc-pick .nc-model { margin-left:auto; max-width:calc(100% - 90px); }
+  .nc-wave { align-self:center; }
+  .nc-toolbar-gap { display:none; }
+  /* The tray: its own line, the tools only while it is open. */
   .nc-prompt::after { content:''; order:8; flex:1 0 100%; height:0; }
-  .nc-prompt :is(.nc-tools, .nc-toolbar-gap, .nc-ctx-wrap, .nc-effort) { display:none; }
-  .nc-tools { order:9; align-items:center; gap:6px; }
-  .nc-toolbar-gap { order:10; }
-  .nc-ctx-wrap { order:11; }
-  .nc-effort { order:12; }
-  .nc-prompt.is-tools-open::after { height:1px; margin:6px 4px; background:color-mix(in srgb, var(--border) 50%, transparent); }
-  .nc-prompt.is-tools-open .nc-tools { display:flex; padding-left:2px; }
-  .nc-prompt.is-tools-open .nc-toolbar-gap { display:block; flex:1; }
-  .nc-prompt.is-tools-open .nc-ctx-wrap { display:inline-flex; align-self:center; }
-  .nc-prompt.is-tools-open .nc-effort:not(:empty) { display:block; }
+  .nc-prompt.is-tools-open::after { height:6px; }
+  .nc-prompt:not(.is-tools-open) :is(.nc-tools, .nc-ctx-wrap, .nc-effort) { display:none; }
+  .nc-prompt.is-tools-open .nc-tools { order:9; flex:1 1 0; padding:0 2px 2px; }
+  .nc-prompt.is-tools-open .nc-effort:not(:empty) { order:10; align-self:center; }
+  .nc-prompt.is-tools-open .nc-ctx-wrap { order:11; align-self:center; margin:0 6px 0 4px; }
   .nc-ctx-tip { right:0; left:auto; }
-  /* Send once there is text or a file, the mic until then (and while it
-     records, so it can be stopped). */
-  .nc-prompt:has(.nc-mic):has(textarea.nc-input:placeholder-shown):not(:has(.nc-file)) .nc-send { display:none; }
-  .nc-prompt:has(textarea.nc-input:not(:placeholder-shown)) .nc-mic:not(.is-rec),
-  .nc-prompt:has(.nc-file) .nc-mic:not(.is-rec),
-  .nc-prompt:has(.nc-stop) .nc-mic:not(.is-rec) { display:none; }
-  /* A tool that is on, with the row folded away. */
   .nc-prompt:not(.is-tools-open):has(.nc-tools [aria-pressed="true"], .nc-tools [data-on="true"]) .nc-more::after {
-    content:''; position:absolute; top:5px; right:5px; width:6px; height:6px; border-radius:50%; background:var(--accent);
+    content:''; position:absolute; top:4px; right:3px; width:7px; height:7px; border-radius:50%; background:var(--accent);
   }
-  .nc-more { position:relative; }
 }
 /* The context window meter: a ring left of the model, ink on a gray track,
    with a dot past 80% (busy) and 95% (stop). Its text shows on hover and
@@ -12563,11 +12550,15 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   width:30px; height:30px; padding:0; border:1px solid var(--border); border-radius:calc(var(--radius) * .75);
   background:transparent; color:var(--text-muted); cursor:pointer; transition:color .15s, border-color .15s;
 }
-.nc-btn:hover { color:var(--text); border-color:var(--border-hi, var(--text-muted)); }
-/* A touch screen keeps :hover on what was tapped last, so a tapped button
-   (the phone's chevron) looked held down: no hover look without a pointer. */
-@media (hover:none) {
-  .nc-btn:not(.is-rec):not([aria-pressed="true"]):hover { color:var(--text-muted); border-color:var(--border); }
+/* Only with a pointer: a touch screen keeps :hover on what was tapped last,
+   so a tapped button looked held down. */
+@media (hover:hover) {
+  .nc-btn:hover { color:var(--text); border-color:var(--border-hi, var(--text-muted)); }
+  /* The prompt's bare buttons and chips: a soft fill under the pointer, no
+     outline; the filled ones (on, Send) stay as they are. */
+  .nc-prompt .nc-btn:hover { border-color:transparent; }
+  .nc-prompt .nc-btn:not([aria-pressed="true"]):not([data-on="true"]):not(.nc-send):not(.nc-stop):not(.is-rec):hover { background:color-mix(in srgb, var(--text) 8%, transparent); }
+  .nc-prompt .nc-tools .nc-btn:not([aria-pressed="true"]):not([data-on="true"]):hover { background:color-mix(in srgb, var(--text) 13%, transparent); }
 }
 .nc-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 /* Web search: the globe in the prompt is on while pressed. */

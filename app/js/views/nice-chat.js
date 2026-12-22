@@ -433,7 +433,7 @@ const NiceChatView = (() => {
     const n = _pickedConnectors(chat).length;
     const names = _connections().filter(c => _pickedConnectors(chat).includes(c.id)).map(_connLabel);
     const title = n ? 'Connectors: ' + names.join(', ') : 'Connectors: let the model use your connected accounts';
-    return `<button type="button" class="nc-btn nc-conn-btn" id="nc-connectors" data-act="connectors" data-on="${n ? 'true' : 'false'}" aria-haspopup="menu" aria-expanded="false" aria-label="${_attr(n ? `Connectors, ${n} on` : 'Connectors')}" title="${_attr(title)}">${Utils.icon('integrations', 'icon-sm')}${n ? `<span>${n}</span>` : ''}</button>`;
+    return `<button type="button" class="nc-btn nc-conn-btn" id="nc-connectors" data-act="connectors" data-on="${n ? 'true' : 'false'}" aria-haspopup="menu" aria-expanded="false" aria-label="${_attr(n ? `Connectors, ${n} on` : 'Connectors')}" title="${_attr(title)}">${Utils.icon('integrations', 'icon-sm')}<span class="nc-tool-name">Connectors</span>${n ? `<span>${n}</span>` : ''}</button>`;
   }
   function _paintConnBtn() {
     const btn = _el && _route && _el.querySelector('#nc-connectors');
@@ -1608,11 +1608,11 @@ const NiceChatView = (() => {
         <label class="sr-only" for="nc-input">Message</label>
         <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
-          <button type="button" class="nc-btn nc-add" id="nc-add" aria-label="Add files" title="Add files">${Utils.icon('plus', 'icon-sm')}</button>
           <input type="file" id="nc-file" multiple hidden>
-          <button type="button" class="nc-btn nc-more" id="nc-more" aria-expanded="${_toolsOpen ? 'true' : 'false'}" aria-controls="nc-tools" aria-label="More tools" title="More tools">${Utils.icon('chevron-down', 'icon-sm')}</button>
+          <button type="button" class="nc-btn nc-more" id="nc-more" aria-expanded="${_toolsOpen ? 'true' : 'false'}" aria-controls="nc-tools" aria-label="Files and tools" title="Files and tools">${Utils.icon('plus', 'icon-sm')}</button>
           <span class="nc-tools" id="nc-tools">
-          <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}</button>
+          <button type="button" class="nc-btn nc-attach" id="nc-attach" aria-label="Add files">${Utils.icon('paperclip', 'icon-sm')}<span class="nc-tool-name">Files</span></button>
+          <button type="button" class="nc-btn nc-browse" id="nc-browse" data-act="browse"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_browseOn(chat) ? 'true' : 'false'}" aria-label="Search the web" title="${_attr(_browseTitle(_chatModel(chat)))}">${Utils.icon('globe', 'icon-sm')}<span class="nc-tool-name">Web</span></button>
           <button type="button" class="nc-btn nc-research" id="nc-research" data-act="research"${_isConductor(chat) ? ' hidden' : ''} aria-pressed="${_researchOn(chat) ? 'true' : 'false'}" aria-label="Research" title="Research: search the web several times and write a report with its sources. It costs more than a plain reply.">${Utils.icon('library', 'icon-sm')}<span>Research</span></button>
           <button type="button" class="nc-btn nc-research nc-image-btn" id="nc-image" data-act="image"${_isConductor(chat) || typeof ChatImage === 'undefined' ? ' hidden' : ''} aria-pressed="${_imageOn(chat) ? 'true' : 'false'}" aria-label="Image" title="Image: each message makes a picture, about $0.08 each from your credit. Say what to change to edit the last one.">${Utils.icon('image', 'icon-sm')}<span>Image</span></button>
           ${_isConductor(chat) ? '' : _connBtnHTML(chat)}
@@ -1665,15 +1665,20 @@ const NiceChatView = (() => {
     input.addEventListener('input', () => { if (!_route) return; _setDraft(_place(), input.value); _grow(input); _paintContext(); });
     _el.querySelector('#nc-stop')?.addEventListener('click', () => { if (_route) _stop(_route.id); });
     const picker = _el.querySelector('#nc-file');
-    _el.querySelector('#nc-add')?.addEventListener('click', () => picker?.click());
-    // Phone: the prompt is one row (add, the text, the model, the mic), and
-    // the chevron beside the plus shows the other tools on a row below.
+    // The plus opens the tray: Files and the tools, named. Escape shuts it.
     const more = _el.querySelector('#nc-more');
-    more?.addEventListener('click', () => {
-      _toolsOpen = !_toolsOpen;
-      form.classList.toggle('is-tools-open', _toolsOpen);
-      more.setAttribute('aria-expanded', _toolsOpen ? 'true' : 'false');
+    const setTray = (open) => {
+      _toolsOpen = open;
+      form.classList.toggle('is-tools-open', open);
+      more?.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    more?.addEventListener('click', () => setTray(!_toolsOpen));
+    _el.querySelector('#nc-tools')?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !_toolsOpen) return;
+      e.preventDefault(); e.stopPropagation();
+      setTray(false); more?.focus();
     });
+    _el.querySelector('#nc-attach')?.addEventListener('click', () => { setTray(false); picker?.click(); });
     picker?.addEventListener('change', () => { const list = [...picker.files]; picker.value = ''; _addFiles(list); });
     form.addEventListener('dragover', (e) => {
       if (![...(e.dataTransfer?.types || [])].includes('Files')) return;

@@ -116,11 +116,14 @@ describe('NiceChatView', () => {
     expect(el.querySelector('.nc-greeting').textContent).toMatch(/^Good (morning|afternoon|evening), ben$/);
   });
 
-  // A phone shows the prompt as one row; the chevron opens the other tools
-  // under it, and they stay open across a redraw until it closes them.
-  it('opens and closes the prompt\'s other tools with the chevron, across a redraw', () => {
+  // The plus opens a tray of Files and the tools under the prompt's row; it
+  // stays open across a redraw until the plus (or Escape) shuts it, and
+  // Files shuts it and opens the file picker.
+  it('opens and shuts the prompt\'s tray with the plus, across a redraw', () => {
     mount('/');
+    expect(el.querySelector('#nc-add')).toBeNull();
     const more = el.querySelector('#nc-more');
+    expect(more.getAttribute('aria-label')).toBe('Files and tools');
     expect(more.getAttribute('aria-expanded')).toBe('false');
     expect(more.getAttribute('aria-controls')).toBe('nc-tools');
     expect(el.querySelector('#nc-tools #nc-browse')).not.toBeNull();
@@ -131,8 +134,14 @@ describe('NiceChatView', () => {
     NiceChatView.destroy(); el.remove();
     mount('/');
     expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(true);
-    el.querySelector('#nc-more').click();
+    el.querySelector('#nc-browse').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(el.querySelector('#nc-more').getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(false);
+    el.querySelector('#nc-more').click();
+    const pick = vi.fn();
+    el.querySelector('#nc-file').click = pick;
+    el.querySelector('#nc-attach').click();
+    expect(pick).toHaveBeenCalledOnce();
     expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(false);
   });
 
