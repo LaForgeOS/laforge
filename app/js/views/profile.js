@@ -148,29 +148,29 @@ const ProfileView = (() => {
             <span class="profile-row-val">${typeof TokenConfig !== 'undefined' ? TokenConfig.formatDollars(TokenConfig.availableMicros(State.get('token_balance'))) : '$0.00'}</span>
           </div>
           <div class="profile-row">
-            <span class="profile-row-label">Member Since</span>
+            <span class="profile-row-label">Member since</span>
             <span class="profile-row-val">${new Date(user.created_at).toLocaleDateString()}</span>
           </div>
           <div class="profile-row">
             <span class="profile-row-label">User ID</span>
-            <span class="profile-row-val mono">${user.id.slice(0, 8)}...</span>
+            <span class="profile-row-val mono">${user.id.slice(0, 8)}…</span>
           </div>
         </div>
 
         <div class="profile-section">
-          <h3 class="profile-section-title">Referral Program</h3>
+          <h3 class="profile-section-title">Referral program</h3>
           <p style="font-size:.82rem;color:var(--text-muted);margin-bottom:12px;">Share your referral link to invite a friend to La Forge.</p>
           <div class="profile-row">
-            <span class="profile-row-label">Referral Code</span>
+            <span class="profile-row-label">Referral code</span>
             <span class="profile-row-val profile-callsign mono">${user.id.slice(0, 8).toUpperCase()}</span>
           </div>
           <div class="profile-row">
             <span class="profile-row-label">Referrals</span>
-            <span class="profile-row-val" id="profile-referral-count">Loading...</span>
+            <span class="profile-row-val" id="profile-referral-count">Loading…</span>
           </div>
           <button class="profile-action-btn" id="btn-copy-referral" style="margin-top:8px;">
             <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-share"/></svg>
-            Copy Referral Link
+            Copy referral link
           </button>
         </div>
 
@@ -182,7 +182,7 @@ const ProfileView = (() => {
           </a>
           <button class="profile-action-btn" id="profile-sign-out">
             <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-logout"/></svg>
-            Sign Out
+            Sign out
           </button>
         </div>
       </div>
@@ -206,7 +206,7 @@ const ProfileView = (() => {
       const link = Utils.publicOrigin() + '/app/#/?ref=' + user.id.slice(0, 8);
       navigator.clipboard.writeText(link).then(() => {
         const btn = document.getElementById('btn-copy-referral');
-        if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-share"/></svg> Copy Referral Link'; }, 2000); }
+        if (btn) { btn.textContent = 'Copied'; setTimeout(() => { btn.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-share"/></svg> Copy referral link'; }, 2000); }
       }).catch(() => {});
     });
   }

@@ -3228,6 +3228,8 @@ html:not([data-theme]) .app-main,
   padding:3px 10px; border:var(--border-width) solid var(--accent);
   color:var(--accent);
 }
+/* NICE: a quiet pill, as the rest of its chips are, not a hard box. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .profile-badge { padding:3px 10px; border:0; border-radius:999px; background:var(--tint); color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
 
 .profile-section {
   display:flex; flex-direction:column; gap:10px;
