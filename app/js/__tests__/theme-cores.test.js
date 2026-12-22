@@ -84,3 +84,18 @@ describe('ThemeCores', () => {
     expect(at).toBeLessThan(page.indexOf('js/lib/core-reactor.js'));
   });
 });
+
+describe('NICE\'s core', () => {
+  it('is a canvas, painted by the module, which is safe where canvas is missing', () => {
+    const box = document.createElement('div');
+    box.innerHTML = ThemeCores.html('nice');
+    document.body.appendChild(box);
+    expect(box.firstElementChild.tagName).toBe('CANVAS');
+    expect(typeof ThemeCores.wake).toBe('function');
+    // Where there's no 2D context (as in jsdom) the canvas stays blank and nothing throws.
+    const had = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = () => null;
+    try { expect(() => ThemeCores.wake()).not.toThrow(); } finally { HTMLCanvasElement.prototype.getContext = had; }
+    box.remove();
+  });
+});
