@@ -92,7 +92,7 @@ const ScheduledView = (() => {
 
   function _listHTML() {
     if (!_signedIn()) {
-      return `<div class="settings-section sched-empty"><p>Sign in to schedule chats.</p><div><button type="button" class="btn btn-sm" data-act="sign-in">Sign in</button></div></div>`;
+      return `<div class="settings-section sched-empty"><p>Sign in to schedule chats.</p><div><button type="button" class="btn btn-sm btn-primary" data-act="sign-in">Sign in</button></div></div>`;
     }
     if (!_loaded) return '<div class="settings-section sched-empty"><p class="text-muted">Loading…</p></div>';
     if (_error) return `<div class="settings-section sched-empty"><p>${_esc(_error)}</p><div><button type="button" class="btn btn-sm" data-act="reload">Try again</button></div></div>`;

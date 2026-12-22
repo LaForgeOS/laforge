@@ -1628,6 +1628,10 @@ html:not([data-theme]) .app-main,
   background:var(--surface);
   border-color:transparent;
 }
+/* Most secondary buttons sit on a white card (a settings section, a
+   connector), where a white chip has no edge and reads as plain text: a
+   wash of the text colour shows on a card and on the canvas alike. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .btn:not(.btn-primary) { background:var(--tint); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .btn:not(.btn-primary):hover,
 :is([data-theme="nice"],[data-theme="nice-dark"]) .c-btn:not(.bp-activated):hover {
   background:var(--tint);
@@ -1635,6 +1639,7 @@ html:not([data-theme]) .app-main,
   border-color:transparent;
   box-shadow:none;
 }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .btn:not(.btn-primary):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
 /* Deploy CTAs (cards + list rows on Blueprints) read as primary action —
    solid ink fill + bg-coloured text, matching the active source filter
    "All" pill. The activated state is a plain chip whose dot carries the
