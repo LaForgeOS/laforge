@@ -626,6 +626,31 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   .feature-copy > p { font-size: 15px; }
 }
 
+/* ── The apps' names: each carries its logo, and the one the picture is working
+   with lights up while it works. The logos come from one sheet, a square each. ── */
+.feature .apps { gap: 10px 20px; }
+.feature .apps li { display: inline-flex; align-items: center; gap: 8px; transition: color .5s; }
+.feature .apps li::before { content: ""; flex: none; width: 1em; height: 1em; font-size: 16px; background: url(/assets/app-logos.svg) 0 0 / 17em 1em no-repeat; opacity: .8; transition: opacity .5s, filter .5s; }
+.feature .apps li:nth-child(2)::before { background-position: -1em 0; }
+.feature .apps li:nth-child(3)::before { background-position: -2em 0; }
+.feature .apps li:nth-child(4)::before { background-position: -3em 0; }
+.feature .apps li:nth-child(5)::before { background-position: -4em 0; }
+.feature .apps li:nth-child(6)::before { background-position: -5em 0; }
+.feature .apps li:nth-child(7)::before { background-position: -6em 0; }
+.feature .apps li:nth-child(8)::before { background-position: -7em 0; }
+.feature .apps li:nth-child(9)::before { background-position: -8em 0; }
+.feature .apps li:nth-child(10)::before { background-position: -9em 0; }
+.feature .apps li:nth-child(11)::before { background-position: -10em 0; }
+.feature .apps li:nth-child(12)::before { background-position: -11em 0; }
+.feature .apps li:nth-child(13)::before { background-position: -12em 0; }
+.feature .apps li:nth-child(14)::before { background-position: -13em 0; }
+.feature .apps li:nth-child(15)::before { background-position: -14em 0; }
+.feature .apps li:nth-child(16)::before { background-position: -15em 0; }
+.feature .apps li:nth-child(17)::before { background-position: -16em 0; }
+.feature .apps li.at-work, .feature .apps li:hover { color: #fff; }
+.feature .apps li.at-work::before, .feature .apps li:hover::before { opacity: 1; filter: drop-shadow(0 0 6px rgba(190, 175, 255, .9)); }
+@media (max-width: 700px) { .feature .apps { gap: 10px 16px; padding-inline: 6px; } }
+
 /* ── The hero's two buttons stand side by side at every width, each the same size on small screens. ── */
 @media (max-width: 900px) {
   .hero .actions { display: grid; grid-template-columns: 1fr 1fr; flex-direction: row; width: 100%; max-width: 340px; gap: 10px; margin-inline: auto; }
