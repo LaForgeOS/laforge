@@ -4,7 +4,8 @@
    The centerpiece each theme shows on the voice screen, beside HAL's eye
    and the JARVIS reactor which have modules of their own:
 
-     nice       three rings in NICE's colors around its spark
+     nice       La Forge: agents on three orbits round a core of points,
+                drawn on a canvas
      lcars      a warp core between two console brackets
      grid       a disc of light
      matrix     rings of code around a changing glyph
@@ -16,7 +17,7 @@
    Each also carries smaller moving parts (lights that race or wink, rings
    that spread with the voice, scan lines and the like).
 
-   Each is plain markup. The styles (app.css, "Theme cores") move it from
+   Each but NICE is plain markup. The styles (app.css, "Theme cores") move it from
    two things CoreReactor writes on <html>: `data-jv-state` (idle,
    listening, streaming, speaking) and `--jv-vol`, the loudness of
    whoever is talking, from 0 to 1.
@@ -45,43 +46,276 @@ const ThemeCores = (() => {
     return out;
   }
 
-  /* ── NICE: three rings in its colors around its spark. Quiet, they sit
-     one inside the next; with a voice they stretch into crossing orbits. ── */
+  /* ── NICE: La Forge. A small sphere of points at the middle, five agents
+     riding three dotted orbits round it, and signals passing along the
+     links between them, as on genxdev.com. Drawn on a canvas, so it is
+     the one core here that is not markup and styles; Forge below paints
+     it, and starts on its own once the canvas is on the page. ── */
   function nice() {
-    let rings = '';
-    for (let i = 1; i <= 3; i++) {
-      rings += '<g class="tc-ni-orbit tc-ni-o' + i + '"><ellipse class="tc-ni-ring" cx="200" cy="200" rx="112" ry="112" '
-             + 'pathLength="100" stroke="url(#tc-ni-g)"/></g>';
-    }
-    // Motes drifting round the outside, a glint running round the ring,
-    // ripples from the spark, and small sparks that wink on and off.
-    const rnd = _rand(7);
-    let motes = '', ripples = '', stars = '';
-    for (let i = 0; i < 10; i++) {
-      const R = 150 + rnd() * 30;
-      motes += '<g class="tc-ni-mote" style="--t:' + _n(14 + rnd() * 22) + 's;--d:' + _n(rnd() * -30) + 's">'
-             + '<circle class="tc-ni-dot tc-ni-c' + (i % 3 + 1) + '" style="--d:' + _n(rnd() * -3) + 's" cx="200" cy="' + _n(200 - R) + '" r="' + _n(1.6 + rnd() * 2.2) + '"/></g>';
-    }
-    for (let i = 0; i < 3; i++) ripples += '<circle class="tc-ni-ripple" style="--n:' + i + '" cx="200" cy="200" r="58" stroke="url(#tc-ni-g)"/>';
-    [[322, 92, 9, 0], [78, 120, 7, -1.3], [308, 318, 8, -2.4], [96, 300, 6, -0.6]].forEach(([x, y, size, d]) => {
-      stars += '<path class="tc-ni-star" style="--d:' + d + 's" fill="url(#tc-ni-g)" d="' + _spark(x, y, size) + '"/>';
-    });
-    return _svg('tc-nice',
-        '<defs><linearGradient id="tc-ni-g" x1="0" y1="0" x2="1" y2="1">'
-      +   '<stop offset="0" class="tc-ni-s1"/><stop offset=".5" class="tc-ni-s2"/><stop offset="1" class="tc-ni-s3"/>'
-      + '</linearGradient>'
-      + '<radialGradient id="tc-ni-rg"><stop offset="0" class="tc-ni-s2" stop-opacity=".55"/><stop offset="1" class="tc-ni-s2" stop-opacity="0"/></radialGradient></defs>'
-      + '<circle class="tc-ni-aura" cx="200" cy="200" r="150" fill="url(#tc-ni-rg)"/>'
-      + '<circle class="tc-ni-halo" cx="200" cy="200" r="118" stroke="url(#tc-ni-g)"/>'
-      + '<g class="tc-ni-ripples">' + ripples + '</g>'
-      + '<g>' + motes + '</g>'
-      + rings
-      + '<circle class="tc-ni-comet" cx="200" cy="200" r="112" pathLength="100"/>'
-      + stars
-      + '<path class="tc-ni-spark" fill="url(#tc-ni-g)" d="M200 150C206 184 216 194 250 200C216 206 206 216 200 250'
-      +   'C194 216 184 206 150 200C184 194 194 184 200 150Z"/>'
-      + '<path class="tc-ni-glint" d="' + _spark(200, 200, 50) + '"/>');
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => Forge.wake());
+    return '<canvas class="tc tc-nice" aria-hidden="true"></canvas>';
   }
+
+  const Forge = (() => {
+    const TURN = Math.PI * 2, TILT = 0.42, COS = Math.cos(TILT), SIN = Math.sin(TILT);
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    // The colors on a dark page, and the grays on a light one, where NICE
+    // is monochrome: warm agents and signals in black, cool ones in a dark
+    // gray. On a dark page every glow is one soft round light in one of
+    // them, made once; a light page has no glows, only solid shapes.
+    const PAINT = {
+      dark: { ink: '#ffffff', cool: '#9cc2ff', warm: '#ffcf9e', edge: '#4d86ff', sea: '#2f6dff' },
+      light: { ink: '#000000', cool: '#3a3a3a', warm: '#000000', edge: '#6e6e6e', sea: '#b4b4b4' },
+    };
+    const RINGS = [{ rx: 96, ry: 40, turn: -0.35 }, { rx: 142, ry: 70, turn: 0.25 }, { rx: 188, ry: 66, turn: -0.1 }];
+    const live = new Set();
+    const fields = typeof WeakMap === 'function' ? new WeakMap() : new Map();
+    const glows = {};
+    let data = null, probe = null, watching = false;
+
+    // The same "random" numbers every time, so it looks the same on every load.
+    const seeded = (seed) => () => {
+      seed = seed + 0x6D2B79F5 | 0;
+      let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+    const sphere = (random, count) => Array.from({ length: count }, () => {
+      const y = 1 - random() * 2, around = random() * TURN, ring = Math.sqrt(1 - y * y);
+      return [Math.cos(around) * ring, y, Math.sin(around) * ring, 0.6 + random() * 1.1, random()];
+    });
+    function build() {
+      const random = seeded(8 * 7919 + 20261220);
+      return {
+        core: sphere(random, 420),
+        agents: [[0, 0.4, 0.00042], [1, 2.1, -0.0003], [1, 5.0, -0.0003], [2, 1.2, 0.00022], [2, 3.9, 0.00022]]
+          .map(([ring, at, speed], n) => ({ ring, at, speed, warm: n % 2 === 1, offset: random() })),
+        dust: Array.from({ length: 90 }, () => [(random() - 0.5) * 470, (random() - 0.5) * 310, random() * TURN]),
+      };
+    }
+    function sprites(look) {
+      if (glows[look]) return glows[look];
+      const set = {}, paint = PAINT[look];
+      Object.keys(paint).forEach((name) => {
+        const sprite = document.createElement('canvas'); sprite.width = sprite.height = 64;
+        const g = sprite.getContext('2d'), fall = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        fall.addColorStop(0, paint[name] + 'ff'); fall.addColorStop(0.22, paint[name] + '88'); fall.addColorStop(0.55, paint[name] + '22'); fall.addColorStop(1, paint[name] + '00');
+        g.fillStyle = fall; g.fillRect(0, 0, 64, 64);
+        set[name] = sprite;
+      });
+      return (glows[look] = set);
+    }
+    // Whether the page behind is dark, from its --bg.
+    function darkGround(bg) {
+      if (!probe) probe = document.createElement('canvas').getContext('2d');
+      probe.fillStyle = '#000000'; probe.fillStyle = bg || '#000000';
+      const c = String(probe.fillStyle), rgb = c[0] === '#'
+        ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+        : (c.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+      return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 128;
+    }
+    // A point on an ellipse turned in the picture's plane.
+    const onRing = (ring, angle) => {
+      const x = Math.cos(angle) * ring.rx, y = Math.sin(angle) * ring.ry, c = Math.cos(ring.turn), s = Math.sin(ring.turn);
+      return [x * c - y * s, x * s + y * c];
+    };
+    const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Start every NICE canvas on the page that is not running yet.
+    function wake() {
+      if (typeof document === 'undefined') return;
+      document.querySelectorAll('canvas.tc-nice').forEach((canvas) => { if (!fields.has(canvas)) start(canvas); });
+    }
+    function start(canvas) {
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return;
+      if (!data) data = build();
+      const f = { canvas, ctx, seen: true, raf: 0, last: 0, listen: 0, think: 0, speak: 0, vol: 0, inward: data.agents.map((_, n) => n % 2) };
+      fields.set(canvas, f); live.add(f);
+      if (!watching) {
+        watching = true;
+        document.addEventListener('visibilitychange', () => live.forEach(go));
+        // Asked for less motion while it runs: it comes to rest on its still
+        // frame; asked for motion again, it moves on.
+        const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+        if (calm && calm.addEventListener) calm.addEventListener('change', () => live.forEach(go));
+      }
+      // Sized to its box, redrawn when the box changes; run only while it shows.
+      if (typeof ResizeObserver === 'function') { f.sizer = new ResizeObserver(() => { size(f); go(f); }); f.sizer.observe(canvas); }
+      if (typeof IntersectionObserver === 'function') {
+        f.seen = false;
+        f.eye = new IntersectionObserver((es) => { f.seen = es[es.length - 1].isIntersecting; go(f); });
+        f.eye.observe(canvas);
+      }
+      size(f); go(f);
+    }
+    function stop(f) {
+      live.delete(f); fields.delete(f.canvas);
+      if (f.sizer) f.sizer.disconnect();
+      if (f.eye) f.eye.disconnect();
+      if (f.raf) cancelAnimationFrame(f.raf);
+    }
+    function size(f) {
+      const w = f.canvas.clientWidth, h = f.canvas.clientHeight, ratio = Math.min(window.devicePixelRatio || 1, 2);
+      if (!w || !h) return;
+      f.w = w; f.h = h; f.ratio = ratio;
+      f.canvas.width = Math.round(w * ratio); f.canvas.height = Math.round(h * ratio);
+    }
+    function go(f) {
+      if (!f.canvas.isConnected) { if (fields.has(f.canvas)) stop(f); return; }
+      if (!f.w) return;
+      // Held still: one frame, as genxdev.com holds it.
+      if (still()) { f.last = 0; paint(f, 4000, 0); return; }
+      if (f.raf || !f.seen || document.hidden) return;
+      f.last = 0;
+      f.raf = requestAnimationFrame(tick.bind(null, f));
+    }
+    function tick(f, now) {
+      f.raf = 0;
+      if (!f.canvas.isConnected) { stop(f); return; }
+      if (!f.seen || document.hidden || still()) return;
+      paint(f, now, f.last ? Math.min(64, now - f.last) : 0);
+      f.last = now;
+      f.raf = requestAnimationFrame(tick.bind(null, f));
+    }
+
+    // One frame. `time` places everything that only moves on; `gap` (the
+    // time since the last frame) moves what the voice can speed or slow,
+    // so a change of state eases in and nothing jumps.
+    function paint(f, time, gap) {
+      const { ctx } = f, style = getComputedStyle(f.canvas), bg = style.getPropertyValue('--bg').trim();
+      if (bg !== f.bg || !f.glow) { f.bg = bg; f.dark = darkGround(bg); f.paint = PAINT[f.dark ? 'dark' : 'light']; f.glow = sprites(f.dark ? 'dark' : 'light'); }
+      const dark = f.dark, colors = f.paint, glow = f.glow;
+      const host = f.canvas.closest('[data-jv-state]'), state = host ? host.getAttribute('data-jv-state') : 'idle';
+      const vol = clamp(parseFloat(style.getPropertyValue('--jv-vol')) || 0);
+      // Each state eases in over about 600 ms.
+      const ease = 1 - Math.exp(-gap / 200);
+      f.listen += ((state === 'listening' ? 1 : 0) - f.listen) * ease;
+      f.think += ((state === 'streaming' || state === 'thinking' ? 1 : 0) - f.think) * ease;
+      f.speak += ((state === 'speaking' ? 1 : 0) - f.speak) * ease;
+      f.vol += (vol - f.vol) * (1 - Math.exp(-gap / 80));
+      f.inward = f.inward.map((w, n) => w + ((state === 'listening' ? 1 : state === 'speaking' ? 0 : n % 2) - w) * ease);
+      const voice = f.speak * f.vol;
+      if (!f.last) { f.run = time * 0.0005; f.spin = time * 0.0005; f.beat = time / 3200; }
+      // Listening slows the beat and speaking drives it; thinking spins the core and runs the orbits.
+      f.run += gap * 0.0005 * (1 + 2.5 * f.think);
+      f.spin += gap * 0.0005 * (1 + 3 * f.think);
+      f.beat += gap / 3200 * (1 - 0.45 * f.listen + 1.5 * voice);
+
+      const unit = Math.min(f.w / 480, f.h / 320);
+      const stamp = (x, y, sz, alpha, name) => { ctx.globalAlpha = clamp(alpha); ctx.drawImage(glow[name], x - sz / 2, y - sz / 2, sz, sz); };
+      const dot = (x, y, sz, alpha) => { ctx.globalAlpha = clamp(alpha); ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz); };
+      // On a light page nothing glows: each light is a solid disc, and what
+      // swells as a glow swells as a ring instead.
+      const disc = (x, y, r, alpha, name) => { ctx.fillStyle = colors[name]; ctx.globalAlpha = clamp(alpha); ctx.beginPath(); ctx.arc(x, y, Math.max(0.5, r), 0, TURN); ctx.fill(); };
+      const ring = (x, y, rx, ry, alpha, name, width = 1) => {
+        if (alpha < 0.01) return;
+        ctx.strokeStyle = colors[name]; ctx.lineWidth = width; ctx.globalAlpha = clamp(alpha);
+        ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, TURN); ctx.stroke();
+      };
+      ctx.setTransform(f.ratio, 0, 0, f.ratio, 0, 0);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, f.w, f.h);
+      ctx.translate(f.w / 2, f.h / 2);
+      ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+
+      const breathe = 0.85 + 0.15 * Math.sin(time * 0.0013);
+      if (dark) { stamp(0, 0, 330 * unit, 0.34, 'sea'); stamp(0, 0, 120 * unit, 0.5 * breathe, 'cool'); }
+      ctx.fillStyle = colors.ink;
+      data.dust.forEach(([x, y, phase]) => dot(x * unit, y * unit, 1.1, 0.1 + 0.14 * Math.sin(time * 0.001 + phase)));
+      // A beat goes out from the core, ring after ring.
+      ctx.strokeStyle = colors.cool; ctx.lineWidth = 1;
+      [0, 0.5].forEach((shift) => {
+        const beat = (f.beat + shift) % 1, reach = (30 + beat * 180) * unit;
+        ctx.globalAlpha = clamp((1 - beat) * (dark ? 0.42 : 0.3) * (1 + 0.9 * voice));
+        ctx.beginPath(); ctx.ellipse(0, 0, reach, reach * 0.42, -0.1, 0, TURN); ctx.stroke();
+      });
+      // The orbits, in dots, a brighter stretch running round each. The near
+      // side, lower in the picture, shows brighter than the far side.
+      ctx.fillStyle = colors.cool;
+      RINGS.forEach((ring, n) => {
+        for (let k = 0; k < 110; k++) {
+          const angle = k / 110 * TURN, [x, y] = onRing(ring, angle);
+          const run = Math.pow(Math.max(0, Math.cos(angle - f.run * (n % 2 ? -1 : 1) - n)), 10);
+          const near = 0.5 + 0.5 * Math.sin(angle);
+          dot(x * unit, y * unit, 1 + near * 0.6 + run * 1.3, (0.1 + 0.16 * near) + 0.65 * run);
+        }
+      });
+      // The agents, each joined to the core, signals going out or coming home.
+      let taken = 0;
+      data.agents.forEach((agent, n) => {
+        const angle = agent.at + time * agent.speed, [x, y] = onRing(RINGS[agent.ring], angle), ax = x * unit, ay = y * unit;
+        const near = 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(angle)), hue = agent.warm ? 'warm' : 'cool';
+        // Its wake along the orbit, fading behind it.
+        for (let k = 1; k <= 14; k++) {
+          const [tx, ty] = onRing(RINGS[agent.ring], angle - Math.sign(agent.speed) * k * 0.03);
+          if (dark) stamp(tx * unit, ty * unit, (8 - k * 0.4) * unit, 0.34 * (1 - k / 15) * near, hue);
+          else disc(tx * unit, ty * unit, (2.2 - k * 0.12) * near * unit, 0.55 * (1 - k / 15), hue);
+        }
+        // The link brightens toward the core.
+        const link = ctx.createLinearGradient(0, 0, ax, ay);
+        link.addColorStop(0, colors.cool); link.addColorStop(0.35, colors.edge); link.addColorStop(1, colors.edge);
+        ctx.strokeStyle = link; ctx.lineWidth = 1; ctx.globalAlpha = dark ? 0.34 : 0.24;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ax, ay); ctx.stroke();
+        // A signal sent out (`w` 0) or coming home (`w` 1); between the two
+        // while the state changes, each drawn as strongly as it holds.
+        const gone = (agent.offset + time * 0.00042) % 1, w = f.inward[n];
+        const ways = [[1 - w, (v) => v], [w, (v) => 1 - v]];
+        ways.forEach(([part, along]) => {
+          if (part < 0.01) return;
+          const sx = ax * along(gone), sy = ay * along(gone), shows = Math.sin(gone * Math.PI) * part;
+          if (dark) stamp(sx, sy, 15 * unit, 0.95 * shows, 'warm');
+          else disc(sx, sy, 3 * unit, shows, 'warm');
+          // A second, fainter signal half a link behind, with a short tail.
+          for (let k = 0; k < 5; k++) {
+            const later = (gone + 0.5 - k * 0.025 + 1) % 1, at = along(later);
+            if (dark) stamp(ax * at, ay * at, (10 - k) * unit, 0.6 * (1 - k / 5) * Math.sin(later * Math.PI) * part, 'cool');
+            else disc(ax * at, ay * at, (2.2 - k * 0.3) * unit, 0.8 * (1 - k / 5) * Math.sin(later * Math.PI) * part, 'cool');
+          }
+        });
+        // The core answers each signal it sends or takes in.
+        taken = Math.max(taken, clamp(1 - gone * 5) * (1 - w) + clamp((gone - 0.8) * 5) * w);
+        const lit = clamp((gone - 0.75) * 4) * (1 - w) + clamp(1 - gone * 4) * w;
+        if (dark) { stamp(ax, ay, (30 + 22 * lit) * near * unit, (0.75 + 0.25 * lit) * near, hue); stamp(ax, ay, 9 * near * unit, 1, 'ink'); }
+        else {
+          // A solid agent in a thin ring, which draws in tight as its signal arrives.
+          disc(ax, ay, (4 + 1.5 * lit) * near * unit, 1, hue);
+          const r = (10 - 2 * lit) * near * unit;
+          ring(ax, ay, r, r, 0.3 + 0.5 * lit, hue);
+        }
+        // A ring leaves the agent as its signal arrives.
+        if (lit > 0.02 && lit < 1) {
+          ctx.strokeStyle = colors[hue]; ctx.lineWidth = 1; ctx.globalAlpha = lit * 0.5;
+          ctx.beginPath(); ctx.arc(ax, ay, (8 + (1 - lit) * 16) * unit, 0, TURN); ctx.stroke();
+          // And on a light page a second, wider one after it.
+          if (!dark) { const r = (8 + (1 - lit) * 30) * unit; ring(ax, ay, r, r, lit * 0.25, hue); }
+        }
+      });
+      // A fine ring round the core's middle, tilted as the core is.
+      ctx.strokeStyle = colors.cool; ctx.lineWidth = 1; ctx.globalAlpha = clamp((dark ? 0.3 : 0.22) + 0.3 * taken);
+      ctx.beginPath(); ctx.ellipse(0, 0, 41 * unit, 41 * SIN * unit, 0, 0, TURN); ctx.stroke();
+      if (dark) stamp(0, 0, (70 + 40 * taken + 40 * voice) * unit, 0.45 * taken + 0.35 * voice, 'warm');
+      else {
+        // A ring leaves the core's middle as it sends or takes a signal, and
+        // two more stand out from it with the voice.
+        const out = 41 + (1 - taken) * 34;
+        ring(0, 0, out * unit, out * SIN * unit, taken * 0.6, 'warm');
+        [1.3, 1.6].forEach((at, k) => { const r = 41 * (at + 0.35 * voice); ring(0, 0, r * unit, r * SIN * unit, voice * (0.55 - k * 0.2), 'warm', 1.5 - k * 0.5); });
+      }
+      // The core, a small sphere of points turning.
+      const cs = Math.cos(f.spin), sn = Math.sin(f.spin);
+      ctx.fillStyle = colors.ink;
+      data.core.forEach(([px, py, pz, sz, shade]) => {
+        const x = px * cs + pz * sn, z = pz * cs - px * sn, depth = py * SIN + z * COS;
+        if (depth > -0.15) dot(x * 30 * unit, -(py * COS - z * SIN) * 30 * unit, sz, (0.3 + 0.7 * clamp(depth)) * (0.5 + 0.5 * shade));
+      });
+      if (dark) stamp(0, 0, 44 * (1 + 0.5 * voice) * unit, 0.8 * breathe + 0.2 * voice, 'ink');
+      else disc(0, 0, (3 + 0.6 * breathe + 2.5 * voice) * unit, 1, 'ink');
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    }
+
+    return { wake };
+  })();
 
   /* ── LCARS: a warp core between two console brackets ── */
   function lcars() {
@@ -426,5 +660,5 @@ const ThemeCores = (() => {
   }
   function has(themeId) { return typeof BY_THEME[themeId] === 'function'; }
 
-  return { html, has };
+  return { html, has, wake: Forge.wake };
 })();
