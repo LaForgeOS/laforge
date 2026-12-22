@@ -444,13 +444,14 @@ main [tabindex="-1"]:focus { outline: none; }
   .top-actions { gap: 6px; }
   .js .top-actions { margin-right: -11px; }
 }
-@media (max-width: 620px) {
+/* Wherever the menu button shows, Download and Log in live inside the menu. */
+@media (max-width: 900px) {
   .js .top-actions .pill { display: none; }
-  .brand img { width: 112px; }
   .top.nav-open .menu { display: flex; flex-direction: column; }
   .top.nav-open .menu-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
   .top.nav-open .menu-actions .btn { justify-content: center; }
 }
+@media (max-width: 620px) { .brand img { width: 112px; } }
 @media (prefers-reduced-motion: reduce) { .menu-toggle span { transition: none; } }
 
 /* The hero has no mark of its own, since the header shows it; the room above the headline is the arch's. */
@@ -479,7 +480,7 @@ main [tabindex="-1"]:focus { outline: none; }
   .js .top.nav-open .menu-list > li:nth-child(7) { transition-delay: .46s; }
   .js .top.nav-open .menu-actions { transition-delay: .52s; }
 }
-@media (max-width: 620px) {
+@media (max-width: 900px) {
   .js .top .menu { display: flex; flex-direction: column; }
   .js .top .menu-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
   .js .top .menu-actions .btn { justify-content: center; }
