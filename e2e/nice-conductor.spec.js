@@ -164,6 +164,20 @@ for (const [size, device] of Object.entries(SIZES)) {
         // Stacked, there is nothing side by side to divide.
         await expect(page.locator('.nc-stage > .pane-resizer')).toBeHidden();
       }
+      // On a phone the chats are one row of names over the message box, and
+      // the conversation has the rest: three quarters of the room under the
+      // header, message box included (half, when the chats showed whole). The row opens its chat, and
+      // its cross only hides it.
+      if (size === 'phone') {
+        expect(box.panes.h).toBeLessThanOrEqual(60);
+        expect(box.thread.h).toBeGreaterThanOrEqual(box.stage.h * 0.75);
+        await page.locator('.nc-pane-close').last().click();
+        await expect(page.locator('.nc-pane')).toHaveCount(1);
+        expect(await page.evaluate(() => location.hash)).toBe('#/nice');
+        const row = await page.locator('.nc-pane').boundingBox();
+        await page.mouse.click(row.x + row.width / 2, row.y + row.height - 4);
+        await page.waitForFunction(() => location.hash.startsWith('#/chat/'));
+      }
       expect(box.wide).toBe(true);
       expect(errors).toEqual([]);
     });
