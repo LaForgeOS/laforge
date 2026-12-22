@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Resizer
    The dividers that resize the sidebar and the right-hand panels (the
-   chat's Browser panel, Code's Files / Terminal / Browser panel) on
-   desktop and tablet. A divider is any element drawn with handle(name);
+   chat's Browser panel, Code's Files / Terminal / Browser panel, the
+   chats beside NICE's conversation) on desktop and tablet. A divider is any element drawn with handle(name);
    one set of listeners on the document serves them all, so a view that
    redraws its panel has nothing to bind or clean up.
 
@@ -40,6 +40,12 @@ const Resizer = (() => {
       target: (h) => h.closest('.code-panel'),
       min: () => (_shortLandscape() ? 240 : 320),
       max: (el) => _room(el, '.code-view', 360, _shortLandscape() ? 240 : 320),
+    },
+    'nice-panes': {
+      key: () => Utils.KEYS.nicePanesWidth, prop: '--nc-panes-w', grow: -1, guess: 480,
+      target: (h) => h.parentElement.querySelector('.nc-panes'),
+      min: () => 300,
+      max: (el) => _room(el, '.nc', 360, 300),
     },
   };
 

@@ -349,7 +349,7 @@ const NiceChatView = (() => {
     _wire();
     _paintContext();
     if (side) _mountSide();
-    if (side && typeof Resizer !== 'undefined') Resizer.sync(_el);
+    if ((side || _route.conductor) && typeof Resizer !== 'undefined') Resizer.sync(_el);
     if (_route.kind === 'chat') _scrollToEnd();
   }
 
@@ -920,6 +920,7 @@ const NiceChatView = (() => {
         <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
           ${hint}<div class="nc-thread-inner">${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
         </div>
+        ${typeof Resizer !== 'undefined' ? Resizer.handle('nice-panes', 'Resize the chats beside the conversation') : ''}
         <div class="nc-panes" id="nc-panes" role="group" aria-label="Chats ${_attr(name)} is working with"${panes.length ? '' : ' hidden'}>${panes.map(_paneHTML).join('')}</div>
       </div>`;
   }
@@ -951,6 +952,7 @@ const NiceChatView = (() => {
     if (_drawn.get(host) !== html) { host.innerHTML = html; _drawn.set(host, html); }
     host.hidden = !panes.length;
     host.parentElement.classList.toggle('has-panes', panes.length > 0);
+    if (typeof Resizer !== 'undefined') Resizer.sync(host.parentElement);
     // Each shows its latest words.
     host.querySelectorAll('.nc-pane-body').forEach(b => { b.scrollTop = b.scrollHeight; });
   }

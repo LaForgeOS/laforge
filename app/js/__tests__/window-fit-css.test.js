@@ -245,6 +245,18 @@ describe('The Mac sidebar\'s default width', () => {
   });
 });
 
+describe('A header row', () => {
+  it('draws no band or hairline of its own, and is one height on every page', () => {
+    for (const row of ['.page-head', '.nc-head', '.code-chat-hdr', '.voice-head']) {
+      expect(blocks(row).length, row).toBeGreaterThan(0);
+      for (const prop of ['background', 'background-color', 'border-bottom']) expect(value(row, prop), `${row} ${prop}`).toBe('');
+    }
+    expect(value('.page-head', 'min-height', TOP)).toBe('52px');
+    expect(value('.nc-head', 'min-height', TOP)).toBe('52px');
+    expect(value('.code-chat', '--code-hdr-h', TOP)).toBe('52px');
+  });
+});
+
 // The page fills the whole screen (viewport-fit=cover), so a phone on its
 // side puts the camera cut-out over one edge of it. Each part at an edge
 // moves in by that side's safe area.

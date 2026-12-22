@@ -1540,15 +1540,15 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 
 /* ── Page header row ──
    Level with the sidebar's header (the NICE / Code switch): the same 52px
-   band, the same type and hairline as a chat's header (.nc-head), so every
-   page starts at the same height. The page's main actions sit on the right
+   band and type as a chat's header (.nc-head), so every page starts at the
+   same height. It draws no band or hairline of its own: the name and the
+   actions sit on the page, whose content scrolls below the row, not under it. The page's main actions sit on the right
    (Router.headActions); when they don't fit beside the name they wrap to a
    row of their own, judged by the page's width, not the window's (the
    sidebar takes --side-w of it). The chat and Code draw their own (ownHead). */
 .page-head {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; column-gap:12px; row-gap:8px;
   flex-shrink:0; min-width:0; min-height:52px; padding:8px 24px; /* the content's inset (.app-view-content), so both edges line up */
-  border-bottom:1px solid var(--border); background:var(--bg);
 }
 .page-head[hidden] { display:none; }
 .page-head-title {
@@ -1890,7 +1890,7 @@ html:not([data-theme]) .app-main,
   body:has(.app-main .nc) .app-mobile-bar { height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
   /* 52px with New chat's 40px in it, so the mark, the name and the buttons
      share one line, and the mark holds still from screen to screen. */
-  .app-main .nc-head { padding-top:6px; padding-bottom:6px; background:transparent; border-bottom:0; }
+  .app-main .nc-head { padding-top:6px; padding-bottom:6px; }
   .app-main .nc-head-conductor .nc-head-name { display:none; }
   /* New chat, top right, as a phone's assistant has it: the header's last
      button, a size up so a thumb finds it. */
@@ -1904,7 +1904,6 @@ html:not([data-theme]) .app-main,
     height:calc(100dvh - var(--app-banner-height, 0px));
   }
   .app-main .nc:not(:has(.nc-head)) { padding-top:52px; }
-  .app-main .voice-head { padding-top:10px; padding-bottom:10px; }
   /* The page's name goes after the mark; its actions wrap to rows under
      it at the content's edge, so only the name moves in. Its line is the
      mark's height, so the two sit level. */
@@ -11518,10 +11517,10 @@ body.preview-active .nice-ai {
 .code-view.code-panel-closed { grid-template-columns:minmax(0,1fr); }
 .code-view.code-panel-closed .code-panel { display:none; }
 
-.code-chat { position:relative; --code-hdr-h:49px; display:flex; flex-direction:column; min-height:0; min-width:0; }
+.code-chat { position:relative; --code-hdr-h:52px; display:flex; flex-direction:column; min-height:0; min-width:0; }
 .code-chat-hdr {
   display:flex; align-items:center; justify-content:space-between; gap:8px;
-  min-height:var(--code-hdr-h); padding:8px 12px; border-bottom:1px solid var(--border); flex-shrink:0;
+  min-height:var(--code-hdr-h); padding:8px 12px; flex-shrink:0;
 }
 .code-folder {
   display:inline-flex; align-items:center; gap:8px; min-width:0;
@@ -12181,12 +12180,16 @@ body.preview-active .nice-ai {
 /* A chat shared by link: read-only, said so above it. */
 .nc-shared-note { margin:0; padding:8px 12px; border:1px dashed var(--border); border-radius:calc(var(--radius) * .75); color:var(--text-muted); font-size:var(--text-sm); text-align:center; }
 
-/* A chat: its name over the thread. */
+/* A chat: its name over the thread, on the page itself. As tall as the
+   page's header row, so the floating mark sits level with the name. */
 .nc-head {
   display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; min-width:0;
-  padding:8px 16px 8px 24px; border-bottom:1px solid var(--border); background:var(--bg);
+  min-height:52px; padding:8px 16px 8px 24px;
 }
 .nc-head-name { display:flex; align-items:center; gap:4px; min-width:0; }
+/* With no band above it, a scrolled thread fades out under the name rather
+   than stopping mid-letter. Unscrolled, its own top padding is what fades. */
+.nc-head ~ .nc-thread, .nc-head ~ .nc-stage > .nc-thread { -webkit-mask-image:linear-gradient(transparent, #000 20px); mask-image:linear-gradient(transparent, #000 20px); }
 .nc-title, .nc-title-input {
   margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   color:var(--text); font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-regular); line-height:var(--lh-snug);
@@ -12199,7 +12202,7 @@ body.preview-active .nice-ai {
    which the view places over the stage; the rest get the plain core here. */
 .app-main:has(.voice-view) .app-view-content { overflow:hidden; padding:0; }
 .voice-view { display:flex; flex-direction:column; height:100%; min-height:0; padding-bottom:env(safe-area-inset-bottom, 0px); }
-.voice-head { display:flex; align-items:center; justify-content:space-between; flex-shrink:0; padding:12px 16px; position:relative; z-index:1; }
+.voice-head { display:flex; align-items:center; justify-content:space-between; flex-shrink:0; padding:10px 16px; position:relative; z-index:1; }
 .voice-name { display:inline-flex; align-items:center; gap:6px; color:var(--text); font-size:var(--text-base); font-weight:var(--fw-medium); }
 .voice-name svg { color:currentColor; }
 .voice-close { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:var(--radius); color:var(--text-muted); }
@@ -12301,6 +12304,8 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .nc-stage > .nc-thread { flex:1 1 0; min-width:0; }
 .nc-panes { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:10px; padding:16px 16px 8px 0; }
 .nc-panes[hidden] { display:none; }
+/* Drawn only where the chats sit beside the conversation (below). */
+.nc-stage > .pane-resizer { display:none; }
 .nc-pane { flex:1 1 0; min-height:0; display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg); }
 .nc-pane-head { display:flex; align-items:center; gap:8px; flex-shrink:0; padding:6px 6px 6px 12px; border-bottom:1px solid var(--border); }
 .nc-pane-title { flex:0 1 auto; min-width:3em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text); font-size:var(--text-sm); font-weight:var(--fw-medium); text-decoration:none; }
@@ -12329,13 +12334,20 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
      left column; the chats run the full height on the right, newest at
      the top, each as tall as what it holds, in one column that scrolls. */
   .nc:has(> .nc-stage.has-panes) {
-    display:grid; grid-template-columns:minmax(0, 3fr) minmax(300px, 2fr); grid-template-rows:auto minmax(0, 1fr) auto;
+    /* The chats' column: 40%, or what the user dragged it to (--nc-panes-w),
+       always leaving the conversation 360px. */
+    display:grid; grid-template-columns:minmax(0, 1fr) minmax(300px, min(var(--nc-panes-w, 40%), 100% - 360px)); grid-template-rows:auto minmax(0, 1fr) auto;
     grid-template-areas:"head head" "thread panes" "dock panes";
   }
   .nc:has(> .nc-stage.has-panes) > .nc-head { grid-area:head; }
   .nc:has(> .nc-stage.has-panes) > .nc-stage { display:contents; }
   .nc:has(> .nc-stage.has-panes) > .nc-stage > .nc-thread { grid-area:thread; }
-  .nc:has(> .nc-stage.has-panes) > .nc-stage > .nc-panes { grid-area:panes; min-height:0; overflow-y:auto; gap:12px; padding:24px 20px 24px 0; scrollbar-width:thin; }
+  .nc:has(> .nc-stage.has-panes) > .nc-stage > .nc-panes { grid-area:panes; min-height:0; overflow-y:auto; gap:12px; padding:24px 20px; scrollbar-width:thin; }
+  /* The divider on that column's left edge. Two blank columns meet here
+     with no hairline between them, so it draws its own at rest. It is a
+     cell of the grid, not a part of the column, which scrolls. */
+  .nc-stage.has-panes > .pane-resizer { display:block; grid-area:panes; justify-self:start; position:relative; left:-4px; }
+  .nc-stage.has-panes > .pane-resizer::after { left:3px; background:color-mix(in srgb, var(--text) 12%, transparent); }
   .nc:has(> .nc-stage.has-panes) > .nc-dock { grid-area:dock; }
   /* A long one is held to most of the column, and scrolls to its latest words. */
   .nc-stage.has-panes > .nc-panes > .nc-pane { flex:0 0 auto; max-height:min(640px, 85%); }

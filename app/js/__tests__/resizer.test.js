@@ -37,7 +37,7 @@ function pointer(el, type, x, id = 1, buttons = type === 'pointerup' ? 0 : 1) {
 const key = (el, k, shiftKey = false) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true }));
 
 beforeEach(() => {
-  ['--sidebar-w', '--nc-side-w', '--code-panel-w'].forEach(p => root().removeProperty(p));
+  ['--sidebar-w', '--nc-side-w', '--code-panel-w', '--nc-panes-w'].forEach(p => root().removeProperty(p));
   localStorage.clear();
 });
 
@@ -127,6 +127,21 @@ describe('Resizer', () => {
     h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     expect(root().getPropertyValue('--nc-side-w')).toBe('');
     expect(localStorage.getItem(Utils.KEYS.chatSideWidth)).toBeNull();
+  });
+
+  it('sizes the chats beside NICE\'s conversation, from a divider beside their column, not in it', () => {
+    document.body.innerHTML = `<div class="nc"><div class="nc-stage has-panes">${Resizer.handle('nice-panes', 'Resize the chats')}<div class="nc-panes"></div></div></div>`;
+    Object.defineProperty(document.querySelector('.nc'), 'clientWidth', { value: 1100 });
+    sized(document.querySelector('.nc-panes'), 440);
+    const h = document.querySelector('.pane-resizer');
+    pointer(h, 'pointerdown', 660); pointer(h, 'pointermove', 560); pointer(h, 'pointerup', 560);
+    expect(root().getPropertyValue('--nc-panes-w')).toBe('540px');
+    expect(localStorage.getItem(Utils.KEYS.nicePanesWidth)).toBe('540');
+    // The conversation keeps 360px, the chats 300px.
+    key(h, 'End');
+    expect(root().getPropertyValue('--nc-panes-w')).toBe('740px');
+    key(h, 'Home');
+    expect(root().getPropertyValue('--nc-panes-w')).toBe('300px');
   });
 
   it('widens the sidebar as its edge is dragged right, leaving the page 480px', () => {
