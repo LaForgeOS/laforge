@@ -12507,11 +12507,17 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   .nc .nc-prompt:not(.is-open) textarea.nc-input:focus { order:2; flex:1 1 0; width:auto; min-width:0; min-height:36px; padding:7px 4px; }
   .nc-prompt:not(.is-open) :is(.nc-on, .nc-toolbar-gap, .nc-pick, .nc-send) { display:none; }
   .nc-prompt:not(.is-open) .nc-mic { margin-left:auto; }
-  /* The model's pill right after the plus, as a phone's assistant has it. */
-  .nc-pick { order:2; background:color-mix(in srgb, var(--text) 7%, transparent); border-radius:18px; margin:0 4px 0 2px; }
-  .nc-on { order:3; }
-  .nc-toolbar-gap { order:4; }
+  /* The model's pill in the middle of the row: the plus and any tools that
+     are on to its left, the mic and the circle to its right. */
+  .nc-pick { order:3; background:color-mix(in srgb, var(--text) 7%, transparent); border-radius:18px; margin:0 auto; }
+  .nc-on { order:2; }
+  .nc-toolbar-gap { display:none; }
   .nc-pick .nc-model { max-width:calc(100vw - 230px); }
+  /* The model's name centered in its pill, no caret: a tap opens the menu. */
+  .nc-model .bp-cselect-trigger { padding:0 14px; gap:0; justify-content:center; }
+  .nc-model .bp-cselect-trigger > svg, .nc-effort .bp-cselect-trigger > svg { display:none; }
+  .nc-pick:has(.nc-effort .bp-cselect) .nc-model .bp-cselect-trigger { padding-right:4px; }
+  .nc-effort .bp-cselect-trigger { padding:0 14px 0 2px; gap:0; }
   .nc-pick .nc-ctx-wrap { display:none; }
   .nc-chip > span, .nc-chip-x { display:none; }
   .nc-chip { width:32px; padding:0; justify-content:center; }
