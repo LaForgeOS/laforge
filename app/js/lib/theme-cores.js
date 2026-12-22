@@ -60,7 +60,8 @@ const ThemeCores = (() => {
     const clamp = (v) => Math.max(0, Math.min(1, v));
     // The colors on a dark page, and the grays on a light one, where NICE
     // is monochrome: warm agents and signals in black, cool ones in a dark
-    // gray. Every glow is one soft round light in one of them, made once.
+    // gray. On a dark page every glow is one soft round light in one of
+    // them, made once; a light page has no glows, only solid shapes.
     const PAINT = {
       dark: { ink: '#ffffff', cool: '#9cc2ff', warm: '#ffcf9e', edge: '#4d86ff', sea: '#2f6dff' },
       light: { ink: '#000000', cool: '#3a3a3a', warm: '#000000', edge: '#6e6e6e', sea: '#b4b4b4' },
@@ -199,6 +200,14 @@ const ThemeCores = (() => {
       const unit = Math.min(f.w / 480, f.h / 320);
       const stamp = (x, y, sz, alpha, name) => { ctx.globalAlpha = clamp(alpha); ctx.drawImage(glow[name], x - sz / 2, y - sz / 2, sz, sz); };
       const dot = (x, y, sz, alpha) => { ctx.globalAlpha = clamp(alpha); ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz); };
+      // On a light page nothing glows: each light is a solid disc, and what
+      // swells as a glow swells as a ring instead.
+      const disc = (x, y, r, alpha, name) => { ctx.fillStyle = colors[name]; ctx.globalAlpha = clamp(alpha); ctx.beginPath(); ctx.arc(x, y, Math.max(0.5, r), 0, TURN); ctx.fill(); };
+      const ring = (x, y, rx, ry, alpha, name, width = 1) => {
+        if (alpha < 0.01) return;
+        ctx.strokeStyle = colors[name]; ctx.lineWidth = width; ctx.globalAlpha = clamp(alpha);
+        ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, TURN); ctx.stroke();
+      };
       ctx.setTransform(f.ratio, 0, 0, f.ratio, 0, 0);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, f.w, f.h);
@@ -206,7 +215,7 @@ const ThemeCores = (() => {
       ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
 
       const breathe = 0.85 + 0.15 * Math.sin(time * 0.0013);
-      stamp(0, 0, 330 * unit, 0.34, 'sea'); stamp(0, 0, 120 * unit, 0.5 * breathe, 'cool');
+      if (dark) { stamp(0, 0, 330 * unit, 0.34, 'sea'); stamp(0, 0, 120 * unit, 0.5 * breathe, 'cool'); }
       ctx.fillStyle = colors.ink;
       data.dust.forEach(([x, y, phase]) => dot(x * unit, y * unit, 1.1, 0.1 + 0.14 * Math.sin(time * 0.001 + phase)));
       // A beat goes out from the core, ring after ring.
@@ -235,7 +244,8 @@ const ThemeCores = (() => {
         // Its wake along the orbit, fading behind it.
         for (let k = 1; k <= 14; k++) {
           const [tx, ty] = onRing(RINGS[agent.ring], angle - Math.sign(agent.speed) * k * 0.03);
-          stamp(tx * unit, ty * unit, (8 - k * 0.4) * unit, 0.34 * (1 - k / 15) * near, hue);
+          if (dark) stamp(tx * unit, ty * unit, (8 - k * 0.4) * unit, 0.34 * (1 - k / 15) * near, hue);
+          else disc(tx * unit, ty * unit, (2.2 - k * 0.12) * near * unit, 0.55 * (1 - k / 15), hue);
         }
         // The link brightens toward the core.
         const link = ctx.createLinearGradient(0, 0, ax, ay);
@@ -248,28 +258,45 @@ const ThemeCores = (() => {
         const ways = [[1 - w, (v) => v], [w, (v) => 1 - v]];
         ways.forEach(([part, along]) => {
           if (part < 0.01) return;
-          stamp(ax * along(gone), ay * along(gone), 15 * unit, 0.95 * Math.sin(gone * Math.PI) * part, 'warm');
+          const sx = ax * along(gone), sy = ay * along(gone), shows = Math.sin(gone * Math.PI) * part;
+          if (dark) stamp(sx, sy, 15 * unit, 0.95 * shows, 'warm');
+          else disc(sx, sy, 3 * unit, shows, 'warm');
           // A second, fainter signal half a link behind, with a short tail.
           for (let k = 0; k < 5; k++) {
             const later = (gone + 0.5 - k * 0.025 + 1) % 1, at = along(later);
-            stamp(ax * at, ay * at, (10 - k) * unit, 0.6 * (1 - k / 5) * Math.sin(later * Math.PI) * part, 'cool');
+            if (dark) stamp(ax * at, ay * at, (10 - k) * unit, 0.6 * (1 - k / 5) * Math.sin(later * Math.PI) * part, 'cool');
+            else disc(ax * at, ay * at, (2.2 - k * 0.3) * unit, 0.8 * (1 - k / 5) * Math.sin(later * Math.PI) * part, 'cool');
           }
         });
         // The core answers each signal it sends or takes in.
         taken = Math.max(taken, clamp(1 - gone * 5) * (1 - w) + clamp((gone - 0.8) * 5) * w);
         const lit = clamp((gone - 0.75) * 4) * (1 - w) + clamp(1 - gone * 4) * w;
-        stamp(ax, ay, (30 + 22 * lit) * near * unit, (0.75 + 0.25 * lit) * near, hue); stamp(ax, ay, 9 * near * unit, 1, 'ink');
+        if (dark) { stamp(ax, ay, (30 + 22 * lit) * near * unit, (0.75 + 0.25 * lit) * near, hue); stamp(ax, ay, 9 * near * unit, 1, 'ink'); }
+        else {
+          // A solid agent in a thin ring, which draws in tight as its signal arrives.
+          disc(ax, ay, (4 + 1.5 * lit) * near * unit, 1, hue);
+          const r = (10 - 2 * lit) * near * unit;
+          ring(ax, ay, r, r, 0.3 + 0.5 * lit, hue);
+        }
         // A ring leaves the agent as its signal arrives.
         if (lit > 0.02 && lit < 1) {
           ctx.strokeStyle = colors[hue]; ctx.lineWidth = 1; ctx.globalAlpha = lit * 0.5;
           ctx.beginPath(); ctx.arc(ax, ay, (8 + (1 - lit) * 16) * unit, 0, TURN); ctx.stroke();
+          // And on a light page a second, wider one after it.
+          if (!dark) { const r = (8 + (1 - lit) * 30) * unit; ring(ax, ay, r, r, lit * 0.25, hue); }
         }
       });
       // A fine ring round the core's middle, tilted as the core is.
       ctx.strokeStyle = colors.cool; ctx.lineWidth = 1; ctx.globalAlpha = clamp((dark ? 0.3 : 0.22) + 0.3 * taken);
       ctx.beginPath(); ctx.ellipse(0, 0, 41 * unit, 41 * SIN * unit, 0, 0, TURN); ctx.stroke();
-      // On a light page that glow is drawn in black, so it is kept softer.
-      stamp(0, 0, (70 + 40 * taken + 40 * voice) * unit, (0.45 * taken + 0.35 * voice) * (dark ? 1 : 0.5), 'warm');
+      if (dark) stamp(0, 0, (70 + 40 * taken + 40 * voice) * unit, 0.45 * taken + 0.35 * voice, 'warm');
+      else {
+        // A ring leaves the core's middle as it sends or takes a signal, and
+        // two more stand out from it with the voice.
+        const out = 41 + (1 - taken) * 34;
+        ring(0, 0, out * unit, out * SIN * unit, taken * 0.6, 'warm');
+        [1.3, 1.6].forEach((at, k) => { const r = 41 * (at + 0.35 * voice); ring(0, 0, r * unit, r * SIN * unit, voice * (0.55 - k * 0.2), 'warm', 1.5 - k * 0.5); });
+      }
       // The core, a small sphere of points turning.
       const cs = Math.cos(f.spin), sn = Math.sin(f.spin);
       ctx.fillStyle = colors.ink;
@@ -277,7 +304,8 @@ const ThemeCores = (() => {
         const x = px * cs + pz * sn, z = pz * cs - px * sn, depth = py * SIN + z * COS;
         if (depth > -0.15) dot(x * 30 * unit, -(py * COS - z * SIN) * 30 * unit, sz, (0.3 + 0.7 * clamp(depth)) * (0.5 + 0.5 * shade));
       });
-      stamp(0, 0, 44 * (1 + 0.5 * voice) * unit, 0.8 * breathe + 0.2 * voice, 'ink');
+      if (dark) stamp(0, 0, 44 * (1 + 0.5 * voice) * unit, 0.8 * breathe + 0.2 * voice, 'ink');
+      else disc(0, 0, (3 + 0.6 * breathe + 2.5 * voice) * unit, 1, 'ink');
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
 
