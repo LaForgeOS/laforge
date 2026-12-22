@@ -116,6 +116,46 @@ describe('NiceChatView', () => {
     expect(el.querySelector('.nc-greeting').textContent).toMatch(/^Good (morning|afternoon|evening), ben$/);
   });
 
+  // A phone shows the prompt as one row; the chevron opens the other tools
+  // under it, and they stay open across a redraw until it closes them.
+  it('opens and closes the prompt\'s other tools with the chevron, across a redraw', () => {
+    mount('/');
+    const more = el.querySelector('#nc-more');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(more.getAttribute('aria-controls')).toBe('nc-tools');
+    expect(el.querySelector('#nc-tools #nc-browse')).not.toBeNull();
+    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(false);
+    more.click();
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(true);
+    NiceChatView.destroy(); el.remove();
+    mount('/');
+    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(true);
+    el.querySelector('#nc-more').click();
+    expect(el.querySelector('#nc-more').getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#nc-prompt').classList.contains('is-tools-open')).toBe(false);
+  });
+
+  // Past one line the text takes the box's width (is-tall), and keeps it
+  // until the box is empty, so it doesn't jump as a line fills and empties.
+  it('gives a message past one line the prompt\'s width until the box is emptied', () => {
+    mount('/');
+    const input = el.querySelector('#nc-input');
+    const form = el.querySelector('#nc-prompt');
+    let h = 24;
+    Object.defineProperty(input, 'scrollHeight', { configurable: true, get: () => h });
+    type('Hi');
+    expect(form.classList.contains('is-tall')).toBe(false);
+    h = 80;
+    type('A longer message that wraps onto a second line');
+    expect(form.classList.contains('is-tall')).toBe(true);
+    h = 24;
+    type('Short again');
+    expect(form.classList.contains('is-tall')).toBe(true);
+    type('');
+    expect(form.classList.contains('is-tall')).toBe(false);
+  });
+
   it('asks a signed-out user to sign in and keeps the text', async () => {
     State.set('user', null);
     mount('/');
