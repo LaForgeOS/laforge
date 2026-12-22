@@ -148,6 +148,13 @@ main > section + section { margin-top: var(--gap); }
 }
 .node.local::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--local); vertical-align: 1px; }
 .node.on { color: #fff; }
+/* Each model's maker, as its own mark before its name. One sheet, in the order the names stand here. */
+.node .mk { display: inline-block; margin-right: .45em; vertical-align: -.28em; background: url(/assets/model-logos.svg) 0 0 / 8em 1em no-repeat; font-size: 1.25em; width: 1em; height: 1em; opacity: .85; transition: opacity .3s, filter .3s; }
+.node[data-node="gpt"] .mk { background-position: -1em 0; } .node[data-node="qwen"] .mk { background-position: -2em 0; }
+.node[data-node="mistral"] .mk { background-position: -3em 0; } .node[data-node="deepseek"] .mk { background-position: -4em 0; }
+.node[data-node="gemini"] .mk { background-position: -5em 0; } .node[data-node="gemma"] .mk { background-position: -6em 0; }
+.node[data-node="kimi"] .mk { background-position: -7em 0; }
+.node.on .mk { opacity: 1; filter: drop-shadow(0 0 5px rgba(190, 175, 255, .8)); }
 .n-1 { left: 50%; top: 8%; } .n-2 { left: 79%; top: 22%; } .n-3 { left: 88%; top: 50%; } .n-4 { left: 79%; top: 78%; }
 .n-5 { left: 50%; top: 92%; } .n-6 { left: 21%; top: 78%; } .n-7 { left: 12%; top: 50%; } .n-8 { left: 21%; top: 22%; }
 /* With the script, each name rides with its model (home.js sets transform). */
