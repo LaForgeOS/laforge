@@ -426,6 +426,24 @@ const Theme = (() => {
     document.dispatchEvent(new CustomEvent('nice:theme-auto', { detail: { on: !!on } }));
   }
 
+  // How the app is lit, as one choice of three: 'system', 'light' or 'dark'.
+  // A theme with one look (HAL, say) is none of them, so mode() is null
+  // there, and choosing one goes to NICE in that light.
+  function mode() {
+    const pair = pairOf(current());
+    if (!pair) return null;
+    if (followsSystem()) return 'system';
+    return current() === pair.dark ? 'dark' : 'light';
+  }
+  function setMode(m) {
+    if (!['system', 'light', 'dark'].includes(m)) return;
+    const pair = pairOf(current()) || pairOf('nice');
+    try { localStorage.setItem(_K_AUTO, m === 'system' ? '1' : '0'); } catch {}
+    const want = m === 'system' ? _resolve(pair.light) : pair[m];
+    if (want !== current()) set(want);
+    document.dispatchEvent(new CustomEvent('nice:theme-auto', { detail: { on: m === 'system' } }));
+  }
+
   function init() {
     const saved = localStorage.getItem(_K_THEME) || 'nice';
     set(_resolve(saved));
@@ -465,7 +483,7 @@ const Theme = (() => {
     return out;
   }
 
-  return { set, init, pairOf, followsSystem, setFollowSystem, list, getTheme, current, rewrite, THEMES, BUILTIN };
+  return { set, init, pairOf, followsSystem, setFollowSystem, mode, setMode, list, getTheme, current, rewrite, THEMES, BUILTIN };
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -811,6 +829,23 @@ const NICE = (() => {
     paint(asking());
   }
 
+  // Match system, light and dark, beside Themes in the account menu. The
+  // menu stays open, so the change shows and can be taken back.
+  function _initMenuModes(menu) {
+    const btns = [...menu.querySelectorAll('[data-theme-mode]')];
+    const paint = () => { const now = Theme.mode(); btns.forEach(b => b.setAttribute('aria-checked', String(b.dataset.themeMode === now))); };
+    btns.forEach(b => b.addEventListener('click', () => {
+      const before = Theme.current();
+      Theme.setMode(b.dataset.themeMode);
+      // The Themes page has a Match system switch of its own. A new theme
+      // redraws the page; one that already matched does not.
+      if (Theme.current() === before && Router.path() === '/themes') Router.refresh();
+    }));
+    document.addEventListener('nice:theme-change', paint);
+    document.addEventListener('nice:theme-auto', paint);
+    paint();
+  }
+
   // Picking something closes the sidebar at every size, and a reload keeps
   // it closed. What only works the list leaves it open: search, folding a
   // group, a row's options, and + on Projects, whose name is typed in the
@@ -1048,7 +1083,7 @@ const NICE = (() => {
         _updateAlertIndicators();
       };
       // Its rows, as the arrow keys walk them (hidden ones left out).
-      const rows = () => [...popover.querySelectorAll('[role="menuitem"]')].filter(n => !n.hidden);
+      const rows = () => [...popover.querySelectorAll('[role^="menuitem"]')].filter(n => !n.hidden);
       const focusRow = (i) => { const r = rows(); if (r.length) r[(i + r.length) % r.length].focus(); };
       moreBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1076,6 +1111,7 @@ const NICE = (() => {
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && popover.classList.contains('open')) { setMenu(false); moreBtn.focus(); }
       });
+      _initMenuModes(popover);
       // Any row closes the menu.
       popover.addEventListener('click', (e) => {
         if (e.target.closest('.side-popover-item, .side-menu-id')) setMenu(false);

@@ -467,6 +467,25 @@ test.describe('Dashboard', () => {
     for (const gone of ['Keyboard shortcuts', 'Send feedback', 'Learn more', 'View all plans', 'Share guest passes', 'View changelog', 'Get API keys', 'Language']) {
       await expect(menu.locator('.side-popover-item', { hasText: gone })).toHaveCount(0);
     }
+    // Beside Themes, match system, light and dark: one is on, and the menu
+    // stays open to show the change.
+    const modes = menu.getByRole('group', { name: 'Light or dark' });
+    const mode = (name) => modes.getByRole('menuitemradio', { name });
+    const theme = () => page.getAttribute('html', 'data-theme');
+    await expect(mode('Light')).toHaveAttribute('aria-checked', 'true');
+    await mode('Dark').click();
+    expect(await theme()).toBe('nice-dark');
+    await expect(mode('Dark')).toHaveAttribute('aria-checked', 'true');
+    await expect(modes.locator('[aria-checked="true"]')).toHaveCount(1);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await mode('Match system').click();
+    expect(await theme()).toBe('nice');
+    await expect(mode('Match system')).toHaveAttribute('aria-checked', 'true');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'nice-dark');
+    await mode('Light').click();
+    expect(await theme()).toBe('nice');
+    await expect(menu).toBeVisible();
     // A row navigates and closes the menu.
     await menu.locator('.side-popover-item', { hasText: 'Settings' }).click();
     await expect(page).toHaveTitle(/Settings/);

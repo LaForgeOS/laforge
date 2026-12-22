@@ -405,6 +405,7 @@ html:not([data-theme]),
 }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-menu-id { padding: 6px 10px; }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-menu-sep { margin: 6px 10px; background: var(--border-hi); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .side-menu-row { padding-right: 10px; }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-popover .side-divider { background: var(--border-hi); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) .side-popover-item:hover { background: var(--tint); color: var(--text); }
 
@@ -2288,6 +2289,8 @@ html:not([data-theme]),
 [data-theme="lcars"] .side-popover-item .side-menu-end * { color:inherit; }
 [data-theme="lcars"] .side-menu-id { color:#cc99cc; padding-left:18px; }
 [data-theme="lcars"] .side-menu-sep { background:#666688; }
+[data-theme="lcars"] .side-modes { background:rgba(255,153,102,.16); }
+[data-theme="lcars"] .side-modes button, [data-theme="lcars"] .side-modes button * { color:#ff9966; } /* the footer inks everything black */
 [data-theme="lcars"] .side-popover-item svg { display:none; }
 
 /* User card in footer */

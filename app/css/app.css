@@ -1387,6 +1387,17 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 .side-popover-item:hover,
 .side-popover-item:focus-visible { background:var(--surface); color:var(--text); }
 .side-popover-item > .icon { flex-shrink:0; }
+/* Themes, with match system, light and dark at its right: one of three. */
+.side-menu-row { display:flex; align-items:center; padding-right:14px; } /* ends where the rule above does */
+.side-menu-row > .side-popover-item { flex:1 1 auto; width:auto; min-width:0; }
+.side-modes { display:flex; flex-shrink:0; gap:2px; padding:2px; border-radius:var(--radius); background:color-mix(in srgb, var(--text) 8%, transparent); }
+.side-modes button {
+  display:inline-flex; align-items:center; justify-content:center; width:32px; height:26px; padding:0;
+  border:0; border-radius:calc(var(--radius) - 2px); background:transparent; color:var(--text-muted); cursor:pointer;
+}
+.side-modes button:hover { color:var(--text); }
+.side-modes button[aria-checked="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
+.side-modes button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 /* display:flex above would otherwise beat the hidden attribute (admin-only rows, Log out for guests). */
 .side-popover-item[hidden] { display:none; }
 .side-menu-id {
@@ -13304,6 +13315,7 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .side-ship-more { width:36px; height:36px; }
   .side-group-add { width:32px; height:32px; }
   .side-account, .side-popover-item, .side-menu-id { min-height:44px; }
+  .side-modes button { width:42px; height:36px; }
   .side-menu-id { display:flex; align-items:center; }
   .auth-submit, .auth-google-btn, .auth-microsoft-btn, .auth-github-btn { min-height:44px; }
   .auth-modal-close { min-width:44px; min-height:44px; top:4px; right:4px; }
