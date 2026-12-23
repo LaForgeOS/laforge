@@ -36,7 +36,7 @@ const ProfileView = (() => {
       <div class="auth-wrap">
         <div class="auth-card">
           <h1 class="sr-only" id="profile-auth-title">Sign in to La Forge</h1>
-          <div class="auth-core" data-jv-state="idle" aria-hidden="true">${typeof ThemeCores !== 'undefined' ? ThemeCores.html('nice') : ''}</div>
+          <div class="auth-core" aria-hidden="true"></div>
 
           <div class="auth-tabs">
             <button type="button" class="auth-tab active" data-tab="signin" aria-pressed="true">Sign in</button>
@@ -119,6 +119,7 @@ const ProfileView = (() => {
         </div>
       </div>
     `;
+    if (typeof CoreReactor !== 'undefined') CoreReactor.showIn(el.querySelector('.auth-core'));
     el.querySelectorAll('.auth-tab[data-tab]').forEach(b => b.addEventListener('click', () => _switchTab(b.dataset.tab)));
     el.querySelector('#form-signin')?.addEventListener('submit', _handleSignIn);
     el.querySelector('#form-signup')?.addEventListener('submit', _handleSignUp);

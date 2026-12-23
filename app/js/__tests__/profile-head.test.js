@@ -1,6 +1,6 @@
 /**
  * The Profile page's header row (profile.js): off while the sign-in card is
- * up, which has the logo and a heading of its own, and back once signed in.
+ * up, which has a heading of its own, and back once signed in.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';

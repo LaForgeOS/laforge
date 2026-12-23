@@ -142,3 +142,43 @@ describe('CoreReactor following a clip', () => {
     expect(built.resumes).toBeGreaterThan(0);
   });
 });
+
+describe('CoreReactor in a page\'s own box', () => {
+  let theme;
+  beforeEach(() => {
+    document.body.innerHTML = '<main class="app-main"><div id="box"></div></main>';
+    theme = { id: 'one', reactor: { html: () => '<i class="one"></i>' } };
+    globalThis.Theme = { current: () => theme.id, getTheme: () => theme };
+    globalThis.DefaultCore = { html: () => '<i class="plain"></i>' };
+  });
+  afterEach(() => { delete globalThis.Theme; delete globalThis.DefaultCore; document.body.innerHTML = ''; });
+  const all = () => document.querySelectorAll('.core-reactor');
+
+  it('is the voice screen\'s own element, moved, not a second one', () => {
+    const own = CoreReactor.mount();
+    CoreReactor.showIn(document.getElementById('box'));
+    expect(all()).toHaveLength(1);
+    expect(document.getElementById('box').firstChild).toBe(own);
+    expect(own.innerHTML).toBe('<i class="one"></i>');
+  });
+
+  it('has whatever the theme\'s reactor is now, and the plain core for a theme without one', () => {
+    const box = document.getElementById('box');
+    CoreReactor.showIn(box);
+    theme = { id: 'two', reactor: { html: () => '<i class="two"></i>' } };
+    CoreReactor.showIn(box);
+    expect(box.querySelector('.core-reactor').innerHTML).toBe('<i class="two"></i>');
+    theme = { id: 'mine' };
+    CoreReactor.showIn(box);
+    expect(box.querySelector('.core-reactor').innerHTML).toBe('<i class="plain"></i>');
+  });
+
+  it('goes with the page, and the voice screen gets a new one', () => {
+    CoreReactor.showIn(document.getElementById('box'));
+    document.getElementById('box').remove();
+    CoreReactor.paint();
+    expect(all()).toHaveLength(1);
+    expect(all()[0].parentElement.className).toBe('app-main');
+    expect(all()[0].innerHTML).toBe('<i class="one"></i>');
+  });
+});
