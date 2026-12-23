@@ -43,11 +43,17 @@
     g.fillStyle = fall; g.fillRect(0, 0, 64, 64);
     glow[name] = sprite;
   });
+  // Every light passes through the veil, so a whole picture can come up from dark.
+  var veil = 1;
   function stamp(ctx, x, y, size, alpha, name) {
+    alpha *= veil;
     if (!(alpha > 0.004)) return;
     ctx.globalAlpha = alpha > 1 ? 1 : alpha;
     ctx.drawImage(glow[name], x - size / 2, y - size / 2, size, size);
   }
+  function smooth(n) { n = clamp(n); return n * n * (3 - 2 * n); }
+  // How strong a flash is, ms after it began: up quickly, then a slow fall. Nothing snaps on.
+  function swell(ms, rise, fall) { return ms < 0 ? 0 : ms < rise ? smooth(ms / rise) : Math.exp(-(ms - rise) / fall); }
   function seeded(seed) {
     return function () {
       seed = seed + 0x6D2B79F5 | 0;
@@ -74,7 +80,7 @@
   }
   function field(canvas) {
     var ctx = canvas && canvas.getContext && canvas.getContext('2d');
-    return ctx && glow.ink ? { canvas: canvas, ctx: ctx, seen: true } : null;
+    return ctx && glow.ink ? { canvas: canvas, ctx: ctx, seen: true, met: !('IntersectionObserver' in window), up: 0, clock: 0 } : null;
   }
 
   // ── The hero's picture: every kind of model, talking ─────────────────
@@ -117,7 +123,7 @@
     forge.dim = phone ? 0.6 : 1;
     forge.nodes = KINDS.map(function (k, n) {
       var a = (phone ? 186 - n * 192 / (KINDS.length - 1) : 205 - n * 230 / (KINDS.length - 1)) * Math.PI / 180;
-      return { x: mx + Math.cos(a) * rx, y: my - Math.sin(a) * ry, local: k[0] === 'local', open: k[1] === 'open', heat: 0, turn: r() * TURN };
+      return { x: mx + Math.cos(a) * rx, y: my - Math.sin(a) * ry, local: k[0] === 'local', open: k[1] === 'open', heat: 0, turn: r() * TURN, hit: 0, born: (4 - Math.abs(n - 4)) * 170 + 150 };
     });
     // Every model has a line to the next few along the arch, and some reach
     // right across it. Each line bows out through the arch, over the words.
@@ -142,27 +148,33 @@
   }
   function drawForge(now, dt) {
     var c = forge.ctx, u = forge.unit, dim = forge.dim, i, k, p, n;
+    // The arch is built once, as the page opens: models light from the feet up
+    // to the crown, each line runs out once both its ends are lit, then light
+    // starts to pass. Placing it again (a resize, the fonts) does not replay it.
+    if (forge.since === undefined) forge.since = now;
+    var age = still ? 1e9 : now - forge.since;
     begin(forge);
     for (i = 0; i < forge.dust.length; i++) {
       var d = forge.dust[i], y = (((d.y - now * d.rise * 0.0000075) % 1) + 1) % 1;
       var x = d.x * forge.wide + Math.sin(now * 0.00022 * d.rise + d.beat) * d.sway;
       // Each one fades in at the bottom and out at the top, so none pops.
       var edge = Math.min(1, y * 7, (1 - y) * 7);
-      stamp(c, x, y * forge.high, d.size, (0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.0008 + d.beat))) * edge, d.name);
+      stamp(c, x, y * forge.high, d.size, (0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.0008 + d.beat))) * edge * smooth(age / 1600), d.name);
     }
 
     // The lines, in dots.
     for (i = 0; i < forge.links.length; i++) {
-      var l = forge.links[i], dots = Math.max(8, Math.round(l.len / 15));
-      for (k = 1; k < dots; k++) { p = curve(l, k / dots); stamp(c, p[0], p[1], 3.2 * u + 1, (0.13 + 0.09 * Math.sin(k * 0.55 - now * 0.0016 + i * 1.3)) * dim, 'ink'); }
+      var l = forge.links[i], dots = Math.max(8, Math.round(l.len / 15)), run = (age - Math.max(l.a.born, l.b.born) - 250) / 1100;
+      if (run <= 0) continue;
+      for (k = 1; k < dots; k++) { var laid = clamp((run * 1.25 - k / dots) * 5); if (!laid) break; p = curve(l, k / dots); stamp(c, p[0], p[1], 3.2 * u + 1, (0.13 + 0.09 * Math.sin(k * 0.55 - now * 0.0016 + i * 1.3)) * dim * laid, 'ink'); }
     }
 
     // Light on its way from one model to another.
-    if (!still) while (forge.send <= now) { post(now); forge.send = Math.max(forge.send, now - 400) + 300; }
+    if (!still && age > 1500) while (forge.send <= now) { post(now); forge.send = Math.max(forge.send, now - 400) + 300; }
     var going = [];
     for (i = 0; i < forge.packets.length; i++) {
       var pk = forge.packets[i], done = (now - pk.start) / pk.dur, from = pk.back ? pk.l.b : pk.l.a, to = pk.back ? pk.l.a : pk.l.b;
-      if (done >= 1 && !pk.landed) { pk.landed = true; to.heat = 1; to.rang = now; }
+      if (done >= 1 && !pk.landed) { pk.landed = true; to.hit = 1; to.rang = now; }
       if (done > 1.35) continue;
       going.push(pk);
       var tone = from.local ? 'mint' : from.open ? 'sky' : 'lilac';
@@ -180,7 +192,12 @@
     // The models.
     for (i = 0; i < forge.nodes.length; i++) {
       n = forge.nodes[i];
-      if (dt) n.heat *= Math.exp(-dt / 420);
+      if (dt) { n.hit *= Math.exp(-dt / 420); n.heat += (n.hit - n.heat) * (1 - Math.exp(-dt / 80)); }
+      // Coming to life: the glow and the body fade up as a ring opens out.
+      var lit = age - n.born;
+      if (lit <= 0) continue;
+      if (lit < 900 && !n.rang) n.rang = now - lit;
+      veil = smooth(lit / 700);
       var hot = n.heat, hue = n.open ? 'sky' : 'lilac', a;
       stamp(c, n.x, n.y, (74 + 50 * hot + 7 * Math.sin(now * 0.0011 + i * 1.9)) * u, (0.42 + 0.4 * hot) * dim, hue);
       // Something arrived: a ring opens out from the model and fades.
@@ -207,6 +224,7 @@
         for (k = -3; k <= 3; k++) stamp(c, n.x + k * 5 * u, n.y - 31 * u, 3.6 * u, 0.4 * dim, 'ink');
       }
     }
+    veil = 1;
   }
 
   // ── The map: NICE and the models around it ───────────────────────────
@@ -215,6 +233,7 @@
   var map = graph && field(graph.querySelector('.graph-field'));
   var askEl = graph && graph.querySelector('[data-log-ask]');
   var stepsEl = graph && graph.querySelector('[data-log-steps]');
+  var nameEl = graph && graph.querySelector('.core-name');
   var ids = [], labels = {}, wide = {};
   if (graph) graph.querySelectorAll('[data-node]').forEach(function (el) { ids.push(el.dataset.node); labels[el.dataset.node] = el; });
   if (map) {
@@ -235,9 +254,11 @@
   var RX = 268, RY = 172, TILT = 0.42, COS = Math.cos(TILT), SIN = Math.sin(TILT);
   function drawMap(now, dt) {
     var c = map.ctx, u = map.unit, i, k, a;
-    var ease = dt ? 1 - Math.exp(-dt / 170) : 1, pulse = Math.exp(-(now - map.beat) / 380);
+    var ease = dt ? 1 - Math.exp(-dt / 170) : 1, pulse = swell(now - map.beat, 150, 420);
     var spin = still ? 0 : now * 0.000026;
     begin(map);
+    enter(map, dt);
+    if (nameEl) nameEl.style.opacity = veil.toFixed(2);
     c.translate(map.wide / 2, map.high / 2);
 
     // The orbit the models ride, and a smaller one turning the other way.
@@ -309,7 +330,7 @@
       var half = (wide[id] || 0) / 2 + 3;
       var lx = Math.max(half, Math.min(map.wide - half, map.wide / 2 + x)), ly = map.high / 2 + y + 17 * u + 12;
       el.style.transform = 'translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px) translate(-50%,-50%)';
-      el.style.opacity = (0.5 + 0.5 * dim).toFixed(2);
+      el.style.opacity = ((0.5 + 0.5 * dim) * veil).toFixed(2);
     }
 
     // Work on its way: a head of light with a tail, along a curve.
@@ -330,6 +351,13 @@
       }
     }
     map.packets = going;
+    veil = 1;
+  }
+  // A picture comes up from dark the first time it is properly on screen.
+  function enter(f, dt) {
+    if (still) { veil = 1; return; }
+    if (f.met && f.up < 1) f.up = Math.min(1, f.up + (dt || 0) / 1100);
+    veil = smooth(f.up);
   }
 
   // ── The rows' pictures ───────────────────────────────────────────────
@@ -354,7 +382,7 @@
   var tiny = false;
   function words(c, text, x, y, u) {
     if (tiny) return;
-    c.globalAlpha = 0.62; c.fillStyle = '#fff'; c.textAlign = 'center';
+    c.globalAlpha = 0.62 * veil; c.fillStyle = '#fff'; c.textAlign = 'center';
     c.font = '500 ' + Math.max(9, 11.5 * u).toFixed(1) + 'px "Geist Mono", ui-monospace, monospace';
     c.fillText(text, x * u, y * u);
   }
@@ -362,6 +390,12 @@
   function dots(c, ax, ay, bx, by, n, u, size, alpha, hue) {
     for (var k = 0; k <= n; k++) stamp(c, (ax + (bx - ax) * k / n) * u, (ay + (by - ay) * k / n) * u, size * u + 0.7, alpha, hue);
   }
+  // A pool of light behind a picture. It ends inside the canvas, so no edge shows.
+  function pool(c, u, alpha, hue) {
+    c.globalAlpha = alpha * veil; c.drawImage(glow[hue], -238 * u, -159 * u, 476 * u, 318 * u);
+  }
+  // A comet's head lands at 1; its tail is still coming in until this.
+  var DRAINED = 1.32;
   // Faint motes behind a picture, twinkling in place.
   function motes(c, now, u, seed) {
     for (var k = 0; k < 34; k++) {
@@ -396,7 +430,7 @@
         var fade = still ? 1 : clamp((CYCLE - t) / 700), FLAW = 5;
         motes(c, now, u, 3);
         var L = -214, R = 214, T = -146, B = 146, i, k, STEP = 19.5, X0 = -168, DX = 8.6;
-        stamp(c, 0, 0, 560 * u, 0.2 + 0.1 * Math.sin(rest * Math.PI), 'sky');
+        pool(c, u, 0.24 + 0.12 * Math.sin(rest * Math.PI), 'sky');
         // The window: a frame, three lights in its bar, and a gutter of line numbers.
         dots(c, L, T, R, T, 60, u, 2.8, 0.5, 'sky'); dots(c, L, B, R, B, 60, u, 2.8, 0.5, 'sky');
         dots(c, L, T, L, B, 40, u, 2.8, 0.5, 'sky'); dots(c, R, T, R, B, 40, u, 2.8, 0.5, 'sky');
@@ -420,7 +454,7 @@
           stamp(c, (L + 18) * u, ly * u, 4.4 * u + 0.6, read >= 1 ? 0.8 : 0.45, read >= 1 ? 'mint' : 'sky');
           for (k = 0; k < cells[0][0]; k += 3) dots(c, X0 + k * DX, ly - 8, X0 + k * DX, ly + 8, 3, u, 2.4, 0.22, 'sky');
           // The line being read lies in a band of light.
-          if (read > 0 && read < 1) { c.globalAlpha = 0.3; c.drawImage(glow.lilac, (L + 30) * u, (ly - 13) * u, (R - L - 40) * u, 26 * u); }
+          if (read > 0 && read < 1) { c.globalAlpha = 0.3 * veil; c.drawImage(glow.lilac, (L + 30) * u, (ly - 13) * u, (R - L - 40) * u, 26 * u); }
           for (k = 0; k < cells.length; k++) {
             var seen = cells[k][0] / (last + 1) < read, mend = i === FLAW ? clamp((reader - i - 1.2) / 1.4) : 1, bad = i === FLAW && seen && k > cells.length - 6 && mend < 1;
             stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, (seen ? 7.4 : 6.2) * u + 0.6, seen ? 0.52 + 0.46 * fade : 0.52, bad ? 'rose' : seen ? cells[k][1] : 'sky');
@@ -444,16 +478,22 @@
     models: {
       build: function () { return [['your computer', 'mint'], ['your keys', 'sky'], ['any server', 'lilac'], ['hosted', 'warm']]; },
       paint: function (c, from, now, u) {
-        var heat = 0, latest = 'lilac', best = 9, i, k, SX = -150, CX = 150;
-        stamp(c, 40 * u, 0, 540 * u, 0.2, 'lilac');
+        var latest = 'lilac', before = 'lilac', best = 9, next = 9, i, k, SX = -150, CX = 150;
+        // Whose answer came in last, and the one before it: the chat's color passes from one to the other.
+        for (i = 0; i < from.length; i++) {
+          var ago = (now / 5200 + i / from.length + 1 - 0.72) % 1;
+          if (ago < best) { next = best; before = latest; best = ago; latest = from[i][1]; } else if (ago < next) { next = ago; before = from[i][1]; }
+        }
+        var heat = swell(best * 5200, 160, 740), mix = still ? 1 : smooth(best * 5200 / 420);
+        var chat = function (x, y, size, alpha) { stamp(c, x, y, size, alpha * mix, latest); if (mix < 1) stamp(c, x, y, size, alpha * (1 - mix), before); };
+        pool(c, u, 0.24, 'lilac');
         motes(c, now, u, 7);
         for (i = 0; i < from.length; i++) {
-          var y = (i - 1.5) * 74, hue = from[i][1], done = (now / 5200 + i / from.length) % 1, out = done / 0.26, trip = (done - 0.3) / 0.42, since = done - 0.72;
-          if (since >= 0 && since < best) { best = since; latest = hue; heat = Math.exp(-since * 7); }
+          var y = (i - 1.5) * 74, hue = from[i][1], done = (now / 5200 + i / from.length) % 1, out = done / 0.26, trip = (done - 0.3) / 0.42;
           var busy = out < 1 ? 0.5 * Math.sin(out * Math.PI) : trip > 0 && trip < 1.26 ? Math.sin(trip / 1.26 * Math.PI) : 0;
           for (k = 1; k < 30; k++) { var q = k / 30, f = 1 - q; stamp(c, (f * f * SX + 2 * f * q * 20 + q * q * CX) * u, (f * f * y + 2 * f * q * y) * u, 3.2 * u + 0.8, 0.2 + 0.3 * busy, busy > 0.1 ? hue : 'ink'); }
-          if (out < 1) comet(c, CX, 0, 20, y, SX, y, out, u, 'ink');
-          for (k = 0; k < 3; k++) { var part = trip - k * 0.13; if (part > 0 && part < 1) comet(c, SX, y, 20, y, CX, 0, part, u, hue); }
+          if (out < DRAINED) comet(c, CX, 0, 20, y, SX, y, out, u, 'ink');
+          for (k = 0; k < 3; k++) { var part = trip - k * 0.13; if (part > 0 && part < DRAINED) comet(c, SX, y, 20, y, CX, 0, part, u, hue); }
           var rang = (done - 0.26) / 0.2;
           if (rang > 0 && rang < 1) for (k = 0; k < 28; k++) { var ra = k * TURN / 28; stamp(c, (SX + Math.cos(ra) * (22 + 20 * rang)) * u, (y - 6 + Math.sin(ra) * (22 + 20 * rang)) * u, 4 * u + 0.6, 0.7 * (1 - rang), hue); }
           var gx = SX, gy = y - 6, on = done > 0.26 && done < 0.83 ? Math.sin((done - 0.26) / 0.57 * Math.PI) : 0;
@@ -479,19 +519,19 @@
           words(c, from[i][0], gx, y + 27, u);
         }
         // The chat: a lattice that turns slowly, inside a ring.
-        stamp(c, CX * u, 0, (160 + 80 * heat) * u, 0.5 + 0.4 * heat, latest);
+        chat(CX * u, 0, (150 + 30 * heat) * u, 0.5 + 0.4 * heat);
         stamp(c, CX * u, 0, 16 * u, 1, 'ink');
         var turn = still ? 0 : now * 0.0003;
-        for (k = 0; k < 6; k++) { var p = turn + k * TURN / 6; stamp(c, (CX + Math.cos(p) * 15) * u, Math.sin(p) * 15 * u, 8 * u, 0.95, k % 2 ? 'ink' : latest); }
-        for (k = 0; k < 52; k++) { var g = k * TURN / 52 - turn * 0.6; stamp(c, (CX + Math.cos(g) * 36) * u, Math.sin(g) * 36 * u, (k % 4 ? 4.6 : 7.4) * u + 0.6, 0.6 + 0.4 * heat, k % 4 ? latest : 'ink'); }
-        for (k = 0; k < 40; k++) { var o = k * TURN / 40 + turn * 0.3; stamp(c, (CX + Math.cos(o) * (46 + 16 * (1 - heat))) * u, Math.sin(o) * (46 + 16 * (1 - heat)) * u, 3 * u + 0.6, 0.35 * heat, latest); }
+        for (k = 0; k < 6; k++) { var p = turn + k * TURN / 6; if (k % 2) stamp(c, (CX + Math.cos(p) * 15) * u, Math.sin(p) * 15 * u, 8 * u, 0.95, 'ink'); else chat((CX + Math.cos(p) * 15) * u, Math.sin(p) * 15 * u, 8 * u, 0.95); }
+        for (k = 0; k < 52; k++) { var g = k * TURN / 52 - turn * 0.6; if (k % 4) chat((CX + Math.cos(g) * 36) * u, Math.sin(g) * 36 * u, 4.6 * u + 0.6, 0.6 + 0.4 * heat); else stamp(c, (CX + Math.cos(g) * 36) * u, Math.sin(g) * 36 * u, 7.4 * u + 0.6, 0.6 + 0.4 * heat, 'ink'); }
+        for (k = 0; k < 40; k++) { var o = k * TURN / 40 + turn * 0.3, wide2 = 40 + 24 * smooth(best * 5200 / 1100); chat((CX + Math.cos(o) * wide2) * u, Math.sin(o) * wide2 * u, 3 * u + 0.6, 0.35 * heat); }
         words(c, 'your chat', CX, 72, u);
         // The reply, written a word at a time under the chat, then cleared for the next.
         var wrote = (now / 5200 * 4 + 0.6) % 3, row, col;
         for (row = 0; row < 3; row++) for (col = 0; col < 9; col++) {
           if (row === 2 && col > 5) continue;
           var has = clamp((wrote - row) * 9 - col) * clamp((3 - wrote) * 6);
-          stamp(c, (CX - 34 + col * 8.5) * u, (90 + row * 11) * u, 5.8 * u + 0.6, 0.24 + 0.74 * has, has > 0.05 ? (col % 4 ? 'ink' : latest) : 'ink');
+          stamp(c, (CX - 34 + col * 8.5) * u, (90 + row * 11) * u, 5.8 * u + 0.6, 0.24 + 0.74 * has, 'ink');
         }
       }
     },
@@ -499,19 +539,25 @@
     // The chat asks one in white, and the answer comes back in the app's
     // color; two are always under way, half a turn apart.
     apps: {
-      build: function (r) { var hues = ['sky', 'lilac', 'mint', 'warm', 'rose'], out = []; for (var i = 0; i < 12; i++) out.push([hues[i % 5], Math.floor(r() * 4)]); return out; },
+      build: function (r) { var hues = ['sky', 'lilac', 'mint', 'warm', 'rose'], out = []; 
+        // Every app in the list, the same distance apart round the orbit: walk it in small steps and stop at each share.
+        var N = 17, STEPS = 1440, whole = 0, walk = [0], k, i;
+        for (k = 1; k <= STEPS; k++) { var a = (k - 0.5) * TURN / STEPS; whole += Math.sqrt(Math.pow(185 * Math.cos(a), 2) + Math.pow(112 * Math.sin(a), 2)); walk.push(whole); }
+        for (i = 0, k = 0; i < N; i++) { while (walk[k] < whole * i / N) k++; out.push([hues[i % 5], Math.floor(r() * 4), k * TURN / STEPS - Math.PI / 2]); }
+        return out;
+      },
       paint: function (c, apps, now, u, f) {
-        var N = apps.length, RX = 185, RY = 112, i, k, pulse = 0, tone = 'lilac', ring = -1;
-        stamp(c, 0, 0, 520 * u, 0.2, 'sky');
+        var N = apps.length, RX = 185, RY = 112, i, k, ring = -1;
+        pool(c, u, 0.24, 'sky');
         motes(c, now, u, 11);
         for (k = 0; k < 120; k++) { var o = k * TURN / 120; stamp(c, Math.cos(o) * RX * u, Math.sin(o) * RY * u, 2.6 * u + 0.6, 0.16, 'ink'); }
         for (i = 0; i < N; i++) {
-          var a = i * TURN / N - Math.PI / 2, x = Math.cos(a) * RX, y = Math.sin(a) * RY, hue = apps[i][0], on = 0, done = -1;
+          var a = apps[i][2], x = Math.cos(a) * RX, y = Math.sin(a) * RY, hue = apps[i][0], on = 0, done = -1;
           for (k = 0; k < 2; k++) {
-            var turn = now / 1900 + k * 0.5, who = (Math.floor(turn) * 5 + k * 6) % N;
+            var turn = now / 1900 + k * 0.5, who = (Math.floor(turn) * 5 + k * 8) % N;
             if (who === i) done = turn % 1;
           }
-          if (done >= 0) { on = Math.sin(done * Math.PI); if (done > 0.92) { pulse = (done - 0.92) / 0.08; tone = hue; } }
+          if (done >= 0) { on = smooth(Math.sin(done * Math.PI)); }
           for (k = 2; k < 12; k++) stamp(c, x * k / 14 * u, y * k / 14 * u, 3.2 * u + 0.8, 0.14 + 0.5 * on, on > 0.05 ? hue : 'ink');
           // An app: four lights in a square, as an icon is, one of them white.
           var s = 5 + 2 * on, shape = (i + apps[i][1]) % 4, big = (8 + 3 * on) * u;
@@ -533,9 +579,9 @@
             c.globalCompositeOperation = 'source-over';
             // A dark shadow under the logo lifts it off the glow; the colored one is its light.
             c.shadowColor = 'rgba(0, 0, 0, 0.7)'; c.shadowBlur = 3 * f.ratio; c.shadowOffsetY = 1.5 * f.ratio;
-            c.globalAlpha = 0.9 + 0.1 * on; c.drawImage(logos, i * 96, 0, 96, 96, px - lg / 2, py - lg / 2, lg, lg);
+            c.globalAlpha = (0.9 + 0.1 * on) * veil; c.drawImage(logos, i * 96 + 2, 2, 92, 92, px - lg / 2, py - lg / 2, lg, lg);
             c.shadowOffsetY = 0; c.shadowColor = PAINT[hue]; c.shadowBlur = (9 + 14 * on) * f.ratio;
-            c.globalAlpha = 0.35 + 0.4 * on; c.drawImage(logos, i * 96, 0, 96, 96, px - lg / 2, py - lg / 2, lg, lg);
+            c.globalAlpha = (0.35 + 0.4 * on) * veil; c.drawImage(logos, i * 96 + 2, 2, 92, 92, px - lg / 2, py - lg / 2, lg, lg);
             c.shadowBlur = 0; c.shadowColor = 'transparent';
             c.globalCompositeOperation = 'lighter';
           }
@@ -545,17 +591,23 @@
           else { for (k = 0; k < 8; k++) { var e8 = k * TURN / 8; stamp(c, (x + Math.cos(e8) * s * 1.6) * u, (y + Math.sin(e8) * s * 1.6) * u, big * 0.7, 0.95, k ? hue : 'ink'); } }
           // Lights stop at the logo's ring, never across the logo.
           var edge = 1 - 21 / Math.sqrt(x * x + y * y), ex = x * edge, ey = y * edge;
-          if (done >= 0 && done < 0.42) comet(c, 0, 0, x * 0.5, y * 0.5, ex, ey, done / 0.42, u, 'ink');
+          if (done >= 0 && done < 0.4 * DRAINED) comet(c, 0, 0, x * 0.5, y * 0.5, ex, ey, done / 0.4, u, 'ink');
           // It asks first: a small green ring opens on the way out as the request is allowed through.
           if (done >= 0.08 && done < 0.36) { var ok = Math.exp(-Math.pow((done - 0.21) / 0.07, 2)); for (k = 0; k < 14; k++) { var g8 = k * TURN / 14; stamp(c, (x * 0.5 + Math.cos(g8) * (7 + 5 * ok)) * u, (y * 0.5 + Math.sin(g8) * (7 + 5 * ok)) * u, 3.6 * u + 0.6, 0.9 * ok, 'mint'); } }
-          if (done > 0.5 && done < 0.92) comet(c, ex, ey, x * 0.5, y * 0.5, 0, 0, (done - 0.5) / 0.42, u, hue);
+          if (done > 0.48) comet(c, ex, ey, x * 0.5, y * 0.5, 0, 0, (done - 0.48) / 0.38, u, hue);
           // The answer being found: a small ring opens at the app.
           if (done > 0.36 && done < 0.6) { var w = (done - 0.36) / 0.24; for (k = 0; k < 16; k++) { var e = k * TURN / 16; stamp(c, (x + Math.cos(e) * (22 + 16 * w)) * u, (y + Math.sin(e) * (22 + 16 * w)) * u, 4 * u, 0.8 * (1 - w) * clamp(w * 6), hue); } }
         }
         // The list of names beside the picture lights the app at work.
-        if (!f.mini && !still) { var hot = -1; for (k = 0; k < 2; k++) { var t2 = now / 1900 + k * 0.5, d2 = t2 % 1; if (d2 > 0.3 && d2 < 0.95) hot = (Math.floor(t2) * 5 + k * 6) % N; if (hot >= 0) break; } nameApp(f, hot); }
+        if (!f.mini && !still) { var hot = -1; for (k = 0; k < 2; k++) { var t2 = now / 1900 + k * 0.5, d2 = t2 % 1; if (d2 > 0.3 && d2 < 0.95) hot = (Math.floor(t2) * 5 + k * 8) % N; if (hot >= 0) break; } nameApp(f, hot); }
         if (ring >= 0) for (k = 0; k < 40; k++) { var rb = k * TURN / 40; stamp(c, Math.cos(rb) * (34 + 44 * ring) * u, Math.sin(rb) * (34 + 44 * ring) * u, 4 * u + 0.6, 0.6 * (1 - ring), 'lilac'); }
-        stamp(c, 0, 0, (130 + 70 * pulse) * u, 0.5 + 0.4 * pulse, tone); stamp(c, 0, 0, 22 * u, 1, 'ink');
+        // The chat glows lilac. Each answer lands as a swell of its app's color, which outlasts that app's turn.
+        stamp(c, 0, 0, 130 * u, 0.5, 'lilac');
+        if (!still) for (k = 0; k < 2; k++) {
+          var t3 = now / 1900 + k * 0.5 - 0.86, since = (t3 - Math.floor(t3)) * 1900, whose = (((Math.floor(t3) * 5 + k * 8) % N) + N) % N;
+          stamp(c, 0, 0, (130 + 60 * smooth(since / 700)) * u, 0.7 * swell(since, 150, 330), apps[whose][0]);
+        }
+        stamp(c, 0, 0, 22 * u, 1, 'ink');
         for (k = 0; k < 44; k++) { var b = k * TURN / 44 + (still ? 0 : now * 0.00025); stamp(c, Math.cos(b) * 30 * u, Math.sin(b) * 30 * u, (k % 4 ? 4.4 : 7) * u + 0.6, 0.85, k % 4 ? 'lilac' : 'ink'); }
       }
     }
@@ -565,9 +617,9 @@
     own: {
       build: function () { return null; },
       paint: function (c, d, now, u, f) {
-        var X = -f.wide / 2 / u + 8, A = X + 6, B = X + 122, k, t = (now / 2600) % 1, go = t < 0.5 ? t * 2 : 2 - t * 2;
+        var X = -f.wide / 2 / u + 8, A = X + 6, B = X + 122, k, t = (now / 2600) % 1, go = smooth(Math.sin((t - 0.38) * TURN) * 0.75 + 0.5);
         dots(c, A, 0, B, 0, 16, u, 3, 0.25, 'ink');
-        var leg = t < 0.5 ? t * 2 : t * 2 - 1; leg = leg * leg * (3 - 2 * leg);
+        var leg = (t < 0.5 ? t * 2 : t * 2 - 1) * DRAINED;
         comet(c, t < 0.5 ? A : B, 0, (A + B) / 2, -14, t < 0.5 ? B : A, 0, leg, u * 0.7, t < 0.5 ? 'mint' : 'lilac');
         stamp(c, A * u, 0, 44 * u, 0.5 + 0.3 * (1 - go), 'mint'); stamp(c, B * u, 0, 44 * u, 0.5 + 0.3 * go, 'lilac');
         for (k = 0; k < 16; k++) { var a = k * TURN / 16; stamp(c, (A + Math.cos(a) * 11) * u, Math.sin(a) * 11 * u, 3.6 * u + 0.6, 0.85, 'mint'); stamp(c, (B + Math.cos(a) * 11) * u, Math.sin(a) * 11 * u, 3.6 * u + 0.6, 0.85, 'lilac'); }
@@ -580,7 +632,8 @@
       paint: function (c, d, now, u, f) {
         var X = -f.wide / 2 / u + 8, N = 20, t = (now / 9000) % 1, used = clamp(t / 0.8) * N, back = clamp((t - 0.86) / 0.1), k;
         for (k = 0; k < N; k++) {
-          var gone = clamp(used - k) * (1 - back);
+          // The refill runs along the row, first light to last.
+          var gone = clamp(used - k) * (1 - smooth((back * (N + 5) - k) / 5));
           stamp(c, (X + k * 7.2) * u, 0, (7.5 - 2.5 * gone) * u + 0.6, 1 - 0.78 * gone, gone > 0.5 ? 'ink' : 'sky');
           if (gone > 0 && gone < 1) stamp(c, (X + k * 7.2) * u, 0, 30 * u, 0.7 * (1 - gone), 'sky');
         }
@@ -627,12 +680,12 @@
       build: function (r) { var ball = [], i; for (i = 0; i < 46; i++) { var a = r() * TURN, d = Math.sqrt(r()) * 40; ball.push([Math.cos(a) * d, Math.sin(a) * d, r(), r() * TURN]); } return ball; },
       paint: function (c, ball, now, u) {
         var k, i, RX = 190, RY = 112, tones = ['lilac', 'sky', 'mint', 'mint', 'lilac', 'sky', 'mint', 'sky'], turn = now / 1500, who = Math.floor(turn) * 3 % 8, part = turn % 1, spin = still ? 0 : now * 0.00006;
-        stamp(c, 0, 0, 420 * u, 0.3, 'lilac');
+        pool(c, u, 0.3, 'lilac');
         for (k = 0; k < 90; k++) { var o = k * TURN / 90; stamp(c, Math.cos(o) * RX * u, Math.sin(o) * RY * u, 3 * u + 0.6, 0.22, 'ink'); if (k % 2) stamp(c, Math.cos(o) * RX * 0.56 * u, Math.sin(o) * RY * 0.56 * u, 2.6 * u + 0.6, 0.16, 'ink'); }
         for (i = 0; i < 8; i++) {
           var a = i * TURN / 8 + 0.4 + spin, x = Math.cos(a) * RX, y = Math.sin(a) * RY, hot = i === who ? Math.sin(part * Math.PI) : 0;
           stamp(c, x * u, y * u, (54 + 60 * hot) * u, 0.45 + 0.5 * hot, tones[i]); stamp(c, x * u, y * u, 13 * u, 1, 'ink');
-          if (hot > 0) { dots(c, x * 0.3, y * 0.3, x * 0.9, y * 0.9, 9, u, 4, 0.5 * hot, tones[i]); comet(c, part < 0.5 ? 0 : x, part < 0.5 ? 0 : y, x * 0.5, y * 0.5, part < 0.5 ? x : 0, part < 0.5 ? y : 0, part < 0.5 ? part * 2 : part * 2 - 1, u, part < 0.5 ? 'ink' : tones[i]); }
+          if (hot > 0) { dots(c, x * 0.3, y * 0.3, x * 0.9, y * 0.9, 9, u, 4, 0.5 * hot, tones[i]); comet(c, part < 0.5 ? 0 : x, part < 0.5 ? 0 : y, x * 0.5, y * 0.5, part < 0.5 ? x : 0, part < 0.5 ? y : 0, (part < 0.5 ? part * 2 : part * 2 - 1) * DRAINED, u, part < 0.5 ? 'ink' : tones[i]); }
         }
         for (k = 0; k < ball.length; k++) stamp(c, ball[k][0] * u, ball[k][1] * u, (6 + 8 * ball[k][2]) * u, 0.4 + 0.5 * Math.sin(now * 0.002 + ball[k][3]), k % 3 ? (k % 2 ? 'sky' : 'lilac') : 'rose');
         for (k = 0; k < 44; k++) { var rb = k * TURN / 44; stamp(c, Math.cos(rb) * 46 * u, Math.sin(rb) * 46 * u, 5 * u + 0.6, 0.85, k % 3 ? 'lilac' : 'rose'); }
@@ -644,7 +697,7 @@
       paint: function (c, rows, now, u) {
         var L = -200, R = 200, T = -130, B = 130, t = (now % 9000) / 9000, typed = t * 9.4, fade = still ? 1 : clamp((1 - t) * 14), i, k;
         if (still) typed = 9;
-        stamp(c, 0, 0, 520 * u, 0.22, 'lilac');
+        pool(c, u, 0.24, 'lilac');
         dots(c, L, T, R, T, 50, u, 3, 0.5, 'lilac'); dots(c, L, B, R, B, 50, u, 3, 0.5, 'lilac'); dots(c, L, T, L, B, 32, u, 3, 0.5, 'lilac'); dots(c, R, T, R, B, 32, u, 3, 0.5, 'lilac');
         dots(c, L, T + 30, R, T + 30, 50, u, 2.2, 0.2, 'lilac');
         stamp(c, (L + 20) * u, (T + 15) * u, 9 * u, 0.7, 'rose'); stamp(c, (L + 38) * u, (T + 15) * u, 9 * u, 0.7, 'warm'); stamp(c, (L + 56) * u, (T + 15) * u, 9 * u, 0.7, 'mint');
@@ -660,7 +713,7 @@
     // Free on your own models: the first price's picture, centred and drawn to this frame.
     mine: {
       build: function () { return null; },
-      paint: function (c, d, now, u) { var s = u * 3; stamp(c, 0, 0, 480 * u, 0.2, 'mint'); DRAW.own.paint(c, d, now, s, { wide: 144 * s }); }
+      paint: function (c, d, now, u) { var s = u * 3; pool(c, u, 0.22, 'mint'); DRAW.own.paint(c, d, now, s, { wide: 144 * s }); }
     }
   };
   function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
@@ -719,7 +772,7 @@
     else { shown = true; raf = requestAnimationFrame(voice); }
   })();
 
-  // The apps' own logos, one sheet of twelve, for the tags in the apps picture.
+  // The apps' own logos, one sheet, for the tags in the apps picture.
   var logos = new Image(), logosIn = false;
   logos.onload = function () { logosIn = true; if (still) pics.forEach(function (f) { if (f.wide) drawPic(f, 4200); }); };
   logos.src = '/assets/app-logos-2.svg';
@@ -730,10 +783,15 @@
     f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.small = canvas.classList.contains('pic-small'); f.mini = canvas.classList.contains('pic-mini');
     pics.push(f);
   });
+  // `now` is the time since its last frame; held still, the moment to show.
   function drawPic(f, now) {
     begin(f);
+    // Each picture keeps its own time, which runs only while it is on screen:
+    // its story starts when you reach it and waits when you scroll away.
+    if (!still) { enter(f, now); if (f.met) f.clock += now; now = f.clock; }
     f.ctx.translate(f.wide / 2, f.high / 2); tiny = !!f.mini;
     f.kind.paint(f.ctx, f.data, now, f.small ? f.high / 64 : Math.min(f.wide / 480, f.high / 320), f);
+    veil = 1;
   }
 
   // ── One clock for both pictures ──────────────────────────────────────
@@ -746,25 +804,34 @@
     last = now;
     if (forge && forge.seen && forge.wide) { drawForge(now, dt); any = true; }
     if (map && map.seen && map.wide) { drawMap(now, dt); any = true; }
-    pics.forEach(function (f) { if (f.seen && f.wide) { drawPic(f, now); any = true; } });
+    pics.forEach(function (f) { if (f.seen && f.wide) { drawPic(f, dt); any = true; } });
     if (any) frame = requestAnimationFrame(run); else last = 0;
   }
   function wake() { if (!still && !frame) { last = 0; frame = requestAnimationFrame(run); } }
   function place() {
     placeForge(); placeMap(); pics.forEach(fit);
     // A canvas is wiped when it is sized, so every picture is drawn once here, on screen or not.
-    if (!still) { var t0 = performance.now(); pics.forEach(function (f) { if (f.wide) drawPic(f, t0); }); if (map && map.wide) drawMap(t0, 0); return wake(); }
+    if (!still) { var t0 = performance.now(); pics.forEach(function (f) { if (f.wide) drawPic(f, 0); }); if (map && map.wide) drawMap(t0, 0); return wake(); }
     // Held still: both pictures at rest.
     if (forge && forge.wide) { for (var t = 0; t < 7; t++) post(4000, 300 + t * 260); drawForge(4000, 0); }
     if (map && map.wide) drawMap(4000, 0);
     pics.forEach(function (f) { if (f.wide) drawPic(f, 4200); });
   }
   place();
-  window.addEventListener('resize', place);
+  // A phone's bar sliding away counts as a resize. Nothing is redrawn unless a picture changed size.
+  window.addEventListener('resize', function () {
+    var changed = [forge, map].concat(pics).some(function (f) {
+      if (!f) return false;
+      var box = f.canvas.getBoundingClientRect();
+      return Math.abs(box.width - (f.wide || 0)) > 0.5 || Math.abs(box.height - (f.high || 0)) > 0.5;
+    });
+    if (changed) place();
+  });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
   if ('IntersectionObserver' in window) {
     [forge, map].concat(pics).forEach(function (f) {
       if (f) new IntersectionObserver(function (e) { f.seen = e[0].isIntersecting; wake(); }, { rootMargin: '80px' }).observe(f.canvas);
+      if (f && f !== forge) { var meet = new IntersectionObserver(function (e) { if (!e[0].isIntersecting) return; f.met = true; meet.disconnect(); wake(); }, { threshold: 0.4 }); meet.observe(f.canvas); }
     });
   }
   document.addEventListener('visibilitychange', wake);
@@ -816,6 +883,7 @@
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
   function clear() {
     timers.forEach(clearTimeout); timers = [];
+    [askEl, stepsEl].forEach(function (el) { if (el.getAnimations) el.getAnimations().forEach(function (a) { a.cancel(); }); });
     if (map) { map.packets = []; map.on = {}; }
     ids.forEach(function (id) { labels[id].classList.remove('on'); });
   }
@@ -828,8 +896,12 @@
     li.className = 'fade-in' + (done ? ' done' : '');
     var c = document.createElement('code'); c.textContent = code;
     li.appendChild(c); li.appendChild(document.createTextNode(' ' + text));
+    // The oldest line goes when a fifth comes, and the rest ease up into its place.
+    var top = stepsEl.lastElementChild && stepsEl.lastElementChild.getBoundingClientRect().top, kept = stepsEl.lastElementChild;
     stepsEl.appendChild(li);
     while (stepsEl.children.length > 4) stepsEl.removeChild(stepsEl.firstChild);
+    var by = kept ? top - kept.getBoundingClientRect().top : 0;
+    if (Math.abs(by) > 1 && stepsEl.animate) stepsEl.animate({ transform: ['translateY(' + by + 'px)', 'none'] }, { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
 
   function typeAsk(value, done) {
@@ -845,8 +917,10 @@
   }
 
   var scene = 0, running = false, armed = false, seen = true;
+  function hush() { [askEl, stepsEl].forEach(function (el) { if (el.animate) el.animate({ opacity: [1, 0] }, { duration: 380, easing: 'ease-in', fill: 'forwards' }); }); }
   function play() {
     var s = SCENES[scene];
+    clear();
     stepsEl.textContent = '';
     typeAsk(s.ask, function () {
       beat();
@@ -854,19 +928,21 @@
       s.steps.forEach(function (st) {
         var id = st.to || st.from;
         later(function () {
-          light(id, true);
+          // A model lights when work reaches it, or as it sends its own back.
           if (st.to) send(null, id, 850);
-          else send(id, null, 850);
+          else { light(id, true); send(id, null, 850); }
         }, t);
         later(function () {
-          if (st.from) beat();
+          if (st.from) beat(); else light(id, true);
           addLine(st.to ? 'To ' + NAMES[id] : 'From ' + NAMES[id], st.text);
         }, t + 850);
-        later(function () { light(id, false); }, t + 1300);
+        later(function () { light(id, false); }, t + (st.to ? 1900 : 1200));
         t += 1350;
       });
       later(function () { addLine('To you', s.done, true); beat(); }, t + 200);
-      later(function () { scene = (scene + 1) % SCENES.length; play(); }, t + 4200);
+      // The old words fade before the next ask is typed.
+      later(hush, t + 3900);
+      later(function () { scene = (scene + 1) % SCENES.length; play(); }, t + 4320);
     });
   }
 
@@ -878,5 +954,6 @@
     new IntersectionObserver(function (e) { seen = e[0].isIntersecting; seen ? start() : stop(); }, { threshold: 0.15 }).observe(graph);
   }
   document.addEventListener('visibilitychange', function () { document.hidden ? stop() : start(); });
+  setTimeout(function () { if (seen) hush(); }, 2580);
   setTimeout(function () { armed = true; scene = 1; start(); }, 3000);
 })();
