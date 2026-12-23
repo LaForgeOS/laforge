@@ -495,6 +495,8 @@ test.describe('Sign-in window', () => {
   });
 
   test('opened from the voice screen, gives its reactor back as it was', async ({ page }) => {
+    // WebKit on Linux has no speech recognition, and so no Start here.
+    await page.addInitScript(() => { window.SpeechRecognition = window.webkitSpeechRecognition = class { start() {} stop() {} abort() {} }; });
     await waitForApp(page);
     await page.locator('.auth-modal-close').click();
     await page.evaluate(() => { location.hash = '#/voice'; });
