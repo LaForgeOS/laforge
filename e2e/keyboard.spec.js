@@ -121,3 +121,33 @@ test('the search pop-up\'s field has no box of its own, in any theme', async ({ 
     expect(await connectors.evaluate((el) => { const s = getComputedStyle(el); return s.borderTopStyle + ' ' + s.outlineStyle; }), t).toBe('none none');
   }
 });
+
+test("the context ring's words open in the prompt's own row, on one line, in every theme", async ({ page }) => {
+  onlyAt('desktop');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('./');
+  const ring = page.locator('#nc-ctx');
+  await ring.waitFor({ state: 'visible', timeout: 30000 });
+  const themes = await page.evaluate(() => Theme.list().map(t => t.id));
+  for (const id of themes) {
+    await page.mouse.move(5, 5);
+    // The theme's own font first: its arrival changes the model's width.
+    await page.evaluate(async (t) => {
+      Theme.set(t);
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await document.fonts.ready;
+    }, id);
+    const at = () => page.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const words = document.querySelector('.nc-ctx-text > span');
+      return { row: box('.nc-toolbar').height, model: Math.round(box('.nc-model').left), modelW: Math.round(box('.nc-model').width),
+        inRow: box('.nc-ctx-text').top >= box('.nc-toolbar').top && box('.nc-ctx-text').bottom <= box('.nc-toolbar').bottom,
+        shown: words.clientWidth > 0 && words.scrollWidth <= words.clientWidth + 1 };
+    });
+    await expect.poll(async () => (await at()).shown, { message: `${id} at rest` }).toBe(false);
+    const rest = await at();
+    await ring.locator('svg').hover();
+    await expect.poll(async () => (await at()).shown, { message: `${id} hovered` }).toBe(true);
+    expect({ id, ...(await at()) }).toEqual({ id, ...rest, inRow: true, shown: true });
+  }
+});

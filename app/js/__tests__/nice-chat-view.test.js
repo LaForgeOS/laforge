@@ -1979,13 +1979,13 @@ describe('NiceChatView context meter', () => {
   it('shows how full the window is, as an estimate, and follows the draft', () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
-    expect(ring().getAttribute('aria-label')).toMatch(/^Context window: about 0% full · about \d+ of 500k text tokens$/);
+    expect(ring().getAttribute('aria-label')).toMatch(/^Context under 1% full · about \d+ of 500k tokens$/);
     type('x'.repeat(400000));
-    expect(ring().getAttribute('aria-label')).toBe('Context window: about 20% full · about 100k of 500k text tokens');
+    expect(ring().getAttribute('aria-label')).toBe('Context 20% full · about 100k of 500k tokens');
     expect(ring().classList.contains('is-ok')).toBe(true);
     type('x'.repeat(1700000));
     expect(ring().classList.contains('is-busy')).toBe(true);
-    expect(el.querySelector('.nc-ctx-tip').textContent).toBe(ring().getAttribute('aria-label'));
+    expect(ring().getAttribute('aria-label').startsWith(el.querySelector('.nc-ctx-text').textContent)).toBe(true);
   });
 
   it("keeps the provider's count of a reply's input and starts from it", async () => {
@@ -1997,7 +1997,7 @@ describe('NiceChatView context meter', () => {
     await flush();
     const [chat] = ChatStore.chats();
     expect(ChatStore.messages(chat.id).at(-1).inputTokens).toBe(480000);
-    expect(ring().getAttribute('aria-label')).toMatch(/^Context window: 96% full · 480k of 500k text tokens$/);
+    expect(ring().getAttribute('aria-label')).toMatch(/^Context 96% full · 480k of 500k tokens$/);
     expect(ring().classList.contains('is-stop')).toBe(true);
   });
 });

@@ -60,20 +60,21 @@ describe('ContextMeter levels and words', () => {
   });
 
   it("says how full in the model's text tokens, and marks an estimate", () => {
-    expect(ContextMeter.label({ used: 375000, window: 475000, ratio: 375000 / 475000, exact: true })).toBe('Context window: 79% full · 375k of 475k text tokens');
-    expect(ContextMeter.label({ used: 1200, window: 1048576, ratio: 1200 / 1048576, exact: false })).toBe('Context window: about 0% full · about 1.2k of 1.05M text tokens');
+    expect(ContextMeter.label({ used: 375000, window: 475000, ratio: 375000 / 475000, exact: true })).toBe('Context 79% full · 375k of 475k tokens');
+    expect(ContextMeter.label({ used: 1200, window: 1048576, ratio: 1200 / 1048576, exact: false })).toBe('Context under 1% full · about 1.2k of 1.05M tokens');
   });
 
   it('shortens counts', () => {
     expect([999, 1234, 12345, 375000, 1000000, 1048576, 10000000].map(ContextMeter.short)).toEqual(['999', '1.2k', '12k', '375k', '1M', '1.05M', '10M']);
   });
 
-  it('draws a focusable ring whose label matches its tooltip, with a dot only past 80%', () => {
+  it('draws a focusable ring whose label starts with its words, with a dot only past 80%', () => {
     const box = document.createElement('div');
     box.innerHTML = ContextMeter.html({ used: 90, window: 100, ratio: 0.9, exact: true });
     const b = box.querySelector('button.nc-ctx');
     expect(b.classList.contains('is-busy')).toBe(true);
-    expect(b.getAttribute('aria-label')).toBe(box.querySelector('.nc-ctx-tip').textContent);
+    expect(b.querySelector('.nc-ctx-text').textContent).toBe('Context 90% full');
+    expect(b.getAttribute('aria-label')).toBe('Context 90% full · 90 of 100 tokens');
     expect(box.querySelector('.nc-ctx-dot')).not.toBeNull();
     box.innerHTML = ContextMeter.html({ used: 10, window: 100, ratio: 0.1, exact: true });
     expect(box.querySelector('.nc-ctx-dot')).toBeNull();
