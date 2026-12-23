@@ -90,6 +90,30 @@
   --bg-pattern:   radial-gradient(circle, rgba(15,82,186,0.06) 1px, transparent 1px);
 }
 
+/* NICE dark, the look the app starts in. nice.js sets these same values on
+   <html> (THEMES); here they color the page until it has run, so the app
+   doesn't open white and turn black. A test keeps the two lists alike. */
+[data-theme="nice-dark"] {
+  --bg:          #0a0a0a;
+  --bg2:         #141414;
+  --bg-alt:      #141414;
+  --surface:     #141414;
+  --surface2:    #1f1f1f;
+  --border:      rgba(255,255,255,0.08);
+  --border-hi:   #404040;
+  --accent:      #fafafa;
+  --accent2:     #e5e5e5;
+  --text:        #fafafa;
+  --fg:          #fafafa;
+  --text-muted:  #a3a3a3;
+  --text-dim:    #737373;
+  --glow:        none;
+  --glow-hi:     none;
+  --panel-bg:    rgba(20,20,20,0.92);
+  --panel-border: rgba(255,255,255,0.08);
+  --nav-bg:      rgba(10,10,10,0.92);
+}
+
 /* Indicator dots — the only place NICE allows color. Small circles that
    carry a meaning; each value keeps at least 3:1 against both white and
    black. NICE-only: every use reads `var(--dot-go, <its old color>)`, so
