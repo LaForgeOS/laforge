@@ -968,6 +968,76 @@
         for (var k = 0; k < 3; k++) { var on = smooth((t - 1700 - k * 300) / 260) * (1 - smooth((t - 5400) / 500)), pop = swell(t - 1700 - k * 300, 140, 500); aura(c, 5 + k * 5.4, 12, 10 + 9 * pop, u, 0.85 * on, 'sky'); aura(c, 5 + k * 5.4, 12, 4.4, u, on, 'ink'); }
       }
     },
+    // The five reasons, drawn the same way.
+    // Check it: under a lens, a bit of code is read, a mark at a time.
+    'why-check': {
+      build: function () { return { lens: ring(-3, -3, 12.5, 28), grip: trace([[7.5, 7.5], [15, 15]], 2.4), code: [trace([[-7, -7], [-11, -3], [-7, 1]], 1.9), trace([[-4.5, 2.5], [-1.5, -8.5]], 2.2), trace([[1, -7], [5, -3], [1, 1]], 1.9)] }; },
+      paint: function (c, d, now, u) {
+        var t = now % 5600, by = 0.07 * Math.sin(now * 0.0011), at = function (pts) { return turned(pts, 15, 15, by); };
+        aura(c, 0, 0, 62, u, 0.34, 'sky'); aura(c, -3, -3, 34, u, 0.42, 'sky');
+        lit(c, at(d.lens), u, 0.95, 'sky', now / 6000 % 1); lit(c, at(d.grip), u, 0.95, 'sky');
+        d.code.forEach(function (pts, i) {
+          var on = still ? 1 : smooth((t - 700 - i * 650) / 300) * (1 - smooth((t - 4700) / 600)), pop = swell(t - 700 - i * 650, 160, 500);
+          if (!still) aura(c, -7.5 + i * 4.7, -3, 18, u, 0.7 * pop, 'sky');
+          lit(c, at(pts), u, 0.4 + 0.6 * on, on > 0.5 ? 'ink' : 'sky');
+        });
+      }
+    },
+    // More eyes: an eye looks one way, then the other, and blinks.
+    'why-eyes': {
+      build: function () { var lid = [], k; for (k = 0; k <= 14; k++) lid.push([-17 + 34 * k / 14, Math.pow(Math.sin(Math.PI * k / 14), 0.85) * 11]); return { lid: lid, iris: ring(0, 0, 5, 12) }; },
+      paint: function (c, d, now, u) {
+        var t = now % 8000, look = 4.5 * (smooth((t - 900) / 500) - 2 * smooth((t - 3000) / 700) + smooth((t - 5400) / 500)), shut = 0, wide, spark = now / 6000 % 1;
+        [6300, 6750].forEach(function (at) { shut = Math.max(shut, smooth((t - at) / 120) * (1 - smooth((t - at - 170) / 190))); });
+        wide = 1 - 0.94 * shut;
+        aura(c, 0, 0, 62, u, 0.34, 'rose'); aura(c, look, 0, 24, u, 0.6 * wide, 'rose');
+        // Both lids as one run of lights, so the spark goes all the way round.
+        lit(c, d.lid.map(function (p) { return [p[0], -p[1] * wide]; }).concat(d.lid.slice(1, -1).reverse().map(function (p) { return [p[0], p[1] * wide]; })), u, 0.95, 'rose', spark);
+        lit(c, d.iris.map(function (p) { return [p[0] + look, p[1] * wide]; }), u, 0.85 * wide, 'ink');
+        aura(c, look, 0, 9, u, 0.9 * wide, 'rose'); aura(c, look, 0, 4.6, u, wide, 'ink');
+      }
+    },
+    // No lock-in: a padlock springs open, and stays open a good while.
+    'why-free': {
+      build: function () { var bow = [], k; for (k = 0; k <= 8; k++) bow.push([-Math.cos(Math.PI * k / 8) * 7.5, -7 - Math.sin(Math.PI * k / 8) * 7.5]); return { box: trace([[-12, -1], [12, -1], [14, 1], [14, 13], [12, 15], [-12, 15], [-14, 13], [-14, 1], [-12, -1]], 2.8), bow: trace([[-7.5, -2], [-7.5, -7]], 2.6).slice(0, -1).concat(bow, trace([[7.5, -7], [7.5, -2]], 2.6).slice(1)) }; },
+      paint: function (c, d, now, u) {
+        var t = now % 7500, open = smooth((t - 900) / 450) * (1 - smooth((t - 6500) / 600)), pop = swell(t - 1050, 140, 800);
+        aura(c, 0, 3, 62, u, 0.32 + 0.25 * pop, 'mint');
+        // It lifts, then swings on its left leg.
+        lit(c, turned(d.bow, -7.5, -2, -0.5 * open).map(function (p) { return [p[0], p[1] - 1.5 * open]; }), u, 0.95, 'mint');
+        lit(c, d.box, u, 0.95, 'mint', now / 7000 % 1);
+        aura(c, 0, 6, 15 + 18 * pop, u, 0.85, 'mint'); lit(c, [[0, 5], [0, 7.6], [0, 10.2]], u, 0.9, 'ink');
+      }
+    },
+    // Improves in the open: a fix leaves its branch and joins the main line, which glows.
+    'why-merge': {
+      build: function () { var arm = [], k, q; for (k = 1; k < 9; k++) { q = k / 9; arm.push([8 - 17 * q * q, -4.5 + 8.5 * q * q * (3 - 2 * q)]); } return { top: ring(-9, -12, 3.6, 9), foot: ring(-9, 12, 3.6, 9), side: ring(12, -5, 3.6, 9), line: trace([[-9, -7], [-9, 7]], 2.5), arm: arm }; },
+      paint: function (c, d, now, u) {
+        var t = now % 5200, go = clamp((t - 700) / 1300), home = swell(t - 1950, 160, 900), at = smooth(go) * (d.arm.length - 1), i = Math.floor(at), p = d.arm[i], q = d.arm[Math.min(i + 1, d.arm.length - 1)], x = p[0] + (q[0] - p[0]) * (at - i), y = p[1] + (q[1] - p[1]) * (at - i);
+        aura(c, 0, 0, 62, u, 0.34 + 0.2 * home, 'lilac');
+        lit(c, d.line, u, 0.95, 'lilac'); lit(c, d.arm, u, 0.7, 'lilac');
+        lit(c, d.top, u, 0.95, 'lilac', now / 4000 % 1); lit(c, d.foot, u, 0.95, 'lilac', now / 4000 % 1); lit(c, d.side, u, 0.95, 'mint', now / 4000 % 1);
+        aura(c, 12, -5, 12 + 12 * swell(t - 300, 200, 500), u, 0.8, 'mint');
+        if (go > 0 && go < 1) { aura(c, x, y, 17, u, 0.9, 'mint'); aura(c, x, y, 5.5, u, 1, 'ink'); }
+        // It runs down the main line and lands at its foot.
+        var down = clamp((t - 2000) / 600); if (down > 0 && down < 1) { aura(c, -9, 4 + 8 * down, 15, u, 0.9, 'mint'); aura(c, -9, 4 + 8 * down, 5, u, 1, 'ink'); }
+        aura(c, -9, 12, 10 + 16 * swell(t - 2550, 160, 900), u, 0.85, 'mint'); aura(c, -9, -12, 9, u, 0.7, 'lilac');
+      }
+    },
+    // Your choice: three sliders, each moved to where you like it.
+    'why-pick': {
+      build: function () { return [-10, 0, 10].map(function (y) { return trace([[-16, y], [16, y]], 2.9); }); },
+      paint: function (c, d, now, u) {
+        var t = now % 9000, set = [[-8, 9, 1], [7, -5, -11], [-2, -11, 8]];
+        aura(c, 0, 0, 62, u, 0.32, 'warm');
+        d.forEach(function (row, i) {
+          var s = set[i], y = row[0][1], a = smooth((t - 700 - i * 500) / 700), b = smooth((t - 3700 - i * 500) / 700), z = smooth((t - 6700 - i * 500) / 700);
+          var x = s[0] + (s[1] - s[0]) * a + (s[2] - s[1]) * b + (s[0] - s[2]) * z, moving = 4 * (a * (1 - a) + b * (1 - b) + z * (1 - z));
+          row.forEach(function (p) { if (Math.abs(p[0] - x) > 4.4) lit(c, [p], u, p[0] < x ? 0.95 : 0.4, 'warm'); });
+          aura(c, x, y, 13 + 7 * moving, u, 0.9, 'warm'); lit(c, ring(x, y, 3, 8), u, 0.9, 'warm'); aura(c, x, y, 4.6, u, 1, 'ink');
+        });
+      }
+    },
     // Free on your own models: the first price's picture, centred and drawn to this frame.
     mine: {
       build: function () { return null; },

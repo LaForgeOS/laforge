@@ -770,10 +770,8 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .why > .section-head { margin-inline: auto; text-align: center; }
 .why > .section-head p { margin-inline: auto; }
 .pic-open { aspect-ratio: auto; height: clamp(240px, 32vw, 400px); margin-bottom: clamp(12px, 2vw, 28px); }
-.rows > li { grid-template-columns: 92px minmax(0, .9fr) minmax(0, 1.35fr); }
-.rows .num { display: inline-flex; align-items: center; gap: 14px; }
-.rows .ico { width: 28px; height: 28px; transition: stroke .3s; }
-.rows > li:hover .ico { stroke: #fff; }
+.rows > li { grid-template-columns: 52px minmax(0, .9fr) minmax(0, 1.35fr) 40px; }
+.rows > li > .pic-ask { grid-column: 4; grid-row: 1; align-self: center; }
 .open-grid h3 { display: flex; align-items: center; gap: 12px; }
 .open-grid h3 .ico { width: 26px; height: 26px; }
 .rights { gap: 14px; }
@@ -786,17 +784,21 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .repo code { min-width: 0; }
 .note:has(.ico) { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; }
 .note .ico { margin-top: .16em; }
-/* Each question has a small picture in light at its right (home.js). The canvas
+/* Each reason and each question has a small picture in light at its right (home.js). The canvas
    is twice the room it takes, so the glow around the drawing has space to fade. */
 .faq .powers li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; align-content: start; padding-top: 18px; }
 .faq .powers h3 { margin: 0; }
 .faq .powers p { grid-column: 1 / -1; margin-top: 6px; }
 .pic-ask { width: 80px; height: 80px; margin: -20px -16px -20px -24px; aspect-ratio: auto; pointer-events: none; opacity: .72; transition: opacity .4s; }
-.faq .powers li:hover .pic-ask { opacity: 1; }
+.faq .powers li:hover .pic-ask, .rows > li:hover .pic-ask { opacity: 1; }
 /* Their glow reaches a little into the page's margin, where main would cut it. Nothing else on this page is wider than main. */
 main:has(.pic-ask) { overflow-x: visible; }
-@media (max-width: 980px) { .rows > li { grid-template-columns: 76px minmax(0, 1fr); } }
+@media (max-width: 980px) { .rows > li { grid-template-columns: 52px minmax(0, 1fr) 40px; } .rows > li > p { grid-column: 2 / -1; } .rows > li > .pic-ask { grid-column: 3; } }
 @media (max-width: 700px) { .repo li { grid-template-columns: 22px 5.2em minmax(0, 1fr); } }
-@media (max-width: 620px) { .rows > li { grid-template-columns: minmax(0, 1fr); gap: 10px; } .rows .num { margin-bottom: 4px; } }
+@media (max-width: 620px) {
+  .rows > li { grid-template-columns: minmax(0, 1fr) 40px; gap: 10px 12px; }
+  .rows > li > p { grid-column: 1 / -1; }
+  .rows > li > .pic-ask { grid-column: 2; grid-row: 1 / span 2; }
+}
 /* Its closing picture, over the last line. */
 .pic-yours { aspect-ratio: auto; height: clamp(220px, 27vw, 340px); margin-bottom: clamp(16px, 2.4vw, 32px); }
