@@ -307,14 +307,6 @@ const ThemesView = (() => {
     }).observe(art);
   }
 
-  // On a phone the cards are one row, swiped: it opens on the one in use.
-  function _center(wrap) {
-    const row = wrap.querySelector('.tcg-grid');
-    if (!row || row.scrollWidth <= row.clientWidth) return;
-    const card = row.querySelector('.tcg.active');
-    if (card) row.scrollLeft += card.getBoundingClientRect().left + card.offsetWidth / 2 - (row.getBoundingClientRect().left + row.clientWidth / 2);
-  }
-
   function _bind(el, head) {
     // Bound on the page's own wrap, which every render replaces.
     const wrap = el.querySelector('.themes-wrap');
@@ -331,7 +323,6 @@ const ThemesView = (() => {
     });
     _bindTilt(wrap);
     _fitCores(wrap);
-    _center(wrap);
     head?.querySelectorAll('.intg-view-toggle [data-view]').forEach(b => b.addEventListener('click', () => {
       if (_view === b.dataset.view) return;
       _view = b.dataset.view;

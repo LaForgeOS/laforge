@@ -184,26 +184,22 @@ test("the context ring's words open in the prompt's own row, on one line, in eve
   }
 });
 
-test('on a phone the theme cards are one row, opened on the one in use, and a swipe picks nothing', async ({ page }) => {
+test('on a phone the theme cards are stacked, one to a row, the width of the page', async ({ page }) => {
   onlyAt('desktop');
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.route(/supabase\.co\//, route => route.abort());
   await page.goto('./#/themes');
   await ready(page);
-  await page.locator('.tcg').first().waitFor();
-  await page.evaluate(() => Theme.set('hal-9000'));
-  const at = () => page.evaluate(() => {
-    const row = document.querySelector('.tcg-grid'), cards = [...row.querySelectorAll('.tcg')], mid = innerWidth / 2;
-    const nearest = cards.reduce((a, b) => (Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - mid) < Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - mid) ? b : a));
-    const r = nearest.getBoundingClientRect();
-    return { rows: new Set(cards.map(c => Math.round(c.getBoundingClientRect().top))).size, id: nearest.dataset.themeCard, off: Math.abs(Math.round(r.left + r.width / 2 - mid)) <= 1,
-      edges: [Math.round(row.getBoundingClientRect().left), Math.round(row.getBoundingClientRect().right)], pageScrolls: document.documentElement.scrollWidth > innerWidth };
-  });
-  await expect.poll(at).toEqual({ rows: 1, id: 'hal-9000', off: true, edges: [0, 390], pageScrolls: false });
-  // The first and last can be brought to the middle too.
-  for (const [x, id] of [[0, 'nice'], [99999, '16bit']]) {
-    await page.evaluate((to) => { document.querySelector('.tcg-grid').scrollLeft = to; }, x);
-    await expect.poll(at).toMatchObject({ id, off: true });
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator('.tcg').first().waitFor();
+    await expect.poll(() => page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.tcg')].map(c => c.getBoundingClientRect());
+      const page_ = document.querySelector('.themes-wrap').getBoundingClientRect();
+      return {
+        rows: new Set(cards.map(c => Math.round(c.top))).size, cards: cards.length,
+        fill: cards.every(c => Math.abs(c.left - page_.left) <= 1 && Math.abs(c.right - page_.right) <= 1),
+        scrollsSideways: document.documentElement.scrollWidth > innerWidth,
+      };
+    })).toEqual({ rows: 12, cards: 12, fill: true, scrollsSideways: false });
   }
-  expect(await page.evaluate(() => location.hash)).toBe('#/themes');
 });

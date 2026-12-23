@@ -4869,23 +4869,13 @@ html:not([data-theme]) .app-main,
 .theme-tone { width:16px; height:16px; flex-shrink:0; }
 .intg-list-name .theme-tone { width:13px; height:13px; vertical-align:-2px; color:var(--text-muted); }
 
-@media (max-width:640px) { .themes-wrap { --deck-bleed:24px; } } /* out to the screen's edges */
-/* The deck: three or four to a row, two in a narrow window, and on a phone
-   one row to swipe, each card nearly the screen's width with the next one
-   showing at its edge. Twelve cards fill every one of these. */
+/* The deck: three or four to a row, two in a narrow window, and one on a
+   phone, as wide as the screen allows. Twelve cards fill every one of these. */
 .themes-wrap { container:themes / inline-size; }
 .tcg-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:18px; }
 @container themes (min-width:1120px) { .tcg-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
 @container themes (max-width:760px) { .tcg-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-@container themes (max-width:560px) {
-  .tcg-grid {
-    --card:min(80cqi, 320px);
-    display:flex; gap:14px; margin-inline:calc(50% - 50cqi - var(--deck-bleed, 0px)); padding:6px calc(50cqi + var(--deck-bleed, 0px) - var(--card) / 2);
-    overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scrollbar-width:none;
-  }
-  .tcg-grid::-webkit-scrollbar { display:none; }
-  .tcg-grid .tcg { flex:0 0 var(--card); scroll-snap-align:center; }
-}
+@container themes (max-width:500px) { .tcg-grid { grid-template-columns:minmax(0, 400px); justify-content:center; } }
 
 /* A trading card, in its theme's colors (--c-*, from the view) whatever
    theme is on. From the outside in: a frame worked in the theme's own
