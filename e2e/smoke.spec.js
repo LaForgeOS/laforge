@@ -461,6 +461,17 @@ test.describe('Sign-in page', () => {
     expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
     await button.click();
     await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
+    // Its fields and buttons are pills of one height, signing in or up.
+    const pills = () => page.locator('.auth-card').evaluate(card => [...card.querySelectorAll('input:not([type="checkbox"]), .auth-submit, [data-oauth]')]
+      .filter(n => n.getClientRects().length)
+      .map(n => ({ h: n.offsetHeight, round: parseFloat(getComputedStyle(n).borderTopLeftRadius) >= n.offsetHeight / 2 - 1 })));
+    const signIn = await pills();
+    expect(signIn).toHaveLength(6);
+    expect(signIn.every(x => x.h === 48 && x.round)).toBe(true);
+    if (phone) await page.keyboard.press('Escape');
+    await page.locator('.auth-tab[data-tab="signup"]').dispatchEvent('click');
+    await expect(page.getByRole('heading', { level: 1, name: 'Create your La Forge account' })).toBeAttached();
+    expect((await pills()).every(x => x.h === 48 && x.round)).toBe(true);
     // Every other page has its row and the strip back.
     await page.evaluate(() => { location.hash = '#/settings'; });
     await expect(page.locator('#app-page-head')).toBeVisible();

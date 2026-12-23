@@ -32,8 +32,8 @@ const AuthModal = (() => {
         <p class="auth-sub">${_esc(message || 'Sign in to continue')}</p>
 
         <div class="auth-tabs">
-          <button class="auth-tab active" data-tab="signin">Sign in</button>
-          <button class="auth-tab" data-tab="signup">Sign up</button>
+          <button type="button" class="auth-tab active" data-tab="signin" aria-pressed="true">Sign in</button>
+          <button type="button" class="auth-tab" data-tab="signup" aria-pressed="false">Sign up</button>
         </div>
 
         <form class="auth-form" id="am-form-signin">
@@ -93,8 +93,6 @@ const AuthModal = (() => {
             Sign up with GitHub
           </button>
         </form>
-
-        <div class="auth-footer">${Terminology.pick('Encrypted connection · TLS 1.3', 'TRANSMISSION ENCRYPTED &mdash; TLS 1.3')}</div>
       </div>
     `;
 
@@ -131,7 +129,7 @@ const AuthModal = (() => {
 
     _overlay.querySelectorAll('.auth-tab').forEach(tab => {
       tab.addEventListener('click', () => {
-        _overlay.querySelectorAll('.auth-tab').forEach(t => t.classList.toggle('active', t === tab));
+        _overlay.querySelectorAll('.auth-tab').forEach(t => { t.classList.toggle('active', t === tab); t.setAttribute('aria-pressed', String(t === tab)); });
         document.getElementById('am-form-signin').style.display = tab.dataset.tab === 'signin' ? '' : 'none';
         document.getElementById('am-form-signup').style.display = tab.dataset.tab === 'signup' ? '' : 'none';
         document.getElementById('am-heading').textContent = HEADINGS[tab.dataset.tab] || HEADINGS.signin;
@@ -337,7 +335,6 @@ const AuthModal = (() => {
           <div class="auth-error" id="am-rs-error"></div>
           <button type="submit" class="auth-submit" id="am-rs-btn">Update password</button>
         </form>
-        <div class="auth-footer">${Terminology.pick('Encrypted connection · TLS 1.3', 'TRANSMISSION ENCRYPTED &mdash; TLS 1.3')}</div>
       </div>
     `;
     document.body.appendChild(_overlay);

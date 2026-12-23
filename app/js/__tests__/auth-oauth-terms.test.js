@@ -181,10 +181,13 @@ describe('AuthModal — the heading and the password minimum', () => {
   const tab = (t) => document.querySelector(`.auth-tab[data-tab="${t}"]`).click();
   const heading = () => document.getElementById('am-heading').textContent;
 
-  it('names what each tab does', () => {
+  it('names what each tab does, and says which is on', () => {
+    const on = () => [...document.querySelectorAll('.auth-tab[aria-pressed="true"]')].map(t => t.dataset.tab);
     expect(heading()).toBe('Sign in to La Forge');
+    expect(on()).toEqual(['signin']);
     tab('signup');
     expect(heading()).toBe('Create your La Forge account');
+    expect(on()).toEqual(['signup']);
     tab('signin');
     expect(heading()).toBe('Sign in to La Forge');
   });
