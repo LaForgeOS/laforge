@@ -22,9 +22,27 @@ describe("a reply's type", () => {
     }
   });
 
+  it('reads the same in Code, which sets its own message color later on', () => {
+    expect(css).toMatch(/:is\(\.code-msg\.code-msg-assistant, \.nc-md\) \{ color:var\(--prose, var\(--text\)\);/);
+  });
+
   it('is not thickened by macOS, and its bold stops at 600', () => {
     expect(css).toMatch(/^body \{ -webkit-font-smoothing:antialiased;/m);
-    expect(css).toMatch(/\.nc-md\) :is\(strong, \.monitor-h\) \{[^}]*font-weight:var\(--fw-medium\)/);
-    expect(css).toMatch(/--fw-medium: +600;/);
+    expect(css).toMatch(/\.nc-md\) :is\(strong, \.monitor-h\) \{[^}]*font-weight:var\(--fw-bold\)/);
+    expect(css).toMatch(/^b, strong, th \{ font-weight: var\(--fw-bold\); \}/m);
+    expect(css).toMatch(/--fw-bold: +600;/);
+  });
+
+  it('is one step lighter through the whole app, except LCARS, whose font has no weight between', () => {
+    expect(css).toMatch(/--fw-medium: +500;/);
+    expect(css).toMatch(/^\[data-theme="lcars"\] \{ --fw-medium:600; --fw-bold:700; \}/m);
+  });
+
+  it('gives links their color on the other pages too, and leaves the sign-in window quiet', () => {
+    expect(css).toMatch(/a:not\(\[class\]\) \{ color:var\(--link\)/);
+    expect(css).toMatch(/\.auth-modal-overlay a:not\(\[class\]\) \{ color:var\(--text\); \}/);
+    for (const link of ['.link', '.wallet-usage-link', '.monitor-link']) {
+      expect(css.slice(css.indexOf('\n' + link + ' {')).split('}')[0], link).toContain('color:var(--link,');
+    }
   });
 });
