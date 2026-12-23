@@ -786,33 +786,15 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .repo code { min-width: 0; }
 .note:has(.ico) { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; }
 .note .ico { margin-top: .16em; }
-/* Each question has a small faint drawing at its right, which moves a little:
-   a sheet comes up out of the case, the receipt's lines are written, the tag
-   swings from its hole, and the key turns as dots cover what it guards. */
+/* Each question has a small picture in light at its right (home.js). The canvas
+   is twice the room it takes, so the glow around the drawing has space to fade. */
 .faq .powers li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; align-content: start; padding-top: 18px; }
 .faq .powers h3 { margin: 0; }
 .faq .powers p { grid-column: 1 / -1; margin-top: 6px; }
-.g { width: 40px; height: 40px; overflow: visible; fill: none; stroke: #c4bcff; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; opacity: .36; transition: opacity .4s; }
-.faq .powers li:hover .g { opacity: .7; }
-.g-sheet { animation: g-sheet 6s ease-in-out infinite; }
-.g-clasp { animation: g-blink 6s ease-in-out infinite; }
-.g-line { stroke-dasharray: 1; animation: g-write 7s ease-in-out infinite; }
-.g-line.g-2 { animation-name: g-write-2; }
-.g-line.g-3 { animation-name: g-write-3; }
-.g-tag { transform-origin: 7.5px 7.5px; animation: g-swing 5s ease-in-out infinite; }
-.g-key { transform-origin: 8px 15.5px; animation: g-turn 6s ease-in-out infinite; }
-.g-dot { stroke-width: 1.8; animation: g-dot 6s ease-in-out infinite; }
-.g-dot.g-2 { animation-delay: .22s; }
-.g-dot.g-3 { animation-delay: .44s; }
-@keyframes g-sheet { 0%, 12%, 88%, 100% { transform: translateY(5px); opacity: 0; } 34%, 68% { transform: none; opacity: 1; } }
-@keyframes g-blink { 0%, 12%, 88%, 100% { opacity: 1; } 34%, 68% { opacity: .35; } }
-@keyframes g-write { 0%, 4% { stroke-dashoffset: 1; opacity: 0; } 5% { stroke-dashoffset: 1; opacity: 1; } 18%, 88% { stroke-dashoffset: 0; opacity: 1; } 96%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes g-write-2 { 0%, 17% { stroke-dashoffset: 1; opacity: 0; } 18% { stroke-dashoffset: 1; opacity: 1; } 31%, 88% { stroke-dashoffset: 0; opacity: 1; } 96%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes g-write-3 { 0%, 33% { stroke-dashoffset: 1; opacity: 0; } 34% { stroke-dashoffset: 1; opacity: 1; } 46%, 88% { stroke-dashoffset: 0; opacity: 1; } 96%, 100% { stroke-dashoffset: 0; opacity: 0; } }
-@keyframes g-swing { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(9deg); } }
-@keyframes g-turn { 0%, 14%, 86%, 100% { transform: none; } 32%, 68% { transform: rotate(-24deg); } }
-@keyframes g-dot { 0%, 24%, 88%, 100% { opacity: 0; } 34%, 76% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .g * { animation: none; } }
+.pic-ask { width: 80px; height: 80px; margin: -20px -16px -20px -24px; aspect-ratio: auto; pointer-events: none; opacity: .72; transition: opacity .4s; }
+.faq .powers li:hover .pic-ask { opacity: 1; }
+/* Their glow reaches a little into the page's margin, where main would cut it. Nothing else on this page is wider than main. */
+main:has(.pic-ask) { overflow-x: visible; }
 @media (max-width: 980px) { .rows > li { grid-template-columns: 76px minmax(0, 1fr); } }
 @media (max-width: 700px) { .repo li { grid-template-columns: 22px 5.2em minmax(0, 1fr); } }
 @media (max-width: 620px) { .rows > li { grid-template-columns: minmax(0, 1fr); gap: 10px; } .rows .num { margin-bottom: 4px; } }
