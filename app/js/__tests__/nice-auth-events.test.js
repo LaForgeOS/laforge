@@ -227,7 +227,7 @@ describe('an account signed out under the page', () => {
     // Signed out of all devices from another one; a refused refresh token.
     fire(null, 'SIGNED_OUT');
     expect(State.get('user')).toBeNull();
-    expect(AuthModal.open.mock.calls).toEqual([['You are signed out. Sign in again to see your chats.']]);
+    expect(AuthModal.open.mock.calls).toEqual([['You are signed out. Sign in again to see your chats.', { show: true }]]);
     expect(State.get('guestMode')).toBe(true);
   });
 

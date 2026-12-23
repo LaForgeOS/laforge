@@ -446,11 +446,20 @@ test.describe('Sign-in window', () => {
     await waitForApp(page);
     const box = page.locator('.auth-modal');
     await expect(box).toBeVisible();
-    await expect(box.locator('.auth-sub')).toHaveText('Sign in to chat and connect your apps, or close this to look around.');
+    await expect(box).toHaveAccessibleName('Sign in to La Forge');
+    await expect(box).toHaveAccessibleDescription('Sign in to chat and connect your apps, or close this to look around.');
+    // The sign-in page's own form and picture, under the header: no title,
+    // no card, nothing of the page beneath showing through.
+    await expect(box.locator('.auth-card .auth-core .core-reactor')).toBeVisible();
+    const at = await box.evaluate((b) => {
+      const r = b.getBoundingClientRect(), x = b.querySelector('.auth-modal-close').getBoundingClientRect(), s = getComputedStyle(b.querySelector('.auth-card'));
+      return { top: r.top, rest: innerHeight - r.bottom, solid: !/^rgba\(.*, 0?\.?\d*\)$|transparent/.test(getComputedStyle(b).backgroundColor), card: s.borderTopWidth + s.boxShadow + s.backgroundColor, close: x.top >= r.top, behind: document.elementFromPoint(r.left + 8, r.bottom - 8)?.closest('.auth-modal') === b };
+    });
+    expect(at).toEqual({ top: 52, rest: 0, solid: true, card: '0pxnonergba(0, 0, 0, 0)', close: true, behind: true });
     // The bar it replaced is gone, and the page starts at the top.
     await expect(page.locator('.app-banner')).toHaveCount(0);
     for (const name of ['Google', 'Microsoft', 'GitHub']) await expect(box.getByRole('button', { name: 'Sign in with ' + name })).toBeVisible();
-    await expect(box.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+    await expect(box.getByRole('link', { name: 'Privacy', exact: true })).toBeVisible();
     // It has the keyboard, whatever the page under it does.
     await page.waitForTimeout(600);
     expect(await box.evaluate(b => b.contains(document.activeElement))).toBe(true);
@@ -462,6 +471,50 @@ test.describe('Sign-in window', () => {
     await page.waitForFunction(() => typeof State !== 'undefined' && State.get('guestMode') === true);
     await page.waitForTimeout(900);
     await expect(box).toHaveCount(0);
+  });
+
+  test('fits a phone with its keyboard up: the form scrolls to its end', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await waitForApp(page);
+    const box = page.locator('.auth-modal');
+    await expect(box).toBeVisible();
+    for (const tab of ['signup', 'signin']) {
+      await box.locator(`.auth-tab[data-tab="${tab}"]`).click();
+      // Whole at this size, the picture giving before the form does.
+      expect(await box.evaluate(b => b.scrollHeight - b.clientHeight)).toBeLessThanOrEqual(0);
+    }
+    // A phone's keyboard shrinks what is seen of the page, not the page.
+    const end = await box.evaluate((b) => {
+      Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => 367 });
+      window.visualViewport.dispatchEvent(new Event('resize'));
+      b.scrollTop = 9999;
+      return b.querySelector('.auth-foot').getBoundingClientRect().bottom;
+    });
+    expect(end).toBeLessThanOrEqual(367);
+  });
+
+  test('opened from the voice screen, gives its reactor back as it was', async ({ page }) => {
+    await waitForApp(page);
+    await page.locator('.auth-modal-close').click();
+    await page.evaluate(() => { location.hash = '#/voice'; });
+    await expect(page.locator('#voice-start')).toBeVisible();
+    const reactor = page.locator('.core-reactor');
+    const is = () => reactor.evaluate(n => { const r = n.getBoundingClientRect(); return [n.parentElement.className, n.getAttribute('style') || '', ...[r.x, r.y, r.width, r.height].map(Math.round)].join(); });
+    // The screen's entrance moves it: wait until it holds still.
+    let was = '';
+    await expect.poll(async () => { const now = await is(), still = now === was; was = now; return still; }, { intervals: [300] }).toBe(true);
+    await page.locator('#voice-start').click();
+    await expect(page.locator('.auth-modal .auth-core .core-reactor')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.auth-modal')).toHaveCount(0);
+    await expect(reactor).toHaveCount(1);
+    expect(await is()).toBe(was);
+    // And it still moves with the voice.
+    const frame = () => reactor.locator('canvas').evaluate(c => c.toDataURL());
+    const one = await frame();
+    await expect.poll(async () => await frame() !== one).toBe(true);
+    await page.evaluate(() => CoreReactor.setState('speaking'));
+    await expect(reactor).toHaveAttribute('data-state', 'speaking');
   });
 
   test('stays away from the sign-in page and a chat shared by link', async ({ page }) => {
@@ -697,7 +750,7 @@ test.describe('Dashboard', () => {
     // A signed-out send asks for a sign-in and keeps the text.
     await page.locator('#nc-input').fill('Plan the launch');
     await page.keyboard.press('Enter');
-    await expect(page.locator('.auth-modal-overlay.open .auth-sub')).toHaveText('Sign in to chat with Gemini 3.5 Flash-Lite');
+    await expect(page.locator('.auth-modal')).toHaveAccessibleDescription('Sign in to chat with Gemini 3.5 Flash-Lite');
     await page.locator('.auth-modal-overlay.open .auth-modal-close').click();
     await expect(page.locator('#nc-input')).toHaveValue('Plan the launch');
     // A chat in the project shows under it, and opens with its messages.

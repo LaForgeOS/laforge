@@ -1854,7 +1854,7 @@ const NICE = (() => {
         if (event === 'SIGNED_OUT') {
           if (before && !_askedOut) {
             State.set('guestMode', true);
-            if (typeof AuthModal !== 'undefined') AuthModal.open('You are signed out. Sign in again to see your chats.');
+            if (typeof AuthModal !== 'undefined') AuthModal.open('You are signed out. Sign in again to see your chats.', { show: true });
           }
           _askedOut = false;
         }
@@ -1864,7 +1864,7 @@ const NICE = (() => {
         if (typeof Notify !== 'undefined') {
           Notify.send({ title: 'Session Expired', message: 'Please sign in again to continue.', type: 'warning' });
         }
-        if (typeof AuthModal !== 'undefined') AuthModal.open('Your session expired. Please sign in again.');
+        if (typeof AuthModal !== 'undefined') AuthModal.open('Your session expired. Please sign in again.', { show: true });
       }
       if (typeof AuditLog !== 'undefined') {
         AuditLog.log('auth', { description: user ? 'Signed in as ' + (user.email || 'user') : 'Signed out' });

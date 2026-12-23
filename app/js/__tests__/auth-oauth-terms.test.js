@@ -17,6 +17,7 @@ const __dirname_local = dirname(fileURLToPath(import.meta.url));
 const signInWithOAuth = vi.fn(async () => ({ error: null }));
 
 globalThis.Utils = {
+  icon: () => '',
   esc: (s) => String(s ?? ''),
   timeAgo: () => 'just now',
   KEYS: { voiceSample: 'nice-voice-sample', avatarUrl: 'nice-avatar-url', ephemeralSession: 'nice-ephem' },
@@ -156,27 +157,17 @@ describe('AuthModal — signup terms gate', () => {
   });
 });
 
-describe('sign-in tab implied-consent note', () => {
-  it('AuthModal renders the note in the sign-in form only', () => {
-    document.body.innerHTML = '';
+describe('the foot of the sign-in page and of the window', () => {
+  it.each([
+    ['page', () => { const el = document.createElement('div'); ProfileView.render(el); return el; }],
+    ['window', () => { AuthModal.close(); AuthModal.open(); return document.querySelector('.auth-modal'); }],
+  ])('has Privacy and Terms, then the open-source line, on the %s', (_, open) => {
+    const foot = open().querySelector('.auth-wrap > .auth-card + .auth-foot');
+    expect([...foot.querySelectorAll('a')].map(a => [a.textContent, a.href])).toEqual([
+      ['Privacy', 'https://laforgeos.com/privacy'], ['Terms', 'https://laforgeos.com/terms'],
+    ]);
+    expect(foot.lastElementChild.textContent).toBe('La Forge open source · Apache 2.0');
     AuthModal.close();
-    AuthModal.open();
-    const signin = document.getElementById('am-form-signin');
-    const signup = document.getElementById('am-form-signup');
-    expect(signin.querySelector('.auth-consent-note')?.textContent).toMatch(/By continuing, you agree/);
-    expect(signin.querySelectorAll('.auth-consent-note a')).toHaveLength(2);
-    expect(signup.querySelector('.auth-consent-note')).toBeNull();
-    AuthModal.close();
-  });
-
-  it('ProfileView auth surface renders the note in the sign-in form only', () => {
-    const el = document.createElement('div');
-    ProfileView.render(el);
-    const signin = el.querySelector('#form-signin');
-    const signup = el.querySelector('#form-signup');
-    expect(signin.querySelector('.auth-consent-note')?.textContent).toMatch(/By continuing, you agree/);
-    expect(signin.querySelectorAll('.auth-consent-note a')).toHaveLength(2);
-    expect(signup.querySelector('.auth-consent-note')).toBeNull();
   });
 });
 
@@ -212,6 +203,49 @@ describe('AuthModal — the heading and the password minimum', () => {
     await Promise.resolve();
     expect(SB.auth.signUp).not.toHaveBeenCalled();
     expect(document.getElementById('am-su-error').textContent).toBe('Use at least 8 characters.');
+  });
+});
+
+describe('AuthModal — the sign-in page, as a window', () => {
+  beforeEach(() => { AuthModal.close(); document.body.innerHTML = ''; });
+  afterEach(() => { AuthModal.close(); delete globalThis.CoreReactor; });
+  const why = () => document.getElementById('am-why');
+
+  it('is the page\'s own layout, with a heading only a screen reader meets', () => {
+    AuthModal.open();
+    const box = document.querySelector('.auth-modal');
+    expect(box.querySelector('.auth-wrap > .auth-card > .auth-core')).toBeTruthy();
+    expect(box.getAttribute('aria-labelledby')).toBe('am-heading');
+    expect(document.getElementById('am-heading').className).toBe('sr-only');
+  });
+
+  it('says what needs an account to a screen reader, and on screen only when asked to', () => {
+    AuthModal.open('Sign in to open <b>Settings</b>');
+    expect(document.querySelector('.auth-modal').getAttribute('aria-describedby')).toBe('am-why');
+    expect([why().textContent, why().className]).toEqual(['Sign in to open <b>Settings</b>', 'sr-only']);
+    // It is up already when the session ends: the reason still shows.
+    AuthModal.open('Your session expired. Please sign in again.', { show: true });
+    expect(document.querySelectorAll('.auth-modal')).toHaveLength(1);
+    expect([why().textContent, why().className]).toEqual(['Your session expired. Please sign in again.', 'auth-sub']);
+    expect(why().nextElementSibling.className).toBe('auth-tabs');
+  });
+
+  it('leaves the new-password form its own words', () => {
+    AuthModal.openPasswordReset();
+    AuthModal.open('You are signed out.', { show: true });
+    expect(document.getElementById('am-heading').textContent).toBe('Set a new password');
+    expect(why().textContent).toBe('Enter a new password for your account.');
+  });
+
+  it('borrows the centerpiece while it is open, and gives it back once', () => {
+    const back = vi.fn();
+    globalThis.CoreReactor = { borrow: vi.fn(() => back) };
+    AuthModal.open();
+    expect(CoreReactor.borrow).toHaveBeenCalledWith(document.querySelector('.auth-modal .auth-core'));
+    expect(back).not.toHaveBeenCalled();
+    AuthModal.close();
+    AuthModal.close();
+    expect(back).toHaveBeenCalledTimes(1);
   });
 });
 

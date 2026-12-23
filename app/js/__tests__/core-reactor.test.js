@@ -181,4 +181,61 @@ describe('CoreReactor in a page\'s own box', () => {
     expect(all()[0].parentElement.className).toBe('app-main');
     expect(all()[0].innerHTML).toBe('<i class="one"></i>');
   });
+
+  describe('borrowed by a window over the page', () => {
+    let watching;
+    beforeEach(() => {
+      watching = new Set();
+      globalThis.ResizeObserver = class { observe(n) { this.n = n; watching.add(n); } disconnect() { watching.delete(this.n); } };
+      document.body.insertAdjacentHTML('beforeend', '<div id="win"></div>');
+      for (const id of ['box', 'win']) Object.defineProperty(document.getElementById(id), 'clientWidth', { value: id === 'box' ? 500 : 200 });
+      for (const id of ['box', 'win']) Object.defineProperty(document.getElementById(id), 'clientHeight', { value: 500 });
+    });
+    afterEach(() => { delete globalThis.ResizeObserver; });
+    const at = () => all()[0].parentElement;
+    const win = () => document.getElementById('win');
+
+    it('goes back to the voice screen at its own size, in the state it is in', () => {
+      const own = CoreReactor.mount();
+      CoreReactor.paint();
+      const back = CoreReactor.borrow(win());
+      expect(at()).toBe(win());
+      expect(own.style.getPropertyValue('--voice-core')).toBe('184px');
+      CoreReactor.setState('speaking');
+      back();
+      expect(all()).toHaveLength(1);
+      expect(all()[0]).toBe(own);
+      expect(at().className).toBe('app-main');
+      expect(own.getAttribute('style') || '').toBe('');
+      expect(own.dataset.state).toBe('speaking');
+      expect(own.innerHTML).toBe('<i class="one"></i>');
+      expect(watching.size).toBe(0);
+      CoreReactor.setState('idle');
+    });
+
+    it('goes back to the sign-in page\'s box, at that box\'s size', () => {
+      const box = document.getElementById('box');
+      CoreReactor.showIn(box);
+      const back = CoreReactor.borrow(win());
+      // The page redraws under the window: it waits its turn.
+      CoreReactor.showIn(box);
+      expect(at()).toBe(win());
+      expect([...watching]).toEqual([win()]);
+      back();
+      back();
+      expect(at()).toBe(box);
+      expect(all()[0].style.getPropertyValue('--voice-core')).toBe('460px');
+      expect([...watching]).toEqual([box]);
+    });
+
+    it('keeps the plain core when the theme changes to one without its own', () => {
+      const back = CoreReactor.borrow(win());
+      // Theme.set says so; the window is not redrawn as a page is.
+      theme = { id: 'mine' };
+      document.dispatchEvent(new CustomEvent('nice:theme-change'));
+      expect(all()[0].innerHTML).toBe('<i class="plain"></i>');
+      back();
+      expect(all()[0].innerHTML).toBe('');
+    });
+  });
 });
