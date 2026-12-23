@@ -159,6 +159,14 @@ const Markdown = (() => {
     return out;
   }
 
+  /* A block's code, escaped. A diff's added and removed lines are marked. */
+  function _code(f) {
+    const code = Utils.esc(f.code.replace(/\n$/, ''));
+    if (!/^(diff|patch)$/i.test(f.lang || '')) return code;
+    return code.replace(/^(\+(?!\+\+ )|-(?!-- )).*$/gm, (line, sign) =>
+      '<span class="code-diff-' + (sign === '+' ? 'add' : 'del') + '">' + line + '</span>');
+  }
+
   function render(text) {
     // Extract fenced code blocks BEFORE escaping (preserve raw content)
     const codeBlocks = [];
@@ -168,7 +176,7 @@ const Markdown = (() => {
     for (const f of fences(text)) {
       codeBlocks.push(
         '<pre class="monitor-code-block"' + (f.lang ? ' data-lang="' + Utils.escAttr(f.lang) + '"' : '') + '>' +
-        '<code>' + Utils.esc(f.code.replace(/\n$/, '')) + '</code></pre>'
+        '<code>' + _code(f) + '</code></pre>'
       );
       s += text.slice(at, f.start) + '\x00CODE' + (codeBlocks.length - 1) + '\x00';
       at = f.end;

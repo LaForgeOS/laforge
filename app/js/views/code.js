@@ -2405,8 +2405,11 @@ ${_esc(_draft)}</textarea>
     return files.sort((a, b) => a.path.localeCompare(b.path));
   }
 
+  /* How many lines went in and out: green and red, and the signs say it too. */
+  const _countHTML = (added, removed) => `<span class="code-plus">+${added}</span> <span class="code-minus">−${removed}</span>`;
+
   function _diffFileHTML(f, i) {
-    const count = f.diff && !f.note ? `<span class="code-dv-count">+${f.diff.added} −${f.diff.removed}</span>` : '';
+    const count = f.diff && !f.note ? `<span class="code-dv-count">${_countHTML(f.diff.added, f.diff.removed)}</span>` : '';
     const tag = f.before === null ? 'New file' : f.after === null ? 'Deleted' : '';
     let body;
     if (f.note) body = `<p class="code-dv-note">${_esc(f.note)}</p>`;
@@ -2474,7 +2477,7 @@ ${_esc(_draft)}</textarea>
     if (!target) return;
     const added = shown.reduce((n, f) => n + (f.diff ? f.diff.added : 0), 0);
     const removed = shown.reduce((n, f) => n + (f.diff ? f.diff.removed : 0), 0);
-    const total = shown.length ? `${shown.length} ${shown.length === 1 ? 'file' : 'files'}, +${added} −${removed}` : '';
+    const total = shown.length ? `${shown.length} ${shown.length === 1 ? 'file' : 'files'}, ${_countHTML(added, removed)}` : '';
     const empty = !_snaps.size ? (_restored && _restored.length
       ? 'The edits Code made before this session was reopened are not kept here: what each file held before them is only held while the session is open. Edits from now on show here.'
       : 'Code has not changed a file in this conversation. Its edits show here, against what each file held before.')
@@ -2485,7 +2488,7 @@ ${_esc(_draft)}</textarea>
     target.innerHTML = `
       <div class="code-dv-bar">
         <div class="code-dv-scope" role="group" aria-label="Changes from">${scope('turn', 'Last turn', 'Since before the last turn in which Code changed a file')}${scope('session', 'Session', 'Since before Code first changed a file in this conversation')}</div>
-        <span class="code-dv-total">${_esc(total)}</span>
+        <span class="code-dv-total">${total}</span>
         <button type="button" class="btn btn-sm" id="code-dv-refresh">Refresh</button>
       </div>
       ${shown.length ? `<div class="code-dv">${shown.map(_diffFileHTML).join('')}</div><p class="code-dv-foot">Each file Code edited, as it is now against how it was before. Later changes to those files show too; files only a command changed are not listed.</p>` : `<div class="code-tree-err">${_esc(empty)}</div>`}`;

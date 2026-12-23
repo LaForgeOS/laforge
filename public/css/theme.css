@@ -52,8 +52,9 @@
 ───────────────────────────────────────────────────────────────── */
 
 /* CORE — the NICE theme (`nice` light, `nice-dark`). Monochrome: black,
-   white and grays only. Color appears only as indicator dots (--dot-*
-   below). --accent is ink: near-black on light, near-white on dark (the
+   white and grays only. Color appears only with a job: the indicator dots
+   (--dot-* below), links, and a change's added and removed lines
+   (--link and --diff-* in app.css). --accent is ink: near-black on light, near-white on dark (the
    dark values ship from THEMES in nice.js), so primary buttons, active
    nav, focus rings and selection all read as black/white. The NICE-only
    tokens (--tint, --mono, status inks) live in app.css's CORE block. */
@@ -114,7 +115,7 @@
   --nav-bg:      rgba(10,10,10,0.92);
 }
 
-/* Indicator dots — the only place NICE allows color. Small circles that
+/* Indicator dots — with links and changes, the only color NICE allows. Small circles that
    carry a meaning; each value keeps at least 3:1 against both white and
    black. NICE-only: every use reads `var(--dot-go, <its old color>)`, so
    the other themes keep exactly the dots they had.
