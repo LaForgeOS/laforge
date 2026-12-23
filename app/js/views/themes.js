@@ -7,7 +7,7 @@
    core that changes there changes here. Picking a card puts the theme on
    and opens the voice screen, where the core is full size. The header
    holds the search and three views: one whole card at a time, a grid and
-   a list. Under the themes: the font, and the Theme Editor.
+   a list; and at its end the Theme Editor, where the font is picked too.
 ═══════════════════════════════════════════════════════════════════ */
 
 const ThemesView = (() => {
@@ -17,8 +17,6 @@ const ThemesView = (() => {
 
   // First in the deck, each beside its other half; the rest follow as listed.
   const ORDER = ['nice', 'nice-dark', 'office', 'office-dark'];
-
-  const OWN = { value: 'auto', label: 'Theme\'s own' };
 
   let _view = 'grid';  // card, grid or list, for this visit to the app
   let _query = '';     // what is typed in the search, until the page is left
@@ -74,26 +72,6 @@ const ThemesView = (() => {
     return typeof Theme !== 'undefined' && Theme.current ? Theme.current() : 'nice';
   }
 
-  function _currentFont() {
-    return typeof Font !== 'undefined' && Font.current ? Font.current() : 'auto';
-  }
-
-  // The font in use, in itself. It opens the picker (FontPicker).
-  function _fontButton() {
-    const font = _currentFont();
-    const own = font === OWN.value;
-    return `<button type="button" class="themes-font" aria-haspopup="dialog"${own ? '' : ` style="font-family:${_attr(font)}"`}><span>${_esc(own ? OWN.label : Font.name(font))}</span>${Utils.icon('chevron-down', 'icon-sm')}</button>`;
-  }
-
-  function _chooseFont(wrap) {
-    Font.choose({ title: 'Font', value: _currentFont(), own: OWN, onPick: (value) => {
-      Font.set(value);
-      const btn = wrap.querySelector('.themes-font');
-      btn.querySelector('span').textContent = value === OWN.value ? OWN.label : Font.name(value);
-      btn.style.fontFamily = value === OWN.value ? '' : value;
-    } });
-  }
-
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
     _query = '';
@@ -116,22 +94,6 @@ const ThemesView = (() => {
       <div class="themes-wrap">
         ${_view === 'card' ? `<div class="tcg-one">${themes}${step(-1, 'Previous theme')}${step(1, 'Next theme')}</div>` : themes}
         <p class="themes-none" role="status" hidden></p>
-
-        <section class="themes-section themes-section-own">
-          <div class="themes-section-hdr">
-            <h3 class="themes-section-title" aria-level="2">Font</h3>
-            <p class="themes-section-note">One font for every theme.</p>
-          </div>
-          ${_fontButton()}
-        </section>
-
-        <section class="themes-section themes-section-own">
-          <div class="themes-section-hdr">
-            <h3 class="themes-section-title" aria-level="2">Make your own</h3>
-            <p class="themes-section-note">Colors, fonts and corners.</p>
-          </div>
-          <a class="btn btn-sm" href="#/theme-editor">Open the Theme Editor</a>
-        </section>
       </div>`;
 
     _bind(el, slot);
@@ -249,7 +211,8 @@ const ThemesView = (() => {
           ${btn('grid', 'Grid view', '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>')}
           ${btn('list', 'List view', '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>')}
         </div>
-      </div>`;
+      </div>
+      <a class="themes-edit" href="#/theme-editor">Theme Editor</a>`;
   }
 
   /* ── Search ─────────────────────────────────────────────────── */
@@ -403,8 +366,7 @@ const ThemesView = (() => {
       const card = e.target.closest('.tcg[data-theme-card]');
       const use = e.target.closest('.themes-use[data-theme-id]');
       if (card && !use && deck && deck.bring(card)) return;
-      if (use || card) { _pick(use ? use.dataset.themeId : card.dataset.themeCard); return; }
-      if (e.target.closest('.themes-font')) _chooseFont(wrap);
+      if (use || card) _pick(use ? use.dataset.themeId : card.dataset.themeCard);
     });
     _bindTilt(wrap);
     _fitCores(wrap);

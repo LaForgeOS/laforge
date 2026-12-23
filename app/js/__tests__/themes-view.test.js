@@ -1,6 +1,6 @@
 /**
  * ThemesView (#/themes) — every theme as a card, with Use, a search,
- * three views and the font picker. Theme and Font are stubbed with a small list
+ * three views and the way to the Theme Editor. Theme is stubbed with a small list
  * shaped like Theme.THEMES.
  */
 
@@ -35,7 +35,6 @@ beforeEach(() => {
     pairOf: (id) => PAIRS[id] ? { light: id, dark: PAIRS[id] } : (Object.keys(PAIRS).find(k => PAIRS[k] === id) ? { light: Object.keys(PAIRS).find(k => PAIRS[k] === id), dark: id } : null),
   };
   window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {} })); // the system is light
-  globalThis.Font = { current: () => 'auto', set: vi.fn(), name: (v) => v.split("'")[1], choose: vi.fn() };
 });
 
 const card = (el, id) => el.querySelector(`.theme-card[data-theme-card="${id}"]`);
@@ -162,6 +161,14 @@ describe('ThemesView', () => {
       }
     });
 
+    it('ends with the Theme Editor, which has the fonts', async () => {
+      const { el } = await mountView(ThemesView);
+      expect(head.lastElementChild.textContent).toBe('Theme Editor');
+      expect(head.lastElementChild.getAttribute('href')).toBe('#/theme-editor');
+      expect(el.querySelector('[href="#/theme-editor"]')).toBeNull();
+      for (const page of [el, head]) expect(page.textContent).not.toMatch(/Theme's own/);
+    });
+
     it('says so when nothing matches, and keeps the search across views', async () => {
       const { el } = await mountView(ThemesView);
       expect(el.querySelector('.themes-none').hidden).toBe(true);
@@ -193,22 +200,5 @@ describe('ThemesView', () => {
     card(el, 'matrix').querySelector('.themes-use').click();
     expect(Theme.setFollowSystem).not.toHaveBeenCalled();
     expect(Theme.set).toHaveBeenCalledWith('matrix');
-  });
-
-  it('shows the font in use, and opens the picker to change it', async () => {
-    const { el } = await mountView(ThemesView);
-    const btn = el.querySelector('.themes-font');
-    expect(btn.textContent).toBe("Theme's own");
-    btn.click();
-    const ask = Font.choose.mock.calls[0][0];
-    expect(ask).toMatchObject({ value: 'auto', own: { value: 'auto', label: "Theme's own" } });
-    ask.onPick("'Lora', serif");
-    expect(Font.set).toHaveBeenCalledWith("'Lora', serif");
-    expect(btn.textContent).toBe('Lora');
-    expect(btn.style.fontFamily).toContain('Lora');
-    ask.onPick('auto');
-    expect(Font.set).toHaveBeenLastCalledWith('auto');
-    expect(btn.textContent).toBe("Theme's own");
-    expect(btn.style.fontFamily).toBe('');
   });
 });

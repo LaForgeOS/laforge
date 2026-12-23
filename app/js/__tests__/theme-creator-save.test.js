@@ -197,3 +197,41 @@ describe('Theme Editor: fonts in a settings code', () => {
     expect(root.style.getPropertyValue('--font-h')).toBe("'Roboto', sans-serif");
   });
 });
+
+describe('Theme Editor: the font for every theme', () => {
+  beforeEach(() => { Theme.THEMES = [{ id: 'matrix', data: { fonts: { '--font-h': "'Fira Code', monospace", '--font-b': "'Fira Code', monospace" } } }]; });
+  const pick = (which, value) => { Font.choose = ({ onPick }) => onPick(value); document.querySelector(`#tc-font-${which}`).click(); };
+  const says = (which) => document.querySelector(`#tc-font-${which}`).textContent;
+  const heading = () => root.style.getPropertyValue('--font-h');
+
+  it('is kept as it is picked, shows in the two fonts under it, and stays after leaving', () => {
+    Font.set('auto');
+    draw();
+    expect(says('all')).toBe("Theme's own");
+    pick('all', "'Lora', serif");
+    expect(Font.current()).toBe("'Lora', serif");
+    expect([says('all'), says('h'), says('b')]).toEqual(['Lora', 'Lora', 'Lora']);
+    ThemeCreatorView.destroy();
+    expect(heading()).toBe("'Lora', serif");
+    draw();
+    pick('all', 'auto');
+    expect(Font.current()).toBe('auto');
+    expect(says('all')).toBe("Theme's own");
+    expect(heading()).not.toContain('Lora');
+  });
+
+  it('takes over a heading font only tried here, and leaves one saved for this theme', () => {
+    Font.set('auto');
+    draw();
+    pick('h', "'Oswald', sans-serif");
+    pick('all', "'Lora', serif");
+    expect(says('h')).toBe('Lora');
+    pick('h', "'Oswald', sans-serif");
+    document.querySelector('#tc-save').click();
+    pick('all', "'Lobster', sans-serif");
+    expect([says('all'), says('h'), says('b')]).toEqual(['Lobster', 'Oswald', 'Lobster']);
+    ThemeCreatorView.destroy();
+    expect(heading()).toBe("'Oswald', sans-serif");
+    Font.set('auto');
+  });
+});

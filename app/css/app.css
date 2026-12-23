@@ -4869,9 +4869,6 @@ html:not([data-theme]) .app-main,
    drawn in that theme's own colors and fonts (inline, from Theme.THEMES),
    so every theme shows as itself whatever the page's own theme is. */
 .themes-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:28px; padding:8px 0; }
-.themes-section-hdr { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
-.themes-section-title { font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium); margin:0; }
-.themes-section-note { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0; }
 .theme-card.intg-list-row.active { border-color:var(--accent); }
 .theme-tone { width:16px; height:16px; flex-shrink:0; }
 .intg-list-name .theme-tone { width:13px; height:13px; vertical-align:-2px; color:var(--text-muted); }
@@ -4887,7 +4884,7 @@ html:not([data-theme]) .app-main,
 /* One whole card at a time: as large as the window shows without cutting it,
    its neighbors at its sides. The lengths inside a card follow its width
    (cqi), so a larger card is the same card. */
-.tcg-one { --card:min(460px, 84cqi, max(230px, (100dvh - 164px) * 63 / 88)); position:relative; }
+.tcg-one { --card:min(520px, 84cqi, max(230px, (100dvh - 164px) * 63 / 88)); position:relative; }
 .tcg-deck {
   position:relative; display:flex; gap:28px; padding:16px calc((100cqi - var(--card)) / 2); overflow-x:auto; overscroll-behavior-x:contain;
   scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-mask:linear-gradient(90deg, transparent, #000 5% 95%, transparent); mask:linear-gradient(90deg, transparent, #000 5% 95%, transparent);
@@ -4914,10 +4911,24 @@ html:not([data-theme]) .app-main,
   .tcg-deck { gap:14px; padding-inline:calc((100cqi + 48px - var(--card)) / 2); -webkit-mask:none; mask:none; }
 }
 .tcg-turn .icon { width:20px; height:20px; }
-/* The header's search and views, on one row at any width. */
-.page-head .themes-bar { flex-wrap:nowrap; gap:12px; }
+/* The header: the search and the views, then the Theme Editor at the far
+   right. Where all of that can't share the name's row, the Theme Editor
+   stays beside the name and the search takes a row under it. */
+.page-head .themes-bar { flex:1 1 auto; flex-wrap:nowrap; gap:12px; min-width:0; }
 .page-head .themes-bar .search-box { flex:1 1 200px; max-width:280px; min-width:0; height:36px; padding:0 14px; border-radius:999px; }
-@media (max-width:600px) { .page-head .themes-bar .search-box { flex:1 1 0; max-width:none; } }
+.themes-edit {
+  display:inline-flex; align-items:center; flex-shrink:0; box-sizing:border-box; height:36px; padding:0 16px; border:1px solid var(--border-hi, var(--border)); border-radius:999px;
+  background:var(--surface); color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); text-decoration:none; white-space:nowrap;
+}
+.themes-edit:hover { border-color:var(--accent); }
+.themes-edit:focus-visible { outline:1px solid var(--accent); outline-offset:1px; }
+.page-head:has(.themes-bar) { container:themes-head / inline-size; }
+@container themes-head (max-width:640px) {
+  .page-head-actions:has(.themes-bar) { display:contents; }
+  .themes-edit { margin-left:auto; }
+  .page-head .themes-bar { order:1; flex:1 0 100%; justify-content:flex-start; }
+  .page-head .themes-bar .search-box { flex:1 1 0; max-width:none; }
+}
 .themes-none { margin:0; padding:24px 0; text-align:center; color:var(--text-muted); font-size:var(--text-base); }
 .themes-none[hidden] { display:none; }
 
@@ -5040,16 +5051,8 @@ html:not([data-theme]) .app-main,
 .theme-swatch span { display:block; width:9px; height:9px; border-radius:50%; }
 .intg-list-row .themes-use { margin-left:auto; padding:5px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:transparent; color:var(--text); font-family:var(--font-b); font-size:var(--text-xs); white-space:nowrap; cursor:pointer; }
 .intg-list-row .themes-in-use { border-color:transparent; font-weight:var(--fw-medium); }
-.themes-font {
-  display:inline-flex; align-items:center; justify-content:space-between; gap:12px; min-width:220px; max-width:100%; min-height:44px;
-  padding:6px 14px 6px 18px; border:1px solid var(--border-hi, var(--border)); border-radius:999px;
-  background:var(--panel-bg); color:var(--text); font-family:var(--font-b); font-size:16px; line-height:1.4; cursor:pointer;
-  transition:border-color .15s;
-}
-:is(.themes-font, .tc-font) span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-:is(.themes-font, .tc-font) > svg { flex-shrink:0; color:var(--text-muted); }
-.themes-font:hover { border-color:var(--accent); }
-.themes-font:focus-visible { outline:1px solid var(--accent); outline-offset:1px; }
+.tc-font span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tc-font > svg { flex-shrink:0; color:var(--text-muted); }
 
 /* The font picker: a window over the page, the whole screen on a phone.
    Its sizes are fixed, so it reads the same whatever font is on. */
@@ -7170,6 +7173,7 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
   font-size:.82rem; font-family:var(--font-b);
 }
 .tc-select:focus { border-color:var(--accent); outline:none; }
+.tc-field-all { grid-column:1 / -1; }
 .tc-font { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:36px; text-align:left; cursor:pointer; }
 
 .tc-range-row { display:flex; align-items:center; gap:10px; }
