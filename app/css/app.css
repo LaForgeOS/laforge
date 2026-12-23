@@ -3460,6 +3460,8 @@ html:not([data-theme]) .app-main,
   border:none;
   background:transparent;
 }
+/* The box around it is its frame, and lights up while it is typed in. */
+.search-box .search-input:focus-visible { outline:none; }
 .search-input::placeholder { color:var(--text-dim); }
 /* The wrapper draws the frame, so it is the wrapper that shows focus. */
 .search-box:focus-within { border-color:var(--accent); }
@@ -6288,6 +6290,9 @@ html:has(.space-reactor) .jv-pp-reactor {
   flex:1; background:none; border:none; color:var(--text);
   font-family:var(--font-b); font-size:.88rem; outline:none;
 }
+/* The row is its frame. By its id, as every theme draws a border on each
+   text field and lights it on focus, which made a box within the box. */
+#cmd-input, #cmd-input:focus { padding:0; border:0; border-radius:0; outline:none; box-shadow:none; background:none; }
 .cmd-palette-input::placeholder { color:var(--text-dim, var(--text-muted)); }
 .cmd-palette-kbd {
   font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px;

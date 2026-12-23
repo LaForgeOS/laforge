@@ -90,3 +90,34 @@ test.describe('keyboard, phone', () => {
     expect(await page.evaluate(() => ChatStore.projects().some(p => p.name === 'Launch site'))).toBe(true);
   });
 });
+
+// Every theme draws a border on text fields and lights it on focus. The
+// search pop-up's field fills a framed row, so there it was a box in a box.
+test('the search pop-up\'s field has no box of its own, in any theme', async ({ page }) => {
+  await page.route(/supabase\.co\//, (route) => route.abort());
+  await page.goto('/app/');
+  await page.waitForFunction(() => typeof CommandPalette !== 'undefined' && !!Router.drawn());
+  await page.evaluate(() => CommandPalette.open());
+  const field = page.locator('#cmd-input');
+  await expect(field).toBeFocused();
+  const boxed = await page.evaluate(() => {
+    const el = document.querySelector('#cmd-input'), out = [];
+    for (const t of ['nice', 'nice-dark', 'hal-9000', 'grid', 'matrix', 'lcars', 'jarvis', 'cyberpunk', 'rx-78-2', '16bit', 'office', 'office-dark']) {
+      document.documentElement.setAttribute('data-theme', t);
+      const s = getComputedStyle(el);
+      if (s.borderTopStyle !== 'none' || s.outlineStyle !== 'none' || s.boxShadow !== 'none') out.push(t);
+    }
+    return out;
+  });
+  expect(boxed).toEqual([]);
+
+  // The Connectors page's search has a frame too, and one ring at most.
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => Router.navigate('#/integrations'));
+  const connectors = page.locator('#intg-mcp-search');
+  await connectors.focus();
+  for (const t of ['nice-dark', 'cyberpunk', 'rx-78-2', '16bit', 'office', 'office-dark']) {
+    await page.evaluate((x) => document.documentElement.setAttribute('data-theme', x), t);
+    expect(await connectors.evaluate((el) => { const s = getComputedStyle(el); return s.borderTopStyle + ' ' + s.outlineStyle; }), t).toBe('none none');
+  }
+});
