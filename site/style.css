@@ -296,10 +296,11 @@ main > section + section { margin-top: var(--gap); }
 .foot-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .foot-col a { text-decoration: none; color: var(--text); transition: color .15s; }
 .foot-col a:hover { color: var(--mist); }
-.foot-base { margin-top: 96px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; color: var(--mist); }
+.foot-base { margin-top: 72px; padding-top: 28px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 16px 14px; color: var(--mist); }
 .foot-base img { width: 22px; opacity: .9; }
-.foot-base p:last-child { margin-left: auto; }
-.foot-base a { color: var(--text); text-underline-offset: 3px; text-decoration-color: var(--dim); }
+.foot-legal { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.foot-legal a { display: inline-block; padding-block: 4px; color: var(--mist); text-decoration: none; transition: color .15s; }
+.foot-legal a:hover { color: var(--text); }
 
 /* ── Document pages (download, privacy, terms) and the 404 ─────────── */
 .doc { max-width: 760px; padding: clamp(64px, 9vw, 120px) 0 0; }
@@ -367,7 +368,6 @@ main > section + section { margin-top: var(--gap); }
   .log-steps code { min-width: 0; }
   .row { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; font-size: 14px; }
   .row > span { padding: 14px 0; }
-  .foot-base p:last-child { margin-left: 0; }
 }
 @media (max-width: 360px) {
   .top-in { gap: 8px; }
@@ -606,9 +606,9 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 
 /* ── Phones: everything centered. Code, the terminal and the log keep their
    left edge, since lines of code read from one; so do the legal pages'
-   long text. ── */
+   long text, and the footer. ── */
 @media (max-width: 700px) {
-  .feature-copy, .section-head, .pricing, .plan, .foot, .page, .doc:not(:has(.updated)) { text-align: center; }
+  .feature-copy, .section-head, .pricing, .plan, .page, .doc:not(:has(.updated)) { text-align: center; }
   .feature-copy > p, .section-head p, .rows p, .note { margin-inline: auto; }
   .actions, .theme-chips, .feature .apps { justify-content: center; }
   .map-key { justify-content: center; }
@@ -628,9 +628,11 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   /* Download page: lists lose their bullets, which have no edge to hang on. */
   .doc:not(:has(.updated)) ul { list-style: none; padding-left: 0; }
   .doc:not(:has(.updated)) .actions { justify-content: center; }
-  /* Footer. */
-  .foot-base { justify-content: center; flex-direction: column; }
-  .foot-base p:last-child { margin-left: 0; }
+  /* The footer keeps its left edge, since people scan its links as lists:
+     the mark, the legal links, then the copyright. */
+  .foot-base { flex-direction: column; align-items: flex-start; }
+  .foot-legal { margin-left: 0; }
+  .foot-base p { order: 1; }
 }
 
 /* ── Tablets too: once a row stacks, its picture stands centered under the
