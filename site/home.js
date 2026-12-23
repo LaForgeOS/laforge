@@ -496,6 +496,78 @@
         }
       }
     },
+    // Read it, run it, make it yours: the same lights, three ways. Lines of
+    // code are read; they gather into a ring that runs; the ring becomes
+    // three versions, each with its own shape and color. Then it is code again.
+    yours: {
+      build: function (r) {
+        var pts = [], hues = ['lilac', 'ink', 'sky', 'warm', 'ink'], own = ['mint', 'lilac', 'warm'], sides = [0, 4, 6], cells = [], i, k;
+        [[0, 24], [3, 27], [6, 22], [6, 25], [3, 18], [0, 21]].forEach(function (l, n) {
+          var hue = 0, left = 3 + Math.floor(r() * 4);
+          for (k = 0; k < l[1]; k++) {
+            if (!left) { left = 2 + Math.floor(r() * 5); hue = 1 + Math.floor(r() * 4); continue; }
+            left--; cells.push([(l[0] + k - 15) * 10, (n - 2.5) * 24, n, k / l[1], hues[hue]]);
+          }
+        });
+        for (i = 0; i < cells.length; i++) {
+          // Its place in the running ring: three rings, turning at their own pace.
+          var ring = i % 3, v;
+          pts.push({ code: cells[i], ring: ring, a: i / cells.length * TURN, late: r() });
+        }
+        // Its place in one of the three versions: a circle, a square, a hexagon, points spread evenly along each edge.
+        for (v = 0; v < 3; v++) {
+          var mine = pts.filter(function (p, n) { return n % 3 === v; });
+          mine.forEach(function (p, n) {
+            var S = sides[v], x = Math.cos(n / mine.length * TURN), y = Math.sin(n / mine.length * TURN);
+            if (S) {
+              // Each edge starts with a light on its corner.
+              var e = Math.floor(n * S / mine.length), first = Math.ceil(e * mine.length / S), next = Math.ceil((e + 1) * mine.length / S), f = (n - first) / (next - first);
+              x = Math.cos(e * TURN / S) * (1 - f) + Math.cos((e + 1) * TURN / S) * f; y = Math.sin(e * TURN / S) * (1 - f) + Math.sin((e + 1) * TURN / S) * f;
+            }
+            p.v = v; p.hue = own[v]; p.va = Math.atan2(y, x); p.vr = Math.sqrt(x * x + y * y) * (S === 4 ? 68 : S ? 60 : 54);
+          });
+        }
+        return pts;
+      },
+      paint: function (c, pts, now, u) {
+        var CYCLE = 12000, t = still ? 9200 : now % CYCLE, i, k, own = ['mint', 'lilac', 'warm'];
+        var away = function (from, late) { return smooth((t - from - late * 500) / 1300); };
+        var run = away(3300, 0.5) * (1 - away(6300, 0.5)), many = away(6300, 0.5) * (1 - away(10200, 0.5));
+        var reader = t < 3400 ? clamp((t - 300) / 2700) * 6 : 6, fade = 1 - smooth((t - 10200) / 900);
+        pool(c, u, 0.26 + 0.1 * run, 'lilac');
+        motes(c, now, u, 17);
+        // Running: a heart that beats, and rings of light going out from it.
+        if (run > 0) {
+          var beat = swell(now % 1100, 140, 420);
+          stamp(c, 0, 0, (120 + 60 * beat) * u, 0.7 * run, 'lilac'); stamp(c, 0, 0, (26 + 8 * beat) * u, run, 'ink');
+          var wave = (now % 2200) / 2200;
+          for (k = 0; k < 64; k++) stamp(c, Math.cos(k * TURN / 64) * (106 + 46 * wave) * u, Math.sin(k * TURN / 64) * (106 + 46 * wave) * u, 4 * u + 0.6, 0.6 * run * (1 - wave) * smooth(wave * 5), 'lilac');
+        }
+        // Yours: each version has a heart in its own color.
+        if (many > 0) for (k = 0; k < 3; k++) {
+          var thump = swell((now + k * 420) % 1500, 160, 520);
+          stamp(c, (k - 1) * 152 * u, 0, (96 + 34 * thump) * u, 0.62 * many, own[k]); stamp(c, (k - 1) * 152 * u, 0, (17 + 5 * thump) * u, many, 'ink');
+        }
+        for (i = 0; i < pts.length; i++) {
+          var p = pts[i], q = p.code, toRing = away(3300, p.late), toOwn = away(6300, p.late), home = away(10200, p.late);
+          var ra = p.a + now * 0.0005 * (p.ring === 1 ? -1.2 : 1), rr = 58 + p.ring * 22, va = p.va + now * 0.00018 * (p.v === 1 ? -1 : 1);
+          // The shape turns as a whole, so its corners stay corners.
+          var x = q[0] + (Math.cos(ra) * rr - q[0]) * toRing, y = q[1] + (Math.sin(ra) * rr - q[1]) * toRing;
+          x += ((p.v - 1) * 152 + Math.cos(va) * p.vr - x) * toOwn; y += (Math.sin(va) * p.vr - y) * toOwn;
+          x += (q[0] - x) * home; y += (q[1] - y) * home;
+          var read = clamp((reader - q[2] - q[3]) * 7) * fade, code = Math.max(1 - toRing, home), mine = toOwn * (1 - home);
+          stamp(c, x * u, y * u, 8 * u + 0.6, 0.7 * code * (1 - read), 'sky');
+          stamp(c, x * u, y * u, 9.4 * u + 0.6, Math.max(read * code, (1 - code) * (1 - mine) * 0.9), code > 0.5 ? q[4] : 'ink');
+          stamp(c, x * u, y * u, 9.4 * u + 0.6, mine, p.hue);
+          stamp(c, x * u, y * u, 5 * u, 0.6 * mine, 'ink');
+        }
+        // The reader's light, along the line it is on.
+        if (reader < 6 && !still) {
+          var at = reader % 1, row = Math.floor(reader), on = clamp(at * 7) * clamp((1 - at) * 7), sx = ([0, 3, 6, 6, 3, 0][row] - 15) * 10, len = [24, 27, 22, 25, 18, 21][row] * 10;
+          stamp(c, (sx + at * len) * u, (row - 2.5) * 24 * u, 54 * u, 0.8 * on, 'lilac'); stamp(c, (sx + at * len) * u, (row - 2.5) * 24 * u, 14 * u, on, 'ink');
+        }
+      }
+    },
     // The source, read: a window of code, each word a run of lights in the
     // color of what it is. A reader's light goes through it line by line,
     // every line it has read gets a green light. One line holds a flaw: it
