@@ -5,8 +5,9 @@
    card in its own colors, its art the theme's own centerpiece, running:
    the same markup and styles as the voice screen's (theme.reactor), so a
    core that changes there changes here. Picking a card puts the theme on
-   and opens the voice screen, where the core is full size. The header holds a Light / Dark / All filter, the counts and the
-   grid / list switch. Under the themes: the font, and the Theme Editor.
+   and opens the voice screen, where the core is full size. The header
+   holds the search and three views: one whole card at a time, a grid and
+   a list. Under the themes: the font, and the Theme Editor.
 ═══════════════════════════════════════════════════════════════════ */
 
 const ThemesView = (() => {
@@ -19,7 +20,8 @@ const ThemesView = (() => {
 
   const OWN = { value: 'auto', label: 'Theme\'s own' };
 
-  let _view = 'grid';  // grid or list, for this visit to the app
+  let _view = 'grid';  // card, grid or list, for this visit to the app
+  let _query = '';     // what is typed in the search, until the page is left
 
   /* ── Reading a theme ─────────────────────────────────────────── */
   function _themes() {
@@ -94,19 +96,26 @@ const ThemesView = (() => {
 
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
+    _query = '';
+    _draw(el);
+  }
+
+  function _draw(el) {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (slot) slot.innerHTML = _renderViewBar();
 
     const all = _themes();
     const current = _current();
-    const cards = _view !== 'list';
+    const deck = ORDER.concat(all.map(t => t.id).filter(id => !ORDER.includes(id))).map(id => all.find(t => t.id === id)).filter(Boolean);
+    const themes = `<div class="${{ card: 'tcg-deck', grid: 'tcg-grid', list: 'intg-list-container' }[_view]} themes-grid" role="group" aria-label="Themes">
+          ${deck.map(t => _renderCard(t, t.id === current)).join('')}
+        </div>`;
+    const step = (way, label) => `<button type="button" class="tcg-turn" data-turn="${way}" aria-label="${label}">${Utils.icon(way < 0 ? 'chevron-left' : 'chevron-right')}</button>`;
 
     el.innerHTML = `
       <div class="themes-wrap">
-        <div class="${cards ? 'tcg-grid' : 'intg-list-container'} themes-grid" role="group" aria-label="Themes">
-          ${ORDER.concat(all.map(t => t.id).filter(id => !ORDER.includes(id))).map(id => all.find(t => t.id === id)).filter(Boolean)
-            .map((t, i) => _renderCard(t, t.id === current, i + 1, all.length)).join('')}
-        </div>
+        ${_view === 'card' ? `<div class="tcg-one">${themes}${step(-1, 'Previous theme')}${step(1, 'Next theme')}</div>` : themes}
+        <p class="themes-none" role="status" hidden></p>
 
         <section class="themes-section themes-section-own">
           <div class="themes-section-hdr">
@@ -161,6 +170,11 @@ const ThemesView = (() => {
     return [['Voice', t.voice && t.voice.label], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
   }
 
+  // The number on its card, the theme's own for good (`no` in Theme.THEMES).
+  function _no(t) {
+    return t.no ? '#' + String(t.no).padStart(3, '0') : '';
+  }
+
   // Its colors, as a row of stones: five at most, none twice.
   function _stones(t) {
     const c = (t.data && t.data.colors) || {};
@@ -181,7 +195,7 @@ const ThemesView = (() => {
       : `<button type="button" class="themes-use" data-theme-id="${_attr(t.id)}" aria-label="Use ${_attr(name)}">Use</button>`;
   }
 
-  function _renderCard(t, inUse, no, of) {
+  function _renderCard(t, inUse) {
     const tone = isDark(t) ? 'dark' : 'light';
     if (_view === 'list') {
       const c = _colors(t);
@@ -208,7 +222,7 @@ const ThemesView = (() => {
               <dl class="tcg-facts">${_facts(t).map(([k, v]) => `<div><dt>${k}</dt><dd>${_esc(v)}</dd></div>`).join('')}</dl>
             </div>
             <div class="tcg-foot">
-              <span class="tcg-no" aria-hidden="true"><span class="tcg-seal"><svg><use href="#icon-laforge"/></svg></span>${no}/${of}</span>
+              <span class="tcg-no"><span class="tcg-seal" aria-hidden="true"><svg><use href="#icon-laforge"/></svg></span>${_no(t)}</span>
               ${_action(t, inUse)}
             </div>
             <span class="tcg-foil" aria-hidden="true"></span>
@@ -223,12 +237,41 @@ const ThemesView = (() => {
   }
 
   function _renderViewBar() {
-    const btn = (v, label, svg) => `<button class="bp-rarity-btn${_view === v ? ' active' : ''}" data-view="${v}" title="${label}" aria-label="${label}" aria-pressed="${_view === v}">${svg}</button>`;
+    const btn = (v, label, shape) => `<button type="button" class="bp-rarity-btn${_view === v ? ' active' : ''}" data-view="${v}" title="${label}" aria-label="${label}" aria-pressed="${_view === v}"><svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">${shape}</svg></button>`;
     return `
-      <div class="intg-view-toggle">
-        ${btn('grid', 'Grid view', '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>')}
-        ${btn('list', 'List view', '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>')}
+      <div class="intg-toolbar themes-bar">
+        <div class="search-box intg-search">
+          <svg class="icon icon-sm search-icon" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
+          <input type="text" class="search-input" id="themes-search" placeholder="Search themes" aria-label="Search themes" autocomplete="off" spellcheck="false" value="${_attr(_query)}">
+        </div>
+        <div class="intg-view-toggle">
+          ${btn('card', 'Card view', '<rect x="5.5" y="3" width="13" height="18" rx="2"/>')}
+          ${btn('grid', 'Grid view', '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>')}
+          ${btn('list', 'List view', '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>')}
+        </div>
       </div>`;
+  }
+
+  /* ── Search ─────────────────────────────────────────────────── */
+  // By name, number, words, voice, font, and light or dark.
+  function _matches(t, words) {
+    const said = [displayName(t), _no(t), t.desc, ..._facts(t).map(f => f[1]), isDark(t) ? 'dark' : 'light'].join(' ').toLowerCase();
+    return words.every(w => said.includes(w));
+  }
+
+  // The cards stay as drawn, their cores running: those that don't match are hidden.
+  function _filter(wrap) {
+    const words = _query.toLowerCase().split(/\s+/).filter(Boolean);
+    const all = _themes();
+    let shown = 0;
+    wrap.querySelectorAll('.theme-card').forEach(card => {
+      const t = all.find(o => o.id === card.dataset.themeCard);
+      card.hidden = !(t && _matches(t, words));
+      if (!card.hidden) shown++;
+    });
+    const none = wrap.querySelector('.themes-none');
+    none.hidden = shown > 0;
+    none.textContent = shown ? '' : `No theme matches \u201c${_query.trim()}\u201d.`;
   }
 
   // Whether `id` is the half of its pair the system is not showing.
@@ -300,22 +343,87 @@ const ThemesView = (() => {
     }).observe(art);
   }
 
+  /* One whole card at a time (Card view), its neighbors at its sides. It
+     turns by a swipe, the arrows beside it and the arrow keys. */
+  function _bindDeck(wrap) {
+    const deck = wrap.querySelector('.tcg-deck');
+    if (!deck) return null;
+    const cards = () => [...deck.querySelectorAll('.tcg:not([hidden])')];
+    const left = (card) => card.offsetLeft - (deck.clientWidth - card.offsetWidth) / 2;
+    const at = () => {
+      const all = cards();
+      return all.reduce((best, c, i) => Math.abs(left(c) - deck.scrollLeft) < Math.abs(left(all[best]) - deck.scrollLeft) ? i : best, 0);
+    };
+    const turns = [...wrap.querySelectorAll('.tcg-turn')];
+    // Where the deck is going while it turns, so quick presses add up.
+    let goal = -1;
+    const paint = () => {
+      const i = goal < 0 ? at() : goal, last = cards().length - 1;
+      turns.forEach(b => { b.hidden = last < 1; b.disabled = Number(b.dataset.turn) < 0 ? i <= 0 : i >= last; });
+    };
+    const show = (i, smooth) => {
+      const card = cards()[i];
+      if (!card) { paint(); return null; }
+      const calm = !smooth || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      goal = calm ? -1 : i;
+      deck.scrollTo({ left: left(card), behavior: calm ? 'instant' : 'smooth' });
+      paint();
+      return card;
+    };
+    const turn = (way) => {
+      const i = (goal < 0 ? at() : goal) + way;
+      return i < 0 || i >= cards().length ? null : show(i, true);
+    };
+    let still = 0;
+    deck.addEventListener('scroll', () => {
+      clearTimeout(still);
+      still = setTimeout(() => { goal = -1; paint(); }, 120);
+    }, { passive: true });
+    turns.forEach(b => b.addEventListener('click', () => turn(Number(b.dataset.turn))));
+    deck.addEventListener('keydown', (e) => {
+      const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!way || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      turn(way)?.querySelector('.themes-use').focus({ preventScroll: true });
+    });
+    return {
+      first: () => show(0),
+      open: (id) => show(Math.max(0, cards().findIndex(c => c.dataset.themeCard === id))),
+      // A neighbor clicked comes to the middle; only the card there is picked.
+      bring: (card) => { const i = cards().indexOf(card); if (i === (goal < 0 ? at() : goal)) return false; show(i, true); return true; },
+    };
+  }
+
   function _bind(el, head) {
     // Bound on the page's own wrap, which every render replaces.
     const wrap = el.querySelector('.themes-wrap');
+    const deck = _bindDeck(wrap);
     wrap.addEventListener('click', (e) => {
       // Anywhere on a card picks it, as its button does; a row has only the button.
       const card = e.target.closest('.tcg[data-theme-card]');
       const use = e.target.closest('.themes-use[data-theme-id]');
+      if (card && !use && deck && deck.bring(card)) return;
       if (use || card) { _pick(use ? use.dataset.themeId : card.dataset.themeCard); return; }
       if (e.target.closest('.themes-font')) _chooseFont(wrap);
     });
     _bindTilt(wrap);
     _fitCores(wrap);
+    _filter(wrap);
+    if (deck) deck.open(_current());
+    head?.querySelector('#themes-search')?.addEventListener('input', (e) => {
+      _query = e.target.value;
+      _filter(wrap);
+      // Searching from further down the page: what was found is at its top.
+      el.scrollTop = 0;
+      if (!deck) return;
+      if (_query.trim()) deck.first(); else deck.open(_current());
+    });
     head?.querySelectorAll('.intg-view-toggle [data-view]').forEach(b => b.addEventListener('click', () => {
       if (_view === b.dataset.view) return;
       _view = b.dataset.view;
-      render(el);
+      _draw(el);
+      // The button pressed was drawn again: the keyboard stays on it.
+      head.querySelector(`[data-view="${_view}"]`)?.focus({ preventScroll: true });
     }));
   }
 

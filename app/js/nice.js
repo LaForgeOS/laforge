@@ -26,12 +26,14 @@ const Theme = (() => {
   const VAR_KEYS =['--bg','--bg2','--bg-alt','--surface','--surface2','--border','--border-hi','--accent','--accent2','--text','--fg','--text-muted','--text-dim','--glow','--glow-hi','--panel-bg','--panel-border','--nav-bg','--nav-bg-dk','--nav-text','--nav-text-muted','--nav-text-dim','--nav-border','--nav-surface','--nav-surface2','--font-h','--font-d','--font-b','--font-m','--radius','--scan','--border-width','--hero-grad','--bg-pattern','--on-accent','--color-success','--color-error'];
 
   // All available themes — directly accessible from HUD dock and GUI editor
+  // `no` is the number on a theme's card, its own for good: a new theme takes
+  // the next one, and a number is never moved or given out again.
   const THEMES = [
     // La Forge's own theme (NICE is who answers in it): light here, and dark, the default, below.
     // Monochrome: black, white and grays only;
     // color appears only as indicator dots (--dot-* in theme.css). --accent
     // is ink, so CTAs, active nav and selection read black on white.
-    { id:'nice', name:'La Forge', desc:'Plain black on white.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
+    { id:'nice', no:1, name:'La Forge', desc:'Plain black on white.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
       data:{ colors:{ '--bg':'#ffffff','--bg2':'#fafafa','--bg-alt':'#fafafa','--surface':'#ffffff','--surface2':'#f5f5f5','--border':'transparent','--border-hi':'#d4d4d4','--accent':'#0a0a0a','--accent2':'#262626','--text':'#0a0a0a','--fg':'#0a0a0a','--text-muted':'#525252','--text-dim':'#a3a3a3','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(255,255,255,0.92)','--panel-border':'transparent' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       // Voice — NICE's own, made on the device (LocalVoice): free to use,
       // with nothing sent to a server. `voice` is one of Phonon's catalog.
@@ -40,11 +42,11 @@ const Theme = (() => {
     // Its dark half. Same persona, same voice, same monochrome rule:
     // surfaces flip to near-black and ink flips to near-white. The Themes
     // page (#/themes) shows both as La Forge, with a sun and a moon.
-    { id:'nice-dark', name:'La Forge', desc:'Plain white on black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
+    { id:'nice-dark', no:2, name:'La Forge', desc:'Plain white on black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
       data:{ colors:{ '--bg':'#0a0a0a','--bg2':'#141414','--bg-alt':'#141414','--surface':'#141414','--surface2':'#1f1f1f','--border':'rgba(255,255,255,0.08)','--border-hi':'#404040','--accent':'#fafafa','--accent2':'#e5e5e5','--text':'#fafafa','--fg':'#fafafa','--text-muted':'#a3a3a3','--text-dim':'#737373','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(20,20,20,0.92)','--panel-border':'rgba(255,255,255,0.08)','--nav-bg':'rgba(10,10,10,0.92)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'phonon', voice:'Delia', speed:1.0, label:'NICE' },
     },
-    { id:'hal-9000', name:'HAL-9000', desc:'A calm red eye on black, with HAL in the prompt.', persona:{ name:'HAL', callsign:'Dave' }, chips:['Run a full system diagnostic',"What's our mission status?",'Open the pod bay doors'], builtin:true, accent:'#ef4444', preview:['#000000','#ef4444','#8a8a90'],
+    { id:'hal-9000', no:5, name:'HAL-9000', desc:'A calm red eye on black, with HAL in the prompt.', persona:{ name:'HAL', callsign:'Dave' }, chips:['Run a full system diagnostic',"What's our mission status?",'Open the pod bay doors'], builtin:true, accent:'#ef4444', preview:['#000000','#ef4444','#8a8a90'],
       data:{ colors:{ '--bg':'#000000','--bg2':'#0a0a0a','--bg-alt':'#121212','--surface':'#121212','--surface2':'#1a1a1a','--border':'#2a2a2a','--border-hi':'#8a8a90','--accent':'#ef4444','--on-accent':'#000000','--accent2':'#b0b0b6','--text':'#f5f5f5','--text-muted':'#8a8a90','--text-dim':'#555555','--glow':'0 0 12px rgba(239,68,68,0.25)','--panel-bg':'#121212','--panel-border':'#2a2a2a' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'4px' },
       copy:{
         placeholders:{
@@ -60,14 +62,14 @@ const Theme = (() => {
         // Slower than Majel, eerier consistency. Resolves to
         // ELEVENLABS_HAL_VOICE_ID server-side.
         settings:{ stability:0.9, similarity_boost:0.85, style:0, use_speaker_boost:true } } },
-    { id:'grid', name:'The Grid', desc:'Electric blue lines on a dark grid, with light cycles racing below.', persona:{ name:'End of Line', callsign:'User' }, chips:['Initialize a new program cycle','Locate the user','Show me the Grid'], builtin:true, accent:'#18a0fb', preview:['#02090f','#18a0fb','#0a6bc4'],
+    { id:'grid', no:6, name:'The Grid', desc:'Electric blue lines on a dark grid, with light cycles racing below.', persona:{ name:'End of Line', callsign:'User' }, chips:['Initialize a new program cycle','Locate the user','Show me the Grid'], builtin:true, accent:'#18a0fb', preview:['#02090f','#18a0fb','#0a6bc4'],
       data:{ colors:{ '--bg':'#02090f','--bg2':'#041220','--bg-alt':'#041220','--surface':'rgba(24,120,220,0.05)','--surface2':'rgba(24,120,220,0.09)','--border':'rgba(24,160,251,0.25)','--border-hi':'rgba(24,160,251,0.6)','--accent':'#18a0fb','--on-accent':'#02090f','--accent2':'#0a6bc4','--text':'#c0d8f0','--text-muted':'rgba(24,160,251,0.85)','--glow':'0 0 16px rgba(24,160,251,0.22)','--panel-bg':'rgba(2,9,15,0.95)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'2px' },
       voice:{ provider:'elevenlabs', voice:'grid', speed:1.0, model:'eleven_flash_v2_5', label:'End of Line', spare:'Trevor',
         // ElevenLabs Voice Design — Grid system PA (CLU/End of Line vibe).
         // Resolves to ELEVENLABS_GRID_VOICE_ID server-side. Stability tight
         // for PA-uniformity; faint style for synthetic edge.
         settings:{ stability:0.85, similarity_boost:0.85, style:0.1, use_speaker_boost:true } } },
-    { id:'matrix', name:'The Matrix', desc:'Green code rain on black, in a terminal font.', persona:{ name:'Morpheus', callsign:'Neo' }, chips:['Show me the truth',"What do you know that I don't?",'Free my mind'], builtin:true, accent:'#00ff41', preview:['#000800','#00ff41','#00aa2a'],
+    { id:'matrix', no:7, name:'The Matrix', desc:'Green code rain on black, in a terminal font.', persona:{ name:'Morpheus', callsign:'Neo' }, chips:['Show me the truth',"What do you know that I don't?",'Free my mind'], builtin:true, accent:'#00ff41', preview:['#000800','#00ff41','#00aa2a'],
       data:{ colors:{ '--bg':'#000800','--bg2':'#000c00','--bg-alt':'#000c00','--surface':'rgba(0,255,65,0.04)','--surface2':'rgba(0,255,65,0.08)','--border':'rgba(0,255,65,0.2)','--border-hi':'rgba(0,255,65,0.5)','--accent':'#00ff41','--on-accent':'#000800','--accent2':'#00aa2a','--text':'#00ff41','--text-muted':'rgba(0,255,65,0.54)','--glow':'0 0 12px rgba(0,255,65,0.3)','--panel-bg':'rgba(0,6,0,0.97)' }, fonts:{ '--font-h':"'Fira Code', monospace", '--font-b':"'Fira Code', monospace" }, radius:'0px' },
       voice:{ provider:'elevenlabs', voice:'morpheus', speed:1.0, model:'eleven_flash_v2_5', label:'Morpheus', spare:'Miles',
         // Fishburne-style mentor baritone. Resolves to
@@ -75,7 +77,7 @@ const Theme = (() => {
         // prophetic emphasis without tipping into theatrical.
         settings:{ stability:0.75, similarity_boost:0.9, style:0.1, use_speaker_boost:true },
         intro:'Welcome, Neo.' } },
-    { id:'lcars', name:'LCARS', desc:'Rounded console panels in orange and lavender.', persona:{ name:'Computer', callsign:'Captain' }, chips:['Run a level-1 diagnostic','Plot a course to the nearest objective','Locate the captain'], builtin:true, accent:'#ff9966', preview:['#000000','#ff9966','#cc99ff'],
+    { id:'lcars', no:8, name:'LCARS', desc:'Rounded console panels in orange and lavender.', persona:{ name:'Computer', callsign:'Captain' }, chips:['Run a level-1 diagnostic','Plot a course to the nearest objective','Locate the captain'], builtin:true, accent:'#ff9966', preview:['#000000','#ff9966','#cc99ff'],
       data:{ colors:{ '--bg':'#000000','--bg2':'#000000','--bg-alt':'#000000','--surface':'rgba(255,153,102,0.06)','--surface2':'rgba(204,153,255,0.06)','--border':'#cc7744','--border-hi':'#ff9966','--accent':'#ff9966','--on-accent':'#000000','--accent2':'#cc99ff','--text':'#ff9966','--text-muted':'#cc99ff','--glow':'none','--panel-bg':'#000000' }, fonts:{ '--font-h':"'Antonio', sans-serif", '--font-b':"'Antonio', sans-serif" }, radius:'24px' },
       voice:{ provider:'elevenlabs', voice:'computer', speed:1.0, model:'eleven_flash_v2_5', label:'Computer', spare:'Hadley',
         // Majel Barrett Roddenberry library voice — defaults locked, so tuning
@@ -83,7 +85,7 @@ const Theme = (() => {
         // High stability for the iconic monotone evenness — Computer should
         // sound like a computer.
         settings:{ stability:0.85, similarity_boost:0.85, style:0, use_speaker_boost:true } } },
-    { id:'jarvis', name:'J.A.R.V.I.S.', desc:'A holographic blue HUD around an arc reactor.', persona:{ name:'JARVIS', callsign:'Sir' }, chips:['Status report, please','Bring up the schematics',"What's on the agenda, sir?"], builtin:true, accent:'#00e5ff', preview:['#070d1a','#00e5ff','#18ffff'],
+    { id:'jarvis', no:9, name:'J.A.R.V.I.S.', desc:'A holographic blue HUD around an arc reactor.', persona:{ name:'JARVIS', callsign:'Sir' }, chips:['Status report, please','Bring up the schematics',"What's on the agenda, sir?"], builtin:true, accent:'#00e5ff', preview:['#070d1a','#00e5ff','#18ffff'],
       data:{ colors:{ '--bg':'#070d1a','--bg2':'#0c1829','--bg-alt':'#0c1829','--surface':'rgba(0,229,255,0.04)','--surface2':'rgba(0,229,255,0.08)','--border':'rgba(0,229,255,0.18)','--border-hi':'rgba(0,229,255,0.5)','--accent':'#00e5ff','--on-accent':'#070d1a','--accent2':'#18ffff','--text':'#b2ebf2','--text-muted':'rgba(0,229,255,0.59)','--glow':'0 0 16px rgba(0,229,255,0.2)','--panel-bg':'rgba(7,13,26,0.95)' }, fonts:{ '--font-h':"'Exo 2', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'3px' },
       // Personality bundle. `labels` and `placeholders` feed Theme.rewrite
       // + the in-DOM swap.
@@ -133,7 +135,7 @@ const Theme = (() => {
       // distinctive voiced persona opt in by adding `intro` here.
       voice:{ provider:'elevenlabs', voice:'jarvis', speed:1.0, model:'eleven_flash_v2_5', label:'J.A.R.V.I.S.', spare:'Edwin',
         intro:'All systems online, sir. Standing by.' } },
-    { id:'cyberpunk', name:'Cyberpunk', desc:'Neon pink and cyan on a city at night.', persona:{ name:'Delamain', callsign:'V' }, chips:['Where are we going tonight?','Status of the fleet','Brief me on the city'], builtin:true, accent:'#ff2d6f', preview:['#0a0a0f','#ff2d6f','#00fff5'],
+    { id:'cyberpunk', no:10, name:'Cyberpunk', desc:'Neon pink and cyan on a city at night.', persona:{ name:'Delamain', callsign:'V' }, chips:['Where are we going tonight?','Status of the fleet','Brief me on the city'], builtin:true, accent:'#ff2d6f', preview:['#0a0a0f','#ff2d6f','#00fff5'],
       data:{ colors:{ '--bg':'#0a0a0f','--bg2':'#12121a','--bg-alt':'#12121a','--surface':'#1a1a2e','--surface2':'#222240','--border':'#2a2a4a','--border-hi':'#ff2d6f','--accent':'#ff2d6f','--on-accent':'#0a0a0f','--accent2':'#00fff5','--text':'#e0e0ff','--text-muted':'#8a8aae','--glow':'0 0 15px rgba(255,45,111,0.3)','--glow-hi':'0 0 25px rgba(0,255,245,0.4)','--panel-bg':'rgba(10,10,15,0.97)' }, fonts:{ '--font-h':"'Orbitron', sans-serif", '--font-b':"'Fira Code', monospace" }, radius:'2px' },
       // Voice: a calm British butler of a machine, made on the device like
       // NICE's (LocalVoice), so it is free and needs no voice at a provider.
@@ -142,14 +144,14 @@ const Theme = (() => {
       // with a machine's sheen (fx).
       voice:{ provider:'phonon', voice:'Spencer', speed:1.03, pitch:0.96, fx:'synthetic', label:'Delamain',
         intro:'Welcome to Night City.' } },
-    { id:'rx-78-2', name:'RX-78-2', desc:'Mobile suit blue, red and gold on armored panels.', persona:{ name:'Operator', callsign:'Pilot' }, chips:['Pilot, system status','Mobile suit launch sequence','Initiate combat protocols'], builtin:true, accent:'#2b4e8c', preview:['#12131a','#2b4e8c','#c0392b'],
+    { id:'rx-78-2', no:11, name:'RX-78-2', desc:'Mobile suit blue, red and gold on armored panels.', persona:{ name:'Operator', callsign:'Pilot' }, chips:['Pilot, system status','Mobile suit launch sequence','Initiate combat protocols'], builtin:true, accent:'#2b4e8c', preview:['#12131a','#2b4e8c','#c0392b'],
       data:{ colors:{ '--bg':'#12131a','--bg2':'#191b24','--bg-alt':'#191b24','--surface':'#1e2030','--surface2':'#252838','--border':'#3a3f55','--border-hi':'#2b4e8c','--accent':'#2b4e8c','--on-accent':'#ffffff','--accent2':'#c0392b','--text':'#e0e0e8','--text-muted':'#8e92a5','--glow':'0 0 12px rgba(43,78,140,0.25)','--glow-hi':'0 0 20px rgba(192,57,43,0.3)','--panel-bg':'rgba(18,19,26,0.97)' }, fonts:{ '--font-h':"'Rajdhani', sans-serif", '--font-b':"'Rajdhani', sans-serif" }, radius:'2px' },
       voice:{ provider:'elevenlabs', voice:'operator', speed:1.0, model:'eleven_flash_v2_5', label:'Operator', spare:'Harper',
         // Anime-style female mobile suit operator with Japanese-English accent.
         // Resolves to ELEVENLABS_OPERATOR_VOICE_ID server-side. Style 0.15
         // lets the anime cadence + accent shifts come through.
         settings:{ stability:0.7, similarity_boost:0.85, style:0.15, use_speaker_boost:true } } },
-    { id:'16bit', name:'16-BIT', desc:'Retro pixel art in gold and navy, in a pixel font.', persona:{ name:'Announcer', callsign:'Player One' }, chips:['Insert coin to continue','Player One ready','Show me the high score'], builtin:true, accent:'#e2b714', preview:['#1a1a2e','#e2b714','#2980b9'],
+    { id:'16bit', no:12, name:'16-BIT', desc:'Retro pixel art in gold and navy, in a pixel font.', persona:{ name:'Announcer', callsign:'Player One' }, chips:['Insert coin to continue','Player One ready','Show me the high score'], builtin:true, accent:'#e2b714', preview:['#1a1a2e','#e2b714','#2980b9'],
       data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--bg-alt':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--color-error':'#ff8a8a','--on-accent':'#1a1a2e','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#a69d8d','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', cursive", '--font-b':"'Press Start 2P', cursive" }, radius:'0px' },
       voice:{ provider:'elevenlabs', voice:'announcer', speed:1.0, model:'eleven_v3', label:'Announcer', spare:'Russell',
         // Classic 1990s arcade-cabinet announcer — Mortal Kombat / Street
@@ -158,7 +160,7 @@ const Theme = (() => {
         // this is the persona where character IS the value.
         settings:{ stability:0.55, similarity_boost:0.85, style:0.3, use_speaker_boost:true },
         intro:'Player One — ready!' } },
-    { id:'office', name:'The Office', desc:'A light, warm workspace in plain business words.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Run a security audit','Schedule the beet inventory','Identify all unauthorized personnel'], builtin:true, accent:'#0F52BA', preview:['#f0f0f2','#0F52BA','#3b7dd8'],
+    { id:'office', no:3, name:'The Office', desc:'A light, warm workspace in plain business words.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Run a security audit','Schedule the beet inventory','Identify all unauthorized personnel'], builtin:true, accent:'#0F52BA', preview:['#f0f0f2','#0F52BA','#3b7dd8'],
       data:{ colors:{ '--bg':'#e8e8ec','--bg2':'#dcdce0','--bg-alt':'#f0f0f2','--surface':'rgba(0,0,0,0.02)','--surface2':'#f5f5f7','--border':'#d4d4d8','--border-hi':'#0F52BA','--accent':'#0F52BA','--on-accent':'#ffffff','--color-error':'#b91c1c','--color-success':'#166534','--accent2':'#3b7dd8','--text':'#18181b','--text-muted':'#52525b','--text-dim':'#a1a1aa','--glow':'0 0 0 1px rgba(15,82,186,0.08)','--glow-hi':'0 0 12px rgba(15,82,186,0.12)','--panel-bg':'#ffffff','--panel-border':'#d4d4d8','--nav-bg':'#647591','--nav-bg-dk':'#0E4C92','--nav-bg-hover':'#0a3d78','--nav-text':'#ffffff','--nav-text-muted':'#ffffff','--nav-text-dim':'rgba(255,255,255,0.6)','--nav-border':'rgba(255,255,255,0.15)','--nav-surface':'rgba(0,0,0,0.12)','--nav-surface2':'rgba(0,0,0,0.18)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'elevenlabs', voice:'dwight', speed:1.0, model:'eleven_v3', label:'Dwight', spare:'Easton',
         // Dwight K. Schrute — declarative, emphatic, ASSISTANT TO the regional
@@ -166,7 +168,7 @@ const Theme = (() => {
         // stability + style 0.2 amplify the stressed-emphasis delivery.
         settings:{ stability:0.55, similarity_boost:0.9, style:0.2, use_speaker_boost:true },
         intro:'Identify yourself.' } },
-    { id:'office-dark', name:'The Office', desc:'The Office after hours: dark surfaces, soft indigo.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Loyalty test all subordinates','Initiate Schrute Farms protocol','Identify all weaknesses'], builtin:false, accent:'#a5b4fc', preview:['#09090b','#a5b4fc','#e0e7ff'],
+    { id:'office-dark', no:4, name:'The Office', desc:'The Office after hours: dark surfaces, soft indigo.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Loyalty test all subordinates','Initiate Schrute Farms protocol','Identify all weaknesses'], builtin:false, accent:'#a5b4fc', preview:['#09090b','#a5b4fc','#e0e7ff'],
       data:{ colors:{ '--bg':'#09090b','--bg2':'#18181b','--bg-alt':'#18181b','--surface':'rgba(255,255,255,0.03)','--surface2':'#27272a','--border':'#3f3f46','--border-hi':'#71717a','--accent':'#e0e7ff','--on-accent':'#09090b','--accent2':'#a5b4fc','--text':'#fafafa','--text-muted':'#a1a1aa','--text-dim':'#3f3f46','--glow':'0 0 0 1px rgba(224,231,255,0.06)','--glow-hi':'0 0 12px rgba(224,231,255,0.08)','--panel-bg':'rgba(24,24,27,0.75)','--panel-border':'#3f3f46','--nav-bg':'#111114','--nav-bg-dk':'#3730a3','--nav-bg-hover':'#312e81','--nav-text':'#ffffff','--nav-text-muted':'rgba(255,255,255,0.85)','--nav-text-dim':'rgba(255,255,255,0.6)','--nav-border':'rgba(255,255,255,0.12)','--nav-surface':'rgba(255,255,255,0.06)','--nav-surface2':'rgba(255,255,255,0.1)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'elevenlabs', voice:'dwight', speed:1.0, model:'eleven_v3', label:'Dwight', spare:'Easton',
         // Drill-sergeant Dwight — slightly tighter than regular Office for the

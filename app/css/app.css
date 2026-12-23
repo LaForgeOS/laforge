@@ -4884,11 +4884,48 @@ html:not([data-theme]) .app-main,
 @container themes (max-width:760px) { .tcg-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 @container themes (max-width:500px) { .tcg-grid { grid-template-columns:minmax(0, 400px); justify-content:center; } }
 
+/* One whole card at a time: as large as the window shows without cutting it,
+   its neighbors at its sides. The lengths inside a card follow its width
+   (cqi), so a larger card is the same card. */
+.tcg-one { --card:min(460px, 84cqi, max(230px, (100dvh - 164px) * 63 / 88)); position:relative; }
+.tcg-deck {
+  position:relative; display:flex; gap:28px; padding:16px calc((100cqi - var(--card)) / 2); overflow-x:auto; overscroll-behavior-x:contain;
+  scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-mask:linear-gradient(90deg, transparent, #000 5% 95%, transparent); mask:linear-gradient(90deg, transparent, #000 5% 95%, transparent);
+}
+.tcg-deck::-webkit-scrollbar { display:none; }
+.tcg-deck .tcg { flex:0 0 var(--card); scroll-snap-align:center; }
+.tcg-deck .tcg-name { font-size:6.2cqi; }
+.tcg-deck .tcg-desc { font-size:4cqi; }
+.tcg-deck :is(.tcg-facts, .tcg-no) { font-size:3.7cqi; }
+.tcg-deck .tcg .themes-use { font-size:3.9cqi; }
+.tcg-turn {
+  position:absolute; top:50%; z-index:2; display:grid; place-items:center; width:44px; height:44px; padding:0; border:1px solid var(--border-hi, var(--border)); border-radius:999px;
+  background:var(--bg); color:var(--text); cursor:pointer; transform:translateY(-50%);
+}
+.tcg-turn[data-turn="-1"] { left:max(0px, 50% - var(--card) / 2 - 72px); }
+.tcg-turn[data-turn="1"] { right:max(0px, 50% - var(--card) / 2 - 72px); }
+.tcg-turn:disabled { opacity:.35; cursor:default; }
+.tcg-turn[hidden], .theme-card[hidden] { display:none; }
+/* A finger swipes. On a phone the deck runs to the screen's edges, where the
+   next card shows. */
+@media (hover:none) { .tcg-turn { display:none; } }
+@container themes (max-width:560px) {
+  .tcg-one { --card:min(88cqi, max(230px, (100dvh - 210px) * 63 / 88)); margin-inline:-24px; }
+  .tcg-deck { gap:14px; padding-inline:calc((100cqi + 48px - var(--card)) / 2); -webkit-mask:none; mask:none; }
+}
+.tcg-turn .icon { width:20px; height:20px; }
+/* The header's search and views, on one row at any width. */
+.page-head .themes-bar { flex-wrap:nowrap; gap:12px; }
+.page-head .themes-bar .search-box { flex:1 1 200px; max-width:280px; min-width:0; height:36px; padding:0 14px; border-radius:999px; }
+@media (max-width:600px) { .page-head .themes-bar .search-box { flex:1 1 0; max-width:none; } }
+.themes-none { margin:0; padding:24px 0; text-align:center; color:var(--text-muted); font-size:var(--text-base); }
+.themes-none[hidden] { display:none; }
+
 /* A trading card, in its theme's colors (--c-*, from the view) whatever
    theme is on. From the outside in: a frame worked in the theme's own
    pattern (--tex), a beveled plate, the name with a sun or moon, the core
    running as the art, the theme's colors as stones, what it is and what it
-   changes, and a seal with its number in the set. */
+   changes, and a seal with the theme's own number. */
 .tcg { letter-spacing:normal; container:tcg / inline-size; perspective:900px; cursor:pointer; -webkit-tap-highlight-color:transparent;
   --c-edge:color-mix(in srgb, var(--c-accent) 55%, var(--c-bg)); --c-rule:color-mix(in srgb, var(--c-accent) 34%, var(--c-bg)); --c-tint:color-mix(in srgb, var(--c-accent) 11%, var(--c-bg));
   --tex:repeating-linear-gradient(115deg, transparent 0 3px, rgba(255,255,255,.12) 3px 4px); }
