@@ -483,6 +483,13 @@ test.describe('Sign-in page', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in to La Forge' })).toBeVisible();
     // Its own heading does: no "Profile" row.
     await expect(page.locator('#app-page-head')).toBeHidden();
+    // Over the form, NICE's core from the voice screen, moving.
+    const core = page.locator('.auth-card canvas.tc-nice');
+    await expect(core).toBeVisible();
+    const frame = () => core.evaluate(c => c.toDataURL());
+    await expect.poll(() => core.evaluate(c => c.width === Math.round(c.clientWidth * Math.min(devicePixelRatio || 1, 2)))).toBe(true);
+    const was = await frame();
+    await expect.poll(async () => (await frame()) !== was).toBe(true);
     // The form starts clear of the corner's logo, which opens the menu here as on every page.
     const phone = page.viewportSize().width <= 768;
     if (!phone && await page.locator('#app-sidebar.open').count()) await page.locator('#app-sidebar-toggle').click();
@@ -490,8 +497,15 @@ test.describe('Sign-in page', () => {
     await page.mouse.move(700, 500);
     await expect(button.locator('svg:visible')).toHaveCount(1);
     await expect(button.locator('svg:visible use')).toHaveAttribute('href', '#icon-laforge');
-    const [b, c] = [await button.boundingBox(), await page.locator('.auth-card').boundingBox()];
+    const [b, c] = [await button.boundingBox(), await page.locator('.auth-tabs').boundingBox()];
     expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
+    // On a computer the form keeps to the left and the core fills the page behind it.
+    if (!phone && page.viewportSize().width > page.viewportSize().height) {
+      const [wide, k] = [await page.locator('.auth-wrap').boundingBox(), await core.boundingBox()];
+      expect(c.x + c.width).toBeLessThan(wide.x + wide.width / 2);
+      expect(k.width).toBeGreaterThan(wide.width * 0.8);
+      expect(k.x).toBeLessThan(c.x + c.width);
+    }
     await button.click();
     await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
     // Its fields and buttons are pills of one height, signing in or up.
@@ -500,14 +514,18 @@ test.describe('Sign-in page', () => {
       .map(n => ({ h: n.offsetHeight, round: parseFloat(getComputedStyle(n).borderTopLeftRadius) >= n.offsetHeight / 2 - 1 })));
     const signIn = await pills();
     expect(signIn).toHaveLength(6);
-    expect(signIn.every(x => x.h === 48 && x.round)).toBe(true);
+    const tall = await page.evaluate(() => matchMedia('(pointer: coarse)').matches) ? 44 : 40;
+    expect(signIn.every(x => x.h === tall && x.round)).toBe(true);
+    // The other accounts are one row of logos, each still named.
+    const row = await Promise.all(['Google', 'Microsoft', 'GitHub'].map(n => page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first().boundingBox()));
+    expect(new Set(row.map(x => x.y)).size).toBe(1);
     if (phone) await page.keyboard.press('Escape');
     // A forgotten password starts from the email typed here.
     await page.locator('#si-forgot-btn').dispatchEvent('click');
     await expect(page.locator('#si-error')).toHaveText('Enter your email above first.');
     await page.locator('.auth-tab[data-tab="signup"]').dispatchEvent('click');
     await expect(page.getByRole('heading', { level: 1, name: 'Create your La Forge account' })).toBeAttached();
-    expect((await pills()).every(x => x.h === 48 && x.round)).toBe(true);
+    expect((await pills()).every(x => x.h === tall && x.round)).toBe(true);
     // Every other page has its row back.
     await page.evaluate(() => { location.hash = '#/settings'; });
     await expect(page.locator('#app-page-head')).toBeVisible();
