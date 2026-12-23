@@ -206,6 +206,69 @@ describe('AuthModal — the heading and the password minimum', () => {
   });
 });
 
+describe('Forgot password?, on the sign-in page and in the pop-up', () => {
+  const reset = SB.client.auth.resetPasswordForEmail;
+  const surfaces = {
+    page: () => {
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      ProfileView.render(el);
+      return ['si-email', 'si-error', 'si-forgot-btn'];
+    },
+    'pop-up': () => { AuthModal.open(); return ['am-si-email', 'am-si-error', 'am-forgot-btn']; },
+  };
+  for (const [name, show] of Object.entries(surfaces)) {
+    describe(name, () => {
+      let email, msg, btn;
+      const press = async () => { btn.click(); await new Promise(r => setTimeout(r)); };
+      beforeEach(() => {
+        AuthModal.close();
+        document.body.innerHTML = '';
+        reset.mockReset();
+        reset.mockResolvedValue({ data: {}, error: null });
+        [email, msg, btn] = show().map(id => document.getElementById(id));
+      });
+      afterEach(() => { AuthModal.close(); delete globalThis.NativeApp; });
+
+      it('asks for the email first, and a whole one', async () => {
+        await press();
+        expect(msg.textContent).toBe('Enter your email above first.');
+        email.value = 'someone';
+        await press();
+        expect(msg.textContent).toBe('Check your email address first.');
+        expect(document.activeElement).toBe(email);
+        expect(reset).not.toHaveBeenCalled();
+      });
+
+      it('sends a link that comes back to the app', async () => {
+        email.value = 'someone@example.com';
+        await press();
+        expect(reset).toHaveBeenCalledTimes(1);
+        expect(reset).toHaveBeenCalledWith('someone@example.com', { redirectTo: location.origin + '/app/' });
+        expect(msg.textContent).toBe('If that email has an account, a reset link is on its way.');
+        expect(btn.disabled).toBe(false);
+        expect(btn.textContent).toBe('Forgot password?');
+      });
+
+      it('sends the phone app\'s link to the website, which a mail app can open', async () => {
+        globalThis.NativeApp = { isApp: () => true };
+        email.value = 'someone@example.com';
+        await press();
+        expect(reset.mock.calls[0][1]).toEqual({ redirectTo: 'https://laforgeos.com/app/' });
+      });
+
+      it('says so when the email was not sent', async () => {
+        reset.mockResolvedValue({ data: null, error: new Error('Email rate limit exceeded') });
+        email.value = 'someone@example.com';
+        await press();
+        expect(msg.textContent).toBe('Email rate limit exceeded');
+        expect(msg.style.color).toBe('');
+        expect(btn.disabled).toBe(false);
+      });
+    });
+  }
+});
+
 describe('AuthModal — the new-password form', () => {
   it('asks for 8 characters before it checks the two match, and never calls the server', async () => {
     AuthModal.close();

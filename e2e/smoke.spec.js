@@ -469,6 +469,9 @@ test.describe('Sign-in page', () => {
     expect(signIn).toHaveLength(6);
     expect(signIn.every(x => x.h === 48 && x.round)).toBe(true);
     if (phone) await page.keyboard.press('Escape');
+    // A forgotten password starts from the email typed here.
+    await page.locator('#si-forgot-btn').dispatchEvent('click');
+    await expect(page.locator('#si-error')).toHaveText('Enter your email above first.');
     await page.locator('.auth-tab[data-tab="signup"]').dispatchEvent('click');
     await expect(page.getByRole('heading', { level: 1, name: 'Create your La Forge account' })).toBeAttached();
     expect((await pills()).every(x => x.h === 48 && x.round)).toBe(true);
