@@ -50,28 +50,33 @@ const ContextMeter = (() => {
     return String(Math.round(n));
   }
 
-  /** "Context window: 79% full · 375k of 475k text tokens", "about" when estimated. */
-  function label(m) {
+  /** "79% full", or "under 1% full". */
+  function full(m) {
     const pct = Math.min(999, Math.round(m.ratio * 100));
-    const about = m.exact ? '' : 'about ';
-    return `Context window: ${about}${pct}% full · ${about}${short(m.used)} of ${short(m.window)} text tokens`;
+    return `${pct < 1 ? 'under 1' : pct}% full`;
   }
 
-  /** The ring: ink on a gray track, with a dot past 80% and 95%. */
+  /** "Context 79% full · 375k of 475k tokens", "about" when estimated: the
+      ring's name for a screen reader. On screen it says the first half. */
+  function label(m) {
+    return `Context ${full(m)} · ${m.exact ? '' : 'about '}${short(m.used)} of ${short(m.window)} tokens`;
+  }
+
+  /** The ring: ink on a gray track, with a dot past 80% and 95%. Hovering or
+      focusing it slides its words open at its left, in the same row. */
   function html(m) {
     if (!m) return '';
     const lv = level(m.ratio);
-    const text = label(m);
     const C = 2 * Math.PI * 7;
     const fill = Math.max(0, Math.min(1, m.ratio)) * C;
-    return `<button type="button" class="nc-ctx is-${lv}" id="nc-ctx" aria-label="${Utils.escAttr(text)}">`
+    return `<button type="button" class="nc-ctx is-${lv}" id="nc-ctx" aria-label="${Utils.escAttr(label(m))}">`
+      + `<span class="nc-ctx-text" aria-hidden="true"><span><span class="nc-ctx-word">Context </span>${Utils.esc(full(m))}</span></span>`
       + `<svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">`
       + `<circle class="nc-ctx-track" cx="9" cy="9" r="7"/>`
       // Under about 1% the round-capped arc would draw as a lone dot.
       + (fill >= 0.5 ? `<circle class="nc-ctx-fill" cx="9" cy="9" r="7" stroke-dasharray="${fill.toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 9 9)"/>` : '')
-      + `</svg>${lv === 'ok' ? '' : '<span class="nc-ctx-dot" aria-hidden="true"></span>'}`
-      + `<span class="nc-ctx-tip" role="tooltip">${Utils.esc(text)}</span></button>`;
+      + `</svg>${lv === 'ok' ? '' : '<span class="nc-ctx-dot" aria-hidden="true"></span>'}</button>`;
   }
 
-  return { BUSY_AT, STOP_AT, windowFor, measure, level, short, label, html };
+  return { BUSY_AT, STOP_AT, windowFor, measure, level, short, full, label, html };
 })();

@@ -12609,7 +12609,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 /* The prompt: one rounded box, the text above and a quiet row of controls
    under it (a phone puts both on one row, below), the quick starts under
    the box. */
-.nc-dock { flex-shrink:0; width:100%; max-width:808px; margin:0 auto; padding:8px 24px 24px; }
+.nc-dock { container:nc-dock / inline-size; flex-shrink:0; width:100%; max-width:808px; margin:0 auto; padding:8px 24px 24px; }
 .nc-prompt {
   display:flex; flex-direction:column; padding:12px 12px 8px;
   border:1px solid var(--border); border-radius:24px; background:var(--panel-bg, var(--bg2));
@@ -12753,19 +12753,19 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   .nc-chip > span, .nc-chip-x { display:none; }
   .nc-chip { width:32px; padding:0; justify-content:center; }
   .nc-menu { left:0; }
-  .nc-ctx-tip { right:0; left:auto; }
 }
 /* The context window meter: a ring left of the model, ink on a gray track,
-   with a dot past 80% (busy) and 95% (stop). Its text shows on hover and
-   focus, and is its aria-label. */
+   with a dot past 80% (busy) and 95% (stop). Its words show on hover and
+   focus. */
 .nc-ctx-wrap { display:inline-flex; flex-shrink:0; }
 .nc-ctx-wrap:empty { display:none; }
 .nc-ctx {
   position:relative; display:inline-flex; align-items:center; justify-content:center;
-  width:30px; height:30px; padding:0; border:0; border-radius:50%;
+  min-width:30px; height:30px; padding:0 7px; border:0; border-radius:15px;
   background:transparent; color:var(--text); cursor:default;
 }
-.nc-ctx svg { display:block; }
+.nc-ctx svg { display:block; flex-shrink:0; }
+:is(.nc-ctx:hover, .nc-ctx:focus-visible) svg { margin-left:8px; }
 .nc-ctx circle { fill:none; stroke-width:2.5; }
 /* The empty ring is a wash of the text colour, strong enough to be seen on its own in every theme. */
 .nc-ctx-track { stroke:color-mix(in srgb, currentColor 55%, transparent); }
@@ -12776,15 +12776,27 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   background:var(--dot-busy, var(--color-warning));
 }
 .nc-ctx.is-stop .nc-ctx-dot { background:var(--dot-stop, var(--color-error)); }
-.nc-ctx-tip {
-  position:absolute; bottom:calc(100% + 8px); right:0; z-index:5;
-  width:max-content; max-width:min(320px, 80vw); padding:6px 10px;
-  border:1px solid var(--border); border-radius:calc(var(--radius) * .75);
-  background:var(--bg); color:var(--text); font-size:var(--text-xs); line-height:var(--lh-snug);
-  text-align:left; white-space:normal; pointer-events:none;
-  opacity:0; visibility:hidden; transition:opacity .12s;
+/* The words slide open at the ring's left, in the row itself: nothing floats
+   over the text being typed, and they never wrap. The gap beside them takes
+   the room, so the ring and the model stay where they are. */
+.nc-ctx-text {
+  display:grid; grid-template-columns:0fr; min-width:0; opacity:0;
+  color:var(--text-muted); white-space:nowrap;
+  /* Named here: a button does not take the page's font. */
+  font-family:var(--font-b); font-size:var(--text-sm); line-height:var(--lh-snug);
+  transition:grid-template-columns .18s ease, opacity .18s ease;
 }
-.nc-ctx:hover .nc-ctx-tip, .nc-ctx:focus-visible .nc-ctx-tip { opacity:1; visibility:visible; }
+.nc-ctx-text > span { min-width:0; overflow:hidden; }
+:is(.nc-ctx:hover, .nc-ctx:focus-visible) .nc-ctx-text { grid-template-columns:1fr; opacity:1; }
+@media (prefers-reduced-motion:reduce) { .nc-ctx-text { transition:none; } }
+/* A narrow prompt (a phone, or a pane beside the chats) has no gap to open
+   into: fewer words, and the Effort steps aside so the model keeps its name.
+   At once, as a slide would move the ring out from under the pointer. */
+@container nc-dock (max-width:600px) {
+  .nc-ctx-word { display:none; }
+  .nc-ctx-text { transition:none; }
+  .nc-pick:has(.nc-ctx:hover, .nc-ctx:focus-visible) .nc-effort { display:none; }
+}
 .nc-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
   width:30px; height:30px; padding:0; border:1px solid var(--border); border-radius:calc(var(--radius) * .75);
@@ -13554,7 +13566,8 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
    reaches 44px (::before), over the gap beside them. */
 @media (pointer:coarse) {
   .btn { min-height:40px; justify-content:center; }
-  .nc-btn, .nc-ctx { width:36px; height:36px; }
+  .nc-btn { width:36px; height:36px; }
+  .nc-ctx { min-width:36px; height:36px; padding:0 10px; }
   .nc-model .bp-cselect-trigger, .nc-effort .bp-cselect-trigger { height:40px; }
   .nc-head-btn { width:40px; height:40px; }
   .nc-head-btn.nc-temp-btn { width:auto; height:40px; }
