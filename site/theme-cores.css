@@ -364,7 +364,7 @@
 .tc-mx-comet { fill:none; stroke:#d8ffe2; stroke-width:3; stroke-linecap:round; stroke-dasharray:3 97; filter:drop-shadow(0 0 5px var(--c)); animation:tc-spin-rev 7s linear infinite; }
 [data-jv-state="streaming"] .tc-mx-comet { animation-duration:1.4s; }
 .tc-mx-band { fill:none; stroke:var(--c); stroke-width:80; opacity:.09; }
-.tc-mx-sweep { opacity:.36; animation:tc-spin 5s linear infinite; }
+.tc-mx-sweep { opacity:.26; animation:tc-spin 5s linear infinite; }
 [data-jv-state="streaming"] .tc-mx-sweep { animation-duration:1.2s; opacity:.45; }
 .tc-mx-rain { opacity:calc(.5 + .5 * var(--v)); }
 .tc-mx-drop { fill:var(--c); font:400 13px/1 'Share Tech Mono', 'Fira Code', monospace; animation:tc-mx-fall var(--t) linear infinite; animation-delay:var(--d); }

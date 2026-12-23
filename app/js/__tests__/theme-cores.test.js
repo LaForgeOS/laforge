@@ -77,6 +77,13 @@ describe('ThemeCores', () => {
     expect(css).toContain(':is([data-jv-state="listening"], [data-jv-state="streaming"], [data-jv-state="speaking"]) .tc-cy-all { animation:none; }');
   });
 
+  it('keeps a reactor at full strength while it talks', () => {
+    const theme = readFileSync(resolve(APP, '../public/css/theme.css'), 'utf-8');
+    // It used to fall to 70% between words, which grayed JARVIS and HAL.
+    expect(theme).toContain('[data-jv-state="speaking"] .jv-pp-reactor { opacity:1; }');
+    expect(theme).not.toMatch(/\.jv-pp-reactor\s*\{[^}]*opacity\s*:[^;}]*--jv-vol/);
+  });
+
   it('is loaded by the page before the reactor that paints it', () => {
     const page = readFileSync(resolve(APP, 'index.html'), 'utf-8');
     const at = page.indexOf('js/lib/theme-cores.js');
@@ -97,5 +104,31 @@ describe('NICE\'s core', () => {
     HTMLCanvasElement.prototype.getContext = () => null;
     try { expect(() => ThemeCores.wake()).not.toThrow(); } finally { HTMLCanvasElement.prototype.getContext = had; }
     box.remove();
+  });
+});
+
+describe('JARVIS\'s arc reactor', () => {
+  loadModule('lib/jarvis-hud.js');
+  const theme = readFileSync(resolve(APP, '../public/css/theme.css'), 'utf-8');
+
+  it('styles every part it draws', () => {
+    const html = JarvisHUD.arcReactor() + JarvisHUD.hud();
+    const used = new Set((html.match(/class="[^"]+"/g) || []).flatMap(m => m.slice(7, -1).split(/\s+/)));
+    expect([...used].filter(c => !theme.includes('.' + c))).toEqual([]);
+  });
+
+  it('turns the clamps with the coils they hold, and stills both on request', () => {
+    const box = document.createElement('div');
+    box.innerHTML = JarvisHUD.arcReactor();
+    expect(box.querySelectorAll('.jv-arc-clamp').length).toBe(box.querySelectorAll('.jv-arc-seg').length);
+    const turn = (cls) => theme.match(new RegExp('\\.' + cls + ' \\{[^}]*animation:(jv-arc-ring-rotate [^;]+);'))[1];
+    expect(turn('jv-arc-clamps')).toBe(turn('jv-arc-ring'));
+    expect(theme).toContain(':is(.jv-arc-ring, .jv-arc-clamps) { animation:none; }');
+  });
+
+  it('animates its coils by opacity alone, which costs a slow computer nothing', () => {
+    const frames = theme.match(/@keyframes jv-coil-life \{([\s\S]*?)\n\}/)[1];
+    expect(frames).toContain('opacity');
+    expect(frames).not.toMatch(/filter|shadow|transform/);
   });
 });
