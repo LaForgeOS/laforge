@@ -428,6 +428,29 @@
       stamp(c, x * u, y * u, (3 + (k % 4)) * u + 0.6, 0.1 + 0.12 * Math.sin(now * 0.0011 + k * 1.7), k % 5 ? 'ink' : 'sky');
     }
   }
+  // Evenly spaced lights along a run of points, for the small drawings.
+  function trace(points, gap) {
+    var out = [], i, k;
+    for (i = 1; i < points.length; i++) {
+      var a = points[i - 1], b = points[i], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap));
+      for (k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    var end = points[points.length - 1], start = points[0];
+    if (end[0] !== start[0] || end[1] !== start[1]) out.push(end);
+    return out;
+  }
+  function ring(x, y, r, n) { var out = [], k; for (k = 0; k < n; k++) out.push([x + Math.cos(k * TURN / n) * r, y + Math.sin(k * TURN / n) * r]); return out; }
+  // A small drawing's lights, each with a white heart. A spark, when there is one, runs round them.
+  function lit(c, pts, u, alpha, hue, spark) {
+    for (var k = 0; k < pts.length; k++) {
+      var x = pts[k][0] * u, y = pts[k][1] * u, near = 0;
+      if (spark !== undefined) { var back = (spark * pts.length - k + pts.length) % pts.length; near = Math.exp(-back / 5); }
+      stamp(c, x, y, (4.6 + 5 * near) * u, alpha * (0.85 + 0.15 * near), hue); stamp(c, x, y, (2.1 + 1.6 * near) * u, alpha * (0.45 + 0.55 * near), 'ink');
+    }
+  }
+  function aura(c, x, y, size, u, alpha, hue) { stamp(c, x * u, y * u, size * u, alpha, hue); }
+  // The same points, turned about one of them.
+  function turned(pts, x, y, by) { var s = Math.sin(by), o = Math.cos(by); return pts.map(function (p) { var a = p[0] - x, b = p[1] - y; return [x + a * o - b * s, y + a * s + b * o]; }); }
   var DRAW = {
     // Why open source: a sealed ball, its light shut inside, opens. Its shell
     // loosens into orbits and there is code within. Five people around it
@@ -896,6 +919,55 @@
         }
       }
     },
+    // The four questions about the license, each a small drawing in light.
+    // At work: a sheet of light comes up out of a case, and goes back.
+    'ask-work': {
+      build: function () { return { box: trace([[-15, -5], [15, -5], [17, -3], [17, 12], [15, 14], [-15, 14], [-17, 12], [-17, -3], [-15, -5]], 2.9), belt: trace([[-14, 4], [-4, 4]], 2.5).concat(trace([[4, 4], [14, 4]], 2.5)), sheet: trace([[-8, 6], [-8, -14], [8, -14], [8, 6]], 2.7), text: trace([[-4, -9.5], [4, -9.5]], 2.7) }; },
+      paint: function (c, d, now, u) {
+        var t = now % 7000, up = smooth((t - 700) / 1300) * (1 - smooth((t - 5200) / 1300));
+        aura(c, 0, 2, 62, u, 0.34 + 0.12 * up, 'warm'); aura(c, 0, -9, 30, u, 0.45 * up, 'ink');
+        lit(c, d.box, u, 0.95, 'warm', now / 7000 % 1); lit(c, d.belt, u, 0.6, 'warm');
+        // Only the part of the sheet above the case shows.
+        [d.sheet, d.text].forEach(function (pts) { pts.forEach(function (p) { var y = p[1] + 17 * (1 - up), on = clamp((-6 - y) / 2); if (on) lit(c, [[p[0], y]], u, on, 'ink'); }); });
+        aura(c, 0, 4, 11 + 4 * up, u, 0.9, 'warm'); aura(c, 0, 4, 4.6, u, 1, 'ink');
+      }
+    },
+    // What you owe: a short receipt is written, and ticked.
+    'ask-owe': {
+      build: function () { return { slip: trace([[-12, -16], [12, -16], [12, 15], [8, 12], [4, 15], [0, 12], [-4, 15], [-8, 12], [-12, 15], [-12, -16]], 2.8), rows: [trace([[-6, -9], [6, -9]], 2.4), trace([[-6, -3.5], [6, -3.5]], 2.4), trace([[-5.5, 4], [-1.5, 7.5], [6, 1]], 1.8)] }; },
+      paint: function (c, d, now, u) {
+        var t = now % 7500, out = 1 - smooth((t - 6500) / 700), done = swell(t - 3000, 160, 900);
+        aura(c, 0, 0, 62, u, 0.32 + 0.22 * done, 'mint');
+        lit(c, d.slip, u, 0.85, 'mint', now / 8000 % 1);
+        d.rows.forEach(function (row, i) {
+          var got = clamp((t - 600 - i * 800) / 700) * row.length, n = Math.floor(got);
+          lit(c, row.slice(0, n), u, out, i < 2 ? 'ink' : 'mint');
+          if (n > 0 && n < row.length) { aura(c, row[n][0], row[n][1], 15, u, 0.8, 'mint'); aura(c, row[n][0], row[n][1], 5, u, 1, 'ink'); }
+        });
+        aura(c, 0, 4, 30, u, 0.75 * done, 'mint');
+      }
+    },
+    // The name: a tag swings from its hole, and a glint crosses it.
+    'ask-name': {
+      build: function () { return { tag: trace([[-14, -13], [-2, -14], [15, 3], [3, 15], [-14, -2], [-14, -13]], 2.8), hole: ring(-8, -8, 2.6, 7), rows: trace([[-1, 2], [4, -3]], 2.4).concat(trace([[3, 6], [8, 1]], 2.4)) }; },
+      paint: function (c, d, now, u) {
+        var by = 0.17 * Math.sin(now * 0.00125), at = function (pts) { return turned(pts, -8, -8, by); };
+        aura(c, 1, 1, 62, u, 0.4, 'lilac');
+        lit(c, at(d.tag), u, 0.95, 'lilac', now / 6000 % 1); lit(c, at(d.rows), u, 0.75, 'ink');
+        aura(c, -8, -8, 17 + 3 * Math.sin(now * 0.0025), u, 0.8, 'lilac'); lit(c, d.hole, u, 0.9, 'ink');
+      }
+    },
+    // Keys: a key turns, and three lights cover what it guards.
+    'ask-keys': {
+      build: function () { return { bow: ring(-7, 5, 7, 16), stem: trace([[-2, 0], [12, -14]], 2.6).concat(trace([[8, -10], [12, -6]], 2.4).slice(1), trace([[4, -6], [7.5, -2.5]], 2.4).slice(1)) }; },
+      paint: function (c, d, now, u) {
+        var t = now % 7000, go = smooth((t - 700) / 1000) * (1 - smooth((t - 5500) / 1000)), by = -0.42 * go;
+        aura(c, -2, 0, 62, u, 0.36, 'sky'); aura(c, -7, 5, 24, u, 0.4 + 0.3 * go, 'sky');
+        lit(c, turned(d.bow, -7, 5, by), u, 0.95, 'sky', now / 4500 % 1); lit(c, turned(d.stem, -7, 5, by), u, 0.95, 'sky');
+        aura(c, -7, 5, 5, u, 0.9, 'ink');
+        for (var k = 0; k < 3; k++) { var on = smooth((t - 1700 - k * 300) / 260) * (1 - smooth((t - 5400) / 500)), pop = swell(t - 1700 - k * 300, 140, 500); aura(c, 5 + k * 5.4, 12, 10 + 9 * pop, u, 0.85 * on, 'sky'); aura(c, 5 + k * 5.4, 12, 4.4, u, on, 'ink'); }
+      }
+    },
     // Free on your own models: the first price's picture, centred and drawn to this frame.
     mine: {
       build: function () { return null; },
@@ -1009,7 +1081,7 @@
   document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
     var f = field(canvas), kind = DRAW[canvas.dataset.kind];
     if (!f || !kind) return;
-    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.soft = canvas.dataset.kind === 'rise'; f.small = canvas.classList.contains('pic-small'); f.mini = canvas.classList.contains('pic-mini');
+    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.soft = canvas.dataset.kind === 'rise'; f.small = canvas.classList.contains('pic-small') || canvas.classList.contains('pic-ask'); f.mini = canvas.classList.contains('pic-mini');
     pics.push(f);
   });
   // `now` is the time since its last frame; held still, the moment to show.

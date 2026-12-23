@@ -786,7 +786,15 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .repo code { min-width: 0; }
 .note:has(.ico) { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; }
 .note .ico { margin-top: .16em; }
-.faq .powers .ico { display: block; width: 26px; height: 26px; margin-bottom: 14px; }
+/* Each question has a small picture in light at its right (home.js). The canvas
+   is twice the room it takes, so the glow around the drawing has space to fade. */
+.faq .powers li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; align-content: start; padding-top: 18px; }
+.faq .powers h3 { margin: 0; }
+.faq .powers p { grid-column: 1 / -1; margin-top: 6px; }
+.pic-ask { width: 80px; height: 80px; margin: -20px -16px -20px -24px; aspect-ratio: auto; pointer-events: none; opacity: .72; transition: opacity .4s; }
+.faq .powers li:hover .pic-ask { opacity: 1; }
+/* Their glow reaches a little into the page's margin, where main would cut it. Nothing else on this page is wider than main. */
+main:has(.pic-ask) { overflow-x: visible; }
 @media (max-width: 980px) { .rows > li { grid-template-columns: 76px minmax(0, 1fr); } }
 @media (max-width: 700px) { .repo li { grid-template-columns: 22px 5.2em minmax(0, 1fr); } }
 @media (max-width: 620px) { .rows > li { grid-template-columns: minmax(0, 1fr); gap: 10px; } .rows .num { margin-bottom: 4px; } }
