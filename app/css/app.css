@@ -1216,6 +1216,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 @media (max-width:768px) {
   .desktop-mac .app-mobile-bar { padding-left:var(--win-btns); -webkit-app-region:drag; }
   .desktop-mac .app-mobile-bar :is(a, button) { -webkit-app-region:no-drag; }
+  /* The mark is after them there, so the row's name starts after both. */
+  .desktop-mac .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { padding-left:calc(var(--win-btns) + 48px); }
+  .desktop-mac .app-main .page-head .page-head-title { margin-left:calc(var(--win-btns) + 24px); }
 }
 .desktop-mac :is(.side-header, .nc-head, .page-head, .nc-side-tabs, .code-chat-hdr, .voice-head) { -webkit-app-region:drag; }
 /* The sign-in and update banners sit above everything, where the window
@@ -12788,7 +12791,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
    these parts are not drawn (their text is in what is). */
 .nc-used, .nc-msg-more { display:none; }
 @media (max-width:900px) {
-  .nc-thread { --nc-fill:color-mix(in srgb, var(--text) 7%, transparent); padding:16px 16px 24px; }
+  .nc-thread { --nc-fill:color-mix(in srgb, var(--text) 7%, transparent); padding:16px var(--nc-side) 24px; }
   .nc-thread-inner { gap:28px; }
   .nc-thread .nc-msg { line-height:1.5; }
   .nc-thread .nc-msg-user { max-width:min(80%, 34em); }
@@ -12846,7 +12849,16 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   /* Edit: there for the keyboard and a screen reader, shown once the message is pressed. */
   .nc-thread .nc-msg-user .nc-msg-act { padding:0 8px; font-size:var(--text-sm); }
   .nc-thread .nc-msg-user:not(.is-tapped, .nc-msg-editing) > .nc-msg-acts:not(:focus-within) { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); }
-  .nc-dock { padding:8px 16px 12px; }
+  /* Room at the sides, more of it in a wider window. The message box, the
+     mark and New chat stand on the same two lines as the words. */
+  .nc { --nc-side:clamp(22px, 6%, 44px); }
+  .nc-dock { max-width:none; padding:8px var(--nc-side) 12px; }
+  .nc-head { padding-left:var(--nc-side); padding-right:calc(var(--nc-side) - 11px); }
+}
+@media (max-width:768px) {
+  /* Its button is 4px wider than the mark at each side; on a Mac the window's buttons are there. */
+  html:not(.desktop-mac) body:has(.app-main .nc) .app-mobile-bar { padding-left:calc(clamp(22px, 6vw, 44px) - 4px); }
+  .app-main .nc-head { padding-left:calc(var(--nc-side) + 48px); }
 }
 /* Read at arm's length: 16px, in the themes that set their type in it. */
 @media (max-width:900px) { html:not([data-font="pixel"]):not([data-theme="16bit"]) .nc-thread { --text-base:1rem; } }

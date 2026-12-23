@@ -198,6 +198,15 @@ for (const [size, device] of Object.entries(SIZES)) {
         expect(fit.room).toBeGreaterThanOrEqual(0.85);
         expect(fit.small).toEqual([]);
         expect(fit.wide).toBe(true);
+        // Room at both sides, and the words and the message box on the same two lines.
+        const sides = await page.evaluate(() => {
+          const r = (q) => document.querySelector(q).getBoundingClientRect();
+          const page = r('.nc'), words = r('.nc-thread-inner'), prompt = r('#nc-prompt');
+          return { left: words.left - page.left, right: page.right - words.right, box: [prompt.left - words.left, prompt.right - words.right].map(Math.abs) };
+        });
+        expect(sides.left).toBeGreaterThanOrEqual(22);
+        expect(sides.right).toBeGreaterThanOrEqual(22);
+        for (const off of sides.box) expect(off).toBeLessThanOrEqual(1);
 
         // Its details: over the page, closed by Escape and by a press outside, focus back where it was.
         const more = reply.getByRole('button', { name: 'Details: model, tokens and cost' });
