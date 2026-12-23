@@ -19,6 +19,7 @@ describe('the phone menu button', () => {
     expect(icons(open)).toEqual(['#icon-laforge']);
     expect(open).toContain('aria-label="Open menu"');
     expect(css).not.toMatch(/\.mobile-bar-nice-logo \{ display:none/);
+    expect(css).toMatch(/\n\.mobile-bar-nice-logo \{\s*height:36px; width:36px;/);
   });
 
   it('is a 44px tap target with no pill behind the mark', () => {

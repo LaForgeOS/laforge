@@ -203,7 +203,9 @@ const ThemeCores = (() => {
 
       const unit = Math.min(f.w / 480, f.h / 320);
       const stamp = (x, y, sz, alpha, name) => { ctx.globalAlpha = clamp(alpha); ctx.drawImage(glow[name], x - sz / 2, y - sz / 2, sz, sz); };
-      const dot = (x, y, sz, alpha) => { ctx.globalAlpha = clamp(alpha); ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz); };
+      // Drawn larger than the voice screen shows it, its dots grow with it.
+      const grow = Math.max(1, unit / 1.3);
+      const dot = (x, y, size, alpha) => { const sz = size * grow; ctx.globalAlpha = clamp(alpha); ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz); };
       // On a light page nothing glows: each light is a solid disc, and what
       // swells as a glow swells as a ring instead.
       const disc = (x, y, r, alpha, name) => { ctx.fillStyle = colors[name]; ctx.globalAlpha = clamp(alpha); ctx.beginPath(); ctx.arc(x, y, Math.max(0.5, r), 0, TURN); ctx.fill(); };

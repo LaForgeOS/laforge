@@ -1839,7 +1839,7 @@ html:not([data-theme]) .app-main,
 .mobile-bar-btn-nice:hover { color:var(--accent); opacity:.85; }
 .mobile-bar-btn-nice:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .mobile-bar-nice-logo {
-  height:28px; width:28px; fill:currentColor; display:block;
+  height:36px; width:36px; fill:currentColor; display:block;
 }
 
 #app-sidebar-toggle .side-close-x { display:none; }
@@ -3132,23 +3132,39 @@ html:not([data-theme]) .app-main,
   min-height:calc(100vh - 112px); padding:24px;
 }
 .auth-card {
-  width:100%; max-width:360px;
-  display:flex; flex-direction:column; align-items:center; gap:24px;
+  width:100%; max-width:320px;
+  display:flex; flex-direction:column; align-items:center; gap:16px;
 }
+/* One height for the forms' fields and buttons: a finger gets a taller one,
+   and text a phone does not zoom in on. */
+.auth-card, .auth-modal { --auth-h:40px; --auth-text:var(--text-sm); }
+@media (pointer:coarse) { .auth-card, .auth-modal { --auth-h:44px; --auth-text:16px; } }
 /* The sign-in page is its form alone. */
 .app-view-content:has(> .auth-wrap) { padding:0; }
-.app-view-content > .auth-wrap { min-height:100%; padding:60px 24px max(20px, env(safe-area-inset-bottom, 0px)); }
-.auth-logo { display:flex; align-items:center; justify-content:center; }
-.auth-logo-svg { width:48px; height:48px; color:var(--accent); }
-.auth-title { font-family:var(--font-b); font-size:1.5rem; line-height:1.2; letter-spacing:-.02em; font-weight:var(--fw-bold); text-align:center; text-wrap:balance; margin:0; }
+.app-view-content > .auth-wrap { min-height:100%; padding:12px 24px max(20px, env(safe-area-inset-bottom, 0px)); }
+/* NICE's core from the voice screen, at rest, over the form: as tall as the
+   room the form leaves, up to the picture's own shape at this width. */
+.auth-core { position:relative; width:100%; height:clamp(140px, calc(100vh - 520px), 214px); height:clamp(140px, calc(100dvh - 520px), 214px); pointer-events:none; }
+/* On a wide page the form keeps to the left and the core fills the rest,
+   its orbits about 70% of the page across, passing dimly behind the form.
+   By the page's own width, as the menu beside it may be open or shut. */
+.auth-wrap { container:auth / inline-size; position:relative; isolation:isolate; overflow:clip; }
+@media (orientation:landscape) {
+  @container auth (min-width:650px) {
+    .auth-card { margin:0 auto 0 clamp(16px, 5cqw, 96px); }
+    .auth-core {
+      position:absolute; z-index:-1; top:0; bottom:0; right:-5%; width:90%; height:auto;
+      -webkit-mask-image:linear-gradient(to right, rgb(0 0 0 / .3) 15%, #000 45%); mask-image:linear-gradient(to right, rgb(0 0 0 / .3) 15%, #000 45%);
+    }
+  }
+}
 .auth-sub { font-family:var(--font-b); font-size:var(--text-sm); letter-spacing:var(--tracking-normal); color:var(--text-muted); text-align:center; text-wrap:balance; margin:0; }
-.auth-card .auth-sub { margin-top:-16px; } /* close under the title */
 
 /* Sign in / Sign up: one switch, a pill in a pill, as the menu's light and
    dark is. */
 .auth-tabs { display:flex; width:100%; gap:2px; padding:3px; border-radius:999px; background:color-mix(in srgb, var(--text) 8%, transparent); }
 .auth-tab {
-  flex:1; height:38px; padding:0 12px; background:transparent; border:0; border-radius:999px; cursor:pointer;
+  flex:1; height:32px; padding:0 12px; background:transparent; border:0; border-radius:999px; cursor:pointer;
   font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium); letter-spacing:var(--tracking-normal);
   color:var(--text-muted); transition:color .15s, background .15s;
 }
@@ -3172,17 +3188,18 @@ html:not([data-theme]) .app-main,
 .auth-field textarea { resize:vertical; }
 /* The sign-in forms: every field and button a pill of one height. Over
    the themes' own input rules, which keep their colors. */
-:is(.auth-card, .auth-modal) .auth-form { gap:14px; }
-:is(.auth-card, .auth-modal) .auth-form .auth-field label { padding-left:20px; }
-:is(.auth-card, .auth-modal) .auth-form .auth-field input { height:48px; padding:0 20px; border-radius:999px; font-size:16px; }
-:is(.auth-card, .auth-modal) .auth-form :is(.auth-row, .auth-accept) { padding:0 20px; font-size:var(--text-sm); }
+:is(.auth-card, .auth-modal) .auth-form { gap:10px; }
+:is(.auth-card, .auth-modal) .auth-form .auth-field { gap:4px; }
+:is(.auth-card, .auth-modal) .auth-form .auth-field label { padding-left:16px; }
+:is(.auth-card, .auth-modal) .auth-form .auth-field input { height:var(--auth-h); padding:0 16px; border-radius:999px; font-size:var(--auth-text); }
+:is(.auth-card, .auth-modal) .auth-form :is(.auth-row, .auth-accept) { padding:0 16px; font-size:var(--text-xs); }
 .auth-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; }
-.auth-row .auth-remember { font-size:inherit; }
+.auth-row :is(.auth-remember, .auth-link) { font-size:inherit; }
 /* The pop-up is narrower than the page: on a phone its sides give, so the
    row stays one line. */
 @media (max-width:480px) { .auth-modal-overlay > .auth-modal { padding-left:20px; padding-right:20px; } .auth-modal .auth-row { column-gap:6px; } }
-:is(.auth-card, .auth-modal) .auth-form :is(.auth-remember, .auth-accept) input { width:18px; height:18px; flex:none; margin:0; }
-:is(.auth-card, .auth-modal) .auth-error { padding:0 20px; }
+:is(.auth-card, .auth-modal) .auth-form :is(.auth-remember, .auth-accept) input { width:16px; height:16px; flex:none; margin:0; }
+:is(.auth-card, .auth-modal) .auth-error { padding:0 16px; }
 :is(.auth-card, .auth-modal) .auth-form .auth-field input::placeholder { color:color-mix(in srgb, var(--text-muted) 80%, transparent); }
 :is(.auth-card, .auth-modal) .auth-form .auth-submit { margin-top:4px; }
 /* On a light theme's grey page the fields are white. */
@@ -3215,18 +3232,19 @@ html:not([data-theme]) .app-main,
 /* An empty message takes no room, so the card's gaps stay even. */
 .auth-error:empty { display:none; }
 .auth-submit {
-  height:48px; padding:0 20px; background:var(--accent); color:var(--on-accent, var(--bg)); border:none;
-  font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium); letter-spacing:var(--tracking-normal);
+  height:var(--auth-h, 40px); padding:0 20px; background:var(--accent); color:var(--on-accent, var(--bg)); border:none;
+  font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium); letter-spacing:var(--tracking-normal);
   cursor:pointer; transition:opacity .2s; border-radius:999px;
 }
 .auth-submit:hover { opacity:.9; }
 .auth-submit:disabled { opacity:.5; cursor:not-allowed; }
 
-/* Social sign-in buttons */
+/* Social sign-in buttons: a logo each, side by side */
+.auth-providers { display:flex; gap:8px; }
 .auth-google-btn, .auth-microsoft-btn, .auth-github-btn {
-  display:flex; align-items:center; justify-content:center; gap:10px;
-  width:100%; height:48px; padding:0 20px; border:1px solid var(--border); border-radius:999px;
-  background:var(--bg-alt); color:var(--text); font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium);
+  position:relative; display:flex; align-items:center; justify-content:center;
+  flex:1; height:var(--auth-h, 40px); padding:0; border:1px solid var(--border); border-radius:999px;
+  background:var(--bg-alt); color:var(--text);
   cursor:pointer; transition:border-color .15s, background .15s;
 }
 .auth-google-btn:hover { border-color:var(--accent); background:rgba(255,255,255,.04); }
@@ -8520,7 +8538,7 @@ html:has(.space-reactor) .jv-pp-reactor {
 .auth-modal-overlay > .auth-modal { margin:auto; }
 .auth-modal {
   background:var(--bg-alt,#111); border:1px solid var(--border);
-  border-radius:28px; padding:32px 28px 28px; max-width:400px; width:calc(100% - 32px);
+  border-radius:24px; padding:28px 24px 24px; max-width:360px; width:calc(100% - 32px);
   position:relative;
 }
 .auth-modal-close {
@@ -8528,9 +8546,9 @@ html:has(.space-reactor) .jv-pp-reactor {
   color:var(--text-muted); cursor:pointer; font-size:1.4rem; line-height:1;
 }
 .auth-modal-close:hover { color:var(--text); }
-.auth-modal h2 { font-family:var(--font-b); font-size:1.375rem; line-height:1.2; letter-spacing:-.02em; margin:0 24px 8px; color:var(--text); text-align:center; }
-.auth-modal .auth-sub { margin:0 0 20px; }
-.auth-modal .auth-tabs { margin-bottom:20px; }
+.auth-modal h2 { font-family:var(--font-b); font-size:1.25rem; line-height:1.2; letter-spacing:-.02em; margin:0 24px 8px; color:var(--text); text-align:center; }
+.auth-modal .auth-sub { margin:0 0 16px; }
+.auth-modal .auth-tabs { margin-bottom:16px; }
 .auth-link { background:none; border:none; color:var(--text-muted); font-size:var(--text-sm); cursor:pointer; padding:.25rem 0; text-decoration:underline; text-underline-offset:2px; font-family:var(--font-b); }
 .auth-link:hover { color:var(--text); }
 .auth-link:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
