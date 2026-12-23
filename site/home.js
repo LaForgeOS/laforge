@@ -54,6 +54,10 @@
   function smooth(n) { n = clamp(n); return n * n * (3 - 2 * n); }
   // How strong a flash is, ms after it began: up quickly, then a slow fall. Nothing snaps on.
   function swell(ms, rise, fall) { return ms < 0 ? 0 : ms < rise ? smooth(ms / rise) : Math.exp(-(ms - rise) / fall); }
+  // Something with weight coming to rest: from 0 to 1, a little past it, and back. It starts gently.
+  function settle(ms, pace) { if (ms <= 0) return 0; var q = ms / pace; return 1 - Math.exp(-3.2 * q) * (Math.cos(6 * q) + 0.533 * Math.sin(6 * q)); }
+  // How far something has turned, ms after it began, taking `up` ms to come to speed.
+  function wind(ms, up) { return ms <= 0 ? 0 : ms < up ? ms * ms / (2 * up) : ms - up / 2; }
   function seeded(seed) {
     return function () {
       seed = seed + 0x6D2B79F5 | 0;
@@ -440,12 +444,19 @@
     return out;
   }
   function ring(x, y, r, n) { var out = [], k; for (k = 0; k < n; k++) out.push([x + Math.cos(k * TURN / n) * r, y + Math.sin(k * TURN / n) * r]); return out; }
-  // A small drawing's lights, each with a white heart. A spark, when there is one, runs round them.
+  // A small drawing's lights, each with a white heart. When you first reach it the drawing is
+  // traced in light, `drawn` from 0 to 1. A spark, when there is one, runs once round it.
+  var drawn = 1, nudge;
+  function lap(t, from, ms) { var q = (t - from) / ms; return still || q <= 0 || q >= 1 ? undefined : q; }
   function lit(c, pts, u, alpha, hue, spark) {
-    for (var k = 0; k < pts.length; k++) {
-      var x = pts[k][0] * u, y = pts[k][1] * u, near = 0;
-      if (spark !== undefined) { var back = (spark * pts.length - k + pts.length) % pts.length; near = Math.exp(-back / 5); }
-      stamp(c, x, y, (4.6 + 5 * near) * u, alpha * (0.85 + 0.15 * near), hue); stamp(c, x, y, (2.1 + 1.6 * near) * u, alpha * (0.45 + 0.55 * near), 'ink');
+    var n = pts.length, front = drawn * (n + 6), show = 1;
+    if (spark !== undefined) { show = clamp(Math.min(spark, 1 - spark) * 7); spark = 0.5 * spark + 0.5 * smooth(spark); }
+    for (var k = 0; k < n; k++) {
+      var x = pts[k][0] * u, y = pts[k][1] * u, near = 0, on = drawn < 1 ? clamp((front - k) / 5) : 1;
+      if (!on) break;
+      if (spark !== undefined) { var back = (spark * n - k + n) % n; near = Math.exp(-back / 5.5) * show; }
+      if (on < 1) near = Math.max(near, 0.9 * (1 - on));
+      stamp(c, x, y, (4.6 + 5 * near) * u, alpha * on * (0.85 + 0.15 * near), hue); stamp(c, x, y, (2.1 + 1.6 * near) * u, alpha * on * (0.45 + 0.55 * near), 'ink');
     }
   }
   function aura(c, x, y, size, u, alpha, hue) { stamp(c, x * u, y * u, size * u, alpha, hue); }
@@ -462,7 +473,9 @@
         // The shell's points, spread evenly over a ball, each with a place on one of three orbits.
         for (i = 0; i < 210; i++) {
           var h = 1 - 2 * (i + 0.5) / 210;
-          shell.push({ y: h, w: Math.sqrt(1 - h * h), a: i * 2.39996, orbit: i % 3, to: i / 210 * TURN, late: r() });
+          var from = i * 2.39996, by = (i / 210 * TURN - from) % TURN;
+          // It opens from the top down, each point going round to its orbit the short way.
+          shell.push({ y: h, w: Math.sqrt(1 - h * h), a: from, orbit: i % 3, by: by > Math.PI ? by - TURN : by < -Math.PI ? by + TURN : by, late: 0.75 * i / 210 + 0.25 * r() });
         }
         [[0, 15], [2, 19], [4, 17], [4, 12], [2, 18], [2, 9], [0, 13]].forEach(function (l, n) {
           var cells = [], hue = 0, left = 0;
@@ -482,11 +495,13 @@
         var strain = still ? 0 : swell(now - 1000, 700, 900);
         stamp(c, 0, 0, (190 + 190 * strain) * u, 0.42 * (1 - open) + 0.5 * strain, 'lilac');
         stamp(c, 0, 0, 74 * u, 0.7 * (1 - open), 'ink');
+        // A wave goes out as the shell gives.
+        var wave = still ? 1 : clamp((now - 1250) / 1700), far = 1 - Math.pow(1 - wave, 2.4);
+        if (wave > 0 && wave < 1) for (k = 0; k < 110; k++) { var wa = k * TURN / 110; stamp(c, Math.cos(wa) * (70 + 165 * far) * u, Math.sin(wa) * (70 + 88 * far) * u, 4.6 * u + 0.6, 0.75 * smooth(wave * 6) * Math.pow(1 - wave, 1.4), 'lilac'); }
         for (i = 0; i < d.shell.length; i++) {
           var s = d.shell[i], go = smooth((now - 1100 - s.late * 700) / 1900);
-          var a = s.a + spin * 2, bx = Math.cos(a) * s.w * 74, bz = Math.sin(a) * s.w, by = s.y * 74;
-          var o = s.to + spin * (1 + s.orbit * 0.35), rx = 150 + s.orbit * 32, ry = 92 + s.orbit * 21, oz = Math.sin(o);
-          var x = bx + (Math.cos(o) * rx - bx) * go, y = by + (oz * ry - by) * go, z = bz + (oz - bz) * go;
+          var a = s.a + spin * 2 + (s.by + spin * (s.orbit * 0.35 - 1)) * go, side = Math.sin(a), rx = 150 + s.orbit * 32, ry = 92 + s.orbit * 21;
+          var x = Math.cos(a) * (s.w * 74 + (rx - s.w * 74) * go), y = -s.y * 74 * (1 - go) + side * ry * go, z = side * (s.w + (1 - s.w) * go);
           stamp(c, x * u, y * u, (5.4 + 2.4 * z - 0.6 * go) * u + 0.6, 0.5 + 0.34 * z + 0.12 * go, i % 4 ? 'ink' : 'lilac');
         }
         if (open <= 0) return;
@@ -515,6 +530,8 @@
             var px = (X0 + row[k][0] * DX) * open, ink = i === 3 || i === 6 ? smooth(open * 2 - 1) * 0.7 : clamp(lit[i] * (L + 4) / 4 - k / 4);
             stamp(c, px * u, yy * u, 8 * u + 0.6, 0.7 * open * (1 - ink), 'sky');
             if (ink > 0) stamp(c, px * u, yy * u, 9.6 * u + 0.6, ink, row[k][1]);
+            // The place being read shines, and moves along as it is.
+            if (ink > 0.02 && ink < 0.98 && i !== 3 && i !== 6 && !still) { stamp(c, px * u, yy * u, 30 * u, 0.6 * ink * (1 - ink) * 4, row[k][1]); stamp(c, px * u, yy * u, 9 * u, 0.9 * ink * (1 - ink) * 4, 'ink'); }
           }
         }
       }
@@ -546,18 +563,24 @@
         gears.forEach(function (g, v) {
           for (k = 0; k < g.n; k++) TOOTH.forEach(function (t) { all.push([v, (k + t[0]) * TURN / g.n, g.r + t[1] * M]); });
         });
-        // Shuffled, so each line of code goes to all three.
-        for (i = all.length - 1; i > 0; i--) { k = Math.floor(r() * (i + 1)); var swap = all[i]; all[i] = all[k]; all[k] = swap; }
-        for (i = 0; i < all.length; i++) pts.push({ code: cells[i % cells.length], first: i < cells.length, ring: i % 3, a: i / all.length * TURN, late: r(), v: all[i][0], va: all[i][1], vr: all[i][2] });
+        // Everything is put in order round the middle, so a light goes from its place in the code
+        // out to the ring, and on to its gear, without crossing the others.
+        var round = function (x, y) { var a = Math.atan2(y, x); return a < 0 ? a + TURN : a; };
+        all.forEach(function (p) { var g = gears[p[0]]; p.push(round(g.x + Math.cos(p[1]) * p[2], g.y + Math.sin(p[1]) * p[2])); });
+        all.sort(function (a, b) { return a[3] - b[3]; });
+        cells.sort(function (a, b) { return round(a[0], a[1]) - round(b[0], b[1]); });
+        for (i = 0; i < all.length; i++) { k = Math.floor(i * cells.length / all.length); pts.push({ code: cells[k], first: !i || k !== Math.floor((i - 1) * cells.length / all.length), ring: i % 3, a: i / all.length * TURN, late: r(), v: all[i][0], va: all[i][1], vr: all[i][2] }); }
         return { pts: pts, gears: gears };
       },
       paint: function (c, d, now, u) {
-        var CYCLE = 15600, HOME = 13700, t = still ? 11000 : now % CYCLE, i, k, g;
-        var away = function (from, late) { return smooth((t - from - late * 500) / 1300); };
+        var CYCLE = 16200, HOME = 13900, t = still ? 11000 : now % CYCLE, i, k, g;
+        var away = function (from, late) { return smooth((t - from - late * 700) / 1300); };
+        // A light bows to one side on its way, so the whole picture turns as it changes.
+        var bow = function (q, by) { return Math.sin(Math.PI * q) * by; };
         var run = away(3300, 0.5) * (1 - away(6300, 0.5)), many = away(6300, 0.5) * (1 - away(HOME, 0.5));
         var reader = t < 3400 ? clamp((t - 300) / 2700) * 6 : 6, fade = 1 - smooth((t - HOME) / 900);
         // The gears stand apart, slide together, and only then start to turn, slowly at first.
-        var apart = 1 - smooth((t - 8200) / 900), going = Math.max(0, t - 9300), turn = 0.00085 * (going < 1600 ? going * going / 3200 : going - 800), met = swell(t - 8950, 120, 420);
+        var apart = 1 - settle(t - 8300, 620), turn = 0.00095 * (wind(t - 9300, 1500) - wind(t - 12500, 1300)), met = swell(t - 8560, 110, 420);
         for (k = 0; k < 3; k++) {
           g = d.gears[k];
           // A tooth of the big gear points into a gap of each small one, whatever angle it has turned to.
@@ -578,22 +601,30 @@
           g = d.gears[k];
           stamp(c, g.px * u, g.py * u, g.r * 1.9 * u, 0.55 * many, g.hue); stamp(c, g.px * u, g.py * u, 17 * u, many, 'ink');
           for (i = 0; i < g.n / 2; i++) { var ha = g.at + i * TURN / (g.n / 2); stamp(c, (g.px + Math.cos(ha) * g.r * 0.52) * u, (g.py + Math.sin(ha) * g.r * 0.52) * u, 9 * u + 0.6, 0.85 * many, g.hue); }
+          for (i = 0; i < 12; i++) stamp(c, (g.px + Math.cos(g.at + i * TURN / 12) * 11) * u, (g.py + Math.sin(g.at + i * TURN / 12) * 11) * u, 4 * u + 0.6, 0.8 * many, g.hue);
+          // Turning, the place where two gears touch glows as each tooth comes home.
+          var speed = still ? 0.4 : clamp((t - 9300) / 1500) * (1 - clamp((t - 12500) / 1300));
+          if (g.to !== null && speed > 0) { var tooth = 0.5 + 0.5 * Math.cos((turn - g.to) * 16), cx = (d.gears[1].x + Math.cos(g.to) * d.gears[1].r) * u, cy = Math.sin(g.to) * d.gears[1].r * u; stamp(c, cx, cy, (34 + 26 * tooth) * u, (0.3 + 0.45 * tooth) * speed * many, g.hue); stamp(c, cx, cy, 13 * u, 0.75 * tooth * speed * many, 'ink'); }
           // Where the teeth meet, a flash as they lock.
           if (g.to !== null && met > 0.01) { var mx = (d.gears[1].x + Math.cos(g.to) * d.gears[1].r) * u, my = Math.sin(g.to) * d.gears[1].r * u; stamp(c, mx, my, 110 * u, 0.8 * met * many, g.hue); stamp(c, mx, my, 34 * u, 0.9 * met * many, 'ink'); }
         }
         for (i = 0; i < d.pts.length; i++) {
-          var p = d.pts[i], q = p.code, toRing = away(3300, p.late), toOwn = away(6300, p.late), home = away(HOME, p.late);
+          var p = d.pts[i], q = p.code, toRing = away(3300, q[2] / 6 * 0.8 + p.late * 0.2), toOwn = away(6300, p.a / TURN * 0.7 + p.late * 0.3), home = away(HOME, q[2] / 6 * 0.8 + p.late * 0.2);
           g = d.gears[p.v];
-          var ra = p.a + now * 0.0005 * (p.ring === 1 ? -1.2 : 1), rr = 58 + p.ring * 22, va = p.va + g.at;
-          var x = q[0] + (Math.cos(ra) * rr - q[0]) * toRing, y = q[1] + (Math.sin(ra) * rr - q[1]) * toRing;
-          x += (g.px + Math.cos(va) * p.vr - x) * toOwn; y += (g.py + Math.sin(va) * p.vr - y) * toOwn;
-          x += (q[0] - x) * home; y += (q[1] - y) * home;
+          var ra = p.a + (t - 6900) * 0.0005 * (p.ring === 1 ? -1.2 : 1), rr = 58 + p.ring * 22, va = p.va + g.at;
+          var x = q[0], y = q[1], step = function (tx, ty, by, side) { var dx = tx - x, dy = ty - y, b = bow(by, side); x += dx * by - dy * b; y += dy * by + dx * b; };
+          step(Math.cos(ra) * rr, Math.sin(ra) * rr, toRing, 0.35);
+          step(g.px + Math.cos(va) * p.vr, g.py + Math.sin(va) * p.vr, toOwn, 0.22);
+          step(q[0], q[1], home, -0.3);
           var read = clamp((reader - q[2] - q[3]) * 7) * fade, code = Math.max(1 - toRing, home), mine = toOwn * (1 - home);
           // One light to a letter of code; the others wait behind it.
           var shown = p.first ? 1 : 1 - code;
           stamp(c, x * u, y * u, 8 * u + 0.6, 0.7 * code * (1 - read) * shown, 'sky');
           stamp(c, x * u, y * u, 8.4 * u + 0.6, Math.max(read * code, (1 - code) * (1 - mine) * 0.8) * shown, code > 0.5 ? q[4] : 'ink');
           stamp(c, x * u, y * u, 8.4 * u + 0.6, mine, g.hue);
+          // While it runs, a bright stretch goes round each ring, ahead of a tail.
+          var ringing = toRing * (1 - toOwn);
+          if (ringing > 0.4) { var dir = p.ring === 1 ? -1 : 1, tail = (((now * 0.0021 * (1 - p.ring * 0.18) - dir * ra) % TURN) + TURN) % TURN, near = Math.exp(-tail / 0.55) * (ringing - 0.4) / 0.6; if (near > 0.03) { stamp(c, x * u, y * u, 17 * u, 0.85 * near, 'lilac'); stamp(c, x * u, y * u, 7 * u, near, 'ink'); } }
           stamp(c, x * u, y * u, 4.6 * u, 0.6 * mine, 'ink');
         }
         // The reader's light, along the line it is on.
@@ -922,13 +953,16 @@
     // The four questions about the license, each a small drawing in light.
     // At work: a sheet of light comes up out of a case, and goes back.
     'ask-work': {
-      build: function () { return { box: trace([[-15, -5], [15, -5], [17, -3], [17, 12], [15, 14], [-15, 14], [-17, 12], [-17, -3], [-15, -5]], 2.9), belt: trace([[-14, 4], [-4, 4]], 2.5).concat(trace([[4, 4], [14, 4]], 2.5)), sheet: trace([[-8, 6], [-8, -14], [8, -14], [8, 6]], 2.7), text: trace([[-4, -9.5], [4, -9.5]], 2.7) }; },
+      build: function () { return { box: trace([[-15, -5], [15, -5], [17, -3], [17, 12], [15, 14], [-15, 14], [-17, 12], [-17, -3], [-15, -5]], 2.9), belt: trace([[-14, 4], [-4, 4]], 2.5).concat(trace([[4, 4], [14, 4]], 2.5)), sheet: trace([[-8, 6], [-8, -14], [8, -14], [8, 6]], 2.7), text: trace([[-4, -9.5], [4, -9.5]], 2.7), grip: trace([[-6, -7.5], [-6, -10], [-4.5, -12], [4.5, -12], [6, -10], [6, -7.5]], 2.3) }; },
       paint: function (c, d, now, u) {
-        var t = now % 7000, up = smooth((t - 700) / 1300) * (1 - smooth((t - 5200) / 1300));
+        var t = now % 7000, up = settle(t - 800, 950) * (1 - smooth((t - 5400) / 700));
         aura(c, 0, 2, 62, u, 0.34 + 0.12 * up, 'warm'); aura(c, 0, -9, 30, u, 0.45 * up, 'ink');
-        lit(c, d.box, u, 0.95, 'warm', now / 7000 % 1); lit(c, d.belt, u, 0.6, 'warm');
+        lit(c, d.box, u, 0.95, 'warm', nudge === undefined ? lap(t, 2300, 2000) : nudge); lit(c, d.belt, u, 0.6, 'warm');
+        // The handle folds down out of the sheet's way, and stands again after.
+        var stand = 1 - smooth((t - 480) / 340) + smooth((t - 6060) / 420);
+        lit(c, d.grip.map(function (p) { return [p[0], -5 + (p[1] + 5) * stand]; }), u, 0.95 * smooth(stand * 1.6), 'warm');
         // Only the part of the sheet above the case shows.
-        [d.sheet, d.text].forEach(function (pts) { pts.forEach(function (p) { var y = p[1] + 17 * (1 - up), on = clamp((-6 - y) / 2); if (on) lit(c, [[p[0], y]], u, on, 'ink'); }); });
+        [d.sheet, d.text].forEach(function (pts) { pts.forEach(function (p) { var y = p[1] + 17 * (1 - up) + 1.2, on = clamp((-6 - y) / 2); if (on) lit(c, [[p[0], y]], u, on, 'ink'); }); });
         aura(c, 0, 4, 11 + 4 * up, u, 0.9, 'warm'); aura(c, 0, 4, 4.6, u, 1, 'ink');
       }
     },
@@ -938,7 +972,7 @@
       paint: function (c, d, now, u) {
         var t = now % 7500, out = 1 - smooth((t - 6500) / 700), done = swell(t - 3000, 160, 900);
         aura(c, 0, 0, 62, u, 0.32 + 0.22 * done, 'mint');
-        lit(c, d.slip, u, 0.85, 'mint', now / 8000 % 1);
+        lit(c, d.slip, u, 0.85, 'mint', nudge === undefined ? lap(t, 3100, 1900) : nudge);
         d.rows.forEach(function (row, i) {
           var got = clamp((t - 600 - i * 800) / 700) * row.length, n = Math.floor(got);
           lit(c, row.slice(0, n), u, out, i < 2 ? 'ink' : 'mint');
@@ -951,9 +985,10 @@
     'ask-name': {
       build: function () { return { tag: trace([[-14, -13], [-2, -14], [15, 3], [3, 15], [-14, -2], [-14, -13]], 2.8), hole: ring(-8, -8, 2.6, 7), rows: trace([[-1, 2], [4, -3]], 2.4).concat(trace([[3, 6], [8, 1]], 2.4)) }; },
       paint: function (c, d, now, u) {
-        var by = 0.17 * Math.sin(now * 0.00125), at = function (pts) { return turned(pts, -8, -8, by); };
+        // Flicked, it swings and comes to rest, then is flicked the other way.
+        var t = now % 5600, by = (now % 11200 < 5600 ? 0.42 : -0.34) * smooth(t / 260) * Math.exp(-t / 1250) * Math.sin(t * 0.0056), at = function (pts) { return turned(pts, -8, -8, by); };
         aura(c, 1, 1, 62, u, 0.4, 'lilac');
-        lit(c, at(d.tag), u, 0.95, 'lilac', now / 6000 % 1); lit(c, at(d.rows), u, 0.75, 'ink');
+        lit(c, at(d.tag), u, 0.95, 'lilac', nudge === undefined ? lap(t, 3000, 1800) : nudge); lit(c, at(d.rows), u, 0.75, 'ink');
         aura(c, -8, -8, 17 + 3 * Math.sin(now * 0.0025), u, 0.8, 'lilac'); lit(c, d.hole, u, 0.9, 'ink');
       }
     },
@@ -961,9 +996,12 @@
     'ask-keys': {
       build: function () { return { bow: ring(-7, 5, 7, 16), stem: trace([[-2, 0], [12, -14]], 2.6).concat(trace([[8, -10], [12, -6]], 2.4).slice(1), trace([[4, -6], [7.5, -2.5]], 2.4).slice(1)) }; },
       paint: function (c, d, now, u) {
-        var t = now % 7000, go = smooth((t - 700) / 1000) * (1 - smooth((t - 5500) / 1000)), by = -0.42 * go;
+        // Turned in its lock: a slow start, a click past the stop, and back at the end.
+        var t = now % 7000, go = (0.12 * smooth((t - 600) / 420) + 0.88 * settle(t - 1020, 380)) * (1 - smooth((t - 5700) / 520)), by = -0.48 * go;
         aura(c, -2, 0, 62, u, 0.36, 'sky'); aura(c, -7, 5, 24, u, 0.4 + 0.3 * go, 'sky');
-        lit(c, turned(d.bow, -7, 5, by), u, 0.95, 'sky', now / 4500 % 1); lit(c, turned(d.stem, -7, 5, by), u, 0.95, 'sky');
+        // The click, at the bit.
+        var click = swell(t - 1190, 60, 320), tip = turned([[10, -9]], -7, 5, by)[0]; aura(c, tip[0], tip[1], 24, u, 0.9 * click, 'sky'); aura(c, tip[0], tip[1], 8, u, click, 'ink');
+        lit(c, turned(d.bow, -7, 5, by), u, 0.95, 'sky', nudge === undefined ? lap(t, 1250, 1000) : nudge); lit(c, turned(d.stem, -7, 5, by), u, 0.95, 'sky');
         aura(c, -7, 5, 5, u, 0.9, 'ink');
         for (var k = 0; k < 3; k++) { var on = smooth((t - 1700 - k * 300) / 260) * (1 - smooth((t - 5400) / 500)), pop = swell(t - 1700 - k * 300, 140, 500); aura(c, 5 + k * 5.4, 12, 10 + 9 * pop, u, 0.85 * on, 'sky'); aura(c, 5 + k * 5.4, 12, 4.4, u, on, 'ink'); }
       }
@@ -975,7 +1013,7 @@
       paint: function (c, d, now, u) {
         var t = now % 5600, by = 0.07 * Math.sin(now * 0.0011), at = function (pts) { return turned(pts, 15, 15, by); };
         aura(c, 0, 0, 62, u, 0.34, 'sky'); aura(c, -3, -3, 34, u, 0.42, 'sky');
-        lit(c, at(d.lens), u, 0.95, 'sky', now / 6000 % 1); lit(c, at(d.grip), u, 0.95, 'sky');
+        lit(c, at(d.lens), u, 0.95, 'sky', nudge === undefined ? lap(t, 2500, 1700) : nudge); lit(c, at(d.grip), u, 0.95, 'sky');
         d.code.forEach(function (pts, i) {
           var on = still ? 1 : smooth((t - 700 - i * 650) / 300) * (1 - smooth((t - 4700) / 600)), pop = swell(t - 700 - i * 650, 160, 500);
           if (!still) aura(c, -7.5 + i * 4.7, -3, 18, u, 0.7 * pop, 'sky');
@@ -987,26 +1025,32 @@
     'why-eyes': {
       build: function () { var lid = [], k; for (k = 0; k <= 14; k++) lid.push([-17 + 34 * k / 14, Math.pow(Math.sin(Math.PI * k / 14), 0.85) * 11]); return { lid: lid, iris: ring(0, 0, 5, 12) }; },
       paint: function (c, d, now, u) {
-        var t = now % 8000, look = 4.5 * (smooth((t - 900) / 500) - 2 * smooth((t - 3000) / 700) + smooth((t - 5400) / 500)), shut = 0, wide, spark = now / 6000 % 1;
-        [6300, 6750].forEach(function (at) { shut = Math.max(shut, smooth((t - at) / 120) * (1 - smooth((t - at - 170) / 190))); });
+        var t = now % 8000, dart = function (from) { return smooth((t - from) / 190); }, look = 4.8 * dart(900) - 1.6 * dart(1900) - 8 * dart(3050) + 1.4 * dart(4300) + 3.4 * dart(5500), up = -1.2 * dart(1900) + 1.2 * dart(3050), shut = 0, wide, spark = nudge === undefined ? lap(t, 3700, 1800) : nudge;
+        // It darts from one thing to the next, as eyes do, and blinks on the long look across.
+        [2960, 6500, 6880].forEach(function (at) { shut = Math.max(shut, smooth((t - at) / 90) * (1 - smooth((t - at - 120) / 170))); });
         wide = 1 - 0.94 * shut;
-        aura(c, 0, 0, 62, u, 0.34, 'rose'); aura(c, look, 0, 24, u, 0.6 * wide, 'rose');
+        aura(c, 0, 0, 62, u, 0.34, 'rose'); aura(c, look, up, 24, u, 0.6 * wide, 'rose');
         // Both lids as one run of lights, so the spark goes all the way round.
         lit(c, d.lid.map(function (p) { return [p[0], -p[1] * wide]; }).concat(d.lid.slice(1, -1).reverse().map(function (p) { return [p[0], p[1] * wide]; })), u, 0.95, 'rose', spark);
-        lit(c, d.iris.map(function (p) { return [p[0] + look, p[1] * wide]; }), u, 0.85 * wide, 'ink');
-        aura(c, look, 0, 9, u, 0.9 * wide, 'rose'); aura(c, look, 0, 4.6, u, wide, 'ink');
+        lit(c, d.iris.map(function (p) { return [p[0] + look, p[1] * wide + up]; }), u, 0.85 * wide, 'ink');
+        aura(c, look, up, 9, u, 0.9 * wide, 'rose'); aura(c, look, up, 4.6, u, wide, 'ink');
+        // The light it sees by stays put as it looks about.
+        aura(c, look * 0.72 - 2.2, up * 0.72 - 2.4, 4.2, u, 0.95 * wide, 'ink');
       }
     },
     // No lock-in: a padlock springs open, and stays open a good while.
     'why-free': {
       build: function () { var bow = [], k; for (k = 0; k <= 8; k++) bow.push([-Math.cos(Math.PI * k / 8) * 7.5, -7 - Math.sin(Math.PI * k / 8) * 7.5]); return { box: trace([[-12, -1], [12, -1], [14, 1], [14, 13], [12, 15], [-12, 15], [-14, 13], [-14, 1], [-12, -1]], 2.8), bow: trace([[-7.5, -2], [-7.5, -7]], 2.6).slice(0, -1).concat(bow, trace([[7.5, -7], [7.5, -2]], 2.6).slice(1)) }; },
       paint: function (c, d, now, u) {
-        var t = now % 7500, open = smooth((t - 900) / 450) * (1 - smooth((t - 6500) / 600)), pop = swell(t - 1050, 140, 800);
+        var t = now % 7500, open = settle(t - 1000, 420) * (1 - smooth((t - 6600) / 260)), pop = swell(t - 1000, 110, 800), shut = swell(t - 6840, 60, 160), dip = 1.1 * swell(t - 1000, 70, 130) + 1.3 * shut, down = function (p) { return [p[0], p[1] + dip]; };
         aura(c, 0, 3, 62, u, 0.32 + 0.25 * pop, 'mint');
         // It lifts, then swings on its left leg.
-        lit(c, turned(d.bow, -7.5, -2, -0.5 * open).map(function (p) { return [p[0], p[1] - 1.5 * open]; }), u, 0.95, 'mint');
-        lit(c, d.box, u, 0.95, 'mint', now / 7000 % 1);
-        aura(c, 0, 6, 15 + 18 * pop, u, 0.85, 'mint'); lit(c, [[0, 5], [0, 7.6], [0, 10.2]], u, 0.9, 'ink');
+        lit(c, turned(d.bow, -7.5, -2, -0.5 * open).map(function (p) { return [p[0], p[1] - 1.5 * open + dip]; }), u, 0.95, 'mint');
+        lit(c, d.box.map(down), u, 0.95, 'mint', nudge === undefined ? lap(t, 1300, 1900) : nudge);
+        aura(c, 0, 6 + dip, 15 + 18 * pop, u, 0.85, 'mint');
+        // Sparks jump from the catch as it goes.
+        var fly = clamp((t - 1040) / 620);
+        if (fly > 0 && fly < 1 && !still) for (var k = 0; k < 6; k++) { var fa = -1.05 + k * 0.42, fd = [13, 8, 16, 10, 14, 7][k] * (1 - Math.pow(1 - fly, 2)); aura(c, 7.5 + Math.sin(fa) * fd, -3 - Math.cos(fa) * fd * 0.8 + 6 * fly * fly, 4.6 * (1 - 0.5 * fly), u, 1 - fly, k % 2 ? 'ink' : 'mint'); } lit(c, [[0, 5], [0, 7.6], [0, 10.2]].map(down), u, 0.9, 'ink');
       }
     },
     // Improves in the open: a fix leaves its branch and joins the main line, which glows.
@@ -1015,13 +1059,18 @@
       paint: function (c, d, now, u) {
         var t = now % 5200, go = clamp((t - 700) / 1300), home = swell(t - 1950, 160, 900), at = smooth(go) * (d.arm.length - 1), i = Math.floor(at), p = d.arm[i], q = d.arm[Math.min(i + 1, d.arm.length - 1)], x = p[0] + (q[0] - p[0]) * (at - i), y = p[1] + (q[1] - p[1]) * (at - i);
         aura(c, 0, 0, 62, u, 0.34 + 0.2 * home, 'lilac');
-        lit(c, d.line, u, 0.95, 'lilac'); lit(c, d.arm, u, 0.7, 'lilac');
-        lit(c, d.top, u, 0.95, 'lilac', now / 4000 % 1); lit(c, d.foot, u, 0.95, 'lilac', now / 4000 % 1); lit(c, d.side, u, 0.95, 'mint', now / 4000 % 1);
+        lit(c, d.line, u, 0.95, 'lilac');
+        // The branch turns green behind the fix, and fades back.
+        d.arm.forEach(function (p, n) { var green = smooth((at - n + 1) / 1.5) * (1 - smooth((t - 2700) / 1100)) * (go > 0 ? 1 : 0); lit(c, [p], u, 0.7 * (1 - green), 'lilac'); lit(c, [p], u, 0.95 * green, 'mint'); });
+        lit(c, d.top, u, 0.95, 'lilac', nudge === undefined ? lap(t, 2700, 700) : nudge); lit(c, d.foot, u, 0.95, 'lilac', nudge === undefined ? lap(t, 2500, 900) : nudge); lit(c, d.side, u, 0.95, 'mint', nudge === undefined ? lap(t, 0, 800) : nudge);
         aura(c, 12, -5, 12 + 12 * swell(t - 300, 200, 500), u, 0.8, 'mint');
         if (go > 0 && go < 1) { aura(c, x, y, 17, u, 0.9, 'mint'); aura(c, x, y, 5.5, u, 1, 'ink'); }
         // It runs down the main line and lands at its foot.
         var down = clamp((t - 2000) / 600); if (down > 0 && down < 1) { aura(c, -9, 4 + 8 * down, 15, u, 0.9, 'mint'); aura(c, -9, 4 + 8 * down, 5, u, 1, 'ink'); }
-        aura(c, -9, 12, 10 + 16 * swell(t - 2550, 160, 900), u, 0.85, 'mint'); aura(c, -9, -12, 9, u, 0.7, 'lilac');
+        // Then the main line's own work comes down it, all the way.
+        var own = clamp((t - 3300) / 1000), oy = -12 + 24 * smooth(own);
+        if (own > 0 && own < 1) { aura(c, -9, oy, 15, u, 0.9, 'lilac'); aura(c, -9, oy, 5, u, 1, 'ink'); }
+        aura(c, -9, 12, 10 + 16 * swell(t - 2550, 160, 900), u, 0.85, 'mint'); aura(c, -9, 12, 26, u, 0.8 * swell(t - 4250, 140, 500), 'lilac'); aura(c, -9, -12, 9 + 10 * swell(t - 3050, 200, 450), u, 0.7, 'lilac');
       }
     },
     // Your choice: three sliders, each moved to where you like it.
@@ -1031,10 +1080,11 @@
         var t = now % 9000, set = [[-8, 9, 1], [7, -5, -11], [-2, -11, 8]];
         aura(c, 0, 0, 62, u, 0.32, 'warm');
         d.forEach(function (row, i) {
-          var s = set[i], y = row[0][1], a = smooth((t - 700 - i * 500) / 700), b = smooth((t - 3700 - i * 500) / 700), z = smooth((t - 6700 - i * 500) / 700);
-          var x = s[0] + (s[1] - s[0]) * a + (s[2] - s[1]) * b + (s[0] - s[2]) * z, moving = 4 * (a * (1 - a) + b * (1 - b) + z * (1 - z));
+          var s = set[i], y = row[0][1], x = s[0], moving = 0;
+          // Moved one at a time, each a little past its mark and back to it.
+          [700, 3700, 6700].forEach(function (from, m) { var at = t - from - i * 520; x += (s[(m + 1) % 3] - s[m]) * settle(at, 560); moving = Math.max(moving, swell(at, 160, 260)); });
           row.forEach(function (p) { if (Math.abs(p[0] - x) > 4.4) lit(c, [p], u, p[0] < x ? 0.95 : 0.4, 'warm'); });
-          aura(c, x, y, 13 + 7 * moving, u, 0.9, 'warm'); lit(c, ring(x, y, 3, 8), u, 0.9, 'warm'); aura(c, x, y, 4.6, u, 1, 'ink');
+          aura(c, x, y, 13 + 7 * Math.max(moving, nudge === undefined ? 0 : swell(nudge * 1500 - i * 200, 160, 350)), u, 0.9, 'warm'); lit(c, ring(x, y, 3, 8), u, 0.9, 'warm'); aura(c, x, y, 4.6, u, 1, 'ink');
         });
       }
     },
@@ -1151,7 +1201,9 @@
   document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
     var f = field(canvas), kind = DRAW[canvas.dataset.kind];
     if (!f || !kind) return;
-    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.soft = canvas.dataset.kind === 'rise'; f.small = canvas.classList.contains('pic-small') || canvas.classList.contains('pic-ask'); f.mini = canvas.classList.contains('pic-mini');
+    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.soft = canvas.dataset.kind === 'rise'; f.small = canvas.classList.contains('pic-small') || canvas.classList.contains('pic-ask'); f.mini = canvas.classList.contains('pic-mini'); f.ask = canvas.classList.contains('pic-ask'); f.wait = 0; f.poke = 1;
+    // Point at a reason or a question, and a spark runs round its picture.
+    if (f.ask && !still) canvas.parentNode.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse' && f.poke >= 1 && f.up >= 1) f.poke = 0; });
     pics.push(f);
   });
   // `now` is the time since its last frame; held still, the moment to show.
@@ -1159,10 +1211,16 @@
     begin(f);
     // Each picture keeps its own time, which runs only while it is on screen:
     // its story starts when you reach it and waits when you scroll away.
-    if (!still) { enter(f, now); if (f.met) f.clock += now; now = f.clock; }
+    drawn = 1; nudge = undefined;
+    if (f.ask && !still) {
+      // The small ones are traced first, each when its turn comes, and only then begin.
+      if (f.met && f.wait > 0) { f.wait -= now; veil = 0; now = 0; } else { if (f.met) { if (f.up >= 1) f.clock += now; f.up = Math.min(1, f.up + now / 900); } veil = smooth(f.up * 3); }
+      drawn = f.up; if (f.poke < 1) { f.poke += now / 1500; if (f.poke < 1) nudge = f.poke; }
+      now = f.clock;
+    } else if (!still) { enter(f, now); if (f.met) f.clock += now; now = f.clock; }
     f.ctx.translate(f.wide / 2, f.high / 2); tiny = !!f.mini;
     f.kind.paint(f.ctx, f.data, now, f.small ? f.high / 64 : Math.min(f.wide / 480, f.high / 320), f);
-    veil = 1;
+    veil = 1; drawn = 1; nudge = undefined;
   }
 
   // ── One clock for both pictures ──────────────────────────────────────
@@ -1199,10 +1257,22 @@
     if (changed) place();
   });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
+  // Small pictures that arrive together come up one after another, in the order they're read:
+  // the browser doesn't promise to report them in that order, so they're gathered and sorted.
+  var turnAt = 0, arrived = [];
+  function queue(f) {
+    f.wait = 1e6;
+    if (arrived.push(f) > 1) return;
+    setTimeout(function () {
+      var at = performance.now();
+      arrived.sort(function (a, b) { return pics.indexOf(a) - pics.indexOf(b); }).forEach(function (one) { turnAt = Math.max(at, turnAt + 260); one.wait = turnAt - at; });
+      arrived = [];
+    }, 40);
+  }
   if ('IntersectionObserver' in window) {
     [forge, map].concat(pics).forEach(function (f) {
       if (f) new IntersectionObserver(function (e) { f.seen = e[0].isIntersecting; wake(); }, { rootMargin: '80px' }).observe(f.canvas);
-      if (f && f !== forge) { var meet = new IntersectionObserver(function (e) { if (!e[0].isIntersecting) return; f.met = true; meet.disconnect(); wake(); }, { threshold: 0.4 }); meet.observe(f.canvas); }
+      if (f && f !== forge) { var meet = new IntersectionObserver(function (e) { if (!e[0].isIntersecting) return; f.met = true; if (f.ask) queue(f); meet.disconnect(); wake(); }, { threshold: 0.4 }); meet.observe(f.canvas); }
     });
   }
   document.addEventListener('visibilitychange', wake);
