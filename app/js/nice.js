@@ -14,6 +14,9 @@ const Theme = (() => {
   const _K_THEME = 'ns-theme';
   const _K_FONT  = 'ns-font';
   const _K_AUTO  = 'ns-theme-auto';
+  // Set once this device has started with dark as the default.
+  const _K_DARK  = 'ns-theme-dark-default';
+  const DEFAULT  = 'nice-dark';
 
   // The themes that come in light and dark. While "Match system" is on,
   // either one of a pair follows the device's light or dark setting.
@@ -24,7 +27,8 @@ const Theme = (() => {
 
   // All available themes — directly accessible from HUD dock and GUI editor
   const THEMES = [
-    // NICE — the default theme. Monochrome: black, white and grays only;
+    // NICE — La Forge's own theme: light here, and dark, the default, below.
+    // Monochrome: black, white and grays only;
     // color appears only as indicator dots (--dot-* in theme.css). --accent
     // is ink, so CTAs, active nav and selection read black on white.
     { id:'nice', name:'NICE', desc:'La Forge\'s own look: black on white, with color only in small status dots.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
@@ -444,9 +448,18 @@ const Theme = (() => {
     document.dispatchEvent(new CustomEvent('nice:theme-auto', { detail: { on: m === 'system' } }));
   }
 
+  // The theme to start in: the one saved here, or NICE dark. NICE light was
+  // the default once, and saved itself without being asked for: found with
+  // no light or dark ever chosen, it turns dark, one time only.
+  function _saved() {
+    const saved = localStorage.getItem(_K_THEME) || DEFAULT;
+    const moved = localStorage.getItem(_K_DARK) === '1';
+    localStorage.setItem(_K_DARK, '1');
+    return saved === 'nice' && !moved && localStorage.getItem(_K_AUTO) === null ? DEFAULT : saved;
+  }
+
   function init() {
-    const saved = localStorage.getItem(_K_THEME) || 'nice';
-    set(_resolve(saved));
+    set(_resolve(_saved()));
     if (typeof window !== 'undefined' && window.matchMedia) {
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
         const want = _resolve(current());
@@ -457,7 +470,7 @@ const Theme = (() => {
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
   }
 
-  function current() { return localStorage.getItem(_K_THEME) || 'nice'; }
+  function current() { return localStorage.getItem(_K_THEME) || DEFAULT; }
 
   /**
    * Apply the active theme's personality label map to a string. Used by
@@ -514,7 +527,7 @@ const Font = (() => {
       root.style.removeProperty('--font-b');
       root.style.removeProperty('--font-d');
       // Re-apply theme fonts
-      const themeId = localStorage.getItem(_K_THEME) || 'nice';
+      const themeId = Theme.current();
       const theme = Theme.THEMES.find(t => t.id === themeId);
       if (theme?.data?.fonts) {
         Object.entries(theme.data.fonts).forEach(([k, v]) => root.style.setProperty(k, v));
@@ -1854,7 +1867,7 @@ const NICE = (() => {
         if (event === 'SIGNED_OUT') {
           if (before && !_askedOut) {
             State.set('guestMode', true);
-            if (typeof AuthModal !== 'undefined') AuthModal.open('You are signed out. Sign in again to see your chats.');
+            if (typeof AuthModal !== 'undefined') AuthModal.open('You are signed out. Sign in again to see your chats.', { show: true });
           }
           _askedOut = false;
         }
@@ -1864,7 +1877,7 @@ const NICE = (() => {
         if (typeof Notify !== 'undefined') {
           Notify.send({ title: 'Session Expired', message: 'Please sign in again to continue.', type: 'warning' });
         }
-        if (typeof AuthModal !== 'undefined') AuthModal.open('Your session expired. Please sign in again.');
+        if (typeof AuthModal !== 'undefined') AuthModal.open('Your session expired. Please sign in again.', { show: true });
       }
       if (typeof AuditLog !== 'undefined') {
         AuditLog.log('auth', { description: user ? 'Signed in as ' + (user.email || 'user') : 'Signed out' });

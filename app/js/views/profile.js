@@ -77,7 +77,6 @@ const ProfileView = (() => {
                 <span class="sr-only">Continue with GitHub</span>
               </button>
             </div>
-            <p class="auth-consent-note">By continuing, you agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
           </form>
 
           <!-- Sign Up Form -->
@@ -116,7 +115,7 @@ const ProfileView = (() => {
               </button>
             </div>
           </form>
-        </div>
+        </div>${typeof AuthModal !== 'undefined' ? AuthModal.FOOT : ''}
       </div>
     `;
     if (typeof CoreReactor !== 'undefined') CoreReactor.showIn(el.querySelector('.auth-core'));

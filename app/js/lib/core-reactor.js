@@ -69,38 +69,69 @@ const CoreReactor = (() => {
 
   /**
    * Re-render the reactor markup from the active theme's `reactor.html()`.
-   * Themes without a reactor leave the element empty and keep it hidden.
-   * Theme.set calls this on every switch, so visibility is re-evaluated
-   * here too: HAL → NICE hides the reactor, NICE → HAL brings it back.
+   * A theme without a reactor leaves the element empty and hidden, or, in a
+   * page's own box (below), shows the plain core.
+   * The view that shows it calls this as it draws, and Theme.set redraws the
+   * view, so visibility is re-evaluated here too: a theme without a reactor
+   * hides it, the next one brings it back.
    */
   function paint() {
     const el = mount();
     const theme = _activeTheme();
-    el.innerHTML = _hasReactor(theme) ? theme.reactor.html() : '';
+    if (_hasReactor(theme)) el.innerHTML = theme.reactor.html();
+    else el.innerHTML = _box && el.parentElement === _box && typeof DefaultCore !== 'undefined' ? DefaultCore.html() : '';
     _applyVisible();
   }
 
-  /**
-   * Show the centerpiece in a page's own box: the sign-in page's. It is the
-   * voice screen's element, moved there, so the page has whatever that screen
-   * has; a theme without a reactor gets the plain core, as it does there.
-   * It goes when the page does, and mount() makes the next one.
-   */
-  function showIn(host) {
-    if (!host) return;
+  /* ── In a page's own box ──
+     The sign-in page and the sign-in window show the centerpiece in a box
+     of their own. It is the voice screen's element, moved there, never a
+     second one, so they have whatever that screen has. The window opens
+     over any page, this one and the voice screen too: it borrows the
+     element, and closing puts it back where it was. */
+  let _page = null, _over = null; // the page's box, and the window's over it
+  let _box = null;                // the one of them it is in, if either
+  let _watch = null;              // sizes it to that box
+
+  function _settle() {
+    if (_watch) { _watch.disconnect(); _watch = null; }
+    if (_page && !_page.isConnected) _page = null;
     const el = mount();
-    host.appendChild(el);
+    _box = _over || _page;
+    const home = _box || document.querySelector('.app-main') || document.body;
+    if (el.parentElement !== home) home.appendChild(el);
+    el.style.removeProperty('--voice-core');
+    el.style.removeProperty('--voice-fit');
     paint();
-    if (!el.firstChild && typeof DefaultCore !== 'undefined') el.innerHTML = DefaultCore.html();
+    if (!_box) return;
     // The sizes the voice screen gives it, from this box.
+    const box = _box;
     const fit = () => {
-      const core = Math.round(Math.min(host.clientWidth, host.clientHeight) * 0.92);
+      const core = Math.round(Math.min(box.clientWidth, box.clientHeight) * 0.92);
       if (!core) return;
       el.style.setProperty('--voice-core', core + 'px');
       el.style.setProperty('--voice-fit', (core / FIXED_SIZE).toFixed(3));
     };
     fit();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(host);
+    if (typeof ResizeObserver === 'function') { _watch = new ResizeObserver(fit); _watch.observe(box); }
+  }
+
+  // A theme change redraws the page, not the window over it.
+  if (typeof document !== 'undefined') document.addEventListener('nice:theme-change', () => { if (_over) paint(); });
+
+  /** Show it in a page's box. It goes when the page does, and mount() makes the next one. */
+  function showIn(host) {
+    if (!host) return;
+    _page = host;
+    _settle();
+  }
+
+  /** Show it in a window's box, over the page. Returns what gives it back. */
+  function borrow(host) {
+    if (!host) return () => {};
+    _over = host;
+    _settle();
+    return () => { if (_over === host) { _over = null; _settle(); } };
   }
 
   function setState(state) {
@@ -316,5 +347,5 @@ const CoreReactor = (() => {
     _applyVisible();
   }
 
-  return { init, mount, paint, showIn, setState, setVol, follow, attachAnalyser, detachAnalyser, unlock, setVisible };
+  return { init, mount, paint, showIn, borrow, setState, setVol, follow, attachAnalyser, detachAnalyser, unlock, setVisible };
 })();

@@ -16,12 +16,11 @@
     </style>
 
 
-    <!-- While the app starts: white, as the default NICE theme opens, with
-         the app icon (the white mark on its dark ground) in the middle. -->
+    <!-- While the app starts: dark, as the default NICE theme opens, with the mark, as on iPhone. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">#FFFFFF</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenBackground">#080808</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

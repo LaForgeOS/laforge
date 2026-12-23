@@ -1,12 +1,15 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Auth Modal
-   Inline sign-in / sign-up overlay usable from any view.
+   The sign-in page (ProfileView), opened over any view: the same layout
+   and styles, in a window that covers the page under its header.
    Call AuthModal.open() to show, AuthModal.close() to hide.
 ═══════════════════════════════════════════════════════════════════ */
 
 const AuthModal = (() => {
   let _overlay = null;
   let _release = null; // lets go of the keyboard when the dialog closes
+  let _giveBack = null; // returns the centerpiece to the page (CoreReactor.borrow)
+  let _unplace = null;  // stops following the header and the on-screen keyboard
 
   // Where OAuth and password-reset links land. No '#': Supabase appends its
   // tokens as a '#access_token=…' fragment, and a second '#' hides them from
@@ -18,19 +21,26 @@ const AuthModal = (() => {
   // minimum_password_length is the rule; this only says so before asking.
   const MIN_PASSWORD = 8;
   const MIN_PASSWORD_TEXT = `Use at least ${MIN_PASSWORD} characters.`;
+  // The foot of the sign-in page and of this window.
+  const FOOT = `
+          <div class="auth-foot">
+            <nav class="auth-foot-links" aria-label="Legal">
+              <a class="auth-foot-link" href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+              <a class="auth-foot-link" href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms</a>
+            </nav>
+            <p>La Forge open source · Apache 2.0</p>
+          </div>`;
   const HEADINGS = { signin: 'Sign in to La Forge', signup: 'Create your La Forge account' };
 
-  function open(message) {
-    if (_overlay) { _overlay.classList.add('open'); return; }
-
-    _overlay = document.createElement('div');
-    _overlay.className = 'auth-modal-overlay open';
-    _overlay.innerHTML = `
-      <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="am-heading">
-        <button type="button" class="auth-modal-close" aria-label="Close">&times;</button>
-        <h2 id="am-heading">${HEADINGS.signin}</h2>
-        <p class="auth-sub">${_esc(message || 'Sign in to continue')}</p>
-
+  /* `message` says what needs an account. A screen reader hears it; on
+     screen the form speaks for itself, unless the window came up with
+     nothing pressed: then `opts.show` puts the reason above the form. */
+  function open(message, opts = {}) {
+    if (_overlay) { _tell(message, opts.show); return; }
+    _show(`
+        <h2 class="sr-only" id="am-heading">${HEADINGS.signin}</h2>
+        <p class="sr-only" id="am-why">Sign in to continue</p>
+        <div class="auth-core" aria-hidden="true"></div>
         <div class="auth-tabs">
           <button type="button" class="auth-tab active" data-tab="signin" aria-pressed="true">Sign in</button>
           <button type="button" class="auth-tab" data-tab="signup" aria-pressed="false">Sign up</button>
@@ -69,7 +79,6 @@ const AuthModal = (() => {
               <span class="sr-only">Sign in with GitHub</span>
             </button>
           </div>
-          <p class="auth-consent-note">By continuing, you agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms of Service</a> and <a href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
         </form>
 
         <form class="auth-form" id="am-form-signup" style="display:none">
@@ -106,13 +115,73 @@ const AuthModal = (() => {
               <span class="sr-only">Sign up with GitHub</span>
             </button>
           </div>
-        </form>
-      </div>
-    `;
-
-    document.body.appendChild(_overlay);
+        </form>`);
+    _tell(message, opts.show);
     _bind();
     _hold('#am-si-email');
+  }
+
+  function _tell(message, show) {
+    const why = document.getElementById('am-why');
+    // The new-password form says its own.
+    if (!why || !message || !document.getElementById('am-form-signin')) return;
+    why.textContent = message;
+    why.className = show ? 'auth-sub' : 'sr-only';
+    // Shown, it stands by the switch it is about; the picture is over both.
+    if (show) _overlay.querySelector('.auth-core').after(why);
+  }
+
+  // The window: the sign-in page's own layout (.auth-wrap, .auth-card,
+  // .auth-core) around `form`, over everything below the page's header.
+  function _show(form) {
+    _overlay = document.createElement('div');
+    _overlay.className = 'auth-modal-overlay open';
+    _overlay.innerHTML = `
+      <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="am-heading" aria-describedby="am-why">
+        <div class="auth-wrap">
+          <button type="button" class="auth-modal-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button>
+          <div class="auth-card">${form}
+          </div>${FOOT}
+        </div>
+      </div>
+    `;
+    document.body.appendChild(_overlay);
+    _overlay.querySelector('.auth-modal-close').addEventListener('click', close);
+    // What the window leaves in view, the header and the menu, is behind it:
+    // a press there closes it.
+    _overlay.addEventListener('click', e => { if (e.target === _overlay) close(); });
+    _unplace = _place(_overlay);
+    if (typeof CoreReactor !== 'undefined') _giveBack = CoreReactor.borrow(_overlay.querySelector('.auth-core'));
+  }
+
+  // Keeps the window under the page's header, whose height changes with
+  // the page and its width, and above the on-screen keyboard, which covers
+  // a page without resizing it: the form then scrolls all the way.
+  function _place(overlay) {
+    const vv = window.visualViewport;
+    let kb = 0;
+    const put = () => {
+      const head = [...document.querySelectorAll('.app-main :is(.page-head, .nc-head, .code-chat-hdr, .voice-head)')].find(n => n.getClientRects().length);
+      overlay.style.setProperty('--auth-top', (head ? Math.round(head.getBoundingClientRect().bottom) : 0) + 'px');
+      // Zoomed in, the screen shows part of the page with no keyboard up.
+      const now = vv && vv.scale < 1.05 ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+      if (now === kb) return;
+      overlay.style.setProperty('--auth-kb', now + 'px');
+      const field = document.activeElement;
+      if (now > kb && field && overlay.contains(field) && field.scrollIntoView) field.scrollIntoView({ block: 'nearest' });
+      kb = now;
+    };
+    put();
+    const main = document.querySelector('.app-main');
+    const watch = main && typeof ResizeObserver === 'function' ? new ResizeObserver(put) : null;
+    if (watch) watch.observe(main);
+    window.addEventListener('resize', put);
+    if (vv) for (const t of ['resize', 'scroll']) vv.addEventListener(t, put);
+    return () => {
+      if (watch) watch.disconnect();
+      window.removeEventListener('resize', put);
+      if (vv) for (const t of ['resize', 'scroll']) vv.removeEventListener(t, put);
+    };
   }
 
   // The dialog has the keyboard while it is up: Tab stays inside, Escape
@@ -129,6 +198,8 @@ const AuthModal = (() => {
   }
 
   function close() {
+    if (_unplace) { _unplace(); _unplace = null; }
+    if (_giveBack) { _giveBack(); _giveBack = null; }
     if (_overlay) {
       _overlay.classList.remove('open');
       _overlay.remove();
@@ -138,9 +209,6 @@ const AuthModal = (() => {
   }
 
   function _bind() {
-    _overlay.querySelector('.auth-modal-close').addEventListener('click', close);
-    _overlay.addEventListener('click', e => { if (e.target === _overlay) close(); });
-
     _overlay.querySelectorAll('.auth-tab').forEach(tab => {
       tab.addEventListener('click', () => {
         _overlay.querySelectorAll('.auth-tab').forEach(t => { t.classList.toggle('active', t === tab); t.setAttribute('aria-pressed', String(t === tab)); });
@@ -311,13 +379,10 @@ const AuthModal = (() => {
   function openPasswordReset() {
     // Tear down any existing sign-in overlay first.
     close();
-    _overlay = document.createElement('div');
-    _overlay.className = 'auth-modal-overlay open';
-    _overlay.innerHTML = `
-      <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="am-heading">
-        <button type="button" class="auth-modal-close" aria-label="Close">&times;</button>
+    _show(`
+        <div class="auth-core" aria-hidden="true"></div>
         <h2 id="am-heading">Set a new password</h2>
-        <p class="auth-sub">Enter a new password for your account.</p>
+        <p class="auth-sub" id="am-why">Enter a new password for your account.</p>
         <form class="auth-form" id="am-form-reset">
           <div class="auth-field">
             <label for="am-rs-pass">New password</label>
@@ -329,12 +394,7 @@ const AuthModal = (() => {
           </div>
           <div class="auth-error" id="am-rs-error"></div>
           <button type="submit" class="auth-submit" id="am-rs-btn">Update password</button>
-        </form>
-      </div>
-    `;
-    document.body.appendChild(_overlay);
-    _overlay.querySelector('.auth-modal-close').addEventListener('click', close);
-    _overlay.addEventListener('click', e => { if (e.target === _overlay) close(); });
+        </form>`);
     document.getElementById('am-form-reset').addEventListener('submit', _handlePasswordUpdate);
     _hold('#am-rs-pass');
   }
@@ -382,5 +442,5 @@ const AuthModal = (() => {
 
   const _esc = Utils.esc;
 
-  return { open, close, openPasswordReset, sendReset, MIN_PASSWORD };
+  return { open, close, openPasswordReset, sendReset, MIN_PASSWORD, FOOT };
 })();

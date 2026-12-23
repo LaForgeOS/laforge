@@ -56,6 +56,49 @@ describe('light, dark or the system\'s', () => {
   });
 });
 
+describe('the look the app starts in', () => {
+  const start = (saved) => {
+    localStorage.clear();
+    Object.entries(saved).forEach(([k, v]) => localStorage.setItem(k, v));
+    Theme.init();
+    return Theme.current();
+  };
+
+  it('is NICE dark, whatever the system says', () => {
+    expect(start({})).toBe('nice-dark');
+    expect(Theme.mode()).toBe('dark');
+    localStorage.clear();
+    expect(Theme.current()).toBe('nice-dark');
+  });
+
+  it('turns a light theme no one chose dark, once', () => {
+    expect(start({ 'ns-theme': 'nice' })).toBe('nice-dark');
+    // Light picked on the Themes page after that stays.
+    Theme.set('nice');
+    Theme.init();
+    expect(Theme.current()).toBe('nice');
+  });
+
+  it('leaves every choice alone', () => {
+    expect(start({ 'ns-theme': 'nice', 'ns-theme-auto': '0' })).toBe('nice');
+    expect(start({ 'ns-theme': 'nice', 'ns-theme-auto': '1' })).toBe('nice');
+    expect(start({ 'ns-theme': 'office' })).toBe('office');
+    expect(start({ 'ns-theme': 'hal-9000' })).toBe('hal-9000');
+  });
+
+  it('colors the page before nice.js has run', () => {
+    expect(html).toMatch(/<html[^>]* data-theme="nice-dark"/);
+    const css = readFileSync(resolve(__dirname, '..', '..', '..', 'public', 'css', 'theme.css'), 'utf-8');
+    const [, block] = css.match(/\n\[data-theme="nice-dark"\] \{([^}]*)\}/);
+    const first = Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+    const { colors } = Theme.getTheme('nice-dark').data;
+    expect(first).toEqual(colors);
+    expect(html).toContain(`<meta name="theme-color" content="${colors['--bg']}" />`);
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '..', '..', 'manifest.json'), 'utf-8'));
+    expect([manifest.theme_color, manifest.background_color]).toEqual([colors['--bg'], colors['--bg']]);
+  });
+});
+
 describe('its buttons in the account menu', () => {
   let went = [], menu;
   const on = () => [...menu.querySelectorAll('[aria-checked="true"]')].map(b => b.dataset.themeMode);

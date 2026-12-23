@@ -138,7 +138,7 @@
 .tc-16 { display:flex; align-items:center; justify-content:center; --u:calc(var(--voice-core, 400px) / 44); }
 /* The gold border is two slabs behind the panel, one taller and one wider,
    so the corners step in by a pixel (the theme allows no shadows). */
-.tc-16-frame { position:relative; width:66%; aspect-ratio:1; }
+.tc-16-frame { position:relative; width:min(66%, var(--voice-core, 100vmax) * .66); aspect-ratio:1; }
 .tc-16-frame::before, .tc-16-frame::after { content:''; position:absolute; background:#e2b714; }
 .tc-16-frame::before { inset:calc(var(--u) * -1) 0; }
 .tc-16-frame::after { inset:0 calc(var(--u) * -1); }
