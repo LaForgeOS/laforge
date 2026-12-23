@@ -3241,7 +3241,7 @@ html:not([data-theme]) .app-main,
 .auth-accept a:hover { text-decoration:underline; }
 /* The page's foot: Privacy and Terms, and the open-source line under them. */
 .auth-foot { flex:none; padding-top:20px; text-align:center; font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-snug); color:var(--text-muted); }
-.auth-foot p { margin:8px 0 0; text-wrap:balance; }
+.auth-foot p { margin:0 0 8px; text-wrap:balance; }
 .auth-foot-links { display:flex; justify-content:center; gap:24px; }
 .auth-foot-link { color:inherit; text-decoration:none; }
 .auth-foot-link:hover { color:var(--text); text-decoration:underline; text-underline-offset:2px; }

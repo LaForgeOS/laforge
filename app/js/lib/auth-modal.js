@@ -24,11 +24,11 @@ const AuthModal = (() => {
   // The foot of the sign-in page and of this window.
   const FOOT = `
           <div class="auth-foot">
+            <p>La Forge open source · Apache 2.0</p>
             <nav class="auth-foot-links" aria-label="Legal">
               <a class="auth-foot-link" href="https://laforgeos.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
               <a class="auth-foot-link" href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms</a>
             </nav>
-            <p>La Forge open source · Apache 2.0</p>
           </div>`;
   const HEADINGS = { signin: 'Sign in to La Forge', signup: 'Create your La Forge account' };
 

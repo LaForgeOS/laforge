@@ -569,7 +569,7 @@ test.describe('Sign-in page', () => {
       // Privacy and Terms go with the form, a little under its last buttons.
       // Read at one instant, as the closing menu may still be moving the page.
       const under = await page.evaluate(() => {
-        const [tabs, last, foot] = ['.auth-tabs', '#form-signin .auth-providers', '.auth-foot-links'].map(q => document.querySelector(q).getBoundingClientRect());
+        const [tabs, last, foot] = ['.auth-tabs', '#form-signin .auth-providers', '.auth-foot p'].map(q => document.querySelector(q).getBoundingClientRect());
         return { gap: foot.top - last.bottom, off: Math.abs(foot.left + foot.width / 2 - tabs.left - tabs.width / 2) };
       });
       expect(under.gap).toBeGreaterThanOrEqual(24);
