@@ -1175,6 +1175,45 @@ describe('NiceChatView web search', () => {
     expect([...el.querySelectorAll('.nc-step')].map(s => s.textContent.trim())).toEqual(['Searched the web']);
   });
 
+  it('folds the pages a reply cited under their number, without Google\'s own redirect address', () => {
+    const c = ChatStore.createChat({ model: 'gemini-2-5-flash' });
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Node 26.' });
+    const at = (id) => 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/' + id;
+    ChatStore.updateMessage(c.id, m.id, { sources: [{ url: at('a'), title: 'medium.com' }, { url: at('b'), title: 'alskyline.com' }] });
+    mount('/chat/' + c.id, { id: c.id });
+    const box = el.querySelector('details.nc-sources');
+    expect(box.open).toBe(false);
+    expect(box.querySelector('summary').textContent).toBe('2 sources');
+    expect([...box.querySelectorAll('li')].map(n => n.textContent)).toEqual(['medium.com', 'alskyline.com']);
+    // Opened, it stays open when its reply is drawn again.
+    box.open = true;
+    ChatStore.updateMessage(c.id, m.id, { sources: [{ url: at('a'), title: 'medium.com' }] });
+    expect(el.querySelector('details.nc-sources').open).toBe(true);
+    expect(el.querySelector('.nc-sources summary').textContent).toBe('1 source');
+  });
+
+  it('opens a reply\'s tokens and steps from the chevron by its model, which a reply with neither has not', () => {
+    const c = ChatStore.createChat({ model: 'grok-4-3' });
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Hello', model: 'grok-4-3' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Plain', model: 'grok-4-3' });
+    ChatStore.updateMessage(c.id, m.id, { costMicros: 41230, tokensIn: 1240, tokensOut: 380, steps: [{ kind: 'read', title: 'Read a' }] });
+    mount('/chat/' + c.id, { id: c.id });
+    const [first, second] = el.querySelectorAll('.nc-msg-assistant');
+    expect(second.querySelector('.nc-who-more')).toBeNull();
+    const more = first.querySelector('.nc-who-more');
+    expect([more.getAttribute('aria-label'), more.getAttribute('aria-expanded')]).toEqual(['Tokens and steps', 'false']);
+    more.click();
+    expect(first.classList.contains('is-open')).toBe(true);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    // Drawn again, it stays open.
+    ChatStore.updateMessage(c.id, m.id, { text: 'Hello again' });
+    const again = el.querySelector('.nc-msg-assistant');
+    expect(again).not.toBe(first);
+    expect(again.classList.contains('is-open')).toBe(true);
+    again.querySelector('.nc-who-more').click();
+    expect(again.classList.contains('is-open')).toBe(false);
+  });
+
   it('names a cited page by its host when its title is only a number', async () => {
     mount('/');
     el.querySelector('#nc-browse').click();

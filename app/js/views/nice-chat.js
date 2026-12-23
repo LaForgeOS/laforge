@@ -1070,8 +1070,13 @@ const NiceChatView = (() => {
         : '';
       return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}${edit}</div>`;
     }
-    const who = `<div class="nc-who${!pane && _whoQuiet(chat, m) ? ' is-quiet' : ''}">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m, m.model || _chatModel(chat))}</div>`;
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
+    // The model's name alone; its chevron opens the tokens and the steps
+    // (a narrow window has them behind Details).
+    const cost = _costHTML(m, m.model || _chatModel(chat));
+    const about = !pane && m.status !== 'pending' && (cost || shown.length)
+      ? `<button type="button" class="nc-who-more" data-act="about" aria-expanded="false" aria-label="Tokens and steps">${Utils.icon('chevron-down', 'icon-xs')}</button>` : '';
+    const who = `<div class="nc-who${_whoQuiet(chat, m) ? ' is-quiet' : ''}">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${about}${cost}</div>`;
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     const retry = pane ? '' : `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     let body;
@@ -1099,8 +1104,9 @@ const NiceChatView = (() => {
   /* ── A reply on a phone or a narrow window (app.css, 900px and under) ──
      The answer comes first. The model's name, the tokens and the steps are
      behind its Details button; each chat the conductor used is one line over
-     the answer that opens it. A wide window shows all of that in place, with
-     the chats in a column beside the conversation. */
+     the answer that opens it. A wide window has the model's name over the
+     answer, with a chevron for the tokens and the steps, and the chats in a
+     column beside the conversation. */
 
   // Whether a reply can leave its model's name to Details: the one before it
   // had the same, or it is the model the chat is on.
@@ -2082,6 +2088,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'connectors') { const more = btn.closest('#nc-menu') && _el.querySelector('#nc-more'); if (more) _setMenu(false); _toggleConnMenu(btn, more || null); }
     else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'details') _openDetails(chatId, btn.dataset.id);
+    else if (btn.dataset.act === 'about') { const msg = btn.closest('.nc-msg'); _setAbout(msg, !msg.classList.contains('is-open')); }
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'edit-cancel') _endEdit();
     else if (btn.dataset.act === 'edit-send') _resend();
@@ -2508,6 +2515,12 @@ const NiceChatView = (() => {
   // Redraws only the messages that changed, so a reply's Search suggestions
   // frame doesn't reload (and flicker) each time another message arrives.
   const _drawn = new WeakMap(); // message node → the HTML it was drawn from
+  // Open or shut the tokens and the steps under a reply's model.
+  function _setAbout(msg, open) {
+    msg.classList.toggle('is-open', open);
+    msg.querySelector('.nc-who-more')?.setAttribute('aria-expanded', String(open));
+  }
+
   function _patchMessages(inner, chat) {
     const msgs = ChatStore.messages(chat.id);
     msgs.forEach((m, i) => {
@@ -2522,7 +2535,12 @@ const NiceChatView = (() => {
       t.innerHTML = html;
       const node = t.content.firstElementChild;
       _drawn.set(node, html);
-      if (cur && cur.dataset.id === m.id) cur.replaceWith(node);
+      if (cur && cur.dataset.id === m.id) {
+        // What was opened on it stays open.
+        if (cur.classList.contains('is-open')) _setAbout(node, true);
+        if (cur.querySelector('.nc-sources[open]')) node.querySelector('.nc-sources')?.setAttribute('open', '');
+        cur.replaceWith(node);
+      }
       else inner.insertBefore(node, cur || null);
     });
     while (inner.children.length > msgs.length) inner.lastElementChild.remove();
@@ -2830,21 +2848,27 @@ const NiceChatView = (() => {
     failed: 'Web search didn\'t work this time, so it answered from what it knows.',
   };
 
-  // Under a reply that searched: the pages it cited, Google's Search
+  const GOOGLE_REDIRECT = 'vertexaisearch.cloud.google.com';
+  // Under a reply that searched: how many pages it cited, which open to a
+  // list of them, Google's Search
   // suggestions (Google's own HTML, which Google requires shown with a
   // grounded answer: in a sandboxed frame with no scripts, so it can't
   // reach the app), or why it couldn't search.
   function _searchHTML(m) {
     let out = '';
-    if ((m.sources || []).length) {
-      out += `<div class="nc-sources"><p class="nc-sources-label">Sources</p><ol class="nc-sources-list">${m.sources.filter(c => c && /^https?:\/\//i.test(String(c.url))).map(c => {
+    const cited = (m.sources || []).filter(c => c && /^https?:\/\//i.test(String(c.url)));
+    if (cited.length) {
+      out += `<details class="nc-sources"><summary class="nc-sources-label"><span>${cited.length} ${cited.length === 1 ? 'source' : 'sources'}</span>${Utils.icon('chevron-down', 'icon-xs')}</summary><ol class="nc-sources-list">${cited.map(c => {
         let host = '';
         try { host = new URL(c.url).hostname.replace(/^www\./, ''); } catch {}
+        // Google's links go through an address of its own, which says
+        // nothing about the page; the title is the site's name there.
+        if (host === GOOGLE_REDIRECT && c.title) host = '';
         // A title that is only the citation's number ("1", "[2]"), as xAI
         // sends, says nothing: the page's host stands in for it.
         const title = c.title && c.title !== host && !/^\[?\d+\]?$/.test(String(c.title).trim()) ? c.title : '';
         return `<li><a href="${_attr(c.url)}" target="_blank" rel="noopener noreferrer">${_esc(title || host || c.url)}</a>${title && host ? `<span class="nc-source-host">${_esc(host)}</span>` : ''}</li>`;
-      }).join('')}</ol></div>`;
+      }).join('')}</ol></details>`;
     }
     if (m.suggest) {
       const doc = '<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:0}</style>' + m.suggest;

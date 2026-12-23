@@ -183,6 +183,14 @@ for (const [size, device] of Object.entries(SIZES)) {
         await expect(first).not.toHaveClass(/is-lit/);
         expect(box.wide).toBe(true);
         await expect(page.locator('.nc-used').first()).toBeHidden();
+        // Over a reply, the model's name alone: its chevron opens the steps.
+        const reply = page.locator('.nc-thread .nc-msg-assistant').last();
+        const about = reply.getByRole('button', { name: 'Tokens and steps' });
+        await expect(reply.locator('.nc-step').first()).toBeHidden();
+        await about.click();
+        await expect(reply.locator('.nc-step').first()).toBeVisible();
+        await about.press('Enter');
+        await expect(reply.locator('.nc-step').first()).toBeHidden();
       } else {
         // The conversation has the page: no chats under it, no tabs over it.
         for (const q of ['#nc-panes', '#nc-tabs', '.nc-stage > .pane-resizer', '.nc-thread .nc-step', '.nc-thread .nc-cost']) await expect(page.locator(q).first()).toBeHidden();
