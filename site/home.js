@@ -429,6 +429,73 @@
     }
   }
   var DRAW = {
+    // Why open source: a sealed ball, its light shut inside, opens. Its shell
+    // loosens into orbits and there is code within. Five people around it
+    // each read a line, which takes on its colors, and send a fix back in
+    // green. Once open it stays open.
+    opened: {
+      build: function (r) {
+        var shell = [], lines = [], hues = ['lilac', 'ink', 'sky', 'warm', 'ink'], i, k;
+        // The shell's points, spread evenly over a ball, each with a place on one of three orbits.
+        for (i = 0; i < 210; i++) {
+          var h = 1 - 2 * (i + 0.5) / 210;
+          shell.push({ y: h, w: Math.sqrt(1 - h * h), a: i * 2.39996, orbit: i % 3, to: i / 210 * TURN, late: r() });
+        }
+        [[0, 15], [2, 19], [4, 17], [4, 12], [2, 18], [2, 9], [0, 13]].forEach(function (l, n) {
+          var cells = [], hue = 0, left = 0;
+          for (k = l[0]; k < l[0] + l[1]; k++) {
+            if (!left) { left = 2 + Math.floor(r() * 5); if (k > l[0]) { hue = 1 + Math.floor(r() * 4); continue; } }
+            left--; cells.push([k, hues[hue]]);
+          }
+          lines.push(cells);
+        });
+        return { shell: shell, lines: lines, people: [[-196, -58, 'mint', 1], [188, -84, 'sky', 4], [-172, 88, 'warm', 5], [204, 52, 'rose', 2], [-30, -134, 'lilac', 0]] };
+      },
+      paint: function (c, d, now, u) {
+        var i, k, open = smooth((now - 1100) / 2300), t = now - 3000, TURNS = 950, spin = now * 0.00022, X0 = -100, DX = 9.6, STEP = 19.5;
+        pool(c, u, 0.2 + 0.24 * open, 'lilac');
+        motes(c, now, u, 11);
+        // The light shut inside, let out as the ball opens.
+        var strain = still ? 0 : swell(now - 1000, 700, 900);
+        stamp(c, 0, 0, (190 + 190 * strain) * u, 0.42 * (1 - open) + 0.5 * strain, 'lilac');
+        stamp(c, 0, 0, 74 * u, 0.7 * (1 - open), 'ink');
+        for (i = 0; i < d.shell.length; i++) {
+          var s = d.shell[i], go = smooth((now - 1100 - s.late * 700) / 1900);
+          var a = s.a + spin * 2, bx = Math.cos(a) * s.w * 74, bz = Math.sin(a) * s.w, by = s.y * 74;
+          var o = s.to + spin * (1 + s.orbit * 0.35), rx = 150 + s.orbit * 32, ry = 92 + s.orbit * 21, oz = Math.sin(o);
+          var x = bx + (Math.cos(o) * rx - bx) * go, y = by + (oz * ry - by) * go, z = bz + (oz - bz) * go;
+          stamp(c, x * u, y * u, (5.4 + 2.4 * z - 0.6 * go) * u + 0.6, 0.5 + 0.34 * z + 0.12 * go, i % 4 ? 'ink' : 'lilac');
+        }
+        if (open <= 0) return;
+        // Each person's turn: out to a line, the line read, a fix sent back.
+        var lit = [], n = d.people.length;
+        for (i = 0; i < d.lines.length; i++) lit[i] = 0;
+        for (i = 0; i < n; i++) {
+          var p = d.people[i], own = t - i * TURNS, turn = TURNS * n, at = own < 0 ? -1 : own % turn, seen = own >= 0, line = d.lines[p[3]];
+          var ly = (p[3] - 3) * STEP, edge = X0 + (p[0] < 0 ? line[0][0] : line[line.length - 1][0]) * DX, mx = (p[0] + edge) / 2, my = (p[1] + ly) / 2 - 26;
+          var arrive = clamp((now - 2500 - i * 160) / 700), warm = swell(at, 120, 700);
+          if (still) { seen = true; at = 700 + i * 260; warm = 0.2; }
+          stamp(c, p[0] * u, p[1] * u, (40 + 34 * warm) * u, (0.42 + 0.4 * warm) * arrive, p[2]);
+          stamp(c, p[0] * u, p[1] * u, 11 * u, arrive, 'ink');
+          for (k = 0; k < 20; k++) stamp(c, (p[0] + Math.cos(k * TURN / 20) * 11) * u, (p[1] + Math.sin(k * TURN / 20) * 11) * u, 3.4 * u + 0.6, 0.75 * arrive, p[2]);
+          if (at < 0) continue;
+          // White goes in to read; green comes back out of the line as the fix lands.
+          comet(c, p[0], p[1], mx, my, edge, ly, at / 760, u, p[2]);
+          if (at > 1500) comet(c, edge, ly, mx, my + 52, p[0], p[1], (at - 1500) / 760, u, 'mint');
+          if (seen) lit[p[3]] = own >= turn ? 1 : smooth((at - 700) / 800);
+          var hot = swell(at - 720, 260, 700);
+          if (hot > 0.01) { c.globalAlpha = 0.34 * hot * open * veil; c.drawImage(glow[p[2]], (X0 - 28) * u, (ly - 17) * u, 256 * u, 34 * u); }
+        }
+        for (i = 0; i < d.lines.length; i++) {
+          var row = d.lines[i], yy = (i - 3) * STEP * open, L = row.length;
+          for (k = 0; k < L; k++) {
+            var px = (X0 + row[k][0] * DX) * open, ink = i === 3 || i === 6 ? smooth(open * 2 - 1) * 0.7 : clamp(lit[i] * (L + 4) / 4 - k / 4);
+            stamp(c, px * u, yy * u, 8 * u + 0.6, 0.7 * open * (1 - ink), 'sky');
+            if (ink > 0) stamp(c, px * u, yy * u, 9.6 * u + 0.6, ink, row[k][1]);
+          }
+        }
+      }
+    },
     // The source, read: a window of code, each word a run of lights in the
     // color of what it is. A reader's light goes through it line by line,
     // every line it has read gets a green light. One line holds a flaw: it

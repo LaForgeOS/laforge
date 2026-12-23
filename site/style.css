@@ -760,3 +760,33 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .apps-run.rest .apps-track { animation-play-state: paused; }
 @media (hover: hover) { .apps-run:hover .apps-track { animation-play-state: paused; } }
 @keyframes apps-run { to { transform: translateX(-50%); } }
+
+/* ── The open source page: its picture over the title, and its icons ─────
+   The top is centered at every width, under its picture, as the home page's
+   hero is. Icons are one line weight, in a tint of the picture's light. */
+.icons { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ico { flex: none; width: 24px; height: 24px; fill: none; stroke: #c4bcff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.page { padding-top: clamp(20px, 3vw, 44px); }
+.why > .section-head { margin-inline: auto; text-align: center; }
+.why > .section-head p { margin-inline: auto; }
+.pic-open { aspect-ratio: auto; height: clamp(240px, 32vw, 400px); margin-bottom: clamp(12px, 2vw, 28px); }
+.rows > li { grid-template-columns: 92px minmax(0, .9fr) minmax(0, 1.35fr); }
+.rows .num { display: inline-flex; align-items: center; gap: 14px; }
+.rows .ico { width: 28px; height: 28px; transition: stroke .3s; }
+.rows > li:hover .ico { stroke: #fff; }
+.open-grid h3 { display: flex; align-items: center; gap: 12px; }
+.open-grid h3 .ico { width: 26px; height: 26px; }
+.rights { gap: 14px; }
+.rights li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 14px; padding-left: 0; }
+.rights li::before { display: none; }
+.rights .ico, .repo .ico { width: 22px; height: 22px; margin-top: .12em; }
+.repo { gap: 12px; }
+.repo li { grid-template-columns: 22px 5.6em minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.repo .ico { margin-top: 0; }
+.repo code { min-width: 0; }
+.note:has(.ico) { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; }
+.note .ico { margin-top: .16em; }
+.faq .powers .ico { display: block; width: 26px; height: 26px; margin-bottom: 14px; }
+@media (max-width: 980px) { .rows > li { grid-template-columns: 76px minmax(0, 1fr); } }
+@media (max-width: 700px) { .repo li { grid-template-columns: 22px 5.2em minmax(0, 1fr); } }
+@media (max-width: 620px) { .rows > li { grid-template-columns: minmax(0, 1fr); gap: 10px; } .rows .num { margin-bottom: 4px; } }
