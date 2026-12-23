@@ -66,12 +66,19 @@ const Markdown = (() => {
     });
   }
 
-  // Quotes: consecutive lines starting with >, one level deep. A list in
-  // one is drawn as a list.
+  // Headings, #### to #: one to a line.
+  const _headings = (s) => s
+    .replace(/^#{3,6}[ \t]+(.+)$/gm, '<h4 class="monitor-h">$1</h4>')
+    .replace(/^##?[ \t]+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
+
+  // Quotes: consecutive lines starting with >. A whole reply can be quoted
+  // (NICE passing on what a model said), so its headings, lists, tables,
+  // code and own quotes are drawn as they are outside one.
   function _quotes(s) {
     if (!s.includes('&gt;')) return s;
     return s.replace(/(?:^[ \t]*&gt;[ \t]?.*(?:\n|$))+/gm, (block) => {
       let inner = block.replace(/\n$/, '').split('\n').map(l => l.replace(/^[ \t]*&gt;[ \t]?/, '')).join('\n');
+      inner = _tables(_quotes(_headings(inner)));
       if (inner.includes('\x00LI')) inner = _lists(inner).replace(/(<\/(?:ul|ol)>)\n(?!\n)/g, '$1').replace(/([^\n])\n(?=<(?:ul|ol)[ >])/g, '$1');
       return '<blockquote class="monitor-quote">' + inner + '</blockquote>' + (block.endsWith('\n') ? '\n' : '');
     });
@@ -122,17 +129,19 @@ const Markdown = (() => {
      A block written under a list item is indented with it ("   ```"): the
      spaces before its fence are `indent`, and that much is taken off each
      line of `code`, so the code is shown and copied as code (Python would
-     refuse it indented). start is at the fence itself, after the indent;
+     refuse it indented). One inside a quote ("> ```") has the > as its
+     indent, and loses it the same way. start is at the fence itself, after the indent;
      whoever writes a block back puts the indent on each line again. */
   const _CLOSED = /```([^\s`]*)[ \t]*\n([\s\S]*?)```/g;
-  const _OPEN = /(^|\n)([ \t]*)```([^\s`]*)[ \t]*\n([\s\S]*)$/;
+  const _OPEN = /(^|\n)([ \t]*(?:>[ \t]*)?)```([^\s`]*)[ \t]*\n([\s\S]*)$/;
   // The spaces a fence at `at` is indented by: all there is before it on its line, or none.
   function _indentAt(s, at) {
     const before = s.slice(s.lastIndexOf('\n', at - 1) + 1, at);
-    return /^[ \t]*$/.test(before) ? before : '';
+    return /^[ \t]*(?:>[ \t]*)?$/.test(before) ? before : '';
   }
   function _dedent(code, indent) {
     if (!indent) return code;
+    if (indent.includes('>')) return code.split('\n').map(l => l.replace(/^[ \t]*>[ \t]?/, '')).join('\n');
     const n = indent.length;
     return code.split('\n').map(l => l.slice(l.slice(0, n).search(/[^ \t]|$/))).join('\n');
   }
@@ -233,9 +242,7 @@ const Markdown = (() => {
     // Headers: ### text, ## text, # text; #### to ###### are drawn as ###.
     // The text is on the hashes' own line: \s would reach past a line of
     // bare hashes and make a heading of the paragraph under it.
-    s = s.replace(/^#{3,6}[ \t]+(.+)$/gm, '<h4 class="monitor-h">$1</h4>');
-    s = s.replace(/^##[ \t]+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
-    s = s.replace(/^#[ \t]+(.+)$/gm, '<h3 class="monitor-h">$1</h3>');
+    s = _headings(s);
     // Lists: - * + • bullets and 1. or 1) numbers, nested by indent. The
     // newlines between items go, or the <br> pass below puts a blank line
     // between every item (and one above and under the list).

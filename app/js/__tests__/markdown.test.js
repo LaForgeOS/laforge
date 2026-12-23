@@ -333,3 +333,25 @@ describe('Markdown.render headings and rules', () => {
     expect(Markdown.render('```yaml\n---\na: 1\n```')).not.toContain('<hr>');
   });
 });
+
+describe('Markdown.render a whole reply, quoted', () => {
+  const quoted = '> ## Plan\n>\n> ```js\n> const a = 1;\n> **no**\n> ```\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n>\n> > said before';
+  it('draws its heading, code, table and own quote as it would outside a quote', () => {
+    const div = document.createElement('div');
+    div.innerHTML = Markdown.render('It said:\n\n' + quoted + '\n\nAfter.');
+    const q = div.querySelector('blockquote');
+    expect(q.querySelector('h3').textContent).toBe('Plan');
+    expect(q.querySelector('pre code').textContent).toBe('const a = 1;\n**no**');
+    expect(q.querySelector('td').textContent).toBe('1');
+    expect(q.querySelector('blockquote').textContent).toBe('said before');
+    expect(q.textContent).not.toContain('>');
+    expect(div.lastElementChild.textContent).toBe('After.');
+  });
+
+  it('counts a quoted code block with the others, its code without the >', () => {
+    const f = Markdown.fences(quoted + '\n\n```\nb\n```');
+    expect(f.map(x => x.code)).toEqual(['const a = 1;\n**no**\n', 'b\n']);
+    expect(f[0].indent).toBe('> ');
+    expect(quoted.slice(f[0].start, f[0].start + 5)).toBe('```js');
+  });
+});

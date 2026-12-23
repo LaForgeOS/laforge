@@ -9,9 +9,12 @@ import { SIZES, onlyAt } from './devices.js';
  * here: nothing reaches a real model. Pinned:
  *   - each reply lands in its chat, and NICE's own message there is marked as its,
  *   - NICE's steps and replies say what it did,
- *   - beside NICE, the chats it wrote in show whole: its conversation keeps
- *     room to read, each chat is wide enough to read and keeps its title,
- *     and nothing spills off the page,
+ *   - on a desktop the chats it wrote in show whole beside NICE: its
+ *     conversation keeps room to read, each chat is wide enough to read and
+ *     keeps its title, and nothing spills off the page,
+ *   - on a phone and a tablet each is a line on the reply that used it, and
+ *     the reply's model, tokens and steps are behind its Details,
+ *   - a reply asked for word for word is the chat's own, to the letter,
  *   - nothing on the page throws.
  */
 
@@ -29,6 +32,7 @@ function answer(body) {
   const use = (name, input) => ({ tool: { type: 'tool_use', id: 'toolu_' + got.length + '_' + name, name, input } });
   if (got.length === 0) return use('list_projects_and_chats', {});
   const project = got[0].projects[0];
+  if (/word for word/i.test(ask)) return got.length === 1 ? use('read_chat', { chat_id: project.chats.find(c => c.title === 'Draft the pricing page').id }) : { text: got[1].messages.filter(m => m.quote_as).at(-1).quote_as };
   if (got.length === 1 && /^ask/i.test(ask)) return use('send_to_chat', { chat_id: project.chats[0].id, message: 'Make it shorter.' });
   if (got.length === 1) return use('start_chat', { message: 'Write a tagline.', model: 'Claude Haiku', project_id: project.id, title: 'Tagline' });
   return { text: 'Done: ' + (got[1].error || got[1].reply) };
@@ -114,32 +118,32 @@ for (const [size, device] of Object.entries(SIZES)) {
       expect(steps).toEqual(['Looked over your projects and chats', 'Asked Gemini 3.5 Flash-Lite in "Draft the pricing page"', 'Looked over your projects and chats', 'Started a chat with Claude Haiku 5.5: "Tagline"']);
       await expect(page.locator('.nc-thread .nc-msg-assistant').last()).toContainText('Done: Noted: Write a tagline.');
 
-      const box = await page.evaluate(() => {
-        const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-        // On a desktop the stage only places its parts (display: contents):
-        // its room is the view's, under the header.
-        const view = document.querySelector('.nc-stage').parentElement;
-        const stage = r(view), head = r(view.querySelector('.nc-head'));
-        stage.t = head.b; stage.h = stage.b - head.b;
-        const panes = document.querySelector('#nc-panes');
-        return {
-          stage, thread: r(document.querySelector('#nc-thread')), panes: r(panes), dock: r(document.querySelector('.nc-dock')),
-          each: [...panes.querySelectorAll('.nc-pane')].map(p => ({ w: p.getBoundingClientRect().width, title: p.querySelector('.nc-pane-title').getBoundingClientRect().width })),
-          wide: document.documentElement.scrollWidth <= innerWidth,
-        };
-      });
-      // Its conversation keeps a third of the stage or more, and the chats stay inside it.
-      expect(box.thread.h).toBeGreaterThanOrEqual(box.stage.h / 3);
-      expect(box.panes.b).toBeLessThanOrEqual(box.stage.b + 1);
-      expect(box.panes.r).toBeLessThanOrEqual(box.stage.r + 1);
-      // Each chat is wide enough to read, with its title showing.
-      for (const p of box.each) {
-        expect(p.w).toBeGreaterThanOrEqual(Math.min(280, box.panes.w * 0.7));
-        expect(p.title).toBeGreaterThanOrEqual(40);
-      }
-      // On a desktop the message box sits under its conversation, not under
-      // the chats, which run the whole height beside both.
       if (size === 'desktop') {
+        const box = await page.evaluate(() => {
+          const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+          // On a desktop the stage only places its parts (display: contents):
+          // its room is the view's, under the header.
+          const view = document.querySelector('.nc-stage').parentElement;
+          const stage = r(view), head = r(view.querySelector('.nc-head'));
+          stage.t = head.b; stage.h = stage.b - head.b;
+          const panes = document.querySelector('#nc-panes');
+          return {
+            stage, thread: r(document.querySelector('#nc-thread')), panes: r(panes), dock: r(document.querySelector('.nc-dock')),
+            each: [...panes.querySelectorAll('.nc-pane')].map(p => ({ w: p.getBoundingClientRect().width, title: p.querySelector('.nc-pane-title').getBoundingClientRect().width })),
+            wide: document.documentElement.scrollWidth <= innerWidth,
+          };
+        });
+        // Its conversation keeps a third of the stage or more, and the chats stay inside it.
+        expect(box.thread.h).toBeGreaterThanOrEqual(box.stage.h / 3);
+        expect(box.panes.b).toBeLessThanOrEqual(box.stage.b + 1);
+        expect(box.panes.r).toBeLessThanOrEqual(box.stage.r + 1);
+        // Each chat is wide enough to read, with its title showing.
+        for (const p of box.each) {
+          expect(p.w).toBeGreaterThanOrEqual(Math.min(280, box.panes.w * 0.7));
+          expect(p.title).toBeGreaterThanOrEqual(40);
+        }
+        // On a desktop the message box sits under its conversation, not under
+        // the chats, which run the whole height beside both.
         expect(box.dock.r).toBeLessThanOrEqual(box.panes.l + 1);
         expect(box.dock.t).toBeGreaterThanOrEqual(box.thread.b - 1);
         expect(box.panes.b).toBeGreaterThan(box.dock.t);
@@ -160,16 +164,9 @@ for (const [size, device] of Object.entries(SIZES)) {
         expect(await page.evaluate(() => localStorage.getItem(Utils.KEYS.nicePanesWidth))).toBe(String(panes));
         await divider.dblclick();
         expect((await widths())[0]).toBe(Math.round(box.panes.w));
-      } else {
-        // Stacked, there is nothing side by side to divide.
-        await expect(page.locator('.nc-stage > .pane-resizer')).toBeHidden();
-      }
-      // Each has a tab in the header, inside it and clear of the page's
-      // width. Hidden, a chat comes back lit from its tab. A phone has the
-      // row over its message box instead.
-      const tabs = page.locator('.nc-tab');
-      if (size === 'phone') await expect(tabs.first()).toBeHidden();
-      else {
+        // Each has a tab in the header, inside it and clear of the page's
+        // width. Hidden, a chat comes back lit from its tab.
+        const tabs = page.locator('.nc-tab');
         await expect(page.locator('.nc-tab-name')).toHaveText(['Draft the pricing page', 'Tagline']);
         const head = await page.locator('.nc-head').boundingBox();
         const row = await page.locator('#nc-tabs').boundingBox();
@@ -184,22 +181,66 @@ for (const [size, device] of Object.entries(SIZES)) {
         await expect(first).toHaveClass(/is-lit/);
         await expect(first).toBeInViewport();
         await expect(first).not.toHaveClass(/is-lit/);
-      }
-      // On a phone the chats are one row of names over the message box, and
-      // the conversation has the rest: three quarters of the room under the
-      // header, message box included (half, when the chats showed whole). The row opens its chat, and
-      // its cross only hides it.
-      if (size === 'phone') {
-        expect(box.panes.h).toBeLessThanOrEqual(60);
-        expect(box.thread.h).toBeGreaterThanOrEqual(box.stage.h * 0.75);
-        await page.locator('.nc-pane-close').last().click();
-        await expect(page.locator('.nc-pane')).toHaveCount(1);
-        expect(await page.evaluate(() => location.hash)).toBe('#/nice');
-        const row = await page.locator('.nc-pane').boundingBox();
-        await page.mouse.click(row.x + row.width / 2, row.y + row.height - 4);
+        expect(box.wide).toBe(true);
+        await expect(page.locator('.nc-used').first()).toBeHidden();
+      } else {
+        // The conversation has the page: no chats under it, no tabs over it.
+        for (const q of ['#nc-panes', '#nc-tabs', '.nc-stage > .pane-resizer', '.nc-thread .nc-step', '.nc-thread .nc-cost']) await expect(page.locator(q).first()).toBeHidden();
+        const reply = page.locator('.nc-thread .nc-msg-assistant').last();
+        const line = reply.locator('.nc-used-row');
+        await expect(line).toHaveText('TaglineClaude Haiku 5.5');
+        await expect(line).toBeInViewport();
+        const fit = await page.evaluate(() => {
+          const h = (q) => document.querySelector(q).getBoundingClientRect().height;
+          const small = [...document.querySelectorAll('.nc-thread :is(a, button)')].filter(b => b.checkVisibility() && b.getBoundingClientRect().width > 1 && b.getBoundingClientRect().height < 44).map(b => b.className);
+          return { room: h('#nc-thread') / (h('#nc-thread') + h('.nc-dock')), small, wide: document.documentElement.scrollWidth <= innerWidth };
+        });
+        expect(fit.room).toBeGreaterThanOrEqual(0.85);
+        expect(fit.small).toEqual([]);
+        expect(fit.wide).toBe(true);
+        // Room at both sides, and the words and the message box on the same two lines.
+        const sides = await page.evaluate(() => {
+          const r = (q) => document.querySelector(q).getBoundingClientRect();
+          const page = r('.nc'), words = r('.nc-thread-inner'), prompt = r('#nc-prompt');
+          return { left: words.left - page.left, right: page.right - words.right, box: [prompt.left - words.left, prompt.right - words.right].map(Math.abs) };
+        });
+        expect(sides.left).toBeGreaterThanOrEqual(22);
+        expect(sides.right).toBeGreaterThanOrEqual(22);
+        for (const off of sides.box) expect(off).toBeLessThanOrEqual(1);
+
+        // Its details: over the page, closed by Escape and by a press outside, focus back where it was.
+        const more = reply.getByRole('button', { name: 'Details: model, tokens and cost' });
+        const sheet = page.getByRole('dialog', { name: 'Reply details' });
+        await more.click();
+        await expect(sheet).toContainText('Looked over your projects and chats');
+        await expect(sheet.locator('dt').first()).toHaveText('Model');
+        const at = await sheet.boundingBox();
+        expect(Math.round(at.y + at.height)).toBe(await page.evaluate(() => innerHeight));
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(more).toBeFocused();
+        await more.click();
+        await page.mouse.click(at.x + 20, 20);
+        await expect(sheet).toHaveCount(0);
+
+        // The line opens its chat, and Back returns.
+        await line.click();
         await page.waitForFunction(() => location.hash.startsWith('#/chat/'));
+        await expect(page.locator('.nc-title')).toHaveText('Tagline');
+        await page.goBack();
+        await page.waitForSelector('.nc-head-conductor');
+        await drawn(page);
       }
-      expect(box.wide).toBe(true);
+
+      // Word for word: the reply in the chat, not a copy written out again.
+      await send(page, 'what did the pricing chat say, word for word?');
+      await settled(page);
+      const said = await page.evaluate(() => {
+        const last = (id) => ChatStore.messages(id).at(-1).text;
+        return { nice: last(ChatStore.conductorChat().id), chat: last(ChatStore.chats().find(c => c.title === 'Draft the pricing page').id) };
+      });
+      expect(said.nice).toBe('> ' + said.chat);
+      await expect(page.locator('.nc-thread .nc-msg-assistant').last().locator('.monitor-quote')).toHaveText(said.chat);
       expect(errors).toEqual([]);
     });
   });

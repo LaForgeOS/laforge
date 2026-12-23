@@ -161,12 +161,12 @@ describe('the foot of the sign-in page and of the window', () => {
   it.each([
     ['page', () => { const el = document.createElement('div'); ProfileView.render(el); return el; }],
     ['window', () => { AuthModal.close(); AuthModal.open(); return document.querySelector('.auth-modal'); }],
-  ])('has Privacy and Terms, then the open-source line, on the %s', (_, open) => {
+  ])('has the open-source line, then Privacy and Terms, on the %s', (_, open) => {
     const foot = open().querySelector('.auth-wrap > .auth-card + .auth-foot');
     expect([...foot.querySelectorAll('a')].map(a => [a.textContent, a.href])).toEqual([
       ['Privacy', 'https://laforgeos.com/privacy'], ['Terms', 'https://laforgeos.com/terms'],
     ]);
-    expect(foot.lastElementChild.textContent).toBe('La Forge open source · Apache 2.0');
+    expect(foot.firstElementChild.textContent).toBe('La Forge open source · Apache 2.0');
     AuthModal.close();
   });
 });
