@@ -26,6 +26,8 @@ const CoreReactor = (() => {
   const ID = 'jv-pp-reactor';
   // How much of the gap to a new level is closed each frame.
   const FOLLOW_UP = 0.3, FOLLOW_DOWN = 0.09;
+  // How wide JARVIS's rings are drawn; they are scaled from this to fit.
+  const FIXED_SIZE = 590;
   let _audioCtx = null, _src = null, _analyser = null, _data = null, _rafId = null;
   // What the current view asked for. The reactor actually shows only when
   // the active theme has one, so a theme switch can re-evaluate it.
@@ -76,6 +78,29 @@ const CoreReactor = (() => {
     const theme = _activeTheme();
     el.innerHTML = _hasReactor(theme) ? theme.reactor.html() : '';
     _applyVisible();
+  }
+
+  /**
+   * Show the centerpiece in a page's own box: the sign-in page's. It is the
+   * voice screen's element, moved there, so the page has whatever that screen
+   * has; a theme without a reactor gets the plain core, as it does there.
+   * It goes when the page does, and mount() makes the next one.
+   */
+  function showIn(host) {
+    if (!host) return;
+    const el = mount();
+    host.appendChild(el);
+    paint();
+    if (!el.firstChild && typeof DefaultCore !== 'undefined') el.innerHTML = DefaultCore.html();
+    // The sizes the voice screen gives it, from this box.
+    const fit = () => {
+      const core = Math.round(Math.min(host.clientWidth, host.clientHeight) * 0.92);
+      if (!core) return;
+      el.style.setProperty('--voice-core', core + 'px');
+      el.style.setProperty('--voice-fit', (core / FIXED_SIZE).toFixed(3));
+    };
+    fit();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(host);
   }
 
   function setState(state) {
@@ -291,5 +316,5 @@ const CoreReactor = (() => {
     _applyVisible();
   }
 
-  return { init, mount, paint, setState, setVol, follow, attachAnalyser, detachAnalyser, unlock, setVisible };
+  return { init, mount, paint, showIn, setState, setVol, follow, attachAnalyser, detachAnalyser, unlock, setVisible };
 })();

@@ -3142,11 +3142,16 @@ html:not([data-theme]) .app-main,
 /* The sign-in page is its form alone. */
 .app-view-content:has(> .auth-wrap) { padding:0; }
 .app-view-content > .auth-wrap { min-height:100%; padding:12px 24px max(20px, env(safe-area-inset-bottom, 0px)); }
-/* NICE's core from the voice screen, at rest, over the form: as tall as the
-   room the form leaves, up to the picture's own shape at this width. */
+/* The voice screen's own centerpiece (CoreReactor.showIn), over the form: as
+   tall as the room the form leaves, up to NICE's picture's shape at this
+   width. The rest are square and stand a little in from the edges. */
+.auth-core > .jv-pp-reactor { display:block; position:absolute; inset:0; width:auto; height:auto; transform:none; animation:none; transition:none; }
+.auth-core > .jv-pp-reactor:not(:has(> .tc-nice)) { inset:4%; }
+[data-theme="jarvis"] .auth-core .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
+[data-theme="jarvis"] .auth-core .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
 .auth-core { position:relative; width:100%; height:clamp(140px, calc(100vh - 520px), 214px); height:clamp(140px, calc(100dvh - 520px), 214px); pointer-events:none; }
 /* On a wide page the form keeps to the left and the core fills the rest,
-   its orbits about 70% of the page across, passing dimly behind the form.
+   NICE's orbits about 70% of the page across, passing dimly behind the form.
    By the page's own width, as the menu beside it may be open or shut. */
 .auth-wrap { container:auth / inline-size; position:relative; isolation:isolate; overflow:clip; }
 @media (orientation:landscape) {

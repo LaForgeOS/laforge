@@ -490,6 +490,11 @@ test.describe('Sign-in page', () => {
     await expect.poll(() => core.evaluate(c => c.width === Math.round(c.clientWidth * Math.min(devicePixelRatio || 1, 2)))).toBe(true);
     const was = await frame();
     await expect.poll(async () => (await frame()) !== was).toBe(true);
+    // It is the voice screen's own, so another theme's voice reactor shows here too.
+    await page.evaluate(() => Theme.set('hal-9000'));
+    await expect(page.locator('.auth-card .jv-pp-reactor .hal-core')).toBeVisible();
+    await page.evaluate(() => Theme.set('nice'));
+    await expect(core).toBeVisible();
     // The form starts clear of the corner's logo, which opens the menu here as on every page.
     const phone = page.viewportSize().width <= 768;
     if (!phone && await page.locator('#app-sidebar.open').count()) await page.locator('#app-sidebar-toggle').click();
