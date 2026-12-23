@@ -426,6 +426,8 @@ main li { text-wrap: pretty; }
   .faq .powers { grid-template-columns: 1fr; }
   .hero .actions, .final .actions { display: grid; grid-template-columns: 1fr 1fr; max-width: 340px; gap: 10px; }
   .hero .actions .btn-primary, .final .actions .btn-primary { grid-column: 1 / -1; }
+  /* With only one other button, the two share a line, as in the hero. */
+  .final .actions .btn-primary:nth-last-child(2) { grid-column: auto; }
   .hero .actions .btn, .final .actions .btn { white-space: nowrap; padding-inline: 12px; }
   .feature-copy > p { font-size: 17px; }
 }
