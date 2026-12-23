@@ -789,6 +789,13 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .faq .powers li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; align-content: start; padding-top: 18px; }
 .faq .powers h3 { margin: 0; }
 .faq .powers p { grid-column: 1 / -1; margin-top: 6px; }
+/* Two across, there is room to spare: wider between them, and more air inside each. */
+@media (min-width: 981px) {
+  .faq .powers { column-gap: clamp(64px, 8vw, 120px); row-gap: 24px; }
+  .faq .powers li { padding-block: 40px 48px; column-gap: 32px; }
+  .faq .powers h3 { font-size: 22px; }
+  .faq .powers p { margin-top: 18px; padding-right: 72px; }
+}
 .pic-ask { width: 80px; height: 80px; margin: -20px -16px -20px -24px; aspect-ratio: auto; pointer-events: none; opacity: .72; transition: opacity .4s; }
 .faq .powers li:hover .pic-ask, .rows > li:hover .pic-ask { opacity: 1; }
 /* Their glow reaches a little into the page's margin, where main would cut it. Nothing else on this page is wider than main. */
