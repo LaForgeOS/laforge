@@ -765,7 +765,7 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
    The top is centered at every width, under its picture, as the home page's
    hero is. Icons are one line weight, in a tint of the picture's light. */
 .icons { position: absolute; width: 0; height: 0; overflow: hidden; }
-.ico { flex: none; width: 24px; height: 24px; fill: none; stroke: #c4bcff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ico { flex: none; width: 24px; height: 24px; fill: none; stroke: #7ff0c0; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .page { padding-top: clamp(20px, 3vw, 44px); }
 .why > .section-head { margin-inline: auto; text-align: center; }
 .why > .section-head p { margin-inline: auto; }
