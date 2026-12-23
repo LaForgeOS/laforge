@@ -8,8 +8,8 @@
  *   - a sign-in handed back in the address still lands, though the client
  *     reports it in INITIAL_SESSION first,
  *   - a two-step sign-in lands once its code is given,
- *   - an account signed out under the page is told so, with the sign-in
- *     banner; a sign-out the page asked for stays quiet, the one at start-up
+ *   - an account signed out under the page is told so, in the sign-in
+ *     window; a sign-out the page asked for stays quiet, the one at start-up
  *     for a session that was not to be remembered included,
  *   - a sign-out that ended the session reloads even if its call then failed.
  */
@@ -63,6 +63,7 @@ beforeEach(() => {
   };
   globalThis.McpBridge = { watchAccount: () => {} };
   globalThis.AuditLog = { log: vi.fn() };
+  globalThis.AuthModal = { open: vi.fn(), close: vi.fn() };
   globalThis.Notify = { send: vi.fn(), toast: vi.fn(), subscribePush: async () => null, load: vi.fn(), teardownRealtime: vi.fn() };
   location.hash = '#/';
 });
@@ -219,16 +220,14 @@ describe('a sign-in made just now', () => {
 });
 
 describe('an account signed out under the page', () => {
-  it('is told so, and gets the sign-in banner', () => {
+  it('is told so, in the sign-in window', () => {
     start({ stored: true });
     fire(A, 'INITIAL_SESSION');
     State.set('guestMode', false);
     // Signed out of all devices from another one; a refused refresh token.
     fire(null, 'SIGNED_OUT');
     expect(State.get('user')).toBeNull();
-    expect(Notify.toast).toHaveBeenCalledTimes(1);
-    expect(Notify.toast.mock.calls[0].slice(0, 2)).toEqual(['You are signed out', 'Sign in again to see your chats.']);
-    expect(document.getElementById('guest-banner')).toBeTruthy();
+    expect(AuthModal.open.mock.calls).toEqual([['You are signed out. Sign in again to see your chats.']]);
     expect(State.get('guestMode')).toBe(true);
   });
 
@@ -236,8 +235,7 @@ describe('an account signed out under the page', () => {
     start();
     fire(null, 'INITIAL_SESSION');
     fire(null, 'SIGNED_OUT');
-    expect(Notify.toast).not.toHaveBeenCalled();
-    expect(document.getElementById('guest-banner')).toBeNull();
+    expect(AuthModal.open).not.toHaveBeenCalled();
   });
 
   it('says nothing when the page asked for it, and is not left deaf by a sign-out that failed', async () => {
@@ -250,15 +248,14 @@ describe('an account signed out under the page', () => {
     fire(A, 'INITIAL_SESSION');
     signOut.mockImplementationOnce(async () => { fire(null, 'SIGNED_OUT'); });
     await NICE.signOut();
-    expect(Notify.toast).not.toHaveBeenCalled();
-    expect(document.getElementById('guest-banner')).toBeNull();
+    expect(AuthModal.open).not.toHaveBeenCalled();
 
     // A sign-out that fails ends nothing, so a later one from elsewhere is news.
     fire(A, 'SIGNED_IN');
     signOut.mockImplementationOnce(async () => { throw new Error('no connection'); });
     await expect(NICE.signOut()).rejects.toThrow('no connection');
     fire(null, 'SIGNED_OUT');
-    expect(Notify.toast).toHaveBeenCalledTimes(1);
+    expect(AuthModal.open).toHaveBeenCalledTimes(1);
   });
 
   it('finishes a sign-out whose session ended though the server could not be told', async () => {
@@ -276,7 +273,7 @@ describe('an account signed out under the page', () => {
     await expect(NICE.signOut()).resolves.toBeUndefined();
     expect(reloads).toHaveBeenCalledTimes(1);
     expect(String(reloads.mock.calls[0][0]?.message)).toMatch(/navigation/);
-    expect(Notify.toast).not.toHaveBeenCalled();
+    expect(AuthModal.open).not.toHaveBeenCalled();
 
     // And a failure that ended nothing still throws, with no reload.
     fire(A, 'SIGNED_IN');
@@ -293,8 +290,7 @@ describe('an account signed out under the page', () => {
     fire(A, 'INITIAL_SESSION');
     State.set('user', null);
     fire(null, 'SIGNED_OUT');
-    expect(Notify.toast).not.toHaveBeenCalled();
-    expect(document.getElementById('guest-banner')).toBeNull();
+    expect(AuthModal.open).not.toHaveBeenCalled();
   });
 });
 
@@ -316,13 +312,12 @@ describe('a session that was not to be remembered', () => {
     await tick();
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(State.get('user')).toBeNull();
-    expect(Notify.toast).not.toHaveBeenCalled();
-    expect(document.getElementById('guest-banner')).toBeNull();
+    expect(AuthModal.open).not.toHaveBeenCalled();
 
     // The quiet is for that sign-out only: a later one from elsewhere is news.
     fire(A, 'SIGNED_IN');
     fire(null, 'SIGNED_OUT');
-    expect(Notify.toast).toHaveBeenCalledTimes(1);
+    expect(AuthModal.open).toHaveBeenCalledTimes(1);
   });
 
   it('does not leave the page deaf when that sign-out fails or reports nothing', async () => {
@@ -332,7 +327,7 @@ describe('a session that was not to be remembered', () => {
     await tick();
     fire(A, 'INITIAL_SESSION');
     fire(null, 'SIGNED_OUT');
-    expect(Notify.toast).toHaveBeenCalledTimes(1);
+    expect(AuthModal.open).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -378,17 +373,48 @@ describe('the start-up check of the stored account', () => {
   });
 });
 
+describe('the sign-in window as the app opens', () => {
+  it('comes up once a visit for someone signed out', () => {
+    NICE._offerSignIn();
+    expect(AuthModal.open.mock.calls).toEqual([['Sign in to chat and connect your apps, or close this to look around.']]);
+    NICE._offerSignIn();
+    expect(AuthModal.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves someone alone whose saved session is still being checked, and someone signed in', () => {
+    localStorage.setItem('nice-auth', JSON.stringify(sess(A)));
+    NICE._offerSignIn();
+    localStorage.removeItem('nice-auth');
+    State.set('user', A);
+    NICE._offerSignIn();
+    expect(AuthModal.open).not.toHaveBeenCalled();
+  });
+
+  it.each(['#/profile', '#/profile?redirect=/code', '#/shared/abc'])('stays away from %s', (hash) => {
+    location.hash = hash;
+    NICE._offerSignIn();
+    expect(AuthModal.open).not.toHaveBeenCalled();
+    // And has not been spent: the next page that can have it does.
+    location.hash = '#/models';
+    NICE._offerSignIn();
+    expect(AuthModal.open).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the banner stack', () => {
+  const goOffline = () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    onTestFinished(() => { delete navigator.onLine; });
+    NICE._syncOffline();
+  };
+
   it('follows its whole height, the padding the iPhone app gives the status bar included', () => {
     document.getElementById('app-banners')?.remove();
     const watched = [];
     const Real = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; watched.push(this); } observe(el, opts) { this.el = el; this.opts = opts; } disconnect() {} };
     onTestFinished(() => { globalThis.ResizeObserver = Real; document.getElementById('app-banners')?.remove(); document.documentElement.style.removeProperty('--app-banner-height'); });
-    start({ stored: true });
-    fire(A, 'INITIAL_SESSION');
-    State.set('guestMode', false);
-    fire(null, 'SIGNED_OUT');
+    goOffline();
     const stack = document.getElementById('app-banners');
     const ro = watched.find(w => w.el === stack);
     // A content box would miss the status bar's room arriving as padding.
@@ -398,19 +424,17 @@ describe('the banner stack', () => {
     expect(document.documentElement.style.getPropertyValue('--app-banner-height')).toBe('107px');
   });
 
-  it('keeps the status bar\'s room in the phone app when signing in takes the banner away', () => {
+  it('keeps the status bar\'s room in the phone app when its banner goes', () => {
     document.getElementById('app-banners')?.remove();
     const root = document.documentElement;
     onTestFinished(() => { root.classList.remove('native-app'); document.getElementById('app-banners')?.remove(); root.style.removeProperty('--app-banner-height'); });
     root.classList.add('native-app');
-    start({ stored: true });
-    fire(A, 'INITIAL_SESSION');
-    fire(null, 'SIGNED_OUT');
+    goOffline();
     const stack = document.getElementById('app-banners');
-    expect(stack.querySelector('#guest-banner')).not.toBeNull();
+    expect(stack.querySelector('#offline-banner')).not.toBeNull();
     Object.defineProperty(stack, 'offsetHeight', { configurable: true, get: () => (stack.children.length ? 95 : 62) });
-    NICE._removeBanner('guest-banner');
-    expect(document.getElementById('guest-banner')).toBeNull();
+    NICE._removeBanner('offline-banner');
+    expect(document.getElementById('offline-banner')).toBeNull();
     expect(document.getElementById('app-banners')).toBe(stack);
     expect(root.style.getPropertyValue('--app-banner-height')).toBe('62px');
   });

@@ -278,7 +278,7 @@ const ProfileView = (() => {
       }
       // Restore the user's pre-sign-in route in this priority:
       //   1. ?redirect=... query param (explicit deep-link contract)
-      //   2. sessionStorage stash set by the guest banner click
+      //   2. sessionStorage stash set as signing in began
       //   3. stay on #/profile (now re-renders as the logged-in view)
       // Popping the stash here is racy with the SIGNED_IN handler in
       // nice.js — whichever pops first navigates, the other gets null

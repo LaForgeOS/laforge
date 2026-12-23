@@ -59,6 +59,10 @@ const AuthModal = (() => {
             <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
             Sign in with Google
           </button>
+          <button type="button" class="auth-microsoft-btn" id="am-microsoft-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24"><rect fill="#F25022" x="2" y="2" width="9.5" height="9.5"/><rect fill="#7FBA00" x="12.5" y="2" width="9.5" height="9.5"/><rect fill="#00A4EF" x="2" y="12.5" width="9.5" height="9.5"/><rect fill="#FFB900" x="12.5" y="12.5" width="9.5" height="9.5"/></svg>
+            Sign in with Microsoft
+          </button>
           <button type="button" class="auth-github-btn" id="am-github-btn">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
             Sign in with GitHub
@@ -89,6 +93,10 @@ const AuthModal = (() => {
           <button type="button" class="auth-google-btn" id="am-google-btn-su">
             <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#34A853" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#EA4335" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
             Sign up with Google
+          </button>
+          <button type="button" class="auth-microsoft-btn" id="am-microsoft-btn-su">
+            <svg width="18" height="18" viewBox="0 0 24 24"><rect fill="#F25022" x="2" y="2" width="9.5" height="9.5"/><rect fill="#7FBA00" x="12.5" y="2" width="9.5" height="9.5"/><rect fill="#00A4EF" x="2" y="12.5" width="9.5" height="9.5"/><rect fill="#FFB900" x="12.5" y="12.5" width="9.5" height="9.5"/></svg>
+            Sign up with Microsoft
           </button>
           <button type="button" class="auth-github-btn" id="am-github-btn-su">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
@@ -141,10 +149,10 @@ const AuthModal = (() => {
     document.getElementById('am-form-signin').addEventListener('submit', _handleSignIn);
     document.getElementById('am-form-signup').addEventListener('submit', _handleSignUp);
     document.getElementById('am-forgot-btn').addEventListener('click', _handleForgotPassword);
-    document.getElementById('am-google-btn')?.addEventListener('click', () => _handleGoogleSignIn(false));
-    document.getElementById('am-google-btn-su')?.addEventListener('click', () => _handleGoogleSignIn(true));
-    document.getElementById('am-github-btn')?.addEventListener('click', () => _handleGitHubSignIn(false));
-    document.getElementById('am-github-btn-su')?.addEventListener('click', () => _handleGitHubSignIn(true));
+    for (const [id, provider, name] of [['google', 'google', 'Google'], ['microsoft', 'azure', 'Microsoft'], ['github', 'github', 'GitHub']]) {
+      document.getElementById(`am-${id}-btn`).addEventListener('click', () => _handleOAuth(provider, name, false));
+      document.getElementById(`am-${id}-btn-su`).addEventListener('click', () => _handleOAuth(provider, name, true));
+    }
   }
 
   async function _handleSignIn(e) {
@@ -162,6 +170,7 @@ const AuthModal = (() => {
     const remember = document.getElementById('am-si-remember')?.checked !== false;
 
     try {
+      if (typeof window._authStashReturn === 'function') window._authStashReturn();
       await SB.auth.signIn(email, pass);
       // If "Remember me" is unchecked, mark session as ephemeral
       // localStorage flag persists for next browser launch detection
@@ -224,7 +233,7 @@ const AuthModal = (() => {
     return false;
   }
 
-  async function _handleGoogleSignIn(fromSignup) {
+  async function _handleOAuth(provider, name, fromSignup) {
     const errEl = document.getElementById(fromSignup ? 'am-su-error' : 'am-si-error');
     if (fromSignup && !_termsAccepted(errEl)) return;
     if (errEl) errEl.textContent = '';
@@ -237,56 +246,24 @@ const AuthModal = (() => {
       // In the iPhone and iPad app, sign-in opens Apple's sign-in sheet and
       // comes back to the page (NativeApp); the dialog stays until it's done.
       if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
-        if (await NativeApp.signIn(c, 'google')) close();
+        if (await NativeApp.signIn(c, provider)) close();
         return;
       }
       // In the desktop app, sign-in happens in the user's own browser and
       // comes back through a laforge:// link (DesktopLinks).
       if (typeof DesktopLinks !== 'undefined' && DesktopLinks.isDesktop()) {
         if (errEl) { errEl.style.color = 'var(--accent)'; errEl.textContent = 'Finish signing in in your browser.'; }
-        if (await DesktopLinks.signIn(c, 'google')) close();
+        if (await DesktopLinks.signIn(c, provider)) close();
         return;
       }
       const { error } = await c.auth.signInWithOAuth({
-        provider: 'google',
+        provider,
         options: { redirectTo: RETURN_URL },
       });
       if (error) throw error;
       close();
     } catch (err) {
-      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || 'Google sign-in failed'; }
-    }
-  }
-
-  async function _handleGitHubSignIn(fromSignup) {
-    const errEl = document.getElementById(fromSignup ? 'am-su-error' : 'am-si-error');
-    if (fromSignup && !_termsAccepted(errEl)) return;
-    if (errEl) errEl.textContent = '';
-    try {
-      const c = SB.client;
-      if (!c) throw new Error('Service unavailable');
-      if (typeof window._authStashReturn === 'function') window._authStashReturn();
-      // In the iPhone and iPad app, sign-in opens Apple's sign-in sheet and
-      // comes back to the page (NativeApp); the dialog stays until it's done.
-      if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
-        if (await NativeApp.signIn(c, 'github')) close();
-        return;
-      }
-      // In the desktop app, sign-in happens in the user's own browser and
-      // comes back through a laforge:// link (DesktopLinks).
-      if (typeof DesktopLinks !== 'undefined' && DesktopLinks.isDesktop()) {
-        if (errEl) { errEl.style.color = 'var(--accent)'; errEl.textContent = 'Finish signing in in your browser.'; }
-        if (await DesktopLinks.signIn(c, 'github')) close();
-        return;
-      }
-      const { error } = await c.auth.signInWithOAuth({
-        provider: 'github',
-        options: { redirectTo: RETURN_URL },
-      });
-      if (error) throw error;
-      close();
-    } catch (err) {
-      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || 'GitHub sign-in failed'; }
+      if (errEl) { errEl.style.color = ''; errEl.textContent = err.message || name + ' sign-in failed'; }
     }
   }
 

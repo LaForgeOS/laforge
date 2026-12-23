@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test.js';
 
 /**
  * The idle sign-out across two tabs of La Forge, on a fake clock. Signing

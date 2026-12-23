@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
 import { onlyAt, notOnPhone } from './devices.js';
 
@@ -440,16 +440,49 @@ test.describe('Auth Flow', () => {
 // Dashboard & Agentic Features
 // ═══════════════════════════════════════════════════════════════════
 
+test.describe('Sign-in window', () => {
+  test.use({ signInWindow: true });
+  test('comes up once as the app opens signed out, and closing it leaves the app', async ({ page }) => {
+    await waitForApp(page);
+    const box = page.locator('.auth-modal');
+    await expect(box).toBeVisible();
+    await expect(box.locator('.auth-sub')).toHaveText('Sign in to chat and connect your apps, or close this to look around.');
+    // The bar it replaced is gone, and the page starts at the top.
+    await expect(page.locator('.app-banner')).toHaveCount(0);
+    for (const name of ['Google', 'Microsoft', 'GitHub']) await expect(box.getByRole('button', { name: 'Sign in with ' + name })).toBeVisible();
+    await expect(box.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+    // It has the keyboard, whatever the page under it does.
+    await page.waitForTimeout(600);
+    expect(await box.evaluate(b => b.contains(document.activeElement))).toBe(true);
+    await box.getByRole('button', { name: 'Close' }).click();
+    await expect(box).toHaveCount(0);
+    // Not again this visit, on another page or after a reload.
+    await page.evaluate(() => { location.hash = '#/models'; });
+    await page.reload();
+    await page.waitForFunction(() => typeof State !== 'undefined' && State.get('guestMode') === true);
+    await page.waitForTimeout(900);
+    await expect(box).toHaveCount(0);
+  });
+
+  test('stays away from the sign-in page and a chat shared by link', async ({ page }) => {
+    for (const at of ['profile', 'shared/x']) {
+      await page.goto('./#/' + at);
+      await page.reload();
+      await page.waitForFunction(() => typeof State !== 'undefined' && State.get('guestMode') === true);
+      await page.waitForTimeout(900);
+      await expect(page.locator('.auth-modal')).toHaveCount(0);
+    }
+  });
+});
+
 test.describe('Sign-in page', () => {
   test('is its form alone: one heading, and the logo that opens the menu', async ({ page }) => {
     await waitForApp(page);
-    await expect(page.locator('#guest-banner')).toBeVisible();
     await page.evaluate(() => { location.hash = '#/profile'; });
     await expect(page.locator('.auth-card')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in to La Forge' })).toBeVisible();
-    // Its own heading does: no "Profile" row, no strip linking here.
+    // Its own heading does: no "Profile" row.
     await expect(page.locator('#app-page-head')).toBeHidden();
-    await expect(page.locator('#guest-banner')).toBeHidden();
     // The form starts clear of the corner's logo, which opens the menu here as on every page.
     const phone = page.viewportSize().width <= 768;
     if (!phone && await page.locator('#app-sidebar.open').count()) await page.locator('#app-sidebar-toggle').click();
@@ -475,10 +508,9 @@ test.describe('Sign-in page', () => {
     await page.locator('.auth-tab[data-tab="signup"]').dispatchEvent('click');
     await expect(page.getByRole('heading', { level: 1, name: 'Create your La Forge account' })).toBeAttached();
     expect((await pills()).every(x => x.h === 48 && x.round)).toBe(true);
-    // Every other page has its row and the strip back.
+    // Every other page has its row back.
     await page.evaluate(() => { location.hash = '#/settings'; });
     await expect(page.locator('#app-page-head')).toBeVisible();
-    await expect(page.locator('#guest-banner')).toBeVisible();
   });
 });
 

@@ -3135,15 +3135,13 @@ html:not([data-theme]) .app-main,
   width:100%; max-width:360px;
   display:flex; flex-direction:column; align-items:center; gap:24px;
 }
-/* The sign-in page is its form alone: the strip that links to this page
-   is off. */
+/* The sign-in page is its form alone. */
 .app-view-content:has(> .auth-wrap) { padding:0; }
 .app-view-content > .auth-wrap { min-height:100%; padding:60px 24px max(20px, env(safe-area-inset-bottom, 0px)); }
-body:has(.app-main .auth-wrap) .guest-banner { display:none; }
 .auth-logo { display:flex; align-items:center; justify-content:center; }
 .auth-logo-svg { width:48px; height:48px; color:var(--accent); }
 .auth-title { font-family:var(--font-b); font-size:1.5rem; line-height:1.2; letter-spacing:-.02em; font-weight:var(--fw-bold); text-align:center; text-wrap:balance; margin:0; }
-.auth-sub { font-family:var(--font-b); font-size:var(--text-sm); letter-spacing:var(--tracking-normal); color:var(--text-muted); text-align:center; margin:0; }
+.auth-sub { font-family:var(--font-b); font-size:var(--text-sm); letter-spacing:var(--tracking-normal); color:var(--text-muted); text-align:center; text-wrap:balance; margin:0; }
 .auth-card .auth-sub { margin-top:-16px; } /* close under the title */
 
 /* Sign in / Sign up: one switch, a pill in a pill, as the menu's light and
@@ -6206,7 +6204,7 @@ html:has(.space-reactor) .jv-pp-reactor {
   font-family:var(--font-b); font-size:.75rem; text-decoration:none;
   transition:top .2s;
 }
-/* Above the banner strip (z-index 9999), or the sign-in banner hides it. */
+/* Above the banner strip (z-index 9999), or a banner hides it. */
 .skip-to-content:focus { top:0; }
 /* Where the skip link puts focus: the page itself, which shows no ring. */
 #app-view:focus { outline:none; }
@@ -10922,7 +10920,7 @@ body.preview-active .nice-ai {
     display:flex; flex-direction:column; align-items:center;
     gap:8px;
     /* 12px drop so the tab row lines up with the rest of the header
-       chrome. app-main already sits below the guest banner, so only the
+       chrome. app-main already sits below the banners, so only the
        12px offset is needed here. */
     padding-top:12px;
   }
@@ -11002,7 +11000,7 @@ body.preview-active .nice-ai {
 }
 
 /* ── Top banners ──
-   #app-banners is one fixed strip holding the sign-in and update banners,
+   #app-banners is one fixed strip holding the update and offline banners,
    stacked as plain blocks. Its height is measured in JS and exposed as
    --app-banner-height on <html>; the sidebar, mobile bar, app-main, and
    toasts all offset from it, with a 0px fallback when no banner shows. */
@@ -11016,14 +11014,6 @@ body.preview-active .nice-ai {
   line-height:var(--lh-base);
   border-bottom:1px solid var(--border);
 }
-/* Plain block text (not flex) so the "Sign in" link wraps as a unit and
-   reflows naturally on narrow viewports. */
-.guest-banner-link {
-  color:var(--accent); font-weight:var(--fw-medium); text-decoration:underline;
-  white-space:nowrap;
-}
-.guest-banner-legal { margin-left:8px; color:var(--text-muted); white-space:nowrap; }
-.guest-banner-legal a { color:inherit; text-decoration:underline; }
 .update-banner { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 12px; }
 .update-banner-dismiss {
   background:none; border:0; padding:0 4px; cursor:pointer;
@@ -11036,11 +11026,8 @@ body.preview-active .nice-ai {
   background:var(--bg-alt); border-bottom:1px solid var(--border);
 }
 .noscript-legal a { color:var(--accent); }
-.guest-banner-short { display:none; }
 @media (max-width:640px) {
   .app-banner { font-size:var(--text-xs); padding:6px 12px; }
-  .guest-banner-long { display:none; }
-  .guest-banner-short { display:inline; }
 }
 
 /* ── Wallet cards: stack on mobile ── */

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, hadSignInWindow } from './test.js';
 
 /**
  * A chat shared by link: made from the chat's menu, opened by someone else
@@ -17,6 +17,7 @@ test('a chat shared by link opens for someone else and continues as theirs', asy
     const write = navigator.clipboard.writeText.bind(navigator.clipboard);
     navigator.clipboard.writeText = (text) => write(text).then(() => { window.__copied = text; });
   });
+  await hadSignInWindow(owner);
   const page = await owner.newPage();
   await page.route(/supabase\.co\//, (route) => route.abort());
   await page.goto('./#/');

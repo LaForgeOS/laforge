@@ -258,7 +258,7 @@ const Theme = (() => {
     // Noun SSOT — refresh static `data-term` elements (sidebar labels,
     // etc.) so the active theme's vocabulary wins. Dynamic views pick up
     // the change on the Router.refresh() below. Anything outside the view
-    // tree (guest banner, etc.) listens for `nice:theme-change`.
+    // tree listens for `nice:theme-change`.
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
     document.dispatchEvent(new CustomEvent('nice:theme-change', { detail: { theme: name } }));
 
@@ -1850,12 +1850,11 @@ const NICE = (() => {
         // Signed out from somewhere else (all devices, a changed password, a
         // session the server no longer takes): the chats leave the sidebar,
         // and with nothing said that reads as chats lost. Say what happened,
-        // and put the sign-in banner back. Only the message is new here.
+        // in the sign-in window.
         if (event === 'SIGNED_OUT') {
           if (before && !_askedOut) {
             State.set('guestMode', true);
-            _showGuestBanner();
-            if (typeof Notify !== 'undefined' && Notify.toast) Notify.toast('You are signed out', 'Sign in again to see your chats.', 'warning');
+            if (typeof AuthModal !== 'undefined') AuthModal.open('You are signed out. Sign in again to see your chats.');
           }
           _askedOut = false;
         }
@@ -2425,7 +2424,7 @@ const NICE = (() => {
     window.onerror = function(msg, src, line, col, err) {
       const message = err?.message || (typeof msg === 'string' ? msg : 'Unknown error');
       // Benign browser noise, not an application error: every load fired it
-      // (our own guest-banner ResizeObserver) and users saw a red System
+      // (the banner stack's own ResizeObserver) and users saw a red System
       // Error toast as their first impression. Never log, never toast.
       if (/ResizeObserver loop/i.test(message)) return true;
       const location = src ? ` at ${src}:${line}:${col}` : '';
@@ -2642,26 +2641,32 @@ const NICE = (() => {
 
   /* ── Guest / Demo mode ── */
   function _initGuestMode() {
-    const params = new URLSearchParams(window.location.search);
-    const isDemo = params.get('demo') === '1';
-    const user = State.get('user');
+    const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
+    const guest = isDemo || !State.get('user');
+    State.set('guestMode', guest);
+    if (guest && !isDemo) _offerSignIn();
+  }
 
-    if (isDemo || !user) {
-      State.set('guestMode', true);
-      _showGuestBanner();
-    } else {
-      State.set('guestMode', false);
-    }
-
-    // Repaint the banner's theme-aware copy when the active theme swaps.
-    // Dispatched by Theme.set; no-op if the banner isn't mounted.
-    document.addEventListener('nice:theme-change', () => {
-      if (document.getElementById('guest-banner')) _showGuestBanner();
-    });
+  // Someone signed out gets the sign-in window as the app opens: once a
+  // visit, and closing it leaves the app to look around in. After that it
+  // comes up when something needs an account. Not over a dialog (a two-step
+  // code), the sign-in page, or a chat shared by link, which is there to be
+  // read; and not while a saved or arriving session is still being checked.
+  const _OFFERED = 'nice-signin-offered';
+  const _arriving = /[#&?](?:access_token|code)=/.test(location.href);
+  function _offerSignIn() {
+    if (typeof AuthModal === 'undefined' || State.get('user') || Utils.hasAuthSession() || _arriving) return;
+    if (/^#\/(profile|shared)\b/.test(location.hash)) return;
+    if ([...document.querySelectorAll('[aria-modal="true"]')].some(n => n.getClientRects().length)) return;
+    try {
+      if (sessionStorage.getItem(_OFFERED)) return;
+      sessionStorage.setItem(_OFFERED, '1');
+    } catch { /* storage blocked: it comes up again on a reload */ }
+    AuthModal.open('Sign in to chat and connect your apps, or close this to look around.');
   }
 
   /* ── Top banners ──
-     The sign-in and update banners stack in one fixed strip (#app-banners)
+     The update and offline banners stack in one fixed strip (#app-banners)
      above the app. Its height is measured and exposed as --app-banner-height
      on <html>; the sidebar, mobile bar, and app-main all offset from it, so a
      banner never covers the page. */
@@ -2713,8 +2718,7 @@ const NICE = (() => {
     const stack = document.getElementById('app-banners');
     if (!stack) return;
     // In the phone app the stack also holds the status bar's room, so it
-    // stays with no banner in it. It used to go with the sign-in banner,
-    // and the page slid up under the clock as soon as someone signed in.
+    // stays with no banner in it, or the page slides up under the clock.
     if (stack.children.length || document.documentElement.classList.contains('native-app')) {
       _updateBannerHeight();
       return;
@@ -2725,39 +2729,10 @@ const NICE = (() => {
     document.documentElement.style.removeProperty('--app-banner-height');
   }
 
-  function _guestBannerHTML() {
-    // The legal links keep a privacy link visible on the homepage for signed-out
-    // visitors, which Google's OAuth verification requires.
-    // A phone gets the short line (app.css), so the notice keeps to one row.
-    return `<span class="guest-banner-long">Browse freely. </span><a href="#/profile" class="guest-banner-link">Sign in</a><span class="guest-banner-long"> to use La Forge's models and connect your apps.</span><span class="guest-banner-short"> to chat and connect your apps.</span>`
-      + ` <span class="guest-banner-legal"><a href="https://laforgeos.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://laforgeos.com/terms" target="_blank" rel="noopener">Terms</a></span>`;
-  }
-
-  function _showGuestBanner() {
-    const existing = document.getElementById('guest-banner');
-    if (existing) {
-      existing.innerHTML = _guestBannerHTML();
-      return;
-    }
-    const banner = document.createElement('div');
-    banner.id = 'guest-banner';
-    banner.className = 'app-banner guest-banner';
-    banner.innerHTML = _guestBannerHTML();
-    // The sign-in banner always sits first, above an update banner.
-    _bannerStack().prepend(banner);
-    // Capture the user's current route before navigating to #/profile so the
-    // post-sign-in flow can drop them back where they were. Stashes in
-    // sessionStorage so the value survives the OAuth round-trip too.
-    banner.addEventListener('click', (e) => {
-      if (e.target.closest('.guest-banner-link')) _authStashReturn();
-    });
-    _updateBannerHeight();
-  }
-
   /* ── Auth return-path stash ──
      After sign-in (any method) we want to send the user back to the route
      they were browsing, not to the default #/ chat view. Stash captures the
-     current hash on every sign-in entry point (guest banner click, OAuth
+     current hash on every sign-in entry point (the AuthModal form, an OAuth
      button click in either AuthModal or ProfileView). Pop runs in the
      SIGNED_IN handler and restores the stashed route. Skip stashing if
      the user is already on #/ or #/profile so we don't loop. */
@@ -2783,10 +2758,6 @@ const NICE = (() => {
   // can pop the stash directly after a synchronous email/password success.
   window._authStashReturn = _authStashReturn;
   window._authPopReturn = _authPopReturn;
-
-  function _hideGuestBanner() {
-    _removeBanner('guest-banner');
-  }
 
   /** Check if a write operation is allowed (blocks in guest mode) */
   function guardWrite(action) {
@@ -2925,15 +2896,9 @@ const NICE = (() => {
     State.on('user', _updateHeaderUser);
     document.addEventListener('nice:theme-change', _updateHeaderUser);
 
-    // A visitor with no saved session is signed out for certain, so the
-    // sign-in banner goes up before the first page is drawn. Waiting for
-    // the session check (_initGuestMode, below) drew the page first and
-    // then pushed it down. A sign-in coming back in the address is left to
-    // that check.
-    if (!Utils.hasAuthSession() && !/[#&?](?:access_token|code|error_description)=/.test(location.href)) {
-      State.set('guestMode', true);
-      _showGuestBanner();
-    }
+    // A visitor with no saved session is signed out for certain. A sign-in
+    // coming back in the address is left to the later check (_initGuestMode).
+    if (!Utils.hasAuthSession() && !/[#&?](?:access_token|code|error_description)=/.test(location.href)) State.set('guestMode', true);
 
     // Start router. A fresh launch lands on the NICE chat (#/).
     const appView = document.getElementById('app-view');
@@ -2991,7 +2956,9 @@ const NICE = (() => {
     State.on('user', (user) => {
       if (user) {
         State.set('guestMode', false);
-        _hideGuestBanner();
+        // Signed in some other way (another tab): the window has nothing left
+        // to ask. The new-password dialog is another form, and stays.
+        if (document.getElementById('am-form-signin')) AuthModal.close();
       }
     });
   }
@@ -3029,9 +2996,9 @@ const NICE = (() => {
     if (el) el.hidden = !(count > 0);
   }
 
-  // _initAuth and _removeBanner are here for the tests: one is handed the
-  // auth client's events, the other is what signing in calls.
-  return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth, _removeBanner };
+  // _initAuth, _removeBanner, _syncOffline and _offerSignIn are here for
+  // the tests.
+  return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth, _removeBanner, _syncOffline, _offerSignIn };
 })();
 
 /* ── Boot ──

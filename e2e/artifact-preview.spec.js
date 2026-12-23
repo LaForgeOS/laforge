@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test.js';
 import { SIZES, onlyAt } from './devices.js';
 import { readFileSync } from 'fs';
 import { join } from 'path';

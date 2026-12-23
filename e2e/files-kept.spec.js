@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test.js';
 
 /**
  * Files stay in the conversation, across a reload: an image and a CSV

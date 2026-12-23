@@ -111,6 +111,15 @@ describe('AuthModal — signup terms gate', () => {
     expect(document.getElementById('am-su-error').textContent).toMatch(/Terms of Service/);
   });
 
+  it('signs in and up with Microsoft, as the sign-in page does', async () => {
+    document.getElementById('am-microsoft-btn-su').click();
+    await Promise.resolve();
+    expect(signInWithOAuth).not.toHaveBeenCalled();
+    document.getElementById('am-microsoft-btn').click();
+    await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+    expect(signInWithOAuth.mock.calls[0][0]).toMatchObject({ provider: 'azure' });
+  });
+
   it('proceeds with Google signup once terms are checked', async () => {
     document.getElementById('am-su-accept').checked = true;
     document.getElementById('am-google-btn-su').click();
@@ -140,7 +149,7 @@ describe('AuthModal — signup terms gate', () => {
 
   // Supabase appends '#access_token=…' to the return address. A '#' already in
   // it (the old '/app/#/') hid the tokens from the client and sign-in failed.
-  it.each(['am-google-btn', 'am-github-btn'])('%s returns to an address without a #', async (id) => {
+  it.each(['am-google-btn', 'am-microsoft-btn', 'am-github-btn'])('%s returns to an address without a #', async (id) => {
     document.getElementById(id).click();
     await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
     expect(signInWithOAuth.mock.calls.at(-1)[0].options.redirectTo).toBe(`${location.origin}/app/`);
