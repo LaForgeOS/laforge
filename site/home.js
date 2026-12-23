@@ -497,11 +497,12 @@
       }
     },
     // Read it, run it, make it yours: the same lights, three ways. Lines of
-    // code are read; they gather into a ring that runs; the ring becomes
-    // three versions, each with its own shape and color. Then it is code again.
+    // code are read; they gather into rings that run; the rings become three
+    // gears, each its own size and color, which slide together until their
+    // teeth mesh, then turn and drive one another. Then it is code again.
     yours: {
       build: function (r) {
-        var pts = [], hues = ['lilac', 'ink', 'sky', 'warm', 'ink'], own = ['mint', 'lilac', 'warm'], sides = [0, 4, 6], cells = [], i, k;
+        var pts = [], hues = ['lilac', 'ink', 'sky', 'warm', 'ink'], cells = [], i, k, M = 11.2;
         [[0, 24], [3, 27], [6, 22], [6, 25], [3, 18], [0, 21]].forEach(function (l, n) {
           var hue = 0, left = 3 + Math.floor(r() * 4);
           for (k = 0; k < l[1]; k++) {
@@ -509,31 +510,37 @@
             left--; cells.push([(l[0] + k - 15) * 10, (n - 2.5) * 24, n, k / l[1], hues[hue]]);
           }
         });
-        for (i = 0; i < cells.length; i++) {
-          // Its place in the running ring: three rings, turning at their own pace.
-          var ring = i % 3, v;
-          pts.push({ code: cells[i], ring: ring, a: i / cells.length * TURN, late: r() });
-        }
-        // Its place in one of the three versions: a circle, a square, a hexagon, points spread evenly along each edge.
-        for (v = 0; v < 3; v++) {
-          var mine = pts.filter(function (p, n) { return n % 3 === v; });
-          mine.forEach(function (p, n) {
-            var S = sides[v], x = Math.cos(n / mine.length * TURN), y = Math.sin(n / mine.length * TURN);
-            if (S) {
-              // Each edge starts with a light on its corner.
-              var e = Math.floor(n * S / mine.length), first = Math.ceil(e * mine.length / S), next = Math.ceil((e + 1) * mine.length / S), f = (n - first) / (next - first);
-              x = Math.cos(e * TURN / S) * (1 - f) + Math.cos((e + 1) * TURN / S) * f; y = Math.sin(e * TURN / S) * (1 - f) + Math.sin((e + 1) * TURN / S) * f;
-            }
-            p.v = v; p.hue = own[v]; p.va = Math.atan2(y, x); p.vr = Math.sqrt(x * x + y * y) * (S === 4 ? 68 : S ? 60 : 54);
-          });
-        }
-        return pts;
+        // Every tooth is the same size, so a gear's radius goes by its teeth. The big one stands
+        // in the middle and turns the other two: three that all touched would lock.
+        var gears = [{ n: 12, hue: 'mint', to: Math.PI - 0.3 }, { n: 16, hue: 'lilac', to: null }, { n: 10, hue: 'warm', to: -0.36 }];
+        gears.forEach(function (g) {
+          g.r = g.n * M / 2;
+          var d = g.r + 16 * M / 2;
+          g.x = g.to === null ? 0 : Math.cos(g.to) * d - 6; g.y = g.to === null ? 0 : Math.sin(g.to) * d; if (g.to === null) g.x = -6;
+        });
+        // A tooth is ten lights, evenly spaced: along the root, up a flank, over the tip and down again.
+        var TOOTH = [[-0.5, -1], [-0.34, -1], [-0.28, -0.37], [-0.22, 0.27], [-0.16, 0.9], [0, 0.9], [0.16, 0.9], [0.22, 0.27], [0.28, -0.37], [0.34, -1]], all = [];
+        gears.forEach(function (g, v) {
+          for (k = 0; k < g.n; k++) TOOTH.forEach(function (t) { all.push([v, (k + t[0]) * TURN / g.n, g.r + t[1] * M]); });
+        });
+        // Shuffled, so each line of code goes to all three.
+        for (i = all.length - 1; i > 0; i--) { k = Math.floor(r() * (i + 1)); var swap = all[i]; all[i] = all[k]; all[k] = swap; }
+        for (i = 0; i < all.length; i++) pts.push({ code: cells[i % cells.length], first: i < cells.length, ring: i % 3, a: i / all.length * TURN, late: r(), v: all[i][0], va: all[i][1], vr: all[i][2] });
+        return { pts: pts, gears: gears };
       },
-      paint: function (c, pts, now, u) {
-        var CYCLE = 12000, t = still ? 9200 : now % CYCLE, i, k, own = ['mint', 'lilac', 'warm'];
+      paint: function (c, d, now, u) {
+        var CYCLE = 15600, HOME = 13700, t = still ? 11000 : now % CYCLE, i, k, g;
         var away = function (from, late) { return smooth((t - from - late * 500) / 1300); };
-        var run = away(3300, 0.5) * (1 - away(6300, 0.5)), many = away(6300, 0.5) * (1 - away(10200, 0.5));
-        var reader = t < 3400 ? clamp((t - 300) / 2700) * 6 : 6, fade = 1 - smooth((t - 10200) / 900);
+        var run = away(3300, 0.5) * (1 - away(6300, 0.5)), many = away(6300, 0.5) * (1 - away(HOME, 0.5));
+        var reader = t < 3400 ? clamp((t - 300) / 2700) * 6 : 6, fade = 1 - smooth((t - HOME) / 900);
+        // The gears stand apart, slide together, and only then start to turn, slowly at first.
+        var apart = 1 - smooth((t - 8200) / 900), going = Math.max(0, t - 9300), turn = 0.00085 * (going < 1600 ? going * going / 3200 : going - 800), met = swell(t - 8950, 120, 420);
+        for (k = 0; k < 3; k++) {
+          g = d.gears[k];
+          // A tooth of the big gear points into a gap of each small one, whatever angle it has turned to.
+          g.at = g.to === null ? turn : g.to + Math.PI + Math.PI / g.n - (turn - g.to) * 16 / g.n;
+          g.px = g.x + (g.to === null ? 0 : Math.cos(g.to) * 26 * apart); g.py = g.y + (g.to === null ? 0 : Math.sin(g.to) * 26 * apart);
+        }
         pool(c, u, 0.26 + 0.1 * run, 'lilac');
         motes(c, now, u, 17);
         // Running: a heart that beats, and rings of light going out from it.
@@ -543,23 +550,28 @@
           var wave = (now % 2200) / 2200;
           for (k = 0; k < 64; k++) stamp(c, Math.cos(k * TURN / 64) * (106 + 46 * wave) * u, Math.sin(k * TURN / 64) * (106 + 46 * wave) * u, 4 * u + 0.6, 0.6 * run * (1 - wave) * smooth(wave * 5), 'lilac');
         }
-        // Yours: each version has a heart in its own color.
+        // Yours: each gear has a hub in its own color, with lights round it that show it turn.
         if (many > 0) for (k = 0; k < 3; k++) {
-          var thump = swell((now + k * 420) % 1500, 160, 520);
-          stamp(c, (k - 1) * 152 * u, 0, (96 + 34 * thump) * u, 0.62 * many, own[k]); stamp(c, (k - 1) * 152 * u, 0, (17 + 5 * thump) * u, many, 'ink');
+          g = d.gears[k];
+          stamp(c, g.px * u, g.py * u, g.r * 1.9 * u, 0.55 * many, g.hue); stamp(c, g.px * u, g.py * u, 17 * u, many, 'ink');
+          for (i = 0; i < g.n / 2; i++) { var ha = g.at + i * TURN / (g.n / 2); stamp(c, (g.px + Math.cos(ha) * g.r * 0.52) * u, (g.py + Math.sin(ha) * g.r * 0.52) * u, 9 * u + 0.6, 0.85 * many, g.hue); }
+          // Where the teeth meet, a flash as they lock.
+          if (g.to !== null && met > 0.01) { var mx = (d.gears[1].x + Math.cos(g.to) * d.gears[1].r) * u, my = Math.sin(g.to) * d.gears[1].r * u; stamp(c, mx, my, 110 * u, 0.8 * met * many, g.hue); stamp(c, mx, my, 34 * u, 0.9 * met * many, 'ink'); }
         }
-        for (i = 0; i < pts.length; i++) {
-          var p = pts[i], q = p.code, toRing = away(3300, p.late), toOwn = away(6300, p.late), home = away(10200, p.late);
-          var ra = p.a + now * 0.0005 * (p.ring === 1 ? -1.2 : 1), rr = 58 + p.ring * 22, va = p.va + now * 0.00018 * (p.v === 1 ? -1 : 1);
-          // The shape turns as a whole, so its corners stay corners.
+        for (i = 0; i < d.pts.length; i++) {
+          var p = d.pts[i], q = p.code, toRing = away(3300, p.late), toOwn = away(6300, p.late), home = away(HOME, p.late);
+          g = d.gears[p.v];
+          var ra = p.a + now * 0.0005 * (p.ring === 1 ? -1.2 : 1), rr = 58 + p.ring * 22, va = p.va + g.at;
           var x = q[0] + (Math.cos(ra) * rr - q[0]) * toRing, y = q[1] + (Math.sin(ra) * rr - q[1]) * toRing;
-          x += ((p.v - 1) * 152 + Math.cos(va) * p.vr - x) * toOwn; y += (Math.sin(va) * p.vr - y) * toOwn;
+          x += (g.px + Math.cos(va) * p.vr - x) * toOwn; y += (g.py + Math.sin(va) * p.vr - y) * toOwn;
           x += (q[0] - x) * home; y += (q[1] - y) * home;
           var read = clamp((reader - q[2] - q[3]) * 7) * fade, code = Math.max(1 - toRing, home), mine = toOwn * (1 - home);
-          stamp(c, x * u, y * u, 8 * u + 0.6, 0.7 * code * (1 - read), 'sky');
-          stamp(c, x * u, y * u, 9.4 * u + 0.6, Math.max(read * code, (1 - code) * (1 - mine) * 0.9), code > 0.5 ? q[4] : 'ink');
-          stamp(c, x * u, y * u, 9.4 * u + 0.6, mine, p.hue);
-          stamp(c, x * u, y * u, 5 * u, 0.6 * mine, 'ink');
+          // One light to a letter of code; the others wait behind it.
+          var shown = p.first ? 1 : 1 - code;
+          stamp(c, x * u, y * u, 8 * u + 0.6, 0.7 * code * (1 - read) * shown, 'sky');
+          stamp(c, x * u, y * u, 8.4 * u + 0.6, Math.max(read * code, (1 - code) * (1 - mine) * 0.8) * shown, code > 0.5 ? q[4] : 'ink');
+          stamp(c, x * u, y * u, 8.4 * u + 0.6, mine, g.hue);
+          stamp(c, x * u, y * u, 4.6 * u, 0.6 * mine, 'ink');
         }
         // The reader's light, along the line it is on.
         if (reader < 6 && !still) {
