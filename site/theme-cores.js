@@ -174,6 +174,8 @@ const ThemeCores = (() => {
       f.raf = 0;
       if (!f.canvas.isConnected) { stop(f); return; }
       if (!f.seen || document.hidden || still()) return;
+      // In a card among many, about 30 frames a second: plenty at that size.
+      if (f.last && now - f.last < 30 && f.canvas.closest('.tcg')) { f.raf = requestAnimationFrame(tick.bind(null, f)); return; }
       paint(f, now, f.last ? Math.min(64, now - f.last) : 0);
       f.last = now;
       f.raf = requestAnimationFrame(tick.bind(null, f));

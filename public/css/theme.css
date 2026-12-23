@@ -3906,7 +3906,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 }
 
 /* ── 6. Monospace Everything ── */
-[data-theme="cyberpunk"] * { font-family:'Fira Code', 'Orbitron', monospace; }
+[data-theme="cyberpunk"] *:not(:where(.tcg, .tcg > *, .tcg-face > *, .tcg-head *, .tcg-foot *)) { font-family:'Fira Code', 'Orbitron', monospace; }
 [data-theme="cyberpunk"] h1, [data-theme="cyberpunk"] h2, [data-theme="cyberpunk"] h3 { font-family:'Orbitron', sans-serif; }
 
 /* ── 7. Neon Underline on Active Sidebar Links ── */

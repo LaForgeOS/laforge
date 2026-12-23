@@ -582,10 +582,11 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 
 /* ── Global pixel rendering ── */
 [data-theme="16bit"] { image-rendering: pixelated; }
-[data-theme="16bit"] * { border-radius: 0px !important; font-family: 'Press Start 2P', cursive !important; }
+/* Not a trading card on Themes, nor what is in it: each keeps its own theme's look. */
+[data-theme="16bit"] *:not(:where(.tcg, .tcg *)) { border-radius: 0px !important; font-family: 'Press Start 2P', cursive !important; }
 
 /* ── Pixelated SVG icons — crisp edges, chunky strokes ── */
-[data-theme="16bit"] svg {
+[data-theme="16bit"] svg:not(:where(.tcg *)) {
   shape-rendering: crispEdges;
 }
 [data-theme="16bit"] .icon,
@@ -640,7 +641,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="16bit"] h1 { font-size: var(--text-2xl); line-height: 1.8; }
 [data-theme="16bit"] h2 { font-size: var(--text-xl);  line-height: 1.7; }
 [data-theme="16bit"] h3 { font-size: var(--text-lg);  line-height: 1.6; }
-[data-theme="16bit"] :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile) *) {
+[data-theme="16bit"] :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
   font-size: 10px;
   line-height: 2;
 }
@@ -4867,25 +4868,80 @@ html:not([data-theme]) .app-main,
 .themes-section-hdr { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .themes-section-title { font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium); margin:0; }
 .themes-section-note { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0; }
-.theme-card.active { border-color:var(--accent); }
-.theme-preview {
-  display:flex; height:104px; overflow:hidden;
-  border-radius:calc(var(--radius) - 2px); border:1px solid var(--border);
+.theme-card.intg-list-row.active { border-color:var(--accent); }
+.theme-tone { width:16px; height:16px; flex-shrink:0; }
+.intg-list-name .theme-tone { width:13px; height:13px; vertical-align:-2px; color:var(--text-muted); }
+
+/* The deck: four cards to a row, the two La Forge ones beside the two for
+   work, so no row is left half empty. Two to a row on a phone. */
+.themes-wrap { container:themes / inline-size; }
+.themes-deck, .themes-rows { display:grid; gap:28px 14px; }
+.tcg-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
+@container themes (min-width:620px) {
+  .themes-deck { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .themes-deck > [data-section="scifi"] { grid-column:1 / -1; }
+  .themes-deck > [data-section="scifi"] .tcg-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); }
 }
-.theme-preview-side { width:28%; display:flex; flex-direction:column; gap:6px; padding:12px 8px; border-right:1px solid; }
-.theme-preview-line { display:block; height:4px; border-radius:2px; opacity:.45; }
-.theme-preview-line.is-short { width:60%; }
-.theme-preview-main { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:12px; }
-.theme-preview-title { font-size:var(--text-xs); font-weight:var(--fw-bold); line-height:var(--lh-snug); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
-.theme-preview-ask {
-  align-self:stretch; padding:5px 8px; border:1px solid; border-radius:8px;
-  font-size:var(--text-2xs); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+
+/* A trading card, in its theme's colors (--c-*, from the view) whatever
+   theme is on: a frame, the name with a sun or moon in the corner, the core
+   running as the art, a line about it, and its number in the set. */
+.tcg { letter-spacing:normal; container:tcg / inline-size; perspective:900px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.tcg-face {
+  position:relative; isolation:isolate; display:flex; flex-direction:column; gap:8px; aspect-ratio:63 / 88; box-sizing:border-box; overflow:hidden;
+  padding:4.6cqi; border-radius:5.5cqi; color:var(--c-text);
+  background:linear-gradient(155deg, color-mix(in srgb, var(--c-accent) 62%, var(--c-bg)), color-mix(in srgb, var(--c-accent) 20%, var(--c-bg)) 38%, color-mix(in srgb, var(--c-accent) 46%, var(--c-bg)) 72%, color-mix(in srgb, var(--c-accent) 16%, var(--c-bg)));
+  transform:rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition:transform .35s ease;
 }
-.theme-preview-btn { padding:3px 8px; border-radius:6px; font-size:var(--text-2xs); font-weight:var(--fw-medium); white-space:nowrap; }
+.tcg-face::before { content:''; position:absolute; inset:4.6cqi; z-index:-1; border-radius:3.4cqi; background:var(--c-bg); }
+.tcg.is-held .tcg-face { transition:transform .08s linear; }
+/* The one in use, by a ring outside its frame. Pointing at a card leans it
+   and never rings it, so the two can't be mistaken for each other. */
+.tcg.active .tcg-face { outline:2px solid var(--text); outline-offset:3px; }
+.tcg-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3cqi 3.6cqi 0; }
+.tcg-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--c-font); font-size:clamp(12px, 6.6cqi, 17px); font-weight:var(--fw-bold); line-height:1.3; }
+.tcg-head .theme-tone { color:var(--c-text); }
+.tcg-art {
+  position:relative; flex:1; min-height:0; overflow:hidden; margin:0 3.6cqi; border-radius:2.4cqi; container-type:size; content-visibility:auto;
+  border:1px solid color-mix(in srgb, var(--c-accent) 34%, var(--c-bg));
+  background:radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c-accent) 13%, var(--c-bg)), var(--c-bg) 72%);
+}
+.tcg-core { --voice-core:94cqmin; position:absolute; top:50%; left:50%; width:var(--voice-core); height:var(--voice-core); transform:translate(-50%, -50%); pointer-events:none; }
+/* NICE's core is drawn with sky round it, for a whole screen. */
+.tcg-core:has(> .tc-nice) { --voice-core:136cqmin; }
+.tcg-art .hal-nameplate { font-size:calc(17 * var(--hal-u)); letter-spacing:.02em; }
+.tcg-art .jv-sch-hud { transform:translate(-50%, -50%) scale(var(--voice-fit, .3)); }
+.tcg-art .jv-arc-reactor { transform:translate(-50%, -50%) scale(calc(1.75 * var(--voice-fit, .3))); }
+.tcg-desc { margin:0 3.6cqi; font-family:'Inter', sans-serif; font-size:12px; letter-spacing:normal; line-height:1.4; min-height:2.8em; color:var(--c-text); opacity:.82; text-wrap:balance; }
+.tcg-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 3.6cqi 3.6cqi; }
+.tcg-no { font-family:'Inter', sans-serif; font-size:11px; letter-spacing:normal; color:var(--c-text); opacity:.7; font-variant-numeric:tabular-nums; }
+.tcg .themes-use {
+  min-width:64px; padding:5px 14px; border:1px solid var(--c-accent); border-radius:999px; background:var(--c-accent); color:var(--c-on);
+  font-family:'Inter', sans-serif; font-size:12px; font-weight:500; letter-spacing:normal; line-height:1.4; cursor:pointer;
+}
+.tcg .themes-in-use { background:transparent; color:var(--c-text); }
+.themes-use:focus-visible { outline:2px solid var(--c-text, var(--accent)); outline-offset:2px; }
+/* The foil: bands of the theme's own color that slide as the card leans,
+   and a soft light under the pointer. */
+.tcg-foil {
+  position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .3s; mix-blend-mode:screen;
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.34), transparent 46%),
+    repeating-linear-gradient(115deg, transparent 0 9%, color-mix(in srgb, var(--c-accent) 40%, transparent) 14%, rgba(255,255,255,.16) 17%, transparent 23%) var(--mx, 50%) var(--my, 50%) / 220% 220%;
+}
+.tcg[data-tone="light"] .tcg-foil { mix-blend-mode:multiply; background:repeating-linear-gradient(115deg, transparent 0 9%, color-mix(in srgb, var(--c-accent) 16%, transparent) 15%, transparent 23%) var(--mx, 50%) var(--my, 50%) / 220% 220%; }
+.tcg.is-held .tcg-foil { opacity:.55; }
+/* Two to a row on a phone: the name, the core and the button. */
+@container tcg (max-width:200px) {
+  .tcg-desc { display:none; }
+  .tcg-face { gap:6px; }
+  .tcg .themes-use { min-width:56px; padding:5px 12px; }
+}
+@media (prefers-reduced-motion:reduce) { .tcg-face { transition:none; } }
 .theme-swatch { display:flex; align-items:flex-end; justify-content:flex-end; width:24px; height:24px; padding:3px; border:1px solid; border-radius:6px; }
 .theme-swatch span { display:block; width:9px; height:9px; border-radius:50%; }
-.themes-in-use { display:inline-flex; align-items:center; gap:6px; font-size:var(--text-sm); font-weight:var(--fw-medium); }
-.theme-card .themes-use, .theme-card .themes-in-use { margin-left:auto; }
+.intg-list-row .themes-use { margin-left:auto; padding:5px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:transparent; color:var(--text); font-family:var(--font-b); font-size:var(--text-xs); white-space:nowrap; cursor:pointer; }
+.intg-list-row .themes-in-use { border-color:transparent; font-weight:var(--fw-medium); }
 .themes-fonts { display:flex; flex-wrap:wrap; gap:8px; }
 .themes-font {
   padding:6px 12px; border:1px solid var(--border-hi, var(--border)); border-radius:var(--radius);
@@ -13192,7 +13248,8 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
    while it thinks, and as sound either side of it and at its microphone. */
 .tc-office { --ph:#3e434f; --ph2:#2a2e37; --ph3:#5b6170; --key:#21242b; --lcd:#bfcbab; --lcd-on:#d3dfbd; --ink:#2a341f; --wave:#0F52BA;
   font-family:ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
-[data-theme="office-dark"] .tc-office { --ph:#383c48; --ph2:#262930; --ph3:#6a7082; --wave:#a5b4fc; }
+/* A light card can be shown while the dark theme is on, and the other way round: the nearest theme counts. */
+[data-theme="office-dark"] .tc-office:not([data-theme="office"] *) { --ph:#383c48; --ph2:#262930; --ph3:#6a7082; --wave:#a5b4fc; }
 .tc-of-body { fill:var(--ph); stroke:var(--ph3); stroke-width:1; filter:drop-shadow(0 10px 14px rgba(0,0,0,.3)); }
 .tc-of-cradle { fill:var(--key); opacity:.55; }
 .tc-of-set { fill:var(--ph2); stroke:var(--ph3); stroke-width:1; }

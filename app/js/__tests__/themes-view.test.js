@@ -49,7 +49,8 @@ describe('ThemesView', () => {
     expect(el.querySelector('[data-section="scifi"] [data-theme-card="matrix"]')).toBeTruthy();
     expect(card(el, 'nice').classList.contains('active')).toBe(true);
     expect(card(el, 'nice').querySelector('.themes-in-use')).toBeTruthy();
-    expect(card(el, 'nice').querySelector('.themes-use')).toBeNull();
+    expect(card(el, 'matrix').querySelector('.themes-in-use')).toBeNull();
+    expect(el.querySelectorAll('.theme-card.active')).toHaveLength(1);
   });
 
   it('names a dark twin apart from its light one', () => {
@@ -64,29 +65,44 @@ describe('ThemesView', () => {
     expect(ThemesView.wording(THEMES[3])).toBe('Says Spaceship and Captain');
   });
 
-  it('draws the preview in the theme\'s own words and colors', async () => {
+  it("runs each theme's own centerpiece as its card's art, under that theme", async () => {
+    THEMES[3].reactor = { html: () => '<svg class="tc"><clipPath id="clip"/><g clip-path="url(#clip)"/><use href="#clip"/><use href="#laforge-mark"/></svg>' };
     const { el } = await mountView(ThemesView);
-    const p = card(el, 'matrix').querySelector('.theme-preview');
-    expect(p.getAttribute('style')).toContain('#000800');
-    expect(p.textContent).toContain('Ask Morpheus');
-    expect(p.textContent).toContain('New spaceship');
-    expect(card(el, 'nice').querySelector('.theme-preview').textContent).toContain('New project');
+    delete THEMES[3].reactor;
+    const art = card(el, 'matrix').querySelector('.tcg-art');
+    expect(art.dataset.theme).toBe('matrix');
+    expect(art.dataset.jvState).toBe('idle');
+    expect(art.getAttribute('style')).toContain('--bg:#000800');
+    // Its ids are its own: the voice screen can hold the same core, hidden.
+    expect(art.querySelector('clipPath').id).toBe('card-matrix-clip');
+    expect(art.querySelector('g').getAttribute('clip-path')).toBe('url(#card-matrix-clip)');
+    expect([...art.querySelectorAll('use')].map(u => u.getAttribute('href'))).toEqual(['#card-matrix-clip', '#laforge-mark']);
   });
 
-  it('switches theme with Use', async () => {
+  it('says light or dark with a sun or a moon, not in the name', async () => {
     const { el } = await mountView(ThemesView);
+    const head = (id) => card(el, id).querySelector('.tcg-head');
+    expect(head('nice-dark').textContent.trim()).toBe('NICE');
+    expect(head('nice-dark').querySelector('use').getAttribute('href')).toBe('#icon-moon');
+    expect(head('nice-dark').querySelector('svg').getAttribute('aria-label')).toBe('Dark');
+    expect(head('nice').querySelector('use').getAttribute('href')).toBe('#icon-sun');
+    expect(card(el, 'nice-dark').querySelector('.themes-use').getAttribute('aria-label')).toBe('Use NICE dark');
+  });
+
+  it('puts the theme on with Use, or a click anywhere on the card, and opens the voice screen', async () => {
+    const { el } = await mountView(ThemesView);
+    const go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
     card(el, 'matrix').querySelector('.themes-use').click();
     expect(Theme.set).toHaveBeenCalledWith('matrix');
-  });
-
-  it('keeps its place and focuses the card after Use redraws the page', async () => {
-    const { el } = await mountView(ThemesView);
-    Theme.set.mockImplementation((id) => { current = id; el.innerHTML = ''; el.scrollTop = 0; ThemesView.render(el); });
-    el.scrollTop = 640;
-    card(el, 'matrix').querySelector('.themes-use').click();
-    expect(el.scrollTop).toBe(640);
-    expect(document.activeElement).toBe(card(el, 'matrix'));
-    expect(card(el, 'matrix').querySelector('.themes-in-use')).toBeTruthy();
+    expect(go).toHaveBeenLastCalledWith('#/voice?start=tap');
+    card(el, 'office').querySelector('.tcg-art').click();
+    expect(Theme.set).toHaveBeenLastCalledWith('office');
+    // The one in use only opens it.
+    Theme.set.mockClear(); go.mockClear();
+    card(el, 'office').querySelector('.tcg-name').click();
+    expect(Theme.set).not.toHaveBeenCalled();
+    expect(go).toHaveBeenCalledTimes(1);
+    go.mockRestore();
   });
 
   it('switches between grid and list without stacking listeners', async () => {
@@ -97,7 +113,7 @@ describe('ThemesView', () => {
     btn('list').click();
     expect(card(el, 'nice').classList.contains('intg-list-row')).toBe(true);
     btn('grid').click();
-    expect(card(el, 'nice').classList.contains('mcp-catalog-card')).toBe(true);
+    expect(card(el, 'nice').classList.contains('tcg')).toBe(true);
     card(el, 'matrix').querySelector('.themes-use').click();
     expect(Theme.set).toHaveBeenCalledTimes(1);
   });
@@ -117,8 +133,6 @@ describe('ThemesView', () => {
     sw.checked = true;
     sw.dispatchEvent(new window.Event('change', { bubbles: true }));
     expect(Theme.setFollowSystem).toHaveBeenCalledWith(true);
-    expect(card(el, 'nice').textContent).toContain('Matches your system');
-    expect(card(el, 'matrix').textContent).not.toContain('Matches your system');
   });
 
   it('turns Match system off when the user picks the other half of a pair', async () => {

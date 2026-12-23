@@ -158,6 +158,8 @@ const VoiceView = (() => {
     el.querySelector('#voice-mute')?.addEventListener('click', _toggleMute);
     el.querySelector('#voice-start')?.addEventListener('click', () => {
       if (!_signedIn()) { _begin(); return; }
+      // Asked for now: the page redrawn (a change of theme) goes on by itself.
+      if (Router.hashQuery && Router.hashQuery().start) history.replaceState(history.state, '', '#/voice');
       _showStart(false);
       _ready().then((ok) => { if (ok && _run === run) _begin(); });
     });
@@ -181,6 +183,9 @@ const VoiceView = (() => {
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
     if (!_signedIn()) { _say(ERRORS['signed-out']); _showStart(true); return; }
+    // Opened by picking a theme (#/voice?start=tap): the core runs, and the
+    // microphone stays off until Start.
+    if (Router.hashQuery && Router.hashQuery().start === 'tap') { _say(''); _showStart(true); el.querySelector('.voice-view').dataset.state = 'ready'; return; }
     _ready().then((ok) => { if (ok && _run === run) _begin(); });
   }
 
