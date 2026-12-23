@@ -738,22 +738,25 @@ const StarField16 = (() => {
 
   let _lastDraw = 0;
   const _interval = 50; // ~20fps for retro feel
+  let _sky = null, _scan = null;
+  function _tile(w, h, paint) {
+    const t = document.createElement('canvas'); t.width = w; t.height = h;
+    paint(t.getContext('2d'));
+    return ctx.createPattern(t, 'repeat');
+  }
 
   function _draw(time) {
     _raf = requestAnimationFrame(_draw);
     if (time - _lastDraw < _interval) return;
     _lastDraw = time;
 
-    ctx.fillStyle = '#1a1a2e';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Pixel grid overlay (subtle)
-    ctx.fillStyle = 'rgba(255,255,255,0.012)';
-    for (let x = 0; x < canvas.width; x += 4) {
-      for (let y = 0; y < canvas.height; y += 4) {
-        ctx.fillRect(x, y, 1, 1);
-      }
+    // The sky with its subtle pixel grid, one tile repeated.
+    if (!_sky) {
+      _sky = _tile(4, 4, (g) => { g.fillStyle = '#1a1a2e'; g.fillRect(0, 0, 4, 4); g.fillStyle = 'rgba(255,255,255,0.012)'; g.fillRect(0, 0, 1, 1); });
+      _scan = _tile(1, 3, (g) => { g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(0, 0, 1, 1); });
     }
+    ctx.fillStyle = _sky;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     // Draw and move stars
     for (let i = 0; i < stars.length; i++) {
@@ -773,10 +776,8 @@ const StarField16 = (() => {
     ctx.globalAlpha = 1;
 
     // Scanline overlay
-    ctx.fillStyle = 'rgba(0,0,0,0.06)';
-    for (let y = 0; y < canvas.height; y += 3) {
-      ctx.fillRect(0, y, canvas.width, 1);
-    }
+    ctx.fillStyle = _scan;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
   function toggle(on) {

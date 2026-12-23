@@ -80,14 +80,16 @@ const ThemeCores = (() => {
       t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
-    const sphere = (random, count) => Array.from({ length: count }, () => {
-      const y = 1 - random() * 2, around = random() * TURN, ring = Math.sqrt(1 - y * y);
-      return [Math.cos(around) * ring, y, Math.sin(around) * ring, 0.6 + random() * 1.1, random()];
+    // Points spread evenly over a globe, wound from pole to pole, some brighter.
+    const globe = (random, count) => Array.from({ length: count }, (_, k) => {
+      const y = 1 - (k + 0.5) / count * 2, around = k * 2.399963, ring = Math.sqrt(1 - y * y);
+      return [Math.cos(around) * ring, y, Math.sin(around) * ring, 0.7 + random() * 0.9, random()];
     });
+    const CORE = 37;   // its radius, in the drawing's own units
     function build() {
       const random = seeded(8 * 7919 + 20261220);
       return {
-        core: sphere(random, 420),
+        core: globe(random, 460),
         agents: [[0, 0.4, 0.00042], [1, 2.1, -0.0003], [1, 5.0, -0.0003], [2, 1.2, 0.00022], [2, 3.9, 0.00022]]
           .map(([ring, at, speed], n) => ({ ring, at, speed, warm: n % 2 === 1, offset: random() })),
         dust: Array.from({ length: 90 }, () => [(random() - 0.5) * 470, (random() - 0.5) * 310, random() * TURN]),
@@ -205,7 +207,7 @@ const ThemeCores = (() => {
       f.beat += gap / 3200 * (1 - 0.45 * f.listen + 1.5 * voice);
 
       const unit = Math.min(f.w / 480, f.h / 320);
-      const stamp = (x, y, sz, alpha, name) => { ctx.globalAlpha = clamp(alpha); ctx.drawImage(glow[name], x - sz / 2, y - sz / 2, sz, sz); };
+      const stamp = (x, y, sz, alpha, name) => { if (alpha < 0.01) return; ctx.globalAlpha = clamp(alpha); ctx.drawImage(glow[name], x - sz / 2, y - sz / 2, sz, sz); };
       // Drawn larger than the voice screen shows it, its dots grow with it.
       const grow = Math.max(1, unit / 1.3);
       const dot = (x, y, size, alpha) => { const sz = size * grow; ctx.globalAlpha = clamp(alpha); ctx.fillRect(x - sz / 2, y - sz / 2, sz, sz); };
@@ -221,12 +223,12 @@ const ThemeCores = (() => {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       ctx.clearRect(0, 0, f.w, f.h);
       ctx.translate(f.w / 2, f.h / 2);
-      ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
 
       const breathe = 0.85 + 0.15 * Math.sin(time * 0.0013);
       if (dark) { stamp(0, 0, 330 * unit, 0.34, 'sea'); stamp(0, 0, 120 * unit, 0.5 * breathe, 'cool'); }
       ctx.fillStyle = colors.ink;
-      data.dust.forEach(([x, y, phase]) => dot(x * unit, y * unit, 1.1, 0.1 + 0.14 * Math.sin(time * 0.001 + phase)));
+      // Far dust, and every seventh speck nearer and brighter.
+      data.dust.forEach(([x, y, phase], k) => dot(x * unit, y * unit, k % 7 ? 1.2 : 2, (k % 7 ? 0.16 : 0.3) + 0.14 * Math.sin(time * 0.001 + phase)));
       // A beat goes out from the core, ring after ring.
       ctx.strokeStyle = colors.cool; ctx.lineWidth = 1;
       [0, 0.5].forEach((shift) => {
@@ -242,29 +244,35 @@ const ThemeCores = (() => {
           const angle = k / 110 * TURN, [x, y] = onRing(ring, angle);
           const run = Math.pow(Math.max(0, Math.cos(angle - f.run * (n % 2 ? -1 : 1) - n)), 10);
           const near = 0.5 + 0.5 * Math.sin(angle);
-          dot(x * unit, y * unit, 1 + near * 0.6 + run * 1.3, (0.1 + 0.16 * near) + 0.65 * run);
+          // The far side passes behind the core.
+          const hid = near < 0.5 && x * x + y * y < CORE * CORE ? 0.15 : 1;
+          dot(x * unit, y * unit, 1 + near * 0.6 + run * 1.3, ((0.1 + 0.18 * near) + 0.65 * run) * hid);
         }
       });
       // The agents, each joined to the core, signals going out or coming home.
       let taken = 0;
       data.agents.forEach((agent, n) => {
         const angle = agent.at + time * agent.speed, [x, y] = onRing(RINGS[agent.ring], angle), ax = x * unit, ay = y * unit;
-        const near = 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(angle)), hue = agent.warm ? 'warm' : 'cool';
-        // Its wake along the orbit, fading behind it.
-        for (let k = 1; k <= 14; k++) {
-          const [tx, ty] = onRing(RINGS[agent.ring], angle - Math.sign(agent.speed) * k * 0.03);
-          if (dark) stamp(tx * unit, ty * unit, (8 - k * 0.4) * unit, 0.34 * (1 - k / 15) * near, hue);
-          else disc(tx * unit, ty * unit, (2.2 - k * 0.12) * near * unit, 0.55 * (1 - k / 15), hue);
+        // Larger as it comes to the near side, smaller as it goes round the back.
+        const near = 0.66 + 0.44 * (0.5 + 0.5 * Math.sin(angle)), hue = agent.warm ? 'warm' : 'cool';
+        // Its wake along the orbit, one line that thins and fades behind it.
+        ctx.strokeStyle = colors[hue]; ctx.lineCap = 'round';
+        let px = ax, py = ay;
+        for (let k = 1; k <= 18; k++) {
+          const [tx, ty] = onRing(RINGS[agent.ring], angle - Math.sign(agent.speed) * k * 0.032), left = 1 - k / 19;
+          ctx.lineWidth = Math.max(0.4, 3 * left * near * unit); ctx.globalAlpha = (dark ? 0.6 : 0.5) * left * left;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px = tx * unit, py = ty * unit); ctx.stroke();
         }
-        // The link brightens toward the core.
-        const link = ctx.createLinearGradient(0, 0, ax, ay);
-        link.addColorStop(0, colors.cool); link.addColorStop(0.35, colors.edge); link.addColorStop(1, colors.edge);
-        ctx.strokeStyle = link; ctx.lineWidth = 1; ctx.globalAlpha = dark ? 0.34 : 0.24;
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(ax, ay); ctx.stroke();
+        ctx.lineCap = 'butt';
+        // The link leaves the core's surface, not its middle, and stops short
+        // of the agent.
+        const away = Math.hypot(ax, ay) || 1, from = Math.min(0.9, CORE * unit / away), to = Math.max(from, 1 - 9 * near * unit / away);
+        ctx.strokeStyle = colors.edge; ctx.lineWidth = 1; ctx.globalAlpha = (dark ? 0.42 : 0.3) * near;
+        ctx.beginPath(); ctx.moveTo(ax * from, ay * from); ctx.lineTo(ax * to, ay * to); ctx.stroke();
         // A signal sent out (`w` 0) or coming home (`w` 1); between the two
         // while the state changes, each drawn as strongly as it holds.
         const gone = (agent.offset + time * 0.00042) % 1, w = f.inward[n];
-        const ways = [[1 - w, (v) => v], [w, (v) => 1 - v]];
+        const span = 1 - from, ways = [[1 - w, (v) => from + v * span], [w, (v) => 1 - v * span]];
         ways.forEach(([part, along]) => {
           if (part < 0.01) return;
           const sx = ax * along(gone), sy = ay * along(gone), shows = Math.sin(gone * Math.PI) * part;
@@ -280,8 +288,13 @@ const ThemeCores = (() => {
         // The core answers each signal it sends or takes in.
         taken = Math.max(taken, clamp(1 - gone * 5) * (1 - w) + clamp((gone - 0.8) * 5) * w);
         const lit = clamp((gone - 0.75) * 4) * (1 - w) + clamp(1 - gone * 4) * w;
-        if (dark) { stamp(ax, ay, (30 + 22 * lit) * near * unit, (0.75 + 0.25 * lit) * near, hue); stamp(ax, ay, 9 * near * unit, 1, 'ink'); }
-        else {
+        if (dark) {
+          // A light with a hard white middle, in a fine ring.
+          stamp(ax, ay, (30 + 22 * lit) * near * unit, (0.7 + 0.3 * lit) * near, hue);
+          disc(ax, ay, (2 + 0.8 * lit) * near * unit, 1, 'ink');
+          const r = (9 - 2 * lit) * near * unit;
+          ring(ax, ay, r, r, 0.22 + 0.5 * lit, hue);
+        } else {
           // A solid agent in a thin ring, which draws in tight as its signal arrives.
           disc(ax, ay, (4 + 1.5 * lit) * near * unit, 1, hue);
           const r = (10 - 2 * lit) * near * unit;
@@ -295,26 +308,50 @@ const ThemeCores = (() => {
           if (!dark) { const r = (8 + (1 - lit) * 30) * unit; ring(ax, ay, r, r, lit * 0.25, hue); }
         }
       });
-      // A fine ring round the core's middle, tilted as the core is.
-      ctx.strokeStyle = colors.cool; ctx.lineWidth = 1; ctx.globalAlpha = clamp((dark ? 0.3 : 0.22) + 0.3 * taken);
-      ctx.beginPath(); ctx.ellipse(0, 0, 41 * unit, 41 * SIN * unit, 0, 0, TURN); ctx.stroke();
+      // Two fine rings turn round the core like a gyroscope's. The half of
+      // each behind it is faint; the half in front is drawn last, over it.
+      const gimbal = (front) => [[CORE + 9, 0.42, f.spin * 0.6], [CORE + 14, -0.62, -f.spin * 0.45 + 1.1]].forEach(([r, lean, at], k) => {
+        const flat = 0.2 + 0.16 * Math.sin(at);
+        ctx.save(); ctx.rotate(lean + 0.12 * Math.cos(at));
+        ctx.strokeStyle = colors[k ? 'edge' : 'cool']; ctx.lineWidth = Math.max(1, 1.1 * unit);
+        ctx.globalAlpha = clamp(((dark ? 0.62 : 0.55) + 0.35 * taken) * (front ? 1 : 0.35));
+        ctx.beginPath(); ctx.ellipse(0, 0, r * unit, r * flat * unit, 0, front ? 0 : Math.PI, front ? Math.PI : TURN); ctx.stroke();
+        ctx.restore();
+      });
+      gimbal(false);
       if (dark) stamp(0, 0, (70 + 40 * taken + 40 * voice) * unit, 0.45 * taken + 0.35 * voice, 'warm');
       else {
         // A ring leaves the core's middle as it sends or takes a signal, and
         // two more stand out from it with the voice.
-        const out = 41 + (1 - taken) * 34;
+        const out = 46 + (1 - taken) * 34;
         ring(0, 0, out * unit, out * SIN * unit, taken * 0.6, 'warm');
-        [1.3, 1.6].forEach((at, k) => { const r = 41 * (at + 0.35 * voice); ring(0, 0, r * unit, r * SIN * unit, voice * (0.55 - k * 0.2), 'warm', 1.5 - k * 0.5); });
+        [1.3, 1.6].forEach((at, k) => { const r = 46 * (at + 0.35 * voice); ring(0, 0, r * unit, r * SIN * unit, voice * (0.55 - k * 0.2), 'warm', 1.5 - k * 0.5); });
       }
-      // The core, a small sphere of points turning.
+      // The core, a globe of points turning: dense at its edge, where it
+      // curves away, with the far side showing faintly through.
       const cs = Math.cos(f.spin), sn = Math.sin(f.spin);
+      if (dark) { ctx.globalAlpha = 0.5; ctx.drawImage(glow.sea, -CORE * 1.5 * unit, -CORE * 1.5 * unit, CORE * 3 * unit, CORE * 3 * unit); }
       ctx.fillStyle = colors.ink;
+      // While it talks, its voice runs over the surface as ripples.
       data.core.forEach(([px, py, pz, sz, shade]) => {
         const x = px * cs + pz * sn, z = pz * cs - px * sn, depth = py * SIN + z * COS;
-        if (depth > -0.15) dot(x * 30 * unit, -(py * COS - z * SIN) * 30 * unit, sz, (0.3 + 0.7 * clamp(depth)) * (0.5 + 0.5 * shade));
+        const front = depth > 0, out = CORE * unit * (1 + 0.16 * voice * Math.sin(py * 9 - time * 0.012));
+        dot(x * out, -(py * COS - z * SIN) * out, sz * (0.75 + 0.45 * clamp(depth)), front ? (0.34 + 0.66 * depth) * (0.45 + 0.55 * shade) : 0.13 * shade);
       });
-      if (dark) stamp(0, 0, 44 * (1 + 0.5 * voice) * unit, 0.8 * breathe + 0.2 * voice, 'ink');
-      else disc(0, 0, (3 + 0.6 * breathe + 2.5 * voice) * unit, 1, 'ink');
+      if (dark) {
+        // The heart's lights add to one another, so it burns white.
+        ctx.globalCompositeOperation = 'lighter';
+        stamp(0, 0, (96 + 50 * voice) * unit, 0.5 + 0.3 * voice, 'edge');
+        stamp(0, 0, 44 * (1 + 0.7 * voice) * unit, 0.8 * breathe + 0.2 * voice, 'ink');
+        stamp(0, 0, 22 * (1 + 0.7 * voice) * unit, 1, 'ink');
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      else {
+        // A solid heart in a clear band, so it stands out from the points.
+        ctx.fillStyle = bg || '#fff'; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(0, 0, (8.5 + 3 * voice) * unit, 0, TURN); ctx.fill();
+        disc(0, 0, (4.6 + 0.5 * breathe + 3 * voice) * unit, 1, 'ink');
+      }
+      gimbal(true);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     }
 
@@ -357,22 +394,41 @@ const ThemeCores = (() => {
     // The sheen is kept to the brackets' own shape.
     const extras = lites
       + '<g clip-path="url(#tc-lc-clip)">'
-      +   '<rect class="tc-lc-sweep" x="36" y="-4" width="114" height="34"/>'
-      +   '<rect class="tc-lc-sweep tc-lc-sweep2" x="250" y="-4" width="114" height="34"/>'
+      +   '<rect class="tc-lc-sweep" x="36" y="-44" width="114" height="74" fill="url(#tc-lc-sheen)"/>'
+      +   '<rect class="tc-lc-sweep tc-lc-sweep2" x="250" y="-44" width="114" height="74" fill="url(#tc-lc-sheen)"/>'
       + '</g>'
       + '<g class="tc-lc-waves">'
       +   '<rect class="tc-lc-wave" style="--n:0" x="150" y="174" width="100" height="52" rx="26"/>'
       +   '<rect class="tc-lc-wave" style="--n:1" x="150" y="174" width="100" height="52" rx="26"/>'
       + '</g>';
+    // Readouts beside the column: figures on one side of each half, level
+    // bars on the other, and the conduit that feeds the chamber.
+    const FIG = [['4077', '0291', '63'], ['1138', '5520', '08'], ['0047', '7316', '95'], ['2063', '1701', '12']];
+    let read = '';
+    FIG.forEach((row, i) => {
+      const hot = i === 1 ? ' tc-lc-fig2' : '';
+      read += '<text class="tc-lc-fig' + hot + '" style="--i:' + i + '" x="92" y="' + (86 + i * 15) + '">' + row[0] + '</text>'
+            + '<text class="tc-lc-fig' + hot + '" style="--i:' + i + '" x="146" y="' + (86 + i * 15) + '" text-anchor="end">' + row[2] + '</text>'
+            + '<text class="tc-lc-fig' + (i === 2 ? ' tc-lc-fig2' : '') + '" style="--i:' + (i + 2) + '" x="254" y="' + (275 + i * 15) + '">' + row[2] + '</text>'
+            + '<text class="tc-lc-fig' + (i === 2 ? ' tc-lc-fig2' : '') + '" style="--i:' + (i + 2) + '" x="308" y="' + (275 + i * 15) + '" text-anchor="end">' + row[1] + '</text>';
+    });
+    [38, 50, 28, 44, 33].forEach((w, i) => {
+      const c = 'tc-lc-' + 'dbcad'[i];
+      read += '<rect class="tc-lc-lev ' + c + '" style="--i:' + i + '" x="254" y="' + (78 + i * 11) + '" width="' + w + '" height="5" rx="2.5"/>'
+            + '<rect class="tc-lc-lev ' + c + '" style="--i:' + (4 - i) + '" x="' + (146 - w) + '" y="' + (268 + i * 11) + '" width="' + w + '" height="5" rx="2.5"/>';
+    });
+    read += '<path class="tc-lc-pipe" d="M82 195H148M82 205H148M252 195H318M252 205H318"/>';
     const bolts = '<rect class="tc-lc-bolt" style="--dir:1" x="197" y="40" width="6" height="26" rx="3"/>'
       + '<rect class="tc-lc-bolt" style="--dir:-1" x="197" y="334" width="6" height="26" rx="3"/>';
     return _svg('tc-lcars',
-        '<defs><clipPath id="tc-lc-clip">' + frame(LEFT) + frame(RIGHT, true) + '</clipPath></defs>'
+        '<defs><clipPath id="tc-lc-clip">' + frame(LEFT) + frame(RIGHT, true) + '</clipPath>'
+      + '<linearGradient id="tc-lc-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".75" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>'
       + frame(LEFT) + frame(RIGHT, true)
       + label(72, 'end', [[164, '03-284'], [222, '47'], [272, '112-9']])
       + label(328, 'start', [[164, '61'], [222, '20-553'], [272, '08']])
-      + extras + column + bolts + pills
+      + read + extras + column + '<path class="tc-lc-vein" d="M200 44V172M200 228V356"/>' + bolts + pills
       + '<rect class="tc-lc-shell" x="150" y="174" width="100" height="52" rx="26"/>'
+      + '<rect class="tc-lc-seat" x="156" y="179.500" width="88" height="41" rx="20.500"/>'
       + '<rect class="tc-lc-glow" x="163" y="185" width="74" height="30" rx="15"/>'
       + '<rect class="tc-lc-hot" x="180" y="194" width="40" height="12" rx="6"/>');
   }
@@ -386,21 +442,30 @@ const ThemeCores = (() => {
     let spokes = '';
     for (let i = 0; i < 8; i++) spokes += '<path class="tc-gr-spoke" d="M200 96V60" transform="rotate(' + (i * 45 + 22.5) + ' 200 200)"/>';
     return _svg('tc-grid',
-        '<defs><clipPath id="tc-gr-clip"><circle cx="200" cy="200" r="172"/></clipPath></defs>'
+        '<defs><clipPath id="tc-gr-clip"><circle cx="200" cy="200" r="172"/></clipPath>'
+      + '<radialGradient id="tc-gr-lit"><stop offset=".5" stop-color="#18a0fb" stop-opacity=".1"/><stop offset=".78" stop-color="#18a0fb" stop-opacity=".5"/><stop offset="1" stop-color="#18a0fb" stop-opacity="0"/></radialGradient>'
+      + '<radialGradient id="tc-gr-deep"><stop offset="0" stop-color="#0b4a78"/><stop offset=".55" stop-color="#052338"/><stop offset="1" stop-color="#02090f"/></radialGradient>'
+      + '<linearGradient id="tc-gr-fade"><stop offset="0" stop-color="#dff3ff" stop-opacity="0"/><stop offset=".5" stop-color="#dff3ff"/><stop offset="1" stop-color="#dff3ff" stop-opacity="0"/></linearGradient></defs>'
       + '<g class="tc-gr-shocks">' + _waves('tc-gr-shock', 92, 2) + '</g>'
+      + '<circle class="tc-gr-hair" cx="200" cy="200" r="179"/>'
       + '<circle class="tc-gr-outer" cx="200" cy="200" r="172"/>'
       + '<circle class="tc-gr-comet" cx="200" cy="200" r="172" pathLength="100"/>'
       + grips
       + '<circle class="tc-gr-band" cx="200" cy="200" r="148"/>'
+      + '<circle class="tc-gr-hair" cx="200" cy="200" r="158"/><circle class="tc-gr-hair" cx="200" cy="200" r="138"/>'
       + '<circle class="tc-gr-arcs" cx="200" cy="200" r="148"/>'
+      + '<circle class="tc-gr-arcs tc-gr-arcs2" cx="200" cy="200" r="148"/>'
       + spokes
       + '<circle class="tc-gr-ticks" cx="200" cy="200" r="120"/>'
       + '<circle class="tc-gr-comet tc-gr-comet2" cx="200" cy="200" r="120" pathLength="100"/>'
+      + '<circle class="tc-gr-long" cx="200" cy="200" r="120"/>'
+      + '<circle class="tc-gr-halo" cx="200" cy="200" r="118" fill="url(#tc-gr-lit)"/>'
       + '<circle class="tc-gr-ring" cx="200" cy="200" r="92"/>'
-      + '<circle class="tc-gr-hub" cx="200" cy="200" r="68"/>'
+      + '<circle class="tc-gr-hair" cx="200" cy="200" r="78"/>'
+      + '<circle class="tc-gr-hub" cx="200" cy="200" r="68" fill="url(#tc-gr-deep)"/>'
       + '<circle class="tc-gr-inner2" cx="200" cy="200" r="56"/>'
       + '<circle class="tc-gr-inner" cx="200" cy="200" r="42"/>'
-      + '<g clip-path="url(#tc-gr-clip)"><rect class="tc-gr-beam" x="28" y="29" width="344" height="1.5"/></g>'
+      + '<g clip-path="url(#tc-gr-clip)"><rect class="tc-gr-beam" x="110" y="29" width="180" height="1.5" fill="url(#tc-gr-fade)"/></g>'
       + '<circle class="tc-gr-eye" cx="200" cy="200" r="20"/>'
       + '<circle class="tc-gr-dot" cx="200" cy="200" r="5"/>');
   }
@@ -408,9 +473,9 @@ const ThemeCores = (() => {
   /* ── The Matrix: rings of code around a changing glyph ── */
   const MX_GLYPHS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789';
   const MX_RINGS = [
-    { r: 168, n: 60, cls: 'tc-mx-r1' },
-    { r: 139, n: 48, cls: 'tc-mx-r2' },
-    { r: 110, n: 36, cls: 'tc-mx-r3' },
+    { r: 166, n: 72, cls: 'tc-mx-r1', streams: 4 },
+    { r: 139, n: 60, cls: 'tc-mx-r2', streams: 3, back: true },
+    { r: 112, n: 45, cls: 'tc-mx-r3', streams: 3 },
   ];
   function matrix() {
     const rnd = _rand(1999);
@@ -418,10 +483,14 @@ const ThemeCores = (() => {
     MX_RINGS.forEach((ring, k) => {
       const id = 'tc-mx-p' + (k + 1);
       defs += '<path id="' + id + '" d="M200 ' + (200 - ring.r) + 'a' + ring.r + ' ' + ring.r + ' 0 1 1 -0.01 0"/>';
+      // The code runs round in streams: a bright head, then fading behind it.
       let text = '';
+      const long = ring.n / ring.streams;
       for (let i = 0; i < ring.n; i++) {
-        const g = MX_GLYPHS[Math.floor(rnd() * MX_GLYPHS.length)];
-        text += rnd() < 0.16 ? '<tspan class="tc-mx-hot" style="--d:' + _n(rnd() * -4) + 's">' + g + '</tspan>' : g;
+        const g = MX_GLYPHS[Math.floor(rnd() * MX_GLYPHS.length)], at = Math.floor(i % long);
+        const back = ring.back ? at : long - 1 - at;
+        text += back < 1 ? '<tspan class="tc-mx-hot" style="--d:' + _n(rnd() * -4) + 's">' + g + '</tspan>'
+              : '<tspan fill-opacity="' + _n(Math.max(0.2, 1 - back / long * 0.95)) + '">' + g + '</tspan>';
       }
       const len = 2 * Math.PI * ring.r * (1 - 1 / ring.n);
       rings += '<g class="tc-mx-ring ' + ring.cls + '"><text><textPath href="#' + id + '" textLength="' + _n(len) + '" lengthAdjust="spacing">' + text + '</textPath></text></g>';
@@ -449,9 +518,10 @@ const ThemeCores = (() => {
       + '<circle class="tc-mx-comet" cx="200" cy="200" r="187" pathLength="100"/>'
       + '<g class="tc-mx-waves">' + _waves('tc-mx-wave', 80, 2) + '</g>'
       + rings
-      + '<circle class="tc-mx-sweep" cx="200" cy="200" r="139" pathLength="100"/>'
+      + '<g class="tc-mx-sweep">' + Array.from({ length: 16 }, (_, i) => '<circle class="tc-mx-band" cx="200" cy="200" r="139" pathLength="100" stroke-dasharray="' + _n(18 - i * 1.1) + ' 100" stroke-dashoffset="' + _n(-i * 1.1) + '"/>').join('') + '</g>'
       + '<g class="tc-mx-rain" clip-path="url(#tc-mx-clip)">' + rain + '</g>'
       + '<circle class="tc-mx-rim" cx="200" cy="200" r="80"/>'
+      + '<circle class="tc-mx-dash" cx="200" cy="200" r="87"/>'
       + '<circle class="tc-mx-core" cx="200" cy="200" r="60" fill="url(#tc-mx-fade)"/>'
       + '<g class="tc-mx-glitch">' + big + '</g>');
   }
@@ -473,6 +543,12 @@ const ThemeCores = (() => {
     // A second set of bars a step to the side in the other color, scan
     // lines rolling over the panel, a light tracing its edge, slices that
     // flash across it, a live light, and a line of data running beneath.
+    // A line that rolls through the panel while nobody talks.
+    const wave = (tall, long) => {
+      let d = 'M-120 200';
+      for (let x = -120; x < 520; x += long) d += 'q' + _n(long / 4) + ' ' + (-tall * 2) + ' ' + _n(long / 2) + ' 0t' + _n(long / 2) + ' 0';
+      return d;
+    };
     const DATA = '3F A1 77 0C E9 5B 42 D0 18 9A 6E F3 27 B4 ';
     return _svg('tc-cyber',
         '<defs><clipPath id="tc-cy-clip"><polygon points="' + PANEL + '"/></clipPath>'
@@ -481,6 +557,7 @@ const ThemeCores = (() => {
       + '<g class="tc-cy-all">'
       +   '<polygon class="tc-cy-ghost" points="' + PANEL + '"/>'
       +   '<polygon class="tc-cy-panel" points="' + PANEL + '"/>'
+      +   '<path class="tc-cy-in" d="M46 140V111H78M322 111L354 144V176M354 260V289H322M78 289L46 256V224"/>'
       +   '<polygon class="tc-cy-notch" points="324,105 360,105 360,141"/>'
       +   '<polygon class="tc-cy-notch" points="40,259 40,295 76,295"/>'
       +   '<text class="tc-cy-tag" x="42" y="95">VOX//LINK</text>'
@@ -491,7 +568,10 @@ const ThemeCores = (() => {
       +   ticks
       +   '<g clip-path="url(#tc-cy-clip)">'
       +     '<rect class="tc-cy-lines" x="40" y="97" width="320" height="204" fill="url(#tc-cy-ln)"/>'
+      +     '<path class="tc-cy-grid" d="M40 131H360M40 165H360M40 235H360M40 269H360M80 105V295M120 105V295M160 105V295M200 105V295M240 105V295M280 105V295M320 105V295"/>'
       +     '<rect class="tc-cy-base" x="40" y="199.5" width="320" height="1"/>'
+      +     '<path class="tc-cy-rule" d="' + Array.from({ length: 33 }, (_, i) => 'M' + (40 + i * 10) + ' ' + (i % 4 ? 197.5 : 195) + 'V' + (i % 4 ? 202.5 : 205)).join('') + '"/>'
+      +     '<g class="tc-cy-rest"><path class="tc-cy-wave" d="' + wave(11, 80) + '"/><path class="tc-cy-wave tc-cy-wave2" d="' + wave(7, 53.333) + '"/></g>'
       +     '<use class="tc-cy-echo" href="#tc-cy-b"/>'
       +     '<g class="tc-cy-bars" id="tc-cy-b">' + bars + '</g>'
       +     '<rect class="tc-cy-scan" x="40" y="105" width="320" height="3"/>'
@@ -507,7 +587,9 @@ const ThemeCores = (() => {
     let marks = '', hairs = '', brackets = '';
     for (let i = 0; i < 4; i++) {
       marks += '<polygon class="tc-rx-mark" points="191,20 209,20 200,36" transform="rotate(' + (i * 90) + ' 200 200)"/>';
-      hairs += '<path class="tc-rx-hair" d="M200 98V152" transform="rotate(' + (i * 90) + ' 200 200)"/>';
+      hairs += '<path class="tc-rx-hair" d="M200 98V152M196 107H204M193 120H207M196 133H204M197 146H203" transform="rotate(' + (i * 90) + ' 200 200)"/>';
+      const deg = 45 + i * 90, a = (deg - 90) * Math.PI / 180;
+      marks += '<text class="tc-rx-num" x="' + _n(200 + 187 * Math.cos(a)) + '" y="' + _n(203.5 + 187 * Math.sin(a)) + '" text-anchor="middle">' + ('00' + deg).slice(-3) + '</text>';
     }
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([x, y]) => {
       const cx = 200 + x * 66, cy = 200 + y * 66;
@@ -528,16 +610,22 @@ const ThemeCores = (() => {
       + '<circle class="tc-rx-ticks" cx="200" cy="200" r="161"/>'
       + marks
       + gauge('tc-rx-track') + gauge('tc-rx-gauge')
+      + '<circle class="tc-rx-rail" cx="200" cy="200" r="136"/>'
       + '<circle class="tc-rx-arc" cx="200" cy="200" r="136"/>'
       + '<circle class="tc-rx-dash" cx="200" cy="200" r="120"/>'
       + '<g clip-path="url(#tc-rx-clip)"><rect class="tc-rx-scan" x="82" y="82" width="236" height="1.5"/></g>'
-      + '<path class="tc-rx-sweep" d="M200 200L200 80A120 120 0 0 1 284.9 115.1Z"/>'
+      + '<circle class="tc-rx-range" cx="200" cy="200" r="92"/><circle class="tc-rx-range" cx="200" cy="200" r="56"/>'
+      + '<g class="tc-rx-sweep">' + Array.from({ length: 14 }, (_, i) => {
+          const a = (54 - i * 3.8) * Math.PI / 180;
+          return '<path d="M200 200L297.100 129.500A120 120 0 0 0 ' + _n(200 + 120 * Math.sin(Math.PI * 0.3 - a)) + ' ' + _n(200 - 120 * Math.cos(Math.PI * 0.3 - a)) + 'Z"/>';
+        }).join('') + '</g>'
       + blips
       + '<g class="tc-rx-pings">' + _waves('tc-rx-ping', 40, 2) + '</g>'
       + hairs + brackets
       + '<rect class="tc-rx-lock" x="134" y="134" width="132" height="132"/>'
+ + '<path class="tc-rx-chev" d="M186 168L200 156L214 168M186 232L200 244L214 232"/>'
       + '<polygon class="tc-rx-dia2" points="200,172 228,200 200,228 172,200"/>'
-      + '<polygon class="tc-rx-dia" points="200,184 216,200 200,216 184,200"/>'
+      + '<g class="tc-rx-dia"><polygon points="200,184 216,200 200,216 184,200"/><polygon class="tc-rx-facet" points="200,184 216,200 200,200"/><polygon class="tc-rx-facet2" points="184,200 200,200 200,216"/></g>'
       + '<circle class="tc-rx-pin" cx="200" cy="200" r="3.5"/>');
   }
 
@@ -565,7 +653,7 @@ const ThemeCores = (() => {
     const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
     let rows = '', lines = '', soft = '', keys = '', meter = '', status = '', waves = '', ins = '';
     LINES.forEach((name, i) => {
-      const y = 127 + i * 13, cx = i % 2 ? 318 : 337;
+      const y = _n(125.6 + i * 12.6), cx = i % 2 ? 318 : 337;
       // A line on the glass: its name, and a mark for a line (filled) or a feature (open).
       rows += '<g class="tc-of-row' + (i ? '' : ' tc-of-row1') + '">'
             + (i ? '' : '<rect class="tc-of-pick" x="152" y="' + (y - 9.5) + '" width="146" height="12.5"/>')
@@ -587,7 +675,8 @@ const ThemeCores = (() => {
     });
     KEYS.forEach((k, i) => {
       const cx = 150 + (i % 3) * 27, cy = 262 + Math.floor(i / 3) * 24;
-      keys += '<circle class="tc-of-key" style="--i:' + i + '" cx="' + cx + '" cy="' + cy + '" r="10.5"/>'
+      keys += '<circle class="tc-of-well" cx="' + cx + '" cy="' + _n(cy + 0.8) + '" r="11.6"/><circle class="tc-of-cap" cx="' + cx + '" cy="' + cy + '" r="10.5" fill="url(#tc-of-cap)"/>'
+            + '<circle class="tc-of-key" style="--i:' + i + '" cx="' + cx + '" cy="' + cy + '" r="10.5"/>'
             + '<text class="tc-of-digit" x="' + cx + '" y="' + (cy + 3.6) + '" text-anchor="middle">' + k + '</text>';
     });
     // Sound leaving the speaker, either side of the phone, and arriving at the microphone beneath it.
@@ -597,11 +686,18 @@ const ThemeCores = (() => {
              + '<path class="tc-of-wave" style="--n:' + i + '" d="M' + (370 + d) + ' ' + (230 - h) + 'Q' + (382 + d) + ' 230 ' + (370 + d) + ' ' + (230 + h) + '"/>';
       ins += '<path class="tc-of-in" style="--n:' + i + '" d="M' + (296 - i * 7) + ' ' + (366 + i * 7) + 'Q309 ' + (374 + i * 9) + ' ' + (322 + i * 7) + ' ' + (366 + i * 7) + '"/>';
     }
+    // The cord, coiled, from under the handset off to the left.
+    let coil = 'M84 340q-2 14 -12 18';
+    for (let i = 0; i < 8; i++) coil += 'c-6 9 4 9 2 1s-6 -4 -7 1';
     const pill = (x, y) => '<rect class="tc-of-btn" x="' + x + '" y="' + y + '" width="32" height="13" rx="6.5"/>';
     const round = (cls, cx) => '<circle class="tc-of-btn" cx="' + cx + '" cy="332" r="8.5"/><circle class="tc-of-led ' + cls + '" cx="' + cx + '" cy="332" r="8.5"/>';
     return _svg('tc-office',
         '<defs>'
       +   '<linearGradient id="tc-of-bz" x1="0" y1="0" x2="0" y2="1"><stop class="tc-of-bz1" offset="0"/><stop class="tc-of-bz2" offset="1"/></linearGradient>'
+      +   '<linearGradient id="tc-of-rd"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".22" stop-color="#fff" stop-opacity=".13"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>'
+      +   '<linearGradient id="tc-of-fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>'
+      +   '<linearGradient id="tc-of-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".09" stop-color="#000" stop-opacity="0"/></linearGradient>'
+      +   '<radialGradient id="tc-of-cap" cx=".5" cy=".3" r=".75"><stop offset="0" stop-color="#4a505d"/><stop offset=".6" stop-color="#262a32"/><stop offset="1" stop-color="#15171c"/></radialGradient>'
       +   '<pattern id="tc-of-dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.1"/></pattern>'
       +   '<clipPath id="tc-of-clip"><rect x="150" y="104" width="150" height="112" rx="3"/></clipPath>'
       + '</defs>'
@@ -609,11 +705,15 @@ const ThemeCores = (() => {
       +   '<g class="tc-of-waves">' + waves + '</g>'
       +   '<g class="tc-of-ins">' + ins + '</g>'
           // The base, and the handset in its cradle with the message lamp along its top.
+      +   '<path class="tc-of-cord" d="' + coil + '"/>'
       +   '<rect class="tc-of-body" x="36" y="104" width="328" height="252" rx="18"/>'
-      +   '<path class="tc-of-cord" d="M84 346q-3 16 -20 19t-34 0"/>'
+      +   '<rect class="tc-of-shade" x="36" y="104" width="328" height="252" rx="18" fill="url(#tc-of-fall)"/>'
+      +   '<path class="tc-of-edge" d="M54 104.800H346"/>'
       +   '<rect class="tc-of-cradle" x="46" y="94" width="76" height="258" rx="36"/>'
       +   '<rect class="tc-of-set" x="50" y="98" width="68" height="250" rx="34"/>'
+      +   '<rect class="tc-of-shade" x="50" y="98" width="68" height="250" rx="34" fill="url(#tc-of-rd)"/>'
       +   '<path class="tc-of-hi" d="M62 140V306"/>'
+      +   '<path class="tc-of-seam" d="M51 168Q84 176 117 168M51 278Q84 270 117 278"/>'
       +   '<circle class="tc-of-grille" cx="84" cy="300" r="19" fill="url(#tc-of-dots)"/>'
       +   '<rect class="tc-of-lamp" x="69" y="107" width="30" height="5.5" rx="2.75"/>'
       +   '<rect class="tc-of-slot" x="296" y="350" width="26" height="3" rx="1.5"/>'
@@ -623,6 +723,8 @@ const ThemeCores = (() => {
       +   '<use class="tc-of-logo" href="#icon-laforge" x="150" y="88.5" width="12" height="12"/>'
       +   '<text class="tc-of-name" x="166" y="98">LA FORGE</text>'
       +   '<text class="tc-of-name tc-of-model" x="346" y="98" text-anchor="end">IP PHONE</text>'
+      +   '<path class="tc-of-lit" d="M147 85.200H347"/>'
+      +   '<rect class="tc-of-frame" x="146.500" y="100.500" width="157" height="119" rx="5"/>'
       +   '<rect class="tc-of-glass" x="150" y="104" width="150" height="112" rx="3"/>'
       +   '<g clip-path="url(#tc-of-clip)">'
       +     '<rect class="tc-of-bar" x="150" y="104" width="150" height="11.5"/>'
@@ -633,6 +735,7 @@ const ThemeCores = (() => {
       +     status
       +     '<g class="tc-of-meter">' + meter + '</g>'
       +     soft.replace(/<rect class="tc-of-btn"[^>]*>/g, '')
+      +     '<rect x="150" y="104" width="150" height="112" fill="url(#tc-of-in)"/>'
       +     '<rect class="tc-of-gloss" x="60" y="90" width="26" height="140"/>'
       +   '</g>'
       +   lines
