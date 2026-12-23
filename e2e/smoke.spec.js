@@ -441,22 +441,22 @@ test.describe('Auth Flow', () => {
 // ═══════════════════════════════════════════════════════════════════
 
 test.describe('Sign-in page', () => {
-  test('is its card alone: one logo, one heading, and a menu button', async ({ page }) => {
+  test('is its form alone: one heading, and the logo that opens the menu', async ({ page }) => {
     await waitForApp(page);
     await expect(page.locator('#guest-banner')).toBeVisible();
     await page.evaluate(() => { location.hash = '#/profile'; });
     await expect(page.locator('.auth-card')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in to La Forge' })).toBeVisible();
-    // Its own heading and logo do: no "Profile" row, no strip linking here.
+    // Its own heading does: no "Profile" row, no strip linking here.
     await expect(page.locator('#app-page-head')).toBeHidden();
     await expect(page.locator('#guest-banner')).toBeHidden();
-    await expect(page.locator('.app-float-mark')).toBeHidden();
-    await expect(page.locator('.mobile-bar-nice-logo')).toBeHidden();
-    // The card starts clear of the corner's menu button, which still opens the menu.
+    // The form starts clear of the corner's logo, which opens the menu here as on every page.
     const phone = page.viewportSize().width <= 768;
     if (!phone && await page.locator('#app-sidebar.open').count()) await page.locator('#app-sidebar-toggle').click();
     const button = page.locator(phone ? '#mobile-sidebar-toggle' : '#app-float-toggle');
+    await page.mouse.move(700, 500);
     await expect(button.locator('svg:visible')).toHaveCount(1);
+    await expect(button.locator('svg:visible use')).toHaveAttribute('href', '#icon-laforge');
     const [b, c] = [await button.boundingBox(), await page.locator('.auth-card').boundingBox()];
     expect(c.y).toBeGreaterThanOrEqual(b.y + b.height);
     await button.click();
