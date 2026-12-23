@@ -186,15 +186,19 @@ const ThemesView = (() => {
   /* A theme's card. `bare` is its face alone, with nothing to press: the
      Theme Editor's two to start from. */
   function card(t, bare = false, inUse = false) {
-    const tone = isDark(t) ? 'dark' : 'light';
     const c = _colors(t);
+    // One the user made may have a card of its own design (CustomThemes).
+    const own = t.card || {};
+    const plate = own.inside || c.bg, lum = _hexLum(plate) ?? 0;
+    const tone = lum < 0.4 ? 'dark' : 'light';
+    const text = own.inside && CustomThemes.contrast(CustomThemes.hex(c.text) || plate, plate) < 4.5 ? (lum > 0.179 ? '#000000' : '#ffffff') : c.text;
     const f = _fonts(t);
-    const paint = `--c-bg:${c.bg};--c-text:${c.text};--c-muted:${c.muted};--c-accent:${c.accent};--c-on:${c.onAccent};--c-font:${f.h}`;
+    const paint = `--c-bg:${plate};--c-art:${c.bg};${own.frame ? `--c-frame:${own.frame};` : ''}--c-text:${text};--c-muted:${c.muted};--c-accent:${c.accent};--c-on:${c.onAccent};--c-font:${f.h}`;
     return `
-        <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}" style="${_attr(paint)}">
+        <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}"${own.pattern ? ` data-frame="${_attr(own.pattern)}"` : ''}${own.foil ? ` data-foil="${_attr(own.foil)}"` : ''} style="${_attr(paint)}">
           <div class="tcg-face"><span class="tcg-step" aria-hidden="true"></span>
             <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span><span class="tcg-gem">${_toneIcon(t)}</span></div>
-            <div class="tcg-art" data-theme="${_attr(_worn(t))}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true"><div class="tcg-core">${core(t)}</div></div>
+            <div class="tcg-art" data-theme="${_attr(_worn(t))}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true">${own.picture ? `<img class="tcg-pic" src="${_attr(own.picture)}" alt="" draggable="false">` : `<div class="tcg-core">${core(t)}</div>`}</div>
             <div class="tcg-stones" aria-hidden="true">${_stones(t).map(v => `<span style="background:${_attr(v)}"></span>`).join('')}</div>
             <div class="tcg-text">
               <p class="tcg-desc">${_esc(t.desc || '')}</p>
@@ -281,7 +285,7 @@ const ThemesView = (() => {
   // A card leans toward the pointer and its foil catches the light there;
   // its core runs as it does while it thinks. A finger gets the core alone,
   // at rest, and so does anyone who asked for less motion.
-  function _bindTilt(wrap) {
+  function tilt(wrap) {
     if (!window.matchMedia || !window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
     let on = null, frame = 0, at = null;
     const rest = () => {
@@ -403,7 +407,7 @@ const ThemesView = (() => {
       if (card && !use && deck && deck.bring(card)) return;
       if (use || card) _pick(use ? use.dataset.themeId : card.dataset.themeCard);
     });
-    _bindTilt(wrap);
+    tilt(wrap);
     fitCores(wrap);
     _filter(wrap);
     if (deck) deck.open(_current());
@@ -424,5 +428,5 @@ const ThemesView = (() => {
     }));
   }
 
-  return { title, render, isDark, displayName, card, core, fitCores };
+  return { title, render, isDark, displayName, card, core, fitCores, tilt };
 })();

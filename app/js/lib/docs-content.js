@@ -105,7 +105,7 @@
         <dt>Models</dt>
         <dd>Choose the models you use: La Forge's, ones on your own API keys, or ones on your own servers.</dd>
         <dt>Themes</dt>
-        <dd>Themes in the account menu opens the Themes page, to pick a look. The Theme Editor there makes one of your own from La Forge, light or dark. The font for every theme is in Settings.</dd>
+        <dd>Themes in the account menu opens the Themes page, to pick a look. The Theme Editor there makes one of your own from La Forge, light or dark, with a card you design, and can save it to a file to add again later. The font for every theme is in Settings.</dd>
       </dl>
     `; },
 

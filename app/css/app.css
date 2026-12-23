@@ -4942,11 +4942,12 @@ html:not([data-theme]) .app-main,
    changes, and a seal with the theme's own number. */
 .tcg { letter-spacing:normal; container:tcg / inline-size; perspective:900px; cursor:pointer; -webkit-tap-highlight-color:transparent;
   --c-edge:color-mix(in srgb, var(--c-accent) 55%, var(--c-bg)); --c-rule:color-mix(in srgb, var(--c-accent) 34%, var(--c-bg)); --c-tint:color-mix(in srgb, var(--c-accent) 11%, var(--c-bg));
-  --tex:repeating-linear-gradient(115deg, transparent 0 3px, rgba(255,255,255,.12) 3px 4px); }
+  --c-frame:var(--c-accent); --tex:repeating-linear-gradient(115deg, transparent 0 3px, rgba(255,255,255,.12) 3px 4px);
+  --metal:linear-gradient(155deg, color-mix(in srgb, var(--c-frame) 72%, var(--c-bg)), color-mix(in srgb, var(--c-frame) 26%, var(--c-bg)) 38%, color-mix(in srgb, var(--c-frame) 54%, var(--c-bg)) 72%, color-mix(in srgb, var(--c-frame) 20%, var(--c-bg))); }
 .tcg-face {
   position:relative; isolation:isolate; display:flex; flex-direction:column; aspect-ratio:63 / 88; box-sizing:border-box; overflow:hidden;
   padding:5.2cqi; border-radius:5.5cqi; color:var(--c-text); font-family:'Inter', sans-serif;
-  background:var(--tex), linear-gradient(155deg, color-mix(in srgb, var(--c-accent) 72%, var(--c-bg)), color-mix(in srgb, var(--c-accent) 26%, var(--c-bg)) 38%, color-mix(in srgb, var(--c-accent) 54%, var(--c-bg)) 72%, color-mix(in srgb, var(--c-accent) 20%, var(--c-bg)));
+  background:var(--tex), var(--metal);
   transform:rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition:transform .35s ease;
 }
 /* The plate, let into the frame: a dark line then a bright one round it. */
@@ -4970,7 +4971,8 @@ html:not([data-theme]) .app-main,
 .tcg-gem { display:grid; place-items:center; flex-shrink:0; width:8.4cqi; height:8.4cqi; border-radius:50%; border:1px solid var(--c-edge); background:var(--c-bg); }
 .tcg-gem .theme-tone { width:4.8cqi; height:4.8cqi; color:var(--c-text); }
 /* The art, held at its corners. */
-.tcg-art { position:relative; flex:1; min-height:0; overflow:hidden; margin:2.6cqi 2.6cqi 0; border-radius:1.2cqi; container-type:size; content-visibility:auto; border:1px solid var(--c-rule); background:var(--c-bg); }
+.tcg-art { position:relative; flex:1; min-height:0; overflow:hidden; margin:2.6cqi 2.6cqi 0; border-radius:1.2cqi; container-type:size; content-visibility:auto; border:1px solid var(--c-rule); background:var(--c-art, var(--c-bg)); }
+.tcg-pic { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }
 .tcg-art::after {
   content:''; position:absolute; inset:0; pointer-events:none;
   --k:linear-gradient(var(--c-accent) 0 0); --l:12px; --w:2px;
@@ -5022,6 +5024,19 @@ html:not([data-theme]) .app-main,
 .tcg[data-theme-card="rx-78-2"] { --tex:linear-gradient(135deg, #d63a3a 0 12%, transparent 12%), linear-gradient(-45deg, #e6b422 0 12%, transparent 12%), repeating-linear-gradient(0deg, transparent 0 46px, rgba(0,0,0,.55) 46px 48px), repeating-linear-gradient(90deg, transparent 0 46px, rgba(0,0,0,.55) 46px 48px); }
 .tcg[data-theme-card="16bit"] { --tex:repeating-conic-gradient(rgba(0,0,0,.38) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
 
+/* The ones to pick from for a card of one's own (CustomThemes.FRAMES). */
+.tcg[data-frame="plain"] { --tex:linear-gradient(transparent, transparent); }
+.tcg[data-frame="rings"] { --tex:repeating-radial-gradient(ellipse 60% 40% at 50% 42%, transparent 0 5px, rgba(255,255,255,.2) 5px 6px); }
+.tcg[data-frame="ruled"] { --tex:repeating-linear-gradient(0deg, transparent 0 7px, rgba(255,255,255,.26) 7px 8px); }
+.tcg[data-frame="dots"] { --tex:radial-gradient(rgba(0,0,0,.6) 32%, transparent 36%) 0 0 / 4px 4px; }
+.tcg[data-frame="grid"] { --tex:linear-gradient(rgba(255,255,255,.3) 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(90deg, rgba(255,255,255,.3) 1px, transparent 1px) 0 0 / 9px 9px; }
+.tcg[data-frame="weave"] { --tex:repeating-linear-gradient(90deg, transparent 0 4px, rgba(0,0,0,.6) 4px 7px), repeating-linear-gradient(0deg, transparent 0 5px, rgba(0,0,0,.6) 5px 7px); }
+.tcg[data-frame="bands"] { --tex:linear-gradient(var(--c-bg) 0 0) 0 23% / 100% 4px no-repeat, linear-gradient(var(--c-bg) 0 0) 0 52% / 100% 4px no-repeat, linear-gradient(var(--c-bg) 0 0) 0 78% / 100% 4px no-repeat, linear-gradient(var(--c-frame) 0 23%, color-mix(in srgb, var(--c-frame) 60%, #fff) 23% 52%, color-mix(in srgb, var(--c-frame) 65%, #000) 52% 78%, color-mix(in srgb, var(--c-frame) 80%, #fff) 78%); }
+.tcg[data-frame="rays"] { --tex:repeating-conic-gradient(from 0deg at 50% 44%, transparent 0 2.4deg, rgba(255,255,255,.34) 2.4deg 3deg); }
+.tcg[data-frame="stripes"] { --tex:repeating-linear-gradient(-45deg, rgba(0,0,0,.5) 0 7px, transparent 7px 14px); }
+.tcg[data-frame="panels"] { --tex:repeating-linear-gradient(0deg, transparent 0 46px, rgba(0,0,0,.55) 46px 48px), repeating-linear-gradient(90deg, transparent 0 46px, rgba(0,0,0,.55) 46px 48px); }
+.tcg[data-frame="checks"] { --tex:repeating-conic-gradient(rgba(0,0,0,.38) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+
 /* And each scene. */
 .tcg:is([data-theme-card="office"], [data-theme-card="office-dark"]) { --scene:linear-gradient(transparent 74%, color-mix(in srgb, var(--c-accent) 26%, transparent) 74.4%, color-mix(in srgb, var(--c-accent) 9%, transparent) 76%, transparent); }
 .tcg[data-theme-card="hal-9000"] { --scene:repeating-linear-gradient(90deg, rgba(239,68,68,.16) 0 1px, transparent 1px 12.5%), repeating-linear-gradient(0deg, rgba(239,68,68,.12) 0 1px, transparent 1px 25%); }
@@ -5049,6 +5064,17 @@ html:not([data-theme]) .app-main,
 }
 .tcg[data-tone="light"] .tcg-foil { mix-blend-mode:multiply; background:repeating-linear-gradient(115deg, transparent 0 9%, color-mix(in srgb, var(--c-accent) 16%, transparent) 15%, transparent 23%) var(--mx, 50%) var(--my, 50%) / 220% 220%; }
 .tcg.is-held .tcg-foil { opacity:.55; }
+/* Rainbow foil shows a little at rest too, for fingers have no pointer to lean it by. */
+.tcg[data-foil="rainbow"] .tcg-foil {
+  opacity:.11; --r:75% var(--b, 58%);
+  background:radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,.3), transparent 46%),
+    repeating-linear-gradient(115deg, hsl(0 var(--r)) 0%, hsl(45 var(--r)) 5%, hsl(120 var(--r)) 10%, hsl(190 var(--r)) 15%, hsl(260 var(--r)) 20%, hsl(320 var(--r)) 25%, hsl(360 var(--r)) 30%) var(--mx, 50%) var(--my, 50%) / 220% 220%;
+}
+.tcg[data-foil="rainbow"][data-tone="light"] .tcg-foil { --b:86%; }
+.tcg[data-foil="rainbow"][data-tone="light"] .tcg-foil { opacity:.45; }
+.tcg[data-foil="rainbow"].is-held .tcg-foil { opacity:.3; }
+.tcg[data-foil="rainbow"][data-tone="light"].is-held .tcg-foil { opacity:.8; }
+.tcg[data-foil="none"] .tcg-foil { display:none; }
 @media (prefers-reduced-motion:reduce) { .tcg-face { transition:none; } }
 .theme-swatch { display:flex; align-items:flex-end; justify-content:flex-end; width:24px; height:24px; padding:3px; border:1px solid; border-radius:6px; }
 .theme-swatch span { display:block; width:9px; height:9px; border-radius:50%; }
@@ -7142,7 +7168,7 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
    classes of its own, drawn from the theme's variables, so the styles of
    the theme the app is in stay out of it.
 ═══════════════════════════════════════════════════════════════════ */
-.te-pill, .te-pick, .te-tabs button, .te-link { font-family:var(--font-b); letter-spacing:normal; text-transform:none; cursor:pointer; }
+.te-pill, .te-pick, .te-tabs button, .te-seg button, .te-link { font-family:var(--font-b); letter-spacing:normal; text-transform:none; cursor:pointer; }
 .te-pill {
   display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:36px; padding:0 18px; border:1px solid var(--border-hi, var(--border)); border-radius:999px;
   background:var(--surface); color:var(--text); font-size:var(--text-sm); text-decoration:none; white-space:nowrap;
@@ -7164,6 +7190,8 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 .te-new { display:flex; flex-direction:column; align-items:center; gap:26px; padding:26px 0; }
 .te-new h2 { margin:0; font-family:var(--font-b); font-size:22px; font-weight:var(--fw-medium); letter-spacing:normal; text-transform:none; text-align:center; }
 .te-starts { display:grid; grid-template-columns:repeat(2, minmax(0, 290px)); justify-content:center; gap:clamp(12px, 3vw, 28px); width:100%; }
+.te-or { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+.te-or .te-pill { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .te-start { display:block; border-radius:16px; text-decoration:none; }
 .te-start .tcg-face { aspect-ratio:63 / 72; }
 .te-start:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
@@ -7205,6 +7233,21 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 .te-range::-webkit-slider-thumb { width:18px; height:18px; margin-top:-7px; border:0; border-radius:50%; background:var(--accent); -webkit-appearance:none; appearance:none; }
 .te-range::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:var(--accent); }
 .te-range:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:999px; }
+.te-set { display:flex; flex-direction:column; gap:22px; }
+.te-set[hidden] { display:none; }
+.te-wrap textarea.te-about {
+  display:block; box-sizing:border-box; width:100%; height:66px; min-height:0; margin:0; padding:10px 16px; border:1px solid var(--border-hi, var(--border)); border-radius:20px; resize:none; text-wrap:pretty;
+  background:var(--surface); box-shadow:none; color:var(--text); font-family:var(--font-b); font-size:var(--text-sm); line-height:1.5;
+}
+.te-wrap textarea.te-about:is(:focus, :focus-visible) { border-color:var(--accent); outline:none; box-shadow:none; }
+.te-wrap textarea.te-about::placeholder { color:var(--text-muted); }
+.te-seg { display:flex; }
+.te-seg button { flex:1; }
+.te-frames { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:10px; }
+.te-frames .te-core { border-radius:12px; }
+.te-tex { display:block; width:100%; height:100%; background:var(--tex), var(--metal); pointer-events:none; }
+.te-tex[data-frame="panels"] { --tex:repeating-linear-gradient(0deg, transparent 0 14px, rgba(0,0,0,.55) 14px 16px), repeating-linear-gradient(90deg, transparent 0 14px, rgba(0,0,0,.55) 14px 16px); }
+.te-file { width:100%; margin-bottom:6px; }
 .te-end { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 20px; }
 .te-end [hidden] { display:none; }
 
@@ -7219,14 +7262,16 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 .te-core:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-color:var(--accent); }
 
 .te-preview { position:sticky; top:0; display:flex; flex-direction:column; gap:14px; min-width:0; height:calc(100dvh - 84px); min-height:420px; }
-.te-tabs { display:inline-flex; align-self:flex-end; padding:3px; border-radius:999px; background:color-mix(in srgb, var(--text) 9%, transparent); }
-.te-tabs button { height:30px; min-height:0; padding:0 16px; border:0; border-radius:999px; background:none; color:var(--text-muted); font-size:var(--text-sm); }
-.te-tabs button:hover { color:var(--text); }
-.te-tabs button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
-.te-tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.te-tabs { display:inline-flex; align-self:flex-end; }
+:is(.te-tabs, .te-seg) { padding:3px; border-radius:999px; background:color-mix(in srgb, var(--text) 9%, transparent); }
+:is(.te-tabs, .te-seg) button { height:30px; min-height:0; padding:0 16px; border:0; border-radius:999px; background:none; color:var(--text-muted); font-size:var(--text-sm); }
+:is(.te-tabs, .te-seg) button:hover { color:var(--text); }
+:is(.te-tabs, .te-seg) button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
+:is(.te-tabs, .te-seg) button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .te-stage { flex:1; min-height:0; }
 .te-stage[data-shows="card"] { container-type:size; display:grid; place-items:center; }
 .te-card { width:min(360px, 100cqw, 100cqh * 63 / 88); }
+.te-card .tcg { cursor:default; }
 
 /* The small app. */
 .te-app {
@@ -7258,7 +7303,10 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
   .te-preview { position:static; order:-1; height:auto; min-height:0; }
   .te-tabs { align-self:center; }
   .te-stage { flex:none; height:330px; }
+  /* What is being changed stays in sight above the controls, where there is height for both. */
+  @media (min-height:640px) { .te-preview { position:sticky; top:0; z-index:2; margin-inline:-6px; padding:0 6px 14px; background:var(--app-surface, var(--bg)); box-shadow:0 -30px 0 var(--app-surface, var(--bg)); } .te-stage { height:min(330px, 38dvh); } }
   .te-wrap .te-row input.te-hex[type="text"] { height:36px; font-size:16px; width:112px; }
+  .te-wrap textarea.te-about { height:76px; font-size:16px; }
 }
 @media (max-width:600px) {
   .te-app { grid-template-columns:minmax(0, 1fr); }

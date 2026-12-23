@@ -2,14 +2,16 @@
    La Forge — the themes people make
    Ours (Theme.THEMES) are never changed. A theme made in the Theme Editor
    starts as a copy of La Forge, light or dark, and keeps only what was
-   changed: a few colors, two fonts, the corners, a reactor and a voice.
+   changed: a few colors, two fonts, the corners, a reactor, a voice and
+   how its card looks.
    build() lays those over the theme it came from and gives an entry like
    the ones in Theme.THEMES, so the rest of the app needn't know which of
    the two it has. Kept on this device (Utils.KEYS.myThemes).
 
    Everything read back is checked value by value: it may come from an
-   imported file. Only hex colors, font names, sizes and names from our own
-   lists get through, never code or an address to load something from.
+   file someone else made. Only hex colors, font names, sizes, names from
+   our own lists and a picture held in the file itself get through, never
+   code or an address to load something from.
 ═══════════════════════════════════════════════════════════════════ */
 
 const CustomThemes = (() => {
@@ -20,6 +22,13 @@ const CustomThemes = (() => {
   const STARTS = ['nice', 'nice-dark'];
   // The reactors on offer, by the theme each is from. 'nice' is La Forge's.
   const REACTORS = ['nice', 'office', 'hal-9000', 'grid', 'matrix', 'lcars', 'jarvis', 'cyberpunk', 'rx-78-2', '16bit'];
+  // What a card's frame can be worked in, and its foil. The first of each
+  // is what a card has until another is picked.
+  const FRAMES = [['brushed', 'Brushed'], ['plain', 'Plain'], ['rings', 'Rings'], ['ruled', 'Ruled'], ['dots', 'Dots'], ['grid', 'Grid'],
+    ['weave', 'Weave'], ['bands', 'Bands'], ['rays', 'Rays'], ['stripes', 'Stripes'], ['panels', 'Panels'], ['checks', 'Checks']];
+  const FOILS = [['color', 'Accent'], ['rainbow', 'Rainbow'], ['none', 'None']];
+  // A card's picture is kept inside the theme, so it is small (Theme Editor).
+  const PICTURE_MAX = 120000;
   // Every color that can be picked, with what the app calls it. The first
   // five are the ones the editor shows; the rest are under More colors.
   const COLORS = [
@@ -80,6 +89,16 @@ const CustomThemes = (() => {
   const _line = (v, max) => String(typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
   const _safeExtra = (v) => typeof v === 'string' && v.length <= 120 && /^[#\w\s.,%()-]+$/.test(v) && !/url|image|var|env|attr|expression/i.test(v);
 
+  function _card(raw) {
+    if (!_isObj(raw)) return null;
+    const c = {}, one = (list, v) => list.slice(1).some(([k]) => k === v);
+    ['frame', 'inside'].forEach(k => { const h = _has(raw, k) ? hex(raw[k]) : ''; if (h) c[k] = h; });
+    if (one(FRAMES, raw.pattern)) c.pattern = raw.pattern;
+    if (one(FOILS, raw.foil)) c.foil = raw.foil;
+    if (typeof raw.picture === 'string' && raw.picture.length <= PICTURE_MAX && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(raw.picture)) c.picture = raw.picture;
+    return Object.keys(c).length ? c : null;
+  }
+
   /** A theme with only what may be in one, or null when it isn't one. */
   function clean(raw) {
     if (!_isObj(raw) || !/^my-[a-z0-9-]{3,40}$/.test(raw.id) || !_ours(raw.base)) return null;
@@ -91,6 +110,8 @@ const CustomThemes = (() => {
     if (Number.isFinite(raw.radius)) t.radius = Math.max(0, Math.min(RADIUS_MAX, Math.round(raw.radius)));
     if (REACTORS.includes(raw.reactor)) t.reactor = raw.reactor;
     if (typeof raw.voice === 'string' && /^[\w][\w .'-]{0,59}$/.test(raw.voice)) t.voice = raw.voice;
+    const card = _card(raw.card);
+    if (card) t.card = card;
     if (_isObj(raw.extra)) {
       const extra = Object.fromEntries(EXTRA.filter(k => _has(raw.extra, k) && _safeExtra(raw.extra[k])).map(k => [k, raw.extra[k].trim()]));
       if (Object.keys(extra).length) t.extra = extra;
@@ -126,10 +147,32 @@ const CustomThemes = (() => {
   const copy = (t) => JSON.parse(JSON.stringify(t));
 
   function fresh(base) {
+    return { id: _newId(), name: _newName('My theme'), base: _isStart(base) ? base : 'nice-dark', colors: {}, fonts: {} };
+  }
+  const _newId = () => 'my-' + Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
+  // The name, or with a number after it when there is one called that.
+  function _newName(wish) {
     const names = new Set(_read().kept.map(t => t.name));
-    let name = 'My theme';
-    for (let n = 2; names.has(name); n++) name = `My theme ${n}`;
-    return { id: 'my-' + Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join(''), name, base: _isStart(base) ? base : 'nice-dark', colors: {}, fonts: {} };
+    let name = wish;
+    for (let n = 2; names.has(name); n++) name = `${wish.slice(0, NAME_MAX - 3)} ${n}`;
+    return name;
+  }
+
+  /* ── As a file ───────────────────────────────────────────────── */
+  /** A theme as the text of a file, to keep or to give to someone. */
+  function toFile(theme) {
+    const { id, ...t } = clean(theme);
+    return JSON.stringify({ app: 'La Forge', type: 'theme', version: 1, theme: t }, null, 2);
+  }
+  /** The theme in a file's text, as one more of the user's own and not kept
+   *  yet. Null when there is none in it. */
+  function fromFile(text) {
+    let raw = null;
+    try { raw = JSON.parse(text); } catch { return null; }
+    if (!_isObj(raw) || raw.type !== 'theme' || !_isObj(raw.theme)) return null;
+    const t = clean({ ...raw.theme, id: _newId() });
+    if (t) t.name = _newName(t.name);
+    return t;
   }
 
   /** Keeps a theme. '' when it is kept, or why it isn't: 'full' (the
@@ -220,6 +263,7 @@ const CustomThemes = (() => {
       voice: t.voice ? { provider: 'phonon', voice: t.voice, speed: 1, label: t.voice } : base.voice,
       // Another theme's reactor is drawn under that theme's name and colors.
       reactorFrom: from === (start ? 'nice' : t.base) ? '' : from,
+      card: t.card || null,
       reactor: reactor ? { html: () => reactor.html() } : undefined,
     };
   }
@@ -344,5 +388,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { COLORS, STARTS, REACTORS, NAME_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
+  return { COLORS, FRAMES, FOILS, PICTURE_MAX, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
 })();
