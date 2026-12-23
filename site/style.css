@@ -790,3 +790,5 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 @media (max-width: 980px) { .rows > li { grid-template-columns: 76px minmax(0, 1fr); } }
 @media (max-width: 700px) { .repo li { grid-template-columns: 22px 5.2em minmax(0, 1fr); } }
 @media (max-width: 620px) { .rows > li { grid-template-columns: minmax(0, 1fr); gap: 10px; } .rows .num { margin-bottom: 4px; } }
+/* Its closing picture, over the last line. */
+.pic-yours { aspect-ratio: auto; height: clamp(220px, 27vw, 340px); margin-bottom: clamp(16px, 2.4vw, 32px); }
