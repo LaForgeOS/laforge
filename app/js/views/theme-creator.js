@@ -24,54 +24,23 @@ const ThemeCreatorView = (() => {
     { key: '--panel-bg',  label: 'Panel BG',          default: '#111111' },
   ];
 
-  const FONT_OPTIONS = [
-    // System & bundled
-    { value: 'Inter, sans-serif',               label: 'Inter (Clean)',         group: 'Bundled' },
-    { value: 'Orbitron, sans-serif',             label: 'Orbitron (Space)',      group: 'Bundled' },
-    { value: 'Rajdhani, sans-serif',             label: 'Rajdhani (HUD)',        group: 'Bundled' },
-    { value: 'Fira Code, monospace',             label: 'Fira Code (Mono)',      group: 'Bundled' },
-    { value: 'Share Tech Mono, monospace',       label: 'Share Tech Mono',       group: 'Bundled' },
-    { value: 'Press Start 2P, monospace',        label: 'Press Start 2P (Pixel)',group: 'Bundled' },
-    { value: 'Playfair Display, serif',          label: 'Playfair Display',      group: 'Bundled' },
-    { value: 'system-ui, sans-serif',            label: 'System Default',        group: 'Bundled' },
-    // Google Fonts — Sans-Serif
-    { value: 'Roboto, sans-serif',               label: 'Roboto',               group: 'Google Sans' },
-    { value: 'Open Sans, sans-serif',            label: 'Open Sans',            group: 'Google Sans' },
-    { value: 'Lato, sans-serif',                 label: 'Lato',                 group: 'Google Sans' },
-    { value: 'Montserrat, sans-serif',           label: 'Montserrat',           group: 'Google Sans' },
-    { value: 'Poppins, sans-serif',              label: 'Poppins',              group: 'Google Sans' },
-    { value: 'Nunito, sans-serif',               label: 'Nunito',               group: 'Google Sans' },
-    { value: 'Raleway, sans-serif',              label: 'Raleway',              group: 'Google Sans' },
-    { value: 'Work Sans, sans-serif',            label: 'Work Sans',            group: 'Google Sans' },
-    { value: 'DM Sans, sans-serif',              label: 'DM Sans',              group: 'Google Sans' },
-    { value: 'Space Grotesk, sans-serif',        label: 'Space Grotesk',        group: 'Google Sans' },
-    { value: 'Outfit, sans-serif',               label: 'Outfit',               group: 'Google Sans' },
-    { value: 'Exo 2, sans-serif',                label: 'Exo 2',                group: 'Google Sans' },
-    { value: 'Kanit, sans-serif',                label: 'Kanit',                group: 'Google Sans' },
-    { value: 'Barlow, sans-serif',               label: 'Barlow',               group: 'Google Sans' },
-    { value: 'Quicksand, sans-serif',            label: 'Quicksand',            group: 'Google Sans' },
-    // Google Fonts — Serif
-    { value: 'Merriweather, serif',              label: 'Merriweather',         group: 'Google Serif' },
-    { value: 'Lora, serif',                      label: 'Lora',                 group: 'Google Serif' },
-    { value: 'Crimson Text, serif',              label: 'Crimson Text',         group: 'Google Serif' },
-    { value: 'EB Garamond, serif',               label: 'EB Garamond',          group: 'Google Serif' },
-    { value: 'Libre Baskerville, serif',         label: 'Libre Baskerville',    group: 'Google Serif' },
-    // Google Fonts — Monospace
-    { value: 'JetBrains Mono, monospace',        label: 'JetBrains Mono',       group: 'Google Mono' },
-    { value: 'Source Code Pro, monospace',        label: 'Source Code Pro',       group: 'Google Mono' },
-    { value: 'IBM Plex Mono, monospace',          label: 'IBM Plex Mono',        group: 'Google Mono' },
-    { value: 'Space Mono, monospace',             label: 'Space Mono',           group: 'Google Mono' },
-    // Google Fonts — Display
-    { value: 'Bebas Neue, sans-serif',            label: 'Bebas Neue',           group: 'Google Display' },
-    { value: 'Oswald, sans-serif',                label: 'Oswald',               group: 'Google Display' },
-    { value: 'Archivo Black, sans-serif',         label: 'Archivo Black',        group: 'Google Display' },
-    { value: 'Righteous, cursive',                label: 'Righteous',            group: 'Google Display' },
-    { value: 'Russo One, sans-serif',             label: 'Russo One',            group: 'Google Display' },
-    { value: 'Bungee, cursive',                   label: 'Bungee',               group: 'Google Display' },
+  // The fonts a settings code names by number. The order is what the codes
+  // already out there go by, so nothing here moves; a font that isn't in
+  // the list is written in the code by name (_fontCode).
+  const CODE_FONTS = [
+    'Inter, sans-serif', 'Orbitron, sans-serif', 'Rajdhani, sans-serif', 'Fira Code, monospace',
+    'Share Tech Mono, monospace', 'Press Start 2P, monospace', 'Playfair Display, serif',
+    'system-ui, sans-serif', 'Roboto, sans-serif', 'Open Sans, sans-serif', 'Lato, sans-serif',
+    'Montserrat, sans-serif', 'Poppins, sans-serif', 'Nunito, sans-serif', 'Raleway, sans-serif',
+    'Work Sans, sans-serif', 'DM Sans, sans-serif', 'Space Grotesk, sans-serif', 'Outfit, sans-serif',
+    'Exo 2, sans-serif', 'Kanit, sans-serif', 'Barlow, sans-serif', 'Quicksand, sans-serif',
+    'Merriweather, serif', 'Lora, serif', 'Crimson Text, serif', 'EB Garamond, serif',
+    'Libre Baskerville, serif', 'JetBrains Mono, monospace', 'Source Code Pro, monospace',
+    'IBM Plex Mono, monospace', 'Space Mono, monospace', 'Bebas Neue, sans-serif', 'Oswald, sans-serif',
+    'Archivo Black, sans-serif', 'Righteous, cursive', 'Russo One, sans-serif', 'Bungee, cursive',
   ];
-
-  // Set of loaded Google Font families (avoid duplicate <link> tags)
-  const _loadedFonts = new Set();
+  // The choice above the picker's list: the device's own font.
+  const SYSTEM = { value: 'system-ui, sans-serif', label: 'System font' };
 
   const LIVE_KEY = Utils.KEYS.guiSettings;
   let _liveValues = {};
@@ -90,18 +59,28 @@ const ThemeCreatorView = (() => {
   const _themeId = () => (typeof Theme !== 'undefined' && Theme.current ? Theme.current() : '');
   const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
-  /* ── Google Fonts loader ─────────────────────────────────────── */
-  function _loadGoogleFont(fontValue) {
-    const family = fontValue.split(',')[0].trim();
-    if (_loadedFonts.has(family)) return;
-    // Skip system/bundled fonts (already in theme.css)
-    const bundled = ['Inter','Orbitron','Rajdhani','Fira Code','Share Tech Mono','Press Start 2P','Playfair Display','system-ui'];
-    if (bundled.includes(family)) return;
-    _loadedFonts.add(family);
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:wght@400;600;700&display=swap`;
-    document.head.appendChild(link);
+  /* ── Fonts ───────────────────────────────────────────────────── */
+  // One the page doesn't have yet is fetched. Offline, the plain font of
+  // its kind stands in.
+  function _loadFont(value) {
+    if (typeof Font !== 'undefined' && Font.parse(value)) Font.load(value).catch(() => {});
+  }
+
+  function _setFont(which, value) {
+    _loadFont(value);
+    _setVar(which === 'h' ? '--font-h' : '--font-b', value);
+    if (which === 'h') _setVar('--font-d', value);
+  }
+
+  // How a settings code writes a font: its number in CODE_FONTS, or "=" and
+  // the font itself. A copy of La Forge from before that skips the latter.
+  function _fontCode(value) {
+    const font = Font.parse(value);
+    const i = CODE_FONTS.findIndex(f => Font.parse(f) === font);
+    return i >= 0 ? i.toString(36) : '=' + font;
+  }
+  function _fontFromCode(part) {
+    return Font.parse(part[0] === '=' ? part.slice(1) : CODE_FONTS[parseInt(part, 36)]);
   }
 
   /* ── Settings Code (serial) ──────────────────────────────────── */
@@ -111,11 +90,9 @@ const ThemeCreatorView = (() => {
 
   function _generateCode() {
     const colors = CSS_VARS.map(v => _toHex(_liveValues[v.key], v.default).replace('#', ''));
-    const hIdx = FONT_OPTIONS.findIndex(f => f.value === _liveValues['--font-h']) || 0;
-    const bIdx = FONT_OPTIONS.findIndex(f => f.value === _liveValues['--font-b']) || 0;
     const radius = parseInt(_liveValues['--radius']) || 0;
     const promptRadius = parseInt(_liveValues['--prompt-radius']) || 0;
-    const payload = colors.join('') + '|' + hIdx.toString(36) + '|' + bIdx.toString(36) + '|' + radius.toString(36) + '|' + promptRadius.toString(36);
+    const payload = colors.join('') + '|' + _fontCode(_liveValues['--font-h']) + '|' + _fontCode(_liveValues['--font-b']) + '|' + radius.toString(36) + '|' + promptRadius.toString(36);
     // Base64 and make URL-safe, trim padding
     return btoa(payload).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
@@ -130,8 +107,8 @@ const ThemeCreatorView = (() => {
 
       const hexStr = parts[0];
       if (hexStr.length !== 72) throw new Error('Invalid color data'); // 12 colors × 6 chars
-      const hIdx = parseInt(parts[1], 36);
-      const bIdx = parseInt(parts[2], 36);
+      const heading = _fontFromCode(parts[1]);
+      const body = _fontFromCode(parts[2]);
       const radius = parseInt(parts[3], 36);
 
       // Apply colors
@@ -141,15 +118,8 @@ const ThemeCreatorView = (() => {
       });
 
       // Apply fonts
-      if (FONT_OPTIONS[hIdx]) {
-        _loadGoogleFont(FONT_OPTIONS[hIdx].value);
-        _setVar('--font-h', FONT_OPTIONS[hIdx].value);
-        _setVar('--font-d', FONT_OPTIONS[hIdx].value);
-      }
-      if (FONT_OPTIONS[bIdx]) {
-        _loadGoogleFont(FONT_OPTIONS[bIdx].value);
-        _setVar('--font-b', FONT_OPTIONS[bIdx].value);
-      }
+      if (heading) _setFont('h', heading);
+      if (body) _setFont('b', body);
 
       // Apply radius
       _setVar('--radius', radius + 'px');
@@ -164,24 +134,11 @@ const ThemeCreatorView = (() => {
     }
   }
 
-  /* ── Font select HTML with optgroups ─────────────────────────── */
-  function _fontSelectHTML(id, selectedValue) {
-    const groups = {};
-    FONT_OPTIONS.forEach(f => {
-      const g = f.group || 'Other';
-      if (!groups[g]) groups[g] = [];
-      groups[g].push(f);
-    });
-    let html = `<select class="tc-select" id="${id}">`;
-    for (const [group, fonts] of Object.entries(groups)) {
-      html += `<optgroup label="${Utils.escAttr(group)}">`;
-      fonts.forEach(f => {
-        html += `<option value="${Utils.escAttr(f.value)}" ${selectedValue === f.value ? 'selected' : ''}>${_esc(f.label)}</option>`;
-      });
-      html += '</optgroup>';
-    }
-    html += '</select>';
-    return html;
+  // The font in use, in itself. It opens the picker (FontPicker).
+  function _fontButton(which, value) {
+    const font = Font.parse(value);
+    const name = font === SYSTEM.value ? SYSTEM.label : Font.name(font) || 'Choose';
+    return `<button type="button" class="tc-select tc-font" id="tc-font-${which}" aria-haspopup="dialog" aria-labelledby="tc-font-${which}-label tc-font-${which}"${font ? ` style="font-family:${Utils.escAttr(font)}"` : ''}><span>${_esc(name)}</span>${Utils.icon('chevron-down', 'icon-sm')}</button>`;
   }
 
   /* ── Render ──────────────────────────────────────────────────── */
@@ -217,12 +174,12 @@ const ThemeCreatorView = (() => {
           <h2 class="tc-panel-title">Typography & Effects</h2>
           <div class="tc-grid tc-grid--typo">
             <div class="tc-field">
-              <label class="tc-label" for="tc-font-h">Heading Font</label>
-              ${_fontSelectHTML('tc-font-h', _liveValues['--font-h'])}
+              <span class="tc-label" id="tc-font-h-label">Heading Font</span>
+              ${_fontButton('h', _liveValues['--font-h'])}
             </div>
             <div class="tc-field">
-              <label class="tc-label" for="tc-font-b">Body Font</label>
-              ${_fontSelectHTML('tc-font-b', _liveValues['--font-b'])}
+              <span class="tc-label" id="tc-font-b-label">Body Font</span>
+              ${_fontButton('b', _liveValues['--font-b'])}
             </div>
             <div class="tc-field">
               <label class="tc-label" for="tc-radius">Border Radius</label>
@@ -329,15 +286,17 @@ const ThemeCreatorView = (() => {
       });
     });
 
-    // Font selects — load Google Font on change
-    document.getElementById('tc-font-h')?.addEventListener('change', (e) => {
-      _loadGoogleFont(e.target.value);
-      _setVar('--font-h', e.target.value);
-      _setVar('--font-d', e.target.value);
-    });
-    document.getElementById('tc-font-b')?.addEventListener('change', (e) => {
-      _loadGoogleFont(e.target.value);
-      _setVar('--font-b', e.target.value);
+    // Fonts: each button opens the picker
+    [['h', 'Heading font'], ['b', 'Body font']].forEach(([which, title]) => {
+      const btn = el.querySelector(`#tc-font-${which}`);
+      btn?.addEventListener('click', () => Font.choose({
+        title, own: SYSTEM, value: Font.parse(_liveValues[which === 'h' ? '--font-h' : '--font-b']),
+        onPick: (value) => {
+          _setFont(which, value);
+          btn.querySelector('span').textContent = value === SYSTEM.value ? SYSTEM.label : Font.name(value);
+          btn.style.fontFamily = value;
+        },
+      }));
     });
 
     // Radius slider
@@ -550,8 +509,8 @@ const ThemeCreatorView = (() => {
       document.documentElement.style.setProperty(key, val);
     });
     // Load any Google Fonts referenced
-    if (theme['--font-h']) _loadGoogleFont(theme['--font-h']);
-    if (theme['--font-b']) _loadGoogleFont(theme['--font-b']);
+    _loadFont(theme['--font-h']);
+    _loadFont(theme['--font-b']);
   }
 
   function _deleteSavedTheme(name) {
@@ -680,6 +639,7 @@ const ThemeCreatorView = (() => {
       for (const [key, value] of Object.entries(_lookFor(read.store, _themeId()))) {
         if (!key.startsWith('--') || typeof value !== 'string' || value.length > 200) continue;
         document.documentElement.style.setProperty(key, value);
+        if (key === '--font-h' || key === '--font-b') _loadFont(value);
       }
     } catch { /* ignore */ }
   }

@@ -17,17 +17,7 @@ const ThemesView = (() => {
   // First in the deck, each beside its other half; the rest follow as listed.
   const ORDER = ['nice', 'nice-dark', 'office', 'office-dark'];
 
-  // The font picker (Font in nice.js): Auto keeps the theme's own fonts.
-  const FONTS = [
-    { id: 'auto',  label: 'Theme\'s own', family: null },
-    { id: 'clean', label: 'Inter',        family: "'Inter', sans-serif" },
-    { id: 'space', label: 'Orbitron',     family: "'Orbitron', sans-serif" },
-    { id: 'tac',   label: 'Rajdhani',     family: "'Rajdhani', sans-serif" },
-    { id: 'code',  label: 'Fira Code',    family: "'Fira Code', monospace" },
-    { id: 'serif', label: 'Playfair',     family: "'Playfair Display', serif" },
-    { id: 'mono',  label: 'Share Tech',   family: "'Share Tech Mono', monospace" },
-    { id: 'pixel', label: 'Pixel',        family: "'Press Start 2P', monospace" },
-  ];
+  const OWN = { value: 'auto', label: 'Theme\'s own' };
 
   let _view = 'grid';  // grid or list, for this visit to the app
 
@@ -86,6 +76,22 @@ const ThemesView = (() => {
     return typeof Font !== 'undefined' && Font.current ? Font.current() : 'auto';
   }
 
+  // The font in use, in itself. It opens the picker (FontPicker).
+  function _fontButton() {
+    const font = _currentFont();
+    const own = font === OWN.value;
+    return `<button type="button" class="themes-font" aria-haspopup="dialog"${own ? '' : ` style="font-family:${_attr(font)}"`}><span>${_esc(own ? OWN.label : Font.name(font))}</span>${Utils.icon('chevron-down', 'icon-sm')}</button>`;
+  }
+
+  function _chooseFont(wrap) {
+    Font.choose({ title: 'Font', value: _currentFont(), own: OWN, onPick: (value) => {
+      Font.set(value);
+      const btn = wrap.querySelector('.themes-font');
+      btn.querySelector('span').textContent = value === OWN.value ? OWN.label : Font.name(value);
+      btn.style.fontFamily = value === OWN.value ? '' : value;
+    } });
+  }
+
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
@@ -107,9 +113,7 @@ const ThemesView = (() => {
             <h3 class="themes-section-title" aria-level="2">Font</h3>
             <p class="themes-section-note">One font for every theme.</p>
           </div>
-          <div class="themes-fonts" role="group" aria-label="Font">
-            ${FONTS.map(f => `<button type="button" class="themes-font" data-font="${f.id}" aria-pressed="${f.id === _currentFont()}"${f.family ? ` style="font-family:${_attr(f.family)}"` : ''}>${_esc(f.label)}</button>`).join('')}
-          </div>
+          ${_fontButton()}
         </section>
 
         <section class="themes-section themes-section-own">
@@ -304,11 +308,7 @@ const ThemesView = (() => {
       const card = e.target.closest('.tcg[data-theme-card]');
       const use = e.target.closest('.themes-use[data-theme-id]');
       if (use || card) { _pick(use ? use.dataset.themeId : card.dataset.themeCard); return; }
-      const font = e.target.closest('.themes-font[data-font]');
-      if (font && typeof Font !== 'undefined') {
-        Font.set(font.dataset.font);
-        el.querySelectorAll('.themes-font').forEach(b => b.setAttribute('aria-pressed', String(b === font)));
-      }
+      if (e.target.closest('.themes-font')) _chooseFont(wrap);
     });
     _bindTilt(wrap);
     _fitCores(wrap);

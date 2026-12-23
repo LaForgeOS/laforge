@@ -6015,15 +6015,6 @@ input:checked + .toggle-slider::before { transform:translateX(18px); background:
 }
 .nav-hud-btn:hover, .nav-hud-btn.active { border-color: var(--border-hi); color: var(--accent); }
 
-/* ── Font override layer (comes after theme vars — same specificity, wins by order) ── */
-[data-font="clean"]  { --font-h: 'Inter', sans-serif;           --font-b: 'Inter', sans-serif;           --font-m: 'Fira Code', monospace; }
-[data-font="space"]  { --font-h: 'Orbitron', sans-serif;        --font-b: 'Inter', sans-serif;           --font-m: 'Fira Code', monospace; }
-[data-font="tac"]    { --font-h: 'Rajdhani', sans-serif;        --font-b: 'Rajdhani', sans-serif;        --font-m: 'Fira Code', monospace; }
-[data-font="code"]   { --font-h: 'Fira Code', monospace;        --font-b: 'Fira Code', monospace;        --font-m: 'Fira Code', monospace; }
-[data-font="serif"]  { --font-h: 'Playfair Display', serif;     --font-b: 'Playfair Display', serif;     --font-m: 'Share Tech Mono', monospace; }
-[data-font="mono"]   { --font-h: 'Share Tech Mono', monospace;  --font-b: 'Share Tech Mono', monospace;  --font-m: 'Share Tech Mono', monospace; }
-[data-font="pixel"]  { --font-h: 'Press Start 2P', monospace;   --font-b: 'Press Start 2P', monospace;   --font-m: 'Press Start 2P', monospace; }
-
 /* ─────────────────────────────────────────────────────────────────
    TCG CARD — TRADING CARD ASPECT RATIO (5:7 ≈ 2.5 × 3.5 in)
 ───────────────────────────────────────────────────────────────── */

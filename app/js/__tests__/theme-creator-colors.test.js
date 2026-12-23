@@ -10,6 +10,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
+loadModule('lib/font.js');
 loadModule('views/theme-creator.js');
 
 const root = document.documentElement;

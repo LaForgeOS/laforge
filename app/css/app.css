@@ -583,7 +583,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* ── Global pixel rendering ── */
 [data-theme="16bit"] { image-rendering: pixelated; }
 /* Not a trading card on Themes, nor what is in it: each keeps its own theme's look. */
-[data-theme="16bit"] *:not(:where(.tcg, .tcg *)) { border-radius: 0px !important; font-family: 'Press Start 2P', cursive !important; }
+[data-theme="16bit"] *:not(:where(.tcg, .tcg *)) { border-radius: 0px !important; }
+/* Its pixel font, unless the user picked one for every theme (Font). */
+[data-theme="16bit"]:where(:not([data-font="picked"])) *:not(:where(.tcg, .tcg *)) { font-family: 'Press Start 2P', cursive !important; }
 
 /* ── Pixelated SVG icons — crisp edges, chunky strokes ── */
 [data-theme="16bit"] svg:not(:where(.tcg *)) {
@@ -609,8 +611,9 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    overrides further down are tuned to specific bitmap-pixel-grid alignment
    and are kept intentional. The 0.5px letter-spacing is also pixel-grid
    tuning — kept raw because no token expresses sub-em pixel spacing. */
-[data-theme="16bit"] {
-  font-family: 'Press Start 2P', cursive;
+[data-theme="16bit"] { font-family: var(--font-b); }
+/* With another font picked for every theme, its sizes are the app's own. */
+[data-theme="16bit"]:where(:not([data-font="picked"])) {
   font-size: 12px;
   line-height: 2;
   letter-spacing: 0.5px; /* bitmap pixel grid — see comment above */
@@ -638,18 +641,18 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* 16bit headings — one tier up from spec because the compressed body
    scale (10px) leaves no visual hierarchy at the default h1=--text-xl=14px.
    Line-height kept raw — bitmap font needs deliberate vertical padding. */
-[data-theme="16bit"] h1 { font-size: var(--text-2xl); line-height: 1.8; }
-[data-theme="16bit"] h2 { font-size: var(--text-xl);  line-height: 1.7; }
-[data-theme="16bit"] h3 { font-size: var(--text-lg);  line-height: 1.6; }
-[data-theme="16bit"] :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
+[data-theme="16bit"]:where(:not([data-font="picked"])) h1 { font-size: var(--text-2xl); line-height: 1.8; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) h2 { font-size: var(--text-xl);  line-height: 1.7; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) h3 { font-size: var(--text-lg);  line-height: 1.6; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
   font-size: 10px;
   line-height: 2;
 }
-[data-theme="16bit"] .topbar-tab { font-size: var(--text-sm); padding: 8px 14px; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) .topbar-tab { font-size: var(--text-sm); padding: 8px 14px; }
 
-[data-theme="16bit"] .nav-link, [data-theme="16bit"] .side-link { font-size: var(--text-sm); }
-[data-theme="16bit"] .badge { font-size: 8px; }
-[data-theme="16bit"] .nice-ai-disclaimer { font-size: 8px; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) .nav-link, [data-theme="16bit"]:where(:not([data-font="picked"])) .side-link { font-size: var(--text-sm); }
+[data-theme="16bit"]:where(:not([data-font="picked"])) .badge { font-size: 8px; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) .nice-ai-disclaimer { font-size: 8px; }
 
 /* ── RPG Dialog Box — triple-layer pixel border on panels ── */
 [data-theme="16bit"] .wizard-container,
@@ -733,7 +736,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* ── Buttons — Pixel RPG beveled buttons with color coding ── */
 [data-theme="16bit"] .btn,
 [data-theme="16bit"] .c-btn {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 10px;
   letter-spacing: var(--tracking-caps);
   padding: 10px 18px;
@@ -822,7 +825,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* ── Top tabs — RPG menu tabs ── */
 [data-theme="16bit"] .topbar-tab,
 [data-theme="16bit"] .bp-sub-tab {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   border: 2px solid #2e4068;
   background: #16213e;
   box-shadow:
@@ -846,7 +849,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="16bit"] input[type="search"],
 [data-theme="16bit"] textarea:not(.nice-ai-input),
 [data-theme="16bit"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select) {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 10px;
   border: 3px solid #2e4068;
   background: #0d1526;
@@ -873,10 +876,10 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
     inset 0 0 0 4px #5b8dd9,
     4px 4px 0 rgba(0,0,0,0.5);
 }
-[data-theme="16bit"] .nice-ai-input {
+[data-theme="16bit"]:where(:not([data-font="picked"])) .nice-ai-input {
   font-size: 10px;
 }
-[data-theme="16bit"] .nice-ai-input::placeholder {
+[data-theme="16bit"]:where(:not([data-font="picked"])) .nice-ai-input::placeholder {
   font-size: 8px;
 }
 [data-theme="16bit"] .nice-ai-chip {
@@ -890,10 +893,10 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   border-color: #e2b714;
   background: #2e4068;
 }
-[data-theme="16bit"] .nice-ai-model-select {
+[data-theme="16bit"]:where(:not([data-font="picked"])) .nice-ai-model-select {
   font-size: 8px;
 }
-[data-theme="16bit"] .nice-ai-input-area button {
+[data-theme="16bit"]:where(:not([data-font="picked"])) .nice-ai-input-area button {
   font-size: 8px;
 }
 
@@ -924,7 +927,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 
 /* ── Rarity badges — chunky pixel labels ── */
 [data-theme="16bit"] .blueprint-card-mini-badge {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   border: 2px solid rgba(255,255,255,0.3);
   box-shadow: 2px 2px 0 rgba(0,0,0,0.5);
   padding: 3px 6px;
@@ -944,7 +947,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 [data-theme="16bit"] .wizard-dot {
   border: 2px solid #e2b714;
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 10px;
 }
 [data-theme="16bit"] .wizard-step-wrap.done .wizard-dot {
@@ -956,7 +959,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   color: #0d1526;
 }
 [data-theme="16bit"] .wizard-input {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 11px;
 }
 
@@ -965,14 +968,14 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   stroke-dasharray: 4, 4;
 }
 [data-theme="16bit"] .schematic-slot-label {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 7px;
   letter-spacing: var(--tracking-caps);
 }
 
 /* ── Select dropdowns ── */
 [data-theme="16bit"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select) {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 9px;
   -webkit-appearance: none;
   appearance: none;
@@ -996,7 +999,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 
 /* ── Search bar ── */
 [data-theme="16bit"] .search-input {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 9px;
 }
 
@@ -1004,7 +1007,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="16bit"] .toast {
   border: 3px solid #e2b714;
   background: #16213e;
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
   font-size: 9px;
   box-shadow:
     inset 2px 2px 0 rgba(255,255,200,0.15),
@@ -1015,7 +1018,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* ── Card stats — RPG stat block ── */
 [data-theme="16bit"] .blueprint-card .stat-label,
 [data-theme="16bit"] .blueprint-card .stat-val {
-  font-family: 'Press Start 2P', cursive;
+  font-family: var(--font-b);
 }
 
 /* ── Marquee ticker ── */
@@ -1076,22 +1079,22 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    and the Schematic stack stop hogging vertical space. Headings scale
    one tier down too. */
 @media (max-width:640px) {
-  [data-theme="16bit"] :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
+  [data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
     font-size: 8px;
     line-height: 1.5;
   }
-  [data-theme="16bit"] h1 { font-size: var(--text-xl); line-height: 1.6; }
-  [data-theme="16bit"] h2 { font-size: var(--text-lg); line-height: 1.55; }
-  [data-theme="16bit"] h3 { font-size: var(--text-md); line-height: 1.5; }
-  [data-theme="16bit"] .schematic-row-name { font-size: 9px; }
-  [data-theme="16bit"] .schematic-row-role,
-  [data-theme="16bit"] .schematic-row-meta,
-  [data-theme="16bit"] .schematic-row-action { font-size: 8px; }
-  [data-theme="16bit"] .sch-ship-picker-label { font-size: 8px; line-height: 1.4; }
-  [data-theme="16bit"] .bpl-name { font-size: 9px; }
-  [data-theme="16bit"] .bpl-cat,
-  [data-theme="16bit"] .bpl-header { font-size: 8px; }
-  [data-theme="16bit"] .bp-sub-tab { font-size: 8px; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) h1 { font-size: var(--text-xl); line-height: 1.6; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) h2 { font-size: var(--text-lg); line-height: 1.55; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) h3 { font-size: var(--text-md); line-height: 1.5; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .schematic-row-name { font-size: 9px; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .schematic-row-role,
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .schematic-row-meta,
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .schematic-row-action { font-size: 8px; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .sch-ship-picker-label { font-size: 8px; line-height: 1.4; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .bpl-name { font-size: 9px; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .bpl-cat,
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .bpl-header { font-size: 8px; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .bp-sub-tab { font-size: 8px; }
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -5000,15 +5003,64 @@ html:not([data-theme]) .app-main,
 .theme-swatch span { display:block; width:9px; height:9px; border-radius:50%; }
 .intg-list-row .themes-use { margin-left:auto; padding:5px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:transparent; color:var(--text); font-family:var(--font-b); font-size:var(--text-xs); white-space:nowrap; cursor:pointer; }
 .intg-list-row .themes-in-use { border-color:transparent; font-weight:var(--fw-medium); }
-.themes-fonts { display:flex; flex-wrap:wrap; gap:8px; }
 .themes-font {
-  padding:6px 12px; border:1px solid var(--border-hi, var(--border)); border-radius:var(--radius);
-  background:var(--panel-bg); color:var(--text); font-size:var(--text-sm); cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:space-between; gap:12px; min-width:220px; max-width:100%; min-height:44px;
+  padding:6px 14px 6px 18px; border:1px solid var(--border-hi, var(--border)); border-radius:999px;
+  background:var(--panel-bg); color:var(--text); font-family:var(--font-b); font-size:16px; line-height:1.4; cursor:pointer;
   transition:border-color .15s;
 }
+:is(.themes-font, .tc-font) span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:is(.themes-font, .tc-font) > svg { flex-shrink:0; color:var(--text-muted); }
 .themes-font:hover { border-color:var(--accent); }
 .themes-font:focus-visible { outline:1px solid var(--accent); outline-offset:1px; }
-.themes-font[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); border-color:var(--accent); }
+
+/* The font picker: a window over the page, the whole screen on a phone.
+   Its sizes are fixed, so it reads the same whatever font is on. */
+.font-picker {
+  position:fixed; inset:0; width:min(100% - 48px, 460px); max-width:none; height:min(100dvh - 48px, 640px); max-height:none; margin:auto; padding:0; overflow:hidden;
+  border:1px solid var(--border-hi, var(--border)); border-radius:20px;
+  background-color:var(--bg); background-image:linear-gradient(var(--panel-bg, var(--bg-alt)), var(--panel-bg, var(--bg-alt)));
+  color:var(--text); font-family:var(--font-b); font-size:14px; line-height:1.4;
+}
+.font-picker:focus { outline:none; }
+.font-picker[open] { display:flex; flex-direction:column; }
+.font-picker::backdrop { background:rgba(0,0,0,.55); }
+.font-head { display:flex; align-items:center; justify-content:space-between; padding:8px 8px 0 20px; }
+.font-head h2 { margin:0; font-family:var(--font-b); font-size:16px; font-weight:var(--fw-medium); letter-spacing:normal; text-transform:none; color:var(--text); }
+.font-close { display:flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:none; color:var(--text-muted); cursor:pointer; }
+.font-close:hover { color:var(--text); }
+.font-search { display:flex; align-items:center; gap:10px; margin:4px 20px 0; padding:0 16px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; }
+.font-search:focus-within { border-color:var(--accent); }
+.font-search > svg { flex-shrink:0; color:var(--text-muted); }
+.font-search input { flex:1; min-width:0; height:42px; padding:0; border:0; outline:none; background:none; box-shadow:none; color:var(--text); font-family:var(--font-b); font-size:16px; }
+/* The pill around it shows the focus, so it draws no box of its own. */
+.font-picker .font-search input:is(:focus, :focus-visible) { outline:none !important; border:0 !important; box-shadow:none !important; }
+[data-theme="16bit"] .font-search input { padding:0; border:0; background:none; }
+.font-search input::placeholder { color:var(--text-muted); }
+.font-kinds { display:flex; gap:1px; padding:10px 16px 8px; overflow-x:auto; scrollbar-width:none; }
+.font-kinds::-webkit-scrollbar { display:none; }
+.font-kinds button { flex:1 0 auto; min-height:36px; padding:0 12px; border:0; border-radius:999px; background:none; color:var(--text-muted); font-family:var(--font-b); font-size:14px; cursor:pointer; }
+.font-kinds button:hover { color:var(--text); }
+.font-kinds button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
+:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .font-kinds button { padding:0 8px; font-size:9px; }
+.font-said { margin:0; padding:4px 20px 8px; color:var(--text); text-wrap:balance; }
+.font-said:empty { display:none; }
+.font-list { flex:1; min-height:0; padding:0 8px calc(12px + env(safe-area-inset-bottom, 0px)); overflow-y:auto; overscroll-behavior:contain; }
+.font-row { display:flex; align-items:center; justify-content:space-between; gap:16px; width:100%; height:52px; padding:0 12px; border:0; border-radius:12px; background:none; color:var(--text); font-family:var(--font-b); text-align:left; cursor:pointer; }
+.font-row[aria-pressed="true"] { background:color-mix(in srgb, var(--text) 8%, transparent); }
+@media (hover:hover) { .font-row:hover { background:color-mix(in srgb, var(--text) 8%, transparent); } }
+.font-row > svg { flex-shrink:0; visibility:hidden; }
+.font-row[aria-pressed="true"] > svg { visibility:visible; }
+.font-row-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:20px; line-height:44px; transition:opacity .2s; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) .font-row-name[data-sample] { font-size:18px !important; }
+.font-row-name.is-waiting { opacity:0; }
+.font-row.is-loading .font-row-name { opacity:.45; }
+.font-none { margin:0; padding:24px 12px; color:var(--text-muted); text-align:center; text-wrap:balance; overflow-wrap:anywhere; }
+.font-picker :is(.font-row, .font-close, .font-kinds button):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+@media (max-width:640px) {
+  .font-picker { width:100%; height:100dvh; border:0; border-radius:0; padding-top:env(safe-area-inset-top, 0px); }
+}
+@media (prefers-reduced-motion:reduce) { .font-row-name { transition:none; } }
 @media (max-width:640px) {
   .theme-card.intg-list-row { flex-wrap:wrap; }
   .theme-card.intg-list-row .intg-list-desc { flex-basis:100%; order:5; white-space:normal; }
@@ -7081,6 +7133,7 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
   font-size:.82rem; font-family:var(--font-b);
 }
 .tc-select:focus { border-color:var(--accent); outline:none; }
+.tc-font { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:36px; text-align:left; cursor:pointer; }
 
 .tc-range-row { display:flex; align-items:center; gap:10px; }
 .tc-range { flex:1; accent-color:var(--accent); }
@@ -12956,7 +13009,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .nc-sources-label:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .nc-sources[open] > .nc-sources-label { margin-bottom:4px; }
 /* The pixel font's numbers are wide: room for them left of the list. */
-:is([data-font="pixel"], [data-theme="16bit"]) .nc :is(.nc-md, .nc-sources) ol { padding-left:3em; }
+:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc :is(.nc-md, .nc-sources) ol { padding-left:3em; }
 .nc-sources-list { margin:0; padding-left:1.5em; display:flex; flex-direction:column; gap:2px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
 .nc-sources-list li { min-width:0; overflow-wrap:anywhere; }
 .nc .nc-sources-list a { color:var(--link, var(--text)); }
@@ -13067,7 +13120,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   .app-main .nc-head { padding-left:calc(var(--nc-side) + 48px); }
 }
 /* Read at arm's length: 16px, in the themes that set their type in it. */
-@media (max-width:900px) { html:not([data-font="pixel"]):not([data-theme="16bit"]) .nc-thread { --text-base:1rem; } }
+@media (max-width:900px) { html:not([data-font="pixel"]):not([data-theme="16bit"]:where(:not([data-font="picked"]))) .nc-thread { --text-base:1rem; } }
 @keyframes nc-breathe { from { color:var(--text-muted); } to { color:var(--text); } }
 @media (prefers-reduced-motion:reduce) { .nc .nc-used-sub, .nc .nc-working, .nc .nc-step { animation:none !important; } }
 
@@ -13667,7 +13720,7 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
    setting's help) is set as secondary text. The bitmap-font themes keep
    their own compressed scale. */
 @media (pointer:coarse) {
-  html:not([data-font="pixel"]):not([data-theme="16bit"]) { --text-3xs:0.625rem; --text-2xs:0.6875rem; --text-xs:0.75rem; }
+  html:not([data-font="pixel"]):not([data-theme="16bit"]:where(:not([data-font="picked"]))) { --text-3xs:0.625rem; --text-2xs:0.6875rem; --text-xs:0.75rem; }
   .vault-model-desc, .settings-sub, .settings-row-desc, .mcp-catalog-desc { font-size:var(--text-sm); }
   .btn { font-size:var(--text-sm); }
 }

@@ -500,58 +500,6 @@ const Theme = (() => {
 })();
 
 /* ─────────────────────────────────────────────────────────────────
-   MODULE: Font Engine
-───────────────────────────────────────────────────────────────── */
-const Font = (() => {
-  // Local key constants — Font loads before Utils
-  const _K_THEME = 'ns-theme';
-  const _K_FONT  = 'ns-font';
-
-  const FONT_MAP = {
-    auto:  null,
-    clean: "'Inter', sans-serif",
-    space: "'Orbitron', sans-serif",
-    tac:   "'Rajdhani', sans-serif",
-    code:  "'Fira Code', monospace",
-    serif: "'Playfair Display', serif",
-    mono:  "'Share Tech Mono', monospace",
-    pixel: "'Press Start 2P', monospace",
-  };
-
-  function set(name) {
-    if (!(name in FONT_MAP)) return;
-    const root = document.documentElement;
-    if (name === 'auto') {
-      root.removeAttribute('data-font');
-      root.style.removeProperty('--font-h');
-      root.style.removeProperty('--font-b');
-      root.style.removeProperty('--font-d');
-      // Re-apply theme fonts
-      const themeId = Theme.current();
-      const theme = Theme.THEMES.find(t => t.id === themeId);
-      if (theme?.data?.fonts) {
-        Object.entries(theme.data.fonts).forEach(([k, v]) => root.style.setProperty(k, v));
-      }
-    } else {
-      root.setAttribute('data-font', name);
-      const family = FONT_MAP[name];
-      root.style.setProperty('--font-h', family);
-      root.style.setProperty('--font-b', family);
-      root.style.setProperty('--font-d', family);
-    }
-    localStorage.setItem(_K_FONT, name);
-  }
-
-  function current() { return localStorage.getItem(_K_FONT) || 'auto'; }
-
-  function init() {
-    set(current());
-  }
-
-  return { set, init, current };
-})();
-
-/* ─────────────────────────────────────────────────────────────────
    MODULE: Matrix Rain (canvas)
 ───────────────────────────────────────────────────────────────── */
 const MatrixRain = (() => {

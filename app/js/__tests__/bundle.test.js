@@ -110,7 +110,7 @@ describe('the screens that load later', () => {
     for (const v of later) {
       expect(v.files.every(f => onPage.includes(f)), v.name).toBe(true);
       expect(v.files.map(f => onPage.indexOf(f)), v.name).toEqual([...v.files.map(f => onPage.indexOf(f))].sort((a, b) => a - b));
-      expect(v.min, v.name).toMatch(new RegExp(`const ${v.name}=`));
+      expect(v.min, v.name).toMatch(new RegExp(`(const |,)${v.name}=`));
       expect(v.file).toBe(`${LAZY_DIR}/${v.name}.js`);
     }
   });
@@ -119,6 +119,8 @@ describe('the screens that load later', () => {
     const others = onPage.filter(f => !Object.values(LAZY).flat().includes(f) && f !== 'js/nice.js')
       .map(f => ({ f, text: readFileSync(join(ROOT, 'app', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '') }));
     for (const v of later) {
+      // Not a screen: Font.choose loads it, and asks whether it is there.
+      if (v.name === 'FontPicker') { expect(others.filter(o => /\bFont(Picker|List)\b/.test(o.text)).map(o => o.f)).toEqual(['js/lib/font.js']); continue; }
       // Nothing in the bundle calls into a screen that may not be there.
       expect(others.filter(o => new RegExp(`\\b${v.name}\\b`).test(o.text)).map(o => o.f), v.name).toEqual([]);
       const code = NICE.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');

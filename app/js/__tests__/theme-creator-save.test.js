@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
+loadModule('lib/font.js');
 loadModule('views/theme-creator.js');
 
 const root = document.documentElement;
@@ -169,5 +170,30 @@ describe('Theme Editor: edits that were not saved', () => {
     el.querySelector('#tc-reset').click();
     el.querySelector('#tc-save')?.click();
     expect((saved() || {})['--accent']).toBeUndefined();
+  });
+});
+
+describe('Theme Editor: fonts in a settings code', () => {
+  const code = () => { document.querySelector('#tc-code-gen').click(); return document.querySelector('#tc-code').value; };
+  const apply = (value) => { document.querySelector('#tc-code').value = value; document.querySelector('#tc-code-apply').click(); };
+  const setHeading = (value) => { Font.choose = ({ onPick }) => onPick(value); document.querySelector('#tc-font-h').click(); };
+
+  it('carries any font, and still reads the codes that give a font by number', () => {
+    navigator.clipboard ||= { writeText: () => Promise.resolve() };
+    draw();
+    setHeading("'Lobster', sans-serif");
+    const byName = code();
+    setHeading("'Oswald', sans-serif");
+    const byNumber = code();
+    expect(byNumber.length).toBeLessThan(byName.length);
+    apply(byName);
+    expect(root.style.getPropertyValue('--font-h')).toBe("'Lobster', sans-serif");
+    apply(byNumber);
+    expect(root.style.getPropertyValue('--font-h')).toBe("'Oswald', sans-serif");
+    // Number 8, as in the codes from before: Roboto.
+    const old = atob(byNumber.replace(/-/g, '+').replace(/_/g, '/')).split('|');
+    old[1] = '8';
+    apply(btoa(old.join('|')).replace(/=+$/, ''));
+    expect(root.style.getPropertyValue('--font-h')).toBe("'Roboto', sans-serif");
   });
 });
