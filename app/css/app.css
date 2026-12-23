@@ -6140,6 +6140,8 @@ html[data-theme] .nice-ai-input:focus-visible {
 .remote-steps { margin:0; padding-left:1.4em; line-height:var(--lh-base); text-align:left; }
 .remote-steps li + li { margin-top:8px; }
 .remote-pair { padding-top:32px; }
+/* No word left alone on a paragraph's or a step's last line. */
+.remote-lead, .remote-steps li { text-wrap:balance; }
 .remote-pair-title { margin:0; font-size:var(--text-xl); font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display); text-wrap:balance; }
 .remote-list { list-style:none; margin:0; padding:0; width:100%; }
 .remote-row { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); }
