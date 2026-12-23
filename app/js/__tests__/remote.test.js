@@ -34,6 +34,14 @@ function fakeSB() {
 }
 
 const flush = () => new Promise(r => setTimeout(r, 0));
+// Messages are sealed and opened off the main thread, which takes as long as
+// the machine is busy: wait until none is under way, not for a set time.
+let sealing = 0;
+for (const op of ['encrypt', 'decrypt', 'importKey', 'digest']) {
+  const real = crypto.subtle[op].bind(crypto.subtle);
+  crypto.subtle[op] = async (...args) => { sealing++; try { return await real(...args); } finally { sealing--; } };
+}
+const settled = async () => { for (let quiet = 0; quiet < 5;) { await flush(); quiet = sealing ? 0 : quiet + 1; } };
 
 describe('Remote pairing links', () => {
   beforeEach(() => { localStorage.clear(); });
@@ -120,7 +128,7 @@ describe('RemoteHost', () => {
     const asPhone = { id: read.id, key: read.key, role: 'host' };
     let ch = await Remote.connect(asPhone, (b) => got.push(b));
     phone = {
-      send: async (b) => { await ch.send(b); for (let i = 0; i < 5; i++) await flush(); },
+      send: async (b) => { await ch.send(b); await settled(); },
       // Sharing the computer's storage, the phone's channel is closed with
       // the pair when the computer drops it. Whoever holds the code can
       // still join: this is them doing so.
@@ -239,7 +247,7 @@ describe('RemoteHost', () => {
     expect(RemoteHost._links.size).toBe(0);
     await phone.rejoin();
     tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
-    for (let i = 0; i < 5; i++) await flush();
+    await settled();
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
     expect(got).toEqual([]);
   });
@@ -252,7 +260,7 @@ describe('RemoteHost', () => {
     await phone.rejoin();
     got.length = 0;
     tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
-    for (let i = 0; i < 5; i++) await flush();
+    await settled();
     expect(got).toEqual([]);
     await phone.send({ t: 'get', user: 'u1' });
     expect(got).toEqual([]);
@@ -260,12 +268,12 @@ describe('RemoteHost', () => {
 
   it('shows the work to a phone only once it has taken up its code', async () => {
     tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
-    for (let i = 0; i < 5; i++) await flush();
+    await settled();
     expect(got).toEqual([]);
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
     got.length = 0;
     tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'now you may' }], ask: null });
-    for (let i = 0; i < 5; i++) await flush();
+    await settled();
     expect(got).toEqual([expect.objectContaining({ t: 'snap', s: expect.objectContaining({ busy: true }) })]);
   });
 
@@ -278,7 +286,7 @@ describe('RemoteHost', () => {
     RemoteHost._links.clear();
     got.length = 0;
     await RemoteHost.start();
-    for (let i = 0; i < 5; i++) await flush();
+    await settled();
     expect(got).toEqual([expect.objectContaining({ t: 'snap', s: expect.objectContaining({ folder: 'site' }) })]);
   });
 
@@ -286,7 +294,7 @@ describe('RemoteHost', () => {
     RemoteHost._links.forEach(l => l.close());
     RemoteHost._links.clear();
     await RemoteHost.start();
-    for (let i = 0; i < 5; i++) await flush();
+    await settled();
     expect(got).toEqual([]);
   });
 

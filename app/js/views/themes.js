@@ -1,10 +1,11 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Themes View
    The account menu's Themes, a page since 2026-12-03 (it was a pop-up
-   at the foot of the sidebar). Every theme in Theme.THEMES as a card
-   laid out like Connectors and Models: a small preview drawn in the
-   theme's own colors and fonts, what it is, its voice and wording, and
-   Use. The header holds a Light / Dark / All filter, the counts and the
+   at the foot of the sidebar). Every theme in Theme.THEMES as a trading
+   card in its own colors, its art the theme's own centerpiece, running:
+   the same markup and styles as the voice screen's (theme.reactor), so a
+   core that changes there changes here. Picking a card puts the theme on
+   and opens the voice screen, where the core is full size. The header holds a Light / Dark / All filter, the counts and the
    grid / list switch. Under the themes: the font, and the Theme Editor.
 ═══════════════════════════════════════════════════════════════════ */
 
@@ -34,8 +35,8 @@ const ThemesView = (() => {
 
   let _view = 'grid';  // grid or list, for this visit to the app
   let _tone = 'all';   // all, light or dark
-  // Use redraws the whole page (Theme.set → Router.refresh), which scrolls
-  // to the top: where the page was and the card used, put back once drawn.
+  // Match system can redraw the whole page (Theme.set → Router.refresh),
+  // which scrolls to the top: where the page was, put back once drawn.
   let _restore = null;
 
   /* ── Reading a theme ─────────────────────────────────────────── */
@@ -94,11 +95,6 @@ const ThemesView = (() => {
     return changed.length ? `Says ${changed.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : 'Plain wording';
   }
 
-  function _askLine(t) {
-    const ph = t.copy && t.copy.placeholders && t.copy.placeholders['Ask NICE…'];
-    return ph || 'Ask NICE…';
-  }
-
   function _current() {
     return typeof Theme !== 'undefined' && Theme.current ? Theme.current() : 'nice';
   }
@@ -115,11 +111,13 @@ const ThemesView = (() => {
     const all = _themes();
     const named = new Set(SECTIONS.flatMap(s => s.ids || []));
     const current = _current();
-    const grid = _view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid';
+    const cards = _view !== 'list';
+    let no = 0;
 
     el.innerHTML = `
       <div class="themes-wrap">
         ${slot ? '' : `<div class="themes-tools">${_renderAuto()}${_renderToneGroup()}</div>`}
+        <div class="${cards ? 'themes-deck' : 'themes-rows'}">
         ${SECTIONS.map(s => {
           const list = s.ids ? s.ids.map(id => all.find(t => t.id === id)).filter(Boolean) : all.filter(t => !named.has(t.id));
           if (!list.length) return '';
@@ -129,11 +127,12 @@ const ThemesView = (() => {
             <h3 class="themes-section-title" aria-level="2">${_esc(s.title)}</h3>
             <p class="themes-section-note">${_esc(s.note)}</p>
           </div>
-          <div class="${grid} themes-grid">
-            ${list.map(t => _renderCard(t, t.id === current)).join('')}
+          <div class="${cards ? 'tcg-grid' : 'intg-list-container'} themes-grid">
+            ${list.map(t => _renderCard(t, t.id === current, ++no, all.length)).join('')}
           </div>
         </section>`;
         }).join('')}
+        </div>
 
         <section class="themes-section themes-section-own">
           <div class="themes-section-hdr">
@@ -157,73 +156,76 @@ const ThemesView = (() => {
     _filter(el);
     _bind(el, slot);
     if (_restore) {
-      const { top, id } = _restore;
+      el.scrollTop = _restore.top;
       _restore = null;
-      el.scrollTop = top;
-      const used = id && [...el.querySelectorAll('.theme-card[data-theme-card]')].find(c => c.dataset.themeCard === id);
-      if (used) { used.setAttribute('tabindex', '-1'); used.focus({ preventScroll: true }); }
     }
   }
 
-  function _renderPreview(t) {
-    const c = _colors(t);
-    const f = _fonts(t);
-    const noun = typeof Terminology !== 'undefined' ? Terminology.label('spaceship', { theme: t.id, lowercase: true }) : 'project';
-    return `
-          <div class="theme-preview" aria-hidden="true" style="background:${_attr(c.bg)};color:${_attr(c.text)};font-family:${_attr(f.b)}">
-            <span class="theme-preview-side" style="background:${_attr(c.side)};border-color:${_attr(c.line)}">
-              <span class="theme-preview-line" style="background:${_attr(c.muted)}"></span>
-              <span class="theme-preview-line" style="background:${_attr(c.muted)}"></span>
-              <span class="theme-preview-line is-short" style="background:${_attr(c.muted)}"></span>
-            </span>
-            <span class="theme-preview-main">
-              <span class="theme-preview-title" style="font-family:${_attr(f.h)}">${_esc(displayName(t))}</span>
-              <span class="theme-preview-ask" style="background:${_attr(c.bubble)};border-color:${_attr(c.line)};color:${_attr(c.muted)}">${_esc(_askLine(t))}</span>
-              <span class="theme-preview-btn" style="background:${_attr(c.accent)};color:${_attr(c.onAccent)}">New ${_esc(noun)}</span>
-            </span>
-          </div>`;
+  /* The theme's own centerpiece, to run in a card's art. The styles of a
+     core go by the data-theme and data-jv-state above it, which the art
+     carries, so any core draws under any theme. Its ids are made its own:
+     the voice screen may hold the same core, hidden, and a gradient looked
+     up in a hidden drawing paints nothing. */
+  function _core(t) {
+    const html = t.reactor && typeof t.reactor.html === 'function' ? t.reactor.html()
+      : typeof DefaultCore !== 'undefined' ? DefaultCore.html() : '';
+    const ids = [...new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]))];
+    return ids.reduce((h, id) => h.split(`id="${id}"`).join(`id="card-${t.id}-${id}"`)
+      .split(`url(#${id})`).join(`url(#card-${t.id}-${id})`)
+      .split(`href="#${id}"`).join(`href="#card-${t.id}-${id}"`), html);
+  }
+
+  // A theme's colors and fonts, for its art to be drawn with.
+  function _vars(t) {
+    const d = t.data || {};
+    return Object.entries({ ...d.colors, ...d.fonts })
+      .filter(([k]) => /^--[\w-]+$/.test(k)).map(([k, v]) => `${k}:${v}`).join(';');
+  }
+
+  // The moon or the sun a card and a row carry in place of the word.
+  function _toneIcon(t) {
+    const dark = isDark(t);
+    return `<svg class="icon theme-tone" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${dark ? 'Dark' : 'Light'}"><use href="#icon-${dark ? 'moon' : 'sun'}"/></svg>`;
   }
 
   function _pills(t) {
     const voice = t.voice && t.voice.label ? `Voice: ${t.voice.label}` : '';
     const auto = _followsSystem() && Theme.pairOf && Theme.pairOf(t.id) ? 'Matches your system' : '';
-    return [auto || (isDark(t) ? 'Dark' : 'Light'), wording(t), voice].filter(Boolean);
+    return [auto, wording(t), voice].filter(Boolean);
   }
 
   function _action(t, inUse) {
     const name = displayName(t);
     return inUse
-      ? `<span class="themes-in-use"><span class="status-dot dot-g" aria-hidden="true"></span>In use</span>`
-      : `<button type="button" class="btn btn-sm themes-use" data-theme-id="${_attr(t.id)}" aria-label="Use ${_attr(name)}">Use</button>`;
+      ? `<button type="button" class="themes-use themes-in-use" data-theme-id="${_attr(t.id)}" aria-label="${_attr(name)}, in use. Open voice">In use</button>`
+      : `<button type="button" class="themes-use" data-theme-id="${_attr(t.id)}" aria-label="Use ${_attr(name)}">Use</button>`;
   }
 
-  function _renderCard(t, inUse) {
-    const name = displayName(t);
+  function _renderCard(t, inUse, no, of) {
     const tone = isDark(t) ? 'dark' : 'light';
     if (_view === 'list') {
       const c = _colors(t);
       return `
         <div class="intg-list-row theme-card${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}">
           <div class="intg-list-icon"><span class="theme-swatch" aria-hidden="true" style="background:${_attr(c.bg)};border-color:${_attr(c.line)}"><span style="background:${_attr(c.accent)}"></span></span></div>
-          <span class="intg-list-name">${_esc(name)}</span>
+          <span class="intg-list-name">${_esc(t.name)} ${_toneIcon(t)}</span>
           <span class="intg-list-desc">${_esc(t.desc || '')}</span>
           <span class="intg-list-transport">${_esc(_pills(t).join(' · '))}</span>
           ${_action(t, inUse)}
         </div>`;
     }
+    const c = _colors(t);
+    const f = _fonts(t);
+    const paint = `--c-bg:${c.bg};--c-text:${c.text};--c-muted:${c.muted};--c-accent:${c.accent};--c-on:${c.onAccent};--c-font:${f.h}`;
     return `
-        <div class="mcp-catalog-card theme-card${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}">
-          ${_renderPreview(t)}
-          <div class="mcp-catalog-top">
-            <div class="mcp-catalog-info">
-              <span class="mcp-catalog-name">${_esc(name)}</span>
-              <span class="mcp-catalog-desc">${_esc(t.desc || '')}</span>
-            </div>
+        <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}" style="${_attr(paint)}">
+          <div class="tcg-face">
+            <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span>${_toneIcon(t)}</div>
+            <div class="tcg-art" data-theme="${_attr(t.id)}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true"><div class="tcg-core">${_core(t)}</div></div>
+            <p class="tcg-desc">${_esc(t.desc || '')}</p>
+            <div class="tcg-foot"><span class="tcg-no" aria-hidden="true">${no}/${of}</span>${_action(t, inUse)}</div>
+            <span class="tcg-foil" aria-hidden="true"></span>
           </div>
-          <div class="mcp-catalog-tools">
-            ${_pills(t).map(p => `<span class="mcp-tool-pill">${_esc(p)}</span>`).join('')}
-          </div>
-          <div class="mcp-catalog-footer">${_action(t, inUse)}</div>
         </div>`;
   }
 
@@ -294,34 +296,88 @@ const ThemesView = (() => {
   }
 
   /* ── Events ─────────────────────────────────────────────────── */
-  function _bind(el, head) {
-    // Theme.set redraws the open page (Router.refresh), so the check moves.
-    // Bound on the page's own wrap, which every render replaces.
-    el.querySelector('.themes-wrap').addEventListener('click', (e) => {
-      const use = e.target.closest('.themes-use[data-theme-id]');
-      if (use) {
-        const id = use.dataset.themeId;
-        _restore = { top: el.scrollTop, id };
-        // Picking the other half of a pair than the system shows means the
-        // user wants that one: Match system goes off so it stays.
-        const pair = _followsSystem() && Theme.pairOf && Theme.pairOf(id);
-        if (pair && _matchesOther(pair, id)) {
-          Theme.setFollowSystem(false);
-          if (typeof Notify !== 'undefined' && Notify.toast) Notify.toast('Match system is off', `${displayName(Theme.list().find(t => t.id === id) || { id, name: id })} stays on until you change it.`);
-        }
-        Theme.set(id);
-        return;
+  // Put a theme on and open the voice screen, where its core is full size.
+  // It waits there for Start: a theme picked is no leave to use the microphone.
+  function _pick(id) {
+    if (id !== _current()) {
+      // Picking the other half of a pair than the system shows means the
+      // user wants that one: Match system goes off so it stays.
+      const pair = _followsSystem() && Theme.pairOf && Theme.pairOf(id);
+      if (pair && _matchesOther(pair, id)) {
+        Theme.setFollowSystem(false);
+        if (typeof Notify !== 'undefined' && Notify.toast) Notify.toast('Match system is off', `${displayName(Theme.list().find(t => t.id === id) || { id, name: id })} stays on until you change it.`);
       }
+      Theme.set(id);
+    }
+    Router.navigate('#/voice?start=tap');
+  }
+
+  // A card leans toward the pointer and its foil catches the light there;
+  // its core runs as it does while it thinks. A finger gets the core alone,
+  // at rest, and so does anyone who asked for less motion.
+  function _bindTilt(wrap) {
+    if (!window.matchMedia || !window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) return;
+    let on = null, frame = 0, at = null;
+    const rest = () => {
+      if (!on) return;
+      on.classList.remove('is-held');
+      for (const v of ['--rx', '--ry', '--mx', '--my']) on.style.removeProperty(v);
+      on.querySelector('.tcg-art').dataset.jvState = 'idle';
+      on = null;
+    };
+    const lean = () => {
+      frame = 0;
+      if (!on || !at) return;
+      const r = on.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (at.x - r.left) / r.width)), y = Math.max(0, Math.min(1, (at.y - r.top) / r.height));
+      on.style.setProperty('--ry', ((x - 0.5) * 14).toFixed(2) + 'deg');
+      on.style.setProperty('--rx', ((0.5 - y) * 10).toFixed(2) + 'deg');
+      on.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
+      on.style.setProperty('--my', (y * 100).toFixed(1) + '%');
+    };
+    wrap.addEventListener('pointermove', (e) => {
+      const card = e.pointerType === 'mouse' ? e.target.closest('.tcg[data-theme-card]') : null;
+      if (card !== on) {
+        rest();
+        if (card) { on = card; card.classList.add('is-held'); card.querySelector('.tcg-art').dataset.jvState = 'streaming'; }
+      }
+      if (!card) return;
+      at = { x: e.clientX, y: e.clientY };
+      if (!frame) frame = requestAnimationFrame(lean);
+    });
+    wrap.addEventListener('pointerleave', rest);
+  }
+
+  // JARVIS's rings are drawn 590px wide and scaled to fit, as on the voice screen.
+  function _fitCores(wrap) {
+    const art = wrap.querySelector('.tcg-art[data-theme="jarvis"]');
+    if (!art || typeof ResizeObserver !== 'function') return;
+    new ResizeObserver(() => {
+      const w = Math.min(art.clientWidth, art.clientHeight);
+      if (w) art.style.setProperty('--voice-fit', (w * 0.94 / 590).toFixed(3));
+    }).observe(art);
+  }
+
+  function _bind(el, head) {
+    // Bound on the page's own wrap, which every render replaces.
+    const wrap = el.querySelector('.themes-wrap');
+    wrap.addEventListener('click', (e) => {
+      // Anywhere on a card picks it, as its button does; a row has only the button.
+      const card = e.target.closest('.tcg[data-theme-card]');
+      const use = e.target.closest('.themes-use[data-theme-id]');
+      if (use || card) { _pick(use ? use.dataset.themeId : card.dataset.themeCard); return; }
       const font = e.target.closest('.themes-font[data-font]');
       if (font && typeof Font !== 'undefined') {
         Font.set(font.dataset.font);
         el.querySelectorAll('.themes-font').forEach(b => b.setAttribute('aria-pressed', String(b === font)));
       }
     });
+    _bindTilt(wrap);
+    _fitCores(wrap);
     const auto = el.querySelector('.themes-auto-input') || (head && head.querySelector('.themes-auto-input'));
     if (auto) auto.addEventListener('change', () => {
       const before = _current();
-      _restore = { top: el.scrollTop, id: null };
+      _restore = { top: el.scrollTop };
       Theme.setFollowSystem(auto.checked);
       // A theme that changed redraws the page itself (Router.refresh); one
       // that already matched only needs its pills redrawn.

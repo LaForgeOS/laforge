@@ -652,3 +652,23 @@ describe('VoiceView in the desktop app, where the words are made on the device',
     });
   });
 });
+
+describe('opened by picking a theme', () => {
+  // The harness's router has no hashQuery: read the address as the real one does.
+  beforeEach(() => { Router.hashQuery = () => Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] || '')); });
+  afterEach(() => { delete Router.hashQuery; window.location.hash = ''; });
+
+  it('runs the core and leaves the microphone off until Start', async () => {
+    window.location.hash = '#/voice?start=tap';
+    await open();
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+    // Not "off", which dims the core and holds it still.
+    expect(el.querySelector('.voice-view').dataset.state).toBe('ready');
+    expect(el.querySelector('#voice-start').hidden).toBe(false);
+    el.querySelector('#voice-start').click();
+    await new Promise(r => setTimeout(r, 0));
+    expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+    // Asked for now: a redraw goes on listening.
+    expect(window.location.hash).toBe('#/voice');
+  });
+});

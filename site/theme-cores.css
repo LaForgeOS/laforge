@@ -169,7 +169,8 @@
    while it thinks, and as sound either side of it and at its microphone. */
 .tc-office { --ph:#3e434f; --ph2:#2a2e37; --ph3:#5b6170; --key:#21242b; --lcd:#bfcbab; --lcd-on:#d3dfbd; --ink:#2a341f; --wave:#0F52BA;
   font-family:ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
-[data-theme="office-dark"] .tc-office { --ph:#383c48; --ph2:#262930; --ph3:#6a7082; --wave:#a5b4fc; }
+/* A light card can be shown while the dark theme is on, and the other way round: the nearest theme counts. */
+[data-theme="office-dark"] .tc-office:not([data-theme="office"] *) { --ph:#383c48; --ph2:#262930; --ph3:#6a7082; --wave:#a5b4fc; }
 .tc-of-body { fill:var(--ph); stroke:var(--ph3); stroke-width:1; filter:drop-shadow(0 10px 14px rgba(0,0,0,.3)); }
 .tc-of-cradle { fill:var(--key); opacity:.55; }
 .tc-of-set { fill:var(--ph2); stroke:var(--ph3); stroke-width:1; }

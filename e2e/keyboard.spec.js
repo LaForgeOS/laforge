@@ -121,3 +121,65 @@ test('the search pop-up\'s field has no box of its own, in any theme', async ({ 
     expect(await connectors.evaluate((el) => { const s = getComputedStyle(el); return s.borderTopStyle + ' ' + s.outlineStyle; }), t).toBe('none none');
   }
 });
+
+test('the theme cards keep their own look and one ring, in every theme', async ({ page }) => {
+  onlyAt('desktop');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.goto('./#/themes');
+  await ready(page);
+  await page.locator('.tcg').first().waitFor();
+  const themes = await page.evaluate(() => Theme.list().map(t => t.id));
+  for (const id of themes) {
+    await page.evaluate((t) => Theme.set(t), id);
+    // A card pointed at leans; only the one in use has the ring.
+    const other = page.locator(`.tcg:not(.active) .tcg-name`).nth(1);
+    await other.hover();
+    await expect(page.locator('.tcg.is-held')).toHaveCount(1);
+    const got = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.tcg')];
+      const face = (c) => getComputedStyle(c.querySelector('.tcg-face'));
+      return {
+        ringed: cards.filter(c => face(c).outlineStyle !== 'none').map(c => c.dataset.themeCard),
+        square: cards.filter(c => parseFloat(face(c).borderTopLeftRadius) < 4).map(c => c.dataset.themeCard),
+        // The words fit: a name uncut, two lines at most under the art.
+        cut: cards.filter(c => {
+          const n = c.querySelector('.tcg-name'), d = c.querySelector('.tcg-desc'), f = c.querySelector('.tcg-face');
+          return n.scrollWidth > n.clientWidth || f.scrollHeight > f.clientHeight + 1
+            || Math.round(d.scrollHeight / parseFloat(getComputedStyle(d).lineHeight)) > 2;
+        }).map(c => c.dataset.themeCard),
+        cores: cards.filter(c => !c.querySelector('.tcg-core > *') || !c.querySelector('.tcg-core').getBoundingClientRect().width).length,
+      };
+    });
+    expect({ id, ...got }).toEqual({ id, ringed: [id], square: [], cut: [], cores: 0 });
+  }
+});
+
+test("the context ring's words open in the prompt's own row, on one line, in every theme", async ({ page }) => {
+  onlyAt('desktop');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('./');
+  const ring = page.locator('#nc-ctx');
+  await ring.waitFor({ state: 'visible', timeout: 30000 });
+  const themes = await page.evaluate(() => Theme.list().map(t => t.id));
+  for (const id of themes) {
+    await page.evaluate((t) => Theme.set(t), id);
+    const at = () => page.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const words = document.querySelector('.nc-ctx-text > span');
+      return { row: box('.nc-toolbar').height, model: Math.round(box('.nc-model').left), modelW: Math.round(box('.nc-model').width),
+        inRow: box('.nc-ctx-text').top >= box('.nc-toolbar').top && box('.nc-ctx-text').bottom <= box('.nc-toolbar').bottom,
+        shown: words.clientWidth > 0 && words.scrollWidth <= words.clientWidth + 1 };
+    });
+    // Again if the theme's font lands between the two looks: that changes the
+    // model's width once, where words that push it aside do so every time.
+    await expect(async () => {
+      await page.mouse.move(5, 5);
+      await expect.poll(async () => (await at()).shown, { message: `${id} at rest` }).toBe(false);
+      const rest = await at();
+      await ring.locator('svg').hover();
+      await expect.poll(async () => (await at()).shown, { message: `${id} hovered` }).toBe(true);
+      expect({ id, ...(await at()) }).toEqual({ id, ...rest, inRow: true, shown: true });
+    }).toPass({ timeout: 15000 });
+  }
+});

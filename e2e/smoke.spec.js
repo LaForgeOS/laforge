@@ -104,6 +104,10 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.theme-card[data-theme-card="nice-dark"]')).toHaveClass(/\bactive\b/);
     await page.locator('.themes-use[data-theme-id="matrix"]').click();
     expect(await page.getAttribute('html', 'data-theme')).toBe('matrix');
+    // Then the voice screen, its core running, waiting for Start.
+    await expect(page).toHaveURL(/#\/voice\?start=tap$/);
+    await expect(page.locator('#jv-pp-reactor .tc-matrix')).toBeVisible();
+    await page.evaluate(() => Router.navigate('#/themes'));
     await expect(page.locator('.theme-card[data-theme-card="matrix"] .themes-in-use')).toBeVisible();
     await page.evaluate(() => Theme.set('nice'));
     await navigateTo(page, '#/settings', 'Settings');

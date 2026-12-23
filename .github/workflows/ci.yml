@@ -110,11 +110,37 @@ jobs:
   # The desktop app ships for Mac and Windows; its code takes a different
   # path on each (shells, files, keys). The Linux job above fakes those
   # paths; this runs the desktop tests on the real systems.
+  #
+  # GitHub often has no Mac free, and a job that never got one is reported as
+  # a failure. So the Mac runs only for a change to what these tests use.
+  # desktop-release.yml runs them again before anything ships.
+  desktop-systems:
+    runs-on: ubuntu-24.04
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # A pull request's merge, or a push to main, against its first parent.
+          fetch-depth: 2
+
+      - name: Pick the systems
+        id: pick
+        run: |
+          MAC='^(desktop/|app/js/lib/(own-keys|code-tools)\.js$|package(-lock)?\.json$|vitest\.config\.js$|\.gitignore$|\.github/workflows/desktop-release\.yml$)'
+          # When the change can't be read, the Mac runs. Documents need no tests.
+          if ! CHANGED=$(git diff --name-only HEAD^1 HEAD -- . ':!*.md') || grep -qE "$MAC" <<< "$CHANGED"; then
+            echo 'os=["windows-latest","macos-15"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'os=["windows-latest"]' >> "$GITHUB_OUTPUT"
+          fi
+
   desktop:
+    needs: desktop-systems
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        os: ${{ fromJSON(needs.desktop-systems.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
