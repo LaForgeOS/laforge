@@ -170,7 +170,7 @@ const RemoteView = (() => {
     _el.innerHTML = `
       <div class="remote-page remote-pair">
         <h2 class="remote-pair-title">Pair this device with your computer</h2>
-        <p class="remote-lead">Code runs in the La Forge desktop app, in folders on your computer. Once this device is paired, you can send Code messages, follow its work and answer its questions from here.</p>
+        <p class="remote-lead">Then you can message Code, follow its work and answer its questions from here.</p>
         <ol class="remote-steps">
           <li>On your computer, open La Forge and choose Remote in the account menu.</li>
           <li>Click Pair a phone or iPad.</li>
