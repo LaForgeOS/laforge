@@ -1076,7 +1076,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    and the Schematic stack stop hogging vertical space. Headings scale
    one tier down too. */
 @media (max-width:640px) {
-  [data-theme="16bit"] :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile) *) {
+  [data-theme="16bit"] :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
     font-size: 8px;
     line-height: 1.5;
   }
@@ -4862,9 +4862,6 @@ html:not([data-theme]) .app-main,
    drawn in that theme's own colors and fonts (inline, from Theme.THEMES),
    so every theme shows as itself whatever the page's own theme is. */
 .themes-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:28px; padding:8px 0; }
-.themes-tools { display:flex; justify-content:flex-end; align-items:center; gap:12px; }
-.themes-auto { display:inline-flex; align-items:center; gap:8px; font-size:var(--text-sm); color:var(--text-muted); cursor:pointer; white-space:nowrap; }
-.themes-tone button svg { display:block; }
 .themes-section-hdr { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .themes-section-title { font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium); margin:0; }
 .themes-section-note { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0; }
@@ -4872,52 +4869,90 @@ html:not([data-theme]) .app-main,
 .theme-tone { width:16px; height:16px; flex-shrink:0; }
 .intg-list-name .theme-tone { width:13px; height:13px; vertical-align:-2px; color:var(--text-muted); }
 
-/* The deck: four cards to a row, the two La Forge ones beside the two for
-   work, so no row is left half empty. Two to a row on a phone. */
+/* The deck: three or four to a row, two in a narrow window, and one on a
+   phone, as wide as the screen allows. Twelve cards fill every one of these. */
 .themes-wrap { container:themes / inline-size; }
-.themes-deck, .themes-rows { display:grid; gap:28px 14px; }
-.tcg-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
-@container themes (min-width:620px) {
-  .themes-deck { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-  .themes-deck > [data-section="scifi"] { grid-column:1 / -1; }
-  .themes-deck > [data-section="scifi"] .tcg-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); }
-}
+.tcg-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:18px; }
+@container themes (min-width:1120px) { .tcg-grid { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
+@container themes (max-width:760px) { .tcg-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@container themes (max-width:500px) { .tcg-grid { grid-template-columns:minmax(0, 400px); justify-content:center; } }
 
 /* A trading card, in its theme's colors (--c-*, from the view) whatever
-   theme is on: a frame, the name with a sun or moon in the corner, the core
-   running as the art, a line about it, and its number in the set. */
-.tcg { letter-spacing:normal; container:tcg / inline-size; perspective:900px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+   theme is on. From the outside in: a frame worked in the theme's own
+   pattern (--tex), a beveled plate, the name with a sun or moon, the core
+   running as the art, the theme's colors as stones, what it is and what it
+   changes, and a seal with its number in the set. */
+.tcg { letter-spacing:normal; container:tcg / inline-size; perspective:900px; cursor:pointer; -webkit-tap-highlight-color:transparent;
+  --c-edge:color-mix(in srgb, var(--c-accent) 55%, var(--c-bg)); --c-rule:color-mix(in srgb, var(--c-accent) 34%, var(--c-bg)); --c-tint:color-mix(in srgb, var(--c-accent) 11%, var(--c-bg));
+  --tex:repeating-linear-gradient(115deg, transparent 0 3px, rgba(255,255,255,.12) 3px 4px); }
 .tcg-face {
-  position:relative; isolation:isolate; display:flex; flex-direction:column; gap:8px; aspect-ratio:63 / 88; box-sizing:border-box; overflow:hidden;
-  padding:4.6cqi; border-radius:5.5cqi; color:var(--c-text);
-  background:linear-gradient(155deg, color-mix(in srgb, var(--c-accent) 62%, var(--c-bg)), color-mix(in srgb, var(--c-accent) 20%, var(--c-bg)) 38%, color-mix(in srgb, var(--c-accent) 46%, var(--c-bg)) 72%, color-mix(in srgb, var(--c-accent) 16%, var(--c-bg)));
+  position:relative; isolation:isolate; display:flex; flex-direction:column; aspect-ratio:63 / 88; box-sizing:border-box; overflow:hidden;
+  padding:5.2cqi; border-radius:5.5cqi; color:var(--c-text); font-family:'Inter', sans-serif;
+  background:var(--tex), linear-gradient(155deg, color-mix(in srgb, var(--c-accent) 72%, var(--c-bg)), color-mix(in srgb, var(--c-accent) 26%, var(--c-bg)) 38%, color-mix(in srgb, var(--c-accent) 54%, var(--c-bg)) 72%, color-mix(in srgb, var(--c-accent) 20%, var(--c-bg)));
   transform:rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition:transform .35s ease;
 }
-.tcg-face::before { content:''; position:absolute; inset:4.6cqi; z-index:-1; border-radius:3.4cqi; background:var(--c-bg); }
+/* The plate, let into the frame: a dark line then a bright one round it. */
+.tcg-face::before { content:''; position:absolute; inset:5.2cqi; z-index:-1; border-radius:2.6cqi; background:var(--c-bg); box-shadow:0 0 0 1px var(--c-bg), 0 0 0 2px var(--c-edge); }
+/* And a fine line round the card's own edge. */
+.tcg-face::after { content:''; position:absolute; inset:1.5cqi; border-radius:4.3cqi; border:1px solid rgba(255,255,255,.28); pointer-events:none; }
 .tcg.is-held .tcg-face { transition:transform .08s linear; }
 /* The one in use, by a ring outside its frame. Pointing at a card leans it
    and never rings it, so the two can't be mistaken for each other. */
 .tcg.active .tcg-face { outline:2px solid var(--text); outline-offset:3px; }
-.tcg-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:3cqi 3.6cqi 0; }
-.tcg-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--c-font); font-size:clamp(12px, 6.6cqi, 17px); font-weight:var(--fw-bold); line-height:1.3; }
-.tcg-head .theme-tone { color:var(--c-text); }
+.tcg-head {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2.4cqi 2.6cqi 2.4cqi 3.6cqi;
+  border-bottom:1px solid var(--c-rule); border-radius:2.6cqi 2.6cqi 0 0; background:linear-gradient(90deg, color-mix(in srgb, var(--c-accent) 26%, var(--c-bg)), var(--c-bg));
+}
+.tcg-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--c-font); font-size:clamp(13px, 6.2cqi, 20px); font-weight:var(--fw-bold); line-height:1.3; }
+.tcg-gem { display:grid; place-items:center; flex-shrink:0; width:8.4cqi; height:8.4cqi; border-radius:50%; border:1px solid var(--c-edge); background:var(--c-bg); }
+.tcg-gem .theme-tone { width:4.8cqi; height:4.8cqi; color:var(--c-text); }
+/* The art, held at its corners. */
 .tcg-art {
-  position:relative; flex:1; min-height:0; overflow:hidden; margin:0 3.6cqi; border-radius:2.4cqi; container-type:size; content-visibility:auto;
-  border:1px solid color-mix(in srgb, var(--c-accent) 34%, var(--c-bg));
-  background:radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c-accent) 13%, var(--c-bg)), var(--c-bg) 72%);
+  position:relative; flex:1; min-height:0; overflow:hidden; margin:2.6cqi 2.6cqi 0; border-radius:1.2cqi; container-type:size; content-visibility:auto;
+  border:1px solid var(--c-rule);
+  --k:linear-gradient(var(--c-accent) 0 0); --l:12px; --w:2px;
+  background:
+    var(--k) 0 0 / var(--l) var(--w), var(--k) 0 0 / var(--w) var(--l), var(--k) 100% 0 / var(--l) var(--w), var(--k) 100% 0 / var(--w) var(--l),
+    var(--k) 0 100% / var(--l) var(--w), var(--k) 0 100% / var(--w) var(--l), var(--k) 100% 100% / var(--l) var(--w), var(--k) 100% 100% / var(--w) var(--l),
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--c-accent) 15%, var(--c-bg)), var(--c-bg) 72%);
+  background-repeat:no-repeat;
 }
 .tcg-core { --voice-core:94cqmin; position:absolute; top:50%; left:50%; width:var(--voice-core); height:var(--voice-core); transform:translate(-50%, -50%); pointer-events:none; }
-/* NICE's core is drawn with sky round it, for a whole screen. */
+/* La Forge's core is drawn with sky round it, for a whole screen. */
 .tcg-core:has(> .tc-nice) { --voice-core:136cqmin; }
 .tcg-art .hal-nameplate { font-size:calc(17 * var(--hal-u)); letter-spacing:.02em; }
 .tcg-art .jv-sch-hud { transform:translate(-50%, -50%) scale(var(--voice-fit, .3)); }
 .tcg-art .jv-arc-reactor { transform:translate(-50%, -50%) scale(calc(1.75 * var(--voice-fit, .3))); }
-.tcg-desc { margin:0 3.6cqi; font-family:'Inter', sans-serif; font-size:12px; letter-spacing:normal; line-height:1.4; min-height:2.8em; color:var(--c-text); opacity:.82; text-wrap:balance; }
-.tcg-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 3.6cqi 3.6cqi; }
-.tcg-no { font-family:'Inter', sans-serif; font-size:11px; letter-spacing:normal; color:var(--c-text); opacity:.7; font-variant-numeric:tabular-nums; }
+/* Its colors, set over the line between the art and the words. */
+.tcg-stones { position:relative; z-index:1; display:flex; justify-content:center; gap:1.4cqi; height:4.4cqi; margin:-2.2cqi auto; padding:0 2cqi; border-radius:999px; align-items:center; background:var(--c-bg); border:1px solid var(--c-rule); }
+.tcg-stones span { width:2.6cqi; height:2.6cqi; border:1px solid var(--c-edge); transform:rotate(45deg); }
+.tcg-text { margin:0 2.6cqi; padding:3.6cqi 3cqi 2cqi; border:1px solid var(--c-rule); border-top:0; border-radius:0 0 1.2cqi 1.2cqi; background:var(--c-tint); }
+.tcg-desc { margin:0; font-size:clamp(11px, 4cqi, 13px); font-style:italic; line-height:1.35; color:var(--c-text); text-wrap:balance; min-height:2.7em; display:grid; align-items:center; text-align:center; }
+.tcg-facts { margin:1.8cqi 0 0; font-size:clamp(10.5px, 3.7cqi, 12.5px); line-height:1.3; }
+.tcg-facts > div { display:flex; justify-content:space-between; gap:10px; padding:1.1cqi 0; border-top:1px solid var(--c-rule); }
+.tcg-facts dt { color:var(--c-text); opacity:.7; }
+.tcg-facts dd { margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; color:var(--c-text); }
+.tcg-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2.4cqi 2.6cqi 2.6cqi; }
+.tcg-no { display:inline-flex; align-items:center; gap:2cqi; font-size:clamp(11px, 3.7cqi, 12.5px); color:var(--c-text); font-variant-numeric:tabular-nums; }
+/* The seal: the mark on a disc of foil. */
+.tcg-seal { display:grid; place-items:center; width:8cqi; height:8cqi; border-radius:50%; color:var(--c-bg); background:conic-gradient(from calc(var(--ry, 0deg) * 14), var(--c-accent), color-mix(in srgb, var(--c-accent) 45%, #fff), var(--c-edge), var(--c-accent), color-mix(in srgb, var(--c-accent) 55%, #fff), var(--c-edge), var(--c-accent)); }
+.tcg-seal svg { width:5cqi; height:5cqi; }
+
+/* Each frame's pattern, from what the theme is about. */
+.tcg:is([data-theme-card="nice"], [data-theme-card="nice-dark"]) { --tex:repeating-radial-gradient(ellipse 60% 40% at 50% 42%, transparent 0 5px, rgba(255,255,255,.2) 5px 6px); }
+.tcg:is([data-theme-card="office"], [data-theme-card="office-dark"]) { --tex:repeating-linear-gradient(0deg, transparent 0 7px, rgba(255,255,255,.26) 7px 8px); }
+.tcg[data-theme-card="hal-9000"] { --tex:radial-gradient(rgba(0,0,0,.6) 32%, transparent 36%) 0 0 / 4px 4px; }
+.tcg[data-theme-card="grid"] { --tex:linear-gradient(rgba(255,255,255,.3) 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(90deg, rgba(255,255,255,.3) 1px, transparent 1px) 0 0 / 9px 9px; }
+.tcg[data-theme-card="matrix"] { --tex:repeating-linear-gradient(90deg, transparent 0 4px, rgba(0,10,0,.75) 4px 7px), repeating-linear-gradient(0deg, transparent 0 5px, rgba(0,10,0,.75) 5px 7px); }
+.tcg[data-theme-card="lcars"] { --tex:linear-gradient(#000 0 0) 0 23% / 100% 4px no-repeat, linear-gradient(#000 0 0) 0 52% / 100% 4px no-repeat, linear-gradient(#000 0 0) 0 78% / 100% 4px no-repeat, linear-gradient(#ff9966 0 23%, #cc99ff 23% 52%, #99ccff 52% 78%, #ffcc99 78%); }
+.tcg[data-theme-card="jarvis"] { --tex:repeating-conic-gradient(from 0deg at 50% 44%, transparent 0 2.4deg, rgba(255,255,255,.34) 2.4deg 3deg); }
+.tcg[data-theme-card="cyberpunk"] { --tex:repeating-linear-gradient(-45deg, rgba(0,0,0,.5) 0 7px, transparent 7px 14px); }
+.tcg[data-theme-card="rx-78-2"] { --tex:linear-gradient(135deg, #d63a3a 0 12%, transparent 12%), linear-gradient(-45deg, #e6b422 0 12%, transparent 12%), repeating-linear-gradient(0deg, transparent 0 46px, rgba(0,0,0,.55) 46px 48px), repeating-linear-gradient(90deg, transparent 0 46px, rgba(0,0,0,.55) 46px 48px); }
+.tcg[data-theme-card="16bit"] { --tex:repeating-conic-gradient(rgba(0,0,0,.38) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+
 .tcg .themes-use {
-  min-width:64px; padding:5px 14px; border:1px solid var(--c-accent); border-radius:999px; background:var(--c-accent); color:var(--c-on);
-  font-family:'Inter', sans-serif; font-size:12px; font-weight:500; letter-spacing:normal; line-height:1.4; cursor:pointer;
+  min-width:22cqi; padding:1.5cqi 4.6cqi; border:1px solid var(--c-accent); border-radius:999px; background:var(--c-accent); color:var(--c-on);
+  font-family:'Inter', sans-serif; font-size:clamp(12px, 4cqi, 14px); font-weight:500; letter-spacing:normal; line-height:1.4; cursor:pointer;
 }
 .tcg .themes-in-use { background:transparent; color:var(--c-text); }
 .themes-use:focus-visible { outline:2px solid var(--c-text, var(--accent)); outline-offset:2px; }
@@ -4931,12 +4966,6 @@ html:not([data-theme]) .app-main,
 }
 .tcg[data-tone="light"] .tcg-foil { mix-blend-mode:multiply; background:repeating-linear-gradient(115deg, transparent 0 9%, color-mix(in srgb, var(--c-accent) 16%, transparent) 15%, transparent 23%) var(--mx, 50%) var(--my, 50%) / 220% 220%; }
 .tcg.is-held .tcg-foil { opacity:.55; }
-/* Two to a row on a phone: the name, the core and the button. */
-@container tcg (max-width:200px) {
-  .tcg-desc { display:none; }
-  .tcg-face { gap:6px; }
-  .tcg .themes-use { min-width:56px; padding:5px 12px; }
-}
 @media (prefers-reduced-motion:reduce) { .tcg-face { transition:none; } }
 .theme-swatch { display:flex; align-items:flex-end; justify-content:flex-end; width:24px; height:24px; padding:3px; border:1px solid; border-radius:6px; }
 .theme-swatch span { display:block; width:9px; height:9px; border-radius:50%; }
@@ -8479,7 +8508,7 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 /* Toolbar: search, the counts and the view toggle */
 .intg-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px; }
 .intg-view-toggle { display:flex; gap:2px; }
-.integrations-stats:empty + .intg-view-toggle { margin-left:auto; }
+:is(.integrations-stats:empty + .intg-view-toggle, .page-head-actions > .intg-view-toggle:only-child) { margin-left:auto; }
 .intg-toolbar .intg-search { flex:1 1 240px; max-width:360px; }
 .intg-search .search-input { width:100%; }
 /* List view */

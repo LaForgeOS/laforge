@@ -27,20 +27,20 @@ const Theme = (() => {
 
   // All available themes — directly accessible from HUD dock and GUI editor
   const THEMES = [
-    // NICE — La Forge's own theme: light here, and dark, the default, below.
+    // La Forge's own theme (NICE is who answers in it): light here, and dark, the default, below.
     // Monochrome: black, white and grays only;
     // color appears only as indicator dots (--dot-* in theme.css). --accent
     // is ink, so CTAs, active nav and selection read black on white.
-    { id:'nice', name:'NICE', desc:'Plain black on white.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
+    { id:'nice', name:'La Forge', desc:'Plain black on white.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:true, accent:'#0a0a0a', preview:['#ffffff','#0a0a0a','#a3a3a3'],
       data:{ colors:{ '--bg':'#ffffff','--bg2':'#fafafa','--bg-alt':'#fafafa','--surface':'#ffffff','--surface2':'#f5f5f5','--border':'transparent','--border-hi':'#d4d4d4','--accent':'#0a0a0a','--accent2':'#262626','--text':'#0a0a0a','--fg':'#0a0a0a','--text-muted':'#525252','--text-dim':'#a3a3a3','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(255,255,255,0.92)','--panel-border':'transparent' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       // Voice — NICE's own, made on the device (LocalVoice): free to use,
       // with nothing sent to a server. `voice` is one of Phonon's catalog.
       voice:{ provider:'phonon', voice:'Delia', speed:1.0, label:'NICE' },
     },
-    // Dark variant of NICE. Same persona, same voice, same monochrome rule:
+    // Its dark half. Same persona, same voice, same monochrome rule:
     // surfaces flip to near-black and ink flips to near-white. The Themes
-    // page (#/themes) shows it beside NICE as "NICE dark".
-    { id:'nice-dark', name:'NICE', desc:'Plain white on black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
+    // page (#/themes) shows both as La Forge, with a sun and a moon.
+    { id:'nice-dark', name:'La Forge', desc:'Plain white on black.', persona:{ name:'NICE' }, chips:['Set up a project for my business','Recommend agents for marketing','What can NICE do for me?'], builtin:false, accent:'#fafafa', preview:['#0a0a0a','#fafafa','#737373'],
       data:{ colors:{ '--bg':'#0a0a0a','--bg2':'#141414','--bg-alt':'#141414','--surface':'#141414','--surface2':'#1f1f1f','--border':'rgba(255,255,255,0.08)','--border-hi':'#404040','--accent':'#fafafa','--accent2':'#e5e5e5','--text':'#fafafa','--fg':'#fafafa','--text-muted':'#a3a3a3','--text-dim':'#737373','--glow':'none','--glow-hi':'none','--panel-bg':'rgba(20,20,20,0.92)','--panel-border':'rgba(255,255,255,0.08)','--nav-bg':'rgba(10,10,10,0.92)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'phonon', voice:'Delia', speed:1.0, label:'NICE' },
     },
@@ -850,8 +850,8 @@ const NICE = (() => {
     btns.forEach(b => b.addEventListener('click', () => {
       const before = Theme.current();
       Theme.setMode(b.dataset.themeMode);
-      // The Themes page has a Match system switch of its own. A new theme
-      // redraws the page; one that already matched does not.
+      // The Themes page's list says which themes match the system. A new
+      // theme redraws the page; one that already matched does not.
       if (Theme.current() === before && Router.path() === '/themes') Router.refresh();
     }));
     document.addEventListener('nice:theme-change', paint);

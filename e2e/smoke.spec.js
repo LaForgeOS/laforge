@@ -1,4 +1,4 @@
-import { test, expect } from './test.js';
+import { test, expect, setTheme } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
 import { onlyAt, notOnPhone } from './devices.js';
 
@@ -610,7 +610,7 @@ test.describe('Dashboard', () => {
   test('the account button opens the account menu', async ({ page }) => {
     notOnPhone();
     await waitForApp(page);
-    await page.evaluate(() => { Theme.set('nice'); });
+    await setTheme(page, 'nice');
     const button = page.locator('#side-more-btn');
     const menu = page.locator('#side-popover');
     await expect(button).toContainText('Profile');

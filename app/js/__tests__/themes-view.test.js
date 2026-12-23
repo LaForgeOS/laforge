@@ -12,10 +12,10 @@ loadModule('lib/terminology.js');
 loadModule('views/themes.js');
 
 const THEMES = [
-  { id: 'nice', name: 'NICE', desc: 'Black on white.', builtin: true, preview: ['#ffffff', '#0a0a0a'],
+  { id: 'nice', name: 'La Forge', desc: 'Black on white.', builtin: true, preview: ['#ffffff', '#0a0a0a'],
     data: { colors: { '--bg': '#ffffff', '--text': '#0a0a0a', '--accent': '#0a0a0a' }, fonts: { '--font-h': "'Inter', sans-serif", '--font-b': "'Inter', sans-serif" } },
     voice: { label: 'NICE' } },
-  { id: 'nice-dark', name: 'NICE', desc: 'White on black.', builtin: false, preview: ['#0a0a0a', '#fafafa'],
+  { id: 'nice-dark', name: 'La Forge', desc: 'White on black.', builtin: false, preview: ['#0a0a0a', '#fafafa'],
     data: { colors: { '--bg': '#0a0a0a', '--text': '#fafafa', '--accent': '#fafafa' } } },
   { id: 'office', name: 'The Office', desc: 'Plain business.', builtin: true, preview: ['#f0f0f2', '#0F52BA'],
     data: { colors: { '--bg': '#f0f0f2', '--accent': '#0F52BA' } } },
@@ -42,11 +42,8 @@ beforeEach(() => {
 const card = (el, id) => el.querySelector(`.theme-card[data-theme-card="${id}"]`);
 
 describe('ThemesView', () => {
-  it('groups the themes and marks the one in use', async () => {
+  it('marks the one in use', async () => {
     const { el } = await mountView(ThemesView);
-    const sections = [...el.querySelectorAll('.themes-section[data-section]')].map(s => s.dataset.section);
-    expect(sections).toEqual(['laforge', 'work', 'scifi']);
-    expect(el.querySelector('[data-section="scifi"] [data-theme-card="matrix"]')).toBeTruthy();
     expect(card(el, 'nice').classList.contains('active')).toBe(true);
     expect(card(el, 'nice').querySelector('.themes-in-use')).toBeTruthy();
     expect(card(el, 'matrix').querySelector('.themes-in-use')).toBeNull();
@@ -54,8 +51,8 @@ describe('ThemesView', () => {
   });
 
   it('names a dark twin apart from its light one', () => {
-    expect(ThemesView.displayName(THEMES[0])).toBe('NICE');
-    expect(ThemesView.displayName(THEMES[1])).toBe('NICE dark');
+    expect(ThemesView.displayName(THEMES[0])).toBe('La Forge');
+    expect(ThemesView.displayName(THEMES[1])).toBe('La Forge dark');
     expect(ThemesView.displayName(THEMES[3])).toBe('The Matrix');
   });
 
@@ -79,14 +76,33 @@ describe('ThemesView', () => {
     expect([...art.querySelectorAll('use')].map(u => u.getAttribute('href'))).toEqual(['#card-matrix-clip', '#laforge-mark']);
   });
 
+  it('is one deck with no headings, and leaves Match system, light and dark to the menu', async () => {
+    const { el } = await mountView(ThemesView);
+    const deck = el.querySelector('.themes-grid');
+    expect([...deck.children].map(c => c.dataset.themeCard)).toEqual(['nice', 'nice-dark', 'office', 'matrix']);
+    expect(deck.querySelector('h2, h3')).toBeNull();
+    for (const page of [el, document]) expect(page.querySelector('.themes-auto-input, .themes-tone')).toBeNull();
+  });
+
+  it('says on each card only what the theme changes', async () => {
+    const { el } = await mountView(ThemesView);
+    const facts = (id) => Object.fromEntries([...card(el, id).querySelectorAll('.tcg-facts > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent]));
+    expect(facts('nice')).toMatchObject({ Voice: 'NICE', Says: 'Project and Lead' });
+    expect(facts('matrix')).toMatchObject({ Voice: 'Morpheus', Says: 'Spaceship and Captain' });
+    expect(facts('office').Says).toBe('Assignment');
+    const stones = [...card(el, 'nice').querySelectorAll('.tcg-stones span')].map(x => x.style.background);
+    expect(new Set(stones).size).toBe(stones.length);
+    expect(stones.length).toBeLessThanOrEqual(5);
+  });
+
   it('says light or dark with a sun or a moon, not in the name', async () => {
     const { el } = await mountView(ThemesView);
     const head = (id) => card(el, id).querySelector('.tcg-head');
-    expect(head('nice-dark').textContent.trim()).toBe('NICE');
+    expect(head('nice-dark').textContent.trim()).toBe('La Forge');
     expect(head('nice-dark').querySelector('use').getAttribute('href')).toBe('#icon-moon');
     expect(head('nice-dark').querySelector('svg').getAttribute('aria-label')).toBe('Dark');
     expect(head('nice').querySelector('use').getAttribute('href')).toBe('#icon-sun');
-    expect(card(el, 'nice-dark').querySelector('.themes-use').getAttribute('aria-label')).toBe('Use NICE dark');
+    expect(card(el, 'nice-dark').querySelector('.themes-use').getAttribute('aria-label')).toBe('Use La Forge dark');
   });
 
   it('puts the theme on with Use, or a click anywhere on the card, and opens the voice screen', async () => {
@@ -118,23 +134,6 @@ describe('ThemesView', () => {
     expect(Theme.set).toHaveBeenCalledTimes(1);
   });
 
-  it('shows Light and Dark as a sun and a moon', async () => {
-    const { el } = await mountView(ThemesView);
-    const q = (sel) => el.querySelector(sel) || document.querySelector(sel);
-    expect(q('.themes-tone [data-tone="light"] use').getAttribute('href')).toBe('#icon-sun');
-    expect(q('.themes-tone [data-tone="dark"] use').getAttribute('href')).toBe('#icon-moon');
-    expect(q('.themes-tone [data-tone="dark"]').getAttribute('aria-label')).toBe('Dark');
-  });
-
-  it('turns Match system on from the header switch', async () => {
-    const { el } = await mountView(ThemesView);
-    const sw = el.querySelector('.themes-auto-input') || document.querySelector('.themes-auto-input');
-    expect(sw.checked).toBe(false);
-    sw.checked = true;
-    sw.dispatchEvent(new window.Event('change', { bubbles: true }));
-    expect(Theme.setFollowSystem).toHaveBeenCalledWith(true);
-  });
-
   it('turns Match system off when the user picks the other half of a pair', async () => {
     Theme.followsSystem = () => true;
     const { el } = await mountView(ThemesView);
@@ -149,18 +148,6 @@ describe('ThemesView', () => {
     card(el, 'matrix').querySelector('.themes-use').click();
     expect(Theme.setFollowSystem).not.toHaveBeenCalled();
     expect(Theme.set).toHaveBeenCalledWith('matrix');
-  });
-
-  it('filters to light or dark themes', async () => {
-    const { el } = await mountView(ThemesView);
-    const tone = el.querySelector('.themes-tone [data-tone="light"]') || document.querySelector('.themes-tone [data-tone="light"]');
-    tone.click();
-    expect(card(el, 'nice').hidden).toBe(false);
-    expect(card(el, 'office').hidden).toBe(false);
-    expect(card(el, 'nice-dark').hidden).toBe(true);
-    expect(card(el, 'matrix').hidden).toBe(true);
-    expect(el.querySelector('[data-section="scifi"]').hidden).toBe(true);
-    expect(ThemesView.isDark(THEMES[3])).toBe(true);
   });
 
   it('sets the font', async () => {

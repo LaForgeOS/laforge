@@ -19,4 +19,14 @@ export const test = base.extend({
   },
 });
 
+/**
+ * Put a theme on and wait for the page to be drawn again in it. The old page
+ * fades out first, and until then a hover lands on a card about to go and
+ * focus is taken by the new page.
+ */
+export const setTheme = async (page, id) => {
+  await page.evaluate((t) => Theme.set(t), id);
+  await page.waitForFunction(() => !!Router.drawn());
+};
+
 export { expect };

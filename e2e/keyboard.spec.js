@@ -1,4 +1,4 @@
-import { test, expect } from './test.js';
+import { test, expect, setTheme } from './test.js';
 import { onlyAt } from './devices.js';
 
 /**
@@ -131,7 +131,7 @@ test('the theme cards keep their own look and one ring, in every theme', async (
   await page.locator('.tcg').first().waitFor();
   const themes = await page.evaluate(() => Theme.list().map(t => t.id));
   for (const id of themes) {
-    await page.evaluate((t) => Theme.set(t), id);
+    await setTheme(page, id);
     // A card pointed at leans; only the one in use has the ring.
     const other = page.locator(`.tcg:not(.active) .tcg-name`).nth(1);
     await other.hover();
@@ -163,7 +163,7 @@ test("the context ring's words open in the prompt's own row, on one line, in eve
   await ring.waitFor({ state: 'visible', timeout: 30000 });
   const themes = await page.evaluate(() => Theme.list().map(t => t.id));
   for (const id of themes) {
-    await page.evaluate((t) => Theme.set(t), id);
+    await setTheme(page, id);
     const at = () => page.evaluate(() => {
       const box = (q) => document.querySelector(q).getBoundingClientRect();
       const words = document.querySelector('.nc-ctx-text > span');
@@ -181,5 +181,25 @@ test("the context ring's words open in the prompt's own row, on one line, in eve
       await expect.poll(async () => (await at()).shown, { message: `${id} hovered` }).toBe(true);
       expect({ id, ...(await at()) }).toEqual({ id, ...rest, inRow: true, shown: true });
     }).toPass({ timeout: 15000 });
+  }
+});
+
+test('on a phone the theme cards are stacked, one to a row, the width of the page', async ({ page }) => {
+  onlyAt('desktop');
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.goto('./#/themes');
+  await ready(page);
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator('.tcg').first().waitFor();
+    await expect.poll(() => page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.tcg')].map(c => c.getBoundingClientRect());
+      const page_ = document.querySelector('.themes-wrap').getBoundingClientRect();
+      return {
+        rows: new Set(cards.map(c => Math.round(c.top))).size, cards: cards.length,
+        fill: cards.every(c => Math.abs(c.left - page_.left) <= 1 && Math.abs(c.right - page_.right) <= 1),
+        scrollsSideways: document.documentElement.scrollWidth > innerWidth,
+      };
+    })).toEqual({ rows: 12, cards: 12, fill: true, scrollsSideways: false });
   }
 });

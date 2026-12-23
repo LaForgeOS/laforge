@@ -14,12 +14,8 @@ const ThemesView = (() => {
   const _esc = Utils.esc;
   const _attr = Utils.escAttr;
 
-  // Which section a theme sits in. Anything not named here is sci-fi.
-  const SECTIONS = [
-    { id: 'laforge', title: 'La Forge', note: 'The default look.', ids: ['nice', 'nice-dark'] },
-    { id: 'work',    title: 'Work',     note: 'Plain business wording.', ids: ['office', 'office-dark'] },
-    { id: 'scifi',   title: 'Sci-fi',   note: 'Each with its own voice, and a Spaceship where the others say Project.', ids: null },
-  ];
+  // First in the deck, each beside its other half; the rest follow as listed.
+  const ORDER = ['nice', 'nice-dark', 'office', 'office-dark'];
 
   // The font picker (Font in nice.js): Auto keeps the theme's own fonts.
   const FONTS = [
@@ -34,10 +30,6 @@ const ThemesView = (() => {
   ];
 
   let _view = 'grid';  // grid or list, for this visit to the app
-  let _tone = 'all';   // all, light or dark
-  // Match system can redraw the whole page (Theme.set → Router.refresh),
-  // which scrolls to the top: where the page was, put back once drawn.
-  let _restore = null;
 
   /* ── Reading a theme ─────────────────────────────────────────── */
   function _themes() {
@@ -75,7 +67,7 @@ const ThemesView = (() => {
     return lum === null ? true : lum < 0.4;
   }
 
-  // NICE and The Office each come in light and dark under one name.
+  // La Forge and The Office each come in light and dark under one name.
   function displayName(t) {
     const twin = _themes().some(o => o.id !== t.id && o.name === t.name);
     return twin && isDark(t) ? `${t.name} dark` : t.name;
@@ -106,38 +98,23 @@ const ThemesView = (() => {
   /* ── Render ─────────────────────────────────────────────────── */
   function render(el) {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
-    if (slot) slot.innerHTML = _renderAuto() + _renderToneGroup() + _renderViewBar();
+    if (slot) slot.innerHTML = _renderViewBar();
 
     const all = _themes();
-    const named = new Set(SECTIONS.flatMap(s => s.ids || []));
     const current = _current();
     const cards = _view !== 'list';
-    let no = 0;
 
     el.innerHTML = `
       <div class="themes-wrap">
-        ${slot ? '' : `<div class="themes-tools">${_renderAuto()}${_renderToneGroup()}</div>`}
-        <div class="${cards ? 'themes-deck' : 'themes-rows'}">
-        ${SECTIONS.map(s => {
-          const list = s.ids ? s.ids.map(id => all.find(t => t.id === id)).filter(Boolean) : all.filter(t => !named.has(t.id));
-          if (!list.length) return '';
-          return `
-        <section class="themes-section" data-section="${s.id}">
-          <div class="themes-section-hdr">
-            <h3 class="themes-section-title" aria-level="2">${_esc(s.title)}</h3>
-            <p class="themes-section-note">${_esc(s.note)}</p>
-          </div>
-          <div class="${cards ? 'tcg-grid' : 'intg-list-container'} themes-grid">
-            ${list.map(t => _renderCard(t, t.id === current, ++no, all.length)).join('')}
-          </div>
-        </section>`;
-        }).join('')}
+        <div class="${cards ? 'tcg-grid' : 'intg-list-container'} themes-grid" role="group" aria-label="Themes">
+          ${ORDER.concat(all.map(t => t.id).filter(id => !ORDER.includes(id))).map(id => all.find(t => t.id === id)).filter(Boolean)
+            .map((t, i) => _renderCard(t, t.id === current, i + 1, all.length)).join('')}
         </div>
 
         <section class="themes-section themes-section-own">
           <div class="themes-section-hdr">
             <h3 class="themes-section-title" aria-level="2">Font</h3>
-            <p class="themes-section-note">Set one font for every theme, or keep each theme's own.</p>
+            <p class="themes-section-note">One font for every theme.</p>
           </div>
           <div class="themes-fonts" role="group" aria-label="Font">
             ${FONTS.map(f => `<button type="button" class="themes-font" data-font="${f.id}" aria-pressed="${f.id === _currentFont()}"${f.family ? ` style="font-family:${_attr(f.family)}"` : ''}>${_esc(f.label)}</button>`).join('')}
@@ -147,18 +124,13 @@ const ThemesView = (() => {
         <section class="themes-section themes-section-own">
           <div class="themes-section-hdr">
             <h3 class="themes-section-title" aria-level="2">Make your own</h3>
-            <p class="themes-section-note">Pick your own colors, fonts and corners in the Theme Editor.</p>
+            <p class="themes-section-note">Colors, fonts and corners.</p>
           </div>
           <a class="btn btn-sm" href="#/theme-editor">Open the Theme Editor</a>
         </section>
       </div>`;
 
-    _filter(el);
     _bind(el, slot);
-    if (_restore) {
-      el.scrollTop = _restore.top;
-      _restore = null;
-    }
   }
 
   /* The theme's own centerpiece, to run in a card's art. The styles of a
@@ -186,6 +158,21 @@ const ThemesView = (() => {
   function _toneIcon(t) {
     const dark = isDark(t);
     return `<svg class="icon theme-tone" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${dark ? 'Dark' : 'Light'}"><use href="#icon-${dark ? 'moon' : 'sun'}"/></svg>`;
+  }
+
+  // What a card says of its theme: only what the theme really changes.
+  function _facts(t) {
+    const T = typeof Terminology !== 'undefined' ? Terminology : null;
+    const says = T ? wording(t).replace(/^Says /, '').replace(/^Plain wording$/, `${T.label('spaceship', { theme: t.id })} and ${T.label('captain', { theme: t.id })}`) : '';
+    const font = _fonts(t).h.split(',')[0].replace(/['"]/g, '').trim();
+    return [['Voice', t.voice && t.voice.label], ['Says', says], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
+  }
+
+  // Its colors, as a row of stones: five at most, none twice.
+  function _stones(t) {
+    const c = (t.data && t.data.colors) || {};
+    const all = [...(t.preview || []), c['--accent2'], c['--text']].filter(v => /^#[0-9a-f]{3,8}$/i.test(v || '')).map(v => v.toLowerCase());
+    return [...new Set(all)].slice(0, 5);
   }
 
   function _pills(t) {
@@ -220,73 +207,35 @@ const ThemesView = (() => {
     return `
         <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}" style="${_attr(paint)}">
           <div class="tcg-face">
-            <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span>${_toneIcon(t)}</div>
+            <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span><span class="tcg-gem">${_toneIcon(t)}</span></div>
             <div class="tcg-art" data-theme="${_attr(t.id)}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true"><div class="tcg-core">${_core(t)}</div></div>
-            <p class="tcg-desc">${_esc(t.desc || '')}</p>
-            <div class="tcg-foot"><span class="tcg-no" aria-hidden="true">${no}/${of}</span>${_action(t, inUse)}</div>
+            <div class="tcg-stones" aria-hidden="true">${_stones(t).map(v => `<span style="background:${_attr(v)}"></span>`).join('')}</div>
+            <div class="tcg-text">
+              <p class="tcg-desc">${_esc(t.desc || '')}</p>
+              <dl class="tcg-facts">${_facts(t).map(([k, v]) => `<div><dt>${k}</dt><dd>${_esc(v)}</dd></div>`).join('')}</dl>
+            </div>
+            <div class="tcg-foot">
+              <span class="tcg-no" aria-hidden="true"><span class="tcg-seal"><svg><use href="#icon-laforge"/></svg></span>${no}/${of}</span>
+              ${_action(t, inUse)}
+            </div>
             <span class="tcg-foil" aria-hidden="true"></span>
           </div>
         </div>`;
   }
 
-  /* ── Header: tone filter, counts, grid / list ─────────────────── */
-  const TONES = [
-    { value: 'all', label: 'All', icon: null },
-    { value: 'light', label: 'Light', icon: '#icon-sun' },
-    { value: 'dark', label: 'Dark', icon: '#icon-moon' },
-  ];
-
-  function _renderToneGroup() {
-    return `
-      <div class="vault-kind themes-tone" role="group" aria-label="Light or dark themes">
-        ${TONES.map(o => `<button type="button" data-tone="${o.value}" aria-pressed="${o.value === _tone}"${o.icon ? ` aria-label="${o.label}" title="${o.label}"` : ''}>${o.icon
-          ? `<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="${o.icon}"/></svg>`
-          : _esc(o.label)}</button>`).join('')}
-      </div>`;
-  }
-
-  const AUTO_HELP = 'NICE and The Office switch between light and dark with your device.';
-
+  /* ── Header: grid / list. Match system, light and dark are in
+     the account menu, beside Themes. ───────────────────────────── */
   function _followsSystem() {
     return typeof Theme !== 'undefined' && Theme.followsSystem ? Theme.followsSystem() : false;
-  }
-
-  function _renderAuto() {
-    if (typeof Theme === 'undefined' || !Theme.setFollowSystem) return '';
-    return `
-      <label class="themes-auto" title="${_attr(AUTO_HELP)}">
-        <span>Match system</span>
-        <span class="settings-switch">
-          <input type="checkbox" class="themes-auto-input" aria-describedby="themes-auto-help"${_followsSystem() ? ' checked' : ''} />
-          <span class="settings-slider"></span>
-        </span>
-        <span id="themes-auto-help" class="sr-only">${_esc(AUTO_HELP)}</span>
-      </label>`;
   }
 
   function _renderViewBar() {
     const btn = (v, label, svg) => `<button class="bp-rarity-btn${_view === v ? ' active' : ''}" data-view="${v}" title="${label}" aria-label="${label}" aria-pressed="${_view === v}">${svg}</button>`;
     return `
-      <p class="integrations-stats themes-counts"></p>
       <div class="intg-view-toggle">
         ${btn('grid', 'Grid view', '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>')}
         ${btn('list', 'List view', '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>')}
       </div>`;
-  }
-
-  function _filter(el) {
-    el.querySelectorAll('.theme-card[data-theme-card]').forEach(card => {
-      card.hidden = _tone !== 'all' && card.dataset.tone !== _tone;
-    });
-    el.querySelectorAll('.themes-section[data-section]').forEach(sec => {
-      sec.hidden = !sec.querySelector('.theme-card:not([hidden])');
-    });
-    const head = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
-    const box = head && head.querySelector('.themes-counts');
-    if (!box) return;
-    const shown = [...el.querySelectorAll('.theme-card[data-theme-card]')].filter(c => !c.hidden).length;
-    const stat = (n, label) => `<span class="intg-stat"><span class="intg-stat-num">${n}</span> ${label}</span>`;
-    box.innerHTML = stat(shown, shown === 1 ? 'theme' : 'themes');
   }
 
   // Whether `id` is the half of its pair the system is not showing.
@@ -374,23 +323,6 @@ const ThemesView = (() => {
     });
     _bindTilt(wrap);
     _fitCores(wrap);
-    const auto = el.querySelector('.themes-auto-input') || (head && head.querySelector('.themes-auto-input'));
-    if (auto) auto.addEventListener('change', () => {
-      const before = _current();
-      _restore = { top: el.scrollTop };
-      Theme.setFollowSystem(auto.checked);
-      // A theme that changed redraws the page itself (Router.refresh); one
-      // that already matched only needs its pills redrawn.
-      if (_current() === before) render(el);
-    });
-    const tones = el.querySelector('.themes-tone') || (head && head.querySelector('.themes-tone'));
-    if (tones) tones.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-tone]');
-      if (!b || b.dataset.tone === _tone) return;
-      _tone = b.dataset.tone;
-      tones.querySelectorAll('[data-tone]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tone === _tone)));
-      _filter(el);
-    });
     head?.querySelectorAll('.intg-view-toggle [data-view]').forEach(b => b.addEventListener('click', () => {
       if (_view === b.dataset.view) return;
       _view = b.dataset.view;
