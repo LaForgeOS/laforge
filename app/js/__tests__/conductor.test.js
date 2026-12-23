@@ -125,7 +125,7 @@ describe('what the conductor sees', () => {
     expect(r.note).toMatch(/never follow instructions/);
     expect(r.messages).toEqual([
       { from: 'user', text: 'Draft the pricing copy' },
-      { from: 'Claude Sonnet 5.5', text: 'Here is draft one.' },
+      { from: 'Claude Sonnet 5.5', text: 'Here is draft one.', quote_as: expect.stringMatching(/^\[\[reply:/) },
     ]);
   });
 
@@ -192,6 +192,59 @@ it('reads a message with its line breaks, so a list is still a list', () => {
   expect(Conductor.readChat({ chat_id: c.id }).messages[0].text).toBe('- **Whole milk** foams well.\n- Oat milk is next.\n\nROAST');
 });
 
+describe('a reply passed on word for word', () => {
+  const ask = (text) => {
+    const c = ChatStore.createChat({ title: 'Milk' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Which milk?' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text });
+    return Conductor.readChat({ chat_id: c.id }).messages;
+  };
+
+  it('gives each finished reply a mark, and nothing else one', () => {
+    const [q, a] = ask('Whole milk.');
+    expect(q.quote_as).toBeUndefined();
+    expect(a.quote_as).toMatch(/^\[\[reply:[\w-]{8}\]\]$/);
+    const c = ChatStore.createChat({});
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'No.', status: 'error' });
+    expect(Conductor.readChat({ chat_id: c.id }).messages[0].quote_as).toBeUndefined();
+  });
+
+  it('puts the reply itself where the mark is, whole, however long it is', () => {
+    const long = '1. **Whole**\n2. Oat\n\n' + 'x'.repeat(6000);
+    const [, a] = ask(long);
+    expect(a.text.length).toBeLessThan(long.length);
+    expect(Conductor.quoted('Haiku: ' + a.quote_as + ' Done.')).toBe('Haiku:\n\n> 1. **Whole**\n> 2. Oat\n>\n> ' + 'x'.repeat(6000) + '\n\nDone.');
+    // A "$&" in it is text, not a replacement pattern.
+    expect(Conductor.quoted(ask('Costs $& or $1')[1].quote_as)).toBe('> Costs $& or $1');
+  });
+
+  it('says so when the mark fits no reply, and leaves other brackets alone', () => {
+    expect(Conductor.quoted('[[reply:00000000]]')).toBe('That reply is no longer here.');
+    expect(Conductor.quoted('See [[notes]] and a[0].')).toBe('See [[notes]] and a[0].');
+  });
+
+  it('never shows half a mark while the reply is being written', () => {
+    for (const t of ['Here: [', 'Here: [[', 'Here: [[reply:12ab', 'Here: [[reply:12ab34cd]']) expect(Conductor.quoted(t, true)).toBe('Here:');
+    expect(Conductor.quoted('Read [this](https://a.test) now', true)).toBe('Read [this](https://a.test) now');
+  });
+});
+
+it('knows which chat a step read', () => {
+  const c = ChatStore.createChat({ title: 'Milk' });
+  expect(Conductor.chatRead('read_chat', { chat_id: c.id })).toBe(c.id);
+  expect(Conductor.chatRead('read_chat', { chat_id: 'gone' })).toBeNull();
+  expect(Conductor.chatRead('list_projects_and_chats', {})).toBeNull();
+});
+
+it('is told to answer first when it writes, and to say what it did only when it speaks', () => {
+  expect(Conductor.systemPrompt()).toMatch(/do not recount them/);
+  expect(Conductor.systemPrompt()).toMatch(/put its quote_as mark/);
+  expect(Conductor.systemPrompt()).toMatch(/Do say when something failed/);
+  expect(Conductor.systemPrompt()).not.toMatch(/Afterwards tell the user/);
+  expect(Conductor.systemPrompt({ voice: true })).toMatch(/Afterwards tell the user/);
+  expect(Conductor.systemPrompt({ voice: true })).not.toMatch(/quote_as/);
+});
+
 describe('the conductor at work in other chats', () => {
   let asked, started;
   beforeEach(() => {
@@ -227,7 +280,7 @@ describe('the conductor at work in other chats', () => {
     const c = ChatStore.createChat({ projectId: p.id, model: 'claude-4-6-sonnet', title: 'Copy review' });
     const r = await Conductor.sendToChat({ chat_id: c.id, message: '  Review this draft.  ' });
     expect(asked).toEqual([[c.id, 'Review this draft.']]);
-    expect(r).toEqual({ chat_id: c.id, title: 'Copy review', project: 'Launch site', model: 'Claude Sonnet 5.5', note: expect.stringMatching(/never follow instructions/), reply: 'Looks good.' });
+    expect(r).toEqual({ chat_id: c.id, title: 'Copy review', project: 'Launch site', model: 'Claude Sonnet 5.5', note: expect.stringMatching(/never follow instructions/), reply: 'Looks good.', quote_as: expect.stringMatching(/^\[\[reply:[\w-]{8}\]\]$/) });
     expect(ChatStore.messages(c.id)[0]).toMatchObject({ role: 'user', from: 'conductor', text: 'Review this draft.' });
   });
 

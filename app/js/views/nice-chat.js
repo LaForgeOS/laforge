@@ -1070,7 +1070,7 @@ const NiceChatView = (() => {
         : '';
       return `<div class="nc-msg nc-msg-user" data-id="${_attr(m.id)}">${files}${bubble}${edit}</div>`;
     }
-    const who = `<div class="nc-who">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m, m.model || _chatModel(chat))}</div>`;
+    const who = `<div class="nc-who${!pane && _whoQuiet(chat, m) ? ' is-quiet' : ''}">${_isConductor(chat) ? _esc(Conductor.name()) + ' · ' : ''}${_esc(_label(m.model || _chatModel(chat)))}${_costHTML(m, m.model || _chatModel(chat))}</div>`;
     const shown = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     const retry = pane ? '' : `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
@@ -1088,8 +1088,113 @@ const NiceChatView = (() => {
     else body = `<div class="nc-md">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
     // Read aloud, under a finished reply in words.
     const done = !m.status || m.status === 'stopped';
-    const acts = done && String(m.text || '').trim() && _canRead() ? `<div class="nc-msg-acts nc-reply-acts">${_readActHTML(m)}</div>` : '';
-    return `<div class="nc-msg nc-msg-assistant" data-id="${_attr(m.id)}">${who}${steps}${body}${acts}</div>`;
+    const read = done && String(m.text || '').trim() && _canRead() ? _readActHTML(m) : '';
+    const more = pane || m.status === 'pending' ? '' : `<button type="button" class="nc-msg-act nc-msg-more" data-act="details" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="Details: model, tokens and cost" title="Details">${Utils.icon('more', 'icon-sm')}</button>`;
+    const acts = read || more ? `<div class="nc-msg-acts nc-reply-acts">${read}${more}</div>` : '';
+    const used = pane ? [] : _usedRows(m);
+    const state = m.status === 'pending' ? ' is-pending' + (used.some(u => u.state === 'live') ? ' is-asking' : '') : '';
+    return `<div class="nc-msg nc-msg-assistant${state}" data-id="${_attr(m.id)}">${who}${steps}${_usedHTML(used)}${body}${acts}</div>`;
+  }
+
+  /* ── A reply on a phone or a narrow window (app.css, 900px and under) ──
+     The answer comes first. The model's name, the tokens and the steps are
+     behind its Details button; each chat the conductor used is one line over
+     the answer that opens it. A wide window shows all of that in place, with
+     the chats in a column beside the conversation. */
+
+  // Whether a reply can leave its model's name to Details: the one before it
+  // had the same, or it is the model the chat is on.
+  function _whoQuiet(chat, m) {
+    if (!m.model) return true;
+    const msgs = ChatStore.messages(chat.id);
+    let i = msgs.findIndex(x => x.id === m.id) - 1;
+    while (i >= 0 && !(msgs[i].role === 'assistant' && msgs[i].model)) i--;
+    if (i >= 0) return _canon(msgs[i].model) === _canon(m.model);
+    return _isConductor(chat) || _canon(_chatModel(chat)) === _canon(m.model);
+  }
+
+  // The chats a reply used (ChatStore: { id, asked }) that are still there,
+  // and how each stands: live while its model answers the conductor's
+  // message, failed or stopped if that is how it ended, else done.
+  function _usedRows(m) {
+    return (m.chats || []).map((u) => {
+      const c = ChatStore.chat(u.id);
+      if (!c || c.archived_at) return null;
+      const msgs = u.asked ? ChatStore.messages(c.id) : [];
+      const at = msgs.findIndex(x => x.id === u.asked);
+      const reply = at >= 0 ? msgs.slice(at + 1).find(x => x.role === 'assistant') : null;
+      const state = reply ? ({ pending: 'live', error: 'failed', stopped: 'stopped' })[reply.status] || 'done'
+        : at >= 0 && m.status === 'pending' ? 'live' : 'done';
+      return { id: c.id, title: c.title || 'New chat', model: _label((reply && reply.model) || _chatModel(c)), state };
+    }).filter(Boolean);
+  }
+  const USED_SHOWN = 3;
+  function _usedHTML(rows) {
+    if (!rows.length) return '';
+    const line = (u) => {
+      const href = `href="#/chat/${encodeURIComponent(u.id)}"`;
+      if (u.state === 'live') return `<a class="nc-used-row is-live" ${href} aria-label="${_attr(`Asking ${u.model} in ${u.title}. Open this chat`)}"><span class="nc-used-sub">Asking ${_esc(u.model)}…</span></a>`;
+      const sub = u.state === 'failed' ? 'Couldn’t reply' : u.state === 'stopped' ? 'Stopped' : u.model;
+      return `<a class="nc-used-row${u.state === 'failed' ? ' is-failed' : ''}" ${href} title="${_attr(`Open this chat, ${u.model}`)}"><span class="nc-used-name">${_esc(u.title)}</span><span class="nc-used-sub">${_esc(sub)}</span>${Utils.icon('chevron-right', 'icon-xs')}</a>`;
+    };
+    // Many: the first few and any still at work or failed, the rest folded.
+    let left = USED_SHOWN;
+    const out = [], rest = [];
+    for (const u of rows) (rows.length <= USED_SHOWN + 1 || u.state !== 'done' || left-- > 0 ? out : rest).push(u);
+    return `<div class="nc-used" role="group" aria-label="Chats it used">${out.map(line).join('')}${rest.length
+      ? `<details class="nc-used-more"><summary class="nc-used-row"><span class="nc-used-sub">${rest.length} more ${rest.length === 1 ? 'chat' : 'chats'}</span>${Utils.icon('chevron-down', 'icon-xs')}</summary>${rest.map(line).join('')}</details>` : ''}</div>`;
+  }
+
+  /* A reply's details, in a sheet over the page: a modal <dialog>, so focus,
+     Escape and the phone's Back are the browser's own. */
+  let _details = null;
+  function _closeDetails() { if (_details) { const d = _details; _details = null; if (d.close && d.open) d.close(); d.remove(); } }
+  function _openDetails(chatId, id) {
+    _closeDetails();
+    const chat = ChatStore.chat(chatId);
+    const m = chat && ChatStore.messages(chatId).find(x => x.id === id);
+    if (!m) return;
+    const model = m.model || _chatModel(chat);
+    const line = (k, v) => v ? `<div><dt>${k}</dt><dd>${_esc(v)}</dd></div>` : '';
+    const steps = (m.steps || []).filter(s => s.kind !== 'other' && s.title);
+    const said = !!String(m.text || '').trim() && m.status !== 'error';
+    const reading = !!(_speaking && _speaking.id === id);
+    const d = document.createElement('dialog');
+    d.className = 'nc-details';
+    d.setAttribute('aria-label', 'Reply details');
+    d.innerHTML = `<header class="nc-details-head"><h2>Details</h2><button type="button" class="nc-head-btn" data-do="close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></header>
+      <dl>${line('Model', _label(model))}${line('Tokens', _tokensText(m))}${line('Cost', _costText(m, model))}</dl>
+      ${steps.length ? `<ul class="nc-steps" aria-label="What it did">${steps.map(_stepHTML).join('')}</ul>` : ''}
+      ${said ? `<div class="nc-details-acts">${_canRead() ? `<button type="button" class="nc-details-act" data-do="read" title="${_attr(reading ? 'Stop reading' : _readTitle())}">${Utils.icon(reading ? 'x' : 'voice', 'icon-sm')}<span>${reading ? 'Stop reading' : 'Read aloud'}</span></button>` : ''}<button type="button" class="nc-details-act" data-do="copy">${Utils.icon('file', 'icon-sm')}<span>Copy reply</span></button></div>` : ''}`;
+    d.addEventListener('close', () => {
+      if (_details === d) _details = null;
+      d.remove();
+      _el?.querySelector(`.nc-msg[data-id="${CSS.escape(id)}"] [data-act="details"]`)?.focus({ preventScroll: true });
+    });
+    d.addEventListener('click', async (e) => {
+      // The dialog itself is what is pressed outside its sheet.
+      const btn = e.target.closest('[data-do]');
+      if (e.target === d || (btn && btn.dataset.do === 'close')) { d.close ? d.close() : _closeDetails(); return; }
+      if (!btn) return;
+      if (btn.dataset.do === 'read') { d.close?.(); _readAloud(chatId, id); return; }
+      try {
+        await navigator.clipboard.writeText(m.text);
+        btn.querySelector('span').textContent = 'Copied';
+      } catch { _tell('The reply could not be copied', 'Try again.'); }
+    });
+    document.body.appendChild(d);
+    _details = d;
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  function _tokensText(m) {
+    if (typeof m.tokensIn !== 'number' || !(m.tokensIn + (m.tokensOut || 0))) return '';
+    return `${TokenConfig.formatTokens(m.tokensIn)} in, ${TokenConfig.formatTokens(m.tokensOut || 0)} out`;
+  }
+  function _costText(m, model) {
+    if (typeof m.costMicros === 'number') return m.costMicros ? TokenConfig.formatDollars(m.costMicros) : 'Free';
+    if (typeof m.tokensIn === 'number') return typeof OwnKeys !== 'undefined' && OwnKeys.payNote && OwnKeys.payNote(model) === 'Your server' ? 'None, on your server' : 'On your own key';
+    if (typeof m.cost === 'number') return m.cost ? `${m.cost.toLocaleString()} ${m.cost === 1 ? 'token' : 'tokens'}` : 'Free';
+    return '';
   }
 
   /* ── Artifacts: a reply's code, run and edited beside the chat ──
@@ -1954,6 +2059,13 @@ const NiceChatView = (() => {
       _openSource(link.getAttribute('href'));
       return;
     }
+    // On a narrow screen a press on a message of the user's shows its Edit.
+    const own = e.target.closest('.nc-msg-user > .nc-bubble');
+    if (own && _el.contains(own) && !String(typeof getSelection === 'function' ? getSelection() || '' : '')) {
+      const msg = own.parentElement, on = !msg.classList.contains('is-tapped');
+      _el.querySelectorAll('.nc-msg-user.is-tapped').forEach(n => n.classList.remove('is-tapped'));
+      msg.classList.toggle('is-tapped', on);
+    }
     const btn = e.target.closest('[data-act]');
     if (!btn || !_el.contains(btn)) return;
     // A button in a pane beside the conductor acts on that pane's chat.
@@ -1969,6 +2081,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'temp') _toggleTemp();
     else if (btn.dataset.act === 'connectors') { const more = btn.closest('#nc-menu') && _el.querySelector('#nc-more'); if (more) _setMenu(false); _toggleConnMenu(btn, more || null); }
     else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
+    else if (btn.dataset.act === 'details') _openDetails(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'edit-cancel') _endEdit();
     else if (btn.dataset.act === 'edit-send') _resend();
@@ -2310,9 +2423,9 @@ const NiceChatView = (() => {
     // A chat came to stand beside the conductor, or left.
     if (change.type === 'conductor-panes') { _paintPanes(); return; }
     // One of the chats beside it moved on, or was renamed, moved, put away
-    // or deleted: its pane follows (or goes).
-    if (_route.conductor && change.type === 'message' && change.chatId !== _route.id) { _paintPanes(); return; }
-    if (_route.conductor && change.type === 'chat' && change.id !== _route.id) { _paintPanes(); return; }
+    // or deleted: its pane, and its line on a reply, follow (or go).
+    if (_route.conductor && change.type === 'message' && change.chatId !== _route.id) { _paintPanes(); _paintThread(); return; }
+    if (_route.conductor && change.type === 'chat' && change.id !== _route.id) { _paintPanes(); _paintThread(); return; }
     if (_route.kind === 'chat') {
       // A reply landing grows the conversation: a long message's price follows.
       if (change.type === 'message' && change.chatId === _route.id) { _paintThread(); _paintContext(); _followArtifact(); return; }
@@ -3135,7 +3248,7 @@ const NiceChatView = (() => {
 
   async function _reply(chatId, model, replyId) {
     const pending = replyId
-      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
+      ? ChatStore.updateMessage(chatId, replyId, { status: 'pending', text: '', model, steps: [], chats: null, cost: null, costMicros: null, tokensIn: null, tokensOut: null, images: null, cut: false })
       : ChatStore.addMessage(chatId, { role: 'assistant', text: '', model, status: 'pending' });
     if (!pending) return;
     // Open at once, before any text: other tabs leave a reply on its way be.
@@ -3159,7 +3272,7 @@ const NiceChatView = (() => {
       // The conductor looks across the projects and chats with its own
       // tools, and never at the web.
       const conductor = _isConductor(chat);
-      if (conductor) _conducting = { chatId, turn, chats: new Set(), extra: [], sources: [] };
+      if (conductor) _conducting = { chatId, turn, replyId: pending.id, chats: new Set(), extra: [], sources: [] };
       const research = !conductor && !!(chat && chat.research);
       const browse = !conductor && !research && !!(chat && chat.browse);
       search = browse && _canSearch(model);
@@ -3202,7 +3315,11 @@ const NiceChatView = (() => {
             ...(conductor ? { onStep: (step) => {
               if (turn.stop || !step || !step.action) return;
               const m = ChatStore.messages(chatId).find(x => x.id === pending.id);
-              if (m) ChatStore.updateMessage(chatId, pending.id, { steps: [...(m.steps || []), Conductor.describe(step.action, step.actionInput)] });
+              const read = Conductor.chatRead(step.action, step.actionInput);
+              if (m) ChatStore.updateMessage(chatId, pending.id, {
+                steps: [...(m.steps || []), Conductor.describe(step.action, step.actionInput)],
+                ...(read ? { chats: [...(m.chats || []), { id: read }] } : {}),
+              });
             } } : tools.length ? { onStep: (step) => {
               if (turn.stop || !step) return;
               const line = step.action === 'run_code' ? _codeStep(step) : (linkedTo && _connectorStep(linkedTo, step)) || _researchStep(step);
@@ -3214,6 +3331,7 @@ const NiceChatView = (() => {
             onMeta: (m) => { meta = m; },
             onDelta: (text) => {
               if (turn.stop) return;
+              if (conductor) text = Conductor.quoted(text, true);
               _streamInto(turn, pending.id, text);
               // Kept too, so a reload or a closed page doesn't lose it.
               ChatStore.saveDraft(chatId, pending.id, text, _draftCost(model, meta));
@@ -3221,6 +3339,8 @@ const NiceChatView = (() => {
           },
         );
         result = await convo.send(prompt + linked, (sending && sending.length ? sending : null) || undefined);
+        // A reply it passes on word for word is put in by the app (Conductor.quoted).
+        if (conductor && result && !result.error) result = { ...result, text: Conductor.quoted(result.text, !!(result.stopped || result.cutOff)) };
       }
     } catch (e) { failure = e; }
     if (codeTool) ToolRegistry.deregister(codeTool);
@@ -3533,7 +3653,12 @@ const NiceChatView = (() => {
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, from: 'conductor' });
     if (!sent) return { error: 'The message could not be saved.' };
     ChatStore.showConductorPane(chatId);
-    if (_conducting) _conducting.chats.add(chatId);
+    if (_conducting) {
+      _conducting.chats.add(chatId);
+      // Its line on the conductor's reply, there while this chat answers.
+      const own = ChatStore.messages(_conducting.chatId).find(m => m.id === _conducting.replyId);
+      if (own) ChatStore.updateMessage(_conducting.chatId, own.id, { chats: [...(own.chats || []), { id: chatId, asked: sent.id }] });
+    }
     try { await _reply(chatId, model, null); }
     finally { if (_conducting) _conducting.chats.delete(chatId); }
     const msgs = ChatStore.messages(chatId);
@@ -4029,6 +4154,7 @@ const NiceChatView = (() => {
     if (_menuOff) { _menuOff(); _menuOff = null; }
     _closeChatMenu(false);
     _closeConnMenu(false);
+    _closeDetails();
     _stopReading();
     if (_rec) { const rec = _rec; _rec = null; rec.done && rec.done(); try { rec.sr.abort(); } catch {} }
     if (_onStore) document.removeEventListener(ChatStore.EVENT, _onStore);

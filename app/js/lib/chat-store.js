@@ -579,6 +579,20 @@ const ChatStore = (() => {
     ...(s && typeof s.output === 'string' && s.output ? { output: s.output.slice(0, 3000) } : {}),
   }));
 
+  // The chats the conductor read or wrote in for a reply, one entry each, in
+  // the order it came to them: { id, asked }, asked being its own message
+  // there (whose answer it got), left out for a chat it only read.
+  const _used = (list) => {
+    const out = [];
+    for (const u of Array.isArray(list) ? list : []) {
+      if (!u || typeof u.id !== 'string' || !u.id) continue;
+      const have = out.find(x => x.id === u.id);
+      const asked = typeof u.asked === 'string' && u.asked ? { asked: u.asked } : {};
+      if (have) Object.assign(have, asked); else if (out.length < CONDUCTOR_CHATS_MAX) out.push({ id: u.id, ...asked });
+    }
+    return out;
+  };
+
   // The pages a reply's web search cited: { url, title }, http(s) only.
   const SOURCES_MAX = 12;
   const _sources = (list) => (Array.isArray(list) ? list : [])
@@ -620,7 +634,7 @@ const ChatStore = (() => {
     }
   }
 
-  // Only a reply's text, status, model, steps and search results, and the
+  // Only a reply's text, status, model, steps, chats and search results, and the
   // pages a user's message linked, change after it is written.
   function updateMessage(chatId, id, patch) {
     const data = _read();
@@ -635,6 +649,8 @@ const ChatStore = (() => {
       if (patch.status !== 'pending') _dropDraft(id);
     }
     if ('steps' in patch) { const st = _steps(patch.steps); if (st.length) m.steps = st; else delete m.steps; }
+    // The chats the conductor used for this reply (see _used).
+    if ('chats' in patch) { const u = _used(patch.chats); if (u.length) m.chats = u; else delete m.chats; }
     if ('sources' in patch) { const so = _sources(patch.sources); if (so.length) m.sources = so; else delete m.sources; }
     if ('suggest' in patch) {
       if (typeof patch.suggest === 'string' && patch.suggest && patch.suggest.length <= SUGGEST_MAX) m.suggest = patch.suggest;

@@ -40,6 +40,7 @@ for (const [size, device] of Object.entries(SIZES)) {
       await page.waitForSelector('.nc-msg-user');
       const edit = page.locator('.nc-msg-user [data-act="edit"]');
       if (size === 'desktop') await page.hover('.nc-msg-user .nc-bubble');
+      else await page.click('.nc-msg-user .nc-bubble'); // a press on the message shows it
       await expect(edit).toBeVisible();
       await edit.click();
       const box = page.locator('.nc-edit-text');

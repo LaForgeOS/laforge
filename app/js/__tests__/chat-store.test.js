@@ -268,6 +268,15 @@ describe('ChatStore web search and steps', () => {
     expect(ChatStore.chat(c.id).browse).toBeUndefined();
   });
 
+  it('keeps the chats a reply used, one entry each, with the last message asked there', () => {
+    const c = ChatStore.createChat({});
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: 'ok' });
+    ChatStore.updateMessage(c.id, m.id, { chats: [{ id: 'a' }, { id: 'b', asked: 'q1' }, null, { id: '' }, { id: 'a', asked: 'q2' }, { id: 'b' }] });
+    expect(ChatStore.messages(c.id)[0].chats).toEqual([{ id: 'a', asked: 'q2' }, { id: 'b', asked: 'q1' }]);
+    ChatStore.updateMessage(c.id, m.id, { chats: null });
+    expect(ChatStore.messages(c.id)[0].chats).toBeUndefined();
+  });
+
   it('keeps a reply\'s steps, dropping links that are not http or https', () => {
     const c = ChatStore.createChat();
     const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });

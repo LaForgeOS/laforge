@@ -5337,6 +5337,8 @@ html:not([data-theme]) .app-main,
 /* A quote in a reply (a model quoting another's words). */
 .monitor-quote { margin:6px 0; padding:2px 0 2px 12px; border-left:3px solid var(--border); color:var(--text-muted); }
 li > .monitor-quote { margin:4px 0 2px; }
+.nc-md > p:empty, .monitor-quote > p:empty { display:none; }
+.monitor-quote > :is(p, ul, ol, pre, .nc-code, .monitor-table-wrap):not(:first-child) { margin-top:.6em; }
 .monitor-h {
   font-family:var(--font-b); margin:14px 0 6px; color:var(--accent);
   font-size:.95rem; letter-spacing:var(--tracking-normal);
@@ -12258,8 +12260,8 @@ body.preview-active .nice-ai {
 @keyframes nc-tab-beat { 50% { opacity:.25; transform:scale(.7); } }
 /* Held still, a half says it is under way. */
 @media (prefers-reduced-motion:reduce) { .nc-tab.is-live .nc-tab-dot { animation:none; background:linear-gradient(90deg, currentColor 50%, transparent 50%); } }
-/* A phone has these chats in the row over its message box. */
-@media (max-width:480px) { .nc-tabs { display:none; } }
+/* A phone or a narrow window has a line for each on the reply that used it. */
+@media (max-width:900px) { .nc-tabs { display:none; } }
 /* NICE's own header shows no name, so New chat keeps its right end. */
 .nc-head-conductor { justify-content:flex-end; }
 .nc-head-name { display:flex; align-items:center; gap:4px; min-width:0; }
@@ -12402,29 +12404,9 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 /* Its edge is drawn as a border: no shadows are drawn anywhere, and on a
    light theme a card and a bubble are both white. */
 .nc-msg-conductor .nc-bubble { border-color:color-mix(in srgb, var(--text) 22%, transparent); }
-@media (max-width: 900px) {
-  .nc-stage.has-panes { flex-direction:column; }
-  /* The chats beside it go under it, a strip that scrolls sideways, each
-     wide enough to read; its conversation keeps the rest of the height. */
-  .nc-stage.has-panes > .nc-panes { flex:0 0 42%; min-height:0; flex-direction:row; padding:0 16px 8px; overflow-x:auto; scroll-snap-type:x mandatory; scroll-padding:0 16px; scrollbar-width:thin; }
-  .nc-stage.has-panes > .nc-panes > .nc-pane { flex:1 0 min(300px, 82%); scroll-snap-align:start; }
-  /* The conversation fades out over the chats too, its last line clear of
-     the fade once it is scrolled to the end. */
-  .nc-head ~ .nc-stage.has-panes > .nc-thread { padding-bottom:20px; -webkit-mask-image:linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image:linear-gradient(transparent, #000 20px, #000 calc(100% - 20px), transparent); }
-}
-/* On a phone the chats take one row above the message box, each its name
-   and model alone, so NICE's own reply keeps the screen. All of a row but
-   its cross opens the chat; with more than one, they scroll sideways. */
-@media (max-width: 480px) {
-  .nc-stage.has-panes > .nc-panes { flex:0 0 auto; }
-  .nc-stage.has-panes > .nc-panes > .nc-pane { position:relative; }
-  .nc-panes .nc-pane-body { display:none; }
-  .nc-panes .nc-pane-head { min-height:44px; padding:0 2px 0 14px; border-bottom:0; }
-  .nc-panes .nc-pane-title::after { content:''; position:absolute; inset:0; }
-  .nc-panes .nc-pane-title:focus-visible { outline:none; }
-  .nc-panes .nc-pane-title:focus-visible::after { outline:2px solid var(--accent); outline-offset:-2px; border-radius:var(--radius); }
-  .nc-panes .nc-pane-close { position:relative; z-index:1; }
-}
+/* On a phone or a narrow window its conversation has the page to itself:
+   a chat it used is a line on the reply (.nc-used). */
+@media (max-width:900px) { .nc-stage > .nc-panes { display:none; } }
 @media (min-width: 901px) {
   /* Beside its chats, NICE's conversation and its message box share the
      left column; the chats run the full height on the right, newest at
@@ -12626,11 +12608,11 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 .nc-pick { display:flex; align-items:center; gap:0; flex:0 1 auto; min-width:0; }
 .nc-pick .nc-model { min-width:0; }
 .nc-model-name { color:var(--text-muted); font-size:var(--text-sm); }
-/* A phone: at rest the prompt is one pill (the plus, the text, the mic and
+/* A phone or a narrow window: at rest the prompt is one pill (the plus, the text, the mic and
    voice); in use (is-open: focused, or holding text, files or the menu) it
    opens up as on a desktop, the text over the row, the model and Effort in
    a soft pill and the tools that are on as icons. */
-@media (max-width:480px) {
+@media (max-width:900px) {
   .nc-prompt { border-radius:26px; padding:8px 8px 6px 12px; }
   .nc-prompt:not(.is-open) {
     flex-direction:row; align-items:center; padding:5px 6px; border-radius:999px;
@@ -12651,7 +12633,8 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   .nc-model .bp-cselect-trigger > svg, .nc-effort .bp-cselect-trigger > svg { display:none; }
   .nc-pick:has(.nc-effort .bp-cselect) .nc-model .bp-cselect-trigger { padding-right:4px; }
   .nc-effort .bp-cselect-trigger { padding:0 14px 0 2px; gap:0; }
-  .nc-pick .nc-ctx-wrap { display:none; }
+  /* The context ring only once there is something to say: past 80%. */
+  .nc-pick .nc-ctx-wrap:not(:has(.nc-ctx-dot)) { display:none; }
   .nc-chip > span, .nc-chip-x { display:none; }
   .nc-chip { width:32px; padding:0; justify-content:center; }
   .nc-menu { left:0; }
@@ -12796,6 +12779,103 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   .nc .nc-prompt textarea.nc-input,
   .nc .nc-prompt textarea.nc-input:focus { max-height:33vh; }
 }
+
+/* ── A conversation on a phone or a narrow window ──
+   The answer first, and little else: one text size and one quiet one, one
+   soft fill for what the user wrote, no outlines. A reply's model, tokens,
+   cost and steps are behind its Details button, and Edit is under a message
+   of the user's once it is pressed. Over 900px all of it shows in place and
+   these parts are not drawn (their text is in what is). */
+.nc-used, .nc-msg-more { display:none; }
+@media (max-width:900px) {
+  .nc-thread { --nc-fill:color-mix(in srgb, var(--text) 7%, transparent); padding:16px 16px 24px; }
+  .nc-thread-inner { gap:28px; }
+  .nc-thread .nc-msg { line-height:1.5; }
+  .nc-thread .nc-msg-user { max-width:min(80%, 34em); }
+  .nc-thread .nc-bubble { padding:.5em 1em; border-color:transparent; border-radius:min(calc(var(--radius) * 2), 20px); background:var(--nc-fill); }
+  /* The name stays for a screen reader, and shows when another model answered than the one before. */
+  .nc-thread .nc-cost { display:none; }
+  .nc-thread .nc-who { font-size:var(--text-sm); font-weight:var(--fw-regular); }
+  .nc-thread .nc-who.is-quiet { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .nc-thread .nc-msg-assistant { position:relative; }
+  /* The steps: the latest one while it works, none once it is done. */
+  .nc-thread .nc-steps { margin:0; }
+  .nc-thread .nc-msg:not(.is-pending) > .nc-steps,
+  .nc-thread .nc-msg.is-asking > .nc-steps,
+  .nc-thread .nc-msg.is-asking > .nc-working,
+  .nc-thread .nc-msg.is-pending > .nc-steps > .nc-step:not(:last-child),
+  .nc-thread .nc-msg.is-pending > .nc-steps ~ .nc-working,
+  .nc-thread .nc-step > svg, .nc-working > .status-dot { display:none; }
+  .nc-thread .nc-step { font-size:var(--text-base); line-height:1.5; }
+  .nc-thread .nc-working { min-height:44px; font-size:var(--text-base); }
+  .nc-thread .is-pending > .nc-steps { min-height:44px; justify-content:center; }
+  /* A chat it used: its name, its model, and a press opens it. */
+  .nc-used { display:block; margin-bottom:4px; }
+  .nc-used-row { display:flex; align-items:center; gap:8px; min-height:44px; color:var(--text); text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .nc-used-name { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:var(--fw-medium); }
+  .nc-used-sub { flex:0 1000 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:.875em; }
+  .nc-used-row > svg { flex-shrink:0; margin-left:auto; color:var(--text-muted); }
+  .nc-used-row.is-live .nc-used-sub { font-size:1em; }
+  .nc-used-row:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+  /* A shape as well as the words: NICE's themes have no red. */
+  .nc-used-row.is-failed .nc-used-sub { flex-shrink:0; color:var(--text); }
+  .nc-used-row.is-failed .nc-used-sub::before { content:''; display:inline-block; width:7px; height:7px; margin-right:8px; background:var(--color-error); transform:rotate(45deg); vertical-align:.1em; }
+  .nc-used-more > summary { list-style:none; }
+  .nc-used-more > summary::-webkit-details-marker { display:none; }
+  .nc-used-more[open] > summary > svg { transform:rotate(180deg); }
+  /* Under way: the words breathe between the two inks, never too faint to read. */
+  .nc-used-row.is-live .nc-used-sub, .nc-thread .nc-working, .nc-thread .is-pending > .nc-steps .nc-step { animation:nc-breathe 1.6s ease-in-out infinite alternate; }
+  /* The answer: room between its parts, and another model's words in full ink. */
+  .nc-thread .nc-md > * + * { margin-top:.9em; }
+  .nc-thread .nc-md :is(ul, ol) { padding-left:1.25em; }
+  .nc-thread .nc-md li + li { margin-top:.45em; }
+  .nc-thread .nc-md strong { font-weight:var(--fw-medium); }
+  .nc-thread .monitor-quote { margin-inline:0; padding:0; border:0; color:var(--text); }
+  .nc-thread .nc-md > p:empty:first-child + .monitor-quote { margin-top:0; }
+  .nc-thread .monitor-quote > :is(p, ul, ol, pre, .nc-code, .monitor-table-wrap):not(:first-child) { margin-top:.9em; }
+  .nc-thread .monitor-inline-code { border-color:transparent; background:var(--nc-fill); -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  /* Under a reply: Read aloud and Details, as icons. An older reply keeps
+     Details alone, which has Read aloud in it, unless it is being read. */
+  .nc-thread .nc-msg-acts { margin-top:4px; opacity:1; }
+  .nc-thread .nc-reply-acts { margin-left:-13px; }
+  .nc-thread .nc-msg-act { justify-content:center; min-width:44px; min-height:44px; padding:0; }
+  .nc-thread .nc-reply-acts > .nc-msg-act > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .nc-thread .nc-reply-acts svg { width:18px; height:18px; }
+  .nc-msg-more { display:inline-flex; }
+  .nc-thread .nc-msg:not(:last-child) [data-act="speak"][aria-pressed="false"] { display:none; }
+  /* Edit: there for the keyboard and a screen reader, shown once the message is pressed. */
+  .nc-thread .nc-msg-user .nc-msg-act { padding:0 8px; font-size:var(--text-sm); }
+  .nc-thread .nc-msg-user:not(.is-tapped, .nc-msg-editing) > .nc-msg-acts:not(:focus-within) { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); }
+  .nc-dock { padding:8px 16px 12px; }
+}
+/* Read at arm's length: 16px, in the themes that set their type in it. */
+@media (max-width:900px) { html:not([data-font="pixel"]):not([data-theme="16bit"]) .nc-thread { --text-base:1rem; } }
+@keyframes nc-breathe { from { color:var(--text-muted); } to { color:var(--text); } }
+@media (prefers-reduced-motion:reduce) { .nc .nc-used-sub, .nc .nc-working, .nc .nc-step { animation:none !important; } }
+
+/* A reply's details: a sheet at the foot of the page. */
+.nc-details {
+  position:fixed; inset:auto 0 0; width:min(100%, 560px); max-width:none; max-height:80dvh; margin:0 auto; overflow-y:auto; overscroll-behavior:contain;
+  padding:12px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border:0; border-radius:20px 20px 0 0;
+  background-color:var(--bg); background-image:linear-gradient(var(--panel-bg, var(--bg-alt)), var(--panel-bg, var(--bg-alt)));
+  color:var(--text); font-family:var(--font-b); font-size:var(--text-base); line-height:1.5;
+}
+.nc-details::backdrop { background:rgba(0,0,0,.55); }
+.nc-details-head { display:flex; align-items:center; justify-content:space-between; min-height:44px; margin-right:-10px; }
+.nc-details-head h2 { margin:0; font-family:var(--font-b); font-size:var(--text-base); font-weight:var(--fw-medium); letter-spacing:normal; text-transform:none; color:var(--text); }
+.nc-details-head .nc-head-btn { width:44px; height:44px; }
+.nc-details dl { margin:4px 0 0; }
+.nc-details dl > div { display:flex; justify-content:space-between; gap:16px; padding:6px 0; }
+.nc-details dt { flex-shrink:0; color:var(--text-muted); }
+.nc-details dd { min-width:0; margin:0; text-align:right; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.nc-details .nc-steps { margin:16px 0 0; gap:8px; }
+.nc-details .nc-step { font-size:var(--text-sm); }
+.nc-details .nc-step > svg { display:none; }
+.nc-details .nc-step span { white-space:normal; }
+.nc-details-acts { margin-top:12px; }
+.nc-details-act { display:flex; align-items:center; gap:12px; width:100%; min-height:44px; padding:0; border:0; background:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+.nc-details-act > svg { flex-shrink:0; color:var(--text-muted); }
+.nc-details :is(.nc-details-act, .nc-head-btn):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; border-radius:8px; }
 
 /* ── Sidebar in NICE: Projects and Chats ── */
 .side-group { display:flex; flex-direction:column; gap:2px; }

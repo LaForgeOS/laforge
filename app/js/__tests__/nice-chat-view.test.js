@@ -2854,6 +2854,114 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(ChatStore.messages(c.id)).toHaveLength(2);
   });
 
+  it('puts a line for each chat it used on its reply, and the reply asked for word for word in it', async () => {
+    globalThis.ToolRegistry = { register: () => {} };
+    const read = ChatStore.createChat({ model: 'gemini-2-5-flash', title: 'Notes <b>' });
+    const c = ChatStore.createChat({ model: 'grok-4-3', title: 'Milk' });
+    mount('/nice');
+    release = 'hold';
+    type('Ask Milk, word for word');
+    send();
+    await settle();
+    const own = ChatStore.conductorChat();
+    const turn = calls[0], finish = release;
+    const rows = () => [...el.querySelectorAll('.nc-msg-assistant .nc-used-row')];
+    expect(rows()).toHaveLength(0);
+    turn.opts.onStep({ action: 'read_chat', actionInput: { chat_id: read.id }, observation: '{}' });
+
+    // While the chat's model answers, its line says so; then it is its name and model.
+    release = 'hold';
+    const asking = Conductor.sendToChat({ chat_id: c.id, message: 'Which milk?' });
+    await settle();
+    expect(rows().map(r => r.textContent)).toEqual(['Notes <b>Gemini 2.5 Flash', 'Asking Grok 4.3…']);
+    expect(el.querySelector('.nc-msg-assistant').classList.contains('is-asking')).toBe(true);
+    replies = [{ text: '1. Whole\n2. Oat', done: true }, null];
+    release();
+    const got = await asking;
+    expect(rows().map(r => [r.textContent, r.getAttribute('href')])).toEqual([['Notes <b>Gemini 2.5 Flash', '#/chat/' + read.id], ['MilkGrok 4.3', '#/chat/' + c.id]]);
+
+    // Written with the mark, shown with the words: as it streams and once done.
+    turn.opts.onDelta('Grok 4.3: ' + got.quote_as.slice(0, 9));
+    await settle();
+    expect(el.querySelector('#nc-thread').textContent).not.toContain('[[');
+    replies = [{ text: got.quote_as, done: true }];
+    finish();
+    await settle();
+    const reply = ChatStore.messages(own.id)[1];
+    expect(reply.text).toBe('> 1. Whole\n> 2. Oat');
+    expect(reply.chats.map(u => u.id)).toEqual([read.id, c.id]);
+    expect([...el.querySelectorAll('.nc-msg-assistant .monitor-quote li')].map(n => n.textContent)).toEqual(['Whole', 'Oat']);
+
+    // Renamed it follows; put away or deleted it goes.
+    ChatStore.renameChat(c.id, 'Dairy');
+    expect(rows()[1].querySelector('.nc-used-name').textContent).toBe('Dairy');
+    ChatStore.archiveChat(c.id);
+    ChatStore.deleteChat(read.id);
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('says on its reply which chat failed, and folds the rest of a long list', () => {
+    const own = ChatStore.conductorChat(true);
+    const chats = ['A', 'B', 'C', 'D', 'E', 'F'].map((title) => {
+      const c = ChatStore.createChat({ model: 'grok-4-3', title });
+      const q = ChatStore.addMessage(c.id, { role: 'user', text: 'Hi', from: 'conductor' });
+      ChatStore.addMessage(c.id, { role: 'assistant', text: 'x', ...(title === 'F' ? { status: 'error' } : {}) });
+      return { id: c.id, asked: q.id };
+    });
+    const m = ChatStore.addMessage(own.id, { role: 'assistant', text: 'Done.' });
+    ChatStore.updateMessage(own.id, m.id, { chats });
+    mount('/nice');
+    const names = (q) => [...el.querySelectorAll(q)].map(n => n.textContent);
+    expect(names('.nc-used > a .nc-used-name')).toEqual(['A', 'B', 'C', 'F']);
+    expect(el.querySelector('.nc-used-row.is-failed').textContent).toBe('FCouldn’t reply');
+    expect(el.querySelector('.nc-used-more summary').textContent).toBe('2 more chats');
+    expect(names('.nc-used-more a .nc-used-name')).toEqual(['D', 'E']);
+  });
+
+  it('keeps a reply\'s model, tokens, cost and steps in its details, with Copy', async () => {
+    const c = ChatStore.createChat({ model: 'grok-4-3' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '**Hello**', model: 'grok-4-3' });
+    ChatStore.updateMessage(c.id, m.id, { costMicros: 41230, tokensIn: 1240, tokensOut: 380, steps: [{ kind: 'read', title: 'Read <a>' }] });
+    mount('/chat/' + c.id, { id: c.id });
+    const more = el.querySelector('[data-act="details"]');
+    expect(more.getAttribute('aria-label')).toBe('Details: model, tokens and cost');
+    more.click();
+    const d = document.querySelector('dialog.nc-details');
+    expect([...d.querySelectorAll('dl > div')].map(n => [...n.children].map(x => x.textContent))).toEqual([['Model', 'Grok 4.3'], ['Tokens', '1,240 in, 380 out'], ['Cost', TokenConfig.formatDollars(41230)]]);
+    expect(d.querySelector('.nc-step').textContent).toBe('Read <a>');
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    d.querySelector('[data-do="copy"]').click();
+    await settle();
+    expect(writeText).toHaveBeenCalledWith('**Hello**');
+    d.querySelector('[data-do="close"]').click();
+    expect(document.querySelector('dialog.nc-details')).toBeNull();
+    // Left with the page.
+    more.click();
+    NiceChatView.destroy();
+    expect(document.querySelector('dialog.nc-details')).toBeNull();
+  });
+
+  it('names a reply\'s model quietly until another model answers', () => {
+    const c = ChatStore.createChat({ model: 'grok-4-3' });
+    for (const model of ['grok-4-3', 'grok-4-3', 'gemini-2-5-flash', 'gemini-2-5-flash']) ChatStore.addMessage(c.id, { role: 'assistant', text: 'x', model });
+    mount('/chat/' + c.id, { id: c.id });
+    expect([...el.querySelectorAll('.nc-who')].map(n => n.classList.contains('is-quiet'))).toEqual([true, true, false, true]);
+  });
+
+  it('marks the message pressed, one at a time, so its Edit can show', () => {
+    const c = ChatStore.createChat({ model: 'grok-4-3' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'One' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Two' });
+    mount('/chat/' + c.id, { id: c.id });
+    const [a, b] = el.querySelectorAll('.nc-bubble');
+    const tapped = () => [...el.querySelectorAll('.is-tapped .nc-bubble')].map(n => n.textContent);
+    a.click(); expect(tapped()).toEqual(['One']);
+    b.click(); expect(tapped()).toEqual(['Two']);
+    b.click(); expect(tapped()).toEqual([]);
+  });
+
   it('keeps the chats beside it in step when one is renamed, put away or deleted', async () => {
     const a = ChatStore.createChat({ model: 'grok-4-3', title: 'Copy review' });
     const b = ChatStore.createChat({ model: 'grok-4-3', title: 'FAQ' });
@@ -2981,7 +3089,7 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     const own = ChatStore.conductorChat();
     expect(ChatStore.messages(own.id).map(m => [m.role, m.text])).toEqual([['user', 'what is open'], ['assistant', 'Two chats are open.']]);
     expect(calls[0].blueprint.config.system_prompt).toMatch(/This is a spoken conversation/);
-    expect(calls[0].blueprint.config.system_prompt).not.toMatch(/Use Markdown/);
+    expect(calls[0].blueprint.config.system_prompt).not.toMatch(/Start with the answer/);
     expect(calls[0].opts.tools).toEqual(Conductor.IDS);
 
     // A typed message afterwards is answered in writing again.
@@ -2990,7 +3098,7 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     type('And in writing?');
     send();
     await settle();
-    expect(calls[1].blueprint.config.system_prompt).toMatch(/Use Markdown/);
+    expect(calls[1].blueprint.config.system_prompt).toMatch(/Start with the answer/);
     expect(calls[1].opts.history.map(m => m.content)).toEqual(['what is open', 'Two chats are open.']);
   });
 

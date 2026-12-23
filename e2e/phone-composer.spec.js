@@ -3,9 +3,9 @@ import { SIZES, form } from './devices.js';
 
 /**
  * NICE's prompt, as a phone's assistant and a desktop's have it. Pinned:
- *   - a phone at rest: one pill, the plus, the text and the mic (and voice
+ *   - a phone or a tablet at rest: one pill, the plus, the text and the mic (and voice
  *     where it can be had) on one line inside it, no model,
- *   - a phone in use, a tablet and a desktop: the text over one row, the
+ *   - one of those in use, and a desktop: the text over one row, the
  *     plus at its left and the model, the mic and the filled circle at its
  *     right,
  *   - the filled circle is voice while the box is empty and Send once
@@ -87,62 +87,62 @@ async function menu(page) {
   await expect(list).toBeHidden();
 }
 
-test.describe('the prompt on a phone', () => {
-  test.beforeEach(() => {
-    test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
-  });
+for (const size of ['phone', 'tablet']) {
+  test.describe(`the prompt on a ${size}`, () => {
+    test.beforeEach(() => {
+      test.skip(!!form() && form() !== size, `checks the ${size} layout`);
+    });
 
-  test('rests as one pill and opens up while it is used', async ({ page }) => {
-    await open(page, 'phone');
-    await page.evaluate(() => document.activeElement?.blur());
-    await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
-    const prompt = await box(page, '#nc-prompt');
-    const row = ['#nc-more', '#nc-input'];
-    if (await page.locator('#nc-mic').count()) row.push('#nc-mic');
-    // Voice where it can be had; Send waits for something to send.
-    if (await voice(page)) row.push('#nc-voice');
-    await expect(page.locator('#nc-send')).toBeHidden();
-    const plus = await box(page, '#nc-more');
-    let x = 0;
-    for (const sel of row) {
-      await expect(page.locator(sel)).toBeVisible();
-      const b = await box(page, sel);
-      expect(Math.abs(mid(b) - mid(plus)), `${sel} is on the plus's line`).toBeLessThanOrEqual(4);
-      expect(b.x, `${sel} comes after the one before`).toBeGreaterThanOrEqual(x);
-      expect(b.x + b.width, `${sel} ends inside the box`).toBeLessThanOrEqual(prompt.x + prompt.width + 0.5);
-      x = b.x + b.width - 1;
-    }
-    await expect(page.locator('#nc-model-wrap')).toBeHidden();
-    await noOutlines(page);
+    test('rests as one pill and opens up while it is used', async ({ page }) => {
+      await open(page, size);
+      await page.evaluate(() => document.activeElement?.blur());
+      await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
+      const prompt = await box(page, '#nc-prompt');
+      const row = ['#nc-more', '#nc-input'];
+      if (await page.locator('#nc-mic').count()) row.push('#nc-mic');
+      // Voice where it can be had; Send waits for something to send.
+      if (await voice(page)) row.push('#nc-voice');
+      await expect(page.locator('#nc-send')).toBeHidden();
+      const plus = await box(page, '#nc-more');
+      let x = 0;
+      for (const sel of row) {
+        await expect(page.locator(sel)).toBeVisible();
+        const b = await box(page, sel);
+        expect(Math.abs(mid(b) - mid(plus)), `${sel} is on the plus's line`).toBeLessThanOrEqual(4);
+        expect(b.x, `${sel} comes after the one before`).toBeGreaterThanOrEqual(x);
+        expect(b.x + b.width, `${sel} ends inside the box`).toBeLessThanOrEqual(prompt.x + prompt.width + 0.5);
+        x = b.x + b.width - 1;
+      }
+      await expect(page.locator('#nc-model-wrap')).toBeHidden();
+      await noOutlines(page);
 
-    // In use: the text over the row, the model's pill after the plus.
-    await page.locator('#nc-input').fill('What is the tallest mountain in the Alps?');
-    await expect(page.locator('#nc-prompt')).toHaveClass(/is-open/);
-    await rowUnderText(page, '#nc-send');
-    if (await voice(page)) await expect(page.locator('#nc-voice')).toBeHidden();
-    // Emptied and left: a pill again.
-    await page.locator('#nc-input').fill('');
-    await page.evaluate(() => document.activeElement?.blur());
-    await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
-  });
+      // In use: the text over the row, the model's pill after the plus.
+      await page.locator('#nc-input').fill('What is the tallest mountain in the Alps?');
+      await expect(page.locator('#nc-prompt')).toHaveClass(/is-open/);
+      await rowUnderText(page, '#nc-send');
+      if (await voice(page)) await expect(page.locator('#nc-voice')).toBeHidden();
+      // Emptied and left: a pill again.
+      await page.locator('#nc-input').fill('');
+      await page.evaluate(() => document.activeElement?.blur());
+      await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
+    });
 
-  test('opens the plus\'s menu over the box', async ({ page }) => {
-    await open(page, 'phone');
-    await menu(page);
-  });
-});
-
-for (const size of ['tablet', 'desktop']) {
-  test(`puts the text over one quiet row on a ${size}, the tools in the plus's menu`, async ({ page }) => {
-    test.skip(!!form() && form() !== size, `checks the ${size} layout`);
-    await open(page, size);
-    const empty = (await voice(page)) ? '#nc-voice' : '#nc-send';
-    await rowUnderText(page, empty);
-    if (empty === '#nc-voice') await expect(page.locator('#nc-send')).toBeHidden();
-    await noOutlines(page);
-    await page.locator('#nc-input').fill('Hello');
-    await rowUnderText(page, '#nc-send');
-    await page.locator('#nc-input').fill('');
-    await menu(page);
+    test('opens the plus\'s menu over the box', async ({ page }) => {
+      await open(page, size);
+      await menu(page);
+    });
   });
 }
+
+test('puts the text over one quiet row on a desktop, the tools in the plus\'s menu', async ({ page }) => {
+  test.skip(!!form() && form() !== 'desktop', 'checks the desktop layout');
+  await open(page, 'desktop');
+  const empty = (await voice(page)) ? '#nc-voice' : '#nc-send';
+  await rowUnderText(page, empty);
+  if (empty === '#nc-voice') await expect(page.locator('#nc-send')).toBeHidden();
+  await noOutlines(page);
+  await page.locator('#nc-input').fill('Hello');
+  await rowUnderText(page, '#nc-send');
+  await page.locator('#nc-input').fill('');
+  await menu(page);
+});
