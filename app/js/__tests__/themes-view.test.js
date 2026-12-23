@@ -1,14 +1,13 @@
 /**
  * ThemesView (#/themes) — every theme as a card, with Use, a light / dark
  * filter and the font picker. Theme and Font are stubbed with a small list
- * shaped like Theme.THEMES; Terminology is the real module.
+ * shaped like Theme.THEMES.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 installViewMocks();
-loadModule('lib/terminology.js');
 loadModule('views/themes.js');
 
 const THEMES = [
@@ -56,12 +55,6 @@ describe('ThemesView', () => {
     expect(ThemesView.displayName(THEMES[3])).toBe('The Matrix');
   });
 
-  it('says how a theme changes the wording', () => {
-    expect(ThemesView.wording(THEMES[0])).toBe('Plain wording');
-    expect(ThemesView.wording(THEMES[2])).toBe('Says Assignment');
-    expect(ThemesView.wording(THEMES[3])).toBe('Says Spaceship and Captain');
-  });
-
   it("runs each theme's own centerpiece as its card's art, under that theme", async () => {
     THEMES[3].reactor = { html: () => '<svg class="tc"><clipPath id="clip"/><g clip-path="url(#clip)"/><use href="#clip"/><use href="#laforge-mark"/></svg>' };
     const { el } = await mountView(ThemesView);
@@ -87,9 +80,10 @@ describe('ThemesView', () => {
   it('says on each card only what the theme changes', async () => {
     const { el } = await mountView(ThemesView);
     const facts = (id) => Object.fromEntries([...card(el, id).querySelectorAll('.tcg-facts > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent]));
-    expect(facts('nice')).toMatchObject({ Voice: 'NICE', Says: 'Project and Lead' });
-    expect(facts('matrix')).toMatchObject({ Voice: 'Morpheus', Says: 'Spaceship and Captain' });
-    expect(facts('office').Says).toBe('Assignment');
+    expect(facts('nice')).toEqual({ Voice: 'NICE', Font: 'Inter' });
+    expect(facts('matrix')).toMatchObject({ Voice: 'Morpheus' });
+    // The words a theme swaps are the same for every sci-fi theme: no line for them.
+    expect(el.textContent).not.toMatch(/Spaceship|Assignment|Plain wording/);
     const stones = [...card(el, 'nice').querySelectorAll('.tcg-stones span')].map(x => x.style.background);
     expect(new Set(stones).size).toBe(stones.length);
     expect(stones.length).toBeLessThanOrEqual(5);

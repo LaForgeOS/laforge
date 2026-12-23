@@ -291,9 +291,9 @@ const CoreReactor = (() => {
     ctx.clearRect(0, 0, W, H);
     const cx = W / 2;
     const cy = H / 2;
-    // Bar geometry — tuned to overlay the conic EQ's ring (radius ~130 CSS
-    // in a 400 CSS / 800 internal canvas → 260 internal).
-    const innerR = W * 0.325;
+    // Bar geometry — the bars stand where the conic EQ's ring is, clear of
+    // the reactor's housing (radius ~152 CSS in a 400 CSS canvas).
+    const innerR = W * 0.38;
     const minLen = W * 0.012;
     const maxLen = W * 0.085;
     const barCount = 64;

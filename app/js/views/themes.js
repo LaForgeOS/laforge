@@ -78,15 +78,6 @@ const ThemesView = (() => {
     return { h: f['--font-h'] || 'inherit', b: f['--font-b'] || 'inherit' };
   }
 
-  // What changes in the wording: the nouns Terminology swaps for it.
-  function wording(t) {
-    if (typeof Terminology === 'undefined') return '';
-    const changed = ['spaceship', 'mission', 'captain']
-      .filter(n => Terminology.label(n, { theme: t.id }) !== Terminology.label(n, { theme: 'nice' }))
-      .map(n => Terminology.label(n, { theme: t.id }));
-    return changed.length ? `Says ${changed.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : 'Plain wording';
-  }
-
   function _current() {
     return typeof Theme !== 'undefined' && Theme.current ? Theme.current() : 'nice';
   }
@@ -162,10 +153,8 @@ const ThemesView = (() => {
 
   // What a card says of its theme: only what the theme really changes.
   function _facts(t) {
-    const T = typeof Terminology !== 'undefined' ? Terminology : null;
-    const says = T ? wording(t).replace(/^Says /, '').replace(/^Plain wording$/, `${T.label('spaceship', { theme: t.id })} and ${T.label('captain', { theme: t.id })}`) : '';
     const font = _fonts(t).h.split(',')[0].replace(/['"]/g, '').trim();
-    return [['Voice', t.voice && t.voice.label], ['Says', says], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
+    return [['Voice', t.voice && t.voice.label], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
   }
 
   // Its colors, as a row of stones: five at most, none twice.
@@ -178,7 +167,7 @@ const ThemesView = (() => {
   function _pills(t) {
     const voice = t.voice && t.voice.label ? `Voice: ${t.voice.label}` : '';
     const auto = _followsSystem() && Theme.pairOf && Theme.pairOf(t.id) ? 'Matches your system' : '';
-    return [auto, wording(t), voice].filter(Boolean);
+    return [auto, voice].filter(Boolean);
   }
 
   function _action(t, inUse) {
@@ -206,7 +195,7 @@ const ThemesView = (() => {
     const paint = `--c-bg:${c.bg};--c-text:${c.text};--c-muted:${c.muted};--c-accent:${c.accent};--c-on:${c.onAccent};--c-font:${f.h}`;
     return `
         <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}" style="${_attr(paint)}">
-          <div class="tcg-face">
+          <div class="tcg-face"><span class="tcg-step" aria-hidden="true"></span>
             <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span><span class="tcg-gem">${_toneIcon(t)}</span></div>
             <div class="tcg-art" data-theme="${_attr(t.id)}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true"><div class="tcg-core">${_core(t)}</div></div>
             <div class="tcg-stones" aria-hidden="true">${_stones(t).map(v => `<span style="background:${_attr(v)}"></span>`).join('')}</div>
@@ -330,5 +319,5 @@ const ThemesView = (() => {
     }));
   }
 
-  return { title, render, isDark, displayName, wording };
+  return { title, render, isDark, displayName };
 })();

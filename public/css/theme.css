@@ -778,7 +778,8 @@ html:not([data-theme]),
 [data-theme="hal-9000"] .hal-monolith::before {
   content:'';
   position:absolute; inset:calc(9 * var(--hal-u));
-  background:#000;
+  /* Gloss black: one soft light down the face. */
+  background:linear-gradient(103deg, transparent 22%, rgba(255,255,255,0.055) 38%, rgba(255,255,255,0.02) 52%, transparent 60%), #000;
   border-radius:calc(7 * var(--hal-u));
   /* Inner bezel — a dark step where the chrome frame meets the dark
      well. Reads as a recessed lip on the inner edge of the chrome,
@@ -820,7 +821,7 @@ html:not([data-theme]),
 }
 [data-theme="hal-9000"] .hal-nameplate-hal {
   flex:3 1 0;
-  background:#4a90c2;
+  background:linear-gradient(180deg, #62a6d6 0%, #4a90c2 45%, #3c7dad 100%);
   color:#fff;
   display:flex; align-items:center; justify-content:center;
   border-right:1px solid #000;
@@ -828,7 +829,7 @@ html:not([data-theme]),
 }
 [data-theme="hal-9000"] .hal-nameplate-9000 {
   flex:4 1 0;
-  background:#1a1a1a;
+  background:linear-gradient(180deg, #2a2a2c 0%, #161617 50%, #0e0e0f 100%);
   color:#f5f5f5;
   display:flex; align-items:center; justify-content:center;
   letter-spacing:.04em;
@@ -844,8 +845,11 @@ html:not([data-theme]),
   position:relative;
   width:98%; aspect-ratio:1 / 1; border-radius:50%;
   margin-top:auto; margin-bottom:25%;
-  background:radial-gradient(circle at 50% 28%,
-    #f8f8fc 0%, #d8d8dc 8%, #a8a8b0 22%, #6a6a72 50%, #303038 85%, #1a1a20 100%);
+  /* A turned metal ring: light at the top, caught again lower down on each
+     side, with a bright outer edge and a dark inner one. */
+  background:
+    radial-gradient(circle closest-side, transparent 88%, rgba(0,0,0,0.55) 90%, transparent 93%, transparent 97.5%, rgba(255,255,255,0.5) 99%, transparent 100%),
+    conic-gradient(from 0deg, #f4f4f8, #b4b4bc 32deg, #6c6c74 72deg, #44444c 108deg, #8a8a92 138deg, #3a3a42 172deg, #34343c 190deg, #7e7e86 222deg, #44444c 252deg, #6c6c74 288deg, #b4b4bc 328deg, #f4f4f8);
 }
 [data-theme="hal-9000"] .hal-core-bezel::before {
   /* Dark inner well between chrome ring and lens — the visible
@@ -857,7 +861,10 @@ html:not([data-theme]),
   content:'';
   position:absolute; inset:5%;
   border-radius:50%;
-  background:radial-gradient(circle at 50% 60%, #1a0a0a 0%, #000 70%);
+  /* The stepped barrel behind the glass. */
+  background:
+    repeating-radial-gradient(circle closest-side, transparent 0 5.2%, rgba(255,90,70,0.13) 5.6% 6%, transparent 6.4% 7%),
+    radial-gradient(circle at 50% 58%, #260808 0%, #0a0202 62%, #000 78%);
   border:calc(5 * var(--hal-u)) solid #1a1a1f;
   z-index:1;
 }
@@ -869,10 +876,12 @@ html:not([data-theme]),
 [data-theme="hal-9000"] .hal-core-lens {
   position:absolute; inset:22%; border-radius:50%;
   background:
+    /* the edges of the glass elements inside it */
+    radial-gradient(circle closest-side, transparent 29%, rgba(255,140,110,0.3) 30%, transparent 32%, transparent 51%, rgba(255,110,90,0.24) 52%, transparent 54%, transparent 73%, rgba(255,90,70,0.2) 74%, transparent 76%),
     radial-gradient(circle at 50% 50%,
-      #ffaa00 0%, #ef4444 9%, #d01818 22%,
-      #8a1010 48%, rgba(58, 14, 14, 0.85) 70%,
-      rgba(20, 4, 4, 0.35) 90%, transparent 100%
+      #fff1b8 0%, #ffc02e 3.5%, #ff7a1e 7%, #f03a2c 12%, #d01818 23%,
+      #8f0f10 44%, #4c0a0a 60%, rgba(34, 6, 6, 0.9) 74%,
+      rgba(12, 2, 2, 0.5) 90%, transparent 100%
     );
   animation:hal-eye-pulse 6s ease-in-out infinite;
   z-index:2;
@@ -886,14 +895,20 @@ html:not([data-theme]),
 [data-theme="hal-9000"] .hal-core-flare {
   position:absolute;
   top:5%; left:8%; width:84%; height:38%;
-  background:radial-gradient(ellipse at 50% 100%,
-    rgba(255,255,255,0.55) 0%,
-    rgba(255,255,255,0.3) 22%,
-    rgba(255,255,255,0.12) 48%,
-    transparent 75%
-  );
+  /* A curved strip of light, brightest along its upper edge. */
+  background:radial-gradient(ellipse 62% 92% at 50% 108%, transparent 62%, rgba(255,225,218,0.05) 68%, rgba(255,235,230,0.3) 88%, rgba(255,255,255,0.62) 96%, transparent 100%);
   border-radius:50%;
   pointer-events:none;
+}
+/* The room in the glass: two small lamps, and the light coming back off the
+   bottom of the dome. */
+[data-theme="hal-9000"] .hal-core-flare::before {
+  content:''; position:absolute; left:16%; top:74%; width:9%; height:22%; border-radius:50%; transform:rotate(38deg);
+  background:radial-gradient(closest-side, rgba(255,255,255,0.75), rgba(255,220,210,0.25) 60%, transparent);
+}
+[data-theme="hal-9000"] .hal-core-flare::after {
+  content:''; position:absolute; left:14%; right:14%; top:178%; height:52%; border-radius:50%;
+  background:radial-gradient(ellipse 60% 100% at 50% -28%, transparent 74%, rgba(255,120,90,0.34) 92%, transparent 100%);
 }
 
 /* While HAL talks the lens burns with his voice: a white-hot heart
@@ -1051,8 +1066,9 @@ html:not([data-theme]),
   margin-inline:calc(-9.5 * var(--hal-u));
   align-self:stretch;
   background:
-    radial-gradient(circle, rgba(180,180,190,0.5) 0.7px, transparent 1.3px) 0 0 / 3px 3px,
-    radial-gradient(ellipse at 50% 0%, #1a1a1e 0%, #050505 60%);
+    /* holes in a metal plate, scaled with the unit */
+    radial-gradient(circle, #000 0 32%, rgba(0,0,0,0.5) 40%, transparent 48%) 50% 0 / calc(4.6 * var(--hal-u)) calc(4.6 * var(--hal-u)),
+    linear-gradient(180deg, #4c4c54 0%, #34343b 45%, #1e1e23 100%);
   /* Round the bottom corners to match the dark well's bottom corners
      (`.hal-monolith::before` has `border-radius: 7px`). Without this
      the speaker's square corners sit outside the well's curved inner
@@ -1061,6 +1077,13 @@ html:not([data-theme]),
   border-bottom-left-radius:calc(7 * var(--hal-u));
   border-bottom-right-radius:calc(7 * var(--hal-u));
 }
+
+/* As he talks, the eye's red falls on the top of the grille. */
+[data-theme="hal-9000"] .hal-speaker::after {
+  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:0; transition:opacity 120ms linear;
+  background:radial-gradient(ellipse 62% 110% at 50% 0%, rgba(255,60,36,0.5), transparent 100%);
+}
+[data-theme="hal-9000"][data-jv-state="speaking"] .hal-speaker::after { opacity:var(--jv-vol, 0); }
 
 @keyframes hal-reflect-rotate {
   0%   { transform:rotate(-10deg); opacity:0.2; }
@@ -2966,13 +2989,28 @@ html:not([data-theme]),
   position:absolute; top:3px; left:50%;
   transform:translateX(-50%);
   width:22px; height:34px;
+  /* Windings, lit along their middle and dark at the edges, so each coil is round. */
   background:
-    repeating-linear-gradient(180deg, rgba(255,255,255,0.18) 0 1px, transparent 1px 3px),
-    linear-gradient(180deg, #ffffff 0%, #cff3ff 18%, #4dd8ff 50%, #00a8d8 88%, #005a78 100%);
-  clip-path:polygon(10% 0%, 90% 0%, 68% 100%, 32% 100%);
-  filter:drop-shadow(0 0 6px rgba(140,240,255,0.55)) drop-shadow(0 0 12px rgba(0,229,255,0.3));
+    repeating-linear-gradient(180deg, rgba(0,40,60,0.42) 0 0.8px, transparent 0.8px 2.6px),
+    linear-gradient(90deg, rgba(0,50,75,0.75) 8%, transparent 38%, rgba(255,255,255,0.5) 50%, transparent 62%, rgba(0,50,75,0.75) 92%),
+    linear-gradient(180deg, #dff8ff 0%, #a9ecff 22%, #3fd0fa 58%, #0590bd 100%);
+  clip-path:polygon(6% 0%, 94% 0%, 70% 100%, 30% 100%);
   animation:jv-coil-life 2s ease-in-out infinite;
 }
+/* The light a coil throws, still, under all ten; the wave runs in their brightness. */
+[data-theme="jarvis"] .jv-arc-ring::before {
+  content:''; position:absolute; inset:-7%; border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle closest-side, transparent 40%, rgba(0,229,255,0.2) 56%, rgba(90,235,255,0.26) 74%, rgba(0,229,255,0.08) 88%, transparent 100%);
+}
+[data-theme="jarvis"] .jv-arc-housing { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+[data-theme="jarvis"] .jv-arc-rim { fill:rgba(3,14,26,0.72); stroke:rgba(150,220,240,0.55); stroke-width:1.4; }
+[data-theme="jarvis"] .jv-arc-rim2 { fill:none; stroke:rgba(0,229,255,0.3); stroke-width:0.5; }
+/* The clamps go round with the coils they hold. */
+[data-theme="jarvis"] .jv-arc-clamps { transform-box:view-box; transform-origin:80px 80px; animation:jv-arc-ring-rotate 60s linear infinite; }
+[data-theme="jarvis"][data-jv-state="streaming"] .jv-arc-clamps { animation-duration:24s; }
+[data-theme="jarvis"] .jv-arc-clamp { fill:#7fb3c4; opacity:0.75; }
+[data-theme="jarvis"] .jv-arc-wind { fill:none; stroke:#7fdcf2; stroke-width:4; stroke-dasharray:1 1.2; opacity:0.5; }
+[data-theme="jarvis"] .jv-arc-lip { fill:rgba(2,10,20,0.85); stroke:rgba(150,230,250,0.4); stroke-width:0.8; }
 [data-theme="jarvis"] .jv-arc-seg:nth-child(1)  { transform:rotate(0deg); }
 [data-theme="jarvis"] .jv-arc-seg:nth-child(2)  { transform:rotate(36deg); }
 [data-theme="jarvis"] .jv-arc-seg:nth-child(3)  { transform:rotate(72deg); }
@@ -3031,8 +3069,8 @@ html:not([data-theme]),
   top:50%; left:50%; transform:translate(-50%,-50%);
   width:46px; height:46px; border-radius:50%;
   background:radial-gradient(circle at 50% 50%,
-    #ffffff 0%, #e6fbff 16%, #7ee5ff 40%,
-    rgba(0,229,255,0.55) 68%, rgba(0,229,255,0.18) 90%, transparent 100%);
+    #ffffff 0%, #f2fdff 20%, #9fe9ff 42%,
+    #2fb9ee 66%, rgba(10,130,200,0.75) 84%, rgba(0,120,190,0.2) 97%, transparent 100%);
   box-shadow:
     0 0 14px rgba(255,255,255,0.8),
     0 0 28px rgba(120,240,255,0.55),
@@ -3053,11 +3091,10 @@ html:not([data-theme]),
 
 @keyframes jv-arc-ring-rotate { to { transform:rotate(360deg); } }
 @keyframes jv-coil-life {
-  0%   { filter:drop-shadow(0 0 4px rgba(120,240,255,0.35)) brightness(0.85); opacity:0.88; }
-  40%  { filter:drop-shadow(0 0 10px rgba(150,250,255,0.7)) drop-shadow(0 0 18px rgba(0,229,255,0.45)) brightness(1.2); opacity:1; }
-  90%  { filter:drop-shadow(0 0 5px rgba(120,240,255,0.4)) brightness(0.95); opacity:0.92; }
-  94%  { filter:drop-shadow(0 0 16px rgba(255,255,255,0.9)) drop-shadow(0 0 28px rgba(0,229,255,0.8)) brightness(2.2); opacity:1; }
-  100% { filter:drop-shadow(0 0 4px rgba(120,240,255,0.35)) brightness(0.85); opacity:0.88; }
+  0%, 100% { opacity:0.62; }
+  40%      { opacity:0.95; }
+  88%      { opacity:0.7; }
+  94%      { opacity:1; }
 }
 @keyframes jv-ring-pulse {
   0%,100% { box-shadow:0 0 8px rgba(0,229,255,0.18), inset 0 0 6px rgba(0,229,255,0.12), inset 0 0 0 1px rgba(0,229,255,0.12); }
@@ -3065,7 +3102,7 @@ html:not([data-theme]),
 }
 @keyframes jv-core-pulse {
   0%,100% { transform:translate(-50%,-50%) scale(1);    filter:brightness(1); }
-  50%     { transform:translate(-50%,-50%) scale(1.08); filter:brightness(1.3); }
+  50%     { transform:translate(-50%,-50%) scale(1.08); filter:brightness(1.12); }
 }
 @keyframes jv-core-hotspot {
   from { opacity:0.75; transform:scale(0.9); }
@@ -3143,7 +3180,8 @@ html:not([style*="--reactor-x"]) .jv-pp-reactor {
   0%, 100% { opacity:0.45; transform:translate(-50%,-50%) scale(1.00); }
   50%      { opacity:0.85; transform:translate(-50%,-50%) scale(1.03); }
 }
-[data-jv-state="speaking"] .jv-pp-reactor { opacity:calc(0.7 + 0.3 * var(--jv-vol, 0)); }
+/* At full strength while it talks: its own parts carry the voice. */
+[data-jv-state="speaking"] .jv-pp-reactor { opacity:1; }
 
 /* Universal idle/chat reactor opacity rule. Every theme reads the
    reactor as a foreground element on idle pages (Home, Schematic,
@@ -3165,7 +3203,7 @@ html:not([style*="--reactor-x"]) .jv-pp-reactor {
 [data-theme="jarvis"][data-jv-state="speaking"] .jv-arc-core {
   animation:none;
   transform:translate(-50%,-50%) scale(calc(1 + var(--jv-vol, 0) * 0.32));
-  filter:brightness(calc(1 + var(--jv-vol, 0) * 0.9));
+  filter:brightness(calc(1 + var(--jv-vol, 0) * 0.22));
   transition:transform 60ms linear, filter 60ms linear;
 }
 /* While the user talks the core holds its size: the idle pulse stops, and
@@ -3395,7 +3433,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 }
 @keyframes jv-core-think {
   0%,100% { transform:translate(-50%,-50%); filter:brightness(0.85); }
-  50%     { transform:translate(-50%,-50%); filter:brightness(1.6); }
+  50%     { transform:translate(-50%,-50%); filter:brightness(1.25); }
 }
 [data-theme="jarvis"][data-jv-state="streaming"] .jv-arc-inner-ring::before {
   animation-duration:1.5s, 0.4s;
@@ -3437,7 +3475,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   width:480px; height:480px;
   border-width:1px;
   border-style:dotted;
-  border-color:rgba(0,229,255,0.18);
+  border-color:rgba(0,229,255,0.42);
   animation:jv-hud-spin-rev 25s linear infinite;
 }
 /* R4 — thick accent ring, partial arc via clip-path, rotating */
@@ -3454,102 +3492,39 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 }
 /* R5 — thin dashed, slow rotate */
 [data-theme="jarvis"] .jv-hud-r5 {
-  width:350px; height:350px;
+  width:356px; height:356px;
   border-width:1px;
   border-style:dashed;
-  border-color:rgba(0,229,255,0.15);
+  border-color:rgba(0,229,255,0.34);
   animation:jv-hud-spin-rev 35s linear infinite;
 }
 /* R6 — inner accent, thick partial, fast rotate */
 /* R6 — equalizer/spectrum ring */
 [data-theme="jarvis"] .jv-hud-r6 {
-  width:280px; height:280px;
+  width:326px; height:326px;
   border:none;
-  background:conic-gradient(
-    from 0deg,
-    rgba(0,229,255,0.5) 0deg, rgba(0,229,255,0.15) 4deg, transparent 5deg,
-    transparent 7deg, rgba(0,229,255,0.7) 7deg, rgba(0,229,255,0.2) 12deg, transparent 13deg,
-    transparent 15deg, rgba(0,229,255,0.4) 15deg, rgba(0,229,255,0.1) 18deg, transparent 19deg,
-    transparent 21deg, rgba(0,229,255,0.8) 21deg, rgba(0,229,255,0.25) 27deg, transparent 28deg,
-    transparent 30deg, rgba(0,229,255,0.3) 30deg, rgba(0,229,255,0.08) 33deg, transparent 34deg,
-    transparent 36deg, rgba(0,229,255,0.6) 36deg, rgba(0,229,255,0.18) 41deg, transparent 42deg,
-    transparent 44deg, rgba(0,229,255,0.45) 44deg, rgba(0,229,255,0.12) 48deg, transparent 49deg,
-    transparent 51deg, rgba(0,229,255,0.9) 51deg, rgba(0,229,255,0.3) 58deg, transparent 59deg,
-    transparent 61deg, rgba(0,229,255,0.35) 61deg, rgba(0,229,255,0.1) 64deg, transparent 65deg,
-    transparent 67deg, rgba(0,229,255,0.55) 67deg, rgba(0,229,255,0.15) 72deg, transparent 73deg,
-    transparent 75deg, rgba(0,229,255,0.7) 75deg, rgba(0,229,255,0.2) 81deg, transparent 82deg,
-    transparent 84deg, rgba(0,229,255,0.4) 84deg, rgba(0,229,255,0.1) 87deg, transparent 88deg,
-    transparent 90deg, rgba(0,229,255,0.85) 90deg, rgba(0,229,255,0.28) 97deg, transparent 98deg,
-    transparent 100deg, rgba(0,229,255,0.3) 100deg, transparent 103deg,
-    transparent 105deg, rgba(0,229,255,0.6) 105deg, transparent 110deg,
-    transparent 112deg, rgba(0,229,255,0.5) 112deg, transparent 116deg,
-    transparent 118deg, rgba(0,229,255,0.75) 118deg, transparent 124deg,
-    transparent 126deg, rgba(0,229,255,0.35) 126deg, transparent 129deg,
-    transparent 131deg, rgba(0,229,255,0.55) 131deg, transparent 136deg,
-    transparent 138deg, rgba(0,229,255,0.4) 138deg, transparent 141deg,
-    transparent 143deg, rgba(0,229,255,0.9) 143deg, transparent 150deg,
-    transparent 152deg, rgba(0,229,255,0.3) 152deg, transparent 155deg,
-    transparent 157deg, rgba(0,229,255,0.65) 157deg, transparent 162deg,
-    transparent 164deg, rgba(0,229,255,0.45) 164deg, transparent 168deg,
-    transparent 170deg, rgba(0,229,255,0.5) 170deg, transparent 174deg,
-    transparent 176deg, rgba(0,229,255,0.8) 176deg, transparent 183deg,
-    transparent 360deg
-  );
-  mask:radial-gradient(transparent 130px, #fff 132px, #fff 140px, transparent 142px);
-  -webkit-mask:radial-gradient(transparent 130px, #fff 132px, #fff 140px, transparent 142px);
+  background:
+    conic-gradient(from 0deg, rgba(0,229,255,0.35), rgba(0,229,255,0.95) 14%, rgba(0,229,255,0.3) 30%, rgba(0,229,255,0.8) 44%, rgba(0,229,255,0.35) 50%, rgba(0,229,255,0.95) 64%, rgba(0,229,255,0.3) 80%, rgba(0,229,255,0.8) 94%, rgba(0,229,255,0.35));
+  -webkit-mask:repeating-conic-gradient(#000 0 2.6deg, transparent 2.6deg 4deg), radial-gradient(transparent 151px, #fff 152px, #fff 161px, transparent 162px);
+  -webkit-mask-composite:source-in;
+  mask:repeating-conic-gradient(#000 0 2.6deg, transparent 2.6deg 4deg) intersect, radial-gradient(transparent 151px, #fff 152px, #fff 161px, transparent 162px);
   box-shadow:0 0 16px rgba(0,229,255,0.1);
   animation:jv-hud-spin 12s linear infinite, jv-eq-pulse 2s ease-in-out infinite;
 }
 @keyframes jv-eq-pulse {
-  0%,100% { opacity:0.7; filter:brightness(1); }
-  25%     { opacity:0.9; filter:brightness(1.3); }
-  50%     { opacity:0.6; filter:brightness(0.9); }
-  75%     { opacity:1;   filter:brightness(1.5); }
+  0%,100% { opacity:0.6; }
+  25%     { opacity:0.8; }
+  50%     { opacity:0.5; }
+  75%     { opacity:0.95; }
 }
 /* Tick marks ring — generated with conic gradient */
 [data-theme="jarvis"] .jv-hud-ticks {
   position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
   width:560px; height:560px; border-radius:50%;
-  background:conic-gradient(
-    from 0deg,
-    rgba(0,229,255,0.3) 0deg, transparent 2deg,
-    transparent 10deg, rgba(0,229,255,0.2) 10deg, transparent 11deg,
-    transparent 20deg, rgba(0,229,255,0.3) 20deg, transparent 22deg,
-    transparent 30deg, rgba(0,229,255,0.15) 30deg, transparent 31deg,
-    transparent 40deg, rgba(0,229,255,0.3) 40deg, transparent 42deg,
-    transparent 50deg, rgba(0,229,255,0.2) 50deg, transparent 51deg,
-    transparent 60deg, rgba(0,229,255,0.3) 60deg, transparent 62deg,
-    transparent 70deg, rgba(0,229,255,0.15) 70deg, transparent 71deg,
-    transparent 80deg, rgba(0,229,255,0.3) 80deg, transparent 82deg,
-    transparent 90deg, rgba(0,229,255,0.4) 90deg, transparent 93deg,
-    transparent 100deg, rgba(0,229,255,0.2) 100deg, transparent 101deg,
-    transparent 110deg, rgba(0,229,255,0.3) 110deg, transparent 112deg,
-    transparent 120deg, rgba(0,229,255,0.15) 120deg, transparent 121deg,
-    transparent 130deg, rgba(0,229,255,0.3) 130deg, transparent 132deg,
-    transparent 140deg, rgba(0,229,255,0.2) 140deg, transparent 141deg,
-    transparent 150deg, rgba(0,229,255,0.3) 150deg, transparent 152deg,
-    transparent 160deg, rgba(0,229,255,0.15) 160deg, transparent 161deg,
-    transparent 170deg, rgba(0,229,255,0.3) 170deg, transparent 172deg,
-    transparent 180deg, rgba(0,229,255,0.4) 180deg, transparent 183deg,
-    transparent 190deg, rgba(0,229,255,0.2) 190deg, transparent 191deg,
-    transparent 200deg, rgba(0,229,255,0.3) 200deg, transparent 202deg,
-    transparent 210deg, rgba(0,229,255,0.15) 210deg, transparent 211deg,
-    transparent 220deg, rgba(0,229,255,0.3) 220deg, transparent 222deg,
-    transparent 230deg, rgba(0,229,255,0.2) 230deg, transparent 231deg,
-    transparent 240deg, rgba(0,229,255,0.3) 240deg, transparent 242deg,
-    transparent 250deg, rgba(0,229,255,0.15) 250deg, transparent 251deg,
-    transparent 260deg, rgba(0,229,255,0.3) 260deg, transparent 262deg,
-    transparent 270deg, rgba(0,229,255,0.4) 270deg, transparent 273deg,
-    transparent 280deg, rgba(0,229,255,0.2) 280deg, transparent 281deg,
-    transparent 290deg, rgba(0,229,255,0.3) 290deg, transparent 292deg,
-    transparent 300deg, rgba(0,229,255,0.15) 300deg, transparent 301deg,
-    transparent 310deg, rgba(0,229,255,0.3) 310deg, transparent 312deg,
-    transparent 320deg, rgba(0,229,255,0.2) 320deg, transparent 321deg,
-    transparent 330deg, rgba(0,229,255,0.3) 330deg, transparent 332deg,
-    transparent 340deg, rgba(0,229,255,0.15) 340deg, transparent 341deg,
-    transparent 350deg, rgba(0,229,255,0.3) 350deg, transparent 352deg,
-    transparent 360deg
-  );
+  /* A long tick every 30 degrees, a short one every 5. */
+  background:
+    repeating-conic-gradient(from -0.4deg, rgba(120,240,255,0.7) 0 0.8deg, transparent 0.8deg 30deg),
+    repeating-conic-gradient(from -0.2deg, rgba(0,229,255,0.38) 0 0.4deg, transparent 0.4deg 5deg);
   mask:radial-gradient(transparent 268px, #fff 270px, #fff 278px, transparent 280px);
   -webkit-mask:radial-gradient(transparent 268px, #fff 270px, #fff 278px, transparent 280px);
   animation:jv-hud-spin 50s linear infinite;
@@ -3572,8 +3547,8 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 }
 
 @media (prefers-reduced-motion:reduce) {
-  [data-theme="jarvis"] .jv-arc-ring { animation:none; }
-  [data-theme="jarvis"] .jv-arc-seg::before { animation:none; opacity:0.85; filter:none; }
+  [data-theme="jarvis"] :is(.jv-arc-ring, .jv-arc-clamps) { animation:none; }
+  [data-theme="jarvis"] .jv-arc-seg::before { animation:none; opacity:0.85; }
   [data-theme="jarvis"] .jv-arc-inner-ring { animation:none; }
   [data-theme="jarvis"] .jv-arc-inner-ring::before { animation:none; opacity:0; }
   [data-theme="jarvis"] .jv-arc-core { animation:none; }
