@@ -722,3 +722,17 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 }
 @keyframes panel-in { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .panel, .menu-item.open > .panel, .menu-trigger .chev { transition: none; animation: none; transform: none; } }
+
+/* ── The apps' names run past, right to left ───────────────────────────
+   home.js sets the list and a copy of it end to end on one line and the pair
+   moves left by exactly one list, so the loop has no seam. It fades at both
+   edges, and rests under the pointer or after a tap. Without the script, or
+   with reduced motion, the names stand wrapped as a plain list. */
+.apps-run { margin-top: 28px; overflow: hidden; max-width: 100%; min-width: 0; padding-block: 8px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.apps-track { display: flex; width: max-content; animation: apps-run 52s linear infinite; }
+.feature .apps-track .apps { flex: none; flex-wrap: nowrap; justify-content: flex-start; margin: 0; padding: 0; gap: 0; }
+.feature .apps-track .apps li { padding-right: 30px; white-space: nowrap; }
+.apps-run.rest .apps-track { animation-play-state: paused; }
+@media (hover: hover) { .apps-run:hover .apps-track { animation-play-state: paused; } }
+@keyframes apps-run { to { transform: translateX(-50%); } }

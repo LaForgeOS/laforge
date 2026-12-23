@@ -720,11 +720,25 @@
   // The apps' names in the list: the one the picture is working with carries a class while it works.
   function nameApp(f, hot) {
     if (f.hot === hot) return;
-    if (!f.names) f.names = document.querySelectorAll('[data-apps] li');
-    if (f.names[f.hot]) f.names[f.hot].classList.remove('at-work');
-    if (f.names[hot]) f.names[hot].classList.add('at-work');
+    // The list may stand twice, end to end: the name lights in both.
+    if (!f.names) f.names = [].map.call(document.querySelectorAll('[data-apps]'), function (ul) { return ul.children; });
+    f.names.forEach(function (li) {
+      if (li[f.hot]) li[f.hot].classList.remove('at-work');
+      if (li[hot]) li[hot].classList.add('at-work');
+    });
     f.hot = hot;
   }
+  // The names run past on one line: the list and a copy of it, which screen readers skip.
+  (function () {
+    var list = document.querySelector('[data-apps]');
+    if (!list || still) return;
+    var run = document.createElement('div'), track = document.createElement('div'), copy = list.cloneNode(true);
+    run.className = 'apps-run'; track.className = 'apps-track';
+    copy.setAttribute('aria-hidden', 'true');
+    list.parentNode.insertBefore(run, list);
+    run.appendChild(track); track.appendChild(list); track.appendChild(copy);
+    run.addEventListener('click', function () { run.classList.toggle('rest'); });
+  })();
   // ── Themes: the app's own voice-screen centerpieces, one at a time.
   // Each fades in, listens, thinks and speaks, then gives way to the next.
   // A press on a name shows that one and stops the stepping.
