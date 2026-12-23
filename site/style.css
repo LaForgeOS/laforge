@@ -264,9 +264,12 @@ main > section + section { margin-top: var(--gap); }
 .term.is-in .term-lines li:nth-child(3) { animation-delay: 1.3s; }
 .term.is-in .term-lines li:nth-child(4) { animation-delay: 2s; }
 .term.is-in .term-lines li:nth-child(5) { animation-delay: 2.9s; }
-.term.is-in .term-lines li:nth-child(6) { animation-delay: 4.1s; }
+.term.is-in .term-lines li:nth-child(6) { animation-delay: 4.7s; }
 .term.is-in .t-ask .allow { animation: press .3s ease 3.7s both; }
 @keyframes press { 50% { transform: scale(.9); } }
+/* Once Allow is pressed, Deny steps back while the tests run. */
+.term.is-in .t-ask .deny { animation: step-back .4s ease 3.85s both; }
+@keyframes step-back { to { opacity: .35; } }
 /* The ask is typed out, and the edit lands as one line going and one coming. */
 .term.is-in .term-lines .t-you { animation: typed .75s steps(24) .1s both; }
 .term.is-in .t-diff .del { animation: typed .3s var(--ease) 2.2s both; }
@@ -508,6 +511,12 @@ main [tabindex="-1"]:focus { outline: none; }
 /* Words fade in where they stand; nothing slides. */
 .js [data-reveal="fade"]:not(.is-in) { transform: none; }
 .js [data-reveal="fade"] { transition: opacity 1.1s var(--ease); }
+/* A row's words come up in the order they are read: the title, the line under it, then the rest. */
+.js .feature-copy[data-reveal]:not(.is-in) { opacity: 1; }
+.js .feature-copy[data-reveal] > * { transition: opacity 1s var(--ease); }
+.js .feature-copy[data-reveal]:not(.is-in) > * { opacity: 0; }
+.js .feature-copy[data-reveal] > :nth-child(2) { transition-delay: .14s; }
+.js .feature-copy[data-reveal] > :nth-child(n + 3) { transition-delay: .28s; }
 .js .plan[data-reveal]:nth-child(2) { transition-delay: .12s; }
 .js .plan[data-reveal]:nth-child(3) { transition-delay: .24s; }
 /* Pricing: a small picture over each plan, and a rule that brightens under the pointer. */
@@ -544,17 +553,23 @@ main [tabindex="-1"]:focus { outline: none; }
 .timeline li::after { content: ""; position: absolute; left: 50%; bottom: calc(1.5em + 11px); width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #0b0b10; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55); animation: step-lit 9s linear infinite; }
 .timeline li:nth-child(2)::after { animation-delay: 1.5s; } .timeline li:nth-child(3)::after { animation-delay: 3s; } .timeline li:nth-child(4)::after { animation-delay: 4.5s; }
 .timeline li:nth-child(5)::after { animation-delay: 6s; } .timeline li:nth-child(6)::after { animation-delay: 7.5s; }
-/* On one row the light itself crosses the line between them, reaching each node as it lights, and
-   that step's picture brightens with it. Each step owns the stretch either side of its node. */
+/* The light itself crosses the line between them, reaching each node as it lights, and that step's
+   picture brightens with it. Each step owns the stretch either side of its node; the first of a row
+   owns only the stretch after, and the last only the stretch before. --at is when the step lights. */
+.timeline li { --at: 0s; }
+.timeline li:nth-child(2) { --at: 1.5s; } .timeline li:nth-child(3) { --at: 3s; } .timeline li:nth-child(4) { --at: 4.5s; }
+.timeline li:nth-child(5) { --at: 6s; } .timeline li:nth-child(6) { --at: 7.5s; }
+.timeline li::before { background: linear-gradient(90deg, transparent, rgba(200, 184, 255, .95), transparent) -90px 50% / 90px 1px no-repeat, rgba(255, 255, 255, .16); animation: step-run 9s linear calc(var(--at) - .21s) infinite backwards; }
+.timeline .pic-mini { opacity: .62; animation: step-pic 9s linear var(--at) infinite; }
+.timeline a:hover .pic-mini, .timeline a:focus-visible .pic-mini { animation: none; opacity: 1; }
 @media (min-width: 901px) {
-  .timeline li::before { background: linear-gradient(90deg, transparent, rgba(200, 184, 255, .95), transparent) -90px 50% / 90px 1px no-repeat, rgba(255, 255, 255, .16); animation: step-run 9s linear infinite backwards; }
-  .timeline li:first-child::before { animation-name: step-out; animation-delay: .54s; } .timeline li:last-child::before { animation-name: step-in; }
-  .timeline li:nth-child(2)::before { animation-delay: 1.29s; } .timeline li:nth-child(3)::before { animation-delay: 2.79s; } .timeline li:nth-child(4)::before { animation-delay: 4.29s; }
-  .timeline li:nth-child(5)::before { animation-delay: 5.79s; } .timeline li:nth-child(6)::before { animation-delay: 7.29s; }
-  .timeline .pic-mini { opacity: .62; animation: step-pic 9s linear infinite; }
-  .timeline li:nth-child(2) .pic-mini { animation-delay: 1.5s; } .timeline li:nth-child(3) .pic-mini { animation-delay: 3s; } .timeline li:nth-child(4) .pic-mini { animation-delay: 4.5s; }
-  .timeline li:nth-child(5) .pic-mini { animation-delay: 6s; } .timeline li:nth-child(6) .pic-mini { animation-delay: 7.5s; }
-  .timeline a:hover .pic-mini, .timeline a:focus-visible .pic-mini { animation: none; opacity: 1; }
+  .timeline li:first-child::before { animation-name: step-out; animation-delay: calc(var(--at) + .54s); } .timeline li:last-child::before { animation-name: step-in; }
+}
+@media (min-width: 521px) and (max-width: 900px) {
+  .timeline li:nth-child(3n + 1)::before { animation-name: step-out; animation-delay: calc(var(--at) + .54s); } .timeline li:nth-child(3n)::before { animation-name: step-in; }
+}
+@media (max-width: 520px) {
+  .timeline li:nth-child(odd)::before { animation-name: step-out; animation-delay: calc(var(--at) + .54s); } .timeline li:nth-child(even)::before { animation-name: step-in; }
 }
 @keyframes step-run { 0% { background-position: -90px 50%, 0 0; } 16.667%, 100% { background-position: calc(100% + 90px) 50%, 0 0; } }
 @keyframes step-out { 0% { background-position: -45px 50%, 0 0; } 8.333%, 100% { background-position: calc(100% + 90px) 50%, 0 0; } }
@@ -566,7 +581,7 @@ main [tabindex="-1"]:focus { outline: none; }
 @media (max-width: 520px) { .timeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .timeline li:nth-child(3)::before, .timeline li:nth-child(4)::before { left: 0; right: 0; }
   .timeline li:nth-child(even)::before { right: 50%; } .timeline li:nth-child(odd)::before { left: 50%; } .step-name { font-size: 12.5px; } }
-@media (prefers-reduced-motion: reduce) { .timeline li::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .timeline li::after { animation: none; } .timeline .pic-mini { opacity: .9; } }
 .final-field { position: absolute; z-index: -1; left: 0; top: -70px; width: 100%; height: calc(100% + 70px); aspect-ratio: auto;
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%, #000 92%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); -webkit-mask-composite: source-in;
   mask-image: linear-gradient(180deg, transparent, #000 30%, #000 92%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-composite: intersect; }
