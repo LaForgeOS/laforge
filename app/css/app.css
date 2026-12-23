@@ -1841,7 +1841,6 @@ html:not([data-theme]) .app-main,
 .mobile-bar-nice-logo {
   height:28px; width:28px; fill:currentColor; display:block;
 }
-.mobile-bar-menu { display:none; width:22px; height:22px; transform:scaleX(-1); }
 
 #app-sidebar-toggle .side-close-x { display:none; }
 @media (max-width:768px) {
@@ -3136,13 +3135,10 @@ html:not([data-theme]) .app-main,
   width:100%; max-width:360px;
   display:flex; flex-direction:column; align-items:center; gap:24px;
 }
-/* The sign-in page is its form alone: the card has the logo, so the menu
-   button in the corner is a plain menu icon here, and the strip that links
-   to this page is off. */
+/* The sign-in page is its form alone: the strip that links to this page
+   is off. */
 .app-view-content:has(> .auth-wrap) { padding:0; }
 .app-view-content > .auth-wrap { min-height:100%; padding:60px 24px max(20px, env(safe-area-inset-bottom, 0px)); }
-.app-main:has(.auth-wrap) ~ .app-float-toggle .app-float-mark, .app-mobile-bar:has(~ .app-main .auth-wrap) .mobile-bar-nice-logo { display:none; }
-.app-main:has(.auth-wrap) ~ .app-float-toggle .app-float-open, .app-mobile-bar:has(~ .app-main .auth-wrap) .mobile-bar-menu { display:block; }
 body:has(.app-main .auth-wrap) .guest-banner { display:none; }
 .auth-logo { display:flex; align-items:center; justify-content:center; }
 .auth-logo-svg { width:48px; height:48px; color:var(--accent); }
