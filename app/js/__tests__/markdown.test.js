@@ -355,3 +355,17 @@ describe('Markdown.render a whole reply, quoted', () => {
     expect(quoted.slice(f[0].start, f[0].start + 5)).toBe('```js');
   });
 });
+
+describe('a diff in a reply', () => {
+  it('marks what was added and removed, and nothing else', () => {
+    document.body.innerHTML = Markdown.render('```diff\n--- a/x\n+++ b/x\n same\n-old <b>\n+new\n```');
+    const text = (q) => [...document.querySelectorAll(q)].map(e => e.textContent);
+    expect(text('.code-diff-add')).toEqual(['+new']);
+    expect(text('.code-diff-del')).toEqual(['-old <b>']);
+    expect(document.querySelector('code').textContent).toBe('--- a/x\n+++ b/x\n same\n-old <b>\n+new');
+  });
+
+  it('leaves other code alone, whatever its lines start with', () => {
+    expect(Markdown.render('```yaml\n- one\n+ two\n```')).not.toContain('code-diff-');
+  });
+});

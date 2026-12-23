@@ -57,7 +57,7 @@
   */
   --text-3xs:  0.5rem;     /* 8px, dense chrome micro only (stat label, count badge), not prose */
   --text-2xs:  0.625rem;   /* 10px, dense chrome only (meta, type line, role/scope chip), not prose */
-  --text-xs:   0.6875rem;  /* 11px — overline, caption, meta */
+  --text-xs:   0.75rem;    /* 12px — caption, meta, small print */
   --text-sm:   0.8125rem;  /* 13px — secondary, UI chrome */
   --text-base: 0.9375rem;  /* 15px — body default */
   --text-md:   1.0625rem;  /* 17px — lead, emphasized body */
@@ -76,8 +76,11 @@
   --tracking-wordmark: 0.4em;  /* in-app brand wordmark lockup (e.g. sidebar SPACESHIP) */
 
   --fw-regular: 400;
-  --fw-medium:  600;
-  --fw-bold:    700;
+  /* One step lighter than theme.css, which the marketing site uses too:
+     500 for labels and buttons, 600 for titles and bold. LCARS keeps the
+     heavier pair (below): its font has nothing between 400 and 700. */
+  --fw-medium:  500;
+  --fw-bold:    600;
   --fw-black:   900;  /* NICE SPACESHIP wordmark only (Orbitron Black); not for prose/UI */
 
   /* ─── Card-scoped typography (visual artifacts, not prose) ──────
@@ -100,6 +103,8 @@
    override on specificity. Themes with compressed scales (16bit,
    pixel font) override these to one tier up for visual hierarchy.
 ───────────────────────────────────────────────────────────────── */
+/* A browser's own bold is 700. */
+b, strong, th { font-weight: var(--fw-bold); }
 h1 { font-size: var(--text-xl);   font-weight: var(--fw-bold);   line-height: var(--lh-tight); margin: 0; }
 h2 { font-size: var(--text-lg);   font-weight: var(--fw-bold);   line-height: var(--lh-snug);  margin: 0; }
 h3 { font-size: var(--text-md);   font-weight: var(--fw-bold);   line-height: var(--lh-snug);  margin: 0; }
@@ -1612,8 +1617,14 @@ html:not([data-theme]),
   --mono-ink:var(--bg);
   --mono-line:var(--border-hi); /* decorative frames, e.g. a card's rarity border */
   --tint:color-mix(in srgb, var(--text) 6%, transparent); /* neutral hover/selected wash */
+  /* Color with a job, beside the dots: where a link goes, what a change
+     added and took away. --prose is a reply's ink, a step off --text, so
+     bold and headings stand out without being heavy. Only NICE sets these;
+     other themes fall back to their own colors. */
+  --prose:#262626; --link:#0b5fce; --diff-add:#166f36; --diff-del:#c0261c;
   --bg-pattern:none;
 }
+[data-theme="nice-dark"] { --prose:#dcdcdc; --link:#6cb2ff; --diff-add:#5fd38d; --diff-del:#f58a84; }
 [data-theme="nice"] { --border:transparent; }
 /* SSOT for the nice theme's light catalog ground — the neutral canvas on
    .app-main reused by the sticky filter row and the mobile search/filter
@@ -1796,11 +1807,13 @@ html:not([data-theme]) .app-main,
 /* Third-party integration logos render in grayscale. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .mcp-catalog-icon-svg { filter:grayscale(1); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) :is(.rarity-mythic, .computing-inv-card[data-rarity], .computing-inv-card[data-rarity]:hover) { animation:none; }
-/* Links in running text can't lean on color, so they are ink with an
-   underline (WCAG 1.4.1). This also outranks component rules that drop the
+/* Links in running text can't lean on color alone, so the blue
+   ones are underlined too (WCAG 1.4.1). This also outranks component rules that drop the
    underline, like the sign-up modal's Terms and Privacy links. Native
    checkboxes, radios and ranges take ink. Selection inverts ink and paper. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) a:not([class]) { color:var(--text); text-decoration:underline; text-underline-offset:2px; }
+:is([data-theme="nice"],[data-theme="nice-dark"]) a:not([class]) { color:var(--link); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
+/* The sign-in window's own links are quiet: its buttons come first. */
+:is([data-theme="nice"],[data-theme="nice-dark"]) .auth-modal-overlay a:not([class]) { color:var(--text); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) { accent-color:var(--accent); }
 :is([data-theme="nice"],[data-theme="nice-dark"]) ::selection { background:var(--text); color:var(--bg); }
 /* Chat surfaces: an error card and the listening mic stay ink. */
@@ -3460,6 +3473,8 @@ html:not([data-theme]) .app-main,
   border:none;
   background:transparent;
 }
+/* The box around it is its frame, and lights up while it is typed in. */
+.search-box .search-input:focus-visible { outline:none; }
 .search-input::placeholder { color:var(--text-dim); }
 /* The wrapper draws the frame, so it is the wrapper that shows focus. */
 .search-box:focus-within { border-color:var(--accent); }
@@ -3631,9 +3646,9 @@ html:not([data-theme]) .app-main,
 @media(prefers-reduced-motion:reduce) { .skeleton-line::after, .skeleton-avatar::after { animation:none; } }
 
 .text-muted { color:var(--text-muted); }
-.link { color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
+.link { color:var(--link, var(--accent)); text-decoration:underline; text-underline-offset:2px; }
 .link:hover { color:var(--accent2, var(--accent)); }
-.text-muted a { color:var(--accent); text-decoration:underline; }
+.text-muted a { color:var(--link, var(--accent)); text-decoration:underline; }
 .text-sm { font-size:var(--text-sm); }
 
 /* Detail Layout */
@@ -4982,7 +4997,7 @@ html:not([data-theme]) .app-main,
 ───────────────────────────────────────────────────────────────── */
 .settings-wrap { max-width:var(--width-content); margin:0 auto; display:flex; flex-direction:column; gap:24px; }
 .settings-actions { display:flex; justify-content:flex-end; }
-.settings-sub { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); margin:0; }
+.settings-sub { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); margin:0; line-height:1.5; }
 
 .settings-section {
   border:var(--border-width) solid var(--border); background:var(--panel-bg);
@@ -5061,7 +5076,7 @@ html:not([data-theme]) .app-main,
 .settings-row:last-child { border-bottom:none; }
 .settings-row-info { flex:1; min-width:0; }
 .settings-row-name { font-family:var(--font-b); font-size:var(--text-sm); display:block; color:var(--text); }
-.settings-row-desc { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; }
+.settings-row-desc { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; line-height:1.5; }
 
 /* Toggle switch */
 .settings-switch { position:relative; display:inline-block; width:36px; height:20px; flex-shrink:0; }
@@ -5302,8 +5317,8 @@ html:not([data-theme]) .app-main,
 .monitor-retry-btn:hover { opacity:.85; }
 /* Markdown replies (Markdown.render): the NICE chat, Code, Space and crew cards */
 .monitor-link {
-  color:var(--accent); text-decoration:underline;
-  text-underline-offset:2px; overflow-wrap:anywhere;
+  color:var(--link, var(--accent)); text-decoration:underline; text-decoration-thickness:1px;
+  text-underline-offset:3px; overflow-wrap:anywhere;
 }
 .monitor-link:hover { opacity:.8; }
 .monitor-code-block {
@@ -5332,7 +5347,12 @@ html:not([data-theme]) .app-main,
 .monitor-table .monitor-td-center { text-align:center; }
 .monitor-table .monitor-td-right { text-align:right; }
 /* A reply's paragraphs and lists stand apart (the page's reset leaves them no margin). */
-:is(.code-msg-assistant, .nc-md) > :is(p, ul, ol) + :is(p, ul, ol) { margin-top:.6em; }
+:is(.code-msg-assistant, .nc-md) > * + :is(p, ul, ol) { margin-top:.85em; }
+:is(.code-msg-assistant, .nc-md) li + li { margin-top:.35em; }
+:is(.code-msg-assistant, .nc-md) > * + .monitor-h { margin-top:1.4em; }
+:is(.code-msg-assistant, .nc-md) .monitor-h + :is(p, ul, ol) { margin-top:0; }
+:is(.code-msg.code-msg-assistant, .nc-md) { color:var(--prose, var(--text)); line-height:1.6; }
+:is(.code-msg-assistant, .nc-md) :is(strong, .monitor-h) { color:var(--text); font-weight:var(--fw-bold); }
 .monitor-inline-code {
   background:var(--bg-alt); border:1px solid var(--border); border-radius:3px;
   padding:1px 5px; font-family:var(--font-b); font-size:.82em;
@@ -6238,6 +6258,11 @@ html:has(.space-reactor) .jv-pp-reactor {
 }
 .err-boundary-actions { display:flex; gap:8px; margin-top:8px; }
 
+/* macOS thickens light text on a dark page unless told not to. */
+body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+
+[data-theme="lcars"] { --fw-medium:600; --fw-bold:700; }
+
 /* ── Skip to Content (a11y) ── */
 .skip-to-content {
   position:absolute; top:-40px; left:0; z-index:10000;
@@ -6288,6 +6313,9 @@ html:has(.space-reactor) .jv-pp-reactor {
   flex:1; background:none; border:none; color:var(--text);
   font-family:var(--font-b); font-size:.88rem; outline:none;
 }
+/* The row is its frame. By its id, as every theme draws a border on each
+   text field and lights it on focus, which made a box within the box. */
+#cmd-input, #cmd-input:focus { padding:0; border:0; border-radius:0; outline:none; box-shadow:none; background:none; }
 .cmd-palette-input::placeholder { color:var(--text-dim, var(--text-muted)); }
 .cmd-palette-kbd {
   font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px;
@@ -8714,6 +8742,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 [data-contrast="high"] {
   --bg:#000 !important; --bg-alt:#111 !important;
   --text:#fff !important; --text-muted:#ccc !important;
+  --prose:#fff !important; --link:#ffff00 !important; --diff-add:#00ff00 !important; --diff-del:#ff9999 !important;
   --accent:#ffff00 !important; --accent2:#00ffff !important;
   --border:#fff !important; --border-hi:#ffff00 !important;
   --panel-bg:#000 !important; --panel-border:#fff !important;
@@ -9599,7 +9628,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-balance-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
 .wallet-balance-top > div { display:flex; flex-direction:column; gap:2px; }
 .wallet-balance-used { text-align:right; }
-.wallet-usage-link { color:var(--text); text-decoration:underline; text-underline-offset:2px; margin-top:4px; }
+.wallet-usage-link { color:var(--link, var(--text)); text-decoration:underline; text-underline-offset:2px; margin-top:4px; }
 .wallet-meter { height:6px; border-radius:3px; background:var(--border); overflow:hidden; margin:14px 0 10px; }
 .wallet-meter span { display:block; height:100%; background:var(--accent); transition:width .3s; }
 .wallet-signin { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0 0 12px; }
@@ -10528,7 +10557,7 @@ body.preview-active .nice-ai {
 }
 .docs-content p {
   font-size:var(--text-base);
-  color:var(--text-muted);
+  color:var(--prose, var(--text-muted));
   line-height:var(--lh-base);
   margin:0 0 16px;
 }
@@ -10540,7 +10569,7 @@ body.preview-active .nice-ai {
 }
 .docs-content ul, .docs-content ol {
   font-size:var(--text-base);
-  color:var(--text-muted);
+  color:var(--prose, var(--text-muted));
   line-height:var(--lh-base);
   margin:0 0 16px;
   padding-left:24px;
@@ -10573,7 +10602,7 @@ body.preview-active .nice-ai {
 .docs-content dt:first-child { margin-top:0; }
 .docs-content dd {
   margin:4px 0 0;
-  color:var(--text-muted);
+  color:var(--prose, var(--text-muted));
   font-size:var(--text-base);
   line-height:var(--lh-base);
 }
@@ -11719,7 +11748,8 @@ body.preview-active .nice-ai {
 .code-ask-q { display:flex; align-items:center; gap:8px; font-weight:var(--fw-medium); overflow-wrap:anywhere; }
 .code-ask-q code { font-family:var(--font-m); }
 .code-ask-note { margin:6px 0 0; color:var(--text-muted); font-size:var(--text-xs); }
-.code-diff-del { color:var(--text-muted); }
+.code-diff-add, .code-plus { color:var(--diff-add, var(--color-success, var(--text))); }
+.code-diff-del, .code-minus { color:var(--diff-del, var(--color-error, var(--text-muted))); }
 /* Lines an edit leaves as they are: there to place the change, not to read. */
 .code-diff-same, .code-diff-gap { color:var(--text-muted); opacity:.7; }
 .code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
@@ -11952,9 +11982,8 @@ body.preview-active .nice-ai {
 .code-dv-hunks { overflow-x:auto; padding-bottom:8px; }
 .code-dv-lines { display:inline-block; min-width:100%; font-family:var(--font-m); font-size:var(--text-xs); line-height:var(--lh-base); }
 .code-dv-line { display:flex; white-space:pre; color:var(--text); }
-.code-dv-line[data-type="add"] { background:var(--tint, var(--surface)); color:var(--color-success, var(--text)); }
-.code-dv-line[data-type="del"] { color:var(--color-error, var(--text-muted)); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) .code-dv-line[data-type="del"] { color:var(--text-muted); }
+.code-dv-line[data-type="add"] { background:var(--tint, var(--surface)); color:var(--diff-add, var(--color-success, var(--text))); }
+.code-dv-line[data-type="del"] { color:var(--diff-del, var(--color-error, var(--text-muted))); }
 .code-dv-num { flex-shrink:0; width:5ch; padding-right:1ch; color:var(--text-muted); text-align:right; user-select:none; }
 .code-dv-sign { flex-shrink:0; width:2ch; user-select:none; }
 .code-dv-gap { padding:2px 0 2px 6ch; color:var(--text-muted); }
@@ -12398,7 +12427,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 /* One longer than its card scrolls, and fades at both ends rather than
    stopping mid-letter; its padding is all that fades when it fits. */
 .nc-pane-body { -webkit-mask-image:linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image:linear-gradient(transparent, #000 12px, #000 calc(100% - 12px), transparent); }
-.nc-pane-body .nc-msg { font-size:var(--text-sm); }
+.nc-pane-body .nc-msg { font-size:calc((var(--text-sm) + var(--text-base)) / 2); }
 .nc-pane-body .nc-msg-user { max-width:92%; }
 .nc-pane-body .nc-retry { display:none; }
 /* A message the conductor wrote in a chat. */
@@ -12780,7 +12809,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
 :is([data-font="pixel"], [data-theme="16bit"]) .nc :is(.nc-md, .nc-sources) ol { padding-left:3em; }
 .nc-sources-list { margin:0; padding-left:1.5em; display:flex; flex-direction:column; gap:2px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
 .nc-sources-list li { min-width:0; overflow-wrap:anywhere; }
-.nc-sources-list a { color:var(--text); }
+.nc .nc-sources-list a { color:var(--link, var(--text)); }
 .nc-source-host { margin-left:6px; color:var(--text-muted); }
 .nc-suggest { display:block; width:100%; height:60px; margin:10px 0 0; border:0; background:transparent; }
 .nc-search-note { margin-top:10px; }
@@ -12848,9 +12877,9 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   .nc-used-row > svg { flex-shrink:0; margin-left:auto; color:var(--text-muted); }
   .nc-used-row.is-live .nc-used-sub { font-size:1em; }
   .nc-used-row:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
-  /* A shape as well as the words: NICE's themes have no red. */
+  /* A shape as well as the words, for anyone who can't tell red. */
   .nc-used-row.is-failed .nc-used-sub { flex-shrink:0; color:var(--text); }
-  .nc-used-row.is-failed .nc-used-sub::before { content:''; display:inline-block; width:7px; height:7px; margin-right:8px; background:var(--color-error); transform:rotate(45deg); vertical-align:.1em; }
+  .nc-used-row.is-failed .nc-used-sub::before { content:''; display:inline-block; width:7px; height:7px; margin-right:8px; background:var(--dot-stop, var(--color-error)); transform:rotate(45deg); vertical-align:.1em; }
   .nc-used-more > summary { list-style:none; }
   .nc-used-more > summary::-webkit-details-marker { display:none; }
   .nc-used-more[open] > summary > svg { transform:rotate(180deg); }
@@ -12860,7 +12889,6 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
   .nc-thread .nc-md > * + * { margin-top:.9em; }
   .nc-thread .nc-md :is(ul, ol) { padding-left:1.25em; }
   .nc-thread .nc-md li + li { margin-top:.45em; }
-  .nc-thread .nc-md strong { font-weight:var(--fw-medium); }
   .nc-thread .monitor-quote { margin-inline:0; padding:0; border:0; color:var(--text); }
   .nc-thread .nc-md > p:empty:first-child + .monitor-quote { margin-top:0; }
   .nc-thread .monitor-quote > :is(p, ul, ol, pre, .nc-code, .monitor-table-wrap):not(:first-child) { margin-top:.9em; }
