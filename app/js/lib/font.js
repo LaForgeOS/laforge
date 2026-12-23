@@ -1,6 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    La Forge — the font the user picked
-   Picked on Themes, and worn by any theme. A font is written as CSS takes
+   Picked in Settings, and worn by any theme without fonts of its own (one
+   made in the Theme Editor can have them). A font is written as CSS takes
    it, "'Lora', serif", and may be any family of Google Fonts (FontPicker
    lists them); 'auto' is the theme's own. The Theme Editor reads and
    fetches its fonts here too.
@@ -67,24 +68,26 @@ const Font = (() => {
     const root = document.documentElement;
     const font = parse(value);
     if (!font && value !== 'auto') return;
+    const theme = Theme.getTheme ? Theme.getTheme(Theme.current()) : null;
     if (!font) {
-      root.removeAttribute('data-font');
       ['--font-h', '--font-b', '--font-d', '--font-m'].forEach(k => root.style.removeProperty(k));
       // Re-apply theme fonts
-      const themeId = Theme.current();
-      const theme = Theme.THEMES.find(t => t.id === themeId);
       if (theme?.data?.fonts) {
         Object.entries(theme.data.fonts).forEach(([k, v]) => root.style.setProperty(k, v));
       }
     } else {
       load(font).catch(() => {});  // offline: the plain font of its kind stands in
-      // Press Start 2P draws twice as large as the rest, so it has sizes of its own.
-      root.setAttribute('data-font', font === OLD.pixel ? 'pixel' : 'picked');
       ['--font-h', '--font-b', '--font-d'].forEach(k => root.style.setProperty(k, font));
       // Code keeps the theme's code font unless the pick is one to write code in.
       if (/monospace$/.test(font)) root.style.setProperty('--font-m', font);
       else root.style.removeProperty('--font-m');
     }
+    const own = (theme && theme.ownFonts) || {};
+    Object.entries(own).forEach(([k, v]) => { load(v).catch(() => {}); root.style.setProperty(k, v); });
+    // Press Start 2P draws twice as large as the rest, so it has sizes of its own.
+    const body = own['--font-b'] || font;
+    if (body) root.setAttribute('data-font', body === OLD.pixel ? 'pixel' : 'picked');
+    else root.removeAttribute('data-font');
     localStorage.setItem(_KEY, font || 'auto');
   }
 
@@ -103,5 +106,10 @@ const Font = (() => {
     });
   }
 
-  return { set, init, current, load, parse, name, choose };
+  /** The picker for the font every theme wears. `then` hears of each pick. */
+  function pick(then) {
+    return choose({ title: 'Font', value: current(), own: { value: 'auto', label: "The theme's own" }, onPick: (font) => { set(font); if (then) then(); } });
+  }
+
+  return { set, init, current, load, parse, name, choose, pick };
 })();

@@ -214,7 +214,6 @@ html:not([data-theme]),
 
 /* Panels — glass cards */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .widget-card,
-:is([data-theme="nice"],[data-theme="nice-dark"]) .tc-section,
 :is([data-theme="nice"],[data-theme="nice-dark"]) .detail-section {
   border: 1px solid var(--border);
   background: var(--panel-bg);
@@ -562,7 +561,6 @@ html:not([data-theme]),
 
 /* ── Panels — slab face with chrome hairline ── */
 [data-theme="hal-9000"] .widget-card,
-[data-theme="hal-9000"] .tc-section,
 [data-theme="hal-9000"] .detail-section {
   border:1px solid #2a2a2a; border-radius:4px; background:#121212;
   box-shadow:0 1px 3px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.02);
@@ -1492,7 +1490,6 @@ html:not([data-theme]),
 
 /* Panels — glass with edge glow */
 [data-theme="grid"] .widget-card,
-[data-theme="grid"] .tc-section,
 [data-theme="grid"] .detail-section {
   border: 1px solid rgba(24,160,251,0.15);
   border-radius: 2px;
@@ -1503,8 +1500,7 @@ html:not([data-theme]),
   overflow: hidden;
 }
 /* Top edge glow line */
-[data-theme="grid"] .widget-card::before,
-[data-theme="grid"] .tc-section::before {
+[data-theme="grid"] .widget-card::before {
   content: '';
   position: absolute; top: 0; left: 0; right: 0; height: 1px;
   background: linear-gradient(90deg, transparent, rgba(24,160,251,0.5), transparent);
@@ -2002,7 +1998,6 @@ html:not([data-theme]),
   background: linear-gradient(90deg, transparent, rgba(0,255,65,0.4), transparent);
 }
 [data-theme="matrix"] .widget-card,
-[data-theme="matrix"] .tc-section,
 [data-theme="matrix"] .detail-section {
   background: rgba(0,8,0,0.8); border: 1px solid rgba(0,255,65,0.15); border-radius: 0;
   box-shadow: 0 0 15px rgba(0,255,65,0.05), inset 0 0 30px rgba(0,255,65,0.02);
@@ -2365,20 +2360,17 @@ html:not([data-theme]),
 
 /* Panels & cards — LCARS elbows */
 [data-theme="lcars"] .widget-card,
-[data-theme="lcars"] .tc-section,
 [data-theme="lcars"] .detail-section {
   border:none;
   border-left:6px solid #ff9966;
   border-radius:0 0 0 24px;
   background:rgba(255,153,102,0.04);
 }
-[data-theme="lcars"] .widget-card:nth-child(even),
-[data-theme="lcars"] .tc-section:nth-child(even) {
+[data-theme="lcars"] .widget-card:nth-child(even) {
   border-left-color:#cc99ff;
   background:rgba(204,153,255,0.04);
 }
-[data-theme="lcars"] .widget-card:nth-child(3n),
-[data-theme="lcars"] .tc-section:nth-child(3n) {
+[data-theme="lcars"] .widget-card:nth-child(3n) {
   border-left-color:#99ccff;
   background:rgba(153,204,255,0.04);
 }
@@ -2725,7 +2717,6 @@ html:not([data-theme]),
 
 /* Panels — translucent glass with blue edge glow */
 [data-theme="jarvis"] .widget-card,
-[data-theme="jarvis"] .tc-section,
 [data-theme="jarvis"] .detail-section {
   border: 1px solid rgba(0,229,255,0.15);
   border-radius: 3px;
@@ -2737,15 +2728,13 @@ html:not([data-theme]),
   position: relative;
 }
 /* Top-edge glow line */
-[data-theme="jarvis"] .widget-card::before,
-[data-theme="jarvis"] .tc-section::before {
+[data-theme="jarvis"] .widget-card::before {
   content: '';
   position: absolute; top: 0; left: 12px; right: 12px; height: 1px;
   background: linear-gradient(90deg, transparent, rgba(0,229,255,0.25), transparent);
   pointer-events: none; z-index: 1;
 }
-[data-theme="jarvis"] .widget-card::after,
-[data-theme="jarvis"] .tc-section::after {
+[data-theme="jarvis"] .widget-card::after {
   content: ''; display: none;
 }
 
@@ -3646,8 +3635,7 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
 }
 
 /* ── 6. Translucent glass panels — clean edges ── */
-[data-theme="jarvis"] .widget-card::after,
-[data-theme="jarvis"] .tc-section::after { content:''; display:none; }
+[data-theme="jarvis"] .widget-card::after { content:''; display:none; }
 [data-theme="jarvis"] .mcp-catalog-card {
   border:1px solid rgba(0,229,255,0.15); border-radius:3px;
   background:rgba(14,26,46,0.92);

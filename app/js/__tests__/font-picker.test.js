@@ -21,7 +21,7 @@ const row = (name) => rows().find(r => r.textContent.trim() === name);
 const settle = () => new Promise(r => setTimeout(r));
 
 beforeEach(() => {
-  globalThis.Theme = { current: () => 'nice', THEMES: [{ id: 'nice', data: { fonts: { '--font-h': "'Inter', sans-serif", '--font-b': "'Inter', sans-serif" } } }] };
+  globalThis.Theme = { current: () => 'nice', getTheme: () => ({ id: 'nice', data: { fonts: { '--font-h': "'Inter', sans-serif", '--font-b': "'Inter', sans-serif" } } }) };
 });
 afterEach(() => { FontPicker.close(); document.head.innerHTML = ''; root.removeAttribute('style'); root.removeAttribute('data-font'); });
 

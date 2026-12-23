@@ -67,6 +67,22 @@ const CoreReactor = (() => {
     document.documentElement.classList.toggle('reactor-visible', _wantVisible && _hasReactor(_activeTheme()));
   }
 
+  // A theme someone made can have another theme's reactor. A reactor's
+  // styles go by the theme's name and state above it, and by its colors:
+  // the element carries that theme's own, as a card's art does on Themes.
+  let _worn = [];
+  function _wear(el, from) {
+    _worn.forEach(k => el.style.removeProperty(k));
+    _worn = [];
+    const t = from ? Theme.getTheme(from) : null;
+    if (!t) { delete el.dataset.theme; delete el.dataset.jvState; return; }
+    el.dataset.theme = from;
+    el.dataset.jvState = document.documentElement.dataset.jvState || 'idle';
+    const vars = { ...t.data.colors, ...t.data.fonts };
+    Object.entries(vars).forEach(([k, v]) => el.style.setProperty(k, v));
+    _worn = Object.keys(vars);
+  }
+
   /**
    * Re-render the reactor markup from the active theme's `reactor.html()`.
    * A theme without a reactor leaves the element empty and hidden, or, in a
@@ -78,6 +94,7 @@ const CoreReactor = (() => {
   function paint() {
     const el = mount();
     const theme = _activeTheme();
+    _wear(el, theme && theme.reactorFrom);
     if (_hasReactor(theme)) el.innerHTML = theme.reactor.html();
     else el.innerHTML = _box && el.parentElement === _box && typeof DefaultCore !== 'undefined' ? DefaultCore.html() : '';
     _applyVisible();
@@ -137,7 +154,7 @@ const CoreReactor = (() => {
   function setState(state) {
     document.documentElement.dataset.jvState = state;
     const el = _el();
-    if (el) el.dataset.state = state;
+    if (el) { el.dataset.state = state; if (el.dataset.theme) el.dataset.jvState = state; }
   }
 
   // The level the styles read (--jv-vol), and the one it is easing toward.

@@ -1112,6 +1112,8 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    Equal specificity to per-theme rules; appears after them in source
    so it wins via cascade order. */
 [data-theme] .app-sidebar { border-right:none; }
+/* The menu's color in a theme someone made (CustomThemes). */
+[data-theme][data-menu] .app-sidebar { background:var(--menu-bg); }
 /* The open sidebar's width on desktop and tablet: 280px, or what the user
    dragged it to (Resizer sets --sidebar-w), never so wide that the page
    beside it drops under 480px. The phone layout's drawer is --drawer-w
@@ -1465,16 +1467,17 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 /* Open, it keeps its outline: a light fill, never the solid one a row gets. */
 .app-sidebar .side-link.side-conductor.active { background:var(--nav-surface, var(--surface)); color:var(--nav-text, var(--text)); }
 .app-sidebar .side-link.side-conductor.active svg { color:currentColor; }
-.side-conductor::before, .side-voice::before {
+/* A theme someone made with an accent of its own has the outline in that (--nice-ring). */
+.side-conductor::before, .side-voice::before, .te-app-nice::before {
   content:''; position:absolute; inset:0; padding:1px; border-radius:inherit; pointer-events:none;
-  background:linear-gradient(90deg, #7fb2ff, #b9a3ff 25%, #ff9ecb 50%, #b9a3ff 75%, #7fb2ff) 0 0 / 200% 100%;
+  background:var(--nice-ring, linear-gradient(90deg, #7fb2ff, #b9a3ff 25%, #ff9ecb 50%, #b9a3ff 75%, #7fb2ff)) 0 0 / 200% 100%;
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite:xor; mask-composite:exclude;
   animation:side-ring-drift 12s linear infinite;
 }
 /* The colours drift along the outline, one whole turn of the gradient so the loop has no seam. */
 @keyframes side-ring-drift { to { background-position:-200% 0; } }
-@media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before { animation:none; } }
+@media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before, .te-app-nice::before { animation:none; } }
 /* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
 .app-sidebar .side-link.side-conductor svg { color:currentColor; opacity:1; }
 .side-conductor svg { flex-shrink:0; }
@@ -1833,7 +1836,7 @@ html:not([data-theme]) .app-main,
 /* nice-dark only: a neutral panel grey for the prompt panel against the
    near-black canvas. The sidebar keeps the canvas with its hairline edge,
    as the April 2026 look had it. */
-[data-theme="nice-dark"] .nice-ai-input-area { background:#282828; }
+[data-theme="nice-dark"] .nice-ai-input-area { background:var(--prompt-bg, #282828); }
 /* NICE draws the hairline between the sidebar and the page that the
    universal rule above takes off, as in the April 2026 look. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .app-sidebar { border-right:1px solid var(--border); }
@@ -3182,8 +3185,8 @@ html:not([data-theme]) .app-main,
 .auth-core { position:relative; width:100%; flex:1 1 0; min-height:56px; max-height:214px; pointer-events:none; }
 .auth-card .auth-core > .jv-pp-reactor { display:block; position:absolute; inset:0; width:auto; height:auto; transform:none; animation:none; transition:none; }
 .auth-card .auth-core > .jv-pp-reactor:not(:has(> .tc-nice)) { inset:4%; }
-[data-theme="jarvis"] .auth-core .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
-[data-theme="jarvis"] .auth-core .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
+:is([data-theme="jarvis"] .auth-core .jv-pp-reactor:not([data-theme]), .auth-core .jv-pp-reactor[data-theme="jarvis"]) .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
+:is([data-theme="jarvis"] .auth-core .jv-pp-reactor:not([data-theme]), .auth-core .jv-pp-reactor[data-theme="jarvis"]) .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
 /* On a wide page the form keeps to the left and the core fills the rest,
    NICE's orbits about 70% of the page across, passing dimly behind the form.
    By the page's own width, as the menu beside it may be open or shut. */
@@ -5051,8 +5054,14 @@ html:not([data-theme]) .app-main,
 .theme-swatch span { display:block; width:9px; height:9px; border-radius:50%; }
 .intg-list-row .themes-use { margin-left:auto; padding:5px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:transparent; color:var(--text); font-family:var(--font-b); font-size:var(--text-xs); white-space:nowrap; cursor:pointer; }
 .intg-list-row .themes-in-use { border-color:transparent; font-weight:var(--fw-medium); }
-.tc-font span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.tc-font > svg { flex-shrink:0; color:var(--text-muted); }
+/* A theme the user made has Edit beside Use. */
+.themes-acts { display:flex; align-items:center; flex-shrink:0; gap:8px; }
+.intg-list-row .themes-acts { margin-left:auto; }
+.themes-change { padding:6px 4px; color:var(--c-text, var(--text)); font-size:clamp(12px, 4cqi, 14px); text-decoration:none; }
+.tcg .themes-change { font-family:'Inter', sans-serif; font-size:clamp(12px, 4cqi, 14px); }
+.intg-list-row .themes-change { font-family:var(--font-b); font-size:var(--text-xs); }
+.themes-change:hover { text-decoration:underline; text-underline-offset:3px; }
+.themes-change:focus-visible { outline:2px solid var(--c-text, var(--accent)); outline-offset:2px; border-radius:6px; }
 
 /* The font picker: a window over the page, the whole screen on a phone.
    Its sizes are fixed, so it reads the same whatever font is on. */
@@ -5273,16 +5282,6 @@ html:not([data-theme]) .app-main,
   .sched-acts { justify-content:flex-start; }
 }
 .settings-danger-actions { display:flex; gap:.6rem; justify-content:flex-end; margin-top:.4rem; }
-.settings-collapse-toggle {
-  display: flex; align-items: center; justify-content: space-between;
-  cursor: pointer; user-select: none;
-}
-.settings-collapse-toggle:hover { color: var(--text, #eee); }
-.settings-chevron {
-  transition: transform 0.2s ease;
-  width: 16px; height: 16px;
-}
-.settings-chevron--open { transform: rotate(180deg); }
 
 .settings-row {
   display:flex; align-items:center; justify-content:space-between; gap:14px;
@@ -7137,93 +7136,149 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   THEME CREATOR
+   THEME EDITOR (#/theme-editor)
+   The controls at the left, and at the right, held in view while they
+   scroll, a small app in the theme being made (.te-app). That one has
+   classes of its own, drawn from the theme's variables, so the styles of
+   the theme the app is in stay out of it.
 ═══════════════════════════════════════════════════════════════════ */
-.tc-wrap { max-width:100%; margin:0; padding:8px 0 0; display:flex; flex-direction:column; gap:24px; }
-.tc-header { margin:0; }
-.tc-sub { color:var(--text-muted); font-size:var(--text-2xs); margin:0; }
-
-.tc-section { border:1px solid var(--border); border-radius:var(--radius); padding:18px; background:var(--panel-bg,var(--surface)); }
-.tc-panel { border:1px solid var(--border); border-radius:var(--radius); padding:18px; background:var(--panel-bg,var(--surface)); }
-.tc-panel-title { font-family:var(--font-b); font-size:.85rem; font-weight:var(--fw-bold); color:var(--text); margin:0 0 16px; }
-
-.tc-grid { display:grid; gap:14px; }
-.tc-grid--colors { grid-template-columns:1fr 1fr 1fr; }
-.tc-grid--typo { grid-template-columns:1fr 1fr; }
-.tc-field { display:flex; flex-direction:column; gap:5px; }
-.tc-label { font-size:.72rem; color:var(--text-muted); letter-spacing:var(--tracking-caps); font-family:var(--font-b); }
-
-.tc-color-row { display:flex; gap:6px; align-items:center; }
-.tc-color {
-  width:32px; height:32px; padding:0; border:1px solid var(--border);
-  border-radius:var(--radius); cursor:pointer; background:none;
+.te-pill, .te-pick, .te-tabs button, .te-link { font-family:var(--font-b); letter-spacing:normal; text-transform:none; cursor:pointer; }
+.te-pill {
+  display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; height:36px; padding:0 18px; border:1px solid var(--border-hi, var(--border)); border-radius:999px;
+  background:var(--surface); color:var(--text); font-size:var(--text-sm); text-decoration:none; white-space:nowrap;
 }
-.tc-color::-webkit-color-swatch-wrapper { padding:1px; }
-.tc-color::-webkit-color-swatch { border:none; border-radius:2px; }
-.tc-hex {
-  flex:1; background:var(--surface,var(--bg)); border:1px solid var(--border);
-  color:var(--text); padding:4px 8px; border-radius:var(--radius);
-  font-size:.78rem; font-family:var(--font-b); max-width:80px;
+.te-pill:hover { border-color:var(--accent); }
+.te-pill.te-go { border-color:var(--accent); background:var(--accent); color:var(--on-accent, var(--bg)); }
+.te-pill:disabled { border-color:var(--border-hi, var(--border)); background:transparent; color:var(--text-muted); cursor:default; }
+.te-acts { display:flex; gap:10px; margin-left:auto; }
+.page-head:has(.te-name) { flex-wrap:nowrap; }
+.page-head:has(.te-name) .page-head-actions { flex:none; }
+.page-head-title:has(.te-name) { flex:1 1 0; overflow:visible; }
+.page-head-title input.te-name {
+  box-sizing:border-box; width:100%; max-width:280px; height:36px; margin-left:-13px; padding:0 12px; border:1px solid transparent; border-radius:999px; background:none; box-shadow:none;
+  color:var(--text); font:inherit; text-overflow:ellipsis;
 }
-.tc-hex:focus { border-color:var(--accent); outline:none; }
+@media (hover:hover) { .page-head-title input.te-name:hover { border-color:var(--border-hi, var(--border)); } }
+.page-head-title input.te-name:is(:focus, :focus-visible) { border-color:var(--accent); outline:none; box-shadow:none; }
 
-.tc-select {
-  width:100%; background:var(--surface,var(--bg)); border:1px solid var(--border);
-  color:var(--text); padding:6px 10px; border-radius:var(--radius);
-  font-size:.82rem; font-family:var(--font-b);
-}
-.tc-select:focus { border-color:var(--accent); outline:none; }
-.tc-field-all { grid-column:1 / -1; }
-.tc-font { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:36px; text-align:left; cursor:pointer; }
+.te-new { display:flex; flex-direction:column; align-items:center; gap:26px; padding:26px 0; }
+.te-new h2 { margin:0; font-family:var(--font-b); font-size:22px; font-weight:var(--fw-medium); letter-spacing:normal; text-transform:none; text-align:center; }
+.te-starts { display:grid; grid-template-columns:repeat(2, minmax(0, 290px)); justify-content:center; gap:clamp(12px, 3vw, 28px); width:100%; }
+.te-start { display:block; border-radius:16px; text-decoration:none; }
+.te-start .tcg-face { aspect-ratio:63 / 72; }
+.te-start:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) { .te-start .tcg { transition:transform .25s ease; } .te-start:hover .tcg { transform:translateY(-4px); } }
 
-.tc-range-row { display:flex; align-items:center; gap:10px; }
-.tc-range { flex:1; accent-color:var(--accent); }
-.tc-range-val { font-family:var(--font-b); font-size:.78rem; color:var(--text-muted); min-width:36px; }
+.te-wrap { display:grid; grid-template-columns:300px minmax(0, 1fr); gap:28px; align-items:start; padding:4px 0; }
+.te-controls { display:flex; flex-direction:column; gap:22px; min-width:0; }
+.te-controls h2 { margin:0 0 8px; font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium); letter-spacing:normal; text-transform:none; color:var(--text); }
+.te-row { display:flex; align-items:center; gap:12px; min-height:38px; }
+.te-color { display:flex; align-items:center; gap:12px; flex:1; min-width:0; min-height:38px; color:var(--text); font-size:var(--text-sm); cursor:pointer; }
+.te-color input { flex-shrink:0; width:26px; height:26px; min-height:0; padding:0; border:1px solid var(--border-hi, var(--border)); border-radius:50%; background:none; cursor:pointer; -webkit-appearance:none; appearance:none; overflow:hidden; }
+.te-color input::-webkit-color-swatch-wrapper { padding:0; }
+.te-color input::-webkit-color-swatch { border:0; border-radius:50%; }
+.te-color input::-moz-color-swatch { border:0; border-radius:50%; }
+.te-color input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.te-wrap .te-row input.te-hex[type="text"] {
+  box-sizing:border-box; width:88px; height:30px; min-height:0; margin-right:-11px; padding:0 10px; border:1px solid transparent; border-radius:999px; background:none; box-shadow:none;
+  color:var(--text-muted); font-family:var(--font-m, monospace); font-size:12.5px; text-align:right;
+}
+.te-wrap .te-row input.te-hex[type="text"]:hover { border-color:var(--border-hi, var(--border)); }
+.te-wrap .te-row input.te-hex[type="text"]:is(:focus, :focus-visible) { border-color:var(--accent); color:var(--text); outline:none; box-shadow:none; }
+.te-link { padding:8px 0; border:0; background:none; color:var(--text-muted); font-size:var(--text-sm); }
+.te-link:hover { color:var(--text); }
+.te-link:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+.te-warn { margin:4px 0 0; color:var(--text); font-size:var(--text-sm); line-height:1.4; text-wrap:balance; }
+.te-warn:empty { display:none; }
+.te-pick {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; box-sizing:border-box; width:100%; height:40px; padding:0 16px; border:1px solid var(--border-hi, var(--border)); border-radius:999px;
+  background:var(--surface); color:var(--text); font-size:var(--text-sm); text-align:left;
+}
+.te-pick + .te-pick { margin-top:8px; }
+.te-pick:hover { border-color:var(--accent); }
+.te-pick:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.te-pick span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.6; }
+.te-pick small { flex-shrink:0; color:var(--text-muted); font-size:var(--text-xs); }
+.te-wrap .te-range { display:block; width:100%; height:24px; min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; -webkit-appearance:none; appearance:none; cursor:pointer; }
+.te-range::-webkit-slider-runnable-track { height:4px; border-radius:9px; background:linear-gradient(90deg, var(--accent) var(--at, 0%), var(--border-hi, var(--text-muted)) var(--at, 0%)); }
+.te-range::-moz-range-track { height:4px; border-radius:9px; background:linear-gradient(90deg, var(--accent) var(--at, 0%), var(--border-hi, var(--text-muted)) var(--at, 0%)); }
+.te-range::-webkit-slider-thumb { width:18px; height:18px; margin-top:-7px; border:0; border-radius:50%; background:var(--accent); -webkit-appearance:none; appearance:none; }
+.te-range::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:var(--accent); }
+.te-range:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:999px; }
+.te-end { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 20px; }
+.te-end [hidden] { display:none; }
 
-.tc-actions {
-  display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px;
-  padding:12px 16px; border:1px solid var(--border); border-radius:var(--radius);
-  background:var(--panel-bg,var(--surface));
+/* A reactor alone: a card's art without its frame. */
+.tcg-art.te-art { display:block; width:100%; height:100%; margin:0; border:0; border-radius:inherit; content-visibility:visible; background:var(--bg); }
+.te-art::before, .te-art::after { content:none; }
+.te-art .tcg-core { display:block; }
+.te-cores { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; }
+.te-core { aspect-ratio:1; min-width:0; min-height:0; padding:0; border:1px solid var(--border-hi, var(--border)); border-radius:14px; background:none; overflow:hidden; cursor:pointer; }
+.te-core:hover { border-color:var(--text-muted); }
+.te-core[aria-pressed="true"] { outline:2px solid var(--accent); outline-offset:2px; }
+.te-core:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-color:var(--accent); }
+
+.te-preview { position:sticky; top:0; display:flex; flex-direction:column; gap:14px; min-width:0; height:calc(100dvh - 84px); min-height:420px; }
+.te-tabs { display:inline-flex; align-self:flex-end; padding:3px; border-radius:999px; background:color-mix(in srgb, var(--text) 9%, transparent); }
+.te-tabs button { height:30px; min-height:0; padding:0 16px; border:0; border-radius:999px; background:none; color:var(--text-muted); font-size:var(--text-sm); }
+.te-tabs button:hover { color:var(--text); }
+.te-tabs button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
+.te-tabs button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.te-stage { flex:1; min-height:0; }
+.te-stage[data-shows="card"] { container-type:size; display:grid; place-items:center; }
+.te-card { width:min(360px, 100cqw, 100cqh * 63 / 88); }
+
+/* The small app. */
+.te-app {
+  position:relative; display:grid; grid-template-columns:176px minmax(0, 1fr); box-sizing:border-box; height:100%; overflow:hidden; border-radius:18px; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+  background:var(--app-surface); color:var(--text); font-family:var(--font-b); font-size:14px; letter-spacing:normal; text-align:left;
+}
+.te-app * { font-family:inherit; }
+.te-app-side { display:flex; flex-direction:column; gap:4px; padding:16px 14px; border-right:1px solid var(--border); background:var(--menu-bg); }
+.te-app-side p { margin:14px 10px 2px; color:var(--text-muted); font-size:12.5px; }
+.te-app-nice { position:relative; display:grid; place-items:center; height:36px; border-radius:999px; font-weight:500; }
+.te-app-link { padding:7px 10px; border-radius:var(--radius); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.te-app-link.is-on { background:var(--surface2); }
+.te-app-chat { display:flex; flex-direction:column; gap:18px; min-width:0; padding:22px 26px; }
+.te-app-me { align-self:flex-end; max-width:80%; padding:10px 14px; border:1px solid var(--border); border-radius:calc(var(--radius) * 1.5); background:var(--surface); }
+.te-app-reply { color:var(--prose, var(--text)); line-height:1.6; }
+.te-app-reply h3 { margin:0 0 6px; color:var(--text); font-family:var(--font-h); font-size:18px; font-weight:600; letter-spacing:normal; text-transform:none; }
+.te-app-reply p { margin:0 0 8px; }
+.te-app-reply ul { margin:0; padding-left:20px; list-style:disc; }
+.te-app-a { color:var(--link); text-decoration:underline; text-underline-offset:3px; }
+.te-app-prompt { display:flex; align-items:center; justify-content:space-between; margin-top:auto; padding:10px 10px 10px 18px; border:1px solid var(--border); border-radius:26px; background:var(--panel-bg); color:var(--text-muted); }
+:is(.te-app-prompt i, .te-app-talk) { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--accent); color:var(--on-accent); }
+.te-app-voice { display:block; background:var(--bg); }
+.te-app-voice .te-art { background:none; }
+.te-app-talk { position:absolute; bottom:20px; left:50%; width:44px; height:44px; transform:translateX(-50%); }
+.te-voices .font-row small { margin-left:auto; color:var(--text-muted); font-size:var(--text-xs); }
+
+@media (max-width:900px) {
+  .te-wrap { grid-template-columns:minmax(0, 1fr); gap:20px; }
+  .te-preview { position:static; order:-1; height:auto; min-height:0; }
+  .te-tabs { align-self:center; }
+  .te-stage { flex:none; height:330px; }
+  .te-wrap .te-row input.te-hex[type="text"] { height:36px; font-size:16px; width:112px; }
+}
+@media (max-width:600px) {
+  .te-app { grid-template-columns:minmax(0, 1fr); }
+  .te-app-side { display:none; }
+  .te-app-chat { padding:16px 18px; gap:12px; }
+  .te-new h2 { font-size:19px; }
+  .te-pill { padding:0 16px; }
 }
 
-.tc-saved-list { display:flex; flex-direction:column; gap:6px; }
-.tc-saved-item { display:flex; gap:6px; align-items:center; }
-.tc-saved-item .tc-load-btn { flex:1; text-align:left; }
-.tc-empty { color:var(--text-muted); font-size:.78rem; margin:0; }
-.tc-code-row {
-  display: flex; gap: 6px; align-items: center;
+/* "Keep this theme?": in colors of its own, for a theme that can't be read. */
+.theme-keep {
+  position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); z-index:100000; display:flex; align-items:center; gap:16px; box-sizing:border-box; max-width:calc(100vw - 32px); padding:12px 12px 12px 20px;
+  border:1px solid #fff; border-radius:24px; background:#000; color:#fff; font:400 14px/1.4 system-ui, sans-serif; transform:translateX(-50%);
 }
-.tc-code-input {
-  flex: 1; padding: 6px 8px;
-  font-family: var(--font-m, monospace); font-size: 0.72rem;
-  background: var(--bg, #080808); color: var(--text, #eee);
-  border: 1px solid var(--border, #333); border-radius: var(--radius, 4px);
-  letter-spacing: var(--tracking-normal);
-}
-.tc-code-input:focus { border-color: var(--accent, #6366f1); outline: none; }
-.tc-code-msg {
-  font-size: 0.68rem; margin-top: 4px; min-height: 1em;
-}
-.tc-code-ok { color: var(--color-success); }
-.tc-code-err { color: var(--color-error); }
-
-.tc-preview { border:1px solid var(--border); border-radius:var(--radius); padding:16px; background:var(--panel-bg,var(--surface)); }
-.tc-preview-box { padding:16px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg); }
-.tc-preview-card h3 { font-family:var(--font-b); color:var(--text); margin:0 0 8px; font-size:1rem; }
-.tc-preview-card p { color:var(--text-muted); font-size:.85rem; margin:0 0 12px; }
-.tc-preview-btns { display:flex; gap:8px; margin-bottom:12px; }
-.tc-preview-stats { display:flex; gap:16px; }
-.tc-preview-accent { color:var(--accent); font-size:.82rem; font-family:var(--font-b); }
-.tc-preview-muted { color:var(--text-muted); font-size:.82rem; font-family:var(--font-b); }
-
-@media (max-width:768px) {
-  .tc-grid--colors { grid-template-columns:1fr 1fr; }
-  .tc-grid--typo { grid-template-columns:1fr; }
-  .tc-actions { flex-direction:column; }
-}
-@media (max-width:480px) {
-  .tc-wrap { padding:16px 0; }
-}
+.theme-keep p { margin:0; color:#fff; font:inherit; text-wrap:balance; }
+.theme-keep div { display:flex; gap:8px; }
+.theme-keep button { height:36px; padding:0 16px; border:1px solid #fff; border-radius:999px; background:#000; color:#fff; font:inherit; white-space:nowrap; cursor:pointer; }
+.theme-keep button[data-keep="no"] { background:#fff; color:#000; font-variant-numeric:tabular-nums; }
+.theme-keep button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media (max-width:480px) { .theme-keep { width:calc(100vw - 32px); flex-direction:column; align-items:stretch; padding:16px; text-align:center; } .theme-keep div button { flex:1; } }
 
 /* ═══════════════════════════════════════════════════════════════════
    THEME PREVIEW BAR
@@ -7478,7 +7533,7 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 
 /* Prevent horizontal overflow on mobile — overflow:visible so .app-view-content is the sole scroller (no double scroll) */
 @media (max-width:768px) {
-  .log-wrap, .log-view-wrap, .tc-wrap,
+  .log-wrap, .log-view-wrap,
   .agents-wrap, .fleet-wrap, .bp-wrap, .ana-wrap, .missions-wrap,
   .cost-wrap { overflow:visible; max-width:100vw; }
 
@@ -12619,10 +12674,12 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 /* The themed centerpiece, sized to the stage. It keeps that size while the
    user talks: their voice shows inside and around it, never as its size. */
 html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); height:var(--voice-core, min(620px, 85vmin)); }
+/* HAL's and JARVIS's think their own way in a theme someone made with one of them, as in theirs. */
+[data-jv-state="streaming"] .jv-pp-reactor:is([data-theme="hal-9000"], [data-theme="jarvis"]) { animation:none; }
 /* JARVIS is drawn at a fixed size (its outer ring 580px across): on a stage
    smaller than that, a phone's, it is scaled down to fit (--voice-fit, from the view). */
-html.voice-on[data-theme="jarvis"] .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
-html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
+html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-sch-hud, html.voice-on[data-theme="jarvis"] .jv-pp-reactor:not([data-theme]) .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
+html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on[data-theme="jarvis"] .jv-pp-reactor:not([data-theme]) .jv-arc-reactor { transform:translate(-50%,-50%) scale(calc(1.75 * var(--voice-fit, 1))); }
 
 /* The conductor's own conversation (#/nice). */
 .nc-conn-head { margin:0; padding:4px 14px 6px; color:var(--text-muted); font-size:var(--text-xs); font-weight:var(--fw-medium); }
@@ -13233,7 +13290,7 @@ html.voice-on[data-theme="jarvis"] .jv-arc-reactor { transform:translate(-50%,-5
    text on the theme's dark page. Where the accent is used as ink, the
    theme takes a lighter blue of the same hue. Its sidebar is that blue,
    so the sidebar's quieter text is a soft white, not the page's grey. */
-[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .tc-preview-accent, .docs-nav-btn.active, .docs-nav-btn.active span, .kb-row kbd, .bp-rarity-btn.active, .monitor-link) { color:#8fb0ea; }
+[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .docs-nav-btn.active, .docs-nav-btn.active span, .kb-row kbd, .bp-rarity-btn.active, .monitor-link) { color:#8fb0ea; }
 [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"], [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"] .bp-cselect-opt-label { color:#8fb0ea; }
 [data-theme="rx-78-2"] .app-sidebar :is(.side-group-hdr, .side-group-toggle, .side-empty, .side-group-add) { color:rgba(255,255,255,0.8); }
 /* The Office is the one light theme with coloured status inks: on white they need to be deeper. */

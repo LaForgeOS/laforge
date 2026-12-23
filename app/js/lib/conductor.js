@@ -41,14 +41,28 @@ const Conductor = (() => {
   // Each theme keeps its own choice; the two looks of one theme share it.
   function _voiceTheme() {
     if (typeof Theme === 'undefined' || typeof Theme.current !== 'function') return '';
-    const id = Theme.current() || '';
+    const made = _made();
+    const id = (made && made.base) || Theme.current() || '';
     const pair = typeof Theme.pairOf === 'function' ? Theme.pairOf(id) : null;
     return (pair && pair.light) || id;
   }
+  // A theme someone made holds its own voice once one is picked. Until then
+  // it has La Forge's, the user's pick for it included.
+  function _made() {
+    const t = typeof Theme !== 'undefined' && Theme.getTheme && Theme.current ? Theme.getTheme(Theme.current()) : null;
+    return t && t.custom ? t : null;
+  }
   function voiceChoice() {
+    const made = _made();
+    if (made && made.ownVoice) return '';
     return typeof ChatStore !== 'undefined' && ChatStore.conductorVoice ? ChatStore.conductorVoice(_voiceTheme()) : '';
   }
   function setVoice(to) {
+    const made = _made();
+    if (made && to && typeof CustomThemes !== 'undefined') {
+      CustomThemes.save({ ...CustomThemes.get(made.id), voice: to });
+      return voiceChoice();
+    }
     if (typeof ChatStore !== 'undefined' && ChatStore.setConductorVoice) ChatStore.setConductorVoice(to, _voiceTheme());
     return voiceChoice();
   }

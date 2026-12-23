@@ -79,7 +79,7 @@ describe('DocsView Getting Started', () => {
 
   it('says Themes opens its page, not a panel in the sidebar', () => {
     expect(text()).not.toMatch(/panel at the foot of the sidebar/);
-    expect(text()).toContain('Themes in the account menu opens the Themes page, to pick a look, switch light or dark, and choose a font.');
+    expect(text()).toContain('Themes in the account menu opens the Themes page, to pick a look. The Theme Editor there makes one of your own from La Forge, light or dark. The font for every theme is in Settings.');
   });
 
   it('names the account menu\'s pages as the menu does', () => {

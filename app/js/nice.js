@@ -16,6 +16,8 @@ const Theme = (() => {
   const _K_AUTO  = 'ns-theme-auto';
   // Set once this device has started with dark as the default.
   const _K_DARK  = 'ns-theme-dark-default';
+  // The theme to go back to when one being tried was never kept.
+  const _K_TRIAL = 'nice-theme-trial';
   const DEFAULT  = 'nice-dark';
 
   // The themes that come in light and dark. While "Match system" is on,
@@ -179,10 +181,15 @@ const Theme = (() => {
 
   BUILTIN = THEMES.filter(t => t.builtin).map(t => t.id);
 
+  let _hadFonts = false;  // whether the theme now on has fonts of its own
+  let _put = [];  // the variables the theme now on set, for the next to clear
+
   function set(name) {
+    const t = getTheme(name);
+    if (!t) return;
     // ── FORCED RESET: kill all theme assets before applying new theme ──
     // 1. Clear all CSS custom properties
-    VAR_KEYS.forEach(k => document.documentElement.style.removeProperty(k));
+    [...VAR_KEYS, ..._put].forEach(k => document.documentElement.style.removeProperty(k));
     // 2. Remove data-theme attribute
     document.documentElement.removeAttribute('data-theme');
     // 3. Turn off all canvas/animated assets
@@ -197,56 +204,34 @@ const Theme = (() => {
     const tronCycles = document.getElementById('tron-cycles');
     if (tronCycles) tronCycles.style.display = 'none';
 
-    const t = THEMES.find(t => t.id === name);
-
     // ── Apply new theme ──
-    if (BUILTIN.includes(name)) {
-      document.documentElement.setAttribute('data-theme', name);
-      localStorage.setItem(_K_THEME, name);
-      // Apply inline color vars for themes not defined in theme.css
-      if (t && t.data) {
-        const td = t.data;
-        if (td.colors) Object.entries(td.colors).forEach(([k,v]) => document.documentElement.style.setProperty(k, v));
-        if (td.fonts) {
-          document.documentElement.style.setProperty('--font-h', td.fonts['--font-h']);
-          document.documentElement.style.setProperty('--font-d', td.fonts['--font-h']);
-          document.documentElement.style.setProperty('--font-b', td.fonts['--font-b']);
-        }
-        if (td.radius) document.documentElement.style.setProperty('--radius', td.radius);
-      }
-      // Activate theme-specific assets
-      MatrixRain.toggle(name === 'matrix');
-      if (typeof StarField16 !== 'undefined') StarField16.toggle(name === '16bit');
-      if (typeof GundamField !== 'undefined') GundamField.toggle(name === 'rx-78-2');
-      // Tron elements are CSS-driven via [data-theme="grid"] — reset inline hide
-      if (name === 'grid') {
-        if (tronGrid) tronGrid.style.removeProperty('display');
-        if (tronCity) tronCity.style.removeProperty('display');
-        if (tronCycles) tronCycles.style.removeProperty('display');
-      }
-    } else {
-      // Non-built-in: look up in THEMES by id (custom themes)
-      if (!t) return;
-      // Set data-theme so theme-aware modules (command-palette and the theme
-      // CSS) can identify
-      // the active theme. Non-builtin themes still apply via inline custom
-      // properties below — no CSS rule keys on [data-theme="office-dark"].
-      document.documentElement.setAttribute('data-theme', name);
-      const td = t.data;
-      if (td.colors) Object.entries(td.colors).forEach(([k,v]) => document.documentElement.style.setProperty(k, v));
-      if (td.fonts) {
-        document.documentElement.style.setProperty('--font-h', td.fonts['--font-h']);
-        document.documentElement.style.setProperty('--font-d', td.fonts['--font-h']);
-        document.documentElement.style.setProperty('--font-b', td.fonts['--font-b']);
-      }
-      if (td.radius) document.documentElement.style.setProperty('--radius', td.radius);
-      localStorage.setItem(_K_THEME, name);
-    }
+    // The styles go by data-theme. A theme someone made wears the styles of
+    // the one of ours it came from (`look`), with its own values over them.
+    const look = t.custom ? t.look : name;
+    const root = document.documentElement;
+    root.setAttribute('data-theme', look);
+    const put = { ...t.data.colors };
+    if (t.data.fonts) Object.assign(put, { '--font-h': t.data.fonts['--font-h'], '--font-d': t.data.fonts['--font-h'], '--font-b': t.data.fonts['--font-b'] });
+    if (t.data.radius) put['--radius'] = t.data.radius;
+    Object.entries(put).forEach(([k, v]) => root.style.setProperty(k, v));
+    _put = Object.keys(put);
+    // One someone made may color the menu, which each theme's styles color their own way.
+    root.toggleAttribute('data-menu', !!put['--menu-bg']);
+    localStorage.setItem(_K_THEME, name);
+    // Activate theme-specific assets
+    MatrixRain.toggle(look === 'matrix');
+    if (typeof StarField16 !== 'undefined') StarField16.toggle(look === '16bit');
+    if (typeof GundamField !== 'undefined') GundamField.toggle(look === 'rx-78-2');
+    // Tron elements are CSS-driven via [data-theme="grid"] — reset inline hide
+    if (look === 'grid') [tronGrid, tronCity, tronCycles].forEach(el => { if (el) el.style.removeProperty('display'); });
 
-    // A font picked on Themes outlives a change of theme. The reset above
-    // took it off with the old theme's, while [data-font] and the pressed
-    // button still said it was on; it came back only at the next launch.
-    if (typeof Font !== 'undefined' && Font.current() !== 'auto') Font.set(Font.current());
+    // The font for every theme outlives a change of theme. The reset above
+    // took it off with the old theme's, while [data-font] and Settings
+    // still said it was on; it came back only at the next launch. A theme
+    // with fonts of its own keeps them (Font.set).
+    const fonts = Object.keys(t.ownFonts || {}).length > 0;
+    if (typeof Font !== 'undefined' && (fonts || _hadFonts || Font.current() !== 'auto')) Font.set(Font.current());
+    _hadFonts = fonts;
 
     // Update theme-color meta for PWA
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -286,11 +271,11 @@ const Theme = (() => {
   let _activeLabelTheme = null;     // theme id whose labels are currently in DOM
   let _labelObserver = null;
   function _themeLabels(themeId) {
-    const t = THEMES.find(x => x.id === themeId);
+    const t = getTheme(themeId);
     return (t && t.copy && t.copy.labels) || null;
   }
   function _themePlaceholders(themeId) {
-    const t = THEMES.find(x => x.id === themeId);
+    const t = getTheme(themeId);
     return (t && t.copy && t.copy.placeholders) || null;
   }
   function _reverseMap(m) {
@@ -397,9 +382,11 @@ const Theme = (() => {
     t.reactor = { html: own };
   });
 
-  function list() { return [...THEMES]; }
+  // The themes people made (CustomThemes) come after ours.
+  function _made() { return typeof CustomThemes !== 'undefined' ? CustomThemes.list() : []; }
+  function list() { return [...THEMES, ..._made()]; }
 
-  function getTheme(id) { return THEMES.find(t => t.id === id) || null; }
+  function getTheme(id) { return THEMES.find(t => t.id === id) || _made().find(t => t.id === id) || null; }
 
   /* ── Match system ── */
   function _systemDark() {
@@ -453,8 +440,13 @@ const Theme = (() => {
   // The theme to start in: the one saved here, or NICE dark. NICE light was
   // the default once, and saved itself without being asked for: found with
   // no light or dark ever chosen, it turns dark, one time only.
+  // One that is no longer here (a theme deleted, or never on this device)
+  // is NICE dark too, and one closed while it was being tried goes back
+  // (CustomThemes.use).
   function _saved() {
-    const saved = localStorage.getItem(_K_THEME) || DEFAULT;
+    const back = localStorage.getItem(_K_TRIAL);
+    if (back !== null) localStorage.removeItem(_K_TRIAL);
+    const saved = [back, localStorage.getItem(_K_THEME)].find(id => id && getTheme(id)) || DEFAULT;
     const moved = localStorage.getItem(_K_DARK) === '1';
     localStorage.setItem(_K_DARK, '1');
     return saved === 'nice' && !moved && localStorage.getItem(_K_AUTO) === null ? DEFAULT : saved;
@@ -2051,8 +2043,11 @@ const NICE = (() => {
     Router.on('/billing', WalletView);               // Credit (the address is where Stripe returns to)
     Router.on('/usage', lazy('UsageView', 'Usage', () => typeof UsageView !== 'undefined' ? UsageView : null)); // Usage
     Router.on('/wallet', { title: 'Credit', render: () => { location.replace('#/billing'); } });
-    Router.on('/theme-editor', ThemeCreatorView);
-    Router.on('/theme-creator', ThemeCreatorView);
+    // The Theme Editor: what to start from, then a theme (one of ours to copy, or one made before).
+    const editor = lazy('ThemeEditorView', 'Theme Editor', () => typeof ThemeEditorView !== 'undefined' ? ThemeEditorView : null);
+    Router.on('/theme-editor', editor);
+    Router.on('/theme-editor/:id', editor);
+    Router.on('/theme-creator', editor);
     Router.on('/docs', lazy('DocsView', 'Documentation', () => typeof DocsView !== 'undefined' ? DocsView : null)); // Documentation ("Documentation" in the account menu)
   }
 
@@ -2820,7 +2815,7 @@ const NICE = (() => {
     Theme.init();
     Font.init();
     if (typeof Skin !== 'undefined') Skin.init();
-    if (typeof ThemeCreatorView !== 'undefined' && ThemeCreatorView.restoreSaved) ThemeCreatorView.restoreSaved();
+    if (typeof CustomThemes !== 'undefined') CustomThemes.moveOldEdits();
     // Restore high contrast mode (Step 54)
     if (localStorage.getItem(Utils.KEYS.highContrast) === '1') {
       document.documentElement.setAttribute('data-contrast', 'high');

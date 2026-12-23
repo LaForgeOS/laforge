@@ -1,0 +1,348 @@
+/* ═══════════════════════════════════════════════════════════════════
+   La Forge — the themes people make
+   Ours (Theme.THEMES) are never changed. A theme made in the Theme Editor
+   starts as a copy of La Forge, light or dark, and keeps only what was
+   changed: a few colors, two fonts, the corners, a reactor and a voice.
+   build() lays those over the theme it came from and gives an entry like
+   the ones in Theme.THEMES, so the rest of the app needn't know which of
+   the two it has. Kept on this device (Utils.KEYS.myThemes).
+
+   Everything read back is checked value by value: it may come from an
+   imported file. Only hex colors, font names, sizes and names from our own
+   lists get through, never code or an address to load something from.
+═══════════════════════════════════════════════════════════════════ */
+
+const CustomThemes = (() => {
+  const KEY = Utils.KEYS.myThemes;
+  const TRIAL = Utils.KEYS.themeTrial;
+  const MAX = 50, NAME_MAX = 40, DESC_MAX = 120, RADIUS_MAX = 24;
+  // What a new theme can start from: La Forge, light and dark.
+  const STARTS = ['nice', 'nice-dark'];
+  // The reactors on offer, by the theme each is from. 'nice' is La Forge's.
+  const REACTORS = ['nice', 'office', 'hal-9000', 'grid', 'matrix', 'lcars', 'jarvis', 'cyberpunk', 'rx-78-2', '16bit'];
+  // Every color that can be picked, with what the app calls it. The first
+  // five are the ones the editor shows; the rest are under More colors.
+  const COLORS = [
+    { key: 'bg', label: 'Background', from: '--bg', sets: ['--bg', '--app-surface'] },
+    { key: 'panel', label: 'Panels', from: '--surface', sets: ['--surface', '--surface2', '--panel-bg', '--prompt-bg'] },
+    { key: 'text', label: 'Text', from: '--text', sets: ['--text', '--fg', '--prose'] },
+    { key: 'accent', label: 'Accent', from: '--accent', sets: ['--accent', '--accent2', '--on-accent'] },
+    { key: 'line', label: 'Lines', from: '--border', sets: ['--border', '--border-hi', '--panel-border'] },
+    { key: 'menu', label: 'Menu', from: '--bg2', sets: ['--menu-bg', '--nav-bg', '--bg2', '--bg-alt'], more: true },
+    { key: 'quiet', label: 'Quiet text', from: '--text-muted', sets: ['--text-muted', '--text-dim'], more: true },
+    { key: 'link', label: 'Links', from: '--link', sets: ['--link'], more: true },
+  ];
+  // How La Forge's two look on screen, for the fields to start from: its
+  // own values are partly see-through, or set in the styles.
+  const START_COLORS = {
+    nice: { bg: '#eeeeee', panel: '#ffffff', text: '#0a0a0a', accent: '#0a0a0a', line: '#e2e2e2', menu: '#ffffff', quiet: '#525252', link: '#0b5fce' },
+    'nice-dark': { bg: '#0a0a0a', panel: '#141414', text: '#fafafa', accent: '#fafafa', line: '#1e1e1e', menu: '#0a0a0a', quiet: '#a3a3a3', link: '#6cb2ff' },
+  };
+  // What the old Theme Editor could change that has no field here (`extra`).
+  const EXTRA = ['--bg', '--bg2', '--surface', '--surface2', '--border', '--border-hi', '--accent', '--accent2', '--text', '--text-muted',
+    '--glow', '--glow-hi', '--panel-bg', '--card-radius', '--btn-radius', '--prompt-radius'];
+
+  const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const _has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const _ours = (id) => Theme.THEMES.find(t => t.id === id) || null;
+  const _isStart = (id) => STARTS.includes(id);
+
+  /* ── Colors ──────────────────────────────────────────────────── */
+  /** #rrggbb in small letters, or ''. Takes #rgb too, and no # in front. */
+  function hex(value) {
+    const m = /^\s*#?([0-9a-f]{3}|[0-9a-f]{6})\s*$/i.exec(String(value == null ? '' : value));
+    if (!m) return '';
+    return '#' + (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]).toLowerCase();
+  }
+  const _rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const _toHex = (rgb) => '#' + rgb.map(n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')).join('');
+  // `share` of b in a.
+  const _mix = (a, b, share) => { const [x, y] = [_rgb(a), _rgb(b)]; return _toHex(x.map((n, i) => n + (y[i] - n) * share)); };
+  const _lum = (h) => {
+    const [r, g, b] = _rgb(h).map(c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  /** How far apart two colors are to the eye, from 1 to 21 (WCAG). */
+  function contrast(a, b) {
+    const [hi, lo] = [_lum(a), _lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+  const isDark = (h) => _lum(h) < 0.179;
+  // A color as it shows over `under`, for a field: see-through ones are laid on it.
+  function _shown(value, under) {
+    const flat = hex(value);
+    if (flat) return flat;
+    const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?\s*\)$/.exec(String(value || '').trim());
+    return m ? _mix(under, _toHex([+m[1], +m[2], +m[3]]), m[4] === undefined ? 1 : Math.min(1, +m[4])) : '';
+  }
+
+  /* ── What is kept ────────────────────────────────────────────── */
+  const _line = (v, max) => String(typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+  const _safeExtra = (v) => typeof v === 'string' && v.length <= 120 && /^[#\w\s.,%()-]+$/.test(v) && !/url|image|var|env|attr|expression/i.test(v);
+
+  /** A theme with only what may be in one, or null when it isn't one. */
+  function clean(raw) {
+    if (!_isObj(raw) || !/^my-[a-z0-9-]{3,40}$/.test(raw.id) || !_ours(raw.base)) return null;
+    const t = { id: raw.id, name: _line(raw.name, NAME_MAX) || 'My theme', base: raw.base, colors: {}, fonts: {} };
+    const desc = _line(raw.desc, DESC_MAX);
+    if (desc) t.desc = desc;
+    if (_isObj(raw.colors)) COLORS.forEach(({ key }) => { const h = _has(raw.colors, key) ? hex(raw.colors[key]) : ''; if (h) t.colors[key] = h; });
+    if (_isObj(raw.fonts)) ['h', 'b'].forEach(k => { const f = Font.parse(raw.fonts[k]); if (f) t.fonts[k] = f; });
+    if (Number.isFinite(raw.radius)) t.radius = Math.max(0, Math.min(RADIUS_MAX, Math.round(raw.radius)));
+    if (REACTORS.includes(raw.reactor)) t.reactor = raw.reactor;
+    if (typeof raw.voice === 'string' && /^[\w][\w .'-]{0,59}$/.test(raw.voice)) t.voice = raw.voice;
+    if (_isObj(raw.extra)) {
+      const extra = Object.fromEntries(EXTRA.filter(k => _has(raw.extra, k) && _safeExtra(raw.extra[k])).map(k => [k, raw.extra[k].trim()]));
+      if (Object.keys(extra).length) t.extra = extra;
+    }
+    return t;
+  }
+
+  let _seen = null;  // { raw, kept, built }: the storage as last read
+  function _read() {
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch { /* storage blocked: none */ }
+    if (_seen && _seen.raw === raw) return _seen;
+    let list = [];
+    try { list = JSON.parse(raw || '[]'); } catch { /* not ours to read */ }
+    const ids = new Set();
+    const kept = (Array.isArray(list) ? list : []).map(clean).filter(t => t && !ids.has(t.id) && ids.add(t.id)).slice(0, MAX);
+    _seen = { raw, kept, built: kept.map(build) };
+    return _seen;
+  }
+  // False when it can't be written: the device is out of room.
+  function _write(list) {
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { return false; }
+    return true;
+  }
+
+  /** Every theme made here, as the app takes a theme, in the order made. */
+  function list() { return _read().built; }
+  /** One as it is kept, to edit: a copy. Null when there is none. */
+  function get(id) {
+    const t = _read().kept.find(x => x.id === id);
+    return t ? copy(t) : null;
+  }
+  const copy = (t) => JSON.parse(JSON.stringify(t));
+
+  function fresh(base) {
+    const names = new Set(_read().kept.map(t => t.name));
+    let name = 'My theme';
+    for (let n = 2; names.has(name); n++) name = `My theme ${n}`;
+    return { id: 'my-' + Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join(''), name, base: _isStart(base) ? base : 'nice-dark', colors: {}, fonts: {} };
+  }
+
+  /** Keeps a theme. '' when it is kept, or why it isn't: 'full' (the
+   *  device), 'many' (there are fifty). */
+  function save(theme) {
+    const t = clean(theme);
+    if (!t) return 'full';
+    const all = [..._read().kept];
+    const at = all.findIndex(x => x.id === t.id);
+    if (at < 0 && all.length >= MAX) return 'many';
+    if (at < 0) all.push(t); else all[at] = t;
+    return _write(all) ? '' : 'full';
+  }
+  /** Forgets one. If it is on, the theme it was made from goes on. */
+  function remove(id) {
+    const t = get(id);
+    if (!t || !_write(_read().kept.filter(x => x.id !== id))) return false;
+    if (Theme.current() === id) Theme.set(t.base);
+    return true;
+  }
+
+  /* ── From what is kept to a theme ────────────────────────────── */
+  /** The colors its fields show: the ones picked, and for the rest what the
+   *  theme it came from has. The menu and the quiet text follow the
+   *  background and the text until they are picked themselves. */
+  function colors(t) {
+    const own = _ours(t.base).data.colors, extra = t.extra || {}, start = START_COLORS[t.base];
+    const at = (key, fall) => {
+      const { from } = COLORS.find(c => c.key === key);
+      return t.colors[key] || (extra[from] && _shown(extra[from], out.bg || '#000000')) || (start ? start[key] : _shown(own[from], out.bg || '#000000')) || fall;
+    };
+    const out = {};
+    out.bg = at('bg', '#000000');
+    ['panel', 'text', 'accent', 'line', 'menu', 'quiet'].forEach(k => { out[k] = at(k, k === 'text' ? '#ffffff' : out.bg); });
+    if (start) {
+      const dark = isDark(out.bg);
+      if (!t.colors.menu && t.colors.bg) out.menu = dark ? out.bg : _mix(out.bg, '#ffffff', 0.6);
+      if (!t.colors.quiet && (t.colors.text || t.colors.bg)) out.quiet = _mix(out.text, out.bg, 0.34);
+      // Links stay the blue made for that ground, light or dark.
+      out.link = t.colors.link || START_COLORS[dark ? 'nice-dark' : 'nice'].link;
+    } else out.link = t.colors.link || out.accent;
+    return out;
+  }
+
+  function _vars(t, c) {
+    const picked = t.colors, start = _isStart(t.base);
+    const rgba = (h, a) => `rgba(${_rgb(h).join(',')},${a})`;
+    const v = { ..._ours(t.base).data.colors };
+    if (picked.bg) Object.assign(v, { '--bg': c.bg, '--app-surface': c.bg });
+    if (picked.menu || (start && picked.bg)) Object.assign(v, { '--menu-bg': c.menu, '--nav-bg': c.menu, '--bg2': c.menu, '--bg-alt': c.menu });
+    if (picked.panel) Object.assign(v, { '--surface': c.panel, '--surface2': _mix(c.panel, c.text, 0.07), '--panel-bg': rgba(c.panel, 0.92), '--prompt-bg': c.panel });
+    if (picked.text) Object.assign(v, { '--text': c.text, '--fg': c.text });
+    // A reply's ink is a step off the text's.
+    if (picked.text || (start && picked.bg)) v['--prose'] = _mix(c.text, c.bg, 0.08);
+    if (picked.quiet || (start && (picked.text || picked.bg))) Object.assign(v, { '--text-muted': c.quiet, '--text-dim': _mix(c.quiet, c.bg, 0.35) });
+    if (picked.accent) Object.assign(v, { '--accent': c.accent, '--accent2': _mix(c.accent, c.text, 0.2) });
+    // The outline of NICE's button is La Forge's own until there is an accent to give it.
+    if (picked.accent && start) v['--nice-ring'] = `linear-gradient(${c.accent}, ${c.accent})`;
+    // La Forge writes on its accent in the background's color.
+    if (picked.accent && !start) v['--on-accent'] = _lum(c.accent) > 0.179 ? '#000000' : '#ffffff';
+    if (picked.line) Object.assign(v, { '--border': c.line, '--border-hi': _mix(c.line, c.text, 0.25), '--panel-border': c.line });
+    if (picked.link) v['--link'] = c.link;
+    return Object.assign(v, t.extra);
+  }
+
+  /** The theme as the app takes one: an entry like those in Theme.THEMES. */
+  function build(t) {
+    const base = _ours(t.base), start = _isStart(t.base), c = colors(t);
+    const own = {};
+    if (t.fonts.h) { own['--font-h'] = t.fonts.h; own['--font-d'] = t.fonts.h; }
+    if (t.fonts.b) own['--font-b'] = t.fonts.b;
+    // Whose reactor it has: its base's, unless another was picked.
+    // The Office's comes in light and dark, and goes by the background.
+    let from = t.reactor || (start ? 'nice' : t.base);
+    if (from === 'office' && isDark(c.bg)) from = 'office-dark';
+    const reactor = _ours(from).reactor;
+    return {
+      id: t.id, custom: true, base: t.base, builtin: false, name: t.name,
+      desc: t.desc || `Made from ${base.name}${t.base === 'nice' ? ' light' : t.base.endsWith('-dark') ? ' dark' : ''}.`,
+      // Which of our styles it wears. La Forge's two differ in shadows and
+      // the like, so a light copy given a dark background wears the dark ones.
+      look: start ? (isDark(c.bg) ? 'nice-dark' : 'nice') : t.base,
+      persona: base.persona, chips: base.chips, copy: base.copy,
+      accent: c.accent, preview: [c.bg, c.accent, c.panel],
+      data: { colors: _vars(t, c), fonts: { ...base.data.fonts, ...own }, radius: t.radius === undefined ? base.data.radius : t.radius + 'px' },
+      ownFonts: own,
+      ownVoice: t.voice || '',
+      voice: t.voice ? { provider: 'phonon', voice: t.voice, speed: 1, label: t.voice } : base.voice,
+      // Another theme's reactor is drawn under that theme's name and colors.
+      reactorFrom: from === (start ? 'nice' : t.base) ? '' : from,
+      reactor: reactor ? { html: () => reactor.html() } : undefined,
+    };
+  }
+
+  /** What makes it hard to use, in words, or ''. */
+  function problem(t) {
+    const c = colors(t);
+    const on = [['bg', 'background'], ['panel', 'panels'], ['menu', 'menu']].filter(([k]) => contrast(c.text, c[k]) < 4.5).map(([, name]) => name);
+    if (on.length) return `Text is hard to read on the ${on.length > 1 ? on.slice(0, -1).join(', ') + ' and ' + on.at(-1) : on[0]}.`;
+    if (contrast(c.accent, c.bg) < 3) return 'The accent is hard to see on the background.';
+    return '';
+  }
+  // Text so close to what is behind it that the way back can't be read.
+  const _unreadable = (t) => { const c = colors(t); return ['bg', 'panel', 'menu'].some(k => contrast(c.text, c[k]) < 2); };
+
+  /* ── Putting one on ──────────────────────────────────────────── */
+  /* One that can't be read asks, in colors of its own, whether to keep it,
+     and goes back by itself. Closed before the answer, the app starts in
+     the theme from before (Theme.init reads TRIAL). */
+  const WAIT_S = 15;
+  let _asking = null;
+  function use(id) {
+    if (_asking) _asking.end(true);
+    const was = Theme.current(), t = get(id);
+    if (t && was !== id && _unreadable(t)) {
+      try { localStorage.setItem(TRIAL, was); } catch { /* it asks all the same */ }
+      Theme.set(id);
+      _ask(was);
+    } else Theme.set(id);
+  }
+  function _ask(was) {
+    const el = document.createElement('div');
+    el.className = 'theme-keep';
+    el.setAttribute('role', 'alertdialog');
+    el.setAttribute('aria-labelledby', 'theme-keep-text');
+    el.innerHTML = '<p id="theme-keep-text">This theme is hard to read. Keep it?</p><div><button type="button" data-keep="yes">Keep</button><button type="button" data-keep="no">Go back</button></div>';
+    document.body.appendChild(el);
+    const no = el.querySelector('[data-keep="no"]');
+    let left = WAIT_S;
+    const tell = () => { no.textContent = `Go back (${left})`; };
+    const timer = setInterval(() => { left--; if (left < 1) end(false); else tell(); }, 1000);
+    // Another theme picked meanwhile answers it.
+    const other = (e) => { if (!e.detail || e.detail.theme !== on) end(true); };
+    const on = Theme.current();
+    const end = (keep) => {
+      if (!_asking) return;
+      _asking = null;
+      clearInterval(timer);
+      document.removeEventListener('nice:theme-change', other);
+      el.remove();
+      try { localStorage.removeItem(TRIAL); } catch { /* read once at the next start */ }
+      if (!keep) Theme.set(was);
+    };
+    _asking = { end };
+    document.addEventListener('nice:theme-change', other);
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-keep]'); if (b) end(b.dataset.keep === 'yes'); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } });
+    tell();
+    no.focus();
+  }
+
+  /* ── What the old Theme Editor saved ─────────────────────────────
+     It changed our own themes: { themes: { matrix: { '--accent': … } } },
+     and before that one flat list, with the theme it was saved on or
+     without. Each theme it changed becomes one of the user's own, looking
+     as it did, and ours are as they were. Run once at start, after the
+     theme is on; the old save goes only when the new one is written. */
+  const OLD = Utils.KEYS.guiSettings;
+  // The light and dark of a pair lent each other these.
+  const SHAPE = ['--font-h', '--font-b', '--radius', '--card-radius', '--btn-radius', '--prompt-radius'];
+  // How the old fields showed a value they couldn't hold.
+  const OLD_FIELD = { '--bg': '#080808', '--bg2': '#101010', '--surface': '#161616', '--surface2': '#1e1e1e', '--border': '#2a2a2a', '--border-hi': '#555555',
+    '--accent': '#ffffff', '--accent2': '#888888', '--text': '#f0f0f0', '--text-muted': '#666666', '--glow': '#000000', '--panel-bg': '#111111' };
+
+  // The oldest saves hold all twelve colors as the fields showed them. One
+  // that is only the theme's own, flattened, was never picked.
+  function _dropFlattened(vars) {
+    const style = getComputedStyle(document.documentElement);
+    Object.entries(OLD_FIELD).forEach(([key, field]) => {
+      const own = style.getPropertyValue(key).trim();
+      const m = own.startsWith('rgb') ? own.match(/\d+/g) : null;
+      let flat = m ? _toHex(m.slice(0, 3).map(Number)) : own;
+      if (flat === 'none' || flat === '') flat = field;
+      if (vars[key] === flat && own !== flat) delete vars[key];
+    });
+  }
+
+  function _fromOld(id, vars) {
+    const t = { id: 'my-' + id, base: id, name: `My ${_ours(id).name.replace(/^The /, '')}${id.endsWith('-dark') ? ' dark' : ''}`, colors: {}, fonts: { h: vars['--font-h'], b: vars['--font-b'] }, extra: vars };
+    if (/^\d+(px)?$/.test(vars['--radius'])) t.radius = parseInt(vars['--radius'], 10);
+    const c = clean(t);
+    return c && (c.extra || c.radius !== undefined || c.fonts.h || c.fonts.b) ? c : null;
+  }
+
+  function moveOldEdits() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(OLD) || 'null'); } catch { return; }
+    if (!_isObj(raw)) return;
+    const now = Theme.current();
+    let themes = raw.themes;
+    if (!_isObj(themes)) {
+      const { theme, ...vars } = raw;
+      const named = typeof theme === 'string' && _ours(theme) ? theme : '';
+      if (!named) _dropFlattened(vars);
+      themes = { [named || now]: vars };
+    }
+    const looks = {};
+    Object.keys(themes).forEach(id => { if (_ours(id) && _isObj(themes[id])) looks[id] = { ...themes[id] }; });
+    const pair = Theme.pairOf(now), twin = pair ? looks[pair.light === now ? pair.dark : pair.light] : null;
+    if (twin) SHAPE.forEach(k => { if (_has(twin, k) && !_has(looks[now] || {}, k)) (looks[now] = looks[now] || {})[k] = twin[k]; });
+    const made = Object.entries(looks).map(([id, vars]) => _fromOld(id, vars)).filter(Boolean);
+    const kept = _read().kept;
+    // From an imported file, beside one moved here before: both stay.
+    made.forEach(t => { if (kept.some(k => k.id === t.id)) t.id = fresh(t.base).id; });
+    if (made.length && !_write([...kept, ...made])) {
+      // No room to keep it as a theme. It is worn as before, and moved at a later start.
+      Object.entries(looks[now] || {}).forEach(([k, v]) => { if (EXTRA.includes(k) && _safeExtra(v)) document.documentElement.style.setProperty(k, v); });
+      return;
+    }
+    try { localStorage.removeItem(OLD); } catch { return; }
+    const mine = made.find(t => t.base === now);
+    if (mine) Theme.set(mine.id);
+  }
+
+  return { COLORS, STARTS, REACTORS, NAME_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
+})();
