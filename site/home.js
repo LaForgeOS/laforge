@@ -66,7 +66,8 @@
   function fit(f) {
     var box = f.canvas.getBoundingClientRect();
     if (!box.width) return false;
-    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    // The closing glow is wide and all soft light, so it needs no more than one.
+    var ratio = f.soft ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     f.wide = box.width; f.high = box.height; f.ratio = ratio;
     f.canvas.width = Math.round(box.width * ratio); f.canvas.height = Math.round(box.height * ratio);
     return true;
@@ -142,9 +143,23 @@
     }
     forge.packets = []; forge.send = 0; forge.random = seeded(20261223);
   }
-  function post(now, back) {
-    var r = forge.random, l = forge.links[Math.floor(r() * forge.links.length)];
-    forge.packets.push({ l: l, back: r() < 0.5, start: now - (back || 0), dur: 1100 + l.len * 2.2 });
+  // Light sets out along any line, or, given the model it reached, on from there by another.
+  function post(now, back, at, came) {
+    var r = forge.random, ways = at ? forge.links.filter(function (w) { return w !== came && (w.a === at || w.b === at); }) : forge.links;
+    var l = ways[Math.floor(r() * ways.length)];
+    forge.packets.push({ l: l, back: at ? l.b === at : r() < 0.5, start: now - (back || 0), dur: 1100 + l.len * 2.2 });
+  }
+  // Under a mouse the picture has depth: the arch leans toward the pointer, the
+  // small lights behind it lean away, and a model near the pointer warms.
+  var lean = { x: 0, y: 0, tx: 0, ty: 0, px: -1e4, py: -1e4 };
+  if (forge && !still && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    var stand = forge.canvas.parentNode;
+    stand.addEventListener('pointermove', function (e) {
+      var box = forge.canvas.getBoundingClientRect();
+      lean.px = e.clientX - box.left; lean.py = e.clientY - box.top;
+      lean.tx = clamp(lean.px / box.width) * 2 - 1; lean.ty = clamp(lean.py / box.height) * 2 - 1;
+    });
+    stand.addEventListener('pointerleave', function () { lean.tx = lean.ty = 0; lean.px = lean.py = -1e4; });
   }
   function drawForge(now, dt) {
     var c = forge.ctx, u = forge.unit, dim = forge.dim, i, k, p, n;
@@ -154,6 +169,9 @@
     if (forge.since === undefined) forge.since = now;
     var age = still ? 1e9 : now - forge.since;
     begin(forge);
+    var sway = dt ? 1 - Math.exp(-dt / 320) : 0;
+    lean.x += (lean.tx - lean.x) * sway; lean.y += (lean.ty - lean.y) * sway;
+    c.translate(-lean.x * 7, -lean.y * 5);
     for (i = 0; i < forge.dust.length; i++) {
       var d = forge.dust[i], y = (((d.y - now * d.rise * 0.0000075) % 1) + 1) % 1;
       var x = d.x * forge.wide + Math.sin(now * 0.00022 * d.rise + d.beat) * d.sway;
@@ -161,6 +179,8 @@
       var edge = Math.min(1, y * 7, (1 - y) * 7);
       stamp(c, x, y * forge.high, d.size, (0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.0008 + d.beat))) * edge * smooth(age / 1600), d.name);
     }
+
+    c.translate(lean.x * 16, lean.y * 11);
 
     // The lines, in dots.
     for (i = 0; i < forge.links.length; i++) {
@@ -170,11 +190,11 @@
     }
 
     // Light on its way from one model to another.
-    if (!still && age > 1500) while (forge.send <= now) { post(now); forge.send = Math.max(forge.send, now - 400) + 300; }
-    var going = [];
+    if (!still && age > 1500) while (forge.send <= now) { post(now); forge.send = Math.max(forge.send, now - 400) + 620; }
+    var going = [], relay = [];
     for (i = 0; i < forge.packets.length; i++) {
       var pk = forge.packets[i], done = (now - pk.start) / pk.dur, from = pk.back ? pk.l.b : pk.l.a, to = pk.back ? pk.l.a : pk.l.b;
-      if (done >= 1 && !pk.landed) { pk.landed = true; to.hit = 1; to.rang = now; }
+      if (done >= 1 && !pk.landed) { pk.landed = true; to.hit = 1; to.rang = now; if (!still && forge.random() < 0.55) relay.push([to, pk.l]); }
       if (done > 1.35) continue;
       going.push(pk);
       var tone = from.local ? 'mint' : from.open ? 'sky' : 'lilac';
@@ -188,10 +208,14 @@
       }
     }
     forge.packets = going;
+    // Often the model it reached passes it on, after a moment's thought.
+    relay.forEach(function (w) { post(now, -220, w[0], w[1]); });
 
     // The models.
     for (i = 0; i < forge.nodes.length; i++) {
       n = forge.nodes[i];
+      var by = Math.sqrt(Math.pow(n.x + lean.x * 9 - lean.px, 2) + Math.pow(n.y + lean.y * 6 - lean.py, 2));
+      if (by < 90) n.hit = Math.max(n.hit, 0.75 * smooth((90 - by) / 60));
       if (dt) { n.hit *= Math.exp(-dt / 420); n.heat += (n.hit - n.heat) * (1 - Math.exp(-dt / 80)); }
       // Coming to life: the glow and the body fade up as a ring opens out.
       var lit = age - n.born;
@@ -450,17 +474,21 @@
           }
         }
         for (i = 0; i < lines.length; i++) {
-          var cells = lines[i], ly = T + 44 + i * STEP, read = clamp(reader - i), last = cells[cells.length - 1][0];
+          var cells = lines[i], ly = T + 44 + i * STEP, read = clamp(reader - i), last = cells[cells.length - 1][0], first = cells[0][0];
+          // The reader slows into the end of a line and fades across to the next, so it never jumps.
+          var on = clamp(read * 9) * clamp((1 - read) * 9), at = first + (read * 0.45 + smooth(read) * 0.55) * (last + 1 - first);
           stamp(c, (L + 18) * u, ly * u, 4.4 * u + 0.6, read >= 1 ? 0.8 : 0.45, read >= 1 ? 'mint' : 'sky');
           for (k = 0; k < cells[0][0]; k += 3) dots(c, X0 + k * DX, ly - 8, X0 + k * DX, ly + 8, 3, u, 2.4, 0.22, 'sky');
           // The line being read lies in a band of light.
-          if (read > 0 && read < 1) { c.globalAlpha = 0.3 * veil; c.drawImage(glow.lilac, (L + 30) * u, (ly - 13) * u, (R - L - 40) * u, 26 * u); }
+          if (on > 0) { c.globalAlpha = 0.3 * on * veil; c.drawImage(glow.lilac, (L + 30) * u, (ly - 13) * u, (R - L - 40) * u, 26 * u); }
           for (k = 0; k < cells.length; k++) {
-            var seen = cells[k][0] / (last + 1) < read, mend = i === FLAW ? clamp((reader - i - 1.2) / 1.4) : 1, bad = i === FLAW && seen && k > cells.length - 6 && mend < 1;
-            stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, (seen ? 7.4 : 6.2) * u + 0.6, seen ? 0.52 + 0.46 * fade : 0.52, bad ? 'rose' : seen ? cells[k][1] : 'sky');
+            var pass = read >= 1 ? 1 : clamp((at - cells[k][0]) / 2), seen = pass > 0, mend = i === FLAW ? clamp((reader - i - 1.2) / 1.4) : 1, bad = i === FLAW && seen && k > cells.length - 6 && mend < 1;
+            var ink = pass * fade;
+            if (ink < 1) stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, 6.2 * u + 0.6, 0.52 * (1 - ink), 'sky');
+            if (ink > 0) stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, 7.4 * u + 0.6, 0.98 * ink, bad ? 'rose' : cells[k][1]);
             if (bad) stamp(c, (X0 + cells[k][0] * DX) * u, ly * u, 20 * u, 0.5 * (0.6 + 0.4 * Math.sin(now * 0.012)), 'rose');
           }
-          if (read > 0 && read < 1) { var hx = X0 + read * (last + 1) * DX; stamp(c, hx * u, ly * u, 50 * u, 0.75, 'lilac'); stamp(c, hx * u, ly * u, 13 * u, 1, 'ink'); dots(c, hx + 9, ly - 7, hx + 9, ly + 7, 3, u, 4, still ? 0.9 : 0.55 + 0.4 * Math.sin(now * 0.006), 'ink'); }
+          if (on > 0) { var hx = X0 + at * DX; stamp(c, hx * u, ly * u, 50 * u, 0.75 * on, 'lilac'); stamp(c, hx * u, ly * u, 13 * u, on, 'ink'); dots(c, hx + 9, ly - 7, hx + 9, ly + 7, 3, u, 4, on * (still ? 0.9 : 0.55 + 0.4 * Math.sin(now * 0.006)), 'ink'); }
           if (read >= 1) {
             var born = clamp((reader - i - 1) * 3) * fade, fixed = i !== FLAW || reader - i > 2.6, sign = fixed ? 'mint' : 'rose';
             if (i === FLAW && fixed) born *= clamp((reader - i - 2.6) * 3) * 0.5 + 0.5;
@@ -526,12 +554,13 @@
         for (k = 0; k < 52; k++) { var g = k * TURN / 52 - turn * 0.6; if (k % 4) chat((CX + Math.cos(g) * 36) * u, Math.sin(g) * 36 * u, 4.6 * u + 0.6, 0.6 + 0.4 * heat); else stamp(c, (CX + Math.cos(g) * 36) * u, Math.sin(g) * 36 * u, 7.4 * u + 0.6, 0.6 + 0.4 * heat, 'ink'); }
         for (k = 0; k < 40; k++) { var o = k * TURN / 40 + turn * 0.3, wide2 = 40 + 24 * smooth(best * 5200 / 1100); chat((CX + Math.cos(o) * wide2) * u, Math.sin(o) * wide2 * u, 3 * u + 0.6, 0.35 * heat); }
         words(c, 'your chat', CX, 72, u);
-        // The reply, written a word at a time under the chat, then cleared for the next.
-        var wrote = (now / 5200 * 4 + 0.6) % 3, row, col;
-        for (row = 0; row < 3; row++) for (col = 0; col < 9; col++) {
-          if (row === 2 && col > 5) continue;
-          var has = clamp((wrote - row) * 9 - col) * clamp((3 - wrote) * 6);
-          stamp(c, (CX - 34 + col * 8.5) * u, (90 + row * 11) * u, 5.8 * u + 0.6, 0.24 + 0.74 * has, 'ink');
+        // The replies: each answer that lands writes a line under the chat in its
+        // source's color, and the lines before it move up and fade.
+        var land = (now / 5200 + 0.28) * 4, nth = Math.floor(land), ms = still ? 1300 : (land - nth) * 1300, up = 1 - smooth(ms / 420), row, col;
+        for (row = 0; row < 4; row++) {
+          var said = from[(((row - nth) % 4) + 4) % 4][1], len = 6 + (((nth - row) * 5) % 4 + 4) % 4, ry = 90 + (2 - row + up) * 11;
+          var here = row === 3 ? up : row === 2 ? 0.45 + 0.3 * up : row === 1 ? 0.75 + 0.25 * up : 1;
+          for (col = 0; col < len; col++) stamp(c, (CX - 34 + col * 8.5) * u, ry * u, 5.8 * u + 0.6, 0.98 * here * (row ? 1 : clamp((ms - 120) / 70 - col)), said);
         }
       }
     },
@@ -577,12 +606,18 @@
             if (on > 0.03) for (k = 0; k < 24; k++) { var rb2 = k * TURN / 24 + 0.13; stamp(c, px + Math.cos(rb2) * rr * 1.32, py + Math.sin(rb2) * rr * 1.32, 2.6 * u + 0.6, 0.45 * on, hue); }
             if (land > 0.02) stamp(c, px, py, lg * 3.2, 0.75 * land, 'ink');
             c.globalCompositeOperation = 'source-over';
-            // A dark shadow under the logo lifts it off the glow; the colored one is its light.
-            c.shadowColor = 'rgba(0, 0, 0, 0.7)'; c.shadowBlur = 3 * f.ratio; c.shadowOffsetY = 1.5 * f.ratio;
-            c.globalAlpha = (0.9 + 0.1 * on) * veil; c.drawImage(logos, i * 96 + 2, 2, 92, 92, px - lg / 2, py - lg / 2, lg, lg);
-            c.shadowOffsetY = 0; c.shadowColor = PAINT[hue]; c.shadowBlur = (9 + 14 * on) * f.ratio;
-            c.globalAlpha = (0.35 + 0.4 * on) * veil; c.drawImage(logos, i * 96 + 2, 2, 92, 92, px - lg / 2, py - lg / 2, lg, lg);
-            c.shadowBlur = 0; c.shadowColor = 'transparent';
+            // At rest a logo is the same every frame, so it is drawn once and kept: its shadows are the slow part.
+            if (on > 0.003) logoAt(c, i, px, py, lg, hue, on, f.ratio, veil);
+            else {
+              var size = lg.toFixed(2) + '/' + f.ratio, pad = 14, side = lg + pad * 2;
+              if (f.kept !== size) { f.kept = size; f.still = []; }
+              var own = f.still[i];
+              if (!own) {
+                own = f.still[i] = document.createElement('canvas'); own.width = own.height = Math.ceil(side * f.ratio);
+                var oc = own.getContext('2d'); oc.setTransform(f.ratio, 0, 0, f.ratio, 0, 0); logoAt(oc, i, side / 2, side / 2, lg, hue, 0, f.ratio, 1);
+              }
+              c.globalAlpha = veil; c.drawImage(own, px - side / 2, py - side / 2, own.width / f.ratio, own.height / f.ratio);
+            }
             c.globalCompositeOperation = 'lighter';
           }
           else if (shape === 0) for (k = 0; k < 4; k++) stamp(c, (x + (k % 2 ? s : -s)) * u, (y + (k < 2 ? -s : s)) * u, big, 0.95, k === apps[i][1] ? 'ink' : hue);
@@ -717,6 +752,14 @@
     }
   };
   function clamp(n) { return n < 0 ? 0 : n > 1 ? 1 : n; }
+  // An app's logo. A dark shadow under it lifts it off the glow; the colored one is its light.
+  function logoAt(c, i, x, y, lg, hue, on, ratio, alpha) {
+    c.shadowColor = 'rgba(0, 0, 0, 0.7)'; c.shadowBlur = 3 * ratio; c.shadowOffsetY = 1.5 * ratio;
+    c.globalAlpha = (0.9 + 0.1 * on) * alpha; c.drawImage(logos, i * 96 + 2, 2, 92, 92, x - lg / 2, y - lg / 2, lg, lg);
+    c.shadowOffsetY = 0; c.shadowColor = PAINT[hue]; c.shadowBlur = (9 + 14 * on) * ratio;
+    c.globalAlpha = (0.35 + 0.4 * on) * alpha; c.drawImage(logos, i * 96 + 2, 2, 92, 92, x - lg / 2, y - lg / 2, lg, lg);
+    c.shadowBlur = 0; c.shadowColor = 'transparent';
+  }
   // The apps' names in the list: the one the picture is working with carries a class while it works.
   function nameApp(f, hot) {
     if (f.hot === hot) return;
@@ -752,6 +795,8 @@
       var id = chips[n].getAttribute('data-theme-pick');
       chips.forEach(function (c, k) { c.setAttribute('aria-pressed', k === n ? 'true' : 'false'); });
       var put = function () {
+        // Another name may have been pressed during the fade: the last one wins.
+        id = chips[at].getAttribute('data-theme-pick');
         stage.setAttribute('data-theme', id);
         // The page allows no style attributes in markup, so each is set through the DOM.
         stage.innerHTML = ThemeCores.html(id).replace(/ style="([^"]*)"/g, ' data-s="$1"');
@@ -786,6 +831,25 @@
     else { shown = true; raf = requestAnimationFrame(voice); }
   })();
 
+  // ── The code window: style.css plays it through; it holds a while on the
+  // green line, its words fade, and it plays again, only while on screen.
+  (function () {
+    var term = document.querySelector('.term'), lines = term && term.querySelector('.term-lines'), last = lines && lines.querySelector('.t-ok');
+    if (!last || still || !lines.animate || !term.getAnimations || !('IntersectionObserver' in window)) return;
+    var here = false, held = false, wound = -1e4;
+    function again() {
+      if (!here || !held) return;
+      held = false;
+      lines.animate({ opacity: [1, 0] }, { duration: 480, easing: 'ease-in' }).onfinish = function () {
+        wound = performance.now();
+        term.getAnimations({ subtree: true }).forEach(function (a) { if (a.animationName) { a.currentTime = 0; a.play(); } });
+      };
+    }
+    // Winding back fires the end event too, at once; only the real end counts.
+    last.addEventListener('animationend', function (e) { if (e.target === last && !e.pseudoElement && performance.now() - wound > 1000) setTimeout(function () { held = true; again(); }, 4600); });
+    new IntersectionObserver(function (e) { here = e[e.length - 1].intersectionRatio >= 0.4; again(); }, { threshold: [0, 0.4] }).observe(term);
+  })();
+
   // The apps' own logos, one sheet, for the tags in the apps picture.
   var logos = new Image(), logosIn = false;
   logos.onload = function () { logosIn = true; if (still) pics.forEach(function (f) { if (f.wide) drawPic(f, 4200); }); };
@@ -794,7 +858,7 @@
   document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
     var f = field(canvas), kind = DRAW[canvas.dataset.kind];
     if (!f || !kind) return;
-    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.small = canvas.classList.contains('pic-small'); f.mini = canvas.classList.contains('pic-mini');
+    f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.soft = canvas.dataset.kind === 'rise'; f.small = canvas.classList.contains('pic-small'); f.mini = canvas.classList.contains('pic-mini');
     pics.push(f);
   });
   // `now` is the time since its last frame; held still, the moment to show.
@@ -925,12 +989,13 @@
     (function step() {
       n += 2;
       askEl.textContent = value.slice(0, n);
-      if (n < value.length) later(step, 22);
+      // Typed as people type: a breath after a comma.
+      if (n < value.length) later(step, /[,.]/.test(value.slice(n - 2, n)) ? 190 : 24);
       else { askEl.classList.remove('caret'); done(); }
     })();
   }
 
-  var scene = 0, running = false, armed = false, seen = true;
+  var scene = 0, running = false, seen = true;
   function hush() { [askEl, stepsEl].forEach(function (el) { if (el.animate) el.animate({ opacity: [1, 0] }, { duration: 380, easing: 'ease-in', fill: 'forwards' }); }); }
   function play() {
     var s = SCENES[scene];
@@ -960,14 +1025,25 @@
     });
   }
 
-  // Play only while the map is on screen and the tab is in front. The first
-  // scene is already on the page: hold it a moment, then go.
-  function start() { if (armed && !running && seen && !document.hidden) { running = true; play(); } }
+  // The scenes wait for you: the log stands empty with its caret until the map
+  // is properly on screen and has come up from dark, then the first begins.
+  // Scrolled away, they stop; back again, the old words fade and the scene
+  // starts over.
+  var begun = false;
+  askEl.textContent = ''; stepsEl.textContent = ''; askEl.classList.add('caret');
+  function start() {
+    if (running || !seen || document.hidden) return;
+    running = true;
+    if (begun) { hush(); later(play, 420); } else later(play, 700);
+    begun = true;
+  }
   function stop() { if (running) { running = false; clear(); } }
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (e) { seen = e[0].isIntersecting; seen ? start() : stop(); }, { threshold: 0.15 }).observe(graph);
-  }
+    seen = false;
+    new IntersectionObserver(function (e) {
+      e = e[e.length - 1];
+      if (!e.isIntersecting) { seen = false; stop(); } else if (e.intersectionRatio >= 0.35) { seen = true; start(); }
+    }, { threshold: [0, 0.35] }).observe(graph);
+  } else start();
   document.addEventListener('visibilitychange', function () { document.hidden ? stop() : start(); });
-  setTimeout(function () { if (seen) hush(); }, 2580);
-  setTimeout(function () { armed = true; scene = 1; start(); }, 3000);
 })();
