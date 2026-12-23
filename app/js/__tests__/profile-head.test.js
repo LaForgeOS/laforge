@@ -35,3 +35,23 @@ describe('the Profile header row', () => {
     expect(head().hidden).toBe(true);
   });
 });
+
+describe('changing the profile photo', () => {
+  it('is a button with a name and a camera on show, which opens the file picker', () => {
+    document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
+    const el = document.getElementById('app-view');
+    State.get = (k) => (k === 'user' ? { id: 'u1', email: 'a@example.com', user_metadata: {} } : null);
+    State.onScoped = () => {};
+    ProfileView.render(el);
+    const btn = el.querySelector('#profile-avatar-wrap');
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn.getAttribute('aria-label')).toBe('Change profile photo');
+    expect(btn.querySelector('.profile-avatar-badge svg')).toBeTruthy();
+    const input = el.querySelector('#profile-avatar-input');
+    expect(btn.contains(input)).toBe(false);
+    let opened = 0;
+    input.click = () => { opened++; };
+    btn.click();
+    expect(opened).toBe(1);
+  });
+});
