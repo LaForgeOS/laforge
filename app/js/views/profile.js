@@ -42,8 +42,8 @@ const ProfileView = (() => {
           <p class="auth-sub">Where AI models work together</p>
 
           <div class="auth-tabs">
-            <button class="auth-tab active" data-tab="signin">Sign in</button>
-            <button class="auth-tab" data-tab="signup">Sign up</button>
+            <button type="button" class="auth-tab active" data-tab="signin" aria-pressed="true">Sign in</button>
+            <button type="button" class="auth-tab" data-tab="signup" aria-pressed="false">Sign up</button>
           </div>
 
           <!-- Sign In Form -->
@@ -112,10 +112,6 @@ const ProfileView = (() => {
               Continue with GitHub
             </button>
           </form>
-
-          <div class="auth-footer">
-            <span>${Terminology.pick('Encrypted connection · TLS 1.3', 'TRANSMISSION ENCRYPTED &mdash; TLS 1.3')}</span>
-          </div>
         </div>
       </div>
     `;
@@ -248,7 +244,7 @@ const ProfileView = (() => {
   function _switchTab(tab) {
     const title = document.getElementById('profile-auth-title');
     if (title) title.textContent = tab === 'signup' ? 'Create your La Forge account' : 'Sign in to La Forge';
-    document.querySelectorAll('.auth-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+    document.querySelectorAll('.auth-tab').forEach(t => { t.classList.toggle('active', t.dataset.tab === tab); t.setAttribute('aria-pressed', String(t.dataset.tab === tab)); });
     document.getElementById('form-signin').style.display = tab === 'signin' ? '' : 'none';
     document.getElementById('form-signup').style.display = tab === 'signup' ? '' : 'none';
   }
