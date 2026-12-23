@@ -337,11 +337,20 @@ const ThemesView = (() => {
       const i = (goal < 0 ? at() : goal) + way;
       return i < 0 || i >= cards().length ? null : show(i, true);
     };
+    // It has arrived once it is still at the card it was sent to. A slow
+    // computer can pause on the way, so short of the card it waits longer.
     let still = 0;
+    const settle = () => { goal = -1; paint(); };
     deck.addEventListener('scroll', () => {
       clearTimeout(still);
-      still = setTimeout(() => { goal = -1; paint(); }, 120);
+      still = setTimeout(() => {
+        const card = goal < 0 ? null : cards()[goal];
+        if (!card || Math.abs(left(card) - deck.scrollLeft) < 2) settle();
+        else still = setTimeout(settle, 1000);
+      }, 120);
     }, { passive: true });
+    // A hand on the deck takes it from there.
+    ['wheel', 'touchstart'].forEach(t => deck.addEventListener(t, () => { goal = -1; }, { passive: true }));
     turns.forEach(b => b.addEventListener('click', () => turn(Number(b.dataset.turn))));
     deck.addEventListener('keydown', (e) => {
       const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
