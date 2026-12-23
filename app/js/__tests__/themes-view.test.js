@@ -35,7 +35,7 @@ beforeEach(() => {
     pairOf: (id) => PAIRS[id] ? { light: id, dark: PAIRS[id] } : (Object.keys(PAIRS).find(k => PAIRS[k] === id) ? { light: Object.keys(PAIRS).find(k => PAIRS[k] === id), dark: id } : null),
   };
   window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {} })); // the system is light
-  globalThis.Font = { current: () => 'auto', set: vi.fn() };
+  globalThis.Font = { current: () => 'auto', set: vi.fn(), name: (v) => v.split("'")[1], choose: vi.fn() };
 });
 
 const card = (el, id) => el.querySelector(`.theme-card[data-theme-card="${id}"]`);
@@ -144,14 +144,20 @@ describe('ThemesView', () => {
     expect(Theme.set).toHaveBeenCalledWith('matrix');
   });
 
-  it('sets the font', async () => {
+  it('shows the font in use, and opens the picker to change it', async () => {
     const { el } = await mountView(ThemesView);
-    const auto = el.querySelector('.themes-font[data-font="auto"]');
-    expect(auto.getAttribute('aria-pressed')).toBe('true');
-    const pixel = el.querySelector('.themes-font[data-font="pixel"]');
-    pixel.click();
-    expect(Font.set).toHaveBeenCalledWith('pixel');
-    expect(pixel.getAttribute('aria-pressed')).toBe('true');
-    expect(auto.getAttribute('aria-pressed')).toBe('false');
+    const btn = el.querySelector('.themes-font');
+    expect(btn.textContent).toBe("Theme's own");
+    btn.click();
+    const ask = Font.choose.mock.calls[0][0];
+    expect(ask).toMatchObject({ value: 'auto', own: { value: 'auto', label: "Theme's own" } });
+    ask.onPick("'Lora', serif");
+    expect(Font.set).toHaveBeenCalledWith("'Lora', serif");
+    expect(btn.textContent).toBe('Lora');
+    expect(btn.style.fontFamily).toContain('Lora');
+    ask.onPick('auto');
+    expect(Font.set).toHaveBeenLastCalledWith('auto');
+    expect(btn.textContent).toBe("Theme's own");
+    expect(btn.style.fontFamily).toBe('');
   });
 });

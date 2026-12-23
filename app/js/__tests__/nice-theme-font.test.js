@@ -10,6 +10,7 @@ import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
 if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+loadModule('lib/font.js');
 loadModule('nice.js');
 
 const root = document.documentElement;
@@ -30,7 +31,7 @@ describe('a picked font and a change of theme', () => {
     Theme.set('matrix');
     expect(root.getAttribute('data-theme')).toBe('matrix');
     expect(root.getAttribute('data-font')).toBe('pixel');
-    expect(Font.current()).toBe('pixel');
+    expect(Font.current()).toBe("'Press Start 2P', monospace");
     ['--font-h', '--font-d', '--font-b'].forEach(k => expect(font(k), k).toContain('Press Start 2P'));
     // A theme that is not built in takes the other path through Theme.set.
     Theme.set('office-dark');

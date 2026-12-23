@@ -1,4 +1,4 @@
-import { test, expect } from './test.js';
+import { test, expect, setTheme } from './test.js';
 import { chromiumOnly } from './devices.js';
 
 // Code runs only in the desktop app, which is Chromium (Electron), in a
@@ -319,7 +319,7 @@ test.describe('Code layout', () => {
     const themes = await page.evaluate(() => Theme.list().map(t => t.id || t));
     expect(themes.length).toBeGreaterThan(5);
     for (const id of themes) {
-      await page.evaluate((id) => Theme.set(id), id);
+      await setTheme(page, id);
       await page.locator('.code-view #code-input').waitFor({ state: 'visible' });
       await page.locator('#code-model .mode-menu-trigger').click();
       const pop = page.locator('#code-model .mode-menu-pop');
@@ -753,7 +753,7 @@ test.describe('Code layout', () => {
     const latest = page.locator('#code-latest');
     const fill = () => latest.evaluate(el => getComputedStyle(el).backgroundColor);
     for (const id of themes) {
-      await page.evaluate((id) => Theme.set(id), id);
+      await setTheme(page, id);
       await settled(page);
       // Shown by hand over a reader further up: a turn in each theme would
       // say no more about how it is painted.

@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
+loadModule('lib/font.js');
 loadModule('views/theme-creator.js');
 
 const root = document.documentElement;
@@ -67,9 +68,9 @@ const pick = (el, key, hex) => {
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 };
 const pickFont = (el, value) => {
-  const sel = el.querySelector('#tc-font-h');
-  sel.value = value;
-  sel.dispatchEvent(new window.Event('change', { bubbles: true }));
+  // The picker, with this one picked in it.
+  Font.choose = ({ onPick }) => onPick(value);
+  el.querySelector('#tc-font-h').click();
 };
 const slide = (el, id, value) => {
   const input = el.querySelector('#' + id);
