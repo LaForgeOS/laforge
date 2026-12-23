@@ -621,10 +621,11 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 
 /* ── Phones: everything centered. Code, the terminal and the log keep their
    left edge, since lines of code read from one; so do the legal pages'
-   long text, and the footer. ── */
+   long text, the footer, and the open source page between its title and its
+   closing section. ── */
 @media (max-width: 700px) {
-  .feature-copy, .section-head, .pricing, .plan, .page, .doc:not(:has(.updated)) { text-align: center; }
-  .feature-copy > p, .section-head p, .rows p, .note { margin-inline: auto; }
+  .feature-copy, .why > .section-head, .pricing, .plan, .doc:not(:has(.updated)) { text-align: center; }
+  .feature-copy > p, .why > .section-head p { margin-inline: auto; }
   .actions, .theme-chips, .feature .apps { justify-content: center; }
   .map-key { justify-content: center; }
   /* Pricing: each plan's picture, name, price and line share one middle. */
@@ -632,14 +633,8 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   /* The small pictures draw from their left edge, so the frame shifts to put the drawing in the middle. */
   .plan .pic-small { width: min(100%, 220px); translate: 13% 0; }
   /* Open source page. */
-  .rows > li { justify-items: center; }
-  .open-grid > div { align-items: center; }
-  .rights { justify-items: center; }
-  .rights li { padding-left: 0; }
-  .rights li::before { display: none; }
   .repo li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .shell, .term, .log { text-align: left; }
-  .open-grid .shell { align-self: stretch; }
   /* Download page: lists lose their bullets, which have no edge to hang on. */
   .doc:not(:has(.updated)) ul { list-style: none; padding-left: 0; }
   .doc:not(:has(.updated)) .actions { justify-content: center; }
