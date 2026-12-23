@@ -770,8 +770,12 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .why > .section-head { margin-inline: auto; text-align: center; }
 .why > .section-head p { margin-inline: auto; }
 .pic-open { aspect-ratio: auto; height: clamp(240px, 32vw, 400px); margin-bottom: clamp(12px, 2vw, 28px); }
-.rows > li { grid-template-columns: 52px minmax(0, .9fr) minmax(0, 1.35fr) 40px; }
-.rows > li > .pic-ask { grid-column: 4; grid-row: 1; align-self: center; }
+/* A reason: its picture leads, then its number over its title, then the words. */
+.rows > li { grid-template-columns: 56px minmax(0, .9fr) minmax(0, 1.35fr); gap: 8px 36px; }
+.rows > li > .num { grid-column: 2; grid-row: 1; }
+.rows > li > h3 { grid-column: 2; grid-row: 2; }
+.rows > li > p { grid-column: 3; grid-row: 2; }
+.rows > li > .pic-ask { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
 .open-grid h3 { display: flex; align-items: center; gap: 12px; }
 .open-grid h3 .ico { width: 26px; height: 26px; }
 .rights { gap: 14px; }
@@ -784,28 +788,36 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .repo code { min-width: 0; }
 .note:has(.ico) { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 16px; }
 .note .ico { margin-top: .16em; }
-/* Each reason and each question has a small picture in light at its right (home.js). The canvas
-   is twice the room it takes, so the glow around the drawing has space to fade. */
-.faq .powers li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; align-content: start; padding-top: 18px; }
-.faq .powers h3 { margin: 0; }
-.faq .powers p { grid-column: 1 / -1; margin-top: 6px; }
-/* Two across, there is room to spare: wider between them, and more air inside each. */
-@media (min-width: 981px) {
-  .faq .powers { column-gap: clamp(64px, 8vw, 120px); row-gap: 24px; }
-  .faq .powers li { padding-block: 40px 48px; column-gap: 32px; }
-  .faq .powers h3 { font-size: 22px; }
-  .faq .powers p { margin-top: 18px; padding-right: 72px; }
-}
-.pic-ask { width: 80px; height: 80px; margin: -20px -16px -20px -24px; aspect-ratio: auto; pointer-events: none; opacity: .72; transition: opacity .4s; }
+/* Each reason and each question leads with a small picture in light (home.js). The canvas
+   is nearly twice the room it takes, so the glow around the drawing has space to fade. */
+.pic-ask { width: 100px; height: 100px; margin: -22px; aspect-ratio: auto; pointer-events: none; opacity: .78; transition: opacity .4s; }
 .faq .powers li:hover .pic-ask, .rows > li:hover .pic-ask { opacity: 1; }
+/* On a phone or a tablet the picture stands over its question; on a desktop it stands beside it. */
+.faq .powers li { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding-top: 24px; }
+.faq .powers .pic-ask { grid-row: 1; margin-bottom: -4px; }
+.faq .powers h3 { margin: 0; }
+.faq .powers p { margin-top: 8px; }
+@media (min-width: 981px) {
+  .faq .powers { column-gap: clamp(56px, 7vw, 104px); row-gap: 24px; }
+  .faq .powers li { grid-template-columns: 56px minmax(0, 1fr); column-gap: 28px; padding-block: 40px 48px; }
+  .faq .powers .pic-ask { grid-row: 1 / span 2; margin-bottom: -22px; }
+  .faq .powers h3 { font-size: 22px; }
+  .faq .powers p { grid-column: 2; margin-top: 12px; }
+}
 /* Their glow reaches a little into the page's margin, where main would cut it. Nothing else on this page is wider than main. */
 main:has(.pic-ask) { overflow-x: visible; }
-@media (max-width: 980px) { .rows > li { grid-template-columns: 52px minmax(0, 1fr) 40px; } .rows > li > p { grid-column: 2 / -1; } .rows > li > .pic-ask { grid-column: 3; } }
+@media (max-width: 980px) {
+  .rows > li { grid-template-columns: 56px minmax(0, 1fr); gap: 8px 28px; }
+  .rows > li > p { grid-column: 2; grid-row: 3; }
+  .rows > li > .pic-ask { grid-row: 1 / span 3; align-self: start; }
+}
 @media (max-width: 700px) { .repo li { grid-template-columns: 22px 5.2em minmax(0, 1fr); } }
 @media (max-width: 620px) {
-  .rows > li { grid-template-columns: minmax(0, 1fr) 40px; gap: 10px 12px; }
-  .rows > li > p { grid-column: 1 / -1; }
-  .rows > li > .pic-ask { grid-column: 2; grid-row: 1 / span 2; }
+  .rows > li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .rows > li > .pic-ask { grid-row: 1; margin-bottom: -14px; }
+  .rows > li > .num { grid-column: 1; grid-row: 2; }
+  .rows > li > h3 { grid-column: 1; grid-row: 3; }
+  .rows > li > p { grid-column: 1; grid-row: 4; }
 }
 /* Its closing picture, over the last line. */
 .pic-yours { aspect-ratio: auto; height: clamp(220px, 27vw, 340px); margin-bottom: clamp(16px, 2.4vw, 32px); }
