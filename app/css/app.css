@@ -8560,7 +8560,6 @@ html:has(.space-reactor) .jv-pp-reactor {
 /* The header's row stands on the same plain ground: a theme's pattern
    behind the page would show there alone, a strip of it over the window. */
 body:has(> .auth-modal-overlay.open) .app-main { background:var(--app-surface, var(--bg)); }
-body:has(> .auth-modal-overlay.open) .app-main .nc-home { background-image:none; }
 body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::after { display:none; }
 @media (min-width:769px) { body:has(.app-sidebar.open) .auth-modal { left:var(--side-w); } }
 .auth-modal-close {
@@ -12077,17 +12076,12 @@ body.preview-active .nice-ai {
    NICE CHAT (#/, #/project/:id, #/chat/:id) — the April 2026 look: a
    quiet page, a centred greeting, hairline borders, and the prompt in one
    rounded box with its controls on a row below the text and quick starts
-   under it. NICE's dark look lays a faint dot grid on the page; its light
-   look is plain, and the other themes keep their own backgrounds. Like
-   Code, the view fills
-   .app-view-content and scrolls only its thread.
+   under it. NICE's page is plain; the other themes keep their own
+   backgrounds. Like Code, the view fills .app-view-content and scrolls
+   only its thread.
 ═══════════════════════════════════════════════════════════════════ */
 .app-main:has(.nc) .app-view-content { overflow:hidden; padding:0; }
 .nc { display:flex; flex-direction:column; height:100%; min-height:0; }
-[data-theme="nice-dark"] .nc {
-  background-image:radial-gradient(color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1px);
-  background-size:24px 24px;
-}
 
 .nc-hero {
   flex:1; min-height:0; overflow-y:auto;
@@ -12116,6 +12110,8 @@ body.preview-active .nice-ai {
   margin:0; color:var(--text); font-family:var(--font-h); font-size:var(--text-2xl);
   font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display);
 }
+/* The name moves to a second line whole, not one word of it. */
+.nc-greeting-name { display:inline-block; }
 .nc-overline {
   margin:0 0 -16px; color:var(--text-muted); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }

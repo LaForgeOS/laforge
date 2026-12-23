@@ -114,6 +114,8 @@ describe('NiceChatView', () => {
   it('greets by name on Home', () => {
     mount('/');
     expect(el.querySelector('.nc-greeting').textContent).toMatch(/^Good (morning|afternoon|evening), ben$/);
+    // One piece, so a full name isn't split over two lines.
+    expect(el.querySelector('.nc-greeting-name').textContent).toBe('ben');
   });
 
   // The plus opens a menu of Files and the tools over the prompt: a tool
