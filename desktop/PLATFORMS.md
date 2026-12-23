@@ -74,8 +74,8 @@ with the new packages.
   with `auto-update.js` is installed by hand; the next one is the first to
   arrive by itself. Releases before it show the banner.
 
-- **Desktop unit tests** run on Linux, Windows and Mac in CI (`ci.yml`, the
-  `desktop` job). Some `code-host` tests are Unix-only and skip on Windows.
+- **Desktop unit tests** run on Linux and Windows in CI (`ci.yml`, the
+  `desktop` job), and on a Mac when a change touches what they use. Some `code-host` tests are Unix-only and skip on Windows.
 - **No one has tried the Windows app on a real PC.** The release self-check
   opens it on GitHub's Windows machine, but nothing clicks through it.
 - **Computer control on Windows** is checked on GitHub's Windows machine
