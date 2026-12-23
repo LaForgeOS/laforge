@@ -111,6 +111,15 @@ describe('AuthModal — signup terms gate', () => {
     expect(document.getElementById('am-su-error').textContent).toMatch(/Terms of Service/);
   });
 
+  it('signs in and up with Microsoft, as the sign-in page does', async () => {
+    document.getElementById('am-microsoft-btn-su').click();
+    await Promise.resolve();
+    expect(signInWithOAuth).not.toHaveBeenCalled();
+    document.getElementById('am-microsoft-btn').click();
+    await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+    expect(signInWithOAuth.mock.calls[0][0]).toMatchObject({ provider: 'azure' });
+  });
+
   it('proceeds with Google signup once terms are checked', async () => {
     document.getElementById('am-su-accept').checked = true;
     document.getElementById('am-google-btn-su').click();
@@ -140,7 +149,7 @@ describe('AuthModal — signup terms gate', () => {
 
   // Supabase appends '#access_token=…' to the return address. A '#' already in
   // it (the old '/app/#/') hid the tokens from the client and sign-in failed.
-  it.each(['am-google-btn', 'am-github-btn'])('%s returns to an address without a #', async (id) => {
+  it.each(['am-google-btn', 'am-microsoft-btn', 'am-github-btn'])('%s returns to an address without a #', async (id) => {
     document.getElementById(id).click();
     await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
     expect(signInWithOAuth.mock.calls.at(-1)[0].options.redirectTo).toBe(`${location.origin}/app/`);
@@ -204,6 +213,69 @@ describe('AuthModal — the heading and the password minimum', () => {
     expect(SB.auth.signUp).not.toHaveBeenCalled();
     expect(document.getElementById('am-su-error').textContent).toBe('Use at least 8 characters.');
   });
+});
+
+describe('Forgot password?, on the sign-in page and in the pop-up', () => {
+  const reset = SB.client.auth.resetPasswordForEmail;
+  const surfaces = {
+    page: () => {
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      ProfileView.render(el);
+      return ['si-email', 'si-error', 'si-forgot-btn'];
+    },
+    'pop-up': () => { AuthModal.open(); return ['am-si-email', 'am-si-error', 'am-forgot-btn']; },
+  };
+  for (const [name, show] of Object.entries(surfaces)) {
+    describe(name, () => {
+      let email, msg, btn;
+      const press = async () => { btn.click(); await new Promise(r => setTimeout(r)); };
+      beforeEach(() => {
+        AuthModal.close();
+        document.body.innerHTML = '';
+        reset.mockReset();
+        reset.mockResolvedValue({ data: {}, error: null });
+        [email, msg, btn] = show().map(id => document.getElementById(id));
+      });
+      afterEach(() => { AuthModal.close(); delete globalThis.NativeApp; });
+
+      it('asks for the email first, and a whole one', async () => {
+        await press();
+        expect(msg.textContent).toBe('Enter your email above first.');
+        email.value = 'someone';
+        await press();
+        expect(msg.textContent).toBe('Check your email address first.');
+        expect(document.activeElement).toBe(email);
+        expect(reset).not.toHaveBeenCalled();
+      });
+
+      it('sends a link that comes back to the app', async () => {
+        email.value = 'someone@example.com';
+        await press();
+        expect(reset).toHaveBeenCalledTimes(1);
+        expect(reset).toHaveBeenCalledWith('someone@example.com', { redirectTo: location.origin + '/app/' });
+        expect(msg.textContent).toBe('If that email has an account, a reset link is on its way.');
+        expect(btn.disabled).toBe(false);
+        expect(btn.textContent).toBe('Forgot password?');
+      });
+
+      it('sends the phone app\'s link to the website, which a mail app can open', async () => {
+        globalThis.NativeApp = { isApp: () => true };
+        email.value = 'someone@example.com';
+        await press();
+        expect(reset.mock.calls[0][1]).toEqual({ redirectTo: 'https://laforgeos.com/app/' });
+      });
+
+      it('says so when the email was not sent', async () => {
+        reset.mockResolvedValue({ data: null, error: new Error('Email rate limit exceeded') });
+        email.value = 'someone@example.com';
+        await press();
+        expect(msg.textContent).toBe('Email rate limit exceeded');
+        expect(msg.style.color).toBe('');
+        expect(btn.disabled).toBe(false);
+      });
+    });
+  }
 });
 
 describe('AuthModal — the new-password form', () => {

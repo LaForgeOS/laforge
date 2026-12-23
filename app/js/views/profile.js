@@ -56,11 +56,14 @@ const ProfileView = (() => {
               <label for="si-pass">Password</label>
               <input type="password" id="si-pass" required autocomplete="current-password" placeholder="Enter password" />
             </div>
-            <label class="auth-remember">
-              <input type="checkbox" id="si-remember" checked />
-              <span>Keep me signed in</span>
-            </label>
-            <div class="auth-error" id="si-error"></div>
+            <div class="auth-row">
+              <label class="auth-remember">
+                <input type="checkbox" id="si-remember" checked />
+                <span>Keep me signed in</span>
+              </label>
+              <button type="button" class="auth-link" id="si-forgot-btn">Forgot password?</button>
+            </div>
+            <div class="auth-error" id="si-error" role="status"></div>
             <button type="submit" class="auth-submit" id="si-btn">Sign in</button>
             <div class="auth-divider"><span>or</span></div>
             <button type="button" class="auth-google-btn" data-oauth="google">
@@ -118,6 +121,7 @@ const ProfileView = (() => {
     el.querySelectorAll('.auth-tab[data-tab]').forEach(b => b.addEventListener('click', () => _switchTab(b.dataset.tab)));
     el.querySelector('#form-signin')?.addEventListener('submit', _handleSignIn);
     el.querySelector('#form-signup')?.addEventListener('submit', _handleSignUp);
+    el.querySelector('#si-forgot-btn')?.addEventListener('click', (e) => AuthModal.sendReset(el.querySelector('#si-email'), el.querySelector('#si-error'), e.currentTarget));
     el.querySelectorAll('[data-oauth]').forEach(b => b.addEventListener('click', () => _handleOAuth(b.dataset.oauth, b.dataset.oauthSignup === '1')));
   }
 
@@ -257,6 +261,7 @@ const ProfileView = (() => {
     const btn   = document.getElementById('si-btn');
     const remember = document.getElementById('si-remember')?.checked !== false;
 
+    errEl.style.color = '';
     errEl.textContent = '';
     btn.disabled = true;
     btn.textContent = 'Signing in…';
@@ -273,7 +278,7 @@ const ProfileView = (() => {
       }
       // Restore the user's pre-sign-in route in this priority:
       //   1. ?redirect=... query param (explicit deep-link contract)
-      //   2. sessionStorage stash set by the guest banner click
+      //   2. sessionStorage stash set as signing in began
       //   3. stay on #/profile (now re-renders as the logged-in view)
       // Popping the stash here is racy with the SIGNED_IN handler in
       // nice.js — whichever pops first navigates, the other gets null

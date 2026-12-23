@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test.js';
 import { chromiumOnly } from './devices.js';
 
 // Code runs only in the desktop app, which is Chromium (Electron), in a
@@ -228,8 +228,8 @@ test.describe('Code layout', () => {
     const rect = (loc) => loc.evaluate(el => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
     for (const [width, height] of [[1280, 800], [800, 600], [520, 600]]) {
       await openCode(page, { width, height });
-      // The banner for someone signed out has landed: the menu opens under it.
-      await page.locator('#guest-banner').waitFor();
+      // The signed-out start-up is over.
+      await page.waitForFunction(() => State.get('guestMode') === true);
       const trigger = page.locator('#code-model .mode-menu-trigger');
       const pop = page.locator('#code-model .mode-menu-pop');
       // No native select: the model is a button that names it.
@@ -417,10 +417,9 @@ test.describe('Code layout', () => {
       await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
     }
     // It keeps to the last line as the window changes size around it. (A
-    // real window is laid out at each size on the way. The banner for
-    // someone signed out has landed by now, so each reading is of a page
-    // at rest.)
-    await page.locator('#guest-banner').waitFor();
+    // real window is laid out at each size on the way. The signed-out
+    // start-up is over by now, so each reading is of a page at rest.)
+    await page.waitForFunction(() => State.get('guestMode') === true);
     await settled(page);
     for (const height of [700, 640, 600]) {
       await page.setViewportSize({ width: 800, height });
@@ -442,8 +441,8 @@ test.describe('Code layout', () => {
   test('a thread the reader has moved stays where they put it', async ({ page }) => {
     const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
     await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
-    // Once the page has settled: the banner for someone signed out lands late.
-    await page.locator('#guest-banner').waitFor();
+    // Once the page has settled.
+    await page.waitForFunction(() => State.get('guestMode') === true);
     await settled(page);
     await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
     const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
@@ -500,7 +499,7 @@ test.describe('Code layout', () => {
   test('a running turn leaves the reader where they have scrolled to', async ({ page }) => {
     const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
     await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
-    await page.locator('#guest-banner').waitFor();
+    await page.waitForFunction(() => State.get('guestMode') === true);
     await settled(page);
     const top = () => page.locator('#code-thread').evaluate(el => Math.round(el.scrollTop));
     const rest = async () => { let was = -1, now = await top(); while (now !== was) { await page.waitForTimeout(150); was = now; now = await top(); } return now; };

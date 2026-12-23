@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './test.js';
 
 /**
  * NICE's voice-screen centerpiece: La Forge, drawn on a canvas frame by
