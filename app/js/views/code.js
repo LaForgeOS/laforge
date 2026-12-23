@@ -251,13 +251,15 @@ const CodeView = (() => {
     if (input) input.focus({ preventScroll: true });
   }
 
+  // On the website: what Code is in a sentence, and the way to get it. A
+  // phone can't run the desktop app, so there it is paired with a computer.
   function _renderWebNotice(el) {
     el.innerHTML = `
       <div class="code-empty">
-        <svg class="code-empty-icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-terminal"/></svg>
-        <h1 class="code-empty-title">Code runs in the La Forge desktop app</h1>
-        <p class="code-empty-text">Code opens a folder on your computer, with its files and a terminal beside a chat. The agent reads the code, edits files and runs commands, asking you first each time it would change something. A web page can't reach your files, so Code lives in the desktop app.</p>
-        <a class="btn btn-sm" href="#/">Back to NICE</a>
+        <h1 class="code-empty-title">Code is in the desktop app</h1>
+        <p class="code-empty-text">It works in a folder on your computer, and asks before it changes anything.</p>
+        <a class="code-empty-go code-empty-get" href="https://laforgeos.com/download" target="_blank" rel="noopener">Get the desktop app</a>
+        <a class="code-empty-go code-empty-pair" href="#/remote">Pair with your computer</a>
       </div>`;
   }
 
@@ -266,8 +268,8 @@ const CodeView = (() => {
       <div class="code-empty">
         <svg class="code-empty-icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-folder"/></svg>
         <h1 class="code-empty-title">Open a folder</h1>
-        <p class="code-empty-text">Code works in one folder. The agent reads its files on its own and asks before it edits one or runs a command; you can browse the files and run commands too.</p>
-        <button type="button" class="btn btn-primary btn-sm" id="code-open-folder">Open folder</button>
+        <p class="code-empty-text">Code reads the files in it, and asks before it edits one or runs a command.</p>
+        <button type="button" class="code-empty-go" id="code-open-folder">Open folder</button>
       </div>`;
     el.querySelector('#code-open-folder').addEventListener('click', _openFolder);
   }

@@ -119,11 +119,17 @@ afterEach(() => { delete window.NiceDesktop; delete globalThis.AgentExecutor; de
 describe('CodeView on the website', () => {
   it('says Code runs in the desktop app and asks before it changes anything', async () => {
     const { el } = await mountView(CodeView);
-    expect(el.querySelector('.code-empty-title').textContent).toBe('Code runs in the La Forge desktop app');
+    expect(el.querySelector('.code-empty-title').textContent).toBe('Code is in the desktop app');
     const text = el.querySelector('.code-empty-text').textContent;
-    expect(text).toContain('asking you first');
+    expect(text).toContain('asks before it changes anything');
     expect(text).not.toContain('—');
     expect(el.querySelector('.code-view')).toBeNull();
+  });
+
+  it('leads somewhere: the download on a computer, pairing on a phone', async () => {
+    const { el } = await mountView(CodeView);
+    expect(el.querySelector('.code-empty-get').href).toBe('https://laforgeos.com/download');
+    expect(el.querySelector('.code-empty-pair').getAttribute('href')).toBe('#/remote');
   });
 });
 
