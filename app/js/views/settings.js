@@ -51,12 +51,15 @@ const SettingsView = (() => {
         <p class="settings-sub">App preferences, notifications, and defaults.</p>
 
         <!-- Appearance -->
-        <div class="settings-section settings-collapsible">
-          <h3 class="settings-section-title settings-collapse-toggle" aria-level="2" data-collapsed="true">
-            <span>Appearance</span>
-            <svg class="icon icon-sm settings-chevron" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-          </h3>
-          <div class="settings-collapse-body" style="display:none" id="settings-theme-creator"></div>
+        <div class="settings-section">
+          <h3 class="settings-section-title" aria-level="2">Appearance</h3>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <span class="settings-row-name">Font</span>
+              <span class="settings-row-desc">For every theme. One you made with fonts of its own keeps them.</span>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-font" aria-label="Font: ${_fontName()}. Choose another">${_fontName()}</button>
+          </div>
         </div>
 
         <!-- Chats on every device (ChatSync) -->
@@ -248,7 +251,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Reset Look and Settings</span>
-              <span class="settings-row-desc">The theme, font and Theme Editor settings on this device go back to their defaults, with notifications and High Contrast. Your chats and account stay.</span>
+              <span class="settings-row-desc">The theme and font on this device go back to their defaults, with notifications and High Contrast. The themes you made, your chats and account stay.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-clear-cache">Reset</button>
           </div>
@@ -307,23 +310,10 @@ const SettingsView = (() => {
     _bindEvents(el);
     _loadSubscriptionData();
     _loadConsent();
+  }
 
-    // Collapsible Appearance section — render Theme Creator on first expand
-    let _tcRendered = false;
-    el.querySelector('.settings-collapse-toggle')?.addEventListener('click', function() {
-      const body = this.nextElementSibling;
-      const collapsed = this.dataset.collapsed === 'true';
-      this.dataset.collapsed = collapsed ? 'false' : 'true';
-      body.style.display = collapsed ? '' : 'none';
-      this.querySelector('.settings-chevron')?.classList.toggle('settings-chevron--open', collapsed);
-      if (collapsed && !_tcRendered) {
-        _tcRendered = true;
-        const tcContainer = document.getElementById('settings-theme-creator');
-        if (tcContainer && typeof ThemeCreatorView !== 'undefined') {
-          ThemeCreatorView.render(tcContainer);
-        }
-      }
-    });
+  function _fontName() {
+    return typeof Font !== 'undefined' && Font.current() !== 'auto' ? Utils.esc(Font.name(Font.current())) : "The theme's own";
   }
 
   function _getSettings() {
@@ -558,6 +548,12 @@ const SettingsView = (() => {
     document.getElementById('btn-show-shortcuts')?.addEventListener('click', () => _dispatch('show-shortcuts'));
     document.getElementById('btn-export-data')?.addEventListener('click', () => _dispatch('export-data'));
 
+    // The font for every theme.
+    document.getElementById('btn-font')?.addEventListener('click', () => Font.pick(() => {
+      const b = document.getElementById('btn-font');
+      if (b) { b.textContent = _fontName(); b.setAttribute('aria-label', `Font: ${_fontName()}. Choose another`); }
+    }));
+
     // Import data
     document.getElementById('btn-import-file')?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
@@ -567,7 +563,7 @@ const SettingsView = (() => {
 
     // The look and the settings kept on this device, back to their defaults.
     document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
-      if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, Theme Editor settings, notifications and High Contrast on this device go back to their defaults. Your chats and account stay.', confirm: 'Reset', danger: true })) return;
+      if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, notifications and High Contrast on this device go back to their defaults. The themes you made, your chats and account stay.', confirm: 'Reset', danger: true })) return;
       [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font, Utils.KEYS.guiSettings].forEach(k => localStorage.removeItem(k));
       contrastOff();
       // Apply the defaults now, as the next start would. With only the keys
@@ -681,9 +677,6 @@ const SettingsView = (() => {
   function destroy() {
     if (_onMemory && typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onMemory);
     _onMemory = null;
-    if (typeof ThemeCreatorView !== 'undefined' && ThemeCreatorView.destroy) {
-      ThemeCreatorView.destroy();
-    }
   }
 
   return { title, render, destroy };

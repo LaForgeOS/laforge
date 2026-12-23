@@ -5,9 +5,10 @@
    card in its own colors, its art the theme's own centerpiece, running:
    the same markup and styles as the voice screen's (theme.reactor), so a
    core that changes there changes here. Picking a card puts the theme on
-   and opens the voice screen, where the core is full size. The header
-   holds the search and three views: one whole card at a time, a grid and
-   a list; and at its end the Theme Editor, where the font is picked too.
+   and opens the voice screen, where the core is full size. The themes the
+   user made (CustomThemes) follow ours, marked Custom, and only they have
+   Edit. The header holds the search and three views: one whole card at a
+   time, a grid and a list; and at its end the Theme Editor.
 ═══════════════════════════════════════════════════════════════════ */
 
 const ThemesView = (() => {
@@ -59,6 +60,7 @@ const ThemesView = (() => {
 
   // La Forge and The Office each come in light and dark under one name.
   function displayName(t) {
+    if (t.custom) return t.name;
     const twin = _themes().some(o => o.id !== t.id && o.name === t.name);
     return twin && isDark(t) ? `${t.name} dark` : t.name;
   }
@@ -104,18 +106,24 @@ const ThemesView = (() => {
      carries, so any core draws under any theme. Its ids are made its own:
      the voice screen may hold the same core, hidden, and a gradient looked
      up in a hidden drawing paints nothing. */
-  function _core(t) {
+  function core(t, own = 'card-' + t.id) {
     const html = t.reactor && typeof t.reactor.html === 'function' ? t.reactor.html()
       : typeof DefaultCore !== 'undefined' ? DefaultCore.html() : '';
     const ids = [...new Set([...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]))];
-    return ids.reduce((h, id) => h.split(`id="${id}"`).join(`id="card-${t.id}-${id}"`)
-      .split(`url(#${id})`).join(`url(#card-${t.id}-${id})`)
-      .split(`href="#${id}"`).join(`href="#card-${t.id}-${id}"`), html);
+    return ids.reduce((h, id) => h.split(`id="${id}"`).join(`id="${own}-${id}"`)
+      .split(`url(#${id})`).join(`url(#${own}-${id})`)
+      .split(`href="#${id}"`).join(`href="#${own}-${id}"`), html);
+  }
+
+  // The theme whose styles its core is drawn in: one the user made wears
+  // La Forge's, or those of the theme its reactor is from.
+  function _worn(t) {
+    return t.custom ? t.reactorFrom || t.look : t.id;
   }
 
   // A theme's colors and fonts, for its art to be drawn with.
   function _vars(t) {
-    const d = t.data || {};
+    const d = (t.reactorFrom ? _themes().find(o => o.id === t.reactorFrom) : t).data || {};
     return Object.entries({ ...d.colors, ...d.fonts })
       .filter(([k]) => /^--[\w-]+$/.test(k)).map(([k, v]) => `${k}:${v}`).join(';');
   }
@@ -134,6 +142,7 @@ const ThemesView = (() => {
 
   // The number on its card, the theme's own for good (`no` in Theme.THEMES).
   function _no(t) {
+    if (t.custom) return 'Custom';
     return t.no ? '#' + String(t.no).padStart(3, '0') : '';
   }
 
@@ -152,14 +161,15 @@ const ThemesView = (() => {
 
   function _action(t, inUse) {
     const name = displayName(t);
-    return inUse
+    const edit = t.custom ? `<a class="themes-change" href="#/theme-editor/${_attr(t.id)}" aria-label="Edit ${_attr(name)}">Edit</a>` : '';
+    return edit + (inUse
       ? `<button type="button" class="themes-use themes-in-use" data-theme-id="${_attr(t.id)}" aria-label="${_attr(name)}, in use. Open voice">In use</button>`
-      : `<button type="button" class="themes-use" data-theme-id="${_attr(t.id)}" aria-label="Use ${_attr(name)}">Use</button>`;
+      : `<button type="button" class="themes-use" data-theme-id="${_attr(t.id)}" aria-label="Use ${_attr(name)}">Use</button>`);
   }
 
   function _renderCard(t, inUse) {
-    const tone = isDark(t) ? 'dark' : 'light';
     if (_view === 'list') {
+      const tone = isDark(t) ? 'dark' : 'light';
       const c = _colors(t);
       return `
         <div class="intg-list-row theme-card${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}">
@@ -167,9 +177,16 @@ const ThemesView = (() => {
           <span class="intg-list-name">${_esc(t.name)} ${_toneIcon(t)}</span>
           <span class="intg-list-desc">${_esc(t.desc || '')}</span>
           <span class="intg-list-transport">${_esc(_pills(t).join(' · '))}</span>
-          ${_action(t, inUse)}
+          <span class="themes-acts">${_action(t, inUse)}</span>
         </div>`;
     }
+    return card(t, false, inUse);
+  }
+
+  /* A theme's card. `bare` is its face alone, with nothing to press: the
+     Theme Editor's two to start from. */
+  function card(t, bare = false, inUse = false) {
+    const tone = isDark(t) ? 'dark' : 'light';
     const c = _colors(t);
     const f = _fonts(t);
     const paint = `--c-bg:${c.bg};--c-text:${c.text};--c-muted:${c.muted};--c-accent:${c.accent};--c-on:${c.onAccent};--c-font:${f.h}`;
@@ -177,16 +194,16 @@ const ThemesView = (() => {
         <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}" style="${_attr(paint)}">
           <div class="tcg-face"><span class="tcg-step" aria-hidden="true"></span>
             <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span><span class="tcg-gem">${_toneIcon(t)}</span></div>
-            <div class="tcg-art" data-theme="${_attr(t.id)}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true"><div class="tcg-core">${_core(t)}</div></div>
+            <div class="tcg-art" data-theme="${_attr(_worn(t))}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true"><div class="tcg-core">${core(t)}</div></div>
             <div class="tcg-stones" aria-hidden="true">${_stones(t).map(v => `<span style="background:${_attr(v)}"></span>`).join('')}</div>
             <div class="tcg-text">
               <p class="tcg-desc">${_esc(t.desc || '')}</p>
-              <dl class="tcg-facts">${_facts(t).map(([k, v]) => `<div><dt>${k}</dt><dd>${_esc(v)}</dd></div>`).join('')}</dl>
+              ${bare ? '' : `<dl class="tcg-facts">${_facts(t).map(([k, v]) => `<div><dt>${k}</dt><dd>${_esc(v)}</dd></div>`).join('')}</dl>`}
             </div>
-            <div class="tcg-foot">
+            ${bare ? '' : `<div class="tcg-foot">
               <span class="tcg-no"><span class="tcg-seal" aria-hidden="true"><svg><use href="#icon-laforge"/></svg></span>${_no(t)}</span>
-              ${_action(t, inUse)}
-            </div>
+              <span class="themes-acts">${_action(t, inUse)}</span>
+            </div>`}
             <span class="tcg-foil" aria-hidden="true"></span>
           </div>
         </div>`;
@@ -255,7 +272,8 @@ const ThemesView = (() => {
         Theme.setFollowSystem(false);
         if (typeof Notify !== 'undefined' && Notify.toast) Notify.toast('Match system is off', `${displayName(Theme.list().find(t => t.id === id) || { id, name: id })} stays on until you change it.`);
       }
-      Theme.set(id);
+      // One the user made may be hard to read: that asks whether to keep it.
+      if ((_themes().find(t => t.id === id) || {}).custom) CustomThemes.use(id); else Theme.set(id);
     }
     Router.navigate('#/voice?start=tap');
   }
@@ -297,13 +315,12 @@ const ThemesView = (() => {
   }
 
   // JARVIS's rings are drawn 590px wide and scaled to fit, as on the voice screen.
-  function _fitCores(wrap) {
-    const art = wrap.querySelector('.tcg-art[data-theme="jarvis"]');
-    if (!art || typeof ResizeObserver !== 'function') return;
-    new ResizeObserver(() => {
+  function fitCores(wrap) {
+    if (typeof ResizeObserver !== 'function') return;
+    wrap.querySelectorAll('.tcg-art[data-theme="jarvis"]').forEach(art => new ResizeObserver(() => {
       const w = Math.min(art.clientWidth, art.clientHeight);
       if (w) art.style.setProperty('--voice-fit', (w * 0.94 / 590).toFixed(3));
-    }).observe(art);
+    }).observe(art));
   }
 
   /* One whole card at a time (Card view), its neighbors at its sides. It
@@ -319,7 +336,8 @@ const ThemesView = (() => {
     };
     const turns = [...wrap.querySelectorAll('.tcg-turn')];
     // Where the deck is going while it turns, so quick presses add up.
-    let goal = -1;
+    let goal = -1, again = false;
+    const go = (card, behavior) => deck.scrollTo({ left: left(card), behavior });
     const paint = () => {
       const i = goal < 0 ? at() : goal, last = cards().length - 1;
       turns.forEach(b => { b.hidden = last < 1; b.disabled = Number(b.dataset.turn) < 0 ? i <= 0 : i >= last; });
@@ -329,7 +347,9 @@ const ThemesView = (() => {
       if (!card) { paint(); return null; }
       const calm = !smooth || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       goal = calm ? -1 : i;
-      deck.scrollTo({ left: left(card), behavior: calm ? 'instant' : 'smooth' });
+      again = !calm;
+      go(card, calm ? 'instant' : 'smooth');
+      if (again) rest();
       paint();
       return card;
     };
@@ -337,18 +357,23 @@ const ThemesView = (() => {
       const i = (goal < 0 ? at() : goal) + way;
       return i < 0 || i >= cards().length ? null : show(i, true);
     };
-    // It has arrived once it is still at the card it was sent to. A slow
-    // computer can pause on the way, so short of the card it waits longer.
+    // It has arrived once it is still at the card it was sent to. Safari
+    // can drop a turn asked for as another ends, so short of the card it is
+    // sent on, once; a slow computer can pause on the way, so it waits longer.
     let still = 0;
     const settle = () => { goal = -1; paint(); };
-    deck.addEventListener('scroll', () => {
+    const rest = () => {
       clearTimeout(still);
       still = setTimeout(() => {
         const card = goal < 0 ? null : cards()[goal];
         if (!card || Math.abs(left(card) - deck.scrollLeft) < 2) settle();
-        else still = setTimeout(settle, 1000);
+        else {
+          still = setTimeout(settle, 1000);
+          if (again) { again = false; go(card, 'smooth'); }
+        }
       }, 120);
-    }, { passive: true });
+    };
+    deck.addEventListener('scroll', rest, { passive: true });
     // A hand on the deck takes it from there.
     ['wheel', 'touchstart'].forEach(t => deck.addEventListener(t, () => { goal = -1; }, { passive: true }));
     turns.forEach(b => b.addEventListener('click', () => turn(Number(b.dataset.turn))));
@@ -371,6 +396,7 @@ const ThemesView = (() => {
     const wrap = el.querySelector('.themes-wrap');
     const deck = _bindDeck(wrap);
     wrap.addEventListener('click', (e) => {
+      if (e.target.closest('.themes-change')) return;
       // Anywhere on a card picks it, as its button does; a row has only the button.
       const card = e.target.closest('.tcg[data-theme-card]');
       const use = e.target.closest('.themes-use[data-theme-id]');
@@ -378,7 +404,7 @@ const ThemesView = (() => {
       if (use || card) _pick(use ? use.dataset.themeId : card.dataset.themeCard);
     });
     _bindTilt(wrap);
-    _fitCores(wrap);
+    fitCores(wrap);
     _filter(wrap);
     if (deck) deck.open(_current());
     head?.querySelector('#themes-search')?.addEventListener('input', (e) => {
@@ -398,5 +424,5 @@ const ThemesView = (() => {
     }));
   }
 
-  return { title, render, isDark, displayName };
+  return { title, render, isDark, displayName, card, core, fitCores };
 })();

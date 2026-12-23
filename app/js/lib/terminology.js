@@ -53,9 +53,12 @@ const Terminology = (() => {
   };
 
   function _activeTheme() {
-    return (typeof Theme !== 'undefined' && typeof Theme.current === 'function')
-      ? Theme.current()
-      : (typeof localStorage !== 'undefined' ? localStorage.getItem((typeof Utils !== 'undefined' && Utils.KEYS && Utils.KEYS.theme) || 'ns-theme') : null) || 'nice';
+    if (typeof Theme !== 'undefined' && typeof Theme.current === 'function') {
+      // A theme someone made speaks as the one of ours it came from.
+      const t = typeof Theme.getTheme === 'function' ? Theme.getTheme(Theme.current()) : null;
+      return (t && t.custom && t.base) || Theme.current();
+    }
+    return (typeof localStorage !== 'undefined' ? localStorage.getItem((typeof Utils !== 'undefined' && Utils.KEYS && Utils.KEYS.theme) || 'ns-theme') : null) || 'nice';
   }
 
   function _resolve(noun, themeId) {

@@ -14,7 +14,7 @@ import { onlyAt, notOnPhone } from './devices.js';
  *   #/settings    → SettingsView ('Settings')
  *   #/billing     → WalletView ('Credit'; #/wallet forwards)
  *   #/docs        → DocsView ('Documentation')
- *   #/theme-editor → ThemeCreatorView ('Theme Editor')
+ *   #/theme-editor → ThemeEditorView ('Theme Editor')
  *
  * Redirects:
  *   #/integrations → #/connections; #/vault and #/connections?tab=models → #/models
@@ -192,6 +192,30 @@ test.describe('Smoke Tests', () => {
       await expect(page.locator('#cmd-palette.open')).toBeVisible();
       await page.keyboard.press('Escape');
     }
+  });
+
+  test('a theme made from La Forge is worn, kept over a reload, and edited from its card', async ({ page }) => {
+    await waitForApp(page);
+    await page.evaluate(() => Router.navigate('#/theme-editor'));
+    await page.locator('.te-start[href$="/nice-dark"]').click();
+    await page.locator('.te-name').fill('Harbor');
+    await page.locator('[data-hex="bg"]').fill('#0c1a1d');
+    await page.locator('[data-hex="accent"]').fill('#f2a65a');
+    await expect(page.locator('.te-app')).toHaveCSS('background-color', 'rgb(12, 26, 29)');
+    // The app itself is as it was until Use.
+    const bg = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--bg'));
+    expect(await bg()).not.toBe('#0c1a1d');
+    await page.locator('#te-use').click();
+    await expect(page.locator('#te-use')).toHaveText('In use');
+    expect(await bg()).toBe('#0c1a1d');
+    await page.reload();
+    await expect.poll(bg).toBe('#0c1a1d');
+    await page.evaluate(() => Router.navigate('#/themes'));
+    const card = page.locator('.theme-card.active');
+    await expect(card.locator('.tcg-no')).toHaveText('Custom');
+    await expect(page.locator('.themes-change')).toHaveCount(1);
+    await card.locator('.themes-change').click();
+    await expect(page.locator('.te-name')).toHaveValue('Harbor');
   });
 
   test('theme switching works', async ({ page }) => {

@@ -32,6 +32,8 @@ function applySaved() {
     }),
   });
   vi.stubGlobal('Font', {
+    current: () => localStorage.getItem(Utils.KEYS.font) || 'auto',
+    name: (f) => f,
     init: vi.fn(() => {
       const f = localStorage.getItem(Utils.KEYS.font) || 'auto';
       if (f === 'auto') root.removeAttribute('data-font'); else root.setAttribute('data-font', f);
@@ -72,7 +74,8 @@ describe('SettingsView: Clear', () => {
     expect(root.hasAttribute('data-contrast')).toBe(false);
   });
 
-  it('removes the Theme Editor settings and High Contrast with the rest, and keeps the chats', async () => {
+  it('removes the look and High Contrast with the rest, and keeps the chats and the themes made here', async () => {
+    localStorage.setItem(Utils.KEYS.myThemes, '[{"id":"my-harbor"}]');
     await mountView(SettingsView, { state: { user: USER } });
     await click('btn-clear-cache');
     for (const k of ['settings', 'guiSettings', 'highContrast']) expect(localStorage.getItem(Utils.KEYS[k])).toBeNull();
@@ -80,6 +83,7 @@ describe('SettingsView: Clear', () => {
     expect(localStorage.getItem(Utils.KEYS.theme)).toBe('nice');
     expect(localStorage.getItem(Utils.KEYS.font)).toBe('auto');
     expect(localStorage.getItem(Utils.KEYS.chats('u1'))).toBe('[{"id":"c1"}]');
+    expect(localStorage.getItem(Utils.KEYS.myThemes)).toBe('[{"id":"my-harbor"}]');
     expect(document.getElementById('set-high-contrast').checked).toBe(false);
   });
 

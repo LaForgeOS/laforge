@@ -119,6 +119,28 @@ describe('ThemesView', () => {
     go.mockRestore();
   });
 
+  it('marks a theme the user made Custom, and gives only that one Edit', async () => {
+    const harbor = { id: 'my-harbor', custom: true, base: 'nice-dark', look: 'nice-dark', reactorFrom: 'matrix', name: 'Harbor', desc: 'Mine.', preview: [], data: { colors: { '--bg': '#0c1a1d', '--text': '#eaf3ef', '--accent': '#f2a65a' } } };
+    THEMES.push(harbor);
+    globalThis.CustomThemes = { use: vi.fn() };
+    try {
+      const { el } = await mountView(ThemesView);
+      const c = card(el, 'my-harbor');
+      expect(c.querySelector('.tcg-no').textContent).toBe('Custom');
+      expect([...el.querySelectorAll('.themes-change')].map(a => a.getAttribute('href'))).toEqual(['#/theme-editor/my-harbor']);
+      // Its art is drawn in the styles and colors of the theme its reactor is from.
+      expect(c.querySelector('.tcg-art').dataset.theme).toBe('matrix');
+      expect(c.querySelector('.tcg-art').getAttribute('style')).toContain('--bg:#000800');
+      const go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+      c.querySelector('.themes-change').click();
+      expect(go).not.toHaveBeenCalled();
+      c.querySelector('.themes-use').click();
+      expect(CustomThemes.use).toHaveBeenCalledWith('my-harbor');
+      expect(Theme.set).not.toHaveBeenCalled();
+      go.mockRestore();
+    } finally { THEMES.pop(); delete globalThis.CustomThemes; }
+  });
+
   describe('with the page header', () => {
     let head;
     beforeEach(() => {
@@ -161,7 +183,7 @@ describe('ThemesView', () => {
       }
     });
 
-    it('ends with the Theme Editor, which has the fonts', async () => {
+    it('ends with the Theme Editor', async () => {
       const { el } = await mountView(ThemesView);
       expect(head.lastElementChild.textContent).toBe('Theme Editor');
       expect(head.lastElementChild.getAttribute('href')).toBe('#/theme-editor');

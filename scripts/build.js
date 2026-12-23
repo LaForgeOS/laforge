@@ -19,8 +19,7 @@ const BUNDLE = 'js/nice.bundle.min.js';
 // the scripts that make it, in page order. build-site.js writes each to
 // LAZY_DIR/<Name>.js and lists it on the page as a prefetch. Kept out of
 // the bundle, which has a size budget (ci.yml). Only screens nothing else
-// calls into belong here: Credit and the theme editor are asked things at
-// start, and Connectors finishes a desktop sign-in on any page.
+// calls into belong here: Credit is asked things at start, and Connectors finishes a desktop sign-in on any page.
 const LAZY = {
   VaultView: ['js/views/vault.js'],
   SettingsView: ['js/views/settings.js'],
@@ -28,6 +27,8 @@ const LAZY = {
   SecurityView: ['js/views/security.js'],
   ScheduledView: ['js/views/scheduled.js'],
   ThemesView: ['js/views/themes.js'],
+  // It draws its cards and reactors with Themes', which it loads if need be.
+  ThemeEditorView: ['js/views/theme-editor.js'],
   AlertsView: ['js/views/alerts.js'],
   UsageView: ['js/views/usage.js'],
   DocsView: ['js/lib/docs-content.js', 'js/views/docs.js'],

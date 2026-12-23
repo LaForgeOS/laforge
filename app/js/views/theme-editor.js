@@ -1,0 +1,454 @@
+/* ═══════════════════════════════════════════════════════════════════
+   La Forge — the Theme Editor (#/theme-editor)
+   Where people make themes of their own. Ours can't be changed: a new one
+   starts as a copy of La Forge, light or dark, and is the user's from
+   there (CustomThemes keeps it). The controls stand beside a small chat,
+   voice screen and card in the theme being made. The app around them stays
+   as it is until Use is pressed, or Save on the theme in use.
+
+   What is changed and not saved yet is kept on this device under the
+   theme's id, so a reload or a closed window loses nothing.
+═══════════════════════════════════════════════════════════════════ */
+
+const ThemeEditorView = (() => {
+  const title = 'Theme Editor';
+  const _esc = Utils.esc;
+  const _attr = Utils.escAttr;
+  const DRAFTS = Utils.KEYS.themeDrafts;
+  const TABS = [['chat', 'Chat'], ['voice', 'Voice'], ['card', 'Card']];
+
+  let _tab = 'chat';   // what the preview shows, for this visit to the app
+  let _more = false;   // whether More colors is open
+  let _now = null;     // the page on screen: { el, id, t, saved, frame, voices }
+  let _back = '';      // the button to put the keyboard back on once drawn again
+
+  /* ── What isn't saved yet ────────────────────────────────────── */
+  function _drafts() {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(DRAFTS) || '[]'); } catch { /* none */ }
+    return (Array.isArray(raw) ? raw : []).map(CustomThemes.clean).filter(Boolean);
+  }
+  function _keep(list) {
+    try {
+      if (list.length) localStorage.setItem(DRAFTS, JSON.stringify(list.slice(-10)));
+      else localStorage.removeItem(DRAFTS);
+    } catch { /* no room: it lasts as long as the page */ }
+  }
+  const _drop = (id) => _keep(_drafts().filter(d => d.id !== id));
+  const _put = (t) => _keep([..._drafts().filter(d => d.id !== t.id), t]);
+  const _same = (a, b) => JSON.stringify(CustomThemes.clean(a)) === JSON.stringify(CustomThemes.clean(b));
+  // Whether anything was picked for it, or only its copy made.
+  const _touched = (t) => !_same(t, { id: t.id, name: t.name, base: t.base, colors: {}, fonts: {} }) || !/^My theme( \d+)?$/.test(t.name);
+
+  /* ── Drawing ─────────────────────────────────────────────────── */
+  // The cards and the reactors are drawn by Themes, which may not be here yet.
+  function render(el, params) {
+    if (typeof ThemesView !== 'undefined') return _render(el, params);
+    const mine = _now = { el };
+    return LazyViews.load('ThemesView').then(() => { if (_now === mine) _render(el, params); });
+  }
+
+  function _render(el, params) {
+    const id = (params && params.id) || '';
+    if (CustomThemes.STARTS.includes(id)) {
+      const t = CustomThemes.fresh(id);
+      _put(t);
+      location.replace('#/theme-editor/' + t.id);
+      return;
+    }
+    const saved = id ? CustomThemes.get(id) : null;
+    const t = id ? _drafts().find(d => d.id === id) || saved : null;
+    if (id && !t) { location.replace('#/theme-editor'); return; }
+    _now = { el, id, t: t && JSON.parse(JSON.stringify(t)), saved, frame: 0 };
+    if (t) _drawEditor(); else _drawStart();
+  }
+
+  function _drawStart() {
+    const { el } = _now;
+    const h1 = document.getElementById('app-page-head-title');
+    if (h1) h1.textContent = 'New theme';
+    // Begun and never touched: nothing to come back to.
+    const drafts = _drafts().filter(d => CustomThemes.get(d.id) || _touched(d));
+    _keep(drafts);
+    const open = drafts.filter(d => !CustomThemes.get(d.id)).at(-1);
+    el.innerHTML = `
+      <div class="te-new">
+        <h2>Start from La Forge</h2>
+        <div class="te-starts">
+          ${CustomThemes.STARTS.map(id => `<a class="te-start" href="#/theme-editor/${id}" aria-label="Start from La Forge ${id === 'nice' ? 'light' : 'dark'}">${ThemesView.card(Theme.getTheme(id), true)}</a>`).join('')}
+        </div>
+        ${open ? `<a class="te-pill" href="#/theme-editor/${_attr(open.id)}">Continue ${_esc(open.name)}</a>` : ''}
+      </div>`;
+  }
+
+  const _baseName = (t) => { const b = Theme.getTheme(t.base); return b ? b.name : 'La Forge'; };
+
+  function _drawEditor() {
+    const { el, t } = _now;
+    const h1 = document.getElementById('app-page-head-title');
+    if (h1) h1.innerHTML = `<input class="te-name" aria-label="Theme name" maxlength="${CustomThemes.NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" value="${_attr(t.name)}">`;
+    const slot = Router.headActions && Router.headActions();
+    if (slot) slot.innerHTML = '<div class="te-acts"><button type="button" class="te-pill" id="te-use">Use</button><button type="button" class="te-pill te-go" id="te-save">Save</button></div>';
+
+    const color = ({ key, label }) => `
+          <div class="te-row">
+            <label class="te-color"><input type="color" data-color="${key}" aria-label="${label}"><span aria-hidden="true">${label}</span></label>
+            <input type="text" class="te-hex" data-hex="${key}" aria-label="${label}, as a hex color" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </div>`;
+    const canSpeak = typeof LocalVoice !== 'undefined' && LocalVoice.supported();
+    el.innerHTML = `
+      <div class="te-wrap">
+        <div class="te-controls">
+          <section>
+            <h2>Colors</h2>
+            ${CustomThemes.COLORS.filter(c => !c.more).map(color).join('')}
+            <div id="te-more"${_more ? '' : ' hidden'}>${CustomThemes.COLORS.filter(c => c.more).map(color).join('')}</div>
+            <button type="button" class="te-link" id="te-more-btn" aria-expanded="${_more}" aria-controls="te-more">${_more ? 'Fewer colors' : 'More colors'}</button>
+            <p class="te-warn" role="status"></p>
+          </section>
+          <section>
+            <h2>Fonts</h2>
+            <button type="button" class="te-pick" data-font="h"><span></span><small>Headings</small></button>
+            <button type="button" class="te-pick" data-font="b"><span></span><small>Text</small></button>
+          </section>
+          <section>
+            <h2 id="te-corners">Corners</h2>
+            <input type="range" class="te-range" id="te-radius" min="0" max="${CustomThemes.RADIUS_MAX}" step="1" aria-labelledby="te-corners">
+          </section>
+          <section>
+            <h2>Reactor</h2>
+            <div class="te-cores" role="group" aria-label="Reactor"></div>
+          </section>
+          ${canSpeak ? `<section>
+            <h2>Voice</h2>
+            <button type="button" class="te-pick" id="te-voice"><span></span><small></small></button>
+          </section>` : ''}
+          <div class="te-end">
+            <button type="button" class="te-link" id="te-undo">${_now.saved ? 'Undo changes' : 'Start over'}</button>
+            ${_now.saved ? '<button type="button" class="te-link" id="te-delete">Delete theme</button>' : ''}
+          </div>
+        </div>
+        <div class="te-preview">
+          <div class="te-tabs" role="group" aria-label="Preview">${TABS.map(([k, label]) => `<button type="button" data-tab="${k}" aria-pressed="${k === _tab}">${label}</button>`).join('')}</div>
+          <div class="te-stage" id="te-stage" role="img"></div>
+        </div>
+      </div>`;
+    _drawCores();
+    _drawStage();
+    _paint();
+    _bind(h1, slot);
+    if (_back) { const b = document.getElementById(_back); _back = ''; if (b) b.focus({ preventScroll: true }); }
+  }
+
+  const _styles = (vars) => Object.entries(vars).filter(([k, v]) => /^--[\w-]+$/.test(k) && v).map(([k, v]) => `${k}:${v}`).join(';');
+
+  // The theme's values, for a part of the page to be drawn with.
+  function _varsOf(built) {
+    const c = CustomThemes.colors(_now.t);
+    return { '--menu-bg': c.menu, '--link': c.link, '--prose': c.text, '--on-accent': c.bg, '--app-surface': c.bg, ...built.data.colors, ...built.data.fonts, '--radius': built.data.radius };
+  }
+
+  // Whose reactor it has, by the theme it is from.
+  const _reactor = () => _now.t.reactor || (CustomThemes.STARTS.includes(_now.t.base) ? 'nice' : _now.t.base.replace(/^office-dark$/, 'office'));
+
+  function _drawCores() {
+    const box = _now.el.querySelector('.te-cores');
+    const built = CustomThemes.build(_now.t);
+    const dark = built.look === 'nice-dark' || (!CustomThemes.STARTS.includes(built.look) && ThemesView.isDark(built));
+    box.innerHTML = CustomThemes.REACTORS.map(id => {
+      const worn = id === 'nice' ? built.look : id === 'office' && dark ? 'office-dark' : id;
+      const t = Theme.getTheme(id === 'nice' ? id : worn), name = t.name;
+      const vars = id === 'nice' ? _varsOf(built) : { ...t.data.colors, ...t.data.fonts };
+      return `<button type="button" class="te-core" data-reactor="${id}" aria-label="${_attr(name)}" title="${_attr(name)}"><span class="tcg-art te-art" data-theme="${worn}" data-jv-state="idle" style="${_attr(_styles(vars))}" aria-hidden="true"><span class="tcg-core">${ThemesView.core(t, 'te-' + id)}</span></span></button>`;
+    }).join('');
+    ThemesView.fitCores(box);
+    _markCore();
+  }
+  function _markCore() {
+    const on = _reactor();
+    _now.el.querySelectorAll('.te-core').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.reactor === on)));
+  }
+
+  /* ── The preview ─────────────────────────────────────────────── */
+  function _drawStage() {
+    const { el, t } = _now;
+    const stage = el.querySelector('#te-stage');
+    const built = CustomThemes.build(t);
+    const said = { chat: 'A chat in this theme', voice: 'The voice screen in this theme', card: "This theme's card" }[_tab];
+    stage.setAttribute('aria-label', said);
+    stage.dataset.shows = _tab;
+    if (_tab === 'card') {
+      stage.innerHTML = `<div class="te-card" inert>${ThemesView.card(built)}</div>`;
+      ThemesView.fitCores(stage);
+      return;
+    }
+    if (_tab === 'voice') {
+      const from = built.reactorFrom, theme = from ? Theme.getTheme(from) : null;
+      stage.innerHTML = `<div class="te-app te-app-voice"><div class="tcg-art te-art" data-theme="${from || built.look}" data-jv-state="idle"${theme ? ` style="${_attr(_styles({ ...theme.data.colors, ...theme.data.fonts }))}"` : ''}><div class="tcg-core">${ThemesView.core(built, 'te-stage')}</div></div><span class="te-app-talk">${Utils.icon('voice', 'icon-sm')}</span></div>`;
+      ThemesView.fitCores(stage);
+      return;
+    }
+    // A theme moved over from one of the others speaks as that one does.
+    const who = (built.persona && built.persona.name) || 'NICE', ask = (built.copy && built.copy.placeholders && built.copy.placeholders['Ask NICE\u2026']) || 'Ask NICE\u2026';
+    stage.innerHTML = `
+      <div class="te-app">
+        <div class="te-app-side">
+          <span class="te-app-nice">${_esc(who)}</span>
+          <p>Projects</p><span class="te-app-link">Spring launch</span>
+          <p>Chats</p><span class="te-app-link is-on">Trip to Lisbon</span><span class="te-app-link">Budget for June</span>
+        </div>
+        <div class="te-app-chat">
+          <div class="te-app-me">Plan two days in Lisbon</div>
+          <div class="te-app-reply">
+            <h3>Two days in Lisbon</h3>
+            <p>Start in Alfama, then follow the river west. The <span class="te-app-a">tram map</span> shows every stop.</p>
+            <ul><li>Day one: Alfama and the castle</li><li>Day two: Belém and the river</li></ul>
+          </div>
+          <div class="te-app-prompt"><span>${_esc(ask)}</span><i>${Utils.icon('voice', 'icon-sm')}</i></div>
+        </div>
+      </div>`;
+  }
+
+  // Puts what the theme is now on the page: the preview, and the controls.
+  function _paint() {
+    const { el, t, saved, id } = _now;
+    const built = CustomThemes.build(t), c = CustomThemes.colors(t);
+    const vars = _varsOf(built);
+    const app = el.querySelector('.te-app');
+    if (app) app.setAttribute('style', _styles(vars));
+    if (_tab === 'voice' && app) app.querySelector('.te-art').dataset.theme = built.reactorFrom || built.look;
+    if (_tab === 'card') _drawStage();
+    // La Forge's reactor is drawn from the theme's own background.
+    const own = el.querySelector('.te-core[data-reactor="nice"] .te-art');
+    if (own) { own.dataset.theme = built.look; own.setAttribute('style', _styles(vars)); }
+
+    CustomThemes.COLORS.forEach(({ key }) => {
+      const pick = el.querySelector(`[data-color="${key}"]`), hex = el.querySelector(`[data-hex="${key}"]`);
+      if (pick.value !== c[key]) pick.value = c[key];
+      if (hex !== document.activeElement) hex.value = c[key];
+    });
+    [['h', '--font-h'], ['b', '--font-b']].forEach(([k, v]) => {
+      const name = el.querySelector(`.te-pick[data-font="${k}"] span`), font = built.data.fonts[v];
+      name.textContent = Font.name(font) || 'System';
+      name.style.setProperty('font-family', font, 'important');
+    });
+    const range = el.querySelector('#te-radius');
+    range.value = parseInt(built.data.radius, 10) || 0;
+    range.style.setProperty('--at', range.value / CustomThemes.RADIUS_MAX * 100 + '%');
+    range.setAttribute('aria-valuetext', range.value + ' pixels');
+    _markCore();
+    const voice = el.querySelector('#te-voice');
+    if (voice) {
+      voice.querySelector('span').textContent = t.voice || `Same as ${_baseName(t)}`;
+      voice.querySelector('small').textContent = t.voice ? 'On this device' : '';
+    }
+    const warn = el.querySelector('.te-warn'), says = CustomThemes.problem(t);
+    if (warn.textContent !== says) warn.textContent = says;
+
+    const changed = !saved || !_same(t, saved), on = Theme.current() === id;
+    const save = document.getElementById('te-save'), use = document.getElementById('te-use');
+    if (save) { save.disabled = !changed; save.textContent = changed ? 'Save' : 'Saved'; }
+    if (use) { use.disabled = on; use.textContent = on ? 'In use' : 'Use'; }
+    el.querySelector('#te-undo').hidden = saved ? !changed : !_touched(t);
+  }
+
+  // After a change: kept, and drawn once however fast they come.
+  function _changed() {
+    const now = _now;
+    if (now.frame) return;
+    now.frame = requestAnimationFrame(() => {
+      now.frame = 0;
+      if (_now !== now) return;
+      if (now.saved && _same(now.t, now.saved)) _drop(now.id); else _put(now.t);
+      _paint();
+    });
+  }
+
+  /* ── Changing it ─────────────────────────────────────────────── */
+  // What the old editor left in a theme gives way to what is picked here.
+  function _clearExtra(names) {
+    const { t } = _now;
+    if (!t.extra) return;
+    names.forEach(n => { delete t.extra[n]; });
+    if (!Object.keys(t.extra).length) delete t.extra;
+  }
+
+  function _setColor(key, value) {
+    const h = CustomThemes.hex(value);
+    if (!h || h === CustomThemes.colors(_now.t)[key]) return;
+    _now.t.colors[key] = h;
+    _clearExtra(CustomThemes.COLORS.find(c => c.key === key).sets);
+    _changed();
+  }
+
+  function _pickFont(k) {
+    const now = _now, label = k === 'h' ? 'Heading font' : 'Text font';
+    Font.choose({
+      title: label, value: now.t.fonts[k] || 'auto', own: { value: 'auto', label: `Same as ${_baseName(now.t)}` },
+      onPick: (value) => {
+        if (_now !== now) return;
+        const font = Font.parse(value);
+        if (font) now.t.fonts[k] = font; else delete now.t.fonts[k];
+        _changed();
+      },
+    });
+  }
+
+  function _save() {
+    const { t } = _now;
+    const why = CustomThemes.save(t);
+    if (why) {
+      Notify.toast('Not saved', why === 'many' ? 'You have 50 themes, the most there can be. Delete one to make room.' : 'This device has no room left. Clear some space and try again.');
+      return false;
+    }
+    _drop(t.id);
+    _now.saved = CustomThemes.get(t.id);
+    return true;
+  }
+
+  function _onSave() {
+    const { id } = _now, fresh = !_now.saved;
+    if (!_save()) return;
+    // The one in use goes on again as it is now, which draws this page again.
+    if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else _paint();
+    Notify.toast('Theme saved', fresh ? 'It is with the others on Themes.' : `${CustomThemes.get(id).name} is up to date.`);
+  }
+
+  function _onUse() {
+    if ((!_now.saved || !_same(_now.t, _now.saved)) && !_save()) return;
+    _back = 'te-use';
+    CustomThemes.use(_now.id);
+  }
+
+  async function _onUndo() {
+    const now = _now;
+    if (!now.saved && !await Confirm.ask({ title: 'Start over?', message: `Everything you picked for ${now.t.name} goes back to ${_baseName(now.t)}.`, confirm: 'Start over', danger: true })) return;
+    if (_now !== now) return;
+    now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base), id: now.id };
+    if (now.saved) _drop(now.id); else _put(now.t);
+    _drawEditor();
+  }
+
+  async function _onDelete() {
+    const now = _now, on = Theme.current() === now.id;
+    if (!await Confirm.ask({ title: `Delete ${now.saved.name}?`, message: on ? `It is in use: ${_baseName(now.t)} goes on in its place. This can't be undone.` : "This can't be undone.", confirm: 'Delete', danger: true })) return;
+    if (!CustomThemes.remove(now.id)) return;
+    _drop(now.id);
+    Router.navigate('#/themes');
+  }
+
+  /* ── The voice list ──────────────────────────────────────────────
+     The free voices made on this device, as on the voice screen. Each is
+     heard as it is picked. They come with their model, fetched when the
+     list is first opened. */
+  function _voices() {
+    const now = _now;
+    if (now.voices) return;
+    const back = document.activeElement;
+    const box = document.createElement('dialog');
+    box.className = 'font-picker te-voices';
+    box.setAttribute('aria-label', 'Voice');
+    box.innerHTML = `
+      <header class="font-head"><h2>Voice</h2><button type="button" class="font-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></header>
+      <p class="font-said" role="status"></p>
+      <div class="font-list" role="group" aria-label="Voices"></div>`;
+    const list = box.querySelector('.font-list'), said = box.querySelector('.font-said');
+    const row = (value, label, about) => `<button type="button" class="font-row" data-value="${_attr(value)}" aria-pressed="${value === (now.t.voice || '')}"><span class="font-row-name">${_esc(label)}</span>${about ? `<small>${_esc(about)}</small>` : ''}${Utils.icon('check', 'icon-sm')}</button>`;
+    const about = (v) => [{ 'en-us': 'American', 'en-gb': 'British' }[String(v.locale || '').toLowerCase()], { female: 'woman', male: 'man' }[String(v.gender || '').toLowerCase()]].filter(Boolean).join(' ');
+    const fill = () => { said.textContent = ''; list.innerHTML = row('', `Same as ${_baseName(now.t)}`) + LocalVoice.voices().map(v => row(v.name, v.name, about(v))).join(''); };
+    const close = () => {
+      if (now.voices !== close) return;
+      now.voices = null;
+      LocalVoice.stop();
+      if (box.open && box.close) box.close();
+      box.remove();
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+    };
+    now.voices = close;
+    box.addEventListener('close', close);
+    box.addEventListener('click', (e) => {
+      if (e.target === box || e.target.closest('.font-close')) { close(); return; }
+      const b = e.target.closest('.font-row');
+      if (!b) return;
+      if (b.dataset.value) now.t.voice = b.dataset.value; else delete now.t.voice;
+      list.querySelectorAll('.font-row').forEach(r => r.setAttribute('aria-pressed', String(r === b)));
+      if (b.dataset.value) LocalVoice.speak("Hi, I'm NICE. This is how I sound.", { voice: b.dataset.value, speed: 1 }, {}); else LocalVoice.stop();
+      _changed();
+    });
+    document.body.appendChild(box);
+    if (box.showModal) box.showModal(); else box.setAttribute('open', '');
+    if (LocalVoice.loaded()) { fill(); return; }
+    said.textContent = 'Getting the free voices ready…';
+    LocalVoice.load((pct) => { if (now.voices === close) said.textContent = `Getting the free voices ready… ${Math.round(pct)}%`; }).then(
+      () => { if (now.voices === close) fill(); },
+      () => { said.textContent = 'The voices could not be loaded. Check your connection, then open this again.'; });
+  }
+
+  /* ── Events ──────────────────────────────────────────────────── */
+  function _bind(h1, slot) {
+    const { el } = _now;
+    const wrap = el.querySelector('.te-wrap');
+    slot?.querySelector('#te-save').addEventListener('click', _onSave);
+    slot?.querySelector('#te-use').addEventListener('click', _onUse);
+
+    const name = h1 && h1.querySelector('.te-name');
+    name?.addEventListener('input', () => { _now.t.name = name.value; _changed(); });
+    name?.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+    // Left empty, it has the name it had.
+    name?.addEventListener('blur', () => {
+      if (!_now || !_now.t) return;
+      const said = name.value.trim() || (_now.saved && _now.saved.name) || 'My theme';
+      name.value = said;
+      if (_now.t.name !== said) { _now.t.name = said; _changed(); }
+    });
+
+    wrap.addEventListener('input', (e) => {
+      const b = e.target;
+      if (b.dataset.color) _setColor(b.dataset.color, b.value);
+      // While it is typed only a whole color counts: #123 may be the start of #123456.
+      else if (b.dataset.hex) { if (/^#?[0-9a-f]{6}$/i.test(b.value.trim())) _setColor(b.dataset.hex, b.value); }
+      else if (b.id === 'te-radius') { _now.t.radius = Number(b.value); _clearExtra(['--card-radius', '--btn-radius', '--prompt-radius']); _changed(); }
+    });
+    wrap.addEventListener('focusout', (e) => {
+      const key = e.target.dataset.hex;
+      if (!key || !_now || !_now.t) return;
+      _setColor(key, e.target.value);
+      e.target.value = CustomThemes.colors(_now.t)[key];
+    });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.hex) e.target.blur(); });
+    wrap.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.tab) {
+        _tab = b.dataset.tab;
+        wrap.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        _drawStage();
+        _paint();
+      } else if (b.dataset.reactor) {
+        _now.t.reactor = b.dataset.reactor;
+        if (_tab === 'voice') _drawStage();
+        _changed();
+      } else if (b.dataset.font) _pickFont(b.dataset.font);
+      else if (b.id === 'te-voice') _voices();
+      else if (b.id === 'te-undo') _onUndo();
+      else if (b.id === 'te-delete') _onDelete();
+      else if (b.id === 'te-more-btn') {
+        _more = !_more;
+        wrap.querySelector('#te-more').hidden = !_more;
+        b.setAttribute('aria-expanded', String(_more));
+        b.textContent = _more ? 'Fewer colors' : 'More colors';
+      }
+    });
+  }
+
+  function destroy() {
+    const now = _now;
+    _now = null;
+    if (!now) return;
+    // A change made in the last moment is kept too.
+    if (now.frame) { cancelAnimationFrame(now.frame); if (!now.saved || !_same(now.t, now.saved)) _put(now.t); }
+    if (now.voices) { const close = now.voices; close(); }
+  }
+
+  return { title, render, destroy };
+})();

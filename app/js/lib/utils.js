@@ -154,7 +154,9 @@ const Utils = (() => {
     stripeMode: 'nice-stripe-mode',
     settings: 'nice-settings',
     guiSettings: 'nice-gui-settings',
-    customThemes: 'nice-custom-themes',
+    myThemes: 'nice-my-themes', // the themes made in the Theme Editor (CustomThemes)
+    themeDrafts: 'nice-theme-drafts', // what is changed in the Theme Editor and not saved yet
+    themeTrial: 'nice-theme-trial', // the theme to go back to while a hard-to-read one is tried
     quickNotes: 'nice-quick-notes',
     avatarUrl: 'nice-avatar-url',
     highContrast: 'nice-high-contrast',

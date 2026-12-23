@@ -1,0 +1,242 @@
+/**
+ * CustomThemes with the app's own Theme and Font: the themes people make.
+ * Ours stay as they are; a made one is a copy of La Forge with only what
+ * was changed kept, and is worn, spoken for and forgotten like any other.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { installViewMocks, loadModule } from './helpers/view-harness.js';
+
+installViewMocks();
+if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+loadModule('lib/font.js');
+loadModule('lib/custom-themes.js');
+loadModule('lib/terminology.js');
+loadModule('nice.js');
+
+const root = document.documentElement;
+const v = (k) => root.style.getPropertyValue(k);
+const MINE = () => Utils.KEYS.myThemes;
+const kept = () => JSON.parse(localStorage.getItem(MINE()) || '[]');
+const harbor = (over = {}) => ({ id: 'my-harbor', name: 'Harbor', base: 'nice-dark', colors: { bg: '#0c1a1d', accent: '#f2a65a' }, fonts: {}, ...over });
+
+const OURS = JSON.stringify(Theme.THEMES);
+beforeEach(() => {
+  ['myThemes', 'themeTrial', 'guiSettings', 'font'].forEach(k => localStorage.removeItem(Utils.KEYS[k]));
+  root.removeAttribute('style');
+  Theme.set('nice-dark');
+});
+afterEach(() => { document.querySelectorAll('.theme-keep').forEach(e => e.remove()); vi.useRealTimers(); });
+
+describe('a theme someone made', () => {
+  it('joins the list after ours, with no number, and changes none of ours', () => {
+    expect(CustomThemes.save(harbor())).toBe('');
+    expect(Theme.list()).toHaveLength(Theme.THEMES.length + 1);
+    const t = Theme.getTheme('my-harbor');
+    expect(t).toMatchObject({ custom: true, name: 'Harbor', desc: 'Made from La Forge dark.', look: 'nice-dark' });
+    expect(t.no).toBeUndefined();
+    expect(Theme.pairOf('my-harbor')).toBeNull();
+    expect(JSON.stringify(Theme.THEMES)).toBe(OURS);
+  });
+
+  it('is worn over the styles of La Forge, and leaves nothing behind', () => {
+    CustomThemes.save(harbor({ radius: 18 }));
+    Theme.set('my-harbor');
+    expect([Theme.current(), root.getAttribute('data-theme')]).toEqual(['my-harbor', 'nice-dark']);
+    expect([v('--bg'), v('--app-surface'), v('--accent'), v('--radius')]).toEqual(['#0c1a1d', '#0c1a1d', '#f2a65a', '18px']);
+    // What wasn't picked is La Forge's.
+    expect(v('--text')).toBe('#fafafa');
+    Theme.set('nice');
+    expect(root.getAttribute('data-theme')).toBe('nice');
+    expect([v('--app-surface'), v('--prose'), v('--nice-ring')]).toEqual(['', '', '']);
+  });
+
+  it('wears the light styles or the dark ones by its background', () => {
+    expect(CustomThemes.build(harbor({ base: 'nice-dark', colors: { bg: '#f4efe6' } })).look).toBe('nice');
+    expect(CustomThemes.build(harbor({ base: 'nice', colors: { bg: '#101418' } })).look).toBe('nice-dark');
+    expect(CustomThemes.build(harbor({ base: 'nice', colors: {} })).look).toBe('nice');
+  });
+
+  it('colors the menu when it is picked, and gives it back', () => {
+    CustomThemes.save(harbor({ colors: { menu: '#17302f' } }));
+    Theme.set('my-harbor');
+    expect([v('--menu-bg'), root.hasAttribute('data-menu')]).toEqual(['#17302f', true]);
+    Theme.set('nice-dark');
+    expect([v('--menu-bg'), root.hasAttribute('data-menu')]).toEqual(['', false]);
+  });
+
+  it('keeps its own fonts over the font for every theme, and gives that back after', () => {
+    CustomThemes.save(harbor({ fonts: { h: "'Lora', serif" } }));
+    Font.set("'Inter', sans-serif");
+    Theme.set('my-harbor');
+    expect([v('--font-h'), v('--font-b')]).toEqual(["'Lora', serif", "'Inter', sans-serif"]);
+    Theme.set('nice');
+    expect(v('--font-h')).toBe("'Inter', sans-serif");
+    Font.set('auto');
+    Theme.set('my-harbor');
+    Theme.set('nice');
+    expect(root.hasAttribute('data-font')).toBe(false);
+  });
+
+  it("can have another theme's reactor, and The Office's goes by the background", () => {
+    expect(CustomThemes.build(harbor()).reactorFrom).toBe('');
+    const t = CustomThemes.build(harbor({ reactor: 'lcars' }));
+    expect(t.reactorFrom).toBe('lcars');
+    expect(t.reactor.html()).toBe(Theme.getTheme('lcars').reactor.html());
+    expect(CustomThemes.build(harbor({ reactor: 'office' })).reactorFrom).toBe('office-dark');
+    expect(CustomThemes.build(harbor({ reactor: 'office', base: 'nice', colors: {} })).reactorFrom).toBe('office');
+  });
+
+  it('gives way to the theme it was made from when it is deleted while on', () => {
+    CustomThemes.save(harbor());
+    Theme.set('my-harbor');
+    expect(CustomThemes.remove('my-harbor')).toBe(true);
+    expect([Theme.current(), kept()]).toEqual(['nice-dark', []]);
+  });
+
+  it('is La Forge dark at the next start when it is no longer there', () => {
+    localStorage.setItem(Utils.KEYS.theme, 'my-gone');
+    Theme.init();
+    expect(Theme.current()).toBe('nice-dark');
+  });
+});
+
+describe('what may be in one', () => {
+  it('lets through only colors, fonts, sizes and names from our lists', () => {
+    const t = CustomThemes.clean({
+      id: 'my-abc', name: '  A\nname ' + 'x'.repeat(60), base: 'nice', desc: 'ok', script: 'alert(1)',
+      colors: { bg: 'url(https://evil.example/x)', text: '#ABC', accent: 'red', nope: '#ffffff' },
+      fonts: { h: "'Lora', serif; background:url(x)", b: 'Lora, serif' },
+      radius: 900, reactor: '<svg onload=x>', voice: '<b>', extra: { '--glow': 'url(//evil.example)', '--bg2': '#101010', '--evil': '#fff', '--accent2': 'var(--x)' },
+    });
+    expect(t).toEqual({ id: 'my-abc', name: ('A name ' + 'x'.repeat(60)).slice(0, 40), base: 'nice', desc: 'ok', colors: { text: '#aabbcc' }, fonts: { b: "'Lora', serif" }, radius: 24, extra: { '--bg2': '#101010' } });
+  });
+
+  it('turns down what is not a theme, and reads past it', () => {
+    for (const bad of [null, 'x', [], {}, { id: 'nice', base: 'nice' }, { id: 'my-x"><b', base: 'nice' }, { id: 'my-abc', base: 'gone' }]) expect(CustomThemes.clean(bad)).toBeNull();
+    localStorage.setItem(MINE(), JSON.stringify([null, { id: 'nice', base: 'nice' }, harbor(), harbor()]));
+    expect(CustomThemes.list().map(t => t.id)).toEqual(['my-harbor']);
+    localStorage.setItem(MINE(), '{not json');
+    expect(CustomThemes.list()).toEqual([]);
+  });
+
+  it('says when there is no room for another', () => {
+    localStorage.setItem(MINE(), JSON.stringify(Array.from({ length: 50 }, (_, i) => harbor({ id: 'my-n' + String(i).padStart(3, '0') }))));
+    expect(CustomThemes.save(harbor())).toBe('many');
+    expect(CustomThemes.save(harbor({ id: 'my-n007', name: 'Seven' }))).toBe('');
+    localStorage.removeItem(MINE());
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { expect(CustomThemes.save(harbor())).toBe('full'); } finally { localStorage.setItem = real; }
+  });
+
+  it('numbers new ones apart by name', () => {
+    CustomThemes.save({ ...CustomThemes.fresh('nice'), colors: {} });
+    expect(CustomThemes.fresh('nice').name).toBe('My theme 2');
+    expect(CustomThemes.fresh('matrix').base).toBe('nice-dark');
+  });
+});
+
+describe('a theme that is hard to read', () => {
+  const blind = () => harbor({ colors: { bg: '#0c1a1d', panel: '#0c1a1d', menu: '#0c1a1d', text: '#0f1d20' } });
+
+  it('says what is hard to see', () => {
+    expect(CustomThemes.problem(harbor())).toBe('');
+    expect(CustomThemes.problem(blind())).toBe('Text is hard to read on the background, panels and menu.');
+    expect(CustomThemes.problem(harbor({ colors: { accent: '#101010' } }))).toBe('The accent is hard to see on the background.');
+  });
+
+  it('asks whether to keep it, and goes back by itself', () => {
+    vi.useFakeTimers();
+    CustomThemes.save(blind());
+    CustomThemes.use('my-harbor');
+    expect(Theme.current()).toBe('my-harbor');
+    expect(document.querySelector('.theme-keep')).toBeTruthy();
+    vi.advanceTimersByTime(15000);
+    expect(Theme.current()).toBe('nice-dark');
+    expect([document.querySelector('.theme-keep'), localStorage.getItem(Utils.KEYS.themeTrial)]).toEqual([null, null]);
+  });
+
+  it('stays when kept, and goes back at the next start when closed before the answer', () => {
+    CustomThemes.save(blind());
+    CustomThemes.use('my-harbor');
+    document.querySelector('[data-keep="yes"]').click();
+    expect([Theme.current(), localStorage.getItem(Utils.KEYS.themeTrial)]).toEqual(['my-harbor', null]);
+    Theme.set('nice-dark');
+    CustomThemes.use('my-harbor');
+    Theme.init();
+    expect(Theme.current()).toBe('nice-dark');
+  });
+
+  it('asks nothing of one that can be read', () => {
+    CustomThemes.save(harbor());
+    CustomThemes.use('my-harbor');
+    expect(document.querySelector('.theme-keep')).toBeNull();
+    expect(Theme.current()).toBe('my-harbor');
+  });
+});
+
+describe('what the old Theme Editor saved', () => {
+  const old = (value) => localStorage.setItem(Utils.KEYS.guiSettings, JSON.stringify(value));
+
+  it('becomes themes of the user\'s own, the one in use stays on, and ours are ours again', () => {
+    Theme.set('matrix');
+    old({ themes: { matrix: { '--accent': '#ff00aa', '--card-radius': '12px' }, nice: { '--font-h': 'Oswald, sans-serif', '--radius': '6px' } } });
+    CustomThemes.moveOldEdits();
+    expect(localStorage.getItem(Utils.KEYS.guiSettings)).toBeNull();
+    expect(kept().map(t => [t.id, t.name, t.base])).toEqual([['my-matrix', 'My Matrix', 'matrix'], ['my-nice', 'My La Forge', 'nice']]);
+    expect(Theme.current()).toBe('my-matrix');
+    expect(root.getAttribute('data-theme')).toBe('matrix');
+    expect([v('--accent'), v('--card-radius'), v('--bg')]).toEqual(['#ff00aa', '12px', '#000800']);
+    Theme.set('matrix');
+    expect([v('--accent'), v('--card-radius')]).toEqual(['#00ff41', '']);
+    Theme.set('my-nice');
+    expect([v('--font-h'), v('--radius')]).toEqual(["'Oswald', sans-serif", '6px']);
+  });
+
+  it('leaves the theme in use alone when only another was changed', () => {
+    old({ themes: { matrix: { '--accent': '#ff00aa' } } });
+    CustomThemes.moveOldEdits();
+    expect(Theme.current()).toBe('nice-dark');
+    expect(kept()).toHaveLength(1);
+  });
+
+  it('keeps the fonts and corners the light half lent the dark one', () => {
+    old({ themes: { nice: { '--accent': '#ff00aa', '--font-h': 'Oswald, sans-serif', '--card-radius': '12px' } } });
+    CustomThemes.moveOldEdits();
+    expect(Theme.current()).toBe('my-nice-dark');
+    expect([v('--font-h'), v('--card-radius'), v('--accent')]).toEqual(["'Oswald', sans-serif", '12px', '#fafafa']);
+  });
+
+  it('reads the oldest saves, without the colors that are only the theme\'s own flattened', () => {
+    Theme.set('matrix');
+    old({ '--bg': '#000800', '--surface': '#00ff41', '--border': '#00ff41', '--glow': '#000000', '--accent': '#ff00aa' });
+    CustomThemes.moveOldEdits();
+    expect(kept()[0].extra).toMatchObject({ '--accent': '#ff00aa' });
+    expect(kept()[0].extra).not.toHaveProperty('--surface');
+    expect(kept()[0].extra).not.toHaveProperty('--border');
+    old({ theme: 'office', '--accent': '#123456' });
+    CustomThemes.moveOldEdits();
+    expect(kept().map(t => t.base)).toEqual(['matrix', 'office']);
+  });
+
+  it('makes nothing of a save with nothing in it, and is done once', () => {
+    old({ themes: { nice: { display: 'none', '--bg': 7 }, matrix: 'x' } });
+    CustomThemes.moveOldEdits();
+    CustomThemes.moveOldEdits();
+    expect(kept()).toEqual([]);
+    expect(root.style.display).toBe('');
+  });
+
+  it('loses nothing when there is no room to keep it', () => {
+    Theme.set('matrix');
+    old({ themes: { matrix: { '--accent': '#ff00aa' } } });
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { CustomThemes.moveOldEdits(); } finally { localStorage.setItem = real; }
+    expect(v('--accent')).toBe('#ff00aa');
+    expect(localStorage.getItem(Utils.KEYS.guiSettings)).toContain('#ff00aa');
+    CustomThemes.moveOldEdits();
+    expect(Theme.current()).toBe('my-matrix');
+  });
+});
