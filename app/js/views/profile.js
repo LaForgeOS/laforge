@@ -136,16 +136,17 @@ const ProfileView = (() => {
     el.innerHTML = `
       <div class="profile-wrap">
         <div class="profile-card">
-          <div class="profile-avatar-wrap" id="profile-avatar-wrap" title="Click to change photo">
+          <button type="button" class="profile-avatar-wrap" id="profile-avatar-wrap" title="Change photo" aria-label="Change profile photo">
             ${avatarUrl
-              ? `<img class="profile-avatar-img" src="${Utils.escAttr(avatarUrl)}" alt="${Utils.escAttr(name)}" />`
-              : `<div class="profile-avatar">${_esc(initials)}</div>`
+              ? `<img class="profile-avatar-img" src="${Utils.escAttr(avatarUrl)}" alt="" />`
+              : `<span class="profile-avatar">${_esc(initials)}</span>`
             }
-            <div class="profile-avatar-overlay">
-              <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/></svg>
-            </div>
-            <input type="file" id="profile-avatar-input" accept="image/*" style="display:none" />
-          </div>
+            <span class="profile-avatar-overlay" aria-hidden="true"></span>
+            <span class="profile-avatar-badge" aria-hidden="true">
+              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/></svg>
+            </span>
+          </button>
+          <input type="file" id="profile-avatar-input" accept="image/*" hidden />
           <h2 class="profile-name">${_esc(name)}</h2>
           <p class="profile-email">${_esc(user.email || '')}</p>
           <div class="profile-badge">${_esc(Terminology.label('member'))}</div>
@@ -440,7 +441,7 @@ const ProfileView = (() => {
             const newImg = document.createElement('img');
             newImg.className = 'profile-avatar-img';
             newImg.src = resized;
-            newImg.alt = 'Avatar';
+            newImg.alt = '';
             existing.replaceWith(newImg);
           }
         }
