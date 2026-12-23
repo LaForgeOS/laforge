@@ -1816,11 +1816,16 @@ html:not([data-theme]) .app-main,
 
 
 /* ── Mobile top bar (hidden by default, shown on mobile) ── */
+/* --bar-gap: the air a phone keeps over its top row, so the mark stands as
+   far from the screen's top as from its side (16px), as on desktop. None on
+   a Mac's narrow window, whose window buttons the row is level with. */
+:root { --bar-gap:0px; }
+@media (max-width:768px) { :root:not(.desktop-mac) { --bar-gap:8px; } }
 .app-mobile-bar {
   display:none;
-  position:fixed; top:var(--app-banner-height, 0px); left:0; right:0; height:48px;
+  position:fixed; top:var(--app-banner-height, 0px); left:0; right:0; height:calc(48px + var(--bar-gap));
   background:var(--nav-bg); backdrop-filter:blur(18px);
-  align-items:center; padding:0 12px; z-index:301;
+  align-items:center; padding:var(--bar-gap) 12px 0; z-index:301;
 }
 .mobile-bar-btn {
   background:none; border:none; color:var(--text-muted);
@@ -1831,7 +1836,7 @@ html:not([data-theme]) .app-main,
 .mobile-bar-btn-nice {
   /* The La Forge mark alone, as on desktop, in a 44px tap target. */
   display:inline-flex; align-items:center; justify-content:center;
-  width:44px; height:44px; padding:0; margin-left:-8px;
+  width:44px; height:44px; padding:0; margin-left:-2px;
   border-radius:var(--radius, 8px);
   color:var(--accent);
   text-decoration:none;
@@ -1868,9 +1873,9 @@ html:not([data-theme]) .app-main,
      height its foot hung below the screen, out of reach of its own scroll
      (the old tab bar sat over that strip and hid it). */
   .app-main {
-    margin-left:0; margin-top:calc(48px + var(--app-banner-height, 0px)); padding:0;
-    height:calc(100vh - 48px - var(--app-banner-height, 0px));
-    height:calc(100dvh - 48px - var(--app-banner-height, 0px));
+    margin-left:0; margin-top:calc(48px + var(--bar-gap) + var(--app-banner-height, 0px)); padding:0;
+    height:calc(100vh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
+    height:calc(100dvh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
   }
   .app-sidebar.open ~ .nice-ai { left:50%; width:calc(100% - 48px); }
   /* Room at the foot of a scrolling page, so its last row clears the
@@ -1884,20 +1889,20 @@ html:not([data-theme]) .app-main,
      empty bar between. A page with none (the chat's start, Code's notice)
      keeps the mark's row. */
   body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) .app-mobile-bar {
-    right:auto; height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
+    right:auto; height:calc(52px + var(--bar-gap)); background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
   }
   /* The Office draws the mark white on its coloured bar; on the page's
      own row it takes the accent, as the rest of the row's ink does. */
   :is([data-theme="office"], [data-theme="office-dark"]) body:has(.app-main :is(.page-head:not([hidden]), .nc, .code-chat-hdr, .voice-head, .auth-wrap)) .app-mobile-bar .mobile-bar-btn-nice { color:var(--accent); }
   .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) {
-    margin-top:var(--app-banner-height, 0px);
+    margin-top:var(--app-banner-height, 0px); padding-top:var(--bar-gap);
     height:calc(100vh - var(--app-banner-height, 0px));
     height:calc(100dvh - var(--app-banner-height, 0px));
   }
-  .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { min-height:52px; padding-left:56px; }
+  .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { min-height:52px; padding-left:64px; }
   /* NICE's screens on a phone: no band at the top. The mark and the
      chat's name sit on the page itself. */
-  body:has(.app-main .nc) .app-mobile-bar { height:52px; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
+  body:has(.app-main .nc) .app-mobile-bar { height:calc(52px + var(--bar-gap)); background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
   /* 52px with New chat's 40px in it, so the mark, the name and the buttons
      share one line, and the mark holds still from screen to screen. */
   .app-main .nc-head { padding-top:6px; padding-bottom:6px; }
@@ -1908,7 +1913,7 @@ html:not([data-theme]) .app-main,
   /* With no name row (the chat's start), the page runs up under the mark
      too, its top kept clear for it, so no band of another color is left. */
   .app-main:has(.nc):not(:has(.nc-head)) {
-    margin-top:var(--app-banner-height, 0px);
+    margin-top:var(--app-banner-height, 0px); padding-top:var(--bar-gap);
     height:calc(100vh - var(--app-banner-height, 0px));
     height:calc(100dvh - var(--app-banner-height, 0px));
   }
@@ -1916,14 +1921,14 @@ html:not([data-theme]) .app-main,
   /* The page's name goes after the mark; its actions wrap to rows under
      it at the content's edge, so only the name moves in. Its line is the
      mark's height, so the two sit level. */
-  .app-main .page-head .page-head-title { margin-left:32px; line-height:36px; }
+  .app-main .page-head .page-head-title { margin-left:40px; line-height:36px; }
   /* A phone's one top row carries the page's name alone, as an app's
      navigation bar does: a step larger and semibold, so it reads as the
      title over the bold names on the cards below it. */
   .app-main :is(.page-head-title, .nc-title) { font-size:var(--text-md); font-weight:var(--fw-medium); }
 }
 @media (max-width:380px) {
-  .app-main .page-head .page-head-title { margin-left:40px; } /* the row's inset is 16px here */
+  .app-main .page-head .page-head-title { margin-left:48px; } /* the row's inset is 16px here */
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -3148,7 +3153,7 @@ html:not([data-theme]) .app-main,
    It gives before the form does. The rest of the themes' are square and
    stand a little in from the edges. (.auth-card outranks the voice screen's
    placing of it, for the window opened over that screen.) */
-.auth-core { position:relative; width:100%; flex:1 1 0; min-height:64px; max-height:214px; pointer-events:none; }
+.auth-core { position:relative; width:100%; flex:1 1 0; min-height:56px; max-height:214px; pointer-events:none; }
 .auth-card .auth-core > .jv-pp-reactor { display:block; position:absolute; inset:0; width:auto; height:auto; transform:none; animation:none; transition:none; }
 .auth-card .auth-core > .jv-pp-reactor:not(:has(> .tc-nice)) { inset:4%; }
 [data-theme="jarvis"] .auth-core .jv-sch-hud { transform:translate(-50%,-50%) scale(var(--voice-fit, 1)); }
@@ -3159,7 +3164,11 @@ html:not([data-theme]) .app-main,
 .auth-wrap { container:auth / inline-size; position:relative; isolation:isolate; overflow:clip; }
 @media (orientation:landscape) {
   @container auth (min-width:650px) {
-    .auth-card { margin:0 auto 0 clamp(16px, 5cqw, 96px); }
+    /* The foot goes with the form here, under its buttons: the two stand
+       together in the middle of the page's height. */
+    .auth-card, .auth-foot { --in:clamp(16px, 5cqw, 96px); }
+    .auth-card { flex:none; margin:auto auto 0 var(--in); }
+    .auth-wrap > .auth-foot { width:100%; max-width:320px; margin:0 auto auto var(--in); padding-top:32px; }
     .auth-core {
       position:absolute; z-index:-1; top:0; bottom:0; right:-5%; width:90%; max-height:none;
       /* The form's right edge, from the core's left one: dim as far as that. */
@@ -3232,7 +3241,7 @@ html:not([data-theme]) .app-main,
 .auth-accept a:hover { text-decoration:underline; }
 /* The page's foot: Privacy and Terms, and the open-source line under them. */
 .auth-foot { flex:none; padding-top:20px; text-align:center; font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-snug); color:var(--text-muted); }
-.auth-foot p { margin:8px 0 0; }
+.auth-foot p { margin:8px 0 0; text-wrap:balance; }
 .auth-foot-links { display:flex; justify-content:center; gap:24px; }
 .auth-foot-link { color:inherit; text-decoration:none; }
 .auth-foot-link:hover { color:var(--text); text-decoration:underline; text-underline-offset:2px; }
@@ -3386,9 +3395,9 @@ html:not([data-theme]) .app-main,
    The two overlays drawn over the bar keep the whole window. */
 @media (max-width:768px) {
   .modal-overlay:not(.confirm-overlay, .two-step-overlay) {
-    top:calc(48px + var(--app-banner-height, 0px));
-    height:calc(100vh - 48px - var(--app-banner-height, 0px));
-    height:calc(100dvh - 48px - var(--app-banner-height, 0px));
+    top:calc(48px + var(--bar-gap) + var(--app-banner-height, 0px));
+    height:calc(100vh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
+    height:calc(100dvh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
   }
 }
 .modal-box {
@@ -8544,7 +8553,7 @@ html:has(.space-reactor) .jv-pp-reactor {
    stands in on a page with no header of its own. */
 .auth-modal {
   position:absolute; left:0; right:0; bottom:0;
-  top:max(var(--app-banner-height, 0px) + 52px, var(--auth-top, 0px));
+  top:max(var(--app-banner-height, 0px) + 52px + var(--bar-gap), var(--auth-top, 0px));
   background:var(--app-surface, var(--bg)); border-bottom:var(--auth-kb, 0px) solid var(--app-surface, var(--bg)); overflow-y:auto; overscroll-behavior:contain;
 }
 .auth-modal:focus { outline:none; }

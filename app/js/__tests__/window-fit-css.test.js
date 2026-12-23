@@ -78,12 +78,12 @@ describe('A dialog taller than the window', () => {
     // had its title row and Close under the bar.
     const z = (selector) => Number(value(selector, 'z-index', TOP));
     expect(z('.app-mobile-bar')).toBeGreaterThan(z('.modal-overlay'));
-    expect(value('.app-mobile-bar', 'height', TOP)).toBe('48px');
+    expect(value('.app-mobile-bar', 'height', TOP)).toBe('calc(48px+var(--bar-gap))');
     const under = '.modal-overlay:not(.confirm-overlay, .two-step-overlay)';
-    expect(value(under, 'top', PHONE)).toBe('calc(48px+' + BANNER + ')');
+    expect(value(under, 'top', PHONE)).toBe('calc(48px+var(--bar-gap)+' + BANNER + ')');
     const heights = blocks(under, PHONE).join(';').match(/height:[^;]+/g) || [];
     expect(heights.length).toBeGreaterThan(0);
-    for (const h of heights) expect(h, 'each height leaves the bar and the banner out').toContain('-48px-' + BANNER);
+    for (const h of heights) expect(h, 'each height leaves the bar and the banner out').toContain('-48px-var(--bar-gap)-' + BANNER);
     expect(heights.pop()).toContain('100dvh');
     // Only in the phone layout: elsewhere there is no bar to clear.
     expect(blocks(under, TOP)).toEqual([]);
@@ -291,7 +291,7 @@ describe('A phone on its side', () => {
   });
 
   it('is not undone by the phone layout, which zeroes the page\'s padding before these rules', () => {
-    const phonePad = css.indexOf('margin-left:0; margin-top:calc(48px + var(--app-banner-height, 0px)); padding:0;');
+    const phonePad = css.indexOf('margin-left:0; margin-top:calc(48px + var(--bar-gap) + var(--app-banner-height, 0px)); padding:0;');
     expect(phonePad).toBeGreaterThan(0);
     expect(css.indexOf('.app-main { padding-right:env(safe-area-inset-right, 0px); }')).toBeGreaterThan(phonePad);
   });

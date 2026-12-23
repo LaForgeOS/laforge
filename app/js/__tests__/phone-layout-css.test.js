@@ -51,10 +51,13 @@ describe('Phone shell CSS', () => {
     const [bar] = rulesIn(`body:has(.app-main ${rows}) .app-mobile-bar`, '(max-width:768px)');
     expect(bar, 'the bar over a header row').toBeTruthy();
     expect(bar.style.getPropertyValue('right')).toBe('auto');
+    // The same air stands over the bar and over the row, so they stay level.
+    expect(squash(bar.style.getPropertyValue('height'))).toBe('calc(52px+var(--bar-gap))');
+    expect(squash(main.style.getPropertyValue('padding-top'))).toBe('var(--bar-gap)');
     expect(bar.style.getPropertyValue('background')).toMatch(/transparent/);
     // The row's words start after the 44px mark.
     const [heads] = rulesIn('.app-main :is(.nc-head, .code-chat-hdr, .voice-head)', '(max-width:768px)');
-    expect(parseInt(heads.style.getPropertyValue('padding-left'), 10)).toBeGreaterThanOrEqual(52);
+    expect(parseInt(heads.style.getPropertyValue('padding-left'), 10)).toBeGreaterThanOrEqual(58);
   });
 
   it("keeps the content's foot at ≤380px (no padding shorthand there)", () => {

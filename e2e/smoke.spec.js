@@ -101,7 +101,7 @@ test.describe('Smoke Tests', () => {
     await expect(sidebar).not.toHaveClass(/\bopen\b/);
     await page.locator('#app-float-toggle').click();
     await expect(sidebar).toHaveClass(/\bopen\b/);
-    await expect(page.locator('.theme-card[data-theme-card="nice"]')).toHaveClass(/\bactive\b/);
+    await expect(page.locator('.theme-card[data-theme-card="nice-dark"]')).toHaveClass(/\bactive\b/);
     await page.locator('.themes-use[data-theme-id="matrix"]').click();
     expect(await page.getAttribute('html', 'data-theme')).toBe('matrix');
     await expect(page.locator('.theme-card[data-theme-card="matrix"] .themes-in-use')).toBeVisible();
@@ -455,7 +455,8 @@ test.describe('Sign-in window', () => {
       const r = b.getBoundingClientRect(), x = b.querySelector('.auth-modal-close').getBoundingClientRect(), s = getComputedStyle(b.querySelector('.auth-card'));
       return { top: r.top, rest: innerHeight - r.bottom, solid: !/^rgba\(.*, 0?\.?\d*\)$|transparent/.test(getComputedStyle(b).backgroundColor), card: s.borderTopWidth + s.boxShadow + s.backgroundColor, close: x.top >= r.top, behind: document.elementFromPoint(r.left + 8, r.bottom - 8)?.closest('.auth-modal') === b };
     });
-    expect(at).toEqual({ top: 52, rest: 0, solid: true, card: '0pxnonergba(0, 0, 0, 0)', close: true, behind: true });
+    // On a phone the header keeps 8px of air over the logo.
+    expect(at).toEqual({ top: page.viewportSize().width <= 768 ? 60 : 52, rest: 0, solid: true, card: '0pxnonergba(0, 0, 0, 0)', close: true, behind: true });
     // The bar it replaced is gone, and the page starts at the top.
     await expect(page.locator('.app-banner')).toHaveCount(0);
     for (const name of ['Google', 'Microsoft', 'GitHub']) await expect(box.getByRole('button', { name: 'Sign in with ' + name })).toBeVisible();
@@ -563,6 +564,15 @@ test.describe('Sign-in page', () => {
       expect(c.x + c.width).toBeLessThan(wide.x + wide.width / 2);
       expect(k.width).toBeGreaterThan(wide.width * 0.8);
       expect(k.x).toBeLessThan(c.x + c.width);
+      // Privacy and Terms go with the form, a little under its last buttons.
+      // Read at one instant, as the closing menu may still be moving the page.
+      const under = await page.evaluate(() => {
+        const [tabs, last, foot] = ['.auth-tabs', '#form-signin .auth-providers', '.auth-foot-links'].map(q => document.querySelector(q).getBoundingClientRect());
+        return { gap: foot.top - last.bottom, off: Math.abs(foot.left + foot.width / 2 - tabs.left - tabs.width / 2) };
+      });
+      expect(under.gap).toBeGreaterThanOrEqual(24);
+      expect(under.gap).toBeLessThanOrEqual(48);
+      expect(under.off).toBeLessThanOrEqual(1);
     }
     await button.click();
     await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
