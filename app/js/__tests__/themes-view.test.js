@@ -1,24 +1,24 @@
 /**
- * ThemesView (#/themes) — every theme as a card, with Use, a light / dark
- * filter and the font picker. Theme and Font are stubbed with a small list
+ * ThemesView (#/themes) — every theme as a card, with Use, a search,
+ * three views and the way to the Theme Editor. Theme is stubbed with a small list
  * shaped like Theme.THEMES.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 installViewMocks();
 loadModule('views/themes.js');
 
 const THEMES = [
-  { id: 'nice', name: 'La Forge', desc: 'Black on white.', builtin: true, preview: ['#ffffff', '#0a0a0a'],
+  { id: 'nice', no: 1, name: 'La Forge', desc: 'Black on white.', builtin: true, preview: ['#ffffff', '#0a0a0a'],
     data: { colors: { '--bg': '#ffffff', '--text': '#0a0a0a', '--accent': '#0a0a0a' }, fonts: { '--font-h': "'Inter', sans-serif", '--font-b': "'Inter', sans-serif" } },
     voice: { label: 'NICE' } },
-  { id: 'nice-dark', name: 'La Forge', desc: 'White on black.', builtin: false, preview: ['#0a0a0a', '#fafafa'],
+  { id: 'nice-dark', no: 2, name: 'La Forge', desc: 'White on black.', builtin: false, preview: ['#0a0a0a', '#fafafa'],
     data: { colors: { '--bg': '#0a0a0a', '--text': '#fafafa', '--accent': '#fafafa' } } },
-  { id: 'office', name: 'The Office', desc: 'Plain business.', builtin: true, preview: ['#f0f0f2', '#0F52BA'],
+  { id: 'office', no: 3, name: 'The Office', desc: 'Plain business.', builtin: true, preview: ['#f0f0f2', '#0F52BA'],
     data: { colors: { '--bg': '#f0f0f2', '--accent': '#0F52BA' } } },
-  { id: 'matrix', name: 'The Matrix', desc: 'Green rain.', builtin: true, preview: ['#000800', '#00ff41'],
+  { id: 'matrix', no: 7, name: 'The Matrix', desc: 'Green rain.', builtin: true, preview: ['#000800', '#00ff41'],
     data: { colors: { '--bg': '#000800', '--accent': '#00ff41' } }, voice: { label: 'Morpheus' },
     copy: { placeholders: { 'Ask NICE…': 'Ask Morpheus…' } } },
 ];
@@ -35,7 +35,6 @@ beforeEach(() => {
     pairOf: (id) => PAIRS[id] ? { light: id, dark: PAIRS[id] } : (Object.keys(PAIRS).find(k => PAIRS[k] === id) ? { light: Object.keys(PAIRS).find(k => PAIRS[k] === id), dark: id } : null),
   };
   window.matchMedia = vi.fn(() => ({ matches: false, addEventListener() {} })); // the system is light
-  globalThis.Font = { current: () => 'auto', set: vi.fn(), name: (v) => v.split("'")[1], choose: vi.fn() };
 });
 
 const card = (el, id) => el.querySelector(`.theme-card[data-theme-card="${id}"]`);
@@ -77,6 +76,11 @@ describe('ThemesView', () => {
     for (const page of [el, document]) expect(page.querySelector('.themes-auto-input, .themes-tone')).toBeNull();
   });
 
+  it("shows a theme's own number, whatever its place or how many there are", async () => {
+    const { el } = await mountView(ThemesView);
+    expect([...el.querySelectorAll('.tcg-no')].map(n => n.textContent)).toEqual(['#001', '#002', '#003', '#007']);
+  });
+
   it('says on each card only what the theme changes', async () => {
     const { el } = await mountView(ThemesView);
     const facts = (id) => Object.fromEntries([...card(el, id).querySelectorAll('.tcg-facts > div')].map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent]));
@@ -115,17 +119,71 @@ describe('ThemesView', () => {
     go.mockRestore();
   });
 
-  it('switches between grid and list without stacking listeners', async () => {
-    const { el } = await mountView(ThemesView);
-    const head = () => Router.headActions ? Router.headActions() : null;
-    const btn = (v) => (head() || el).querySelector(`.intg-view-toggle [data-view="${v}"]`) || document.querySelector(`.intg-view-toggle [data-view="${v}"]`);
-    if (!btn('list')) return; // no header slot in this harness
-    btn('list').click();
-    expect(card(el, 'nice').classList.contains('intg-list-row')).toBe(true);
-    btn('grid').click();
-    expect(card(el, 'nice').classList.contains('tcg')).toBe(true);
-    card(el, 'matrix').querySelector('.themes-use').click();
-    expect(Theme.set).toHaveBeenCalledTimes(1);
+  describe('with the page header', () => {
+    let head;
+    beforeEach(() => {
+      head = document.createElement('div');
+      document.body.append(head);
+      Router.headActions = () => head;
+      Element.prototype.scrollTo = vi.fn();
+    });
+    afterEach(() => { delete Router.headActions; head.remove(); });
+    const view = (v) => head.querySelector(`[data-view="${v}"]`);
+    const type = (text) => { const box = head.querySelector('#themes-search'); box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); };
+    const shown = (el) => [...el.querySelectorAll('.theme-card:not([hidden])')].map(c => c.dataset.themeCard);
+
+    it('switches between card, grid and list without stacking listeners', async () => {
+      const { el } = await mountView(ThemesView);
+      view('list').click();
+      expect(card(el, 'nice').classList.contains('intg-list-row')).toBe(true);
+      view('card').click();
+      expect(el.querySelectorAll('.tcg-deck > .tcg')).toHaveLength(THEMES.length);
+      expect(el.querySelectorAll('.tcg-turn')).toHaveLength(2);
+      expect(view('card').getAttribute('aria-pressed')).toBe('true');
+      expect(document.activeElement).toBe(view('card'));
+      view('grid').click();
+      expect(el.querySelector('.tcg-deck, .tcg-turn')).toBeNull();
+      expect(card(el, 'nice').classList.contains('tcg')).toBe(true);
+      card(el, 'matrix').querySelector('.themes-use').click();
+      expect(Theme.set).toHaveBeenCalledTimes(1);
+    });
+
+    it('finds a theme by its name, number, words, voice and tone, in every view', async () => {
+      const { el } = await mountView(ThemesView);
+      for (const v of ['card', 'list', 'grid']) {
+        view(v).click();
+        type('mat'); expect(shown(el), v).toEqual(['matrix']);
+        type('#007'); expect(shown(el), v).toEqual(['matrix']);
+        type('morpheus'); expect(shown(el), v).toEqual(['matrix']);
+        type('La Forge dark'); expect(shown(el), v).toEqual(['nice-dark']);
+        type('light'); expect(shown(el), v).toEqual(['nice', 'office']);
+        type(' '); expect(shown(el), v).toHaveLength(THEMES.length);
+      }
+    });
+
+    it('ends with the Theme Editor, which has the fonts', async () => {
+      const { el } = await mountView(ThemesView);
+      expect(head.lastElementChild.textContent).toBe('Theme Editor');
+      expect(head.lastElementChild.getAttribute('href')).toBe('#/theme-editor');
+      expect(el.querySelector('[href="#/theme-editor"]')).toBeNull();
+      for (const page of [el, head]) expect(page.textContent).not.toMatch(/Theme's own/);
+    });
+
+    it('says so when nothing matches, and keeps the search across views', async () => {
+      const { el } = await mountView(ThemesView);
+      expect(el.querySelector('.themes-none').hidden).toBe(true);
+      type('zzz');
+      expect(shown(el)).toEqual([]);
+      expect(el.querySelector('.themes-none').textContent).toBe('No theme matches \u201czzz\u201d.');
+      type('office');
+      view('list').click();
+      expect(head.querySelector('#themes-search').value).toBe('office');
+      expect(shown(el)).toEqual(['office']);
+      view('grid').click();
+      // A new visit starts with every theme.
+      ThemesView.render(el);
+      expect(shown(el)).toHaveLength(THEMES.length);
+    });
   });
 
   it('turns Match system off when the user picks the other half of a pair', async () => {
@@ -142,22 +200,5 @@ describe('ThemesView', () => {
     card(el, 'matrix').querySelector('.themes-use').click();
     expect(Theme.setFollowSystem).not.toHaveBeenCalled();
     expect(Theme.set).toHaveBeenCalledWith('matrix');
-  });
-
-  it('shows the font in use, and opens the picker to change it', async () => {
-    const { el } = await mountView(ThemesView);
-    const btn = el.querySelector('.themes-font');
-    expect(btn.textContent).toBe("Theme's own");
-    btn.click();
-    const ask = Font.choose.mock.calls[0][0];
-    expect(ask).toMatchObject({ value: 'auto', own: { value: 'auto', label: "Theme's own" } });
-    ask.onPick("'Lora', serif");
-    expect(Font.set).toHaveBeenCalledWith("'Lora', serif");
-    expect(btn.textContent).toBe('Lora');
-    expect(btn.style.fontFamily).toContain('Lora');
-    ask.onPick('auto');
-    expect(Font.set).toHaveBeenLastCalledWith('auto');
-    expect(btn.textContent).toBe("Theme's own");
-    expect(btn.style.fontFamily).toBe('');
   });
 });

@@ -155,6 +155,36 @@ test('the theme cards keep their own look and one ring, in every theme', async (
   }
 });
 
+test('Card view shows one whole theme card, turned by its arrows and the arrow keys', async ({ page }) => {
+  onlyAt('desktop');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.goto('./#/themes');
+  await ready(page);
+  await page.locator('[data-view="card"]').click();
+  // The card in the middle, if all of it is in the page's window.
+  const middle = () => page.evaluate(() => {
+    const deck = document.querySelector('.tcg-deck').getBoundingClientRect(), view = document.querySelector('#app-view').getBoundingClientRect();
+    const mid = deck.left + deck.width / 2;
+    const card = [...document.querySelectorAll('.tcg:not([hidden])')].find(c => { const r = c.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - mid) < 2 && r.top >= view.top && r.bottom <= view.bottom; });
+    return card ? card.dataset.themeCard : null;
+  });
+  const order = await page.locator('.tcg').evaluateAll(all => all.map(c => c.dataset.themeCard));
+  const start = order.indexOf(await page.locator('.tcg.active').getAttribute('data-theme-card'));
+  await expect.poll(middle).toBe(order[start]);
+  await page.getByRole('button', { name: 'Next theme' }).click();
+  await page.getByRole('button', { name: 'Next theme' }).click();
+  await expect.poll(middle).toBe(order[start + 2]);
+  await page.locator(`[data-theme-card="${order[start + 2]}"] .themes-use`).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(middle).toBe(order[start + 1]);
+  await expect(page.locator(`[data-theme-card="${order[start + 1]}"] .themes-use`)).toBeFocused();
+  await page.locator('#themes-search').fill('#010');
+  await expect.poll(middle).toBe('cyberpunk');
+  // The only one left: nothing to turn to.
+  await expect(page.locator('.tcg-turn:visible')).toHaveCount(0);
+});
+
 test("the context ring's words open in the prompt's own row, on one line, in every theme", async ({ page }) => {
   onlyAt('desktop');
   await page.setViewportSize({ width: 1440, height: 900 });

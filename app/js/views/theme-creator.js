@@ -41,6 +41,8 @@ const ThemeCreatorView = (() => {
   ];
   // The choice above the picker's list: the device's own font.
   const SYSTEM = { value: 'system-ui, sans-serif', label: 'System font' };
+  // The same for the font of every theme (Font): each theme's own.
+  const OWN = { value: 'auto', label: 'Theme\'s own' };
 
   const LIVE_KEY = Utils.KEYS.guiSettings;
   let _liveValues = {};
@@ -134,11 +136,38 @@ const ThemeCreatorView = (() => {
     }
   }
 
-  // The font in use, in itself. It opens the picker (FontPicker).
-  function _fontButton(which, value) {
-    const font = Font.parse(value);
-    const name = font === SYSTEM.value ? SYSTEM.label : Font.name(font) || 'Choose';
-    return `<button type="button" class="tc-select tc-font" id="tc-font-${which}" aria-haspopup="dialog" aria-labelledby="tc-font-${which}-label tc-font-${which}"${font ? ` style="font-family:${Utils.escAttr(font)}"` : ''}><span>${_esc(name)}</span>${Utils.icon('chevron-down', 'icon-sm')}</button>`;
+  // One of the three fonts, in itself. It opens the picker (FontPicker).
+  const FONTS = {
+    all: { title: 'Font for every theme', own: OWN, now: () => Font.current() },
+    h: { title: 'Heading font', own: SYSTEM, now: () => Font.parse(_liveValues['--font-h']) },
+    b: { title: 'Body font', own: SYSTEM, now: () => Font.parse(_liveValues['--font-b']) },
+  };
+  function _fontButton(which) {
+    return `<button type="button" class="tc-select tc-font" id="tc-font-${which}" aria-haspopup="dialog" aria-labelledby="tc-font-${which}-label tc-font-${which}"><span></span>${Utils.icon('chevron-down', 'icon-sm')}</button>`;
+  }
+  function _paintFonts(el) {
+    Object.entries(FONTS).forEach(([which, f]) => {
+      const btn = el.querySelector(`#tc-font-${which}`);
+      const font = f.now();
+      btn.querySelector('span').textContent = font === f.own.value ? f.own.label : Font.name(font) || 'Choose';
+      btn.style.fontFamily = font === OWN.value ? '' : font;
+    });
+  }
+
+  // The font for every theme is kept as it is picked, with nothing to save.
+  // A heading or body font saved for this theme still shows over it, as it
+  // does at the next start; one only tried here gives way.
+  const FONT_VARS = ['--font-h', '--font-d', '--font-b'];
+  function _setEveryFont(value) {
+    FONT_VARS.forEach(k => _edited.delete(k));
+    Font.set(value);
+    const read = _readSaved();
+    const look = read ? _lookFor(read.store, _themeId()) : {};
+    const root = document.documentElement;
+    FONT_VARS.forEach(k => { if (typeof look[k] === 'string') root.style.setProperty(k, look[k]); });
+    const style = getComputedStyle(root);
+    ['--font-h', '--font-b'].forEach(k => { _liveValues[k] = style.getPropertyValue(k).trim(); });
+    _updateActiveCode();
   }
 
   /* ── Render ──────────────────────────────────────────────────── */
@@ -173,13 +202,17 @@ const ThemeCreatorView = (() => {
         <div class="tc-section">
           <h2 class="tc-panel-title">Typography & Effects</h2>
           <div class="tc-grid tc-grid--typo">
-            <div class="tc-field">
-              <span class="tc-label" id="tc-font-h-label">Heading Font</span>
-              ${_fontButton('h', _liveValues['--font-h'])}
+            <div class="tc-field tc-field-all">
+              <span class="tc-label" id="tc-font-all-label">Font for every theme</span>
+              ${_fontButton('all')}
             </div>
             <div class="tc-field">
-              <span class="tc-label" id="tc-font-b-label">Body Font</span>
-              ${_fontButton('b', _liveValues['--font-b'])}
+              <span class="tc-label" id="tc-font-h-label">Heading font, this theme</span>
+              ${_fontButton('h')}
+            </div>
+            <div class="tc-field">
+              <span class="tc-label" id="tc-font-b-label">Body font, this theme</span>
+              ${_fontButton('b')}
             </div>
             <div class="tc-field">
               <label class="tc-label" for="tc-radius">Border Radius</label>
@@ -287,14 +320,13 @@ const ThemeCreatorView = (() => {
     });
 
     // Fonts: each button opens the picker
-    [['h', 'Heading font'], ['b', 'Body font']].forEach(([which, title]) => {
-      const btn = el.querySelector(`#tc-font-${which}`);
-      btn?.addEventListener('click', () => Font.choose({
-        title, own: SYSTEM, value: Font.parse(_liveValues[which === 'h' ? '--font-h' : '--font-b']),
+    _paintFonts(el);
+    Object.entries(FONTS).forEach(([which, f]) => {
+      el.querySelector(`#tc-font-${which}`).addEventListener('click', () => Font.choose({
+        title: f.title, own: f.own, value: f.now(),
         onPick: (value) => {
-          _setFont(which, value);
-          btn.querySelector('span').textContent = value === SYSTEM.value ? SYSTEM.label : Font.name(value);
-          btn.style.fontFamily = value;
+          if (which === 'all') _setEveryFont(value); else _setFont(which, value);
+          _paintFonts(el);
         },
       }));
     });
