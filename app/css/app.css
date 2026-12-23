@@ -1463,11 +1463,15 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 .app-sidebar .side-link.side-conductor.active { background:var(--nav-surface, var(--surface)); color:var(--nav-text, var(--text)); }
 .app-sidebar .side-link.side-conductor.active svg { color:currentColor; }
 .side-conductor::before, .side-voice::before {
-  content:''; position:absolute; inset:0; padding:2px; border-radius:inherit; pointer-events:none;
-  background:linear-gradient(90deg, #7fb2ff, #b9a3ff 50%, #ff9ecb);
+  content:''; position:absolute; inset:0; padding:1px; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(90deg, #7fb2ff, #b9a3ff 25%, #ff9ecb 50%, #b9a3ff 75%, #7fb2ff) 0 0 / 200% 100%;
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite:xor; mask-composite:exclude;
+  animation:side-ring-drift 12s linear infinite;
 }
+/* The colours drift along the outline, one whole turn of the gradient so the loop has no seam. */
+@keyframes side-ring-drift { to { background-position:-200% 0; } }
+@media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before { animation:none; } }
 /* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
 .app-sidebar .side-link.side-conductor svg { color:currentColor; opacity:1; }
 .side-conductor svg { flex-shrink:0; }
