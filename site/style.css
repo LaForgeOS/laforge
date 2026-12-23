@@ -631,6 +631,16 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   .foot-base p:last-child { margin-left: 0; }
 }
 
+/* ── Tablets too: once a row stacks, its picture stands centered under the
+   words, so the words center over it. The prices follow, to match. ── */
+@media (max-width: 900px) {
+  .feature-copy, .pricing, .plan { text-align: center; }
+  .feature-copy > p { margin-inline: auto; }
+  .feature-copy .actions, .theme-chips, .feature .apps { justify-content: center; }
+  .plan { align-items: center; }
+  .plan .pic-small { width: min(100%, 220px); translate: 13% 0; }
+}
+
 /* ── The closing section on small screens: room to breathe. Space between the
    heading, each row of the timeline, and the buttons; the line sits clear of
    the picture above it and the name below. ── */
