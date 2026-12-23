@@ -765,7 +765,7 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
    The top is centered at every width, under its picture, as the home page's
    hero is. Icons are one line weight, in a tint of the picture's light. */
 .icons { position: absolute; width: 0; height: 0; overflow: hidden; }
-.ico { flex: none; width: 24px; height: 24px; fill: none; stroke: #c4bcff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ico { flex: none; width: 24px; height: 24px; fill: none; stroke: #7ff0c0; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .page { padding-top: clamp(20px, 3vw, 44px); }
 .why > .section-head { margin-inline: auto; text-align: center; }
 .why > .section-head p { margin-inline: auto; }
@@ -789,6 +789,13 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .faq .powers li { display: grid; grid-template-columns: minmax(0, 1fr) 40px; column-gap: 8px; align-items: center; align-content: start; padding-top: 18px; }
 .faq .powers h3 { margin: 0; }
 .faq .powers p { grid-column: 1 / -1; margin-top: 6px; }
+/* Two across, there is room to spare: wider between them, and more air inside each. */
+@media (min-width: 981px) {
+  .faq .powers { column-gap: clamp(64px, 8vw, 120px); row-gap: 24px; }
+  .faq .powers li { padding-block: 40px 48px; column-gap: 32px; }
+  .faq .powers h3 { font-size: 22px; }
+  .faq .powers p { margin-top: 18px; padding-right: 72px; }
+}
 .pic-ask { width: 80px; height: 80px; margin: -20px -16px -20px -24px; aspect-ratio: auto; pointer-events: none; opacity: .72; transition: opacity .4s; }
 .faq .powers li:hover .pic-ask, .rows > li:hover .pic-ask { opacity: 1; }
 /* Their glow reaches a little into the page's margin, where main would cut it. Nothing else on this page is wider than main. */
