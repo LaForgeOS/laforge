@@ -10,6 +10,7 @@ import { installViewMocks, loadModule } from './helpers/view-harness.js';
 installViewMocks();
 if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 loadModule('lib/font.js');
+loadModule('lib/theme-code.js');
 loadModule('lib/custom-themes.js');
 loadModule('nice.js');
 loadModule('views/themes.js');
@@ -252,6 +253,80 @@ describe('Theme Editor', () => {
       expect(go).toHaveBeenCalledWith('#/theme-editor/' + mine()[0].id);
       expect(Theme.current()).toBe('nice-dark');
     } finally { URL.createObjectURL = make; URL.revokeObjectURL = drop; HTMLElement.prototype.click = click; go.mockRestore(); }
+  });
+
+  it('is the same theme on the Code side, and each side follows the other', async () => {
+    const id = begin();
+    $('[data-tab="chat"]').click();
+    type('[data-hex="bg"]', '#0c1a1d');
+    $('[data-side="code"]').click();
+    expect($('[data-for="theme"]').hidden).toBe(true);
+    expect($('#te-src').value).toContain('--bg: #0c1a1d;');
+    type('#te-src', $('#te-src').value.replace(/--accent: #\w+/, '--accent: #f2a65a') + '\n.theme .prompt { border-radius: 9px; }\n');
+    await nextFrame();
+    expect($('.te-app').getAttribute('style')).toContain('--accent:#f2a65a');
+    expect($('#te-own-css').textContent).toContain('.te-app-prompt{border-radius:9px!important}');
+    $('[data-side="design"]').click();
+    expect($('[data-hex="accent"]').value).toBe('#f2a65a');
+    type('[data-hex="accent"]', '#ff7755');
+    $('[data-side="code"]').click();
+    expect($('#te-src').value).toContain('--accent: #ff7755;');
+    expect($('#te-src').value).toContain('.theme .prompt { border-radius: 9px; }');
+    $('#te-save').click();
+    expect(mine()[0]).toMatchObject({ id, colors: { bg: '#0c1a1d', accent: '#ff7755' } });
+    // Only what was changed is kept: the rest still follows La Forge.
+    expect(Object.keys(mine()[0].colors)).toHaveLength(2);
+    $('[data-side="design"]').click();
+  });
+
+  it('says which line it does not know, and keeps what was typed', async () => {
+    begin();
+    $('[data-side="code"]').click();
+    type('#te-src', '.theme {\n  --bg: #0c1a1d;\n}\n.prompt {\n  position: fixed;\n}');
+    await nextFrame();
+    expect($('#te-says').textContent).toBe("Line 5: position can't be used. The guide lists what can.");
+    expect($('.te-ink .is-bad').textContent).toContain('position');
+    expect($('#te-src').value).toContain('position: fixed');
+    $('#te-guide').click();
+    expect($('.te-guide').textContent).toContain('.menu-item');
+    $('.te-guide .font-close').click();
+    expect($('.te-guide')).toBeNull();
+    $('[data-side="design"]').click();
+  });
+
+  it('draws a reactor of its own, which stays when another is picked', async () => {
+    begin();
+    $('[data-side="code"]').click();
+    $('[data-file="drawing"]').click();
+    expect($('#te-src')).toBeNull();
+    expect($('[data-tab="voice"]').getAttribute('aria-pressed')).toBe('true');
+    $('#te-draw').click();
+    expect($('#te-stage .tc-own .own-voice circle')).not.toBeNull();
+    type('#te-src', '<svg viewBox="0 0 100 100"><rect class="turn" x="1" y="1" width="9" height="9" fill="#ff7755"/></svg>');
+    await nextFrame();
+    expect($('#te-stage .own-turn rect').getAttribute('fill')).toBe('#ff7755');
+    $('[data-side="design"]').click();
+    expect($('[data-reactor="own"]').getAttribute('aria-pressed')).toBe('true');
+    $('[data-reactor="matrix"]').click();
+    await nextFrame();
+    $('#te-save').click();
+    expect(mine()[0]).toMatchObject({ reactor: 'matrix' });
+    expect(mine()[0].drawing).toContain('<rect');
+    $('[data-tab="chat"]').click();
+  });
+
+  it('has words of its own', async () => {
+    begin();
+    $('[data-side="code"]').click();
+    $('[data-file="words"]').click();
+    expect($('#te-src').value).toContain('assistant: NICE');
+    type('#te-src', 'assistant: Skipper\ngreeting: Welcome aboard\nproject: Voyage, Voyages');
+    await nextFrame();
+    expect($('.te-app-nice').textContent).toBe('Skipper');
+    expect($('.te-app-hello').textContent).toBe('Welcome aboard');
+    expect($('.te-app-side p').textContent).toBe('Voyages');
+    $('[data-file="css"]').click();
+    $('[data-side="design"]').click();
   });
 
   it('previews the voice screen with the reactor picked, and the card', async () => {

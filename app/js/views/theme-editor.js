@@ -8,6 +8,10 @@
    card in the preview, the controls are the card's: its words, picture,
    colors, frame and foil.
 
+   Code is the same theme written out, for those who would rather type:
+   its styles, a reactor drawn by hand, and its words (ThemeCode reads all
+   three). A color changed on one side is changed on the other.
+
    A theme can be saved to a file and added again from it, here or on
    another device.
 
@@ -22,6 +26,10 @@ const ThemeEditorView = (() => {
   const DRAFTS = Utils.KEYS.themeDrafts;
   const TABS = [['chat', 'Chat'], ['voice', 'Voice'], ['card', 'Card']];
 
+  const FILES = [['css', 'Styles'], ['drawing', 'Reactor'], ['words', 'Words']];
+
+  let _side = 'design'; // or 'code'
+  let _file = 'css';    // which of the code's files is open
   let _tab = 'chat';   // what the preview shows, for this visit to the app
   let _more = false;   // whether More colors is open
   let _now = null;     // the page on screen: { el, id, t, saved, frame, voices }
@@ -111,6 +119,8 @@ const ThemeEditorView = (() => {
     el.innerHTML = `
       <div class="te-wrap">
         <div class="te-controls">
+          <div class="te-tabs te-sides" role="group" aria-label="Edit by">${[['design', 'Design'], ['code', 'Code']].map(([k, label]) => `<button type="button" data-side="${k}" aria-pressed="${k === _side}">${label}</button>`).join('')}</div>
+          <div class="te-coding" id="te-coding"></div>
           <div class="te-set" data-for="theme">
           <section>
             <h2>Colors</h2>
@@ -171,12 +181,15 @@ const ThemeEditorView = (() => {
         </div>
         <div class="te-preview">
           <div class="te-tabs" role="group" aria-label="Preview">${TABS.map(([k, label]) => `<button type="button" data-tab="${k}" aria-pressed="${k === _tab}">${label}</button>`).join('')}</div>
+          <style id="te-own-css"></style>
           <div class="te-stage" id="te-stage" role="img"></div>
         </div>
       </div>`;
     _drawCores();
     _drawStage();
+    _drawCode();
     _paint();
+    _getFonts();
     ThemesView.tilt(el.querySelector('#te-stage'));
     _bind(h1, slot);
     if (_back) { const b = document.getElementById(_back); _back = ''; if (b) b.focus({ preventScroll: true }); }
@@ -191,7 +204,7 @@ const ThemeEditorView = (() => {
   }
 
   // Whose reactor it has, by the theme it is from.
-  const _reactor = () => _now.t.reactor || (CustomThemes.STARTS.includes(_now.t.base) ? 'nice' : _now.t.base.replace(/^office-dark$/, 'office'));
+  const _reactor = () => (_now.t.reactor !== CustomThemes.OWN || _now.t.drawing ? _now.t.reactor : '') || (CustomThemes.STARTS.includes(_now.t.base) ? 'nice' : _now.t.base.replace(/^office-dark$/, 'office'));
 
   function _drawCores() {
     const box = _now.el.querySelector('.te-cores');
@@ -202,9 +215,17 @@ const ThemeEditorView = (() => {
       const t = Theme.getTheme(id === 'nice' ? id : worn), name = t.name;
       const vars = id === 'nice' ? _varsOf(built) : { ...t.data.colors, ...t.data.fonts };
       return `<button type="button" class="te-core" data-reactor="${id}" aria-label="${_attr(name)}" title="${_attr(name)}"><span class="tcg-art te-art" data-theme="${worn}" data-jv-state="idle" style="${_attr(_styles(vars))}" aria-hidden="true"><span class="tcg-core">${ThemesView.core(t, 'te-' + id)}</span></span></button>`;
-    }).join('');
+    }).join('') + (_now.t.drawing ? '<button type="button" class="te-core te-core-own" data-reactor="own" aria-label="Your own" title="Your own"></button>' : '');
+    _drawOwnCore(built);
     ThemesView.fitCores(box);
     _markCore();
+  }
+  // The one drawn on the Code side, among the others.
+  function _drawOwnCore(built) {
+    const own = _now.el.querySelector('.te-core-own');
+    if (!own) return;
+    const t = _now.t.reactor === CustomThemes.OWN ? built : CustomThemes.build({ ..._now.t, reactor: CustomThemes.OWN });
+    own.innerHTML = `<span class="tcg-art te-art" data-theme="${built.look}" data-jv-state="idle" style="${_attr(_styles(_varsOf(built)))}" aria-hidden="true"><span class="tcg-core">${ThemesView.core(t, 'te-own')}</span></span>`;
   }
   function _markCore() {
     const on = _reactor();
@@ -234,20 +255,22 @@ const ThemeEditorView = (() => {
     }
     // A theme moved over from one of the others speaks as that one does.
     const who = (built.persona && built.persona.name) || 'NICE', ask = (built.copy && built.copy.placeholders && built.copy.placeholders['Ask NICE\u2026']) || 'Ask NICE\u2026';
+    const many = (noun) => ((built.nouns && built.nouns[noun]) || ThemeCode.NOUNS[noun])[1];
+    const hello = _side === 'code' && _file === 'words';
     stage.innerHTML = `
-      <div class="te-app">
+      <div class="te-app${CustomThemes.STARTS.includes(t.base) ? ' is-ours' : ''}">
         <div class="te-app-side">
           <span class="te-app-nice">${_esc(who)}</span>
-          <p>Projects</p><span class="te-app-link">Spring launch</span>
-          <p>Chats</p><span class="te-app-link is-on">Trip to Lisbon</span><span class="te-app-link">Budget for June</span>
+          <p>${_esc(many('project'))}</p><span class="te-app-link">Spring launch</span>
+          <p>${_esc(many('chat'))}</p><span class="te-app-link is-on">Trip to Lisbon</span><span class="te-app-link">Budget for June</span>
         </div>
         <div class="te-app-chat">
-          <div class="te-app-me">Plan two days in Lisbon</div>
+          ${hello ? `<h3 class="te-app-hello">${_esc(built.greeting || 'Good morning')}</h3>` : `<div class="te-app-me">Plan two days in Lisbon</div>
           <div class="te-app-reply">
             <h3>Two days in Lisbon</h3>
             <p>Start in Alfama, then follow the river west. The <span class="te-app-a">tram map</span> shows every stop.</p>
             <ul><li>Day one: Alfama and the castle</li><li>Day two: Belém and the river</li></ul>
-          </div>
+          </div>`}
           <div class="te-app-prompt"><span>${_esc(ask)}</span><i>${Utils.icon('voice', 'icon-sm')}</i></div>
         </div>
       </div>`;
@@ -258,6 +281,8 @@ const ThemeEditorView = (() => {
     const { el, t, saved, id } = _now;
     const built = CustomThemes.build(t), c = CustomThemes.colors(t);
     const vars = _varsOf(built);
+    el.querySelector('#te-own-css').textContent = built.viewCss;
+    if (_now.redraw) { _now.redraw = false; _drawStage(); if (_file === 'drawing') _drawOwnCore(built); }
     const app = el.querySelector('.te-app');
     if (app) app.setAttribute('style', _styles(vars));
     if (_tab === 'voice' && app) app.querySelector('.te-art').dataset.theme = built.reactorFrom || built.look;
@@ -269,7 +294,9 @@ const ThemeEditorView = (() => {
     const card = t.card || {};
     c.frame = card.frame || c.accent;
     c.inside = card.inside || c.bg;
-    el.querySelectorAll('.te-set').forEach(s => { s.hidden = (s.dataset.for === 'card') !== (_tab === 'card'); });
+    el.querySelectorAll('.te-set').forEach(s => { s.hidden = _side === 'code' || (s.dataset.for === 'card') !== (_tab === 'card'); });
+    el.querySelector('.te-wrap').dataset.side = _side;
+    el.querySelector('#te-coding').hidden = _side !== 'code';
     _press('[data-art]', b => b.dataset.art === (card.picture ? 'picture' : 'reactor'));
     _press('[data-pattern]', b => b.dataset.pattern === (card.pattern || CustomThemes.FRAMES[0][0]));
     _press('[data-foil-is]', b => b.dataset.foilIs === (card.foil || CustomThemes.FOILS[0][0]));
@@ -297,8 +324,10 @@ const ThemeEditorView = (() => {
       voice.querySelector('span').textContent = t.voice || `Same as ${_baseName(t)}`;
       voice.querySelector('small').textContent = t.voice ? 'On this device' : '';
     }
-    const warn = el.querySelector('.te-warn'), says = CustomThemes.problem(t);
+    const says = CustomThemes.problem(t);
+    const warn = el.querySelector('.te-warn');
     if (warn.textContent !== says) warn.textContent = says;
+    _tell(says);
 
     const changed = !saved || !_same(t, saved), on = Theme.current() === id;
     const save = document.getElementById('te-save'), use = document.getElementById('te-use');
@@ -329,6 +358,113 @@ const ThemeEditorView = (() => {
       now.frame = 0;
       if (_now === now) _paint();
     });
+  }
+
+  /* ── The Code side ───────────────────────────────────────────── */
+  const _textOf = () => _file === 'css' ? CustomThemes.styles(_now.t) : _file === 'drawing' ? _now.t.drawing || '' : _now.t.words || _wordsOf();
+
+  // The words as they are, to change from.
+  function _wordsOf() {
+    const { NOUNS, SAID } = ThemeCode, t = Theme.getTheme(_now.t.base);
+    return `/* ${SAID.assistant} */\nassistant: ${(t.persona && t.persona.name) || 'NICE'}\n\n/* ${SAID.greeting} */\ngreeting:\n\n/* One, and many */\n${Object.entries(NOUNS).map(([k, both]) => `${k}: ${both.join(', ')}`).join('\n')}\n`;
+  }
+
+  function _drawCode() {
+    const box = _now.el.querySelector('#te-coding');
+    if (_side !== 'code') { box.innerHTML = ''; return; }
+    const undrawn = _file === 'drawing' && _reactor() !== CustomThemes.OWN;
+    const label = FILES.find(([k]) => k === _file)[1];
+    box.innerHTML = `
+      <div class="te-files">
+        <div role="group" aria-label="Code">${FILES.map(([k, l]) => `<button type="button" class="te-link" data-file="${k}" aria-pressed="${k === _file}">${l}</button>`).join('')}</div>
+        <button type="button" class="te-link" id="te-guide" aria-haspopup="dialog">Guide</button>
+      </div>
+      ${undrawn ? `<div class="te-undrawn"><p>${_esc(`${_now.t.name} has the reactor from ${Theme.getTheme(_reactor()).name}.`)}</p><button type="button" class="te-pill" id="te-draw">${_now.t.drawing ? 'Use your drawing' : 'Draw your own'}</button></div>`
+        : `<div class="te-code"><div class="te-code-in"><pre class="te-ink" aria-hidden="true"></pre><textarea class="te-src" id="te-src" aria-label="${label}" aria-describedby="te-says" wrap="off" maxlength="${ThemeCode.MAX[_file]}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea></div></div>`}
+      <p class="te-says" id="te-says" role="status"></p>`;
+    const src = box.querySelector('#te-src');
+    if (src) { src.value = _textOf(); _inkCode(); }
+  }
+
+  const _errors = (src) => (_file === 'css' ? ThemeCode.styles(src) : _file === 'drawing' ? ThemeCode.drawing(src) : ThemeCode.words(src)).errors;
+  function _inkCode() {
+    const src = _now.el.querySelector('#te-src');
+    const first = _errors(src.value)[0];
+    _now.bad = first ? `Line ${first.line}: ${first.text}` : '';
+    _now.el.querySelector('.te-ink').innerHTML = ThemeCode.ink(_file, src.value, first && first.line);
+  }
+  // Under the code: the first line that isn't understood, or what the theme's own warning is.
+  function _tell(problem) {
+    const says = _now.el.querySelector('#te-says');
+    if (!says) return;
+    const text = (_now.el.querySelector('#te-src') && _now.bad) || _now.fontless || problem;
+    if (says.textContent !== text) says.textContent = text;
+  }
+
+  function _typed(value) {
+    const { t } = _now;
+    if (_file === 'css') { CustomThemes.setStyles(t, value); clearTimeout(_now.fonts); _now.fonts = setTimeout(_getFonts, 700, _now); }
+    else { t[_file] = value; _now.redraw = true; }
+    _inkCode();
+    _changed();
+  }
+
+  // The theme's fonts, for the preview: one typed by name may not exist.
+  function _getFonts(now = _now) {
+    if (!now || !now.t || !now.t.fonts) return;
+    now.fontless = '';
+    Object.values(now.t.fonts).forEach(f => Font.load(f).catch(() => {
+      if (_now !== now || !Object.values(now.t.fonts).includes(f)) return;
+      now.fontless = `${Font.name(f)} could not be found on Google Fonts.`;
+      _tell(CustomThemes.problem(now.t));
+    }));
+  }
+
+  // The reactor is seen on the voice screen, and the words on a new chat.
+  function _showFile() {
+    const want = _file === 'drawing' ? 'voice' : _tab === 'voice' ? 'chat' : _tab;
+    if (_side === 'code' && want !== _tab) { _tab = want; _press('[data-tab]', b => b.dataset.tab === _tab); }
+    _drawStage();
+    _drawCode();
+    if (_side === 'design') _drawCores();
+    _paint();
+  }
+
+  function _guide() {
+    const { VALUES, PARTS, PROPS, MOVES, SHAPES, NOUNS, SAID } = ThemeCode;
+    const rows = (list) => `<dl>${list.map(([k, about]) => `<div><dt>${_esc(k)}</dt><dd>${_esc(about)}</dd></div>`).join('')}</dl>`;
+    const names = (list) => `<p class="te-guide-list">${list.map(n => `<code>${_esc(n)}</code>`).join(' ')}</p>`;
+    const said = {
+      css: () => `<h3>The theme's values, in .theme { }</h3>${rows(Object.entries(VALUES).map(([k, v]) => [k, v.about]))}
+        <p>Each can be used on a part too, as var(--accent).</p>
+        <h3>Parts</h3>${rows(Object.entries(PARTS).map(([k, v]) => ['.' + k, v.about]))}
+        <p>Add :hover, :focus or :active for while it is used, and :open for the menu row of the open chat.</p>
+        <h3>What a part can have</h3>${names(Object.keys(PROPS))}
+        <p>Colors are hex, rgb() or var(). Backgrounds can be gradients.</p>`,
+      drawing: () => `<p>A drawing in SVG. Start it with viewBox="0 0 400 400", where 200, 200 is the middle.</p>
+        <h3>Movement, as class="turn"</h3>${rows(Object.entries(MOVES))}
+        <p>A shape can have more than one: class="breathe voice".</p>
+        <h3>Shapes</h3>${names(Object.keys(SHAPES).filter(k => k !== 'svg'))}
+        <p>Colors are hex, rgb(), var(--accent) and the theme's other colors, or url(#name) for a gradient of yours.</p>`,
+      words: () => `<p>One to a line: a name, a colon and the words.</p>${rows([...Object.entries(SAID), ...Object.entries(NOUNS).map(([k, [, many]]) => [k, `${many} in the menu`])])}
+        <p>The last two take two words, one and many: Voyage, Voyages.</p>`,
+    }[_file]();
+    const now = _now, back = document.activeElement, box = document.createElement('dialog');
+    box.className = 'font-picker te-guide';
+    box.setAttribute('aria-label', 'Guide');
+    box.innerHTML = `<header class="font-head"><h2>${FILES.find(([k]) => k === _file)[1]}</h2><button type="button" class="font-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></header><div class="te-guide-in" tabindex="0">${said}</div>`;
+    const close = () => {
+      if (now.guide !== close) return;
+      now.guide = null;
+      if (box.open && box.close) box.close();
+      box.remove();
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+    };
+    now.guide = close;
+    box.addEventListener('close', close);
+    box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('.font-close')) close(); });
+    document.body.appendChild(box);
+    if (box.showModal) box.showModal(); else box.setAttribute('open', '');
   }
 
   /* ── Changing it ─────────────────────────────────────────────── */
@@ -568,7 +704,8 @@ const ThemeEditorView = (() => {
 
     wrap.addEventListener('input', (e) => {
       const b = e.target;
-      if (b.dataset.color) _setColor(b.dataset.color, b.value);
+      if (b.id === 'te-src') _typed(b.value);
+      else if (b.dataset.color) _setColor(b.dataset.color, b.value);
       // While it is typed only a whole color counts: #123 may be the start of #123456.
       else if (b.dataset.hex) { if (/^#?[0-9a-f]{6}$/i.test(b.value.trim())) _setColor(b.dataset.hex, b.value); }
       else if (b.id === 'te-about') { const said = b.value.replace(/\s+/g, ' ').trim(); if (said) _now.t.desc = said; else delete _now.t.desc; _changed(); }
@@ -584,7 +721,23 @@ const ThemeEditorView = (() => {
     wrap.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.dataset.tab) {
+      if (b.dataset.side) {
+        if (b.dataset.side === _side) return;
+        _side = b.dataset.side;
+        _press('[data-side]', x => x === b);
+        _showFile();
+      } else if (b.dataset.file) {
+        _file = b.dataset.file;
+        _showFile();
+        wrap.querySelector(`[data-file="${_file}"]`).focus({ preventScroll: true });
+      } else if (b.id === 'te-guide') _guide();
+      else if (b.id === 'te-draw') {
+        if (!_now.t.drawing) _now.t.drawing = ThemeCode.START.drawing;
+        _now.t.reactor = CustomThemes.OWN;
+        _showFile();
+        _changed();
+        wrap.querySelector('#te-src').focus({ preventScroll: true });
+      } else if (b.dataset.tab) {
         _tab = b.dataset.tab;
         wrap.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         _drawStage();
@@ -622,7 +775,9 @@ const ThemeEditorView = (() => {
     // A change made in the last moment is kept too.
     if (now.frame) cancelAnimationFrame(now.frame);
     _keepNow(now);
+    clearTimeout(now.fonts);
     if (now.voices) { const close = now.voices; close(); }
+    if (now.guide) { const close = now.guide; close(); }
   }
 
   return { title, render, destroy };

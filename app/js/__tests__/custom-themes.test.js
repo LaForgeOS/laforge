@@ -10,6 +10,7 @@ import { installViewMocks, loadModule } from './helpers/view-harness.js';
 installViewMocks();
 if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 loadModule('lib/font.js');
+loadModule('lib/theme-code.js');
 loadModule('lib/custom-themes.js');
 loadModule('lib/terminology.js');
 loadModule('nice.js');

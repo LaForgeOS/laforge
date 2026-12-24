@@ -175,6 +175,9 @@ const NiceChatView = (() => {
 
   /* ── Greeting ── */
   function _greeting() {
+    // One written for the theme, on the Theme Editor's Code side.
+    const t = typeof Theme !== 'undefined' && Theme.getTheme ? Theme.getTheme(Theme.current()) : null;
+    if (t && t.greeting) return t.greeting;
     const h = new Date().getHours();
     if (h < 12) return 'Good morning';
     if (h < 17) return 'Good afternoon';
@@ -365,7 +368,7 @@ const NiceChatView = (() => {
     }
     return `<div class="nc-hero nc-hero-home">
       <h1 class="nc-greeting">${_esc(_greeting())}${name ? `, <span class="nc-greeting-name">${_esc(name)}</span>` : ''}</h1>
-      <button type="button" class="nc-cta" data-act="new-project">New project</button>
+      <button type="button" class="nc-cta" data-act="new-project">New ${_esc(Terminology.named('project').toLowerCase())}</button>
       ${temp}
     </div>`;
   }
