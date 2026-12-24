@@ -1181,9 +1181,10 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
   it('SIGKILLs the whole group after a kill even when the shell has already exited', async () => {
     let id;
     let out = '';
-    const p = ws.run("(trap '' TERM; sleep 30) & echo $$; sleep 30", { onData: (d) => { id = d.id; if (d.stream === 'stdout') out += d.data; } });
-    while (!out.trim()) await sleep(20);
-    const pgid = Number(out.trim());
+    const p = ws.run("(trap '' TERM; echo ready; sleep 30) & echo $$; sleep 30", { onData: (d) => { id = d.id; if (d.stream === 'stdout') out += d.data; } });
+    // Not before the one left behind ignores the first signal: on a busy computer that comes after the number.
+    while (!/ready/.test(out) || !/\d+\n/.test(out)) await sleep(20);
+    const pgid = Number(/\d+/.exec(out)[0]);
     const t0 = Date.now();
     expect(ws.kill(id)).toBe(true);
     const r = await p;
