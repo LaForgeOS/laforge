@@ -5,8 +5,8 @@
    there (CustomThemes keeps it). The controls stand beside a small chat,
    voice screen and card in the theme being made. The app around them stays
    as it is until Use is pressed, or Save on the theme in use. With the
-   card in the preview, the controls are the card's: its words, picture,
-   colors, frame and foil.
+   card in the preview, the controls are the card's: its words and bottom
+   line, picture, colors, frame, foil, emblem and shape (CustomThemes.CARD).
 
    Code is the same theme written out, for those who would rather type:
    its styles, a reactor drawn by hand, and its words (ThemeCode reads all
@@ -35,8 +35,9 @@ const ThemeEditorView = (() => {
   let _now = null;     // the page on screen: { el, id, t, saved, frame, voices }
   let _back = '';      // the button to put the keyboard back on once drawn again
 
-  // The card's two, in the same rows as the theme's.
-  const CARD_COLORS = [{ key: 'frame', label: 'Frame' }, { key: 'inside', label: 'Inside' }];
+  // The card's, in the same rows as the theme's.
+  const CARD_COLORS = CustomThemes.CARD_COLORS;
+  let _moreCard = false; // whether the card's More colors is open
 
   /* ── What isn't saved yet ────────────────────────────────────── */
   function _drafts() {
@@ -115,6 +116,9 @@ const ThemeEditorView = (() => {
             <label class="te-color"><input type="color" data-color="${key}" aria-label="${label}"><span aria-hidden="true">${label}</span></label>
             <input type="text" class="te-hex" data-hex="${key}" aria-label="${label}, as a hex color" maxlength="7" autocomplete="off" autocapitalize="off" spellcheck="false">
           </div>`;
+    // The parts of the card: as tiles that show each, or as words.
+    const tiles = (key, label, tile) => `<div class="te-frames" role="group" aria-label="${label}">${CustomThemes.CARD[key].map(([k, name]) => `<button type="button" class="te-core" data-pick="${key}" data-is="${k}" aria-label="${name}" title="${name}">${tile(k)}</button>`).join('')}</div>`;
+    const seg = (key, label) => `<div class="te-part"><span aria-hidden="true">${label}</span><div class="te-seg" role="group" aria-label="${label}">${CustomThemes.CARD[key].map(([k, name]) => `<button type="button" data-pick="${key}" data-is="${k}">${name}</button>`).join('')}</div></div>`;
     const canSpeak = typeof LocalVoice !== 'undefined' && LocalVoice.supported();
     el.innerHTML = `
       <div class="te-wrap">
@@ -153,22 +157,43 @@ const ThemeEditorView = (() => {
             <textarea class="te-about" id="te-about" aria-labelledby="te-about-l" maxlength="${CustomThemes.DESC_MAX}" placeholder="${_attr(CustomThemes.build({ ...t, desc: '' }).desc)}">${_esc(t.desc || '')}</textarea>
           </section>
           <section>
+            <h2 id="te-line-l">Bottom line</h2>
+            <input type="text" class="te-line" id="te-line" aria-labelledby="te-line-l" maxlength="${CustomThemes.LINE_MAX}" autocomplete="off" placeholder="Your own message" value="${_attr((t.card && t.card.line) || '')}">
+          </section>
+          <section>
             <h2>Picture</h2>
             <div class="te-seg" role="group" aria-label="Picture"><button type="button" data-art="reactor">Reactor</button><button type="button" data-art="picture">Your own</button></div>
             <button type="button" class="te-link" id="te-picture">Choose another</button>
           </section>
           <section>
             <h2>Colors</h2>
-            ${CARD_COLORS.map(color).join('')}
-            <button type="button" class="te-link" id="te-card-colors">Use the theme's colors</button>
+            <div class="te-frames" role="group" aria-label="Frame colors">${CustomThemes.FINISHES.map(([name, a, b], i) => `<button type="button" class="te-core" data-finish="${i}" aria-label="${name}" title="${name}"><span class="tcg te-tex" data-frame="plain" data-two="yes" style="--c-frame:${a};--c-frame2:${b};--c-bg:#101010"></span></button>`).join('')}</div>
+            ${CARD_COLORS.filter(c => !c.more).map(color).join('')}
+            <div id="te-card-more"${_moreCard ? '' : ' hidden'}>${CARD_COLORS.filter(c => c.more).map(color).join('')}</div>
+            <div class="te-end"><button type="button" class="te-link" id="te-card-more-btn" aria-expanded="${_moreCard}" aria-controls="te-card-more">${_moreCard ? 'Fewer colors' : 'More colors'}</button>
+            <button type="button" class="te-link" id="te-card-colors">Use the theme's colors</button></div>
+            <p class="te-warn" id="te-card-warn" role="status"></p>
           </section>
           <section>
             <h2>Pattern</h2>
-            <div class="te-frames" role="group" aria-label="Pattern">${CustomThemes.FRAMES.map(([k, label]) => `<button type="button" class="te-core" data-pattern="${k}" aria-label="${label}" title="${label}"><span class="tcg te-tex" data-frame="${k}"></span></button>`).join('')}</div>
+            ${tiles('pattern', 'Pattern', k => `<span class="tcg te-tex te-own" data-frame="${k}"></span>`)}
           </section>
           <section>
             <h2>Foil</h2>
-            <div class="te-seg" role="group" aria-label="Foil">${CustomThemes.FOILS.map(([k, label]) => `<button type="button" data-foil-is="${k}">${label}</button>`).join('')}</div>
+            ${tiles('foil', 'Foil', k => `<span class="tcg te-sheen te-own" data-foil="${k}"></span>`)}
+            <div id="te-foil-how">${seg('foilOn', 'Covers')}${seg('shine', 'Shine')}</div>
+          </section>
+          <section id="te-scene">
+            <h2>Behind the reactor</h2>
+            ${tiles('scene', 'Behind the reactor', k => `<span class="tcg te-back te-own" data-scene="${k}"></span>`)}
+          </section>
+          <section>
+            <h2>Emblem</h2>
+            ${tiles('emblem', 'Emblem', k => k === 'none' ? '<span class="te-none"></span>' : ThemesView.emblem(CustomThemes.build(t), k).replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"'))}
+          </section>
+          <section>
+            <h2>Shape</h2>
+            ${seg('title', 'Name')}${seg('edge', 'Picture')}${seg('stones', 'Gems')}${seg('width', 'Frame')}${seg('corners', 'Corners')}
           </section>
           </div>
           <div>
@@ -249,17 +274,24 @@ const ThemeEditorView = (() => {
     if (own) { own.dataset.theme = built.look; own.setAttribute('style', _styles(vars)); }
 
     const card = t.card || {};
-    c.frame = card.frame || c.accent;
-    c.inside = card.inside || c.bg;
+    Object.assign(c, CustomThemes.cardColors(t));
     el.querySelectorAll('.te-set').forEach(s => { s.hidden = _side === 'code' || (s.dataset.for === 'card') !== (_tab === 'card'); });
     el.querySelector('.te-wrap').dataset.side = _side;
     el.querySelector('#te-coding').hidden = _side !== 'code';
     _press('[data-art]', b => b.dataset.art === (card.picture ? 'picture' : 'reactor'));
-    _press('[data-pattern]', b => b.dataset.pattern === (card.pattern || CustomThemes.FRAMES[0][0]));
-    _press('[data-foil-is]', b => b.dataset.foilIs === (card.foil || CustomThemes.FOILS[0][0]));
-    el.querySelectorAll('.te-tex').forEach(x => x.setAttribute('style', `--c-frame:${c.frame};--c-bg:${c.inside};--c-accent:${c.accent}`));
+    _press('[data-pick]', b => b.dataset.is === (card[b.dataset.pick] || CustomThemes.CARD[b.dataset.pick][0][0]));
+    _press('[data-finish]', b => { const [, a, z] = CustomThemes.FINISHES[b.dataset.finish]; return card.frame === a && card.frame2 === z; });
+    el.querySelectorAll('.te-own').forEach(x => {
+      x.setAttribute('style', `--c-frame:${c.frame};--c-frame2:${c.frame2};--c-bg:${c.inside};--c-art:${c.bg};--c-accent:${c.accent};--c-trim:${c.trim}`);
+      if (card.frame2) x.dataset.two = 'yes'; else delete x.dataset.two;
+    });
+    // A picture covers what is behind the reactor, and no foil has no place or shine.
+    el.querySelector('#te-scene').hidden = !!card.picture;
+    el.querySelector('#te-foil-how').hidden = card.foil === 'none';
+    const wrong = CustomThemes.cardProblem(t), warnCard = el.querySelector('#te-card-warn');
+    if (warnCard.textContent !== wrong) warnCard.textContent = wrong;
     el.querySelector('#te-picture').hidden = !card.picture;
-    el.querySelector('#te-card-colors').hidden = !card.frame && !card.inside;
+    el.querySelector('#te-card-colors').hidden = !CARD_COLORS.some(k => card[k.key]);
 
     [...CustomThemes.COLORS, ...CARD_COLORS].forEach(({ key }) => {
       const pick = el.querySelector(`[data-color="${key}"]`), hex = el.querySelector(`[data-hex="${key}"]`);
@@ -451,8 +483,7 @@ const ThemeEditorView = (() => {
   }
 
   function _shownColor(key) {
-    const c = CustomThemes.colors(_now.t), card = _now.t.card || {};
-    return key === 'frame' ? card.frame || c.accent : key === 'inside' ? card.inside || c.bg : c[key];
+    return { ...CustomThemes.colors(_now.t), ...CustomThemes.cardColors(_now.t) }[key];
   }
 
   // One thing of the card's design, or none of it again.
@@ -804,6 +835,7 @@ const ThemeEditorView = (() => {
       // While it is typed only a whole color counts: #123 may be the start of #123456.
       else if (b.dataset.hex) { if (/^#?[0-9a-f]{6}$/i.test(b.value.trim())) _setColor(b.dataset.hex, b.value); }
       else if (b.id === 'te-about') { const said = b.value.replace(/\s+/g, ' ').trim(); if (said) _now.t.desc = said; else delete _now.t.desc; _changed(); }
+      else if (b.id === 'te-line') _setCard('line', b.value.replace(/\s+/g, ' ').trim());
       else if (b.id === 'te-radius') { _now.t.radius = Number(b.value); _clearExtra(['--card-radius', '--btn-radius', '--prompt-radius']); _changed(); }
     });
     wrap.addEventListener('focusout', (e) => {
@@ -846,9 +878,9 @@ const ThemeEditorView = (() => {
         if (b.dataset.art === 'reactor') { if (has) { _now.picture = has; _setCard('picture', ''); } }
         else if (!has) { if (_now.picture) _setCard('picture', _now.picture); else _choose('image/*', _addPicture); }
       } else if (b.id === 'te-picture') _choose('image/*', _addPicture);
-      else if (b.dataset.pattern) _setCard('pattern', b.dataset.pattern === CustomThemes.FRAMES[0][0] ? '' : b.dataset.pattern);
-      else if (b.dataset.foilIs) _setCard('foil', b.dataset.foilIs === CustomThemes.FOILS[0][0] ? '' : b.dataset.foilIs);
-      else if (b.id === 'te-card-colors') { _setCard('frame', ''); _setCard('inside', ''); }
+      else if (b.dataset.pick) _setCard(b.dataset.pick, b.dataset.is === CustomThemes.CARD[b.dataset.pick][0][0] ? '' : b.dataset.is);
+      else if (b.dataset.finish) { const [, a, z] = CustomThemes.FINISHES[b.dataset.finish]; _setCard('frame', a); _setCard('frame2', z); }
+      else if (b.id === 'te-card-colors') CARD_COLORS.forEach(({ key }) => _setCard(key, ''));
       else if (b.id === 'te-file') _saveFile();
       else if (b.id === 'te-send') _onSend();
       else if (b.id === 'te-unsend') _onUnsend();
@@ -856,11 +888,12 @@ const ThemeEditorView = (() => {
       else if (b.id === 'te-voice') _voices();
       else if (b.id === 'te-undo') _onUndo();
       else if (b.id === 'te-delete') _onDelete();
-      else if (b.id === 'te-more-btn') {
-        _more = !_more;
-        wrap.querySelector('#te-more').hidden = !_more;
-        b.setAttribute('aria-expanded', String(_more));
-        b.textContent = _more ? 'Fewer colors' : 'More colors';
+      else if (b.id === 'te-more-btn' || b.id === 'te-card-more-btn') {
+        const open = b.getAttribute('aria-expanded') !== 'true';
+        if (b.id === 'te-more-btn') _more = open; else _moreCard = open;
+        wrap.querySelector('#' + b.getAttribute('aria-controls')).hidden = !open;
+        b.setAttribute('aria-expanded', String(open));
+        b.textContent = open ? 'Fewer colors' : 'More colors';
       }
     });
   }

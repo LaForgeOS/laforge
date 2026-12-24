@@ -229,6 +229,24 @@ const ThemesView = (() => {
     return [['By', t.by], ['Voice', t.voice && t.voice.label], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
   }
 
+  // The emblems a card can carry in place of the sun or moon.
+  const EMBLEMS = {
+    star: 'M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z',
+    heart: 'M12 20.5C5 15.6 2.8 12.2 2.8 8.9 2.8 6 5 4 7.4 4c1.9 0 3.6 1 4.6 2.8C13 5 14.7 4 16.6 4 19 4 21.2 6 21.2 8.9c0 3.3-2.2 6.7-9.2 11.6z',
+    bolt: 'M13.5 2.5L5 13.5h5.5l-1 8L19 10h-5.8z',
+    flame: 'M12 2.5c.6 3.6 5.8 6 5.8 11.2a5.8 5.8 0 0 1-11.6 0c0-2.2 1-3.9 2.3-5.2.2 1.5.9 2.4 1.8 2.8C9.9 8 10.3 4.6 12 2.5z',
+    leaf: 'M5.3 18C13 20.5 20.5 15 20.5 3.5 10 3.5 4.5 8 4.5 14.5c0 1.3.3 2.5.8 3.5L3 21M5.3 18C8 13.5 11 11 15 9',
+    gem: 'M7 4h10l4 5.5-9 11-9-11zM3 9.5h18M9 9.5l3 11 3-11',
+    crown: 'M3.5 18.5h17L21.5 7l-5.2 4L12 4.5 7.7 11 2.5 7z',
+    drop: 'M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z',
+    note: 'M9 18V5.5l10-2V16M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+    snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5',
+  };
+  function emblem(t, key) {
+    return !key || key === 'tone' ? _toneIcon(t) : EMBLEMS[key]
+      ? `<svg class="icon theme-tone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${EMBLEMS[key]}"/></svg>` : '';
+  }
+
   // The number on its card, the theme's own for good (`no` in Theme.THEMES).
   function _no(t) {
     if (t.custom && !t.no) return t.shared ? 'New' : 'Custom';
@@ -293,24 +311,34 @@ const ThemesView = (() => {
     const own = t.card || {};
     const plate = own.inside || c.bg, lum = _hexLum(plate) ?? 0;
     const tone = lum < 0.4 ? 'dark' : 'light';
-    const text = own.inside && CustomThemes.contrast(CustomThemes.hex(c.text) || plate, plate) < 4.5 ? (lum > 0.179 ? '#000000' : '#ffffff') : c.text;
+    const text = own.ink || (own.inside ? CustomThemes.readable(c.text, plate) : c.text);
+    // On a title bar or a words box of another color, the writing may have to turn.
+    const on = (ground) => own.ink || CustomThemes.readable(text, ground);
+    const picked = [['--c-frame', own.frame], ['--c-frame2', own.frame2], ['--c-trim', own.trim], ['--c-bar', own.bar], ['--c-bar-text', own.bar && on(own.bar)], ['--c-tint', own.box], ['--c-box-text', own.box && on(own.box)]]
+      .filter(([, v]) => v).map(([k, v]) => `${k}:${v};`).join('');
+    const marks = [['data-frame', own.pattern], ['data-foil', own.foil], ['data-shine', own.shine], ['data-scene', own.scene], ['data-title', own.title], ['data-edge', own.edge], ['data-stones', own.stones], ['data-corners', own.corners], ['data-width', own.width], ['data-two', own.frame2 && 'yes']]
+      .filter(([, v]) => v).map(([k, v]) => ` ${k}="${_attr(v)}"`).join('');
+    // The foil goes by how light what it lies on is.
+    const under = own.foilOn === 'picture' ? (own.picture ? 0 : _hexLum(c.bg)) : own.foilOn === 'frame' ? _hexLum(own.frame || c.accent) : lum;
+    const foil = (where) => (own.foilOn || 'card') === where ? `<span class="tcg-foil" data-on="${where}" data-tone="${(under ?? 0) < 0.4 ? 'dark' : 'light'}" aria-hidden="true"></span>` : '';
+    const badge = emblem(t, own.emblem);
     const f = _fonts(t);
-    const paint = `--c-bg:${plate};--c-art:${c.bg};${own.frame ? `--c-frame:${own.frame};` : ''}--c-text:${text};--c-muted:${c.muted};--c-accent:${c.accent};--c-on:${c.onAccent};--c-font:${f.h}`;
+    const paint = `--c-bg:${plate};--c-art:${c.bg};${picked}--c-text:${text};--c-muted:${c.muted};--c-accent:${c.accent};--c-on:${c.onAccent};--c-font:${f.h}`;
     return `
-        <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}"${own.pattern ? ` data-frame="${_attr(own.pattern)}"` : ''}${own.foil ? ` data-foil="${_attr(own.foil)}"` : ''} style="${_attr(paint)}">
+        <div class="theme-card tcg${inUse ? ' active' : ''}" data-theme-card="${_attr(t.id)}" data-tone="${tone}"${marks} style="${_attr(paint)}">
           <div class="tcg-face"><span class="tcg-step" aria-hidden="true"></span>
-            <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span><span class="tcg-gem">${_toneIcon(t)}</span></div>
-            <div class="tcg-art" data-theme="${_attr(_worn(t))}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true">${own.picture ? `<img class="tcg-pic" src="${_attr(own.picture)}" alt="" draggable="false">` : `<div class="tcg-core">${core(t)}</div>`}</div>
+            <div class="tcg-head"><span class="tcg-name">${_esc(t.name)}</span>${badge ? `<span class="tcg-gem">${badge}</span>` : ''}</div>
+            <div class="tcg-art" data-theme="${_attr(_worn(t))}" data-jv-state="idle" style="${_attr(_vars(t))}" aria-hidden="true">${own.picture ? `<img class="tcg-pic" src="${_attr(own.picture)}" alt="" draggable="false">` : `<div class="tcg-core">${core(t)}</div>`}${foil('picture')}</div>
             <div class="tcg-stones" aria-hidden="true">${_stones(t).map(v => `<span style="background:${_attr(v)}"></span>`).join('')}</div>
             <div class="tcg-text">
               <p class="tcg-desc">${_esc(t.desc || '')}</p>
-              ${bare ? '' : `<dl class="tcg-facts">${_facts(t).map(([k, v]) => `<div><dt>${k}</dt><dd>${_esc(v)}</dd></div>`).join('')}</dl>`}
+              ${bare ? '' : `<dl class="tcg-facts">${_facts(t).map(([k, v]) => `<div${k === 'By' ? ' class="is-whole"' : ''}><dt>${k}</dt><dd>${_esc(v)}</dd></div>`).join('')}</dl>${own.line ? `<p class="tcg-line">${_esc(own.line)}</p>` : ''}`}
             </div>
             ${bare ? '' : `<div class="tcg-foot">
               <span class="tcg-no"><span class="tcg-seal" aria-hidden="true"><svg><use href="#icon-laforge"/></svg></span>${_no(t)}</span>
               <span class="themes-acts">${_action(t, inUse)}</span>
             </div>`}
-            <span class="tcg-foil" aria-hidden="true"></span>
+            ${foil('card')}${foil('frame')}
           </div>
         </div>`;
   }
@@ -341,7 +369,7 @@ const ThemesView = (() => {
   /* ── Search ─────────────────────────────────────────────────── */
   // By name, number, words, voice, font, and light or dark.
   function _matches(t, words) {
-    const said = [displayName(t), _no(t), t.desc, ..._facts(t).map(f => f[1]), isDark(t) ? 'dark' : 'light'].join(' ').toLowerCase();
+    const said = [displayName(t), _no(t), t.desc, (t.card && t.card.line) || '', ..._facts(t).map(f => f[1]), isDark(t) ? 'dark' : 'light'].join(' ').toLowerCase();
     return words.every(w => said.includes(w));
   }
 
@@ -449,7 +477,7 @@ const ThemesView = (() => {
       code.hidden = tab !== 'code';
       view.hidden = tab === 'code';
       if (tab !== 'code') { stage(view, kept, tab, false, built); return; }
-      const said = [['Greeting', built.greeting], ['Words on its card', kept.desc]].filter(([, v]) => v);
+      const said = [['Greeting', built.greeting], ['Words on its card', kept.desc], ['Its bottom line', kept.card && kept.card.line]].filter(([, v]) => v);
       const files = [['Styles', kept.css], ['Reactor', kept.drawing], ['Words', kept.words]].filter(([, v]) => v);
       code.innerHTML = said.map(([k, v]) => `<h3>${k}</h3><p>${_esc(v)}</p>`).join('') + files.map(([k, v]) => `<h3>${k}</h3><pre>${_esc(v)}</pre>`).join('') || '<p>Nothing written: only colors, fonts and the card.</p>';
     };
@@ -688,5 +716,5 @@ const ThemesView = (() => {
     }));
   }
 
-  return { title, render, destroy, isDark, displayName, card, core, fitCores, tilt, stage, styles, varsOf };
+  return { title, render, destroy, isDark, displayName, card, core, emblem, fitCores, tilt, stage, styles, varsOf };
 })();

@@ -19,18 +19,44 @@
 const CustomThemes = (() => {
   const KEY = Utils.KEYS.myThemes;
   const TRIAL = Utils.KEYS.themeTrial;
-  const MAX = 50, NAME_MAX = 40, DESC_MAX = 120, RADIUS_MAX = 24;
+  const MAX = 50, NAME_MAX = 40, DESC_MAX = 120, LINE_MAX = 40, RADIUS_MAX = 24;
   // What a new theme can start from: La Forge, light and dark.
   const STARTS = ['nice', 'nice-dark'];
   // The reactors on offer, by the theme each is from. 'nice' is La Forge's.
   const REACTORS = ['nice', 'office', 'hal-9000', 'grid', 'matrix', 'lcars', 'jarvis', 'cyberpunk', 'rx-78-2', '16bit'];
   // The one drawn on the Code side.
   const OWN = 'own';
-  // What a card's frame can be worked in, and its foil. The first of each
-  // is what a card has until another is picked.
+  // What can be picked for a card, one list to each part. The first of a
+  // list is what a card has until another is picked.
   const FRAMES = [['brushed', 'Brushed'], ['plain', 'Plain'], ['rings', 'Rings'], ['ruled', 'Ruled'], ['dots', 'Dots'], ['grid', 'Grid'],
-    ['weave', 'Weave'], ['bands', 'Bands'], ['rays', 'Rays'], ['stripes', 'Stripes'], ['panels', 'Panels'], ['checks', 'Checks']];
-  const FOILS = [['color', 'Accent'], ['rainbow', 'Rainbow'], ['none', 'None']];
+    ['weave', 'Weave'], ['bands', 'Bands'], ['rays', 'Rays'], ['stripes', 'Stripes'], ['panels', 'Panels'], ['checks', 'Checks'],
+    ['honeycomb', 'Honeycomb'], ['scales', 'Scales'], ['waves', 'Waves'], ['zigzag', 'Zigzag'], ['diamonds', 'Diamonds'], ['triangles', 'Triangles'],
+    ['cubes', 'Cubes'], ['bricks', 'Bricks'], ['crosses', 'Crosses'], ['stars', 'Stars'], ['confetti', 'Confetti'], ['circuit', 'Circuit'],
+    ['contours', 'Contours'], ['camo', 'Camo'], ['carbon', 'Carbon'], ['sunburst', 'Sunburst'], ['pinstripe', 'Pinstripe'], ['leaves', 'Leaves']];
+  const FOILS = [['color', 'Accent'], ['rainbow', 'Rainbow'], ['gold', 'Gold'], ['silver', 'Silver'], ['rose', 'Rose gold'], ['ice', 'Ice'],
+    ['aurora', 'Aurora'], ['sunset', 'Sunset'], ['prism', 'Prism'], ['sparkle', 'Sparkle'], ['galaxy', 'Galaxy'], ['none', 'None']];
+  const CARD = {
+    pattern: FRAMES,
+    foil: FOILS,
+    foilOn: [['card', 'Card'], ['picture', 'Picture'], ['frame', 'Frame']],
+    shine: [['soft', 'Soft'], ['bright', 'Bright']],
+    scene: [['plain', 'Plain'], ['grid', 'Grid'], ['stars', 'Stars'], ['rays', 'Rays'], ['rings', 'Rings'], ['dots', 'Dots'],
+      ['horizon', 'Horizon'], ['honeycomb', 'Honeycomb'], ['lines', 'Lines'], ['dusk', 'Dusk'], ['waves', 'Waves'], ['spotlight', 'Spotlight']],
+    emblem: [['tone', 'Sun or moon'], ['star', 'Star'], ['heart', 'Heart'], ['bolt', 'Bolt'], ['flame', 'Flame'], ['leaf', 'Leaf'],
+      ['gem', 'Gem'], ['crown', 'Crown'], ['drop', 'Drop'], ['note', 'Note'], ['snow', 'Snowflake'], ['none', 'None']],
+    title: [['left', 'Left'], ['center', 'Center']],
+    edge: [['corners', 'Corners'], ['line', 'Line'], ['double', 'Double'], ['none', 'None']],
+    stones: [['diamond', 'Diamond'], ['round', 'Round'], ['square', 'Square'], ['none', 'None']],
+    corners: [['round', 'Round'], ['rounder', 'Rounder'], ['square', 'Square']],
+    width: [['medium', 'Medium'], ['thin', 'Thin'], ['wide', 'Wide']],
+  };
+  // Its colors. The first three are always shown in the editor.
+  const CARD_COLORS = [{ key: 'frame', label: 'Frame' }, { key: 'frame2', label: 'Frame, second' }, { key: 'inside', label: 'Inside' },
+    { key: 'bar', label: 'Title bar', more: true }, { key: 'box', label: 'Words box', more: true }, { key: 'ink', label: 'Writing', more: true }, { key: 'trim', label: 'Lines and gems', more: true }];
+  // Pairs of frame colors to pick at once.
+  const FINISHES = [['Gold', '#f5d27a', '#b07a1e'], ['Silver', '#e8ecf1', '#8b95a3'], ['Bronze', '#e0a872', '#7c4a21'], ['Rose gold', '#f3c1b0', '#b76e79'],
+    ['Emerald', '#6ee7a8', '#0b7a4b'], ['Sapphire', '#7db5ff', '#1b3fa8'], ['Ruby', '#ff8a8a', '#a3122b'], ['Amethyst', '#d0a5ff', '#5f2bb0'],
+    ['Ocean', '#5ff0e0', '#0a5f8a'], ['Sunset', '#ffb25e', '#e0336b'], ['Candy', '#ff9ad5', '#7a6bff'], ['Midnight', '#5a6785', '#10131f']];
   // A card's picture is kept inside the theme, so it is small (Theme Editor).
   const PICTURE_MAX = 120000;
   // Every color that can be picked, with what the app calls it. The first
@@ -96,9 +122,10 @@ const CustomThemes = (() => {
   function _card(raw) {
     if (!_isObj(raw)) return null;
     const c = {}, one = (list, v) => list.slice(1).some(([k]) => k === v);
-    ['frame', 'inside'].forEach(k => { const h = _has(raw, k) ? hex(raw[k]) : ''; if (h) c[k] = h; });
-    if (one(FRAMES, raw.pattern)) c.pattern = raw.pattern;
-    if (one(FOILS, raw.foil)) c.foil = raw.foil;
+    CARD_COLORS.forEach(({ key }) => { const h = _has(raw, key) ? hex(raw[key]) : ''; if (h) c[key] = h; });
+    Object.entries(CARD).forEach(([k, list]) => { if (one(list, raw[k])) c[k] = raw[k]; });
+    const line = _line(raw.line, LINE_MAX);
+    if (line) c.line = line;
     if (typeof raw.picture === 'string' && raw.picture.length <= PICTURE_MAX && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(raw.picture)) c.picture = raw.picture;
     return Object.keys(c).length ? c : null;
   }
@@ -333,6 +360,26 @@ const CustomThemes = (() => {
     };
   }
 
+  /** The colors of its card as they show: the ones picked, and for the
+   *  rest what they come to without. */
+  function cardColors(t) {
+    const c = colors(t), own = t.card || {}, inside = own.inside || c.bg;
+    const frame = own.frame || c.accent;
+    return { frame, frame2: own.frame2 || frame, inside, bar: own.bar || _mix(inside, c.accent, 0.26), box: own.box || _mix(inside, c.accent, 0.11), ink: own.ink || readable(c.text, inside), trim: own.trim || c.accent };
+  }
+  /** The color, or black or white where it can't be read on that ground. */
+  function readable(ink, ground) {
+    const [i, g] = [hex(ink), hex(ground)];
+    return !g || (i && contrast(i, g) >= 4.5) ? ink : _lum(g) > 0.179 ? '#000000' : '#ffffff';
+  }
+  /** Where a writing color picked for the card can't be read, or ''. */
+  function cardProblem(t) {
+    if (!t.card || !t.card.ink) return '';
+    const c = cardColors(t);
+    const on = [['inside', 'inside'], ['bar', 'title bar'], ['box', 'words box']].filter(([k]) => contrast(c.ink, c[k]) < 4.5).map(([, name]) => name);
+    return on.length ? `The writing is hard to read on the ${on.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : '';
+  }
+
   // The parts the code colors, each with the least its words stand out.
   const PART_NAMES = { page: 'page', menu: 'menu', 'menu-item': 'menu', nice: "NICE's button", prompt: 'prompt bar', send: 'round button', message: 'messages', reply: 'page', heading: 'page', link: 'page' };
   function _parts(t, c) {
@@ -464,5 +511,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { OWN, styles, setStyles, COLORS, FRAMES, FOILS, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
+  return { OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
 })();
