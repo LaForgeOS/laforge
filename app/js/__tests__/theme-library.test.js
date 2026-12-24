@@ -146,6 +146,7 @@ describe('sharing one', () => {
     await start();
     $('#te-send').click();
     expect($('#te-by').value).toBe('');
+    expect([$('.te-send a').textContent, $('.te-send a').href, $('.te-send a').target]).toEqual(['Terms', 'https://laforgeos.com/terms', '_blank']);
     await send('me@x.test');
     expect($('.te-send-says').textContent).toBe('Use a name, not an email address.');
     let row = null;

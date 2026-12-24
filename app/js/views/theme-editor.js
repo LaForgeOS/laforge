@@ -583,6 +583,7 @@ const ThemeEditorView = (() => {
         <label for="te-by">Your name on its card</label>
         <input type="text" id="te-by" maxlength="${ThemeLibrary.BY_MAX}" autocomplete="nickname" spellcheck="false" enterkeyhint="send" value="${_attr(_byName())}">
         <p>La Forge looks at each theme first. Once accepted, it gets its own number, and anyone can see it, add it and change their copy.</p>
+        <p>By sharing it, you agree to the <a href="https://laforgeos.com/terms" target="_blank" rel="noopener noreferrer">Terms</a>.</p>
         <p class="te-send-says" role="status"></p>
         <button type="submit" class="te-pill te-go">Share</button>
       </form>`;
