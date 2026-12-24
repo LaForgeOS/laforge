@@ -12,6 +12,9 @@
    its styles, a reactor drawn by hand, and its words (ThemeCode reads all
    three). A color changed on one side is changed on the other.
 
+   A reactor can also be described in words: a model draws it (ReactorMaker),
+   and it is kept as the theme's own drawing, as if written on the Code side.
+
    A theme can be saved to a file and added again from it, here or on
    another device, and shared to the library (ThemeLibrary).
 
@@ -33,6 +36,7 @@ const ThemeEditorView = (() => {
   let _tab = 'chat';   // what the preview shows, for this visit to the app
   let _more = false;   // whether More colors is open
   let _now = null;     // the page on screen: { el, id, t, saved, frame, voices }
+  let _state = 'idle'; // what the reactor in the preview does
   let _back = '';      // the button to put the keyboard back on once drawn again
 
   // The card's, in the same rows as the theme's.
@@ -78,6 +82,8 @@ const ThemeEditorView = (() => {
     if (id && !t) { location.replace('#/theme-editor'); return; }
     _now = { el, id, t: t && JSON.parse(JSON.stringify(t)), saved, frame: 0 };
     if (t) _drawEditor(); else _drawStart();
+    // Signed in or out on this page: other models, and what they cost.
+    if (t) ['user', 'enabled_models'].forEach(k => State.onScoped(k, () => { if (_now && _now.t) _paintMaker(); }));
   }
 
   function _drawStart() {
@@ -150,6 +156,7 @@ const ThemeEditorView = (() => {
           <section>
             <h2>Reactor</h2>
             <div class="te-cores" role="group" aria-label="Reactor"></div>
+            <div class="te-maker" id="te-maker"></div>
           </section>
           ${canSpeak ? `<section>
             <h2>Voice</h2>
@@ -217,9 +224,11 @@ const ThemeEditorView = (() => {
           <div class="te-tabs" role="group" aria-label="Preview">${TABS.map(([k, label]) => `<button type="button" data-tab="${k}" aria-pressed="${k === _tab}">${label}</button>`).join('')}</div>
           <style id="te-own-css"></style>
           <div class="te-stage" id="te-stage" role="img"></div>
+          <div class="te-tabs te-states" role="group" aria-label="What it is doing">${STATES.map(([k, , label]) => `<button type="button" data-state="${k}" aria-pressed="${k === _state}">${label}</button>`).join('')}</div>
         </div>
       </div>`;
     _drawCores();
+    _drawMaker();
     _drawStage();
     _drawCode();
     _paint();
@@ -264,6 +273,155 @@ const ThemeEditorView = (() => {
   /* ── The preview ─────────────────────────────────────────────── */
   function _drawStage() {
     ThemesView.stage(_now.el.querySelector('#te-stage'), _now.t, _tab, _side === 'code' && _file === 'words');
+    _act();
+  }
+
+  /* What the voice screen has the reactor do, without a microphone: it is
+     put in the state picked, and hears a pretend voice in the two that have one. */
+  const STATES = [['idle', 'idle', 'Idle'], ['listening', 'listening', 'Listening'], ['thinking', 'streaming', 'Thinking'], ['speaking', 'speaking', 'Speaking']];
+  function _act() {
+    const now = _now, art = () => _tab === 'voice' && now.el.querySelector('#te-stage .te-art');
+    cancelAnimationFrame(now.acting);
+    now.el.querySelector('.te-states').hidden = _tab !== 'voice';
+    if (!art()) return;
+    art().dataset.jvState = STATES.find(([k]) => k === _state)[1];
+    if (!/^(listening|speaking)$/.test(_state)) { art().style.removeProperty('--jv-vol'); return; }
+    const step = (at) => {
+      const el = _now === now && art();
+      if (!el) return;
+      el.style.setProperty('--jv-vol', CoreReactor.pretend(at / 1000).toFixed(3));
+      now.acting = requestAnimationFrame(step);
+    };
+    if (typeof CoreReactor !== 'undefined') now.acting = requestAnimationFrame(step);
+  }
+
+  /* ── A reactor from a description ────────────────────────────── */
+  const MODEL = Utils.KEYS.reactorModel;
+  const _own = (id) => typeof OwnKeys !== 'undefined' && (OwnKeys.isOwnKey(LLMConfig.resolve(id)) || !!(OwnKeys.blocked && OwnKeys.blocked(id)));
+  // What was there before each one drawn here, by theme: [{ reactor, drawing, made }].
+  const _befores = {};
+  const _isOwn = () => _now.t.reactor === CustomThemes.OWN && !!_now.t.drawing;
+
+  function _models() {
+    const all = LLMConfig.available(), fit = all.filter(id => LLMConfig.fitsKind(id));
+    return fit.length ? fit : all;
+  }
+  function _model() {
+    let kept = '';
+    try { kept = localStorage.getItem(MODEL) || ''; } catch { /* the usual one */ }
+    const all = _models();
+    return [kept, ReactorMaker.MODEL].find(id => all.includes(id)) || all.find(id => !LLMConfig.cost(id)) || all[0];
+  }
+  // What one costs, about: '' when La Forge charges nothing for it.
+  const _price = (id) => { const n = _own(id) ? 0 : ReactorMaker.estimate(id, _isOwn() ? _now.t.drawing : ''); return n ? TokenConfig.formatDollars(n) : ''; };
+  const _rows = () => _models().map(id => ({ id, label: LLMConfig.label(id), note: _price(id) ? `about ${_price(id)}` : _own(id) ? 'Your own key' : 'Free' }));
+
+  function _drawMaker() {
+    const box = _now.el.querySelector('#te-maker'), modes = _rows();
+    _now.models = modes.map(m => m.id).join();
+    box.innerHTML = `
+      <textarea class="te-about" id="te-describe" aria-label="Describe a reactor" maxlength="${ReactorMaker.WORDS_MAX}" enterkeyhint="go">${_esc(_now.ask || '')}</textarea>
+      ${ModeMenu.html('te-model', { label: 'Drawn by', heading: 'Drawn by', modes, value: _model(), keys: false, compact: true })}
+      <div class="te-make"><button type="button" class="te-pill te-go" id="te-make"></button><button type="button" class="te-pill" id="te-new-one">Draw a new one</button><button type="button" class="te-pill" id="te-stop">Stop</button></div>
+      <p class="te-made" role="status"></p>
+      <button type="button" class="te-link" id="te-before">Go back to the one before</button>`;
+    ModeMenu.mount('te-model', (id) => {
+      try { localStorage.setItem(MODEL, id); } catch { /* for this visit */ }
+      _now.said = '';
+      _paintMaker();
+    });
+  }
+
+  function _paintMaker() {
+    const { el, t, job } = _now, $ = (id) => el.querySelector('#' + id);
+    if (!$('te-describe')) return;
+    const own = _isOwn(), model = _model(), rows = _rows(), ids = rows.map(m => m.id).join();
+    if (_now.models !== ids) { _now.models = ids; ModeMenu.update('te-model', { modes: rows, value: model }); }
+    const price = _price(model);
+    $('te-describe').placeholder = own ? 'What to change: slower, more gold' : 'A blue jellyfish that pulses when it talks';
+    $('te-describe').readOnly = !!job;
+    $('te-make').textContent = own ? 'Change it' : 'Draw it';
+    $('te-make').hidden = !!job;
+    $('te-new-one').hidden = !!job || !own;
+    $('te-stop').hidden = !job;
+    const last = (_befores[t.id] || []).at(-1);
+    $('te-before').hidden = !!job || !last || last.made !== t.drawing || !own;
+    const says = job ? job.says : _now.said || (price ? `Uses about ${price} of your credit` : '');
+    const line = el.querySelector('.te-made');
+    if (line.textContent !== says) line.textContent = says;
+  }
+
+  async function _make(fresh) {
+    const now = _now, field = now.el.querySelector('#te-describe'), words = field.value.trim(), model = _model();
+    if (now.job) return;
+    if (!words) { field.focus(); return; }
+    if (!_own(model) && !ThemeLibrary.signedIn()) { if (typeof AuthModal !== 'undefined') AuthModal.open('Sign in to draw a reactor'); return; }
+    const tell = (says) => { now.said = says; if (_now === now) _paintMaker(); };
+    if (navigator.onLine === false) { tell(Utils.plainError('Failed to fetch')); return; }
+    const from = !fresh && _isOwn() ? now.t.drawing : '';
+    const job = now.job = { stop: false, says: 'Drawing…' };
+    _paintMaker();
+    now.el.querySelector('#te-stop').focus({ preventScroll: true });
+    const got = await ReactorMaker.make({
+      words, from, colors: CustomThemes.colors(now.t), model, shouldStop: () => job.stop,
+      onStep: ({ fixing, shapes }) => {
+        const says = `${fixing ? 'Putting it right' : 'Drawing'}…${shapes ? ` ${shapes} ${shapes === 1 ? 'shape' : 'shapes'}` : ''}`;
+        if (job.says === says || now.job !== job) return;
+        job.says = says;
+        if (_now === now) _paintMaker();
+      },
+    });
+    const cost = got.micros ? `${TokenConfig.formatDollars(got.micros)} of your credit` : '';
+    // Stopped: said at once, and what it had cost once that is known.
+    if (job.stop) { if (cost && now.said === job.said) tell(`Stopped. It used ${cost}.`); return; }
+    now.job = null;
+    if (_now !== now) return;
+    const kept = document.activeElement === now.el.querySelector('#te-stop') || document.activeElement === document.body;
+    if (got.drawing) {
+      const { t } = now;
+      (_befores[t.id] = _befores[t.id] || []).push({ reactor: t.reactor, drawing: t.drawing, made: got.drawing });
+      now.ask = field.value = '';
+      _putDrawing(CustomThemes.OWN, got.drawing);
+      tell(got.downgraded ? 'Not enough credit, so a free model drew it.' : cost ? `Used ${cost}` : '');
+    } else {
+      const why = got.failed ? 'That drawing did not work out. Try other words or another model.' : Utils.plainError(got.error, 'It could not be drawn. Try again.');
+      tell(cost ? `${why} It used ${cost}.` : why);
+    }
+    if (kept) now.el.querySelector('#te-describe').focus({ preventScroll: true });
+  }
+
+  function _stopMaking() {
+    const { job } = _now;
+    if (!job) return;
+    job.stop = true;
+    _now.job = null;
+    _now.said = job.said = 'Stopped.';
+    _paintMaker();
+    _now.el.querySelector('#te-describe').focus({ preventScroll: true });
+  }
+
+  function _goBack() {
+    const was = (_befores[_now.t.id] || []).pop();
+    if (!was) return;
+    _now.said = '';
+    _putDrawing(was.reactor, was.drawing);
+    _now.el.querySelector('#te-describe').focus({ preventScroll: true });
+  }
+
+  // Another drawing for the theme, or none, seen on the voice screen.
+  function _putDrawing(reactor, drawing) {
+    const { t } = _now;
+    if (reactor) t.reactor = reactor; else delete t.reactor;
+    if (drawing) t.drawing = drawing; else delete t.drawing;
+    // The first time, it speaks: that is what was asked for.
+    if (_tab !== 'voice') { _tab = 'voice'; _state = 'speaking'; }
+    _press('[data-tab]', b => b.dataset.tab === _tab);
+    _press('[data-state]', b => b.dataset.state === _state);
+    _drawStage();
+    _drawCores();
+    if (_side === 'code' && _file === 'drawing') _drawCode();
+    _paint();
+    _changed();
   }
 
   // Puts what the theme is now on the page: the preview, and the controls.
@@ -320,6 +478,7 @@ const ThemeEditorView = (() => {
     range.nextElementSibling.textContent = `${range.value} px`;
     range.setAttribute('aria-valuetext', range.value + ' pixels');
     _markCore();
+    _paintMaker();
     // The last of the logos is the user's own: a plus until there is one.
     const pic = /^data:/.test(t.logo || '') ? t.logo : '';
     if (pic) _now.logo = pic;
@@ -440,7 +599,7 @@ const ThemeEditorView = (() => {
   }
 
   function _guide() {
-    const { VALUES, PARTS, PROPS, MOVES, SHAPES, NOUNS, SAID } = ThemeCode;
+    const { VALUES, PARTS, PROPS, MOVES, PACES, WHENS, SHAPES, NOUNS, SAID } = ThemeCode;
     const rows = (list) => `<dl>${list.map(([k, about]) => `<div><dt>${_esc(k)}</dt><dd>${_esc(about)}</dd></div>`).join('')}</dl>`;
     const names = (list) => `<p class="te-guide-list">${list.map(n => `<code>${_esc(n)}</code>`).join(' ')}</p>`;
     const said = {
@@ -453,6 +612,9 @@ const ThemeEditorView = (() => {
       drawing: () => `<p>A drawing in SVG. Start it with viewBox="0 0 400 400", where 200, 200 is the middle.</p>
         <h3>Movement, as class="turn"</h3>${rows(Object.entries(MOVES))}
         <p>A shape can have more than one: class="breathe voice".</p>
+        <h3>Pace, beside a movement</h3>${rows(Object.entries(PACES))}
+        <h3>States</h3>${rows(Object.entries(WHENS))}
+        <p>Alone, the shape is only there then. In front of a movement, it only moves so then: class="thinking-turn".</p>
         <h3>Shapes</h3>${names(Object.keys(SHAPES).filter(k => k !== 'svg'))}
         <p>Colors are hex, rgb(), var(--accent) and the theme's other colors, or url(#name) for a gradient of yours.</p>`,
       words: () => `<p>One to a line: a name, a colon and the words.</p>${rows([...Object.entries(SAID), ...Object.entries(NOUNS).map(([k, [, many]]) => [k, `${many} in the menu`])])}
@@ -880,6 +1042,7 @@ const ThemeEditorView = (() => {
       else if (b.dataset.color) _setColor(b.dataset.color, b.value);
       // While it is typed only a whole color counts: #123 may be the start of #123456.
       else if (b.dataset.hex) { if (/^#?[0-9a-f]{6}$/i.test(b.value.trim())) _setColor(b.dataset.hex, b.value); }
+      else if (b.id === 'te-describe') _now.ask = b.value;
       else if (b.id === 'te-about') { const said = b.value.replace(/\s+/g, ' ').trim(); if (said) _now.t.desc = said; else delete _now.t.desc; _changed(); }
       else if (b.id === 'te-line') _setCard('line', b.value.replace(/\s+/g, ' ').trim());
       else if (b.id === 'te-radius') { _now.t.radius = Number(b.value); _clearExtra(['--card-radius', '--btn-radius', '--prompt-radius']); _changed(); }
@@ -890,7 +1053,10 @@ const ThemeEditorView = (() => {
       _setColor(key, e.target.value);
       e.target.value = _shownColor(key);
     });
-    wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.hex) e.target.blur(); });
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.dataset.hex) e.target.blur();
+      if (e.key === 'Enter' && e.target.id === 'te-describe' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _make(false); }
+    });
     wrap.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -915,7 +1081,15 @@ const ThemeEditorView = (() => {
         wrap.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
         _drawStage();
         _paint();
-      } else if (b.dataset.reactor) {
+      } else if (b.dataset.state) {
+        _state = b.dataset.state;
+        _press('[data-state]', x => x === b);
+        _act();
+      } else if (b.id === 'te-make') _make(false);
+      else if (b.id === 'te-new-one') _make(true);
+      else if (b.id === 'te-stop') _stopMaking();
+      else if (b.id === 'te-before') _goBack();
+      else if (b.dataset.reactor) {
         _now.t.reactor = b.dataset.reactor;
         if (_tab === 'voice') _drawStage();
         _changed();
@@ -955,6 +1129,8 @@ const ThemeEditorView = (() => {
     if (!now) return;
     // A change made in the last moment is kept too.
     if (now.frame) cancelAnimationFrame(now.frame);
+    cancelAnimationFrame(now.acting);
+    if (now.job) now.job.stop = true;
     _keepNow(now);
     clearTimeout(now.fonts);
     if (now.voices) { const close = now.voices; close(); }

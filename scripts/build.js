@@ -28,7 +28,7 @@ const LAZY = {
   ScheduledView: ['js/views/scheduled.js'],
   ThemesView: ['js/lib/theme-library.js', 'js/views/themes.js'],
   // It draws its cards and reactors with Themes', which it loads if need be.
-  ThemeEditorView: ['js/views/theme-editor.js'],
+  ThemeEditorView: ['js/lib/reactor-maker.js', 'js/views/theme-editor.js'],
   AlertsView: ['js/views/alerts.js'],
   UsageView: ['js/views/usage.js'],
   DocsView: ['js/lib/docs-content.js', 'js/views/docs.js'],

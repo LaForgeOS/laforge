@@ -253,14 +253,18 @@ const CoreReactor = (() => {
     }
   }
 
-  // A level shaped like speech, for a clip that cannot be metered: a few
-  // syllables a second under a slower swell, in step with the clip's clock.
+  // A level shaped like speech at a moment, in seconds: a few syllables a
+  // second under a slower swell. For a clip that cannot be metered, in step
+  // with its clock, and for showing a reactor with nobody talking.
+  function pretend(t) {
+    const v = 0.42 + 0.3 * Math.sin(t * 25) * Math.sin(t * 7.3) + 0.16 * Math.sin(t * 2.1);
+    return Math.max(0.12, Math.min(1, v));
+  }
   function _standIn(audioEl) {
     if (typeof requestAnimationFrame !== 'function') return;
     const step = (now) => {
       const t = audioEl && audioEl.currentTime > 0 ? audioEl.currentTime : now / 1000;
-      const v = 0.42 + 0.3 * Math.sin(t * 25) * Math.sin(t * 7.3) + 0.16 * Math.sin(t * 2.1);
-      setVol(Math.max(0.12, Math.min(1, v)));
+      setVol(pretend(t));
       _rafId = requestAnimationFrame(step);
     };
     _rafId = requestAnimationFrame(step);
@@ -364,5 +368,5 @@ const CoreReactor = (() => {
     _applyVisible();
   }
 
-  return { init, mount, paint, showIn, borrow, setState, setVol, follow, attachAnalyser, detachAnalyser, unlock, setVisible };
+  return { init, mount, paint, showIn, borrow, setState, setVol, follow, attachAnalyser, detachAnalyser, unlock, pretend, setVisible };
 })();

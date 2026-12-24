@@ -4,6 +4,7 @@
  * so most of this is about what must not get through.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { readFileSync } from 'fs';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -103,6 +104,43 @@ describe('the Reactor file', () => {
       expect(a.name).toMatch(/^(class|viewBox|preserveAspectRatio|aria-hidden|r|fill|id)$/);
       expect(a.value).not.toMatch(/x\.test|javascript|alert|app-sidebar/);
     });
+  });
+
+  it('writes an old drawing as it always did', () => {
+    expect(ThemeCode.drawing('<svg><circle class="breathe voice" r="5" transform="rotate(5)"/></svg>').html({}))
+      .toContain('><g class="own-breathe"><g class="own-voice"><circle r="5" transform="rotate(5)"/></g></g></svg>');
+  });
+
+  it('has shapes and movements only in a state, at a pace', () => {
+    const cls = (c) => [...draw(`<svg><circle class="${c}" r="5"/></svg>`).querySelectorAll('g')].map(g => g.getAttribute('class'));
+    expect(cls('listening speaking')).toEqual(['own-when own-when-listening own-when-speaking']);
+    expect(cls('thinking-turn slow')).toEqual(['own-turn own-in own-in-thinking own-slow']);
+    expect(cls('idle voice-glow speaking-voice-spread')).toEqual(['own-when own-when-idle', 'own-voice-glow', 'own-voice-spread own-in own-in-speaking']);
+    Object.keys({ ...ThemeCode.MOVES, ...ThemeCode.PACES, ...ThemeCode.WHENS }).forEach(k => expect(says(`<svg><circle class="${k}" r="5"/></svg>`, 'drawing')).toEqual([]));
+  });
+
+  it('raises a bar along itself, so its place goes round it', () => {
+    const html = ThemeCode.drawing('<svg><rect class="voice-bar" transform="rotate(30 200 200)" width="4" height="40"/><rect class="voice-bar" width="4" height="40"/></svg>').html({});
+    expect(html).toContain('<g transform="rotate(30 200 200)"><g class="own-voice-bar own-bar-0"><rect width="4" height="40"/></g></g><g class="own-voice-bar own-bar-1"><rect');
+  });
+
+  it.each(['thinking-slow', 'loud-turn', 'thinking-', 'thinking-thinking-turn', 'constructor', 'thinking-constructor', 'own-turn', 'voice-bar&quot;', 'streaming'])('knows no movement called %s', (c) => {
+    const src = `<svg><circle class="${c}" r="5"/></svg>`;
+    expect(says(src, 'drawing')[0]).toContain('There is no movement called');
+    expect(draw(src).querySelector('g')).toBeNull();
+  });
+
+  it('lets one shape have six movements, so few shapes stay few', () => {
+    const src = '<svg><circle class="turn turn-back breathe blink voice voice-glow voice-turn voice-spread" r="5"/></svg>';
+    expect(says(src, 'drawing')).toEqual(['1 A shape can have 6 movements at most.']);
+    expect(draw(src).querySelectorAll('g')).toHaveLength(6);
+  });
+
+  it('has a style for each of them', () => {
+    const app = readFileSync('app/css/app.css', 'utf8');
+    Object.keys(ThemeCode.MOVES).forEach(k => expect(app).toContain(`.own-${k} {`));
+    Object.keys(ThemeCode.PACES).forEach(k => expect(app).toContain(`.own-${k} {`));
+    Object.keys(ThemeCode.WHENS).forEach(k => { expect(app).toContain(`.own-when-${k} {`); expect(app).toContain(`.own-in-${k} {`); });
   });
 
   it('says what is wrong and where', () => {

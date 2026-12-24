@@ -307,9 +307,37 @@ const ThemeCode = (() => {
   }
 
   /* ── The drawing ─────────────────────────────────────────────────
-     Plain shapes in SVG. The four classes are how it moves: each shape with
-     one is put in a group that does. */
-  const MOVES = { turn: 'Goes round', 'turn-back': 'Goes round the other way', breathe: 'Grows and shrinks, slowly', blink: 'Fades out and in', voice: 'Grows with the voice' };
+     Plain shapes in SVG. The classes are how it moves: each shape with one
+     is put in a group that does. A state is a class too: alone, the shape is
+     there only in it; in front of a movement (thinking-turn), that movement
+     is made only in it. */
+  const MOVES = { turn: 'Goes round', 'turn-back': 'Goes round the other way', breathe: 'Grows and shrinks, slowly', blink: 'Fades out and in', voice: 'Grows with the voice',
+    'voice-glow': 'Faint, and bright with the voice', 'voice-turn': 'Turns with the voice', 'voice-spread': 'Spreads out and fades with the voice', 'voice-bar': 'A bar that rises with the voice, from its foot' };
+  const PACES = { slow: 'At half the pace', fast: 'At three times the pace' };
+  const WHENS = { idle: 'Only while it waits', listening: 'Only while it listens', thinking: 'Only while it thinks', speaking: 'Only while it speaks' };
+  // Bars beside each other rise by different shares of the one loudness.
+  const BARS = 8;
+  // How many movements one shape may have.
+  const MOST = 6;
+  /** The classes said, as the groups to put round a shape: { groups, bar, bad, many }. */
+  function _moves(value) {
+    const moves = [], paces = [], whens = [], bad = [];
+    value.split(/\s+/).filter(Boolean).forEach(w => {
+      const [, when, move] = /^(idle|listening|thinking|speaking)-(.+)$/.exec(w) || [];
+      if (_own(MOVES, w)) moves.push([w, '']);
+      else if (_own(PACES, w)) paces.push(w);
+      else if (_own(WHENS, w)) whens.push(w);
+      else if (when && _own(MOVES, move)) moves.push([move, when]);
+      else bad.push(w);
+    });
+    const many = moves.splice(MOST).length > 0;
+    const cls = moves.map(([move, when]) => [move, `own-${move}${when ? ` own-in own-in-${when}` : ''}${paces.length ? ` own-${paces.at(-1)}` : ''}`]);
+    return {
+      // One group for the states: a shape in two of them is there in either.
+      groups: [...new Set([...(whens.length ? [`own-when ${[...new Set(whens)].map(w => 'own-when-' + w).join(' ')}`] : []), ...cls.filter(([m]) => m !== 'voice-bar').map(([, c]) => c)])],
+      bar: (cls.find(([m]) => m === 'voice-bar') || [])[1] || '', bad, many,
+    };
+  }
   const NUM = /^[-+\d.eE,\s%]{1,2000}$/, IDS = /^[A-Za-z][\w-]{0,40}$/;
   const PAINT = { fill: 'paint', stroke: 'paint', 'stroke-width': NUM, 'stroke-dasharray': NUM, 'stroke-dashoffset': NUM, 'stroke-linecap': /^(butt|round|square)$/, 'stroke-linejoin': /^(miter|round|bevel)$/,
     'stroke-opacity': NUM, 'fill-opacity': NUM, 'fill-rule': /^(nonzero|evenodd)$/, opacity: NUM, transform: /^(?:(?:translate|rotate|scale|skewX|skewY|matrix)\([-+\d.eE,\s]*\)[\s,]*){1,8}$/, 'clip-path': 'ref', class: 'moves', id: IDS };
@@ -332,7 +360,7 @@ const ThemeCode = (() => {
     const text = _bare(src, '<!--', '-->', errors);
     const say = (at, words) => errors.push({ line: _lineOf(src, at), text: words });
     const TAG = /<(\/?)([A-Za-z][\w:-]*)((?:[^<>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
-    let at = 0, box = '0 0 400 400', count = 0, shapes = 0, m;
+    let at = 0, box = '0 0 400 400', count = 0, shapes = 0, bars = 0, m;
     const words = (to) => {
       const said = text.slice(at, to);
       const stray = said.search(/</);
@@ -360,7 +388,8 @@ const ThemeCode = (() => {
         continue;
       }
       if (++count > PIECES || open.length > DEEP) { say(here, `That is more than a drawing can hold: ${PIECES} shapes, ${DEEP} deep.`); at = text.length; break; }
-      const attrs = [], moves = [];
+      const attrs = [];
+      let moves = { groups: [], bar: '' };
       const ATTR = /\s*([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
       let a;
       while ((a = ATTR.exec(rest))) {
@@ -371,7 +400,9 @@ const ThemeCode = (() => {
         if (said === undefined) { say(spot, `${key} needs a value in quotes.`); continue; }
         const value = said.trim();
         if (want === 'moves') {
-          value.split(/\s+/).filter(Boolean).forEach(w => { if (_own(MOVES, w)) moves.push(w); else say(spot, `There is no movement called ${_short(w)}. The guide lists them.`); });
+          moves = _moves(value);
+          moves.bad.forEach(w => say(spot, `There is no movement called ${_short(w)}. The guide lists them.`));
+          if (moves.many) say(spot, `A shape can have ${MOST} movements at most.`);
           continue;
         }
         const good = want === 'paint' ? _paint(value) : want === 'ref' ? (/^url\(#[A-Za-z][\w-]{0,40}\)$/.test(value) ? { raw: value.replace('#', '#own-') } : null) : want.test(value) ? { raw: value } : null;
@@ -382,8 +413,15 @@ const ThemeCode = (() => {
       if (name === 'svg') { if (!self) open.push({ name, known, end: '', at: here }); continue; }
       if (!open.length || open[0].name !== 'svg') { say(here, 'The drawing goes inside <svg> and </svg>.'); }
       if (!/^(g|defs|clipPath|linearGradient|radialGradient|stop)$/.test(name)) shapes++;
-      const kinds = [...new Set(moves)], wrap = kinds.map(k => `<g class="own-${k}">`).join(''), off = '</g>'.repeat(kinds.length);
-      out.push(wrap, '<' + name, ...attrs.flatMap(([k, v]) => [` ${k}="`, v, '"']), self ? '/>' : '>');
+      const wrap = moves.groups.map(c => `<g class="${c}">`);
+      // A bar rises along itself, so what turns or places it goes round its group.
+      if (moves.bar) {
+        const placed = attrs.findIndex(([k]) => k === 'transform');
+        if (placed >= 0) wrap.push('<g transform="', attrs.splice(placed, 1)[0][1], '">');
+        wrap.push(`<g class="${moves.bar} own-bar-${bars++ % BARS}">`);
+      }
+      const off = '</g>'.repeat(wrap.filter(w => typeof w === 'string' && w.startsWith('<g')).length);
+      out.push(...wrap, '<' + name, ...attrs.flatMap(([k, v]) => [` ${k}="`, v, '"']), self ? '/>' : '>');
       if (self) out.push(off); else open.push({ name, known, end: `</${name}>${off}`, at: here });
     }
     if (at < text.length) words(text.length);
@@ -476,5 +514,5 @@ const ThemeCode = (() => {
     return out.split('\n').map((l, i) => `<div${i + 1 === bad ? ' class="is-bad"' : ''}>${l || ' '}</div>`).join('');
   }
 
-  return { MAX, VALUES, PARTS, STATES, PROPS, MOVES, SHAPES, NOUNS, SAID, START, styles, css, pairs, withValues, drawing, words, ink };
+  return { MAX, VALUES, PARTS, STATES, PROPS, MOVES, PACES, WHENS, SHAPES, NOUNS, SAID, START, styles, css, pairs, withValues, drawing, words, ink };
 })();

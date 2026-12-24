@@ -8,6 +8,12 @@ import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
 if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+loadModule('lib/token-config.js');
+loadModule('lib/model-catalog.js');
+loadModule('lib/llm-config.js');
+loadModule('lib/mode-menu.js');
+loadModule('lib/core-reactor.js');
+loadModule('lib/reactor-maker.js');
 loadModule('lib/font.js');
 loadModule('lib/theme-code.js');
 loadModule('lib/custom-themes.js');
