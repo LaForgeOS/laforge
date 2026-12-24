@@ -1,4 +1,6 @@
+import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
+import { appPolicy } from '../scripts/csp-hashes.js';
 import { test, expect, setTheme } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
 import { onlyAt, notOnPhone } from './devices.js';
@@ -196,6 +198,13 @@ test.describe('Smoke Tests', () => {
   });
 
   test('a theme made from La Forge is worn, kept over a reload, and edited from its card', async ({ page }) => {
+    // Under the live site's policy, which says what a picture may be opened from.
+    const policy = appPolicy(await readFile(join(__dirname, '..', '_headers'), 'utf8'));
+    expect(policy).toContain('img-src');
+    await page.route(/\/app\/(index\.html)?(\?.*)?$/, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': policy } });
+    });
     await waitForApp(page);
     await page.evaluate(() => Router.navigate('#/theme-editor'));
     await page.locator('.te-start[href$="/nice-dark"]').click();
