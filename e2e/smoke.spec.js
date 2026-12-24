@@ -248,7 +248,9 @@ test.describe('Smoke Tests', () => {
     await page.locator('[data-side="design"]').click();
     // Its card, with a picture of the user's own.
     await page.locator('[data-tab="card"]').click();
-    await page.locator('[data-pattern="rays"]').click();
+    await page.locator('[data-pick="pattern"][data-is="rays"]').click();
+    await page.locator('#te-line').fill('Fair winds');
+    await expect(page.locator('#te-stage .tcg-line')).toHaveText('Fair winds');
     const choose = async (button, file) => {
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator(button).click()]);
       await chooser.setFiles(file);

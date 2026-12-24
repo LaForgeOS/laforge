@@ -179,6 +179,39 @@ describe('Theme Editor', () => {
     expect($('.te-warn').textContent).toMatch(/^Text is hard to read/);
   });
 
+  const pick = (key, is) => $(`[data-pick="${key}"][data-is="${is}"]`).click();
+  it('has a part of the card for every pick, and a line for words of one\'s own', async () => {
+    begin();
+    $('[data-tab="card"]').click();
+    type('#te-line', '  Fair  winds ');
+    $('[data-finish="0"]').click();
+    type('[data-hex="box"]', '#ffffff');
+    pick('foil', 'gold');
+    pick('foilOn', 'picture');
+    pick('scene', 'stars');
+    pick('emblem', 'none');
+    pick('stones', 'round');
+    await nextFrame();
+    let c = $('#te-stage .tcg');
+    expect(c.querySelector('.tcg-line').textContent).toBe('Fair winds');
+    expect([c.dataset.two, c.dataset.scene, c.dataset.stones]).toEqual(['yes', 'stars', 'round']);
+    expect([!!c.querySelector('.tcg-art .tcg-foil'), c.querySelectorAll('.tcg-foil').length, c.querySelector('.tcg-gem')]).toEqual([true, 1, null]);
+    // The theme's white words turn black on a white box, and only there.
+    expect([c.style.getPropertyValue('--c-box-text'), c.style.getPropertyValue('--c-text')]).toEqual(['#000000', '#fafafa']);
+    expect($('[data-finish="0"]').getAttribute('aria-pressed')).toBe('true');
+    // Writing picked by hand stays as picked, with a word where it can't be read.
+    type('[data-hex="ink"]', '#ffffff');
+    await nextFrame();
+    expect($('#te-card-warn').textContent).toBe('The writing is hard to read on the words box.');
+    $('#te-card-colors').click();
+    type('#te-line', '');
+    pick('foil', 'none');
+    await nextFrame();
+    c = $('#te-stage .tcg');
+    expect([c.dataset.two, c.querySelector('.tcg-line'), $('#te-card-warn').textContent, $('#te-foil-how').hidden]).toEqual([undefined, null, '', true]);
+    $('[data-tab="chat"]').click();
+  });
+
   it("shows the card's controls with the card, and keeps what is picked", async () => {
     const id = begin();
     const set = (k) => $(`.te-set[data-for="${k}"]`).hidden;
@@ -188,19 +221,19 @@ describe('Theme Editor', () => {
     type('#te-about', '  Salt air and\nlamplight. ');
     type('[data-hex="frame"]', '#33aaff');
     type('[data-color="inside"]', '#ffffff');
-    $('[data-pattern="rays"]').click();
-    $('[data-foil-is="rainbow"]').click();
+    pick('pattern', 'rays');
+    pick('foil', 'rainbow');
     await nextFrame();
     const c = $('#te-stage .tcg');
     expect([c.dataset.frame, c.dataset.foil, c.querySelector('.tcg-desc').textContent]).toEqual(['rays', 'rainbow', 'Salt air and lamplight.']);
-    expect([...document.querySelectorAll('.te-core[data-pattern][aria-pressed="true"]')].map(b => b.dataset.pattern)).toEqual(['rays']);
+    expect([...document.querySelectorAll('[data-pick="pattern"][aria-pressed="true"]')].map(b => b.dataset.is)).toEqual(['rays']);
     // White inside, so the theme's white words turn black on it.
     expect([c.style.getPropertyValue('--c-frame'), c.style.getPropertyValue('--c-bg'), c.style.getPropertyValue('--c-text')]).toEqual(['#33aaff', '#ffffff', '#000000']);
     $('#te-save').click();
     expect(mine()[0]).toMatchObject({ id, desc: 'Salt air and lamplight.', card: { frame: '#33aaff', inside: '#ffffff', pattern: 'rays', foil: 'rainbow' } });
     $('#te-card-colors').click();
-    $('[data-pattern="brushed"]').click();
-    $('[data-foil-is="color"]').click();
+    pick('pattern', 'brushed');
+    pick('foil', 'color');
     await nextFrame();
     $('#te-save').click();
     expect(mine()[0].card).toBeUndefined();

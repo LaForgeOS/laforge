@@ -4,6 +4,7 @@
  * was changed kept, and is worn, spoken for and forgotten like any other.
  */
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
@@ -144,6 +145,23 @@ describe("a card's design", () => {
     CustomThemes.save(harbor({ card: { frame: '#ABC', inside: 'red', pattern: 'rays', foil: 'rainbow', picture: PIC, onload: 'x' } }));
     expect(Theme.getTheme('my-harbor').card).toEqual({ frame: '#aabbcc', pattern: 'rays', foil: 'rainbow', picture: PIC });
     expect(CustomThemes.clean(harbor({ card: { pattern: 'brushed', foil: 'color' } })).card).toBeUndefined();
+  });
+
+  it('has only what is on the lists, and one short line of words', () => {
+    const card = (c) => CustomThemes.clean(harbor({ card: c })).card;
+    Object.entries(CustomThemes.CARD).forEach(([k, list]) => {
+      expect(new Set(list.map(([v]) => v)).size).toBe(list.length);
+      expect(card({ [k]: list.at(-1)[0] })).toEqual({ [k]: list.at(-1)[0] });
+      expect(card({ [k]: list[0][0] })).toBeUndefined();
+      expect(card({ [k]: '"><img src=x>' })).toBeUndefined();
+    });
+    expect(card({ line: ' Fair\n winds ' + 'x'.repeat(60) }).line).toHaveLength(CustomThemes.LINE_MAX);
+    expect(card({ bar: '#FFF', trim: 'url(//evil.example)' })).toEqual({ bar: '#ffffff' });
+  });
+
+  it('has a style for every pattern, foil and backdrop there is to pick', () => {
+    const css = readFileSync('app/css/app.css', 'utf8');
+    [['pattern', 'frame'], ['foil', 'foil'], ['scene', 'scene']].forEach(([k, attr]) => CustomThemes.CARD[k].slice(1).forEach(([v]) => expect(css, `${k} ${v}`).toContain(`.tcg[data-${attr}="${v}"]`)));
   });
 
   it('takes a picture only when it is in the theme itself, and small', () => {
