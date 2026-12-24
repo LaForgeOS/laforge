@@ -92,7 +92,14 @@
     // The closing glow is wide and all soft light, so it needs no more than one.
     var ratio = f.soft ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     f.wide = box.width; f.high = box.height; f.ratio = ratio; f.top = box.top + window.scrollY;
-    f.canvas.width = Math.round(box.width * ratio); f.canvas.height = Math.round(box.height * ratio);
+    if (f.light) {
+      // The light may spill past the picture's box on every side, as far as the edge of the page.
+      var spill = Math.round(box.height * (f.small ? 0.7 : f.mini ? 0.36 : 0.24)), left = Math.max(0, Math.min(spill, Math.floor(box.left))), right = Math.max(0, Math.min(spill, Math.floor(document.documentElement.clientWidth - box.right)));
+      f.padX = left; f.padY = spill; f.fullX = left + box.width + right; f.fullY = box.height + 2 * spill;
+      f.light.style.left = -left + 'px'; f.light.style.top = -spill + 'px'; f.light.style.width = f.fullX + 'px'; f.light.style.height = f.fullY + 'px';
+    } else { f.padX = f.padY = 0; f.fullX = box.width; f.fullY = box.height; }
+    var face = f.light || f.canvas;
+    face.width = Math.round(f.fullX * ratio); face.height = Math.round(f.fullY * ratio);
     return true;
   }
   // How far a thing is from the middle of the screen: 1 as it comes in at the bottom, 0 in
@@ -126,14 +133,23 @@
   }
   function begin(f) {
     var c = f.ctx;
-    c.setTransform(f.ratio, 0, 0, f.ratio, 0, 0);
+    c.setTransform(f.ratio, 0, 0, f.ratio, f.padX * f.ratio, f.padY * f.ratio);
     c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
-    c.clearRect(0, 0, f.wide, f.high);
+    c.clearRect(-f.padX - 1, -f.padY - 1, f.fullX + 2, f.fullY + 2);
     c.globalCompositeOperation = 'lighter';
   }
-  function field(canvas) {
-    var ctx = canvas && canvas.getContext && canvas.getContext('2d');
-    return ctx && glow.ink ? { canvas: canvas, ctx: ctx, seen: true, met: !('IntersectionObserver' in window), up: 0, clock: 0 } : null;
+  // With `open`, a frame takes the canvas's place on the page and the canvas lies over it, larger,
+  // so nothing near a picture's edge is cut off. Everything is still measured by the frame.
+  function field(canvas, open) {
+    var ctx = canvas && canvas.getContext && canvas.getContext('2d'), light;
+    if (ctx && glow.ink && open) {
+      light = canvas; canvas = document.createElement('div');
+      canvas.className = light.className; canvas.setAttribute('aria-hidden', 'true');
+      if (light.dataset.kind) canvas.dataset.kind = light.dataset.kind;
+      light.parentNode.replaceChild(canvas, light);
+      light.className = 'light'; light.removeAttribute('data-kind'); canvas.appendChild(light);
+    }
+    return ctx && glow.ink ? { light: light, canvas: canvas, ctx: ctx, seen: true, met: !('IntersectionObserver' in window), up: 0, clock: 0 } : null;
   }
 
   // ── The hero's picture: every kind of model, talking ─────────────────
@@ -337,7 +353,7 @@
   // ── The map: NICE and the models around it ───────────────────────────
   var graph = document.querySelector('[data-graph]');
   var mapEl = graph && graph.querySelector('.graph-map');
-  var map = graph && field(graph.querySelector('.graph-field'));
+  var map = graph && field(graph.querySelector('.graph-field'), true);
   var askEl = graph && graph.querySelector('[data-log-ask]');
   var stepsEl = graph && graph.querySelector('[data-log-steps]');
   var nameEl = graph && graph.querySelector('.core-name');
@@ -1447,8 +1463,9 @@
   logos.src = '/assets/app-logos-2.svg';
   var pics = [];
   document.querySelectorAll('.pic[data-kind]').forEach(function (canvas, n) {
-    var f = field(canvas), kind = DRAW[canvas.dataset.kind];
-    if (!f || !kind) return;
+    var kind = DRAW[canvas.dataset.kind], f = kind && field(canvas, canvas.dataset.kind !== 'rise');
+    if (!f) return;
+    canvas = f.canvas;
     f.kind = kind; f.data = kind.build(seeded(20261230 + n)); f.soft = canvas.dataset.kind === 'rise'; f.small = canvas.classList.contains('pic-small') || canvas.classList.contains('pic-ask'); f.mini = canvas.classList.contains('pic-mini'); f.ask = canvas.classList.contains('pic-ask'); f.wait = 0; f.poke = 1;
     // Point at a reason or a question, and a spark runs round its picture.
     if (f.ask && !still) canvas.parentNode.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse' && f.poke >= 1 && f.up >= 1) f.poke = 0; });

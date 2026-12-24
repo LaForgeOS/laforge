@@ -72,7 +72,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--text); outline-
 
 /* ── Frame ─────────────────────────────────────────────────────────── */
 main, .foot { width: var(--page); margin: 0 auto; }
-main { overflow-x: clip; }
+/* Light may reach past main into the page's margins; only the edge of the page cuts it. The rule on html keeps body's its own. */
+html, body { overflow-x: clip; }
 
 
 /* ── Header: the lockup, six links and two buttons ─────────────────── */
@@ -409,6 +410,9 @@ main > section + section { margin-top: var(--gap); }
 .feature .apps { margin-top: 26px; font-size: 15px; letter-spacing: 0; font-weight: 400; gap: 4px 16px; color: var(--mist); }
 .feature .apps li:nth-child(even) { color: var(--mist); }
 .pic { display: block; width: 100%; aspect-ratio: 3 / 2; }
+/* home.js lays each picture's canvas over a frame this size, larger, so its light isn't cut at the edge. */
+div.pic { position: relative; }
+.light { position: absolute; display: block; max-width: none; pointer-events: none; }
 .feature .graph { margin: 0; display: grid; justify-items: center; gap: 8px; }
 .feature .log { width: 100%; }
 .pricing > h2 { margin-bottom: clamp(32px, 4vw, 56px); }
@@ -815,8 +819,6 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
   .faq .powers h3 { font-size: 22px; }
   .faq .powers p { grid-column: 2; margin-top: 12px; }
 }
-/* Their glow reaches a little into the page's margin, where main would cut it. Nothing else on this page is wider than main. */
-main:has(.pic-ask) { overflow-x: visible; }
 @media (max-width: 980px) {
   .rows > li { grid-template-columns: 56px minmax(0, 1fr); gap: 8px 28px; }
   .rows > li > p { grid-column: 2; grid-row: 3; }
