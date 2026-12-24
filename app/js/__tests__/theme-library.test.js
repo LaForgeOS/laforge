@@ -174,6 +174,23 @@ describe('sharing one', () => {
     expect($('#te-share').textContent).toBe('Share to the library');
   });
 
+  it('leaves the library when its maker deletes it, or stays in both', async () => {
+    State.set('user', { id: 'u3', email: 'c@x.test' });
+    db.library_themes_mine = () => [{ local_id: 'my-skiff', state: 'accepted', note: '', no: 109, made_by: 'Bo', theme: theme('Skiff'), live: theme('Skiff') }];
+    await start();
+    $('#te-delete').click();
+    db.library_theme_unshare = fail('X', 'down');
+    await tick(12);
+    expect(Confirm.ask.mock.calls[0][0].message).toContain('It leaves the library too');
+    expect(CustomThemes.list()).toHaveLength(1);
+    expect(Notify.toast).toHaveBeenCalledWith('Not deleted', 'It could not be taken out. Try again.');
+    db.library_theme_unshare = () => null;
+    $('#te-delete').click();
+    await tick(12);
+    expect(calls.filter(c => c[0] === 'library_theme_unshare').at(-1)[1]).toEqual({ p_local_id: 'my-skiff' });
+    expect(CustomThemes.list()).toHaveLength(0);
+  });
+
   it("shows the database's own reason, and keeps one hard to read at home", async () => {
     State.set('user', { id: 'u2', email: 'b@x.test' });
     await start();
