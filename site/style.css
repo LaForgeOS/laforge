@@ -821,3 +821,9 @@ main:has(.pic-ask) { overflow-x: visible; }
 }
 /* Its closing picture, over the last line. */
 .pic-yours { aspect-ratio: auto; height: clamp(220px, 27vw, 340px); margin-bottom: clamp(16px, 2.4vw, 32px); }
+/* The windows and the themes' stage turn in space as they pass (home.js sets rotate). */
+.feature { perspective: 1100px; }
+.js .term, .js .log, .js .themes-stage { will-change: rotate; }
+.hero-copy { transform-origin: 50% 30%; }
+/* A faint sheen crosses each window as it turns, as on glass. */
+.js .feature .term, .js .feature .log { background: linear-gradient(105deg, transparent 34%, rgba(200, 205, 255, .075) 48%, rgba(200, 205, 255, .03) 56%, transparent 68%) var(--sheen, 50%) 0 / 260% 100% no-repeat, rgba(255, 255, 255, .015); }
