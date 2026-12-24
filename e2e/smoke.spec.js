@@ -226,6 +226,26 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.themes-change')).toHaveCount(1);
     await card.locator('.themes-change').click();
     await expect(page.locator('.te-name')).toHaveValue('Harbor');
+    // Its code: the same theme, a part of the app, a reactor and its words.
+    await page.locator('[data-side="code"]').click();
+    const src = page.locator('#te-src');
+    await expect(src).toHaveValue(/--accent: #f2a65a;/);
+    await src.fill((await src.inputValue()).replace('#f2a65a', '#ff7755') + '\n.theme .prompt { border: 2px dashed var(--accent); }\n');
+    await expect(page.locator('.te-app-prompt')).toHaveCSS('border-top-style', 'dashed');
+    await page.locator('[data-file="drawing"]').click();
+    await page.locator('#te-draw').click();
+    await expect(page.locator('#te-stage .tc-own')).toBeVisible();
+    await page.locator('[data-file="words"]').click();
+    await src.fill('assistant: Skipper\ngreeting: Welcome aboard');
+    await expect(page.locator('.te-app-hello')).toHaveText('Welcome aboard');
+    await page.locator('#te-save').click();
+    await page.evaluate(() => Router.navigate('#/'));
+    await expect(page.locator('.nc-greeting')).toContainText('Welcome aboard');
+    await expect(page.locator('#nc-input')).toHaveAttribute('placeholder', 'Ask Skipper…');
+    await expect(page.locator('#nc-prompt')).toHaveCSS('border-top-color', 'rgb(255, 119, 85)');
+    await expect(page.locator('#nc-prompt')).toHaveCSS('border-top-style', 'dashed');
+    await page.goBack();
+    await page.locator('[data-side="design"]').click();
     // Its card, with a picture of the user's own.
     await page.locator('[data-tab="card"]').click();
     await page.locator('[data-pattern="rays"]').click();

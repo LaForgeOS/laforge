@@ -184,6 +184,14 @@ const Theme = (() => {
   let _hadFonts = false;  // whether the theme now on has fonts of its own
   let _put = [];  // the variables the theme now on set, for the next to clear
 
+  function _wearCss(root, css) {
+    let el = document.getElementById('theme-own-css');
+    root.toggleAttribute('data-own', !!css);
+    if (!css) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('style'); el.id = 'theme-own-css'; document.head.appendChild(el); }
+    el.textContent = css;
+  }
+
   function set(name) {
     const t = getTheme(name);
     if (!t) return;
@@ -217,6 +225,8 @@ const Theme = (() => {
     _put = Object.keys(put);
     // One someone made may color the menu, which each theme's styles color their own way.
     root.toggleAttribute('data-menu', !!put['--menu-bg']);
+    // What was written for its parts on the editor's Code side (ThemeCode).
+    _wearCss(root, t.css || '');
     localStorage.setItem(_K_THEME, name);
     // Activate theme-specific assets
     MatrixRain.toggle(look === 'matrix');
@@ -283,7 +293,8 @@ const Theme = (() => {
   }
 
   function _applyThemeLabels(themeId) {
-    if (themeId === _activeLabelTheme) return;
+    // One of the user's own may have been given other words since.
+    if (themeId === _activeLabelTheme && !(getTheme(themeId) || {}).custom) return;
     // Revert the previously active theme's swap (if any) before applying
     // the new one — otherwise prior text stays JARVISified after a swap.
     if (_activeLabelTheme) {
@@ -1231,17 +1242,17 @@ const NICE = (() => {
     _closeShipMenu();
     el.innerHTML = `${_conductorLinkHTML()}
       <section class="side-group${_folded('projects') ? '' : ' is-open'}" aria-labelledby="side-group-projects">
-        ${_groupHdr('projects', 'Projects', { add: { kind: 'project', label: 'New project' } })}
+        ${_groupHdr('projects', Terminology.named('project', true), { add: { kind: 'project', label: 'New ' + Terminology.named('project').toLowerCase() } })}
         <div class="side-group-list" id="side-group-projects-list"${_folded('projects') ? ' hidden' : ''}>
         ${projects.map(p => _projectRowHTML(p, false) + ChatStore.chats(p.id).map(c => _chatRowHTML(c, true)).join('')).join('')}
-        ${projects.length ? '' : '<p class="side-empty">No projects yet</p>'}
+        ${projects.length ? '' : `<p class="side-empty">No ${Utils.esc(Terminology.named('project', true).toLowerCase())} yet</p>`}
         </div>
       </section>
       <section class="side-group${_folded('chats') ? '' : ' is-open'}" aria-labelledby="side-group-chats">
-        ${_groupHdr('chats', 'Chats', { add: { kind: 'chat', label: 'New chat' } })}
+        ${_groupHdr('chats', Terminology.named('chat', true), { add: { kind: 'chat', label: 'New ' + Terminology.named('chat').toLowerCase() } })}
         <div class="side-group-list" id="side-group-chats-list"${_folded('chats') ? ' hidden' : ''}>
         ${loose.map(c => _chatRowHTML(c, false)).join('')}
-        ${loose.length ? '' : '<p class="side-empty">No chats yet</p>'}
+        ${loose.length ? '' : `<p class="side-empty">No ${Utils.esc(Terminology.named('chat', true).toLowerCase())} yet</p>`}
         </div>
       </section>${_archivedHTML()}`;
     if (refocus) el.querySelector(`.side-ship-more[data-project="${CSS.escape(refocus)}"], .side-ship-more[data-chat="${CSS.escape(refocus)}"]`)?.focus();

@@ -2,8 +2,8 @@
    La Forge — the themes people make
    Ours (Theme.THEMES) are never changed. A theme made in the Theme Editor
    starts as a copy of La Forge, light or dark, and keeps only what was
-   changed: a few colors, two fonts, the corners, a reactor, a voice and
-   how its card looks.
+   changed: a few colors, two fonts, the corners, a reactor, a voice, how
+   its card looks, and what was written on the editor's Code side.
    build() lays those over the theme it came from and gives an entry like
    the ones in Theme.THEMES, so the rest of the app needn't know which of
    the two it has. Kept on this device (Utils.KEYS.myThemes).
@@ -11,7 +11,9 @@
    Everything read back is checked value by value: it may come from an
    file someone else made. Only hex colors, font names, sizes, names from
    our own lists and a picture held in the file itself get through, never
-   code or an address to load something from.
+   an address to load something from. The code is kept as it was written
+   and only ever shown in the editor: what the app uses is what ThemeCode
+   read in it.
 ═══════════════════════════════════════════════════════════════════ */
 
 const CustomThemes = (() => {
@@ -22,6 +24,8 @@ const CustomThemes = (() => {
   const STARTS = ['nice', 'nice-dark'];
   // The reactors on offer, by the theme each is from. 'nice' is La Forge's.
   const REACTORS = ['nice', 'office', 'hal-9000', 'grid', 'matrix', 'lcars', 'jarvis', 'cyberpunk', 'rx-78-2', '16bit'];
+  // The one drawn on the Code side.
+  const OWN = 'own';
   // What a card's frame can be worked in, and its foil. The first of each
   // is what a card has until another is picked.
   const FRAMES = [['brushed', 'Brushed'], ['plain', 'Plain'], ['rings', 'Rings'], ['ruled', 'Ruled'], ['dots', 'Dots'], ['grid', 'Grid'],
@@ -99,6 +103,9 @@ const CustomThemes = (() => {
     return Object.keys(c).length ? c : null;
   }
 
+  // A file of the Code side: text, no longer than it may be.
+  const _source = (v, max) => typeof v === 'string' && v.trim() && v.length <= max ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '') : '';
+
   /** A theme with only what may be in one, or null when it isn't one. */
   function clean(raw) {
     if (!_isObj(raw) || !/^my-[a-z0-9-]{3,40}$/.test(raw.id) || !_ours(raw.base)) return null;
@@ -108,7 +115,8 @@ const CustomThemes = (() => {
     if (_isObj(raw.colors)) COLORS.forEach(({ key }) => { const h = _has(raw.colors, key) ? hex(raw.colors[key]) : ''; if (h) t.colors[key] = h; });
     if (_isObj(raw.fonts)) ['h', 'b'].forEach(k => { const f = Font.parse(raw.fonts[k]); if (f) t.fonts[k] = f; });
     if (Number.isFinite(raw.radius)) t.radius = Math.max(0, Math.min(RADIUS_MAX, Math.round(raw.radius)));
-    if (REACTORS.includes(raw.reactor)) t.reactor = raw.reactor;
+    Object.entries(ThemeCode.MAX).forEach(([k, max]) => { const s = _source(raw[k], max); if (s) t[k] = s; });
+    if (REACTORS.includes(raw.reactor) || (raw.reactor === OWN && t.drawing)) t.reactor = raw.reactor;
     if (typeof raw.voice === 'string' && /^[\w][\w .'-]{0,59}$/.test(raw.voice)) t.voice = raw.voice;
     const card = _card(raw.card);
     if (card) t.card = card;
@@ -238,15 +246,59 @@ const CustomThemes = (() => {
     return Object.assign(v, t.extra);
   }
 
+  // Each of the code's values as it is in the theme, for var().
+  function _named(t, c) {
+    const now = { '--radius': (t.radius === undefined ? parseInt(_ours(t.base).data.radius, 10) || 0 : t.radius) + 'px' };
+    Object.entries(ThemeCode.VALUES).forEach(([k, v]) => { if (v.key) now[k] = c[v.key]; });
+    return now;
+  }
+  const _onAccent = (t, c) => _isStart(t.base) ? c.bg : _lum(c.accent) > 0.179 ? '#000000' : '#ffffff';
+
+  /* ── The Styles file ─────────────────────────────────────────────
+     Its .theme { } says what the Design side does, so each follows the
+     other. The rest of it is only there. */
+  const _fontOf = (t, k) => t.fonts[k] || Font.parse(_ours(t.base).data.fonts['--font-' + k]) || "'Inter', sans-serif";
+  /** The file with the theme's values as they are now. */
+  function styles(t) {
+    const now = _named(t, colors(t));
+    const main = ['bg', 'panel', 'text', 'accent', 'line'];
+    const wanted = Object.entries(ThemeCode.VALUES).map(([name, v]) => v.key ? [name, now[name], main.includes(v.key) && !t.css || !!t.colors[v.key]]
+      : v.font ? [name, _fontOf(t, v.font), !t.css || !!t.fonts[v.font]] : [name, now[name], !t.css || t.radius !== undefined]);
+    return ThemeCode.withValues(t.css || `/* ${t.name.replace(/\*\//g, '')}, from ${_ours(t.base).name}${t.base === 'nice' ? ' light' : t.base.endsWith('-dark') ? ' dark' : ''} */\n.theme {\n}\n`, wanted);
+  }
+  /** Takes the file as it was typed. A value left out is the base's again,
+   *  and one that says what the theme has anyway isn't picked. */
+  function setStyles(t, src) {
+    const { values } = ThemeCode.styles(src), had = colors(t), drop = [];
+    Object.entries(ThemeCode.VALUES).forEach(([name, v]) => {
+      const said = values[name];
+      if (said && said.value === null) return;
+      if (v.key) {
+        if (!said) { delete t.colors[v.key]; return; }
+        if (said.value === had[v.key]) return;
+        t.colors[v.key] = said.value;
+        drop.push(...COLORS.find(c => c.key === v.key).sets);
+      } else if (v.font) {
+        if (!said) delete t.fonts[v.font];
+        else if (said.value !== _fontOf(t, v.font)) t.fonts[v.font] = said.value;
+      } else if (!said) delete t.radius;
+      else if (said.value + 'px' !== _named(t, had)['--radius']) { t.radius = said.value; drop.push('--card-radius', '--btn-radius', '--prompt-radius'); }
+    });
+    if (t.extra) { drop.forEach(k => { delete t.extra[k]; }); if (!Object.keys(t.extra).length) delete t.extra; }
+    t.css = src;
+  }
+
   /** The theme as the app takes one: an entry like those in Theme.THEMES. */
   function build(t) {
-    const base = _ours(t.base), start = _isStart(t.base), c = colors(t);
+    const base = _ours(t.base), start = _isStart(t.base), c = colors(t), now = _named(t, c);
+    const css = t.css ? ThemeCode.styles(t.css).rules : [], words = t.words ? ThemeCode.words(t.words) : null;
     const own = {};
     if (t.fonts.h) { own['--font-h'] = t.fonts.h; own['--font-d'] = t.fonts.h; }
     if (t.fonts.b) own['--font-b'] = t.fonts.b;
     // Whose reactor it has: its base's, unless another was picked.
     // The Office's comes in light and dark, and goes by the background.
-    let from = t.reactor || (start ? 'nice' : t.base);
+    const drawn = t.reactor === OWN && t.drawing ? ThemeCode.drawing(t.drawing).html(now) : '';
+    let from = drawn || !t.reactor || t.reactor === OWN ? (start ? 'nice' : t.base) : t.reactor;
     if (from === 'office' && isDark(c.bg)) from = 'office-dark';
     const reactor = _ours(from).reactor;
     return {
@@ -255,7 +307,13 @@ const CustomThemes = (() => {
       // Which of our styles it wears. La Forge's two differ in shadows and
       // the like, so a light copy given a dark background wears the dark ones.
       look: start ? (isDark(c.bg) ? 'nice-dark' : 'nice') : t.base,
-      persona: base.persona, chips: base.chips, copy: base.copy,
+      persona: words && words.assistant ? { ...base.persona, name: words.assistant } : base.persona, chips: base.chips,
+      copy: words && words.assistant ? { ...base.copy, placeholders: { 'Ask NICE\u2026': `Ask ${words.assistant}\u2026`, 'Ask NICE...': `Ask ${words.assistant}...` } } : base.copy,
+      greeting: words ? words.greeting : '',
+      nouns: words ? words.nouns : null,
+      // What its Styles file does to the parts of the app, and of the preview.
+      css: css.length ? ThemeCode.css(css, now, 'app') : '',
+      viewCss: css.length ? ThemeCode.css(css, now, 'view') : '',
       accent: c.accent, preview: [c.bg, c.accent, c.panel],
       data: { colors: _vars(t, c), fonts: { ...base.data.fonts, ...own }, radius: t.radius === undefined ? base.data.radius : t.radius + 'px' },
       ownFonts: own,
@@ -264,8 +322,17 @@ const CustomThemes = (() => {
       // Another theme's reactor is drawn under that theme's name and colors.
       reactorFrom: from === (start ? 'nice' : t.base) ? '' : from,
       card: t.card || null,
-      reactor: reactor ? { html: () => reactor.html() } : undefined,
+      reactor: drawn ? { html: () => drawn } : reactor ? { html: () => reactor.html() } : undefined,
     };
+  }
+
+  // The parts the code colors, each with the least its words stand out.
+  const PART_NAMES = { page: 'page', menu: 'menu', 'menu-item': 'menu', nice: "NICE's button", prompt: 'prompt bar', send: 'round button', message: 'messages', reply: 'page', heading: 'page', link: 'page' };
+  function _parts(t, c) {
+    const rules = t.css ? ThemeCode.styles(t.css).rules : [];
+    if (!rules.length) return [];
+    return ThemeCode.pairs(rules, _named(t, c), { ...c, onAccent: _onAccent(t, c), ...(_isStart(t.base) ? { open: c.accent, openInk: c.bg } : { open: c.panel, openInk: c.text }) }).map(({ part, inks, grounds }) =>
+      ({ part, least: Math.min(...grounds.map((g, i) => contrast(inks[i] || inks[0], g))) }));
   }
 
   /** What makes it hard to use, in words, or ''. */
@@ -273,11 +340,13 @@ const CustomThemes = (() => {
     const c = colors(t);
     const on = [['bg', 'background'], ['panel', 'panels'], ['menu', 'menu']].filter(([k]) => contrast(c.text, c[k]) < 4.5).map(([, name]) => name);
     if (on.length) return `Text is hard to read on the ${on.length > 1 ? on.slice(0, -1).join(', ') + ' and ' + on.at(-1) : on[0]}.`;
+    const hard = [...new Set(_parts(t, c).filter(p => p.least < (p.part === 'send' ? 3 : 4.5)).map(p => PART_NAMES[p.part]))];
+    if (hard.length) return `Words are hard to read on the ${hard.join(', ').replace(/, ([^,]*)$/, ' and $1')}.`.replace("the NICE's", "NICE's");
     if (contrast(c.accent, c.bg) < 3) return 'The accent is hard to see on the background.';
     return '';
   }
   // Text so close to what is behind it that the way back can't be read.
-  const _unreadable = (t) => { const c = colors(t); return ['bg', 'panel', 'menu'].some(k => contrast(c.text, c[k]) < 2); };
+  const _unreadable = (t) => { const c = colors(t); return ['bg', 'panel', 'menu'].some(k => contrast(c.text, c[k]) < 2) || _parts(t, c).some(p => p.least < 2); };
 
   /* ── Putting one on ──────────────────────────────────────────── */
   /* One that can't be read asks, in colors of its own, whether to keep it,
@@ -388,5 +457,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { COLORS, FRAMES, FOILS, PICTURE_MAX, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
+  return { OWN, styles, setStyles, COLORS, FRAMES, FOILS, PICTURE_MAX, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
 })();

@@ -61,6 +61,14 @@ const Terminology = (() => {
     return (typeof localStorage !== 'undefined' ? localStorage.getItem((typeof Utils !== 'undefined' && Utils.KEYS && Utils.KEYS.theme) || 'ns-theme') : null) || 'nice';
   }
 
+  // The words written for a theme on the Theme Editor's Code side.
+  // `noun` is 'project' or 'chat'. A theme that says nothing has our words.
+  function named(noun, plural) {
+    const t = typeof Theme !== 'undefined' && Theme.getTheme && Theme.current ? Theme.getTheme(Theme.current()) : null;
+    const both = (t && t.nouns && t.nouns[noun]) || { project: ['Project', 'Projects'], chat: ['Chat', 'Chats'] }[noun];
+    return both[plural ? 1 : 0];
+  }
+
   function _resolve(noun, themeId) {
     const themeDict = NOUNS[themeId];
     const defaults  = NOUNS.default;
@@ -129,7 +137,7 @@ const Terminology = (() => {
     return NOUNS[opts.theme || _activeTheme()] === SCIFI ? scifi : plain;
   }
 
-  return { label, article, pick, applyDOM, NOUNS };
+  return { label, named, article, pick, applyDOM, NOUNS };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Terminology;
