@@ -111,6 +111,19 @@
     window.addEventListener('pointermove', function (e) { glance.tx = e.clientX / window.innerWidth * 2 - 1; glance.ty = e.clientY / window.innerHeight * 2 - 1; }, { passive: true });
     document.documentElement.addEventListener('pointerleave', function () { glance.tx = glance.ty = 0; });
   }
+  // Where a picture has words over it: each line of text's box, on the canvas. Drifting lights
+  // dim there, so none is taken for a full stop.
+  function readWords(f, els) {
+    var box = f.canvas.getBoundingClientRect(); f.words = [];
+    [].forEach.call(els, function (el) {
+      var range = document.createRange(); range.selectNodeContents(el);
+      [].forEach.call(range.getClientRects(), function (b) { if (b.width > 2) f.words.push([b.left - box.left, b.top - box.top, b.right - box.left, b.bottom - box.top]); });
+    });
+  }
+  function clearOf(f, x, y) {
+    for (var w = 0, near = 99; w < f.words.length; w++) { var b = f.words[w]; near = Math.min(near, Math.max(b[0] - x, x - b[2], b[1] - y, y - b[3])); }
+    return 0.06 + 0.94 * smooth((near - 2) / 16);
+  }
   function begin(f) {
     var c = f.ctx;
     c.setTransform(f.ratio, 0, 0, f.ratio, 0, 0);
@@ -145,6 +158,7 @@
     if (!forge || !fit(forge)) return;
     // The words are measured where they stand at the top of the page.
     if (copy) { copy.style.scale = copy.style.translate = 'none'; forge.sunk = ''; }
+    readWords(forge, copy ? copy.querySelectorAll('h1, p, a') : []);
     // One light to each cell of a grid, placed anywhere inside its cell:
     // even over the picture, with no rows to see.
     var r = seeded(20261221), cell = Math.max(46, Math.min(68, forge.wide / 22));
@@ -159,12 +173,18 @@
     }
     // The arch, centred on the headline and reaching up to under the bar.
     var box = forge.canvas.getBoundingClientRect(), h = title ? title.getBoundingClientRect() : box;
-    var phone = forge.wide < 620, mx = forge.wide / 2, my = (phone ? h.top - 10 : h.top + h.height / 2) - box.top;
-    var rx = Math.min(forge.wide * 0.42, 600), ry = Math.max(phone ? 60 : 120, my - (phone ? 88 : 104));
+    var phone = forge.wide < 620, mx = forge.wide / 2, my = (phone ? h.top - 27 : h.top + h.height / 2) - box.top;
+    var rx = Math.min(forge.wide * 0.42, 600), ry = Math.max(phone ? 38 : 120, my - (phone ? 89 : 104));
     forge.unit = Math.max(0.62, Math.min(1.15, forge.wide / 1200));
     forge.dim = phone ? 0.6 : 1;
+    // On a phone the arch is flat, so equal angles would crowd its feet: equal lengths of curve instead.
+    var even = [], long = [0], s1;
+    if (phone) {
+      for (s1 = 1; s1 <= 180; s1++) long.push(long[s1 - 1] + Math.hypot(rx * Math.sin((s1 - 0.5) * Math.PI / 180), ry * Math.cos((s1 - 0.5) * Math.PI / 180)));
+      for (i = 0, s1 = 0; i < KINDS.length; i++) { while (s1 < 180 && long[s1] < long[180] * i / (KINDS.length - 1)) s1++; even.push(180 - s1); }
+    }
     forge.nodes = KINDS.map(function (k, n) {
-      var a = (phone ? 186 - n * 192 / (KINDS.length - 1) : 205 - n * 230 / (KINDS.length - 1)) * Math.PI / 180;
+      var a = (phone ? even[n] : 205 - n * 230 / (KINDS.length - 1)) * Math.PI / 180;
       return { x: mx + Math.cos(a) * rx, y: my - Math.sin(a) * ry, local: k[0] === 'local', open: k[1] === 'open', heat: 0, turn: r() * TURN, hit: 0, born: (4 - Math.abs(n - 4)) * 170 + 150 };
     });
     // Every model has a line to the next few along the arch, and some reach
@@ -238,14 +258,16 @@
       // Each one fades in at the bottom and out at the top, so none pops.
       var edge = Math.min(1, y * 7, (1 - y) * 7);
       var ds = 1 - d.deep / forge.far; level = d.deep;
-      stamp(c, forge.ox + (x - forge.ox) * ds, forge.oy + (y * forge.high - forge.oy) * ds, d.size, (0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.0008 + d.beat))) * edge * smooth(age / 1600), d.name);
+      var dx0 = forge.ox + (x - forge.ox) * ds, dy0 = forge.oy + (y * forge.high - forge.oy) * ds; spot(dx0, dy0);
+      stamp(c, dx0, dy0, d.size, clearOf(forge, seenAt.x, seenAt.y - 54 * fly) * (0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.0008 + d.beat))) * edge * smooth(age / 1600), d.name);
     }
 
     // The lines, in dots.
     for (i = 0; i < forge.links.length; i++) {
       var l = forge.links[i], dots = Math.max(8, Math.round(l.len / 15)), run = (age - Math.max(l.a.born, l.b.born) - 250) / 1100;
       if (run <= 0) continue;
-      for (k = 1; k < dots; k++) { var laid = clamp((run * 1.25 - k / dots) * 5); if (!laid) break; p = curve(l, k / dots); level = p[2]; stamp(c, p[0], p[1], 3.2 * u + 1, (0.13 + 0.09 * Math.sin(k * 0.55 - now * 0.0016 + i * 1.3)) * dim * laid, 'ink'); }
+      var trim = Math.min(0.3, 24 * u / l.len);
+      for (k = 1; k < dots; k++) { if (k / dots < trim || k / dots > 1 - trim) continue; var laid = clamp((run * 1.25 - k / dots) * 5); if (!laid) break; p = curve(l, k / dots); level = p[2]; stamp(c, p[0], p[1], 3.2 * u + 1, (0.13 + 0.09 * Math.sin(k * 0.55 - now * 0.0016 + i * 1.3)) * dim * laid, 'ink'); }
     }
 
     // Light on its way from one model to another.
@@ -261,6 +283,7 @@
         var q = done - k * 0.022;
         if (q < 0 || q > 1) continue;
         var e = q < 0.5 ? 2 * q * q : 1 - Math.pow(-2 * q + 2, 2) / 2;
+        var shy = Math.min(0.3, 22 * u / pk.l.len); e = shy + e * (1 - 2 * shy);
         p = curve(pk.l, pk.back ? 1 - e : e); level = p[2];
         if (!k) { stamp(c, p[0], p[1], 46 * u, 0.7 * dim, tone); stamp(c, p[0], p[1], 15 * u, dim, 'ink'); }
         else stamp(c, p[0], p[1], (12 - k * 0.5) * u, 0.75 * (1 - k / 16) * dim, tone);
@@ -323,6 +346,7 @@
   if (map) {
     map.heat = {}; map.on = {}; map.at = {}; map.packets = []; map.beat = -1e9; map.ball = [];
     var roll = seeded(20261222);
+    map.side = {}; map.shown = {};
     // NICE itself: a ball of lights, even over its surface.
     for (var b = 0; b < 230; b++) {
       var by = 1 - roll() * 2, around = roll() * TURN, ring = Math.sqrt(1 - by * by);
@@ -438,9 +462,13 @@
       }
       var half = (wide[id] || 0) / 2 + 3;
       var at = spot(x, y), big = Math.max(0.88, Math.min(map.wide < 560 ? 1 : 1.14, at.s));
-      var lx = Math.max(half, Math.min(map.wide - half, map.wide / 2 + at.x)), ly = map.high / 2 + at.y + (17 * u + 12) * at.s;
+      // Over the top a name stands above its light, elsewhere below; it fades to change places.
+      var over = Math.sin(a) < (map.side[id] < 0 ? -0.42 : -0.55) ? -1 : 1;
+      if (map.side[id] === undefined || still) { map.side[id] = over; map.shown[id] = 1; }
+      if (map.side[id] !== over) { map.shown[id] -= (dt || 0) / 260; if (map.shown[id] <= 0) { map.side[id] = over; map.shown[id] = 0; } } else map.shown[id] = Math.min(1, map.shown[id] + (dt || 0) / 260);
+      var lx = Math.max(half, Math.min(map.wide - half, map.wide / 2 + at.x)), ly = map.high / 2 + at.y + (map.side[id] > 0 ? 17 * u + 12 : -(15 * u + 12 + 9 * clamp((-Math.sin(a) - 0.72) / 0.26))) * at.s;
       el.style.transform = 'translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px) translate(-50%,-50%) scale(' + big.toFixed(3) + ')';
-      el.style.opacity = ((0.5 + 0.5 * dim) * veil).toFixed(2);
+      el.style.opacity = ((0.5 + 0.5 * dim) * veil * smooth(map.shown[id])).toFixed(2);
     }
 
     // Work on its way: a head of light with a tail, along a curve.
@@ -1048,9 +1076,11 @@
       build: function () { return null; },
       paint: function (c, d, now, u, f) {
         var X = -f.wide / 2 / u + 8, A = X + 6, B = X + 122, k, t = (now / 2600) % 1, go = smooth(Math.sin((t - 0.38) * TURN) * 0.75 + 0.5);
-        dots(c, A, 0, B, 0, 16, u, 3, 0.25, 'ink');
+        dots(c, A + 16, 0, B - 16, 0, 13, u, 3, 0.25, 'ink');
         var leg = (t < 0.5 ? t * 2 : t * 2 - 1) * DRAINED;
-        comet(c, t < 0.5 ? A : B, 0, (A + B) / 2, -14, t < 0.5 ? B : A, 0, leg, u, t < 0.5 ? 'mint' : 'lilac', 0, 60, 0);
+        var A1 = A + 13, B1 = B - 13, home = leg > 1 ? Math.exp(-(leg - 1) * 7) * clamp((leg - 1) * 30) : 0;
+        if (home > 0.02) { stamp(c, (t < 0.5 ? B1 : A1) * u, 0, 38 * u, 0.8 * home, t < 0.5 ? 'mint' : 'lilac'); }
+        comet(c, t < 0.5 ? A1 : B1, 0, (A + B) / 2, -14, t < 0.5 ? B1 : A1, 0, leg, u, t < 0.5 ? 'mint' : 'lilac', 0, 60, 0);
         stamp(c, A * u, 0, 44 * u, 0.5 + 0.3 * (1 - go), 'mint'); stamp(c, B * u, 0, 44 * u, 0.5 + 0.3 * go, 'lilac');
         for (k = 0; k < 16; k++) { var a = k * TURN / 16; stamp(c, (A + Math.cos(a) * 11) * u, Math.sin(a) * 11 * u, 3.6 * u + 0.6, 0.85, 'mint'); stamp(c, (B + Math.cos(a) * 11) * u, Math.sin(a) * 11 * u, 3.6 * u + 0.6, 0.85, 'lilac'); }
         stamp(c, A * u, 0, 9 * u, 1, 'ink'); stamp(c, B * u, 0, 9 * u, 1, 'ink');
@@ -1102,6 +1132,7 @@
       build: function (r) { var out = []; for (var i = 0; i < 70; i++) out.push([r(), r(), 0.4 + r() * 0.9, r() * TURN, r()]); return out; },
       paint: function (c, d, now, u, f) {
         var W = f.wide / 2, H = f.high / 2, i, k;
+        if (f.readAt !== f.wide + '/' + f.high) { f.readAt = f.wide + '/' + f.high; readWords(f, document.querySelectorAll('.final h2, .final .step-name, .final .actions a')); }
         stamp(c, 0, H, Math.min(f.wide * 1.3, 1500), 0.3, 'lilac'); stamp(c, 0, H, Math.min(f.wide * 0.7, 800), 0.26, 'sky');
         // The horizon: the top of a very wide circle, in lights.
         var RAD = Math.max(f.wide * 3, 2400), n = Math.round(f.wide / 9);
@@ -1117,7 +1148,8 @@
         var lift = follow(f, 16);
         for (i = 0; i < d.length; i++) {
           var m = d[i], up = (((m[1] + (still ? 0 : now * 0.00003) * m[2]) % 1) + 1) % 1, edge = Math.min(1, up * 6, (1 - up) * 3);
-          stamp(c, (m[0] - 0.5) * 2 * W + Math.sin(now * 0.0004 + m[3]) * 8, H - 100 - up * (f.high - 110) + lift * 130 * (m[2] - 0.7), 3 + m[2] * 4, (0.16 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.001 + m[3]))) * edge, m[4] < 0.7 ? 'ink' : m[4] < 0.85 ? 'lilac' : 'sky');
+          var mx0 = (m[0] - 0.5) * 2 * W + Math.sin(now * 0.0004 + m[3]) * 8, my0 = H - 100 - up * (f.high - 110) + lift * 130 * (m[2] - 0.7);
+          stamp(c, mx0, my0, 3 + m[2] * 4, clearOf(f, mx0 + W, my0 + H) * (0.16 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.001 + m[3]))) * edge, m[4] < 0.7 ? 'ink' : m[4] < 0.85 ? 'lilac' : 'sky');
         }
       }
     }
@@ -1127,7 +1159,7 @@
     conduct: {
       build: function (r) { var ball = [], i; for (i = 0; i < 46; i++) { var a = r() * TURN, d = Math.sqrt(r()) * 40; var h = 1 - 2 * r(), w = Math.sqrt(1 - h * h) * 40; ball.push([Math.cos(a) * w, h * 40, r(), r() * TURN, Math.sin(a) * w]); } return ball; },
       paint: function (c, ball, now, u) {
-        var k, i, RX = 190, RY = 112, tones = ['lilac', 'sky', 'mint', 'mint', 'lilac', 'sky', 'mint', 'sky'], turn = now / 1500, who = Math.floor(turn) * 3 % 8, part = turn % 1, spin = still ? 0 : now * 0.00006;
+        var k, i, RX = 172, RY = 92, tones = ['lilac', 'sky', 'mint', 'mint', 'lilac', 'sky', 'mint', 'sky'], turn = now / 1500, who = Math.floor(turn) * 3 % 8, part = turn % 1, spin = still ? 0 : now * 0.00006;
         pool(c, u, 0.3, 'lilac');
         for (k = 0; k < 90; k++) { var o = k * TURN / 90; level = Math.sin(o) * 110 * u; stamp(c, Math.cos(o) * RX * u, Math.sin(o) * RY * u, 3 * u + 0.6, 0.22, 'ink'); if (k % 2) stamp(c, Math.cos(o) * RX * 0.56 * u, Math.sin(o) * RY * 0.56 * u, 2.6 * u + 0.6, 0.16, 'ink'); }
         for (i = 0; i < 8; i++) {
@@ -1149,13 +1181,13 @@
         var L = -200, R = 200, T = -130, B = 130, t = (now % 9000) / 9000, typed = t * 9.4, fade = still ? 1 : clamp((1 - t) * 14), i, k;
         if (still) typed = 9;
         pool(c, u, 0.24, 'lilac');
-        dots(c, L, T, R, T, 50, u, 3, 0.5, 'lilac'); dots(c, L, B, R, B, 50, u, 3, 0.5, 'lilac'); dots(c, L, T, L, B, 32, u, 3, 0.5, 'lilac'); dots(c, R, T, R, B, 32, u, 3, 0.5, 'lilac');
+        dots(c, L, T, R, T, 50, u, 3.8, 0.72, 'lilac'); dots(c, L, B, R, B, 50, u, 3.8, 0.72, 'lilac'); dots(c, L, T, L, B, 32, u, 3.8, 0.72, 'lilac'); dots(c, R, T, R, B, 32, u, 3.8, 0.72, 'lilac');
         dots(c, L, T + 30, R, T + 30, 50, u, 2.2, 0.2, 'lilac');
         stamp(c, (L + 20) * u, (T + 15) * u, 9 * u, 0.7, 'rose'); stamp(c, (L + 38) * u, (T + 15) * u, 9 * u, 0.7, 'warm'); stamp(c, (L + 56) * u, (T + 15) * u, 9 * u, 0.7, 'mint');
         for (i = 0; i < rows.length; i++) {
           var row = rows[i], y = T + 58 + i * 29, got = clamp(typed - i * 1.2), n = Math.round(row[1] * got), x0 = L + 30 + row[0] * 22;
           if (i === 0) stamp(c, (L + 22) * u, y * u, 9 * u, 0.9 * fade, 'lilac');
-          for (k = 0; k < n; k++) stamp(c, (x0 + k * 13) * u, y * u, 8.5 * u + 0.6, 0.9 * fade, row[2]);
+          for (k = 0; k < n; k++) stamp(c, (x0 + k * 13) * u, y * u, 10 * u + 0.6, fade, row[2]);
           if (got > 0 && got < 1) { stamp(c, (x0 + n * 13) * u, y * u, 34 * u, 0.7, row[2]); stamp(c, (x0 + n * 13) * u, y * u, 12 * u, 1, 'ink'); }
           if (i === 6 && got >= 1) stamp(c, (x0 + row[1] * 13 + 30) * u, y * u, (26 + 20 * Math.sin(now * 0.004)) * u, 0.7 * fade, 'mint');
         }
@@ -1593,7 +1625,7 @@
     // The oldest line goes when a fifth comes, and the rest ease up into its place.
     var top = stepsEl.lastElementChild && stepsEl.lastElementChild.getBoundingClientRect().top, kept = stepsEl.lastElementChild;
     stepsEl.appendChild(li);
-    while (stepsEl.children.length > 4) stepsEl.removeChild(stepsEl.firstChild);
+    while (stepsEl.children.length > 4 || (stepsEl.children.length > 1 && stepsEl.scrollHeight > stepsEl.clientHeight + 1)) stepsEl.removeChild(stepsEl.firstChild);
     var by = kept ? top - kept.getBoundingClientRect().top : 0;
     if (Math.abs(by) > 1 && stepsEl.animate) stepsEl.animate({ transform: ['translateY(' + by + 'px)', 'none'] }, { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
