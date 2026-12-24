@@ -377,11 +377,17 @@ const ThemeEditorView = (() => {
   // The card's picture: cut to the shape of its window and made small.
   const PIC_W = 640, PIC_H = 512;
   async function _addPicture(file) {
-    const now = _now, url = URL.createObjectURL(file);
+    const now = _now;
     let made = '';
     try {
       const img = new Image();
-      img.src = url;
+      // Read into the page: the site's policy opens no blob: pictures.
+      img.src = await new Promise((done, fail) => {
+        const r = new FileReader();
+        r.onload = () => done(r.result);
+        r.onerror = fail;
+        r.readAsDataURL(file);
+      });
       await img.decode();
       const fit = Math.max(PIC_W / img.naturalWidth, PIC_H / img.naturalHeight), w = img.naturalWidth * fit, h = img.naturalHeight * fit;
       const canvas = document.createElement('canvas');
@@ -394,7 +400,6 @@ const ThemeEditorView = (() => {
       g.drawImage(img, (PIC_W - w) / 2, (PIC_H - h) / 2, w, h);
       made = [0.85, 0.7, 0.55, 0.4, 0.25].map(q => () => canvas.toDataURL('image/jpeg', q)).reduce((had, make) => had && had.length <= CustomThemes.PICTURE_MAX ? had : make(), '');
     } catch { /* not a picture this browser can open */ }
-    URL.revokeObjectURL(url);
     if (_now !== now) return;
     if (!made || made.length > CustomThemes.PICTURE_MAX) { Notify.toast('That picture could not be opened', 'Try a JPG or a PNG.'); return; }
     now.picture = made;
