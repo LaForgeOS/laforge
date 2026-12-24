@@ -342,6 +342,18 @@ describe('Theme Editor', () => {
       expect(mine()).toMatchObject([{ name: 'Harbor: night/1', colors: { bg: '#0c1a1d' } }]);
       expect(go).toHaveBeenCalledWith('#/theme-editor/' + mine()[0].id);
       expect(Theme.current()).toBe('nice-dark');
+      // From an open theme too, whose changes are kept.
+      const id = begin();
+      type('.te-name', 'Dune');
+      $('#te-open').click();
+      await nextFrame();
+      expect(mine()).toHaveLength(2);
+      const added = mine().find(t => go.mock.lastCall[0].endsWith(t.id));
+      expect(added.name).toBe('Harbor: night/1 2');
+      open(added.id);
+      expect($('.te-name').value).toBe('Harbor: night/1 2');
+      open(id);
+      expect($('.te-name').value).toBe('Dune');
     } finally { URL.createObjectURL = make; URL.revokeObjectURL = drop; HTMLElement.prototype.click = click; go.mockRestore(); }
   });
 

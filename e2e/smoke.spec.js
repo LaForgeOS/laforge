@@ -275,6 +275,9 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.te-name')).toHaveValue('Harbor 2');
     await expect(page.locator('#te-stage .tcg')).toHaveAttribute('data-frame', 'rays');
     await expect(page.locator('#te-stage .tcg-pic')).toBeVisible();
+    // And from the editor itself.
+    await choose('#te-open', { name: 'Harbor theme.json', mimeType: 'application/json', buffer });
+    await expect(page.locator('.te-name')).toHaveValue('Harbor 3');
   });
 
   test('a theme from the library is looked at, added and put on', async ({ page }) => {
