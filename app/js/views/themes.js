@@ -229,22 +229,11 @@ const ThemesView = (() => {
     return [['By', t.by], ['Voice', t.voice && t.voice.label], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
   }
 
-  // The emblems a card can carry in place of the sun or moon.
-  const EMBLEMS = {
-    star: 'M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z',
-    heart: 'M12 20.5C5 15.6 2.8 12.2 2.8 8.9 2.8 6 5 4 7.4 4c1.9 0 3.6 1 4.6 2.8C13 5 14.7 4 16.6 4 19 4 21.2 6 21.2 8.9c0 3.3-2.2 6.7-9.2 11.6z',
-    bolt: 'M13.5 2.5L5 13.5h5.5l-1 8L19 10h-5.8z',
-    flame: 'M12 2.5c.6 3.6 5.8 6 5.8 11.2a5.8 5.8 0 0 1-11.6 0c0-2.2 1-3.9 2.3-5.2.2 1.5.9 2.4 1.8 2.8C9.9 8 10.3 4.6 12 2.5z',
-    leaf: 'M5.3 18C13 20.5 20.5 15 20.5 3.5 10 3.5 4.5 8 4.5 14.5c0 1.3.3 2.5.8 3.5L3 21M5.3 18C8 13.5 11 11 15 9',
-    gem: 'M7 4h10l4 5.5-9 11-9-11zM3 9.5h18M9 9.5l3 11 3-11',
-    crown: 'M3.5 18.5h17L21.5 7l-5.2 4L12 4.5 7.7 11 2.5 7z',
-    drop: 'M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z',
-    note: 'M9 18V5.5l10-2V16M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
-    snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5',
-  };
+  // What a card can carry in place of the sun or moon.
+  const MARKS = CustomThemes.MARKS;
   function emblem(t, key) {
-    return !key || key === 'tone' ? _toneIcon(t) : EMBLEMS[key]
-      ? `<svg class="icon theme-tone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${EMBLEMS[key]}"/></svg>` : '';
+    return !key || key === 'tone' ? _toneIcon(t) : MARKS[key]
+      ? `<svg class="icon theme-tone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${MARKS[key]}"/></svg>` : '';
   }
 
   // The number on its card, the theme's own for good (`no` in Theme.THEMES).
@@ -335,7 +324,7 @@ const ThemesView = (() => {
               ${bare ? '' : `<dl class="tcg-facts">${_facts(t).map(([k, v]) => `<div${k === 'By' ? ' class="is-whole"' : ''}><dt>${k}</dt><dd>${_esc(v)}</dd></div>`).join('')}</dl>${own.line ? `<p class="tcg-line">${_esc(own.line)}</p>` : ''}`}
             </div>
             ${bare ? '' : `<div class="tcg-foot">
-              <span class="tcg-no"><span class="tcg-seal" aria-hidden="true"><svg><use href="#icon-laforge"/></svg></span>${_no(t)}</span>
+              <span class="tcg-no"><span class="tcg-seal" aria-hidden="true"><svg>${CustomThemes.logoArt(t.logo)}</svg></span>${_no(t)}</span>
               <span class="themes-acts">${_action(t, inUse)}</span>
             </div>`}
             ${foil('card')}${foil('frame')}
@@ -436,6 +425,7 @@ const ThemesView = (() => {
           <p>${_esc(many('chat'))}</p><span class="te-app-link is-on">Trip to Lisbon</span><span class="te-app-link">Budget for June</span>
         </div>
         <div class="te-app-chat">
+          <svg class="te-app-logo">${CustomThemes.logoArt(built.logo)}</svg>
           ${hello ? `<h3 class="te-app-hello">${_esc(built.greeting || 'Good morning')}</h3>` : `<div class="te-app-me">Plan two days in Lisbon</div>
           <div class="te-app-reply">
             <h3>Two days in Lisbon</h3>

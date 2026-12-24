@@ -192,6 +192,14 @@ const Theme = (() => {
     el.textContent = css;
   }
 
+  // The mark that opens the menu, where one someone made has its own logo.
+  let _logo = '';
+  function _wearLogo(logo) {
+    if (logo === _logo) return;
+    _logo = logo;
+    document.querySelectorAll('.app-float-mark, .mobile-bar-nice-logo').forEach(svg => { svg.innerHTML = CustomThemes.logoArt(logo); });
+  }
+
   function set(name) {
     const t = getTheme(name);
     if (!t) return;
@@ -227,6 +235,7 @@ const Theme = (() => {
     root.toggleAttribute('data-menu', !!put['--menu-bg']);
     // What was written for its parts on the editor's Code side (ThemeCode).
     _wearCss(root, t.css || '');
+    _wearLogo(t.logo || '');
     localStorage.setItem(_K_THEME, name);
     // Activate theme-specific assets
     MatrixRain.toggle(look === 'matrix');
