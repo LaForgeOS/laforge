@@ -136,7 +136,7 @@ const ThemeEditorView = (() => {
           </section>
           <section>
             <h2 id="te-corners">Corners</h2>
-            <input type="range" class="te-range" id="te-radius" min="0" max="${CustomThemes.RADIUS_MAX}" step="1" aria-labelledby="te-corners">
+            <div class="te-corners"><i aria-hidden="true"></i><input type="range" class="te-range" id="te-radius" min="0" max="${CustomThemes.RADIUS_MAX}" step="1" aria-labelledby="te-corners"><output for="te-radius" aria-hidden="true"></output></div>
           </section>
           <section>
             <h2>Reactor</h2>
@@ -274,6 +274,10 @@ const ThemeEditorView = (() => {
     const range = el.querySelector('#te-radius');
     range.value = parseInt(built.data.radius, 10) || 0;
     range.style.setProperty('--at', range.value / CustomThemes.RADIUS_MAX * 100 + '%');
+    // A corner beside it, as round as the theme's are, and how round that is.
+    range.setAttribute('aria-valuetext', `${range.value} pixels`);
+    range.previousElementSibling.style.borderTopLeftRadius = range.value + 'px';
+    range.nextElementSibling.textContent = `${range.value} px`;
     range.setAttribute('aria-valuetext', range.value + ' pixels');
     _markCore();
     const voice = el.querySelector('#te-voice');
@@ -693,9 +697,9 @@ const ThemeEditorView = (() => {
   }
 
   /* ── The voice list ──────────────────────────────────────────────
-     The free voices made on this device, as on the voice screen. Each is
-     heard as it is picked. They come with their model, fetched when the
-     list is first opened. */
+     The free voices made on this device, as on the voice screen. Each has
+     a button that plays a line in it, picked or not. They come with their
+     model, fetched when the list is first opened. */
   function _voices() {
     const now = _now;
     if (now.voices) return;
@@ -708,7 +712,30 @@ const ThemeEditorView = (() => {
       <p class="font-said" role="status"></p>
       <div class="font-list" role="group" aria-label="Voices"></div>`;
     const list = box.querySelector('.font-list'), said = box.querySelector('.font-said');
-    const row = (value, label, about) => `<button type="button" class="font-row" data-value="${_attr(value)}" aria-pressed="${value === (now.t.voice || '')}"><span class="font-row-name">${_esc(label)}</span>${about ? `<small>${_esc(about)}</small>` : ''}${Utils.icon('check', 'icon-sm')}</button>`;
+    // The voice it has when none is picked: its own start's. One that uses
+    // credit is not played here.
+    const { voice: _picked, ...plain } = now.t;
+    const ours = CustomThemes.build(plain).voice || {};
+    const play = (value, label) => `<button type="button" class="te-hear" data-hear="${_attr(value)}" aria-pressed="false" aria-label="Play ${_attr(label)}">${Utils.icon('play', 'icon-sm')}<i aria-hidden="true"></i></button>`;
+    const row = (value, label, about) => `<div class="te-voice-row">${value || ours.provider === 'phonon' ? play(value, value || ours.label || label) : ''}<button type="button" class="font-row" data-value="${_attr(value)}" aria-pressed="${value === (now.t.voice || '')}"><span class="font-row-name">${_esc(label)}</span>${about ? `<small>${_esc(about)}</small>` : ''}${Utils.icon('check', 'icon-sm')}</button></div>`;
+    // One plays at a time; pressed again, it stops.
+    const hear = (b) => {
+      if (b.getAttribute('aria-pressed') === 'true') { LocalVoice.stop(); return; }
+      const name = b.dataset.hear;
+      // From the tap itself: Safari plays nothing from a sound started later.
+      LocalVoice.unlock();
+      // And an iPhone on silent plays it, as it does a song.
+      const session = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* as it was */ } };
+      said.textContent = '';
+      b.classList.add('is-waiting');
+      b.setAttribute('aria-pressed', 'true');
+      LocalVoice.speak(`Hi, I'm ${name || ours.label || 'NICE'}. This is how I sound.`, name ? { voice: name, speed: 1 } : ours, {
+        onStart: () => b.classList.remove('is-waiting'),
+        onEnd: () => { session('auto'); b.classList.remove('is-waiting'); b.setAttribute('aria-pressed', 'false'); },
+        onError: () => { said.textContent = 'That voice could not be played. Try again.'; },
+      });
+      if (b.getAttribute('aria-pressed') === 'true') session('playback');
+    };
     const about = (v) => [{ 'en-us': 'American', 'en-gb': 'British' }[String(v.locale || '').toLowerCase()], { female: 'woman', male: 'man' }[String(v.gender || '').toLowerCase()]].filter(Boolean).join(' ');
     const fill = () => { said.textContent = ''; list.innerHTML = row('', `Same as ${_baseName(now.t)}`) + LocalVoice.voices().map(v => row(v.name, v.name, about(v))).join(''); };
     const close = () => {
@@ -723,11 +750,12 @@ const ThemeEditorView = (() => {
     box.addEventListener('close', close);
     box.addEventListener('click', (e) => {
       if (e.target === box || e.target.closest('.font-close')) { close(); return; }
+      const heard = e.target.closest('.te-hear');
+      if (heard) { hear(heard); return; }
       const b = e.target.closest('.font-row');
       if (!b) return;
       if (b.dataset.value) now.t.voice = b.dataset.value; else delete now.t.voice;
       list.querySelectorAll('.font-row').forEach(r => r.setAttribute('aria-pressed', String(r === b)));
-      if (b.dataset.value) LocalVoice.speak("Hi, I'm NICE. This is how I sound.", { voice: b.dataset.value, speed: 1 }, {}); else LocalVoice.stop();
       _changed();
     });
     document.body.appendChild(box);
