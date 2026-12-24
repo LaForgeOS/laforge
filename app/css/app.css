@@ -7270,6 +7270,9 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 .te-pick:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .te-pick span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.6; }
 .te-pick small { flex-shrink:0; color:var(--text-muted); font-size:var(--text-xs); }
+.te-corners { display:flex; align-items:center; gap:14px; }
+.te-corners i { flex:none; box-sizing:border-box; width:32px; height:32px; border:solid var(--text); border-width:2px 0 0 2px; }
+.te-corners output { flex:none; min-width:40px; color:var(--text-muted); font-size:var(--text-sm); font-variant-numeric:tabular-nums; text-align:right; }
 .te-wrap .te-range { display:block; width:100%; height:24px; min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; -webkit-appearance:none; appearance:none; cursor:pointer; }
 .te-range::-webkit-slider-runnable-track { height:4px; border-radius:9px; background:linear-gradient(90deg, var(--accent) var(--at, 0%), var(--border-hi, var(--text-muted)) var(--at, 0%)); }
 .te-range::-moz-range-track { height:4px; border-radius:9px; background:linear-gradient(90deg, var(--accent) var(--at, 0%), var(--border-hi, var(--text-muted)) var(--at, 0%)); }

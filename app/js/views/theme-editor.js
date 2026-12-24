@@ -136,7 +136,7 @@ const ThemeEditorView = (() => {
           </section>
           <section>
             <h2 id="te-corners">Corners</h2>
-            <input type="range" class="te-range" id="te-radius" min="0" max="${CustomThemes.RADIUS_MAX}" step="1" aria-labelledby="te-corners">
+            <div class="te-corners"><i aria-hidden="true"></i><input type="range" class="te-range" id="te-radius" min="0" max="${CustomThemes.RADIUS_MAX}" step="1" aria-labelledby="te-corners"><output for="te-radius" aria-hidden="true"></output></div>
           </section>
           <section>
             <h2>Reactor</h2>
@@ -274,6 +274,10 @@ const ThemeEditorView = (() => {
     const range = el.querySelector('#te-radius');
     range.value = parseInt(built.data.radius, 10) || 0;
     range.style.setProperty('--at', range.value / CustomThemes.RADIUS_MAX * 100 + '%');
+    // A corner beside it, as round as the theme's are, and how round that is.
+    range.setAttribute('aria-valuetext', `${range.value} pixels`);
+    range.previousElementSibling.style.borderTopLeftRadius = range.value + 'px';
+    range.nextElementSibling.textContent = `${range.value} px`;
     range.setAttribute('aria-valuetext', range.value + ' pixels');
     _markCore();
     const voice = el.querySelector('#te-voice');

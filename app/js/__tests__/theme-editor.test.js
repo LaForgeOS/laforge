@@ -66,6 +66,8 @@ describe('Theme Editor', () => {
     type('[data-hex="bg"]', '#0c1a1d');
     type('[data-color="accent"]', '#f2a65a');
     type('#te-radius', '18');
+    await new Promise(r => requestAnimationFrame(() => r()));
+    expect([$('.te-corners output').textContent, $('.te-corners i').style.borderTopLeftRadius, $('#te-radius').getAttribute('aria-valuetext')]).toEqual(['18 px', '18px', '18 pixels']);
     await nextFrame();
     const app = $('.te-app').style;
     expect([app.getPropertyValue('--bg'), app.getPropertyValue('--accent'), app.getPropertyValue('--radius')]).toEqual(['#0c1a1d', '#f2a65a', '18px']);
