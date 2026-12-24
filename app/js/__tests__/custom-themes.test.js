@@ -171,6 +171,31 @@ describe("a card's design", () => {
   });
 });
 
+describe('a logo of its own', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
+  it('stands where the menu opens, and La Forge\'s is back with the next theme', () => {
+    document.body.insertAdjacentHTML('beforeend', '<svg class="app-float-mark"><use href="#icon-laforge"/></svg><svg class="mobile-bar-nice-logo"><use href="#icon-laforge"/></svg>');
+    const marks = [...document.querySelectorAll('.app-float-mark, .mobile-bar-nice-logo')];
+    const t = harbor({ logo: PNG });
+    CustomThemes.save(t);
+    Theme.set(t.id);
+    marks.forEach(m => expect(m.querySelector('image').getAttribute('href')).toBe(PNG));
+    CustomThemes.save({ ...t, logo: 'star' });
+    Theme.set(t.id);
+    marks.forEach(m => expect(m.querySelector('path').getAttribute('d')).toBe(CustomThemes.MARKS.star));
+    Theme.set('nice-dark');
+    marks.forEach(m => { expect(m.querySelector('use').getAttribute('href')).toBe('#icon-laforge'); m.remove(); });
+  });
+
+  it('is one of ours or a small picture in the theme itself, and nothing else', () => {
+    expect(CustomThemes.clean(harbor({ logo: PNG })).logo).toBe(PNG);
+    for (const logo of ['https://evil.example/x.png', 'tone', 'constructor', 'data:image/svg+xml;base64,PHN2Zz4=', PNG + '" onload="x', 'data:image/png;base64,' + 'A'.repeat(CustomThemes.LOGO_MAX), 7]) {
+      expect(CustomThemes.clean(harbor({ logo })).logo).toBeUndefined();
+    }
+  });
+});
+
 describe('a theme as a file', () => {
   it('comes back the same, as one more with a name of its own', () => {
     CustomThemes.save(harbor({ radius: 18, reactor: 'lcars', fonts: { h: "'Lora', serif" }, card: { pattern: 'dots' } }));

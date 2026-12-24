@@ -125,7 +125,7 @@ describe('ThemesView', () => {
   it('marks a theme the user made Custom, and gives only that one Edit', async () => {
     const harbor = { id: 'my-harbor', custom: true, base: 'nice-dark', look: 'nice-dark', reactorFrom: 'matrix', name: 'Harbor', desc: 'Mine.', preview: [], data: { colors: { '--bg': '#0c1a1d', '--text': '#eaf3ef', '--accent': '#f2a65a' } } };
     THEMES.push(harbor);
-    globalThis.CustomThemes = { use: vi.fn() };
+    const use = vi.spyOn(CustomThemes, 'use').mockImplementation(() => {});
     try {
       const { el } = await mountView(ThemesView);
       const c = card(el, 'my-harbor');
@@ -141,7 +141,7 @@ describe('ThemesView', () => {
       expect(CustomThemes.use).toHaveBeenCalledWith('my-harbor');
       expect(Theme.set).not.toHaveBeenCalled();
       go.mockRestore();
-    } finally { THEMES.pop(); delete globalThis.CustomThemes; }
+    } finally { THEMES.pop(); use.mockRestore(); }
   });
 
   describe('with the page header', () => {

@@ -256,6 +256,31 @@ describe('Theme Editor', () => {
     expect($('#te-stage .tcg-pic')).toBeTruthy();
   });
 
+  it('has a logo to pick, which shows in the preview and on the card', async () => {
+    const id = begin();
+    $('[data-tab="chat"]').click();
+    expect($('[data-logo=""]').getAttribute('aria-pressed')).toBe('true');
+    $('[data-logo="heart"]').click();
+    await nextFrame();
+    expect($('.te-app-logo path').getAttribute('d')).toBe(CustomThemes.MARKS.heart);
+    $('#te-save').click();
+    expect(mine()[0].logo).toBe('heart');
+    expect(ThemesView.card(Theme.getTheme(id))).toContain(CustomThemes.MARKS.heart);
+
+    const own = 'data:image/png;base64,iVBORw0KGgo=';
+    CustomThemes.save({ ...CustomThemes.get(id), logo: own });
+    open(id);
+    expect($('#te-logo').hidden).toBe(false);
+    $('[data-logo=""]').click();
+    await nextFrame();
+    expect($('.te-app-logo use').getAttribute('href')).toBe('#icon-laforge');
+    expect($('#te-logo').hidden).toBe(true);
+    // The picture is still there to go back to.
+    $('[data-logo="own"]').click();
+    await nextFrame();
+    expect($('.te-app-logo image').getAttribute('href')).toBe(own);
+  });
+
   it('saves to a file and adds the theme again from it', async () => {
     let saved = null;
     const [make, drop, click] = [URL.createObjectURL, URL.revokeObjectURL, HTMLElement.prototype.click];

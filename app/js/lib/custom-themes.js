@@ -2,8 +2,8 @@
    La Forge — the themes people make
    Ours (Theme.THEMES) are never changed. A theme made in the Theme Editor
    starts as a copy of La Forge, light or dark, and keeps only what was
-   changed: a few colors, two fonts, the corners, a reactor, a voice, how
-   its card looks, and what was written on the editor's Code side.
+   changed: a few colors, two fonts, the corners, a logo, a reactor, a voice,
+   how its card looks, and what was written on the editor's Code side.
    build() lays those over the theme it came from and gives an entry like
    the ones in Theme.THEMES, so the rest of the app needn't know which of
    the two it has. Kept on this device (Utils.KEYS.myThemes).
@@ -59,6 +59,23 @@ const CustomThemes = (() => {
     ['Ocean', '#5ff0e0', '#0a5f8a'], ['Sunset', '#ffb25e', '#e0336b'], ['Candy', '#ff9ad5', '#7a6bff'], ['Midnight', '#5a6785', '#10131f']];
   // A card's picture is kept inside the theme, so it is small (Theme Editor).
   const PICTURE_MAX = 120000;
+  // Small drawings, for a card's emblem and for a theme's logo.
+  const MARKS = {
+    star: 'M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z',
+    heart: 'M12 20.5C5 15.6 2.8 12.2 2.8 8.9 2.8 6 5 4 7.4 4c1.9 0 3.6 1 4.6 2.8C13 5 14.7 4 16.6 4 19 4 21.2 6 21.2 8.9c0 3.3-2.2 6.7-9.2 11.6z',
+    bolt: 'M13.5 2.5L5 13.5h5.5l-1 8L19 10h-5.8z',
+    flame: 'M12 2.5c.6 3.6 5.8 6 5.8 11.2a5.8 5.8 0 0 1-11.6 0c0-2.2 1-3.9 2.3-5.2.2 1.5.9 2.4 1.8 2.8C9.9 8 10.3 4.6 12 2.5z',
+    leaf: 'M5.3 18C13 20.5 20.5 15 20.5 3.5 10 3.5 4.5 8 4.5 14.5c0 1.3.3 2.5.8 3.5L3 21M5.3 18C8 13.5 11 11 15 9',
+    gem: 'M7 4h10l4 5.5-9 11-9-11zM3 9.5h18M9 9.5l3 11 3-11',
+    crown: 'M3.5 18.5h17L21.5 7l-5.2 4L12 4.5 7.7 11 2.5 7z',
+    drop: 'M12 3c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z',
+    note: 'M9 18V5.5l10-2V16M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+    snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5',
+  };
+  const _markOf = (k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(MARKS, k);
+  // A theme's logo: one of those by its name, or a picture held in the theme.
+  const LOGO_MAX = 28000;
+  const LOGOS = CARD.emblem.filter(([k]) => _markOf(k));
   // Every color that can be picked, with what the app calls it. The first
   // five are the ones the editor shows; the rest are under More colors.
   const COLORS = [
@@ -147,6 +164,7 @@ const CustomThemes = (() => {
     if (typeof raw.voice === 'string' && /^[\w][\w .'-]{0,59}$/.test(raw.voice)) t.voice = raw.voice;
     // Added from the library, or accepted there, and not changed since: its number and maker.
     if (_isObj(raw.lib) && Number.isInteger(raw.lib.no) && raw.lib.no > 0) t.lib = { no: raw.lib.no, by: _line(raw.lib.by, NAME_MAX) };
+    if (typeof raw.logo === 'string' && (_markOf(raw.logo) || (raw.logo.length <= LOGO_MAX && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(raw.logo)))) t.logo = raw.logo;
     const card = _card(raw.card);
     if (card) t.card = card;
     if (_isObj(raw.extra)) {
@@ -356,8 +374,15 @@ const CustomThemes = (() => {
       // Another theme's reactor is drawn under that theme's name and colors.
       reactorFrom: from === (start ? 'nice' : t.base) ? '' : from,
       card: t.card || null,
+      logo: t.logo || '',
       reactor: drawn ? { html: () => drawn } : reactor ? { html: () => reactor.html() } : undefined,
     };
+  }
+
+  /** What is drawn inside an <svg> for a theme's logo: La Forge's without one. */
+  function logoArt(logo) {
+    if (_markOf(logo)) return `<svg viewBox="0 0 24 24"><path d="${MARKS[logo]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    return logo ? `<image href="${Utils.escAttr(logo)}" width="100%" height="100%"/>` : '<use href="#icon-laforge"/>';
   }
 
   /** The colors of its card as they show: the ones picked, and for the
@@ -511,5 +536,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
+  return { MARKS, LOGOS, LOGO_MAX, logoArt, OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
 })();

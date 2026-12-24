@@ -143,6 +143,11 @@ const ThemeEditorView = (() => {
             <div class="te-corners"><i aria-hidden="true"></i><input type="range" class="te-range" id="te-radius" min="0" max="${CustomThemes.RADIUS_MAX}" step="1" aria-labelledby="te-corners"><output for="te-radius" aria-hidden="true"></output></div>
           </section>
           <section>
+            <h2>Logo</h2>
+            <div class="te-frames" role="group" aria-label="Logo">${[['', 'La Forge'], ...CustomThemes.LOGOS].map(([k, name]) => `<button type="button" class="te-core te-logo" data-logo="${k}" aria-label="${name}" title="${name}"><svg aria-hidden="true">${CustomThemes.logoArt(k)}</svg></button>`).join('')}<button type="button" class="te-core te-logo" data-logo="own" aria-label="Your own" title="Your own"><svg aria-hidden="true"></svg></button></div>
+            <button type="button" class="te-link" id="te-logo">Choose another</button>
+          </section>
+          <section>
             <h2>Reactor</h2>
             <div class="te-cores" role="group" aria-label="Reactor"></div>
           </section>
@@ -315,6 +320,13 @@ const ThemeEditorView = (() => {
     range.nextElementSibling.textContent = `${range.value} px`;
     range.setAttribute('aria-valuetext', range.value + ' pixels');
     _markCore();
+    // The last of the logos is the user's own: a plus until there is one.
+    const pic = /^data:/.test(t.logo || '') ? t.logo : '';
+    if (pic) _now.logo = pic;
+    _press('[data-logo]', b => b.dataset.logo === (pic ? 'own' : t.logo || ''));
+    const ownLogo = _now.logo ? CustomThemes.logoArt(_now.logo) : '<use href="#icon-plus"/>';
+    if (_now.ownLogo !== ownLogo) { _now.ownLogo = ownLogo; el.querySelector('[data-logo="own"] svg').innerHTML = ownLogo; }
+    el.querySelector('#te-logo').hidden = !pic;
     const voice = el.querySelector('#te-voice');
     if (voice) {
       voice.querySelector('span').textContent = t.voice || `Same as ${_baseName(t)}`;
@@ -506,21 +518,26 @@ const ThemeEditorView = (() => {
     pick.click();
   }
 
+  async function _open(file) {
+    const img = new Image();
+    // Read into the page: the site's policy opens no blob: pictures.
+    img.src = await new Promise((done, fail) => {
+      const r = new FileReader();
+      r.onload = () => done(r.result);
+      r.onerror = fail;
+      r.readAsDataURL(file);
+    });
+    await img.decode();
+    return img;
+  }
+
   // The card's picture: cut to the shape of its window and made small.
   const PIC_W = 640, PIC_H = 512;
   async function _addPicture(file) {
     const now = _now;
     let made = '';
     try {
-      const img = new Image();
-      // Read into the page: the site's policy opens no blob: pictures.
-      img.src = await new Promise((done, fail) => {
-        const r = new FileReader();
-        r.onload = () => done(r.result);
-        r.onerror = fail;
-        r.readAsDataURL(file);
-      });
-      await img.decode();
+      const img = await _open(file);
       const fit = Math.max(PIC_W / img.naturalWidth, PIC_H / img.naturalHeight), w = img.naturalWidth * fit, h = img.naturalHeight * fit;
       const canvas = document.createElement('canvas');
       canvas.width = PIC_W;
@@ -536,6 +553,32 @@ const ThemeEditorView = (() => {
     if (!made || made.length > CustomThemes.PICTURE_MAX) { Notify.toast('That picture could not be opened', 'Try a JPG or a PNG.'); return; }
     now.picture = made;
     _setCard('picture', made);
+  }
+
+  // A logo: all of it, on nothing, and as large as its room allows.
+  async function _addLogo(file) {
+    const now = _now;
+    let made = '';
+    try {
+      const img = await _open(file), long = Math.max(img.naturalWidth, img.naturalHeight);
+      for (const size of [128, 96, 72, 56]) {
+        const canvas = document.createElement('canvas'), w = img.naturalWidth / long * size, h = img.naturalHeight / long * size;
+        canvas.width = canvas.height = size;
+        const g = canvas.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        made = canvas.toDataURL('image/png');
+        if (made.length <= CustomThemes.LOGO_MAX) break;
+      }
+    } catch { /* not a picture this browser can open */ }
+    if (_now !== now) return;
+    if (!made || made.length > CustomThemes.LOGO_MAX) { Notify.toast('That picture could not be opened', 'Try a JPG or a PNG.'); return; }
+    _setLogo(made);
+  }
+  function _setLogo(logo) {
+    if (logo) _now.t.logo = logo; else delete _now.t.logo;
+    _now.redraw = true;
+    _changed();
   }
 
   // The phone apps have no downloads; on iPhone and iPad a file goes out
@@ -876,7 +919,12 @@ const ThemeEditorView = (() => {
         _now.t.reactor = b.dataset.reactor;
         if (_tab === 'voice') _drawStage();
         _changed();
-      } else if (b.dataset.art) {
+      } else if (b.dataset.logo !== undefined) {
+        if (b.dataset.logo !== 'own') _setLogo(b.dataset.logo);
+        else if (!_now.logo) _choose('image/*', _addLogo);
+        else if (_now.t.logo !== _now.logo) _setLogo(_now.logo);
+      } else if (b.id === 'te-logo') _choose('image/*', _addLogo);
+      else if (b.dataset.art) {
         const has = _now.t.card && _now.t.card.picture;
         if (b.dataset.art === 'reactor') { if (has) { _now.picture = has; _setCard('picture', ''); } }
         else if (!has) { if (_now.picture) _setCard('picture', _now.picture); else _choose('image/*', _addPicture); }
