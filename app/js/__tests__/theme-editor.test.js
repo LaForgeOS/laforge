@@ -66,9 +66,9 @@ describe('Theme Editor', () => {
     expect(location.hash).toBe('#/theme-editor');
   });
 
-  it('shows each change in the preview and leaves the app as it is', async () => {
+  it('shows each change in the preview and on the page round it, and leaves the theme that is on', async () => {
+    const before = root.getAttribute('style'), on = Theme.current();
     begin();
-    const before = root.getAttribute('style');
     type('[data-hex="bg"]', '#0c1a1d');
     type('[data-color="accent"]', '#f2a65a');
     type('#te-radius', '18');
@@ -78,8 +78,30 @@ describe('Theme Editor', () => {
     const app = $('.te-app').style;
     expect([app.getPropertyValue('--bg'), app.getPropertyValue('--accent'), app.getPropertyValue('--radius')]).toEqual(['#0c1a1d', '#f2a65a', '18px']);
     expect([$('[data-color="bg"]').value, $('[data-hex="accent"]').value]).toEqual(['#0c1a1d', '#f2a65a']);
+    expect([root.style.getPropertyValue('--bg'), root.style.getPropertyValue('--accent'), root.style.getPropertyValue('--radius')]).toEqual(['#0c1a1d', '#f2a65a', '18px']);
+    expect([Theme.current(), mine()]).toEqual([on, []]);
+    ThemeEditorView.destroy();
     expect(root.getAttribute('style')).toBe(before);
-    expect(mine()).toEqual([]);
+  });
+
+  it('looks like the theme picked, whichever is on, until it is left', () => {
+    Theme.set('cyberpunk');
+    const worn = () => [root.dataset.theme, root.style.getPropertyValue('--bg'), root.style.getPropertyValue('--font-h')];
+    const before = worn();
+    begin('nice');
+    expect(worn()).toEqual(['nice', CustomThemes.build({ id: 'my-x', base: 'nice', name: 'x', colors: {}, fonts: {} }).data.colors['--bg'], "'Inter', sans-serif"]);
+    expect([Theme.current(), Theme.shown().custom]).toEqual(['cyberpunk', true]);
+    ThemeEditorView.destroy();
+    expect([worn(), Theme.shown().id]).toEqual([before, 'cyberpunk']);
+    Theme.set('nice-dark');
+  });
+
+  it('keeps the page readable while the theme is not', async () => {
+    begin();
+    type('[data-hex="bg"]', '#fafafa');
+    await nextFrame();
+    expect($('.te-app').style.getPropertyValue('--bg')).toBe('#fafafa');
+    expect(root.style.getPropertyValue('--bg')).toBe('#0a0a0a');
   });
 
   it('takes a color only when it is one, and puts back what was there', async () => {
@@ -114,8 +136,9 @@ describe('Theme Editor', () => {
     expect($('#te-use').disabled).toBe(true);
     type('[data-hex="accent"]', '#55ccff');
     await nextFrame();
-    expect(root.style.getPropertyValue('--accent')).toBe('#f2a65a');
+    expect(Theme.getTheme(id).accent).toBe('#f2a65a');
     $('#te-save').click();
+    ThemeEditorView.destroy();
     expect(root.style.getPropertyValue('--accent')).toBe('#55ccff');
   });
 

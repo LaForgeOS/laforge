@@ -429,6 +429,10 @@ const ThemeEditorView = (() => {
     const { el, t, saved, id } = _now;
     const built = CustomThemes.build(t), c = CustomThemes.colors(t);
     const vars = _varsOf(built);
+    // The page round the preview looks like the theme too. While it can't be
+    // read the page stays as it was, and styles still being typed are for the
+    // preview: the page has the ones that were saved.
+    if (!CustomThemes.unreadable(t)) Theme.wear({ ...built, css: saved ? (Theme.getTheme(id) || {}).css || '' : '' });
     el.querySelector('#te-own-css').textContent = built.viewCss;
     if (_now.redraw) { _now.redraw = false; _drawStage(); if (_file === 'drawing') _drawOwnCore(built); }
     const app = el.querySelector('.te-app');
@@ -1127,6 +1131,7 @@ const ThemeEditorView = (() => {
     const now = _now;
     _now = null;
     if (!now) return;
+    Theme.wear(null);
     // A change made in the last moment is kept too.
     if (now.frame) cancelAnimationFrame(now.frame);
     cancelAnimationFrame(now.acting);

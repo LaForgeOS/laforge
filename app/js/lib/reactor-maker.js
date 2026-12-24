@@ -12,7 +12,9 @@
 ═══════════════════════════════════════════════════════════════════ */
 
 const ReactorMaker = (() => {
-  const MODEL = 'claude-5-5-haiku'; // unless another is picked
+  // Unless another is picked. Of five tried on the same descriptions it was the
+  // cheapest that got them right: the free ones left parts out or took minutes.
+  const MODEL = 'claude-5-5-haiku';
   // What one takes, about, for its price before it is made.
   const TOKENS_OUT = 5000;
   const TRIES = 3;           // the first, and two to put it right
@@ -31,7 +33,7 @@ const ReactorMaker = (() => {
 FORMAT
 Start with <svg viewBox="0 0 400 400"> and end with </svg>. The middle is 200,200.
 Elements you can use: ${own}. No others: no filter, mask, use, image, pattern, style, script, animate.
-Attributes: geometry, fill, stroke, stroke-width, stroke-dasharray, stroke-dashoffset, stroke-linecap, stroke-linejoin, stroke-opacity, fill-opacity, fill-rule, opacity, transform, clip-path="url(#name)", id, class. No style attribute, no currentColor, no inherit, no color names but white and black.
+Attributes: geometry, fill, stroke, stroke-width, stroke-dasharray, stroke-dashoffset, stroke-linecap, stroke-linejoin, stroke-opacity, fill-opacity, fill-rule, opacity, transform, clip-path="url(#name)", id, class. No style attribute, no currentColor, no inherit, no color names but white and black. <text> has font-size, and font-weight as a number, and no font of its own.
 Colors are hex, rgb(), rgba(), none, url(#name) for a gradient you define, or a color of the theme such as var(--accent).
 Every element is closed, and every attribute value is in double quotes.
 
@@ -42,19 +44,20 @@ Beside a movement: ${Object.entries(PACES).map(([k, v]) => `${k} (${v.toLowerCas
 States, as classes too:
 ${_list(WHENS)}
 A state alone means the shape is there only then. In front of a movement it means the shape moves so only then: class="thinking-turn", class="speaking-voice". For two states, say both words: class="listening speaking" is there in either, and class="listening-turn speaking-turn" moves in either.
+So the body never has a state alone: class="idle breathe" is gone while it speaks. Write class="breathe", or class="idle-breathe".
 A class on a <g> moves the whole group. A shape can have up to six.
 turn, turn-back, breathe, voice, voice-turn and voice-spread are all about the middle of the drawing, 200,200. Use the turning ones on what is round and centered there; anything off center would orbit.
-voice-bar goes on each bar by itself, a <rect> whose bottom edge is its foot. For bars in a ring, draw each upright above the middle and place it with transform="rotate(30 200 200)".
+voice-bar goes on each bar by itself, never on a <g>, a <rect> whose bottom edge is its foot. For bars in a ring, draw each upright above the middle and place it with transform="rotate(30 200 200)".
 
 WHAT MAKES A GOOD ONE
 - What was asked for is recognizable at a glance. Draw it with real curves (<path> with C and Q) and in its own proportions, not as a stack of plain circles, unless it is something abstract.
-- It is centered and large: it fills most of the 400 by 400, and nothing is cut off at the edges, also when it grows by a third with the voice.
+- It is centered and large: it fills most of the 400 by 400, and nothing is cut off at the edges, also when it grows by a third with the voice: what has voice stays between 50 and 350, across and down.
 - It has depth: a soft glow behind (a radial gradient that ends see-through), a body with gradients, bright details on top. Two to four related colors.
 - There is no background: it stands on the theme's own.
 - It is alive while idle, with something slow. It clearly answers the voice, with the parts where that makes sense. It looks different while thinking, with something that turns or blinks only then.
 - It is whole in all four states. A part that is there only in some, such as open eyes, has another in its place for each of the rest.
-- What belongs together moves together: a body and what hangs from it are in one <g> with the class, so nothing comes apart as it grows.
-- Colors that were named are used as named. Otherwise it is drawn in the theme's var(--accent) and colors that go with it.
+- What belongs together moves together: a body and what hangs from it (a head and its ears, a bell and its tentacles) are in one <g> with the class, so nothing comes apart as it grows.
+- Colors that were named are used as named, and what has colors of its own, such as a fox, has those. Otherwise it is drawn in the theme's var(--accent) and colors that go with it.
 - It is under 9000 characters: 20 to 90 shapes, whole numbers or one decimal, no comments.
 
 Reply with the SVG alone: no words before or after it, no code fence.`;
@@ -90,7 +93,31 @@ Reply with the SVG alone: no words before or after it, no code fence.`;
     // A gradient that isn't there leaves its shape unseen, and says nothing.
     const has = new Set([...src.matchAll(/\sid\s*=\s*["']([^"']+)["']/g)].map(m => m[1]));
     const lost = [...src.matchAll(/url\(#([\w-]+)\)/g)].filter(m => !has.has(m[1])).map(m => ({ line: src.slice(0, m.index).split('\n').length, text: `Nothing here has the id ${m[1]}.` }));
-    return [...errors, ...lost];
+    // Bars rise one by one, each from its own foot.
+    const bars = [...src.matchAll(/<g\b[^>]*\bvoice-bar\b/g)].map(m => ({ line: src.slice(0, m.index).split('\n').length, text: 'voice-bar goes on each <rect> itself, not on a <g>.' }));
+    // Meant as idle-breathe, and it takes the body away in every other state.
+    const hid = [...src.matchAll(/\bclass\s*=\s*["']([^"']*)["']/g)].filter(([, c]) => {
+      const words = c.split(/\s+/), only = Object.keys(ThemeCode.WHENS).filter(w => words.includes(w));
+      return only.includes('idle') && only.length < 3 && (words.includes('breathe') || words.includes('voice'));
+    }).map(m => ({ line: src.slice(0, m.index).split('\n').length, text: `class="${m[1]}" is gone in the other states. Write breathe alone, or idle-breathe.` }));
+    return [...errors, ...lost, ...bars, ...hid, ..._gone(src)];
+  }
+
+  // Nearly all of it there in one state and gone in another: what it is can't
+  // be seen then, though nothing in it is wrong.
+  function _gone(src) {
+    const whens = Object.keys(ThemeCode.WHENS), there = Object.fromEntries(whens.map(w => [w, 0]));
+    new DOMParser().parseFromString(src, 'text/html').querySelectorAll('svg :is(circle, ellipse, rect, line, polyline, polygon, path, text)').forEach(shape => {
+      if (shape.closest('defs')) return;
+      let left = whens;
+      for (let e = shape; e && e.tagName.toLowerCase() !== 'svg'; e = e.parentElement) {
+        const only = whens.filter(w => e.classList.contains(w));
+        if (only.length) left = left.filter(w => only.includes(w));
+      }
+      left.forEach(w => { there[w]++; });
+    });
+    const most = Math.max(...Object.values(there));
+    return whens.filter(w => there[w] < most / 3).map(w => ({ line: 1, text: `${there[w]} of ${most} shapes are there while ${w}. Take the state off what should always be seen.` }));
   }
 
   function _tell(errors, src) {

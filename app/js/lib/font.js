@@ -68,7 +68,7 @@ const Font = (() => {
     const root = document.documentElement;
     const font = parse(value);
     if (!font && value !== 'auto') return;
-    const theme = Theme.getTheme ? Theme.getTheme(Theme.current()) : null;
+    const theme = Theme.shown ? Theme.shown() : Theme.getTheme ? Theme.getTheme(Theme.current()) : null;
     if (!font) {
       ['--font-h', '--font-b', '--font-d', '--font-m'].forEach(k => root.style.removeProperty(k));
       // Re-apply theme fonts

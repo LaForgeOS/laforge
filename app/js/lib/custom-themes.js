@@ -424,8 +424,8 @@ const CustomThemes = (() => {
     if (contrast(c.accent, c.bg) < 3) return 'The accent is hard to see on the background.';
     return '';
   }
-  // Text so close to what is behind it that the way back can't be read.
-  const _unreadable = (t) => { const c = colors(t); return ['bg', 'panel', 'menu'].some(k => contrast(c.text, c[k]) < 2) || _parts(t, c).some(p => p.least < 2); };
+  /** Text so close to what is behind it that the way back can't be read. */
+  const unreadable = (t) => { const c = colors(t); return ['bg', 'panel', 'menu'].some(k => contrast(c.text, c[k]) < 2) || _parts(t, c).some(p => p.least < 2); };
 
   /* ── Putting one on ──────────────────────────────────────────── */
   /* One that can't be read asks, in colors of its own, whether to keep it,
@@ -436,7 +436,7 @@ const CustomThemes = (() => {
   function use(id) {
     if (_asking) _asking.end(true);
     const was = Theme.current(), t = get(id);
-    if (t && was !== id && _unreadable(t)) {
+    if (t && was !== id && unreadable(t)) {
       try { localStorage.setItem(TRIAL, was); } catch { /* it asks all the same */ }
       Theme.set(id);
       _ask(was);
@@ -536,5 +536,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { MARKS, LOGOS, LOGO_MAX, logoArt, OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
+  return { MARKS, LOGOS, LOGO_MAX, logoArt, OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, unreadable, hex, use, moveOldEdits };
 })();

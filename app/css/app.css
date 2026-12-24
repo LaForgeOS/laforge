@@ -7419,9 +7419,11 @@ h2 + .te-part { margin-top:0; }
 
 /* The small app. */
 .te-app {
-  position:relative; display:grid; grid-template-columns:176px minmax(0, 1fr); box-sizing:border-box; height:100%; overflow:hidden; border-radius:18px; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+  position:relative; display:grid; grid-template-columns:176px minmax(0, 1fr); box-sizing:border-box; height:100%; overflow:hidden; border-radius:18px;
   background:var(--app-surface); color:var(--text); font-family:var(--font-b); font-size:14px; letter-spacing:normal; text-align:left;
 }
+/* Its edge, over its columns: the page round it has the same background. */
+.te-app::after { content:''; position:absolute; inset:0; z-index:3; border:1px solid color-mix(in srgb, var(--text) 14%, transparent); border-radius:inherit; pointer-events:none; }
 .te-app * { font-family:inherit; }
 /* Nor does the glow or glitch the theme in use gives its headings. */
 .te-app:not(.te-app-voice) :is(h3, p, span, li, div) { text-shadow:none !important; }

@@ -54,9 +54,16 @@ describe('ReactorMaker', () => {
     ['one too long', `<svg><!--${'x'.repeat(24000)}--><circle r="5"/></svg>`, 'characters long'],
     ['a gradient that is not there', '<svg><circle r="5" fill="url(#sea)"/></svg>', 'the id sea'],
     ['a script', '<svg><script>alert(1)</script><circle r="5"/></svg>', '<script>'],
+    ['bars moved as a group', '<svg><g class="voice-bar"><rect width="5" height="9"/></g></svg>', 'on each <rect> itself'],
+    ['a body that is there in one state alone', '<svg><g class="idle breathe"><circle r="5"/><circle r="6"/><circle r="7"/><circle r="8"/></g><circle class="listening" r="2"/></svg>', '1 of 4 shapes are there while listening'],
+    ['a body that breathes in one state alone', '<svg><g class="turn"><circle r="1"/><circle r="2"/><circle r="3"/></g><g class="idle breathe"><circle r="90"/></g></svg>', 'Write breathe alone, or idle-breathe.'],
     ['an address', '<svg><circle r="5" fill="url(https://x.test/a)"/></svg>', "can't be used for fill"],
   ])('keeps nothing that has %s', (_, text, why) => {
     expect(ReactorMaker.check(ReactorMaker.take(text)).map(e => e.text).join()).toContain(why);
+  });
+
+  it('takes one with a part that changes with the state', () => {
+    expect(ReactorMaker.check('<svg><circle r="9"/><circle r="8"/><path class="idle thinking speaking" d="M0 0h9"/><g class="listening"><circle r="2"/></g></svg>\n')).toEqual([]);
   });
 
   it('changes the drawing it is given', async () => {
