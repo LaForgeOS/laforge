@@ -163,9 +163,9 @@ main > section + section { margin-top: var(--gap); }
 .log { width: min(100%, 620px); padding: 20px 22px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); font-size: 14px; height: 248px; overflow: hidden; text-align: left; }
 .log-ask { color: #fff; padding-bottom: 12px; border-bottom: 1px solid var(--line); height: calc(2 * 1.6em + 12px); overflow: hidden; line-height: 1.6; }
 .log-ask::before { content: "You  "; font: 500 12px var(--mono); color: var(--lilac); white-space: pre; }
-.log-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-auto-rows: 1.6em; gap: 6px; height: calc(4 * 1.6em + 18px); align-content: start; color: var(--mist); }
-.log-steps li { display: flex; gap: 12px; align-items: baseline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.log-steps code { flex: none; font-size: 12px; color: var(--sky); min-width: 12em; }
+.log-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-auto-rows: max-content; line-height: 1.6; gap: 6px; height: calc(5 * 1.6em + 18px); align-content: start; color: var(--mist); }
+.log-steps li { display: flex; gap: 12px; align-items: baseline; overflow: hidden; }
+.log-steps code { flex: none; white-space: nowrap; font-size: 12px; color: var(--sky); min-width: 12em; }
 .log-steps .done { color: #fff; }
 .log-steps .done code { color: var(--local); }
 .log-legend { margin-top: 10px; font-size: 12.5px; color: var(--mist); display: flex; align-items: center; gap: 8px; }
@@ -375,7 +375,7 @@ main > section + section { margin-top: var(--gap); }
   .n-3 { left: 84%; } .n-7 { left: 14%; }
   .term-bar em:not(.term-model) { display: none; }
   .log { font-size: 13px; height: 304px; padding: 16px; }
-  .log-steps { grid-auto-rows: calc(2 * 1.5em); height: calc(4 * 3em + 18px); }
+  .log-steps { height: calc(4 * 3em + 1.5em + 18px); }
   .log-steps li { display: grid; gap: 0; line-height: 1.5; }
   .log-steps li > * { overflow: hidden; text-overflow: ellipsis; }
   .log-steps code { min-width: 0; }
@@ -570,22 +570,22 @@ main [tabindex="-1"]:focus { outline: none; }
 .timeline li:nth-child(2) { --at: 1.5s; } .timeline li:nth-child(3) { --at: 3s; } .timeline li:nth-child(4) { --at: 4.5s; }
 .timeline li:nth-child(5) { --at: 6s; } .timeline li:nth-child(6) { --at: 7.5s; }
 .timeline li::before { background: linear-gradient(90deg, transparent, rgba(200, 184, 255, .95), transparent) -90px 50% / 90px 1px no-repeat, rgba(255, 255, 255, .16); animation: step-run 9s linear calc(var(--at) - .21s) infinite backwards; }
-.timeline .pic-mini { opacity: .62; animation: step-pic 9s linear var(--at) infinite; }
+.timeline .pic-mini { opacity: .76; animation: step-pic 9s linear var(--at) infinite; }
 .timeline a:hover .pic-mini, .timeline a:focus-visible .pic-mini { animation: none; opacity: 1; scale: 1.1; translate: 0 -5px; }
 @media (min-width: 901px) {
-  .timeline li:first-child::before { animation-name: step-out; animation-delay: calc(var(--at) + .54s); } .timeline li:last-child::before { animation-name: step-in; }
+  .timeline li:first-child::before { animation-name: step-out; animation-delay: calc(var(--at) + .34s); } .timeline li:last-child::before { animation-name: step-in; }
 }
 @media (min-width: 521px) and (max-width: 900px) {
-  .timeline li:nth-child(3n + 1)::before { animation-name: step-out; animation-delay: calc(var(--at) + .54s); } .timeline li:nth-child(3n)::before { animation-name: step-in; }
+  .timeline li:nth-child(3n + 1)::before { animation-name: step-out; animation-delay: calc(var(--at) + .34s); } .timeline li:nth-child(3n)::before { animation-name: step-in; }
 }
 @media (max-width: 520px) {
-  .timeline li:nth-child(odd)::before { animation-name: step-out; animation-delay: calc(var(--at) + .54s); } .timeline li:nth-child(even)::before { animation-name: step-in; }
+  .timeline li:nth-child(odd)::before { animation-name: step-out; animation-delay: calc(var(--at) + .34s); } .timeline li:nth-child(even)::before { animation-name: step-in; }
 }
 @keyframes step-run { 0% { background-position: -90px 50%, 0 0; } 16.667%, 100% { background-position: calc(100% + 90px) 50%, 0 0; } }
-@keyframes step-out { 0% { background-position: -45px 50%, 0 0; } 8.333%, 100% { background-position: calc(100% + 90px) 50%, 0 0; } }
+@keyframes step-out { 0% { background-position: -90px 50%, 0 0; } 10.55%, 100% { background-position: calc(100% + 90px) 50%, 0 0; } }
 @keyframes step-in { 0% { background-position: -90px 50%, 0 0; } 8.333% { background-position: calc(100% + 45px) 50%, 0 0; } 9%, 100% { background-position: calc(100% + 90px) 50%, 0 0; } }
 /* The step's picture comes toward you as the light reaches it. */
-@keyframes step-pic { 0%, 24%, 100% { opacity: .62; scale: 1; translate: none; } 6%, 11% { opacity: 1; scale: 1.1; translate: 0 -5px; } }
+@keyframes step-pic { 0%, 24%, 100% { opacity: .76; scale: 1; translate: none; } 6%, 11% { opacity: 1; scale: 1.1; translate: 0 -5px; } }
 @keyframes step-lit { 0%, 22%, 100% { background: #0b0b10; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .55), 0 0 0 0 rgba(185, 163, 255, 0); } 6% { background: #fff; box-shadow: inset 0 0 0 1.5px #fff, 0 0 18px 4px rgba(185, 163, 255, .8); } }
 @media (max-width: 900px) { .timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 28px; }
   .timeline li:nth-child(3)::before { right: 50%; } .timeline li:nth-child(4)::before { left: 50%; } }
