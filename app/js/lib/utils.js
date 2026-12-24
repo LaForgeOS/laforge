@@ -157,6 +157,7 @@ const Utils = (() => {
     myThemes: 'nice-my-themes', // the themes made in the Theme Editor (CustomThemes)
     themeDrafts: 'nice-theme-drafts', // what is changed in the Theme Editor and not saved yet
     themeBy: 'nice-theme-by', // the name the user's shared themes go under
+    reactorModel: 'nice-reactor-model', // the model picked to draw reactors in the Theme Editor
     themeTrial: 'nice-theme-trial', // the theme to go back to while a hard-to-read one is tried
     quickNotes: 'nice-quick-notes',
     avatarUrl: 'nice-avatar-url',

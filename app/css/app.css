@@ -7384,6 +7384,16 @@ h2 + .te-part { margin-top:0; }
 .te-end { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 20px; }
 .te-end [hidden] { display:none; }
 
+/* One described in words, for a model to draw. */
+.te-maker { display:flex; flex-direction:column; align-items:flex-start; margin-top:14px; }
+.te-maker [hidden] { display:none; }
+.te-maker #te-model { max-width:100%; margin:4px 0 6px; }
+.te-maker #te-model .mode-menu-trigger { min-width:0; max-width:100%; }
+.te-maker #te-model .mode-menu-label { overflow:hidden; text-overflow:ellipsis; }
+.te-make { display:flex; flex-wrap:wrap; gap:8px; }
+.te-made { margin:10px 0 0; color:var(--text-muted); font-size:var(--text-sm); line-height:1.4; text-wrap:balance; }
+.te-made:empty { display:none; }
+
 /* A reactor alone: a card's art without its frame. */
 .tcg-art.te-art { display:block; width:100%; height:100%; margin:0; border:0; border-radius:inherit; content-visibility:visible; background:var(--bg); }
 .te-art::before, .te-art::after { content:none; }
@@ -7402,6 +7412,8 @@ h2 + .te-part { margin-top:0; }
 :is(.te-tabs, .te-seg) button:hover { color:var(--text); }
 :is(.te-tabs, .te-seg) button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
 :is(.te-tabs, .te-seg) button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.te-tabs.te-states { align-self:center; }
+.te-states[hidden] { display:none; }
 .te-stage { flex:1; min-height:0; }
 .te-stage[data-shows="card"] { container-type:size; display:grid; place-items:center; }
 .te-card { width:min(360px, 100cqw, 100cqh * 63 / 88); }
@@ -7409,9 +7421,11 @@ h2 + .te-part { margin-top:0; }
 
 /* The small app. */
 .te-app {
-  position:relative; display:grid; grid-template-columns:176px minmax(0, 1fr); box-sizing:border-box; height:100%; overflow:hidden; border-radius:18px; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+  position:relative; display:grid; grid-template-columns:176px minmax(0, 1fr); box-sizing:border-box; height:100%; overflow:hidden; border-radius:18px;
   background:var(--app-surface); color:var(--text); font-family:var(--font-b); font-size:14px; letter-spacing:normal; text-align:left;
 }
+/* Its edge, over its columns: the page round it has the same background. */
+.te-app::after { content:''; position:absolute; inset:0; z-index:3; border:1px solid color-mix(in srgb, var(--text) 14%, transparent); border-radius:inherit; pointer-events:none; }
 .te-app * { font-family:inherit; }
 /* Nor does the glow or glitch the theme in use gives its headings. */
 .te-app:not(.te-app-voice) :is(h3, p, span, li, div) { text-shadow:none !important; }
@@ -7495,16 +7509,43 @@ h2 + .te-part { margin-top:0; }
 /* A reactor drawn there. Its movements are ours: it only says which. */
 .tc-own { overflow:hidden; }
 .tc-own text { font-family:var(--font-h); }
-.tc-own :is(.own-turn, .own-turn-back, .own-breathe, .own-voice) { transform-box:view-box; transform-origin:50% 50%; }
-.own-turn { animation:own-turn 24s linear infinite; }
-.own-turn-back { animation:own-turn 32s linear infinite reverse; }
-.own-breathe { animation:own-breathe 4.5s ease-in-out infinite; }
-.own-blink { animation:own-blink 2.4s ease-in-out infinite; }
-.own-voice { transform:scale(calc(1 + var(--jv-vol, 0) * .35)); }
+.tc-own :is(.own-turn, .own-turn-back, .own-breathe, .own-voice, .own-voice-turn, .own-voice-spread) { transform-box:view-box; transform-origin:50% 50%; }
+/* The state, for a shape or a movement that is only in one. It is kept in
+   values, which come from the nearest thing with a state: a preview has one
+   of its own, inside a page that has another. */
+[data-jv-state] { --own-idle:0; --own-listening:0; --own-thinking:0; --own-speaking:0; --own-run-idle:paused; --own-run-listening:paused; --own-run-thinking:paused; --own-run-speaking:paused; }
+[data-jv-state="idle"] { --own-idle:1; --own-run-idle:running; }
+[data-jv-state="listening"] { --own-listening:1; --own-run-listening:running; }
+[data-jv-state="streaming"] { --own-thinking:1; --own-run-thinking:running; }
+[data-jv-state="speaking"] { --own-speaking:1; --own-run-speaking:running; }
+.own-when { --a:0; --b:0; --c:0; --d:0; opacity:calc(var(--a) + var(--b) + var(--c) + var(--d)); transition:opacity .35s; }
+.own-when-idle { --a:var(--own-idle, 1); }
+.own-when-listening { --b:var(--own-listening, 0); }
+.own-when-thinking { --c:var(--own-thinking, 0); }
+.own-when-speaking { --d:var(--own-speaking, 0); }
+/* --on is whether the movement is made now, --run the same for one that goes
+   by itself, --pace how long it takes, and --by the voice. */
+.tc-own [class^="own-"] { --on:1; --run:running; --pace:1; --by:calc(var(--jv-vol, 0) * var(--on)); }
+.tc-own .own-in-idle { --on:var(--own-idle, 1); --run:var(--own-run-idle, running); }
+.tc-own .own-in-listening { --on:var(--own-listening, 0); --run:var(--own-run-listening, paused); }
+.tc-own .own-in-thinking { --on:var(--own-thinking, 0); --run:var(--own-run-thinking, paused); }
+.tc-own .own-in-speaking { --on:var(--own-speaking, 0); --run:var(--own-run-speaking, paused); }
+.tc-own .own-slow { --pace:2; }
+.tc-own .own-fast { --pace:.333; }
+.own-turn { animation:own-turn calc(24s * var(--pace, 1)) linear infinite var(--run, running); }
+.own-turn-back { animation:own-turn calc(32s * var(--pace, 1)) linear infinite reverse var(--run, running); }
+.own-breathe { animation:own-breathe calc(4.5s * var(--pace, 1)) ease-in-out infinite var(--run, running); }
+.own-blink { animation:own-blink calc(2.4s * var(--pace, 1)) ease-in-out infinite; }
+.own-voice { transform:scale(calc(1 + var(--by, 0) * .35)); }
+.own-voice-glow { opacity:calc(.3 + var(--by, 0) * .9); }
+.own-voice-turn { transform:rotate(calc(var(--by, 0) * 90deg)); }
+.own-voice-spread { transform:scale(calc(1 + var(--by, 0) * .7)); opacity:calc(1 - var(--by, 0) * .8); }
+.own-voice-bar { --share:1; transform-box:fill-box; transform-origin:50% 100%; transform:scaleY(calc(.2 + min(.8, var(--by, 0) * 1.3 * var(--share)))); }
+.own-bar-1 { --share:.62; } .own-bar-2 { --share:.86; } .own-bar-3 { --share:.48; } .own-bar-4 { --share:.94; } .own-bar-5 { --share:.7; } .own-bar-6 { --share:.55; } .own-bar-7 { --share:.8; }
 @keyframes own-turn { to { transform:rotate(360deg); } }
 @keyframes own-breathe { 50% { transform:scale(1.08); } }
-@keyframes own-blink { 50% { opacity:.25; } }
-@media (prefers-reduced-motion:reduce) { .own-turn, .own-turn-back, .own-breathe, .own-blink { animation:none; } }
+@keyframes own-blink { 50% { opacity:calc(1 - .75 * var(--on, 1)); } }
+@media (prefers-reduced-motion:reduce) { .own-turn, .own-turn-back, .own-breathe, .own-blink { animation:none; } .own-voice-turn, .own-voice-spread { transform:none; } }
 
 @media (max-width:900px) {
   .te-wrap { grid-template-columns:minmax(0, 1fr); gap:20px; }

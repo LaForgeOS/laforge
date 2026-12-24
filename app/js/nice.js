@@ -200,32 +200,25 @@ const Theme = (() => {
     document.querySelectorAll('.app-float-mark, .mobile-bar-nice-logo').forEach(svg => { svg.innerHTML = CustomThemes.logoArt(logo); });
   }
 
-  function set(name) {
-    const t = getTheme(name);
-    if (!t) return;
-    // ── FORCED RESET: kill all theme assets before applying new theme ──
-    // 1. Clear all CSS custom properties
-    [...VAR_KEYS, ..._put].forEach(k => document.documentElement.style.removeProperty(k));
-    // 2. Remove data-theme attribute
-    document.documentElement.removeAttribute('data-theme');
-    // 3. Turn off all canvas/animated assets
-    MatrixRain.toggle(false);
-    if (typeof StarField16 !== 'undefined') StarField16.toggle(false);
-    if (typeof GundamField !== 'undefined') GundamField.toggle(false);
-    // 4. Hide dedicated theme elements (CSS-driven ones reset via data-theme removal)
-    const tronGrid = document.getElementById('tron-grid');
-    if (tronGrid) tronGrid.style.display = 'none';
-    const tronCity = document.getElementById('tron-city');
-    if (tronCity) tronCity.style.display = 'none';
-    const tronCycles = document.getElementById('tron-cycles');
-    if (tronCycles) tronCycles.style.display = 'none';
+  let _worn = null; // the theme the page wears for now, over the one that is on (wear)
+  let _look = '';   // whose styles it wears
 
-    // ── Apply new theme ──
+  // How a theme looks, put on the page: its values, its styles and what moves behind.
+  function _dress(t) {
+    const root = document.documentElement;
     // The styles go by data-theme. A theme someone made wears the styles of
     // the one of ours it came from (`look`), with its own values over them.
-    const look = t.custom ? t.look : name;
-    const root = document.documentElement;
-    root.setAttribute('data-theme', look);
+    const look = t.custom ? t.look : t.id, fresh = look !== _look || !_worn;
+    // Everything the last one put there goes first.
+    [...VAR_KEYS, ..._put].forEach(k => root.style.removeProperty(k));
+    if (fresh) {
+      root.removeAttribute('data-theme');
+      MatrixRain.toggle(false);
+      if (typeof StarField16 !== 'undefined') StarField16.toggle(false);
+      if (typeof GundamField !== 'undefined') GundamField.toggle(false);
+      root.setAttribute('data-theme', look);
+      _look = look;
+    }
     const put = { ...t.data.colors };
     if (t.data.fonts) Object.assign(put, { '--font-h': t.data.fonts['--font-h'], '--font-d': t.data.fonts['--font-h'], '--font-b': t.data.fonts['--font-b'] });
     if (t.data.radius) put['--radius'] = t.data.radius;
@@ -236,13 +229,13 @@ const Theme = (() => {
     // What was written for its parts on the editor's Code side (ThemeCode).
     _wearCss(root, t.css || '');
     _wearLogo(t.logo || '');
-    localStorage.setItem(_K_THEME, name);
-    // Activate theme-specific assets
-    MatrixRain.toggle(look === 'matrix');
-    if (typeof StarField16 !== 'undefined') StarField16.toggle(look === '16bit');
-    if (typeof GundamField !== 'undefined') GundamField.toggle(look === 'rx-78-2');
-    // Tron elements are CSS-driven via [data-theme="grid"] — reset inline hide
-    if (look === 'grid') [tronGrid, tronCity, tronCycles].forEach(el => { if (el) el.style.removeProperty('display'); });
+    if (fresh) {
+      MatrixRain.toggle(look === 'matrix');
+      if (typeof StarField16 !== 'undefined') StarField16.toggle(look === '16bit');
+      if (typeof GundamField !== 'undefined') GundamField.toggle(look === 'rx-78-2');
+      // The Grid's are drawn by its styles, and hidden here for the rest.
+      ['tron-grid', 'tron-city', 'tron-cycles'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = look === 'grid' ? '' : 'none'; });
+    }
 
     // The font for every theme outlives a change of theme. The reset above
     // took it off with the old theme's, while [data-font] and Settings
@@ -255,9 +248,34 @@ const Theme = (() => {
     // Update theme-color meta for PWA
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
       meta.setAttribute('content', bg || '#ffffff');
     }
+  }
+
+  /** Has the page look like another theme (the one in the Theme Editor),
+   *  as getTheme gives it, or with none like the one that is on again.
+   *  Which one is on, its words and its voice stay as they are. */
+  function wear(t) {
+    if (!t && !_worn) return;
+    // Put on before it is dressed, for Font.set asks what is shown; what
+    // moves behind starts anew only when the styles are another theme's.
+    const was = _worn;
+    _worn = t || null;
+    if (!was || !t) _look = '';
+    _dress(shown());
+    if (typeof NativeApp !== 'undefined' && NativeApp.matchBars) NativeApp.matchBars();
+  }
+
+  /** The theme the page looks like now. */
+  function shown() { return _worn || getTheme(current()) || getTheme(DEFAULT); }
+
+  function set(name) {
+    const t = getTheme(name);
+    if (!t) return;
+    _worn = null;
+    localStorage.setItem(_K_THEME, name);
+    _dress(t);
 
     // Theme-specific personality (body copy / toasts / placeholders)
     // — tab, button, sidebar, and brand labels stay constant across themes
@@ -510,7 +528,7 @@ const Theme = (() => {
     return out;
   }
 
-  return { set, init, pairOf, followsSystem, setFollowSystem, mode, setMode, list, getTheme, current, rewrite, THEMES, BUILTIN };
+  return { set, init, pairOf, followsSystem, setFollowSystem, mode, setMode, wear, shown, list, getTheme, current, rewrite, THEMES, BUILTIN };
 })();
 
 /* ─────────────────────────────────────────────────────────────────

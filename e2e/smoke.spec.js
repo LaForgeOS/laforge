@@ -212,11 +212,19 @@ test.describe('Smoke Tests', () => {
     await page.locator('[data-hex="bg"]').fill('#0c1a1d');
     await page.locator('[data-hex="accent"]').fill('#f2a65a');
     await expect(page.locator('.te-app')).toHaveCSS('background-color', 'rgb(12, 26, 29)');
-    // The app itself is as it was until Use.
+    // The page round it looks like it too, while the theme that is on stays on until Use.
     const bg = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--bg'));
-    expect(await bg()).not.toBe('#0c1a1d');
+    const on = () => page.evaluate(() => Theme.current());
+    await expect.poll(bg).toBe('#0c1a1d');
+    expect(await on()).toBe('nice-dark');
+    const editor = await page.evaluate(() => location.hash);
+    await page.evaluate(() => Router.navigate('#/themes'));
+    await expect.poll(bg).toBe('#0a0a0a');
+    await page.evaluate((hash) => Router.navigate(hash), editor);
+    await expect.poll(bg).toBe('#0c1a1d');
     await page.locator('#te-use').click();
     await expect(page.locator('#te-use')).toHaveText('In use');
+    expect(await on()).toMatch(/^my-/);
     expect(await bg()).toBe('#0c1a1d');
     await page.reload();
     await expect.poll(bg).toBe('#0c1a1d');

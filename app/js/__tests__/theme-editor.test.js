@@ -14,6 +14,12 @@ loadModule('lib/theme-code.js');
 loadModule('lib/custom-themes.js');
 loadModule('nice.js');
 loadModule('lib/theme-library.js');
+loadModule('lib/token-config.js');
+loadModule('lib/model-catalog.js');
+loadModule('lib/llm-config.js');
+loadModule('lib/mode-menu.js');
+loadModule('lib/core-reactor.js');
+loadModule('lib/reactor-maker.js');
 loadModule('views/themes.js');
 loadModule('views/theme-editor.js');
 
@@ -60,9 +66,9 @@ describe('Theme Editor', () => {
     expect(location.hash).toBe('#/theme-editor');
   });
 
-  it('shows each change in the preview and leaves the app as it is', async () => {
+  it('shows each change in the preview and on the page round it, and leaves the theme that is on', async () => {
+    const before = root.getAttribute('style'), on = Theme.current();
     begin();
-    const before = root.getAttribute('style');
     type('[data-hex="bg"]', '#0c1a1d');
     type('[data-color="accent"]', '#f2a65a');
     type('#te-radius', '18');
@@ -72,8 +78,30 @@ describe('Theme Editor', () => {
     const app = $('.te-app').style;
     expect([app.getPropertyValue('--bg'), app.getPropertyValue('--accent'), app.getPropertyValue('--radius')]).toEqual(['#0c1a1d', '#f2a65a', '18px']);
     expect([$('[data-color="bg"]').value, $('[data-hex="accent"]').value]).toEqual(['#0c1a1d', '#f2a65a']);
+    expect([root.style.getPropertyValue('--bg'), root.style.getPropertyValue('--accent'), root.style.getPropertyValue('--radius')]).toEqual(['#0c1a1d', '#f2a65a', '18px']);
+    expect([Theme.current(), mine()]).toEqual([on, []]);
+    ThemeEditorView.destroy();
     expect(root.getAttribute('style')).toBe(before);
-    expect(mine()).toEqual([]);
+  });
+
+  it('looks like the theme picked, whichever is on, until it is left', () => {
+    Theme.set('cyberpunk');
+    const worn = () => [root.dataset.theme, root.style.getPropertyValue('--bg'), root.style.getPropertyValue('--font-h')];
+    const before = worn();
+    begin('nice');
+    expect(worn()).toEqual(['nice', CustomThemes.build({ id: 'my-x', base: 'nice', name: 'x', colors: {}, fonts: {} }).data.colors['--bg'], "'Inter', sans-serif"]);
+    expect([Theme.current(), Theme.shown().custom]).toEqual(['cyberpunk', true]);
+    ThemeEditorView.destroy();
+    expect([worn(), Theme.shown().id]).toEqual([before, 'cyberpunk']);
+    Theme.set('nice-dark');
+  });
+
+  it('keeps the page readable while the theme is not', async () => {
+    begin();
+    type('[data-hex="bg"]', '#fafafa');
+    await nextFrame();
+    expect($('.te-app').style.getPropertyValue('--bg')).toBe('#fafafa');
+    expect(root.style.getPropertyValue('--bg')).toBe('#0a0a0a');
   });
 
   it('takes a color only when it is one, and puts back what was there', async () => {
@@ -108,8 +136,9 @@ describe('Theme Editor', () => {
     expect($('#te-use').disabled).toBe(true);
     type('[data-hex="accent"]', '#55ccff');
     await nextFrame();
-    expect(root.style.getPropertyValue('--accent')).toBe('#f2a65a');
+    expect(Theme.getTheme(id).accent).toBe('#f2a65a');
     $('#te-save').click();
+    ThemeEditorView.destroy();
     expect(root.style.getPropertyValue('--accent')).toBe('#55ccff');
   });
 
@@ -449,5 +478,127 @@ describe('the voice list', () => {
     hear('Delia').click();
     $('.te-voices .font-close').click();
     expect(job).toBeNull();
+  });
+});
+
+describe('a reactor from a description', () => {
+  const SEA = '<svg viewBox="0 0 400 400"><circle class="voice" r="50" fill="#3377ff"/></svg>\n', GOLD = SEA.replace('#3377ff', '#ffcc00');
+  let real, got;
+  const draft = () => JSON.parse(localStorage.getItem(Utils.KEYS.themeDrafts)).at(-1);
+  const settle = async () => { await new Promise(r => setTimeout(r)); await nextFrame(); };
+  beforeEach(() => {
+    real = ReactorMaker.make;
+    ReactorMaker.make = vi.fn(async (o) => { got = o; return { drawing: SEA, micros: 8100 }; });
+    localStorage.removeItem(Utils.KEYS.reactorModel);
+    State.set('user', { id: 'u1' });
+    globalThis.AuthModal = { open: vi.fn() };
+  });
+  afterEach(() => { ReactorMaker.make = real; State.set('user', null); });
+
+  it('is drawn, shown on the voice screen and kept as the theme\'s own', async () => {
+    begin();
+    expect($('.te-made').textContent).toMatch(/^Uses about \$0\.\d+ of your credit$/);
+    type('#te-describe', 'a blue jellyfish');
+    $('#te-make').click();
+    expect([$('.te-made').textContent, $('#te-make').hidden, $('#te-stop').hidden]).toEqual(['Drawing…', true, false]);
+    await settle();
+    expect(got).toMatchObject({ words: 'a blue jellyfish', from: '' });
+    expect($('#te-stage .own-voice')).not.toBeNull();
+    expect([$('[data-reactor="own"]').getAttribute('aria-pressed'), $('.te-made').textContent, $('#te-make').textContent]).toEqual(['true', 'Used $0.0081 of your credit', 'Change it']);
+    ThemeEditorView.destroy();
+    expect(draft()).toMatchObject({ drawing: SEA, reactor: 'own' });
+  });
+
+  it('shows the price once someone signs in on the page', () => {
+    State.set('user', null);
+    begin();
+    expect($('.te-made').textContent).toBe('');
+    State.set('user', { id: 'u1' });
+    expect($('.te-made').textContent).toMatch(/^Uses about/);
+  });
+
+  it('is changed, and goes back to the one before and the reactor before that', async () => {
+    begin();
+    $('[data-reactor="lcars"]').click();
+    type('#te-describe', 'a jellyfish'); $('#te-make').click(); await settle();
+    ReactorMaker.make = vi.fn(async (o) => { got = o; return { drawing: GOLD, micros: 0 }; });
+    type('#te-describe', 'more gold'); $('#te-make').click(); await settle();
+    expect(got.from).toBe(SEA);
+    expect($('#te-stage circle').getAttribute('fill')).toBe('#ffcc00');
+    $('#te-before').click();
+    expect($('#te-stage circle').getAttribute('fill')).toBe('#3377ff');
+    $('#te-before').click();
+    await nextFrame();
+    expect([$('#te-before').hidden, $('[data-reactor="lcars"]').getAttribute('aria-pressed'), $('[data-reactor="own"]')]).toEqual([true, 'true', null]);
+  });
+
+  it('starts anew when a new one is asked for', async () => {
+    begin();
+    type('#te-describe', 'a jellyfish'); $('#te-make').click(); await settle();
+    type('#te-describe', 'a sun'); $('#te-new-one').click(); await settle();
+    expect(got).toMatchObject({ words: 'a sun', from: '' });
+  });
+
+  it('keeps nothing that failed or was stopped, and says what it used', async () => {
+    begin();
+    ReactorMaker.make = vi.fn(async () => ({ failed: 'x', error: '', micros: 20000 }));
+    type('#te-describe', 'a jellyfish'); $('#te-make').click(); await settle();
+    expect($('.te-made').textContent).toBe('That drawing did not work out. Try other words or another model. It used $0.02 of your credit.');
+    let done;
+    ReactorMaker.make = vi.fn((o) => { got = o; return new Promise(r => { done = r; }); });
+    $('#te-make').click();
+    $('#te-stop').click();
+    expect([$('.te-made').textContent, got.shouldStop()]).toEqual(['Stopped.', true]);
+    done({ drawing: SEA, micros: 500 });
+    await settle();
+    expect($('.te-made').textContent).toBe('Stopped. It used $0.0005 of your credit.');
+    expect([$('[data-reactor="own"]'), $('#te-describe').value]).toEqual([null, 'a jellyfish']);
+  });
+
+  it('asks for a sign-in, and says so when offline or out of credit', async () => {
+    begin();
+    type('#te-describe', 'a jellyfish');
+    State.set('user', null);
+    $('#te-make').click();
+    expect(AuthModal.open).toHaveBeenCalledWith('Sign in to draw a reactor');
+    State.set('user', { id: 'u1' });
+    const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    $('#te-make').click();
+    line.mockRestore();
+    expect($('.te-made').textContent).toContain("You're offline");
+    expect(ReactorMaker.make).not.toHaveBeenCalled();
+    ReactorMaker.make = vi.fn(async () => ({ error: "You've used your free messages for today.", micros: 0 }));
+    $('#te-make').click(); await settle();
+    expect($('.te-made').textContent).toBe("You've used your free messages for today.");
+    ReactorMaker.make = vi.fn(async () => ({ drawing: SEA, downgraded: true, micros: 0 }));
+    $('#te-make').click(); await settle();
+    expect($('.te-made').textContent).toBe('Not enough credit, so a free model drew it.');
+  });
+
+  it('is off when the page is left', async () => {
+    begin();
+    let done;
+    ReactorMaker.make = vi.fn((o) => { got = o; return new Promise(r => { done = r; }); });
+    type('#te-describe', 'a jellyfish'); $('#te-make').click();
+    ThemeEditorView.destroy();
+    expect(got.shouldStop()).toBe(true);
+    done({ stopped: true, micros: 0 });
+    await settle();
+  });
+
+  it('shows each state with a pretend voice', async () => {
+    begin();
+    $('[data-tab="chat"]').click();
+    expect($('.te-states').hidden).toBe(true);
+    $('[data-tab="voice"]').click();
+    expect($('.te-states').hidden).toBe(false);
+    $('[data-state="speaking"]').click();
+    await nextFrame(); await nextFrame();
+    const art = $('#te-stage .te-art');
+    expect(art.dataset.jvState).toBe('speaking');
+    expect(Number(art.style.getPropertyValue('--jv-vol'))).toBeGreaterThan(0);
+    $('[data-state="thinking"]').click();
+    expect([art.dataset.jvState, art.style.getPropertyValue('--jv-vol')]).toEqual(['streaming', '']);
+    $('[data-state="idle"]').click();
   });
 });
