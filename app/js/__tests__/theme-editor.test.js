@@ -345,3 +345,51 @@ describe('Theme Editor', () => {
     expect(ids.filter((x, i) => ids.indexOf(x) !== i)).toEqual([]);
   });
 });
+
+describe('the voice list', () => {
+  let job;
+  const end = (why) => { const was = job; job = null; if (was) { if (why) was.opts.onError(why); was.opts.onEnd(); } };
+  beforeEach(() => {
+    job = null;
+    globalThis.LocalVoice = {
+      supported: () => true, loaded: () => true, unlock: vi.fn(),
+      voices: () => [{ name: 'Delia', gender: 'female', locale: 'en-us' }, { name: 'Spencer', gender: 'male', locale: 'en-gb' }],
+      speak: vi.fn((text, cfg, opts) => { end(); job = { text, cfg, opts }; }), stop: vi.fn(() => end()),
+    };
+  });
+  afterEach(() => { ThemeEditorView.destroy(); delete globalThis.LocalVoice; });
+  const hear = (name) => $(`.te-hear[data-hear="${name}"]`);
+  const playing = () => [...document.querySelectorAll('.te-hear[aria-pressed="true"]')].map(b => b.dataset.hear);
+
+  it('plays each voice from its own button, without picking it', () => {
+    begin();
+    $('#te-voice').click();
+    expect([...document.querySelectorAll('.te-hear')].map(b => b.getAttribute('aria-label'))).toEqual(['Play NICE', 'Play Delia', 'Play Spencer']);
+    hear('Spencer').click();
+    expect(LocalVoice.unlock).toHaveBeenCalled();
+    expect([job.text, job.cfg]).toEqual(["Hi, I'm Spencer. This is how I sound.", { voice: 'Spencer', speed: 1 }]);
+    expect($('.font-row[aria-pressed="true"]').dataset.value).toBe('');
+    expect(hear('Spencer').classList.contains('is-waiting')).toBe(true);
+    job.opts.onStart();
+    expect(hear('Spencer').classList.contains('is-waiting')).toBe(false);
+    // Another takes over; pressed again, it stops; and at its end it is ready again.
+    hear('').click();
+    expect([playing(), job.cfg.voice]).toEqual([[''], 'Delia']);
+    hear('').click();
+    expect([playing(), job]).toEqual([[], null]);
+    hear('Delia').click();
+    end('unavailable');
+    expect([playing(), $('.te-voices .font-said').textContent]).toEqual([[], 'That voice could not be played. Try again.']);
+  });
+
+  it('picks a voice from its row, and goes quiet when it closes', () => {
+    begin();
+    $('#te-voice').click();
+    $('.font-row[data-value="Spencer"]').click();
+    expect(LocalVoice.speak).not.toHaveBeenCalled();
+    expect($('.font-row[aria-pressed="true"]').dataset.value).toBe('Spencer');
+    hear('Delia').click();
+    $('.te-voices .font-close').click();
+    expect(job).toBeNull();
+  });
+});
