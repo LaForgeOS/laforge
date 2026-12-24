@@ -118,6 +118,8 @@ const CustomThemes = (() => {
     Object.entries(ThemeCode.MAX).forEach(([k, max]) => { const s = _source(raw[k], max); if (s) t[k] = s; });
     if (REACTORS.includes(raw.reactor) || (raw.reactor === OWN && t.drawing)) t.reactor = raw.reactor;
     if (typeof raw.voice === 'string' && /^[\w][\w .'-]{0,59}$/.test(raw.voice)) t.voice = raw.voice;
+    // Added from the library, or accepted there, and not changed since: its number and maker.
+    if (_isObj(raw.lib) && Number.isInteger(raw.lib.no) && raw.lib.no > 0) t.lib = { no: raw.lib.no, by: _line(raw.lib.by, NAME_MAX) };
     const card = _card(raw.card);
     if (card) t.card = card;
     if (_isObj(raw.extra)) {
@@ -167,9 +169,14 @@ const CustomThemes = (() => {
   }
 
   /* ── As a file ───────────────────────────────────────────────── */
+  // Without what is only so on this device.
+  function bare(theme) {
+    const { id, lib, ...t } = clean(theme);
+    return t;
+  }
   /** A theme as the text of a file, to keep or to give to someone. */
   function toFile(theme) {
-    const { id, ...t } = clean(theme);
+    const t = bare(theme);
     return JSON.stringify({ app: 'La Forge', type: 'theme', version: 1, theme: t }, null, 2);
   }
   /** The theme in a file's text, as one more of the user's own and not kept
@@ -178,7 +185,7 @@ const CustomThemes = (() => {
     let raw = null;
     try { raw = JSON.parse(text); } catch { return null; }
     if (!_isObj(raw) || raw.type !== 'theme' || !_isObj(raw.theme)) return null;
-    const t = clean({ ...raw.theme, id: _newId() });
+    const t = clean({ ...raw.theme, id: _newId(), lib: null });
     if (t) t.name = _newName(t.name);
     return t;
   }
@@ -302,7 +309,7 @@ const CustomThemes = (() => {
     if (from === 'office' && isDark(c.bg)) from = 'office-dark';
     const reactor = _ours(from).reactor;
     return {
-      id: t.id, custom: true, base: t.base, builtin: false, name: t.name,
+      id: t.id, custom: true, no: t.lib ? t.lib.no : undefined, by: t.lib ? t.lib.by : '', base: t.base, builtin: false, name: t.name,
       desc: t.desc || `Made from ${base.name}${t.base === 'nice' ? ' light' : t.base.endsWith('-dark') ? ' dark' : ''}.`,
       // Which of our styles it wears. La Forge's two differ in shadows and
       // the like, so a light copy given a dark background wears the dark ones.
@@ -457,5 +464,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { OWN, styles, setStyles, COLORS, FRAMES, FOILS, PICTURE_MAX, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
+  return { OWN, styles, setStyles, COLORS, FRAMES, FOILS, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, hex, use, moveOldEdits };
 })();

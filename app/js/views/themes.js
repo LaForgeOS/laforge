@@ -9,6 +9,10 @@
    user made (CustomThemes) follow ours, marked Custom, and only they have
    Edit. The header holds the search and three views: one whole card at a
    time, a grid and a list; and at its end the Theme Editor.
+
+   The library (#/themes/library, ThemeLibrary) has the themes other
+   people made and shared, to look at and add. Whoever accepts them has a
+   third page here with those that wait.
 ═══════════════════════════════════════════════════════════════════ */
 
 const ThemesView = (() => {
@@ -21,6 +25,10 @@ const ThemesView = (() => {
 
   let _view = 'grid';  // card, grid or list, for this visit to the app
   let _query = '';     // what is typed in the search, until the page is left
+  let _tab = 'yours';  // or 'library', or 'waiting'
+  let _shelf = null;   // the library as far as it is here: { el, tab, list, before, state, said }
+  let _admin = null;   // { user, yes, count } once asked
+  let _look = null;    // closes the window a theme is looked at in
 
   /* ── Reading a theme ─────────────────────────────────────────── */
   function _themes() {
@@ -75,30 +83,111 @@ const ThemesView = (() => {
   }
 
   /* ── Render ─────────────────────────────────────────────────── */
-  function render(el) {
+  function render(el, params) {
+    const tab = params && params.tab;
     _query = '';
+    _shelf = null;
+    if (_look) _look();
+    _tab = tab === 'library' || tab === 'waiting' ? tab : 'yours';
     _draw(el);
+    _askAdmin(el);
+    if (_tab !== 'yours') _load(el);
+    // Those of the user's own that were accepted get their numbers.
+    else if (ThemeLibrary.signedIn() && CustomThemes.list().length) {
+      const before = JSON.stringify(CustomThemes.list().map(t => t.no));
+      ThemeLibrary.shares().then(() => { if (_tab === 'yours' && el.querySelector('.themes-wrap') && JSON.stringify(CustomThemes.list().map(t => t.no)) !== before) _draw(el); }, () => { /* next time */ });
+    }
   }
+
+  function destroy() {
+    _shelf = null;
+    if (_look) _look();
+  }
+
+  // The pages of Themes, the third only for whoever accepts what is shared.
+  function _tabs() {
+    const waits = _admin && _admin.yes ? [['waiting', _admin.count ? `Waiting ${_admin.count}` : 'Waiting']] : [];
+    return `<div class="te-tabs themes-tabs" role="group" aria-label="Show">${[['yours', 'Themes'], ['library', 'Library'], ...waits].map(([k, label]) => `<button type="button" data-tab-to="${k}" aria-pressed="${k === _tab}">${label}</button>`).join('')}</div>`;
+  }
+  async function _askAdmin(el) {
+    const user = State.get('user');
+    if (!user) { _admin = null; return; }
+    if (!_admin || _admin.user !== user.id) _admin = { user: user.id, yes: false, count: 0, asked: ThemeLibrary.isAdmin() };
+    const mine = _admin;
+    mine.yes = await mine.asked;
+    if (!mine.yes) return;
+    try { mine.count = (await ThemeLibrary.waiting()).length; } catch { /* the page says so when opened */ }
+    const tabs = _admin === mine && el.querySelector('.themes-tabs');
+    if (tabs) tabs.outerHTML = _tabs();
+  }
+
+  /* ── The library ────────────────────────────────────────────── */
+  async function _load(el, more = false) {
+    const had = more && _shelf ? _shelf : null;
+    const now = _shelf = { el, tab: _tab, list: had ? had.list : [], before: 0, state: had ? 'more' : 'loading', said: '' };
+    if (had) _paintMore(el); else _draw(el);
+    try {
+      if (_tab === 'waiting') now.list = await ThemeLibrary.waiting();
+      else {
+        const next = await ThemeLibrary.page(_query, had ? had.before : 0);
+        now.list = now.list.concat(next.list);
+        now.before = next.before;
+      }
+      now.state = 'here';
+    } catch (err) {
+      now.state = 'failed';
+      now.said = err.message;
+      if (had) now.before = had.before;
+    }
+    if (_shelf !== now) return;
+    if (_tab === 'waiting' && now.state === 'here' && _admin) _admin.count = now.list.length;
+    now.list.forEach(e => { const f = e.built.ownFonts['--font-h']; if (f) Font.load(f).catch(() => { /* its fallback stands in */ }); });
+    const from = had ? had.list.length : -1;
+    _draw(el);
+    // Asked for more: the keyboard goes on to the first of them.
+    if (from >= 0 && now.list[from]) el.querySelector(`[data-theme-card="${now.list[from].built.id}"] button`)?.focus({ preventScroll: true });
+  }
+  const _entry = (id) => (_shelf && _shelf.list.find(e => e.built.id === id)) || null;
+
+  // Under the library's cards: what there is to say, and the next ones.
+  function _shelfEnd() {
+    if (!_shelf) return '';
+    const { state, list, before, said } = _shelf;
+    const say = state === 'loading' ? 'Getting the themes…' : state === 'failed' ? said : list.length ? ''
+      : _query.trim() ? `No theme matches \u201c${_query.trim()}\u201d.` : _tab === 'waiting' ? 'No themes are waiting.' : 'No themes here yet. Yours could be the first.';
+    const btn = state === 'failed' ? '<button type="button" class="te-pill" data-shelf="again">Try again</button>'
+      : before ? `<button type="button" class="te-pill" data-shelf="more"${state === 'more' ? ' disabled' : ''}>${state === 'more' ? 'Getting more…' : 'Show more'}</button>` : '';
+    return `<p class="themes-none" role="status"${say ? '' : ' hidden'}>${_esc(say)}</p>${btn}`;
+  }
+  function _paintMore(el) { const end = el.querySelector('.themes-end'); if (end) end.innerHTML = _shelfEnd(); }
 
   function _draw(el) {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (slot) slot.innerHTML = _renderViewBar();
 
-    const all = _themes();
     const current = _current();
-    const deck = ORDER.concat(all.map(t => t.id).filter(id => !ORDER.includes(id))).map(id => all.find(t => t.id === id)).filter(Boolean);
+    const shared = _tab !== 'yours';
+    const all = shared ? (_shelf ? _shelf.list : []).map(e => e.built) : _themes();
+    const deck = shared ? all : ORDER.concat(all.map(t => t.id).filter(id => !ORDER.includes(id))).map(id => all.find(t => t.id === id)).filter(Boolean);
     const themes = `<div class="${{ card: 'tcg-deck', grid: 'tcg-grid', list: 'intg-list-container' }[_view]} themes-grid" role="group" aria-label="Themes">
-          ${deck.map(t => _renderCard(t, t.id === current)).join('')}
+          ${deck.map(t => _renderCard(t, shared ? _isOn(t) : t.id === current)).join('')}
         </div>`;
     const step = (way, label) => `<button type="button" class="tcg-turn" data-turn="${way}" aria-label="${label}">${Utils.icon(way < 0 ? 'chevron-left' : 'chevron-right')}</button>`;
 
     el.innerHTML = `
       <div class="themes-wrap">
-        ${_view === 'card' ? `<div class="tcg-one">${themes}${step(-1, 'Previous theme')}${step(1, 'Next theme')}</div>` : themes}
-        <p class="themes-none" role="status" hidden></p>
+        ${_tabs()}
+        ${!deck.length ? '' : _view === 'card' ? `<div class="tcg-one">${themes}${step(-1, 'Previous theme')}${step(1, 'Next theme')}</div>` : themes}
+        ${shared ? `<div class="themes-end">${_shelfEnd()}</div>` : '<p class="themes-none" role="status" hidden></p>'}
       </div>`;
 
     _bind(el, slot);
+  }
+
+  // Whether the user's copy of one of the library's is the theme in use.
+  function _isOn(t) {
+    const copy = t.no && ThemeLibrary.mine(t.no);
+    return !!copy && copy.id === _current();
   }
 
   /* The theme's own centerpiece, to run in a card's art. The styles of a
@@ -137,12 +226,12 @@ const ThemesView = (() => {
   // What a card says of its theme: only what the theme really changes.
   function _facts(t) {
     const font = _fonts(t).h.split(',')[0].replace(/['"]/g, '').trim();
-    return [['Voice', t.voice && t.voice.label], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
+    return [['By', t.by], ['Voice', t.voice && t.voice.label], ['Font', font === 'inherit' ? '' : font]].filter(([, v]) => v);
   }
 
   // The number on its card, the theme's own for good (`no` in Theme.THEMES).
   function _no(t) {
-    if (t.custom) return 'Custom';
+    if (t.custom && !t.no) return t.shared ? 'New' : 'Custom';
     return t.no ? '#' + String(t.no).padStart(3, '0') : '';
   }
 
@@ -154,6 +243,8 @@ const ThemesView = (() => {
   }
 
   function _pills(t) {
+    if (t.no && t.by) return [`#${t.no} by ${t.by}`];
+    if (t.shared) return [`by ${t.by}`];
     const voice = t.voice && t.voice.label ? `Voice: ${t.voice.label}` : '';
     const auto = _followsSystem() && Theme.pairOf && Theme.pairOf(t.id) ? 'Matches your system' : '';
     return [auto, voice].filter(Boolean);
@@ -161,10 +252,21 @@ const ThemesView = (() => {
 
   function _action(t, inUse) {
     const name = displayName(t);
+    if (t.shared) {
+      const look = `<button type="button" class="themes-change" data-look="${_attr(t.id)}" aria-haspopup="dialog" aria-label="Look at ${_attr(name)}">Look</button>`;
+      return look + (t.no && _tab === 'library' ? _getIt(t, inUse) : '');
+    }
     const edit = t.custom ? `<a class="themes-change" href="#/theme-editor/${_attr(t.id)}" aria-label="Edit ${_attr(name)}">Edit</a>` : '';
     return edit + (inUse
       ? `<button type="button" class="themes-use themes-in-use" data-theme-id="${_attr(t.id)}" aria-label="${_attr(name)}, in use. Open voice">In use</button>`
       : `<button type="button" class="themes-use" data-theme-id="${_attr(t.id)}" aria-label="Use ${_attr(name)}">Use</button>`);
+  }
+
+  // Add for one of the library's; Use once it is among the user's own.
+  function _getIt(t, inUse = _isOn(t)) {
+    const copy = ThemeLibrary.mine(t.no), name = _attr(t.name);
+    return !copy ? `<button type="button" class="themes-use" data-add="${_attr(t.id)}" aria-label="Add ${name}">Add</button>`
+      : `<button type="button" class="themes-use${inUse ? ' themes-in-use' : ''}" data-theme-id="${_attr(copy.id)}" aria-label="${inUse ? `${name}, in use. Open voice` : `Use ${name}`}">${inUse ? 'In use' : 'Use'}</button>`;
   }
 
   function _renderCard(t, inUse) {
@@ -225,7 +327,7 @@ const ThemesView = (() => {
       <div class="intg-toolbar themes-bar">
         <div class="search-box intg-search">
           <svg class="icon icon-sm search-icon" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
-          <input type="text" class="search-input" id="themes-search" placeholder="Search themes" aria-label="Search themes" autocomplete="off" spellcheck="false" value="${_attr(_query)}">
+          <input type="text" class="search-input" id="themes-search" placeholder="${_tab === 'library' ? 'Search the library' : 'Search themes'}" aria-label="${_tab === 'library' ? 'Search the library' : 'Search themes'}" autocomplete="off" spellcheck="false" value="${_attr(_query)}">
         </div>
         <div class="intg-view-toggle">
           ${btn('card', 'Card view', '<rect x="5.5" y="3" width="13" height="18" rx="2"/>')}
@@ -245,8 +347,9 @@ const ThemesView = (() => {
 
   // The cards stay as drawn, their cores running: those that don't match are hidden.
   function _filter(wrap) {
+    if (_tab === 'library' || (_tab === 'waiting' && !(_shelf && _shelf.list.length))) return;
     const words = _query.toLowerCase().split(/\s+/).filter(Boolean);
-    const all = _themes();
+    const all = _tab === 'waiting' ? _shelf.list.map(e => e.built) : _themes();
     let shown = 0;
     wrap.querySelectorAll('.theme-card').forEach(card => {
       const t = all.find(o => o.id === card.dataset.themeCard);
@@ -256,6 +359,153 @@ const ThemesView = (() => {
     const none = wrap.querySelector('.themes-none');
     none.hidden = shown > 0;
     none.textContent = shown ? '' : `No theme matches \u201c${_query.trim()}\u201d.`;
+  }
+
+  // The library is searched where it is kept, a moment after the last key.
+  let _typing = 0;
+  function _searchLibrary(el) {
+    clearTimeout(_typing);
+    _typing = setTimeout(() => { if (_shelf && _tab === 'library') _load(el); }, 300);
+  }
+
+  /* ── The small app a theme is shown on ───────────────────────── */
+  const styles = (vars) => Object.entries(vars).filter(([k, v]) => /^--[\w-]+$/.test(k) && v).map(([k, v]) => `${k}:${v}`).join(';');
+  // A made theme's values, for a part of the page to be drawn with.
+  function varsOf(t, built = CustomThemes.build(t)) {
+    const c = CustomThemes.colors(t);
+    return { '--menu-bg': c.menu, '--link': c.link, '--prose': c.text, '--on-accent': c.bg, '--app-surface': c.bg, ...built.data.colors, ...built.data.fonts, '--radius': built.data.radius };
+  }
+
+  /* A chat, the voice screen or the card of a theme someone made (`t` as
+     CustomThemes keeps it), for the Theme Editor and the library. `hello`
+     is a new chat, with the theme's greeting. */
+  function stage(box, t, tab, hello = false, built = CustomThemes.build(t)) {
+    box.setAttribute('aria-label', { chat: 'A chat in this theme', voice: 'The voice screen in this theme', card: "This theme's card" }[tab]);
+    box.dataset.shows = tab;
+    if (tab === 'card') {
+      // Its buttons are for show; the card itself leans, as it does on Themes.
+      box.innerHTML = `<div class="te-card">${card(built)}</div>`;
+      box.querySelector('.tcg-foot').setAttribute('inert', '');
+      if (built.shared) box.querySelector('.themes-acts').remove();
+      fitCores(box);
+      return;
+    }
+    const worn = _attr(styles(varsOf(t, built)));
+    if (tab === 'voice') {
+      const from = built.reactorFrom, theme = from ? Theme.getTheme(from) : null;
+      box.innerHTML = `<div class="te-app te-app-voice" style="${worn}"><div class="tcg-art te-art" data-theme="${from || built.look}" data-jv-state="idle"${theme ? ` style="${_attr(styles({ ...theme.data.colors, ...theme.data.fonts }))}"` : ''}><div class="tcg-core">${core(built, 'te-stage')}</div></div><span class="te-app-talk">${Utils.icon('voice', 'icon-sm')}</span></div>`;
+      fitCores(box);
+      return;
+    }
+    // A theme moved over from one of the others speaks as that one does.
+    const who = (built.persona && built.persona.name) || 'NICE', ask = (built.copy && built.copy.placeholders && built.copy.placeholders['Ask NICE\u2026']) || 'Ask NICE\u2026';
+    const many = (noun) => ((built.nouns && built.nouns[noun]) || ThemeCode.NOUNS[noun])[1];
+    box.innerHTML = `
+      <div class="te-app${CustomThemes.STARTS.includes(t.base) ? ' is-ours' : ''}" style="${worn}">
+        <div class="te-app-side">
+          <span class="te-app-nice">${_esc(who)}</span>
+          <p>${_esc(many('project'))}</p><span class="te-app-link">Spring launch</span>
+          <p>${_esc(many('chat'))}</p><span class="te-app-link is-on">Trip to Lisbon</span><span class="te-app-link">Budget for June</span>
+        </div>
+        <div class="te-app-chat">
+          ${hello ? `<h3 class="te-app-hello">${_esc(built.greeting || 'Good morning')}</h3>` : `<div class="te-app-me">Plan two days in Lisbon</div>
+          <div class="te-app-reply">
+            <h3>Two days in Lisbon</h3>
+            <p>Start in Alfama, then follow the river west. The <span class="te-app-a">tram map</span> shows every stop.</p>
+            <ul><li>Day one: Alfama and the castle</li><li>Day two: Belém and the river</li></ul>
+          </div>`}
+          <div class="te-app-prompt"><span>${_esc(ask)}</span><i>${Utils.icon('voice', 'icon-sm')}</i></div>
+        </div>
+      </div>`;
+  }
+
+  /* ── Looking at one of the library's ─────────────────────────── */
+  // Its chat, voice screen and card, before it is added. Whoever accepts
+  // it sees its code and words too, and decides here.
+  function _open(el, id) {
+    const entry = _entry(id);
+    if (!entry) return;
+    if (_look) _look();
+    const { kept, built, no, by } = entry, waits = _tab === 'waiting', admin = !!(_admin && _admin.yes);
+    const back = document.activeElement, box = document.createElement('dialog');
+    const tabs = [['chat', 'Chat'], ['voice', 'Voice'], ['card', 'Card'], ...(waits ? [['code', 'Code']] : [])];
+    const about = [no ? '#' + no : 'New', by && `by ${by}`].filter(Boolean).join(' ');
+    box.className = 'font-picker tl-look';
+    box.tabIndex = -1;
+    box.setAttribute('aria-labelledby', 'tl-name');
+    const report = `mailto:hello@laforgeos.com?subject=${encodeURIComponent(`Theme #${no}`)}`;
+    box.innerHTML = `
+      <header class="font-head"><h2 id="tl-name">${_esc(kept.name)} <small>${_esc(about)}</small></h2><button type="button" class="font-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></header>
+      <div class="te-tabs" role="group" aria-label="Preview">${tabs.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === 'chat'}">${l}</button>`).join('')}</div>
+      <style></style>
+      <div class="te-stage" role="img"></div>
+      <div class="tl-code" tabindex="0" hidden></div>
+      <footer class="tl-foot">${waits ? `<input type="text" class="tl-note" maxlength="300" aria-label="Note to its maker" placeholder="Note, if you decline"><span><button type="button" class="te-pill" data-do="decline">Decline</button><button type="button" class="te-pill te-go" data-do="accept">Accept</button></span>`
+        : `<a class="te-link" href="${_attr(report)}">Report</a>${admin ? '<button type="button" class="te-link" data-do="remove">Take it out</button>' : ''}<span class="themes-acts">${_getIt(built)}</span>`}</footer>`;
+    box.querySelector('style').textContent = built.viewCss;
+    const view = box.querySelector('.te-stage'), code = box.querySelector('.tl-code');
+    const show = (tab) => {
+      box.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+      code.hidden = tab !== 'code';
+      view.hidden = tab === 'code';
+      if (tab !== 'code') { stage(view, kept, tab, false, built); return; }
+      const said = [['Greeting', built.greeting], ['Words on its card', kept.desc]].filter(([, v]) => v);
+      const files = [['Styles', kept.css], ['Reactor', kept.drawing], ['Words', kept.words]].filter(([, v]) => v);
+      code.innerHTML = said.map(([k, v]) => `<h3>${k}</h3><p>${_esc(v)}</p>`).join('') + files.map(([k, v]) => `<h3>${k}</h3><pre>${_esc(v)}</pre>`).join('') || '<p>Nothing written: only colors, fonts and the card.</p>';
+    };
+    const close = () => {
+      if (_look !== close) return;
+      _look = null;
+      if (box.open && box.close) box.close();
+      box.remove();
+      const to = back && back.isConnected ? back : document.querySelector(`[data-look="${id}"]`);
+      if (to) to.focus({ preventScroll: true });
+    };
+    _look = close;
+    box.addEventListener('close', close);
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      if (e.target === box || (b && b.matches('.font-close'))) { close(); return; }
+      if (!b) return;
+      if (b.dataset.tab) show(b.dataset.tab);
+      else if (b.dataset.add) { if (_add(el, b.dataset.add)) { const acts = box.querySelector('.tl-foot .themes-acts'); acts.innerHTML = _getIt(built); acts.querySelector('button').focus(); } }
+      else if (b.dataset.themeId) { close(); _pick(b.dataset.themeId); }
+      else if (b.dataset.do) _decide(el, entry, b, box, close);
+    });
+    Object.values(built.ownFonts).forEach(f => Font.load(f).catch(() => { /* its fallback stands in */ }));
+    document.body.appendChild(box);
+    show('chat');
+    tilt(view);
+    if (box.showModal) box.showModal(); else box.setAttribute('open', '');
+    box.focus();
+  }
+
+  async function _decide(el, entry, b, box, close) {
+    const act = b.dataset.do, name = entry.kept.name;
+    if (act === 'remove' && !await Confirm.ask({ title: `Take ${name} out of the library?`, message: 'People who added it keep their copy.', confirm: 'Take it out', danger: true })) return;
+    const all = [...box.querySelectorAll('[data-do]')];
+    all.forEach(x => { x.disabled = true; });
+    try {
+      const no = act === 'remove' ? await ThemeLibrary.remove(entry.no) : await ThemeLibrary.decide(entry, act === 'accept', (box.querySelector('.tl-note') || {}).value || '');
+      Notify.toast(act === 'accept' ? `${name} is #${no}` : act === 'remove' ? `${name} is out of the library` : `${name} was declined`, act === 'accept' ? 'It is in the library now.' : '');
+      close();
+      if (_shelf && _shelf.el === el) _load(el);
+    } catch (err) {
+      Notify.toast('Nothing changed', err.message);
+      all.forEach(x => { x.disabled = false; });
+    }
+  }
+
+  // A copy among the user's own; its button is Use from there.
+  function _add(el, id) {
+    const entry = _entry(id), why = entry ? ThemeLibrary.add(entry) : 'gone';
+    if (why) {
+      Notify.toast('Not added', why === 'many' ? 'You have 50 themes, the most there can be. Delete one to make room.' : 'This device has no room left. Clear some space and try again.');
+      return false;
+    }
+    const acts = el.querySelector(`[data-theme-card="${id}"] .themes-acts`);
+    if (acts) { acts.innerHTML = _action(entry.built, false); acts.querySelector('.themes-use').focus({ preventScroll: true }); }
+    return true;
   }
 
   // Whether `id` is the half of its pair the system is not showing.
@@ -400,11 +650,20 @@ const ThemesView = (() => {
     const wrap = el.querySelector('.themes-wrap');
     const deck = _bindDeck(wrap);
     wrap.addEventListener('click', (e) => {
+      const to = e.target.closest('[data-tab-to]');
+      if (to) { if (to.dataset.tabTo !== _tab) Router.navigate('#/themes' + (to.dataset.tabTo === 'yours' ? '' : '/' + to.dataset.tabTo)); return; }
+      const shelf = e.target.closest('[data-shelf]');
+      if (shelf) { _load(el, shelf.dataset.shelf === 'more'); return; }
+      const look = e.target.closest('[data-look]'), add = e.target.closest('[data-add]');
+      if (look) { _open(el, look.dataset.look); return; }
+      if (add) { _add(el, add.dataset.add); return; }
       if (e.target.closest('.themes-change')) return;
       // Anywhere on a card picks it, as its button does; a row has only the button.
       const card = e.target.closest('.tcg[data-theme-card]');
       const use = e.target.closest('.themes-use[data-theme-id]');
       if (card && !use && deck && deck.bring(card)) return;
+      // One of the library's is looked at first.
+      if (card && !use && _tab !== 'yours') { _open(el, card.dataset.themeCard); return; }
       if (use || card) _pick(use ? use.dataset.themeId : card.dataset.themeCard);
     });
     tilt(wrap);
@@ -413,6 +672,7 @@ const ThemesView = (() => {
     if (deck) deck.open(_current());
     head?.querySelector('#themes-search')?.addEventListener('input', (e) => {
       _query = e.target.value;
+      if (_tab === 'library') { _searchLibrary(el); return; }
       _filter(wrap);
       // Searching from further down the page: what was found is at its top.
       el.scrollTop = 0;
@@ -428,5 +688,5 @@ const ThemesView = (() => {
     }));
   }
 
-  return { title, render, isDark, displayName, card, core, fitCores, tilt };
+  return { title, render, destroy, isDark, displayName, card, core, fitCores, tilt, stage, styles, varsOf };
 })();

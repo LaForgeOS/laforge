@@ -267,6 +267,28 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('#te-stage .tcg-pic')).toBeVisible();
   });
 
+  test('a theme from the library is looked at, added and put on', async ({ page }) => {
+    onlyAt('desktop', 'phone');
+    const theme = { name: 'Orchard', base: 'nice-dark', colors: { bg: '#10180f', accent: '#9bd36a' }, fonts: {}, css: '.theme .prompt { border: 2px dashed var(--accent); }' };
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    await page.route(/\/rest\/v1\/rpc\/library_themes_page/, (route) => route.request().method() === 'OPTIONS'
+      ? route.fulfill({ status: 204, headers: cors }) : route.fulfill({ headers: cors, json: [{ no: 101, made_by: 'Ada', theme }] }));
+    await waitForApp(page);
+    await page.evaluate(() => Router.navigate('#/themes'));
+    await page.locator('[data-tab-to="library"]').click();
+    await page.locator('[data-look]').click();
+    const look = page.locator('.tl-look');
+    await expect(look).toContainText('#101 by Ada');
+    await expect(look.locator('.te-app-prompt')).toHaveCSS('border-top-style', 'dashed');
+    // The window's buttons are on screen, however small it is.
+    await expect(look.locator('.tl-foot [data-add]')).toBeInViewport({ ratio: 1 });
+    await look.locator('.tl-foot [data-add]').click();
+    await look.locator('.tl-foot .themes-use').click();
+    await page.waitForFunction(() => location.hash.startsWith('#/voice'));
+    await page.evaluate(() => Router.navigate('#/'));
+    await expect(page.locator('#nc-prompt')).toHaveCSS('border-top-color', 'rgb(155, 211, 106)');
+  });
+
   test('theme switching works', async ({ page }) => {
     await waitForApp(page);
     await page.evaluate(() => { Theme.set('grid'); });

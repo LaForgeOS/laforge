@@ -2043,7 +2043,9 @@ const NICE = (() => {
     Router.on('/connections', ConnectionsView);      // Connectors (old ?tab=models links move on to Models)
     Router.on('/scheduled', lazy('ScheduledView', 'Scheduled', () => typeof ScheduledView !== 'undefined' ? ScheduledView : null)); // Scheduled chats (ChatSchedules)
     Router.on('/models', lazy('VaultView', 'Models', () => typeof VaultView !== 'undefined' ? VaultView : null)); // Models
-    Router.on('/themes', lazy('ThemesView', 'Themes', () => typeof ThemesView !== 'undefined' ? ThemesView : null)); // Themes (was a pop-up in the sidebar)
+    const themes = lazy('ThemesView', 'Themes', () => typeof ThemesView !== 'undefined' ? ThemesView : null);
+    Router.on('/themes', themes);                                           // Themes (was a pop-up in the sidebar)
+    Router.on('/themes/:tab', themes);                                      // library, or waiting for who accepts them
     // Old names, so OAuth returns and saved links land.
     Router.on('/integrations', { title: 'Connectors', render: () => { location.replace('#/connections'); } });
     Router.on('/vault', { title: 'Models', render: () => { location.replace('#/models'); } });

@@ -26,7 +26,7 @@ const LAZY = {
   ProfileView: ['js/views/profile.js'],
   SecurityView: ['js/views/security.js'],
   ScheduledView: ['js/views/scheduled.js'],
-  ThemesView: ['js/views/themes.js'],
+  ThemesView: ['js/lib/theme-library.js', 'js/views/themes.js'],
   // It draws its cards and reactors with Themes', which it loads if need be.
   ThemeEditorView: ['js/views/theme-editor.js'],
   AlertsView: ['js/views/alerts.js'],
