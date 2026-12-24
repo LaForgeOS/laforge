@@ -166,8 +166,11 @@ const ThemeEditorView = (() => {
             <button type="button" class="te-link" id="te-picture">Choose another</button>
           </section>
           <section>
+            <h2>Frame finish</h2>
+            <div class="te-frames" role="group" aria-label="Frame finish">${CustomThemes.FINISHES.map(([name, a, b], i) => `<button type="button" class="te-core" data-finish="${i}" aria-label="${name}" title="${name}"><span class="tcg te-tex" data-frame="plain" data-two="yes" style="--c-frame:${a};--c-frame2:${b};--c-bg:#101010"></span></button>`).join('')}</div>
+          </section>
+          <section>
             <h2>Colors</h2>
-            <div class="te-frames" role="group" aria-label="Frame colors">${CustomThemes.FINISHES.map(([name, a, b], i) => `<button type="button" class="te-core" data-finish="${i}" aria-label="${name}" title="${name}"><span class="tcg te-tex" data-frame="plain" data-two="yes" style="--c-frame:${a};--c-frame2:${b};--c-bg:#101010"></span></button>`).join('')}</div>
             ${CARD_COLORS.filter(c => !c.more).map(color).join('')}
             <div id="te-card-more"${_moreCard ? '' : ' hidden'}>${CARD_COLORS.filter(c => c.more).map(color).join('')}</div>
             <div class="te-end"><button type="button" class="te-link" id="te-card-more-btn" aria-expanded="${_moreCard}" aria-controls="te-card-more">${_moreCard ? 'Fewer colors' : 'More colors'}</button>
