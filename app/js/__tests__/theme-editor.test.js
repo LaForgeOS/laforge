@@ -117,12 +117,12 @@ describe('Theme Editor', () => {
     open(id);
     expect([$('.te-name').value, $('[data-hex="bg"]').value]).toEqual(['Harbor', '#0c1a1d']);
     open();
-    expect(el.querySelector('.te-new > .te-pill').textContent).toBe('Continue Harbor');
+    expect(el.querySelector('.te-new a.te-pill').textContent).toBe('Continue Harbor');
     // One begun and never touched is not offered.
     localStorage.removeItem(Utils.KEYS.themeDrafts);
     begin();
     open();
-    expect(el.querySelector('.te-new > .te-pill')).toBeNull();
+    expect(el.querySelector('.te-new a.te-pill')).toBeNull();
   });
 
   it('undoes what was not saved', async () => {
@@ -173,6 +173,85 @@ describe('Theme Editor', () => {
     await nextFrame();
     expect([...document.querySelectorAll('.te-pick[data-font] span')].map(s => s.textContent)).toEqual(['Lora', 'Inter']);
     expect($('.te-warn').textContent).toMatch(/^Text is hard to read/);
+  });
+
+  it("shows the card's controls with the card, and keeps what is picked", async () => {
+    const id = begin();
+    const set = (k) => $(`.te-set[data-for="${k}"]`).hidden;
+    expect([set('theme'), set('card')]).toEqual([false, true]);
+    $('[data-tab="card"]').click();
+    expect([set('theme'), set('card')]).toEqual([true, false]);
+    type('#te-about', '  Salt air and\nlamplight. ');
+    type('[data-hex="frame"]', '#33aaff');
+    type('[data-color="inside"]', '#ffffff');
+    $('[data-pattern="rays"]').click();
+    $('[data-foil-is="rainbow"]').click();
+    await nextFrame();
+    const c = $('#te-stage .tcg');
+    expect([c.dataset.frame, c.dataset.foil, c.querySelector('.tcg-desc').textContent]).toEqual(['rays', 'rainbow', 'Salt air and lamplight.']);
+    expect([...document.querySelectorAll('.te-core[data-pattern][aria-pressed="true"]')].map(b => b.dataset.pattern)).toEqual(['rays']);
+    // White inside, so the theme's white words turn black on it.
+    expect([c.style.getPropertyValue('--c-frame'), c.style.getPropertyValue('--c-bg'), c.style.getPropertyValue('--c-text')]).toEqual(['#33aaff', '#ffffff', '#000000']);
+    $('#te-save').click();
+    expect(mine()[0]).toMatchObject({ id, desc: 'Salt air and lamplight.', card: { frame: '#33aaff', inside: '#ffffff', pattern: 'rays', foil: 'rainbow' } });
+    $('#te-card-colors').click();
+    $('[data-pattern="brushed"]').click();
+    $('[data-foil-is="color"]').click();
+    await nextFrame();
+    $('#te-save').click();
+    expect(mine()[0].card).toBeUndefined();
+  });
+
+  it('puts a picture in place of the reactor, and gives it back', async () => {
+    const id = begin();
+    $('#te-save').click();
+    const picture = 'data:image/jpeg;base64,/9j/4AAQ==';
+    CustomThemes.save({ ...CustomThemes.get(id), card: { picture } });
+    open(id);
+    $('[data-tab="card"]').click();
+    expect($('#te-stage .tcg-pic').getAttribute('src')).toBe(picture);
+    $('[data-art="reactor"]').click();
+    await nextFrame();
+    expect($('#te-stage .tcg-pic')).toBeNull();
+    expect($('#te-stage .tcg-core')).toBeTruthy();
+    $('[data-art="picture"]').click();
+    await nextFrame();
+    expect($('#te-stage .tcg-pic')).toBeTruthy();
+  });
+
+  it('saves to a file and adds the theme again from it', async () => {
+    let saved = null;
+    const [make, drop, click] = [URL.createObjectURL, URL.revokeObjectURL, HTMLElement.prototype.click];
+    URL.createObjectURL = (f) => { saved = f; return 'blob:x'; };
+    URL.revokeObjectURL = () => {};
+    const names = [];
+    let chosen = null;
+    HTMLElement.prototype.click = function () {
+      if (this.download) { names.push(this.download); return; }
+      if (this.type === 'file') { Object.defineProperty(this, 'files', { value: [chosen] }); this.dispatchEvent(new Event('change')); return; }
+      click.call(this);
+    };
+    const go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+    try {
+      begin();
+      type('.te-name', 'Harbor: night/1');
+      type('[data-hex="bg"]', '#0c1a1d');
+      $('#te-file').click();
+      expect(names).toEqual(['Harbor night1 theme.json']);
+      const text = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsText(saved); });
+      open();
+      chosen = { size: 9, text: async () => 'not a theme' };
+      $('#te-open').click();
+      await nextFrame();
+      expect(Notify.toast.mock.lastCall[0]).toBe('No theme in that file');
+      expect(mine()).toEqual([]);
+      chosen = { size: text.length, text: async () => text };
+      $('#te-open').click();
+      await nextFrame();
+      expect(mine()).toMatchObject([{ name: 'Harbor: night/1', colors: { bg: '#0c1a1d' } }]);
+      expect(go).toHaveBeenCalledWith('#/theme-editor/' + mine()[0].id);
+      expect(Theme.current()).toBe('nice-dark');
+    } finally { URL.createObjectURL = make; URL.revokeObjectURL = drop; HTMLElement.prototype.click = click; go.mockRestore(); }
   });
 
   it('previews the voice screen with the reactor picked, and the card', async () => {

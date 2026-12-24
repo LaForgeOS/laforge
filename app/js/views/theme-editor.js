@@ -4,7 +4,12 @@
    starts as a copy of La Forge, light or dark, and is the user's from
    there (CustomThemes keeps it). The controls stand beside a small chat,
    voice screen and card in the theme being made. The app around them stays
-   as it is until Use is pressed, or Save on the theme in use.
+   as it is until Use is pressed, or Save on the theme in use. With the
+   card in the preview, the controls are the card's: its words, picture,
+   colors, frame and foil.
+
+   A theme can be saved to a file and added again from it, here or on
+   another device.
 
    What is changed and not saved yet is kept on this device under the
    theme's id, so a reload or a closed window loses nothing.
@@ -21,6 +26,9 @@ const ThemeEditorView = (() => {
   let _more = false;   // whether More colors is open
   let _now = null;     // the page on screen: { el, id, t, saved, frame, voices }
   let _back = '';      // the button to put the keyboard back on once drawn again
+
+  // The card's two, in the same rows as the theme's.
+  const CARD_COLORS = [{ key: 'frame', label: 'Frame' }, { key: 'inside', label: 'Inside' }];
 
   /* ── What isn't saved yet ────────────────────────────────────── */
   function _drafts() {
@@ -77,8 +85,12 @@ const ThemeEditorView = (() => {
         <div class="te-starts">
           ${CustomThemes.STARTS.map(id => `<a class="te-start" href="#/theme-editor/${id}" aria-label="Start from La Forge ${id === 'nice' ? 'light' : 'dark'}">${ThemesView.card(Theme.getTheme(id), true)}</a>`).join('')}
         </div>
-        ${open ? `<a class="te-pill" href="#/theme-editor/${_attr(open.id)}">Continue ${_esc(open.name)}</a>` : ''}
+        <div class="te-or">
+          ${open ? `<a class="te-pill" href="#/theme-editor/${_attr(open.id)}">Continue ${_esc(open.name)}</a>` : ''}
+          <button type="button" class="te-pill" id="te-open">Add from a file</button>
+        </div>
       </div>`;
+    el.querySelector('#te-open').addEventListener('click', () => _choose('.json,application/json', _addFile));
   }
 
   const _baseName = (t) => { const b = Theme.getTheme(t.base); return b ? b.name : 'La Forge'; };
@@ -99,6 +111,7 @@ const ThemeEditorView = (() => {
     el.innerHTML = `
       <div class="te-wrap">
         <div class="te-controls">
+          <div class="te-set" data-for="theme">
           <section>
             <h2>Colors</h2>
             ${CustomThemes.COLORS.filter(c => !c.more).map(color).join('')}
@@ -123,9 +136,37 @@ const ThemeEditorView = (() => {
             <h2>Voice</h2>
             <button type="button" class="te-pick" id="te-voice"><span></span><small></small></button>
           </section>` : ''}
+          </div>
+          <div class="te-set" data-for="card">
+          <section>
+            <h2 id="te-about-l">Words</h2>
+            <textarea class="te-about" id="te-about" aria-labelledby="te-about-l" maxlength="${CustomThemes.DESC_MAX}" placeholder="${_attr(CustomThemes.build({ ...t, desc: '' }).desc)}">${_esc(t.desc || '')}</textarea>
+          </section>
+          <section>
+            <h2>Picture</h2>
+            <div class="te-seg" role="group" aria-label="Picture"><button type="button" data-art="reactor">Reactor</button><button type="button" data-art="picture">Your own</button></div>
+            <button type="button" class="te-link" id="te-picture">Choose another</button>
+          </section>
+          <section>
+            <h2>Colors</h2>
+            ${CARD_COLORS.map(color).join('')}
+            <button type="button" class="te-link" id="te-card-colors">Use the theme's colors</button>
+          </section>
+          <section>
+            <h2>Pattern</h2>
+            <div class="te-frames" role="group" aria-label="Pattern">${CustomThemes.FRAMES.map(([k, label]) => `<button type="button" class="te-core" data-pattern="${k}" aria-label="${label}" title="${label}"><span class="tcg te-tex" data-frame="${k}"></span></button>`).join('')}</div>
+          </section>
+          <section>
+            <h2>Foil</h2>
+            <div class="te-seg" role="group" aria-label="Foil">${CustomThemes.FOILS.map(([k, label]) => `<button type="button" data-foil-is="${k}">${label}</button>`).join('')}</div>
+          </section>
+          </div>
+          <div>
+          ${_canSaveFiles() ? '<button type="button" class="te-pill te-file" id="te-file">Save to a file</button>' : ''}
           <div class="te-end">
             <button type="button" class="te-link" id="te-undo">${_now.saved ? 'Undo changes' : 'Start over'}</button>
             ${_now.saved ? '<button type="button" class="te-link" id="te-delete">Delete theme</button>' : ''}
+          </div>
           </div>
         </div>
         <div class="te-preview">
@@ -136,6 +177,7 @@ const ThemeEditorView = (() => {
     _drawCores();
     _drawStage();
     _paint();
+    ThemesView.tilt(el.querySelector('#te-stage'));
     _bind(h1, slot);
     if (_back) { const b = document.getElementById(_back); _back = ''; if (b) b.focus({ preventScroll: true }); }
   }
@@ -166,7 +208,7 @@ const ThemeEditorView = (() => {
   }
   function _markCore() {
     const on = _reactor();
-    _now.el.querySelectorAll('.te-core').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.reactor === on)));
+    _press('[data-reactor]', b => b.dataset.reactor === on);
   }
 
   /* ── The preview ─────────────────────────────────────────────── */
@@ -178,7 +220,9 @@ const ThemeEditorView = (() => {
     stage.setAttribute('aria-label', said);
     stage.dataset.shows = _tab;
     if (_tab === 'card') {
-      stage.innerHTML = `<div class="te-card" inert>${ThemesView.card(built)}</div>`;
+      // Its buttons are for show; the card itself leans, as it does on Themes.
+      stage.innerHTML = `<div class="te-card">${ThemesView.card(built)}</div>`;
+      stage.querySelector('.tcg-foot').setAttribute('inert', '');
       ThemesView.fitCores(stage);
       return;
     }
@@ -222,7 +266,18 @@ const ThemeEditorView = (() => {
     const own = el.querySelector('.te-core[data-reactor="nice"] .te-art');
     if (own) { own.dataset.theme = built.look; own.setAttribute('style', _styles(vars)); }
 
-    CustomThemes.COLORS.forEach(({ key }) => {
+    const card = t.card || {};
+    c.frame = card.frame || c.accent;
+    c.inside = card.inside || c.bg;
+    el.querySelectorAll('.te-set').forEach(s => { s.hidden = (s.dataset.for === 'card') !== (_tab === 'card'); });
+    _press('[data-art]', b => b.dataset.art === (card.picture ? 'picture' : 'reactor'));
+    _press('[data-pattern]', b => b.dataset.pattern === (card.pattern || CustomThemes.FRAMES[0][0]));
+    _press('[data-foil-is]', b => b.dataset.foilIs === (card.foil || CustomThemes.FOILS[0][0]));
+    el.querySelectorAll('.te-tex').forEach(x => x.setAttribute('style', `--c-frame:${c.frame};--c-bg:${c.inside};--c-accent:${c.accent}`));
+    el.querySelector('#te-picture').hidden = !card.picture;
+    el.querySelector('#te-card-colors').hidden = !card.frame && !card.inside;
+
+    [...CustomThemes.COLORS, ...CARD_COLORS].forEach(({ key }) => {
       const pick = el.querySelector(`[data-color="${key}"]`), hex = el.querySelector(`[data-hex="${key}"]`);
       if (pick.value !== c[key]) pick.value = c[key];
       if (hex !== document.activeElement) hex.value = c[key];
@@ -252,15 +307,27 @@ const ThemeEditorView = (() => {
     el.querySelector('#te-undo').hidden = saved ? !changed : !_touched(t);
   }
 
+  const _press = (sel, on) => _now.el.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(on(b))));
+
+  // What is changed, on the device: a moment after the last change, for a
+  // color dragged is many of them and a theme can hold a picture.
+  function _keepNow(now = _now) {
+    if (!now || !now.keeping) return;
+    clearTimeout(now.keeping);
+    now.keeping = 0;
+    if (now.saved && _same(now.t, now.saved)) _drop(now.id); else _put(now.t);
+  }
+  window.addEventListener('pagehide', () => _keepNow());
+
   // After a change: kept, and drawn once however fast they come.
   function _changed() {
     const now = _now;
+    clearTimeout(now.keeping);
+    now.keeping = setTimeout(_keepNow, 250, now);
     if (now.frame) return;
     now.frame = requestAnimationFrame(() => {
       now.frame = 0;
-      if (_now !== now) return;
-      if (now.saved && _same(now.t, now.saved)) _drop(now.id); else _put(now.t);
-      _paint();
+      if (_now === now) _paint();
     });
   }
 
@@ -275,10 +342,99 @@ const ThemeEditorView = (() => {
 
   function _setColor(key, value) {
     const h = CustomThemes.hex(value);
+    if (CARD_COLORS.some(c => c.key === key)) {
+      if (h && h !== _shownColor(key)) _setCard(key, h);
+      return;
+    }
     if (!h || h === CustomThemes.colors(_now.t)[key]) return;
     _now.t.colors[key] = h;
     _clearExtra(CustomThemes.COLORS.find(c => c.key === key).sets);
     _changed();
+  }
+
+  function _shownColor(key) {
+    const c = CustomThemes.colors(_now.t), card = _now.t.card || {};
+    return key === 'frame' ? card.frame || c.accent : key === 'inside' ? card.inside || c.bg : c[key];
+  }
+
+  // One thing of the card's design, or none of it again.
+  function _setCard(key, value) {
+    const card = { ...(_now.t.card || {}) };
+    if (value) card[key] = value; else delete card[key];
+    if (Object.keys(card).length) _now.t.card = card; else delete _now.t.card;
+    _changed();
+  }
+
+  /* ── Files ───────────────────────────────────────────────────── */
+  function _choose(accept, then) {
+    const pick = document.createElement('input');
+    pick.type = 'file';
+    pick.accept = accept;
+    pick.addEventListener('change', () => { const f = pick.files && pick.files[0]; if (f) then(f); });
+    pick.click();
+  }
+
+  // The card's picture: cut to the shape of its window and made small.
+  const PIC_W = 640, PIC_H = 512;
+  async function _addPicture(file) {
+    const now = _now, url = URL.createObjectURL(file);
+    let made = '';
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const fit = Math.max(PIC_W / img.naturalWidth, PIC_H / img.naturalHeight), w = img.naturalWidth * fit, h = img.naturalHeight * fit;
+      const canvas = document.createElement('canvas');
+      canvas.width = PIC_W;
+      canvas.height = PIC_H;
+      const g = canvas.getContext('2d');
+      // A see-through picture shows the theme's background.
+      g.fillStyle = CustomThemes.colors(now.t).bg;
+      g.fillRect(0, 0, PIC_W, PIC_H);
+      g.drawImage(img, (PIC_W - w) / 2, (PIC_H - h) / 2, w, h);
+      made = [0.85, 0.7, 0.55, 0.4, 0.25].map(q => () => canvas.toDataURL('image/jpeg', q)).reduce((had, make) => had && had.length <= CustomThemes.PICTURE_MAX ? had : make(), '');
+    } catch { /* not a picture this browser can open */ }
+    URL.revokeObjectURL(url);
+    if (_now !== now) return;
+    if (!made || made.length > CustomThemes.PICTURE_MAX) { Notify.toast('That picture could not be opened', 'Try a JPG or a PNG.'); return; }
+    now.picture = made;
+    _setCard('picture', made);
+  }
+
+  // The phone apps have no downloads; on iPhone and iPad a file goes out
+  // by the share sheet, which can keep it in Files.
+  const _inApp = () => typeof NativeApp !== 'undefined' && NativeApp.isApp();
+  function _canSaveFiles() {
+    if (!_inApp()) return true;
+    try { return !!navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'theme.json', { type: 'application/json' })] }); } catch { return false; }
+  }
+  async function _saveFile() {
+    const { t } = _now;
+    const name = t.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'My theme';
+    const file = new File([CustomThemes.toFile(t)], `${/theme$/i.test(name) ? name : name + ' theme'}.json`, { type: 'application/json' });
+    if (_inApp()) {
+      try { await navigator.share({ files: [file] }); } catch { /* closed without keeping it */ }
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  async function _addFile(file) {
+    const now = _now;
+    let t = null;
+    // A theme is a fraction of this, so anything bigger isn't one.
+    try { if (file.size < 1e6) t = CustomThemes.fromFile(await file.text()); } catch { /* it can't be read */ }
+    if (_now !== now) return;
+    if (!t) { Notify.toast('No theme in that file', 'Choose one saved from the Theme Editor.'); return; }
+    const why = CustomThemes.save(t);
+    if (why) { _notSaved(why); return; }
+    // It opens here, saved, with Use beside its name.
+    Router.navigate('#/theme-editor/' + t.id);
   }
 
   function _pickFont(k) {
@@ -294,13 +450,13 @@ const ThemeEditorView = (() => {
     });
   }
 
+  const _notSaved = (why) => Notify.toast('Not saved', why === 'many' ? 'You have 50 themes, the most there can be. Delete one to make room.' : 'This device has no room left. Clear some space and try again.');
   function _save() {
     const { t } = _now;
     const why = CustomThemes.save(t);
-    if (why) {
-      Notify.toast('Not saved', why === 'many' ? 'You have 50 themes, the most there can be. Delete one to make room.' : 'This device has no room left. Clear some space and try again.');
-      return false;
-    }
+    if (why) { _notSaved(why); return false; }
+    clearTimeout(_now.keeping);
+    _now.keeping = 0;
     _drop(t.id);
     _now.saved = CustomThemes.get(t.id);
     return true;
@@ -311,7 +467,6 @@ const ThemeEditorView = (() => {
     if (!_save()) return;
     // The one in use goes on again as it is now, which draws this page again.
     if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else _paint();
-    Notify.toast('Theme saved', fresh ? 'It is with the others on Themes.' : `${CustomThemes.get(id).name} is up to date.`);
   }
 
   function _onUse() {
@@ -324,6 +479,8 @@ const ThemeEditorView = (() => {
     const now = _now;
     if (!now.saved && !await Confirm.ask({ title: 'Start over?', message: `Everything you picked for ${now.t.name} goes back to ${_baseName(now.t)}.`, confirm: 'Start over', danger: true })) return;
     if (_now !== now) return;
+    clearTimeout(now.keeping);
+    now.keeping = 0;
     now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base), id: now.id };
     if (now.saved) _drop(now.id); else _put(now.t);
     _drawEditor();
@@ -333,6 +490,8 @@ const ThemeEditorView = (() => {
     const now = _now, on = Theme.current() === now.id;
     if (!await Confirm.ask({ title: `Delete ${now.saved.name}?`, message: on ? `It is in use: ${_baseName(now.t)} goes on in its place. This can't be undone.` : "This can't be undone.", confirm: 'Delete', danger: true })) return;
     if (!CustomThemes.remove(now.id)) return;
+    clearTimeout(now.keeping);
+    now.keeping = 0;
     _drop(now.id);
     Router.navigate('#/themes');
   }
@@ -407,13 +566,14 @@ const ThemeEditorView = (() => {
       if (b.dataset.color) _setColor(b.dataset.color, b.value);
       // While it is typed only a whole color counts: #123 may be the start of #123456.
       else if (b.dataset.hex) { if (/^#?[0-9a-f]{6}$/i.test(b.value.trim())) _setColor(b.dataset.hex, b.value); }
+      else if (b.id === 'te-about') { const said = b.value.replace(/\s+/g, ' ').trim(); if (said) _now.t.desc = said; else delete _now.t.desc; _changed(); }
       else if (b.id === 'te-radius') { _now.t.radius = Number(b.value); _clearExtra(['--card-radius', '--btn-radius', '--prompt-radius']); _changed(); }
     });
     wrap.addEventListener('focusout', (e) => {
       const key = e.target.dataset.hex;
       if (!key || !_now || !_now.t) return;
       _setColor(key, e.target.value);
-      e.target.value = CustomThemes.colors(_now.t)[key];
+      e.target.value = _shownColor(key);
     });
     wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.hex) e.target.blur(); });
     wrap.addEventListener('click', (e) => {
@@ -428,7 +588,16 @@ const ThemeEditorView = (() => {
         _now.t.reactor = b.dataset.reactor;
         if (_tab === 'voice') _drawStage();
         _changed();
-      } else if (b.dataset.font) _pickFont(b.dataset.font);
+      } else if (b.dataset.art) {
+        const has = _now.t.card && _now.t.card.picture;
+        if (b.dataset.art === 'reactor') { if (has) { _now.picture = has; _setCard('picture', ''); } }
+        else if (!has) { if (_now.picture) _setCard('picture', _now.picture); else _choose('image/*', _addPicture); }
+      } else if (b.id === 'te-picture') _choose('image/*', _addPicture);
+      else if (b.dataset.pattern) _setCard('pattern', b.dataset.pattern === CustomThemes.FRAMES[0][0] ? '' : b.dataset.pattern);
+      else if (b.dataset.foilIs) _setCard('foil', b.dataset.foilIs === CustomThemes.FOILS[0][0] ? '' : b.dataset.foilIs);
+      else if (b.id === 'te-card-colors') { _setCard('frame', ''); _setCard('inside', ''); }
+      else if (b.id === 'te-file') _saveFile();
+      else if (b.dataset.font) _pickFont(b.dataset.font);
       else if (b.id === 'te-voice') _voices();
       else if (b.id === 'te-undo') _onUndo();
       else if (b.id === 'te-delete') _onDelete();
@@ -446,7 +615,8 @@ const ThemeEditorView = (() => {
     _now = null;
     if (!now) return;
     // A change made in the last moment is kept too.
-    if (now.frame) { cancelAnimationFrame(now.frame); if (!now.saved || !_same(now.t, now.saved)) _put(now.t); }
+    if (now.frame) cancelAnimationFrame(now.frame);
+    _keepNow(now);
     if (now.voices) { const close = now.voices; close(); }
   }
 

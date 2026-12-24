@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { test, expect, setTheme } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
 import { onlyAt, notOnPhone } from './devices.js';
@@ -216,6 +217,25 @@ test.describe('Smoke Tests', () => {
     await expect(page.locator('.themes-change')).toHaveCount(1);
     await card.locator('.themes-change').click();
     await expect(page.locator('.te-name')).toHaveValue('Harbor');
+    // Its card, with a picture of the user's own.
+    await page.locator('[data-tab="card"]').click();
+    await page.locator('[data-pattern="rays"]').click();
+    const choose = async (button, file) => {
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator(button).click()]);
+      await chooser.setFiles(file);
+    };
+    await choose('[data-art="picture"]', { name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+    await expect(page.locator('#te-stage .tcg-pic')).toBeVisible();
+    // To a file, and back from it as one more.
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#te-file').click()]);
+    expect(file.suggestedFilename()).toBe('Harbor theme.json');
+    const buffer = await readFile(await file.path());
+    await page.locator('#te-save').click();
+    await page.evaluate(() => Router.navigate('#/theme-editor'));
+    await choose('#te-open', { name: 'Harbor theme.json', mimeType: 'application/json', buffer });
+    await expect(page.locator('.te-name')).toHaveValue('Harbor 2');
+    await expect(page.locator('#te-stage .tcg')).toHaveAttribute('data-frame', 'rays');
+    await expect(page.locator('#te-stage .tcg-pic')).toBeVisible();
   });
 
   test('theme switching works', async ({ page }) => {

@@ -137,6 +137,41 @@ describe('what may be in one', () => {
   });
 });
 
+describe("a card's design", () => {
+  const PIC = 'data:image/jpeg;base64,/9j/4AAQ==';
+  it('is kept with the theme, value by value', () => {
+    CustomThemes.save(harbor({ card: { frame: '#ABC', inside: 'red', pattern: 'rays', foil: 'rainbow', picture: PIC, onload: 'x' } }));
+    expect(Theme.getTheme('my-harbor').card).toEqual({ frame: '#aabbcc', pattern: 'rays', foil: 'rainbow', picture: PIC });
+    expect(CustomThemes.clean(harbor({ card: { pattern: 'brushed', foil: 'color' } })).card).toBeUndefined();
+  });
+
+  it('takes a picture only when it is in the theme itself, and small', () => {
+    for (const picture of ['https://evil.example/x.png', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:text/html;base64,PGI+', PIC + '" onerror="x', 'data:image/png;base64,' + 'A'.repeat(130000)]) {
+      expect(CustomThemes.clean(harbor({ card: { picture } })).card).toBeUndefined();
+    }
+  });
+});
+
+describe('a theme as a file', () => {
+  it('comes back the same, as one more with a name of its own', () => {
+    CustomThemes.save(harbor({ radius: 18, reactor: 'lcars', fonts: { h: "'Lora', serif" }, card: { pattern: 'dots' } }));
+    const text = CustomThemes.toFile(CustomThemes.get('my-harbor'));
+    expect(JSON.parse(text)).toMatchObject({ app: 'La Forge', type: 'theme', version: 1 });
+    expect(text).not.toContain('my-harbor');
+    const t = CustomThemes.fromFile(text);
+    expect(t).toEqual({ ...CustomThemes.get('my-harbor'), id: t.id, name: 'Harbor 2' });
+    expect(t.id).not.toBe('my-harbor');
+    expect(kept()).toHaveLength(1);
+  });
+
+  it('is checked like any other, and anything else is no theme', () => {
+    const t = CustomThemes.fromFile(JSON.stringify({ type: 'theme', theme: { name: 'X', base: 'nice', id: 'nice', colors: { bg: 'url(//evil.example)', text: '#112233' }, script: 'x' } }));
+    expect(t).toEqual({ id: t.id, name: 'X', base: 'nice', colors: { text: '#112233' }, fonts: {} });
+    expect(t.id).toMatch(/^my-/);
+    for (const bad of ['', '{', '[]', 'null', '{"type":"theme"}', '{"type":"theme","theme":{"base":"gone"}}', '{"version":"1.0","localStorage":{}}']) expect(CustomThemes.fromFile(bad)).toBeNull();
+  });
+});
+
 describe('a theme that is hard to read', () => {
   const blind = () => harbor({ colors: { bg: '#0c1a1d', panel: '#0c1a1d', menu: '#0c1a1d', text: '#0f1d20' } });
 
