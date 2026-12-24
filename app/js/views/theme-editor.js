@@ -105,7 +105,7 @@ const ThemeEditorView = (() => {
           <button type="button" class="te-pill" id="te-open">Add from a file</button>
         </div>
       </div>`;
-    el.querySelector('#te-open').addEventListener('click', () => _choose('.json,application/json', _addFile));
+    el.querySelector('#te-open').addEventListener('click', _chooseFile);
   }
 
   const _baseName = (t) => { const b = Theme.getTheme(t.base); return b ? b.name : 'La Forge'; };
@@ -214,6 +214,7 @@ const ThemeEditorView = (() => {
           <div>
           <div class="te-share" id="te-share"></div>
           ${_canSaveFiles() ? '<button type="button" class="te-pill te-file" id="te-file">Save to a file</button>' : ''}
+          <button type="button" class="te-pill te-file" id="te-open">Add from a file</button>
           <div class="te-end">
             <button type="button" class="te-link" id="te-undo">${_now.saved ? 'Undo changes' : 'Start over'}</button>
             ${_now.saved ? '<button type="button" class="te-link" id="te-delete">Delete theme</button>' : ''}
@@ -770,6 +771,8 @@ const ThemeEditorView = (() => {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+  const _chooseFile = () => _choose('.json,application/json', _addFile);
+
   async function _addFile(file) {
     const now = _now;
     let t = null;
@@ -1111,6 +1114,7 @@ const ThemeEditorView = (() => {
       else if (b.dataset.finish) { const [, a, z] = CustomThemes.FINISHES[b.dataset.finish]; _setCard('frame', a); _setCard('frame2', z); }
       else if (b.id === 'te-card-colors') CARD_COLORS.forEach(({ key }) => _setCard(key, ''));
       else if (b.id === 'te-file') _saveFile();
+      else if (b.id === 'te-open') _chooseFile();
       else if (b.id === 'te-send') _onSend();
       else if (b.id === 'te-unsend') _onUnsend();
       else if (b.dataset.font) _pickFont(b.dataset.font);

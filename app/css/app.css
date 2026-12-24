@@ -7381,6 +7381,7 @@ h2 + .te-part { margin-top:0; }
 .te-wrap input.te-line[type="text"]:is(:focus, :focus-visible) { border-color:var(--accent); outline:none; box-shadow:none; }
 .te-wrap input.te-line::placeholder { color:var(--text-muted); }
 .te-file { width:100%; margin-bottom:6px; }
+.te-file + .te-file { margin-top:4px; }
 .te-end { display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 20px; }
 .te-end [hidden] { display:none; }
 
