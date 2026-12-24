@@ -688,7 +688,18 @@ const ThemeEditorView = (() => {
 
   async function _onDelete() {
     const now = _now, on = Theme.current() === now.id;
-    if (!await Confirm.ask({ title: `Delete ${now.saved.name}?`, message: on ? `It is in use: ${_baseName(now.t)} goes on in its place. This can't be undone.` : "This can't be undone.", confirm: 'Delete', danger: true })) return;
+    // One that was shared leaves the library with it: from here on there
+    // would be nowhere to take it out.
+    let row = null;
+    try { row = (await ThemeLibrary.shares())[now.id]; } catch {
+      Notify.toast('Not deleted', 'La Forge could not check whether you shared it. Try again.');
+      return;
+    }
+    const says = [on && `It is in use: ${_baseName(now.t)} goes on in its place.`, row && (row.no ? 'It leaves the library too, and its number is not used again.' : 'It is no longer shared.'), "This can't be undone."].filter(Boolean).join(' ');
+    if (!await Confirm.ask({ title: `Delete ${now.saved.name}?`, message: says, confirm: 'Delete', danger: true })) return;
+    if (row) {
+      try { await ThemeLibrary.unshare(now.id); } catch (err) { Notify.toast('Not deleted', err.message); return; }
+    }
     if (!CustomThemes.remove(now.id)) return;
     clearTimeout(now.keeping);
     now.keeping = 0;
