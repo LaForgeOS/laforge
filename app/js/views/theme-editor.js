@@ -13,7 +13,7 @@
    three). A color changed on one side is changed on the other.
 
    A theme can be saved to a file and added again from it, here or on
-   another device.
+   another device, and shared to the library (ThemeLibrary).
 
    What is changed and not saved yet is kept on this device under the
    theme's id, so a reload or a closed window loses nothing.
@@ -52,7 +52,7 @@ const ThemeEditorView = (() => {
   }
   const _drop = (id) => _keep(_drafts().filter(d => d.id !== id));
   const _put = (t) => _keep([..._drafts().filter(d => d.id !== t.id), t]);
-  const _same = (a, b) => JSON.stringify(CustomThemes.clean(a)) === JSON.stringify(CustomThemes.clean(b));
+  const _same = (a, b) => ThemeLibrary.same(a, b);
   // Whether anything was picked for it, or only its copy made.
   const _touched = (t) => !_same(t, { id: t.id, name: t.name, base: t.base, colors: {}, fonts: {} }) || !/^My theme( \d+)?$/.test(t.name);
 
@@ -172,6 +172,7 @@ const ThemeEditorView = (() => {
           </section>
           </div>
           <div>
+          <div class="te-share" id="te-share"></div>
           ${_canSaveFiles() ? '<button type="button" class="te-pill te-file" id="te-file">Save to a file</button>' : ''}
           <div class="te-end">
             <button type="button" class="te-link" id="te-undo">${_now.saved ? 'Undo changes' : 'Start over'}</button>
@@ -190,18 +191,13 @@ const ThemeEditorView = (() => {
     _drawCode();
     _paint();
     _getFonts();
+    _drawShare();
     ThemesView.tilt(el.querySelector('#te-stage'));
     _bind(h1, slot);
     if (_back) { const b = document.getElementById(_back); _back = ''; if (b) b.focus({ preventScroll: true }); }
   }
 
-  const _styles = (vars) => Object.entries(vars).filter(([k, v]) => /^--[\w-]+$/.test(k) && v).map(([k, v]) => `${k}:${v}`).join(';');
-
-  // The theme's values, for a part of the page to be drawn with.
-  function _varsOf(built) {
-    const c = CustomThemes.colors(_now.t);
-    return { '--menu-bg': c.menu, '--link': c.link, '--prose': c.text, '--on-accent': c.bg, '--app-surface': c.bg, ...built.data.colors, ...built.data.fonts, '--radius': built.data.radius };
-  }
+  const _styles = (vars) => ThemesView.styles(vars), _varsOf = (built) => ThemesView.varsOf(_now.t, built);
 
   // Whose reactor it has, by the theme it is from.
   const _reactor = () => (_now.t.reactor !== CustomThemes.OWN || _now.t.drawing ? _now.t.reactor : '') || (CustomThemes.STARTS.includes(_now.t.base) ? 'nice' : _now.t.base.replace(/^office-dark$/, 'office'));
@@ -234,46 +230,7 @@ const ThemeEditorView = (() => {
 
   /* ── The preview ─────────────────────────────────────────────── */
   function _drawStage() {
-    const { el, t } = _now;
-    const stage = el.querySelector('#te-stage');
-    const built = CustomThemes.build(t);
-    const said = { chat: 'A chat in this theme', voice: 'The voice screen in this theme', card: "This theme's card" }[_tab];
-    stage.setAttribute('aria-label', said);
-    stage.dataset.shows = _tab;
-    if (_tab === 'card') {
-      // Its buttons are for show; the card itself leans, as it does on Themes.
-      stage.innerHTML = `<div class="te-card">${ThemesView.card(built)}</div>`;
-      stage.querySelector('.tcg-foot').setAttribute('inert', '');
-      ThemesView.fitCores(stage);
-      return;
-    }
-    if (_tab === 'voice') {
-      const from = built.reactorFrom, theme = from ? Theme.getTheme(from) : null;
-      stage.innerHTML = `<div class="te-app te-app-voice"><div class="tcg-art te-art" data-theme="${from || built.look}" data-jv-state="idle"${theme ? ` style="${_attr(_styles({ ...theme.data.colors, ...theme.data.fonts }))}"` : ''}><div class="tcg-core">${ThemesView.core(built, 'te-stage')}</div></div><span class="te-app-talk">${Utils.icon('voice', 'icon-sm')}</span></div>`;
-      ThemesView.fitCores(stage);
-      return;
-    }
-    // A theme moved over from one of the others speaks as that one does.
-    const who = (built.persona && built.persona.name) || 'NICE', ask = (built.copy && built.copy.placeholders && built.copy.placeholders['Ask NICE\u2026']) || 'Ask NICE\u2026';
-    const many = (noun) => ((built.nouns && built.nouns[noun]) || ThemeCode.NOUNS[noun])[1];
-    const hello = _side === 'code' && _file === 'words';
-    stage.innerHTML = `
-      <div class="te-app${CustomThemes.STARTS.includes(t.base) ? ' is-ours' : ''}">
-        <div class="te-app-side">
-          <span class="te-app-nice">${_esc(who)}</span>
-          <p>${_esc(many('project'))}</p><span class="te-app-link">Spring launch</span>
-          <p>${_esc(many('chat'))}</p><span class="te-app-link is-on">Trip to Lisbon</span><span class="te-app-link">Budget for June</span>
-        </div>
-        <div class="te-app-chat">
-          ${hello ? `<h3 class="te-app-hello">${_esc(built.greeting || 'Good morning')}</h3>` : `<div class="te-app-me">Plan two days in Lisbon</div>
-          <div class="te-app-reply">
-            <h3>Two days in Lisbon</h3>
-            <p>Start in Alfama, then follow the river west. The <span class="te-app-a">tram map</span> shows every stop.</p>
-            <ul><li>Day one: Alfama and the castle</li><li>Day two: Belém and the river</li></ul>
-          </div>`}
-          <div class="te-app-prompt"><span>${_esc(ask)}</span><i>${Utils.icon('voice', 'icon-sm')}</i></div>
-        </div>
-      </div>`;
+    ThemesView.stage(_now.el.querySelector('#te-stage'), _now.t, _tab, _side === 'code' && _file === 'words');
   }
 
   // Puts what the theme is now on the page: the preview, and the controls.
@@ -332,6 +289,7 @@ const ThemeEditorView = (() => {
     const changed = !saved || !_same(t, saved), on = Theme.current() === id;
     const save = document.getElementById('te-save'), use = document.getElementById('te-use');
     if (save) { save.disabled = !changed; save.textContent = changed ? 'Save' : 'Saved'; }
+    if (_now.shares) _paintShare();
     if (use) { use.disabled = on; use.textContent = on ? 'In use' : 'Use'; }
     el.querySelector('#te-undo').hidden = saved ? !changed : !_touched(t);
   }
@@ -578,6 +536,100 @@ const ThemeEditorView = (() => {
     Router.navigate('#/theme-editor/' + t.id);
   }
 
+  /* ── The library ─────────────────────────────────────────────── */
+  // Where it stands there, asked once the page is up. One added from the
+  // library is someone else's until it is changed.
+  function _drawShare() {
+    const now = _now;
+    _paintShare();
+    ThemeLibrary.shares().then((rows) => { if (_now !== now) return; now.shares = rows; _paintShare(); }, () => { /* only the button, then */ });
+  }
+  function _paintShare() {
+    const box = _now.el.querySelector('#te-share'), { t, saved } = _now;
+    const row = (_now.shares || {})[t.id], changed = !row || !ThemeLibrary.same(t, row.theme);
+    const btn = (label) => `<button type="button" class="te-pill te-file" id="te-send">${label}</button>`;
+    const out = (label) => `<button type="button" class="te-link" id="te-unsend">${label}</button>`;
+    const html = !row ? (t.lib && saved && _same(t, saved) ? `<p>#${t.lib.no} in the library${t.lib.by ? `, by ${_esc(t.lib.by)}` : ''}</p>` : btn('Share to the library'))
+      : (row.no ? `<p>#${row.no} in the library</p>` : '')
+        + (row.state === 'waiting' ? `<p>${row.no ? 'Your changes are' : 'Shared, and'} waiting to be accepted</p>` : row.state === 'declined' ? `<p>${row.no ? 'Your changes were not accepted' : 'Not accepted'}${row.note ? `: ${_esc(row.note)}` : ''}</p>` : '')
+        + (changed ? btn(row.no ? 'Share the changes' : 'Share it again') : '') + out(row.no ? 'Take it out of the library' : row.state === 'waiting' ? 'Take it back' : 'Forget it');
+    if (box.dataset.was !== html) { box.dataset.was = html; box.innerHTML = html; }
+  }
+
+  const BY = Utils.KEYS.themeBy;
+  // The name last shared under; else the account's, unless that is only
+  // the front of its email address, which is no one's to see.
+  function _byName() {
+    let by = '';
+    try { by = localStorage.getItem(BY) || ''; } catch { /* asked again */ }
+    const u = State.get('user') || {}, name = String(u.display_name || (u.user_metadata && u.user_metadata.display_name) || '');
+    return by || (name && !name.includes('@') && name !== String(u.email || '').split('@')[0] ? name : '');
+  }
+
+  function _onSend() {
+    const now = _now;
+    if (!ThemeLibrary.signedIn()) { if (typeof AuthModal !== 'undefined') AuthModal.open('Sign in to share themes'); return; }
+    const wrong = CustomThemes.problem(now.t);
+    if (wrong) { Notify.toast('Not shared yet', wrong); return; }
+    const back = document.activeElement, box = document.createElement('dialog');
+    box.className = 'font-picker te-send';
+    box.setAttribute('aria-labelledby', 'te-send-h');
+    box.innerHTML = `<header class="font-head"><h2 id="te-send-h">Share ${_esc(now.t.name)}</h2><button type="button" class="font-close" aria-label="Close">${Utils.icon('x', 'icon-sm')}</button></header>
+      <form class="te-send-in" novalidate>
+        <label for="te-by">Your name on its card</label>
+        <input type="text" id="te-by" maxlength="${ThemeLibrary.BY_MAX}" autocomplete="nickname" spellcheck="false" enterkeyhint="send" value="${_attr(_byName())}">
+        <p>La Forge looks at each theme first. Once accepted, it gets its own number, and anyone can see it, add it and change their copy.</p>
+        <p class="te-send-says" role="status"></p>
+        <button type="submit" class="te-pill te-go">Share</button>
+      </form>`;
+    const close = () => {
+      if (now.guide !== close) return;
+      now.guide = null;
+      if (box.open && box.close) box.close();
+      box.remove();
+      const to = back && back.isConnected ? back : document.querySelector('#te-share button');
+      if (to) to.focus({ preventScroll: true });
+    };
+    now.guide = close;
+    box.addEventListener('close', close);
+    box.addEventListener('click', (e) => { if (e.target === box || e.target.closest('.font-close')) close(); });
+    const go = box.querySelector('[type="submit"]'), says = box.querySelector('.te-send-says'), field = box.querySelector('#te-by');
+    box.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const by = field.value.replace(/\s+/g, ' ').trim();
+      if (!by || by.includes('@')) { says.textContent = by ? 'Use a name, not an email address.' : 'Type a name.'; field.focus(); return; }
+      if (go.disabled || ((!now.saved || !_same(now.t, now.saved)) && !_save())) return;
+      go.disabled = true;
+      says.textContent = 'Sharing…';
+      try {
+        await ThemeLibrary.share(now.id, by);
+        try { localStorage.setItem(BY, by); } catch { /* asked again */ }
+        const rows = await ThemeLibrary.shares();
+        if (_now !== now) return;
+        now.shares = rows;
+        _paint();
+        close();
+      } catch (err) { says.textContent = err.message; go.disabled = false; }
+    });
+    document.body.appendChild(box);
+    if (box.showModal) box.showModal(); else box.setAttribute('open', '');
+    field.focus();
+  }
+
+  async function _onUnsend() {
+    const now = _now, row = now.shares[now.id];
+    if (row.no && !await Confirm.ask({ title: `Take #${row.no} out of the library?`, message: 'Its number goes with it. People who added it keep their copy.', confirm: 'Take it out', danger: true })) return;
+    try {
+      await ThemeLibrary.unshare(now.id);
+      delete now.t.lib;
+      if (now.saved) delete now.saved.lib;
+      const rows = await ThemeLibrary.shares();
+      if (_now !== now) return;
+      now.shares = rows;
+      _paint();
+    } catch (err) { Notify.toast('Nothing changed', err.message); }
+  }
+
   function _pickFont(k) {
     const now = _now, label = k === 'h' ? 'Heading font' : 'Text font';
     Font.choose({
@@ -593,7 +645,10 @@ const ThemeEditorView = (() => {
 
   const _notSaved = (why) => Notify.toast('Not saved', why === 'many' ? 'You have 50 themes, the most there can be. Delete one to make room.' : 'This device has no room left. Clear some space and try again.');
   function _save() {
-    const { t } = _now;
+    const { t, saved } = _now;
+    // Changed, it is no longer the one the library has the number for.
+    const had = saved && _same(t, saved) && (CustomThemes.get(t.id) || {}).lib;
+    if (had) t.lib = had; else delete t.lib;
     const why = CustomThemes.save(t);
     if (why) { _notSaved(why); return false; }
     clearTimeout(_now.keeping);
@@ -755,6 +810,8 @@ const ThemeEditorView = (() => {
       else if (b.dataset.foilIs) _setCard('foil', b.dataset.foilIs === CustomThemes.FOILS[0][0] ? '' : b.dataset.foilIs);
       else if (b.id === 'te-card-colors') { _setCard('frame', ''); _setCard('inside', ''); }
       else if (b.id === 'te-file') _saveFile();
+      else if (b.id === 'te-send') _onSend();
+      else if (b.id === 'te-unsend') _onUnsend();
       else if (b.dataset.font) _pickFont(b.dataset.font);
       else if (b.id === 'te-voice') _voices();
       else if (b.id === 'te-undo') _onUndo();

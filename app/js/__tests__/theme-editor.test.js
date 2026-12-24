@@ -13,6 +13,7 @@ loadModule('lib/font.js');
 loadModule('lib/theme-code.js');
 loadModule('lib/custom-themes.js');
 loadModule('nice.js');
+loadModule('lib/theme-library.js');
 loadModule('views/themes.js');
 loadModule('views/theme-editor.js');
 

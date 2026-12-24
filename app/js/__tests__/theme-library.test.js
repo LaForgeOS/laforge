@@ -1,0 +1,240 @@
+/**
+ * The themes library: what other people shared, shown and added on Themes,
+ * and sharing from the Theme Editor. The database is stubbed by its
+ * functions; the rules it keeps are its own.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { installViewMocks, loadModule } from './helpers/view-harness.js';
+
+installViewMocks();
+if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+loadModule('lib/font.js');
+loadModule('lib/theme-code.js');
+loadModule('lib/custom-themes.js');
+loadModule('nice.js');
+loadModule('lib/theme-library.js');
+loadModule('views/themes.js');
+loadModule('views/theme-editor.js');
+
+const theme = (name, more = {}) => ({ name, base: 'nice-dark', colors: { accent: '#f2a65a' }, fonts: {}, ...more });
+const tick = async (n = 6) => { for (let i = 0; i < n; i++) await Promise.resolve(); await new Promise(r => setTimeout(r, 0)); };
+let el, db, calls, go;
+const $ = (s) => document.querySelector(s);
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="head"></div><h1 id="app-page-head-title"></h1><div id="view"></div>';
+  el = $('#view');
+  ['myThemes', 'themeDrafts', 'themeBy', 'font'].forEach(k => localStorage.removeItem(Utils.KEYS[k]));
+  calls = [];
+  db = { library_themes_page: () => [{ no: 102, made_by: 'Ada', theme: theme('Harbor') }], library_themes_mine: () => [], is_admin: () => false };
+  globalThis.SB = { client: { rpc: async (fn, args) => {
+    calls.push([fn, args]);
+    try { return { data: db[fn](args || {}), error: null }; } catch (error) { return { data: null, error }; }
+  } } };
+  State.set('user', null);
+  Router.headActions = () => $('#head');
+  go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+  globalThis.Notify = { toast: vi.fn() };
+  globalThis.Confirm = { ask: vi.fn(async () => true) };
+  Theme.set('nice-dark');
+});
+afterEach(() => { ThemesView.destroy(); ThemeEditorView.destroy(); go.mockRestore(); });
+const open = async (tab = 'library') => { ThemesView.render(el, { tab }); await tick(); };
+const fail = (code, message) => () => { throw { code, message }; };
+
+describe('the library', () => {
+  it('shows what was shared, with its number and maker, to anyone', async () => {
+    await open();
+    const card = $('.tcg');
+    expect([card.querySelector('.tcg-name').textContent, card.querySelector('.tcg-no').textContent, card.querySelector('.tcg-facts').textContent]).toEqual(['Harbor', '#102', expect.stringContaining('ByAda')]);
+    expect(calls.map(c => c[0])).toEqual(['library_themes_page']);
+    expect($('.themes-tabs').textContent.replace(/\s+/g, ' ').trim()).toBe('ThemesLibrary');
+  });
+
+  it('adds a copy, kept with its number until it is changed', async () => {
+    await open();
+    $('[data-add]').click();
+    const t = CustomThemes.list()[0];
+    expect(t).toMatchObject({ name: 'Harbor', no: 102, by: 'Ada', custom: true });
+    expect($('.tcg .themes-use').textContent).toBe('Use');
+    expect(ThemeLibrary.add({ kept: CustomThemes.get(t.id), no: 102, by: 'Ada' })).toBe('');
+    expect(CustomThemes.list()).toHaveLength(1);
+    // A file can't claim a number.
+    const file = CustomThemes.toFile(CustomThemes.get(t.id));
+    expect(file).not.toContain('102');
+    expect(CustomThemes.fromFile(file.replace('"theme": {', '"theme": { "lib": { "no": 1, "by": "La Forge" },')).lib).toBeUndefined();
+    ThemeEditorView.render(el, { id: t.id });
+    await tick();
+    expect($('#te-share').textContent).toBe('#102 in the library, by Ada');
+    expect($('#te-save').disabled).toBe(true);
+    const name = $('.te-name');
+    name.value = 'Mine now';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(r => requestAnimationFrame(() => r()));
+    expect($('#te-share').textContent).toBe('Share to the library');
+    $('#te-save').click();
+    expect(CustomThemes.get(t.id).lib).toBeUndefined();
+  });
+
+  it('draws nothing a stranger slipped in', async () => {
+    db.library_themes_page = () => [
+      { no: 103, made_by: '<img src=x onerror=alert(1)>', theme: theme('<script>alert(1)</script>', { id: 'nice', lib: { no: 1 }, desc: '"><img src=x>', reactor: 'own', drawing: '<svg><script>alert(1)</script><circle r="5" onload="alert(1)"/></svg>', css: '.menu { background: url(//x.test) }', card: { picture: 'https://x.test/a.png' }, colors: { accent: 'url(//x.test)' } }) },
+      { no: 104, made_by: 'Bo', theme: 'not a theme' }, { no: 105, made_by: 'Bo', theme: { name: 'x', base: 'nowhere' } }, null,
+    ];
+    await open();
+    expect(el.querySelectorAll('.tcg')).toHaveLength(1);
+    $('[data-look]').click();
+    ['voice', 'card', 'chat'].forEach(tab => {
+      $(`.tl-look [data-tab="${tab}"]`).click();
+      expect(document.querySelectorAll('.tl-look :is(script, img), #view :is(script, img), [onload], [onerror]')).toHaveLength(0);
+      expect($('.tl-look').innerHTML + el.innerHTML).not.toMatch(/x\.test/);
+    });
+    expect($('.tcg-name').textContent).toBe('<script>alert(1)</script>');
+    expect($('.tcg-no').textContent).toBe('#103');
+  });
+
+  it('gets more from below the last one, and searches where they are kept', async () => {
+    db.library_themes_page = ({ p_before }) => Array.from({ length: p_before ? 1 : 12 }, (_, i) => ({ no: (p_before || 130) - 1 - i, made_by: 'Ada', theme: theme('T' + i) }));
+    await open();
+    $('[data-shelf="more"]').click();
+    await tick();
+    expect(calls.at(-1)[1]).toEqual({ p_query: '', p_before: 118 });
+    expect(el.querySelectorAll('.tcg')).toHaveLength(13);
+    expect($('[data-shelf]')).toBeNull();
+    vi.useFakeTimers();
+    const box = $('#themes-search');
+    ['pap', 'paper'].forEach(v => { box.value = v; box.dispatchEvent(new Event('input', { bubbles: true })); });
+    db.library_themes_page = () => [];
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
+    await tick();
+    expect(calls.filter(c => c[1] && c[1].p_query)).toEqual([['library_themes_page', { p_query: 'paper', p_before: null }]]);
+    expect($('.themes-none').textContent).toBe('No theme matches “paper”.');
+  });
+
+  it('says plainly when it cannot be opened, and tries again', async () => {
+    const works = db.library_themes_page;
+    db.library_themes_page = fail('PGRST202', 'Could not find the function public.library_themes_page in the schema cache');
+    await open();
+    expect($('.themes-none').textContent).toBe('The library could not be opened. Try again.');
+    db.library_themes_page = works;
+    $('[data-shelf="again"]').click();
+    await tick();
+    expect(el.querySelectorAll('.tcg')).toHaveLength(1);
+  });
+});
+
+describe('sharing one', () => {
+  const start = async () => {
+    CustomThemes.save({ id: 'my-skiff', ...theme('Skiff') });
+    ThemeEditorView.render(el, { id: 'my-skiff' });
+    await tick();
+  };
+  const send = async (by) => { $('#te-by').value = by; $('.te-send form').dispatchEvent(new Event('submit', { cancelable: true })); await tick(12); };
+
+  it('asks for an account first', async () => {
+    globalThis.AuthModal = { open: vi.fn() };
+    await start();
+    $('#te-send').click();
+    expect(AuthModal.open).toHaveBeenCalledWith('Sign in to share themes');
+    expect($('.te-send')).toBeNull();
+    delete globalThis.AuthModal;
+  });
+
+  it('sends it under a name, never the email, and follows how it goes', async () => {
+    State.set('user', { id: 'u1', email: 'someone@x.test', user_metadata: { display_name: 'someone' } });
+    await start();
+    $('#te-send').click();
+    expect($('#te-by').value).toBe('');
+    await send('me@x.test');
+    expect($('.te-send-says').textContent).toBe('Use a name, not an email address.');
+    let row = null;
+    db.library_theme_share = (a) => { row = { local_id: a.p_local_id, state: 'waiting', note: '', no: null, made_by: a.p_made_by, theme: a.p_theme, live: null }; return 'waiting'; };
+    db.library_themes_mine = () => [row];
+    await send('  Ben  ');
+    const [, sent] = calls.find(c => c[0] === 'library_theme_share');
+    expect(sent).toEqual({ p_local_id: 'my-skiff', p_theme: theme('Skiff'), p_made_by: 'Ben' });
+    expect($('.te-send')).toBeNull();
+    expect($('#te-share').textContent).toBe('Shared, and waiting to be acceptedTake it back');
+    // Declined, with a note; then accepted, when it takes its number.
+    Object.assign(row, { state: 'declined', note: 'Too <b>dim</b>' });
+    await ThemeLibrary.shares(true);
+    await start();
+    expect($('#te-share p').textContent).toBe('Not accepted: Too <b>dim</b>');
+    Object.assign(row, { state: 'accepted', note: '', no: 107, live: { fonts: {}, colors: { accent: '#f2a65a' }, base: 'nice-dark', name: 'Skiff' } });
+    await ThemeLibrary.shares(true);
+    expect(CustomThemes.list()[0].no).toBe(107);
+    await start();
+    expect($('#te-share').textContent).toBe('#107 in the libraryTake it out of the library');
+    db.library_theme_unshare = () => null;
+    db.library_themes_mine = () => [];
+    $('#te-unsend').click();
+    await tick(12);
+    expect(CustomThemes.list()[0].no).toBeUndefined();
+    expect($('#te-share').textContent).toBe('Share to the library');
+  });
+
+  it("shows the database's own reason, and keeps one hard to read at home", async () => {
+    State.set('user', { id: 'u2', email: 'b@x.test' });
+    await start();
+    db.library_theme_share = fail('23514', 'Five of your themes are waiting. Share more once they are looked at');
+    $('#te-send').click();
+    await send('Bo');
+    expect($('.te-send-says').textContent).toBe('Five of your themes are waiting. Share more once they are looked at.');
+    $('.te-send .font-close').click();
+    CustomThemes.save({ id: 'my-dim', ...theme('Dim', { colors: { bg: '#777777', text: '#888888' } }) });
+    ThemeEditorView.render(el, { id: 'my-dim' });
+    await tick();
+    $('#te-send').click();
+    expect($('.te-send')).toBeNull();
+    expect(Notify.toast).toHaveBeenCalledWith('Not shared yet', expect.stringContaining('hard to read'));
+  });
+});
+
+describe('accepting them', () => {
+  const at = '2026-12-23T10:00:00.123456+00:00';
+  beforeEach(() => {
+    State.set('user', { id: 'admin', email: 'a@x.test' });
+    db.is_admin = () => true;
+    db.library_themes_waiting = () => [{ id: 'w1', no: null, made_by: 'Ines', theme: theme('Dusk', { words: 'greeting: Good evening', css: '.menu { color: #fff }' }), sent_at: at }];
+  });
+
+  it('is offered only to an admin', async () => {
+    State.set('user', { id: 'someone', email: 's@x.test' });
+    db.is_admin = () => false;
+    await open('library');
+    expect(el.querySelector('[data-tab-to="waiting"]')).toBeNull();
+    expect(calls.some(c => c[0] === 'library_themes_waiting')).toBe(false);
+    State.set('user', { id: 'admin2', email: 'a@x.test' });
+    db.is_admin = () => true;
+    await open('library');
+    expect(el.querySelector('[data-tab-to="waiting"]').textContent).toBe('Waiting 1');
+  });
+
+  it('shows the code too, and decides on the version that was seen', async () => {
+    db.library_theme_decide = () => 108;
+    await open('waiting');
+    $('[data-look]').click();
+    $('.tl-look [data-tab="code"]').click();
+    expect($('.tl-code').textContent).toContain('Good evening');
+    expect($('.tl-code').textContent).toContain('.menu { color: #fff }');
+    db.library_themes_waiting = () => [];
+    $('[data-do="accept"]').click();
+    await tick(12);
+    expect(calls.find(c => c[0] === 'library_theme_decide')[1]).toEqual({ p_id: 'w1', p_sent_at: at, p_accept: true, p_note: '' });
+    expect(Notify.toast).toHaveBeenCalledWith('Dusk is #108', 'It is in the library now.');
+    expect($('.themes-none').textContent).toBe('No themes are waiting.');
+  });
+
+  it('declines with a note, and keeps the window when that fails', async () => {
+    await open('waiting');
+    $('[data-look]').click();
+    $('.tl-note').value = 'Too dim';
+    db.library_theme_decide = fail('40001', 'That theme was changed since you opened it. Look at it again');
+    $('[data-do="decline"]').click();
+    await tick(12);
+    expect(calls.at(-1)[1]).toMatchObject({ p_accept: false, p_note: 'Too dim' });
+    expect(Notify.toast).toHaveBeenCalledWith('Nothing changed', 'That theme was changed since you opened it. Look at it again.');
+    expect($('.tl-look [data-do="accept"]').disabled).toBe(false);
+  });
+});

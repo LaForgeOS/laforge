@@ -8,6 +8,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 installViewMocks();
+loadModule('lib/theme-code.js');
+loadModule('lib/custom-themes.js');
+loadModule('lib/theme-library.js');
 loadModule('views/themes.js');
 
 const THEMES = [

@@ -4887,7 +4887,7 @@ html:not([data-theme]) .app-main,
 /* One whole card at a time: as large as the window shows without cutting it,
    its neighbors at its sides. The lengths inside a card follow its width
    (cqi), so a larger card is the same card. */
-.tcg-one { --card:min(520px, 84cqi, max(230px, (100dvh - 164px) * 63 / 88)); position:relative; }
+.tcg-one { --card:min(520px, 84cqi, max(230px, (100dvh - 224px) * 63 / 88)); position:relative; }
 .tcg-deck {
   position:relative; display:flex; gap:28px; padding:16px calc((100cqi - var(--card)) / 2); overflow-x:auto; overscroll-behavior-x:contain;
   scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-mask:linear-gradient(90deg, transparent, #000 5% 95%, transparent); mask:linear-gradient(90deg, transparent, #000 5% 95%, transparent);
@@ -4910,7 +4910,7 @@ html:not([data-theme]) .app-main,
    next card shows. */
 @media (hover:none) { .tcg-turn { display:none; } }
 @container themes (max-width:560px) {
-  .tcg-one { --card:min(88cqi, max(230px, (100dvh - 210px) * 63 / 88)); margin-inline:-24px; }
+  .tcg-one { --card:min(88cqi, max(230px, (100dvh - 270px) * 63 / 88)); margin-inline:-24px; }
   .tcg-deck { gap:14px; padding-inline:calc((100cqi + 48px - var(--card)) / 2); -webkit-mask:none; mask:none; }
 }
 .tcg-turn .icon { width:20px; height:20px; }
@@ -4934,6 +4934,49 @@ html:not([data-theme]) .app-main,
 }
 .themes-none { margin:0; padding:24px 0; text-align:center; color:var(--text-muted); font-size:var(--text-base); }
 .themes-none[hidden] { display:none; }
+/* The library: its page beside the user's own, and a theme looked at. */
+.te-tabs.themes-tabs { align-self:center; margin-bottom:-6px; }
+.themes-end { display:flex; flex-direction:column; align-items:center; gap:6px; }
+.themes-end:not(:has(button, p:not([hidden]))) { display:none; }
+button.themes-change { min-height:0; border:0; background:none; font-family:var(--font-b); font-weight:inherit; letter-spacing:normal; text-transform:none; cursor:pointer; }
+.font-picker.tl-look { width:min(860px, calc(100vw - 32px)); height:min(680px, calc(100dvh - 32px)); max-height:none; }
+.tl-look .font-head h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tl-look .font-head small { margin-left:8px; color:var(--text-muted); font-size:var(--text-sm); font-weight:400; }
+.tl-look > .te-tabs { align-self:center; margin:4px 0 14px; }
+.tl-look > :is(.te-stage, .tl-code) { flex:1; min-height:0; height:auto; margin:0 20px; }
+.tl-look > [hidden] { display:none; }
+.tl-code { overflow:auto; }
+.tl-code h3 { margin:16px 0 6px; color:var(--text); font-family:var(--font-b); font-size:14px; font-weight:var(--fw-medium); letter-spacing:normal; text-transform:none; }
+.tl-code p { margin:0; color:var(--text-muted); }
+.tl-code pre { margin:0; padding:12px 14px; border-radius:12px; background:var(--surface); color:var(--text); font:400 12.5px/20px 'Fira Code', ui-monospace, monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+.tl-foot { display:flex; align-items:center; gap:18px; padding:14px 20px; }
+.tl-foot > span { display:flex; gap:10px; margin-left:auto; }
+.tl-foot a.te-link { text-decoration:none; }
+.tl-foot { border:0; background:none; }
+.tl-foot .themes-use { min-width:92px; height:36px; min-height:0; padding:0 18px; border:1px solid var(--accent); border-radius:999px; background:var(--accent); color:var(--on-accent, var(--bg)); font-family:var(--font-b); font-size:var(--text-sm); letter-spacing:normal; text-transform:none; cursor:pointer; }
+.tl-foot .themes-in-use { background:transparent; color:var(--text); }
+@media (max-width:640px) {
+  .font-picker.tl-look { width:100%; height:100dvh; }
+  .tl-look > :is(.te-stage, .tl-code) { margin:0 16px; }
+  .tl-foot { padding:14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .tl-foot:has(.tl-note) { flex-direction:column; align-items:stretch; gap:12px; }
+  .tl-foot:has(.tl-note) > input[type="text"].tl-note { flex:none; }
+  .tl-foot:has(.tl-note) > span { margin:0; }
+  .tl-foot:has(.tl-note) .te-pill { flex:1; }
+}
+.font-picker :is(input.tl-note, .te-send-in input)[type="text"] { box-sizing:border-box; flex:1; min-width:0; width:100%; height:40px; min-height:0; margin:0; padding:0 16px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:var(--surface); color:var(--text); font-family:var(--font-b); font-size:16px; box-shadow:none; }
+.font-picker :is(input.tl-note, .te-send-in input)[type="text"]:is(:focus, :focus-visible) { border-color:var(--accent); outline:none; box-shadow:none; }
+.font-picker.te-send { width:min(420px, calc(100vw - 32px)); height:fit-content; border:1px solid var(--border); border-radius:18px; }
+.font-picker .te-send-in input[type="text"] { flex:none; }
+.te-send-in { display:flex; flex-direction:column; gap:12px; padding:10px 20px 20px; }
+.te-send-in label { color:var(--text); font-size:var(--text-sm); }
+.te-send-in p { margin:0; color:var(--text-muted); font-size:var(--text-sm); line-height:1.5; text-wrap:pretty; }
+.te-send-in .te-send-says { color:var(--text); }
+.te-send-in .te-send-says:empty { display:none; }
+.te-share { margin-bottom:10px; }
+.te-share:empty { display:none; }
+.te-share p { margin:0 0 6px; color:var(--text); font-size:var(--text-sm); line-height:1.4; text-wrap:balance; overflow-wrap:anywhere; }
+.te-share .te-file { margin-bottom:0; }
 
 /* A trading card, in its theme's colors (--c-*, from the view) whatever
    theme is on. From the outside in: a frame worked in the theme's own
