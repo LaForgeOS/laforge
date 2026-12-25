@@ -356,7 +356,8 @@ const NiceChatView = (() => {
       : _homeHTML();
     if (_webPane) { _webPane.unmount({ keep: _route.kind === 'chat' && _sideOpen && _sideLive && _desk() }); _webPane = null; }
     const side = _route.kind === 'chat' && _sideOpen;
-    _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}${_route.conductor ? ' nc-conductor' : ''}">${body}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
+    _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}${_route.conductor ? ' nc-conductor' : ''}">${body}${_route.kind === 'chat' ? '<p class="sr-only" id="nc-said" role="status"></p>' : ''}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
+    if (_route.kind === 'chat') [..._el.querySelector('.nc-thread-inner').children].forEach((node, i) => _drawn.set(node, _firstHTML[i]));
     _wire();
     _paintContext();
     if (side) _mountSide();
@@ -934,9 +935,8 @@ const NiceChatView = (() => {
   // has it, and the sidebar), only a heading for a screen reader, and no
   // browser pane or chat menu (it is in no list to move or archive).
   function _conductorHTML(chat) {
-    const msgs = ChatStore.messages(chat.id);
     const name = Conductor.name();
-    const hint = msgs.length ? '' : `<div class="nc-conductor-hint">
+    const hint = ChatStore.messages(chat.id).length ? '' : `<div class="nc-conductor-hint">
         <p>${_esc(name)} can see every project and chat here. Ask what is going on in one, or have it put a model to work and pass the result to another.</p>
       </div>`;
     const panes = ChatStore.conductorPanes();
@@ -946,8 +946,8 @@ const NiceChatView = (() => {
         <div class="nc-head-acts"><button type="button" class="nc-head-btn nc-new-chat" data-act="new-chat" aria-label="New chat" title="New chat">${Utils.icon('compose', 'icon-sm')}</button></div>
       </header>
       <div class="nc-stage${panes.length ? ' has-panes' : ''}">
-        <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
-          ${hint}<div class="nc-thread-inner">${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
+        <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="off" aria-label="Conversation">
+          ${hint}<div class="nc-thread-inner">${_msgsHTML(chat)}</div>
         </div>
         ${typeof Resizer !== 'undefined' ? Resizer.handle('nice-panes', 'Resize the chats beside the conversation') : ''}
         <div class="nc-panes" id="nc-panes" role="group" aria-label="Chats ${_attr(name)} is working with"${panes.length ? '' : ' hidden'}>${panes.map(_paneHTML).join('')}</div>
@@ -1037,7 +1037,6 @@ const NiceChatView = (() => {
 
   function _chatHTML(chat, project) {
     if (_isConductor(chat)) return _conductorHTML(chat);
-    const msgs = ChatStore.messages(chat.id);
     return `<header class="nc-head">
         <div class="nc-head-name">
           ${project ? `<a class="nc-head-project" href="#/project/${encodeURIComponent(project.id)}">${_esc(project.name)}</a><span class="nc-head-sep" aria-hidden="true">/</span>` : ''}
@@ -1050,8 +1049,8 @@ const NiceChatView = (() => {
           <button type="button" class="nc-head-btn nc-new-chat" data-act="new-chat" aria-label="New chat" title="New chat">${Utils.icon('compose', 'icon-sm')}</button>
         </div>
       </header>
-      <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="polite" aria-label="Conversation">
-        <div class="nc-thread-inner">${msgs.map(m => _msgHTML(chat, m)).join('')}</div>
+      <div class="nc-thread${_turns.has(chat.id) ? ' is-busy' : ''}" id="nc-thread" role="log" aria-live="off" aria-label="Conversation">
+        <div class="nc-thread-inner">${_msgsHTML(chat)}</div>
       </div>`;
   }
 
@@ -2611,6 +2610,27 @@ const NiceChatView = (() => {
   // Redraws only the messages that changed, so a reply's Search suggestions
   // frame doesn't reload (and flicker) each time another message arrives.
   const _drawn = new WeakMap(); // message node → the HTML it was drawn from
+  let _firstHTML = []; // the same for a chat's first drawing, until _paint has the nodes
+  const _msgsHTML = (chat) => (_firstHTML = ChatStore.messages(chat.id).map(m => _msgHTML(chat, m))).join('');
+
+  // A screen reader hears a reply once, when it ends. The conversation is
+  // not a live region: it is drawn again with every few words, and each time
+  // the reply was read out from its start. What was said goes after a while,
+  // or it is met again on the way from the last message to the box.
+  const SAID_MS = 7000;
+  let _saidTimer = null;
+  function _say(chat, m) {
+    const box = _el.querySelector('#nc-said');
+    if (!box) return;
+    const who = _isConductor(chat) ? Conductor.name() : _label(m.model || _chatModel(chat));
+    const words = [(m.images || []).length ? 'An image.' : '', _readable(m.text)].filter(Boolean).join(' ');
+    box.textContent = m.status === 'error' ? m.text || 'Something went wrong.'
+      : m.status === 'stopped' ? (m.cut ? BROKE_NOTE : 'Stopped.')
+      : `${who} answered: ${words}`;
+    clearTimeout(_saidTimer);
+    _saidTimer = setTimeout(() => { box.textContent = ''; }, SAID_MS);
+  }
+
   // Open or shut the tokens and the steps under a reply's model.
   function _setAbout(msg, open) {
     msg.classList.toggle('is-open', open);
@@ -2619,6 +2639,7 @@ const NiceChatView = (() => {
 
   function _patchMessages(inner, chat) {
     const msgs = ChatStore.messages(chat.id);
+    const ended = new Set([...inner.children].filter(n => n.matches('.nc-msg-assistant:not(.is-pending)')).map(n => n.dataset.id));
     msgs.forEach((m, i) => {
       const html = _msgHTML(chat, m);
       const cur = inner.children[i];
@@ -2640,6 +2661,8 @@ const NiceChatView = (() => {
       else inner.insertBefore(node, cur || null);
     });
     while (inner.children.length > msgs.length) inner.lastElementChild.remove();
+    const now = msgs.filter(m => m.role === 'assistant' && m.status !== 'pending' && !ended.has(m.id)).at(-1);
+    if (now) _say(chat, now);
   }
 
   // The end of the message box: Stop while a reply is written, else Voice and Send.

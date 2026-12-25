@@ -4649,3 +4649,79 @@ describe('NiceChatView, letting go of files no chat uses', () => {
     expect(prune).not.toHaveBeenCalled();
   });
 });
+
+// The conversation was a live region drawn again with every few words, so a
+// screen reader read each reply from its start again and again, and the
+// whole old chat with the first message sent.
+describe('NiceChatView, read out by a screen reader', () => {
+  const said = () => el.querySelector('#nc-said').textContent;
+  // A chat with two messages in it, on screen, and a new one just sent.
+  async function asked(text = 'Which planet is the smallest?') {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Hello' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Hello there', model: 'grok-4-3' });
+    mount('/chat/' + c.id, { id: c.id });
+    const old = [...el.querySelectorAll('.nc-msg')];
+    release = 'hold';
+    type(text);
+    send();
+    await flush();
+    return { id: c.id, old, end: async (reply) => { const go = release; release = null; replies = [reply]; go(); await flush(); } };
+  }
+
+  it('says a reply once, in plain words, when it ends', async () => {
+    const chat = await asked();
+    expect(el.querySelector('#nc-thread').getAttribute('aria-live')).toBe('off');
+    expect(el.querySelector('#nc-said').closest('#nc-thread')).toBeNull();
+    calls[0].opts.onDelta('**Mercury**');
+    await settle();
+    expect(el.querySelector('.is-live').textContent).toContain('Mercury');
+    expect(said()).toBe('');
+    await chat.end({ text: '**Mercury** is.\n\n```\nplanet()\n```', done: true });
+    expect(said()).toBe('Grok 4.3 answered: Mercury is. (code, on screen)');
+  });
+
+  it('says why when one fails, breaks off or is stopped', async () => {
+    let chat = await asked();
+    await chat.end({ text: 'Error: The reply was cut off.', error: true, done: false });
+    expect(said()).toBe(ChatStore.messages(chat.id).at(-1).text);
+    el.remove();
+    chat = await asked();
+    calls.at(-1).opts.onDelta('Merc');
+    await chat.end({ text: 'Error: The reply was cut off.', error: true, done: false });
+    expect(said()).toBe('The reply was cut off before it finished.');
+    el.remove();
+    chat = await asked();
+    el.querySelector('#nc-stop').click();
+    expect(said()).toBe('Stopped.');
+    await chat.end({ text: 'late', done: true });
+    expect(said()).toBe('Stopped.');
+  });
+
+  it('leaves the old messages as they are when a new one is sent', async () => {
+    const chat = await asked();
+    await chat.end({ text: 'Mercury', done: true });
+    expect([...el.querySelectorAll('.nc-msg')].slice(0, 2)).toEqual(chat.old);
+    expect(chat.old.every(n => n.isConnected)).toBe(true);
+  });
+
+  it('says nothing about a chat that is opened, or its own name for a reply twice', async () => {
+    const chat = await asked();
+    await chat.end({ text: 'Mercury', done: true });
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    ChatStore.renameChat(chat.id, 'Planets');
+    expect(said()).toBe('Grok 4.3 answered: Mercury');
+    NiceChatView.destroy();
+    el.remove();
+    mount('/chat/' + chat.id, { id: chat.id });
+    expect(said()).toBe('');
+    // One written elsewhere and put in this chat is said too, and the words
+    // do not stay behind to be met again on the way to the message box.
+    ChatStore.addMessage(chat.id, { role: 'assistant', text: 'Your morning brief', model: 'grok-4-3' });
+    expect(said()).toBe('Grok 4.3 answered: Your morning brief');
+    vi.advanceTimersByTime(20000);
+    expect(said()).toBe('');
+  });
+});
