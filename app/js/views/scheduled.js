@@ -91,8 +91,25 @@ const ScheduledView = (() => {
   }
 
   /* ── Painting ── */
-  function _paint() {
+  /* Every change draws the page again. The keyboard stays on the button it
+     was on, or goes to the next best one: Edit in the same row, or in the
+     row that took its place, or New. */
+  function _at() {
+    const on = document.activeElement;
+    if (!_el.contains(on) || !on.dataset.act) return null;
+    const row = on.closest('.sched-item');
+    return { act: on.dataset.act, id: row ? row.dataset.id : '', nth: row ? [...row.parentNode.children].indexOf(row) : -1 };
+  }
+  function _focus({ act, id, nth }) {
+    const rows = [..._el.querySelectorAll('.sched-item')];
+    const row = id ? rows.find(r => r.dataset.id === id) || rows[nth] || rows.at(-1) : null;
+    const same = !row || row.dataset.id === id ? (row || _el).querySelector(`[data-act="${act}"]:not(:disabled)`) : null;
+    (same || (row || _el).querySelector(row ? '[data-act="edit"]' : '[data-act="new"]'))?.focus();
+  }
+
+  function _paint(to) {
     if (!_el) return;
+    const at = to || _at();
     const form = _editing ? _formHTML(_editing === 'new' ? null : _items.find(s => s.id === _editing)) : '';
     _el.innerHTML = `
       <div class="settings-wrap sched-wrap">
@@ -104,6 +121,7 @@ const ScheduledView = (() => {
         ${_listHTML()}
       </div>`;
     _wire();
+    if (at) _focus(at);
   }
 
   /* A redraw the user did not ask for (the list loading or refreshing, a
@@ -243,7 +261,11 @@ const ScheduledView = (() => {
     const form = q('#sched-form');
     if (form) {
       form.addEventListener('submit', (e) => { e.preventDefault(); _submit(form); });
-      form.querySelector('[data-act="cancel"]').addEventListener('click', () => { _editing = null; _paint(); });
+      form.querySelector('[data-act="cancel"]').addEventListener('click', () => {
+        const to = _editing === 'new' ? { act: 'new' } : { act: 'edit', id: _editing };
+        _editing = null;
+        _paint(to);
+      });
       form.querySelector('[name="every"]').addEventListener('change', (e) => { form.querySelector('#sched-day').hidden = e.target.value !== 'week'; });
       // At most ten connectors.
       form.querySelectorAll('[name="connector"]').forEach(box => box.addEventListener('change', () => {
@@ -297,7 +319,7 @@ const ScheduledView = (() => {
       _items = id ? _items.map(s => (s.id === id ? saved : s)) : [..._items, saved];
       _editing = null;
       _busy = false;
-      _paint();
+      _paint(form.contains(document.activeElement) ? { act: 'edit', id: saved.id } : null);
     } catch (e) {
       _busy = false;
       _formError(e.message || 'It could not be saved.');
