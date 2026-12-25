@@ -4,7 +4,8 @@
    points of light. One light leads the way down the page and the others
    follow it: at each row they build that row's picture, and between two
    rows they flow after the light from one picture to the next. The words
-   stand on top and scroll as they always do.
+   stand on top, and each row stands still for a while before the next one
+   follows.
 
    preflight.js decides whether it runs. Where it doesn't, or if anything
    here fails, the page keeps its own rows and pictures (home.js). */
@@ -46,12 +47,16 @@ const flight = () => {
   const wanted = () => root.classList.contains('flight');
   if (!main || !wanted()) return;
 
-  // Without a picture to draw, the page goes back to its rows.
+  // Without a picture to draw, the page goes back to its rows, and you stay at yours.
   const land = () => {
+    const half = window.innerHeight / 2;
+    const rows = [...document.querySelectorAll('main > section, .foot')];
+    const here = rows.findIndex(row => row.getBoundingClientRect().bottom > half);
     root.classList.remove('flight');
     document.querySelectorAll('.feature, .feature > *').forEach(el => el.removeAttribute('style'));
     document.querySelectorAll('.tag').forEach(el => el.remove());
     window.dispatchEvent(new Event('resize'));
+    if (here > 0) rows[here].scrollIntoView({ behavior: 'instant' });
   };
   const stops = STOPS.map(([scene, el, spot]) => {
     const row = document.querySelector(el);
@@ -75,7 +80,7 @@ const flight = () => {
   const mix = (a, b, t) => a + (b - a) * t;
   const ramp = (v, a, b) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
   const wave = (ms, rise, fall) => ms < 0 ? 0 : ms < rise ? ramp(ms, 0, rise) : Math.exp((rise - ms) / fall);
-  // The same dice every time, so the page looks the same on every visit.
+  // The same dice every time, so the pictures look alike on every visit.
   const dice = seed => () => {
     seed = (seed + 0x6D2B79F5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -245,11 +250,11 @@ void $see(out Light o){
     o.c=mix(vec3(1.,.55,.2),vec3(.25,.85,1.),far);o.c=mix(o.c,INK,run);o.a=.62+.3*(1.-far)+run;o.z=mix(5.,4.4,far)+4.*run;return;
   }
   if(k<4.5){
-    // The office: a ceiling, tile after tile of it. One lamp is on its way out.
+    // The office: a ceiling, tile after tile of it.
     float tx=floor(s.x*15.)-7.,tz=floor(s.y*17.),bright=step(.5,1.-mod(abs(tx)+tz*2.,3.)),e=s.z*4.;
     vec2 spot=bright>.5&&s.w<.75?vec2(fract(s.z*37.),fract(s.w*53.))*.8+.1:e<1.?vec2(e,0.):e<2.?vec2(1.,e-1.):e<3.?vec2(3.-e,1.):vec2(0.,4.-e);
-    float z=-2700.+mod((tz+spot.y)*200.+time*26.,3400.),gone=bright*step(.5,1.-abs(tx-1.))*step(tz,5.5)*step(4.5,tz),blink=mix(1.,step(.35,fract(sin(floor(time*13.))*43.)),gone);
-    o.p=vec3((tx+spot.x-.5)*250.,-H*.37,z);o.c=mix(vec3(.72,.78,.86),vec3(1.,.97,.88),bright);o.a=smoothstep(-2700.,-1500.,z)*smoothstep(700.,300.,z)*(bright>.5?.85*blink:.42);o.z=bright>.5?6.5:3.4;return;
+    float z=-2700.+mod((tz+spot.y)*200.+time*26.,3400.);
+    o.p=vec3((tx+spot.x-.5)*250.,-H*.37,z);o.c=mix(vec3(.72,.78,.86),vec3(1.,.97,.88),bright);o.a=smoothstep(-2700.,-1500.,z)*smoothstep(700.,300.,z)*(bright>.5?.85:.42);o.z=bright>.5?6.5:3.4;return;
   }
   if(k<5.5){
     // Cyberpunk: towers with their lights on, and rain.
@@ -336,7 +341,7 @@ void main(){
   float blur=smoothstep(1.35,3.4,per);z=z*min(per,6.)+blur*14.;a*=1.-blur*.88;
   vec2 to=at-lamp.xy;float near=exp(-dot(to,to)/(lamp.w*lamp.w))*lamp.z;to=at-lead.xy;near+=exp(-dot(to,to)/15000.)*.7;
   a*=1.+1.2*near;z*=1.+.16*near;
-  // Behind words the lights keep quiet, and they are gone before they reach the bar.
+  // Behind words the lights keep quiet, and they fade out as they reach the bar.
   for(int k=0;k<6;k++)a*=.05+.95*still(at,hush[k]);
   a*=smoothstep(8.,88.,at.y);
   if(a<.004||p.z>D*.94){tone=vec4(0.);face=vec4(0.);slant=0.;gl_Position=vec4(2.,2.,0.,1.);gl_PointSize=1.;return;}
@@ -645,7 +650,7 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
   // the screen follows from how far the page has scrolled.
   const sky = document.createElement('div'), rule = document.createElement('i');
   sky.className = 'sky-hold'; rule.className = 'sky-rule'; sky.append(canvas, rule);
-  let width = 1, height = 1, full = 1, page = 1, ratio = 1, eye = 1, end = 0, stacked = false;
+  let width = 1, height = 1, full = 1, page = 1, least = 1, ratio = 1, eye = 1, end = 0, stacked = false;
   const HEAD_ROOM = 64;
   // What each picture's lights keep clear of.
   const QUIET = { gate: ['h1', '.lead', '.actions'], wall: ['.feature-copy'], nice: ['.feature-copy', '.log', '.map-key'], ways: ['.feature-copy'], desk: ['.feature-copy', '.term'], ring: ['.feature-copy'], world: ['.feature-copy', '.themes-stage'], tide: ['h2', '.plans'], mark: ['h2', '.timeline', '.actions'], embers: ['.foot-cols', '.foot-base'] };
@@ -678,8 +683,12 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
   // The part of a row that an element stands still in, if it does.
   const standing = (stop, el) => stop.stay && [...stop.el.children].find(part => part.contains(el) && getComputedStyle(part).position === 'sticky');
   function measure() {
-    width = canvas.clientWidth; full = canvas.clientHeight; height = full - (parseFloat(getComputedStyle(canvas).getPropertyValue('--below')) || 0);
-    page = rule.clientHeight; eye = height * 1.5; stacked = width <= 900;
+    const was = width; width = canvas.clientWidth; full = canvas.clientHeight; height = full - (parseFloat(getComputedStyle(canvas).getPropertyValue('--below')) || 0); eye = height * 1.5;
+    // In a new tab Safari sometimes goes on taking the whole screen for the
+    // page, its own bars included. Then the least that stood open at this
+    // width is right.
+    least = width === was ? Math.min(least, root.clientHeight) : root.clientHeight; page = rule.clientHeight; if (page > root.clientHeight + 8) page = least;
+    stacked = window.matchMedia('(max-width: 900px)').matches;
     // Sharp, but never more dots than a large screen can fill in time.
     ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(7e6 / (width * full)));
     const w = Math.round(width * ratio), h = Math.round(full * ratio); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -767,7 +776,7 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
         if (LOCAL[k]) pool([o.node[k * 4], o.node[k * 4 + 1] + r * 1.62, o.node[k * 4 + 2]], r * 2.6, TINTS[MINT], 0.2 * live * (1 - through), 0.3);
       }
       o.more = [Math.max(foot + 60, floor * 0.7), (small ? 23 : 52) * 16.4, now * 0.000018 + down * 0.00035, 0];
-      // Light passes between them, and each one it reaches passes it on.
+      // Light passes between them, and each one it reaches lights up.
       if (now - posted > 760 && live > 0.5) { posted = now; const link = LINKS[Math.floor(Math.random() * LINKS.length)]; posts.push({ link, back: Math.random() < 0.5, since: now }); }
       for (let n = posts.length - 1; n >= 0; n--) {
         const { link: [a, b, bow], back, since } = posts[n], path = way(o, a, b, bow), q = (now - since) / 1500, to = back ? a : b;
@@ -789,7 +798,7 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
       const x = (reader.letter + 0.4) * step, z = 58, c = Math.cos(yaw), n = Math.sin(yaw), z1 = z * Math.cos(tip); return [o.seat[0] + x * c - z1 * n, o.seat[1] + step * 0.95, x * n + z1 * c];
     },
     nice(o, stop, down, now, gap, live) {
-      const box = seen(stop.at, down), u = Math.min(box.w / 350, box.h / 260), map = graph.light || { heat: {}, on: {}, packets: [], beat: -1e9 }, beat = wave(now - map.beat, 150, 420), turn = now * 0.000026, R = 62 * u;
+      const box = seen(stop.at, down), u = Math.max(0.05, Math.min(box.w / 350, box.h / 260)), map = graph.light || { heat: {}, on: {}, packets: [], beat: -1e9 }, beat = wave(now - map.beat, 150, 420), turn = now * 0.000026, R = 62 * u;
       o.seat = [box.x, box.y, u, 1]; o.hub = [box.x, box.y, 0, 0];
       put(o, 0, box.x, box.y, 0, R * 1.32, beat, 0, now * 0.0001);
       models.forEach((el, n) => {
@@ -889,7 +898,7 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
   let at = -1, last = 0, age = 0, veil = 1, born = -1, frame = 0, still = 0, scrolled = -1;
   let leanX = 0, leanY = 0, aimX = 0, aimY = 0;
   const lamp = { x: 0, y: 0, on: 0, want: 0 }, trail = [], struck = [], early = [];
-  let told = {}, dot = null;
+  let told = {}, dot = null, flow = null;
   const light = { p: null };
 
   // Which two pictures the page is between, and how far on.
@@ -903,18 +912,17 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
     const late = at > (here.arrive + here.release) / 2; return next && (late || !k) ? [k, k + 1, 0] : [k - 1, k, 1];
   }
 
-  // Where the pictures come too slowly, half the lights stay away, and then
-  // half of those. If that doesn't help, it isn't them: a phone that saves
-  // its battery draws thirty pictures a second, however few lights there are.
-  // Then they come back, and so they do, once, when there is time for them.
-  let level = 0, shown = 1, slow = 0, quick = 0, pace = 16, was = 0, settled = false, spare = true;
+  // Where the pictures come too slowly, three of them are timed to their last
+  // light. If it's the lights that take long, half of them stay away, and then
+  // half of those. If not, they all stay: a phone that saves its battery draws
+  // thirty pictures a second, however few lights there are. Once, when there
+  // is time for them again, the last to leave come back.
+  let level = 0, shown = 1, slow = 0, quick = 0, pace = 16, spare = true, timed = [];
   function ration(gap) {
     pace = ease(pace, Math.min(gap, 250), gap, 500);
-    if (gap > 27) { slow++; quick = 0; } else { slow = Math.max(0, slow - 0.34); quick++; }
-    if (slow > 40 && !settled) {
-      slow = 0;
-      if (was && pace > was * 0.88) { level--; settled = true; } else if (level < 2) { was = pace; level++; }
-    } else if (level && spare && quick > 900) { level--; was = quick = 0; settled = spare = false; }
+    if (gap > 27) { slow++; quick = 0; } else { if (slow > 0) slow = Math.max(0, slow - 0.34); quick++; }
+    if (timed.length > 2) { if (Math.min(...timed) > pace * 0.45) { level++; slow = 0; } else slow = -300; timed = []; }
+    else if (level && spare && quick > 900) { level--; spare = false; }
     shown = ease(shown, LEVELS[level], gap, 400);
   }
 
@@ -970,13 +978,14 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
     const count = Math.round(COUNT * LEVELS[level]), [lx, ly, near] = onScreen(light.p), values = { view: [width, height], full, lean: [leanX, leanY], dpr: ratio, time: tick, go, span: 0.62, girth: Math.min(width, height) * 0.2, count, pump, veil, hush, lamp: [lamp.x, lamp.y, lamp.on * 1.5, stacked ? 90 : 150], lead: [lx, ly, near], path: new Float32Array(path.flat()), letters: 0, logos: 0 };
     [['A', one], ['B', two]].forEach(([name, side]) => ['seat', 'node', 'heat', 'hub', 'more', 'wall', 'read', 'shade', 'slab', 'kind'].forEach(key => { values[key + name] = side[key]; }));
     if (change < 1) { values.kindA = themed.was; values.kindB = themed.is; const w = sideOf('world'); values.seatA = values.seatB = w.seat; }
+    const timing = slow > 40 && level < 2 && performance.now();
     // A program's first drawing takes longest, so each is used once, on a
     // single dot that is wiped at once, before you get to its picture.
     const first = early.shift(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     if (first) { gl.viewport(0, 0, 1, 1); gl.bindTexture(gl.TEXTURE_2D, type); first(); }
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     told = values;
-    const stream = (program, list, parts, stride, shape) => { if (!list.length) return; const ready = use(program, values); clear(); gl.bindBuffer(gl.ARRAY_BUFFER, stream.buffer || (stream.buffer = gl.createBuffer())); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW); lay(ready, stream.buffer, stride, parts); gl.drawArrays(shape, 0, list.length * 4 / stride); };
+    const stream = (program, list, parts, stride, shape) => { if (!list.length) return; const ready = use(program, values); clear(); gl.bindBuffer(gl.ARRAY_BUFFER, flow || (flow = gl.createBuffer())); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW); lay(ready, flow, stride, parts); gl.drawArrays(shape, 0, list.length * 4 / stride); };
     const FLAT = [['at0', 4, 0], ['at1', 4, 16], ['uv', 2, 32]];
     stream(flats.pool(), pools, FLAT, 40, gl.TRIANGLES);
     [one, two].forEach(side => { if (!side.core || side.core[4] < 0.004) return; const [x, y, z, r, live, beat] = side.core, list = []; values.hit = new Float32Array(16); values.hit.set(side.touch.slice(-16)); flat(list, [x, y, z], r * 1.9, [live, beat, 0], 1); stream(flats.core(), list, FLAT, 40, gl.TRIANGLES); });
@@ -984,6 +993,8 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
     shed(from, to, Math.round(COUNT * shown));
     if (tiles.length) { gl.bindTexture(gl.TEXTURE_2D, logos); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); stream(flats.logo(), tiles, FLAT, 40, gl.TRIANGLES); gl.blendFunc(gl.ONE, gl.ONE); }
     stream(flats.spark(), sparks, [['at0', 4, 0], ['at1', 4, 16]], 32, gl.POINTS);
+    // Asking for a dot of it waits until all of it is drawn.
+    if (timing) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); timed.push(performance.now() - timing); }
   }
 
   // All the lights, on their way from one picture to the other.
@@ -1032,22 +1043,24 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
   // a moment, or until you move on.
   const momentOf = y => { let k = stops.length - 1; while (k && y < stops[k].arrive) k--; const { arrive, release } = stops[k], next = stops[k + 1]; return next && y > release ? [k, 1, (y - release) / Math.max(1, next.arrive - release)] : [k, clamp((y - arrive) / Math.max(1, release - arrive)), 0]; };
   const placeOf = ([k, through, on]) => { const { arrive, release } = stops[k]; return mix(arrive, release, through) + (on ? (stops[k + 1].arrive - release) * on : 0); };
-  let held = null, turns = 0;
+  let held = null, turns = 0, parked = null;
   const hold = (moment, until, turn) => {
     if (turn !== turns || !wanted()) return; const y = Math.min(placeOf(moment), end); if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: 'instant' });
     if (performance.now() < until) requestAnimationFrame(() => hold(moment, until, turn)); else held = null;
   };
-  listen(window, 'pointerdown wheel keydown touchstart', () => { turns++; held = null; });
+  listen(window, 'pointerdown wheel keydown touchstart', () => { turns++; held = parked = null; });
   listen(window, 'resize', () => {
     if (!wanted()) return; if (Math.abs(canvas.clientWidth - width) + Math.abs(canvas.clientHeight - full) < 1) return again();
     held = held || momentOf(at); measure(); at = placeOf(held); begin(); hold(held, performance.now() + 900, ++turns);
   });
-  // A link reached with the keyboard brings its whole row to a stand.
+  // A link reached with the keyboard brings its whole row to a stand. When you
+  // come back to this tab the last one gets its focus back, and nothing moves.
+  listen(window, 'blur', () => { parked = document.activeElement; });
   main.addEventListener('focusin', event => {
-    const stop = stops.find(one => one.el.contains(event.target)); if (!wanted() || !stop || !standing(stop, event.target) || !event.target.matches(':focus-visible')) return;
+    const stop = stops.find(one => one.el.contains(event.target)); if (event.target === parked || !wanted() || !stop || !standing(stop, event.target) || !event.target.matches(':focus-visible')) return;
     if (window.scrollY < stop.from - 2 || window.scrollY > stop.from + stop.stay) window.scrollTo({ top: stop.from + 2, behavior: 'instant' });
   });
-  if (document.fonts) document.fonts.load('600 46px "Geist Mono"').then(() => { cast(); again(); }, () => {});
+  if (document.fonts) { document.fonts.load('600 46px "Geist Mono"').then(() => { cast(); again(); }, () => {}); document.fonts.ready.then(again); }
   listen(window, 'scroll', begin); listen(document, 'visibilitychange', begin);
   // A mouse leans the picture and is a lamp in it. On a phone the lamp is your finger.
   const shine = (x, y) => { Object.assign(lamp, { x, y, want: 1 }); };
@@ -1062,7 +1075,7 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
   // At the end of the page there is nowhere further to scroll, so pulling works the bellows.
   listen(window, 'wheel', event => { if (event.deltaY > 0 && window.scrollY >= end - 2) puffs = Math.min(1.25, puffs + Math.min(120, event.deltaY * (event.deltaMode ? 30 : 1)) / 700); });
   listen(window, 'scroll', () => { const past = window.scrollY - end; if (past > 4) puffs = Math.max(puffs, Math.min(1.2, past / 110)); });
-  // More motion or less, asked for while the page is open.
+  // Less motion, asked for while the page is open.
   window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', event => { if (event.matches) stop(); });
   canvas.addEventListener('webglcontextlost', stop);
 };
