@@ -145,7 +145,7 @@ const ScheduledView = (() => {
     const open = run && (run.status === 'queued' || run.status === 'running');
     const conns = (s.connectors || []).map(id => _connections().find(c => c.id === id)).filter(Boolean).map(_connName);
     const missing = (s.connectors || []).length - conns.length;
-    const bits = [ChatSchedules.describe(s.cron), _label(s.model)];
+    const bits = [ChatSchedules.describe(s.cron, s.tz), _label(s.model)];
     if (conns.length) bits.push(conns.join(', '));
     if (missing > 0) bits.push(`${missing} connector${missing === 1 ? '' : 's'} no longer connected`);
     const spent = _monthSpend(s.id);
@@ -184,7 +184,8 @@ const ScheduledView = (() => {
       ? conns.map(c => `<label class="sched-conn"><input type="checkbox" name="connector" value="${_attr(c.id)}" ${picked.has(c.id) ? 'checked' : ''} /> <span>${_esc(_connName(c))}</span></label>`).join('')
       : '<p class="settings-row-desc">No connectors yet. Connect one on the <a href="#/connections">Connectors</a> page to let a schedule read from it.</p>';
     const time = `${String(w.hour).padStart(2, '0')}:${String(w.minute).padStart(2, '0')}`;
-    const tz = s ? s.tz : ChatSchedules.timeZone();
+    // One made in another time zone keeps its hour there, unless it is moved here.
+    const here = ChatSchedules.timeZone(), away = !!s && !ChatSchedules.sameClock(s.tz, here);
     const cap = ((s ? s.monthly_cap_micros : ChatSchedules.CAP_DEFAULT) / 1e6).toFixed(2);
     return `
       <form class="settings-section sched-form" id="sched-form" novalidate>
@@ -204,8 +205,10 @@ const ScheduledView = (() => {
             <select name="day" class="filter-select">${ChatSchedules.DAYS.map((d, i) => `<option value="${i}" ${i === w.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
           <label class="sched-field"><span>At</span>
             <input type="time" name="time" class="memory-input" value="${time}" required /></label>
+          ${away ? `<label class="sched-field"><span>Time zone</span>
+            <select name="tz" class="filter-select">${[s.tz, here].map(z => `<option value="${_attr(z)}">${_esc(ChatSchedules.zoneLabel(z))}</option>`).join('')}</select></label>` : ''}
         </div>
-        <p class="settings-row-desc">Times are in ${_esc(tz)}${s && tz !== ChatSchedules.timeZone() ? `, where it was made. Saving it here moves it to ${_esc(ChatSchedules.timeZone())}` : ''}.</p>
+        ${away ? '' : `<p class="settings-row-desc">Times are in ${_esc(here)}.</p>`}
         <label class="sched-field"><span>Model</span>
           <select name="model" class="filter-select">${modelOpts}</select></label>
         <fieldset class="sched-field sched-conns"><legend>Connectors it may read</legend>${connList}</fieldset>
@@ -266,11 +269,12 @@ const ScheduledView = (() => {
     // In whole cents, as the form shows it. One left empty is not a limit of $0.
     const cap = String(f.get('cap') || '').trim(), capMicros = Math.round(Number(cap) * 100) * 1e4;
     if (!cap || !(capMicros >= 0 && capMicros <= ChatSchedules.CAP_MAX)) return _formError(`Set a limit from $0 to $${ChatSchedules.CAP_MAX / 1e6}.`);
+    const was = _items.find(s => s.id === _editing);
     const fields = {
       title, prompt,
       model: String(f.get('model') || ''),
       cron: ChatSchedules.cronFor({ every: f.get('every'), day: Number(f.get('day')), hour: hh, minute: mm }),
-      tz: ChatSchedules.timeZone(),
+      tz: String(f.get('tz') || (was ? was.tz : ChatSchedules.timeZone())),
       connectors: f.getAll('connector').map(String),
       monthly_cap_micros: capMicros,
     };

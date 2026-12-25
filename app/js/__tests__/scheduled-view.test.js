@@ -99,6 +99,26 @@ describe('ScheduledView with a form open', () => {
     expect(el.querySelector('#sched-form')).toBeNull();
   });
 
+  it('leaves the hour where it was made unless you move it here', async () => {
+    const here = real.timeZone(), there = here === 'Asia/Tokyo' ? 'Europe/London' : 'Asia/Tokyo';
+    const edit = async (over, change = () => {}) => {
+      ScheduledView._resetForTest();
+      ChatSchedules.list = vi.fn(async () => [item('s1', over)]);
+      ScheduledView.render(el);
+      await flush();
+      el.querySelector('[data-act="edit"]').click();
+      const form = el.querySelector('#sched-form'), zone = form.elements.tz && [...form.elements.tz.options].map(o => o.value);
+      form.elements.title.value = 'A new name';
+      change(form);
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+      return [zone, ChatSchedules.save.mock.lastCall[0].tz];
+    };
+    expect(await edit({ tz: there })).toEqual([[there, here], there]);
+    expect(await edit({ tz: there }, (form) => { form.elements.tz.value = here; })).toEqual([[there, here], here]);
+    expect(await edit({ tz: here })).toEqual([undefined, here]);
+  });
+
   it('keeps it when a switch in the list is flipped', async () => {
     ScheduledView.render(el);
     release();

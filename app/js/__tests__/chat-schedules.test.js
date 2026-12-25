@@ -119,6 +119,20 @@ describe('ChatSchedules: when', () => {
     expect(ChatSchedules.describe('0 8 * * 1')).toBe(`Mondays at ${at}`);
     expect(ChatSchedules.describe('*/5 * * * *')).toBe('On a schedule of its own');
   });
+
+  it('names the time zone only where the clock reads another time', () => {
+    const at = ChatSchedules.timeLabel(8, 0), here = vi.spyOn(Intl, 'DateTimeFormat');
+    const from = (timeZone) => here.mockImplementation(function () { return { resolvedOptions: () => ({ timeZone }) }; });
+    from('America/New_York');
+    expect(ChatSchedules.describe('0 8 * * 1', 'Asia/Tokyo')).toBe(`Mondays at ${at}, Tokyo time`);
+    expect(ChatSchedules.describe('0 8 * * *', 'America/Argentina/Buenos_Aires')).toBe(`Every day at ${at}, Buenos Aires time`);
+    expect(ChatSchedules.describe('0 8 * * *', 'UTC')).toBe(`Every day at ${at}, UTC`);
+    expect(ChatSchedules.describe('0 8 * * *', 'America/New_York')).toBe(`Every day at ${at}`);
+    // One zone under its other name.
+    from('Asia/Kolkata');
+    expect(ChatSchedules.describe('0 8 * * *', 'Asia/Calcutta')).toBe(`Every day at ${at}`);
+    here.mockRestore();
+  });
 });
 
 describe('ChatSchedules: answers into chats', () => {
@@ -232,7 +246,7 @@ describe('ScheduledView', () => {
 
   it('lists schedules with when they run, their model, connectors and last run', async () => {
     schedules = [
-      { id: 's1', title: 'Morning GitHub', prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * 1-5', tz: 'UTC', connectors: ['c-gh', 'c-gone'], monthly_cap_micros: 1000000, enabled: true },
+      { id: 's1', title: 'Morning GitHub', prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * 1-5', tz: ChatSchedules.timeZone(), connectors: ['c-gh', 'c-gone'], monthly_cap_micros: 1000000, enabled: true },
       { id: 's2', title: 'Weekly', prompt: 'p', model: 'gemini-2-5-flash', cron: '0 9 * * 1', tz: 'UTC', connectors: [], monthly_cap_micros: 1000000, enabled: false },
     ];
     runs = [{ id: 'r1', schedule_id: 's1', status: 'running', queued_at: ago(1) }];

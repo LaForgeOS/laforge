@@ -42,6 +42,16 @@ const ChatSchedules = (() => {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
   }
 
+  /** A zone in words: "Tokyo time". */
+  const zoneLabel = (tz) => String(tz).includes('/') ? `${tz.split('/').pop().replace(/_/g, ' ')} time` : String(tz);
+
+  /** Whether the clock reads the same in both, now and half a year on. One
+   *  zone can go by two names. */
+  function sameClock(a, b) {
+    const now = Date.now(), read = (tz) => [0, 182].map(d => new Date(now + d * 86400000).toLocaleString('en-US', { timeZone: tz })).join();
+    try { return a === b || read(a) === read(b); } catch { return false; }
+  }
+
   /* ── When ──
      { every: 'day' | 'weekdays' | 'week', day: 0–6 (Sunday first), hour, minute }
      as a cron line, and back. */
@@ -70,11 +80,12 @@ const ChatSchedules = (() => {
     catch { return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`; }
   }
 
-  /** "Every day at 8:00 AM", "Weekdays at 8:00 AM", "Mondays at 8:00 AM". */
-  function describe(cron) {
+  /** "Every day at 8:00 AM", "Weekdays at 8:00 AM", "Mondays at 8:00 AM", with
+   *  its time zone when that is not this device's: "…, Tokyo time". */
+  function describe(cron, tz) {
     const w = whenOf(cron);
     if (!w) return 'On a schedule of its own';
-    const at = timeLabel(w.hour, w.minute);
+    const at = timeLabel(w.hour, w.minute) + (tz && !sameClock(tz, timeZone()) ? `, ${zoneLabel(tz)}` : '');
     if (w.every === 'day') return `Every day at ${at}`;
     if (w.every === 'weekdays') return `Weekdays at ${at}`;
     return `${DAYS[w.day]}s at ${at}`;
@@ -232,7 +243,7 @@ const ChatSchedules = (() => {
 
   return {
     MAX, TITLE_MAX, PROMPT_MAX, CAP_DEFAULT, CAP_MAX, DAYS,
-    timeZone, cronFor, whenOf, describe, timeLabel, monthStart,
+    timeZone, zoneLabel, sameClock, cronFor, whenOf, describe, timeLabel, monthStart,
     list, save, remove, runNow, runs, deliver, start, _reset,
   };
 })();
