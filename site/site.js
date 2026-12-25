@@ -99,9 +99,10 @@
   };
   // Only these fades: on an iPhone an animation of its own carries the picture down the page.
   var clear = function () { fades.splice(0).forEach(function (one) { one.cancel(); }); };
+  // The address first: so the browser keeps the place you leave, and Back returns you to it.
   var arrive = function (target, hash) {
-    target.scrollIntoView({ behavior: 'instant', block: 'start' });
     if (location.hash !== hash) history.pushState(null, '', hash);
+    target.scrollIntoView({ behavior: 'instant', block: 'start' });
     // Keyboard and screen reader users land where the page did.
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
@@ -122,11 +123,6 @@
       arrive(target, url.hash);
       return fade(1, 760, 'cubic-bezier(.2,0,.2,1)');
     }).catch(function () {}).then(function () { clear(); busy = false; });
-  });
-  // Back and forward between places on the page jump, as the fade did.
-  window.addEventListener('popstate', function () {
-    var target = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (target) target.scrollIntoView({ behavior: 'instant', block: 'start' }); else if (!location.hash) window.scrollTo(0, 0);
   });
   // Arriving from another page part way down: go there first, then fade in.
   // On the way back or after a reload the browser knows the place better.

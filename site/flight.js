@@ -805,9 +805,9 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
         const id = el.dataset.node, a = n * TURN / 8 - Math.PI / 2 + turn, hot = map.heat[id] = ease(map.heat[id] || 0, map.on[id] ? 1 : 0, gap, 170), local = el.classList.contains('local'), tint = local ? MINT : n % 2 ? SKY : LILAC;
         put(o, n + 1, box.x + Math.cos(a) * 268 * u, box.y + Math.sin(a) * 172 * u, (Math.sin(a) * 118 + 62 * hot) * u, 19 * u * (1 + 0.25 * hot), hot, tint, now * 0.0006 + n, 0.4);
         const p = nodeAt(o, n + 1); pool(p, (56 + 46 * hot) * u, TINTS[tint], (0.3 + 0.4 * hot) * live);
-        // Its name goes with it, on the outside: above it over the top, below it elsewhere.
+        // Its name goes with it, on the outside: above it over the top, below it elsewhere. Beside a small map there is room for it too.
         const [x, y, near] = onScreen(p), over = Math.sin(a) < -0.55, half = el.offsetWidth / 2 + 3, left = box.x - box.w + width / 2, high = box.y - box.h + height / 2;
-        const c = Math.cos(a), reach = stacked ? Math.max(0, left - 10) : 10, lx = Math.max(half - reach, Math.min(box.w * 2 - half + reach, x - left + c * half * (0.55 + 0.9 * (1 - Math.abs(c))))), ly = y - high + (over ? -1 : 1) * (27 * u + 12 + 10 * clamp((Math.abs(Math.sin(a)) - 0.8) / 0.18)) * near;
+        const c = Math.cos(a), reach = stacked ? Math.max(0, left - 10) : Math.max(10, Math.min(240 - box.w, left - 24)), lx = Math.max(half - reach, Math.min(box.w * 2 - half + reach, x - left + c * half * (0.55 + 0.9 * (1 - Math.abs(c))))), ly = y - high + (over ? -1 : 1) * (27 * u + 12 + 10 * clamp((Math.abs(Math.sin(a)) - 0.8) / 0.18)) * near;
         el.style.transform = `translate(${lx.toFixed(1)}px,${ly.toFixed(1)}px) translate(-50%,-50%) scale(${Math.max(0.9, Math.min(1.12, near)).toFixed(3)})`; el.style.opacity = ((0.72 + 0.28 * (Math.sin(a) * 0.5 + 0.5)) * live).toFixed(2);
       });
       core.style.opacity = live.toFixed(2);
@@ -919,8 +919,9 @@ void main(){vec2 c=v*.5+.5;gl_FragColor=texture2D(logos,vec2((tone.r+.02+.96*c.x
   // is time for them again, the last to leave come back.
   let level = 0, shown = 1, slow = 0, quick = 0, pace = 16, spare = true, timed = [];
   function ration(gap) {
-    pace = ease(pace, Math.min(gap, 250), gap, 500);
-    if (gap > 27) { slow++; quick = 0; } else { if (slow > 0) slow = Math.max(0, slow - 0.34); quick++; }
+    // The wait for a timed picture doesn't count in the pace it is compared with.
+    if (!timed.length) pace = ease(pace, Math.min(gap, 250), gap, 500);
+    if (gap > 27) { slow = Math.min(slow + 1, 60); quick = 0; } else { if (slow > 0) slow = Math.max(0, slow - 0.34); quick++; }
     if (timed.length > 2) { if (Math.min(...timed) > pace * 0.45) { level++; slow = 0; } else slow = -300; timed = []; }
     else if (level && spare && quick > 900) { level--; spare = false; }
     shown = ease(shown, LEVELS[level], gap, 400);
