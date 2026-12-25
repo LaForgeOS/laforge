@@ -160,6 +160,7 @@ const VoiceView = (() => {
     el.querySelector('#voice-mute')?.addEventListener('click', _toggleMute);
     el.querySelector('#voice-start')?.addEventListener('click', () => {
       if (!_signedIn()) { _begin(); return; }
+      State.off('user', offer);
       // Asked for now: the page redrawn (a change of theme) goes on by itself.
       if (Router.hashQuery && Router.hashQuery().start) history.replaceState(history.state, '', '#/voice');
       _showStart(false);
@@ -187,23 +188,26 @@ const VoiceView = (() => {
     el.querySelector('#voice-stage').focus({ preventScroll: true });
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
-    // The core runs, and the microphone stays off until Start.
-    const offer = () => {
-      const ok = _signedIn();
-      _say(ok ? '' : ERRORS['signed-out']);
-      _showStart(true);
-      if (ok) _mark('ready');
-    };
-    // Opened by its address, this is drawn before the account is known, and
-    // nobody has pressed anything.
-    if (State.get('user') === undefined && Utils.hasAuthSession()) {
-      const known = () => { State.off('user', known); if (_run === run) offer(); };
-      State.on('user', known);
+    // Nobody has asked to talk yet: a theme was picked (#/voice?start=tap), or
+    // the page was opened by its address, before the account is known. The
+    // address says so for the page drawn again (a change of theme).
+    if (!_signedIn() || (Router.hashQuery && Router.hashQuery().start === 'tap')) {
+      history.replaceState(history.state, '', '#/voice?start=tap');
+      State.onScoped('user', offer);
+      if (State.get('user') === undefined) offer();
       return;
     }
-    // Opened by picking a theme: #/voice?start=tap.
-    if (!_signedIn() || (Router.hashQuery && Router.hashQuery().start === 'tap')) { offer(); return; }
     _ready().then((ok) => { if (ok && _run === run) _begin(); });
+
+    // The core runs, and the microphone stays off until Start. The words
+    // follow the account: this may be drawn before it is known, and one that
+    // can't be checked offline stays in after all.
+    function offer(user) {
+      if (_run !== run || (user === undefined && Utils.hasAuthSession())) return;
+      _say(user ? '' : ERRORS['signed-out']);
+      _showStart(true);
+      _mark(user ? 'ready' : 'off');
+    }
   }
 
   // A model made to run on the device is fetched the first time it is

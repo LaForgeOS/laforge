@@ -683,11 +683,15 @@ describe('VoiceView in the desktop app, where the words are made on the device',
   });
 });
 
+// The harness's router has no hashQuery: read the address as the real one does.
+const readAddress = () => { Router.hashQuery = () => Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] || '')); };
+const forgetAddress = () => { delete Router.hashQuery; window.location.hash = ''; };
+
 describe('opened by its address, before the account is known', () => {
   const status = () => el.querySelector('#voice-status').textContent;
   const start = () => el.querySelector('#voice-start');
-  beforeEach(() => { State.set('user', undefined); vi.spyOn(Utils, 'hasAuthSession').mockReturnValue(true); });
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => { readAddress(); State.set('user', undefined); vi.spyOn(Utils, 'hasAuthSession').mockReturnValue(true); });
+  afterEach(() => { forgetAddress(); vi.restoreAllMocks(); });
 
   it('waits for the account, then for Start, in place of asking someone signed in to sign in', async () => {
     await open();
@@ -710,6 +714,21 @@ describe('opened by its address, before the account is known', () => {
     expect([status(), start().hidden]).toEqual(['Sign in to talk.', false]);
   });
 
+  it('takes those words back when the account stays in after all, as it does offline', async () => {
+    await open();
+    State.set('user', null);
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    expect([status(), start().hidden, el.querySelector('.voice-view').dataset.state]).toEqual(['', false, 'ready']);
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+  });
+
+  it('waits for Start when the page is drawn again too, as when the system turns dark', async () => {
+    await open();
+    State.set('user', { id: 'u1', email: 'ben@test.com' });
+    await open();
+    expect([VoiceEngine.start.mock.calls.length, start().hidden]).toEqual([0, false]);
+  });
+
   it('leaves the page alone once it was left', async () => {
     await open();
     VoiceView.destroy();
@@ -720,9 +739,8 @@ describe('opened by its address, before the account is known', () => {
 });
 
 describe('opened by picking a theme', () => {
-  // The harness's router has no hashQuery: read the address as the real one does.
-  beforeEach(() => { Router.hashQuery = () => Object.fromEntries(new URLSearchParams(window.location.hash.split('?')[1] || '')); });
-  afterEach(() => { delete Router.hashQuery; window.location.hash = ''; });
+  beforeEach(readAddress);
+  afterEach(forgetAddress);
 
   it('runs the core and leaves the microphone off until Start', async () => {
     window.location.hash = '#/voice?start=tap';
