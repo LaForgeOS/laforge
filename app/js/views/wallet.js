@@ -163,8 +163,8 @@ const WalletView = (() => {
           <div class="wallet-card">
             <h3 class="wallet-section-title" aria-level="2">What a task costs</h3>
             <div class="wallet-task-pick">
-              <select id="wallet-task-model" aria-label="Model">${models.map(m => `<option value="${Utils.escAttr(m.id)}"${m.id === sonnet ? ' selected' : ''}>${_esc(m.name)}</option>`).join('')}</select>
-              <select id="wallet-task-kind" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
+              <select id="wallet-task-model" class="filter-select" aria-label="Model">${models.map(m => `<option value="${Utils.escAttr(m.id)}"${m.id === sonnet ? ' selected' : ''}>${_esc(m.name)}</option>`).join('')}</select>
+              <select id="wallet-task-kind" class="filter-select" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
             </div>
             <div class="wallet-task-out"><span class="wallet-big" id="wallet-task-cost"></span> <span class="wallet-label" id="wallet-task-usd"></span></div>
             <p class="wallet-note">About, from typical token counts: a reply is charged for what it really uses, thinking included. Code asks before a step over 5¢.</p>

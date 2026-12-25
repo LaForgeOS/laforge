@@ -237,6 +237,8 @@ describe('WalletView', () => {
       const model = el.querySelector('#wallet-task-model');
       const kind = el.querySelector('#wallet-task-kind');
       expect(model.value).toBe('claude-4-6-sonnet');
+      // Drawn as the app's other dropdowns are, not the browser's bare ones.
+      expect([model, kind].map(s => s.className)).toEqual(['filter-select', 'filter-select']);
       // 300 in and 500 out on Sonnet ($4 / $20 per 1M).
       expect(TokenConfig.costMicros('claude-4-6-sonnet', 300, 500)).toBe(11_200);
       expect(el.querySelector('#wallet-task-cost').textContent).toBe('about $0.0112');
