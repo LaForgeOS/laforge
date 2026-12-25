@@ -95,6 +95,15 @@ describe('Utils.holdFocus', () => {
     expect(key('Tab').defaultPrevented).toBe(false);
   });
 
+  // The warning before the idle sign-out comes by itself, over a page that
+  // has been scrolled on since: answering it went back to the last button.
+  it('leaves the page where it is scrolled to', () => {
+    const focus = vi.spyOn(opener, 'focus');
+    release = Utils.holdFocus(box);
+    release();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
   it('focuses the box itself when it has nothing to tab to', () => {
     box.innerHTML = '<p>Nothing to press</p>';
     release = Utils.holdFocus(box);

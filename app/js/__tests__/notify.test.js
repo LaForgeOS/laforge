@@ -270,6 +270,19 @@ describe('Notify — a notice someone is on', () => {
     document.getElementById('other').remove();
   });
 
+  // With a mouse, what was pressed last may be far up the page by now.
+  it('closed, it does not scroll the page to where the keyboard was', () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="before">Export</button>');
+    const before = document.getElementById('before'), focus = vi.spyOn(before, 'focus');
+    Notify.send({ title: 'Chat archived', message: 'It is under Archived.' });
+    before.focus();
+    const x = document.querySelector('.notify-toast-close');
+    x.focus();
+    x.click();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    before.remove();
+  });
+
   it('that stays until it is closed is not put on the clock by leaving it', () => {
     Notify.send({ title: 'You are offline', message: 'Changes wait here.', persistent: true });
     const toast = document.querySelector('.notify-toast');
