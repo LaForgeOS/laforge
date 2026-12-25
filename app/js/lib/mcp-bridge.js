@@ -300,6 +300,12 @@ const McpBridge = (() => {
         throw new Error(data.error + (data.detail ? ': ' + JSON.stringify(data.detail) : ''));
       }
 
+      // A picture goes to the model as a picture: AgentExecutor moves
+      // __images into the conversation, beside the words that came with it.
+      if (Array.isArray(data?.images) && data.images.length) {
+        return { text: String(data.result || ''), __images: data.images };
+      }
+
       // Return the gateway's `result` even when it is legitimately falsy
       // (empty string, 0, false). `data?.result || data` fell through to
       // the whole envelope for those, so the agent's observation became

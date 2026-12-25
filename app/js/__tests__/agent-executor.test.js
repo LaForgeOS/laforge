@@ -817,6 +817,20 @@ describe('AgentExecutor', () => {
         expect(steps[0].images).toEqual([img]);
       });
 
+      it('sends the words that come with a connector\'s picture as they are', async () => {
+        const img = 'data:image/png;base64,QUJD';
+        ToolRegistry.register({ id: 'pic-test', name: 'pic_test', description: 's', schema: { type: 'object', properties: {} }, execute: async () => ({ text: 'Home page\n(a picture)', __images: [img] }) });
+        const chat = vi.fn()
+          .mockResolvedValueOnce({ content: [{ type: 'tool_use', id: 's1', name: 'pic_test', input: {} }], stop_reason: 'tool_use' })
+          .mockResolvedValueOnce({ content: [{ type: 'text', text: 'seen' }], stop_reason: 'end_turn' });
+        window.NiceDesktop = { llm: { chat } };
+        const controller = AgentExecutor.converse(ownAgent, { tools: ['pic-test'], keepToolTurns: true });
+        await controller.send('look');
+        const turn = chat.mock.calls[1][0].messages.at(-1);
+        expect(turn.content[0].content).toBe('Home page\n(a picture)');
+        expect(turn.content[1].image_url.url).toBe(img);
+      });
+
       it('skips the rest of a group\'s calls in a reply once one fails, with the words Claude\'s toolset expects', async () => {
         const ran = [];
         const reg = (id, fail) => ToolRegistry.register({ id, name: id.replace(/-/g, '_'), description: 'c', batchGroup: 'computer', schema: { type: 'object', properties: {} },

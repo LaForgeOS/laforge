@@ -147,6 +147,15 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
       SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { messages: [] }, error: null }));
       expect(await tool.execute({ query: 'x' })).toEqual({ messages: [] });
     });
+
+    it('hands on a picture as a picture, beside its words', async () => {
+      McpBridge.loadTools();
+      const tool = ToolRegistry.resolve('gmail_search_messages');
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { result: '(a picture)', images: ['data:image/png;base64,QUJD'] }, error: null }));
+      expect(await tool.execute({})).toEqual({ text: '(a picture)', __images: ['data:image/png;base64,QUJD'] });
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { result: 'no picture', images: [] }, error: null }));
+      expect(await tool.execute({})).toBe('no picture');
+    });
   });
 
   // OAuth callbacks (microsoft-oauth, google-oauth) write the

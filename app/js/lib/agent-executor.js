@@ -1596,8 +1596,8 @@ const AgentExecutor = (() => {
      With keepToolTurns, images the user attached count the same way. */
   const MAX_TOOL_IMAGES = 2;
   const _IMAGE_GONE = '[An earlier screenshot was left out to save space.]';
-  const _IMAGE_TEXT_PATH = '[A screenshot was taken, but replies written as text cannot carry images. Use browser_read for the page as text.]';
-  const _IMAGE_BLIND = '[A screenshot was taken, but this model cannot see images. Use browser_read for the page as text.]';
+  const _IMAGE_TEXT_PATH = '[A picture came back, but replies written as text cannot carry images. If you have browser_read, use it for the page as text.]';
+  const _IMAGE_BLIND = '[A picture came back, but this model cannot see images. If you have browser_read, use it for the page as text.]';
   const _DATA_IMAGE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
   function _modelSees(id) {
@@ -1610,7 +1610,9 @@ const AgentExecutor = (() => {
   function _splitToolImages(result) {
     if (!result || typeof result !== 'object' || !Array.isArray(result.__images)) return { result, images: [] };
     const { __images, ...rest } = result;
-    return { result: rest, images: __images.filter(u => typeof u === 'string' && _DATA_IMAGE.test(u)) };
+    // Nothing but words beside the pictures: they go as words, not as JSON.
+    const words = Object.keys(rest).length === 1 && typeof rest.text === 'string' ? rest.text : rest;
+    return { result: words, images: __images.filter(u => typeof u === 'string' && _DATA_IMAGE.test(u)) };
   }
 
   /** The messages as sent to `modelId`: tool images past the latest few, or all of them for a model that can't see, become text. Never changes `messages`. */
