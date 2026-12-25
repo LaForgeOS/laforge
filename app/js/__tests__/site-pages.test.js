@@ -25,6 +25,11 @@ describe('the menu', () => {
     for (const menu of rest) expect(menu.outerHTML.replace(/ aria-current="page"/g, '')).toBe(first.outerHTML.replace(/ aria-current="page"/g, ''));
   });
 
+  it('leaves no word alone on a last line, at any width', () => {
+    expect(read('style.css')).toMatch(/^\.panel \{[^}]*text-wrap: balance/m);
+    for (const p of PAGES) expect(read(p + '.html')).toContain('A free AI&nbsp;workspace.');
+  });
+
   it('promises free calls on the models that are free, and names the companies of the paid ones apart', () => {
     const { MODELS } = load('token-config.js', 'TokenConfig');
     const catalog = load('model-catalog.js', 'ModelCatalog').MODEL_CATALOG;
