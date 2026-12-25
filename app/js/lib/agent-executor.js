@@ -1230,12 +1230,12 @@ const AgentExecutor = (() => {
       const shouldStop = callOpts && typeof callOpts.shouldStop === 'function' ? callOpts.shouldStop : null;
       let { data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop);
 
-      // Whether a model on the user's own server takes tools, only that
-      // server knows. One that doesn't is asked again without them, like a
-      // noTools model above. Where tools are the whole point (needsTools),
-      // the user is told instead.
+      // Whether a model on the user's own server or key takes tools, only
+      // that server knows. One that doesn't is asked again without them,
+      // like a noTools model above. Where tools are the whole point
+      // (needsTools), the user is told instead.
       const said = ownKey && error && requestBody.tools ? String(error.message || '') : '';
-      const cannot = /not support (tools|function)|support tool use/i.test(said);
+      const cannot = /not support (tools?|function)|support tool use|\b(tools?|function)( calling| use)?\W{1,3}(is|are) not (supported|enabled)/i.test(said);
       if (callOpts && callOpts.needsTools) {
         if (cannot) throw new Error(`${OwnKeys.label(engine)} can't use tools, which ${callOpts.needsTools} needs. Pick another model.`);
       } else if (cannot || /tools? (param|choice) requires/i.test(said)) {

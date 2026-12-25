@@ -2083,8 +2083,11 @@ describe('NiceChatView web search', () => {
     ChatStore._reset && document.dispatchEvent(new CustomEvent(ChatStore.EVENT, { detail: { type: 'external' } }));
     await settle();
     expect(el.querySelector('#nc-side-url').value).toBe('two.te');
-    el.querySelector('#nc-side-url').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const escape = () => { const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); el.querySelector('#nc-side-url').dispatchEvent(e); return e.defaultPrevented; };
+    expect(escape()).toBe(true);
     expect(el.querySelector('#nc-side-url').value).toBe('https://one.test/');
+    // With nothing left to put back, the key is free: Back on an Android phone shuts the panel with it.
+    expect(escape()).toBe(false);
   });
 
   it('reads the page again, fresh, on Reload', async () => {

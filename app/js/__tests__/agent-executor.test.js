@@ -922,10 +922,13 @@ describe('AgentExecutor', () => {
         expect(JSON.stringify(steps)).not.toContain('SECRETDATA');
       });
 
-      // The words of Ollama for a model without tools, and of llama.cpp and
-      // vLLM when they were started without them.
+      // The words of Ollama, OpenAI and Groq for a model without tools, and
+      // of llama.cpp and vLLM when they were started without them.
       it.each([
         ['Ollama answered 400: registry.ollama.ai/library/gemma3:4b does not support tools', 400],
+        ['OpenAI answered 400: tools is not supported in this model.', 400],
+        ["OpenAI answered 400: Unsupported parameter: 'tools' is not supported with this model.", 400],
+        ['Groq answered 400: `tool calling` is not supported with this model', 400],
         ['llama.cpp answered 500: tools param requires --jinja flag', 500],
         ['vLLM answered 400: "auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set', 400],
       ])('goes on without its tools when the server takes none: %s', async (message, status) => {

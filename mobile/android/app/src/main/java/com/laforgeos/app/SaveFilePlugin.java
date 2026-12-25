@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Bundle;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.Plugin;
@@ -42,6 +43,16 @@ public class SaveFilePlugin extends Plugin {
         } catch (ActivityNotFoundException none) {
             call.reject("There's nowhere on this device to save a file.", "FAILED");
         }
+    }
+
+    /**
+     * What Android keeps of the call while the person picks a place. Not the
+     * file: Android takes about a megabyte there and ends an app that hands it
+     * more, so a picture closed the app when it was about to be saved.
+     */
+    @Override
+    protected Bundle saveInstanceState() {
+        return null;
     }
 
     @ActivityCallback
