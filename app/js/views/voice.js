@@ -186,8 +186,9 @@ const VoiceView = (() => {
     };
     document.addEventListener('keydown', _onKey);
     // Space interrupts from the start: the focus is on the stage, not left
-    // on the button in the menu that opened this screen.
-    el.querySelector('#voice-stage').focus({ preventScroll: true });
+    // on the button in the menu that opened this screen. A page just opened
+    // by its address had no such button, and browsers frame what it focuses.
+    if (navigator.userActivation?.hasBeenActive !== false) el.querySelector('#voice-stage').focus({ preventScroll: true });
 
     if (!can) { _say('Voice needs a browser with speech recognition, such as Chrome, Edge or Safari, or the La Forge desktop app.'); return; }
     // Nobody has asked to talk yet: a theme was picked (#/voice?start=tap), or

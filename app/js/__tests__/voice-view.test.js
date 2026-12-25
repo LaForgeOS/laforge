@@ -542,6 +542,14 @@ describe('VoiceView, its controls', () => {
     expect(VoiceEngine.interrupt).toHaveBeenCalled();
   });
 
+  it('leaves the focus alone in a page just opened by its address', async () => {
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: false } });
+    try {
+      await open();
+      expect(document.activeElement).toBe(document.body);
+    } finally { delete navigator.userActivation; }
+  });
+
   it('says where the whole reply is, and when the voice broke off', async () => {
     VoiceEngine.speakable = vi.fn((t) => t);
     await open();
