@@ -13184,7 +13184,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-md > :last-child { margin-bottom:0; }
 .nc-md pre { overflow-x:auto; }
 .nc-md :is(ol, ul) { padding-left:1.5em; }
-.nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); }
+.nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); text-wrap:balance; }
 /* Under the text a reply had when it was stopped. */
 .nc-stopped { margin-top:var(--space-sm); font-size:var(--text-xs); }
 /* Above the buttons: what a long message will cost (price by size), on a line of its own so the total is never cut. */

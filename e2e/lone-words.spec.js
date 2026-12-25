@@ -2,7 +2,8 @@ import { test, expect } from './test.js';
 
 /**
  * Where a price wraps, its last line holds more than one word: in the Credit
- * page's price list and task card, and in the model menu of a chat.
+ * page's price list and task card, and in the model menu of a chat. So does
+ * a note under a reply.
  */
 
 /** The last words standing alone under a line of text, in what `selector` finds. */
@@ -36,7 +37,26 @@ test('no word stands alone under a price', async ({ page }) => {
   expect(await alone(page, '.wallet-price-row > *, .wallet-task-out > *, .wallet-buys-item > *')).toEqual([]);
   // Signed in: someone signed out is offered the free models only.
   await page.evaluate(() => { State.set('user', { id: 'words-e2e', email: 'words@e2e.test' }); State.set('guestMode', false); Router.navigate('#/'); });
+  // On a phone the model's button shows once there is something to send.
+  await page.locator('#nc-input').fill('Hello');
   await page.locator('#nc-model button').first().click();
   await expect(page.locator('.bp-cselect-note', { hasText: 'short message' }).first()).toBeVisible();
   expect(await alone(page, '.bp-cselect-note')).toEqual([]);
+});
+
+test('no word stands alone in a note under a reply', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('./');
+  await page.locator('#nc-input').waitFor({ state: 'visible', timeout: 30000 });
+  await page.evaluate(() => {
+    State.set('user', { id: 'words-e2e', email: 'words@e2e.test' }); State.set('guestMode', false);
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Six times seven?' });
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '42.', model: 'gemini-2-5-pro' });
+    ChatStore.updateMessage(c.id, m.id, { insteadOf: 'gpt-5-4-pro', searchNote: 'limit', cut: true });
+    Router.navigate('#/chat/' + c.id);
+  });
+  await page.locator('.nc-instead').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await alone(page, '.nc-msg-assistant .nc-note')).toEqual([]);
 });

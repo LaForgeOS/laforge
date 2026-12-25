@@ -2375,6 +2375,23 @@ describe('NiceChatView effort', () => {
     expect(ChatStore.messages(ChatStore.chats()[0].id).at(-1)).toMatchObject({ costMicros: 3500, tokensIn: 2100, tokensOut: 500, model: 'claude-4-6-sonnet' });
   });
 
+  it('says under a reply that another model answered, and why', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    const line = async (said, ...calls) => {
+      replies = [{ text: 'Hi', done: true, calls }];
+      type(said);
+      send();
+      await flush();
+      return ([...el.querySelectorAll('.nc-msg-assistant')].at(-1).querySelector('.nc-instead') || {}).textContent;
+    };
+    expect(await line('Hello', { model: 'grok-4-3' }, { model: 'gemini-2-5-flash', downgraded: false })).toBe('Grok 4.3 was unavailable, so Gemini 2.5 Flash answered.');
+    // Not when the picked model answered, nor when credit ran out: that is
+    // said by itself (Subscription.handleDowngrade).
+    expect(await line('Again', { model: 'grok-4-3', downgraded: false })).toBeUndefined();
+    expect(await line('Once more', { model: 'gemini-2-5-flash', downgraded: true })).toBeUndefined();
+  });
+
   it('sends no level until one is picked', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');

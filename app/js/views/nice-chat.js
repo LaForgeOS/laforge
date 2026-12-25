@@ -1685,6 +1685,14 @@ const NiceChatView = (() => {
     return out;
   }
 
+  // The model picked, when it was unavailable and another answered. One moved
+  // to the free model is told by Subscription.handleDowngrade; one switched
+  // off, by the model menu.
+  function _insteadOf(model, calls) {
+    const last = Array.isArray(calls) && calls.length ? calls[calls.length - 1] : {};
+    return last.model && !last.downgraded && last.model !== _answeredBy(model) ? model : null;
+  }
+
   // The input the answering call's provider counted, for the context meter.
   function _reported(calls) {
     const last = Array.isArray(calls) && calls.length ? calls[calls.length - 1] : null;
@@ -3016,6 +3024,7 @@ const NiceChatView = (() => {
       const doc = '<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:0}</style>' + m.suggest;
       out += `<iframe class="nc-suggest" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy" srcdoc="${_attr(doc)}"></iframe>`;
     }
+    if (m.insteadOf && m.model) out += `<p class="nc-note nc-search-note nc-instead">${_esc(_label(m.insteadOf))} was unavailable, so ${_esc(_label(m.model))} answered.</p>`;
     if (m.searchNote && SEARCH_NOTES[m.searchNote]) out += `<p class="nc-note nc-search-note">${_esc(SEARCH_NOTES[m.searchNote])}</p>`;
     if (m.cut && !m.status) out += `<p class="nc-note nc-cut-note">${_esc(CUT_NOTE)}</p>`;
     return out;
@@ -3568,6 +3577,7 @@ const NiceChatView = (() => {
         status: null, text: result.text, cut: !!result.cutOff,
         ..._withSearches(_priced(model, result.calls), searched),
         ..._reported(result.calls),
+        insteadOf: _insteadOf(model, result.calls),
         sources, suggest: found.suggestions || null, searchNote: note,
         ...(search && !note && sources.length ? { steps: [{ kind: 'search', title: 'Searched the web' }, ...steps] } : {}),
       });
