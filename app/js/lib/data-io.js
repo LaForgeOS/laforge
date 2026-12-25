@@ -78,6 +78,8 @@ const DataIO = (() => {
     let note;
     try {
       if (!await Utils.saveFile(name, blob)) return;
+      // The desktop app asks where to save it, and Cancel there is not told here.
+      if (window.NiceDesktop) return;
       note = { title: 'Data exported', message: 'Your La Forge data has been saved to a file.', type: 'system' };
     } catch {
       note = { title: 'Could not export', message: 'The file could not be saved. Try again.', type: 'error' };
