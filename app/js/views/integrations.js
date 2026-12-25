@@ -674,14 +674,15 @@ const IntegrationsView = (() => {
     if (back && back.isConnected && back.focus) back.focus();
   }
 
-  /** The card's description. The catalog's own says "read-only" for
-      connectors La Forge first offered that way, but a connection whose
-      tools can make changes isn't, and its R+W badge says so: drop the
-      "read-only" part there so the card doesn't contradict itself. */
+  /** The card's description. The catalog's own ends with what the sign-in
+      asks for; a connection's badge goes by its tools. Where the two differ
+      ("read-only" beside R+W, "read & write" beside R), drop the words so the
+      card doesn't contradict itself. */
   function _descFor(mcp, conn) {
     const tools = conn ? (conn.available_tools || []) : [];
-    if (!tools.some(t => _classifyTool(t, conn) === 'write')) return mcp.desc;
-    return mcp.desc.replace(/\s*—\s*read-only.*$/, '');
+    if (!tools.length) return mcp.desc;
+    const writes = tools.some(t => _classifyTool(t, conn) === 'write');
+    return mcp.desc.replace(writes ? /\s*—\s*read-only.*$/ : /\s*—\s*read & write$/, '');
   }
 
   /** Derive a "Read only" / "Read + Write" badge from the tool set. */
