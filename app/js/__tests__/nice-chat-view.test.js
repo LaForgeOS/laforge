@@ -3837,8 +3837,15 @@ describe('NiceChatView, temporary chats and read aloud', () => {
     it('never writes down what is typed in it: a message, or a change to its code', async () => {
       const kept = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i))).join('\n');
       mount('/');
-      el.querySelector('[data-act="temp"]').click();
+      // Typed before the switch: it goes when that is turned on, and is back when it is off.
       type('Private at the start');
+      const temp = () => el.querySelector('[data-act="temp"]').click();
+      temp();
+      expect(kept()).not.toContain('Private at the start');
+      temp();
+      expect(kept()).toContain('Private at the start');
+      temp();
+      type('Private at the start, and more');
       expect(kept()).not.toContain('Private at the start');
       replies = [{ text: '```js\nconst a = 1;\n```', done: true }];
       type('Write it');

@@ -652,11 +652,14 @@ const NiceChatView = (() => {
       ChatStore.deleteChat(c.id);
     }
   }
+  // What is typed already is no longer kept on this device, or kept again.
+  const _redraft = () => _setDraft(_place(), _draftText(_place()));
   function _toggleTemp() {
-    if (_route.kind === 'home') { _tempDraft = !_tempDraft; _repaintKeepingFocus(); _el?.querySelector('[data-act="temp"]')?.focus({ preventScroll: true }); return; }
+    if (_route.kind === 'home') { _tempDraft = !_tempDraft; _redraft(); _repaintKeepingFocus(); _el?.querySelector('[data-act="temp"]')?.focus({ preventScroll: true }); return; }
     const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
     if (!chat || !ChatStore.setChatTemporary(chat.id, !chat.temporary)) return;
     _markTemp(chat.id, !!ChatStore.chat(chat.id)?.temporary);
+    _redraft();
     _repaintKeepingFocus();
     _el?.querySelector('[data-act="temp"]')?.focus({ preventScroll: true });
   }
