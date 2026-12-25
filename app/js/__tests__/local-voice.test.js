@@ -178,6 +178,9 @@ describe('LocalVoice, writing the model cannot spell', () => {
       ['Good afternoon. 你好 means hello.', ''], ['Très bien, à bientôt !', ''], ['12:30, 45 %', ''], ['', ''],
       ['こんにちは。明日の天気は晴れです。', 'ja'], ['東京都庁舎 展望室 入場無料 ご案内', 'ja'], ['今天天气很好，我们去公园吧。', 'zh-CN'], ['오늘 날씨가 좋네요.', 'ko'],
       ['Сегодня хорошая погода.', 'ru'], ['مرحبا، كيف حالك؟', 'ar'], ['आज मौसम अच्छा है।', 'hi'], ['Καλημέρα σας.', 'el'], ['שלום, מה שלומך?', 'he'], ['สวัสดีครับ', 'th'], ['ខ្ញុំសុខសប្បាយទេ។', 'km'],
+      // With the names of programs in it, longer than its own few characters.
+      ['要在 Python 中读取 CSV 文件，可以使用 pandas 库的 read_csv 函数。', 'zh-CN'], ['React の useEffect は描画の後に動きます。', 'ja'], ['JavaScript에서 Array.prototype.map 함수로 새 배열을 만듭니다.', 'ko'],
+      ['To thank someone in Chinese, say 非常感谢你.', ''],
     ]) expect(LocalVoice.tongue(text), text).toBe(lang);
     vi.stubGlobal('navigator', { languages: ['en-US', 'uk-UA', 'zh-TW'] });
     expect(LocalVoice.tongue('Сьогодні гарна погода.')).toBe('uk-UA');
