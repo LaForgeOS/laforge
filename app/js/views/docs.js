@@ -163,20 +163,20 @@ const DocsView = (() => {
      SECTION CONTENT
   ══════════════════════════════════════════════════════════════════ */
   function _renderSection(id) {
-    const body = BODIES[id];
+    let body = BODIES[id];
     if (!body) return '<p>Section not found.</p>';
 
     // Models section: replace the static fallback table with live rows
     // pulled from ModelCatalog (the list Models shows) when it's there.
     // Not from VaultView: on laforgeos.com Models loads when first opened.
     if (id === 'models' && typeof ModelCatalog !== 'undefined' && ModelCatalog.MODEL_CATALOG) {
-      return body.replace(
+      body = body.replace(
         /<tbody>[\s\S]*?<\/tbody>/,
         `<tbody>${_renderLiveModelRows()}</tbody>`
       );
     }
 
-    return body;
+    return body.replace(/<table[\s\S]*?<\/table>/g, '<div class="docs-table">$&</div>');
   }
 
   // The price per 1M tokens and about what a short message costs, from the

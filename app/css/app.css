@@ -11270,12 +11270,12 @@ body.preview-active .nice-ai {
   margin:0;
 }
 
-/* Tables */
+/* Tables. One wider than the page slides in its own box. */
+.docs-table { overflow-x:auto; margin:0 0 24px; }
 .docs-content table {
   width:100%;
   border-collapse:collapse;
   font-size:var(--text-sm);
-  margin:0 0 24px;
 }
 .docs-content th {
   text-align:left;
@@ -11353,13 +11353,13 @@ body.preview-active .nice-ai {
     width:100%;
     border-right:none;
     border-bottom:1px solid var(--border);
-    padding:12px 0;
-    overflow-x:auto;
+    padding:12px 0 4px;
   }
-  .docs-nav { display:flex; gap:0; white-space:nowrap; padding:0 8px; }
+  /* The room above and below is a thumb's, and the focus ring's. */
+  .docs-nav { display:flex; gap:0; white-space:nowrap; padding:8px; overflow-x:auto; }
   .docs-nav li { flex-shrink:0; }
   .docs-nav-btn { padding:6px 12px; font-size:var(--text-xs); white-space:nowrap; }
-  .docs-search-wrap { padding:0 12px 8px; }
+  .docs-search-wrap { padding:0 12px; }
   .docs-content { padding:20px 16px 32px; }
   .docs-content h1 { font-size:var(--text-xl); }
   .docs-content h2 { font-size:var(--text-md); margin:32px 0 12px; padding-top:16px; }

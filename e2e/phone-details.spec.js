@@ -118,6 +118,26 @@ test('Documentation has room for its text beside the menu', async ({ page }) => 
   expect(text.width).toBeGreaterThan(400);
 });
 
+test('Documentation stays put on a phone: only a wide table slides, in its own box', async ({ page }) => {
+  await start(page, 'phone');
+  await page.evaluate(() => Router.navigate('#/docs'));
+  await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('.docs-content p'));
+  const ids = await page.locator('.docs-nav-btn').evaluateAll(all => all.map(b => b.dataset.section));
+  for (const id of [...ids, 'models']) {
+    await page.locator(`.docs-nav-btn[data-section="${id}"]`).click();
+    await expect(page.locator('.docs-nav-btn.active')).toHaveAttribute('data-section', id);
+    const off = await page.evaluate(() => {
+      const view = document.getElementById('app-view'), search = document.getElementById('docs-search').getBoundingClientRect();
+      const wide = [...document.querySelectorAll('.docs-content table')].filter(t => {
+        const box = t.parentElement;
+        return t.getBoundingClientRect().right > innerWidth && !(box.scrollWidth > box.clientWidth && getComputedStyle(box).overflowX === 'auto');
+      });
+      return { page: view.scrollWidth - view.clientWidth, search: search.left >= 0 && search.right <= innerWidth, cut: wide.length };
+    });
+    expect({ id, ...off }).toEqual({ id, page: 0, search: true, cut: 0 });
+  }
+});
+
 test('a list over the message box stays on the screen of a phone on its side', async ({ page }) => {
   await start(page, 'phone');
   await chat(page, 'Hello');
