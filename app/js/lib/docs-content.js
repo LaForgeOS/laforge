@@ -191,7 +191,7 @@
       </ul>
 
       <h2>Coming soon</h2>
-      <p>More are waiting on partner approval, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
+      <p>More are coming, among them monday.com, Vercel, Asana, Figma and DocuSign.</p>
 
       <h2>Adding custom MCP servers</h2>
       <p>Any MCP-compatible server can be connected. Open <strong>Connectors</strong> from the account menu, choose <strong>Add custom MCP server</strong>, and give its name, its URL and its transport (Streamable HTTP or SSE).</p>

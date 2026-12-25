@@ -46,6 +46,15 @@ describe('IntegrationsView connector descriptions', () => {
     for (const text of [el.textContent, DocsContent.BODIES.integrations]) expect(text).not.toMatch(/\d[\d,]*\+? (?:[\w-]+ )?apps\b/i);
   });
 
+  // What La Forge still has to arrange with a service is not the reader's to know.
+  it('says of a service that is coming what it will reach, and nothing of approvals', () => {
+    IntegrationsView.render(el);
+    const soon = IntegrationsView.MCP_CATALOG.filter(m => m.comingSoon);
+    expect(soon.length).toBeGreaterThan(0);
+    for (const m of soon) expect(cardFor(el, m.name).textContent, m.name).toContain('Coming soon');
+    for (const text of [...soon.map(m => m.desc), DocsContent.BODIES.integrations]) expect(text).not.toMatch(/approval|review|enrollment|pending/i);
+  });
+
   it('says before connecting what the sign-in lets a chat do', () => {
     IntegrationsView.render(el);
     const desc = (name) => cardFor(el, name).querySelector('.mcp-catalog-desc').textContent;
