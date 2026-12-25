@@ -519,6 +519,13 @@ const Utils = (() => {
     else link.addEventListener('load', apply, { once: true });
   }
 
+  /* How much of the screen is free above a point: up to the bar along the
+     top of a phone's layout, or the banners when they reach lower. */
+  function roomAbove(y) {
+    const foot = (sel) => { const el = document.querySelector(sel); const r = el && el.getBoundingClientRect(); return r && r.height ? r.bottom : 0; };
+    return y - Math.max(foot('.app-mobile-bar'), foot('#app-banners'));
+  }
+
   /* Says under a box that holds more than it shows how much there is to
      scroll to: what is asked about must not seem to end where its box does. */
   function sayMore(box) {
@@ -530,5 +537,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, useWebFonts, KEYS };
 })();

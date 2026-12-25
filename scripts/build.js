@@ -66,6 +66,13 @@ function minify(contents) {
   }).outputFiles[0].text;
 }
 
+// A stylesheet or a page's own script without its comments and spaces.
+// Styles keep every fallback and every custom property as written: no
+// target is named, so nothing in them is rewritten for older browsers.
+function slim(text, loader) {
+  return require('esbuild').transformSync(text, { loader, minify: true, charset: 'utf8', ...(loader === 'js' ? { target: 'es2020' } : {}) }).code;
+}
+
 // The page's scripts, less the screens that load later (LAZY).
 function bundle(html = readFileSync(resolve(ROOT, 'app/index.html'), 'utf8')) {
   const files = appScriptTags(html).map(s => s.file).filter(f => !LAZY_FILES.has(f));
@@ -80,7 +87,7 @@ function lazyViews() {
   }));
 }
 
-module.exports = { BUNDLE, LAZY, LAZY_DIR, appScriptTags, bundle, lazyViews };
+module.exports = { BUNDLE, LAZY, LAZY_DIR, appScriptTags, bundle, lazyViews, slim };
 
 if (require.main === module) {
   const { files, combined, min } = bundle();

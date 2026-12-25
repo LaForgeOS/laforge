@@ -123,19 +123,28 @@ const CSelect = (() => {
       if (_inSheet && _sheetMQ.matches) {
         // Let CSS place it; drop any inline coords a prior desktop layout set,
         // since the stale min-width forced the sheet body to overflow.
-        menu.style.top = menu.style.left = menu.style.right = menu.style.minWidth = '';
+        menu.style.top = menu.style.left = menu.style.right = menu.style.minWidth = menu.style.maxHeight = '';
         return;
       }
       const r = trigger.getBoundingClientRect();
       const vw = window.innerWidth;
       menu.style.minWidth = r.width + 'px';
+      const list = menu.querySelector('.bp-cselect-list') || menu;
+      const at = list.scrollTop;
+      menu.style.maxHeight = '';
       const menuW = Math.max(r.width, menu.offsetWidth || r.width);
       // Below the trigger, unless it would run off the bottom and fits above
-      // (a prompt bar at the foot of the screen).
+      // (a prompt bar at the foot of the screen). On a screen too short for
+      // it either way (a phone on its side) it takes the side with more
+      // room and scrolls there: off the screen no option could be reached.
       const h = menu.offsetHeight || 0;
-      const room = window.innerHeight - 8;
-      const up = r.bottom + 4 + h > room && r.top - 4 - h >= 8;
-      menu.style.top = (up ? r.top - 4 - h : r.bottom + 4) + 'px';
+      const below = window.innerHeight - 8 - (r.bottom + 4);
+      const above = Utils.roomAbove(r.top - 4) - 8;
+      const up = h > below && (h <= above || above > below);
+      const tall = Math.min(h, Math.max(96, Math.floor(up ? above : below)));
+      if (tall < h) menu.style.maxHeight = tall + 'px';
+      if (list.scrollTop !== at) list.scrollTop = at;
+      menu.style.top = (up ? r.top - 4 - tall : r.bottom + 4) + 'px';
       // Lined up with the trigger's left edge, or its right edge when that
       // runs off the screen, and always kept on screen: a menu wider than
       // the room beside its trigger (a phone) slides in rather than off.
@@ -177,9 +186,10 @@ const CSelect = (() => {
         list[e.key === 'ArrowDown' ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1)]?.focus();
       }
     };
-    const onReflow = () => {
+    const onReflow = (e) => {
       if (!root.isConnected) { window.removeEventListener('scroll', onReflow, true); window.removeEventListener('resize', onReflow); return; }
-      if (!menu.hidden) reposition();
+      // Its own options scrolling move nothing.
+      if (!menu.hidden && !(e && e.target instanceof Node && menu.contains(e.target))) reposition();
     };
     root._cselectReflow = reposition;
     document.addEventListener('click', onDocClick);

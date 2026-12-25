@@ -1474,11 +1474,15 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   background:var(--nice-ring, linear-gradient(90deg, #7fb2ff, #b9a3ff 25%, #ff9ecb 50%, #b9a3ff 75%, #7fb2ff)) 0 0 / 200% 100%;
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite:xor; mask-composite:exclude;
-  animation:side-ring-drift 12s linear infinite;
+  animation:side-ring-drift 12s steps(120) infinite;
 }
-/* The colours drift along the outline, one whole turn of the gradient so the loop has no seam. */
+/* The colours drift along the outline, one whole turn of the gradient so the loop has no seam.
+   Ten small moves a second look the same as sixty in colours this soft, and let the
+   computer rest: moved on every frame it kept a quarter of a processor core busy. */
 @keyframes side-ring-drift { to { background-position:-200% 0; } }
 @media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before, .te-app-nice::before { animation:none; } }
+/* Out of sight, it stands still. */
+.app-sidebar:not(.open) :is(.side-conductor, .side-voice)::before { animation:none; }
 /* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
 .app-sidebar .side-link.side-conductor svg { color:currentColor; opacity:1; }
 .side-conductor svg { flex-shrink:0; }
@@ -3439,6 +3443,9 @@ html:not([data-theme]) .app-main,
   display:none; align-items:center; justify-content:center; padding:24px;
 }
 .modal-overlay.open { display:flex; }
+/* One drawn in its page (Connectors, Settings) lies over the sidebar as the
+   others do: the page is under it, and took the window's left part along. */
+.app-main:has(.modal-overlay.open) { z-index:300; }
 /* The phone layout's top bar is drawn over a dialog as the banner strip
    is, so there the overlay starts under the bar too, as the page does:
    a box at its full height had its title row and Close under the bar.
@@ -6702,9 +6709,12 @@ body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoo
 #cmd-input, #cmd-input:focus { padding:0; border:0; border-radius:0; outline:none; box-shadow:none; background:none; }
 .cmd-palette-input::placeholder { color:var(--text-dim, var(--text-muted)); }
 .cmd-palette-kbd {
-  font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px;
-  border:1px solid var(--border); border-radius:3px; color:var(--text-muted);
+  flex-shrink:0; font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px; cursor:pointer;
+  border:1px solid var(--border); border-radius:3px; background:none; color:var(--text-muted);
 }
+.cmd-palette-kbd:hover { color:var(--text); }
+.cmd-palette-kbd:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.cmd-palette-kbd .icon { display:none; }
 .cmd-palette-results { max-height:320px; overflow-y:auto; }
 .cmd-result {
   display:flex; align-items:center; gap:10px; padding:10px 16px;
@@ -7767,10 +7777,15 @@ h2 + .te-part { margin-top:0; }
     max-width:100vw; width:100vw; margin:0;
     border-radius:0;
     max-height:100vh; max-height:100dvh;
-    height:100vh; height:100dvh;
+    height:100vh; height:100dvh; padding-top:env(safe-area-inset-top, 0px);
     display:flex; flex-direction:column;
   }
-  .cmd-palette-box .cmd-results { flex:1; overflow-y:auto; }
+  .cmd-palette-results { flex:1; min-height:0; max-height:none; padding-bottom:env(safe-area-inset-bottom, 0px); }
+  /* It covers the screen: the way out is an X a thumb can press. */
+  .cmd-palette-input-wrap { padding:4px 4px 4px 16px; }
+  .cmd-palette-kbd { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; }
+  .cmd-palette-kbd > span { display:none; }
+  .cmd-palette-kbd .icon { display:block; }
   #cmd-input { min-height:48px; }
   .cmd-result { min-height:48px; padding:12px 16px; }
 }
@@ -9134,6 +9149,12 @@ h2 + .te-part { margin-top:0; }
   /* A phone's list row: logo, name, docs and switch. */
   .vault-model-row :is(.vault-model-row-maker, .intg-list-desc, .vault-model-row-cost) { display:none; }
   .vault-model-row-name { flex:1 1 auto; }
+  /* A connector's row: logo, name and its button; a connected one has
+     several, on a line of their own. */
+  #intg-mcp-grid .intg-list-row { flex-wrap:wrap; }
+  #intg-mcp-grid .intg-list-desc { display:none; }
+  #intg-mcp-grid .intg-list-name { flex:1; }
+  #intg-mcp-grid .intg-list-row--connected .intg-list-name { flex:1 1 calc(100% - 48px); }
   /* Search on its own row, the counts and the view toggle under it */
   .intg-toolbar .intg-search { flex-basis:100%; max-width:none; }
   .integrations-stats { margin-left:0; }
@@ -12701,12 +12722,7 @@ body.preview-active .nice-ai {
 }
 .code-empty-go:hover { opacity:.88; }
 .code-empty-go:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-/* The desktop app is for a computer; a phone or tablet pairs with one instead. */
-.code-empty-pair { display:none; }
-@media (hover:none) and (pointer:coarse) {
-  .code-empty-get { display:none; }
-  .code-empty-pair { display:inline-flex; min-height:44px; }
-}
+@media (pointer:coarse) { .code-empty-go { min-height:44px; } }
 
 /* Narrow windows stack the panel under the chat, but not short landscape
    ones (the range of the landscape rule above): there a chat row can't
@@ -12768,6 +12784,7 @@ body.preview-active .nice-ai {
   .nc-hero.nc-hero-home > .nc-greeting { flex-basis:100%; }
 }
 .nc-greeting {
+  max-width:100%; overflow-wrap:anywhere; /* a name with no spaces in it */
   margin:0; color:var(--text); font-family:var(--font-h); font-size:var(--text-2xl);
   font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display);
 }
@@ -13106,6 +13123,8 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-head-project { flex-shrink:0; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:var(--text-base); text-decoration:none; }
 .nc-head-project:hover { color:var(--text); }
 .nc-head-sep { flex-shrink:0; color:var(--text-muted); padding:0 2px; }
+/* A phone's width goes to the chat's own name; its project is in the menu. */
+@media (max-width:480px) { .nc-head-project, .nc-head-sep { display:none; } }
 .nc-head-acts { display:flex; align-items:center; gap:4px; flex-shrink:0; }
 .nc-head-btn[aria-expanded="true"] { color:var(--text); background:var(--tint, var(--surface)); }
 .side-popover.nc-chat-menu, .side-popover.nc-chat-submenu { position:fixed; bottom:auto; right:auto; margin:0; min-width:220px; z-index:303; max-height:calc(100dvh - var(--app-banner-height, 0px) - 16px); overflow-y:auto; }
@@ -13240,6 +13259,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-menu {
   position:absolute; left:4px; bottom:calc(100% + 8px); z-index:40;
   width:min(300px, calc(100vw - 32px)); padding:6px;
+  overflow-y:auto; overscroll-behavior:contain; /* its height: _setMenu */
   border:1px solid var(--border); border-radius:20px; color:var(--text);
   /* Solid, as the other menus: the panel tone over the opaque page color. */
   background-color:var(--bg, #000);
@@ -13325,6 +13345,11 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-on { order:2; }
   .nc-toolbar-gap { display:none; }
   .nc-pick .nc-model { max-width:calc(100vw - 230px); }
+  /* The pill takes the room the buttons leave, so a long name is cut in it
+     and never lies over the mic. Two tools or more get a line of their own. */
+  .nc-prompt.is-open .nc-toolbar { flex-wrap:wrap; }
+  .nc-prompt.is-open .nc-pick { flex:1 1 0; min-width:0; max-width:max-content; justify-content:center; }
+  .nc-prompt.is-open .nc-on:has(.nc-chip + .nc-chip) { order:0; flex:0 0 100%; }
   /* The model's name centered in its pill, no caret: a tap opens the menu. */
   .nc-model .bp-cselect-trigger { padding:0 14px; gap:0; justify-content:center; }
   .nc-model .bp-cselect-trigger > svg, .nc-effort .bp-cselect-trigger > svg { display:none; }
@@ -14210,6 +14235,7 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .nc-head-btn { width:40px; height:40px; }
   .nc-head-btn.nc-temp-btn { width:auto; height:40px; }
   .nc-cta { min-height:44px; }
+  .wallet-task-pick select { min-height:44px; }
   .voice-close { width:44px; height:44px; }
   .app-sidebar .side-link { min-height:44px; }
   .side-ship-more { width:36px; height:36px; }
@@ -14220,9 +14246,11 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .auth-modal-close { width:44px; height:44px; top:4px; right:4px; }
   /* :where, so a control placed absolutely (a row's dot button) stays so. */
   :where(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
-      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice) { position:relative; }
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice,
+      .nc-instr-edit, .nc-file-x, .memory-x, .settings-switch, .wallet-usage-link, .vault-kind button, .cmd-palette-kbd) { position:relative; }
   :is(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
-      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice)::before {
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice,
+      .nc-instr-edit, .nc-file-x, .memory-x, .settings-switch, .wallet-usage-link, .vault-kind button, .cmd-palette-kbd)::before {
     content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%);
   }
 }
