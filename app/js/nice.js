@@ -1318,6 +1318,7 @@ const NICE = (() => {
       if (opened) side.classList.remove('open');
     };
     input.addEventListener('keydown', (e) => {
+      if (Utils.composing(e)) return;
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
     });
@@ -2128,7 +2129,7 @@ const NICE = (() => {
   const _QUIET_UPDATE_MS = 20000;
   const _pageOpenedAt = Date.now();
   let _userActed = false;
-  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { _userActed = true; }, { once: true, capture: true }));
+  ['pointerdown', 'keydown', 'drop', 'paste', 'input'].forEach(t => window.addEventListener(t, () => { _userActed = true; }, { once: true, capture: true }));
 
   function _quietUpdate(worker) {
     return new Promise(resolve => {
@@ -2232,6 +2233,15 @@ const NICE = (() => {
               _promptSWUpdate(installing);
             }
           });
+        });
+
+        // The browser looks for a new version only when a page loads: a
+        // window left open for days looks when the person comes back to it.
+        let looked = Date.now();
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden || Date.now() - looked < 60 * 60 * 1000) return;
+          looked = Date.now();
+          reg.update().catch(() => { /* offline: next time */ });
         });
 
         // Listen for SW messages

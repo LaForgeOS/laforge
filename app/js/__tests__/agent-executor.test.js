@@ -1938,6 +1938,29 @@ describe('AgentExecutor — _callLLM fallback', () => {
     expect(result.error).toBe(true);
   });
 
+  // The chat said Stopped, and the message still went to four models, three
+  // times each: the one that answered was charged.
+  it('asks no model again, and no other, once Stop is pressed', async () => {
+    const run = async (stopAt) => {
+      let stop = false;
+      _invokeCalls = [];
+      globalThis.SB = { functions: { invoke: async (_n, opts) => {
+        _invokeCalls.push(opts.body.model);
+        if (_invokeCalls.length === stopAt) stop = true;
+        return { data: null, error: { context: { status: 503 }, message: 'busy' } };
+      } } };
+      const result = await AgentExecutor.converse(
+        { id: 'a-stop', name: 'X', config: { role: 'Assistant', llm_engine: 'claude-4-7-opus' } },
+        { spaceshipId: 'ship-fb-stop', shouldStop: () => stop },
+      ).send('hello');
+      expect(result.stopped).toBe(true);
+      return _invokeCalls;
+    };
+    expect(await run(1)).toEqual(['claude-4-7-opus']);
+    // Pressed as the last try of one model failed: the next is not asked.
+    expect(await run(3)).toEqual(['claude-4-7-opus', 'claude-4-7-opus', 'claude-4-7-opus']);
+  });
+
   it('caps at 3 fallback attempts even when the chain is longer', async () => {
     globalThis.LLMConfig.forBlueprint = () => ({
       model: 'claude-4-7-opus',

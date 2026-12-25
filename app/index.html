@@ -480,7 +480,17 @@
   // pushes the Bridge tabs off-screen. Safari Regular and Chrome
   // Incognito have no stored scrollTop so they paint correctly.
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  window.addEventListener('load', () => { window.scrollTo(0, 0); });
+  window.addEventListener('load', () => {
+    window.scrollTo(0, 0);
+    // The app's own script did not arrive (a dropped connection on a first
+    // visit): say so, or the page stays empty.
+    if (typeof Router !== 'undefined') return;
+    const view = document.getElementById('app-view');
+    view.innerHTML = '<div class="err-boundary" role="alert"><h1 class="err-boundary-title">La Forge could not load</h1>'
+      + '<p class="err-boundary-msg">Check your connection, then try again.</p>'
+      + '<div class="err-boundary-actions"><button type="button" class="btn btn-sm btn-primary">Reload</button></div></div>';
+    view.querySelector('button').addEventListener('click', () => location.reload());
+  });
 </script>
 <!-- supabase-js, pinned and served from here (was the CDN's floating @2). -->
 <script defer src="./vendor/supabase-js-2.119.2.js"></script>

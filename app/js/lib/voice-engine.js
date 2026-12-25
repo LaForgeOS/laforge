@@ -73,8 +73,10 @@ const VoiceEngine = (() => {
      `where` is where the whole reply can be read: beside the button that
      reads it aloud, or, on the voice screen, in the chat. */
   function speakable(text, max = SPEAK_MAX, where = 'on screen') {
-    let t = String(text == null ? '' : text)
-      .replace(/```[\s\S]*?```/g, ` (code, ${where}) `)
+    const said = String(text == null ? '' : text);
+    let words = '', at = 0;
+    for (const f of Markdown.fences(said)) { words += said.slice(at, f.start) + ` (code, ${where}) `; at = f.end; }
+    let t = (words + said.slice(at))
       .replace(/[ \t]+/g, ' ')
       // A table is read a row at a time, its cells apart. The line of dashes
       // under its headings (and a rule across the page) is not a word.

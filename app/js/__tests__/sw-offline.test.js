@@ -17,12 +17,13 @@ const SRC = readFileSync(join(APP, 'sw.js'), 'utf8');
 const HTML = readFileSync(join(APP, 'index.html'), 'utf8');
 const ORIGIN = 'https://laforgeos.com';
 
-const res = (body, status = 200) => ({ status, body, clone() { return this; }, text: async () => body, headers: { get: () => 'application/javascript' } });
+const res = (body, status = 200, type = 'application/javascript') => ({ status, body, clone() { return this; }, text: async () => body, headers: { get: () => type } });
 const abs = (u) => new URL(typeof u === 'string' ? u : u.url, ORIGIN + '/app/').href;
 
-function boot({ net }) {
+// `version` as build-site.js stamps a deploy's worker; without one it is the
+// repository's own. `stores`: another worker's, for two releases on one device.
+function boot({ net, version, stores = new Map() }) {
   // Each named cache its own store, as a browser keeps them.
-  const stores = new Map();
   const storeOf = (name) => { if (!stores.has(name)) stores.set(name, new Map()); return stores.get(name); };
   const matchIn = (list) => async (req, opts = {}) => {
     const url = abs(req);
@@ -47,7 +48,8 @@ function boot({ net }) {
   const self = { location: { origin: ORIGIN }, addEventListener: (t, f) => { handlers[t] = f; }, registration: { scope: ORIGIN + '/app/' }, clients: { claim() {}, matchAll: async () => [] }, skipWaiting() {} };
   class Request { constructor(url) { this.url = abs(url); } }
   const fetch = (req) => net(abs(req), req);
-  const api = new Function('self', 'caches', 'fetch', 'location', 'Request', SRC + '\nreturn { shellAssets, PRECACHE_ASSETS, WAIT, CACHE_NAME, DATA_CACHE };')(self, caches, fetch, { hostname: 'laforgeos.com' }, Request);
+  const src = version ? SRC.replace(/const CACHE_VERSION = \d+/, `const CACHE_VERSION = ${version}`) : SRC;
+  const api = new Function('self', 'caches', 'fetch', 'location', 'Request', src + '\nreturn { shellAssets, PRECACHE_ASSETS, WAIT, CACHE_NAME, DATA_CACHE };')(self, caches, fetch, { hostname: 'laforgeos.com' }, Request);
   const seen = { answered: false };
   const run = async (type, event) => { let out; const waits = []; seen.answered = false; handlers[type]({ ...event, respondWith: (p) => { out = p; seen.answered = true; }, waitUntil: (p) => { waits.push(p); } }); const r = await out; await Promise.all(waits); return r; };
   const headersOf = (h) => ({ get: (name) => { const k = Object.keys(h).find(x => x.toLowerCase() === String(name).toLowerCase()); return k ? h[k] : null; } });
@@ -135,6 +137,28 @@ describe('with the server failing or stalled', () => {
     expect((await sw.get('/app/js/nice.js?v=x')).status).toBe(502);
   });
 
+  // A network that wants a sign-in, or a company's filter, can give a page of
+  // its own for every address, as a 200. It took the app's place offline.
+  it('shows the page a network puts in front of the app, and does not keep it', async () => {
+    const down = {};
+    const base = site(down);
+    let network = false;
+    const PAGE = '<!DOCTYPE html><h1>Hotel Wi-Fi</h1>';
+    const sw = boot({ net: async (url) => (network ? res(PAGE, 200, 'text/html; charset=utf-8') : base(url)) });
+    await sw.run('install', {});
+    network = true;
+    const script = sw.api.shellAssets(HTML).find(u => u.includes('nice.js'));
+    const API = 'https://abcdefgh.supabase.co/rest/v1/notifications?select=*';
+    expect((await sw.get('/app/', 'navigate')).body).toBe(PAGE);
+    for (const u of [script, '/app/icons/icon-192.png', API]) await sw.get(u);
+    network = false;
+    down.on = true;
+    expect((await sw.get('/app/', 'navigate')).body).toBe(HTML);
+    expect((await sw.get(script)).body).toBe('// /app/js/nice.js');
+    expect((await sw.get('/app/icons/icon-192.png')).body).toBe('// /app/icons/icon-192.png');
+    expect(sw.data.size).toBe(0);
+  });
+
   it('serves the kept copy after a wait, and lets the request finish', async () => {
     vi.useFakeTimers();
     try {
@@ -157,6 +181,96 @@ describe('with the server failing or stalled', () => {
       expect(sw.store.get(ORIGIN + asked).body).toBe('fresh');
     } finally { vi.useRealTimers(); }
   });
+});
+
+/* The site answers a script's address with the newest release's file,
+   whatever ?v= it carries. A window still running an older release was
+   handed that file and broke, though its own was kept on the device; and
+   every visit fetched every file again. */
+describe('a release, once kept', () => {
+  const V1 = 1790000001000, V2 = 1790000002000;
+  const LAZY = '/app/js/lazy/SettingsView.js?v=';
+  const pageOf = (v) => `<main id="app-view"></main><script defer src="./js/nice.bundle.min.js?v=${v}"></script>\n`
+    + `<link rel="prefetch" as="script" data-view="SettingsView" href="./js/lazy/SettingsView.js?v=${v}">`;
+  // What the site serves now, and how often it is asked.
+  let live, asked, down;
+  const net = async (url) => {
+    asked.push(url.replace(ORIGIN, ''));
+    if (down === 'gone') throw new TypeError('Failed to fetch');
+    if (down) return res('Service unavailable', down, 'text/html');
+    const path = new URL(url).pathname;
+    return path === '/app/' ? res(pageOf(live), 200, 'text/html') : res(`${path} of ${live}`);
+  };
+  const deploy = async (version, stores) => {
+    live = version;
+    const sw = boot({ net, version, stores });
+    await sw.run('install', {});
+    return sw;
+  };
+  beforeEach(() => { asked = []; down = null; });
+
+  it('opens a screen from the page\'s own release after another has gone out', async () => {
+    const sw = await deploy(V1);
+    live = V2;
+    expect((await sw.get(LAZY + V1)).body).toBe(`/app/js/lazy/SettingsView.js of ${V1}`);
+  });
+
+  it('is not fetched again on the next visit', async () => {
+    const sw = await deploy(V1);
+    asked.length = 0;
+    await sw.get('/app/js/nice.bundle.min.js?v=' + V1);
+    await sw.get(LAZY + V1);
+    expect(asked).toEqual([]);
+    // The page is asked for each time, so a new release is seen.
+    await sw.get('/app/', 'navigate');
+    expect(asked).toEqual(['/app/']);
+    // So are the repository's own files, whose ?v= stays as they are edited.
+    const dev = boot({ net: site({}) });
+    await dev.run('install', {});
+    const address = [...dev.store.keys()].find(u => u.includes('/nice.js?v='));
+    dev.store.set(address, res('before the edit'));
+    expect((await dev.get(address)).body).toBe('// /app/js/nice.js');
+  });
+
+  it('opens the app when the site answers 503', async () => {
+    const sw = await deploy(V1);
+    down = 503;
+    expect((await sw.get('/app/', 'navigate')).body).toBe(pageOf(V1));
+    expect((await sw.get('/app/js/nice.bundle.min.js?v=' + V1)).body).toBe(`/app/js/nice.bundle.min.js of ${V1}`);
+  });
+
+  it('stays for a window that still runs it when another takes the update, and goes with the next', async () => {
+    const first = await deploy(V1);
+    await first.get('/app/?credit=5', 'navigate');
+    const second = await deploy(V2, first.stores);
+    await second.run('activate', {});
+    // The new worker answers both windows now.
+    expect((await second.get(LAZY + V1)).body).toBe(`/app/js/lazy/SettingsView.js of ${V1}`);
+    expect((await second.get(LAZY + V2)).body).toBe(`/app/js/lazy/SettingsView.js of ${V2}`);
+    // Only the scripts and styles: offline, the app that opens is the new one.
+    down = 'gone';
+    expect((await second.get('/app/', 'navigate')).body).toBe(pageOf(V2));
+    expect((await second.get('/app/?credit=5', 'navigate')).body).toBe(pageOf(V2));
+    expect((await second.get('/app/icons/icon-192.png')).body).toBe(`/app/icons/icon-192.png of ${V2}`);
+    down = null;
+    const third = await deploy(1790000003000, first.stores);
+    await third.run('activate', {});
+    expect([...first.stores.keys()].filter(k => k.includes(String(V1)))).toEqual([]);
+  });
+
+  it('leaves the voice and speech models a person downloaded where they are', async () => {
+    const first = await deploy(V1);
+    first.stores.set('laforge-hearing', new Map([['model', res('27 MB')]]));
+    first.stores.set('phonon-webgpu', new Map());
+    first.stores.set(`nice-v${V1}-data`, new Map());
+    const second = await deploy(V2, first.stores);
+    await second.run('activate', {});
+    expect(first.stores.has('laforge-hearing')).toBe(true);
+    expect(first.stores.has('phonon-webgpu')).toBe(true);
+    // The last release's copies of the account's answers do go.
+    expect(first.stores.has(`nice-v${V1}-data`)).toBe(false);
+  });
+
 });
 
 /* What the account's API answers are kept for: the same account, offline.
@@ -242,12 +356,35 @@ describe('answers from the account\'s API', () => {
     expect(await offline(ROWS, nobody)).toBeUndefined();
   });
 
+  // "The last 30 days" is another address a moment later. Kept with its time,
+  // each look left one more copy, and offline none of them was found.
+  it('are one copy for a read since some time, and found again later', async () => {
+    const since = (time, more = '') => API + '/rest/v1/credit_transactions?select=*&' + new URLSearchParams({ created_at: 'gte.' + time }) + '&order=created_at.desc' + more;
+    await sw.get(since('2026-11-24T10:00:00.000Z'), 'cors', as('user-a'));
+    await sw.get(since('2026-11-24T10:05:30.123Z'), 'cors', as('user-a'));
+    expect(sw.data.size).toBe(1);
+    expect((await offline(since('2026-11-25T09:00:00.000Z'), as('user-a'))).body).toBe('answer for user-a');
+    // The rest of the address still counts, and whose it is.
+    expect(await offline(since('2026-11-25T09:00:00.000Z', '&offset=1000'), as('user-a'))).toBeUndefined();
+    expect(await offline(since('2026-11-24T10:00:00.000Z'), as('user-b'))).toBeUndefined();
+  });
+
   it('drops them all when the page says the account is out', async () => {
     await sw.get(ROWS, 'cors', as('user-a'));
     expect(sw.data.size).toBe(1);
     await sw.run('message', { data: { type: 'FORGET_ACCOUNT_DATA' } });
     expect(sw.stores.has(sw.api.DATA_CACHE)).toBe(false);
     expect(await offline(ROWS, as('user-a'))).toBeUndefined();
+  });
+
+  it('drops one that was still on its way when the account went out', async () => {
+    let answer;
+    const slow = boot({ net: () => new Promise(done => { answer = () => done(res('answer for user-a')); }) });
+    const asked = slow.get(ROWS, 'cors', as('user-a'));
+    await slow.run('message', { data: { type: 'FORGET_ACCOUNT_DATA' } });
+    answer();
+    expect((await asked).body).toBe('answer for user-a');
+    expect((slow.stores.get(slow.api.DATA_CACHE) || new Map()).size).toBe(0);
   });
 
   it('keeps the app itself when the account\'s answers are dropped', async () => {

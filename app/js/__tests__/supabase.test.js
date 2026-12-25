@@ -375,14 +375,16 @@ describe('a request nobody answers', () => {
     return () => now;
   };
 
-  it('is given up after half a minute, for the tables and the files', async () => {
+  it('is given up after 20 seconds when it reads and half a minute when it writes, for the tables and the files', async () => {
     const all = [
       watch('/rest/v1/chat_schedules?select=*', { method: 'GET' }),
       watch('/rest/v1/chat_sync_items', { method: 'POST', body: '[{"kind":"chat"}]' }),
       watch('/storage/v1/object/list/chat-files', { method: 'POST', body: '{"limit":100}' }),
     ];
-    await vi.advanceTimersByTimeAsync(25000);
+    await vi.advanceTimersByTimeAsync(19000);
     expect(all.map(f => f())).toEqual(['waiting', 'waiting', 'waiting']);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(all.map(f => f())).toEqual(['AbortError', 'waiting', 'waiting']);
     await vi.advanceTimersByTimeAsync(6000);
     expect(all.map(f => f())).toEqual(['AbortError', 'AbortError', 'AbortError']);
   });
@@ -417,5 +419,47 @@ describe('a request nobody answers', () => {
     stop.abort();
     await vi.advanceTimersByTimeAsync(0);
     expect(one()).toBe('AbortError');
+  });
+});
+
+// Usage and the theme library said "Loading" for as long as the browser was
+// willing to wait: minutes, when the server took a request and never answered.
+describe('a server that does not answer', () => {
+  // The client the app ships, over a network the test holds.
+  const over = (fetched) => {
+    const read = (file) => readFileSync(resolve(__dirname_local, '../..', file), 'utf8');
+    const lib = new Function('fetch', read('vendor/supabase-js-2.119.2.js') + '\n;return supabase;')(fetched);
+    return new Function('supabase', 'fetch', read('js/lib/supabase.js') + read('js/lib/utils.js') + '\n;return { SB, Utils };')(lib, fetched);
+  };
+  const cut = (init, fail) => { if (init && init.signal) init.signal.addEventListener('abort', () => fail(init.signal.reason)); };
+  const never = (url, init) => new Promise((_, fail) => { cut(init, fail); });
+  // The headers come at once; the rows take a slow line half a minute.
+  const slow = async (url, init) => ({
+    ok: true, status: 200, statusText: '', headers: new Headers({ 'content-type': 'application/json' }),
+    text: () => new Promise((done, fail) => { setTimeout(() => done('[{"id":"1"}]'), 30000); cut(init, fail); }),
+  });
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('ends a read after 20 seconds and says why, a write after 30, but not a read that is coming in', async () => {
+    const fetched = vi.fn(never);
+    const { SB, Utils } = over(fetched);
+    let said = null, library = null, wrote = null, rows = null;
+    SB.db('credit_transactions').list().catch((e) => { said = Utils.plainError(e); });
+    SB.client.rpc('library_themes_page', { p_query: '' }).then(({ error }) => { library = Utils.plainError(error); });
+    SB.db('chats').create({ id: '1' }).then(() => { wrote = 'done'; }, () => { wrote = 'failed'; });
+    over(slow).SB.db('chats').list().then((r) => { rows = r; });
+    await vi.advanceTimersByTimeAsync(19000);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(said).toBe("Couldn't reach La Forge. Check your connection and try again.");
+    expect(library).toBe(said);
+    expect(wrote).toBeNull();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(rows).toEqual([{ id: '1' }]);
+    // Each was asked once: a write may have been done all the same.
+    expect(wrote).toBe('failed');
+    expect(fetched).toHaveBeenCalledTimes(3);
   });
 });

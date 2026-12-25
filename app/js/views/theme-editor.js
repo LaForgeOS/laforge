@@ -1020,7 +1020,7 @@ const ThemeEditorView = (() => {
 
     const name = h1 && h1.querySelector('.te-name');
     name?.addEventListener('input', () => { _now.t.name = name.value; _changed(); });
-    name?.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+    name?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !Utils.composing(e)) name.blur(); });
     // Left empty, it has the name it had.
     name?.addEventListener('blur', () => {
       if (!_now || !_now.t) return;
@@ -1048,7 +1048,7 @@ const ThemeEditorView = (() => {
     });
     wrap.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && e.target.dataset.hex) e.target.blur();
-      if (e.key === 'Enter' && e.target.id === 'te-describe' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _make(false); }
+      if (e.key === 'Enter' && e.target.id === 'te-describe' && !e.shiftKey && !Utils.composing(e)) { e.preventDefault(); _make(false); }
     });
     wrap.addEventListener('click', (e) => {
       const b = e.target.closest('button');

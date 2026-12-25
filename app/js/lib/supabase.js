@@ -53,18 +53,28 @@ const SB = (() => {
   }
 
   /* How the client asks for tables and files. A request that was taken and
-     never answered would be waited for without end, and all that waits for
-     it with it: a round of sync, a switch. It is given up after half a
-     minute, or later when it sends a lot. Signing in, and functions, which
-     run models, take the time they need. */
-  function _fetch(url, init = {}) {
-    if (init.signal || !/\/(rest|storage)\/v1\//.test(url)) return fetch(url, init);
+     never answered would be waited for for minutes, as long as the browser
+     itself waits, and all that waits for it with it: a page that says
+     "Loading", a round of sync, a switch. A read is given up after 20
+     seconds, the rest after half a minute, or later when it sends a lot.
+     Only until the answer begins, so a long one still arrives on a slow
+     line. Signing in, and functions, which run models, take the time they
+     need. */
+  const READS = /\/rest\/v1\/rpc\/(?:is_admin|library_themes_(?:page|mine|waiting))$/; // functions that only look something up
+  function _fetch(input, init = {}) {
+    const url = String(input);
+    if (init.signal || !/\/(?:rest|storage)\/v1\//.test(url)) return fetch(input, init);
     const body = init.body;
     const size = typeof body === 'string' ? body.length
       : body && body.values ? [...body.values()].reduce((n, v) => n + (v.size || 0), 0) : 0;
-    const end = new AbortController();
-    const timer = setTimeout(() => end.abort(), 30000 + size / 30); // 30 KB a second
-    return fetch(url, { ...init, signal: end.signal }).finally(() => clearTimeout(timer));
+    const read = url.includes('/rest/v1/') && (init.method === 'GET' || READS.test(url));
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), read ? 20000 : 30000 + size / 30); // 30 KB a second
+    return fetch(input, { ...init, signal: stop.signal }).catch((err) => {
+      // Said as a lost connection (Utils.plainError), under the name the
+      // client does not ask again for: three more goes would be over a minute.
+      throw stop.signal.aborted ? Object.assign(new Error('Failed to fetch'), { name: 'AbortError' }) : err;
+    }).finally(() => clearTimeout(timer));
   }
 
   function client() {

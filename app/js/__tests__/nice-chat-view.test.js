@@ -296,6 +296,9 @@ describe('NiceChatView', () => {
     expect(box().value).toBe('Prices in pounds.\nKeep it short.');
     box().value = 'Changed';
     box().dispatchEvent(new Event('input'));
+    // An Escape that drops a half-made Japanese word is not for the box.
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+    expect(box().value).toBe('Changed');
     box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(ChatStore.project(p.id).instructions).toBe('Prices in pounds.\nKeep it short.');
     act('instr-edit').click();
@@ -334,6 +337,8 @@ describe('NiceChatView', () => {
     send();
     await flush();
     expect(calls[1].blueprint.config.system_prompt).not.toContain('project_instructions');
+    // The chat draws no LaTeX (markdown.js), so none is asked for.
+    expect(calls[1].blueprint.config.system_prompt).toContain('Write formulas in plain text');
   });
 
   it('adds text files to a project, sends them with its chats, and takes them away', async () => {
@@ -2177,6 +2182,9 @@ describe('NiceChatView chat header and menu', () => {
     const input = el.querySelector('.nc-title-input');
     expect(document.activeElement).toBe(input);
     input.value = 'Launch plan';
+    // The Enter that takes a Japanese word, as Safari and as the others tell of it.
+    for (const init of [{ keyCode: 229 }, { isComposing: true }]) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }));
+    expect(el.querySelector('.nc-title-input')).toBe(input);
     key(input, 'Enter');
     expect(ChatStore.chat(c.id).title).toBe('Launch plan');
     expect(el.querySelector('.nc-title').textContent).toBe('Launch plan');
@@ -2846,7 +2854,10 @@ describe('NiceChatView effort', () => {
     const box = el.querySelector('.nc-edit-text');
     expect(document.activeElement).toBe(box);
     expect(box.value).toBe('Name a cafe');
-    // Escape puts it away unchanged, with Edit focused again.
+    // Escape puts it away unchanged, with Edit focused again; but not the
+    // Escape that drops a half-made Japanese word.
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+    expect(el.querySelector('.nc-edit-text')).toBe(box);
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(el.querySelector('.nc-edit-text')).toBeNull();
     expect(document.activeElement).toBe(el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`));
@@ -2955,12 +2966,15 @@ describe('NiceChatView effort', () => {
     box().setSelectionRange(0, 0);
     box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     expect(box().value).toBe('  const a = 3;');
-    // A line starting with a fence would end the block early: not saved.
+    // A line of backticks in it would end the block early: the block's own
+    // mark is made longer, and it opens again as it was saved.
     box().value = 'a\n```\nb';
     box().dispatchEvent(new Event('input', { bubbles: true }));
     el.querySelector('[data-act="artifact-save"]').click();
-    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'The code could not be saved' }));
-    expect(ChatStore.messages(c.id)[1].text).toContain('const a = 3;');
+    expect(ChatStore.messages(c.id)[1].text).toBe('One:\n\n```py\nprint(1)\n```\n\nTwo:\n\n````js\na\n```\nb\n````');
+    el.querySelector('[data-act="artifact-close"]').click();
+    el.querySelectorAll('[data-act="artifact"]')[1].click();
+    expect(box().value).toBe('a\n```\nb');
     expect(r).toBeTruthy();
   });
 
@@ -3011,6 +3025,29 @@ describe('NiceChatView effort', () => {
     act('artifact', 1);
     expect(box().value).toBe('const total = 10;');
     expect(el.querySelector('.nc-artifact-note')).toBeNull();
+  });
+
+  it('opens a README whole, and puts it back in its own marks', async () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Write a README' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n\n~~~md title="README.md"\n# App\n\n```sh\nnpm i\n```\n~~~\n\nAnything else?' });
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelectorAll('.nc-msg-assistant pre')).toHaveLength(1);
+    el.querySelector('[data-act="artifact"]').click();
+    const box = el.querySelector('#nc-artifact-edit');
+    expect(box.value).toBe('# App\n\n```sh\nnpm i\n```');
+    expect(el.querySelector('.nc-artifact .nc-side-tab').textContent).toBe('Markdown');
+    box.value = box.value.replace('App', 'My app');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('[data-act="artifact-save"]').click();
+    expect(ChatStore.messages(c.id)[1].text).toBe('Here:\n\n~~~md title="README.md"\n# My app\n\n```sh\nnpm i\n```\n~~~\n\nAnything else?');
+    // Sent back to be changed, it is in marks its own cannot end.
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Thanks' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Any time.' });
+    el.querySelector('#nc-artifact-ask-text').value = 'add a badge';
+    el.querySelector('#nc-artifact-ask').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(calls[0].prompt).toContain('\n\n````md\n# My app\n\n```sh\nnpm i\n```\n````\n\n');
   });
 
   it('opens the right block of a reply whose first block is c++, and saves a block that never closed', () => {
@@ -3079,7 +3116,7 @@ describe('NiceChatView effort', () => {
     mount('/chat/' + c.id, { id: c.id });
     el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="retry"]`).click();
     await flush();
-    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.0876.', confirm: 'Retry' });
+    expect(ask).toHaveBeenCalledWith({ title: 'Retry this long message?', message: 'It costs about $0.0877.', confirm: 'Retry' });
     expect(calls).toHaveLength(1);
     expect(calls[0].opts.maxCharge).toBeUndefined();
     delete globalThis.Confirm;
@@ -3187,6 +3224,30 @@ describe('NiceChatView focus', () => {
     ChatStore.createProject('Elsewhere');
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
+  });
+
+  // The page changed under the box, and what was typed next went nowhere:
+  // its letters were taken as shortcuts, and G then H left the chat.
+  it('stays in the box when the first message of a new chat opens the chat', async () => {
+    const real = window.matchMedia;
+    onTestFinished(() => { window.matchMedia = real; });
+    const p = ChatStore.createProject('Side');
+    for (const at of [['/'], ['/project/' + p.id, { id: p.id }]]) {
+      mount(...at);
+      type('Hello');
+      send();
+      expect(path).toMatch(/^\/chat\//);
+      await settle();
+      expect(document.activeElement).toBe(el.querySelector('#nc-input'));
+      el.remove();
+    }
+    // Not on a phone, where it would hold the keyboard over the reply.
+    window.matchMedia = (q) => ({ matches: /coarse/.test(q), addEventListener() {}, removeEventListener() {} });
+    mount('/');
+    type('Hello');
+    send();
+    await settle();
+    expect(document.activeElement).not.toBe(el.querySelector('#nc-input'));
   });
 });
 
@@ -4205,11 +4266,12 @@ describe('NiceChatView, connectors', () => {
     send();
     await settle();
     expect(answers).toEqual([true, false]);
-    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Let Gemini 2.5 Flash gmail send in Gmail?', confirm: 'Allow once', cancel: 'Deny', unasked: true });
+    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Allow this in Gmail?', confirm: 'Allow once', cancel: 'Deny', unasked: true });
+    expect(ask.mock.calls[0][0].message).toMatch(/^Gemini 2\.5 Flash wants to: send\nFrom the chat "Reply to Sam"\n\nto: /);
     expect(ask.mock.calls[0][0].message).toContain('to: sam@example.com');
     expect(ask.mock.calls[0][0].message).toContain('body: Line one line two');
     const steps = [...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim());
-    expect(steps).toEqual(['Gmail: gmail search', 'Gmail: gmail send (not done)']);
+    expect(steps).toEqual(['Gmail: search', 'Gmail: send (not done)']);
   });
 
   it('names the right app when two have a tool of one name', async () => {
@@ -4233,7 +4295,8 @@ describe('NiceChatView, connectors', () => {
     type('List my open issues in Linear');
     send();
     await settle();
-    expect(ask.mock.calls[0][0].title).toMatch(/create issue in Linear\?$/);
+    expect(ask.mock.calls[0][0].title).toBe('Allow this in Linear?');
+    expect(ask.mock.calls[0][0].message).toContain('wants to: create issue\n');
     expect([...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim())).toEqual(['Linear: list issues', 'GitHub: create issue']);
   });
 

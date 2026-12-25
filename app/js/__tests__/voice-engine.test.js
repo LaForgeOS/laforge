@@ -515,6 +515,9 @@ describe('VoiceEngine.speakable', () => {
     const long = 'A sentence of some length goes here. '.repeat(60);
     expect(VoiceEngine.speakable(long, undefined, 'in the chat')).toMatch(/ The rest is in the chat\.$/);
     expect(VoiceEngine.speakable('See:\n```js\nlet a;\n```', undefined, 'in the chat')).toBe('See: (code, in the chat)');
+    // All of it, however it is marked, and one the reply never closed.
+    expect(VoiceEngine.speakable('See:\n````md\n# App\n```js\nlet a;\n```\n````\nThat is it.')).toBe('See: (code, on screen) That is it.');
+    expect(VoiceEngine.speakable('See:\n~~~js\nlet a;\n~~~\nThen:\n```js\nlet b;')).toBe('See: (code, on screen) Then: (code, on screen)');
   });
 
   it('turns a written reply into something a voice can say', () => {

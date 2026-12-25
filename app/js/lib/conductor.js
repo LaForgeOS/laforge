@@ -458,7 +458,8 @@ const Conductor = (() => {
         : 'The user sees the steps you took and a line for each chat you used, so do not recount them: never say that you started, sent or read something, and do not repeat the request or the message you sent. Start with the answer, or with what came back. '
           + 'Do say when something failed, or when you did anything other than what was asked. '
           + 'When the user wants a reply word for word, or whole, do not write it out yourself: put its quote_as mark, exactly as given, on a line of its own, and the app shows the reply there in full. With one reply, the mark is all you need to write; with more, name the model before each. Otherwise give the gist in one to three sentences and leave the rest in its chat. '
-          + 'Use as few words as the answer needs, with no preamble, headings or closing offer. Use a Markdown list only for three or more parallel items, and do not bold the names of chats, models or projects.');
+          + 'Use as few words as the answer needs, with no preamble, headings or closing offer. Use a Markdown list only for three or more parallel items, and do not bold the names of chats, models or projects. '
+          + 'Write formulas in plain text with Unicode symbols: LaTeX is not drawn here.');
   }
 
   function _reset() { _registered = false; }

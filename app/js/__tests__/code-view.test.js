@@ -3726,7 +3726,7 @@ describe('CodeView sessions', () => {
     expect(document.activeElement).toBe(input);
     input.value = '  The   greeting  ';
     // Enter that an input method takes to finish a word is not the end of the name.
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
     expect(row().querySelector('input')).toBe(input);
     expect(rows(el)).toEqual(['Rename greet']);
     key(input, 'Enter');

@@ -551,6 +551,8 @@ describe('a reactor from a description', () => {
     begin();
     expect($('.te-made').textContent).toMatch(/^Uses about \$0\.\d+ of your credit$/);
     type('#te-describe', 'a blue jellyfish');
+    $('#te-describe').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true }));   // Safari, taking a word
+    expect($('#te-make').hidden).toBe(false);
     $('#te-make').click();
     expect([$('.te-made').textContent, $('#te-make').hidden, $('#te-stop').hidden]).toEqual(['Drawing…', true, false]);
     await settle();

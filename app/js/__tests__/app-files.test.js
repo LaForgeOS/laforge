@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -32,6 +32,40 @@ describe('files the app points to exist', () => {
     const paths = [...list.matchAll(/'(\/[^']+)'/g)].map(m => m[1]).filter(p => p !== '/app/' && p !== '/');
     expect(paths.length).toBeGreaterThan(2);
     expect(paths.filter(p => !existsSync(join(ROOT, p)))).toEqual([]);
+  });
+});
+
+describe('the installed app\'s shortcuts', () => {
+  it('call a page what the app\'s own menu calls it', () => {
+    const { shortcuts } = JSON.parse(readFileSync(join(APP, 'manifest.json'), 'utf8'));
+    const page = new DOMParser().parseFromString(readFileSync(join(APP, 'index.html'), 'utf8'), 'text/html');
+    const inMenu = shortcuts.map(s => [s, page.querySelector(`.side-popover-item[href="${s.url.replace('/app/', '')}"]`)]).filter(([, a]) => a);
+    expect(inMenu.length).toBeGreaterThan(0);
+    for (const [s, a] of inMenu) expect([s.name, s.short_name]).toEqual([a.textContent.trim(), a.textContent.trim()]);
+  });
+});
+
+// On a first visit nothing is kept yet: a dropped connection left the bare
+// page, dark and empty, with nothing on it that said why.
+describe('the page, when the app\'s script does not arrive', () => {
+  const loaded = (router) => {
+    document.body.innerHTML = '<div id="app-view"></div>';
+    const html = readFileSync(join(APP, 'index.html'), 'utf8');
+    const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes("'load'"));
+    let onLoad;
+    const win = { addEventListener: (type, fn) => { if (type === 'load') onLoad = fn; }, scrollTo() {}, location: { reload: vi.fn() } };
+    new Function('window', 'location', 'Router', code)(win, win.location, router);
+    onLoad();
+    return { view: document.getElementById('app-view'), win };
+  };
+
+  it('says so, with a way to try again', () => {
+    const { view, win } = loaded(undefined);
+    expect(view.textContent).toContain('La Forge could not load');
+    view.querySelector('button').click();
+    expect(win.location.reload).toHaveBeenCalled();
+    // The app running: its own pages are what is on the page.
+    expect(loaded({}).view.innerHTML).toBe('');
   });
 });
 

@@ -109,6 +109,21 @@ describe('CommandPalette NICE chats and projects', () => {
     expect(results.slice(0, 2).map(r => r.path)).toEqual(['/chat/c1', '/chat/c2']);
   });
 
+  it('opens what is picked on Enter, but not on the Enter that takes a Japanese word', () => {
+    document.body.innerHTML = '<div id="cmd-palette"><input id="cmd-input"><div id="cmd-results"></div></div>';
+    CommandPalette.init();
+    CommandPalette.open();
+    const went = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+    const press = (init) => document.getElementById('cmd-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
+    try {
+      press({ isComposing: true });
+      press({ keyCode: 229 });
+      expect(went).not.toHaveBeenCalled();
+      press({});
+      expect(went).toHaveBeenCalled();
+    } finally { went.mockRestore(); }
+  });
+
   it('escapes a project name shown beside its chat', () => {
     CommandPalette.init();
     CommandPalette._search('pricing');

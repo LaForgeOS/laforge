@@ -178,6 +178,8 @@ describe('the conductor\'s tools', () => {
     expect(Conductor.systemPrompt()).toMatch(/^You are Geordi, the conductor/);
     expect(Conductor.systemPrompt()).toMatch(/Answer to the name Geordi/);
     expect(Conductor.systemPrompt()).toMatch(/can cost the user credit/);
+    // The chat draws no LaTeX (markdown.js).
+    expect(Conductor.systemPrompt()).toMatch(/formulas in plain text/);
     // The list's excerpt is no stand-in for reading the chat.
     expect(Conductor.systemPrompt()).toMatch(/read_chat a chat before you quote it, sum it up or judge what it holds/);
     // A project's chats already follow its instructions.

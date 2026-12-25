@@ -76,6 +76,9 @@ test('a new project is named in a closed sidebar, its group folded away', async 
   await page.waitForTimeout(400);
   await expect(page.locator('.side-rename')).toBeInViewport();
   await page.keyboard.type('Garden');
+  // The Enter that takes a Japanese word, as Safari tells of it.
+  await page.locator('.side-rename').dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
+  await expect(page.locator('.side-rename')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(side).not.toHaveClass(/open/);
   await expect(page.locator('.nc-greeting')).toHaveText('Garden');
