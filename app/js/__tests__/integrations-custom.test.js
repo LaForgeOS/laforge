@@ -159,6 +159,32 @@ describe('Connectors: adding a custom server', () => {
     expect(sent[0].title + ' ' + sent[0].message).not.toMatch(/is now connected/i);
   });
 
+  it('shows a server that never answered as failed, until it answers', async () => {
+    const connected = () => el.querySelector('.integrations-stats')?.textContent || '';
+    discover.mockRejectedValueOnce(new Error('MCP server returned 400'));
+    fillForm('My Tools Server', 'https://mcp.example.com');
+    await flush();
+    let card = cardFor('My Tools Server');
+    expect(card.querySelector('.mcp-disconnect-btn').textContent.trim()).toBe('Disconnect');
+    expect(card.querySelector('.dot-g')).toBeNull();
+    expect(card.textContent).toContain('Could not be reached');
+    expect(connected()).toContain('0 connected');
+    el.querySelector('#mcp-view-list').click();
+    expect(cardFor('My Tools Server').textContent).toContain('Could not be reached');
+    el.querySelector('#mcp-view-grid').click();
+    // Asked again, and it answers.
+    discover.mockImplementationOnce(async (id) => {
+      State.set('mcp_connections', State.get('mcp_connections').map(c => (c.id === id ? { ...c, status: 'connected', available_tools: ['lookup'] } : c)));
+      return [{ name: 'lookup' }];
+    });
+    cardFor('My Tools Server').querySelector('.mcp-discover-btn').click();
+    await flush();
+    card = cardFor('My Tools Server');
+    expect(card.querySelector('.mcp-disconnect-btn').textContent.trim()).toBe('Connected');
+    expect(card.textContent).not.toContain('Could not be reached');
+    expect(connected()).toContain('1 connected');
+  });
+
   it('offers no sign-in choice it has no field for, and no Stdio for a URL', async () => {
     expect(el.querySelector('#mcp-auth')).toBeNull();
     expect([...el.querySelectorAll('#mcp-transport option')].map(o => o.value)).toEqual(['streamable-http', 'sse']);
