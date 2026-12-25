@@ -458,7 +458,7 @@ const ThemesView = (() => {
       <style></style>
       <div class="te-stage" role="img"></div>
       <div class="tl-code" tabindex="0" hidden></div>
-      <footer class="tl-foot">${waits ? `<input type="text" class="tl-note" maxlength="300" aria-label="Note to its maker" placeholder="Note, if you decline"><span><button type="button" class="te-pill" data-do="decline">Decline</button><button type="button" class="te-pill te-go" data-do="accept">Accept</button></span>`
+      <footer class="tl-foot">${waits ? `<input type="text" class="tl-note" maxlength="300" aria-label="Note to its maker" placeholder="Note, if you decline"><span class="tl-decide"><button type="button" class="te-pill" data-do="decline">Decline</button><button type="button" class="te-pill te-go" data-do="accept">Accept</button></span>`
         : `<a class="te-link" href="${_attr(report)}">Report</a>${admin ? '<button type="button" class="te-link" data-do="remove">Take it out</button>' : ''}<span class="themes-acts">${_getIt(built)}</span>`}</footer>`;
     box.querySelector('style').textContent = built.viewCss;
     const view = box.querySelector('.te-stage'), code = box.querySelector('.tl-code');

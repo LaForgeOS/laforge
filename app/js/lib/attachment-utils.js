@@ -8,9 +8,9 @@
  * else returns null — callers should surface an "unsupported file"
  * error.
  *
- * MIME type is the primary signal. When the browser reports empty or
- * `application/octet-stream` (common for dragged-in media and code
- * files), we fall back to filename extension matching.
+ * MIME type is the primary signal. A type that says nothing here (none,
+ * `application/octet-stream`, or what the computer made of the name: a CSV
+ * is Excel's where Excel is installed) falls back to the filename's ending.
  */
 const AttachmentUtils = (() => {
 
@@ -67,15 +67,14 @@ const AttachmentUtils = (() => {
     const name = (file.name || '').toLowerCase();
     if (type.startsWith('image/')) return 'image';
     if (type.startsWith('audio/')) return 'audio';
-    if (type.startsWith('video/')) return 'video';
+    // A TypeScript file and a television recording share an ending.
+    if (type.startsWith('video/') && !name.endsWith('.ts')) return 'video';
     if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
     if (TEXT_MIME_PREFIXES.some(p => type.startsWith(p))) return 'text';
     if (TEXT_MIME_EXTRAS.includes(type)) return 'text';
-    if (type === '' || type === 'application/octet-stream') {
-      if (AUDIO_EXTENSIONS.test(name)) return 'audio';
-      if (VIDEO_EXTENSIONS.test(name)) return 'video';
-      if (TEXT_EXTENSIONS.test(name))  return 'text';
-    }
+    if (AUDIO_EXTENSIONS.test(name)) return 'audio';
+    if (VIDEO_EXTENSIONS.test(name)) return 'video';
+    if (TEXT_EXTENSIONS.test(name))  return 'text';
     return null;
   }
 
@@ -293,12 +292,7 @@ const AttachmentUtils = (() => {
     const kind = classify(file);
     if (kind !== 'image' && kind !== 'video') return file;
     try {
-      const b = new Uint8Array(await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(r.error);
-        r.readAsArrayBuffer(file);
-      }));
+      const b = new Uint8Array(await _load(file, 'readAsArrayBuffer'));
       const parts = kind === 'video' ? _blankVideoPlace(b)
         : (b[0] === 0xff && b[1] === 0xd8 ? _cutJpeg(b)
           : _ascii(b, 1, 3) === 'PNG' ? _cutPng(b)
@@ -308,7 +302,83 @@ const AttachmentUtils = (() => {
     } catch { return file; }
   }
 
-  return { classify, maxBytes, requiredCapability, buildUserContent, withoutPlace, MAX_COUNT, CAPS, FALLBACK_MODEL };
+  function _load(file, how) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+      r[how](file);
+    });
+  }
+
+  // A text file's letters: UTF-8, UTF-16 where it starts by saying so, or
+  // else what Excel and older Windows programs write.
+  function _letters(b) {
+    if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
+    if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
+  }
+
+  /* ── Pictures every model reads ──
+     Four kinds, up to 8,000 pixels a side. Another kind this browser can
+     draw (SVG, BMP, HEIC in Safari) goes as a PNG, as large as models look at. */
+  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  const SIDE_MAX = 8000;
+  const DRAWN_SIDE = 2048;
+  const readsAsPicture = (type) => IMAGE_TYPES.includes(String(type || '').toLowerCase());
+
+  /** The file as a picture on the page. Rejects when this browser can't draw it. */
+  async function open(file) {
+    const img = new Image();
+    // Read into the page: the site's policy opens no blob: pictures.
+    img.src = await _load(file, 'readAsDataURL');
+    await img.decode();
+    return img;
+  }
+
+  async function _picture(file) {
+    const img = await open(file);
+    const w = img.naturalWidth || DRAWN_SIDE, h = img.naturalHeight || DRAWN_SIDE, long = Math.max(w, h);
+    const ours = readsAsPicture(file.type);
+    if (ours && long <= SIDE_MAX) return null;
+    // A drawing has no size of its own: a small one is drawn large enough to read.
+    let side = ours ? SIDE_MAX : /svg/i.test(file.type) ? DRAWN_SIDE : Math.min(long, DRAWN_SIDE);
+    const small = (url) => url.length * 0.75 <= CAPS.image;
+    for (;; side /= 2) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w / long * side));
+      canvas.height = Math.max(1, Math.round(h / long * side));
+      const g = canvas.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const png = canvas.toDataURL('image/png');
+      if (small(png)) return { ending: '.png', dataUrl: png };
+      // A photo is far smaller as a JPEG, which has nothing see-through.
+      g.globalCompositeOperation = 'destination-over';
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      const jpeg = canvas.toDataURL('image/jpeg', 0.9);
+      if (small(jpeg) || side < 512) return { ending: '.jpg', dataUrl: jpeg };
+    }
+  }
+
+  /**
+   * A picked file as a message holds it: { name, text } or { name, dataUrl }.
+   * A photo or video comes without the place it was taken. Rejects when it
+   * can't be read, a picture this browser can't draw among them.
+   */
+  async function read(file) {
+    const kind = classify(file);
+    if (kind === 'text') return { name: file.name, text: _letters(new Uint8Array(await _load(file, 'readAsArrayBuffer'))) };
+    const drawn = kind === 'image' ? await _picture(file) : null;
+    if (drawn) return { name: String(file.name || 'Picture').replace(/\.[^.]*$/, '') + drawn.ending, dataUrl: drawn.dataUrl };
+    return { name: file.name, dataUrl: await _load(await withoutPlace(file), 'readAsDataURL') };
+  }
+
+  /** What to do about a file `read` could not take. */
+  const unreadHint = (file) => (classify(file) === 'image' ? 'Save it as a PNG or JPEG and add that.' : 'Try adding it again.');
+
+  return { classify, maxBytes, requiredCapability, buildUserContent, withoutPlace, read, open, readsAsPicture, unreadHint, MAX_COUNT, CAPS, FALLBACK_MODEL };
 })();
 
 if (typeof window !== 'undefined') window.AttachmentUtils = AttachmentUtils;

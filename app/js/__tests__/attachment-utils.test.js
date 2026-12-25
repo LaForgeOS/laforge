@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -272,5 +272,78 @@ describe('AttachmentUtils.withoutPlace', () => {
     await same(bytes([0xff, 0xd8, 0x00, 0x01, 0x02]), 'broken.jpg', 'image/jpeg');
     await same(bytes(), 'empty.jpg', 'image/jpeg');
     await same(bytes(u32(0), 'mdat', 'x'), 'a.mp4', 'video/mp4');
+  });
+});
+
+describe('AttachmentUtils.classify, by the ending of the name', () => {
+  it('goes by the name when the type says nothing here', () => {
+    // Excel's type for a CSV on Windows, Safari's for a script, and map data.
+    expect(AttachmentUtils.classify(fakeFile('report.csv', 'application/vnd.ms-excel'))).toBe('text');
+    expect(AttachmentUtils.classify(fakeFile('app.js', 'application/x-javascript'))).toBe('text');
+    expect(AttachmentUtils.classify(fakeFile('map.geojson', 'application/geo+json'))).toBe('text');
+    expect(AttachmentUtils.classify(fakeFile('book.xls', 'application/vnd.ms-excel'))).toBeNull();
+  });
+
+  it('takes a TypeScript file for text, not for the recording its ending also means', () => {
+    expect(AttachmentUtils.classify(fakeFile('index.ts', 'video/mp2t'))).toBe('text');
+  });
+});
+
+describe('AttachmentUtils.read', () => {
+  const opened = (width, height) => {
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(width);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(height);
+  };
+  // jsdom has no canvas: one that says how large it was drawn, and as what.
+  const drawn = (pngSize = 10) => {
+    const seen = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: (...a) => seen.push(a.slice(1)), fillRect() {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation((type) => `data:${type};base64,` + 'A'.repeat(type === 'image/png' ? pngSize : 10));
+    return seen;
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads letters as they were written, not only as UTF-8', async () => {
+    const file = (b) => new File([b], 'people.csv', { type: 'text/csv' });
+    expect(await AttachmentUtils.read(file('M\u00fcller'))).toEqual({ name: 'people.csv', text: 'M\u00fcller' });
+    expect((await AttachmentUtils.read(file(new Uint8Array([0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72])))).text).toBe('M\u00fcller');
+    expect((await AttachmentUtils.read(file(new Uint8Array([0xff, 0xfe, 0x4d, 0, 0xfc, 0])))).text).toBe('M\u00fc');
+    expect((await AttachmentUtils.read(file(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])))).text).toBe('a');
+  });
+
+  it('gives a picture every model reads as it is', async () => {
+    opened(4000, 3000);
+    const seen = drawn();
+    for (const type of ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) {
+      const out = await AttachmentUtils.read(new File(['x'], 'a.pic', { type }));
+      expect([out.name, out.dataUrl.split(';')[0]]).toEqual(['a.pic', 'data:' + type]);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('draws another kind as a PNG, named so', async () => {
+    opened(24, 12);
+    const seen = drawn();
+    const svg = await AttachmentUtils.read(new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }));
+    expect([svg.name, svg.dataUrl.split(';')[0]]).toEqual(['logo.png', 'data:image/png']);
+    // A drawing has no size of its own: large enough to read.
+    expect(seen.pop()).toEqual([0, 0, 2048, 1024]);
+    await AttachmentUtils.read(new File(['x'], 'icon.bmp', { type: 'image/bmp' }));
+    expect(seen.pop()).toEqual([0, 0, 24, 12]);
+  });
+
+  it('draws one too long for a model smaller, and a heavy one as a JPEG', async () => {
+    opened(1200, 12000);
+    const seen = drawn(8 * 1024 * 1024);
+    const out = await AttachmentUtils.read(new File(['x'], 'whole page.png', { type: 'image/png' }));
+    expect(seen).toEqual([[0, 0, 800, 8000]]);
+    expect([out.name, out.dataUrl.split(';')[0]]).toEqual(['whole page.jpg', 'data:image/jpeg']);
+  });
+
+  it('refuses a picture this browser cannot open', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new Error('EncodingError'));
+    const heic = new File(['x'], 'a.heic', { type: 'image/heic' });
+    await expect(AttachmentUtils.read(heic)).rejects.toThrow();
+    expect(AttachmentUtils.unreadHint(heic)).toBe('Save it as a PNG or JPEG and add that.');
   });
 });

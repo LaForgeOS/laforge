@@ -9,9 +9,9 @@
 [data-jv-state="streaming"] .jv-pp-reactor:has(> .tc) { animation:none; }
 .app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .tc { opacity:.5; }
 /* HAL's eye and the JARVIS reactor dim the same way while the microphone is off. */
-.app-main:has(.voice-view) .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
-.app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .jv-pp-reactor > :not(.tc) { opacity:.5; }
-.app-main:has(.voice-view[data-state="off"]) .tc * { animation-play-state:paused; }
+html[data-voice] .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
+html:is([data-voice="muted"], [data-voice="off"]) .jv-pp-reactor > :not(.tc) { opacity:.5; }
+html[data-voice="off"] .tc * { animation-play-state:paused; }
 /* What turns or swells does so about the middle of the drawing. */
 .tc-lc-glow, .tc-gr-arcs, .tc-gr-ticks, .tc-gr-eye, .tc-mx-ring, .tc-mx-core, .tc-cy-all,
 .tc-rx-arc, .tc-rx-dash, .tc-rx-sweep, .tc-rx-dia { transform-box:view-box; transform-origin:200px 200px; }

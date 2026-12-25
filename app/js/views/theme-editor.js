@@ -685,26 +685,13 @@ const ThemeEditorView = (() => {
     pick.click();
   }
 
-  async function _open(file) {
-    const img = new Image();
-    // Read into the page: the site's policy opens no blob: pictures.
-    img.src = await new Promise((done, fail) => {
-      const r = new FileReader();
-      r.onload = () => done(r.result);
-      r.onerror = fail;
-      r.readAsDataURL(file);
-    });
-    await img.decode();
-    return img;
-  }
-
   // The card's picture: cut to the shape of its window and made small.
   const PIC_W = 640, PIC_H = 512;
   async function _addPicture(file) {
     const now = _now;
     let made = '';
     try {
-      const img = await _open(file);
+      const img = await AttachmentUtils.open(file);
       const fit = Math.max(PIC_W / img.naturalWidth, PIC_H / img.naturalHeight), w = img.naturalWidth * fit, h = img.naturalHeight * fit;
       const canvas = document.createElement('canvas');
       canvas.width = PIC_W;
@@ -727,7 +714,7 @@ const ThemeEditorView = (() => {
     const now = _now;
     let made = '';
     try {
-      const img = await _open(file), long = Math.max(img.naturalWidth, img.naturalHeight);
+      const img = await AttachmentUtils.open(file), long = Math.max(img.naturalWidth, img.naturalHeight);
       for (const size of [128, 96, 72, 56]) {
         const canvas = document.createElement('canvas'), w = img.naturalWidth / long * size, h = img.naturalHeight / long * size;
         canvas.width = canvas.height = size;

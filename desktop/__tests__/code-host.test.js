@@ -1312,7 +1312,8 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
 
   it('kills a background process that ignores SIGTERM after the command exits', async () => {
     // The trap is set inside the job: zsh does not pass an ignored TERM on to `&` jobs.
-    const r = await ws.run(`sh -c 'trap "" TERM; exec sleep 30' & echo $!`);
+    // The command ends once it is set, however busy the computer.
+    const r = await ws.run(`sh -c 'trap "" TERM; : > trapped; exec sleep 30' & echo $!; until [ -e trapped ]; do sleep 0.02; done`);
     const pid = Number(r.stdout.trim());
     expect(r.stoppedBackground).toBe(true);
     await sleep(1000);

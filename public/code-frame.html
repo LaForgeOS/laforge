@@ -32,7 +32,10 @@
     '}',
     'function parseCSV(text, sep) {',
     '  var rows = [], row = [], cell = "", q = false, i = 0, c;',
-    '  sep = sep || (text.split("\\n")[0].indexOf("\\t") >= 0 && text.split("\\n")[0].indexOf(",") < 0 ? "\\t" : ",");',
+    // The sign its first line has most of, outside quotes: a comma, a
+    // semicolon (what Excel saves in much of Europe) or a tab.
+    '  var first = text.split("\\n")[0].replace(/"[^"]*"/g, "");',
+    '  sep = sep || [",", ";", "\\t"].sort(function (a, b) { return first.split(b).length - first.split(a).length; })[0];',
     '  for (; i < text.length; i++) {',
     '    c = text[i];',
     '    if (q) { if (c === "\\"") { if (text[i + 1] === "\\"") { cell += "\\""; i++; } else q = false; } else cell += c; }',
@@ -44,11 +47,14 @@
     '  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }',
     '  rows = rows.filter(function (r) { return r.length > 1 || r[0] !== ""; });',
     '  var head = rows.shift() || [];',
-    '  return rows.map(function (r) { var o = {}; head.forEach(function (h, j) { var v = r[j] === undefined ? "" : r[j]; o[h.trim()] = v !== "" && !isNaN(v) && /^\\s*-?[\\d.]+(e[-+]?\\d+)?\\s*$/i.test(v) ? Number(v) : v; }); return o; });',
+    // A ZIP code, a phone number or an order number stays as it is written:
+    // as a number it would lose its first zeros or its last digits.
+    '  var num = function (v) { return /^\\s*-?(\\d+\\.?\\d*|\\.\\d+)(e[-+]\\d+)?\\s*$/i.test(v) && !/^\\s*-?0\\d/.test(v) && (!Number.isInteger(+v) || Number.isSafeInteger(+v)) ? +v : v; };',
+    '  return rows.map(function (r) { var o = {}; head.forEach(function (h, j) { o[h.trim()] = r[j] === undefined ? "" : num(r[j]); }); return o; });',
     '}',
     'self.onmessage = async function (e) {',
     '  var d = e.data || {}, out = [], size = 0;',
-    '  var say = function () { var line = Array.prototype.map.call(arguments, fmt).join(" "); size += line.length; if (size <= LIMIT) out.push(line); };',
+    '  var say = function () { var line = Array.prototype.map.call(arguments, fmt).join(" "), room = LIMIT - size; size += line.length; if (room > 0) out.push(line.slice(0, room)); };',
     '  var con = { log: say, info: say, warn: say, error: say, table: say };',
     '  var files = d.files || {};',
     '  var csv = function (name) { if (!(name in files)) throw new Error("No file named " + name + ". Files: " + Object.keys(files).join(", ")); return parseCSV(files[name]); };',
