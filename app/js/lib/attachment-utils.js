@@ -403,7 +403,21 @@ const AttachmentUtils = (() => {
     return kind === 'image' ? 'Save it as a PNG or JPEG and add that.' : kind ? 'Try adding it again.' : 'It is not a text file.';
   };
 
-  return { classify, maxBytes, requiredCapability, buildUserContent, withoutPlace, read, open, readsAsPicture, unreadHint, MAX_COUNT, CAPS, FALLBACK_MODEL };
+  /** For each of `DRAGS` on a page: files dropped anywhere on it go to `add`,
+      and its message box shows it. A picture dragged out of a page (a
+      reply's, by a slip of the hand) goes in at the box itself alone. */
+  const DRAGS = ['dragover', 'dragleave', 'drop'];
+  function onDrag(e, form, add) {
+    const types = [...(e.dataTransfer?.types || [])];
+    if (!form || !types.includes('Files')) return;
+    const takes = e.type !== 'dragleave' && (form.contains(e.target) || !types.includes('text/html'));
+    form.classList.toggle('is-drop', takes && e.type === 'dragover');
+    if (!takes) return;
+    e.preventDefault();
+    if (e.type === 'drop') add([...e.dataTransfer.files]);
+  }
+
+  return { DRAGS, onDrag, classify, maxBytes, requiredCapability, buildUserContent, withoutPlace, read, open, readsAsPicture, unreadHint, MAX_COUNT, CAPS, FALLBACK_MODEL };
 })();
 
 if (typeof window !== 'undefined') window.AttachmentUtils = AttachmentUtils;

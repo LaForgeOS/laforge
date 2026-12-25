@@ -4299,21 +4299,25 @@ describe('CodeView attachments', () => {
     expect(names(el)).toEqual(['Pasted image']);
   });
 
-  it('takes files dropped on the prompt', async () => {
+  it('takes files dropped anywhere on the page, and shows it at the prompt', async () => {
     const { el } = await ready();
     const form = el.querySelector('#code-prompt');
-    const drag = (type, files) => {
+    const drag = (at, type, files, types = ['Files']) => {
       const e = new Event(type, { bubbles: true, cancelable: true });
-      e.dataTransfer = { types: ['Files'], files };
-      form.dispatchEvent(e);
+      e.dataTransfer = { types, files };
+      at.dispatchEvent(e);
       return e;
     };
-    expect(drag('dragover', []).defaultPrevented).toBe(true);
-    expect(form.classList.contains('is-drop')).toBe(true);
-    drag('drop', [file('a.md', 'text/markdown')]);
-    await flush(); await flush();
-    expect(form.classList.contains('is-drop')).toBe(false);
-    expect(names(el)).toEqual(['a.md']);
+    for (const [n, at] of [form, el.querySelector('#code-thread'), el.querySelector('.code-chat-hdr')].entries()) {
+      expect(drag(at, 'dragover', []).defaultPrevented).toBe(true);
+      expect(form.classList.contains('is-drop')).toBe(true);
+      drag(at, 'drop', [file(`a${n}.md`, 'text/markdown')]);
+      await flush(); await flush();
+      expect(form.classList.contains('is-drop')).toBe(false);
+      expect(names(el)).toHaveLength(n + 1);
+    }
+    // A picture of the page's own, dragged by a slip of the hand, is no file to send.
+    expect(drag(el.querySelector('#code-thread'), 'dragover', [], ['Files', 'text/html']).defaultPrevented).toBe(false);
   });
 
   it('says why a file can\'t go: its type, its size, or too many', async () => {
