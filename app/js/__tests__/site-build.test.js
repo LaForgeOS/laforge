@@ -6,7 +6,7 @@
  * Pinned here: nothing in them is lost or changed on the way.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { createRequire } from 'module';
 import { join } from 'path';
 
@@ -31,6 +31,14 @@ describe.each(['app/css/app.css', 'public/css/theme.css', 'site/style.css', 'sit
     expect(count(out, /@keyframes/g)).toBe(count(text, /@keyframes/g));
     expect(new Set(out.match(/@media[^{]*/g)).size).toBe(new Set((slim(bare(text), 'css').match(/@media[^{]*/g))).size);
   });
+});
+
+// Cloudflare drops a rule that sends a whole folder to an index page, as a
+// loop. One it kept would answer for the scripts and styles in there too.
+it('the site has no address rule its host would drop', () => {
+  const file = join(root, '_redirects');
+  const rules = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(l => l.trim() && !l.startsWith('#')) : [];
+  expect(rules.filter(l => /^\S*\/\*\s+\S*\/index(\.html)?(\s|$)/.test(l))).toEqual([]);
 });
 
 it('the page asks for styles the build slims, and for no others', () => {
