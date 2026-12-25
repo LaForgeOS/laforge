@@ -41,6 +41,8 @@ test('the idle sign-out goes by use in any tab', async ({ context }) => {
   // Its button on a computer, the window itself on a touch screen (Utils.openWindow).
   const mouse = await a.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches);
   await expect(a.locator(mouse ? '#idle-dismiss-btn' : '#idle-warning-modal [role="alertdialog"]')).toBeFocused();
+  // Nobody pressed a key: a window that takes the focus itself shows no ring.
+  if (!mouse) expect(await a.locator('#idle-warning-modal [role="alertdialog"]').evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
   // A click alone (the fake clock holds the frames a pointer click waits for).
   await a.locator('#idle-dismiss-btn').dispatchEvent('click');
   await expect(warning(a)).toHaveCount(0);
