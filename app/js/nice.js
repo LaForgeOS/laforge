@@ -154,7 +154,7 @@ const Theme = (() => {
         // lets the anime cadence + accent shifts come through.
         settings:{ stability:0.7, similarity_boost:0.85, style:0.15, use_speaker_boost:true } } },
     { id:'16bit', no:12, name:'16-BIT', desc:'Retro pixel art in gold and navy, in a pixel font.', persona:{ name:'Announcer', callsign:'Player One' }, chips:['Insert coin to continue','Player One ready','Show me the high score'], builtin:true, accent:'#e2b714', preview:['#1a1a2e','#e2b714','#2980b9'],
-      data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--bg-alt':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--color-error':'#ff8a8a','--on-accent':'#1a1a2e','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#a69d8d','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', cursive", '--font-b':"'Press Start 2P', cursive" }, radius:'0px' },
+      data:{ colors:{ '--bg':'#1a1a2e','--bg2':'#16213e','--bg-alt':'#16213e','--surface':'#1f2b47','--surface2':'#253352','--border':'#2e4068','--border-hi':'#e2b714','--accent':'#e2b714','--color-error':'#ff8a8a','--on-accent':'#1a1a2e','--accent2':'#2980b9','--text':'#e8e0d0','--text-muted':'#a69d8d','--glow':'0 0 0 1px #e2b714','--glow-hi':'0 0 0 2px #2980b9','--panel-bg':'rgba(22,33,62,0.97)' }, fonts:{ '--font-h':"'Press Start 2P', monospace", '--font-b':"'Press Start 2P', monospace" }, radius:'0px' },
       voice:{ provider:'elevenlabs', voice:'announcer', speed:1.0, model:'eleven_v3', label:'Announcer', spare:'Russell',
         // Classic 1990s arcade-cabinet announcer — Mortal Kombat / Street
         // Fighter / NBA Jam vibe. Resolves to ELEVENLABS_ANNOUNCER_VOICE_ID
@@ -1031,6 +1031,7 @@ const NICE = (() => {
         // or a name being typed (a rename).
         if (document.querySelector('#side-popover.open') || e.target.closest('input, textarea, [contenteditable="true"], [aria-modal="true"]')) return;
         const inside = sidebar.contains(document.activeElement);
+        e.preventDefault();
         sidebar.classList.remove('open');
         if (!inside) mobileToggle.focus();
       });
@@ -1103,7 +1104,7 @@ const NICE = (() => {
         if (popover.classList.contains('open') && !popover.contains(e.target) && !moreBtn.contains(e.target)) setMenu(false);
       });
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && popover.classList.contains('open')) { setMenu(false); moreBtn.focus(); }
+        if (e.key === 'Escape' && popover.classList.contains('open')) { e.preventDefault(); setMenu(false); moreBtn.focus(); }
       });
       _initMenuModes(popover);
       // Any row closes the menu.
@@ -2839,6 +2840,7 @@ const NICE = (() => {
       // The status bar's icons read against the theme, not the phone's mode.
       NativeApp.matchBars();
       document.addEventListener('nice:theme-change', NativeApp.matchBars);
+      NativeApp.followBack();
       _bannerStack();
       _updateBannerHeight();
       // A pairing code scanned with the Camera opens the app with it.

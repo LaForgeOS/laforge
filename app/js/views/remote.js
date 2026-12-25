@@ -536,6 +536,17 @@ const RemoteView = (() => {
   const SAME_MS = 2000;      // a link that starts the app arrives twice within this
   const SESSION_MS = 10000;  // how long a link waits to learn who is signed in
 
+  // Android hands an app it starts again the link that first opened it, days
+  // later too, and so does each reload of the page. The last code taken is
+  // kept, with a + once it paired: at a start it is done with then, or when
+  // it has run out. One that failed and still runs is tried again.
+  const TAKEN_KEY = 'nice-remote-taken';
+  function _done(p) {
+    let v = '';
+    try { v = localStorage.getItem(TAKEN_KEY) || ''; } catch {}
+    return v === p.id + '+' || (v === p.id && p.expires < Date.now());
+  }
+
   // The app was opened by a link: a pairing code takes effect.
   function listen() {
     const cap = window.Capacitor;
@@ -543,6 +554,8 @@ const RemoteView = (() => {
     if (!app || typeof app.addListener !== 'function') return;
     const finish = (url) => {
       const why = acceptLink(url);
+      const p = _user() && Remote.readPairLink(url);
+      if (p) { try { localStorage.setItem(TAKEN_KEY, p.id + (why ? '' : '+')); } catch {} }
       if (typeof Notify !== 'undefined') Notify.send(why ? { title: 'Couldn\'t pair', message: why, type: 'error' } : { title: 'Paired', message: 'This device can now work Code on your computer.', type: 'success' });
     };
     // A link that started the app can arrive before the session is
@@ -558,9 +571,11 @@ const RemoteView = (() => {
     // A link that launched the app arrives both as the launch URL and as
     // an open event: it's taken once. The same link later is a new scan
     // (after signing in, say) and is taken again.
-    let last = '', lastAt = 0;
+    let last = '', lastAt = 0, starting = true;
     const take = (url) => {
       if (!url || !String(url).startsWith('com.laforgeos.app://pair')) return;
+      const p = starting && Remote.readPairLink(url);
+      if (p && _done(p)) return;
       const now = Date.now();
       if (url === last && now - lastAt < SAME_MS) return;
       last = url; lastAt = now;
@@ -575,7 +590,9 @@ const RemoteView = (() => {
       finish(url);
     };
     app.addListener('appUrlOpen', (e) => take(e && e.url));
-    if (typeof app.getLaunchUrl === 'function') app.getLaunchUrl().then((r) => take(r && r.url)).catch(() => {});
+    const started = () => setTimeout(() => { starting = false; }, SAME_MS);
+    if (typeof app.getLaunchUrl === 'function') app.getLaunchUrl().then((r) => take(r && r.url)).catch(() => {}).then(started);
+    else started();
   }
 
   return { title, render, destroy, acceptLink, listen };

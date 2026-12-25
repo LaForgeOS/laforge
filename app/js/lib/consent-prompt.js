@@ -115,7 +115,7 @@ const ConsentPrompt = (() => {
   }
 
   function _onKey(e) {
-    if (e.key === 'Escape') _decide(false);
+    if (e.key === 'Escape') { e.preventDefault(); _decide(false); }
   }
 
   async function _decide(accepted) {

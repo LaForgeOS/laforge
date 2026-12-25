@@ -585,7 +585,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* Not a trading card on Themes, nor what is in it: each keeps its own theme's look. */
 [data-theme="16bit"] *:not(:where(.tcg, .tcg *)) { border-radius: 0px !important; }
 /* Its pixel font, unless the user picked one for every theme (Font). */
-[data-theme="16bit"]:where(:not([data-font="picked"])) *:not(:where(.tcg, .tcg *)) { font-family: 'Press Start 2P', cursive !important; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) *:not(:where(.tcg, .tcg *)) { font-family: 'Press Start 2P', monospace !important; }
 
 /* ── Pixelated SVG icons — crisp edges, chunky strokes ── */
 [data-theme="16bit"] svg:not(:where(.tcg *)) {
@@ -3258,15 +3258,27 @@ html:not([data-theme]) .app-main,
   display:flex; align-items:center; gap:8px; cursor:pointer;
   font-family:var(--font-b); font-size:.78rem; color:var(--text-muted);
 }
-.auth-remember input[type="checkbox"] {
-  width:14px; height:14px; accent-color:var(--accent); cursor:pointer;
+/* A box to tick, drawn here: with the near-white ink of NICE Dark, Android's
+   own box was white on white, ticked or not. */
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"] {
+  appearance:none; -webkit-appearance:none; display:inline-grid; place-content:center; flex:none;
+  width:16px; height:16px; margin:0; border:1px solid var(--text-muted); border-radius:4px; background:transparent; cursor:pointer;
+}
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:checked { border-color:var(--accent); background:var(--accent); }
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:checked::after {
+  content:''; box-sizing:border-box; width:10px; height:6px; border:solid var(--on-accent, var(--bg)); border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg);
+}
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (forced-colors: active) {
+  :is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"] { appearance:auto; -webkit-appearance:auto; }
+  :is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:checked::after { content:none; }
 }
 .auth-accept {
   display:flex; align-items:flex-start; gap:8px; cursor:pointer;
   font-family:var(--font-b); font-size:.78rem; line-height:var(--lh-snug); color:var(--text-muted);
 }
 .auth-accept input[type="checkbox"] {
-  width:14px; height:14px; margin-top:2px; flex:none; accent-color:var(--accent); cursor:pointer;
+  margin-top:2px;
 }
 .auth-accept a { color:var(--accent); text-decoration:none; white-space:nowrap; }
 .auth-accept a:hover { text-decoration:underline; }
@@ -6626,13 +6638,13 @@ body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoo
 
 /* ── Skip to Content (a11y) ── */
 .skip-to-content {
-  position:absolute; top:-40px; left:0; z-index:10000;
+  position:absolute; top:0; left:0; z-index:10000; transform:translateY(-100%);
   background:var(--accent); color:var(--on-accent, var(--bg)); padding:8px 16px;
   font-family:var(--font-b); font-size:.75rem; text-decoration:none;
-  transition:top .2s;
+  transition:transform .2s;
 }
 /* Above the banner strip (z-index 9999), or a banner hides it. */
-.skip-to-content:focus { top:0; }
+.skip-to-content:focus { transform:none; }
 /* Where the skip link puts focus: the page itself, which shows no ring. */
 #app-view:focus { outline:none; }
 /* A dialog that takes focus itself (Utils.holdFocus) shows no ring either. */
@@ -7782,9 +7794,10 @@ h2 + .te-part { margin-top:0; }
     mask-image: none;
   }
 
-  /* Card grids: single column on narrow screens */
+  /* Card grids: single column on narrow screens, never wider than the screen
+     however big the phone's text is set */
   .mcp-catalog-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 
   /* Security posture card: smaller gauge */
@@ -8990,7 +9003,7 @@ h2 + .te-part { margin-top:0; }
    Combined Integrations View
 ═══════════════════════════════════════════════════════════════ */
 .integrations-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:28px; }
-.integrations-stats { display:flex; align-items:center; gap:8px; margin:0 0 0 auto; font-family:var(--font-b); font-size:var(--text-sm); color:var(--text-muted); white-space:nowrap; }
+.integrations-stats { display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; margin:0 0 0 auto; font-family:var(--font-b); font-size:var(--text-sm); color:var(--text-muted); white-space:nowrap; }
 .integrations-stats:empty { display:none; }
 .intg-stat { display:inline-flex; align-items:center; gap:4px; }
 .intg-stat-num { font-weight:var(--fw-medium); color:var(--text); }
@@ -9022,7 +9035,7 @@ h2 + .te-part { margin-top:0; }
 /* ═══════════════════════════════════════════════════════════════
    MCP Catalog (Integrations view)
 ═══════════════════════════════════════════════════════════════ */
-.mcp-catalog-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
+.mcp-catalog-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap:12px; }
 .mcp-catalog-card {
   background:var(--panel-bg); border:var(--border-width) solid var(--border); border-radius:var(--radius);
   padding:14px; display:flex; flex-direction:column; gap:10px; transition:border-color .2s;
@@ -9047,6 +9060,7 @@ h2 + .te-part { margin-top:0; }
 .mcp-catalog-desc { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); }
 .mcp-catalog-tools { display:flex; flex-wrap:wrap; gap:4px; }
 .mcp-tool-pill {
+  max-width:100%; overflow-wrap:anywhere;
   font-family:var(--font-b); font-size:var(--text-3xs); letter-spacing:var(--tracking-normal);
   padding:2px 8px; border-radius:var(--radius);
   background:var(--bg-alt, var(--bg)); border:1px solid var(--border);
@@ -9092,7 +9106,7 @@ h2 + .te-part { margin-top:0; }
 .tool-pick-list { max-height:min(52vh, 460px); overflow:auto; border:1px solid var(--border); border-radius:calc(var(--radius) * .5); }
 .tool-pick-row { display:flex; align-items:flex-start; gap:10px; padding:8px 10px; border-bottom:1px solid var(--border); cursor:pointer; }
 .tool-pick-row:last-child { border-bottom:none; }
-.tool-pick-row input { margin-top:3px; flex-shrink:0; }
+.tool-pick-row input[type="checkbox"] { margin-top:2px; }
 .tool-pick-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .tool-pick-name { font-size:var(--text-sm); color:var(--text); }
 .tool-pick-desc { font-size:var(--text-xs); color:var(--text-muted); line-height:var(--lh-snug); overflow-wrap:anywhere; }
@@ -9104,7 +9118,6 @@ h2 + .te-part { margin-top:0; }
 .mcp-catalog-transport { font-size:var(--text-3xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); }
 
 @media (max-width:600px) {
-  .mcp-catalog-grid { grid-template-columns:1fr; }
   .vault-model-desc { min-height:0; } /* one card a row: nothing to line up with */
   /* A phone's list row: logo, name, docs and switch. */
   .vault-model-row :is(.vault-model-row-maker, .intg-list-desc, .vault-model-row-cost) { display:none; }
@@ -12986,6 +12999,16 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 .voice-option[aria-pressed="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
 :is([data-theme="nice"], [data-theme="nice-dark"]) .voice-option[aria-pressed="true"] { border-color:#a596ff; box-shadow:inset 0 0 0 1px #a596ff; }
 
+/* A phone on its side: the centerpiece takes what is left, not the buttons'
+   place under it, and Close stands over its corner. */
+@media (max-height:500px) {
+  .voice-head { position:absolute; top:0; right:0; z-index:2; }
+  .voice-stage { min-height:0; }
+  .voice-words { --said-lines:2; }
+  .voice-controls { padding:8px 16px 12px; }
+  .voice-picker { bottom:64px; max-height:calc(100% - 72px); }
+}
+
 /* The themed centerpiece, sized to the stage. It keeps that size while the
    user talks: their voice shows inside and around it, never as its size. */
 html.voice-on .jv-pp-reactor { width:var(--voice-core, min(620px, 85vmin)); height:var(--voice-core, min(620px, 85vmin)); }
@@ -13080,7 +13103,11 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 @media (hover:none) { .nc-menu-key, .mode-menu-key { display:none; } }
 .nc-menu-item.is-danger, .nc-menu-item.is-danger:hover, .nc-menu-item.is-danger:focus-visible { color:var(--color-error, #e5484d); }
 .nc-menu-empty { margin:0; padding:6px 12px; color:var(--text-muted); font-size:var(--text-sm); }
-.nc-thread { flex:1; min-height:0; overflow-y:auto; padding:24px 24px 8px; }
+/* Positioned, so the hidden pieces inside its messages (labels for a screen
+   reader, buttons shown on hover) scroll with them. Laid out against the page
+   they made it taller than the screen, and a phone's keyboard then pushed
+   the whole chat up. */
+.nc-thread { position:relative; flex:1; min-height:0; overflow-y:auto; padding:24px 24px 8px; }
 .nc-thread-inner { display:flex; flex-direction:column; gap:20px; max-width:760px; margin:0 auto; }
 .nc-msg { color:var(--text); font-size:var(--text-base); line-height:var(--lh-base); overflow-wrap:anywhere; }
 .nc-msg-user { align-self:flex-end; max-width:80%; }

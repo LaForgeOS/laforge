@@ -1052,6 +1052,17 @@ describe('NiceChatView', () => {
       el.querySelector('#nc-mic').click();
     });
 
+    it('names no key on a phone, where Enter makes a new line', () => {
+      const before = window.matchMedia;
+      window.matchMedia = (q) => ({ matches: q === '(pointer: coarse)', media: q, addEventListener() {}, removeEventListener() {} });
+      try {
+        mount('/');
+        el.querySelector('#nc-mic').click();
+        expect(el.querySelector('#nc-input').placeholder).toBe('Listening…');
+        el.querySelector('#nc-mic').click();
+      } finally { window.matchMedia = before; }
+    });
+
     it('starts on one press and ends on the next, leaving what was said in the box', () => {
       mount('/');
       const input = type('Hello');
@@ -1929,6 +1940,53 @@ describe('NiceChatView chat header and menu', () => {
       document.dispatchEvent(new Event('wheel'));
       expect(ro.on).toBe(false);
     } finally { globalThis.ResizeObserver = Real; }
+  });
+
+  describe('and the end of a chat', () => {
+    const Real = globalThis.ResizeObserver;
+    let watched, thread;
+    const start = () => {
+      watched = [];
+      globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; this.on = true; watched.push(this); } observe(el) { this.el = el; } disconnect() { this.on = false; } };
+      const { c } = seed();
+      mount('/chat/' + c.id, { id: c.id });
+      thread = el.querySelector('#nc-thread');
+      document.dispatchEvent(new Event('wheel'));   // past the hold it opened with
+      let top = 700;
+      Object.defineProperty(thread, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(thread, 'clientHeight', { configurable: true, writable: true, value: 300 });
+      Object.defineProperty(thread, 'scrollTop', { configurable: true, get: () => top, set: (v) => { top = Math.min(v, 1000 - thread.clientHeight); } });
+      return c;
+    };
+    const scrollTo = (at) => { thread.scrollTop = at; thread.dispatchEvent(new Event('scroll')); };
+    const resize = (h) => { thread.clientHeight = h; watched.filter(w => w.on && w.el === thread).forEach(w => w.fn([])); };
+    afterEach(() => { globalThis.ResizeObserver = Real; });
+
+    it('stays there when a keyboard takes room, unless the reader is further up', () => {
+      start();
+      scrollTo(700);
+      resize(120);
+      expect(thread.scrollTop).toBe(880);
+      scrollTo(200);
+      resize(60);
+      expect(thread.scrollTop).toBe(200);
+    });
+
+    it('watches one chat at a time', () => {
+      start();
+      const c = ChatStore.createChat({ title: 'Another' });
+      mount('/chat/' + c.id, { id: c.id });
+      expect(watched.filter(w => w.on && w.el && w.el.id === 'nc-thread').map(w => w.el)).toEqual([el.querySelector('#nc-thread')]);
+    });
+
+    it('goes there with what was just sent, however far up the reader was', async () => {
+      start();
+      scrollTo(0);
+      el.querySelector('#nc-input').value = 'And then?';
+      el.querySelector('#nc-prompt').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      expect(thread.scrollTop).toBe(700);
+      await settle();
+    });
   });
 
   it('starts a new chat from the New chat button at the header\'s right', () => {

@@ -356,15 +356,40 @@ const Utils = (() => {
     const soon = () => { clearTimeout(_settling); _settling = setTimeout(settlePage, 80); };
     document.addEventListener('focusout', soon);
     window.addEventListener('hashchange', soon);
+    _seeHeight();
+    window.addEventListener('resize', _seeHeight);
     const seen = window.visualViewport;
     if (!seen || !seen.addEventListener) return;
     seen.addEventListener('resize', soon);
+    seen.addEventListener('resize', _seeHeight);
     // is-lifted: the page stands pushed up behind the top of the screen, so
     // what is up there is drawn under the clock (app.css: .nc-greeting).
     const lifted = () => document.documentElement.classList.toggle('is-lifted', seen.scale < 1.01 && (seen.offsetTop > 1 || window.scrollY > 1));
     seen.addEventListener('resize', lifted);
     seen.addEventListener('scroll', lifted);
     window.addEventListener('scroll', lifted);
+  }
+
+  /* Whether a touch screen shows its own keyboard: it takes a good part of
+     the height the page had at this width before. A width first met while
+     something is being typed (the phone was turned) can't say, and counts
+     as one. A real keyboard beside a tablet leaves the page its height. */
+  const _tall = new Map();   // the page's width → the tallest it was
+  const _height = () => { const v = window.visualViewport; return v ? v.height * v.scale : window.innerHeight; };
+  function _seeHeight() {
+    const w = window.innerWidth, h = _height();
+    if (_tall.has(w) ? h > _tall.get(w) : !_typing()) _tall.set(w, h);
+  }
+  const _keysOnScreen = () => !(_tall.get(window.innerWidth) - _height() < 120);
+
+  /* Whether this key sends what was typed: Enter, but not with Shift and not
+     while an input method is choosing its characters. An on-screen keyboard
+     draws the key as a new line and has no Shift+Enter, so there it makes
+     one, and the round button sends. */
+  function enterSends(e) {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return false;
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    return !touch || e.metaKey || e.ctrlKey || !_keysOnScreen();
   }
 
   /* A dialog keeps the keyboard while it is up. Focus moves into the box,
@@ -459,5 +484,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, enterSends, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
 })();

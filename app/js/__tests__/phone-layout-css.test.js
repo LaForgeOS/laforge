@@ -90,3 +90,21 @@ describe('Page side margin on small phones', () => {
     expect(parseInt(picker.style.getPropertyValue('padding-right'), 10)).toBe(inset);
   });
 });
+
+describe('At the largest text a phone offers', () => {
+  const plain = (selector) => sheet.filter(r => r.selectorText === selector);
+  it('keeps the connector cards inside the page', () => {
+    const wide = plain('.mcp-catalog-grid').map(r => r.style.getPropertyValue('grid-template-columns')).filter(Boolean);
+    expect(wide.join()).toContain('min(100%, 280px)');
+    const phone = rulesIn('.mcp-catalog-grid', '(max-width:768px)').map(r => squash(r.style.getPropertyValue('grid-template-columns'))).filter(Boolean);
+    expect(phone).toEqual(['minmax(0,1fr)']);
+  });
+  it('hides the link for keyboards by its own height', () => {
+    const [skip] = plain('.skip-to-content');
+    expect(skip.style.getPropertyValue('transform')).toBe('translateY(-100%)');
+    expect(skip.style.getPropertyValue('top')).toMatch(/^0(px)?$/);
+  });
+  it('keeps what is hidden in a chat inside its scroll', () => {
+    expect(plain('.nc-thread').some(r => r.style.getPropertyValue('position') === 'relative')).toBe(true);
+  });
+});

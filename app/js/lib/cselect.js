@@ -168,7 +168,7 @@ const CSelect = (() => {
     const onKey = (e) => {
       if (!root.isConnected) return document.removeEventListener('keydown', onKey);
       if (menu.hidden) return;
-      if (e.key === 'Escape') { hide(); trigger.focus(); }
+      if (e.key === 'Escape') { e.preventDefault(); hide(); trigger.focus(); }
       else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         // Greyed options aren't pickable, so the arrows pass over them.

@@ -41,6 +41,13 @@ describe('CSelect', () => {
     expect(name()).toBe('Model B');
   });
 
+  it('takes Escape while it is open, so nothing behind it does too', () => {
+    const menu = mountAt(100);
+    const press = () => { const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); document.querySelector('#cs .bp-cselect-menu').dispatchEvent(e); return e.defaultPrevented; };
+    expect(press()).toBe(true);
+    expect(menu.hidden).toBe(true);
+  });
+
   // iOS sends no click for a tap on blank page: the press shuts it.
   it('shuts at a press outside it, and stays open at one inside', () => {
     const menu = mountAt(100);

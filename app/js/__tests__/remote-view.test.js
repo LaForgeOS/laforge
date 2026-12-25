@@ -551,6 +551,70 @@ describe('RemoteView.listen: pairing links', () => {
     expect(toasts()).toEqual(["Couldn't pair"]);
   });
 
+  it('takes the link that started the app once, however often Android hands it back', async () => {
+    State.set('user', { id: 'u1' });
+    launch = Promise.resolve({ url: link });
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(['Paired']);
+    // Days later, the code long run out and the computer unpaired: the app
+    // is started again, and is given the same link.
+    Remote.removePair(hosts()[0].id);
+    vi.advanceTimersByTime(86400000);
+    RemoteView.listen();
+    app.open({ url: link });   // it comes as an open event as well
+    await settle();
+    expect(toasts()).toEqual(['Paired']);
+    expect(hosts()).toEqual([]);
+    // One scanned while the app runs is a new try, and is told how it went.
+    vi.advanceTimersByTime(3000);
+    app.open({ url: link });
+    expect(toasts()).toEqual(['Paired', "Couldn't pair"]);
+    // And so is another code that starts it.
+    launch = Promise.resolve({ url: Remote.newPairing({ name: 'your Mac', userId: 'u1' }).link });
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(['Paired', "Couldn't pair", 'Paired']);
+  });
+
+  it('tries a code that failed again at the next start, and says nothing more once it has run out', async () => {
+    State.set('user', { id: 'someone-else' });
+    launch = Promise.resolve({ url: link });
+    RemoteView.listen();
+    await settle();
+    expect(Notify.send.mock.calls[0][0].message).toContain('a different La Forge account');
+    // They sign in with the right account, and scan it with the app closed.
+    State.set('user', { id: 'u1' });
+    vi.advanceTimersByTime(20000);
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair", 'Paired']);
+    // One that never paired is not told again and again that it is too old.
+    State.set('user', { id: 'someone-else' });
+    const other = Remote.newPairing({ name: 'your PC', userId: 'u1' }).link;
+    launch = Promise.resolve({ url: other });
+    RemoteView.listen();
+    await settle();
+    vi.advanceTimersByTime(86400000);
+    RemoteView.listen();
+    app.open({ url: other });
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair", 'Paired', "Couldn't pair"]);
+  });
+
+  it('takes it again after a start with nobody signed in', async () => {
+    State.set('user', null);
+    launch = Promise.resolve({ url: link });
+    RemoteView.listen();
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair"]);
+    State.set('user', { id: 'u1' });
+    vi.advanceTimersByTime(3000);
+    RemoteView.listen();   // the page loads again, signed in
+    await settle();
+    expect(toasts()).toEqual(["Couldn't pair", 'Paired']);
+  });
+
   it('refuses a link that names no account, which the app never makes', () => {
     State.set('user', { id: 'u1' });
     const made = Remote.newPairing({ name: "Someone else's computer", userId: '' }).link;

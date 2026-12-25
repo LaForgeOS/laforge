@@ -14,6 +14,7 @@ import { SIZES, onlyAt } from './devices.js';
  *     or spills sideways,
  *   - a turn that goes wrong says why, and keeps saying it while it listens,
  *   - on a phone, the centerpiece goes with the page when the menu slides it,
+ *   - on a phone on its side, the controls are still on screen,
  *   - nothing on the page throws.
  */
 
@@ -138,3 +139,30 @@ for (const [size, device] of Object.entries(SIZES)) {
     });
   });
 }
+
+test.describe('voice screen, a phone on its side', () => {
+  test.use(SIZES.phone);
+  test('keeps its words and controls on screen, whole', async ({ page }) => {
+    onlyAt('phone');
+    await openVoice(page);
+    for (const viewport of [{ width: 923, height: 411 }, { width: 844, height: 390 }, { width: 667, height: 320 }]) {
+      await page.setViewportSize(viewport);
+      for (const theme of ['nice-dark', '16bit', 'jarvis']) {
+        await go(page, '#/', theme);
+        await go(page, '#/voice');
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
+        await entered(page);
+        await say(page, 'where does the launch site stand');
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'thinking');
+        await page.evaluate((t) => window.__answer({ text: t }), LONG);
+        await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'speaking');
+        const l = await look(page);
+        const where = `${theme} ${viewport.width}x${viewport.height} ${JSON.stringify(l)}`;
+        expect(l.centred && l.inside && l.fits && l.still, where).toBe(true);
+        expect(l.stage[3], where).toBeGreaterThanOrEqual(40);
+        for (const part of ['.voice-words', '.voice-controls', '.voice-close']) await expect(page.locator(part), where).toBeInViewport({ ratio: 1 });
+        await page.evaluate(() => CoreVoice.stop());
+      }
+    }
+  });
+});

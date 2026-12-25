@@ -271,7 +271,7 @@ const NiceChatView = (() => {
       }
       if (_focusChat && _route.kind === 'chat' && _route.id === _focusChat) {
         _focusChat = null;
-        const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+        const touch = _touch();
         if (!touch) _el.querySelector('#nc-input')?.focus({ preventScroll: true });
       }
       return;
@@ -362,6 +362,7 @@ const NiceChatView = (() => {
     if (side) _mountSide();
     if ((side || _route.conductor) && typeof Resizer !== 'undefined') Resizer.sync(_el);
     if (_route.kind === 'chat') { _scrollToEnd(); _holdEnd(); }
+    _keepEnd();
   }
 
   function _homeHTML() {
@@ -1863,6 +1864,7 @@ const NiceChatView = (() => {
   }
 
   /* ── Wiring ── */
+  const _touch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   function _wire() {
     const pfile = _el.querySelector('#nc-pfile');
     pfile?.addEventListener('change', () => { const list = [...pfile.files]; pfile.value = ''; _addProjectFiles(list); });
@@ -1886,7 +1888,7 @@ const NiceChatView = (() => {
     _grow(input);
     form.addEventListener('submit', (e) => { e.preventDefault(); _submit(); });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _submit(); }
+      if (Utils.enterSends(e)) { e.preventDefault(); _submit(); }
       // Escape ends a recording and keeps what was said in the box.
       else if (e.key === 'Escape' && _rec) { e.preventDefault(); e.stopPropagation(); _stopRec(); }
     });
@@ -1969,7 +1971,7 @@ const NiceChatView = (() => {
     _autofocus = false;
     // A phone or tablet would open its keyboard over the page before the
     // person has asked for it, so only a mouse-and-keyboard screen focuses.
-    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const touch = _touch();
     if (first && !typing && !touch && (_route.kind !== 'chat' || !ChatStore.messages(_route.id).length)) input.focus({ preventScroll: true });
   }
 
@@ -2049,7 +2051,7 @@ const NiceChatView = (() => {
     // Editing a sent message: Enter sends it, Shift+Enter starts a line,
     // Escape puts the edit away.
     if (e.target && e.target.classList && e.target.classList.contains('nc-edit-text')) {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); _resend(); }
+      if (Utils.enterSends(e)) { e.preventDefault(); _resend(); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _endEdit(); }
       return;
     }
@@ -2256,7 +2258,8 @@ const NiceChatView = (() => {
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
 
-  const LISTENING = 'Listening… press Enter to send';
+  // A touch screen shows no Enter to press while it listens.
+  const _listening = () => (_touch() ? 'Listening…' : 'Listening… press Enter to send');
   const WAVE_BARS = 18;   // the latest levels, oldest first
   const WAVE_EVERY = 70;  // ms between levels
 
@@ -2275,7 +2278,7 @@ const NiceChatView = (() => {
     if (wave) { wave.hidden = !on; _paintWave(on ? _rec.levels : null); }
     const box = _el && _el.querySelector('#nc-input');
     if (!box) return;
-    const says = on && _rec.wait ? _rec.wait : LISTENING;
+    const says = on && _rec.wait ? _rec.wait : _listening();
     if (on) { if (box.dataset.placeholder == null) box.dataset.placeholder = box.placeholder; box.placeholder = says; }
     else if (box.dataset.placeholder != null) { box.placeholder = box.dataset.placeholder; delete box.dataset.placeholder; }
   }
@@ -2387,7 +2390,7 @@ const NiceChatView = (() => {
       if (live) _rec = null;
       _markRec();
       // Back to the box, but not on a touch screen, where it pops the keyboard.
-      const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+      const touch = _touch();
       if (!touch) _el?.querySelector('#nc-input')?.focus({ preventScroll: true });
       // Ended by Enter or Send: its last words are in the box now, so it goes.
       if (live && rec.send) _submit();
@@ -2424,7 +2427,7 @@ const NiceChatView = (() => {
     _markRec();
     _startWave(rec);
     // The box takes the keys while it listens: Enter sends, Escape ends.
-    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const touch = _touch();
     if (!touch) input.focus({ preventScroll: true });
   }
 
@@ -2458,6 +2461,29 @@ const NiceChatView = (() => {
   function _scrollToEnd() {
     const t = _el && _el.querySelector('#nc-thread');
     if (t) t.scrollTop = t.scrollHeight;
+  }
+  const _nearEnd = (t) => t.scrollHeight - t.scrollTop - t.clientHeight < 80;
+
+  /* At its end, a chat stays there when it is left less room: a phone's
+     keyboard comes up, or the message box grows by a line. Its last lines
+     went under the box, and with them the reply being written. */
+  let _room = null;
+  function _keepEnd() {
+    if (_room) _room.disconnect();
+    _room = null;
+    const t = _el && _el.querySelector('#nc-thread');
+    if (!t || typeof ResizeObserver === 'undefined') return;
+    let atEnd = true;
+    t.addEventListener('scroll', () => { atEnd = _nearEnd(t); }, { passive: true });
+    _room = new ResizeObserver(() => { if (atEnd) t.scrollTop = t.scrollHeight; });
+    _room.observe(t);
+  }
+
+  // What was just sent shows, wherever the reader had scrolled to.
+  function _showSent(chatId) {
+    if (!_route || _route.kind !== 'chat' || _route.id !== chatId) return;
+    _scrollToEnd();
+    _holdEnd();
   }
 
   /* A chat opens at its end, then grows as its font arrives, and its last
@@ -2569,7 +2595,7 @@ const NiceChatView = (() => {
     const inner = _el.querySelector('.nc-thread-inner');
     const thread = _el.querySelector('#nc-thread');
     if (!chat || !inner || !thread) { _paint(); return; }
-    const atEnd = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+    const atEnd = _nearEnd(thread);
     _patchMessages(inner, chat);
     if (inner.children.length) thread.querySelector('.nc-conductor-hint')?.remove();
     const title = _el.querySelector('.nc-head h1');
@@ -2733,6 +2759,7 @@ const NiceChatView = (() => {
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
     if (sent && files.length) _keepFiles(chatId, sent.id, files);
     _reply(chatId, model, null);
+    _showSent(chatId);
     if (_route.kind !== 'chat') Router.navigate('#/chat/' + encodeURIComponent(chatId));
   }
 
@@ -3923,6 +3950,7 @@ const NiceChatView = (() => {
     _editing = null;
     if (!ChatStore.rewriteMessage(chatId, id, text)) return;
     _reply(chatId, model, null);
+    _showSent(chatId);
   }
 
   async function _retry(chatId, replyId) {

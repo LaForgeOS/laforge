@@ -8,7 +8,10 @@
  *   - it can ask for the microphone, for voice and dictation,
  *   - Google and GitHub sign-in has its plugin (WebAuth), registered on the
  *     web view, under the name the page calls,
- *   - its version and build number come from the release workflow.
+ *   - its version and build number come from the release workflow,
+ *   - it is told when the connection goes and comes back,
+ *   - it starts dark, with no white behind the page, and starts the page
+ *     again when Android ends it.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
@@ -74,6 +77,24 @@ describe('The Android app', () => {
     const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
     expect(main.indexOf('registerPlugin(SaveFilePlugin.class);')).toBeGreaterThan(-1);
     expect(main.indexOf('registerPlugin(SaveFilePlugin.class);')).toBeLessThan(main.indexOf('super.onCreate'));
+  });
+
+  it('may see whether there is a connection, or the page is never told', () => {
+    expect(read(`${ANDROID}/src/main/AndroidManifest.xml`)).toContain('<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />');
+  });
+
+  it('starts on one dark colour, behind the mark and behind the page', () => {
+    expect(read(`${ANDROID}/src/main/res/values/colors.xml`)).toContain('<color name="start">#080808</color>');
+    const styles = read(`${ANDROID}/src/main/res/values/styles.xml`);
+    const style = (name) => styles.slice(styles.indexOf(`<style name="${name}"`), styles.indexOf('</style>', styles.indexOf(`<style name="${name}"`)));
+    expect(style('AppTheme.NoActionBar')).toContain('<item name="android:windowBackground">@color/start</item>');
+    expect(style('AppTheme.NoActionBarLaunch')).toContain('<item name="windowSplashScreenBackground">@color/start</item>');
+  });
+
+  it('starts the page again when Android ends it, instead of closing', () => {
+    const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
+    expect(main).toContain('bridge.addWebViewListener(new PageLost());');
+    expect(main).toMatch(/onRenderProcessGone\(WebView webView, RenderProcessGoneDetail detail\) \{\s+recreate\(\);\s+return true;/);
   });
 
   it('takes its version and build number from the release workflow', () => {

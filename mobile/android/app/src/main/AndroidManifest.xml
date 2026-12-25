@@ -48,6 +48,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether there is a connection: without this the page is never told
+         that it went or came back. Android asks the person nothing. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Voice and dictation: the page asks for the microphone, and Android
          asks the person the first time. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What the app starts on, until its page is drawn: NICE Dark's own background. -->
+    <color name="start">#080808</color>
+</resources>

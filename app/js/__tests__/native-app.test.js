@@ -180,3 +180,86 @@ describe('NativeApp.matchBars', () => {
     expect(block).toContain("document.addEventListener('nice:theme-change', NativeApp.matchBars);");
   });
 });
+
+// Android's Back, which the web view alone takes as "one page back".
+describe('NativeApp.followBack', () => {
+  let press, app, back;
+  beforeEach(() => {
+    app = { addListener: vi.fn((name, fn) => { if (name === 'backButton') press = fn; }), minimizeApp: vi.fn(async () => {}) };
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { App: app } };
+    back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    press = null;
+    NativeApp.followBack();
+  });
+  afterEach(() => { delete window.Capacitor; document.body.innerHTML = ''; back.mockRestore(); });
+  const shown = (node) => { node.getClientRects = () => [{}]; return node; };
+
+  it('goes a page back, and leaves the app from the first page', () => {
+    press({ canGoBack: true });
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(app.minimizeApp).not.toHaveBeenCalled();
+    press({ canGoBack: false });
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(app.minimizeApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes what is open first, and goes nowhere', () => {
+    let open = true;
+    const shut = (e) => { if (e.key === 'Escape' && open) { e.preventDefault(); open = false; } };
+    document.addEventListener('keydown', shut);
+    press({ canGoBack: true });
+    expect(open).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+    press({ canGoBack: true });
+    expect(back).toHaveBeenCalledTimes(1);
+    document.removeEventListener('keydown', shut);
+  });
+
+  it('asks a menu that only listens to itself, the last opened first', () => {
+    document.body.innerHTML = '<div role="menu" id="under"></div><div role="menu" id="hidden"></div><div role="menu" id="over"></div>';
+    const seen = [];
+    for (const id of ['under', 'hidden', 'over']) document.getElementById(id).addEventListener('keydown', (e) => { seen.push(id); e.preventDefault(); });
+    shown(document.getElementById('under')); shown(document.getElementById('over'));
+    press({ canGoBack: true });
+    expect(seen).toEqual(['over']);
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it('closes the browser\'s own window as the browser would, and leaves one that says no', () => {
+    document.body.innerHTML = '<dialog id="under" open></dialog><dialog id="over" open></dialog>';
+    const [under, over] = document.querySelectorAll('dialog');
+    under.close = vi.fn(); over.close = vi.fn(() => over.removeAttribute('open'));
+    press({ canGoBack: true });
+    expect(over.close).toHaveBeenCalledTimes(1);
+    expect(under.close).not.toHaveBeenCalled();
+    under.addEventListener('cancel', (e) => e.preventDefault());   // it is busy
+    press({ canGoBack: true });
+    expect(under.close).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it('closes the panel that covers a chat on a phone, and leaves one beside it', () => {
+    document.body.innerHTML = '<aside class="nc-side" style="position:absolute"><button data-act="artifact-close"></button></aside>';
+    const click = vi.fn();
+    document.querySelector('button').addEventListener('click', click);
+    press({ canGoBack: true });
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(back).not.toHaveBeenCalled();
+    document.querySelector('.nc-side').style.position = 'relative';
+    press({ canGoBack: true });
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it('listens in the Android app only, from the start', () => {
+    app.addListener.mockClear();
+    window.Capacitor.getPlatform = () => 'ios';
+    NativeApp.followBack();
+    delete window.Capacitor;
+    NativeApp.followBack();
+    expect(app.addListener).not.toHaveBeenCalled();
+    const nice = readFileSync(resolve(here, '../nice.js'), 'utf-8');
+    const block = nice.slice(nice.indexOf("classList.add('native-app'"), nice.indexOf('_bannerStack();', nice.indexOf("classList.add('native-app'")));
+    expect(block).toContain('NativeApp.followBack();');
+  });
+});

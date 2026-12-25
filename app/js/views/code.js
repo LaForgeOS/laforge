@@ -688,7 +688,7 @@ ${_esc(_draft)}</textarea>
       input.focus();
     });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!_busyNow()) _send(); }
+      if (Utils.enterSends(e)) { e.preventDefault(); if (!_busyNow()) _send(); }
       // Escape stops the turn, as the stop button does.
       // (Not while an input method is composing: there Escape cancels its candidates.)
       else if (e.key === 'Escape' && !e.isComposing && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
