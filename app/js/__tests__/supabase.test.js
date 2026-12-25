@@ -3,7 +3,7 @@
  * Tests retry logic, null-safety, db helpers, auth helpers, and edge functions.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -327,5 +327,73 @@ describe('SB.pkceClient (desktop sign-in in the browser)', () => {
     expect(opts.auth.storageKey).not.toBe('nice-auth');
     // The app's own client keeps its flow: email links and the website are unchanged.
     expect(SB.client).not.toBe(pk);
+  });
+});
+
+// One request the server took and never answered held up everything behind
+// it: no chat went to the account again until the page was reloaded.
+describe('a request nobody answers', () => {
+  const real = globalThis.fetch;
+  let base, ask;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    globalThis.fetch = vi.fn((url, init = {}) => new Promise((_, no) => {
+      if (init.signal) init.signal.addEventListener('abort', () => no(Object.assign(new Error('signal is aborted'), { name: 'AbortError' })));
+    }));
+    loadScriptGlobal('lib/supabase.js');
+    SB.client; // made now, with the app's own options
+    const [url, , opts] = supabase.createClient.mock.calls[0];
+    base = url;
+    ask = (opts.global && opts.global.fetch) || ((...a) => fetch(...a));
+  });
+  afterEach(() => { vi.useRealTimers(); globalThis.fetch = real; });
+  const watch = (path, init) => {
+    let now = 'waiting';
+    ask(base + path, init).then(() => { now = 'answered'; }, (e) => { now = e.name; });
+    return () => now;
+  };
+
+  it('is given up after half a minute, for the tables and the files', async () => {
+    const all = [
+      watch('/rest/v1/chat_schedules?select=*', { method: 'GET' }),
+      watch('/rest/v1/chat_sync_items', { method: 'POST', body: '[{"kind":"chat"}]' }),
+      watch('/storage/v1/object/list/chat-files', { method: 'POST', body: '{"limit":100}' }),
+    ];
+    await vi.advanceTimersByTimeAsync(25000);
+    expect(all.map(f => f())).toEqual(['waiting', 'waiting', 'waiting']);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(all.map(f => f())).toEqual(['AbortError', 'AbortError', 'AbortError']);
+  });
+
+  it('gets longer when it sends a lot, which a slow line needs, and still ends', async () => {
+    const chat = watch('/rest/v1/chat_sync_items', { method: 'POST', body: 'x'.repeat(4900000) });
+    const form = new FormData(); form.append('', new Blob(['x'.repeat(4900000)]));
+    const picture = watch('/storage/v1/object/chat-files/u/a.0.json', { method: 'POST', body: form });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect([chat(), picture()]).toEqual(['waiting', 'waiting']);
+    await vi.advanceTimersByTimeAsync(600000);
+    expect([chat(), picture()]).toEqual(['AbortError', 'AbortError']);
+  });
+
+  it('leaves alone what may take long: signing in, and functions, which run models', async () => {
+    const all = [watch('/auth/v1/token?grant_type=password', { method: 'POST', body: '{}' }), watch('/functions/v1/nice-ai', { method: 'POST', body: '{}' })];
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(all.map(f => f())).toEqual(['waiting', 'waiting']);
+  });
+
+  it('stops counting once the answer begins, however long it is to read', async () => {
+    let signal;
+    globalThis.fetch = vi.fn(async (url, init) => { signal = init.signal; return new Response('[]'); });
+    await ask(base + '/rest/v1/chat_sync_items?select=*', { method: 'GET' });
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(signal.aborted).toBe(false);
+  });
+
+  it('ends when its caller ends it, too', async () => {
+    const stop = new AbortController();
+    const one = watch('/rest/v1/chat_schedules', { method: 'GET', signal: stop.signal });
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(one()).toBe('AbortError');
   });
 });

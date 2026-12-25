@@ -52,6 +52,21 @@ const SB = (() => {
     } catch { return null; }
   }
 
+  /* How the client asks for tables and files. A request that was taken and
+     never answered would be waited for without end, and all that waits for
+     it with it: a round of sync, a switch. It is given up after half a
+     minute, or later when it sends a lot. Signing in, and functions, which
+     run models, take the time they need. */
+  function _fetch(url, init = {}) {
+    if (init.signal || !/\/(rest|storage)\/v1\//.test(url)) return fetch(url, init);
+    const body = init.body;
+    const size = typeof body === 'string' ? body.length
+      : body && body.values ? [...body.values()].reduce((n, v) => n + (v.size || 0), 0) : 0;
+    const end = new AbortController();
+    const timer = setTimeout(() => end.abort(), 30000 + size / 30); // 30 KB a second
+    return fetch(url, { ...init, signal: end.signal }).finally(() => clearTimeout(timer));
+  }
+
   function client() {
     if (!_client && typeof supabase !== 'undefined') {
       _client = supabase.createClient(URL, KEY, {
@@ -61,6 +76,7 @@ const SB = (() => {
           autoRefreshToken: true,
           detectSessionInUrl: true,
         },
+        global: { fetch: _fetch },
       });
       // A password-reset link lands the user back in the app with a recovery
       // token in the URL; Supabase parses it and emits PASSWORD_RECOVERY. Surface
