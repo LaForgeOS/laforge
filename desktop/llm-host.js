@@ -1082,9 +1082,10 @@ async function chat(fetchFn, store, request, endpoints, { signal } = {}) {
 
 /* Some models write their thinking into the reply, as <think>…</think>
    before the answer. The makers' own servers keep it apart; one of the
-   user's own may pass it on. One never closed is left: the answer may be
-   in it. */
-const THINKING = /^\s*<think>[\s\S]*?<\/think>\s*/;
+   user's own may pass it on, or only its end, when the first tag was put
+   in what the model was asked (vLLM). One never closed is left: the answer
+   may be in it. */
+const THINKING = /^(?:\s*<think>[\s\S]*?<\/think>|(?:(?!<think>)[\s\S])*?\n<\/think>(?=\n))\s*/;
 const _mayThink = (start) => { const t = start.trimStart(); return t.startsWith('<think>') ? !t.includes('</think>') : '<think>'.startsWith(t); };
 
 async function _plainChat(fetchFn, p, auth, model, body) {
@@ -1245,6 +1246,8 @@ async function _readStream(kind, res, { onText, signal, label, key, model, custo
   if (!finished) cut();
   // It ended while it still waited.
   if (start) { const rest = start.replace(THINKING, ''); start = null; add(rest); }
+  // Thinking that only its end gave away was shown as it came; it is not kept.
+  if (custom) text = text.replace(THINKING, '');
   const max = stop === 'max_tokens' || stop === 'length' || stop === 'MAX_TOKENS';
   return { content: text ? [{ type: 'text', text }] : [], stop_reason: max ? 'max_tokens' : 'end_turn', usage: { input_tokens: inTok, output_tokens: outTok }, model: version || model };
 }
