@@ -1048,6 +1048,8 @@ const NICE = (() => {
     // The phone drawer closes on an outside tap; the docked sidebar stays.
     document.addEventListener('click', (e) => {
       if (!_isMobile() || !sidebar.classList.contains('open')) return;
+      // New project opened it, with this same tap, to be named in it.
+      if (_renaming) return;
       // Asked of the tap's path, not of where its target is now: a tap that
       // redraws the list (+, or folding a group) has taken its button away.
       if (e.composedPath().includes(sidebar)) return;
@@ -1303,11 +1305,11 @@ const NICE = (() => {
     const item = conductor ? {} : kind === 'project' ? ChatStore.project(id) : ChatStore.chat(id);
     if (!row || !item) { _renaming = null; return; }
     _renaming = { kind, id };
-    // On a phone the closed menu is off screen and out of reach (New
-    // project on the chat page starts a naming there). Open it for the
-    // naming and close it after, so the name is typed where it can be seen.
+    // In a closed sidebar the box is out of sight and can't take the cursor
+    // (New project on the chat page starts a naming there). It opens for the
+    // naming and closes after it.
     const side = document.getElementById('app-sidebar');
-    const opened = !!side && _isMobile() && !side.classList.contains('open');
+    const opened = !!side && !side.classList.contains('open');
     if (opened) side.classList.add('open');
     row.classList.add('is-renaming');
     const input = document.createElement('input');
@@ -1340,6 +1342,8 @@ const NICE = (() => {
     input.addEventListener('blur', () => finish(true));
     input.focus();
     input.select();
+    // A box nobody can type in would hold the list as it is for good.
+    if (document.activeElement !== input) finish(false);
   }
 
   async function _chatAction(kind, act, id) {
@@ -1566,6 +1570,7 @@ const NICE = (() => {
         const d = e.detail || {};
         if (_sidebarMode !== 'nice' || !d.id) return;
         _renaming = { kind: d.kind, id: d.id };
+        if (d.kind === 'project') _setFolded('projects', false);
         _renderSidebarChats();
       });
     }

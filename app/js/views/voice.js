@@ -119,6 +119,7 @@ const VoiceView = (() => {
         <div class="voice-picker" id="voice-picker" role="dialog" aria-label="Choose ${_attr(name)}'s voice" hidden></div>
       </div>`;
 
+    _mark('off');
     if (own) {
       CoreReactor.paint();
       CoreReactor.setVisible(true);
@@ -191,7 +192,7 @@ const VoiceView = (() => {
       const ok = _signedIn();
       _say(ok ? '' : ERRORS['signed-out']);
       _showStart(true);
-      if (ok) el.querySelector('.voice-view').dataset.state = 'ready';
+      if (ok) _mark('ready');
     };
     // Opened by its address, this is drawn before the account is known, and
     // nobody has pressed anything.
@@ -309,10 +310,14 @@ const VoiceView = (() => {
     if (!ok) _showStart(true);
   }
 
+  // On the page's root too, for the theme's core, which is drawn outside this view.
+  function _mark(state) {
+    _el.querySelector('.voice-view').dataset.state = document.documentElement.dataset.voice = state;
+  }
+
   function _onState(state) {
-    const root = _el && _el.querySelector('.voice-view');
-    if (!root) return;
-    root.dataset.state = state;
+    if (!_el || !_el.querySelector('.voice-view')) return;
+    _mark(state);
     // A new turn clears the last one's words as the user starts speaking.
     if (state === 'listening') _text('#voice-heard', '');
     if (state === 'thinking') _text('#voice-said', '');
@@ -506,6 +511,7 @@ const VoiceView = (() => {
     if (typeof CoreReactor !== 'undefined') CoreReactor.setVisible(false);
     const root = document.documentElement;
     root.classList.remove('voice-on');
+    delete root.dataset.voice;
     root.style.removeProperty('--reactor-x');
     root.style.removeProperty('--reactor-y');
     root.style.removeProperty('--voice-core');

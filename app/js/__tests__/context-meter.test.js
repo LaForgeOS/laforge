@@ -64,6 +64,12 @@ describe('ContextMeter levels and words', () => {
     expect(ContextMeter.label({ used: 1200, window: 1048576, ratio: 1200 / 1048576, exact: false })).toBe('Context under 1% full · about 1.2k of 1.05M tokens');
   });
 
+  it('says when older messages are left out', () => {
+    withWindow();
+    const m = ContextMeter.measure({ model: 'm', draft: draft('c'.repeat(400)), left: true });
+    expect(ContextMeter.label(m)).toBe('Context under 1% full, older messages left out \u00b7 about 100 of 400k tokens');
+  });
+
   it('shortens counts', () => {
     expect([999, 1234, 12345, 375000, 1000000, 1048576, 10000000].map(ContextMeter.short)).toEqual(['999', '1.2k', '12k', '375k', '1M', '1.05M', '10M']);
   });

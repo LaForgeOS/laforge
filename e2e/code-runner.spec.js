@@ -10,7 +10,10 @@ import { join } from 'path';
  *   - code works out a figure from a CSV file it reads whole,
  *   - it can't read La Forge's storage or reach the network,
  *   - a run that never ends is stopped, and the next run still works,
- *   - an error says what went wrong, not the worker's stack.
+ *   - an error says what went wrong, not the worker's stack,
+ *   - a CSV file is read as it was written: ZIP codes and order numbers keep
+ *     every digit, and Excel's semicolons part the columns,
+ *   - a long print is cut, not dropped.
  */
 function policy(path) {
   const lines = readFileSync(join(__dirname, '..', '_headers'), 'utf8').split('\n');
@@ -45,7 +48,10 @@ test('runs code on a file in a sandbox with no storage or network', async ({ pag
     const after = await CodeRunner.run('return 6 * 7', {});
     const bad = await CodeRunner.run('csv("missing.csv")', { 'a.csv': 'x' });
     const ref = await CodeRunner.run('const a = 1;\nreturn a + nope;', {});
-    return { sum, reach, loop, after, bad, ref };
+    const ids = await CodeRunner.run('return csv("ids.csv")[0];', { 'ids.csv': 'zip,order,phone,code,price,small\n02139,9007199254740993,0612345678,12e5,-12.50,1.5e-7' });
+    const euro = await CodeRunner.run('return csv("eu.csv");', { 'eu.csv': 'Name;"Preis, netto";Ort\r\nM\u00fcller;12,50;K\u00f6ln\r\n' });
+    const long = await CodeRunner.run('console.log("x".repeat(30000)); console.log("after"); return 1;', {});
+    return { sum, reach, loop, after, bad, ref, ids, euro, long };
   }, rows);
   expect(r.sum.output).toBe('rows 5000');
   expect(JSON.parse(r.sum.result)).toEqual({ York: 6250000, Leeds: 6252500 });
@@ -62,4 +68,7 @@ test('runs code on a file in a sandbox with no storage or network', async ({ pag
   expect(r.bad.error).toMatch(/^Error: No file named missing\.csv\. Files: a\.csv( \(line 1\))?$/);
   expect(r.ref.error).toMatch(/^ReferenceError: .*nope.*?( \(line 2\))?$/);
   expect(r.ref.error).not.toContain('data:');
+  expect(JSON.parse(r.ids.result)).toEqual({ zip: '02139', order: '9007199254740993', phone: '0612345678', code: '12e5', price: -12.5, small: 1.5e-7 });
+  expect(JSON.parse(r.euro.result)).toEqual([{ Name: 'M\u00fcller', 'Preis, netto': '12,50', Ort: 'K\u00f6ln' }]);
+  expect([r.long.output.length, r.long.cut]).toEqual([20000, true]);
 });
