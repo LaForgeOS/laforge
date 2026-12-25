@@ -10,7 +10,8 @@ import { onlyAt } from './devices.js';
  *   - on a phone the closed menu cannot be tabbed into, the page under the
  *     open menu cannot either, and Escape closes the menu,
  *   - a new project is named in the sidebar, which opens for the naming
- *     where it is closed, on a phone as on a computer.
+ *     where it is closed, on a phone as on a computer,
+ *   - a control shows that the keyboard is on it.
  */
 
 const ready = (page) => page.waitForFunction(() => typeof NICE !== 'undefined' && !!document.querySelector('#app-view > *'), null, { timeout: 30000 });
@@ -259,4 +260,64 @@ test('on a phone the theme cards are stacked, one to a row, the width of the pag
       };
     })).toEqual({ rows: 12, cards: 12, fill: true, scrollsSideways: false });
   }
+});
+
+/** How many pixels in and around a control change by 3 to 1 or more, the least that shows, when the keyboard comes to it. */
+async function ring(page, selector) {
+  const el = page.locator(selector).first();
+  await el.waitFor({ state: 'attached' });
+  const clip = await el.evaluate((e) => {
+    const box = e.closest('label') || e;
+    box.scrollIntoView({ block: 'center' });
+    const r = box.getBoundingClientRect(), x = Math.max(0, r.x - 8), y = Math.max(0, r.y - 8);
+    return { x, y, width: r.right + 8 - x, height: r.bottom + 8 - y };
+  });
+  const shot = async () => (await page.screenshot({ clip, scale: 'css' })).toString('base64');
+  await page.keyboard.press('Shift');
+  await el.focus();
+  await page.waitForTimeout(100);
+  const on = await shot();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(100);
+  const off = await shot();
+  return page.evaluate(async (shots) => {
+    const [a, b] = await Promise.all(shots.map(async (png) => {
+      const img = new Image(), c = document.createElement('canvas'), x = c.getContext('2d');
+      img.src = 'data:image/png;base64,' + png;
+      await img.decode();
+      [c.width, c.height] = [img.width, img.height];
+      x.drawImage(img, 0, 0);
+      return x.getImageData(0, 0, c.width, c.height).data;
+    }));
+    const light = (d, i) => [0.2126, 0.7152, 0.0722].reduce((n, w, k) => { const v = d[i + k] / 255; return n + w * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0.05);
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) { const x = light(a, i), y = light(b, i); if (Math.max(x, y) / Math.min(x, y) >= 3) n++; }
+    return n;
+  }, [off, on]);
+}
+
+test('every kind of control shows that the keyboard is on it', async ({ page }) => {
+  onlyAt('desktop');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.goto('./#/');
+  await ready(page);
+  await page.evaluate(() => { State.set('user', { id: 'keys-e2e', email: 'keys@e2e.test' }); State.set('guestMode', false); });
+  // The ring itself, not the name that comes up beside some buttons.
+  await page.addStyleTag({ content: '.side-tip { display:none !important; }' });
+  const hidden = [];
+  for (const [theme, hash, ...controls] of [
+    ['nice-dark', '#/settings', '#set-high-contrast'],
+    ['nice-dark', '#/models', '.vault-kind [aria-pressed="true"]', '.vault-toggle input:not(:disabled)'],
+    ['nice-dark', '#/', '#nc-model .bp-cselect-trigger', '#side-search', '.nc-cta'],
+    ['rx-78-2', '#/settings', '#btn-export-data', '#side-search', '#side-more-btn', '#set-high-contrast'],
+    ['office', '#/settings', '#side-search', '#side-more-btn'],
+    ['lcars', '#/settings', '#side-search', '#side-more-btn'],
+  ]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await setTheme(page, theme);
+    for (const c of controls) if (await ring(page, c) < 40) hidden.push(`${theme} ${c}`);
+  }
+  expect(hidden).toEqual([]);
 });
