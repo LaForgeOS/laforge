@@ -50,18 +50,21 @@ const ToolRegistry = (() => {
   // the scheduled-chats function's too (laforge-functions _shared/scheduled-chat.ts),
   // so a chat asks first about every tool a scheduled chat leaves out.
   const WRITE_WORDS = new Set([
-    'accept', 'activate', 'add', 'append', 'apply', 'approve', 'archive', 'assign', 'attach', 'ban', 'book',
-    'cancel', 'change', 'charge', 'clear', 'close', 'complete', 'configure', 'confirm', 'connect', 'convert',
-    'copy', 'create', 'deactivate', 'decline', 'delete', 'deploy', 'destroy', 'detach', 'disable', 'disconnect',
-    'dismiss', 'draft', 'drop', 'duplicate', 'edit', 'enable', 'execute', 'finalize', 'fork', 'forward',
-    'grant', 'hide', 'import', 'insert', 'install', 'invite', 'invoke', 'lock', 'manage', 'mark', 'merge',
-    'modify', 'move', 'mute', 'mutate', 'mutation', 'notify', 'pause', 'pay', 'patch', 'pin', 'post',
-    'override', 'publish', 'purchase', 'purge', 'push', 'put', 'react', 'recover', 'redo', 'refund', 'register', 'reject', 'remove', 'rename',
-    'reopen', 'reorder', 'replace', 'reply', 'rerun', 'reset', 'resolve', 'respond', 'restart', 'restore',
-    'resume', 'retry', 'revert', 'revoke', 'rollback', 'rotate', 'run', 'save', 'schedule', 'send', 'set', 'share',
-    'snooze', 'star', 'start', 'stop', 'submit', 'subscribe', 'suspend', 'switch', 'sync', 'toggle', 'transfer',
-    'transition', 'trash', 'trigger', 'unarchive', 'unassign', 'undo', 'uninstall', 'unlabel', 'unlock', 'unmute',
-    'unpin', 'unpublish', 'unstar', 'unsubscribe', 'untrash', 'update', 'upload', 'upsert', 'void', 'vote', 'write',
+    'accept', 'acknowledge', 'activate', 'add', 'append', 'apply', 'approve', 'archive', 'assign', 'attach',
+    'ban', 'book', 'buy', 'cancel', 'change', 'charge', 'clear', 'close', 'complete', 'configure', 'confirm',
+    'connect', 'convert', 'copy', 'create', 'deactivate', 'decline', 'delete', 'deploy', 'destroy', 'detach',
+    'disable', 'disconnect', 'dismiss', 'draft', 'drop', 'duplicate', 'edit', 'enable', 'erase', 'escalate',
+    'execute', 'finalize', 'fork', 'forward', 'generate', 'grant', 'hide', 'import', 'increment', 'insert',
+    'install', 'invite', 'invoke', 'kill', 'lock', 'make', 'manage', 'mark', 'merge', 'migrate', 'modify',
+    'move', 'mutate', 'mutation', 'mute', 'notify', 'override', 'patch', 'pause', 'pay', 'pin', 'post',
+    'promote', 'provision', 'publish', 'purchase', 'purge', 'push', 'put', 'react', 'reboot', 'recover',
+    'redeem', 'redo', 'refund', 'register', 'reject', 'remove', 'rename', 'renew', 'reopen', 'reorder',
+    'replace', 'reply', 'rerun', 'reserve', 'reset', 'resolve', 'respond', 'restart', 'restore', 'resume',
+    'retry', 'revert', 'revoke', 'rollback', 'rotate', 'run', 'save', 'schedule', 'sell', 'send', 'set',
+    'share', 'snooze', 'star', 'start', 'stop', 'submit', 'subscribe', 'suspend', 'switch', 'sync', 'terminate',
+    'toggle', 'transfer', 'transition', 'trash', 'trigger', 'truncate', 'unarchive', 'unassign', 'undo',
+    'unfollow', 'uninstall', 'unlabel', 'unlock', 'unmute', 'unpin', 'unpublish', 'unstar', 'unsubscribe',
+    'untrash', 'update', 'upload', 'upsert', 'void', 'vote', 'wipe', 'withdraw', 'write',
   ]);
   // Words that say a connector's tool only looks. One with neither kind, and
   // no word from its own server, could do anything (d1_database_query runs

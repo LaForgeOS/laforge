@@ -231,14 +231,15 @@ describe('ToolRegistry', () => {
       for (const id of ['mcp:github:add_issue_comment', 'mcp:github:merge_pull_request', 'mcp:github:assign_copilot_to_issue',
         'mcp:linear:setIssueLabel', 'mcp:notion:notion-duplicate-page', 'mcp:sentry:resolveIssue', 'mcp:slack:addReaction',
         'mcp:klaviyo:resend_preview', 'mcp:neon:recreateView', 'mcp:box:overwrite-list', 'mcp:x:unsend_message_list',
-        'mcp:x:revert_list', 'mcp:x:undo_get', 'mcp:x:recoverView']) {
+        'mcp:x:revert_list', 'mcp:x:undo_get', 'mcp:x:recoverView', 'mcp:x:get_or_make_list', 'mcp:x:findAndKillSession',
+        'mcp:x:search_and_buy', 'mcp:x:fetch_and_wipe_logs', 'mcp:x:regenerate_view']) {
         expect(ToolRegistry.isSideEffect(id), id).toBe(true);
       }
       // Reads stay reads: a write word inside another word doesn't count,
       // nor does the connector's own name.
       for (const id of ['mcp:github:get_me', 'mcp:github:search_repositories', 'mcp:google-gmail:get_address',
         'mcp:linear:list_settings', 'mcp:stripe:retrieve_balance', 'mcp:klaviyo:get_profiles', 'mcp:stripe:list_disputes',
-        'mcp:calendly:availability-list_user_availability_schedules', 'mcp:posthog:get_insights', 'mcp:x:getInputSchema', 'mcp:x:list_updates']) {
+        'mcp:calendly:availability-list_user_availability_schedules', 'mcp:posthog:get_insights', 'mcp:x:getInputSchema', 'mcp:x:list_updates', 'mcp:x:list_follow_ups']) {
         expect(ToolRegistry.isSideEffect(id), id).toBe(false);
       }
     });
