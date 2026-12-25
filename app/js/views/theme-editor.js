@@ -75,7 +75,9 @@ const ThemeEditorView = (() => {
     if (CustomThemes.STARTS.includes(id)) {
       const t = CustomThemes.fresh(id, _names());
       _put(t);
-      location.replace('#/theme-editor/' + t.id);
+      const kept = _drafts().some(d => d.id === t.id);
+      if (!kept) _notSaved();
+      location.replace('#/theme-editor' + (kept ? '/' + t.id : ''));
       return;
     }
     const saved = id ? CustomThemes.get(id) : null;

@@ -142,6 +142,15 @@ describe('a device with no room left', () => {
     full(() => Theme.init());
     expect(Theme.current()).toBe('nice-dark');
   });
+
+  it('starts from a link someone sent, too', () => {
+    const fn = src.match(/\n  function _captureUTM\(\) \{\n[\s\S]*?\n  \}\n/)[0];
+    const capture = new Function('Router', `${fn} return _captureUTM;`)({ query: () => ({}), hashQuery: () => ({ ref: 'a1b2c3d4' }) });
+    localStorage.clear();
+    expect(() => full(capture)).not.toThrow();
+    capture(); // room again: who sent it is kept
+    expect(JSON.parse(localStorage.getItem('nice-utm-first'))).toEqual({ ref: 'a1b2c3d4' });
+  });
 });
 
 describe('its buttons in the account menu', () => {
