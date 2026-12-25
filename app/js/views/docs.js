@@ -149,7 +149,7 @@ const DocsView = (() => {
 
     return `
       <div class="docs-search-results">
-        <h2>Search Results</h2>
+        <h2>Search results</h2>
         <p class="docs-muted">${matches.length} section${matches.length !== 1 ? 's' : ''} matched</p>
         ${matches.map(m => `
           <button class="docs-search-hit" data-section="${m.section.id}">

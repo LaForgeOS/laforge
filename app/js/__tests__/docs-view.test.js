@@ -161,6 +161,7 @@ describe('DocsView, from article to article', () => {
     const box = el.querySelector('#docs-search');
     box.value = 'bonus';
     box.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(el.querySelector('.docs-search-results h2').textContent).toBe('Search results');
     el.querySelector('.docs-search-hit').click();
     expect([heading(), box.value, ...chosen()]).toEqual(['Pricing', '', 'tokens']);
     expect(document.activeElement.dataset.section).toBe('tokens');
