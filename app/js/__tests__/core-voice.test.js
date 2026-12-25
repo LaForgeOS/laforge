@@ -7,6 +7,7 @@
  *     element and starts the audio contexts, once,
  *   - prime() leaves a clip that is playing alone,
  *   - a clip the browser refuses ends for the caller, who is told 'blocked',
+ *   - a voice service that can't be reached is said as a failure,
  *   - a clip cut off by stop() is not called refused,
  *   - a clip that ends is forgotten by the element it played through,
  *   - a clip asked for while another is on its way is the one that plays,
@@ -110,6 +111,14 @@ describe('CoreVoice clips', () => {
     // Nothing more comes of it when the conversation then stops.
     CoreVoice.stop();
     expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('says as a failure that the voice service could not be reached', async () => {
+    Notify.send.mockClear();
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    CoreVoice.speak('Good morning.');
+    await flush();
+    expect(Notify.send.mock.calls).toEqual([[{ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'error' }]]);
   });
 
   it('does not call a clip refused when stop() cut it off', async () => {

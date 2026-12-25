@@ -130,6 +130,9 @@ const Notify = (() => {
     toast.className = 'notify-toast';
     if (type) toast.dataset.type = type;
     if (kind) toast.dataset.kind = kind;
+    // Read out at once; the others when the screen reader has a moment (the
+    // container is a live region, index.html).
+    if (kind === 'stop') toast.setAttribute('role', 'alert');
     toast.innerHTML = `
       <div class="notify-toast-bar"></div>
       <div class="notify-toast-body">

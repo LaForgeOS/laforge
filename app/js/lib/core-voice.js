@@ -293,7 +293,7 @@ const CoreVoice = (() => {
       // Ended by a newer clip, what is here by now is that one's.
       if (err && err.name === 'AbortError') { if (_abort === abortCtrl) _cleanup(); return; }
       if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'system' });
+        Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'error' });
       }
       fail('unavailable');
     }

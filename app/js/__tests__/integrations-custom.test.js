@@ -202,6 +202,7 @@ describe('Connectors: Find tools keeps the keyboard', () => {
     expect(mocks.Notify.send).toHaveBeenCalledTimes(1);
     const toast = mocks.Notify.send.mock.calls[0][0];
     expect(toast.title).toBe('My Tools Server is not saved');
+    expect(toast.type).toBe('error');
     expect(toast.message).toBe('You are signed out, so it is only on this page. Sign in, then add it again to use it in chats.');
   });
 

@@ -1208,7 +1208,7 @@ const IntegrationsView = (() => {
       // No account, so no saved row for the gateway to reach the server by.
       // Signing in does not keep it either: the account's saved servers
       // are loaded in place of what is on the page, so it is added again.
-      if (typeof Notify !== 'undefined') Notify.send({ title: `${name} is not saved`, message: 'You are signed out, so it is only on this page. Sign in, then add it again to use it in chats.', type: 'system' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: `${name} is not saved`, message: 'You are signed out, so it is only on this page. Sign in, then add it again to use it in chats.', type: 'error' });
       return;
     }
 

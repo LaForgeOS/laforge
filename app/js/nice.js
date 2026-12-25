@@ -2948,14 +2948,6 @@ const NICE = (() => {
       if (title) _announce('Navigated to ' + title.textContent);
     });
 
-    // Announce notification count changes for screen readers (Step 56). The
-    // visual bell is gone (history lives in the Log tab now); Notify toasts +
-    // the PWA app badge still surface new notifications.
-    State.on('notifications', (notifs) => {
-      const unread = (notifs || []).filter(n => !n.read).length;
-      if (unread > 0) _announce(unread + ' new notification' + (unread !== 1 ? 's' : ''));
-    });
-
     // Guest/demo mode (after auth init has set user)
     setTimeout(_initGuestMode, 500);
     State.on('user', (user) => {

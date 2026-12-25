@@ -474,6 +474,23 @@ test.describe('Accessibility', () => {
     expect(critical).toHaveLength(0);
   });
 
+  test('a notice is read out in its own words, a failure at once', async ({ page }) => {
+    await waitForApp(page);
+    // A region is only read from if it was there before the words were.
+    await expect(page.locator('#notify-container')).toHaveAttribute('aria-live', 'polite');
+    await page.evaluate(() => {
+      window.__said = [];
+      new MutationObserver(() => window.__said.push(document.getElementById('sr-announcer').textContent)).observe(document.getElementById('sr-announcer'), { childList: true });
+      Notify.send({ title: 'Theme saved', message: 'It is on this device.', type: 'success' });
+      Notify.send({ title: 'Could not save', message: 'Try again.', type: 'error' });
+    });
+    await expect(page.getByRole('status').filter({ hasText: 'Theme saved' })).toContainText('It is on this device.');
+    await expect(page.getByRole('alert')).toContainText('Could not save');
+    await expect(page.getByRole('alert')).not.toContainText('Theme saved');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__said.filter(Boolean))).toEqual([]);
+  });
+
   // It painted white words on the light grey the light theme gives the page,
   // and white on yellow where a theme's own ink on its accent is white.
   test('high contrast can be read on a light theme', async ({ page }) => {
