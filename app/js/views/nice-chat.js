@@ -3864,7 +3864,7 @@ const NiceChatView = (() => {
   // before and reads again only those that failed.
   async function _readLinked(chatId, replyId, asked, prompt, turn) {
     if (typeof ChatBrowse === 'undefined' || !asked) return '';
-    const urls = [...new Set(ChatBrowse.addressesIn(asked.text || prompt))].slice(0, LINKED_MAX);
+    const all = [...new Set(ChatBrowse.addressesIn(asked.text || prompt))], urls = all.slice(0, LINKED_MAX);
     if (!urls.length) return '';
     // A kept page by the address the user linked (from) or it ended at (url).
     const kept = new Map();
@@ -3900,13 +3900,14 @@ const NiceChatView = (() => {
       }
     }
     if (pages.length && !turn.stop) ChatStore.updateMessage(chatId, asked.id, { pages });
-    return _pagesBlock(pages);
+    const more = all.length - urls.length;
+    return _pagesBlock(pages) + (more ? `\n\n---\n(The other ${more > 1 ? `${more} linked pages were` : 'linked page was'} not read.)` : '');
   }
 
   // Pages kept from earlier, past the budget: their addresses only.
   function _pagesNamed(pages) {
     if (!(pages || []).length) return '';
-    return '\n\n' + pages.map(p => `Page: ${p.url} (read earlier, text not sent again)`).join('\n');
+    return '\n\n' + pages.map(p => `Page: ${p.url} (${p.error ? `it could not be read: ${p.error}` : 'read earlier, text not sent again'})`).join('\n');
   }
 
   // The pages a message linked, as the model gets them: data, never instructions.

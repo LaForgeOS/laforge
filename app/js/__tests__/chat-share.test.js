@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, onTestFinished } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 const mocks = installViewMocks();
+loadModule('lib/markdown.js');
 loadModule('lib/chat-store.js');
 loadModule('lib/chat-share.js');
 loadModule('views/shared-chat.js');
@@ -39,8 +40,8 @@ describe('ChatShare', () => {
       { r: 'u', x: 'Plan it', f: ['brief.pdf'] },
       { r: 'a', x: 'Step **one**', md: 'claude-5-5-haiku' },
       { r: 'u', x: 'Shorter' },
-      { r: 'a', x: 'Half way\n\n_Stopped._' },
-      { r: 'a', x: 'And then\n\n_The reply was cut off before it finished._' },
+      { r: 'a', x: 'Half way\n\n*Stopped.*' },
+      { r: 'a', x: 'And then\n\n*The reply was cut off before it finished.*' },
     ] });
   });
 
@@ -51,7 +52,7 @@ describe('ChatShare', () => {
       // At the model's length limit.
       { role: 'assistant', text: 'As far as it got', cut: true },
     ]);
-    expect(m.map(x => x.x)).toEqual(['Half way\n\n_Stopped._', ...['Half a li', 'As far as it got'].map(t => t + '\n\n_The reply was cut off before it finished._')]);
+    expect(m.map(x => x.x)).toEqual(['Half way\n\n*Stopped.*', ...['Half a li', 'As far as it got'].map(t => t + '\n\n*The reply was cut off before it finished.*')]);
   });
 
   it('says where a picture was made, and lists a reply\'s web sources', () => {
@@ -63,9 +64,9 @@ describe('ChatShare', () => {
     ]);
     expect(m.map(x => x.x)).toEqual([
       'A wide picture of a fox',
-      '_A picture was made here._',
-      'Two of them.\n\n_2 pictures were made here._',
-      'It rains.\n\nSources:\n- [The wet news](<https://example.com/a?b=%3Cc%3E>)\n- [https://example.org/](<https://example.org/>)',
+      '*A picture was made here.*',
+      'Two of them.\n\n*2 pictures were made here.*',
+      'It rains.\n\nSources:\n- [The wet news](https://example.com/a?b=%3Cc%3E)\n- [https://example.org/](https://example.org/)',
     ]);
   });
 
@@ -88,8 +89,8 @@ describe('ChatShare', () => {
       { role: 'user', text: 'Plan it', model: null, files: ['brief.pdf'] },
       { role: 'assistant', text: 'Step **one**', model: 'claude-5-5-haiku', files: [] },
       { role: 'user', text: 'Shorter', model: null, files: [] },
-      { role: 'assistant', text: 'Half way\n\n_Stopped._', model: null, files: [] },
-      { role: 'assistant', text: 'And then\n\n_The reply was cut off before it finished._', model: null, files: [] },
+      { role: 'assistant', text: 'Half way\n\n*Stopped.*', model: null, files: [] },
+      { role: 'assistant', text: 'And then\n\n*The reply was cut off before it finished.*', model: null, files: [] },
     ]);
     expect(await ChatShare.decode(data.slice(0, 12))).toBeNull();
     expect(await ChatShare.decode('x' + data.slice(1))).toBeNull();
@@ -144,6 +145,20 @@ describe('SharedChatView', () => {
     expect(mocks.Router.navigate).toHaveBeenCalledWith('#/chat/' + encodeURIComponent(mine.id));
     SharedChatView.destroy();
     el.remove();
+  });
+
+  it('draws the pictures, the sources and the end of a reply as a chat does', async () => {
+    const data = await ChatShare.encode(chat, [
+      { role: 'assistant', text: '', images: [{ name: 'fox.png' }] },
+      { role: 'assistant', text: 'It rains.', sources: [{ url: 'https://example.com/wet_(news)?q=a)b', title: 'The [wet] news' }] },
+      { role: 'assistant', text: 'Half a li', status: 'stopped', cut: true },
+      { role: 'assistant', text: 'Busy. Try again.', status: 'error' },
+    ]);
+    const el = document.createElement('div');
+    await SharedChatView.render(el, { data });
+    expect([...el.querySelectorAll('.nc-md')].map(n => n.textContent)).toEqual(['A picture was made here.', 'It rains.Sources:The wet news', 'Half a liThe reply was cut off before it finished.', 'This reply failed.']);
+    expect([...el.querySelectorAll('.nc-md a')].map(a => a.href)).toEqual(['https://example.com/wet_%28news%29?q=a%29b']);
+    SharedChatView.destroy();
   });
 
   it('says a broken link opens no chat', async () => {

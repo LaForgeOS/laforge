@@ -163,16 +163,18 @@ describe('AgentExecutor streaming', () => {
     const said = 'Error: The model declined to answer this. Try other words or another model.';
     expect(await chat().send('Hi')).toMatchObject({ error: true, text: said, calls });
     SB.functions.invoke = vi.fn(async () => ({ data: { content: [], stop_reason: 'refusal', cost: COST }, error: null }));
-    const whole = () => AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } }, { tools: [], maxSteps: 1 }).send('Hi');
+    const whole = (llm_engine = 'claude-4-7-opus') => AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine, system_prompt: 'x' } }, { tools: [], maxSteps: 1 }).send('Hi');
     expect(await whole()).toMatchObject({ error: true, text: said, calls });
     // Half-way through, what it had written is not the whole answer.
     globalThis.fetch = vi.fn(async () => sse([
       delta('Once upon a'), ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal' } }), END, ev('cost', { type: 'cost', cost: COST }),
     ]));
     expect(await chat().send('Hi')).toMatchObject({ error: true, text: said, calls });
-    // Its own words, when it gave some, are the answer.
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: 'Once upon a' }], stop_reason: 'refusal', cost: COST }, error: null }));
+    expect(await whole()).toMatchObject({ error: true, text: said, calls });
+    // GPT says no in words of its own: they are the answer.
     SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: "I can't help with that." }], stop_reason: 'refusal' }, error: null }));
-    expect(await whole()).toMatchObject({ done: true, text: "I can't help with that." });
+    expect(await whole('gpt-5-mini')).toMatchObject({ done: true, text: "I can't help with that." });
   });
 
   it('reads a stream sent with CRLF line ends', async () => {
