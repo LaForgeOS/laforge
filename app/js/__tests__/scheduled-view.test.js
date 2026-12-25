@@ -2,7 +2,8 @@
  * Scheduled page: an open New or Edit form keeps what was typed when the
  * list under it is redrawn (the list loading, a run finishing, a switch
  * flipped). The whole page used to be redrawn, form included, and the
- * typed message was gone.
+ * typed message was gone. And a page opened by its address waits for the
+ * account instead of asking someone signed in to sign in.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -80,5 +81,36 @@ describe('ScheduledView with a form open', () => {
     release();
     await flush();
     expect(el.textContent).toBe('another page');
+  });
+});
+
+describe('ScheduledView opened by its address', () => {
+  afterEach(() => { localStorage.removeItem('nice-auth'); });
+
+  it('loads the list once the sign-in kept here is read, and never asks for one meanwhile', async () => {
+    State._reset();
+    localStorage.setItem('nice-auth', '{"user":{"id":"u1"}}');
+    ScheduledView.render(el);
+    await flush();
+    expect(el.textContent).toContain('Loading…');
+    expect(el.querySelector('[data-act="sign-in"]')).toBeNull();
+    State.set('user', { id: 'u1' });
+    release();
+    await flush();
+    expect(el.querySelectorAll('.sched-item')).toHaveLength(1);
+    // The same account told again leaves an open form alone.
+    el.querySelector('[data-act="new"]').click();
+    State.set('user', { id: 'u1' });
+    expect(el.querySelector('#sched-form')).toBeTruthy();
+    expect(lists).toBe(1);
+  });
+
+  it('asks for a sign-in when the one kept here is over', async () => {
+    State._reset();
+    localStorage.setItem('nice-auth', '{"user":{"id":"u1"}}');
+    ScheduledView.render(el);
+    State.set('user', null);
+    await flush();
+    expect(el.querySelector('[data-act="sign-in"]')).toBeTruthy();
   });
 });

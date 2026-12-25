@@ -25,6 +25,8 @@ const ScheduledView = (() => {
   const _esc = (s) => Utils.esc(String(s == null ? '' : s));
   const _attr = (s) => Utils.escAttr(String(s == null ? '' : s));
   const _signedIn = () => !!(typeof State !== 'undefined' && State.get('user'));
+  // The account's id; null signed out, undefined while a sign-in kept here is still being read.
+  const _uid = () => { const u = State.get('user'); return u ? u.id : u; };
   const _models = () => { const l = LLMConfig.available(); return l.length ? l : ['gemini-2-5-flash']; };
   const _label = (id) => LLMConfig.label(id);
   const _connections = () => (State.get('mcp_connections') || []).filter(c => c && c.status === 'connected' && (typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(c) : c.available_tools || []).length);
@@ -39,6 +41,15 @@ const ScheduledView = (() => {
     _editing = null;
     _paint();
     _load();
+    // The account is read after a page opened by its address is drawn.
+    let who = _uid();
+    State.onScoped('user', () => {
+      if (_uid() === who) return;
+      who = _uid();
+      _items = []; _runs = []; _loaded = false; _error = ''; _editing = null;
+      _paint();
+      _load();
+    });
   }
 
   async function _load() {
@@ -91,10 +102,10 @@ const ScheduledView = (() => {
   }
 
   function _listHTML() {
-    if (!_signedIn()) {
+    if (!_signedIn() && !(_uid() === undefined && Utils.hasAuthSession())) {
       return `<div class="settings-section sched-empty"><p>Sign in to schedule chats.</p><div><button type="button" class="btn btn-sm btn-primary" data-act="sign-in">Sign in</button></div></div>`;
     }
-    if (!_loaded) return '<div class="settings-section sched-empty"><p class="text-muted">Loading…</p></div>';
+    if (!_loaded || !_signedIn()) return '<div class="settings-section sched-empty"><p class="text-muted">Loading…</p></div>';
     if (_error) return `<div class="settings-section sched-empty"><p>${_esc(_error)}</p><div><button type="button" class="btn btn-sm" data-act="reload">Try again</button></div></div>`;
     if (!_items.length) {
       return _editing ? '' : '<div class="settings-section sched-empty"><p>No scheduled chats yet.</p><p class="text-muted">For example: every weekday at 8:00, "Summarise the issues opened in my GitHub repositories yesterday."</p></div>';
