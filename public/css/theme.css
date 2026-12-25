@@ -2353,9 +2353,6 @@ html:not([data-theme]),
 [data-theme="lcars"] .side-account svg { stroke:#000; }
 [data-theme="lcars"] .side-popover-item .side-menu-end { display:block; }
 
-/* Sidebar favorites */
-[data-theme="lcars"] .sidebar-favorites { padding-top:4px; }
-
 /* Top bar across content area */
 [data-theme="lcars"] .app-topbar {
   background:#000;

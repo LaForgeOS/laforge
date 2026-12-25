@@ -45,3 +45,15 @@ describe('the vendored supabase-js', () => {
     expect(readFileSync(join(APP, 'index.html'), 'utf8')).toContain(`./vendor/supabase-js-${version}.js`);
   });
 });
+
+// Notes, favorites and a queue for changes made offline loaded with every
+// page, each waiting for a button that no page had.
+it('no script waits for an element that is on no page', () => {
+  const html = readFileSync(join(APP, 'index.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script[^>]*\ssrc="\.\/(js\/[^"?]+)/g)].map(m => readFileSync(join(APP, m[1]), 'utf8'));
+  // As markup writes an id, or a script gives one to what it makes.
+  const ids = new Set([...[html, ...scripts].join('\n').matchAll(/\bid\s*[=:]\s*\\?["']([\w-]+)/gi)].map(m => m[1]));
+  const sought = scripts.flatMap(s => [...s.matchAll(/getElementById\(\s*['"]([\w-]+)['"]/g)].map(m => m[1]));
+  expect(sought.length).toBeGreaterThan(100);
+  expect([...new Set(sought)].filter(id => !ids.has(id))).toEqual([]);
+});

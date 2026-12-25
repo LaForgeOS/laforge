@@ -11,7 +11,6 @@ import { installViewMocks, loadModule } from './helpers/view-harness.js';
 installViewMocks();
 globalThis.Terminology = { pick: (a) => a };
 loadModule('lib/keyboard.js');
-loadModule('lib/quick-notes.js');
 
 const key = (k, opts = {}) => {
   const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...opts });
@@ -133,19 +132,6 @@ describe('Keyboard shortcut list as a dialog', () => {
     Keyboard.showHelp();
     el.click();
     expect(el.classList.contains('open')).toBe(false);
-  });
-});
-
-describe('Quick Notes panel', () => {
-  it('is out of the keyboard\'s reach until it opens', () => {
-    document.body.innerHTML = '';
-    QuickNotes.init();
-    const panel = document.getElementById('quick-notes-panel');
-    expect(panel.inert).toBe(true);
-    QuickNotes.toggle();
-    expect(panel.inert).toBe(false);
-    QuickNotes.toggle();
-    expect(panel.inert).toBe(true);
   });
 });
 

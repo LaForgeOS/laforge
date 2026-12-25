@@ -141,7 +141,6 @@ const Utils = (() => {
     font: 'ns-font',
     enabledModels: 'nice-enabled-models',
     auditLog: 'nice-audit-log',
-    favorites: 'nice-favorites',
     codePanel: 'nice-code-panel',
     codeModel: 'nice-code-model',
     chatModel: 'nice-chat-model',
@@ -160,10 +159,8 @@ const Utils = (() => {
     themeBy: 'nice-theme-by', // the name the user's shared themes go under
     reactorModel: 'nice-reactor-model', // the model picked to draw reactors in the Theme Editor
     themeTrial: 'nice-theme-trial', // the theme to go back to while a hard-to-read one is tried
-    quickNotes: 'nice-quick-notes',
     avatarUrl: 'nice-avatar-url',
     highContrast: 'nice-high-contrast',
-    sidebarOrder: 'nice-sidebar-order',
     sidebarCollapsed: 'nice-sidebar-collapsed',
     sidebarWidth: 'nice-sidebar-width',
     chatTab: 'nice-chat-tab', // sessionStorage: this tab's id, for ChatStore's drafts
