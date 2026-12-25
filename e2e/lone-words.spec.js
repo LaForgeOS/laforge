@@ -50,7 +50,7 @@ test('no word stands alone under a price', async ({ page }) => {
 for (const [name, route, ready, words] of [
   ['the Credit page', '#/billing', '.wallet-price-row', '.wallet-price-row > *, .wallet-buys-item > *, .wallet-buys-pace, .wallet-note'],
   ['Settings', '#/settings', '.settings-row-desc', '.settings-row-desc'],
-  ['Models', '#/models', '.vault-model-card', '.vault-model-desc, .vault-model-cost'],
+  ['Models', '#/models', '.vault-model-card', '.vault-model-desc, .vault-model-cost, .vault-pay-note, .vault-subsection-note'],
 ]) {
   test(`no word stands alone in ${name} at any width`, async ({ page }) => {
     await page.goto('./');
@@ -58,8 +58,9 @@ for (const [name, route, ready, words] of [
     await page.evaluate((to) => { State.set('user', { id: 'words-e2e', email: 'words@e2e.test' }); State.set('guestMode', false); Router.navigate(to); }, route);
     await page.locator(ready).first().waitFor({ state: 'visible', timeout: 30000 });
     await page.evaluate(() => document.fonts.ready);
-    for (const width of [320, 360, 390, 412, 430, 1440]) {
+    for (const width of [320, 360, 390, 412, 430, 450, 1440]) {
       await page.setViewportSize({ width, height: 844 });
+      expect(await alone(page, '.vault-model-docs', 1), `links at ${width}px`).toEqual([]);
       expect(await alone(page, words), `at ${width}px`).toEqual([]);
       // In the price list a model's name too: "Claude Haiku" over "5.5".
       expect(await alone(page, '.wallet-price-row > :first-child', 1), `names at ${width}px`).toEqual([]);
