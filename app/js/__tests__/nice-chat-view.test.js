@@ -3887,14 +3887,14 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(said.content).toMatch(/^\(Made an image here: nice-image-\d{12}\.png\. You can't see it\.\)$/);
   });
 
-  it('says a synced picture is on the device that made it', () => {
+  it('says a picture is not on this device, whether another one made it or this one had no room to keep it', () => {
     const c = ChatStore.createChat({ model: 'gemini-2-5-flash' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'A fox' });
     const r = ChatStore.addMessage(c.id, { role: 'assistant', text: '', model: 'gemini-2-5-flash-image' });
     ChatStore.updateMessage(c.id, r.id, { images: [{ name: 'nice-image-1.png' }] });
     mount('/chat/' + c.id, { id: c.id });
     expect(el.querySelector('.nc-image')).toBeNull();
-    expect(el.querySelector('.nc-image-away').textContent).toBe('This image is kept on the device that made it.');
+    expect(el.querySelector('.nc-image-away').textContent).toBe("This image isn't on this device.");
   });
 
   it('keeps images and PDFs in a project and sends them with each message, to models that read them', async () => {
