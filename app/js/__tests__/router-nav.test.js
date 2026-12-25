@@ -4,7 +4,7 @@
  * re-runs it after a view rewrites the URL with history.replaceState.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -339,6 +339,34 @@ describe('Router page header', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // Two chats in two tabs had one name between them.
+  it('calls a page by its own name, follows a new one, and says it once', () => {
+    const names = { 7: 'Plan my week' };
+    RealRouter.on('/head-named/:id', { title: 'Chat', nameOf: ({ id }) => names[id], render: () => {} });
+    globalThis.AuditLog = { log: vi.fn() };
+    onTestFinished(() => { delete globalThis.AuditLog; });
+    document.body.insertAdjacentHTML('beforeend', '<div id="sr-announcer"></div>');
+    const said = document.getElementById('sr-announcer'), name = document.getElementById('app-page-title');
+    history.replaceState(null, '', '#/head-named/7');
+    RealRouter.init(host);
+    expect(document.title).toBe('Plan my week — La Forge');
+    expect(name.textContent).toBe('Plan my week');
+    expect(said.textContent).toBe('Navigated to Plan my week');
+    names[7] = 'Plan my month';
+    RealRouter.retitle();
+    expect(document.title).toBe('Plan my month — La Forge');
+    expect(name.textContent).toBe('Plan my month');
+    // Drawn again for a theme, it is the page they are on.
+    said.textContent = '';
+    RealRouter.refresh();
+    expect(said.textContent).toBe('');
+    history.replaceState(null, '', '#/head-named/8');
+    RealRouter.refresh();
+    expect(document.title).toBe('Chat — La Forge');
+    // What a chat is called stays out of the log.
+    expect(AuditLog.log.mock.calls.map(c => c[1].description)).toEqual(Array(3).fill('Navigated to Chat'));
   });
 
   it('clears actions a view left before it failed', () => {

@@ -71,6 +71,7 @@ globalThis.Router = {
   on: () => {},
   init: () => {},
   focusPage: () => {},
+  retitle: () => {},
 };
 
 // Mock Theme (needed by CommandPalette)

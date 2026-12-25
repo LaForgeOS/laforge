@@ -65,6 +65,16 @@ describe('VaultView signed out', () => {
   });
 });
 
+it('VaultView says speed and quality in words where it draws them in dots', async () => {
+  const { el } = await mount();
+  const bars = [...el.querySelectorAll('.vault-model-bar')];
+  expect(bars.length).toBeGreaterThan(10);
+  // What is heard: all but the dots, which are read as "black circle" or not at all.
+  const heard = bars.map((b) => { const c = b.cloneNode(true); c.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); });
+  expect(heard.filter(h => !/^(Speed|Quality) [1-5] of 5$/.test(h))).toEqual([]);
+  bars.forEach((b, i) => expect(b.querySelector('[aria-hidden="true"]').textContent.match(/●/g) || []).toHaveLength(Number(heard[i].match(/\d/)[0])));
+});
+
 describe('VaultView in a list or a grid', () => {
   it('keeps the keyboard on the view that was picked', async () => {
     const head = document.createElement('div');

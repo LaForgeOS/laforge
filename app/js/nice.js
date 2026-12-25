@@ -2539,15 +2539,6 @@ const NICE = (() => {
     localStorage.setItem(Utils.KEYS.utmLast, JSON.stringify(captured));
   }
 
-  /* ── Step 56: Screen reader announcements ── */
-  function _announce(message) {
-    const el = document.getElementById('sr-announcer');
-    if (!el) return;
-    el.textContent = '';
-    // Force re-announcement by clearing first
-    requestAnimationFrame(() => { el.textContent = message; });
-  }
-
   /* ── Guest / Demo mode ── */
   function _initGuestMode() {
     const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
@@ -2847,13 +2838,6 @@ const NICE = (() => {
 
     // Offline queue (Step 52)
     if (typeof OfflineQueue !== 'undefined') OfflineQueue.init();
-
-    // Nav highlighting (.active + aria-current) is owned by Router._updateNav.
-    window.addEventListener('hashchange', () => {
-      // Screen reader announce view change (Step 56)
-      const title = document.getElementById('app-page-title');
-      if (title) _announce('Navigated to ' + title.textContent);
-    });
 
     // Guest/demo mode (after auth init has set user)
     setTimeout(_initGuestMode, 500);

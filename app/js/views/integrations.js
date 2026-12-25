@@ -544,7 +544,7 @@ const IntegrationsView = (() => {
     return AgentExecutor.classifyTool('mcp::' + name, def && def.annotations);
   }
 
-  /** Render the tool pill list with read/write coloring; a tool not ticked is dimmed. */
+  /** Render the tool pill list with read/write coloring; a tool not ticked is crossed out. */
   // A card names this many tools at most; Tools lists them all.
   const CARD_TOOLS = 8;
   const _toolsOn = (conn) => (typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(conn) : conn.available_tools);
@@ -558,7 +558,7 @@ const IntegrationsView = (() => {
       const kind = _classifyTool(t, conn);
       const off = !on.has(t);
       const tip = (kind === 'write' ? 'Can make changes: a chat asks you first' : 'Only reads') + (off ? '. Off: chats don\'t offer it' : '');
-      return `<span class="mcp-tool-pill mcp-tool-pill--${kind}${off ? ' mcp-tool-pill--off' : ''}" title="${Utils.escAttr(tip)}">${Utils.esc(t)}</span>`;
+      return `<span class="mcp-tool-pill mcp-tool-pill--${kind}${off ? ' mcp-tool-pill--off' : ''}" title="${Utils.escAttr(tip)}">${Utils.esc(t)}${off ? '<span class="sr-only"> (off)</span>' : ''}</span>`;
     }).join('') + (more > 0 ? `<span class="mcp-tool-pill mcp-tool-pill--more" title="Tools lists them all">and ${more} more</span>` : '');
   }
 

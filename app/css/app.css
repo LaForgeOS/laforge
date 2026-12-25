@@ -5437,7 +5437,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .sched-list { padding:4px 18px; gap:0; }
 .sched-item { display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--border); }
 .sched-item:last-child { border-bottom:none; }
-.sched-item.is-off .sched-main { opacity:.6; }
+.sched-item.is-off .settings-row-name { color:var(--text-muted); }
 .sched-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .sched-main .settings-row-desc { margin-top:0; overflow-wrap:anywhere; }
 .sched-run.is-error { color:var(--color-error); }
@@ -9149,7 +9149,7 @@ h2 + .te-part { margin-top:0; }
 }
 .mcp-catalog-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; }
 .mcp-catalog-acts { display:inline-flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
-.mcp-tool-pill--off { opacity:.4; text-decoration:line-through; }
+.mcp-tool-pill--off { text-decoration:line-through; }
 .mcp-tool-pill--more { border-style:dashed; color:var(--text-muted); }
 /* Choosing a connection's tools (IntegrationsView). */
 .tool-pick-box { max-width:560px; width:calc(100vw - 32px); }

@@ -252,6 +252,7 @@ const NiceChatView = (() => {
 
   function _show() {
     if (!_el) return;
+    Router.retitle();
     if (_exists()) {
       _shown = 'page';
       _paint();
@@ -971,6 +972,16 @@ const NiceChatView = (() => {
 
   const _isConductor = (chat) => !!(chat && chat.conductor) && typeof Conductor !== 'undefined';
   const _titleOf = (chat) => _isConductor(chat) ? Conductor.name() : ((chat && chat.title) || 'New chat');
+  // The page's own name, for its tab and the browser's history, which keeps
+  // it: not the name of a chat that isn't kept.
+  function nameOf(params) {
+    const p = Router.path(), id = params && params.id;
+    if (p === '/nice') return Conductor.name();
+    const chat = p.startsWith('/chat/') && ChatStore.chat(id);
+    if (chat) return chat.temporary ? 'Temporary chat' : _titleOf(chat);
+    const project = p.startsWith('/project/') && ChatStore.project(id);
+    return project ? project.name : '';
+  }
 
   // The conductor's conversation. Its header shows no name (the prompt below
   // has it, and the sidebar), only a heading for a screen reader, and no
@@ -2599,6 +2610,7 @@ const NiceChatView = (() => {
   /* ── Store changes: redraw only what moved ── */
   function _storeChanged(change) {
     if (!_el) return;
+    Router.retitle();
     if (_shown !== 'page') { if (_exists()) _show(); return; }
     // Archiving the open chat or its project puts it away: back to NICE.
     if (change.archived === true) {
@@ -4476,5 +4488,5 @@ const NiceChatView = (() => {
 
   function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
-  return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _tidyFiles, _resetForTest };
+  return { title, nameOf, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _tidyFiles, _resetForTest };
 })();

@@ -2294,6 +2294,25 @@ describe('NiceChatView chat header and menu', () => {
     expect(el.querySelector('.nc-title').textContent).toBe('Launch plan');
   });
 
+  it('gives its page the name of the chat, the project or NICE, and says when that changes', () => {
+    const { p, c } = seed();
+    mocks.Router.retitle = vi.fn();
+    onTestFinished(() => { mocks.Router.retitle = () => {}; });
+    const name = (path, id) => { mount(path, { id }); return NiceChatView.nameOf({ id }); };
+    expect(name('/project/' + p.id, p.id)).toBe(p.name);
+    expect(name('/chat/gone', 'gone')).toBe('');
+    expect(name('/', undefined)).toBe('');
+    expect(name('/nice')).toBe('NICE');
+    expect(name('/chat/' + c.id, c.id)).toBe('Plan it');
+    mocks.Router.retitle.mockClear();
+    ChatStore.renameChat(c.id, 'Launch');
+    expect(mocks.Router.retitle).toHaveBeenCalled();
+    expect(NiceChatView.nameOf({ id: c.id })).toBe('Launch');
+    // The browser keeps what a tab was called: not the name of a chat that isn't kept.
+    const t = ChatStore.createChat({ temporary: true, title: 'Secret plan' });
+    expect(name('/chat/' + t.id, t.id)).toBe('Temporary chat');
+  });
+
   it('forks with F and opens the fork', () => {
     const { c } = seed();
     mount('/chat/' + c.id, { id: c.id });

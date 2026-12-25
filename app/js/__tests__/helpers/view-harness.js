@@ -138,7 +138,7 @@ export function makeSB(overrides = {}) {
 export function installViewMocks(opts = {}) {
   const State = makeState();
   const SB = makeSB(opts.sb);
-  const Router = { navigate: vi.fn(), path: () => opts.path || '/', on: () => {}, init: () => {}, focusPage: () => {} };
+  const Router = { navigate: vi.fn(), path: () => opts.path || '/', on: () => {}, init: () => {}, focusPage: () => {}, retitle: () => {} };
   const Notify = { send: vi.fn(), init: () => {}, badge: () => {} };
 
   globalThis.State = State;
