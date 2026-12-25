@@ -97,4 +97,15 @@ describe('AuditLog', () => {
     try { expect(() => AuditLog.log('navigation', { path: '/billing' })).not.toThrow(); } finally { localStorage.setItem = real; }
     expect(AuditLog.getEntries()).toHaveLength(1);
   });
+
+  // "null" parses, and has nowhere to add a line: every page is written
+  // down before it is drawn, so the app was an empty page for good.
+  it('starts again when what was kept is not a list', () => {
+    for (const bad of ['null', '{}', '5', '"x"', '{cut off']) {
+      localStorage.setItem(Utils.KEYS.auditLog, bad);
+      expect(AuditLog.getEntries()).toEqual([]);
+      expect(() => AuditLog.log('navigation', { path: '/' })).not.toThrow();
+      expect(AuditLog.count()).toBe(1);
+    }
+  });
 });

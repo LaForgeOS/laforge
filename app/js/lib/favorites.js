@@ -23,7 +23,8 @@ const Favorites = (() => {
 
   function _load() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      const kept = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      return Array.isArray(kept) ? kept : [];
     } catch { return []; }
   }
 

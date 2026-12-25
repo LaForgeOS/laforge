@@ -37,6 +37,14 @@ describe('Favorites.getAll', () => {
     expect(Favorites.getAll()).toEqual([]);
   });
 
+  it('falls back to an empty array when the stored value is not a list', () => {
+    for (const bad of ['{}', '5', '"x"']) {
+      localStorage.setItem(KEY, bad);
+      expect(Favorites.getAll()).toEqual([]);
+      expect(Favorites.isFavorite('/')).toBe(false);
+    }
+  });
+
   it('falls back to an empty array when the stored value parses to null', () => {
     localStorage.setItem(KEY, 'null');
     expect(Favorites.getAll()).toEqual([]);
