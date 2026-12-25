@@ -654,7 +654,7 @@ describe('NiceChatView', () => {
     expect(el.querySelector('.app-empty h2').textContent).toBe('Sign in to open this project');
     NiceChatView.destroy();
     mount('/chat/' + c.id, { id: c.id });
-    expect(el.querySelector('.app-empty').textContent).toContain('If it is in your account, it opens once you sign in.');
+    expect(el.querySelector('.app-empty').textContent).toContain('It may be in your account.');
     el.querySelector('.app-empty button').click();
     expect(AuthModal.open).toHaveBeenCalledWith('Sign in to open this chat');
     globalThis.AuthModal = was;
