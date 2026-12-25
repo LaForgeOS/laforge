@@ -230,6 +230,16 @@ describe('Theme Editor', () => {
     expect($('#te-undo').hidden).toBe(true);
   });
 
+  it('gives the keyboard to Save when one not saved yet starts over', async () => {
+    begin();
+    type('[data-hex="bg"]', '#330000');
+    await nextFrame();
+    $('#te-undo').focus();
+    $('#te-undo').click();
+    await vi.waitFor(() => expect($('[data-hex="bg"]').value).not.toBe('#330000'));
+    expect(document.activeElement.id).toBe('te-save');
+  });
+
   it('deletes only after asking', async () => {
     const go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
     begin();

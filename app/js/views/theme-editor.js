@@ -915,6 +915,7 @@ const ThemeEditorView = (() => {
     now.saved = now.saved && (CustomThemes.get(now.id) || now.saved);
     now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base, _names(now.id)), id: now.id };
     if (now.saved) _drop(now.id); else _put(now.t);
+    _back = 'te-save'; // the button pressed is gone
     _drawEditor();
   }
 
