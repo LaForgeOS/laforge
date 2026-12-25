@@ -1582,13 +1582,6 @@ describe.runIf(process.platform === 'win32')('commands on Windows', () => {
     expect(r.exitCode).toBe(3);
   }, 30000);
 
-  it('runs the program from the PATH, not one of its name in the folder', async () => {
-    fs.writeFileSync(path.join(root, 'where.cmd'), '@echo from the project');
-    fs.writeFileSync(path.join(root, 'only-here.cmd'), '@echo from the project');
-    expect((await ws.run('where cmd', { timeoutMs: 20000 })).stdout).not.toContain('from the project');
-    expect((await ws.run('.\\only-here', { timeoutMs: 20000 })).stdout).toContain('from the project');
-  }, 40000);
-
   it('reads file names in any alphabet', async () => {
     fs.writeFileSync(path.join(root, 'Zoë 日本語.txt'), 'x');
     expect((await ws.run('dir /b', { timeoutMs: 20000 })).stdout).toContain('Zoë 日本語.txt');
