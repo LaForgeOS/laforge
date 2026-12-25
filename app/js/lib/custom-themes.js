@@ -134,9 +134,10 @@ const CustomThemes = (() => {
 
   /* ── What is kept ────────────────────────────────────────────── */
   const _line = (v, max) => String(typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
-  // A color there is one that can be told to be readable (problem), so not a name for one.
+  // A color there is one that can be told to be readable (problem), so not a
+  // name for one, nor a see-through page.
   const _safeExtra = (k, v) => typeof v === 'string' && v.length <= 120 && /^[#\w\s.,%()-]+$/.test(v) && !/url|image|var|env|attr|expression/i.test(v)
-    && (/radius$|^--glow/.test(k) || !!_shown(v, '#000000'));
+    && (/radius$|^--glow/.test(k) || !!(k === '--bg' ? hex(v) : _shown(v, '#000000')));
 
   function _card(raw) {
     if (!_isObj(raw)) return null;
@@ -170,7 +171,8 @@ const CustomThemes = (() => {
     const card = _card(raw.card);
     if (card) t.card = card;
     if (_isObj(raw.extra)) {
-      const extra = Object.fromEntries(EXTRA.filter(k => _has(raw.extra, k) && _safeExtra(k, raw.extra[k])).map(k => [k, raw.extra[k].trim()]));
+      const picked = COLORS.flatMap(c => t.colors[c.key] ? c.sets : []); // in their place
+      const extra = Object.fromEntries(EXTRA.filter(k => _has(raw.extra, k) && !picked.includes(k) && _safeExtra(k, raw.extra[k])).map(k => [k, raw.extra[k].trim()]));
       if (Object.keys(extra).length) t.extra = extra;
     }
     return t;
