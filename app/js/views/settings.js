@@ -40,9 +40,27 @@ const SettingsView = (() => {
     // router's route-change cleanup), so a post-sign-in re-render that skips
     // the router can't leave the scroll locked.
     el.classList.remove('view-no-scroll');
+    _draw(el);
+    // The account is read after a page opened by its address is drawn, and
+    // can change. Told of the same one again, the page stays as it is.
+    let who = _who(State.get('user'));
+    State.onScoped('user', (u) => {
+      if (_who(u) === who) return;
+      who = _who(u);
+      _draw(el);
+    });
+  }
 
+  const _who = (user) => (user ? user.id : user);
+
+  function _draw(el) {
     const user = State.get('user');
-    if (!user) return _authPrompt(el);
+    if (!user) {
+      // Neither page while a sign-in kept here is still being read.
+      if (user === undefined && Utils.hasAuthSession()) el.innerHTML = '';
+      else _authPrompt(el);
+      return;
+    }
 
     const settings = _getSettings();
 
@@ -539,7 +557,7 @@ const SettingsView = (() => {
       if (!await Confirm.ask({ title: 'Reset notifications and display?', message: 'Notifications, notice length and high contrast go back to their defaults.', confirm: 'Reset', danger: true })) return;
       localStorage.removeItem(Utils.KEYS.settings);
       contrastOff();
-      if (here.isConnected) render(el);
+      if (here.isConnected) _draw(el);
     });
 
     // Buy Tokens, shortcuts, export — dispatch the registered bus command so
@@ -571,7 +589,7 @@ const SettingsView = (() => {
       // Themes already named the default as the one in use.
       if (typeof Theme !== 'undefined' && Theme.init) Theme.init();
       if (typeof Font !== 'undefined' && Font.init) Font.init();
-      if (here.isConnected) render(el);
+      if (here.isConnected) _draw(el);
     });
 
     // Every other sign-out ends only this device's session. This one ends them
