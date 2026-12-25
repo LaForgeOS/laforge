@@ -9115,6 +9115,7 @@ h2 + .te-part { margin-top:0; }
 .tool-pick-bar { display:flex; gap:8px; margin-bottom:8px; }
 .tool-pick-search { flex:1; min-width:0; }
 .tool-pick-list { max-height:min(52vh, 460px); overflow:auto; border:1px solid var(--border); border-radius:calc(var(--radius) * .5); }
+.tool-pick-of { padding:12px 10px 6px; border-bottom:1px solid var(--border); font-size:var(--text-sm); }
 .tool-pick-row { display:flex; align-items:flex-start; gap:10px; padding:8px 10px; border-bottom:1px solid var(--border); cursor:pointer; }
 .tool-pick-row:last-child { border-bottom:none; }
 .tool-pick-row input[type="checkbox"] { margin-top:2px; }

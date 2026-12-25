@@ -262,12 +262,14 @@ const IntegrationsView = (() => {
     const mcps = _conns();
     const wait = _pending();
     const num = (n) => (wait ? '…' : n);
-    const errors = mcps.filter(m => m.status === 'error').length;
+    // As the cards show them: Google's three rows are one connection.
+    const cards = [...MCP_CATALOG.map(m => _cardConn(m, mcps)).filter(Boolean), ..._customConns(mcps)];
+    const errors = cards.filter(m => m.status === 'error').length;
     const tools = mcps.reduce((sum, c) => sum + (c.available_tools || []).length, 0);
     if (!wait && !mcps.length) return '';
     const stat = (n, label) => `<span class="intg-stat"><span class="intg-stat-num">${n}</span> ${label}</span>`;
     return [
-      stat(num(mcps.filter(m => m.status === 'connected').length), 'connected'),
+      stat(num(cards.filter(m => m.status === 'connected').length), 'connected'),
       stat(num(tools), tools === 1 ? 'tool' : 'tools'),
       errors ? `<span class="intg-stat" title="The provider rejected these connections' sign-in. Click Reconnect on the card to sign in again."><span class="status-dot dot-r"></span><span class="intg-stat-num">${errors}</span> to reconnect</span>` : '',
     ].filter(Boolean).join('<span class="intg-stat-sep" aria-hidden="true">·</span>');
@@ -317,6 +319,22 @@ const IntegrationsView = (() => {
   }
 
   /* ── Card Renderers ──────────────────────────────────────────── */
+  /* What a card shows: its row, or the rows of Google's services as one. They
+     share a sign-in, so when one of them needs it again the card does. */
+  function _cardConn(mcp, mcps) {
+    const conn = _matchConnection(mcp.id, mcps);
+    const rows = conn ? _cardConns(conn.id, mcp.id) : [];
+    if (rows.length < 2) return conn;
+    const all = (list) => [...new Set(rows.flatMap(c => list(c) || []))];
+    return {
+      ...(rows.find(c => c.status === 'error') || conn),
+      name: mcp.name,
+      available_tools: all(c => c.available_tools),
+      enabled_tools: all(_toolsOn),
+      tool_definitions: Object.assign({}, ...rows.map(c => c.tool_definitions)),
+    };
+  }
+
   function _renderActionButton(mcp, conn, size) {
     const sizeCls = size === 'xs' ? 'btn-xs' : 'btn-sm';
     if (mcp.comingSoon) {
@@ -331,14 +349,14 @@ const IntegrationsView = (() => {
       return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button>`;
     }
     if (conn) {
-      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls)}`;
+      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls, mcp.id)}`;
     }
     return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}">Connect</button>`;
   }
 
   function _renderMcpCards(catalog, mcps, viewMode) {
     return catalog.map(mcp => {
-      const conn = _matchConnection(mcp.id, mcps);
+      const conn = _cardConn(mcp, mcps);
       const connected = !!conn;
       const errored = connected && conn.status === 'error';
       // OAuth tokens that the provider rejected — see _renderActionButton
@@ -500,8 +518,9 @@ const IntegrationsView = (() => {
   /** Render the tool pill list with read/write coloring; a tool not ticked is dimmed. */
   // A card names this many tools at most; Tools lists them all.
   const CARD_TOOLS = 8;
+  const _toolsOn = (conn) => (typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(conn) : conn.available_tools);
   function _renderToolPills(tools, conn) {
-    const on = new Set(conn && typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(conn) : tools);
+    const on = new Set(conn ? _toolsOn(conn) : tools);
     // Those on first, so a card shows what chats can use.
     const ordered = [...tools.filter(t => on.has(t)), ...tools.filter(t => !on.has(t))];
     const more = ordered.length - CARD_TOOLS;
@@ -519,23 +538,25 @@ const IntegrationsView = (() => {
      (mcp_connections.enabled_tools; all of them until the account
      chooses). Fewer tools cost less: each one's description goes to the
      model with every step of a reply, and a model takes 128 at most. */
-  function _renderToolsButton(conn, sizeCls) {
+  function _renderToolsButton(conn, sizeCls, catalogId = '') {
     const all = (conn.available_tools || []).length;
     if (!all || typeof McpBridge === 'undefined' || !McpBridge.toolsOn) return '';
     const on = McpBridge.toolsOn(conn).length;
     const label = on === all ? `Tools · ${all}` : `Tools · ${on} of ${all}`;
-    return `<button type="button" class="btn ${sizeCls} mcp-tools-btn" data-conn-id="${Utils.escAttr(conn.id)}" aria-label="${Utils.escAttr(`Choose ${conn.name || 'its'} tools: ${on} of ${all} on`)}">${label}</button>`;
+    return `<button type="button" class="btn ${sizeCls} mcp-tools-btn" data-catalog-id="${Utils.escAttr(catalogId)}" data-conn-id="${Utils.escAttr(conn.id)}" aria-label="${Utils.escAttr(`Choose ${conn.name || 'its'} tools: ${on} of ${all} on`)}">${label}</button>`;
   }
 
-  let _picker = null; // { overlay, conn, on: Set, q, back }
-  function _openToolPicker(connId) {
-    const conn = _conns().find(c => c.id === connId);
-    if (!conn || _picker) return;
+  let _picker = null; // { overlay, name, on: a Set of tools for each row's id, q, back }
+  function _openToolPicker(connId, catalogId) {
+    const conns = _cardConns(connId, catalogId);
+    if (!conns.length || _picker) return;
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay open tool-pick-overlay';
-    _picker = { overlay, connId, on: new Set(McpBridge.toolsOn(conn)), q: '', back: document.activeElement, error: '' };
+    const name = conns.length > 1 ? _cardName(connId, catalogId) : conns[0].name;
+    const picker = _picker = { overlay, name, on: new Map(conns.map(c => [c.id, new Set(McpBridge.toolsOn(c))])), q: '', back: document.activeElement, error: '' };
     // Descriptions help choose: a connection that never described its tools is asked now.
-    _picker.loading = !conn.tool_definitions || !Object.keys(conn.tool_definitions).length;
+    const ask = conns.filter(c => !c.tool_definitions || !Object.keys(c.tool_definitions).length);
+    _picker.loading = ask.length;
     document.body.appendChild(overlay);
     _paintPicker(true);
     const close = () => _closeToolPicker();
@@ -547,14 +568,14 @@ const IntegrationsView = (() => {
       if (what === 'cancel') close();
       else if (what === 'save') _saveToolPicker();
       else if (what === 'all' || what === 'none') {
-        for (const name of _pickerShown()) { if (what === 'all') _picker.on.add(name); else _picker.on.delete(name); }
+        for (const { conn, name } of _pickerShown()) _picker.on.get(conn.id)[what === 'all' ? 'add' : 'delete'](name);
         _paintPicker();
       }
     });
     overlay.addEventListener('change', (e) => {
       const box = e.target.closest('input[data-tool]');
       if (!box) return;
-      if (box.checked) _picker.on.add(box.dataset.tool); else _picker.on.delete(box.dataset.tool);
+      _picker.on.get(box.dataset.conn)[box.checked ? 'add' : 'delete'](box.dataset.tool);
       _paintPickerCount();
     });
     overlay.addEventListener('input', (e) => {
@@ -564,26 +585,34 @@ const IntegrationsView = (() => {
     });
     _picker.onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
     document.addEventListener('keydown', _picker.onKey, true);
-    if (_picker.loading) {
-      McpBridge.discoverTools(connId).catch(() => null).then(() => { if (_picker && _picker.connId === connId) { _picker.loading = false; _paintPicker(); } });
+    for (const c of ask) {
+      McpBridge.discoverTools(c.id).catch(() => null).then(() => {
+        if (_picker !== picker) return;
+        _picker.loading--;
+        // All of them are on until the account chooses, those found only now too.
+        const now = _conns().find(r => r.id === c.id);
+        if (now && !Array.isArray(now.enabled_tools)) (now.available_tools || []).filter(n => !(c.available_tools || []).includes(n)).forEach(n => _picker.on.get(c.id).add(n));
+        _paintPicker();
+      });
     }
   }
 
-  const _pickerConn = () => _picker && _conns().find(c => c.id === _picker.connId);
+  const _pickerConns = () => (_picker ? _conns().filter(c => _picker.on.has(c.id)) : []);
   const _toolWords = (name) => String(name || '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
+  const _toolDesc = (conn, name) => ((conn.tool_definitions || {})[name] || {}).description || '';
   function _pickerShown() {
-    const conn = _pickerConn();
-    if (!conn) return [];
-    const defs = conn.tool_definitions || {};
     const q = _picker.q;
-    return (conn.available_tools || []).filter(n => !q || (n + ' ' + _toolWords(n) + ' ' + ((defs[n] && defs[n].description) || '')).toLowerCase().includes(q));
+    return _pickerConns().flatMap(conn => (conn.available_tools || [])
+      .filter(n => !q || (n + ' ' + _toolWords(n) + ' ' + _toolDesc(conn, n)).toLowerCase().includes(q))
+      .map(name => ({ conn, name })));
   }
 
+  const _pickerOn = (conn) => (conn.available_tools || []).filter(n => _picker.on.get(conn.id).has(n));
   function _pickerCountText() {
-    const conn = _pickerConn();
-    const all = conn ? (conn.available_tools || []).length : 0;
-    const n = [..._picker.on].filter(t => conn && (conn.available_tools || []).includes(t)).length;
-    if (!n) return `None on: chats won't offer ${conn ? conn.name : 'it'}.`;
+    const conns = _pickerConns();
+    const all = conns.reduce((sum, c) => sum + (c.available_tools || []).length, 0);
+    const n = conns.reduce((sum, c) => sum + _pickerOn(c).length, 0);
+    if (!n) return `None on: chats won't offer ${_picker.name || 'it'}.`;
     return `${n} of ${all} on${n > 128 ? '. A model takes 128 at most, so a chat can\'t use them all' : ''}.`;
   }
   function _paintPickerCount() {
@@ -592,14 +621,14 @@ const IntegrationsView = (() => {
   }
 
   function _paintPicker(first) {
-    const conn = _pickerConn();
-    if (!conn) { _closeToolPicker(); return; }
-    const defs = conn.tool_definitions || {};
+    const conns = _pickerConns();
+    if (!conns.length) { _closeToolPicker(); return; }
     const shown = _pickerShown();
-    const rows = shown.map(n => {
-      const d = (defs[n] && defs[n].description) || '';
+    const rows = shown.map(({ conn, name: n }, i) => {
+      const d = _toolDesc(conn, n);
       const write = _classifyTool(n, conn) === 'write';
-      return `<label class="tool-pick-row"><input type="checkbox" data-tool="${Utils.escAttr(n)}" ${_picker.on.has(n) ? 'checked' : ''} />
+      const service = conns.length > 1 && conn !== shown[i - 1]?.conn ? `<h4 class="tool-pick-of">${Utils.esc(conn.name)}</h4>` : '';
+      return `${service}<label class="tool-pick-row"><input type="checkbox" data-conn="${Utils.escAttr(conn.id)}" data-tool="${Utils.escAttr(n)}" ${_picker.on.get(conn.id).has(n) ? 'checked' : ''} />
         <span class="tool-pick-text"><span class="tool-pick-name">${Utils.esc(_toolWords(n))}${write ? ' <span class="tool-pick-tag">Asks first</span>' : ''}</span>${d ? `<span class="tool-pick-desc">${Utils.esc(d.length > 160 ? d.slice(0, 157) + '…' : d)}</span>` : ''}</span></label>`;
     }).join('');
     const list = rows || `<p class="tool-pick-empty">${_picker.q ? 'No tools match.' : 'No tools.'}</p>`;
@@ -613,7 +642,7 @@ const IntegrationsView = (() => {
     _picker.overlay.innerHTML = `
       <div class="modal-box tool-pick-box" role="dialog" aria-modal="true" aria-labelledby="tool-pick-title">
         <div class="modal-body">
-          <h3 class="modal-title" id="tool-pick-title">${Utils.esc(conn.name || 'Connector')} tools</h3>
+          <h3 class="modal-title" id="tool-pick-title">${Utils.esc(_picker.name || 'Connector')} tools</h3>
           <p class="tool-pick-sub">Chats and scheduled chats offer only the tools you tick. Fewer cost less on paid models: each tool's description goes to the model with every step of a reply. Tools that change something still ask you first; scheduled chats never use them.</p>
           <div class="tool-pick-bar">
             <input type="search" class="memory-input tool-pick-search" placeholder="Search tools" aria-label="Search tools" />
@@ -633,13 +662,14 @@ const IntegrationsView = (() => {
   }
 
   async function _saveToolPicker() {
-    const conn = _pickerConn();
-    if (!conn || _picker.saving) return;
-    const all = conn.available_tools || [];
-    const on = all.filter(n => _picker.on.has(n));
+    const conns = _pickerConns();
+    if (!conns.length || _picker.saving) return;
     _picker.saving = true;
     try {
-      await McpBridge.setEnabledTools(conn.id, on.length === all.length ? null : on);
+      await Promise.all(conns.map(c => {
+        const on = _pickerOn(c);
+        return McpBridge.setEnabledTools(c.id, on.length === (c.available_tools || []).length ? null : on);
+      }));
       _closeToolPicker();
     } catch (e) {
       if (!_picker) return;
@@ -743,7 +773,7 @@ const IntegrationsView = (() => {
         // upserts the existing row by user_id+catalog_id and resets status.
         if (mcpReconn) return _connectMcp(mcpReconn.dataset.catalogId, el, { reconnect: true });
         const mcpTools = e.target.closest('.mcp-tools-btn');
-        if (mcpTools) return _openToolPicker(mcpTools.dataset.connId);
+        if (mcpTools) return _openToolPicker(mcpTools.dataset.connId, mcpTools.dataset.catalogId);
         const mcpFind = e.target.closest('.mcp-discover-btn');
         if (mcpFind) return _discoverCustom(mcpFind.dataset.connId, _cardName(mcpFind.dataset.connId, ''));
         const mcpDisc = e.target.closest('.mcp-disconnect-btn');
