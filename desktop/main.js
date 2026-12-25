@@ -696,11 +696,13 @@ handle('desktop:connector-claim', async (_event, service, claim, token) => {
   } catch { /* said below */ }
   if (res && res.ok) {
     const body = await res.json().catch(() => null);
-    if (body && body.connected === true) return true;
+    // Google's boxes left unticked, for the page to name.
+    if (body && body.connected === true) return body.missing ? { missing: String(body.missing) } : true;
   }
   const status = res ? res.status : 0;
   if (status === 403) throw new CodeHostError('EOTHERACCOUNT', 'This sign-in was started for a different La Forge account.');
   if (status === 404) throw new CodeHostError('EEXPIRED', 'This sign-in expired.');
+  if (status === 422) throw new CodeHostError('ENOTHING', 'No box was ticked.');
   throw new CodeHostError('ECLAIM', 'Could not finish connecting.');
 });
 
