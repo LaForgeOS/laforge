@@ -263,15 +263,16 @@ const ScheduledView = (() => {
     if (!title) return _formError('Give it a name.');
     if (!prompt) return _formError('Write the message it sends.');
     if (!(hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59)) return _formError('Pick a time.');
-    const capDollars = Number(f.get('cap'));
-    if (!(capDollars >= 0) || capDollars > ChatSchedules.CAP_MAX / 1e6) return _formError(`Set a limit from $0 to $${ChatSchedules.CAP_MAX / 1e6}.`);
+    // In whole cents, as the form shows it. One left empty is not a limit of $0.
+    const cap = String(f.get('cap') || '').trim(), capMicros = Math.round(Number(cap) * 100) * 1e4;
+    if (!cap || !(capMicros >= 0 && capMicros <= ChatSchedules.CAP_MAX)) return _formError(`Set a limit from $0 to $${ChatSchedules.CAP_MAX / 1e6}.`);
     const fields = {
       title, prompt,
       model: String(f.get('model') || ''),
       cron: ChatSchedules.cronFor({ every: f.get('every'), day: Number(f.get('day')), hour: hh, minute: mm }),
       tz: ChatSchedules.timeZone(),
       connectors: f.getAll('connector').map(String),
-      monthly_cap_micros: Math.round(capDollars * 1e6),
+      monthly_cap_micros: capMicros,
     };
     _busy = true;
     _formError('');

@@ -82,6 +82,23 @@ describe('ScheduledView with a form open', () => {
     expect(el.querySelector('#sched-form')).toBeNull();
   });
 
+  it('takes a limit in whole cents, and none left empty: that was a limit of nothing', async () => {
+    ScheduledView.render(el);
+    release();
+    await flush();
+    el.querySelector('[data-act="edit"]').click();
+    const form = el.querySelector('#sched-form');
+    const send = async (cap) => { form.elements.cap.value = cap; form.dispatchEvent(new Event('submit', { cancelable: true })); await flush(); };
+    for (const cap of ['', '-1', '100.01']) {
+      await send(cap);
+      expect([el.querySelector('#sched-err').textContent, el.querySelector('#sched-err').hidden]).toEqual(['Set a limit from $0 to $100.', false]);
+    }
+    expect(ChatSchedules.save).not.toHaveBeenCalled();
+    await send('2.005');
+    expect(ChatSchedules.save.mock.calls[0][0].monthly_cap_micros % 10000).toBe(0);
+    expect(el.querySelector('#sched-form')).toBeNull();
+  });
+
   it('keeps it when a switch in the list is flipped', async () => {
     ScheduledView.render(el);
     release();
