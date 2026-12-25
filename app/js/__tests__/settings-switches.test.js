@@ -62,6 +62,18 @@ describe('Settings: Sync chats', () => {
   });
 });
 
+describe('Settings: what a screen reader calls each switch and list', () => {
+  it('is the name beside it', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    const names = ['#set-notif', '#set-toast-duration', '#set-high-contrast', '#set-training-consent'].map((id) => {
+      const it = el.querySelector(id);
+      return [it.getAttribute('aria-label'), it.closest('.settings-row').querySelector('.settings-row-name').textContent];
+    });
+    expect(names.map(([said]) => said)).toEqual(['Push notifications', 'Notice length', 'High contrast', 'Help improve La Forge']);
+    names.forEach(([said, shown]) => expect(said).toBe(shown));
+  });
+});
+
 describe('Settings: Sound Effects', () => {
   beforeEach(() => { vi.stubGlobal('Confirm', { ask: vi.fn(async () => false) }); });
 
