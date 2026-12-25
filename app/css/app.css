@@ -5302,7 +5302,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .vault-model-row-maker { flex:0 0 96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-xs); color:var(--text-muted); }
 .vault-model-row-cost { flex:0 0 auto; min-width:120px; text-align:right; }
 /* A model's price: the plain number users choose by, so it reads as text, not chrome. */
-.vault-model-card .vault-model-cost { font-size:var(--text-xs); color:var(--text); font-weight:var(--fw-medium); }
+.vault-model-card .vault-model-cost { font-size:var(--text-xs); color:var(--text); font-weight:var(--fw-medium); text-wrap:balance; }
 .vault-model-row .vault-model-docs { flex-shrink:0; }
 .vault-model-mark.vault-model-mark--sm { box-sizing:border-box; width:24px; height:24px; line-height:1; font-size:var(--text-3xs); }
 .vault-model-card .mcp-catalog-info { flex:1; min-width:0; }
@@ -5312,7 +5312,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .vault-model-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vault-model-maker { display:flex; align-items:center; gap:6px; white-space:nowrap; }
 .vault-model-maker .vault-model-open { margin-left:0; }
-.vault-model-desc { margin:0; min-height:calc(2em * var(--lh-base)); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); } /* two lines kept, so the rows below line up across a row of cards */
+.vault-model-desc { margin:0; min-height:calc(2em * var(--lh-base)); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); text-wrap:balance; } /* two lines kept, so the rows below line up across a row of cards */
 .vault-model-bars { display:flex; align-items:center; gap:16px; }
 .vault-model-bar { display:inline-flex; align-items:center; gap:6px; }
 .vault-model-bar-label { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); }
@@ -5388,7 +5388,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 ───────────────────────────────────────────────────────────────── */
 .settings-wrap { max-width:var(--width-content); margin:0 auto; display:flex; flex-direction:column; gap:24px; }
 .settings-actions { display:flex; justify-content:flex-end; }
-.settings-sub { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); margin:0; line-height:1.5; }
+.settings-sub { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); margin:0; line-height:1.5; text-wrap:pretty; }
 
 .settings-section {
   border:var(--border-width) solid var(--border); background:var(--panel-bg);
