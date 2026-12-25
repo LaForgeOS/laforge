@@ -62,6 +62,16 @@ describe('what the repository says about itself', () => {
     look('app');
     expect(lost).toEqual([]);
   });
+
+  it('carries the licenses of what it borrowed, and claims no one else\'s name', () => {
+    const text = read('app/vendor/THIRD-PARTY.txt');
+    expect(text).toContain('Copyright (c) 2017-present Drifty Co.');
+    expect(text).toContain('Permission is hereby granted, free of charge');
+    expect(read('app/index.html')).toContain('lucide.dev');
+    expect(text).toContain('held by Lucide Contributors');
+    expect(text).toContain('Permission to use, copy, modify, and/or distribute this software');
+    expect(read('TRADEMARKS.md')).toMatch(/Other names and marks belong to their owners/);
+  });
 });
 
 describe('the commands in the README', () => {
