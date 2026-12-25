@@ -8,6 +8,7 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 const cp = require('child_process');
 const { EventEmitter } = require('events');
+const { PassThrough } = require('stream');
 const { Workspace, runTag, _globToRegExp, _parseLoginPath, _parseLoginEnv, _resetCommandPath, limits } = require('../code-host.js');
 
 let tmp, root, outside, ws;
@@ -1483,6 +1484,107 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
   it('refuses a working folder outside the workspace', async () => {
     expect(await code(ws.run('pwd', { cwd: '..' }))).toBe('EOUTSIDE');
   });
+});
+
+// Windows runs a command through cmd.exe and ends it with taskkill. What La
+// Forge asks of the two is checked here on every system.
+describe('commands as Windows is asked to run them', () => {
+  const real = Object.getOwnPropertyDescriptor(process, 'platform');
+  let started;
+  const run = async (command, opts) => {
+    const ids = [];
+    const done = ws.run(command, { onData: (d) => { if (d.stream === 'start') ids.push(d.id); }, ...opts });
+    await vi.waitFor(() => expect(ids).toHaveLength(1));
+    return { id: ids[0], done, ...started.at(-1) };
+  };
+  beforeEach(() => {
+    started = [];
+    Object.defineProperty(process, 'platform', { ...real, value: 'win32' });
+    vi.spyOn(cp, 'spawn').mockImplementation((file, args, opts) => {
+      const child = Object.assign(new EventEmitter(), { pid: 4000 + started.length, stdout: new PassThrough(), stderr: new PassThrough(), kill: () => {} });
+      started.push({ file, args, opts, child });
+      return child;
+    });
+    vi.spyOn(cp, 'spawnSync').mockReturnValue({ status: 0 });
+  });
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', real);
+    _resetCommandPath();
+  });
+
+  it('gives cmd.exe the whole line as it was written, in the folder, with no window', async () => {
+    const r = await run('git commit -m "a b" && dir');
+    expect(r.file).toMatch(/cmd\.exe$/i);
+    expect(r.args.slice(0, 3)).toEqual(['/d', '/s', '/c']);
+    expect(r.args[3]).toMatch(/^".*git commit -m "a b" && dir"$/);
+    expect(r.opts).toMatchObject({ cwd: root, windowsHide: true, windowsVerbatimArguments: true, detached: false });
+    r.child.stdout.write('gone\r\n');
+    await sleep(20);
+    r.child.emit('exit', 3, null);
+    r.child.emit('close');
+    expect(await r.done).toMatchObject({ exitCode: 3, stdout: 'gone\r\n', killed: false, timedOut: false });
+  });
+
+  // cmd.exe writes file names in the PC's old code page unless told.
+  it('has cmd.exe write in UTF-8, as its output is read', async () => {
+    const r = await run('dir');
+    expect(r.args[3]).toMatch(/^"chcp 65001 >nul 2>&1 & dir"$/);
+    r.child.emit('close');
+    await r.done;
+  });
+
+  it('ends a stopped command with all that it started', async () => {
+    const r = await run('npm run dev');
+    expect(ws.kill(r.id)).toBe(true);
+    expect(started.at(-1)).toMatchObject({ file: 'taskkill', args: ['/pid', String(r.child.pid), '/t', '/f'], opts: { windowsHide: true } });
+    r.child.emit('close');
+    expect(await r.done).toMatchObject({ killed: true });
+  });
+
+  // What the app started ends with it, taskkill too, so quitting waits for it.
+  it('ends them before the app quits, not while it does', async () => {
+    const r = await run('npm run dev');
+    ws.killAll({ hard: true });
+    expect(cp.spawnSync).toHaveBeenCalledWith('taskkill', ['/pid', String(r.child.pid), '/t', '/f'], expect.objectContaining({ windowsHide: true }));
+    expect(started).toHaveLength(1);
+    r.child.emit('close');
+    await r.done;
+  });
+
+  // cmd.exe can't start in one: it says so and carries on in C:\Windows.
+  it.each(['\\\\server\\share\\site', '\\\\wsl.localhost\\Ubuntu\\home\\zoe\\site'])('runs nothing in a network folder, and says why: %s', async (dir) => {
+    vi.spyOn(ws, 'resolve').mockResolvedValue(dir);
+    vi.spyOn(fs.promises, 'stat').mockResolvedValue({ isDirectory: () => true });
+    const e = await ws.run('npm test').then(() => null, (err) => err);
+    expect(e).toMatchObject({ code: 'ENETDIR' });
+    expect(e.message).toMatch(/^Windows can't run commands in a network folder/);
+    expect(started).toEqual([]);
+  });
+});
+
+// The same for real, where the tests run on Windows (ci.yml).
+describe.runIf(process.platform === 'win32')('commands on Windows', () => {
+  it('runs in the folder and reports output and exit code', async () => {
+    const r = await ws.run('cd & echo oops 1>&2 & exit 3', { timeoutMs: 20000 });
+    expect(r.stdout.trim().toLowerCase()).toBe(root.toLowerCase());
+    expect(r.stderr.trim()).toBe('oops');
+    expect(r.exitCode).toBe(3);
+  }, 30000);
+
+  it('reads file names in any alphabet', async () => {
+    fs.writeFileSync(path.join(root, 'Zoë 日本語.txt'), 'x');
+    expect((await ws.run('dir /b', { timeoutMs: 20000 })).stdout).toContain('Zoë 日本語.txt');
+  }, 30000);
+
+  it('ends what a stopped command started', async () => {
+    fs.writeFileSync(path.join(root, 'wait.js'), "require('fs').writeFileSync('pid.txt', String(process.pid)); setInterval(() => {}, 1000);");
+    let id = 0;
+    const done = ws.run('node wait.js', { onData: (d) => { if (d.stream === 'start') id = d.id; } });
+    await vi.waitFor(() => expect(read('pid.txt')).toMatch(/^\d+$/), { timeout: 20000 });
+    ws.kill(id);
+    expect((await done).killed).toBe(true);
+    expect(await goneWithin(Number(read('pid.txt')), 10000)).toBe(true);
+  }, 40000);
 });
 
 describe('what the test round found', () => {

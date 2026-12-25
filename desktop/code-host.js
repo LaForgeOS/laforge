@@ -347,7 +347,9 @@ function _capture(onLive) {
 }
 
 function _shell() {
-  if (process.platform === 'win32') return { file: process.env.ComSpec || 'cmd.exe', args: (c) => ['/d', '/s', '/c', '"' + c + '"'], verbatim: true };
+  // cmd.exe writes in the PC's old code page unless told, and a file name
+  // with accents would come through broken: its output is read as UTF-8.
+  if (process.platform === 'win32') return { file: process.env.ComSpec || 'cmd.exe', args: (c) => ['/d', '/s', '/c', '"chcp 65001 >nul 2>&1 & ' + c + '"'], verbatim: true };
   const user = process.env.SHELL || '';
   const file = POSIX_SHELLS.has(path.basename(user)) ? user : (process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh');
   return { file, args: (c) => ['-c', c], verbatim: false };
@@ -1139,6 +1141,9 @@ class Workspace {
     const st = await fsp.stat(dir).catch(() => null);
     if (!st) throw new CodeHostError('ENOENT', 'No such folder: ' + cwd);
     if (!st.isDirectory()) throw new CodeHostError('ENOTDIR', 'Not a folder: ' + cwd);
+    // Started in a share or a WSL folder, cmd.exe would say it can't use one
+    // and run the command in C:\Windows instead.
+    if (process.platform === 'win32' && dir.startsWith('\\\\')) throw new CodeHostError('ENETDIR', "Windows can't run commands in a network folder like this one. Files in it can still be read and edited; to run commands, the project has to be on one of this computer's own drives, such as C:.");
     const pathVar = await _commandPath();
     if (gen !== this._gen) throw _stopped();
     // The page can call a run off before it has an id (Stop pressed while the
@@ -1270,10 +1275,14 @@ class Workspace {
     }
   }
 
-  _taskkill(rec) {
+  _taskkill(rec, now) {
     if (!rec.child || !rec.child.pid) return;
+    const args = ['/pid', String(rec.child.pid), '/t', '/f'];
     try {
-      childProcess.spawn('taskkill', ['/pid', String(rec.child.pid), '/t', '/f'], { windowsHide: true }).on('error', () => {});
+      // At quit it is waited for: Windows ends what the app started with the
+      // app, taskkill too, before it has done its work.
+      if (now) childProcess.spawnSync('taskkill', args, { windowsHide: true, timeout: 3000 });
+      else childProcess.spawn('taskkill', args, { windowsHide: true }).on('error', () => {});
     } catch { /* gone */ }
   }
 
@@ -1290,7 +1299,7 @@ class Workspace {
   _kill(rec) {
     clearTimeout(rec.killTimer);
     rec.killTimer = null;
-    if (process.platform === 'win32') return this._taskkill(rec);
+    if (process.platform === 'win32') return this._taskkill(rec, true);
     if (rec.settled && !this._groupAlive(rec)) return this._untrack(rec);
     this._signal(rec, 'SIGKILL');
     if (rec.settled) rec.killTimer = _unref(setTimeout(() => this._kill(rec), KILL_GRACE_MS));
