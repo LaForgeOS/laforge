@@ -3085,6 +3085,30 @@ describe('NiceChatView focus', () => {
     expect(document.activeElement).toBe(elsewhere);
     elsewhere.remove();
   });
+
+  // The page changed under the box, and what was typed next went nowhere:
+  // its letters were taken as shortcuts, and G then H left the chat.
+  it('stays in the box when the first message of a new chat opens the chat', async () => {
+    const real = window.matchMedia;
+    onTestFinished(() => { window.matchMedia = real; });
+    const p = ChatStore.createProject('Side');
+    for (const at of [['/'], ['/project/' + p.id, { id: p.id }]]) {
+      mount(...at);
+      type('Hello');
+      send();
+      expect(path).toMatch(/^\/chat\//);
+      await settle();
+      expect(document.activeElement).toBe(el.querySelector('#nc-input'));
+      el.remove();
+    }
+    // Not on a phone, where it would hold the keyboard over the reply.
+    window.matchMedia = (q) => ({ matches: /coarse/.test(q), addEventListener() {}, removeEventListener() {} });
+    mount('/');
+    type('Hello');
+    send();
+    await settle();
+    expect(document.activeElement).not.toBe(el.querySelector('#nc-input'));
+  });
 });
 
 describe('NiceChatView, the conductor (#/nice)', () => {

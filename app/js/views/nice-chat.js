@@ -248,7 +248,7 @@ const NiceChatView = (() => {
     return true;
   }
 
-  let _focusChat = null; // the chat New chat just opened: its box gets focus once drawn
+  let _focusChat = null; // the chat New chat, or a first message, just opened: its box gets focus once drawn
 
   function _show() {
     if (!_el) return;
@@ -2761,7 +2761,7 @@ const NiceChatView = (() => {
     if (sent && files.length) _keepFiles(chatId, sent.id, files);
     _reply(chatId, model, null);
     _showSent(chatId);
-    if (_route.kind !== 'chat') Router.navigate('#/chat/' + encodeURIComponent(chatId));
+    if (_route.kind !== 'chat') { _focusChat = chatId; Router.navigate('#/chat/' + encodeURIComponent(chatId)); }
   }
 
   // The conversation so far, as the model reads it: finished turns only.
