@@ -2579,11 +2579,7 @@ const NiceChatView = (() => {
     return rest && ' ' + rest;
   }
 
-  function _grow(input) {
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 200) + 'px';
-  }
-
+  const _grow = (input) => Utils.growBox(input, 200);
 
   function _scrollToEnd() {
     const t = _el && _el.querySelector('#nc-thread');

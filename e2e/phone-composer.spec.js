@@ -123,10 +123,13 @@ for (const size of ['phone', 'tablet']) {
       await expect(page.locator('#nc-prompt')).toHaveClass(/is-open/);
       await rowUnderText(page, '#nc-send');
       if (await voice(page)) await expect(page.locator('#nc-voice')).toBeHidden();
-      // Emptied and left: a pill again.
+      // Emptied and left: a pill again, as tall as before, its line whole
+      // (it kept the open box's height, and Android drew a scroll bar in it).
       await page.locator('#nc-input').fill('');
       await page.evaluate(() => document.activeElement?.blur());
       await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
+      await expect.poll(() => page.locator('#nc-input').evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0);
+      expect(Math.abs((await box(page, '#nc-prompt')).height - prompt.height)).toBeLessThanOrEqual(1);
     });
 
     test('opens the plus\'s menu over the box', async ({ page }) => {
@@ -181,6 +184,32 @@ test('gives two tools a line of their own on a phone', async ({ page }) => {
     expect((await box(page, '#nc-on')).y).toBeLessThan((await box(page, '#nc-more')).y);
     expect((await box(page, '#nc-model-wrap .bp-cselect-label')).width).toBeGreaterThan(40);
   }
+});
+
+// Its height was measured only while typing: with the phone turned, half of
+// a message was out of sight, or the box was half empty.
+test('the box fits its words when the phone is turned', async ({ page }) => {
+  test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
+  await open(page, 'phone');
+  const input = page.locator('#nc-input');
+  await input.fill('The words of a message that takes four or five lines on a phone that is held upright, and two or three once it is turned on its side, so that the box has to be measured again.');
+  // How much taller or lower the box is than its words.
+  const off = () => input.evaluate((t) => {
+    const has = t.style.height;
+    t.style.height = 'auto';
+    const needs = t.scrollHeight;
+    t.style.height = has;
+    return t.offsetHeight - needs;
+  });
+  await expect.poll(off).toBe(0);
+  const tall = (await box(page, '#nc-input')).height;
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: Math.max(width, height), height: Math.min(width, height) });
+  await expect.poll(async () => (await box(page, '#nc-input')).height).toBeLessThan(tall - 20);
+  await expect.poll(off).toBe(0);
+  await page.setViewportSize({ width, height });
+  await expect.poll(async () => (await box(page, '#nc-input')).height).toBeGreaterThan(tall - 20);
+  await expect.poll(off).toBe(0);
 });
 
 test('keeps the tools clear of the model beside a preview', async ({ page }) => {

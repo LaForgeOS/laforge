@@ -589,6 +589,26 @@ const Utils = (() => {
     return y - Math.max(foot('.app-mobile-bar'), foot('#app-banners'));
   }
 
+  /* Makes a text box as tall as its words, up to `max`: after every change
+     of them, and by itself when the box gets wider or narrower or its font
+     arrives. A phone was turned, a pane opened, or a phone's message box
+     closed to one line: that one kept the height it had when open, too low
+     for its line, and Android drew a scroll bar in it. */
+  const _grown = new WeakMap(); // a text box → { max, wide: its width when measured }
+  function growBox(box, max) {
+    box.style.height = 'auto';
+    box.style.height = Math.min(box.scrollHeight, max) + 'px';
+    const known = _grown.has(box);
+    _grown.set(box, { max, wide: box.offsetWidth });
+    if (known || typeof ResizeObserver !== 'function') return;
+    new ResizeObserver(() => requestAnimationFrame(() => {
+      if (box.offsetWidth && box.offsetWidth !== _grown.get(box).wide) growBox(box, max);
+    })).observe(box);
+  }
+  if (typeof document !== 'undefined') document.fonts?.addEventListener?.('loadingdone', () => {
+    for (const box of document.querySelectorAll('textarea')) if (_grown.has(box)) growBox(box, _grown.get(box).max);
+  });
+
   /* Says under a box that holds more than it shows how much there is to
      scroll to: what is asked about must not seem to end where its box does. */
   function sayMore(box) {
@@ -600,5 +620,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, toDisk, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, secondPress, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, growBox, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, toDisk, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, secondPress, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
 })();

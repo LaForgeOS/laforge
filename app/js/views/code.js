@@ -698,7 +698,7 @@ ${_esc(_draft)}</textarea>
       // (Not while an input method is composing: there Escape cancels its candidates.)
       else if (e.key === 'Escape' && !Utils.composing(e) && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
     });
-    const fit = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; };
+    const fit = () => Utils.growBox(input, 240);
     input.addEventListener('input', () => { _draft = input.value; _saveDraftSoon(); fit(); });
     if (_draft) fit();
     // Files for the next message: picked with +, dropped anywhere on the
