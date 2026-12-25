@@ -792,6 +792,7 @@ const ThemeEditorView = (() => {
     if (!ThemeLibrary.signedIn()) { if (typeof AuthModal !== 'undefined') AuthModal.open('Sign in to share themes'); return; }
     const wrong = CustomThemes.problem(now.t);
     if (wrong) { Notify.toast('Not shared yet', wrong); return; }
+    if (now.saved && !_same(now.t, now.saved) && _asksFirst(_onSend)) return;
     const back = document.activeElement, box = document.createElement('dialog');
     box.className = 'font-picker te-send';
     box.setAttribute('aria-labelledby', 'te-send-h');
@@ -880,15 +881,25 @@ const ThemeEditorView = (() => {
     return true;
   }
 
+  /* Saved in another window since it was opened here: asked about first, for
+     what was saved there would be gone. A yes goes on with `then`. */
+  function _asksFirst(then) {
+    const now = _now, kept = now.saved && CustomThemes.get(now.id);
+    if (!kept || _same(kept, now.saved) || _same(kept, now.t)) return false;
+    Confirm.ask({ title: `Replace ${kept.name}?`, message: 'It was changed in another window. What was saved there will be gone.', confirm: 'Replace', danger: true })
+      .then((yes) => { if (yes && _now === now) { now.saved = kept; then(); } });
+    return true;
+  }
+
   function _onSave() {
     const { id } = _now, fresh = !_now.saved;
-    if (!_save()) return;
+    if (_asksFirst(_onSave) || !_save()) return;
     // The one in use goes on again as it is now, which draws this page again.
     if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else _paint();
   }
 
   function _onUse() {
-    if ((!_now.saved || !_same(_now.t, _now.saved)) && !_save()) return;
+    if ((!_now.saved || !_same(_now.t, _now.saved)) && (_asksFirst(_onUse) || !_save())) return;
     _back = 'te-use';
     CustomThemes.use(_now.id);
   }
@@ -899,6 +910,7 @@ const ThemeEditorView = (() => {
     if (_now !== now) return;
     clearTimeout(now.keeping);
     now.keeping = 0;
+    now.saved = now.saved && (CustomThemes.get(now.id) || now.saved);
     now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base, _names(now.id)), id: now.id };
     if (now.saved) _drop(now.id); else _put(now.t);
     _drawEditor();

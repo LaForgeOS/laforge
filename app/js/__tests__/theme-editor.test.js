@@ -127,6 +127,34 @@ describe('Theme Editor', () => {
     expect(localStorage.getItem(Utils.KEYS.themeDrafts)).toBeNull();
   });
 
+  it('asks before it writes over what another window saved', async () => {
+    const kept = (colors) => CustomThemes.save({ id: 'my-sea', name: 'Sea', base: 'nice-dark', colors, fonts: {} });
+    const accent = async (v) => { type('[data-hex="accent"]', v); await nextFrame(); };
+    kept({ accent: '#55ccff' });
+    open('my-sea');
+    kept({ accent: '#55ccff', bg: '#111111' }); // in another window
+    await accent('#22ff22');
+    Confirm.ask.mockResolvedValue(false);
+    for (const b of ['#te-save', '#te-use']) { $(b).click(); await nextFrame(); }
+    expect(Confirm.ask.mock.calls.map(c => c[0].title)).toEqual(['Replace Sea?', 'Replace Sea?']);
+    expect([mine()[0].colors, Theme.current()]).toEqual([{ accent: '#55ccff', bg: '#111111' }, 'nice-dark']);
+    // Undone here, it is as it was saved there, and nothing is in the way.
+    $('#te-undo').click();
+    await nextFrame();
+    expect($('[data-hex="bg"]').value).toBe('#111111');
+    await accent('#22ff22');
+    $('#te-save').click();
+    expect([mine()[0].colors, Confirm.ask.mock.calls.length]).toEqual([{ accent: '#22ff22', bg: '#111111' }, 2]);
+    // Or this one takes its place.
+    kept({ bg: '#222222' });
+    await accent('#ff2222');
+    Confirm.ask.mockResolvedValue(true);
+    $('#te-use').click();
+    await nextFrame();
+    expect([mine()[0].colors, Theme.current()]).toEqual([{ accent: '#ff2222', bg: '#111111' }, 'my-sea']);
+    expect(Confirm.ask).toHaveBeenCalledTimes(3);
+  });
+
   it('puts it on with Use, and a change to the one in use with Save', async () => {
     const id = begin();
     type('[data-hex="accent"]', '#f2a65a');
