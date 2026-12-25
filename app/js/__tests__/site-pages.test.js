@@ -3,7 +3,7 @@
  * carries as its own copy, the prices in it, what a copy you run yourself
  * can do, and what a shared link shows.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -56,5 +56,31 @@ describe('what the pages promise', () => {
     const main = words(doc(read('download.html')).querySelector('#main'));
     expect(main).toMatch(/Works on macOS \d+ \w+ and later\./);
     expect(main).toMatch(/Works on Windows 10 and later\./);
+  });
+});
+
+describe('the open menu on a phone', () => {
+  beforeEach(() => {
+    document.documentElement.innerHTML = '<head></head><body></body>';
+    document.body.innerHTML = doc(read('download.html')).body.innerHTML;
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
+    (0, eval)(read('site.js'));
+  });
+  const page = () => [document.querySelector('#main'), document.querySelector('.foot')];
+
+  it('takes the page behind it out of reach, and gives it back when it closes', () => {
+    const toggle = document.querySelector('.menu-toggle');
+    toggle.click();
+    expect(page().map(e => e.inert)).toEqual([true, true]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(page().map(e => e.inert)).toEqual([false, false]);
+  });
+
+  it('gives it back before a link in the menu goes to a place on the page', () => {
+    document.querySelector('.menu-toggle').click();
+    let seen;
+    document.addEventListener('click', (e) => { seen = page().map(x => x.inert); e.preventDefault(); }, { once: true });
+    document.querySelector('.panel a[href="/download"]').click();
+    expect(seen).toEqual([false, false]);
   });
 });

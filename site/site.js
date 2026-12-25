@@ -12,7 +12,8 @@
    The phone menu. On a wide screen the header's
    links sit in a row and need no script. On a phone the three-line button
    opens them as a sheet, with Open La Forge and Download at its foot; a
-   link, Escape or a wider window closes it. */
+   link, Escape or a wider window closes it. The page it covers is out of
+   reach until then, so the Tab key can't land on something unseen. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -22,12 +23,14 @@
   if (!toggle) return;
 
   var shut = null;
+  var behind = [document.getElementById('main'), document.querySelector('.foot')];
   var setOpen = function (open) {
     if (!open && shut) shut();
     top.classList.toggle('nav-open', open);
     root.classList.toggle('nav-lock', open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    behind.forEach(function (part) { if (part) part.inert = open; });
   };
   toggle.addEventListener('click', function () { setOpen(!top.classList.contains('nav-open')); });
   // Following a link closes the sheet, so the page shows where it went.
