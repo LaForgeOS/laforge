@@ -111,3 +111,21 @@ describe('a new service worker', () => {
     expect(t.prompt).not.toHaveBeenCalled();
   });
 });
+
+// A page that has only just opened takes an update without asking, unless
+// the person has done something. A file dragged in from the desktop makes no
+// press and no key: it went into the chat, and the page reloaded over it.
+describe('an update found while the page is still new', () => {
+  const quiet = src.match(/\n  const _QUIET_UPDATE_MS = [\s\S]*?(?=\n  function _promptSWUpdate)/);
+  const alone = { postMessage: (msg, [port]) => port.postMessage({ alone: true }) };
+  const start = () => new Function(quiet[0] + '\nreturn _quietUpdate;')();
+
+  it('is taken at once only when nothing has been done yet', async () => {
+    expect(await start()(alone)).toBe(true);
+    for (const type of ['pointerdown', 'keydown', 'drop', 'paste', 'input']) {
+      const quietUpdate = start();
+      window.dispatchEvent(new Event(type));
+      expect([type, await quietUpdate(alone)]).toEqual([type, false]);
+    }
+  });
+});

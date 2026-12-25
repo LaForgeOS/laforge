@@ -2144,7 +2144,7 @@ const NICE = (() => {
   const _QUIET_UPDATE_MS = 20000;
   const _pageOpenedAt = Date.now();
   let _userActed = false;
-  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { _userActed = true; }, { once: true, capture: true }));
+  ['pointerdown', 'keydown', 'drop', 'paste', 'input'].forEach(t => window.addEventListener(t, () => { _userActed = true; }, { once: true, capture: true }));
 
   function _quietUpdate(worker) {
     return new Promise(resolve => {
