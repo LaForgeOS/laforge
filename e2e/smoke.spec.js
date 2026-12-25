@@ -476,6 +476,20 @@ test.describe('Accessibility', () => {
     expect(critical).toHaveLength(0);
   });
 
+  test('what needs attention is said, and not by a dot alone', async ({ page }) => {
+    onlyAt('desktop');
+    await waitForApp(page);
+    const account = page.locator('#side-more-btn'), row = page.locator('#side-popover [data-view="connections"]');
+    await page.evaluate(() => State.set('mcp_connections', [{ id: 'c1', catalog_id: 'notion', name: 'Notion', status: 'error' }]));
+    await expect(account).toHaveAccessibleName(/, needs attention$/);
+    // Open, its button leaves it to the row.
+    await account.click();
+    await expect(row).toHaveAccessibleName(/^Connectors ?, needs attention$/);
+    await expect(account).not.toHaveAccessibleName(/needs attention/);
+    await page.evaluate(() => State.set('mcp_connections', []));
+    await expect(row).toHaveAccessibleName('Connectors');
+  });
+
   test('a notice is read out in its own words, a failure at once', async ({ page }) => {
     await waitForApp(page);
     // A region is only read from if it was there before the words were.

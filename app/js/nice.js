@@ -2898,7 +2898,10 @@ const NICE = (() => {
 
   function _setDot(id, count) {
     const el = document.getElementById(id);
-    if (el) el.hidden = !(count > 0);
+    if (!el) return;
+    el.hidden = !(count > 0);
+    // Its color says nothing to a screen reader.
+    el.innerHTML = el.hidden ? '' : '<span class="sr-only">, needs attention</span>';
   }
 
   // _initAuth, _removeBanner, _syncOffline and _offerSignIn are here for
