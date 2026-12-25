@@ -180,6 +180,19 @@ describe('ChatSchedules: answers into chats', () => {
     expect(ChatStore.messages(ChatStore.scheduleChatId('s1')).map(m => m.id)).toEqual(['r1:q', 'r1:a', 'r2:q', 'r2:a']);
   });
 
+  // An answer carries the server's time, a reply to it this device's.
+  it('moves nothing in the chat when the next answer comes, though this clock is minutes slow', async () => {
+    runs = [doneRun('r1', 5)];
+    await ChatSchedules.deliver();
+    const id = ChatStore.scheduleChatId('s1');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 10 * 60000 });
+    ChatStore.addMessage(id, { role: 'user', text: 'Which two?' });
+    vi.useRealTimers();
+    runs.push(doneRun('r2', 0));
+    await ChatSchedules.deliver();
+    expect(ChatStore.messages(id).map(m => (m.text === 'Which two?' ? 'mine' : m.id))).toEqual(['r1:q', 'r1:a', 'mine', 'r2:q', 'r2:a']);
+  });
+
   it('doesn\'t fill a deleted chat again', async () => {
     runs = [doneRun('r1', 10)];
     await ChatSchedules.deliver();

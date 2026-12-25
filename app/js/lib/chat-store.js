@@ -987,6 +987,16 @@ const ChatStore = (() => {
     return changed;
   }
 
+  // Puts messages in, together, after the last one no newer than they are.
+  // None that is there moves: a device's clock can be minutes off, and a
+  // reply stays after what it answers.
+  function _putIn(list, ...add) {
+    const t = String(add[0].created_at || '');
+    let at = list.length;
+    while (at && String(list[at - 1].created_at || '') > t) at--;
+    list.splice(at, 0, ...add);
+  }
+
   /* ── Scheduled chats (ChatSchedules) ──
      Each schedule's answers go in one chat, whose id comes from the
      schedule's, and each run in two messages, the prompt and its answer,
@@ -1012,8 +1022,7 @@ const ChatStore = (() => {
     const failed = run.status === 'error';
     const steps = _steps((Array.isArray(run.steps) ? run.steps : []).map(st => ({ kind: 'connector', title: String((st && st.title) || '') + (st && st.ok === false ? ' (not done)' : '') })));
     const n = (v) => { const x = Math.floor(Number(v)); return x >= 0 && x < 1e12 ? x : 0; };
-    list.push({ id: run.id + ':q', role: 'user', text: String(run.prompt || ''), model: null, created_at: asked });
-    list.push({
+    _putIn(list, { id: run.id + ':q', role: 'user', text: String(run.prompt || ''), model: null, created_at: asked }, {
       id: run.id + ':a', role: 'assistant',
       text: String((failed ? run.error : run.reply) || (failed ? 'It failed.' : '')),
       model: run.model || null, created_at: ended,
@@ -1021,7 +1030,6 @@ const ChatStore = (() => {
       ...(steps.length ? { steps } : {}),
       ...(!failed || n(run.cost_micros) ? { costMicros: n(run.cost_micros), tokensIn: n(run.tokens_in), tokensOut: n(run.tokens_out) } : {}),
     });
-    list.sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
     if (String(ended) > String(c.updated_at || '')) c.updated_at = ended;
     _write(data, { type: 'message', chatId: id, id: run.id + ':a' });
     return c;
@@ -1122,8 +1130,7 @@ const ChatStore = (() => {
         const have = new Set(mine.map(m => m.id));
         const add = list.filter(m => !have.has(m.id));
         if (!add.length) continue;
-        mine.push(...add);
-        mine.sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')));
+        add.forEach(m => _putIn(mine, m));
         const last = add.reduce((t, m) => (String(m.created_at || '') > t ? String(m.created_at) : t), String(conductor.updated_at || ''));
         if (last) conductor.updated_at = last;
         took = true;

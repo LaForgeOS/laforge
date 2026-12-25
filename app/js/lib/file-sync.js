@@ -184,7 +184,7 @@ const FileSync = (() => {
     const uid = _userId();
     const b = _bucket();
     if (!uid || !b) return false;
-    _list = null; _sent.clear();
+    forget();
     try {
       for (let last = ''; ;) {
         const { data, error } = await b.list(uid, { limit: LIST_PAGE, offset: 0, sortBy: { column: 'name', order: 'asc' } });
@@ -201,9 +201,12 @@ const FileSync = (() => {
     } catch { return false; }
   }
 
-  function _reset() { _list = null; _tidied = 0; _tidying = null; _sent.clear(); }
+  /** The account's files were taken out: the next tidy() sends them all again. */
+  function forget() { _list = null; _tidied = 0; _sent.clear(); }
 
-  return { on, kept, upload, fetch, tidy, clear, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
+  function _reset() { forget(); _tidying = null; }
+
+  return { on, kept, upload, fetch, tidy, clear, forget, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
 })();
 
 if (typeof window !== 'undefined') window.FileSync = FileSync;
