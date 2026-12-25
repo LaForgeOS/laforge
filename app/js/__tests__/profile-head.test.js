@@ -204,6 +204,47 @@ describe('choosing a photo', () => {
   });
 });
 
+describe('changing your name', () => {
+  let user, updateUser, said, form, input, save;
+  const type = (v) => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); };
+  beforeEach(() => {
+    document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
+    user = { id: 'a1b2c3d4-0000', email: 'anna@example.com', user_metadata: { full_name: 'From Google' } };
+    State.get = (k) => (k === 'user' ? user : null);
+    State.onScoped = () => {};
+    said = [];
+    globalThis.Notify.toast = (...a) => { said.push(a); };
+    updateUser = vi.fn(async () => ({ error: null }));
+    vi.stubGlobal('SB', { client: { auth: { updateUser } } });
+    ProfileView.render(document.getElementById('app-view'));
+    form = document.getElementById('profile-name-form');
+    [input, save] = [form.querySelector('input'), form.querySelector('button')];
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('saves the one typed, and only a new one', async () => {
+    expect([input.value, save.disabled]).toEqual(['anna', true]); // what the app calls them now
+    type('   ');
+    expect(save.disabled).toBe(true);
+    type(' Anna Berg ');
+    expect(save.disabled).toBe(false);
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(updateUser).toHaveBeenCalledWith({ data: { display_name: 'Anna Berg' } });
+    await vi.waitFor(() => expect(said).toEqual([['Name saved', undefined]]));
+    type('anna');
+    form.dispatchEvent(new Event('submit', { cancelable: true })); // Enter with nothing to save
+    expect(updateUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('says so when it could not be saved, and keeps what was typed', async () => {
+    updateUser.mockResolvedValue({ error: new Error('Too many requests') });
+    type('Anna Berg');
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(said).toEqual([['Your name could not be saved', 'Too many requests']]));
+    expect([input.value, save.disabled]).toEqual(['Anna Berg', false]);
+  });
+});
+
 it('signs out as the account menu does, which says nothing of being signed out', async () => {
   document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
   State.get = (k) => (k === 'user' ? { id: 'a1b2c3d4-0000', email: 'a@example.com', user_metadata: {} } : undefined);

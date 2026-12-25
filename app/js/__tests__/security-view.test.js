@@ -55,6 +55,19 @@ describe('SecurityView', () => {
     expect(signin).toContain('Last sign-in');
   });
 
+  it('changes the password of someone who signs in with one, and nobody else\'s', async () => {
+    const openPasswordChange = vi.fn();
+    vi.stubGlobal('AuthModal', { openPasswordChange });
+    const google = await mount({ user: USER, mcp_connections: [] });
+    expect(google.el.querySelector('#sec-password')).toBeNull();
+    const { el } = await mount({ user: { ...USER, app_metadata: { providers: ['google', 'email'] } }, mcp_connections: [] });
+    el.querySelector('#sec-password').click();
+    expect(openPasswordChange).toHaveBeenCalledWith('founder@example.com', expect.any(Function));
+    // The rows were drawn again meanwhile: the keyboard is on the new button.
+    openPasswordChange.mock.calls[0][1]();
+    expect(document.activeElement.id).toBe('sec-password');
+  });
+
   it('escapes the email', async () => {
     const { el } = await mount({ user: { ...USER, email: '<img src=x onerror=alert(1)>' }, mcp_connections: [] });
     expect(el.querySelector('#sec-signin img')).toBeNull();

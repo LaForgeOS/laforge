@@ -2193,6 +2193,8 @@ html:not([data-theme]) .app-main,
 .profile-row:last-child { border-bottom:none; }
 .profile-row-label { font-size:var(--text-sm); color:var(--text); }
 .profile-row-val { font-family:var(--font-b); font-size:var(--text-sm); color:var(--text-muted); }
+.profile-name-form { gap:8px; }
+.profile-name-form .memory-input { max-width:240px; margin-left:auto; }
 .profile-callsign { color:var(--accent); letter-spacing:.1em; }
 .profile-action-btn {
   display:flex; align-items:center; gap:8px;

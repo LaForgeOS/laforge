@@ -328,6 +328,54 @@ describe('AuthModal — the new-password form', () => {
     expect(SB.client.auth.updateUser).not.toHaveBeenCalled();
     AuthModal.close();
   });
+
+  describe('changing it, signed in', () => {
+    const own = { signInWithPassword: vi.fn(), signOut: vi.fn(async () => ({})) };
+    const said = () => document.getElementById('am-rs-error').textContent;
+    const change = async (now, next = 'new-password') => {
+      for (const [id, v] of [['now', now], ['pass', next], ['pass2', next]]) document.getElementById('am-rs-' + id).value = v;
+      document.getElementById('am-form-reset').dispatchEvent(new Event('submit', { cancelable: true }));
+      await vi.waitFor(() => expect(said()).not.toBe(''));
+    };
+    let done;
+    beforeEach(() => {
+      document.body.innerHTML = '';
+      done = vi.fn();
+      SB.pkceClient = () => ({ auth: own });
+      SB.client.auth.updateUser.mockReset().mockResolvedValue({ error: null });
+      own.signInWithPassword.mockReset().mockResolvedValue({ error: null });
+      own.signOut.mockClear();
+      AuthModal.openPasswordChange('a@example.com', done);
+    });
+    afterEach(() => { AuthModal.close(); vi.useRealTimers(); delete SB.pkceClient; });
+
+    it('takes the password they have first, on a session of its own', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      await change('old-password');
+      expect(own.signInWithPassword).toHaveBeenCalledWith({ email: 'a@example.com', password: 'old-password' });
+      expect(own.signOut).toHaveBeenCalledWith({ scope: 'local' });
+      expect(SB.client.auth.updateUser).toHaveBeenCalledWith({ password: 'new-password' });
+      expect(said()).toBe('Password updated.');
+      vi.runAllTimers();
+      expect(document.querySelector('.auth-modal')).toBeNull();
+      expect(done).toHaveBeenCalledTimes(1);
+    });
+
+    it('changes nothing without it', async () => {
+      own.signInWithPassword.mockResolvedValue({ error: Object.assign(new Error('Invalid login credentials'), { code: 'invalid_credentials' }) });
+      await change('a guess');
+      expect(said()).toBe('That is not your current password.');
+      expect(SB.client.auth.updateUser).not.toHaveBeenCalled();
+      expect(done).not.toHaveBeenCalled();
+    });
+
+    it('sends a link to someone who forgot it', async () => {
+      SB.client.auth.resetPasswordForEmail.mockReset().mockResolvedValue({ error: null });
+      document.getElementById('am-rs-forgot').click();
+      await vi.waitFor(() => expect(said()).toBe('If that email has an account, a reset link is on its way.'));
+      expect(SB.client.auth.resetPasswordForEmail.mock.calls[0][0]).toBe('a@example.com');
+    });
+  });
 });
 
 describe('ProfileView — the heading and the password minimum', () => {
