@@ -283,7 +283,7 @@ const ChatSync = (() => {
     if (on) sync();
     const done = enabled() === !!on;
     if (!done && typeof Notify !== 'undefined') {
-      Notify.send({ title: on ? 'Sync chats not turned on' : 'Sync chats not turned off', message: 'This browser is out of storage, so the switch could not be saved.', type: 'error' });
+      Notify.send({ title: on ? 'Sync chats not turned on' : 'Sync chats not turned off', message: `This ${Utils.here()} is out of storage, so the switch could not be saved.`, type: 'error' });
     }
     return done;
   }
@@ -304,39 +304,37 @@ const ChatSync = (() => {
   // on a device where sync is off, whether this one should sync too. The
   // answer is kept on the device, so it is asked once; Settings › Chats
   // still turns it on or off.
+  //
+  // It stands in the app's strip of banners (nice.js: _banners), which moves
+  // the page down. As a pop-up it stayed over the first lines of every page.
+  const ASK_ID = 'chat-sync-ask';
+  const _ask = () => (typeof document === 'undefined' ? null : document.getElementById(ASK_ID));
   let _asking = false;
+  let _banners = null;
   function _closeAsk() {
-    if (typeof document === 'undefined') return;
-    const el = document.querySelector('.chat-sync-ask');
-    if (el) el.remove();
+    const el = _ask();
+    if (!el) return;
+    if (_banners) _banners.remove(ASK_ID); else el.remove();
   }
   function _showAsk(uid) {
-    let box = document.getElementById('notify-container');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'notify-container';
-      box.className = 'notify-container';
-      document.body.appendChild(box);
-    }
     const el = document.createElement('div');
-    el.className = 'notify-toast chat-sync-ask';
+    el.id = ASK_ID;
+    el.className = 'app-banner update-banner chat-sync-ask';
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', 'Sync chats');
     el.innerHTML = `
-      <div class="notify-toast-bar"></div>
-      <div class="notify-toast-body">
-        <strong class="notify-toast-title">Sync your chats to this device?</strong>
-        <span class="notify-toast-msg">Your account syncs chats on another device. You can change this later in Settings.</span>
-      </div>
-      <button type="button" class="toast-undo" data-answer="yes">Sync</button>
-      <button type="button" class="toast-undo" data-answer="no">Not now</button>`;
+      <span>Sync your chats to this device? You can change this later in Settings.</span>
+      <button type="button" class="btn btn-xs btn-primary" data-answer="yes">Sync</button>
+      <button type="button" class="btn btn-xs" data-answer="no">Not now</button>`;
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-answer]');
-      if (!b || _userId() !== uid) { if (b) el.remove(); return; }
+      if (!b) return;
+      if (_userId() !== uid) { _closeAsk(); return; }
       if (b.dataset.answer === 'yes') setEnabled(true);
-      else { _writeState(uid, { ..._readState(uid), asked: true }); el.remove(); }
+      else { _writeState(uid, { ..._readState(uid), asked: true }); _closeAsk(); }
     });
-    box.appendChild(el);
+    (_banners ? _banners.stack() : document.body).appendChild(el);
+    if (_banners) _banners.resized();
   }
 
   /** Asks this device once whether to sync, when sync is off here and the
@@ -346,7 +344,7 @@ const ChatSync = (() => {
     const c = _client();
     if (_asking || !uid || !c || typeof document === 'undefined') return false;
     const st = _readState(uid);
-    if (st.on === true || st.asked === true || document.querySelector('.chat-sync-ask')) return false;
+    if (st.on === true || st.asked === true || _ask()) return false;
     if (typeof SB !== 'undefined' && SB.isOnline && !SB.isOnline()) return false;
     _asking = true;
     try {
@@ -436,9 +434,11 @@ const ChatSync = (() => {
     if (uid) { if (enabled()) sync(); else offerOnce(); }
   }
 
-  function start() {
+  /** banners: { stack(), remove(id), resized() }, the app's strip of them. */
+  function start({ banners } = {}) {
     if (_started || typeof document === 'undefined') return;
     _started = true;
+    _banners = banners || null;
     document.addEventListener(ChatStore.EVENT, _onChange);
     if (typeof MemoryStore !== 'undefined') document.addEventListener(MemoryStore.EVENT, _onChange);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
@@ -450,7 +450,7 @@ const ChatSync = (() => {
   function _reset() {
     clearTimeout(_timer); clearInterval(_poll);
     _timer = 0; _poll = 0; _running = null; _again = false; _applying = false; _uid = null;
-    _held = null; _refused = new Map(); _asking = false;
+    _held = null; _refused = new Map(); _asking = false; _banners = null;
     if (_started && typeof document !== 'undefined') {
       document.removeEventListener(ChatStore.EVENT, _onChange);
       if (typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onChange);

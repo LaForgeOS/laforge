@@ -36,7 +36,7 @@ const DocsView = (() => {
     }
 
     el.innerHTML = `
-      <div class="docs-wrap">
+      <div class="docs-page"><div class="docs-wrap">
         <nav class="docs-sidebar">
           <div class="docs-search-wrap">
             <input type="text" class="docs-search" id="docs-search" placeholder="Search docs…" aria-label="Search docs" />
@@ -55,7 +55,7 @@ const DocsView = (() => {
         <section class="docs-content" id="docs-content">
           ${_renderSection(_activeSection)}
         </section>
-      </div>
+      </div></div>
     `;
 
     _bindEvents();

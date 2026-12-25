@@ -80,4 +80,19 @@ describe('Utils.keepPageSettled', () => {
     expect(window.scrollTo).toHaveBeenCalledTimes(2);
     other.remove();
   });
+
+  it('marks a page the keyboard has pushed up, until it is back', () => {
+    const seen = Object.assign(new EventTarget(), { scale: 1, offsetTop: 0 });
+    vi.stubGlobal('visualViewport', seen);
+    Utils.keepPageSettled();
+    const lifted = () => document.documentElement.classList.contains('is-lifted');
+    seen.offsetTop = 328; seen.dispatchEvent(new Event('scroll'));
+    expect(lifted()).toBe(true);
+    seen.offsetTop = 0; seen.dispatchEvent(new Event('resize'));
+    expect(lifted()).toBe(false);
+    // Zoomed in with two fingers is not that.
+    seen.scale = 2; seen.offsetTop = 100; seen.dispatchEvent(new Event('scroll'));
+    expect(lifted()).toBe(false);
+    vi.unstubAllGlobals();
+  });
 });

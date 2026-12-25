@@ -1,8 +1,8 @@
 /**
- * Utils.saveFile, dataUrlBlob and publicOrigin. Pinned here: a file is a
- * download in a browser and goes to the phone's own way of saving in the
- * phone app, and a link made for other people opens for them, wherever it
- * was made.
+ * Utils.saveFile, dataUrlBlob, publicOrigin and here. Pinned here: a file
+ * is a download in a browser and goes to the phone's own way of saving in
+ * the phone app, a link made for other people opens for them, wherever it
+ * was made, and the apps don't call themselves a browser.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 
@@ -45,11 +45,12 @@ describe('Utils.dataUrlBlob', () => {
 
 describe('Utils.publicOrigin', () => {
   it('is this site in a browser, and laforgeos.com from the desktop and phone apps', () => {
-    expect(Utils.publicOrigin()).toBe(location.origin);
+    const says = () => [Utils.publicOrigin(), Utils.here()];
+    expect(says()).toEqual([location.origin, 'browser']);
     window.NiceDesktop = { isDesktop: true };
-    expect(Utils.publicOrigin()).toBe('https://laforgeos.com');
+    expect(says()).toEqual(['https://laforgeos.com', 'app']);
     delete window.NiceDesktop;
     vi.stubGlobal('NativeApp', { isApp: () => true });
-    expect(Utils.publicOrigin()).toBe('https://laforgeos.com');
+    expect(says()).toEqual(['https://laforgeos.com', 'app']);
   });
 });

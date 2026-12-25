@@ -126,7 +126,7 @@ const DataIO = (() => {
         // sorted for the account that asked.
         if (_userId() !== uid) return;
 
-        const full = () => _fail('This browser is out of storage, so nothing was imported.');
+        const full = () => _fail(`This ${Utils.here()} is out of storage, so nothing was imported.`);
         // Chats or notes from a file are not the ones this device last
         // synced: ChatSync forgets what it synced first, so its next round
         // merges them with the account's. Left as it was, it would send

@@ -827,6 +827,14 @@ describe('NiceChatView', () => {
     delete globalThis.ToolRegistry;
   });
 
+  it('opens the message box on a phone once it holds a file, which its one line at rest has no room for', async () => {
+    mount('/');
+    const box = el.querySelector('#nc-prompt');
+    box.classList.remove('is-open');   // as it rests once the keyboard has gone
+    await addFile(new File(['x'], 'shot.png', { type: 'image/png' }));
+    expect(box.classList.contains('is-open')).toBe(true);
+  });
+
   it('turns away a file it can’t take', async () => {
     mount('/');
     await addFile(new File(['x'], 'tool.exe', { type: 'application/x-msdownload' }));

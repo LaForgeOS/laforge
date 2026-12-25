@@ -348,7 +348,7 @@ const NiceChatView = (() => {
       : _homeHTML();
     if (_webPane) { _webPane.unmount({ keep: _route.kind === 'chat' && _sideOpen && _sideLive && _desk() }); _webPane = null; }
     const side = _route.kind === 'chat' && _sideOpen;
-    _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}">${body}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
+    _el.innerHTML = `<div class="nc-split${side ? ' has-side' : ''}"><div class="nc nc-${_route.kind}${_route.conductor ? ' nc-conductor' : ''}">${body}${_promptHTML(chat)}</div>${side ? _sideHTML() : ''}</div>`;
     _wire();
     _paintContext();
     if (side) _mountSide();
@@ -2191,6 +2191,9 @@ const NiceChatView = (() => {
   function _paintFiles() {
     const box = _el && _el.querySelector('#nc-files');
     if (box) box.innerHTML = _filesHTML();
+    // On a phone files need the open box: at rest it has one line, and they
+    // left the text a sliver of it, with no Send.
+    if (box && box.querySelector('.nc-file')) box.closest('.nc-prompt')?.classList.add('is-open');
     _paintContext();
   }
 

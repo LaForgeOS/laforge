@@ -68,7 +68,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sync chats with your account</span>
-              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, they are kept only in this ${window.NiceDesktop && window.NiceDesktop.isDesktop ? 'app' : 'browser'}, for this account, and your other devices don't have them.</span>
+              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, they are kept only in this ${Utils.here()}, for this account, and your other devices don't have them.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-chat-sync" ${ChatSync.enabled() ? 'checked' : ''} aria-label="Sync chats with your account" />
@@ -288,7 +288,7 @@ const SettingsView = (() => {
             </div>
             <div class="modal-body">
               <p class="settings-row-desc">This permanently deletes your account and what is saved with it, including your chats, connections and billing records. <strong>This cannot be undone.</strong></p>
-              <p class="settings-row-desc" id="delete-account-device">It also clears everything La Forge keeps in this ${window.NiceDesktop && window.NiceDesktop.isDesktop ? 'app' : 'browser'}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
+              <p class="settings-row-desc" id="delete-account-device">It also clears everything La Forge keeps in this ${Utils.here()}, for every account used in it: chats, their files and pictures, and settings.${window.NiceDesktop && window.NiceDesktop.isDesktop ? ' Your own API keys stay in the app; remove them on Models &gt; Keys.' : ''}</p>
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>

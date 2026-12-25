@@ -1402,7 +1402,7 @@ const NICE = (() => {
       ${host ? `<a href="#/code?open=folder" class="side-link side-ship-new side-folder-open" title="Open folder">
         <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><use href="#icon-plus"/></svg>
         <span>Open folder</span>
-      </a>` : ''}`;
+      </a>` : '<p class="side-empty">Your folders show here in the desktop app</p>'}`;
     _currentFolder = (folders.find(f => f.current) || {}).id || null;
     _highlightSidebarFolder();
     if (refocus) el.querySelector(`.side-ship-more[data-folder="${CSS.escape(refocus)}"]`)?.focus();
@@ -2182,7 +2182,7 @@ const NICE = (() => {
 
   /* The desktop app's banner for a newer release (lib/desktop-update.js). */
   function _watchDesktopRelease() {
-    DesktopUpdate.watch(window.NiceDesktop, { stack: _bannerStack, remove: _removeBanner, resized: _updateBannerHeight });
+    DesktopUpdate.watch(window.NiceDesktop, _banners);
   }
 
   /* Activate the update that is waiting now, not the one the banner was put
@@ -2669,6 +2669,7 @@ const NICE = (() => {
      above the app. Its height is measured and exposed as --app-banner-height
      on <html>; the sidebar, mobile bar, and app-main all offset from it, so a
      banner never covers the page. */
+  const _banners = { stack: () => _bannerStack(), remove: (id) => _removeBanner(id), resized: () => _updateBannerHeight() };
   function _updateBannerHeight() {
     const stack = document.getElementById('app-banners');
     if (!stack) return;
@@ -2862,7 +2863,7 @@ const NICE = (() => {
     }
     if (typeof ChatStore !== 'undefined') ChatStore.init();
     // A signed-in account's chats on its other devices too.
-    if (typeof ChatSync !== 'undefined' && typeof ChatStore !== 'undefined') ChatSync.start();
+    if (typeof ChatSync !== 'undefined' && typeof ChatStore !== 'undefined') ChatSync.start({ banners: _banners });
     // Answers to its scheduled chats, into their chats.
     if (typeof ChatSchedules !== 'undefined' && typeof ChatStore !== 'undefined') ChatSchedules.start();
     Utils.keepPageSettled();

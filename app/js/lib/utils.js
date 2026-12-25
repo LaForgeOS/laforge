@@ -192,9 +192,13 @@ const Utils = (() => {
   // app (whose page lives at nice://app) and the phone app (its page is at
   // an address on the phone), which nobody else can open.
   function publicOrigin() {
+    return here() === 'app' ? 'https://laforgeos.com' : window.location.origin;
+  }
+
+  // What to call the thing the page runs in: "kept only in this ...".
+  function here() {
     const desk = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop;
-    const phone = typeof NativeApp !== 'undefined' && NativeApp.isApp();
-    return desk || phone ? 'https://laforgeos.com' : window.location.origin;
+    return desk || (typeof NativeApp !== 'undefined' && NativeApp.isApp()) ? 'app' : 'browser';
   }
 
   /**
@@ -256,7 +260,15 @@ const Utils = (() => {
     const soon = () => { clearTimeout(_settling); _settling = setTimeout(settlePage, 80); };
     document.addEventListener('focusout', soon);
     window.addEventListener('hashchange', soon);
-    if (window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener('resize', soon);
+    const seen = window.visualViewport;
+    if (!seen || !seen.addEventListener) return;
+    seen.addEventListener('resize', soon);
+    // is-lifted: the page stands pushed up behind the top of the screen, so
+    // what is up there is drawn under the clock (app.css: .nc-greeting).
+    const lifted = () => document.documentElement.classList.toggle('is-lifted', seen.scale < 1.01 && (seen.offsetTop > 1 || window.scrollY > 1));
+    seen.addEventListener('resize', lifted);
+    seen.addEventListener('scroll', lifted);
+    window.addEventListener('scroll', lifted);
   }
 
   /* A dialog keeps the keyboard while it is up. Focus moves into the box,
@@ -340,5 +352,5 @@ const Utils = (() => {
     else link.addEventListener('load', apply, { once: true });
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, publicOrigin, here, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
 })();

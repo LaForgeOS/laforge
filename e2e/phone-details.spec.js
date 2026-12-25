@@ -1,0 +1,110 @@
+import { test, expect, setTheme } from './test.js';
+import { SIZES, form, onlyAt } from './devices.js';
+
+/**
+ * What the readiness test of 24 Dec 2026 found wrong on a phone and a
+ * tablet, as it should look:
+ *   - the question about syncing chats moves the page down, over nothing,
+ *   - a notice is solid: nothing under it shows through, in any theme,
+ *   - the preview of a page covers the screen, its name in sight and its
+ *     buttons big enough for a thumb,
+ *   - a quote in a reply has its bar,
+ *   - the chat's menu shows no keyboard letters,
+ *   - Documentation has room for its text beside an open menu.
+ */
+test.beforeEach(async ({ page }) => {
+  await page.route(/supabase\.co\//, (route) => route.abort());
+});
+
+const start = async (page, size) => {
+  onlyAt(size);
+  if (!form()) await page.setViewportSize(SIZES[size].viewport);
+  await page.goto('./');
+  await page.locator('#nc-input').waitFor({ state: 'visible', timeout: 30000 });
+};
+const chat = (page, text) => page.evaluate((t) => {
+  State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false);
+  const c = ChatStore.createChat();
+  ChatStore.addMessage(c.id, { role: 'user', text: 'Go on' });
+  ChatStore.addMessage(c.id, { role: 'assistant', text: t });
+  Router.navigate('#/chat/' + c.id);
+}, text);
+const box = (page, sel) => page.locator(sel).first().boundingBox();
+
+for (const size of ['phone', 'tablet']) {
+  test(`asks about syncing chats above the page, not over it, ${size}`, async ({ page }) => {
+    await start(page, size);
+    await page.evaluate(async () => {
+      const read = { select: () => ({ limit: async () => ({ data: [{ item_id: 'chat:1' }], error: null }) }) };
+      Object.defineProperty(SB, 'client', { value: { from: () => read }, configurable: true });
+      Object.defineProperty(SB, 'isReady', { value: () => true, configurable: true });
+      State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' });
+      await ChatSync.offerOnce();
+    });
+    const ask = page.locator('.chat-sync-ask');
+    await expect(ask).toBeVisible();
+    const at = await box(page, '.chat-sync-ask');
+    const wide = await page.evaluate(() => innerWidth);
+    expect(at.x).toBe(0);
+    expect(at.width).toBe(wide);
+    const top = await page.evaluate(() => Math.min(...['.app-main', '.app-mobile-bar'].map(s => document.querySelector(s)).filter(e => e && e.offsetParent !== null || e && getComputedStyle(e).position === 'fixed' && getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect().top)));
+    expect(top).toBeGreaterThanOrEqual(at.y + at.height - 1);
+    await ask.getByRole('button', { name: 'Not now' }).click();
+    await expect(ask).toHaveCount(0);
+  });
+}
+
+test('a notice is solid in every theme', async ({ page }) => {
+  await start(page, 'phone');
+  for (const id of await page.evaluate(() => Theme.list().map(t => t.id))) {
+    await setTheme(page, id);
+    const alpha = await page.evaluate(() => {
+      const n = document.createElement('div'); n.className = 'notify-toast'; document.body.append(n);
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      c.fillStyle = getComputedStyle(n).backgroundColor; c.fillRect(0, 0, 1, 1); n.remove();
+      return c.getImageData(0, 0, 1, 1).data[3];
+    });
+    expect(alpha, id).toBe(255);
+  }
+});
+
+test('the preview of a page shows its name and buttons a thumb can press', async ({ page }) => {
+  await start(page, 'phone');
+  await chat(page, 'Here it is:\n\n```html\n<!DOCTYPE html><html><body><p>Hello</p></body></html>\n```');
+  await page.locator('[data-act="artifact"]').click();
+  const name = page.locator('.nc-side-tab');
+  await expect(name).toHaveText('Page');
+  // What is drawn on top at the name is the name.
+  const hit = await name.evaluate((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + 14, r.top + r.height / 2)); });
+  expect(hit).toBe(true);
+  for (const b of await page.locator('.nc-side-tabs button').all()) {
+    const r = await b.boundingBox();
+    expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(44);
+    expect(r.x + r.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  }
+  await page.locator('[data-act="artifact-close"]').click();
+  await expect(page.locator('#mobile-sidebar-toggle')).toBeVisible();
+});
+
+test('a quote in a reply has its bar, and the menu no keyboard letters', async ({ page }) => {
+  await start(page, 'phone');
+  await chat(page, 'She said:\n\n> Keep it short\n\nSo do.');
+  const quote = page.locator('.nc-thread .monitor-quote');
+  await expect(quote).toHaveText('Keep it short');
+  const look = await quote.evaluate((q) => { const s = getComputedStyle(q); return [parseFloat(s.borderLeftWidth), parseFloat(s.paddingLeft)]; });
+  expect(look[0]).toBeGreaterThan(0);
+  expect(look[1]).toBeGreaterThan(0);
+  if (form()) {
+    await page.locator('[data-act="chat-menu"]').click();
+    await expect(page.locator('.nc-chat-menu .nc-menu-item').first()).toBeVisible();
+    for (const k of await page.locator('.nc-chat-menu .nc-menu-key').all()) await expect(k).toBeHidden();
+  }
+});
+
+test('Documentation has room for its text beside the menu', async ({ page }) => {
+  await start(page, 'tablet');
+  await page.evaluate(() => Router.navigate('#/docs'));
+  await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('.docs-content p'));
+  const text = await box(page, '.docs-content p');
+  expect(text.width).toBeGreaterThan(400);
+});

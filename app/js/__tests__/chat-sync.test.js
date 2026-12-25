@@ -265,6 +265,27 @@ describe('ChatSync', () => {
       expect(ChatSync.enabled()).toBe(true);
     });
 
+    it('stands in the strip of banners, not over the page, and leaves it once answered', async () => {
+      ChatStore.createChat({});
+      await ChatSync.sync();
+      devices.syncOn = false;
+      on('b');
+      const strip = document.createElement('div');
+      const banners = { stack: () => strip, remove: vi.fn((id) => strip.querySelector('#' + id).remove()), resized: vi.fn() };
+      document.body.appendChild(strip);
+      ChatSync._reset();
+      ChatSync.start({ banners });   // signed in, so it asks by itself
+      try {
+        await vi.waitFor(() => expect(prompt()).not.toBeNull());
+        expect(prompt().parentElement).toBe(strip);
+        expect(prompt().classList.contains('app-banner')).toBe(true);
+        expect(banners.resized).toHaveBeenCalled();
+        button('Not now').click();
+        expect(banners.remove).toHaveBeenCalledWith('chat-sync-ask');
+        expect(prompt()).toBeNull();
+      } finally { ChatSync._reset(); }
+    });
+
     it('asks nothing when the account has never synced, when sync is on here, or signed out', async () => {
       devices.syncOn = false;
       on('b');
