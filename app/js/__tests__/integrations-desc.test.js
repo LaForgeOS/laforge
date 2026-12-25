@@ -41,6 +41,22 @@ describe('IntegrationsView connector descriptions', () => {
     expect(badge(['get_crm_objects', 'campaign_overview'], { campaign_overview: { annotations: { readOnlyHint: true } } })).toBe('R');
   });
 
+  it('finds mail under "email", and says so when a search finds nothing', () => {
+    IntegrationsView.render(el);
+    const search = (text) => {
+      const box = el.querySelector('#intg-mcp-search');
+      box.value = text;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return [...el.querySelectorAll('.mcp-catalog-name, .intg-list-name')].map(n => n.textContent.trim());
+    };
+    expect(search('email')).toEqual(['Google Workspace', 'Microsoft 365']);
+    expect(search('zzz')).toEqual([]);
+    expect(el.querySelector('#intg-mcp-grid').textContent).toBe('No connectors match.');
+    el.querySelector('#mcp-view-list').click();
+    expect(el.querySelector('#intg-mcp-grid').textContent).toBe('No connectors match.');
+    expect(search('').length).toBeGreaterThan(20);
+  });
+
   it('keeps "read-only" when the connection can only read, and before connecting', () => {
     State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee2', catalog_id: 'slack', status: 'connected',
       available_tools: ['slack_read_channel', 'slack_search_public'] }]);
