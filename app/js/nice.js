@@ -2565,55 +2565,6 @@ const NICE = (() => {
     localStorage.setItem(Utils.KEYS.utmLast, JSON.stringify(captured));
   }
 
-  /* ── Step 50: Pull-to-refresh ── */
-  function _initPullToRefresh() {
-    const main = document.querySelector('.app-main');
-    if (!main || !('ontouchstart' in window)) return;
-
-    let _startY = 0;
-    let _pulling = false;
-    let _indicator = null;
-
-    // Create indicator element
-    _indicator = document.createElement('div');
-    _indicator.className = 'pull-refresh-indicator';
-    _indicator.textContent = '↻';
-    main.style.position = 'relative';
-    main.appendChild(_indicator);
-
-    main.addEventListener('touchstart', (e) => {
-      if (main.scrollTop <= 0) {
-        _startY = e.touches[0].clientY;
-        _pulling = true;
-      }
-    }, { passive: true });
-
-    main.addEventListener('touchmove', (e) => {
-      if (!_pulling) return;
-      const deltaY = e.touches[0].clientY - _startY;
-      if (deltaY > 20 && main.scrollTop <= 0) {
-        _indicator.classList.add('visible');
-      }
-      if (deltaY > 60) {
-        _indicator.classList.add('refreshing');
-      }
-    }, { passive: true });
-
-    main.addEventListener('touchend', () => {
-      if (!_pulling) return;
-      _pulling = false;
-      if (_indicator.classList.contains('refreshing')) {
-        // Reload current view
-        const hash = location.hash || '#/';
-        if (typeof Router !== 'undefined') Router.navigate(hash);
-        _announce('Page refreshed');
-      }
-      setTimeout(() => {
-        _indicator.classList.remove('visible', 'refreshing');
-      }, 300);
-    }, { passive: true });
-  }
-
   /* ── Step 56: Screen reader announcements ── */
   function _announce(message) {
     const el = document.getElementById('sr-announcer');
@@ -2919,9 +2870,6 @@ const NICE = (() => {
 
     // Offline queue (Step 52)
     if (typeof OfflineQueue !== 'undefined') OfflineQueue.init();
-
-    // Pull-to-refresh (Step 50)
-    _initPullToRefresh();
 
     // Nav highlighting (.active + aria-current) is owned by Router._updateNav.
     window.addEventListener('hashchange', () => {

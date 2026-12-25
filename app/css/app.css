@@ -9345,20 +9345,6 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
    PHASE G: Mobile & Accessibility Styles
 ═══════════════════════════════════════════════════════════════════ */
 
-/* ── Pull-to-refresh indicator ── */
-.pull-refresh-indicator {
-  position:absolute; top:-50px; left:50%; transform:translateX(-50%);
-  width:36px; height:36px; border-radius:50%;
-  background:var(--panel-bg, #1a1a2e); border:1px solid var(--border);
-  display:flex; align-items:center; justify-content:center;
-  transition:top .2s ease, opacity .2s ease;
-  opacity:0; z-index:10;
-  font-size:.7rem; color:var(--text-muted);
-}
-.pull-refresh-indicator.visible { top:8px; opacity:1; }
-.pull-refresh-indicator.refreshing { animation:spin .6s linear infinite; }
-@keyframes spin { from { transform:translateX(-50%) rotate(0); } to { transform:translateX(-50%) rotate(360deg); } }
-
 /* ── Swipe gesture utilities ── */
 /* Ready for JS integration — apply .swipeable to cards that support swipe actions */
 .swipeable { position:relative; overflow:hidden; transition:transform .2s ease; touch-action:pan-y; }

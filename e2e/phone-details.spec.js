@@ -1,5 +1,5 @@
 import { test, expect, setTheme } from './test.js';
-import { SIZES, form, onlyAt } from './devices.js';
+import { SIZES, form, onlyAt, chromiumOnly } from './devices.js';
 
 /**
  * What the readiness test of 24 Dec 2026 found wrong on a phone and a
@@ -18,6 +18,7 @@ import { SIZES, form, onlyAt } from './devices.js';
  *   - at every phone width, nothing leaves the screen or lies on something
  *     else: a long project name, the tools that are on, a connector's row,
  *   - a small button takes a thumb,
+ *   - scrolling back up a page shows no turning arrow over it,
  *   - on the home screen, the page starts under the clock.
  */
 test.beforeEach(async ({ page }) => {
@@ -234,6 +235,39 @@ test('a small button takes a thumb', async ({ page }) => {
   await page.evaluate(() => { const p = ChatStore.createProject('Trip'); ChatStore.setProjectInstructions(p.id, 'Be brief'); Router.navigate('#/project/' + p.id); });
   await page.locator('.nc-instr-edit').first().waitFor();
   expect(await reach('.nc-instr-edit')).toBe(true);
+});
+
+// Any pull down of a finger, which is how a long page is scrolled back up,
+// showed a turning arrow over it and said "Page refreshed". Nothing was.
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true });
+  test('scrolling back up a page puts nothing over it and says nothing', async ({ page }) => {
+    chromiumOnly('sends the touches itself');
+    await start(page, 'phone');
+    await page.evaluate(() => Router.navigate('#/docs'));
+    await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('.docs-content p'));
+    const seen = await page.evaluate(async () => {
+      const view = document.getElementById('app-view'), top = document.querySelector('.app-main').getBoundingClientRect().top;
+      view.scrollTop = 300;
+      const said = [];
+      new MutationObserver(() => said.push(document.getElementById('sr-announcer').textContent)).observe(document.getElementById('sr-announcer'), { childList: true });
+      const x = innerWidth / 2, target = document.elementFromPoint(x, 400);
+      const there = () => [10, 25, 40].map(dy => document.elementFromPoint(x, top + dy));
+      const before = there();
+      const send = (type, y) => {
+        const touch = new Touch({ identifier: 1, target, clientX: x, clientY: y });
+        target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] }));
+      };
+      send('touchstart', 300);
+      for (let y = 310; y <= 460; y += 10) { send('touchmove', y); await new Promise(requestAnimationFrame); }
+      await new Promise(r => setTimeout(r, 300));
+      const over = there().filter((e, i) => e !== before[i]).map(e => e.className);
+      send('touchend', 460);
+      await new Promise(r => setTimeout(r, 300));
+      return { from: view.scrollTop, over, said: said.filter(Boolean) };
+    });
+    expect(seen).toEqual({ from: 300, over: [], said: [] });
+  });
 });
 
 test('on the home screen the page starts under the clock, not behind it', async ({ page }) => {
