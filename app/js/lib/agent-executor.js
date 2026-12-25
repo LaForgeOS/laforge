@@ -1129,7 +1129,6 @@ const AgentExecutor = (() => {
     if (modelId.startsWith('llama-')) return 'meta';
     if (modelId.startsWith('deepseek-')) return 'deepseek';
     if (modelId.startsWith('kimi-')) return 'moonshot';
-    if (modelId.startsWith('nemotron-')) return 'nvidia';
     return null;
   }
 

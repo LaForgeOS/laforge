@@ -30,6 +30,9 @@ const LLMConfig = (() => {
     // replacements.
     'grok-4-1-fast':      'grok-4-3',
     'llama-4-scout':      'gpt-oss-120b',
+    // Taken out December 2026: NVIDIA's hosted Nemotron is for trials only.
+    // Gemma is open-weight too, and free, so nobody pays more for the change.
+    'nemotron-3-super':   'gemma-4-31b',
 
     // Naming-convention drift — both forms accepted by nice-ai today, but
     // MODEL_CATALOG (the SSOT) uses the year-family-tier form.
@@ -87,7 +90,6 @@ const LLMConfig = (() => {
     { id: 'gpt-oss-120b',      tier: 'standard', noTools: false },
     { id: 'kimi-k2-6',         tier: 'standard', noTools: false },
     { id: 'deepseek-v4-flash', tier: 'standard', noTools: false },
-    { id: 'nemotron-3-super',  tier: 'standard', noTools: false },
     { id: 'mistral-small-4',   tier: 'standard', noTools: false },
     { id: 'gemma-4-31b',       tier: 'free',     noTools: false },
     { id: 'gemini-2-5-flash',  tier: 'free',     noTools: false },
@@ -297,7 +299,9 @@ const LLMConfig = (() => {
   // On the key: resolved to its twin, or set to the key and failing closed
   // (OwnKeys.blocked): never priced in tokens it won't spend.
   const _own = (id) => _isOwn(resolve(id)) || (typeof OwnKeys !== 'undefined' && !!OwnKeys.blocked && OwnKeys.blocked(id));
-  function label(id) { return _isOwn(id) ? OwnKeys.label(id) : (_entry(id)?.name || id); }
+  // Old replies and Usage keep the name of a model since taken out.
+  const GONE = { 'nemotron-3-super': 'Nemotron 3.5 Super' };
+  function label(id) { return _isOwn(id) ? OwnKeys.label(id) : (_entry(id)?.name || GONE[id] || id); }
   function provider(id) { return _own(id) ? OwnKeys.providerLabel(resolve(id)) : (_entry(id)?.provider || ''); }
   function poolLabel(id) {
     if (_own(id)) return '';
@@ -344,6 +348,10 @@ const LLMConfig = (() => {
     if (!n) return 'Free';
     return `${TokenConfig.ratePair(id)} per 1M tokens · about ${TokenConfig.formatDollars(n)} a short message`;
   }
+
+  /* The line under it on cards and in Help: what a very long message costs
+     ('' where it costs no more, or on the user's own key). */
+  const longLabel = (id) => (!_own(id) && TokenConfig.longRate(id)) || '';
 
   /* The user can run the model: free models always, paid ones once signed
      in (they draw on the credit, which nice-ai holds per reply;
@@ -407,5 +415,5 @@ const LLMConfig = (() => {
   }
 
   return { fromStats, forBlueprint, buildFallbackChain, canonicalize: _canonicalize, canonicalizeEnabledMap, CAPABILITY_CHAIN, MODEL_ALIASES, AUTO_ID,
-    available, planAllows, label, provider, poolLabel, cost, listCost, costLabel, effortChoices, resolve, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
+    available, planAllows, label, provider, poolLabel, cost, listCost, costLabel, longLabel, effortChoices, resolve, KINDS, KIND_EVENT, kind, setKind, isOpen, fitsKind };
 })();

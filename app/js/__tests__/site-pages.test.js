@@ -32,7 +32,7 @@ describe('the menu', () => {
 
   it('promises free calls on the models that are free, and names the companies of the paid ones apart', () => {
     const { MODELS } = load('token-config.js', 'TokenConfig');
-    const catalog = load('model-catalog.js', 'ModelCatalog').MODEL_CATALOG;
+    const { MODEL_CATALOG: catalog, PROVIDER_COLORS } = load('model-catalog.js', 'ModelCatalog');
     const hosted = [...doc(read('index.html')).querySelectorAll('#panel-models .panel-col')].find(c => /Hosted by us/.test(c.textContent));
     const items = [...hosted.querySelectorAll('li')].map(words);
     const free = items.filter(t => /free/i.test(t));
@@ -43,6 +43,9 @@ describe('the menu', () => {
       if (MODELS[m.id].tier === 'free') expect(free[0], m.name).toContain(/Flash-Lite|Gemma/.exec(m.name)[0]);
       else { expect(paid, m.name).toContain(company); expect(free[0], m.name).not.toContain(company); }
     }
+    // And none whose last model was taken out.
+    const here = new Set(catalog.filter(x => MODELS[x.id]).map(m => m.provider));
+    for (const gone of Object.keys(PROVIDER_COLORS).filter(c => !here.has(c))) expect(paid).not.toContain(gone);
   });
 });
 
@@ -55,6 +58,33 @@ describe('what the pages promise', () => {
 
   it('says that you pay for what you use, not for tokens alone: a web search has its own fee', () => {
     for (const p of PAGES) expect(words(doc(read(p + '.html')).body)).not.toMatch(/only for the tokens/i);
+  });
+
+  it('names every company a message can go to on the privacy page', () => {
+    const { MODELS } = load('token-config.js', 'TokenConfig');
+    const { MODEL_CATALOG: catalog, PROVIDER_COLORS } = load('model-catalog.js', 'ModelCatalog');
+    const main = words(doc(read('privacy.html')).querySelector('#main'));
+    const goes = /goes through our server to that model's provider: ([^.]*)\./.exec(main)[1];
+    const hosted = catalog.filter(m => MODELS[m.id]);
+    for (const m of hosted) expect(goes, m.name).toContain(m.provider);
+    for (const gone of Object.keys(PROVIDER_COLORS).filter(c => !hosted.some(m => m.provider === c))) expect(goes).not.toContain(gone);
+  });
+
+  it('says on the privacy page which themes\' voices the device makes', () => {
+    const app = readFileSync(resolve(ROOT, 'app/js/nice.js'), 'utf-8');
+    const made = [...app.matchAll(/voice:\{ provider:'phonon'[^}]*?label:'(\w+)'/g)].map(m => m[1]);
+    expect([...new Set(made)]).toEqual(['NICE', 'Delamain']); // Delamain speaks in Cyberpunk
+    const main = words(doc(read('privacy.html')).querySelector('#main'));
+    expect(main).toContain("in NICE's own voice or Cyberpunk's, your device makes the audio");
+    expect(main).toContain("Your device makes NICE's own voice and Cyberpunk's:");
+  });
+
+  it('counts the free limit in the terms as the server does, and names Code\'s modes as the app does', () => {
+    const main = words(doc(read('terms.html')).querySelector('#main'));
+    expect(main).toContain('free for up to 100 model calls a day');
+    expect(main).toContain('a small fee for each web search');
+    const code = readFileSync(resolve(ROOT, 'app/js/views/code.js'), 'utf-8');
+    for (const mode of ['Accept edits', 'Full access']) { expect(code).toContain(`'${mode}'`); expect(main).toContain(mode); }
   });
 
   it('says which systems the desktop app runs on', () => {

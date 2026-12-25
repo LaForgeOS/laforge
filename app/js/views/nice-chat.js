@@ -661,19 +661,48 @@ const NiceChatView = (() => {
   // drop one by itself: with a chat, a page or a file in front of it the user
   // is asked. On the voice screen nobody may be looking, so there NICE asks
   // aloud, and does it after a yes.
-  const _askedAloud = new Set(); // chat ids whose next message is the answer
+  const _askedAloud = new Map(); // chat id whose next message is the answer → the chat it was about, if one
   async function _approveNote(chatId, ask, turn) {
     const note = Conductor.note(ask.tool, ask.input);
     if (!note || !note.text || !turn.read || typeof MemoryStore === 'undefined' || !MemoryStore.enabled()) return true;
     if (turn.stop || typeof Confirm === 'undefined') return false;
     if (_spoken.has(chatId)) {
-      _askedAloud.add(chatId);
+      _askedAloud.set(chatId, '');
       return { refuse: 'say this note to the user and ask if they want it. Do it only after they say yes.' };
     }
     const yes = await Confirm.ask({
       title: `Let ${Conductor.name()} ${note.drop ? 'forget' : 'remember'} this?`,
       message: note.text.replace(/\s+/g, ' ').slice(0, MemoryStore.ITEM_MAX), // as it is kept
       confirm: note.drop ? 'Forget it' : 'Remember it',
+      cancel: 'No',
+      unasked: true,
+    });
+    return yes && !turn.stop;
+  }
+
+  // A message makes the other chat's model answer, which can cost credit, so
+  // text NICE read must not send one by itself either. Once it has read a
+  // chat, a page or a file, the user is asked the first time an answer turns
+  // to a chat. What they ask for themselves goes at once.
+  const SEND_SHOWN = 600;
+  async function _approveSend(chatId, ask, turn) {
+    const { text, chat, model } = Conductor.sending(ask.tool, ask.input);
+    const to = chat ? chat.id : 'new';
+    if (!turn.told) return true;
+    if (turn.may.has(to)) { if (!chat) turn.may.delete(to); return true; } // one yes, one new chat
+    if (turn.stop || typeof Confirm === 'undefined') return false;
+    if (_spoken.has(chatId)) {
+      _askedAloud.set(chatId, to);
+      return { refuse: 'tell the user in a few words what you want to send, and to which chat or model, and ask if you may. Do it only after they say yes.' };
+    }
+    const use = chat ? _chatModel(chat) : model || _defaultModel();
+    const free = _onKey(use) || (typeof TokenConfig !== 'undefined' && TokenConfig.isFreeModel && TokenConfig.isFreeModel(use));
+    const flat = text.replace(/\s+/g, ' ');
+    const yes = await Confirm.ask({
+      title: `Let ${Conductor.name()} ${chat ? 'write in another chat' : 'start a chat'}?`,
+      message: `${chat ? `To ${_label(use)} in "${chat.title || 'New chat'}"` : `With ${_label(use)}`}${free ? '' : ', whose answer uses your credit'}\n\n`
+        + flat.slice(0, SEND_SHOWN) + (flat.length > SEND_SHOWN ? `… (${text.length.toLocaleString()} characters in all)` : ''),
+      confirm: chat ? 'Send it' : 'Start it',
       cancel: 'No',
       unasked: true,
     });
@@ -741,8 +770,8 @@ const NiceChatView = (() => {
     return typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak() && !CoreVoice.isLocal() ? CoreVoice.getConfig() : null;
   }
   function _readTitle() {
-    const paid = _paidVoice();
-    return paid ? `Read aloud in the ${paid.label || 'theme'} voice, from your credit` : 'Read aloud';
+    const paid = _paidVoice(), rate = paid && typeof TokenConfig !== 'undefined' && TokenConfig.voiceRate && TokenConfig.voiceRate(paid.model);
+    return paid ? `Read aloud in the ${paid.label || 'theme'} voice, ${rate ? rate + ' ' : ''}from your credit` : 'Read aloud';
   }
   function _browserSpeech() { return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'; }
   function _canRead() { return (typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak()) || _browserSpeech(); }
@@ -750,12 +779,18 @@ const NiceChatView = (() => {
     if (typeof VoiceEngine !== 'undefined' && VoiceEngine.speakable) return VoiceEngine.speakable(text, READ_MAX);
     return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_~#|`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, READ_MAX);
   }
-  function _readAloud(chatId, id) {
+  async function _readAloud(chatId, id) {
     if (_speaking && _speaking.id === id) { _stopReading(); return; }
     _stopReading();
     const m = ChatStore.messages(chatId).find(x => x.id === id);
     const text = m && m.role === 'assistant' ? _readable(m.text) : '';
     if (!text) return;
+    // A voice that costs credit says its price first, once.
+    if (_paidVoice() && CoreVoice.agree) {
+      const here = location.hash;
+      if (CoreVoice.prime) CoreVoice.prime();
+      if (!(await CoreVoice.agree()) || location.hash !== here) return;
+    }
     const now = _speaking = { id, wait: '', heard: false };
     // A voice made on this device is fetched the first time it is wanted,
     // which takes a while: the button says so, and how far along it is.
@@ -3677,14 +3712,18 @@ const NiceChatView = (() => {
         // Files and pages of earlier messages go with this one again (_whole),
         // so they count too, unless this is the answer to what NICE asked aloud.
         const msgs = ChatStore.messages(chatId), at = msgs.findIndex(m => m.id === pending.id);
-        turn.read = msgs.slice(_askedAloud.delete(chatId) ? at - 1 : Math.max(0, at - NICE_TURNS), at).some(m => (m.files || []).length || (m.pages || []).length);
+        const aloud = _askedAloud.get(chatId);
+        _askedAloud.delete(chatId);
+        turn.read = msgs.slice(aloud != null ? at - 1 : Math.max(0, at - NICE_TURNS), at).some(m => (m.files || []).length || (m.pages || []).length);
+        turn.told = turn.read; // by more than the user: a file, a page, another chat
+        turn.may = new Set(aloud ? [aloud] : []); // the chats it may write in without asking
 
         const convo = AgentExecutor.converse(
           { id: null, name: conductor ? Conductor.name() : 'NICE', config: { llm_engine: model, system_prompt: conductor ? Conductor.systemPrompt({ voice: _spoken.has(chatId) }) + _memoryBlock() : _systemPrompt(search, chat, media) + (research ? RESEARCH_PROMPT : '') + (linkedTo ? _connectorsPrompt(linkedTo) : '') } },
           {
             tools, maxSteps: conductor ? Conductor.STEPS : Math.max(research ? RESEARCH_STEPS : codeTool ? CODE_STEPS : 1, linkedTo ? CONNECTOR_STEPS : 1),
             ...(linkedTo ? { approvalMode: 'review', onApprovalNeeded: (ask) => _approveTool(chatId, model, linkedTo, ask, turn) } : {}),
-            ...(conductor ? { approvalMode: 'review', onApprovalNeeded: (ask) => _approveNote(chatId, ask, turn) } : {}),
+            ...(conductor ? { approvalMode: 'review', onApprovalNeeded: (ask) => (Conductor.sending(ask.tool, ask.input) ? _approveSend : _approveNote)(chatId, ask, turn) } : {}),
             // Only a model that can search is asked to: a search reply is not
             // shown as it is written, and one that can't search would lose
             // that for nothing (the note under it says it didn't search).
@@ -3695,6 +3734,7 @@ const NiceChatView = (() => {
               const m = ChatStore.messages(chatId).find(x => x.id === pending.id);
               const read = Conductor.chatRead(step.action, step.actionInput);
               if (!Conductor.note(step.action)) turn.read = true;
+              if (Conductor.tells(step.action)) turn.told = true;
               if (m) ChatStore.updateMessage(chatId, pending.id, {
                 steps: [...(m.steps || []), _stepLine(step, Conductor.describe(step.action, step.actionInput, step.observation))],
                 ...(read ? { chats: [...(m.chats || []), { id: read }] } : {}),
@@ -4038,6 +4078,7 @@ const NiceChatView = (() => {
     ChatStore.showConductorPane(chatId);
     if (_conducting) {
       _conducting.chats.add(chatId);
+      _conducting.turn.may.add(chatId);
       // Its line on the conductor's reply, there while this chat answers.
       const own = ChatStore.messages(_conducting.chatId).find(m => m.id === _conducting.replyId);
       if (own) ChatStore.updateMessage(_conducting.chatId, own.id, { chats: [...(own.chats || []), { id: chatId, asked: sent.id }] });

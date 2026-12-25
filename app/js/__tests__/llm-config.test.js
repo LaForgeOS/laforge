@@ -341,8 +341,8 @@ describe('LLMConfig', () => {
       // Retired ids as enabled keys: aliases must resolve to the replacements.
       // All five passed the live tool-call smoke 2026-08-02, so none may
       // regress to noTools without a fresh failure investigation.
-      const chain = LLMConfig.buildFallbackChain('claude-4-6-sonnet', { 'llama-4-scout': true, 'grok-4-1-fast': true, 'kimi-k2-6': true, 'deepseek-v4-flash': true, 'nemotron-3-super': true });
-      for (const id of ['gpt-oss-120b', 'grok-4-3', 'kimi-k2-6', 'deepseek-v4-flash', 'nemotron-3-super']) {
+      const chain = LLMConfig.buildFallbackChain('claude-4-6-sonnet', { 'llama-4-scout': true, 'grok-4-1-fast': true, 'kimi-k2-6': true, 'deepseek-v4-flash': true });
+      for (const id of ['gpt-oss-120b', 'grok-4-3', 'kimi-k2-6', 'deepseek-v4-flash']) {
         expect(chain.find(m => m.id === id)?.noTools, `${id} should allow tools`).toBe(false);
       }
     });
@@ -351,7 +351,7 @@ describe('LLMConfig', () => {
       const all = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, true]));
       // Kimi K3.1 Pro is next below GPT-OSS 120B in capability, at several times its price.
       expect(LLMConfig.buildFallbackChain('gpt-oss-120b', all).map(m => m.id))
-        .toEqual(['deepseek-v4-flash', 'nemotron-3-super', 'mistral-small-4', 'gemma-4-31b', 'gemini-2-5-flash']);
+        .toEqual(['deepseek-v4-flash', 'mistral-small-4', 'gemma-4-31b', 'gemini-2-5-flash']);
       for (const primary of Object.keys(TokenConfig.MODELS)) {
         const own = TokenConfig.isFreeModel(primary) ? { input: 0, output: 0 } : TokenConfig.pricingFor(primary);
         for (const fb of LLMConfig.buildFallbackChain(primary, all)) {
@@ -424,6 +424,13 @@ describe('LLMConfig', () => {
   // because no Anthropic model has that id. Pin the canonical-id resolution
   // so the bug can't return when new aliases drift into seed data.
   describe('canonicalize / MODEL_ALIASES', () => {
+    it('goes on with a free model where Nemotron was picked, and keeps its name on old replies', () => {
+      expect(LLMConfig.canonicalize('nemotron-3-super')).toBe('gemma-4-31b');
+      expect(TokenConfig.isFreeModel('gemma-4-31b')).toBe(true);
+      expect(LLMConfig.label('nemotron-3-super')).toBe('Nemotron 3.5 Super');
+      expect(ModelCatalog.getById('nemotron-3-super')).toBeNull();
+    });
+
     it('resolves the stale "claude-4" alias to the current sonnet catalog id', () => {
       expect(LLMConfig.canonicalize('claude-4')).toBe('claude-4-6-sonnet');
     });
@@ -631,6 +638,8 @@ describe('LLMConfig: the models this user can use', () => {
       expect(LLMConfig.cost('claude-4-6-sonnet')).toBe(6400);
       expect(LLMConfig.costLabel('claude-4-6-sonnet')).toBe('$4 / $20 per 1M tokens · about $0.0064 a short message');
       expect(LLMConfig.costLabel('gpt-5-mini')).toBe('$0.20 / $1 per 1M tokens · about $0.0003 a short message');
+      // Cards and Help say what a very long message costs too, where it is more.
+      expect(['claude-5-5-haiku', 'claude-4-6-sonnet', 'gemini-2-5-flash'].map(LLMConfig.longLabel)).toEqual(['$1 / $5 over 100K tokens', '', '']);
     });
 
     it('gives the price list La Forge\'s cost, and nothing for a free model', () => {

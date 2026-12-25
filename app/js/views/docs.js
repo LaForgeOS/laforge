@@ -189,11 +189,13 @@ const DocsView = (() => {
       const tier = !pool ? 'Free'
         : typeof LLMConfig !== 'undefined' && LLMConfig.costLabel ? LLMConfig.costLabel(m.id)
         : TokenConfig.rateLabel(m.id);
+      const badge = `docs-badge docs-badge-${pool ? 'pro' : 'free'}`;
+      const long = pool && typeof LLMConfig !== 'undefined' && LLMConfig.longLabel ? LLMConfig.longLabel(m.id) : '';
       return `
       <tr>
         <td>${_esc(m.name)}</td>
         <td>${_esc(m.provider)}</td>
-        <td><span class="docs-badge docs-badge-${pool ? 'pro' : 'free'}">${_esc(tier)}</span></td>
+        <td><span class="${badge}">${_esc(tier)}</span>${long ? `<br><span class="${badge}">${_esc(long)}</span>` : ''}</td>
         <td>${_esc(m.desc || '')}</td>
       </tr>
     `;

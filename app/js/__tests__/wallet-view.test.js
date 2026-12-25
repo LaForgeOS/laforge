@@ -317,7 +317,8 @@ describe('WalletView', () => {
       expect(rows[0].children[1].textContent).toBe('Free');
       expect(rows[0].children[2].textContent).toBe('');
       expect(rows.at(-1).children[1].textContent).toBe('$16 / $80');
-      expect(rows.at(-1).children[2].textContent).toBe(`about ${TokenConfig.formatDollars(25_600)} a short message`);
+      expect(rows.at(-1).children[2].innerHTML).toBe(`about ${TokenConfig.formatDollars(25_600)} a short message<span class="price-long">$32 / $120 over 272K tokens</span>`);
+      expect(rows.find(r => r.children[0].textContent === 'Claude Sonnet 5.5').children[2].textContent).toBe('about $0.0064 a short message');
       // Beside the tokens, what is charged by the piece.
       expect(el.querySelector('.wallet-prices').parentElement.textContent).toContain('Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents.');
       const costs = rows.map(r => {
@@ -744,6 +745,15 @@ describe('WalletView', () => {
         expect(el.querySelector('#wallet-more-tokens').textContent).toMatch(/more tokens at Grok 4\.7's rate\.$/);
       }, rows, BAL(5_000_000));
       expect(WalletView.usageHTML(rows)).toContain('>Gemini 2.5 Flash Image<');
+    });
+
+    it('counts what themes\' voices spoke in characters, on one line, and not as replies', () => {
+      const spoke = (model, chars) => ({ type: 'charge', amount_micros: -chars * 80, model, tokens_in: null, tokens_out: null, metadata: { source: 'voice', chars }, created_at: ago(60000) });
+      const el = document.createElement('div');
+      el.innerHTML = WalletView.usageHTML([spoke('eleven_flash_v2_5', 1000), spoke('eleven_v3', 234), { type: 'charge', amount_micros: -2_000, model: 'grok-4-3', tokens_in: 100, tokens_out: 100, metadata: {}, created_at: ago(60000) }]);
+      const rows = [...el.querySelectorAll('.wallet-usage-row:not(.wallet-usage-head)')].map(r => [...r.querySelectorAll('[role="cell"]')].map(c => c.textContent.trim()));
+      expect(rows).toEqual([['Voice', '2', '1,234 characters', '$0.0987'], ['Grok 4.7', '1', '100 in · 100 out', '$0.002']]);
+      expect(el.querySelector('.wallet-usage-total-label').textContent).toBe('over 1 reply · 200 tokens (100 in · 100 out)');
     });
 
     it('lists purchases and refunds in History, not spend', async () => {

@@ -187,6 +187,7 @@ const Utils = (() => {
     memory:          (userId) => 'nice-memory-' + (userId || 'guest'),
     chatSync:        (userId) => 'nice-chat-sync-' + (userId || 'guest'),
     avatarUrl:       (userId) => 'nice-avatar-url-' + (userId || 'guest'),
+    voicePrice:      (userId) => 'nice-voice-price-' + (userId || 'guest'), // the price a theme's voice may speak at (CoreVoice)
   };
 
   // Origin for links people share: the site's own, also from the desktop
