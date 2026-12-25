@@ -1487,11 +1487,14 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 @keyframes side-ring-drift { to { background-position:-200% 0; } }
 @media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before, .te-app-nice::before { animation:none; } }
 /* With another window in front (Theme), it rests, and so does what moves
-   behind The Grid and Cyberpunk: they kept half a processor core at work. */
+   behind The Grid and Cyberpunk: they kept half a processor core at work.
+   So do the line that runs through JARVIS and the glow of a main button. */
 [data-away] :is(.side-conductor, .side-voice, .te-app-nice)::before,
 [data-away]:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, #tron-grid, #tron-city, #tron-cycles)::before,
 [data-away]:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, .side-header, #tron-cycles)::after,
-[data-away] .tron-dot { animation-play-state:paused; }
+[data-away] .tron-dot,
+[data-away][data-theme="jarvis"] .side-header::after,
+[data-away]:is([data-theme="grid"], [data-theme="cyberpunk"], [data-theme="jarvis"]) :is(.btn-primary, .side-link.active, .app-hdr-title) { animation-play-state:paused; }
 /* Out of sight, it stands still. */
 .app-sidebar:not(.open) :is(.side-conductor, .side-voice)::before { animation:none; }
 /* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
