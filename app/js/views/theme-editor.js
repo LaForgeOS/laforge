@@ -57,6 +57,7 @@ const ThemeEditorView = (() => {
   }
   const _drop = (id) => _keep(_drafts().filter(d => d.id !== id));
   const _put = (t) => _keep([..._drafts().filter(d => d.id !== t.id), t]);
+  const _names = (but = '') => _drafts().filter(d => d.id !== but).map(d => d.name);
   const _same = (a, b) => ThemeLibrary.same(a, b);
   // Whether anything was picked for it, or only its copy made.
   const _touched = (t) => !_same(t, { id: t.id, name: t.name, base: t.base, colors: {}, fonts: {} }) || !/^My theme( \d+)?$/.test(t.name);
@@ -72,7 +73,7 @@ const ThemeEditorView = (() => {
   function _render(el, params) {
     const id = (params && params.id) || '';
     if (CustomThemes.STARTS.includes(id)) {
-      const t = CustomThemes.fresh(id);
+      const t = CustomThemes.fresh(id, _names());
       _put(t);
       location.replace('#/theme-editor/' + t.id);
       return;
@@ -93,7 +94,7 @@ const ThemeEditorView = (() => {
     // Begun and never touched: nothing to come back to.
     const drafts = _drafts().filter(d => CustomThemes.get(d.id) || _touched(d));
     _keep(drafts);
-    const open = drafts.filter(d => !CustomThemes.get(d.id)).at(-1);
+    const open = drafts.filter(d => !CustomThemes.get(d.id)).reverse();
     el.innerHTML = `
       <div class="te-new">
         <h2>Start from La Forge</h2>
@@ -101,7 +102,7 @@ const ThemeEditorView = (() => {
           ${CustomThemes.STARTS.map(id => `<a class="te-start" href="#/theme-editor/${id}" aria-label="Start from La Forge ${id === 'nice' ? 'light' : 'dark'}">${ThemesView.card(Theme.getTheme(id), true)}</a>`).join('')}
         </div>
         <div class="te-or">
-          ${open ? `<a class="te-pill" href="#/theme-editor/${_attr(open.id)}">Continue ${_esc(open.name)}</a>` : ''}
+          ${open.map(d => `<a class="te-pill" href="#/theme-editor/${_attr(d.id)}">Continue ${_esc(d.name)}</a>`).join('')}
           <button type="button" class="te-pill" id="te-open">Add from a file</button>
         </div>
       </div>`;
@@ -911,7 +912,7 @@ const ThemeEditorView = (() => {
     if (_now !== now) return;
     clearTimeout(now.keeping);
     now.keeping = 0;
-    now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base), id: now.id };
+    now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base, _names(now.id)), id: now.id };
     if (now.saved) _drop(now.id); else _put(now.t);
     _drawEditor();
   }

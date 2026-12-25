@@ -203,13 +203,14 @@ const CustomThemes = (() => {
   }
   const copy = (t) => JSON.parse(JSON.stringify(t));
 
-  function fresh(base) {
-    return { id: _newId(), name: _newName('My theme'), base: _isStart(base) ? base : 'nice-dark', colors: {}, fonts: {} };
+  /** A new one, named apart from those kept and from the names `taken`. */
+  function fresh(base, taken = []) {
+    return { id: _newId(), name: _newName('My theme', taken), base: _isStart(base) ? base : 'nice-dark', colors: {}, fonts: {} };
   }
   const _newId = () => 'my-' + Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
   // The name, or with a number after it when there is one called that.
-  function _newName(wish) {
-    const names = new Set(_read().kept.map(t => t.name));
+  function _newName(wish, taken = []) {
+    const names = new Set([..._read().kept.map(t => t.name), ...taken]);
     let name = wish;
     for (let n = 2; names.has(name); n++) name = `${wish.slice(0, NAME_MAX - 3)} ${n}`;
     return name;

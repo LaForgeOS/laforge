@@ -158,6 +158,16 @@ describe('Theme Editor', () => {
     expect(el.querySelector('.te-new a.te-pill')).toBeNull();
   });
 
+  it('offers every theme begun and not saved, the newest first, each under a name of its own', () => {
+    begin();
+    type('[data-hex="bg"]', '#0c1a1d');
+    begin('nice');
+    expect($('.te-name').value).toBe('My theme 2');
+    type('[data-hex="bg"]', '#f4efe6');
+    open();
+    expect([...el.querySelectorAll('.te-new a.te-pill')].map(a => a.textContent)).toEqual(['Continue My theme 2', 'Continue My theme']);
+  });
+
   it('undoes what was not saved', async () => {
     const id = begin();
     type('[data-hex="bg"]', '#0c1a1d');
