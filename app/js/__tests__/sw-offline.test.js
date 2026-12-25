@@ -355,6 +355,16 @@ describe('answers from the account\'s API', () => {
     expect(await offline(ROWS, as('user-a'))).toBeUndefined();
   });
 
+  it('drops one that was still on its way when the account went out', async () => {
+    let answer;
+    const slow = boot({ net: () => new Promise(done => { answer = () => done(res('answer for user-a')); }) });
+    const asked = slow.get(ROWS, 'cors', as('user-a'));
+    await slow.run('message', { data: { type: 'FORGET_ACCOUNT_DATA' } });
+    answer();
+    expect((await asked).body).toBe('answer for user-a');
+    expect((slow.stores.get(slow.api.DATA_CACHE) || new Map()).size).toBe(0);
+  });
+
   it('keeps the app itself when the account\'s answers are dropped', async () => {
     const app = boot({ net: site({}) });
     await app.run('install', {});

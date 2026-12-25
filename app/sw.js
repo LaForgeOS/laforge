@@ -86,6 +86,8 @@ self.addEventListener('install', e => {
   })());
 });
 
+let forgotten = 0; // times an account went out since this worker started
+
 // The client posts this when the user accepts the update prompt — activate
 // the waiting worker now, which fires controllerchange and triggers one reload.
 // It may first ask whether it is the only La Forge window open: a page that
@@ -94,8 +96,9 @@ self.addEventListener('install', e => {
 self.addEventListener('message', e => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
   // The account is out (signed out, or deleted): what was kept of its API
-  // answers goes. The app itself stays kept.
-  if (e.data && e.data.type === 'FORGET_ACCOUNT_DATA') e.waitUntil(caches.delete(DATA_CACHE));
+  // answers goes, and one still on its way is not kept. The app itself
+  // stays kept.
+  if (e.data && e.data.type === 'FORGET_ACCOUNT_DATA') { forgotten++; e.waitUntil(caches.delete(DATA_CACHE)); }
   if (e.data && e.data.type === 'ALONE?' && e.ports && e.ports[0]) {
     const port = e.ports[0];
     // A waiting worker controls no window yet, so it counts every app
@@ -204,9 +207,10 @@ self.addEventListener('fetch', e => {
     const who = whose(e.request);
     if (!who) return;
     const key = dataKey(e.request.url, who);
+    const asked = forgotten;
     e.respondWith(
       fetch(e.request).then(resp => {
-        if (resp && resp.status === 200) {
+        if (resp && resp.status === 200 && asked === forgotten) {
           const clone = resp.clone();
           e.waitUntil(caches.open(DATA_CACHE).then(cache => cache.put(key, clone)).catch(() => {}));
         }
