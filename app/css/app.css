@@ -13374,6 +13374,25 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-ctx-word { display:none; }
   .nc-ctx-text { transition:none; }
   .nc-pick:has(.nc-ctx:hover, .nc-ctx:focus-visible) .nc-effort { display:none; }
+  /* The tools that are on are icons there, as on a phone. */
+  .nc-chip > span, .nc-chip-x { display:none; }
+  .nc-chip { width:32px; padding:0; justify-content:center; }
+}
+/* As narrow as a phone, two tools or more take a line of their own: beside
+   the model they lay over its name, and took each other's taps. */
+@container nc-dock (max-width:440px) {
+  .nc-on { flex-shrink:0; }
+  .nc-toolbar:has(.nc-chip + .nc-chip) { flex-wrap:wrap; }
+  .nc-on:has(.nc-chip + .nc-chip) { order:0; flex:0 0 100%; }
+  .nc-on:has(.nc-chip + .nc-chip) ~ .nc-toolbar-gap { display:none; }
+  .nc-on:has(.nc-chip + .nc-chip) ~ .nc-pick { flex:1 1 0; justify-content:center; margin:0 4px; }
+}
+/* Beside a preview on an upright iPad, one tool does too. */
+@container nc-dock (max-width:270px) {
+  .nc-toolbar { flex-wrap:wrap; }
+  .nc-on { order:0; flex:0 0 100%; }
+  .nc-toolbar-gap { display:none; }
+  .nc-pick { flex:1 1 0; justify-content:center; }
 }
 .nc-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
