@@ -134,6 +134,20 @@ describe('IntegrationsView._initiateOAuthGeneric', () => {
   });
 });
 
+describe('IntegrationsView in the phone app', () => {
+  afterEach(() => { delete globalThis.NativeApp; });
+
+  // The company's sign-in would end in the phone's browser, which can't
+  // hand it back to the app.
+  it('says where an app can be connected, and starts nothing that can\'t end', async () => {
+    globalThis.NativeApp = { isApp: () => true };
+    await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(loc.href).toBe(START_PAGE);
+    expect(lastToast()).toEqual({ title: 'Connect GitHub on the web', message: 'This app can\'t yet. Connect it on laforgeos.com or in the desktop app, and it works here too.', type: 'system' });
+  });
+});
+
 describe('IntegrationsView in the desktop app', () => {
   afterEach(() => { delete window.NiceDesktop; });
 

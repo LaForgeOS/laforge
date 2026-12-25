@@ -950,6 +950,12 @@ const IntegrationsView = (() => {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: `Please sign in to connect ${name}.`, type: 'error' });
       return;
     }
+    // The phone app: the sign-in would end in the phone's browser, which has
+    // no way to hand it back yet.
+    if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
+      if (typeof Notify !== 'undefined') Notify.send({ title: `Connect ${name} on the web`, message: 'This app can\'t yet. Connect it on laforgeos.com or in the desktop app, and it works here too.', type: 'system' });
+      return;
+    }
     // The desktop app: sign-in happens in the user's own browser, from a
     // one-time start link the desktop asks the server for, and the browser
     // hands back through a laforge:// link (desktopConnected below).
