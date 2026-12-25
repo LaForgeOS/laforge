@@ -1649,7 +1649,7 @@ const NICE = (() => {
     // Photo if there is one, else the first letter of the name, else the outline icon.
     const avatar = document.getElementById('hdr-user');
     if (avatar) {
-      const url = user ? (meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl) || '') : '';
+      const url = user ? (meta.avatar_url || localStorage.getItem(Utils.KEYS.avatarUrl(user.id)) || '') : '';
       const letter = () => {
         if (name) avatar.textContent = (Array.from(name)[0] || '').toUpperCase();
         else avatar.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-profile"/></svg>';
@@ -2407,6 +2407,14 @@ const NICE = (() => {
   }
 
   function _initErrorHandlers() {
+    // One break often brings more: a line a minute is enough. The error's
+    // own words go to the log, where they help someone.
+    let saidAt = 0;
+    const say = () => {
+      if (typeof Notify === 'undefined' || Date.now() - saidAt < 60000) return;
+      saidAt = Date.now();
+      Notify.send({ title: 'Something went wrong', message: "If it doesn't come right, reload La Forge.", type: 'system' });
+    };
     window.onerror = function(msg, src, line, col, err) {
       const message = err?.message || (typeof msg === 'string' ? msg : 'Unknown error');
       // Benign browser noise, not an application error: every load fired it
@@ -2419,9 +2427,7 @@ const NICE = (() => {
       _logErrorToDb({ message, source: src, line, col, stack: err?.stack });
       // Suppress Supabase/network errors from notification spam
       if (/supabase|fetch|network|CORS|ERR_/i.test(message)) return false;
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'System Error', message: message.slice(0, 80), type: 'system' });
-      }
+      say();
       return false;
     };
 
@@ -2433,9 +2439,7 @@ const NICE = (() => {
       _logErrorToDb({ message, stack: reason?.stack, source: 'unhandledrejection' });
       // Suppress Supabase/network errors from notification spam
       if (/supabase|fetch|network|CORS|ERR_|Failed to fetch|Load failed/i.test(message)) return;
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Async Error', message: message.slice(0, 80), type: 'system' });
-      }
+      say();
     });
   }
 
@@ -2832,6 +2836,8 @@ const NICE = (() => {
     if (typeof Keyboard !== 'undefined') Keyboard.init();
 
     // Header user info
+    // One photo for everybody who used this device, until each account got its own.
+    try { localStorage.removeItem('nice-avatar-url'); } catch { /* storage blocked */ }
     _updateHeaderUser();
     State.on('user', _updateHeaderUser);
     document.addEventListener('nice:theme-change', _updateHeaderUser);

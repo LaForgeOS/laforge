@@ -52,7 +52,6 @@
   --on-accent:     #fff;     /* text/knob on an --accent or status fill */
 
   /* ─── Typography scale (SSOT) ──────────────────────────────────
-     See CLAUDE.md → Typography System for full rules.
      Minor-third ratio (1.2×). Use tokens, never raw font-size.
   */
   --text-3xs:  0.5rem;     /* 8px, dense chrome micro only (stat label, count badge), not prose */
@@ -87,7 +86,6 @@
      Cards are TCG-style collectibles; the 11px prose floor does not
      apply. Use these tokens ONLY inside blueprint-card / blueprint-tile
      / agent-card / spaceship-card selectors. Floor is 8px.
-     See CLAUDE.md → Typography System → Card exemption.
   */
   --card-text-name:    1.1rem;    /* ~17.6px — primary card title */
   --card-text-name-sm: 0.875rem;  /* 14px — secondary card title (agent, tile, compact) */
@@ -5461,6 +5459,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 }
 .settings-danger-actions { display:flex; gap:.6rem; justify-content:flex-end; margin-top:.4rem; }
 
+.settings-row[hidden] { display:none; }
 .settings-row {
   display:flex; align-items:center; justify-content:space-between; gap:14px;
   padding:10px 0; border-bottom:1px solid var(--border);
@@ -5469,6 +5468,8 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .settings-row-info { flex:1; min-width:0; }
 .settings-row-name { font-family:var(--font-b); font-size:var(--text-sm); display:block; color:var(--text); }
 .settings-row-desc { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; line-height:1.5; }
+/* What sync could not copy yet: read before what sync is. */
+.settings-chat-behind { color:var(--text); }
 
 /* Toggle switch */
 .settings-switch { position:relative; display:inline-block; width:36px; height:20px; flex-shrink:0; }
@@ -12047,7 +12048,7 @@ body.preview-active .nice-ai {
   .bp-filter-controls .bp-filter-field {
     display:flex; flex-direction:column; align-items:stretch; gap:6px;
   }
-  /* Eyebrow labels: per CLAUDE.md, overline role = --text-xs + bold
+  /* Eyebrow labels: the overline role = --text-xs + bold
      + uppercase + tracking-caps. Was rendering fw-regular which read
      as inert noise; bold makes them read as field labels. */
   .bp-filter-controls .bp-filter-label {

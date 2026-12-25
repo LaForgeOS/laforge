@@ -63,9 +63,9 @@ export function loadModule(relPath) {
  * get/set/on/off/onScoped/destroyScoped/KEYS. `on` fires immediately if the
  * key already has a value (real State does this). Adds a test-only `_reset`.
  *
- * NB: the real State has no `setBatched` despite an older CLAUDE.md note, so
- * this mock deliberately omits it — a view relying on setBatched would fail in
- * production, and the test should fail too.
+ * NB: the real State has no `setBatched`, so this mock deliberately omits
+ * it — a view relying on setBatched would fail in production, and the test
+ * should fail too.
  */
 export function makeState() {
   const _data = {};

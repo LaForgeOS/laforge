@@ -31,6 +31,8 @@ const server = http.createServer((req, res) => {
   let urlPath;
   try { urlPath = decodeURIComponent(req.url.split('?')[0]); }
   catch { res.writeHead(400); res.end('Bad request'); return; }
+  // The app is at /app/, and so is whoever leaves that out.
+  if (urlPath === '/' || urlPath === '/app') { res.writeHead(302, { Location: '/app/' }); res.end(); return; }
   if (urlPath.endsWith('/')) urlPath += 'index.html';
 
   // Never serve a file outside the project (../ or an encoded %2e%2e%2f).
@@ -69,7 +71,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[dev-server] http://${HOST}:${PORT}`);
+  console.log(`[dev-server] http://${HOST}:${PORT}/app/`);
   console.log(`[dev-server] Watching: ${WATCH_DIRS.join(', ')}`);
 });
 

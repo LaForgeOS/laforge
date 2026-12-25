@@ -285,6 +285,15 @@ const Conductor = (() => {
     return { forgot: item.text };
   }
 
+  // The note a call would keep, or drop; null for any other tool.
+  function note(key, input) {
+    const id = (_byKey.get(key) || {}).id, i = input || {};
+    if (id === 'nice-remember') return { text: String(i.text == null ? '' : i.text).trim() };
+    if (id !== 'nice-forget') return null;
+    const item = typeof MemoryStore !== 'undefined' ? MemoryStore.list().find(x => x.id === String(i.memory_id || '').replace(/^\[|\]$/g, '')) : null;
+    return { text: item ? item.text : '', drop: true };
+  }
+
   /* ── Tools ── */
   const TOOLS = [
     {
@@ -454,5 +463,5 @@ const Conductor = (() => {
 
   function _reset() { _registered = false; }
 
-  return { DEFAULT, EVENT, STEPS, READ_MAX, IDS, name, themeName, customName, rename, voiceChoice, setVoice, overview, readChat, searchWeb, sendToChat, startChat, remember, forget, setRunner, register, describe, chatRead, quoted, systemPrompt, _reset };
+  return { DEFAULT, EVENT, STEPS, READ_MAX, IDS, name, themeName, customName, rename, voiceChoice, setVoice, overview, readChat, searchWeb, sendToChat, startChat, remember, forget, note, setRunner, register, describe, chatRead, quoted, systemPrompt, _reset };
 })();

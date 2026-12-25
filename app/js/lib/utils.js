@@ -59,8 +59,8 @@ const Utils = (() => {
   }
 
   /** Sentence-case a status / id-like string. "active" → "Active", "google-drive" → "Google Drive".
-      Use this instead of `text-transform: capitalize` (banned per CLAUDE.md typography rules) so
-      that hyphens and underscores in source ids become real word breaks in the display label. */
+      Use this instead of `text-transform: capitalize`, so that hyphens and
+      underscores in source ids become real word breaks in the display label. */
   function titleCase(s) {
     if (s == null) return '';
     return String(s).split(/[\s_-]+/).filter(Boolean)
@@ -161,7 +161,6 @@ const Utils = (() => {
     reactorModel: 'nice-reactor-model', // the model picked to draw reactors in the Theme Editor
     themeTrial: 'nice-theme-trial', // the theme to go back to while a hard-to-read one is tried
     quickNotes: 'nice-quick-notes',
-    avatarUrl: 'nice-avatar-url',
     highContrast: 'nice-high-contrast',
     sidebarOrder: 'nice-sidebar-order',
     sidebarCollapsed: 'nice-sidebar-collapsed',
@@ -188,6 +187,7 @@ const Utils = (() => {
     chatUnsent:      (userId) => 'nice-chat-unsent-' + (userId || 'guest'), // a message typed and not sent, by place (this device's only)
     memory:          (userId) => 'nice-memory-' + (userId || 'guest'),
     chatSync:        (userId) => 'nice-chat-sync-' + (userId || 'guest'),
+    avatarUrl:       (userId) => 'nice-avatar-url-' + (userId || 'guest'),
   };
 
   // Origin for links people share: the site's own, also from the desktop
@@ -402,10 +402,11 @@ const Utils = (() => {
   /* A failure in words for the page. A dropped connection reads the same
      wherever it happens, and text written for programmers ("TypeError:
      Failed to fetch", "Edge Function returned a non-2xx status code", a
-     database's own complaint) gives way to the caller's sentence. A message
-     already written for people passes through as it is. */
-  const _NET = /Failed to fetch|Load failed|Network ?Error|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
-  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b/i;
+     database's own complaint, a gateway's web page) gives way to the
+     caller's sentence. A message already written for people passes through
+     as it is. */
+  const _NET = /Failed to fetch|Load failed|Network ?Error|Network request failed|Failed to send a request|network connection was lost|\bAbortError\b|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
+  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b|statement timeout|invalid input syntax|row-level security|permission denied for|^error code: \d|^\s*</i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
     return _NET.test(_said(err));
@@ -480,6 +481,8 @@ const Utils = (() => {
    * beside it and leaving the page all shut it, and so does shutWindow.
    * With a mouse or trackpad the focus starts in `first`; on a touch screen
    * on the window itself, so no keyboard comes up before it is asked for.
+   * While `busy` says so, nothing pressed shuts it: what it is about is
+   * under way and can't be called off.
    */
   const _windows = new WeakMap();
   function openWindow(overlay, opts = {}) {
@@ -487,15 +490,18 @@ const Utils = (() => {
     if (!box) return;
     shutWindow(overlay);
     const shut = () => shutWindow(overlay);
-    const press = (e) => { if (e.target === overlay || e.target.closest('.modal-close')) shut(); };
+    const ask = () => { if (!opts.busy || !opts.busy()) shut(); };
+    const press = (e) => { if (e.target === overlay || e.target.closest('.modal-close')) ask(); };
     const fine = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches;
     overlay.classList.add('open');
     overlay.addEventListener('click', press);
     if (!fine) box.setAttribute('tabindex', '-1');
-    const release = holdFocus(box, { onEscape: shut, leaves: true, first: fine ? opts.first : box });
+    const stay = onLeave(shut);
+    const release = holdFocus(box, { onEscape: ask, first: fine ? opts.first : box });
     _windows.set(overlay, () => {
       overlay.classList.remove('open');
       overlay.removeEventListener('click', press);
+      stay();
       release();
       if (opts.onShut) opts.onShut();
     });

@@ -3,7 +3,7 @@
  * Lightweight wrapper loading the NICE web app locally.
  */
 
-const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard, powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -194,6 +194,7 @@ let _installing = false;
 const WINDOW_SIZE = { width: 1200, height: 800 };
 const WINDOW_MIN = { width: 800, height: 600 };
 const WINDOW_KEEP_MS = 500; // after the last move or resize of a drag
+const STORE_KEEP_MS = 15000;
 const _windowFile = () => path.join(app.getPath('userData'), 'window-state.json');
 
 /**
@@ -340,6 +341,15 @@ function createWindow() {
   for (const moved of ['resize', 'move', 'maximize', 'unmaximize']) win.on(moved, keepLater);
   win.on('close', () => { clearTimeout(keepSoon); _keepWindow(win); });
 
+  // Chats live in the page's own storage, which the browser writes to disk
+  // when it suits it, a minute or two later: a crash or an empty battery in
+  // between took the newest ones. Written every few seconds, and at once
+  // when the window or the computer is left.
+  const keepStore = () => { if (!contents.isDestroyed()) contents.session.flushStorageData(); };
+  const storeTimer = setInterval(keepStore, STORE_KEEP_MS);
+  for (const left of ['blur', 'hide', 'session-end']) win.on(left, keepStore);
+  for (const left of ['suspend', 'lock-screen']) powerMonitor.on(left, keepStore);
+
   // On a Mac the app stays in the Dock and the menu bar when its window is
   // closed, so it looks as if it were still working. Closing the window
   // (Cmd+W, the red button) therefore only puts it away: the page lives on,
@@ -366,6 +376,8 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     clearTimeout(keepSoon);
+    clearInterval(storeTimer);
+    for (const left of ['suspend', 'lock-screen']) powerMonitor.off(left, keepStore);
     const ws = workspaces.get(contentsId);
     if (ws) _retire(ws);
     workspaces.delete(contentsId);

@@ -170,13 +170,14 @@ describe('DataIO', () => {
     localStorage.setItem(Utils.KEYS.chatDrafts('other-222'), '{"d":{"text":"their half typed reply"}}');
     localStorage.setItem(Utils.KEYS.memory('other-222'), '{"on":true,"items":[{"id":"m1","text":"their note"}]}');
     localStorage.setItem('nice-schedule-runs-other-222', '["their-run"]');
+    localStorage.setItem(Utils.KEYS.avatarUrl('other-222'), 'data:their-photo');
     localStorage.setItem(Utils.KEYS.chats(null), record('Signed out', 'typed while signed out'));
     localStorage.setItem(Utils.KEYS.chatModel, 'gemini-2-5-flash');
     const { text, keys } = await exported();
     expect(keys).toEqual(expect.arrayContaining([Utils.KEYS.chats('me-111'), Utils.KEYS.chatDrafts('me-111'), Utils.KEYS.memory('me-111'), 'nice-schedule-runs-me-111', Utils.KEYS.chatModel]));
     expect(keys.filter(k => k.includes('other-222') || k.endsWith('-guest'))).toEqual([]);
     expect(text).toContain('my own words');
-    for (const theirs of ['their private words', 'their half typed reply', 'their note', 'their-run', 'typed while signed out']) expect(text).not.toContain(theirs);
+    for (const theirs of ['their private words', 'their half typed reply', 'their note', 'their-run', 'their-photo', 'typed while signed out']) expect(text).not.toContain(theirs);
   });
 
   it('exports the signed-out record only when nobody is signed in', async () => {
@@ -276,14 +277,14 @@ describe('DataIO', () => {
       expect([text, out.failed, out.asked]).toEqual([text, [bad], []]);
     }
     // Written as they are, these would silence every notice and empty the chats.
-    for (const broken of [{ [Utils.KEYS.settings]: '{"notif' }, { [Utils.KEYS.settings]: 'null' }, { [Utils.KEYS.chats('me-111')]: '{"v":1,"chats":[{"id"' }]) {
+    for (const broken of [{ [Utils.KEYS.settings]: '{"notif' }, { [Utils.KEYS.settings]: 'null' }, { [Utils.KEYS.chats('me-111')]: '{"v":1,"chats":[{"id"' }, { [Utils.KEYS.chats('other-222')]: '{"v":1,"chats":[{"id"' }]) {
       const out = await imported({ localStorage: { 'ns-theme': 'matrix', ...broken } });
       expect([broken, out.failed, out.asked]).toEqual([broken, [bad], []]);
     }
     expect(localStorage.getItem('ns-theme')).toBeNull();
     expect(localStorage.getItem(Utils.KEYS.chats('me-111'))).toContain('as it was');
     expect((await imported({ localStorage: {} })).failed).toEqual(['There is nothing in that file to import here.']);
-    expect((await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'x') } })).failed)
+    expect((await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'x'), [Utils.KEYS.chats('third-333')]: record('Third', 'y') } })).failed)
       .toEqual(['There is nothing in that file to import here. Chats in the file from another account are left out. To import them, sign in to that account first.']);
   });
 
@@ -297,21 +298,42 @@ describe('DataIO', () => {
     expect(localStorage.getItem(Utils.KEYS.chats(null))).toContain('as it was here');
   });
 
-  it('says to sign in to the account for another account\'s chats in the file, signed in or out', async () => {
-    const theirs = ' Chats in the file from another account are left out. To import them, sign in to that account first.';
+  // An account deleted, or made again by signing in another way: the file
+  // was the only copy, and no account could take it.
+  it('takes another account\'s chats and notes into this one when the file has no others', async () => {
+    State.set('user', { id: 'me-111', email: 'new@example.com' });
+    localStorage.setItem(Utils.KEYS.chats('me-111'), record('Mine', 'to be replaced'));
+    const out = await imported({ userEmail: 'old@example.com', localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), [Utils.KEYS.memory('other-222')]: '{"v":1,"on":true,"items":[{"id":"n","text":"Has a cat"}]}', 'ns-theme': 'matrix' } });
+    expect(out.asked[0]).toContain('this replaces the chats on this device with the ones in the file, saved under old@example.com, and restores');
+    expect(out.asked[0]).not.toContain('left out');
+    expect(out.reloaded).toBe(1);
+    expect(localStorage.getItem(Utils.KEYS.chats('me-111'))).toContain('their words');
+    expect(localStorage.getItem(Utils.KEYS.memory('me-111'))).toContain('Has a cat');
+    expect(localStorage.getItem(Utils.KEYS.chats('other-222'))).toBeNull();
+  });
+
+  it('leaves another account\'s chats out when it can\'t be told whose they are, and says how to import them', async () => {
+    const theirs = ' Chats in the file from another account are left out. To import them, sign in ';
+    const file = { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), 'ns-theme': 'matrix' };
+    // Two accounts' in one file.
     State.set('user', { id: 'me-111' });
-    let out = await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), 'ns-theme': 'matrix' } });
-    expect(out.asked[0]).toContain(theirs);
+    let out = await imported({ localStorage: { ...file, [Utils.KEYS.chats('third-333')]: record('Third', 'more words') } });
+    expect(out.asked[0]).toContain(theirs + 'to that account first.');
     expect(out.asked[0]).not.toContain('signed out');
+    expect(localStorage.getItem(Utils.KEYS.chats('me-111'))).toBeNull();
+    // Signed out there is no account to take them.
     State.set('user', null);
-    out = await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), 'ns-theme': 'matrix' } });
-    expect(out.asked[0]).toContain(theirs);
+    out = await imported({ localStorage: file });
+    expect(out.asked[0]).toContain(theirs + 'first.');
     expect(out.asked[0]).not.toContain('signed out');
     // A file with both kinds says both.
+    out = await imported({ localStorage: { ...file, [Utils.KEYS.chats(null)]: record('Signed out', 'typed while signed out') } });
+    expect(out.asked[0]).toContain(theirs + 'first.');
     State.set('user', { id: 'me-111' });
-    out = await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'their words'), [Utils.KEYS.chats(null)]: record('Signed out', 'typed while signed out'), 'ns-theme': 'matrix' } });
-    expect(out.asked[0]).toContain(theirs);
+    out = await imported({ localStorage: { ...file, [Utils.KEYS.chats('me-111')]: record('Mine', 'mine'), [Utils.KEYS.chats(null)]: record('Signed out', 'typed while signed out') } });
+    expect(out.asked[0]).toContain(theirs + 'to that account first.');
     expect(out.asked[0]).toContain('sign out first.');
+    expect(localStorage.getItem(Utils.KEYS.chats('me-111'))).not.toContain('their words');
   });
 
   it('writes nothing when the import is turned down', async () => {

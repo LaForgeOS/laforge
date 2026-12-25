@@ -86,12 +86,21 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sync chats with your account</span>
-              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, they are kept only in this ${Utils.here()}, for this account, and your other devices don't have them.</span>
+              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, new ones are kept only in this ${Utils.here()}, for this account, and your other devices don't have them.${ChatSync.clears ? ' ' + ChatSync.clears() : ''}</span>
+              <span class="settings-row-desc settings-chat-behind" role="status"></span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-chat-sync" ${ChatSync.enabled() ? 'checked' : ''} aria-label="Sync chats with your account" />
               <span class="settings-slider"></span>
             </label>
+          </div>
+          <!-- Off, while the account still holds what was synced: _bindChatCopy -->
+          <div class="settings-row" id="settings-chat-copy" hidden>
+            <div class="settings-row-info">
+              <span class="settings-row-name">Copy in your account</span>
+              <span class="settings-row-desc">What you synced before is still there.</span>
+            </div>
+            <button type="button" class="btn btn-sm" aria-label="Remove the copy in your account">Remove</button>
           </div>
         </div>` : ''}
 
@@ -332,6 +341,7 @@ const SettingsView = (() => {
   }
 
   let _onMemory = null;
+  let _onSynced = null;
   function _bindMemory(el) {
     const box = el.querySelector('#settings-memory');
     if (!box) return;
@@ -441,13 +451,44 @@ const SettingsView = (() => {
     window.addEventListener('focus', onFocus);
   }
 
+  // With sync off, what was synced before stays in the account until it is
+  // removed here.
+  function _bindChatCopy(el) {
+    const row = el.querySelector('#settings-chat-copy');
+    if (!row || !ChatSync.hasCopy) return () => {};
+    const show = async () => {
+      const there = !ChatSync.enabled() && await ChatSync.hasCopy();
+      row.hidden = !there || ChatSync.enabled();
+    };
+    row.querySelector('button').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (!await Confirm.ask({ title: 'Remove the copy in your account?', message: 'Your chats stay on the devices that have them. Turn sync off on your other devices first, or they send theirs again.', confirm: 'Remove', danger: true })) return;
+      btn.disabled = true;
+      const gone = await ChatSync.removeCopy();
+      btn.disabled = false;
+      if (gone) row.hidden = true;
+      else Notify.send({ title: 'Copy not removed', message: 'Some of it may be left. Try again.', type: 'error' });
+    });
+    show();
+    return show;
+  }
+
   function _bindEvents(el) {
     _bindMemory(el);
     _bindComputer(el);
     // The box shows what sync is: when the choice could not be saved
     // (ChatSync says so itself), it goes back.
+    const showCopy = _bindChatCopy(el);
+    // What sync could not copy yet: now, and after each of its rounds.
+    const behind = el.querySelector('.settings-chat-behind');
+    if (behind && ChatSync.behind) {
+      _onSynced = () => { behind.textContent = ChatSync.behind(); };
+      document.addEventListener(ChatSync.EVENT, _onSynced);
+      _onSynced();
+    }
     el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => {
       if (!ChatSync.setEnabled(e.target.checked)) e.target.checked = ChatSync.enabled();
+      showCopy();
     });
     // Done: settings save on change, so this just returns the user to the
     // NICE chat.
@@ -591,21 +632,30 @@ const SettingsView = (() => {
       if (delBtn) delBtn.disabled = true;
       if (delError) delError.textContent = '';
     };
+    // From the press to the answer the window stays: shut, it looked called
+    // off, and the account was gone all the same.
+    let deleting = false;
+    const setDeleting = (on) => {
+      deleting = on;
+      delModal.querySelectorAll('button, input').forEach(x => { x.disabled = on; });
+      delBtn.textContent = on ? 'Deleting…' : 'Delete my account';
+      if (!on) delBtn.focus();
+    };
 
-    document.getElementById('btn-delete-account')?.addEventListener('click', () => Utils.openWindow(delModal, { first: delInput, onShut }));
+    document.getElementById('btn-delete-account')?.addEventListener('click', () => Utils.openWindow(delModal, { first: delInput, onShut, busy: () => deleting }));
     document.getElementById('cancel-delete-account')?.addEventListener('click', () => Utils.shutWindow(delModal));
-    delInput?.addEventListener('input', () => { if (delBtn) delBtn.disabled = delInput.value.trim() !== 'DELETE'; });
+    delInput?.addEventListener('input', () => { if (delBtn) delBtn.disabled = deleting || delInput.value.trim() !== 'DELETE'; });
 
     document.getElementById('delete-account-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (delInput?.value.trim() !== 'DELETE') return;
-      delBtn.disabled = true;
-      delBtn.textContent = 'Deleting…';
+      if (deleting || delInput?.value.trim() !== 'DELETE') return;
+      setDeleting(true);
       if (delError) delError.textContent = '';
       try {
         if (typeof SB === 'undefined' || !SB.isReady()) throw new Error('Not connected. Try again.');
+        if (navigator.onLine === false) throw new Error("You're offline. Try again when you're back online.");
         const { error } = await SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
-        if (error) throw new Error(typeof error === 'string' ? error : (error.message || 'Deletion failed'));
+        if (error) throw new Error(await _whyNotDeleted(error));
         // Out of the page first: the account is gone, so the sign-out below
         // is the page's own doing and "Sign in again to see your chats" is
         // not what to tell someone who just deleted it.
@@ -618,14 +668,27 @@ const SettingsView = (() => {
         if (typeof FileStore !== 'undefined' && FileStore.clearAll) {
           try { await Promise.race([FileStore.clearAll(), new Promise(r => setTimeout(r, 2000))]); } catch { /* they stay */ }
         }
-        if (typeof Notify !== 'undefined') Notify.send({ title: 'Account deleted', message: 'Your account and data have been permanently removed.', type: 'system' });
+        // Said where it was asked for, and the page leaves once it is read.
+        Utils.shutWindow(delModal);
+        await Confirm.ask({ title: 'Your account is deleted', message: `So is what La Forge kept in this ${Utils.here()}.`, confirm: 'Close', cancel: '' });
+        try { localStorage.clear(); } catch { /* ignore */ }
         location.href = '/';
       } catch (err) {
         if (delError) delError.textContent = err.message || 'Could not delete your account. Try again.';
-        delBtn.disabled = false;
-        delBtn.textContent = 'Delete my account';
+        setDeleting(false);
       }
     });
+  }
+
+  // Why the account was not deleted: what the server said, when it said
+  // something. With no answer from it the account may be gone already.
+  async function _whyNotDeleted(error) {
+    const res = (error && error.context) || {};
+    if (res.status === 401) return 'Your sign-in has ended. Sign in again, then delete your account.';
+    if (!res.status || res.status > 500) return 'La Forge did not answer. Reload the page to see if your account is still there.';
+    let said = '';
+    try { said = (await res.json()).error; } catch { /* not the server's own words */ }
+    return Utils.plainError(said, 'Your account was not deleted. Try again.');
   }
 
   // Training-data consent is persisted on the profiles row, not localStorage —
@@ -680,6 +743,8 @@ const SettingsView = (() => {
   function destroy() {
     if (_onMemory && typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onMemory);
     _onMemory = null;
+    if (_onSynced && typeof ChatSync !== 'undefined') document.removeEventListener(ChatSync.EVENT, _onSynced);
+    _onSynced = null;
   }
 
   return { title, render, destroy };

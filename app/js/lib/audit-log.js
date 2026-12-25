@@ -101,7 +101,8 @@ const AuditLog = (() => {
 
   function _getAll() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(kept) ? kept : [];
     } catch { return []; }
   }
 

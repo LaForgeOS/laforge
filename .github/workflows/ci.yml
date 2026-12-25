@@ -16,9 +16,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # CONTRIBUTING.md asks for it, in place of a contributor agreement.
+      - name: Signed off
+        if: github.event.pull_request.head.repo.fork
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --quiet --unshallow origin
+          missing=$(git log --no-merges --format='%h %s' --invert-grep --grep='^Signed-off-by: .' "$BASE..$HEAD")
+          if [[ -n "$missing" ]]; then
+            echo "$missing"
+            echo "::error::These commits are not signed off (CONTRIBUTING.md says why). Run: git rebase --signoff main, then git push --force-with-lease"
+            exit 1
+          fi
+
       - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -82,7 +97,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies

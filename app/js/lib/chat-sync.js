@@ -3,8 +3,9 @@
    A signed-in account's projects, chats and memory notes on every device.
    Each project, each chat with its messages, and the notes (MemoryStore)
    are one row each in chat_sync_items (ChatStore.syncItems); ChatSync reads the rows other devices changed
-   and writes the items this one changed, a moment after each change, when
-   the page comes back into view and once a minute while it is open.
+   and writes the items this one changed, a moment after each change (at
+   once when the page goes out of view), when the page comes back into view
+   and once a minute while it is open.
 
    What this device last synced of each item is kept (its hash, and the
    row's time), so it knows what changed here and what changed elsewhere.
@@ -59,6 +60,9 @@ const ChatSync = (() => {
   // Rows the table refused, by item, with the hash refused: not sent again
   // until the item changes.
   let _refused = new Map();
+  // The last round could not be finished.
+  let _failed = false;
+  const EVENT = 'nice:chat-synced'; // a round has ended, well or not
   // Goes up when what was synced is forgotten (sync turned on or off, an
   // import): a round begun before then keeps nothing.
   let _epoch = 0;
@@ -162,13 +166,32 @@ const ChatSync = (() => {
     return [...byId.values()].filter(x => !gone(x.id));
   }
 
+  // The ids of both lists as one, each list's own order kept: a device's
+  // clock can be minutes off, and a message never goes before one its
+  // writer had read. Only what neither list says goes by the time.
+  function _woven(mine, theirs) {
+    const here = new Set(mine.map(x => x.id)), there = new Set(theirs.map(x => x.id));
+    const out = new Set(); // in the order put in
+    let i = 0, j = 0;
+    while (i < mine.length && j < theirs.length) {
+      const a = mine[i], b = theirs[j];
+      if (out.has(a.id)) i++;
+      else if (there.has(a.id)) { out.add(b.id); j++; } // up to the one both have
+      else if (here.has(b.id) || _byTime('created_at')(a, b) < 0) { out.add(a.id); i++; }
+      else { out.add(b.id); j++; }
+    }
+    for (const x of [...mine.slice(i), ...theirs.slice(j)]) out.add(x.id);
+    return [...out];
+  }
+
   // A chat changed here and elsewhere: the messages of both, in order, and
   // each detail as set last.
   function merge(local, remote) {
     const mine = local.data.chat, theirs = remote.data.chat;
     const newer = String(mine.updated_at || '') >= String(theirs.updated_at || '') ? mine : theirs;
     const chat = _details(newer, mine, theirs, CHAT_DETAILS);
-    const messages = _both(local.data.messages, remote.data.messages, (id) => _times(chat)['gone:' + id], 'edited_at').sort(_byTime('created_at'));
+    const kept = new Map(_both(local.data.messages, remote.data.messages, (id) => _times(chat)['gone:' + id], 'edited_at').map(m => [m.id, m]));
+    const messages = _woven(local.data.messages, remote.data.messages).filter(id => kept.has(id)).map(id => kept.get(id));
     return { kind: 'chat', id: local.id, data: { chat: { ...chat, id: local.id }, messages } };
   }
 
@@ -387,7 +410,7 @@ const ChatSync = (() => {
     const uid = _userId();
     if (!uid) return false;
     if (!on) _afresh();
-    _writeState(uid, on ? { ..._readState(uid), on: true, asked: true } : { pulled: null, items: {}, born: _born(), asked: true });
+    _writeState(uid, on ? { ..._readState(uid), on: true, asked: true } : { pulled: null, items: {}, born: _born(), asked: true, told: true });
     _closeAsk();
     if (on) sync();
     const done = enabled() === !!on;
@@ -409,6 +432,27 @@ const ChatSync = (() => {
     return _writeState(uid, { pulled: null, items: {}, on: true, born: _born() });
   }
 
+  /** Whether the account holds anything synced, from this device or another. */
+  async function hasCopy() {
+    const c = _client();
+    if (!c || !_userId()) return false;
+    try {
+      const { data, error } = await c.from(TABLE).select('item_id').eq('deleted', false).limit(1);
+      return !error && !!data && data.length > 0;
+    } catch { return false; }
+  }
+
+  /** Takes the account's copy away, its files first: while they can't go the
+      rows stay, and with them the offer to remove it. Nothing on a device
+      changes. Not while this one syncs, or it would send it all again.
+      False when some of it is left. */
+  async function removeCopy() {
+    const uid = _userId(), c = _client();
+    if (!uid || !c || enabled()) return false;
+    if (typeof FileSync !== 'undefined' && !await FileSync.clear()) return false;
+    try { return !(await c.from(TABLE).delete().eq('user_id', uid)).error; } catch { return false; }
+  }
+
   // Asking a device once: an account that syncs on another device is asked,
   // on a device where sync is off, whether this one should sync too. The
   // answer is kept on the device, so it is asked once; Settings › Chats
@@ -416,6 +460,9 @@ const ChatSync = (() => {
   //
   // It stands in the app's strip of banners (nice.js: _banners), which moves
   // the page down. As a pop-up it stayed over the first lines of every page.
+  //
+  // Where chats can be cleared from the device by itself, it is asked once
+  // more, when it has some that are kept nowhere else (_offerCopy).
   const ASK_ID = 'chat-sync-ask';
   const _ask = () => (typeof document === 'undefined' ? null : document.getElementById(ASK_ID));
   let _asking = false;
@@ -425,14 +472,15 @@ const ChatSync = (() => {
     if (!el) return;
     if (_banners) _banners.remove(ASK_ID); else el.remove();
   }
-  function _showAsk(uid) {
+  // `once`: what the device's record calls this question, once answered.
+  function _showAsk(uid, words, once) {
     const el = document.createElement('div');
     el.id = ASK_ID;
     el.className = 'app-banner update-banner chat-sync-ask';
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', 'Sync chats');
     el.innerHTML = `
-      <span>Sync your chats to this device?</span>
+      <span>${Utils.esc(words)}</span>
       <button type="button" class="btn btn-xs btn-primary" data-answer="yes">Sync</button>
       <button type="button" class="btn btn-xs" data-answer="no">Not now</button>`;
     el.addEventListener('click', (e) => {
@@ -440,10 +488,46 @@ const ChatSync = (() => {
       if (!b) return;
       if (_userId() !== uid) { _closeAsk(); return; }
       if (b.dataset.answer === 'yes') setEnabled(true);
-      else { _writeState(uid, { ..._readState(uid), asked: true }); _closeAsk(); }
+      else { _writeState(uid, { ..._readState(uid), [once]: true }); _closeAsk(); }
     });
     (_banners ? _banners.stack() : document.body).appendChild(el);
     if (_banners) _banners.resized();
+  }
+
+  /** Safari, and every browser on an iPhone or iPad, clears what a site keeps
+      after a week of browsing without a visit to it (not one opened from the
+      Home Screen), and iOS may clear the app's when space runs low. That in
+      words, or '' where nothing is cleared. */
+  function clears() {
+    if (Utils.here() === 'app') return typeof NativeApp !== 'undefined' && NativeApp.platform() === 'ios' ? 'This device may clear chats when it is low on space.' : '';
+    if (!/^Apple/.test((typeof navigator !== 'undefined' && navigator.vendor) || '') || navigator.standalone) return '';
+    return typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches ? '' : 'This browser clears chats after a week away.';
+  }
+
+  // Three questions with their answers: enough to miss.
+  const FEW = 6;
+  const _hasFew = () => {
+    let n = 0;
+    for (const c of [ChatStore.conductorChat(), ...ChatStore.chats()]) if (c && (n += ChatStore.messages(c.id).filter(m => m.status !== 'pending').length) >= FEW) return true;
+    return false;
+  };
+  function _offerCopy() {
+    const uid = _userId();
+    if (!uid || _ask() || !clears()) return false;
+    const st = _readState(uid);
+    if (st.on === true || st.told === true || !_hasFew()) return false;
+    _showAsk(uid, clears() + ' Keep a copy in your account?', 'told');
+    return true;
+  }
+
+  // Asks the browser, once there are chats, to clear this site's storage
+  // last. Firefox would put a question of its own to the user, so not there.
+  let _kept = false;
+  function _keepStorage() {
+    const s = typeof navigator !== 'undefined' && navigator.vendor && navigator.storage;
+    if (_kept || !s || !s.persist || !ChatStore.chats().length) return;
+    _kept = true;
+    s.persist().catch(() => { /* cleared as any other site's */ });
   }
 
   /** Asks this device once whether to sync, when sync is off here and the
@@ -453,16 +537,18 @@ const ChatSync = (() => {
     const c = _client();
     if (_asking || !uid || !c || typeof document === 'undefined') return false;
     const st = _readState(uid);
-    if (st.on === true || st.asked === true || _ask()) return false;
+    if (st.on === true || _ask()) return false;
+    if (st.asked === true) return _offerCopy();
     if (typeof SB !== 'undefined' && SB.isOnline && !SB.isOnline()) return false;
     _asking = true;
     try {
       const { data, error } = await c.from(TABLE).select('item_id').limit(1);
-      if (error || !data || !data.length) return false;
+      if (error || !data) return false;
       // Signed out, turned on or answered while the read was on its way.
       const now = _readState(uid);
-      if (_userId() !== uid || now.on === true || now.asked === true) return false;
-      _showAsk(uid);
+      if (_userId() !== uid || now.on === true || now.asked === true || _ask()) return false;
+      if (!data.length) return _offerCopy();
+      _showAsk(uid, 'Sync your chats to this device?', 'asked');
       return true;
     } catch { return false; } finally { _asking = false; }
   }
@@ -525,9 +611,12 @@ const ChatSync = (() => {
         }
         // With this device's chats now up to date, its files are tidied too.
         if (typeof FileSync !== 'undefined') FileSync.tidy();
+        _failed = false;
+        st.at = Date.now();
         return true;
       } catch (e) {
         // Offline, signed out, or the table not there yet: the next round tries again.
+        _failed = true;
         return false;
       } finally {
         // Turned off meanwhile: what this round learnt is not kept.
@@ -544,7 +633,27 @@ const ChatSync = (() => {
     finally {
       _running = null;
       if (_again) { _again = false; _soon(); }
+      document.dispatchEvent(new CustomEvent(EVENT));
     }
+  }
+
+  /** What is here and not in the account, though sync is on, in words for
+      Settings. '' when all is copied, or about to be. */
+  function behind() {
+    const uid = _userId();
+    if (!uid || !enabled()) return '';
+    const st = _held && _held.uid === uid ? _held.st : _readState(uid);
+    const left = _items().filter(it => !_pending(it) && (it.kind !== 'memory' || it.data.items.length) && (st.items[_key(it)] || {}).hash !== hash(it));
+    if (!left.length) return '';
+    if (_failed || (SB.isOnline && !SB.isOnline())) {
+      return st.at ? `Your newest chats are only on this device. The last copy was ${Utils.timeAgo(st.at)}, and La Forge keeps trying.`
+        : 'Your chats are only on this device so far. La Forge keeps trying.';
+    }
+    const never = left.filter(it => _refused.get(_key(it)) === hash(it) || _bytes(JSON.stringify(it.data)) > ROW_BYTES);
+    if (!never.length) return '';
+    const it = never[0], name = it.kind === 'memory' ? 'What NICE remembers' : `"${it.kind === 'project' ? it.data.name : it.data.chat.title}"`;
+    return never.length === 1 ? `${name} can't be copied to your account, so it is only on this device.`
+      : `${name} and ${never.length - 1} more can't be copied to your account, so they are only on this device.`;
   }
 
   function _soon() {
@@ -554,7 +663,8 @@ const ChatSync = (() => {
 
   function _onChange(e) {
     if (_applying || (e && e.detail && e.detail.type === 'sync')) return;
-    if (enabled()) _soon();
+    _keepStorage();
+    if (enabled()) _soon(); else _offerCopy();
   }
 
   function _onUser(user) {
@@ -562,6 +672,7 @@ const ChatSync = (() => {
     if (uid === _uid) return;
     _uid = uid;
     _closeAsk();
+    _keepStorage();
     if (uid) { if (enabled()) sync(); else offerOnce(); }
   }
 
@@ -572,7 +683,13 @@ const ChatSync = (() => {
     _banners = banners || null;
     document.addEventListener(ChatStore.EVENT, _onChange);
     if (typeof MemoryStore !== 'undefined') document.addEventListener(MemoryStore.EVENT, _onChange);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+    document.addEventListener('visibilitychange', () => {
+      // Out of view, a change still waiting goes at once: a phone stops the
+      // page within seconds.
+      const waiting = _timer;
+      clearTimeout(_timer); _timer = 0;
+      if (waiting || document.visibilityState === 'visible') sync();
+    });
     if (typeof window !== 'undefined') window.addEventListener('online', () => sync());
     _poll = setInterval(() => { if (document.visibilityState !== 'hidden') sync(); }, PULL_EVERY);
     if (typeof State !== 'undefined') State.on('user', _onUser);
@@ -580,8 +697,8 @@ const ChatSync = (() => {
 
   function _reset() {
     clearTimeout(_timer); clearInterval(_poll);
-    _timer = 0; _poll = 0; _running = null; _again = false; _applying = false; _uid = null;
-    _held = null; _refused = new Map(); _asking = false; _banners = null;
+    _timer = 0; _poll = 0; _running = null; _again = false; _failed = false; _applying = false; _uid = null;
+    _held = null; _refused = new Map(); _asking = false; _banners = null; _kept = false;
     if (_started && typeof document !== 'undefined') {
       document.removeEventListener(ChatStore.EVENT, _onChange);
       if (typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onChange);
@@ -590,7 +707,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, enabled, setEnabled, offerOnce, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
+  return { start, sync, behind, EVENT, enabled, setEnabled, hasCopy, removeCopy, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;

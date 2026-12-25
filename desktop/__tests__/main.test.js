@@ -21,7 +21,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   const windows = [];
   let nextId = 1;
   class FakeContents extends EventEmitter {
-    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn() }; }
+    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn(), flushStorageData: vi.fn() }; }
     replaceMisspelling = vi.fn();
     setWindowOpenHandler() {}
     send(...a) { this.sent.push(a); }
@@ -105,6 +105,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     })(),
     globalShortcut: { register: () => true, unregister() {}, unregisterAll() {} },
     systemPreferences: { getMediaAccessStatus: () => 'granted', isTrustedAccessibilityClient: () => false },
+    powerMonitor: new EventEmitter(),
   };
   const load = Module._load;
   const mainPath = require.resolve('../main.js');
@@ -149,6 +150,32 @@ describe('the main process', () => {
     await t.ready();
     expect(t.main()).toHaveLength(1);
     t.restore();
+  });
+
+  // Left to the browser, a chat reached the disk a minute or two later, and
+  // a crash or a lost battery took it.
+  it('writes what the page keeps to disk every few seconds, and when the window or the computer is left', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      t = startApp({ platform: 'darwin' });
+      await t.ready();
+      const win = t.main()[0];
+      const flush = win.webContents.session.flushStorageData;
+      expect(flush).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(60000);
+      expect(flush.mock.calls.length).toBeGreaterThanOrEqual(4);
+      for (const [from, event] of [[win, 'blur'], [win, 'hide'], [win, 'session-end'], [t.electron.powerMonitor, 'suspend'], [t.electron.powerMonitor, 'lock-screen']]) {
+        flush.mockClear();
+        from.emit(event);
+        expect(flush, event).toHaveBeenCalledTimes(1);
+      }
+      // Closed for good, it asks no more of a page that is gone.
+      win.destroy();
+      flush.mockClear();
+      vi.advanceTimersByTime(60000);
+      t.electron.powerMonitor.emit('suspend');
+      expect(flush).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); t.restore(); }
   });
 
   it('opens the window again from the Dock, also when another window of the app (computer control\'s bar) is still there', async () => {

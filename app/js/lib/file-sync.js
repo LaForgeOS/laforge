@@ -178,9 +178,32 @@ const FileSync = (() => {
     return _tidying;
   }
 
+  /** Takes every file of the account out of it, for a user who wants no copy
+      there. False when some are left. */
+  async function clear() {
+    const uid = _userId();
+    const b = _bucket();
+    if (!uid || !b) return false;
+    _list = null; _sent.clear();
+    try {
+      for (let last = ''; ;) {
+        const { data, error } = await b.list(uid, { limit: LIST_PAGE, offset: 0, sortBy: { column: 'name', order: 'asc' } });
+        if (error) return false;
+        if (!data || !data.length) return true;
+        // Still the same first file: it was not taken out, though no error said so.
+        if (data[0].name === last) return false;
+        last = data[0].name;
+        for (let i = 0; i < data.length; i += 100) {
+          const { error: no } = await b.remove(data.slice(i, i + 100).map(o => `${uid}/${o.name}`));
+          if (no) return false;
+        }
+      }
+    } catch { return false; }
+  }
+
   function _reset() { _list = null; _tidied = 0; _tidying = null; _sent.clear(); }
 
-  return { on, kept, upload, fetch, tidy, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
+  return { on, kept, upload, fetch, tidy, clear, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
 })();
 
 if (typeof window !== 'undefined') window.FileSync = FileSync;

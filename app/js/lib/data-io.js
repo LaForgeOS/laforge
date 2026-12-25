@@ -34,7 +34,7 @@ const DataIO = (() => {
   // computer never shows one person's chats to another, so a file holds
   // the signed-in account's only (the signed-out record's when nobody is
   // signed in), and an import writes no other account's.
-  const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-'];
+  const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-', 'nice-avatar-url-'];
   const _userId = () => { const u = State.get('user'); return (u && u.id) || null; };
   const _others = (key) => { const p = ACCOUNT_KEYS.find(x => key.startsWith(x)); return !!p && key !== p + (_userId() || 'guest'); };
   // What someone made here is not a setting to write over: the file's themes
@@ -107,13 +107,14 @@ const DataIO = (() => {
 
   const _parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
   const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const _areChats = (text) => { const d = _parsed(text); return _isObj(d) && Array.isArray(d.chats); };
   // Whether it is one of our exports, and whole: settings that don't read
   // would stop every notice, and chats that don't would come up empty.
   function _whole(envelope) {
     const kept = _isObj(envelope) && envelope.version && envelope.localStorage;
     if (!_isObj(kept)) return false;
-    const reads = (key, ok) => kept[key] === undefined || ok(_parsed(kept[key]));
-    return reads(Utils.KEYS.settings, _isObj) && reads(Utils.KEYS.chats(_userId()), d => _isObj(d) && Array.isArray(d.chats));
+    const reads = (key, ok) => kept[key] === undefined || ok(kept[key]);
+    return reads(Utils.KEYS.settings, text => _isObj(_parsed(text))) && reads(Utils.KEYS.chats(_userId()), _areChats);
   }
 
   function importData(file) {
@@ -134,22 +135,39 @@ const DataIO = (() => {
         const uid = _userId();
         const left = Object.keys(envelope.localStorage).filter(key => key.startsWith('nice-chats-') && _others(key));
         const guest = Utils.KEYS.chats(null);
+        // Another account's, with no others in the file: they go into this
+        // one, and the question says whose they were. Their account may be
+        // gone, and then no other could take them.
+        const theirs = left.filter(key => key !== guest);
+        const taken = uid && theirs.length === 1 && !entries.some(([key]) => key === Utils.KEYS.chats(uid)) ? theirs[0].slice('nice-chats-'.length) : null;
+        if (taken) {
+          if (!_areChats(envelope.localStorage[theirs[0]])) { _fail('That file is not a La Forge export, or it is damaged.'); return; }
+          left.splice(left.indexOf(theirs[0]), 1);
+          for (const name of [Utils.KEYS.chats, Utils.KEYS.memory]) {
+            const val = envelope.localStorage[name(taken)];
+            if (val !== undefined && !entries.some(([key]) => key === name(uid))) entries.push([name(uid), val]);
+          }
+        }
         const chats = entries.some(([key]) => key === Utils.KEYS.chats(uid));
-        const joins = (key) => { const val = envelope.localStorage[key], a = val === undefined ? null : _added(key, val); return a && a.took + a.left ? a : null; };
+        const joins = (key) => {
+          const found = entries.find(([k]) => k === key);
+          const a = found && _added(key, found[1]);
+          return a && a.took + a.left ? a : null;
+        };
         const themes = joins(Utils.KEYS.myThemes), notes = joins(Utils.KEYS.memory(uid));
         const over = (themes ? themes.left : 0) + (notes ? notes.left : 0);
         const count = entries.filter(([key]) => _isSetting(key)).length;
         const settings = count + (count === 1 ? ' setting' : ' settings');
         const syncing = typeof ChatSync !== 'undefined' && ChatSync.enabled();
         const said = [
-          chats ? `This replaces the chats on this device with the ones in the file${count ? `, and restores ${settings}` : ''}.` : count ? `${settings} will be restored.` : '',
+          chats ? `This replaces the chats on this device with the ones in the file${taken ? `, saved under ${envelope.userEmail || 'another account'}` : ''}${count ? `, and restores ${settings}` : ''}.` : count ? `${settings} will be restored.` : '',
           chats && syncing ? 'Sync chats is on, so they are then merged with the chats in your account.' : '',
           themes || notes ? `The file's ${[themes && 'themes', notes && 'memory notes'].filter(Boolean).join(' and ')} are added to yours.` : '',
           over ? `${over} ${over === 1 ? 'is' : 'are'} left out: there is room for ${(themes || notes).room}${themes && notes ? ' of each' : ''}.` : '',
           'The page reloads after.',
         ].filter(Boolean).join(' ');
         const others = (left.some(key => key !== guest)
-          ? ' Chats in the file from another account are left out. To import them, sign in to that account first.' : '')
+          ? ` Chats in the file from another account are left out. To import them, sign in${uid || theirs.length > 1 ? ' to that account' : ''} first.` : '')
           + (left.includes(guest)
             ? ' Chats in the file that were made while signed out are left out. To import them, sign out first.' : '');
         if (!chats && !count && !themes && !notes) { _fail('There is nothing in that file to import here.' + others); return; }

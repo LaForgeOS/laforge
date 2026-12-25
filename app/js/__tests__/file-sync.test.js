@@ -8,6 +8,7 @@
  *     look like a file is left out,
  *   - tidy sends up kept files the account lacks, and lets go of files
  *     no chat uses after a day, not before,
+ *   - clear takes them all out, for a user who wants no copy there,
  *   - FileStore asks the account for what it doesn't have, and sends up
  *     what it keeps, but not what it was just given.
  */
@@ -102,6 +103,29 @@ describe('FileSync', () => {
     objects.set('u1/older.0.json', { body: '{}', at: Date.now() - 2 * DAY });
     expect(await FileSync.tidy()).toBe(false);
     expect(objects.has('u1/older.0.json')).toBe(true);
+  });
+
+  it('takes every file of this account out of the account when asked, and can send them up again', async () => {
+    for (let i = 0; i < 1250; i++) objects.set(`u1/m${i}.0.json`, { body: '{}', at: Date.now() });
+    objects.set('u2/theirs.0.json', { body: '{}', at: Date.now() });
+    await FileSync.upload('mine', [PIC]);
+    syncing = false;
+    expect(await FileSync.clear()).toBe(true);
+    expect([...objects.keys()]).toEqual(['u2/theirs.0.json']);
+    syncing = true; kept = ['mine']; local.set('mine', [PIC]);
+    await FileSync.tidy(true);
+    expect([...objects.keys()].sort()).toEqual(['u1/mine.0.json', 'u2/theirs.0.json']);
+  });
+
+  it('says when the files could not be taken out', async () => {
+    objects.set('u1/m1.0.json', { body: '{}', at: Date.now() });
+    const real = bucket();
+    for (const remove of [async () => ({ data: null, error: { message: 'down' } }), async () => ({ data: [], error: null })]) {
+      globalThis.SB.client.storage.from = () => ({ ...real, remove });
+      expect(await FileSync.clear()).toBe(false);
+    }
+    globalThis.SB.client.storage.from = () => ({ ...real, list: async () => ({ data: null, error: { message: 'down' } }) });
+    expect(await FileSync.clear()).toBe(false);
   });
 });
 

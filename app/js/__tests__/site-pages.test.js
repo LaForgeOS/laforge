@@ -1,0 +1,105 @@
+/**
+ * What laforgeos.com's pages say in common: the menu, which each page
+ * carries as its own copy, the prices in it, what a copy you run yourself
+ * can do, and what a shared link shows.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(here, '../../..');
+const SITE = resolve(ROOT, 'site');
+const read = (name) => readFileSync(resolve(SITE, name), 'utf-8');
+const doc = (html) => new DOMParser().parseFromString(html, 'text/html');
+const words = (el) => el.textContent.replace(/\s+/g, ' ').trim();
+const PAGES = ['index', 'download', 'open-source', 'accessibility'];
+
+/** The app's own lists of models, for what the site says about them. */
+const load = (file, name) => (0, eval)('(() => { ' + readFileSync(resolve(ROOT, 'app/js/lib', file), 'utf-8') + `\nreturn ${name}; })()`);
+
+describe('the menu', () => {
+  it('is the same on every page', () => {
+    const [first, ...rest] = PAGES.map(p => doc(read(p + '.html')).querySelector('#menu'));
+    for (const menu of rest) expect(menu.outerHTML.replace(/ aria-current="page"/g, '')).toBe(first.outerHTML.replace(/ aria-current="page"/g, ''));
+  });
+
+  it('promises free calls on the models that are free, and names the companies of the paid ones apart', () => {
+    const { MODELS } = load('token-config.js', 'TokenConfig');
+    const catalog = load('model-catalog.js', 'ModelCatalog').MODEL_CATALOG;
+    const hosted = [...doc(read('index.html')).querySelectorAll('#panel-models .panel-col')].find(c => /Hosted by us/.test(c.textContent));
+    const items = [...hosted.querySelectorAll('li')].map(words);
+    const free = items.filter(t => /free/i.test(t));
+    const paid = items.filter(t => !/free/i.test(t)).join(' ');
+    expect(free).toHaveLength(1);
+    for (const m of catalog.filter(x => MODELS[x.id])) {
+      const company = m.provider.replace(/ AI$/, '');
+      if (MODELS[m.id].tier === 'free') expect(free[0], m.name).toContain(/Flash-Lite|Gemma/.exec(m.name)[0]);
+      else { expect(paid, m.name).toContain(company); expect(free[0], m.name).not.toContain(company); }
+    }
+  });
+});
+
+describe('what the pages promise', () => {
+  it('a copy of your own is the desktop app, with your own models: the web app needs the live service', () => {
+    for (const p of PAGES) expect(words(doc(read(p + '.html')).querySelector('#panel-open .panel-lead'))).toContain('Run your own copy of the desktop app with your own models');
+    expect(words(doc(read('index.html')).querySelector('#open'))).toContain('Run your own copy of the desktop app with your own models');
+    expect(words(doc(read('open-source.html')).querySelector('#main'))).toContain('Run your own copy of the desktop app, change it and keep it.');
+  });
+
+  it('says that you pay for what you use, not for tokens alone: a web search has its own fee', () => {
+    for (const p of PAGES) expect(words(doc(read(p + '.html')).body)).not.toMatch(/only for the tokens/i);
+  });
+
+  it('says which systems the desktop app runs on', () => {
+    const main = words(doc(read('download.html')).querySelector('#main'));
+    expect(main).toMatch(/Works on macOS \d+ \w+ and later\./);
+    expect(main).toMatch(/Works on Windows 10 and later\./);
+  });
+});
+
+describe('the open menu on a phone', () => {
+  beforeEach(() => {
+    document.documentElement.innerHTML = '<head></head><body></body>';
+    document.body.innerHTML = doc(read('download.html')).body.innerHTML;
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
+    (0, eval)(read('site.js'));
+  });
+  const page = () => [document.querySelector('#main'), document.querySelector('.foot')];
+
+  it('takes the page behind it out of reach, and gives it back when it closes', () => {
+    const toggle = document.querySelector('.menu-toggle');
+    toggle.click();
+    expect(page().map(e => e.inert)).toEqual([true, true]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(page().map(e => e.inert)).toEqual([false, false]);
+  });
+
+  it('gives it back before a link in the menu goes to a place on the page', () => {
+    document.querySelector('.menu-toggle').click();
+    let seen;
+    document.addEventListener('click', (e) => { seen = page().map(x => x.inert); e.preventDefault(); }, { once: true });
+    document.querySelector('.panel a[href="/download"]').click();
+    expect(seen).toEqual([false, false]);
+  });
+});
+
+describe('a link that someone shares', () => {
+  const size = (file) => { const b = readFileSync(file); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  const PAGE = { '/': 'index.html', '/download': 'download.html', '/open-source': 'open-source.html', '/app/': '../app/index.html' };
+
+  it.each(Object.keys(PAGE))('%s has a title, a line and a wide picture of the size it says', (path) => {
+    const head = doc(read(PAGE[path])).head;
+    const get = (k) => (head.querySelector(`meta[property="${k}"], meta[name="${k}"]`) || { content: '' }).content;
+    expect(get('og:title')).not.toBe('');
+    expect(get('og:description')).not.toBe('');
+    expect(get('og:url')).toBe('https://laforgeos.com' + path);
+    expect(get('twitter:card')).toBe('summary_large_image');
+    const picture = get('og:image');
+    expect(picture).toMatch(/^https:\/\/laforgeos\.com\/assets\/[\w-]+\.png$/);
+    expect(size(resolve(SITE, picture.replace('https://laforgeos.com/', '')))).toEqual([1200, 630]);
+    expect([get('og:image:width'), get('og:image:height')]).toEqual(['1200', '630']);
+    expect(get('og:image:alt')).not.toBe('');
+  });
+});

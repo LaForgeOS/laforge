@@ -185,6 +185,10 @@ const ChatSchedules = (() => {
     try { localStorage.setItem(_seenKey(uid), JSON.stringify([...set].slice(-SEEN_MAX))); } catch { /* next time */ }
   }
 
+  // Put in while the device had no room: they are in this page only, so they
+  // count as put in here and not at the next start.
+  const _unkept = new Set();
+
   /** Puts the finished runs not yet here into their chats; how many it put. */
   function deliver() {
     if (_delivering) return _delivering;
@@ -206,7 +210,7 @@ const ChatSchedules = (() => {
           .order('finished_at', { ascending: false }).order('id', { ascending: false })
           .range(from, from + PAGE - 1);
         if (error || !Array.isArray(data) || _userId() !== uid) return 0;
-        const news = data.filter(run => !seen.has(run.id) && !got.has(run.id));
+        const news = data.filter(run => !seen.has(run.id) && !_unkept.has(run.id) && !got.has(run.id));
         news.forEach(run => { got.add(run.id); fresh.push(run); });
         if (!news.length || data.length < PAGE) break;
       }
@@ -215,9 +219,13 @@ const ChatSchedules = (() => {
       for (const run of fresh.reverse()) {
         const s = run.chat_schedules || { id: run.schedule_id, title: 'Scheduled chat' };
         if (ChatStore.addScheduledRun(s, run)) put++;
-        seen.add(run.id);
+        _unkept.add(run.id);
       }
-      if (fresh.length) _keepSeen(uid, seen);
+      if (_unkept.size && !ChatStore.unsaved()) {
+        _unkept.forEach(id => seen.add(id));
+        _unkept.clear();
+        _keepSeen(uid, seen);
+      }
       return put;
     })().catch(() => 0).finally(() => { _delivering = null; });
     return _delivering;
@@ -236,7 +244,7 @@ const ChatSchedules = (() => {
 
   function _reset() {
     clearInterval(_timer);
-    _timer = 0; _delivering = null;
+    _timer = 0; _delivering = null; _unkept.clear();
     if (_started && typeof State !== 'undefined' && State.off) State.off('user', _onUser);
     _started = false;
   }

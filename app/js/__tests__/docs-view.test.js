@@ -74,9 +74,9 @@ describe('DocsView Pricing page', () => {
 // of the sidebar" (it opens the Themes page), and listed "Usage" in the
 // account menu, which calls that page Credit.
 describe('DocsView Getting Started', () => {
-  const text = () => {
+  const text = (page = 'getting-started') => {
     const el = document.createElement('div');
-    window.location.hash = '#/docs?s=getting-started';
+    window.location.hash = '#/docs?s=' + page;
     DocsView.render(el);
     return el.textContent;
   };
@@ -84,6 +84,15 @@ describe('DocsView Getting Started', () => {
   it('says where Voice works, the desktop app included', () => {
     expect(text()).not.toMatch(/not in the desktop app yet/);
     expect(text()).toContain('In a browser it needs speech recognition (Chrome, Edge or Safari). The desktop app hears on your computer, and downloads what it needs the first time.');
+  });
+
+  // One question to NICE that looks something up can take three of them.
+  it('counts the free limit in model calls, as the server does, not in messages', () => {
+    for (const page of ['getting-started', 'models']) {
+      expect(text(page), page).toContain('up to 100 model calls a day');
+      expect(text(page), page).not.toMatch(/messages a day/);
+    }
+    expect(text('models')).toContain('A message uses one, or more when the model searches or uses tools');
   });
 
   it('says Themes opens its page, not a panel in the sidebar', () => {

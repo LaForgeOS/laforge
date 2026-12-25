@@ -44,7 +44,7 @@ const UsageView = (() => {
     if (user) _load(el);
   }
 
-  async function _load(el) {
+  async function _load(el, again) {
     const seq = ++_seq;
     const box = () => el.querySelector('#usage-models');
     try {
@@ -53,7 +53,11 @@ const UsageView = (() => {
       if (seq === _seq && box()) box().innerHTML = WalletView.usageHTML(spend);
     } catch {
       // A failed reread leaves the table that is already up.
-      if (seq === _seq && box() && !box().querySelector('.wallet-usage-list')) box().innerHTML = '<p class="wallet-empty">Could not load your usage.</p>';
+      if (seq !== _seq || !box() || box().querySelector('.wallet-usage-list')) return;
+      box().innerHTML = '<p class="wallet-empty" role="alert">Could not load your usage.</p><p class="wallet-note"><button type="button" class="btn btn-sm">Try again</button></p>';
+      const btn = box().querySelector('button');
+      btn.addEventListener('click', () => { box().innerHTML = '<p class="wallet-empty">Loading usage…</p>'; _load(el, true); });
+      if (again) btn.focus();
     }
   }
 

@@ -3,7 +3,6 @@
    A one-time, affirmative opt-in ask shown after sign-in. Consent stays
    OFF by default (GDPR-valid: a clear affirmative action, never pre-ticked).
    SSOT for the consent write — the Settings toggle calls setConsent() too.
-   See docs/nice-1-phase0-spec.md.
 ═══════════════════════════════════════════════════════════════════ */
 
 const ConsentPrompt = (() => {

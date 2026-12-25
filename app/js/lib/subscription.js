@@ -349,7 +349,7 @@ const Subscription = (() => {
       error so a missing, slow, or failing function never blocks the user —
       the Payment-Link fallback always works. One subscription with items
       (vs one Stripe sub per Payment Link) is the root-cause fix for the
-      multi-row past_due bug class. See docs/stripe-subscribe-spec.md. */
+      multi-row past_due bug class. */
   async function _tryStripeSubscribe(body) {
     if (typeof SB === 'undefined' || !SB.isReady || !SB.isReady()) return null;
     // Tell the function which Stripe mode to run in (test coexists with live).

@@ -37,8 +37,12 @@ function run({ encryption = async () => true, page = async () => UP } = {}) {
   // Its own requires (node-pty, computer-host) happen while it runs.
   Module._load = function (request, ...rest) { return Object.prototype.hasOwnProperty.call(fakes, request) ? fakes[request] : load.call(this, request, ...rest); };
   smoke(win, out);
-  const finished = loaded();
-  return { out, exit, finished, smoke, restore: () => { Module._load = load; } };
+  let running = true;
+  const finished = loaded().finally(() => { running = false; });
+  // Put back too early, the check goes on to start a real shell, and one
+  // that is still starting when the tests end is left behind for good.
+  const restore = () => { Module._load = load; if (running) throw new Error('The check is still running'); };
+  return { out, exit, finished, smoke, restore };
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -93,8 +97,11 @@ describe('the start-up check', () => {
     } finally { t.restore(); }
   });
 
-  it('asks the page for its own globals and its first screen', () => {
+  it('asks the page for its own globals and its first screen', async () => {
+    vi.useFakeTimers();
     const t = run();
+    await vi.advanceTimersByTimeAsync(3000 + 1000);
+    await t.finished;
     t.restore();
     expect(t.smoke.PAGE_PROBE).toMatch(/typeof Router !== "undefined"/);
     expect(t.smoke.PAGE_PROBE).toMatch(/app-view/);
