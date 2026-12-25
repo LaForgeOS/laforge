@@ -1,7 +1,9 @@
 /**
- * Settings: two switches that did not say what was so.
+ * Settings: switches that did not say what was so.
  *   - Sync chats: when the choice could not be saved (storage full),
  *     ChatSync.setEnabled says false; the box must go back to what sync is.
+ *   - Memory: it said every chat knows the notes. Temporary chats and the
+ *     ones that run by themselves do not.
  *   - Sound Effects: nothing in the app read it, so the row is gone, and
  *     Reset no longer names sounds among what it puts back.
  */
@@ -15,6 +17,14 @@ loadModule('views/settings.js');
 const USER = { id: 'u1', email: 'founder@nicespaceship.com' };
 
 afterEach(() => { SettingsView.destroy && SettingsView.destroy(); vi.unstubAllGlobals(); });
+
+describe('Settings: Memory', () => {
+  it('names the chats that do not know the notes', async () => {
+    vi.stubGlobal('MemoryStore', { EVENT: 'nice:memory-change', ITEM_MAX: 300, enabled: () => true, list: () => [] });
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect(el.querySelector('#settings-memory .settings-row-desc').textContent).toMatch(/^Your chats know these notes about you, except temporary and scheduled ones\. /);
+  });
+});
 
 describe('Settings: Sync chats', () => {
   const flip = (box, to) => { box.checked = to; box.dispatchEvent(new Event('change')); };
