@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { createRequire } from 'module';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
@@ -84,5 +84,59 @@ describe('DocsView Getting Started', () => {
 
   it('names the account menu\'s pages as the menu does', () => {
     expect(text()).toContain('The account button at the bottom opens Settings, Credit, Usage, Documentation, Themes, Scheduled, Connectors, Models, and Security.');
+  });
+});
+
+// Choosing an article wrote over the address, so Back left Documentation.
+describe('DocsView, from article to article', () => {
+  let el;
+  beforeEach(() => { el = document.createElement('div'); document.body.replaceChildren(el); });
+  const heading = () => el.querySelector('#docs-content h1').textContent;
+  const chosen = () => [...el.querySelectorAll('.docs-nav-btn[aria-current="true"]')].map(b => b.dataset.section);
+  const open = (id) => el.querySelector(`.docs-nav-btn[data-section="${id}"]`).click();
+  const stepBack = async () => {
+    await new Promise(r => setTimeout(r)); // an address set before tells of it later
+    await new Promise(r => { window.addEventListener('hashchange', r, { once: true }); history.back(); });
+  };
+  // The router draws the page again for the address Back went to.
+  const back = async () => {
+    await stepBack();
+    DocsView.destroy();
+    DocsView.render(el);
+  };
+
+  it('goes Back to the one read before, and says which is chosen', async () => {
+    window.location.hash = '#/';
+    window.location.hash = '#/docs';
+    DocsView.render(el);
+    const first = heading();
+    const [here] = chosen();
+    open('models');
+    const btn = el.querySelector('.docs-nav-btn[data-section="models"]');
+    expect(chosen()).toEqual(['models']);
+    open('models');
+    open('tokens');
+    expect(chosen()).toEqual(['tokens']);
+    // Drawn in place: the button pressed is still there to go on from.
+    expect(btn.isConnected).toBe(true);
+    await back();
+    expect([heading(), ...chosen()]).toEqual(['AI models', 'models']);
+    await back();
+    expect([heading(), ...chosen()]).toEqual([first, here]);
+    await stepBack();
+    expect(location.hash).toBe('#/');
+  });
+
+  it('opens a search result as an article of its own, with the search put away', async () => {
+    window.location.hash = '#/docs?s=keyboard';
+    DocsView.render(el);
+    const box = el.querySelector('#docs-search');
+    box.value = 'bonus';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('.docs-search-hit').click();
+    expect([heading(), box.value, ...chosen()]).toEqual(['Pricing', '', 'tokens']);
+    expect(document.activeElement.dataset.section).toBe('tokens');
+    await back();
+    expect(heading()).toBe('Keyboard shortcuts');
   });
 });
