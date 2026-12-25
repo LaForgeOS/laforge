@@ -205,6 +205,27 @@ describe('Utils.openWindow, for a window that is part of its page', () => {
     expect(key('Escape').defaultPrevented).toBe(false);
   });
 
+  it('stays while it says it is busy, until its page is left or it is shut from the code', () => {
+    let busy = true;
+    const start = () => { opener.focus(); Utils.openWindow(win, { first: '#field', onShut: shut, busy: () => busy }); };
+    start();
+    expect(key('Escape').defaultPrevented).toBe(true);
+    win.querySelector('#x').click();
+    win.click();
+    expect(isOpen()).toBe(true);
+    busy = false;
+    key('Escape');
+    expect(isOpen()).toBe(false);
+    busy = true;
+    start();
+    location.hash = '#/usage'; window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(isOpen()).toBe(false);
+    start();
+    Utils.shutWindow(win);
+    expect(isOpen()).toBe(false);
+    expect(shut).toHaveBeenCalledTimes(3);
+  });
+
   it('stays when the address it was opened at is told of late', () => {
     location.hash = '#/settings';
     open();

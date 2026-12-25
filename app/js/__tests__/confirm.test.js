@@ -38,6 +38,20 @@ describe('Confirm.ask', () => {
     await expect(p).resolves.toBe(false);
   });
 
+  it('has one button when there is nothing to ask, only to tell', async () => {
+    const p = Confirm.ask({ title: 'Your account is deleted', confirm: 'Close', cancel: '' });
+    const all = [...box().querySelectorAll('button')];
+    expect(all.map(b => b.textContent)).toEqual(['Close']);
+    expect(document.activeElement).toBe(all[0]);
+    for (const shiftKey of [false, true]) {
+      const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      document.activeElement.dispatchEvent(e);
+      expect(document.activeElement).toBe(all[0]);
+    }
+    all[0].click();
+    await expect(p).resolves.toBe(true);
+  });
+
   it('puts focus on Cancel for a destructive question, and back where it was after', async () => {
     const btn = document.createElement('button');
     document.body.appendChild(btn);

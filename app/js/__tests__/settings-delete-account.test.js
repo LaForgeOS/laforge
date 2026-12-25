@@ -10,7 +10,9 @@
  *     text never reaches the edge function),
  *   - the not-connected short-circuit,
  *   - the success teardown (invoke with the confirm body → signOut → wipe
- *     local state → sign the user out of State), and
+ *     local state → sign the user out of State), which the window says
+ *     before the page leaves,
+ *   - that nothing shuts the window while the account is being deleted, and
  *   - error surfacing + button re-enable on failure.
  *
  * Ben owns the live end-to-end deletion test (a throwaway account); this unit
@@ -24,6 +26,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 const mocks = installViewMocks();
+loadModule('lib/confirm.js');
 loadModule('views/settings.js');
 
 const USER = { id: 'u1', email: 'founder@nicespaceship.com' };
@@ -47,6 +50,13 @@ const submit = async (form) => {
   await new Promise((r) => setTimeout(r)); // flush the async handler
 };
 const mount = () => mountView(SettingsView, { state: { user: USER } });
+// The box that says the account is deleted. Closing it leaves the app.
+const told = () => document.querySelector('.confirm-overlay');
+const leave = async () => { told().querySelector('button').click(); await new Promise((r) => setTimeout(r)); };
+// What the client gives for an answer that is not a success, as supabase-js does.
+const answered = (status, body) => Object.assign(new Error('Edge Function returned a non-2xx status code'),
+  { name: 'FunctionsHttpError', context: { status, json: async () => { if (typeof body === 'string') throw new SyntaxError('Unexpected token'); return body; } } });
+const failing = (error) => { mocks.SB.isReady = () => true; mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ data: null, error }) }; };
 
 beforeEach(() => {
   mocks.SB.isReady = () => false; // most gate tests never touch the network
@@ -134,8 +144,31 @@ describe('SettingsView — account-deletion submit', () => {
     expect(mocks.SB.auth.signOut).toHaveBeenCalledWith({ scope: 'global' });
     expect(userAtSignOut).toBeNull();
     expect(mocks.State.get('user')).toBeNull();
-    expect(mocks.Notify.send).toHaveBeenCalled();
+    await leave();
     expect(location.href).toBe('/');
+  });
+
+  // It used to put up a notice and leave the page at once: nobody saw it.
+  it.each([
+    ['its button', () => leave()],
+    ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))],
+  ])('says the account is deleted, and leaves the page on %s', async (_how, close) => {
+    mocks.SB.isReady = () => true;
+    vi.stubGlobal('location', { href: '' });
+    await mount();
+    const { modal, input, form, openBtn } = els();
+    openBtn.click();
+    type(input, 'DELETE');
+    await submit(form);
+    expect(modal.classList.contains('open')).toBe(false);
+    expect(told().textContent).toMatch(/Your account is deleted/);
+    expect(told().querySelectorAll('button').length).toBe(1);
+    expect(location.href).toBe('');
+    // What the page wrote after the clearing goes too.
+    localStorage.setItem('nice-audit-log', '[]');
+    close();
+    await vi.waitFor(() => expect(location.href).toBe('/'));
+    expect(localStorage.getItem('nice-audit-log')).toBeNull();
   });
 
   it('says what it clears on this device, and no longer that chats stay', async () => {
@@ -165,6 +198,7 @@ describe('SettingsView — account-deletion submit', () => {
     type(input, 'DELETE');
     await submit(form);
     expect(FileStore.clearAll).toHaveBeenCalledTimes(1);
+    await leave();
     expect(location.href).toBe('/');
   });
 
@@ -176,6 +210,7 @@ describe('SettingsView — account-deletion submit', () => {
     let f = els();
     type(f.input, 'DELETE');
     await submit(f.form);
+    await leave();
     expect(location.href).toBe('/');
 
     vi.useFakeTimers({ toFake: ['setTimeout'] });
@@ -187,15 +222,14 @@ describe('SettingsView — account-deletion submit', () => {
       type(f.input, 'DELETE');
       f.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
       for (let i = 0; i < 10; i++) await Promise.resolve();
-      expect(location.href).toBe('');
+      expect(told()).toBeNull();
       await vi.advanceTimersByTimeAsync(2000);
-      expect(location.href).toBe('/');
+      expect(told()).toBeTruthy();
     } finally { vi.useRealTimers(); }
   });
 
   it('leaves the files alone when the account was not deleted', async () => {
-    mocks.SB.isReady = () => true;
-    mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ error: { message: 'Server exploded' } }) };
+    failing(answered(500, { error: 'Server exploded' }));
     vi.stubGlobal('FileStore', { clearAll: vi.fn(async () => true) });
     await mount();
     const { input, form } = els();
@@ -204,29 +238,81 @@ describe('SettingsView — account-deletion submit', () => {
     expect(FileStore.clearAll).not.toHaveBeenCalled();
   });
 
-  it('surfaces the edge-function error and re-enables the button', async () => {
-    mocks.SB.isReady = () => true;
-    mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ error: { message: 'Server exploded' } }) };
+  it('says what the server said and lets the person try again', async () => {
+    const said = "Couldn't delete your files. Your account is unchanged; try again.";
+    failing(answered(500, { error: said }));
     await mount();
-    const { input, btn, error, form } = els();
+    const { modal, input, btn, error, form, openBtn, cancel } = els();
+    openBtn.click();
     type(input, 'DELETE');
     await submit(form);
 
-    expect(error.textContent).toBe('Server exploded');
-    expect(btn.disabled).toBe(false);
+    expect(error.textContent).toBe(said);
+    expect(modal.classList.contains('open')).toBe(true);
+    expect([btn.disabled, input.disabled, cancel.disabled]).toEqual([false, false, false]);
     expect(btn.textContent).toBe('Delete my account');
     expect(mocks.SB.auth.signOut).not.toHaveBeenCalled();
     expect(mocks.State.get('user')).toEqual(USER); // session untouched on failure
   });
 
-  it('shows a string error verbatim', async () => {
+  it('never prints the client\'s own words, and says when the account may be gone already', async () => {
+    const lost = 'La Forge did not answer. Reload the page to see if your account is still there.';
+    const gone = Object.assign(new Error('Failed to send a request to the Edge Function'), { name: 'FunctionsFetchError', context: new TypeError('Failed to fetch') });
+    for (const [error, words] of [
+      [answered(500, 'upstream error'), 'Your account was not deleted. Try again.'],
+      [answered(500, { error: 'Database error deleting user' }), 'Your account was not deleted. Try again.'],
+      [answered(401, { error: 'Unauthorized' }), 'Your sign-in has ended. Sign in again, then delete your account.'],
+      [answered(504, '<html>504</html>'), lost],
+      [gone, lost],
+    ]) {
+      failing(error);
+      await mount();
+      type(els().input, 'DELETE');
+      await submit(els().form);
+      expect(els().error.textContent).toBe(words);
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('does not send it off when the device is offline', async () => {
     mocks.SB.isReady = () => true;
-    mocks.SB.functions = { invoke: vi.fn().mockResolvedValue({ error: 'rate limited' }) };
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await mount();
-    const { input, error, form } = els();
+    type(els().input, 'DELETE');
+    await submit(els().form);
+    expect(els().error.textContent).toBe("You're offline. Try again when you're back online.");
+    expect(mocks.SB.functions.invoke).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  // Cancel shut the window while the server was deleting: it looked called
+  // off, and the account was gone all the same.
+  it('stays up from the press to the answer, whatever is pressed', async () => {
+    mocks.SB.isReady = () => true;
+    vi.stubGlobal('location', { href: '', hash: '#/settings' });
+    let answer;
+    mocks.SB.functions = { invoke: vi.fn(() => new Promise((r) => { answer = r; })) };
+    await mount();
+    const { modal, input, btn, form, openBtn, cancel } = els();
+    const isOpen = () => modal.classList.contains('open');
+    openBtn.click();
     type(input, 'DELETE');
     await submit(form);
-    expect(error.textContent).toBe('rate limited');
+    expect(btn.textContent).toBe('Deleting…');
+    cancel.click();
+    modal.querySelector('.modal-close').click();
+    modal.click();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(isOpen()).toBe(true);
+    // Nor can it be sent twice, by typing the word again or by Enter.
+    type(input, 'DELETE');
+    expect(btn.disabled).toBe(true);
+    await submit(form);
+    expect(mocks.SB.functions.invoke).toHaveBeenCalledTimes(1);
+    answer({ data: null, error: answered(500, 'no') });
+    await vi.waitFor(() => expect(btn.disabled).toBe(false));
+    cancel.click();
+    expect(isOpen()).toBe(false);
   });
 });
 

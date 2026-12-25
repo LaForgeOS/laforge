@@ -10,6 +10,8 @@
    unasked: the box comes up by itself (a model wants to send an email), and
    may do so while someone types. No button has the focus then, so the space
    or Enter meant for the message answers nothing.
+
+   cancel: '' leaves one button, for something to be told, not asked.
 ═══════════════════════════════════════════════════════════════════ */
 
 const Confirm = (() => {
@@ -26,7 +28,7 @@ const Confirm = (() => {
           <h3 class="modal-title" id="confirm-title">${Utils.esc(title)}</h3>
           ${message ? `<p class="confirm-msg" id="confirm-msg">${Utils.esc(message)}</p>` : ''}
           <div class="confirm-acts">
-            <button type="button" class="btn btn-sm" data-answer="no">${Utils.esc(cancel)}</button>
+            ${cancel ? `<button type="button" class="btn btn-sm" data-answer="no">${Utils.esc(cancel)}</button>` : ''}
             <button type="button" class="btn btn-sm btn-primary" data-answer="yes">${Utils.esc(confirm)}</button>
           </div>
         </div>
@@ -65,7 +67,7 @@ const Confirm = (() => {
       _open = { overlay, finish };
       if (unasked) { box.tabIndex = -1; box.focus(); return; }
       // A destructive answer is never the one Enter lands on by default.
-      overlay.querySelector(danger ? '[data-answer="no"]' : '[data-answer="yes"]').focus();
+      (danger ? buttons()[0] : buttons().at(-1)).focus();
     });
   }
 

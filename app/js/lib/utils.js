@@ -404,7 +404,7 @@ const Utils = (() => {
      database's own complaint) gives way to the caller's sentence. A message
      already written for people passes through as it is. */
   const _NET = /Failed to fetch|Load failed|NetworkError|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
-  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b/i;
+  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b/i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
     return _NET.test(_said(err));
@@ -479,6 +479,8 @@ const Utils = (() => {
    * beside it and leaving the page all shut it, and so does shutWindow.
    * With a mouse or trackpad the focus starts in `first`; on a touch screen
    * on the window itself, so no keyboard comes up before it is asked for.
+   * While `busy` says so, nothing pressed shuts it: what it is about is
+   * under way and can't be called off.
    */
   const _windows = new WeakMap();
   function openWindow(overlay, opts = {}) {
@@ -486,15 +488,18 @@ const Utils = (() => {
     if (!box) return;
     shutWindow(overlay);
     const shut = () => shutWindow(overlay);
-    const press = (e) => { if (e.target === overlay || e.target.closest('.modal-close')) shut(); };
+    const ask = () => { if (!opts.busy || !opts.busy()) shut(); };
+    const press = (e) => { if (e.target === overlay || e.target.closest('.modal-close')) ask(); };
     const fine = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches;
     overlay.classList.add('open');
     overlay.addEventListener('click', press);
     if (!fine) box.setAttribute('tabindex', '-1');
-    const release = holdFocus(box, { onEscape: shut, leaves: true, first: fine ? opts.first : box });
+    const stay = onLeave(shut);
+    const release = holdFocus(box, { onEscape: ask, first: fine ? opts.first : box });
     _windows.set(overlay, () => {
       overlay.classList.remove('open');
       overlay.removeEventListener('click', press);
+      stay();
       release();
       if (opts.onShut) opts.onShut();
     });

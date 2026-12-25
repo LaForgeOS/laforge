@@ -601,21 +601,30 @@ const SettingsView = (() => {
       if (delBtn) delBtn.disabled = true;
       if (delError) delError.textContent = '';
     };
+    // From the press to the answer the window stays: shut, it looked called
+    // off, and the account was gone all the same.
+    let deleting = false;
+    const setDeleting = (on) => {
+      deleting = on;
+      delModal.querySelectorAll('button, input').forEach(x => { x.disabled = on; });
+      delBtn.textContent = on ? 'Deleting…' : 'Delete my account';
+      if (!on) delBtn.focus();
+    };
 
-    document.getElementById('btn-delete-account')?.addEventListener('click', () => Utils.openWindow(delModal, { first: delInput, onShut }));
+    document.getElementById('btn-delete-account')?.addEventListener('click', () => Utils.openWindow(delModal, { first: delInput, onShut, busy: () => deleting }));
     document.getElementById('cancel-delete-account')?.addEventListener('click', () => Utils.shutWindow(delModal));
-    delInput?.addEventListener('input', () => { if (delBtn) delBtn.disabled = delInput.value.trim() !== 'DELETE'; });
+    delInput?.addEventListener('input', () => { if (delBtn) delBtn.disabled = deleting || delInput.value.trim() !== 'DELETE'; });
 
     document.getElementById('delete-account-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (delInput?.value.trim() !== 'DELETE') return;
-      delBtn.disabled = true;
-      delBtn.textContent = 'Deleting…';
+      if (deleting || delInput?.value.trim() !== 'DELETE') return;
+      setDeleting(true);
       if (delError) delError.textContent = '';
       try {
         if (typeof SB === 'undefined' || !SB.isReady()) throw new Error('Not connected. Try again.');
+        if (navigator.onLine === false) throw new Error("You're offline. Try again when you're back online.");
         const { error } = await SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
-        if (error) throw new Error(typeof error === 'string' ? error : (error.message || 'Deletion failed'));
+        if (error) throw new Error(await _whyNotDeleted(error));
         // Out of the page first: the account is gone, so the sign-out below
         // is the page's own doing and "Sign in again to see your chats" is
         // not what to tell someone who just deleted it.
@@ -628,14 +637,27 @@ const SettingsView = (() => {
         if (typeof FileStore !== 'undefined' && FileStore.clearAll) {
           try { await Promise.race([FileStore.clearAll(), new Promise(r => setTimeout(r, 2000))]); } catch { /* they stay */ }
         }
-        if (typeof Notify !== 'undefined') Notify.send({ title: 'Account deleted', message: 'Your account and data have been permanently removed.', type: 'system' });
+        // Said where it was asked for, and the page leaves once it is read.
+        Utils.shutWindow(delModal);
+        await Confirm.ask({ title: 'Your account is deleted', message: `So is what La Forge kept in this ${Utils.here()}.`, confirm: 'Close', cancel: '' });
+        try { localStorage.clear(); } catch { /* ignore */ }
         location.href = '/';
       } catch (err) {
         if (delError) delError.textContent = err.message || 'Could not delete your account. Try again.';
-        delBtn.disabled = false;
-        delBtn.textContent = 'Delete my account';
+        setDeleting(false);
       }
     });
+  }
+
+  // Why the account was not deleted: what the server said, when it said
+  // something. With no answer from it the account may be gone already.
+  async function _whyNotDeleted(error) {
+    const res = (error && error.context) || {};
+    if (res.status === 401) return 'Your sign-in has ended. Sign in again, then delete your account.';
+    if (!res.status || res.status > 500) return 'La Forge did not answer. Reload the page to see if your account is still there.';
+    let said = '';
+    try { said = (await res.json()).error; } catch { /* not the server's own words */ }
+    return Utils.plainError(said, 'Your account was not deleted. Try again.');
   }
 
   // Training-data consent is persisted on the profiles row, not localStorage —
