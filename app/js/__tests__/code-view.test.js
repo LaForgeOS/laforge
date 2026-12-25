@@ -153,6 +153,25 @@ describe('CodeView in the desktop app', () => {
     expect(el.querySelector('.code-panel')).not.toBeNull();
   });
 
+  it('starts in the prompt when the keyboard is on nothing, or on the page as a whole', async () => {
+    const { el } = await openWorkspace({ 'README.md': '# Hi' });
+    expect(document.activeElement).toBe(el.querySelector('#code-input'));
+    // As a page picked in the sidebar leaves it.
+    const page = document.createElement('div');
+    page.id = 'app-view';
+    page.tabIndex = -1;
+    document.body.appendChild(page);
+    page.focus();
+    await CodeView.render(page);
+    expect(document.activeElement).toBe(page.querySelector('#code-input'));
+    // A control someone is on keeps it.
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus();
+    await CodeView.render(page);
+    expect(document.activeElement).toBe(other);
+  });
+
   it('opens a recent folder by id, starts a fresh conversation and tells the sidebar', async () => {
     const { host, el } = await openWorkspace({ 'README.md': '# Hi' });
     host.openRecent = vi.fn(async () => ({ root: '/Users/me/other', name: 'other' }));

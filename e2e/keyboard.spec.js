@@ -11,6 +11,9 @@ import { onlyAt } from './devices.js';
  *     open menu cannot either, and Escape closes the menu,
  *   - a new project is named in the sidebar, which opens for the naming
  *     where it is closed, on a phone as on a computer,
+ *   - a page picked in the sidebar, which closes, has the keyboard next. It
+ *     went to the button that opens the sidebar again, the last one there
+ *     is, and Tab left the page,
  *   - a control shows that the keyboard is on it.
  */
 
@@ -57,6 +60,47 @@ test.describe('keyboard, desktop', () => {
     expect(await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]'))).toBe(true);
     await page.keyboard.press('Escape');
     expect(await active(page)).toBe('#side-more-btn');
+  });
+});
+
+test.describe('keyboard, in and out of the sidebar', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  const inside = (page, where) => page.evaluate((w) => !!document.activeElement.closest(w), where);
+
+  test('Tab goes on from the page that was picked in it', async ({ page }) => {
+    onlyAt('desktop');
+    await page.route(/supabase\.co\//, route => route.abort());
+    await page.goto('./#/models');
+    await ready(page);
+    const side = page.locator('#app-sidebar');
+    await page.evaluate(() => { const c = ChatStore.createChat(); ChatStore.renameChat(c.id, 'Seeds'); ChatStore.addMessage(c.id, { role: 'user', text: 'Which seeds?' }); });
+    await page.locator('#side-ships .side-chat', { hasText: 'Seeds' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(side).not.toHaveClass(/open/);
+    await expect(page.locator('.nc-msg-user')).toBeVisible();
+    await page.keyboard.press('Tab');
+    expect(await inside(page, '#app-view')).toBe(true);
+    // Closed with its own button, that is still the one that opens it again.
+    await page.locator('#app-float-toggle').click();
+    await page.locator('#app-sidebar-toggle').focus();
+    await page.keyboard.press('Enter');
+    await expect(side).not.toHaveClass(/open/);
+    expect(await active(page)).toBe('#app-float-toggle');
+  });
+
+  // With less motion asked for, the sidebar's own button could not take the
+  // keyboard in the frame the sidebar opened in.
+  test('opening it goes to its button, with less motion too', async ({ page }) => {
+    onlyAt('desktop');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => { localStorage.setItem('nice-sidebar-collapsed', '1'); });
+    await page.route(/supabase\.co\//, route => route.abort());
+    await page.goto('./#/models');
+    await ready(page);
+    await page.locator('#app-float-toggle').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
+    await expect.poll(() => active(page)).toBe('#app-sidebar-toggle');
   });
 });
 

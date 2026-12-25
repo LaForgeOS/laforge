@@ -244,8 +244,10 @@ const CodeView = (() => {
     if (!ws) { _renderOpenFolder(el); return; }
     if (!_ws || _ws.root !== ws.root) { _saveDraft(); _resetForFolder(ws); }
     _renderWorkspace(el);
-    // Coming to Code with the keyboard nowhere (a reload, a link): it starts in the prompt.
-    if (!document.activeElement || document.activeElement === document.body) _toPrompt();
+    // Coming to Code with the keyboard nowhere (a reload, a link, a pick in
+    // the sidebar): it starts in the prompt.
+    const on = document.activeElement;
+    if (!on || on === document.body || on.id === 'app-view') _toPrompt();
   }
 
   function _toPrompt() {

@@ -838,6 +838,14 @@ const NICE = (() => {
     });
   }
 
+  // The keyboard on the page itself: Tab goes on to its first control.
+  function _focusPage() {
+    const view = document.getElementById('app-view');
+    if (!view) return;
+    if (!view.hasAttribute('tabindex')) view.setAttribute('tabindex', '-1');
+    view.focus();
+  }
+
   function _initSidebar() {
     const sidebar = document.getElementById('app-sidebar');
     const overlay = document.getElementById('sidebar-overlay');
@@ -877,14 +885,19 @@ const NICE = (() => {
         e.stopPropagation();
         sidebar.classList.add('open');
         localStorage.removeItem(Utils.KEYS.sidebarCollapsed);
-        // The mark hides as the sidebar opens: focus goes to its toggle.
-        toggle?.focus({ preventScroll: true });
+        // The mark hides as the sidebar opens: focus goes to its toggle. With
+        // less motion asked for, that can't be seen yet, nor take it.
+        const go = () => toggle?.focus({ preventScroll: true });
+        go();
+        if (document.activeElement !== toggle) requestAnimationFrame(() => requestAnimationFrame(go));
       });
       let wasOpen = sidebar.classList.contains('open');
       new MutationObserver(() => {
         const open = sidebar.classList.contains('open');
         floatBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (!open && wasOpen && !_isMobile() && sidebar.contains(document.activeElement)) floatBtn.focus();
+        const on = document.activeElement;
+        // Closed for a page that was picked, that page has the keyboard next.
+        if (!open && wasOpen && !_isMobile() && sidebar.contains(on)) { if (on === toggle) floatBtn.focus(); else _focusPage(); }
         wasOpen = open;
       }).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
     }
@@ -1683,14 +1696,7 @@ const NICE = (() => {
     // The skip link. Followed as a link, its "#app-view" would be read by
     // the router as a page that does not exist; move focus to the page.
     const skip = document.querySelector('.skip-to-content');
-    const view = document.getElementById('app-view');
-    if (skip && view) {
-      skip.addEventListener('click', (e) => {
-        e.preventDefault();
-        if (!view.hasAttribute('tabindex')) view.setAttribute('tabindex', '-1');
-        view.focus();
-      });
-    }
+    if (skip) skip.addEventListener('click', (e) => { e.preventDefault(); _focusPage(); });
   }
 
   /**
