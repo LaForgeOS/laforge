@@ -5087,6 +5087,7 @@ describe('NiceChatView, a reply that ends badly', () => {
   it('says a reply that spent its whole length limit before writing anything did so', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const c = ChatStore.createChat();
+    ChatStore.setChatEffort(c.id, 'high');
     mount('/chat/' + c.id, { id: c.id });
     replies = [{ text: '', done: true, cutOff: true, calls: [] }];
     type('Think hard');
