@@ -369,7 +369,7 @@ const IntegrationsView = (() => {
     if (conn && conn.status === 'error') {
       const baseTip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
       const tip = conn.last_error ? `${baseTip}\n\nGateway: ${conn.last_error}` : baseTip;
-      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button>`;
+      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button><button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Disconnect ${mcp.name}">Disconnect</button>`;
     }
     if (conn) {
       return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="${mcp.name}: connected. Disconnect"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls, mcp.id)}`;

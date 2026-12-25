@@ -48,7 +48,7 @@ describe.each(['grid', 'list'])('Connectors, read out in the %s view', (view) =>
   it('says which app each button is for', () => {
     const buttons = [...grid().querySelectorAll('button')];
     const names = buttons.map(b => b.getAttribute('aria-label') || b.textContent.trim());
-    for (const name of ['Connect Linear', 'Notion: connected. Disconnect', 'Reconnect Slack', 'Find tools for My "Tools"', 'My "Tools": connected. Disconnect', 'Disconnect Old server', 'Asana: coming soon']) expect(names).toContain(name);
+    for (const name of ['Connect Linear', 'Notion: connected. Disconnect', 'Reconnect Slack', 'Disconnect Slack', 'Find tools for My "Tools"', 'My "Tools": connected. Disconnect', 'Disconnect Old server', 'Asana: coming soon']) expect(names).toContain(name);
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
     // What is seen on a button is in its name, or it can't be called by voice.
     const own = buttons.filter(b => !b.matches('.mcp-tools-btn'));

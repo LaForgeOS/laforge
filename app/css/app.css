@@ -9111,7 +9111,7 @@ h2 + .te-part { margin-top:0; }
   #intg-mcp-grid .intg-list-row { flex-wrap:wrap; }
   #intg-mcp-grid .intg-list-desc { display:none; }
   #intg-mcp-grid .intg-list-name { flex:1; }
-  #intg-mcp-grid .intg-list-row--connected .intg-list-name { flex:1 1 calc(100% - 48px); }
+  #intg-mcp-grid :is(.intg-list-row--connected, .intg-list-row--error) .intg-list-name { flex:1 1 calc(100% - 48px); }
   /* Search on its own row, the counts and the view toggle under it */
   .intg-toolbar .intg-search { flex-basis:100%; max-width:none; }
   .integrations-stats { margin-left:0; }
