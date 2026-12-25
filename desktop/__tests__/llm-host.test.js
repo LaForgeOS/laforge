@@ -295,6 +295,25 @@ describe('chat', () => {
     });
   }
 
+  it('lets DeepSeek on your own key go on, without thinking, from work another model did', async () => {
+    const { first, sent, back } = await twoSteps('deepseek', 'deepseek-flash', (url, body, n) => {
+      const thinks = !body.thinking || body.thinking.type !== 'disabled';
+      if (n > 1 && thinks) return json(400, { error: { message: 'The `reasoning_content` in the thinking mode must be passed back to the API.' } });
+      return json(200, { choices: [n > 1 ? { finish_reason: 'stop', message: { content: 'Done.' } } : { finish_reason: 'tool_calls', message: { content: '', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read_file', arguments: '{}' } }] } }] });
+    });
+    const asked = sent.length;
+    const out = await back([{ ...first.content[0], signature: 'claude-sonnet-5-5|its own' }]);
+    expect(out.content).toEqual([{ type: 'text', text: 'Done.' }]);
+    expect(sent.slice(asked).map(x => x.thinking)).toEqual([undefined, { type: 'disabled' }]);
+    // Any other refusal is not asked again.
+    const { fetch, host } = hostWith(() => json(200, { data: [], models: [] }));
+    await host.setKey('deepseek', 'sk-abcdefgh12345');
+    fetch.mockClear();
+    fetch.mockImplementation(async () => json(400, { error: { message: 'Invalid max_tokens.' } }));
+    await expect(host.chat({ model: 'byo:deepseek:deepseek-flash', messages, tools })).rejects.toThrow(/max_tokens/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   describe('a screenshot after a tool result', () => {
     const IMG = 'data:image/jpeg;base64,QUJD';
     const withShot = [...messages.slice(0, -1), { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', name: 'read_file', content: '{"content":"x"}' }, { type: 'image_url', image_url: { url: IMG } }] }];
