@@ -3712,6 +3712,7 @@ const NiceChatView = (() => {
       try {
         const p = await ChatBrowse.read(url, session);
         if (turn.stop) break;
+        if (!String(p.text || '').trim()) throw new Error('The page has no text in it.');
         steps.push(ChatBrowse.describe('read_page', { url: p.url }));
         ChatStore.updateMessage(chatId, replyId, { steps });
         _pageRead(chatId);

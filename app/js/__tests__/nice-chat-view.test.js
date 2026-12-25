@@ -1598,6 +1598,20 @@ describe('NiceChatView web search', () => {
     expect([...el.querySelectorAll('.nc-step')].map(s => s.textContent.trim())).toEqual(['Read example.com']);
   });
 
+  // A page that draws itself with scripts has no text for the reader. The
+  // model was told it had read it before, and made its answer up.
+  it('says so when a linked page has no text, which is not one read earlier', async () => {
+    ChatBrowse.read = vi.fn(async (url) => ({ url, title: 'App', text: ' \n' }));
+    mount('/');
+    el.querySelector('#nc-browse').click();
+    type('Sum up https://example.com/app');
+    send();
+    await settle();
+    expect(calls[0].prompt).toContain('Page: https://example.com/app\n(It could not be read: The page has no text in it.)');
+    expect(calls[0].prompt).not.toContain('read earlier');
+    expect(ChatStore.messages(ChatStore.chats()[0].id).find(m => m.role === 'user').pages).toEqual([{ url: 'https://example.com/app', error: 'The page has no text in it.' }]);
+  });
+
   it('keeps the pages a message linked for follow-up questions, and doesn\'t read them again on a retry', async () => {
     mount('/');
     el.querySelector('#nc-browse').click();
