@@ -319,7 +319,7 @@ const ChatStore = (() => {
     const gone = data.chats.filter(c => c.project_id === id).map(c => c.id);
     gone.forEach(cid => { delete data.messages[cid]; });
     data.chats = data.chats.filter(c => c.project_id !== id);
-    _dropDraftsOf(gone);
+    _dropDraftsOf([id, ...gone]);
     _write(data, { type: 'project', id, deleted: true });
     return true;
   }
@@ -922,13 +922,20 @@ const ChatStore = (() => {
     const d = _readDrafts(key);
     if (id in d) { delete d[id]; _writeDrafts(d, key); }
   }
-  function _dropDraftsOf(chatIds) {
-    const ids = new Set(chatIds);
+  // The drafts of chats that go, and of their project: replies on their way,
+  // and what was typed and not sent (NiceChatView's, by place: 'chat:' + id).
+  function _dropDraftsOf(goneIds) {
+    const ids = new Set(goneIds);
     for (const [id, v] of _open) if (ids.has(v.chatId)) _open.delete(id);
     if (!_open.size) _stopBeat();
     const d = _readDrafts();
     const kept = Object.fromEntries(Object.entries(d).filter(([, v]) => !ids.has(v && v.chatId)));
     if (Object.keys(kept).length !== Object.keys(d).length) _writeDrafts(kept);
+    try {
+      const key = Utils.KEYS.chatUnsent(_userId()), all = JSON.parse(localStorage.getItem(key));
+      for (const place of Object.keys(all)) if (ids.has(place.split(':')[1])) delete all[place];
+      localStorage.setItem(key, JSON.stringify(all));
+    } catch { /* none kept */ }
   }
 
   // A reply still on its way when the page went away never comes back:

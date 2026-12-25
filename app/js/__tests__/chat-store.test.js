@@ -83,6 +83,17 @@ describe('ChatStore', () => {
     expect(ChatStore.deleteProject(p.id)).toBe(false);
   });
 
+  it('takes along what was typed in a deleted chat or project and not sent', () => {
+    const p = ChatStore.createProject('Launch');
+    const [a, b, c] = [p.id, null, null].map(projectId => ChatStore.createChat({ projectId }));
+    const places = ['home:', 'project:' + p.id, ...[a, b, c].map(x => 'chat:' + x.id)];
+    const key = Utils.KEYS.chatUnsent('u1');
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(places.map(at => [at, { text: 'Not sent', at: 1 }]))));
+    ChatStore.deleteProject(p.id);
+    ChatStore.deleteChat(b.id);
+    expect(Object.keys(JSON.parse(localStorage.getItem(key)))).toEqual(['home:', 'chat:' + c.id]);
+  });
+
   it('titles a chat from its first prompt, trimmed and capped', () => {
     const c = ChatStore.createChat();
     ChatStore.addMessage(c.id, { role: 'user', text: '  Plan   the\nlaunch  ' + 'x'.repeat(100) });
