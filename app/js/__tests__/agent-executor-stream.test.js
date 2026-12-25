@@ -139,6 +139,24 @@ describe('AgentExecutor streaming', () => {
     expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST }]);
   });
 
+  // Claude answers a request it declines with no words and this reason. The
+  // chat said "empty reply" and offered to pay for the same thing again.
+  it('says that a model declined, whole or streamed, and what that cost', async () => {
+    seen = [];
+    const calls = [{ model: 'claude-4-7-opus', downgraded: false, cost: COST }];
+    globalThis.fetch = vi.fn(async () => sse([
+      ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal' }, usage: { output_tokens: 1 } }), END, ev('cost', { type: 'cost', cost: COST }),
+    ]));
+    const said = 'Error: The model declined to answer this. Try other words or another model.';
+    expect(await chat().send('Hi')).toMatchObject({ error: true, text: said, calls });
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [], stop_reason: 'refusal', cost: COST }, error: null }));
+    const whole = () => AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } }, { tools: [], maxSteps: 1 }).send('Hi');
+    expect(await whole()).toMatchObject({ error: true, text: said, calls });
+    // Its own words, when it gave some, are the answer.
+    SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: "I can't help with that." }], stop_reason: 'refusal' }, error: null }));
+    expect(await whole()).toMatchObject({ done: true, text: "I can't help with that." });
+  });
+
   it('reads a stream sent with CRLF line ends', async () => {
     seen = [];
     globalThis.fetch = vi.fn(async () => sse([(delta('ok') + END).replace(/\n/g, '\r\n')]));

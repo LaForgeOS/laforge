@@ -1299,6 +1299,13 @@ const AgentExecutor = (() => {
         ? (typeof LLMConfig !== 'undefined' && LLMConfig.canonicalize ? LLMConfig.canonicalize(data.downgraded.to) : data.downgraded.to)
         : prevModel;
 
+      // The model declined, with not a word to say so: an error that says it
+      // (as the desktop app has it on the user's own key), not an empty reply.
+      if (data.stop_reason === 'refusal' && !_normalizeContentParts(rawContent).some(p => p.type !== 'text' || p.text.trim())) {
+        throw Object.assign(new Error('The model declined to answer this. Try other words or another model.'),
+          data.cost ? { call: { model: answeredBy, downgraded: !!data.downgraded, cost: data.cost } } : {});
+      }
+
       return {
         content:    rawContent,
         stopReason: data.stop_reason || 'end_turn',
