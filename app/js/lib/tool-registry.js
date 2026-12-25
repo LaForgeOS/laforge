@@ -46,20 +46,30 @@ const ToolRegistry = (() => {
 
   // Whole words of a name that mean it changes something, for connector
   // tools whose verbs the substrings above miss (add_issue_comment,
-  // assign_copilot_to_issue, merge_pull_request, set_label). The same list
-  // as the scheduled-chats function's (nice-functions _shared/scheduled-chat.ts),
+  // assign_copilot_to_issue, merge_pull_request, set_label). Both lists are
+  // the scheduled-chats function's too (laforge-functions _shared/scheduled-chat.ts),
   // so a chat asks first about every tool a scheduled chat leaves out.
   const WRITE_WORDS = new Set([
-    'add', 'apply', 'approve', 'archive', 'assign', 'attach', 'book', 'cancel', 'charge', 'clear',
-    'close', 'complete', 'confirm', 'copy', 'create', 'delete', 'deploy', 'destroy',
-    'disable', 'dismiss', 'draft', 'drop', 'duplicate', 'edit', 'enable', 'execute', 'fork', 'forward',
-    'grant', 'import', 'insert', 'invite', 'lock', 'mark', 'merge', 'modify', 'move', 'mute',
-    'pay', 'patch', 'pin', 'post', 'publish', 'push', 'put', 'react', 'refund', 'register',
-    'reject', 'remove', 'rename', 'reopen', 'reply', 'reset', 'resolve', 'respond',
-    'restart', 'restore', 'revoke', 'rollback', 'run', 'save', 'schedule', 'send', 'set', 'share',
-    'star', 'start', 'stop', 'submit', 'subscribe', 'sync', 'transfer', 'trash', 'trigger',
-    'unarchive', 'unlabel', 'unlock', 'unpin', 'unstar', 'unsubscribe', 'update', 'upload', 'upsert',
-    'vote', 'write',
+    'accept', 'activate', 'add', 'append', 'apply', 'approve', 'archive', 'assign', 'attach', 'ban', 'book',
+    'cancel', 'change', 'charge', 'clear', 'close', 'complete', 'configure', 'confirm', 'connect', 'convert',
+    'copy', 'create', 'deactivate', 'decline', 'delete', 'deploy', 'destroy', 'detach', 'disable', 'disconnect',
+    'dismiss', 'draft', 'drop', 'duplicate', 'edit', 'enable', 'execute', 'finalize', 'fork', 'forward',
+    'grant', 'hide', 'import', 'insert', 'install', 'invite', 'invoke', 'lock', 'manage', 'mark', 'merge',
+    'modify', 'move', 'mute', 'mutate', 'mutation', 'notify', 'pause', 'pay', 'patch', 'pin', 'post',
+    'publish', 'purchase', 'purge', 'push', 'put', 'react', 'refund', 'register', 'reject', 'remove', 'rename',
+    'reopen', 'reorder', 'replace', 'reply', 'rerun', 'reset', 'resolve', 'respond', 'restart', 'restore',
+    'resume', 'retry', 'revoke', 'rollback', 'rotate', 'run', 'save', 'schedule', 'send', 'set', 'share',
+    'snooze', 'star', 'start', 'stop', 'submit', 'subscribe', 'suspend', 'switch', 'sync', 'toggle', 'transfer',
+    'transition', 'trash', 'trigger', 'unarchive', 'unassign', 'uninstall', 'unlabel', 'unlock', 'unmute',
+    'unpin', 'unpublish', 'unstar', 'unsubscribe', 'untrash', 'update', 'upload', 'upsert', 'void', 'vote', 'write',
+  ]);
+  // Words that say a connector's tool only looks. One with neither kind, and
+  // no word from its own server, could do anything (d1_database_query runs
+  // any SQL, request_copilot_review asks someone), so it counts as a write.
+  const READ_WORDS = new Set([
+    'analyze', 'browse', 'compare', 'count', 'describe', 'discover', 'download', 'explain', 'explore', 'extract',
+    'fetch', 'find', 'get', 'inspect', 'list', 'lookup', 'ping', 'preview', 'read', 'retrieve', 'search', 'show',
+    'suggest', 'summarize', 'validate', 'view', 'whoami',
   ]);
   // The words of a name: snake_case, kebab-case, dotted, colon-separated and camelCase.
   const nameWords = (name) => String(name || '')
@@ -69,13 +79,20 @@ const ToolRegistry = (() => {
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
 
-  function isSideEffect(nameOrId) {
+  /** Whether a tool may change something. For a connector's (mcp:<connector>:<name>)
+      `hints` is what its server says of it: MCP's readOnlyHint and destructiveHint. */
+  function isSideEffect(nameOrId, hints) {
     if (!nameOrId || typeof nameOrId !== 'string') return false;
     const normalized = nameOrId.toLowerCase();
     if (SIDE_EFFECT_PATTERNS.some(p => normalized.includes(p))) return true;
-    // A connector tool (mcp:<connector>:<name>) is judged by the words of its own name.
-    const own = nameOrId.startsWith('mcp:') ? nameOrId.split(':').slice(2).join(':') : nameOrId;
-    return nameWords(own).some(w => WRITE_WORDS.has(w));
+    // A connector's tool is judged by the words of its own name.
+    const mcp = nameOrId.startsWith('mcp:');
+    const words = nameWords(mcp ? nameOrId.split(':').slice(2).join(':') : nameOrId);
+    if (words.some(w => WRITE_WORDS.has(w))) return true;
+    if (!mcp) return false;
+    const { readOnlyHint, destructiveHint } = hints || {};
+    if (readOnlyHint === false || destructiveHint === true) return true;
+    return readOnlyHint !== true && !words.some(w => READ_WORDS.has(w));
   }
 
   /* ── Register a tool ── */
