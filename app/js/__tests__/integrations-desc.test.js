@@ -30,6 +30,17 @@ describe('IntegrationsView connector descriptions', () => {
     expect(card.querySelector('.mcp-catalog-desc').textContent).toBe('Messages, channels, threads, canvases, users');
   });
 
+  it('goes by the same rule as a chat, what the server says of a tool included', () => {
+    const badge = (tools, defs) => {
+      State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee3', catalog_id: 'hubspot', status: 'connected', available_tools: tools, tool_definitions: defs }]);
+      IntegrationsView.render(el);
+      return cardFor(el, 'HubSpot').querySelector('.mcp-scope-badge').textContent;
+    };
+    expect(badge(['get_crm_objects', 'manage_crm_objects'])).toBe('R+W');
+    expect(badge(['get_crm_objects', 'campaign_overview'])).toBe('R+W');
+    expect(badge(['get_crm_objects', 'campaign_overview'], { campaign_overview: { annotations: { readOnlyHint: true } } })).toBe('R');
+  });
+
   it('keeps "read-only" when the connection can only read, and before connecting', () => {
     State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee2', catalog_id: 'slack', status: 'connected',
       available_tools: ['slack_read_channel', 'slack_search_public'] }]);

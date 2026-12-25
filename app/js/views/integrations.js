@@ -22,7 +22,7 @@ const IntegrationsView = (() => {
     { id:'notion',    name:'Notion',            desc:'Pages, databases, comments, teams, users — read-only',             icon:'brand-notion', tools:['notion-search','notion-fetch','notion-get-comments','notion-get-teams','notion-get-users'], transport:'streamable-http', auth:'oauth', cat:'docs' },
     { id:'stripe',    name:'Stripe',            desc:'Customers, payments, subscriptions, invoices, products — read-only', icon:'brand-stripe', tools:['list_customers','list_payment_intents','list_subscriptions','list_invoices','list_products','list_prices','list_coupons','list_disputes','retrieve_balance','get_stripe_account_info','fetch_stripe_resources','search_stripe_resources','search_stripe_documentation','stripe_api_details','stripe_api_search','stripe_integration_recommender'], transport:'streamable-http', auth:'oauth', cat:'payments' },
     { id:'atlassian', name:'Atlassian',         desc:'Jira issues, Confluence pages, Compass components — read-only',     icon:'brand-atlassian', tools:['searchJiraIssuesUsingJql','getJiraIssue','getVisibleJiraProjects','getTransitionsForJiraIssue','getIssueLinkTypes','getJiraIssueRemoteIssueLinks','getJiraIssueTypeMetaWithFields','getJiraProjectIssueTypesMetadata','lookupJiraAccountId','searchConfluenceUsingCql','getConfluencePage','getConfluenceSpaces','getPagesInConfluenceSpace','getConfluencePageDescendants','getConfluencePageFooterComments','getConfluencePageInlineComments','getConfluenceCommentChildren','searchAtlassian','fetchAtlassian','getTeamworkGraphContext','getTeamworkGraphObject','getCompassComponent','getCompassComponents','getCompassComponentActivityEvents','getCompassComponentLabels','getCompassComponentTypes','getCompassCustomFieldDefinitions','getCompassComponentsOwnedByMyTeams','atlassianUserInfo','getAccessibleAtlassianResources'], transport:'streamable-http', auth:'oauth', cat:'pm' },
-    { id:'cloudflare',name:'Cloudflare',        desc:'Workers, KV, R2, D1, Hyperdrive — read-only (D1 query allows raw SQL)', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','search_cloudflare_documentation','workers_list','workers_get_worker','workers_get_worker_code','kv_namespaces_list','kv_namespace_get','r2_buckets_list','r2_bucket_get','d1_databases_list','d1_database_get','d1_database_query','hyperdrive_configs_list','hyperdrive_config_get','migrate_pages_to_workers_guide'], transport:'streamable-http', auth:'oauth', cat:'dev' },
+    { id:'cloudflare',name:'Cloudflare',        desc:'Workers, KV, R2, D1, Hyperdrive — read, and run any SQL on D1', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','search_cloudflare_documentation','workers_list','workers_get_worker','workers_get_worker_code','kv_namespaces_list','kv_namespace_get','r2_buckets_list','r2_bucket_get','d1_databases_list','d1_database_get','d1_database_query','hyperdrive_configs_list','hyperdrive_config_get','migrate_pages_to_workers_guide'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-browser', name:'Cloudflare Browser',       desc:'Read web pages — HTML, Markdown, screenshots — billed to your Cloudflare account', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','get_url_html_content','get_url_markdown','get_url_screenshot'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-observability', name:'Cloudflare Observability', desc:'Workers logs, metrics, field discovery — read-only debugging for production Workers', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','query_worker_observability','observability_keys','observability_values'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-builds',  name:'Cloudflare Builds',        desc:'Workers Builds CI/CD — list builds, fetch details, pull logs — read-only',          icon:'brand-cloudflare', tools:['accounts_list','set_active_account','workers_builds_set_active_worker','workers_builds_list_builds','workers_builds_get_build','workers_builds_get_build_logs'], transport:'streamable-http', auth:'oauth', cat:'dev' },
@@ -369,7 +369,7 @@ const IntegrationsView = (() => {
         ? _renderToolPills(realTools, conn)
         : mcp.tools.map(t => `<span class="mcp-tool-pill">${t}</span>`).join('');
 
-      const scopeBadge = connected ? _renderScopeBadge(realTools) : '';
+      const scopeBadge = connected ? _renderScopeBadge(realTools, conn) : '';
       const cardBadgeTip = errored && conn.last_error
         ? `OAuth token rejected by the provider — click Reconnect to re-authorize.\n\nGateway: ${conn.last_error}`
         : 'OAuth token rejected by the provider — click Reconnect to re-authorize';
@@ -444,7 +444,7 @@ const IntegrationsView = (() => {
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon">${icon('mcp-catalog-icon-svg')}</div>
           <div class="mcp-catalog-info">
-            <span class="mcp-catalog-name">${name}${_renderScopeBadge(tools)}</span>
+            <span class="mcp-catalog-name">${name}${_renderScopeBadge(tools, conn)}</span>
             <span class="mcp-catalog-desc">${desc}</span>
           </div>
         </div>
@@ -495,19 +495,10 @@ const IntegrationsView = (() => {
 
   /* ── Tool classification helpers ──────────────────────────────── */
 
-  /** Classify a tool ID as 'read' or 'write' using the same patterns
-      the agent-executor uses to decide which calls need approval. */
-  function _classifyTool(toolId) {
-    if (typeof AgentExecutor !== 'undefined' && AgentExecutor.classifyTool) {
-      return AgentExecutor.classifyTool(toolId);
-    }
-    // Fallback — keep in sync with AgentExecutor.classifyTool
-    const patterns = ['send', 'publish', 'post', 'create', 'delete',
-      'update', 'write', 'upload', 'reply', 'archive', 'move',
-      'rename', 'remove', 'drop', 'put', 'patch', 'insert',
-      'destroy', 'revoke', 'cancel', 'schedule'];
-    const n = String(toolId || '').toLowerCase();
-    return patterns.some(p => n.includes(p)) ? 'write' : 'read';
+  /** 'read', or 'write' for a tool a chat asks about first: the same rule. */
+  function _classifyTool(name, conn) {
+    const def = ((conn && conn.tool_definitions) || {})[name];
+    return AgentExecutor.classifyTool('mcp::' + name, def && def.annotations);
   }
 
   /** Render the tool pill list with read/write coloring; a tool not ticked is dimmed. */
@@ -520,9 +511,9 @@ const IntegrationsView = (() => {
     const more = ordered.length - CARD_TOOLS;
     const shown = more > 0 ? ordered.slice(0, CARD_TOOLS) : ordered;
     return shown.map(t => {
-      const kind = _classifyTool(t);
+      const kind = _classifyTool(t, conn);
       const off = !on.has(t);
-      const tip = (kind === 'write' ? 'Write / side-effect tool — needs approval when review mode is on' : 'Read-only tool') + (off ? '. Off: chats don\'t offer it' : '');
+      const tip = (kind === 'write' ? 'Can make changes: a chat asks you first' : 'Only reads') + (off ? '. Off: chats don\'t offer it' : '');
       return `<span class="mcp-tool-pill mcp-tool-pill--${kind}${off ? ' mcp-tool-pill--off' : ''}" title="${Utils.escAttr(tip)}">${Utils.esc(t)}</span>`;
     }).join('') + (more > 0 ? `<span class="mcp-tool-pill mcp-tool-pill--more" title="Tools lists them all">and ${more} more</span>` : '');
   }
@@ -611,7 +602,7 @@ const IntegrationsView = (() => {
     const shown = _pickerShown();
     const rows = shown.map(n => {
       const d = (defs[n] && defs[n].description) || '';
-      const write = _classifyTool(n) === 'write';
+      const write = _classifyTool(n, conn) === 'write';
       return `<label class="tool-pick-row"><input type="checkbox" data-tool="${Utils.escAttr(n)}" ${_picker.on.has(n) ? 'checked' : ''} />
         <span class="tool-pick-text"><span class="tool-pick-name">${Utils.esc(_toolWords(n))}${write ? ' <span class="tool-pick-tag">Asks first</span>' : ''}</span>${d ? `<span class="tool-pick-desc">${Utils.esc(d.length > 160 ? d.slice(0, 157) + '…' : d)}</span>` : ''}</span></label>`;
     }).join('');
@@ -677,14 +668,14 @@ const IntegrationsView = (() => {
       "read-only" part there so the card doesn't contradict itself. */
   function _descFor(mcp, conn) {
     const tools = conn ? (conn.available_tools || []) : [];
-    if (!tools.some(t => _classifyTool(t) === 'write')) return mcp.desc;
+    if (!tools.some(t => _classifyTool(t, conn) === 'write')) return mcp.desc;
     return mcp.desc.replace(/\s*—\s*read-only.*$/, '');
   }
 
   /** Derive a "Read only" / "Read + Write" badge from the tool set. */
-  function _renderScopeBadge(tools) {
+  function _renderScopeBadge(tools, conn) {
     if (!Array.isArray(tools) || !tools.length) return '';
-    const hasWrite = tools.some(t => _classifyTool(t) === 'write');
+    const hasWrite = tools.some(t => _classifyTool(t, conn) === 'write');
     if (hasWrite) {
       return ' <span class="mcp-scope-badge mcp-scope-badge--write" title="This connection can make changes on your behalf">R+W</span>';
     }

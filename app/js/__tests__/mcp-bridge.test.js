@@ -76,6 +76,21 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
     SB.functions.invoke.mockReset();
   });
 
+  it('asks first about a tool by its name and by what its server says of it, which discovery keeps', async () => {
+    State.set('mcp_connections', [{ id: 'conn-crm-1', name: 'CRM', catalog_id: 'crm', status: 'connected', available_tools: [] }]);
+    SB.functions.invoke.mockResolvedValueOnce({ data: { tools: [
+      { name: 'manage_objects', inputSchema: {} },
+      { name: 'account_overview', inputSchema: {}, annotations: { readOnlyHint: true } },
+      { name: 'get_or_make_list', inputSchema: {}, annotations: { readOnlyHint: false } },
+      { name: 'get_list', inputSchema: {} },
+    ] }, error: null });
+    await McpBridge.discoverTools('conn-crm-1');
+    McpBridge.loadTools();
+    const asks = (name) => ToolRegistry.get('mcp:crm:' + name).sideEffect;
+    expect(['manage_objects', 'account_overview', 'get_or_make_list', 'get_list'].map(asks)).toEqual([true, false, true, false]);
+    SB.functions.invoke.mockReset();
+  });
+
   it('registers tools with the bare short name as display name', () => {
     McpBridge.loadTools();
     const tool = ToolRegistry.resolve('gmail_create_draft');

@@ -9,7 +9,8 @@ import { onlyAt } from './devices.js';
  *     in, Tab stays inside, Escape closes them and focus goes back,
  *   - on a phone the closed menu cannot be tabbed into, the page under the
  *     open menu cannot either, and Escape closes the menu,
- *   - on a phone a new project is named in the menu, opened for the naming.
+ *   - a new project is named in the sidebar, which opens for the naming
+ *     where it is closed, on a phone as on a computer.
  */
 
 const ready = (page) => page.waitForFunction(() => typeof NICE !== 'undefined' && !!document.querySelector('#app-view > *'), null, { timeout: 30000 });
@@ -58,6 +59,31 @@ test.describe('keyboard, desktop', () => {
   });
 });
 
+test('a new project is named in a closed sidebar, its group folded away', async ({ page }) => {
+  onlyAt('desktop');
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.addInitScript(() => { localStorage.setItem('nice-sidebar-collapsed', '1'); });
+  await page.goto('./#/');
+  await ready(page);
+  const side = page.locator('#app-sidebar');
+  await page.locator('#app-float-toggle').click();
+  await page.locator('.side-group-toggle[data-group="projects"]').click();
+  await page.locator('#app-sidebar-toggle').click();
+  await expect(side).not.toHaveClass(/open/);
+  await page.locator('.nc-cta[data-act="new-project"]').click();
+  await expect(page.locator('.side-rename')).toBeFocused();
+  await page.waitForTimeout(400);
+  await expect(page.locator('.side-rename')).toBeInViewport();
+  await page.keyboard.type('Garden');
+  await page.keyboard.press('Enter');
+  await expect(side).not.toHaveClass(/open/);
+  await expect(page.locator('.nc-greeting')).toHaveText('Garden');
+  expect(await page.evaluate(() => [ChatStore.projects().map(p => p.name), ChatStore.chats(null).length])).toEqual([['Garden'], 0]);
+  // The list goes on following what happens.
+  await page.evaluate(() => { const c = ChatStore.createChat(); ChatStore.renameChat(c.id, 'Seeds'); });
+  await expect(page.locator('#side-ships .side-chat span')).toHaveText(['Seeds']);
+});
+
 test.describe('keyboard, phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -81,7 +107,8 @@ test.describe('keyboard, phone', () => {
   });
 
   test('a new project is named in the menu, which opens for it and closes after', async ({ page }) => {
-    await page.evaluate(() => NiceChatView.newProject());
+    // Tapped, as a person does: the same tap once closed the menu again.
+    await page.locator('.nc-cta[data-act="new-project"]').tap();
     await expect(page.locator('.side-rename')).toBeVisible();
     await expect(page.locator('.side-rename')).toBeFocused();
     await page.keyboard.type('Launch site');

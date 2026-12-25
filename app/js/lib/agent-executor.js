@@ -1699,9 +1699,9 @@ const AgentExecutor = (() => {
      the agent loop, the Integrations pill labels, and the bus all agree on
      what counts as a write. ToolRegistry loads before AgentExecutor (script
      order + hard dependency), so it is always present at call time. */
-  function _isSideEffectTool(toolId) {
+  function _isSideEffectTool(toolId, hints) {
     return typeof ToolRegistry !== 'undefined' && typeof ToolRegistry.isSideEffect === 'function'
-      ? ToolRegistry.isSideEffect(toolId)
+      ? ToolRegistry.isSideEffect(toolId, hints)
       : false;
   }
 
@@ -1730,10 +1730,10 @@ const AgentExecutor = (() => {
    * Classify a tool as read-only vs write/destructive. Used by the
    * Integrations view to badge each tool pill so users can see at a
    * glance what a connection is capable of. Returns 'write' for any
-   * side-effect tool, 'read' otherwise.
+   * side-effect tool, 'read' otherwise. `hints`: ToolRegistry.isSideEffect's.
    */
-  function classifyTool(toolId) {
-    return _isSideEffectTool(toolId) ? 'write' : 'read';
+  function classifyTool(toolId, hints) {
+    return _isSideEffectTool(toolId, hints) ? 'write' : 'read';
   }
 
   /**
