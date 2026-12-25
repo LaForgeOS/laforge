@@ -15,6 +15,7 @@ const BrowserTools = (() => {
   /* ── Config ── */
   const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
   const PAGE_WAIT = 30000;         // the server itself gives a page 15 seconds
+  const TOO_LONG = 'The page took too long to load.';
 
   /* ── Core fetch ── */
   async function _fetchPage(url, opts = {}) {
@@ -42,16 +43,20 @@ const BrowserTools = (() => {
       },
       body: JSON.stringify({ url, selector: opts.selector || undefined })
     }, PAGE_WAIT).catch((err) => {
-      throw err && err.name === 'AbortError' ? new Error('The page took too long to load.') : err;
+      throw new Error(err && err.name === 'AbortError' ? TOO_LONG : Utils.plainError(err));
     });
 
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`Browser proxy error (${res.status}): ${err}`);
+    // Why not, in words: a person reads this in the Browser panel, and a
+    // model under a link it was given.
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.error) {
+      const said = String((data && data.error) || '');
+      const type = said.match(/^Unsupported content-type: ([^;]+)/);
+      throw new Error(res.status === 401 ? 'Sign in again to read pages.'
+        : type ? `It is a file (${type[1]}), not a page.`
+        : /aborted/.test(said) ? TOO_LONG
+        : Utils.plainError(said, 'The site did not answer.'));
     }
-
-    const data = await res.json();
-    if (data.error) throw new Error(data.error);
 
     data._ts = Date.now();
     // Don't write selector-filtered / forced refetches into the cache — a
