@@ -111,3 +111,56 @@ describe('the commands in the README', () => {
     expect(command({ E2E_ROOT: 'dist' })).toMatch(/ dist /);
   });
 });
+
+// CONTRIBUTING.md asks for a sign-off on every commit from outside. The
+// step's own script, in a shallow copy as the runner has it.
+describe.skipIf(process.platform === 'win32')('a pull request from a fork', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const step = ci.split(/^ {6}- /m).find(x => /^name: Signed off$/m.test(x)) || '';
+  const script = (/^ {8}run: \|\n([\s\S]*)$/m.exec(step) || ['', ''])[1].split('\n').map(l => l.slice(10)).join('\n');
+  let dir;
+  const git = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); return r.stdout.trim(); };
+  afterEach(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); dir = null; });
+
+  /** A pull request with these commits, checked out one commit deep. */
+  const check = (messages) => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-signoff-'));
+    const up = path.join(dir, 'up'); fs.mkdirSync(up);
+    git(up, 'init', '-q', '-b', 'main');
+    git(up, 'commit', '-q', '--allow-empty', '-m', 'Start');
+    git(up, 'checkout', '-q', '-b', 'theirs');
+    for (const m of messages) git(up, 'commit', '-q', '--allow-empty', '-m', m);
+    const HEAD = git(up, 'rev-parse', 'HEAD');
+    git(up, 'checkout', '-q', 'main');
+    git(up, 'commit', '-q', '--allow-empty', '-m', 'Work on main, not signed off');
+    const BASE = git(up, 'rev-parse', 'HEAD');
+    // GitHub's own ref for the merge, on no branch of the repository.
+    git(up, 'checkout', '-q', '--detach');
+    git(up, 'merge', '-q', '--no-ff', '-m', 'Merge theirs', 'theirs');
+    git(up, 'update-ref', 'refs/pull/1/merge', 'HEAD');
+    git(up, 'checkout', '-q', 'main');
+    git(up, 'branch', '-q', '-D', 'theirs');
+    const copy = path.join(dir, 'run'); fs.mkdirSync(copy);
+    git(copy, 'init', '-q');
+    git(copy, 'remote', 'add', 'origin', 'file://' + up);
+    git(copy, 'fetch', '-q', '--no-tags', '--depth=1', 'origin', '+refs/pull/1/merge:refs/remotes/pull/1/merge');
+    git(copy, 'checkout', '-q', '--force', 'refs/remotes/pull/1/merge');
+    const r = spawnSync('bash', ['-e', '-c', script], { cwd: copy, encoding: 'utf8', env: { ...process.env, BASE, HEAD } });
+    return { passed: r.status === 0, said: r.stdout + r.stderr };
+  };
+
+  it('is stopped when a commit has no sign-off, and told how to add it', () => {
+    expect(step).toContain('if: github.event.pull_request.head.repo.fork');
+    const r = check(['Fix one\n\nSigned-off-by: A <a@example.com>', 'Fix two']);
+    expect(r.passed).toBe(false);
+    expect(r.said).toContain('Fix two');
+    expect(r.said).not.toContain('Fix one');
+    expect(r.said).not.toContain('Work on main');
+    expect(r.said).toContain('git rebase --signoff main');
+  });
+
+  it('goes on when every commit has one', () => {
+    expect(script).not.toBe('');
+    expect(check(['Fix one\n\nSigned-off-by: A <a@example.com>'])).toMatchObject({ passed: true });
+  });
+});
