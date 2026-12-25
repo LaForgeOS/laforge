@@ -16,6 +16,15 @@ const USER = { id: 'u1', email: 'founder@nicespaceship.com' };
 
 afterEach(() => { SettingsView.destroy && SettingsView.destroy(); vi.unstubAllGlobals(); });
 
+describe('Settings: Push notifications', () => {
+  it('are said to come only while La Forge is open: nothing sends one to a closed app', async () => {
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect(el.querySelector('#set-notif').closest('.settings-row').querySelector('.settings-row-desc').textContent)
+      .toBe('Alerts when you\'re in another app, as long as La Forge is open.');
+  });
+});
+
 describe('Settings: Sync chats', () => {
   const flip = (box, to) => { box.checked = to; box.dispatchEvent(new Event('change')); };
 

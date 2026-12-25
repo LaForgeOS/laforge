@@ -106,7 +106,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Push notifications</span>
-              <span class="settings-row-desc">Receive La Forge's alerts on this device.</span>
+              <span class="settings-row-desc">Alerts when you're in another app, as long as La Forge is open.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} />
