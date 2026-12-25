@@ -449,7 +449,7 @@ describe('IntegrationsView._addCustomMcp', () => {
     expect(conns).toHaveLength(1);
     expect(conns[0].id).toBe(DB_UUID);
     expect(IntegrationsView._isPersistedId(conns[0].id)).toBe(true);
-    expect(createCalls[0]).toMatchObject({ name: 'My MCP', server_url: 'https://x.example.com', status: 'connected' });
+    expect(createCalls[0]).toMatchObject({ name: 'My MCP', server_url: 'https://x.example.com', status: 'error' });
   });
 
   it('keeps the modal open with an error when the insert fails', async () => {

@@ -499,8 +499,7 @@ const IntegrationsView = (() => {
   }
 
   /* Ask a saved server for its tools (through the gateway) and say how it
-     went. A row is saved as "connected" before anything has reached the
-     server, so this answer is the first word on whether it works. */
+     went: this answer is the first word on whether it works. */
   async function _discoverCustom(connId, name) {
     if (_discovering.has(connId)) return;
     const say = (title, message, type) => { if (typeof Notify !== 'undefined') Notify.send({ title, message, type }); };
@@ -525,7 +524,7 @@ const IntegrationsView = (() => {
       why = (err && err.reason && Utils.plainError({ message: err.reason }, '')) || '';
     } finally {
       _discovering.delete(connId);
-      // Its saved row says so too; an answer puts "connected" back.
+      // An answer puts "connected" back.
       if (!tools) _setConns(_conns().map(c => (c.id === connId ? { ...c, status: 'error' } : c)));
       redraw();
     }
@@ -1297,7 +1296,8 @@ const IntegrationsView = (() => {
     _connecting.add(key);
     let row;
     try {
-      row = await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name, server_url: url, transport, auth_type: auth, available_tools: [], status: 'connected' });
+      // Not connected yet: the gateway marks it so once the server has answered.
+      row = await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name, server_url: url, transport, auth_type: auth, available_tools: [], status: 'error' });
     } catch (_) {
       // fall through to the inline error below
     } finally {
@@ -1307,7 +1307,7 @@ const IntegrationsView = (() => {
       if (errEl) errEl.textContent = 'Could not save this connection. Please try again.';
       return;
     }
-    finish(row);
+    finish({ ...row, status: 'connected' });
     await _discoverCustom(row.id, name);
   }
 

@@ -166,6 +166,18 @@ describe('Connectors: adding a custom server', () => {
     expect(sent[0].title + ' ' + sent[0].message).not.toMatch(/is now connected/i);
   });
 
+  it('still shows it as failed the next time the page is opened', async () => {
+    // The gateway leaves the saved row alone when the server was only not
+    // found, slow or down, so the row can't begin as connected.
+    discover.mockRejectedValueOnce(new Error('MCP server URL: could not look up the address'));
+    fillForm('My Tools Server', 'https://mpc.example.com');
+    await flush();
+    State.set('mcp_connections', [{ ...created[0], id: ID }]);
+    IntegrationsView.render(el);
+    expect(cardFor('My Tools Server').textContent).toContain('Could not be reached');
+    expect(el.querySelector('.integrations-stats')?.textContent || '').toContain('0 connected');
+  });
+
   it('shows a server that never answered as failed, until it answers', async () => {
     const connected = () => el.querySelector('.integrations-stats')?.textContent || '';
     discover.mockRejectedValueOnce(new Error('MCP server returned 400'));
