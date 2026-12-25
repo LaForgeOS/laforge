@@ -29,12 +29,13 @@ function fakeWorker(state) {
 }
 
 // A registration and container the test moves through a worker's life.
-function setup({ active = null, controller = null } = {}) {
+function setup({ active = null, controller = null, extra = {} } = {}) {
   const regListeners = {};
   const reg = {
     active, waiting: null, installing: null,
     update: vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
     addEventListener: (t, fn) => { regListeners[t] = fn; },
+    ...extra,
   };
   const container = {
     controller,
@@ -70,6 +71,21 @@ describe('a new service worker', () => {
     t.reg.installing = null; t.reg.waiting = next;
     next.to('installed');
     expect(t.prompt).toHaveBeenCalledWith(next);
+  });
+
+  // Chrome's twelve-hour wake-up was asked for first, and nothing used it: a
+  // page waiting for that answer missed an update found meanwhile.
+  it('is offered though another of the browser\'s services does not answer', async () => {
+    const old = fakeWorker('activated');
+    const asked = vi.fn(() => new Promise(() => {}));
+    t = setup({ active: old, controller: old, extra: { periodicSync: { register: asked } } });
+    await Promise.resolve();
+    const next = fakeWorker('installing');
+    t.reg.installing = next;
+    t.found();
+    next.to('installed');
+    expect(t.prompt).toHaveBeenCalledWith(next);
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('is not an update on a first visit, in the order the spec gives', async () => {

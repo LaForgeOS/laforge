@@ -275,28 +275,6 @@ self.addEventListener('fetch', e => {
   }
 });
 
-// Background sync — notify clients when back online
-self.addEventListener('sync', e => {
-  if (e.tag === 'nice-sync-queue') {
-    e.waitUntil(
-      self.clients.matchAll().then(clients => {
-        clients.forEach(client => client.postMessage({ type: 'SYNC_READY' }));
-      })
-    );
-  }
-});
-
-// Periodic background sync (12h interval)
-self.addEventListener('periodicsync', e => {
-  if (e.tag === 'nice-sync') {
-    e.waitUntil(
-      self.clients.matchAll().then(clients => {
-        clients.forEach(client => client.postMessage({ type: 'PERIODIC_SYNC' }));
-      })
-    );
-  }
-});
-
 // Push notification support (placeholder for future)
 self.addEventListener('push', e => {
   const data = e.data ? e.data.json() : { title: 'La Forge', body: 'New activity' };

@@ -2239,14 +2239,7 @@ const NICE = (() => {
     });
 
     navigator.serviceWorker.register('./sw.js')
-      .then(async (reg) => {
-        // Register periodic sync (12h interval)
-        if ('periodicSync' in reg) {
-          try {
-            await reg.periodicSync.register('nice-sync', { minInterval: 12 * 60 * 60 * 1000 });
-          } catch (e) { /* periodic sync not supported or permission denied */ }
-        }
-
+      .then((reg) => {
         // An update may already be waiting from a previous visit.
         if (reg.waiting && navigator.serviceWorker.controller) _promptSWUpdate(reg.waiting);
 
@@ -2273,13 +2266,6 @@ const NICE = (() => {
           if (document.hidden || Date.now() - looked < 60 * 60 * 1000) return;
           looked = Date.now();
           reg.update().catch(() => { /* offline: next time */ });
-        });
-
-        // Listen for SW messages
-        navigator.serviceWorker.addEventListener('message', (e) => {
-          if (e.data?.type === 'SYNC_READY' && typeof Notify !== 'undefined') {
-            Notify.send({ title: 'Back Online', message: 'Connection restored. Data synced.', type: 'system' });
-          }
         });
       })
       .catch(err => {
