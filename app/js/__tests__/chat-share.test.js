@@ -119,7 +119,10 @@ describe('SharedChatView', () => {
     expect(el.querySelector('.nc-bubble').textContent).toBe('<img src=x onerror=alert(1)>');
     expect(el.querySelector('img')).toBeNull();
     expect(el.querySelector('#nc-input')).toBeNull();
+    // Pressed twice, as on a double-click, it is still one copy.
     el.querySelector('[data-act="continue"]').click();
+    el.querySelector('[data-act="continue"]').click();
+    expect(ChatStore.chats()).toHaveLength(1);
     const [mine] = ChatStore.chats();
     expect(mine.title).toBe('<b>Plan</b>');
     expect(ChatStore.messages(mine.id).map(m => m.role + ':' + m.text)).toEqual(['user:<img src=x onerror=alert(1)>', 'assistant:Fine']);

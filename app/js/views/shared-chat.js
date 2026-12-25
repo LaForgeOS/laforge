@@ -45,9 +45,12 @@ const SharedChatView = (() => {
 
   /** Copies the shared chat into the reader's own chats and opens it. */
   function _continue() {
-    if (!_chat) return null;
-    const c = ChatStore.createChat({ title: _chat.title || '' });
-    for (const m of _chat.messages) ChatStore.addMessage(c.id, { role: m.role, text: m.text, model: m.model, files: m.files.map(name => ({ name })) });
+    // Once: the button is still there while the page changes.
+    const chat = _chat;
+    _chat = null;
+    if (!chat) return null;
+    const c = ChatStore.createChat({ title: chat.title || '' });
+    for (const m of chat.messages) ChatStore.addMessage(c.id, { role: m.role, text: m.text, model: m.model, files: m.files.map(name => ({ name })) });
     Router.navigate('#/chat/' + encodeURIComponent(c.id));
     return c;
   }
