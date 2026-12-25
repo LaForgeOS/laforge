@@ -188,6 +188,15 @@ describe('a turn', () => {
     expect(again.seen.errors).toEqual(['no-reply']);
   });
 
+  it('passes on why no reply came', async () => {
+    const onError = vi.fn();
+    begin({ ask: vi.fn(async () => ({ error: 'no-reply', detail: "You're offline." })), onError });
+    sr().onresult(said('hello'));
+    vi.advanceTimersByTime(VoiceEngine.SILENCE_MS);
+    await flush();
+    expect(onError).toHaveBeenCalledWith('no-reply', "You're offline.");
+  });
+
   it('passes on why the voice did not play, and still listens again', async () => {
     const { seen } = begin();
     sr().onresult(said('hello'));

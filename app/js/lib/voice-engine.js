@@ -17,10 +17,11 @@
      onHeard(text)    the user's words so far, as they come
      onSaid(text)     the reply, as it starts to be spoken
      onLevel(0..1)    the microphone's level, for a meter
-     onError(code)    'mic-blocked' | 'mic-missing' | 'speech-unreachable' | 'no-reply'
+     onError(code, detail)
+                      'mic-blocked' | 'mic-missing' | 'speech-unreachable' | 'no-reply'
                       | 'voice-credit' | 'voice-signed-out' | 'voice-blocked'
                       | 'voice-unavailable' | 'voice-cut'
-                      | whatever opts.ask reported as its error
+                      | whatever opts.ask reported as its error, with why (its detail)
      stopAsk()        called to abandon a reply being thought of
 
 ═══════════════════════════════════════════════════════════════════ */
@@ -67,7 +68,7 @@ const VoiceEngine = (() => {
     if (s.opts.onState) { try { s.opts.onState(next); } catch {} }
   }
 
-  const _tell = (s, fn, arg) => { if (_s === s && s.opts[fn]) { try { s.opts[fn](arg); } catch {} } };
+  const _tell = (s, fn, ...args) => { if (_s === s && s.opts[fn]) { try { s.opts[fn](...args); } catch {} } };
 
   /* ── Speaking text: what a voice can say ──
      `where` is where the whole reply can be read: beside the button that
@@ -252,7 +253,7 @@ const VoiceEngine = (() => {
     // Stopped, or interrupted while it thought: this reply is not spoken.
     if (_s !== s || s.turn !== turn || s.state !== 'thinking') return;
     if (!res || res.error || !String(res.text || '').trim()) {
-      _tell(s, 'onError', (res && res.error) || 'no-reply');
+      _tell(s, 'onError', (res && res.error) || 'no-reply', res && res.detail);
       _listen(s);
       return;
     }

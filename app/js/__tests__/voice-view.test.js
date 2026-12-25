@@ -453,6 +453,18 @@ describe('VoiceView, when a turn goes wrong', () => {
     expect(status().textContent).toMatch(/already on its way/);
   });
 
+  // It asked to hear it again whatever had happened: with no connection, a
+  // sign-in that had ended or no free messages left, it failed again.
+  it('gives the reason the chat gives', async () => {
+    await open();
+    engine.opts.onError('no-reply', "GPT-6 Luna and the others tried can't answer right now. Try again in a minute.");
+    engine.opts.onState('listening');
+    expect(status().textContent).toBe("GPT-6 Luna and the others tried can't answer right now. Try again in a minute.");
+    expect(status().classList.contains('is-problem')).toBe(true);
+    engine.opts.onError('no-reply', 'TypeError: x is not a function');
+    expect(status().textContent).toBe('No reply came back. Say it again.');
+  });
+
   it('puts listening back once the user speaks again', async () => {
     await open();
     fail('no-reply');

@@ -340,11 +340,13 @@ const VoiceView = (() => {
 
   let _fatal = false;   // an error that ended the conversation: its words stay up
   let _problem = false; // one the conversation carries on after: up until the user speaks
-  function _onError(code) {
+  function _onError(code, detail) {
     if (code === 'stopped') return; // the user spoke over it: nothing to say
     _fatal = code === 'mic-blocked' || code === 'mic-missing' || code === 'speech-unreachable';
     _problem = !_fatal;
-    _say(code === 'mic-blocked' ? _micBlocked() : (ERRORS[code] || ERRORS['no-reply']), true);
+    _say(code === 'mic-blocked' ? _micBlocked()
+      : code === 'no-reply' ? Utils.plainError(detail, ERRORS[code])
+      : (ERRORS[code] || ERRORS['no-reply']), true);
   }
 
   /* ── Choosing the voice ──
