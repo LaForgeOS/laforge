@@ -124,7 +124,8 @@ const PromptBuilder = (() => {
   /* ── Today's date as a single, model-friendly line ──
      ISO date + weekday gives the model a parsable anchor regardless of
      locale. Read live from new Date() so test mocks (vi.setSystemTime)
-     work without further plumbing. */
+     work without further plumbing. The time zone goes with it: a calendar
+     asks for one, and without it "at 12" was saved as 12:00 UTC. */
   function _todayLine() {
     var d = new Date();
     // Build the ISO date from LOCAL components so it agrees with the local
@@ -133,7 +134,12 @@ const PromptBuilder = (() => {
     // date already on Monday while the local weekday still read Sunday).
     var iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     var weekday = d.toLocaleDateString('en-US', { weekday: 'long' });
-    return 'Today is ' + iso + ' (' + weekday + '). Use this as the current date when reasoning about times, schedules, deadlines, or relative dates like "today", "this week", "yesterday".';
+    var ahead = -d.getTimezoneOffset(), away = Math.abs(ahead);
+    var offset = 'UTC' + (ahead < 0 ? '-' : '+') + String(Math.floor(away / 60)).padStart(2, '0') + ':' + String(away % 60).padStart(2, '0');
+    var zone = '';
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* the offset says enough */ }
+    return 'Today is ' + iso + ' (' + weekday + '). Use this as the current date when reasoning about times, schedules, deadlines, or relative dates like "today", "this week", "yesterday".'
+      + ' The user\'s time zone is ' + (zone ? zone + ' (' + offset + ')' : offset) + ': say times in it, and give it to a tool that asks for one.';
   }
 
   /* ── Extract best agent type string ── */
