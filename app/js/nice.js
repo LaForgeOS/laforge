@@ -859,7 +859,7 @@ const NICE = (() => {
       const phone = _isMobile();
       if (!e.target.closest('.side-link, .side-voice, .side-popover-item, .side-menu-id, .side-group-add[data-new="chat"]' + (phone ? ', [data-home-link]' : ''))) return;
       sidebar.classList.remove('open');
-      if (!phone) localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1');
+      if (!phone) { try { localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1'); } catch {} }
     });
   }
 
@@ -888,7 +888,7 @@ const NICE = (() => {
         sidebar.classList.toggle('open', open);
         if (!_isMobile()) {
           if (open) localStorage.removeItem(Utils.KEYS.sidebarCollapsed);
-          else localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1');
+          else { try { localStorage.setItem(Utils.KEYS.sidebarCollapsed, '1'); } catch {} }
         }
       });
       new MutationObserver(syncToggle).observe(sidebar, { attributes: true, attributeFilter: ['class'] });
@@ -2582,12 +2582,10 @@ const NICE = (() => {
     keys.forEach(k => { if (params[k]) captured[k] = params[k]; });
     if (!Object.keys(captured).length) return;
 
-    // First-touch: never overwrite
-    if (!localStorage.getItem(Utils.KEYS.utmFirst)) {
-      localStorage.setItem(Utils.KEYS.utmFirst, JSON.stringify(captured));
-    }
-    // Last-touch: always overwrite
-    localStorage.setItem(Utils.KEYS.utmLast, JSON.stringify(captured));
+    const keep = (key) => { try { localStorage.setItem(key, JSON.stringify(captured)); } catch { /* no room: the app starts all the same */ } };
+    // First-touch: never overwrite. Last-touch: always.
+    if (!localStorage.getItem(Utils.KEYS.utmFirst)) keep(Utils.KEYS.utmFirst);
+    keep(Utils.KEYS.utmLast);
   }
 
   /* ── Step 50: Pull-to-refresh ── */
