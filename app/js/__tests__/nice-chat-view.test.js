@@ -3471,6 +3471,34 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(document.querySelector('dialog.nc-details')).toBeNull();
   });
 
+  it('copies a reply from the button under it', async () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: '**Hello**' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Again' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'The model could not be reached.', status: 'error' });
+    mount('/chat/' + c.id, { id: c.id });
+    const [copy, ...more] = el.querySelectorAll('[data-act="copy-reply"]');
+    expect(more).toEqual([]); // what failed is nothing to copy
+    expect(copy.textContent).toBe('Copy');
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    copy.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeText).toHaveBeenCalledWith('**Hello**');
+    expect(copy.textContent).toBe('Copied');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(copy.textContent).toBe('Copy');
+    // Refused, it says so instead.
+    writeText.mockRejectedValue(new Error('no'));
+    copy.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(copy.textContent).toBe('Copy');
+    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'The reply could not be copied' }));
+  });
+
   it('names a reply\'s model quietly until another model answers', () => {
     const c = ChatStore.createChat({ model: 'grok-4-3' });
     for (const model of ['grok-4-3', 'grok-4-3', 'gemini-2-5-flash', 'gemini-2-5-flash']) ChatStore.addMessage(c.id, { role: 'assistant', text: 'x', model });

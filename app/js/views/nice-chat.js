@@ -1141,11 +1141,13 @@ const NiceChatView = (() => {
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p>${retry}`;
     else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md" dir="auto">${_md(m.text)}</div>` : ''}`;
     else body = `<div class="nc-md" dir="auto">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
-    // Read aloud, under a finished reply in words.
-    const done = !m.status || m.status === 'stopped';
-    const read = done && String(m.text || '').trim() && _canRead() ? _readActHTML(m) : '';
+    // Copy and Read aloud, under a finished reply in words. A narrow window
+    // has Copy in Details.
+    const said = (!m.status || m.status === 'stopped') && !!String(m.text || '').trim();
+    const copy = said ? `<button type="button" class="nc-msg-act" data-act="copy-reply" data-id="${_attr(m.id)}" title="Copy this reply">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button>` : '';
+    const read = said && _canRead() ? _readActHTML(m) : '';
     const more = pane || m.status === 'pending' ? '' : `<button type="button" class="nc-msg-act nc-msg-more" data-act="details" data-id="${_attr(m.id)}" aria-haspopup="dialog" aria-label="Details: model, tokens and cost" title="Details">${Utils.icon('more', 'icon-sm')}</button>`;
-    const acts = read || more ? `<div class="nc-msg-acts nc-reply-acts">${read}${more}</div>` : '';
+    const acts = copy || more ? `<div class="nc-msg-acts nc-reply-acts">${copy}${read}${more}</div>` : '';
     const used = pane ? [] : _usedRows(m);
     const state = m.status === 'pending' ? ' is-pending' + (used.some(u => u.state === 'live') ? ' is-asking' : '') : '';
     return `<div class="nc-msg nc-msg-assistant${state}" data-id="${_attr(m.id)}">${who}${steps}${_usedHTML(used)}${body}${acts}</div>`;
@@ -1227,16 +1229,13 @@ const NiceChatView = (() => {
       d.remove();
       _el?.querySelector(`.nc-msg[data-id="${CSS.escape(id)}"] [data-act="details"]`)?.focus({ preventScroll: true });
     });
-    d.addEventListener('click', async (e) => {
+    d.addEventListener('click', (e) => {
       // The dialog itself is what is pressed outside its sheet.
       const btn = e.target.closest('[data-do]');
       if (e.target === d || (btn && btn.dataset.do === 'close')) { d.close ? d.close() : _closeDetails(); return; }
       if (!btn) return;
       if (btn.dataset.do === 'read') { d.close?.(); _readAloud(chatId, id); return; }
-      try {
-        await navigator.clipboard.writeText(m.text);
-        btn.querySelector('span').textContent = 'Copied';
-      } catch { _tell('The reply could not be copied', 'Try again.'); }
+      _copyText(m.text, btn, 'reply');
     });
     document.body.appendChild(d);
     _details = d;
@@ -1468,16 +1467,27 @@ const NiceChatView = (() => {
     _paintArtifactState();
     if (ready) frame.contentWindow.postMessage({ type: 'nice-artifact', html: _artifactPage(_artifact) }, '*');
   }
-  async function _copyCode(chatId, msgId, i, btn) {
+  function _copyCode(chatId, msgId, i, btn) {
     const b = _blockOf(chatId, msgId, i);
-    if (!b) return;
+    if (b) _copyText(b.code, btn, 'code');
+  }
+  function _copyReply(chatId, id, btn) {
+    const m = ChatStore.messages(chatId).find(x => x.id === id);
+    if (m) _copyText(m.text, btn, 'reply');
+  }
+  /** Copies `text`; its button says so a moment. `what` names it if it can't be. */
+  async function _copyText(text, btn, what) {
     try {
-      await navigator.clipboard.writeText(b.code);
-      const label = btn && btn.querySelector('span');
-      if (label) { label.textContent = 'Copied'; setTimeout(() => { if (label.isConnected) label.textContent = 'Copy'; }, 1500); }
+      await navigator.clipboard.writeText(text);
     } catch {
-      _tell('The code could not be copied', 'Try again.');
+      _tell(`The ${what} could not be copied`, 'Try again.');
+      return;
     }
+    const label = btn && btn.querySelector('span');
+    if (!label || label.textContent === 'Copied') return;
+    const was = label.textContent;
+    label.textContent = 'Copied';
+    setTimeout(() => { if (label.isConnected) label.textContent = was; }, 1500);
   }
   const EXTS = { javascript: 'js', typescript: 'ts', python: 'py', bash: 'sh', shell: 'sh', markdown: 'md', yml: 'yaml' };
   function _downloadArtifact() {
@@ -2154,6 +2164,7 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'temp') _toggleTemp();
     else if (btn.dataset.act === 'connectors') { const more = btn.closest('#nc-menu') && _el.querySelector('#nc-more'); if (more) _setMenu(false); _toggleConnMenu(btn, more || null); }
     else if (btn.dataset.act === 'speak') _readAloud(chatId, btn.dataset.id);
+    else if (btn.dataset.act === 'copy-reply') _copyReply(chatId, btn.dataset.id, btn);
     else if (btn.dataset.act === 'details') _openDetails(chatId, btn.dataset.id);
     else if (btn.dataset.act === 'about') { const msg = btn.closest('.nc-msg'); _setAbout(msg, !msg.classList.contains('is-open')); }
     else if (btn.dataset.act === 'edit') _startEdit(_route.id, btn.dataset.id);

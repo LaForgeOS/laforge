@@ -9,6 +9,7 @@ import { SIZES, form, onlyAt } from './devices.js';
  *   - the preview of a page covers the screen, its name in sight and its
  *     buttons big enough for a thumb,
  *   - a quote in a reply has its bar,
+ *   - a reply's Copy is in its details, and under it in a wide window,
  *   - the chat's menu shows no keyboard letters,
  *   - Documentation has room for its text beside an open menu,
  *   - on a phone on its side, a list over the message box stays on the
@@ -108,6 +109,23 @@ test('a quote in a reply has its bar, and the menu no keyboard letters', async (
     for (const k of await page.locator('.nc-chat-menu .nc-menu-key').all()) await expect(k).toBeHidden();
   }
 });
+
+for (const size of ['phone', 'desktop']) {
+  test(`a reply can be copied, ${size}`, async ({ page }) => {
+    await start(page, size);
+    await chat(page, 'Hello');
+    const copy = page.locator('.nc-msg-assistant [data-act="copy-reply"]');
+    if (size === 'desktop') {
+      await page.hover('.nc-msg-assistant');
+      await expect(copy).toBeVisible();
+      await expect(page.locator('.nc-reply-acts')).toHaveCSS('opacity', '1');
+      return;
+    }
+    await page.locator('[data-act="details"]').click();
+    await expect(page.locator('dialog.nc-details [data-do="copy"]')).toBeVisible();
+    await expect(copy).toBeHidden();
+  });
+}
 
 test('Documentation has room for its text beside the menu', async ({ page }) => {
   await start(page, 'tablet');

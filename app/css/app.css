@@ -13146,7 +13146,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-msg-user:hover .nc-msg-acts, .nc-msg-acts:focus-within { opacity:1; }
 @media (hover:none) { .nc-msg-acts { opacity:1; } }
 .nc-thread.is-busy .nc-msg-acts { display:none; }
-/* Under a reply: Read aloud, on the left, shown the same way; kept in view while it reads. */
+/* Under a reply: Copy and Read aloud, on the left, shown the same way; kept in view while it reads. */
 .nc-reply-acts { justify-content:flex-start; margin-left:-6px; }
 .nc-msg-assistant:hover .nc-msg-acts, .nc-reply-acts:has([aria-pressed="true"]) { opacity:1; }
 .nc-msg-act[aria-pressed="true"] { color:var(--accent); }
@@ -13575,14 +13575,14 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-thread .monitor-quote > :is(p, ul, ol, pre, .nc-code, .monitor-table-wrap):not(:first-child) { margin-top:.9em; }
   .nc-thread .monitor-inline-code { border-color:transparent; background:var(--nc-fill); -webkit-box-decoration-break:clone; box-decoration-break:clone; }
   /* Under a reply: Read aloud and Details, as icons. An older reply keeps
-     Details alone, which has Read aloud in it, unless it is being read. */
+     Details alone, which has Copy and Read aloud in it, unless it is being read. */
   .nc-thread .nc-msg-acts { margin-top:4px; opacity:1; }
   .nc-thread .nc-reply-acts { margin-left:-13px; }
   .nc-thread .nc-msg-act { justify-content:center; min-width:44px; min-height:44px; padding:0; }
   .nc-thread .nc-reply-acts > .nc-msg-act > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .nc-thread .nc-reply-acts svg { width:18px; height:18px; }
   .nc-msg-more { display:inline-flex; }
-  .nc-thread .nc-msg:not(:last-child) [data-act="speak"][aria-pressed="false"] { display:none; }
+  .nc-thread :is([data-act="copy-reply"], .nc-msg:not(:last-child) [data-act="speak"][aria-pressed="false"]) { display:none; }
   /* Edit: there for the keyboard and a screen reader, shown once the message is pressed. */
   .nc-thread .nc-msg-user .nc-msg-act { padding:0 8px; font-size:var(--text-sm); }
   .nc-thread .nc-msg-user:not(.is-tapped, .nc-msg-editing) > .nc-msg-acts:not(:focus-within) { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); }
