@@ -776,6 +776,18 @@ describe('IntegrationsView cards follow the loaded connections', () => {
     expect(listCalls).toBe(0);
   });
 
+  it('says so on return from a sign-in that could not be saved, in its own words', async () => {
+    State.set('user', { id: 'u1' });
+    seed([]);
+    const before = window.location.hash;
+    window.location.hash = '#/connections?google_oauth_error=write_failed%3Agoogle-drive';
+    IntegrationsView.render(el());
+    expect(Notify.send.mock.calls.map(c => c[0])).toEqual([{ title: 'Connection failed', message: 'Could not finish connecting Google Workspace, please try again.', type: 'error' }]);
+    // Said once: drawn again, the page has it no more in its address.
+    expect(window.location.hash).toBe('#/connections');
+    window.location.hash = before;
+  });
+
   it('fetches again on return from a provider sign-in and shows the new row', async () => {
     State.set('user', { id: 'u1' });
     seed([]);

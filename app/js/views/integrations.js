@@ -63,6 +63,17 @@ const IntegrationsView = (() => {
   // can't open a second insert while the first is unconfirmed.
   const _connecting = new Set();
 
+  // Back from a provider whose sign-in could not be saved
+  // (?google_oauth_error=…). Any link can say so: only its name is used.
+  function _sayNotSaved() {
+    const [path, query] = window.location.hash.split('?');
+    const key = [...new URLSearchParams(query || '').keys()].find(k => k.endsWith('_error'));
+    const service = key && MCP_CATALOG.find(m => key.startsWith(m.id.replace(/-/g, '_') + '_'));
+    if (!service) return;
+    history.replaceState(null, '', path);
+    if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: `Could not finish connecting ${service.name}, please try again.`, type: 'error' });
+  }
+
   /* ── OAuth Return Handler ─────────────────────────────────────── */
   /* Lookup of `?<provider>_connected=true` params we may receive when
      the OAuth callback redirects back here. Adding a new provider is
@@ -121,6 +132,7 @@ const IntegrationsView = (() => {
   function render(el) {
     // Handle OAuth return redirect
     _handleOAuthReturn(el);
+    _sayNotSaved();
 
     // A fresh mount starts from the default toolbar, so the search and view
     // state match what the markup below shows.
