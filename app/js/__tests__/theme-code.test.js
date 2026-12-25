@@ -64,6 +64,13 @@ describe('the Styles file', () => {
     expect(css('.menu { background: rgba(255,255,255,.5) }')).toContain('background-color:#888888!important');
   });
 
+  it('takes letters no closer together than they can be read', () => {
+    expect(says('.menu { letter-spacing: -4px }')).toEqual(["1 -4px can't be used for letter-spacing."]);
+    expect(says('.menu { letter-spacing: -.2em }')).toEqual(["1 -.2em can't be used for letter-spacing."]);
+    expect(css('.heading { letter-spacing: -0.02em }')).toContain('letter-spacing:-0.02em!important');
+    expect(css('.menu { letter-spacing: 2px }')).toContain('letter-spacing:2px!important');
+  });
+
   it('puts new values into the text and leaves the rest as it was written', () => {
     const src = '/* mine */\n.theme {\n  --bg:#111111; /* night */\n}\n.menu { color: #fff }';
     const out = ThemeCode.withValues(src, [['--bg', '#222222', true], ['--accent', '#f2a65a', true], ['--text', '#fafafa', false]]);
@@ -195,6 +202,11 @@ describe('a theme with code', () => {
     expect(CustomThemes.problem(make({ css: '.prompt { background: #ffffff; color: #eeeeee }' }))).toBe('Words are hard to read on the prompt bar.');
     expect(CustomThemes.problem(make({ css: '.message { background: linear-gradient(#000, #fff) }' }))).toBe('Words are hard to read on the messages.');
     expect(CustomThemes.problem(make({ css: '.prompt { background: #222; color: #fff }' }))).toBe('');
+    // Every color of a ground counts, also when it lies on one with many.
+    const dark = (n) => Array(n).fill('#111').join(', ');
+    expect(CustomThemes.problem(make({ css: `.page { background: linear-gradient(${dark(24)}, #fff) }` }))).toBe('Words are hard to read on the page.');
+    expect(CustomThemes.problem(make({ css: `.page { background: linear-gradient(#000, #111, #222, #1a1a1a, #0b0b0b, #151515, #050505, #202020) }\n.reply { background: linear-gradient(rgba(0,0,0,.1), rgba(0,0,0,.2), rgba(0,0,0,.3), #fff) }` }))).toBe('Words are hard to read on the page.');
+    expect(says(`.page { background: linear-gradient(${dark(41)}) }`)).toEqual(["1 More than 40 colors can't be used for background."]);
     CustomThemes.save(make({ css: '.menu-item { color: rgba(255,255,255,.05) }' }));
     CustomThemes.use('my-harbor');
     expect(document.querySelector('.theme-keep')).not.toBeNull();

@@ -69,7 +69,8 @@ const ThemeCode = (() => {
   const STATES = { hover: ':hover', focus: ':focus-within', active: ':active' };
 
   /* ── What can be said of them ────────────────────────────────────
-     `px` is the longest length, so nothing grows over what is beside it. */
+     `px` is the longest length, so nothing grows over what is beside it, and
+     `least` the shortest: letters any closer lie on top of each other. */
   const LINE = ['solid', 'dashed', 'dotted', 'double', 'none'];
   const PLACE = ['to', 'at', 'top', 'right', 'bottom', 'left', 'center', 'circle', 'ellipse', 'closest-side', 'farthest-side', 'closest-corner', 'farthest-corner'];
   const _side = (px, words) => Object.fromEntries(['top', 'right', 'bottom', 'left'].map(s => ['border-' + s, { px, words, color: true }]));
@@ -86,10 +87,12 @@ const ThemeCode = (() => {
     'box-shadow': { color: true, px: 60, words: ['inset', 'none'] },
     'font-weight': { plain: true, words: ['normal', 'bold'] },
     'font-style': { words: ['normal', 'italic'] },
-    'letter-spacing': { px: 4, words: ['normal'] },
+    'letter-spacing': { px: 4, least: -0.5, words: ['normal'] },
     'text-transform': { words: ['none', 'uppercase', 'lowercase', 'capitalize'] },
     'text-decoration': { words: ['none', 'underline'] },
   };
+  // How many colors one value may have. Each is looked at (pairs).
+  const COLORS_MAX = 40;
   const GRADIENTS = ['linear-gradient', 'radial-gradient', 'conic-gradient', 'repeating-linear-gradient', 'repeating-radial-gradient', 'repeating-conic-gradient'];
   const NAMED = { white: '#ffffff', black: '#000000', transparent: 'rgba(0,0,0,0)' };
   const TOKEN = /\s*(?:(#[0-9a-f]+)|(rgba?\([\d\s.,%/]*\))|var\(\s*(--[\w-]+)\s*\)|([a-z-]+)\(|(-?(?:\d+\.?\d*|\.\d+))(px|em|rem|%|deg)?(?![\w.%])|([a-z][a-z-]*)|([,)/]))/iy;
@@ -127,7 +130,7 @@ const ThemeCode = (() => {
       } else if (num !== undefined) {
         const n = Math.abs(+num), u = (unit || '').toLowerCase();
         if (rule.plain) { if (u || n < 100 || n > 900) return bad; }
-        else if (!rule.px || (!u && n) || (u === 'px' && n > rule.px) || (/^r?em$/.test(u) && n * 16 > rule.px) || (u === '%' && (n > 100 || !/^(background|border-radius)$/.test(prop))) || (u === 'deg' && !depth)) return bad;
+        else if (!rule.px || (!u && n) || (u === 'px' && n > rule.px) || (/^r?em$/.test(u) && n * 16 > rule.px) || +num * (u === 'px' ? 1 : 16) < rule.least || (u === '%' && (n > 100 || !/^(background|border-radius)$/.test(prop))) || (u === 'deg' && !depth)) return bad;
         out.push({ gap, raw: num + u });
       } else if (word) {
         const w = word.toLowerCase();
@@ -141,6 +144,7 @@ const ThemeCode = (() => {
       }
     }
     if (depth || !out.length) return { bad: _short(said) || 'nothing' };
+    if (out.filter(p => p.color || p.use).length > COLORS_MAX) return { bad: `More than ${COLORS_MAX} colors` };
     return { pieces: out };
   }
 
@@ -272,7 +276,7 @@ const ThemeCode = (() => {
       const under = isOpen(part, state) ? [base.open] : p.on ? ground(p.on, '') : [base[p.ground]];
       const inset = of(part, state, ['box-shadow']);
       const shade = inset && inset[1].some(x => x.raw === 'inset') ? colorsIn(inset) : [];
-      return [...(own.length ? own.flatMap(c => _over(c, under)) : under), ...shade.flatMap(c => _over(c, under))].slice(0, 24);
+      return _few([...(own.length ? own.flatMap(c => _over(c, under)) : under), ...shade.flatMap(c => _over(c, under))]);
     };
     const touched = [...new Set(rules.map(r => r.part))];
     const all = Object.keys(PARTS).filter(k => touched.includes(k) || (PARTS[k].on && touched.some(t => t === PARTS[k].on || PARTS[PARTS[k].on].on === t)));
@@ -281,6 +285,9 @@ const ThemeCode = (() => {
       return { part, grounds, inks: _over(ink, grounds) };
     }));
   }
+  // Colors laid over colors are soon thousands. Only how light each is tells
+  // whether words show on it, so of many one of each lightness will do.
+  const _few = (list) => list.length < 25 ? list : [...new Map(list.map(c => [Math.round(CustomThemes.contrast(c, '#000000') * 20), c])).values()];
   const _over = (c, under) => {
     const m = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(c);
     if (!m) return [c];
