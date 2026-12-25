@@ -422,6 +422,12 @@ const Utils = (() => {
   // 2 for that press, 3 for one as quick after it, and 0 for a first.
   const secondPress = (e) => (e === _second ? _press.n : 0);
 
+  // Whether the last thing pressed was a key. Safari and Firefox frame what a
+  // script focuses after a click as well, unless told not to (focusVisible).
+  let _key = false;
+  if (typeof document !== 'undefined') for (const on of ['keydown', 'pointerdown']) document.addEventListener(on, () => { _key = on === 'keydown'; }, true);
+  const byKey = () => _key;
+
   /* A dialog keeps the keyboard while it is up. Focus moves into the box,
      Tab and Shift+Tab stay inside it, Escape asks it to close, and when it
      closes focus goes back to whatever had it before. Returns the function
@@ -622,5 +628,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, growBox, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, toDisk, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, secondPress, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, growBox, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, toDisk, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, secondPress, byKey, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
 })();

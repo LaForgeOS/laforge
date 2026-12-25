@@ -542,6 +542,19 @@ describe('VoiceView, its controls', () => {
     expect(VoiceEngine.interrupt).toHaveBeenCalled();
   });
 
+  it('draws a frame round the stage for a key, not for a click or a tap', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    const asked = () => focus.mock.calls[focus.mock.contexts.findLastIndex(c => c.id === 'voice-stage')][0];
+    try {
+      document.dispatchEvent(new Event('pointerdown'));
+      await open();
+      expect(asked()).toEqual({ preventScroll: true, focusVisible: false });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await open();
+      expect(asked()).toEqual({ preventScroll: true });
+    } finally { focus.mockRestore(); }
+  });
+
   it('leaves the focus alone in a page just opened by its address', async () => {
     Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: false } });
     try {

@@ -15,6 +15,7 @@ import { SIZES, onlyAt } from './devices.js';
  *   - a turn that goes wrong says why, and keeps saying it while it listens,
  *   - on a phone, the centerpiece goes with the page when the menu slides it,
  *   - on a phone on its side, the controls are still on screen,
+ *   - a click or a tap on Voice frames nothing, a key frames the stage,
  *   - nothing on the page throws.
  */
 
@@ -139,6 +140,26 @@ for (const [size, device] of Object.entries(SIZES)) {
     });
   });
 }
+
+test('a click or a tap on Voice frames nothing, a key frames the stage', async ({ page }) => {
+  await openVoice(page);
+  const stage = () => page.evaluate(() => { const s = document.getElementById('voice-stage'); return { focused: document.activeElement === s, framed: s.matches(':focus-visible') }; });
+  // The sidebar starts closed on a phone, and closes at every size once something in it is picked.
+  const link = page.locator('#side-ships .side-voice');
+  const sidebar = async () => {
+    if (!await page.evaluate(() => document.getElementById('app-sidebar').classList.contains('open'))) await page.locator('#mobile-sidebar-toggle, #app-float-toggle').filter({ visible: true }).click();
+    await expect(link).toBeVisible();
+  };
+  await sidebar();
+  await link.click();
+  await expect(page.locator('.voice-view')).toBeVisible();
+  await expect.poll(stage).toEqual({ focused: true, framed: false });
+  await go(page, '#/');
+  await sidebar();
+  await link.press('Enter');
+  await expect(page.locator('.voice-view')).toBeVisible();
+  await expect.poll(stage).toEqual({ focused: true, framed: true });
+});
 
 test.describe('voice screen, a phone on its side', () => {
   test.use(SIZES.phone);
