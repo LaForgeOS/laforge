@@ -66,6 +66,19 @@ describe('DataIO', () => {
     } finally { delete window.NiceDesktop; save.mockRestore(); note.mockRestore(); }
   });
 
+  it('says the data was imported, titled as an export is', async () => {
+    const note = vi.spyOn(Notify, 'send').mockImplementation(() => {});
+    const reload = DataIO._reload, confirm = globalThis.Confirm;
+    try {
+      globalThis.Confirm = { ask: async () => true };
+      await new Promise((done) => {
+        DataIO._reload = done;
+        DataIO.importData(new File([JSON.stringify({ version: '1.0', localStorage: { 'ns-theme': 'matrix' } })], 'x.json'));
+      });
+      expect(note.mock.calls.map(([n]) => n.title)).toEqual(['Data imported']);
+    } finally { DataIO._reload = reload; globalThis.Confirm = confirm; note.mockRestore(); }
+  });
+
   it('leaves Code\'s saved conversations and drafts, and unsent chat text, out of an export', async () => {
     localStorage.setItem(Utils.KEYS.codeSessions, '{"v":1,"folders":{"/Users/me/project":[]}}');
     localStorage.setItem(Utils.KEYS.codeDrafts, '{"/Users/me/project":{"text":"half typed","at":1}}');
