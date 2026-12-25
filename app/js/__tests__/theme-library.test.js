@@ -308,6 +308,29 @@ describe('accepting them', () => {
     expect($('.themes-none').textContent).toBe('No themes are waiting.');
   });
 
+  it('lists one that is no theme it can show, to be declined', async () => {
+    const dusk = db.library_themes_waiting()[0], more = [
+      { id: 'w2', no: 112, made_by: 'Bo', theme: { name: 'Odd <b>', base: 'nowhere' }, sent_at: at + '2' },
+      { id: 'w3', no: null, made_by: 'Bo', theme: { base: 'nowhere' }, sent_at: at + '3' },
+    ];
+    let rows = [dusk, ...more];
+    db.library_themes_waiting = () => rows;
+    await open('waiting');
+    const said = () => [...el.querySelectorAll('.themes-away li')].map(li => li.textContent.replace(/\s+/g, ' ').trim());
+    expect(said()).toEqual(['Odd <b> by BoDecline', 'No name by BoDecline']);
+    expect([el.querySelectorAll('.tcg').length, el.querySelector('[data-tab-to="waiting"]').textContent]).toEqual([1, 'Waiting 3']);
+    db.library_theme_decide = ({ p_id }) => { rows = rows.filter(r => r.id !== p_id); return null; };
+    $('.themes-away button').click();
+    await tick(12);
+    expect(calls.filter(c => c[0] === 'library_theme_decide').at(-1)[1]).toEqual({ p_id: 'w2', p_sent_at: at + '2', p_accept: false, p_note: 'It could not be read' });
+    expect(Confirm.ask).not.toHaveBeenCalled();
+    expect([said(), document.activeElement.textContent, el.querySelector('[data-tab-to="waiting"]').textContent]).toEqual([['No name by BoDecline'], 'Decline', 'Waiting 2']);
+    // With only such ones waiting, the page does not say that none are.
+    rows = [more[1]];
+    await open('waiting');
+    expect([said().length, $('.themes-none').hidden]).toEqual([1, true]);
+  });
+
   it('declines with a note, and keeps the window when that fails', async () => {
     await open('waiting');
     $('[data-look]').click();

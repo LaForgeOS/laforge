@@ -129,8 +129,11 @@ const ThemesView = (() => {
     // The library doesn't wait for what the user shared.
     if (!had && _tab === 'library') now.asked = ThemeLibrary.away().then((rows) => { now.away = rows; const box = _shelf === now && el.querySelector('.themes-away'); if (box) box.innerHTML = _awayRows(); }, () => { /* next time */ });
     try {
-      if (_tab === 'waiting') now.list = await ThemeLibrary.waiting();
-      else {
+      if (_tab === 'waiting') {
+        const all = await ThemeLibrary.waiting();
+        now.away = all.filter(r => r.unreadable);
+        now.list = all.filter(r => !r.unreadable);
+      } else {
         const next = await ThemeLibrary.page(_query, had ? had.before : 0);
         now.list = now.list.concat(next.list);
         now.before = next.before;
@@ -142,7 +145,7 @@ const ThemesView = (() => {
       if (had) now.before = had.before;
     }
     if (_shelf !== now) return;
-    if (_tab === 'waiting' && now.state === 'here' && _admin) _admin.count = now.list.length;
+    if (_tab === 'waiting' && now.state === 'here' && _admin) _admin.count = now.list.length + now.away.length;
     now.list.forEach(e => { const f = e.built.ownFonts['--font-h']; if (f) Font.load(f).catch(() => { /* its fallback stands in */ }); });
     const from = had ? had.list.length : -1;
     _draw(el);
@@ -154,9 +157,9 @@ const ThemesView = (() => {
   // Under the library's cards: what there is to say, and the next ones.
   function _shelfEnd() {
     if (!_shelf) return '';
-    const { state, list, before, said } = _shelf;
+    const { state, list, before, said, away } = _shelf;
     const say = state === 'loading' ? 'Getting the themes…' : state === 'failed' ? said : list.length ? ''
-      : _query.trim() ? `No theme matches \u201c${_query.trim()}\u201d.` : _tab === 'waiting' ? 'No themes are waiting.' : 'No themes here yet. Yours could be the first.';
+      : _query.trim() ? `No theme matches \u201c${_query.trim()}\u201d.` : _tab === 'waiting' ? (away.length ? '' : 'No themes are waiting.') : 'No themes here yet. Yours could be the first.';
     const btn = state === 'failed' ? '<button type="button" class="te-pill" data-shelf="again">Try again</button>'
       : before ? `<button type="button" class="te-pill" data-shelf="more"${state === 'more' ? ' disabled' : ''}>${state === 'more' ? 'Getting more…' : 'Show more'}</button>` : '';
     return `<p class="themes-none" role="status"${say ? '' : ' hidden'}>${_esc(say)}</p>${btn}`;
@@ -164,21 +167,23 @@ const ThemesView = (() => {
   function _paintMore(el) { const end = el.querySelector('.themes-end'); if (end) end.innerHTML = _shelfEnd(); }
 
   // Above them: what the user shared and has no theme for here. The Theme
-  // Editor, where the rest are taken out, can't open these.
+  // Editor, where the rest are taken out, can't open these. Above those that
+  // wait: any that is no theme the app can show.
   function _awayRows() {
     const rows = (_shelf && _shelf.away) || [];
-    const row = ({ id, name, no, state, note }) => {
+    const row = ({ id, name, no, state, note, by, unreadable }) => {
+      if (unreadable) return `<li><p>${_esc(name)}${by ? ` <small>by ${_esc(by)}</small>` : ''}</p><button type="button" class="te-pill" data-away="${_attr(id)}" aria-label="Decline ${_attr(name)}">Decline</button></li>`;
       const say = no ? 'Take it out' : state === 'waiting' ? 'Take it back' : 'Forget it';
       return `<li><p>${_esc(name)} <small>${no ? '#' + no : state === 'waiting' ? 'Waiting' : `Not accepted${note ? `: ${_esc(note)}` : ''}`}</small></p><button type="button" class="te-pill" data-away="${_attr(id)}" aria-label="${say}, ${_attr(name)}">${say}</button></li>`;
     };
-    return rows.length ? `<h2>Yours, not on this device</h2><ul>${rows.map(row).join('')}</ul>` : '';
+    return rows.length ? `<h2>${_tab === 'waiting' ? 'Can\'t be shown' : 'Yours, not on this device'}</h2><ul>${rows.map(row).join('')}</ul>` : '';
   }
   async function _takeOut(el, b) {
     const now = _shelf, row = now && now.away.find(r => r.id === b.dataset.away);
     if (!row) return;
     if (row.no && !await Confirm.ask({ title: `Take #${row.no} out of the library?`, message: 'Its number goes with it. People who added it keep their copy.', confirm: 'Take it out', danger: true })) return;
     b.disabled = true;
-    try { await ThemeLibrary.unshare(row.id); } catch (err) {
+    try { await (row.unreadable ? ThemeLibrary.decide(row, false, 'It could not be read') : ThemeLibrary.unshare(row.id)); } catch (err) {
       b.disabled = false;
       Notify.toast('Nothing changed', err.message);
       return;
@@ -187,7 +192,7 @@ const ThemesView = (() => {
     await _load(el);
     await (_shelf && _shelf.asked);
     // The button is gone: the keyboard goes to the next one.
-    (el.querySelector('[data-away]') || el.querySelector('[data-tab-to="library"]'))?.focus({ preventScroll: true });
+    (el.querySelector('[data-away]') || el.querySelector(`[data-tab-to="${_tab}"]`))?.focus({ preventScroll: true });
   }
 
   function _draw(el) {
@@ -206,7 +211,7 @@ const ThemesView = (() => {
     el.innerHTML = `
       <div class="themes-wrap">
         ${_tabs()}
-        ${_tab === 'library' ? `<div class="themes-away">${_awayRows()}</div>` : ''}
+        ${shared ? `<div class="themes-away">${_awayRows()}</div>` : ''}
         ${!deck.length ? '' : _view === 'card' ? `<div class="tcg-one">${themes}${step(-1, 'Previous theme')}${step(1, 'Next theme')}</div>` : themes}
         ${shared ? `<div class="themes-end">${_shelfEnd()}</div>` : '<p class="themes-none" role="status" hidden></p>'}
       </div>`;
