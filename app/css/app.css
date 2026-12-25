@@ -12286,7 +12286,7 @@ body.preview-active .nice-ai {
    most themes, and the thread's text would show through the button. */
 .code-latest:hover { background-image:linear-gradient(var(--tint, var(--surface)), var(--tint, var(--surface))); }
 .code-latest:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.code-thread-empty { margin:auto; max-width:360px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
+.code-thread-empty { margin:auto; max-width:360px; text-align:center; text-wrap:balance; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
 .code-msg { max-width:760px; color:var(--text); font-size:var(--text-base); line-height:var(--lh-base); overflow-wrap:anywhere; }
 .code-msg pre { overflow-x:auto; }
 .code-msg :is(ol, ul) { padding-inline-start:1.5em; }
@@ -12341,14 +12341,14 @@ body.preview-active .nice-ai {
   max-width:760px; padding:12px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) * 1.2);
   background:var(--bg); color:var(--text); font-size:var(--text-sm);
 }
-.code-ask-q { display:flex; align-items:center; gap:8px; font-weight:var(--fw-medium); overflow-wrap:anywhere; }
+.code-ask-q { display:flex; align-items:center; gap:8px; font-weight:var(--fw-medium); overflow-wrap:anywhere; text-wrap:balance; }
 .code-ask-q code { font-family:var(--font-m); }
 .code-ask-note { margin:6px 0 0; color:var(--text-muted); font-size:var(--text-xs); }
 .code-diff-add, .code-plus { color:var(--diff-add, var(--color-success, var(--text))); }
 .code-diff-del, .code-minus { color:var(--diff-del, var(--color-error, var(--text-muted))); }
 /* Lines an edit leaves as they are: there to place the change, not to read. */
 .code-diff-same, .code-diff-gap { color:var(--text-muted); opacity:.7; }
-.code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; text-wrap:balance; }
 
 /* The agent's task list, between the thread and the prompt. The box is
    the scroller: it takes at most 40% of the chat column and shrinks before
@@ -12373,7 +12373,7 @@ body.preview-active .nice-ai {
 /* The task in hand, in the summary line of a folded list. */
 .code-tasks-now { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); text-align:right; }
 .code-tasks-box[open] .code-tasks-now { display:none; }
-.code-tasks-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0 14px 10px; list-style:none; }
+.code-tasks-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0 14px 10px; list-style:none; text-wrap:pretty; }
 .code-tasks-foot { display:flex; justify-content:flex-end; padding:0 10px 8px; }
 .code-tasks-clear {
   padding:3px 8px; border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
@@ -12460,7 +12460,7 @@ body.preview-active .nice-ai {
 .mode-menu-tick { width:14px; height:14px; }
 .mode-menu-text { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
 .mode-menu-name { display:inline-flex; align-items:center; gap:6px; font-weight:var(--fw-medium); }
-.mode-menu-note { color:var(--text-muted); font-size:var(--text-xs); }
+.mode-menu-note { color:var(--text-muted); font-size:var(--text-xs); text-wrap:balance; }
 .mode-menu-key {
   flex-shrink:0; min-width:18px; padding:0 4px; border-radius:calc(var(--radius) - 2px); background:var(--tint, var(--surface));
   color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-2xs); line-height:var(--lh-base); text-align:center;
@@ -12526,7 +12526,7 @@ body.preview-active .nice-ai {
 .code-tree-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .code-tree-row .icon { width:14px; height:14px; flex-shrink:0; color:var(--text-muted); }
 .code-tree-err,
-.code-tree-more { padding:8px 12px 8px calc(12px + min(var(--depth, 0), 12) * 14px); color:var(--text-muted); font-size:var(--text-sm); }
+.code-tree-more { padding:8px 12px 8px calc(12px + min(var(--depth, 0), 12) * 14px); color:var(--text-muted); font-size:var(--text-sm); text-wrap:pretty; }
 .code-tree-foot {
   position:sticky; bottom:0; flex-shrink:0; display:flex; align-items:center; height:var(--code-tree-foot-h);
   padding:0 12px; border-top:1px solid var(--border); background:var(--bg2);

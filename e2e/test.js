@@ -42,3 +42,23 @@ export const faults = async (page, where) => {
 };
 
 export { expect };
+
+/** The last words standing alone under a line of text, in what `selector` finds
+    with more than `few` words. */
+export const alone = (page, selector, few = 3) => page.evaluate(([sel, few]) => {
+  const found = [], range = document.createRange();
+  for (const el of document.querySelectorAll(sel)) {
+    if (!el.checkVisibility()) continue;
+    const tops = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      for (const m of n.textContent.matchAll(/\S+/g)) {
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        tops.push(Math.round(range.getClientRects()[0].bottom));
+      }
+    }
+    const last = tops.filter(t => Math.abs(t - tops.at(-1)) < 5).length;
+    if (last === 1 && tops.length > few) found.push(el.textContent.trim().replace(/\s+/g, ' '));
+  }
+  return found;
+}, [selector, few]);

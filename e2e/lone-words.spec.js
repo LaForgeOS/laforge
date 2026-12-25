@@ -1,4 +1,4 @@
-import { test, expect } from './test.js';
+import { test, expect, alone } from './test.js';
 
 /**
  * Where a price wraps, its last line holds more than one word: in the Credit
@@ -6,26 +6,6 @@ import { test, expect } from './test.js';
  * a note under a reply, and the small print of the Credit page, Settings,
  * Models and Usage.
  */
-
-/** The last words standing alone under a line of text, in what `selector` finds
-    with more than `few` words. */
-const alone = (page, selector, few = 3) => page.evaluate(([sel, few]) => {
-  const found = [], range = document.createRange();
-  for (const el of document.querySelectorAll(sel)) {
-    if (!el.checkVisibility()) continue;
-    const tops = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      for (const m of n.textContent.matchAll(/\S+/g)) {
-        range.setStart(n, m.index);
-        range.setEnd(n, m.index + m[0].length);
-        tops.push(Math.round(range.getClientRects()[0].bottom));
-      }
-    }
-    const last = tops.filter(t => Math.abs(t - tops.at(-1)) < 5).length;
-    if (last === 1 && tops.length > few) found.push(el.textContent.trim().replace(/\s+/g, ' '));
-  }
-  return found;
-}, [selector, few]);
 
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co\//, (route) => route.abort());

@@ -1,4 +1,4 @@
-import { test, expect, setTheme, faults } from './test.js';
+import { test, expect, setTheme, faults, alone } from './test.js';
 import { chromiumOnly } from './devices.js';
 
 // Code runs only in the desktop app, which is Chromium (Electron), in a
@@ -809,6 +809,28 @@ test.describe('Code layout', () => {
     await expect(page.locator('#code-thread')).toContainText('Stopping here.');
     await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
   });
+});
+
+test("no word stands alone in Code's own notes", async ({ page }) => {
+  await openCode(page, { width: 1180, height: 800 });
+  await page.addStyleTag({ content: '.code-thread-empty { max-width:var(--at, 360px) !important; }' });
+  for (const at of [180, 220, 260, 300, 340, 360]) {
+    await page.evaluate((w) => document.documentElement.style.setProperty('--at', w + 'px'), at);
+    expect(await alone(page, '.code-thread-empty'), `${at}px`).toEqual([]);
+  }
+  await page.getByRole('button', { name: /^Permission mode:/ }).click();
+  await expect(page.locator('.mode-menu-note').first()).toBeVisible();
+  expect(await alone(page, '.mode-menu-note')).toEqual([]);
+  await page.keyboard.press('Escape');
+  await page.locator('#code-tab-diff').click();
+  await expect(page.locator('.code-tree-err').first()).toBeVisible();
+  for (const width of [800, 900, 1024, 1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const at of [13, 14, 15]) {
+      await page.evaluate((px) => { document.querySelector('.code-tree-err').style.fontSize = px + 'px'; }, at);
+      expect(await alone(page, '.code-tree-err'), `Diff in a ${width}px window, ${at}px letters`).toEqual([]);
+    }
+  }
 });
 
 // 16-BIT sets the words of a page larger than the terminal's: only the top
