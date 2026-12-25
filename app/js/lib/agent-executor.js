@@ -447,6 +447,7 @@ const AgentExecutor = (() => {
           { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped }
         );
       } catch (err) {
+        if (err && err.call) calls.push(err.call);
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         // The calls before this one were made (and charged): they go back too.
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), calls };
@@ -1259,10 +1260,13 @@ const AgentExecutor = (() => {
         // body.error can be a nested object ({message, code, details}) when an
         // upstream provider error gets forwarded as-is. `new Error(obj)` would
         // coerce that to literal '[object Object]' — flatten it first.
-        throw new Error(_coerceErrorMessage(body && body.error)
+        const err = new Error(_coerceErrorMessage(body && body.error)
           || (typeof error === 'string' ? error : null)
           || _coerceErrorMessage(error && error.message)
           || 'Edge function error');
+        // One that broke part way was charged for what it wrote.
+        if (error.cost) err.call = { model: prevModel, downgraded: false, cost: error.cost };
+        throw err;
       }
       if (!data || data.error) throw new Error(data?.error || 'Empty response');
 
@@ -1402,7 +1406,8 @@ const AgentExecutor = (() => {
      (an error event, a broken read, after text or before any) comes back
      as a final error, never retried or handed to a fallback: each new
      attempt would be charged again. A reply cut off part way is an error
-     too, not a finished reply. */
+     too, not a finished reply, and so is one that ends with no
+     message_stop: the provider broke off. */
   const FIRST_READ_MS = 1500;
   // After Stop, how long to look for the charge nice-ai writes when it
   // settles the stopped reply (ms between reads, about 4.5s in all).
@@ -1472,7 +1477,7 @@ const AgentExecutor = (() => {
     const stopTimer = shouldStop ? setInterval(() => {
       if (!stopped && ((firstDone && (sawEvent || !buf)) || Date.now() - t0 > FIRST_READ_MS) && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
     }, 250) : null;
-    const final = (message) => ({ data: null, error: { message, final: true } });
+    const final = (message) => ({ data: null, error: { message, final: true, ...(meta.cost ? { cost: meta.cost } : {}) } });
     let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null;
     const meta = {};
     const handle = (raw) => {
@@ -1558,8 +1563,8 @@ const AgentExecutor = (() => {
       }
     } else if (failure) {
       return final(text ? `The reply was cut off: ${failure}` : failure);
-    } else if (!ended && !text) {
-      return final('The model sent back an empty reply.');
+    } else if (!ended) {
+      return final(text ? 'The reply was cut off before it finished.' : 'The model sent back an empty reply.');
     }
     return {
       data: {
