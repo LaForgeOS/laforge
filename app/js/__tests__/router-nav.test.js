@@ -216,6 +216,68 @@ describe('Router.syncNav', () => {
   });
 });
 
+// A theme change draws the page again, also when the system turns dark by
+// itself: whoever was typing was left with the keyboard on nothing.
+describe('Router and the keyboard', () => {
+  RealRouter.on('/form', { title: 'Form', render: (el) => { el.innerHTML = '<textarea id="box">Half a sentence</textarea><button id="go">Go</button><input type="checkbox" id="on">'; } });
+  let host, reduced;
+  const at = () => document.activeElement.id || document.activeElement.tagName;
+  beforeEach(() => {
+    reduced = true;
+    window.matchMedia = () => ({ matches: reduced, addEventListener() {}, removeEventListener() {} });
+    host = document.createElement('main');
+    host.id = 'page';
+    document.body.appendChild(host);
+    history.replaceState(null, '', '#/form');
+    RealRouter.init(host);
+  });
+
+  it('keeps it where it was when the page is drawn again, the cursor in the box too', () => {
+    const box = document.getElementById('box');
+    box.focus();
+    box.setSelectionRange(5, 6);
+    RealRouter.refresh();
+    const now = document.getElementById('box');
+    expect(now).not.toBe(box);
+    expect(document.activeElement).toBe(now);
+    expect([now.selectionStart, now.selectionEnd]).toEqual([5, 6]);
+    for (const id of ['go', 'on']) {
+      document.getElementById(id).focus();
+      RealRouter.refresh();
+      expect(at()).toBe(id);
+    }
+  });
+
+  it('does so after the fade, and takes it from nothing it has gone to since', () => {
+    vi.useFakeTimers();
+    const other = document.body.appendChild(document.createElement('button'));
+    other.id = 'other';
+    try {
+      reduced = false;
+      document.getElementById('go').focus();
+      RealRouter.refresh();
+      vi.advanceTimersByTime(500);
+      expect(at()).toBe('go');
+      RealRouter.refresh();
+      other.focus();
+      vi.advanceTimersByTime(500);
+      expect(at()).toBe('other');
+      // Another page is not this one drawn again.
+      document.getElementById('go').focus();
+      history.replaceState(null, '', '#/fine');
+      window.dispatchEvent(new Event('hashchange'));
+      vi.advanceTimersByTime(500);
+      expect(at()).toBe('BODY');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('puts it on the page as a whole when asked to', () => {
+    RealRouter.focusPage();
+    expect(at()).toBe('page');
+    expect(host.tabIndex).toBe(-1);
+  });
+});
+
 describe('Router page header', () => {
   const chatView = { title: 'Chat', ownHead: true, render: (el) => { el.innerHTML = '<p>chat</p>'; } };
   const modelsView = { title: 'Models', render: (el) => {

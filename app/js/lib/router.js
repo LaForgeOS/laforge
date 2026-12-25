@@ -11,6 +11,7 @@
  * @property {function(): Object.<string,string>} query — Parse query params from window.location.search
  * @property {function(): Object.<string,string>} hashQuery — Parse query params after the hash path
  * @property {function(HTMLElement): void} init — Start the router, rendering into the given container element
+ * @property {function(): void} focusPage — Put the keyboard on the page as a whole
  * @property {function(): ?Object} drawn — The view the router has drawn (null while a swap is on its way)
  */
 
@@ -110,8 +111,23 @@ const Router = (() => {
 
   let _swapTimer = 0; // the animated swap still waiting to draw the last route
 
-  /* Render the matched view (or the not-found page) */
-  function _render() {
+  /* Where the keyboard is on the page, as a call that puts it back once the
+     page is drawn again: the control with that id, and the cursor in it. */
+  function _place() {
+    const on = document.activeElement;
+    if (!on || !on.id || !_el.contains(on)) return () => {};
+    const { id, selectionStart: from, selectionEnd: to } = on;
+    return () => {
+      const now = document.activeElement === document.body && document.getElementById(id);
+      if (!now) return;
+      now.focus({ preventScroll: true });
+      if (typeof from === 'number' && now.setSelectionRange) now.setSelectionRange(from, to);
+    };
+  }
+
+  /* Render the matched view (or the not-found page). `again` is the page
+     that is up drawn once more. */
+  function _render(again) {
     const p = path();
     const match = _match(p);
     const view = match ? match.view : _notFound(p);
@@ -164,22 +180,24 @@ const Router = (() => {
 
     if (reducedMotion || !hasContent || !match) {
       // Instant swap (first render, reduced motion, or the not-found page)
+      const back = again ? _place() : null;
       _el.innerHTML = '';
       _el.scrollTop = 0;
       _currentView = view;
       _drawHead(view, title);
-      _draw(view, params, p);
+      _draw(view, params, p, back);
     } else {
       // Animated transition
       _el.classList.add('view-exit');
       _swapTimer = setTimeout(() => {
         _swapTimer = 0;
+        const back = again ? _place() : null;
         _el.innerHTML = '';
         _el.scrollTop = 0;
         _el.classList.remove('view-exit');
         _currentView = view;
         _drawHead(view, title);
-        _draw(view, params, p);
+        _draw(view, params, p, back);
         requestAnimationFrame(() => {
           _el.classList.add('view-enter');
           setTimeout(() => _el.classList.remove('view-enter'), 200);
@@ -192,14 +210,15 @@ const Router = (() => {
      that hands back a promise which fails later (Credit's render is
      async: its failure went unhandled and left a blank page), as long as
      its page is still the one showing. */
-  function _draw(view, params, p) {
+  function _draw(view, params, p, back) {
     const fail = (err) => {
       console.error('[NICE] View render error on %s:', p, err);
       if (_currentView === view) _showError(p, err);
     };
     try {
       const out = view.render ? view.render(_el, params) : null;
-      if (out && typeof out.then === 'function') out.then(null, fail);
+      if (out && typeof out.then === 'function') out.then(back, fail);
+      if (back) back();
     } catch (err) {
       fail(err);
     }
@@ -308,17 +327,26 @@ const Router = (() => {
   /* Re-render the current view (e.g. after a theme change so any
      theme-specific DOM the previous view rendered gets rebuilt fresh). */
   function refresh() {
-    if (_el) _render();
+    if (_el) _render(true);
+  }
+
+  /* The keyboard on the page as a whole, so Tab goes on to its first
+     control: for the skip link, a page picked in the sidebar, or a control
+     that goes when it is pressed. */
+  function focusPage() {
+    if (!_el) return;
+    if (!_el.hasAttribute('tabindex')) _el.setAttribute('tabindex', '-1');
+    _el.focus({ preventScroll: true });
   }
 
   /* Start listening */
   function init(containerEl) {
     _el = containerEl;
-    window.addEventListener('hashchange', _render);
+    window.addEventListener('hashchange', () => _render());
     // path() normalizes empty hash to '/', so we don't force '#/' onto the URL
     // on first load — that was cosmetically polluting the address bar.
     _render();
   }
 
-  return { on, navigate, path, query, hashQuery, init, refresh, syncNav, drawn, headActions };
+  return { on, navigate, path, query, hashQuery, init, refresh, focusPage, syncNav, drawn, headActions };
 })();

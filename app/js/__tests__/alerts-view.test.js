@@ -61,7 +61,7 @@ describe('AlertsView', () => {
     let tall;
     beforeEach(() => {
       tall = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function () { return this.textContent.length > 100 ? 200 : 0; });
-      document.body.innerHTML = '<main id="app-view" tabindex="-1"></main>';
+      document.body.innerHTML = '<main id="app-view"></main>';
       el = document.getElementById('app-view');
     });
     afterEach(() => tall.mockRestore());
@@ -96,6 +96,12 @@ describe('AlertsView', () => {
     });
 
     it('stays on the page after Mark all read, whose button goes', () => {
+      // The page's box, as the app has it: only the router makes it take the keyboard.
+      document.body.innerHTML = '<main id="app-view"></main>';
+      el = document.getElementById('app-view');
+      loadModule('lib/router.js');
+      window.matchMedia = () => ({ matches: true });
+      Router.init(el);
       State.set('notifications', [{ id: 'a', type: 'system', read: false, title: 'New', message: 'm', created_at: at }]);
       AlertsView.render(el);
       const all = document.getElementById('alerts-mark-all');

@@ -36,7 +36,7 @@ const AlertsView = (() => {
       if (typeof Notify !== 'undefined') Notify.markAllRead();
       render(el);
       // The button is gone: the keyboard goes to the page, not to nothing.
-      document.getElementById('app-view')?.focus({ preventScroll: true });
+      Router.focusPage();
     });
 
     // A click, Enter or Space opens a long alert in full and marks it read.
