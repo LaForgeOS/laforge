@@ -2603,6 +2603,7 @@ const NiceChatView = (() => {
       const here = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
       if (change.id === _route.id || (here && here.project_id === change.id)) { Router.navigate('#/'); return; }
     }
+    const was = _route.id;
     if (!_exists()) {
       // Deleted here or in another tab goes back to NICE; another account's
       // record (a sign-out) shows its own state.
@@ -2610,6 +2611,9 @@ const NiceChatView = (() => {
       else _show();
       return;
     }
+    // The conductor's conversation was deleted, here or on another device:
+    // the one made in its place is drawn from the start.
+    if (_route.conductor && _route.id !== was && change.id !== _route.id) { _repaintKeepingFocus(); return; }
     // The conductor was renamed (here or in another tab): its screen says
     // so, and so does every message it wrote in a chat.
     if (change.type === 'conductor') { if (_route.kind === 'chat') _repaintKeepingFocus(); return; }

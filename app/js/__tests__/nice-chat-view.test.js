@@ -3359,6 +3359,42 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     expect(ChatStore.chats()).toEqual([]);
   });
 
+  it('starts over when its conversation is deleted, here or on another device', async () => {
+    const c = ChatStore.createChat({ title: 'Pricing' });
+    mount('/nice');
+    for (const [there, gone] of [
+      ['here', (id) => ChatStore.deleteChat(id)],
+      ['on another device', () => ChatStore.applySync([{ kind: 'chat', id: 'conductor', deleted: true }])],
+    ]) {
+      const own = ChatStore.conductorChat();
+      release = 'hold';
+      type('Where does it stand?');
+      send();
+      await settle();
+      ChatStore.showConductorPane(c.id);
+      expect(el.querySelectorAll('.nc-msg'), there).toHaveLength(2);
+      expect(el.querySelector('.nc-conductor-hint'), there).toBeNull();
+      const held = release;
+      gone(own.id);
+      // The reply under way is stopped, and the page is a new conversation's.
+      expect(calls.at(-1).opts.shouldStop(), there).toBe(true);
+      held();
+      await settle();
+      expect(ChatStore.conductorChat().id, there).not.toBe(own.id);
+      expect(el.querySelectorAll('.nc-msg'), there).toHaveLength(0);
+      expect(el.querySelectorAll('.nc-conductor-hint'), there).toHaveLength(1);
+      expect(el.querySelectorAll('.nc-pane'), there).toHaveLength(0);
+      expect(ChatStore.chat(c.id).title, there).toBe('Pricing');
+    }
+    type('Hello again');
+    replies = [{ text: 'Hello.', done: true }];
+    release = null;
+    send();
+    await settle();
+    expect(el.querySelectorAll('.nc-msg')).toHaveLength(2);
+    expect(el.querySelector('.nc-msg-assistant').textContent).toContain('Hello.');
+  });
+
   it('wears the theme\'s name until its owner gives it one, and follows a rename made elsewhere', () => {
     theme('office', 'Dwight');
     mount('/nice');
