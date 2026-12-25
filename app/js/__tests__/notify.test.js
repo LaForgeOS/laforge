@@ -456,6 +456,22 @@ describe('Notify — realtime sync', () => {
     go.mockRestore();
   });
 
+  it('waits with that until the window is seen, and drops it once it is no news', async () => {
+    const see = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => !on }); if (on) document.dispatchEvent(new Event('visibilitychange')); };
+    const row = (id, message) => ({ eventType: 'INSERT', new: { id, user_id: 'u1', type: 'system', title: 'Scheduled chat ready', message, read: false, created_at: new Date().toISOString() } });
+    const says = () => [...document.querySelectorAll('.notify-toast-msg')].map(m => m.textContent);
+    try {
+      await Notify.load({ id: 'u1' });
+      see(false);
+      captured(row('a', 'Morning brief')); captured(row('b', 'Read on the phone')); captured({ eventType: 'UPDATE', new: { ...row('b', '').new, read: true } });
+      expect(says()).toEqual([]);
+      see(true);
+      expect(says()).toEqual(['Morning brief']);
+      see(false); captured(row('c', 'Of an account that went out')); Notify.forget(); see(true);
+      expect(says()).toEqual(['Morning brief']);
+    } finally { delete document.hidden; }
+  });
+
   it('keeps nothing of an account that is out: not its alerts, nor their count on the app\'s icon', async () => {
     navigator.setAppBadge = vi.fn(async () => {}); navigator.clearAppBadge = vi.fn(async () => {});
     SB.db = () => ({ list: async () => [{ id: 's1', type: 'system', title: 'X', message: '', read: false, created_at: new Date().toISOString() }], create: async () => ({}), update: async () => ({}) });

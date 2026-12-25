@@ -257,10 +257,14 @@ const Notify = (() => {
     if (echo) { echo.id = row.id; State.set('notifications', list); _updateBadge(); return; }
     State.set('notifications', [row, ...list].slice(0, 50));
     _updateBadge();
-    // The server's own news. The rest was said where it happened.
-    if (!row.read && AlertCounts.aboutSchedule(row) && !location.hash.startsWith('#/scheduled')) {
+    // The server's own news. The rest was said where it happened. A toast is
+    // gone in seconds, so it waits until the window is seen.
+    if (row.read || !AlertCounts.aboutSchedule(row) || location.hash.startsWith('#/scheduled')) return;
+    const say = () => {
+      if (!(State.get('notifications') || []).some(n => n.id === row.id && !n.read)) return; // read elsewhere, or the account is out
       _showToast(row.title, row.message, AlertCounts.failedSchedule(row) ? 'task_failed' : 'task_complete', undefined, () => Router.navigate('#/scheduled'), 'Open');
-    }
+    };
+    if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say();
   }
 
   // A row changed elsewhere (e.g. marked read in another tab). Sync read-state
