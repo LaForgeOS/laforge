@@ -56,11 +56,11 @@ const ToolRegistry = (() => {
     'dismiss', 'draft', 'drop', 'duplicate', 'edit', 'enable', 'execute', 'finalize', 'fork', 'forward',
     'grant', 'hide', 'import', 'insert', 'install', 'invite', 'invoke', 'lock', 'manage', 'mark', 'merge',
     'modify', 'move', 'mute', 'mutate', 'mutation', 'notify', 'pause', 'pay', 'patch', 'pin', 'post',
-    'publish', 'purchase', 'purge', 'push', 'put', 'react', 'refund', 'register', 'reject', 'remove', 'rename',
+    'override', 'publish', 'purchase', 'purge', 'push', 'put', 'react', 'recover', 'redo', 'refund', 'register', 'reject', 'remove', 'rename',
     'reopen', 'reorder', 'replace', 'reply', 'rerun', 'reset', 'resolve', 'respond', 'restart', 'restore',
-    'resume', 'retry', 'revoke', 'rollback', 'rotate', 'run', 'save', 'schedule', 'send', 'set', 'share',
+    'resume', 'retry', 'revert', 'revoke', 'rollback', 'rotate', 'run', 'save', 'schedule', 'send', 'set', 'share',
     'snooze', 'star', 'start', 'stop', 'submit', 'subscribe', 'suspend', 'switch', 'sync', 'toggle', 'transfer',
-    'transition', 'trash', 'trigger', 'unarchive', 'unassign', 'uninstall', 'unlabel', 'unlock', 'unmute',
+    'transition', 'trash', 'trigger', 'unarchive', 'unassign', 'undo', 'uninstall', 'unlabel', 'unlock', 'unmute',
     'unpin', 'unpublish', 'unstar', 'unsubscribe', 'untrash', 'update', 'upload', 'upsert', 'void', 'vote', 'write',
   ]);
   // Words that say a connector's tool only looks. One with neither kind, and

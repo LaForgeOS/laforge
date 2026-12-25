@@ -230,7 +230,8 @@ describe('ToolRegistry', () => {
     it('counts a connector tool as a write by the whole words of its name', () => {
       for (const id of ['mcp:github:add_issue_comment', 'mcp:github:merge_pull_request', 'mcp:github:assign_copilot_to_issue',
         'mcp:linear:setIssueLabel', 'mcp:notion:notion-duplicate-page', 'mcp:sentry:resolveIssue', 'mcp:slack:addReaction',
-        'mcp:klaviyo:resend_preview', 'mcp:neon:recreateView', 'mcp:box:overwrite-list', 'mcp:x:unsend_message_list']) {
+        'mcp:klaviyo:resend_preview', 'mcp:neon:recreateView', 'mcp:box:overwrite-list', 'mcp:x:unsend_message_list',
+        'mcp:x:revert_list', 'mcp:x:undo_get', 'mcp:x:recoverView']) {
         expect(ToolRegistry.isSideEffect(id), id).toBe(true);
       }
       // Reads stay reads: a write word inside another word doesn't count,
