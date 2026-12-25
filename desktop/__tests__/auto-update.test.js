@@ -291,12 +291,14 @@ describe('opened while the installer puts in an update', () => {
     const c = copy({ ids: ['4242', '4243'] });
     c.note('3.11.1');
     expect(c.standAside()).toBe(true);
-    expect(c.find.mock.calls[0].slice(0, 2)).toEqual(['/usr/bin/pgrep', ['-f', '/ShipIt com\\.laforgeos\\.desktop\\.ShipIt ']]);
+    expect(c.find.mock.calls[0].slice(0, 2)).toEqual(['/usr/bin/pgrep', ['-f', '/ShipIt com.laforgeos.desktop.ShipIt ']]);
     const [shell, args, options] = c.start.mock.calls[0];
     expect(shell).toBe('/bin/sh');
-    expect(args).toEqual(['-c', WAIT_THEN_OPEN, 'laforge-update', '/usr/bin/open', '/Applications/La Forge.app', '225', '4242', '4243']);
-    // It has to outlive the copy that started it.
+    expect(args).toEqual(['-c', WAIT_THEN_OPEN, 'laforge-update', '/usr/bin/open', '225', '4242', '4243']);
+    // It has to outlive the copy that started it, and La Forge is opened
+    // with the environment it had, its PATH for one.
     expect(options).toMatchObject({ detached: true, stdio: 'ignore' });
+    expect(options.env).toEqual({ ...process.env, LAFORGE_APP: '/Applications/La Forge.app' });
     expect(c.child.unref).toHaveBeenCalled();
   });
 
@@ -343,7 +345,7 @@ describe('opened while the installer puts in an update', () => {
     expect(c.standAside()).toBe(false);
     // Each waits only for what is left: a later one would open La Forge
     // again after it had been closed.
-    expect(c.start.mock.calls.map(([, args]) => args[5])).toEqual(['225', '135', '1']);
+    expect(c.start.mock.calls.map(([, args]) => args[4])).toEqual(['225', '135', '1']);
     // A clock set back in between doesn't make it longer.
     c.note('3.11.1');
     expect(c.standAside()).toBe(true);
@@ -379,10 +381,10 @@ describe('opened while the installer puts in an update', () => {
   it.skipIf(process.platform === 'win32')('is opened by the shell when the installer has ended, not before', async () => {
     const dir = tempDir(), app = path.join(dir, 'La Forge.app'), open = path.join(dir, 'open');
     const installer = spawn('sleep', ['30'], { stdio: 'ignore' });
-    const wait = (looks, ...ids) => new Promise(done => spawn('/bin/sh', ['-c', WAIT_THEN_OPEN, 'laforge-update', open, app, looks, ...ids], { stdio: 'ignore' }).on('exit', done));
+    const wait = (looks, ...ids) => new Promise(done => spawn('/bin/sh', ['-c', WAIT_THEN_OPEN, 'laforge-update', open, looks, ...ids], { stdio: 'ignore', env: { ...process.env, LAFORGE_APP: app } }).on('exit', done));
     try {
       // Stands in for `open`: says at the app's place whether it came too early.
-      fs.writeFileSync(open, `#!/bin/sh\nif ps -p ${installer.pid} >/dev/null 2>&1; then echo early > "$1"; else echo after > "$1"; fi\n`, { mode: 0o755 });
+      fs.writeFileSync(open, `#!/bin/sh\nif ps -p ${installer.pid} >/dev/null 2>&1; then echo early $LAFORGE_APP > "$1"; else echo after $LAFORGE_APP > "$1"; fi\n`, { mode: 0o755 });
       // One that never ends keeps it waiting only so long.
       await wait('2', String(installer.pid));
       expect(fs.readFileSync(app, 'utf8').trim()).toBe('early');

@@ -558,7 +558,8 @@ describe('the main process', () => {
       expect(t.app.exit).toHaveBeenCalledWith(0);
       expect(opened).toHaveLength(1);
       // It is this very app that is opened again, not its program file.
-      expect(opened[0][1].slice(-3)).toEqual([path.resolve(process.execPath, '..', '..', '..'), '225', '4242']);
+      expect(opened[0][1].slice(-2)).toEqual(['225', '4242']);
+      expect(opened[0][2].env.LAFORGE_APP).toBe(path.resolve(process.execPath, '..', '..', '..'));
       expect(asked.at(-1)).toMatchObject({ version: '9.9.9', bundleId: 'com.laforgeos.desktop' });
       t.restore();
 

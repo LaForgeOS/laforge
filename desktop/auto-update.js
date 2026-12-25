@@ -191,16 +191,17 @@ function createAutoUpdate({ updater, onReady = () => {}, onRefused = () => {}, l
 // How long La Forge makes way for one installer, counted from the first
 // time: a hung one must not keep it closed.
 const MAKE_WAY_MS = 45 * 1000;
-// $1 opens the app $2 when the installer's processes, $4 and on, have
-// ended. It looks for them every 0.2 seconds, $3 times at the most.
+// $1 opens the app in LAFORGE_APP when the installer's processes, $3 and
+// on, have ended. It looks for them every 0.2 seconds, $2 times at the most.
+// What it opens gets its environment: the one this copy was opened with.
 const LOOK_EVERY_MS = 200;
 const WAIT_THEN_OPEN = `
-open=$1 app=$2 n=$3; shift 3
+open=$1 n=$2 app=$LAFORGE_APP; shift 2; unset LAFORGE_APP
 while [ "$n" -gt 0 ]; do
   left=
-  for p; do if ps -p "$p" >/dev/null 2>&1; then left=1; fi; done
+  for p; do if /bin/ps -p "$p" >/dev/null 2>&1; then left=1; fi; done
   [ -n "$left" ] || break
-  sleep 0.2; n=$((n - 1))
+  /bin/sleep 0.2; n=$((n - 1))
 done
 exec "$open" "$app"`;
 
@@ -238,7 +239,7 @@ function createPendingInstall({ file, version, appPath, bundleId, fs = require('
 
   // The installer's process ids. Its first argument is its own name.
   function installers() {
-    const r = find('/usr/bin/pgrep', ['-f', '/ShipIt ' + bundleId.replace(/\./g, '\\.') + '\\.ShipIt '], { encoding: 'utf8', timeout: 2000 });
+    const r = find('/usr/bin/pgrep', ['-f', '/ShipIt ' + bundleId + '.ShipIt '], { encoding: 'utf8', timeout: 2000 });
     return String((r && r.stdout) || '').split('\n').filter((id) => /^\d+$/.test(id));
   }
 
@@ -260,8 +261,8 @@ function createPendingInstall({ file, version, appPath, bundleId, fs = require('
       fs.writeFileSync(file, JSON.stringify({ version: noted.version, since }));
       // Opened several times, all of them stop waiting at the same moment.
       const looks = Math.ceil((MAKE_WAY_MS - waited) / LOOK_EVERY_MS);
-      const sh = start('/bin/sh', ['-c', WAIT_THEN_OPEN, 'laforge-update', '/usr/bin/open', appPath, String(looks), ...ids], {
-        detached: true, stdio: 'ignore', cwd: '/', env: { ...process.env, PATH: '/usr/bin:/bin' },
+      const sh = start('/bin/sh', ['-c', WAIT_THEN_OPEN, 'laforge-update', '/usr/bin/open', String(looks), ...ids], {
+        detached: true, stdio: 'ignore', cwd: '/', env: { ...process.env, LAFORGE_APP: appPath },
       });
       sh.on('error', () => {});
       if (!sh.pid) return false;
