@@ -234,6 +234,14 @@ const Utils = (() => {
     finally { try { localStorage.removeItem(probe); } catch { /* storage blocked */ } }
   }
 
+  /** What was just stored must outlive a crash. The browser writes it to disk
+     in its own time, half a minute later when there is a lot; the desktop
+     app can have it do so at once (main.js, code:flush). */
+  function toDisk() {
+    const app = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.code;
+    if (app && app.flush) app.flush().catch(() => {});
+  }
+
   /* What localStorage is too small for goes in IndexedDB: one store in one
      database. run() gives fn the store, and resolves to what fn does once
      that is written down; to null when it can't be (no room, or a private
@@ -574,5 +582,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, toDisk, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
 })();

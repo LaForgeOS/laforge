@@ -407,20 +407,12 @@ const CodeView = (() => {
       const named = gone.slice(0, 3).map(t => '"' + t + '"').join(', ') + (gone.length > 3 ? ` and ${gone.length - 3} more` : '');
       Notify.send({ title: gone.length === 1 ? 'Older conversation removed' : 'Older conversations removed', message: `Code had no more room for ${named}. The files are as they were.`, type: 'info' });
     }
-    if (r.saved) _flushSoon();
+    // The files it changed are on disk; so is what was said about them.
+    if (r.saved) Utils.toDisk();
     if (!r.saved && !_saveFailed) {
       _saveFailed = true;
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Conversation not saved', message: 'This computer is out of storage for La Forge, so this conversation will be gone after a reload.', type: 'error' });
     }
-  }
-
-  // The files Code changes are on disk at once; its conversation is too, a
-  // moment later, so a crash does not take what was said about them.
-  let _flushTimer = 0;
-  function _flushSoon() {
-    const host = _host();
-    if (_flushTimer || !host || !host.flush) return;
-    _flushTimer = setTimeout(() => { _flushTimer = 0; host.flush().catch(() => {}); }, 2000);
   }
 
   const _sessionTitle = () => (_session && _session.title) || 'New session';
@@ -1605,9 +1597,13 @@ ${_esc(_draft)}</textarea>
 
   // Characters that are in the text and not seen in it, or that turn what
   // is around them back to front, shown as what they are: what is allowed
-  // is what was read. (A line's end keeps its carriage return.)
-  const UNSEEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]|\r(?!\n|$)/g;
-  const _escAll = (t) => _esc(String(t == null ? '' : t).replace(UNSEEN, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
+  // is what was read. (A line's end keeps its carriage return, and what joins
+  // letters or emoji stays: it is part of how they look.)
+  const UNSEEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|(?![\u200c\u200d\ufe00-\ufe0f])\p{Default_Ignorable_Code_Point}|\r(?!\n|$)/gu;
+  const _escAll = (t) => _esc(String(t == null ? '' : t).replace(UNSEEN, c => {
+    const n = c.codePointAt(0).toString(16);
+    return n.length > 4 ? `\\u{${n}}` : '\\u' + n.padStart(4, '0');
+  }));
 
   // A command as it is asked about. A run of empty lines, which would push
   // what follows it out of the box, is one line that says how many.
@@ -2798,7 +2794,6 @@ ${_esc(_draft)}</textarea>
 
   function _resetAll() {
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
-    if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = 0; }
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (typeof BrowserPanel !== 'undefined') BrowserPanel._reset();
     _resetForFolder(null);

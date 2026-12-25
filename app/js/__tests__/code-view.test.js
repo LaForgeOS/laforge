@@ -2177,9 +2177,12 @@ describe('CodeView agent tools', () => {
     expect(await box(run('ls\n\nrm x'))).toBe('$ ls\n\nrm x');
     // Text that turns itself around, or a mark with no width.
     expect(await box(run('echo \u202egnp.x\u202c a\u200bb'))).toBe('$ echo \\u202egnp.x\\u202c a\\u200bb');
+    // Whatever draws nothing: a soft hyphen, a blank letter, a tag character.
+    expect(await box(run('echo a\u00adb\u3164c\u{e0041}'))).toBe('$ echo a\\u00adb\\u3164c\\u{e0041}');
     expect(await box({ tool: 'edit_file', input: { path: 'a.js', old_text: 'x', new_text: 'y\u2066' } })).toContain('+ y\\u2066');
-    // An emoji made of several characters is what it looks like.
-    expect(await box(run('echo 👩‍👧'))).toBe('$ echo 👩‍👧');
+    // An emoji made of several characters is what it looks like, and so are letters held apart.
+    const joined = 'echo \u{1f469}\u200d\u{1f467} \u2764\ufe0f \u0645\u06cc\u200c\u062e';
+    expect(await box(run(joined))).toBe('$ ' + joined);
   });
 
   it('says how much there is to scroll to when a question does not fit its box', async () => {
@@ -3875,25 +3878,14 @@ describe('CodeView sessions', () => {
     expect(history[1].content).toContain('Edit a.js');
   });
 
-  it('has the app put a saved conversation on disk a moment later, once for steps in a row', async () => {
+  it('has the app put the conversation on disk at every step, so a crash cannot take it', async () => {
     const m = slowModel();
     const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      submitPrompt(el, 'Rename greet');
-      await vi.advanceTimersByTimeAsync(0);
-      const step = () => m.opts().onStep({ action: 'read_file', actionInput: { path: 'a.js' }, observation: '{"content":"x"}' });
-      step(); step();
-      expect(host.flush).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(host.flush).toHaveBeenCalledTimes(1);
-      // Nothing new, nothing written.
-      await vi.advanceTimersByTimeAsync(60000);
-      expect(host.flush).toHaveBeenCalledTimes(1);
-      step();
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(host.flush).toHaveBeenCalledTimes(2);
-    } finally { vi.useRealTimers(); }
+    submitPrompt(el, 'Rename greet');
+    await vi.waitFor(() => expect(m.opts()).toBeTruthy());
+    const n = host.flush.mock.calls.length;
+    m.opts().onStep({ action: 'read_file', actionInput: { path: 'a.js' }, observation: '{"content":"x"}' });
+    expect(host.flush).toHaveBeenCalledTimes(n + 1);
   });
 
   it('won\'t switch sessions while Code is working', async () => {

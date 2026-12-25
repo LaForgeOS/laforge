@@ -138,6 +138,7 @@ const ChatStore = (() => {
     if (!newer && _save(key, JSON.stringify(_persisted(data)))) {
       _unsaved = 0;
       if (_closeFull) { _closeFull(); _closeFull = null; }
+      Utils.toDisk();
     }
     // The change stays in memory for this visit, and the user hears that it
     // will not survive a reload: once, in a notice that stays.

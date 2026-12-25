@@ -22,6 +22,19 @@ beforeEach(() => {
 });
 
 describe('ChatStore', () => {
+  it('has the desktop app put each change on disk, so a crash takes no answer', () => {
+    const flush = vi.fn(async () => true);
+    window.NiceDesktop = { isDesktop: true, code: { flush } };
+    try {
+      const c = ChatStore.createChat();
+      const n = flush.mock.calls.length;
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      expect(flush).toHaveBeenCalledTimes(n + 1);
+    } finally { delete window.NiceDesktop; }
+    // In a browser there is nobody to ask.
+    expect(() => ChatStore.createChat()).not.toThrow();
+  });
+
   it('keeps each account in its own record', () => {
     ChatStore.createProject('Mine');
     expect(JSON.parse(localStorage.getItem('nice-chats-u1')).projects).toHaveLength(1);
