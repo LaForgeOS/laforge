@@ -1,4 +1,4 @@
-import { test, expect, setTheme } from './test.js';
+import { test, expect, setTheme, faults } from './test.js';
 import { chromiumOnly } from './devices.js';
 
 // Code runs only in the desktop app, which is Chromium (Electron), in a
@@ -770,6 +770,24 @@ test.describe('Code layout', () => {
       expect(await fill(), id).toBe(rest);
       expect(await latest.evaluate(el => getComputedStyle(el).backgroundImage), id).not.toBe('none');
     }
+  });
+
+  test('axe finds nothing wrong with Code, in the light and the dark La Forge', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, [...turn(0, 'error'), ...turn(1)])] });
+    const found = [];
+    for (const theme of ['nice', 'nice-dark']) {
+      await setTheme(page, theme);
+      await page.locator('#code-input').waitFor();
+      found.push(...await faults(page, theme));
+      for (const [press, there] of [['#code-session', '#code-session-pop'], ['#code-model .mode-menu-trigger', '#code-model .mode-menu-pop']]) {
+        await page.locator(press).click();
+        await page.locator(there).waitFor();
+        found.push(...await faults(page, `${theme} ${there}`));
+        await page.keyboard.press('Escape');
+      }
+    }
+    expect(found).toEqual([]);
   });
 
   test('coming back to Code shows the latest message above an open task list', async ({ page }) => {
