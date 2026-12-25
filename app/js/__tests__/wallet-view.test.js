@@ -517,6 +517,22 @@ describe('WalletView', () => {
       }, []);
     });
 
+    it('says one true thing of the balance, for a new account too', async () => {
+      const says = async (rows, bal) => {
+        let out;
+        await withLedger(async (el) => { out = [el.querySelector('#wallet-meter-caption').textContent, el.querySelector('.wallet-balance-pace').textContent]; el.remove(); }, rows, bal);
+        return out;
+      };
+      const used = (micros) => [{ type: 'charge', amount_micros: -micros, model: 'grok-4-3', metadata: {}, created_at: ago(12 * 86400000) }];
+      // Nothing bought and nothing spent: $0.00 says it all.
+      expect(await says([], BAL(0))).toEqual(['', '']);
+      expect(await says([], BAL(5_000_000))).toEqual(['', 'Nothing spent in the last 30 days.']);
+      // Credit bought 12 days ago was not there 30 days ago, and some of it is gone.
+      expect((await says(used(9_620), BAL(25_000_000)))[0]).toBe('99% left, after $0.0096 used in the last 30 days.');
+      expect((await says(used(5_000_000), BAL(5_000_000)))[0]).toBe('50% left, after $5.00 used in the last 30 days.');
+      expect(await says(used(5_000_000), BAL(0))).toEqual(['0% left, after $5.00 used in the last 30 days.', 'All of it is used.']);
+    });
+
     it('tells you how long a buy lasts at your pace, with your own models first', async () => {
       const rows = Array.from({ length: 10 }, (_, i) => ({ type: 'charge', amount_micros: -4_000, model: 'grok-4-3', tokens_in: 100, tokens_out: 300, metadata: {}, created_at: new Date(Date.now() - i * 86400000).toISOString() }));
       await withLedger(async (el) => {

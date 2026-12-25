@@ -462,7 +462,7 @@ const WalletView = (() => {
   // spender's pace counts from their first charge in the window, so one
   // busy day doesn't read as a month.
   function paceText(left, spent, firstAt, now = Date.now()) {
-    if (left <= 0) return 'All of it is used.';
+    if (left <= 0) return spent ? 'All of it is used.' : '';
     if (!spent) return `Nothing spent in the last ${USAGE_DAYS} days.`;
     const since = Number.isFinite(firstAt) ? firstAt : now - USAGE_DAYS * 86400000;
     const days = Math.min(USAGE_DAYS, Math.max(1, (now - since) / 86400000));
@@ -475,7 +475,7 @@ const WalletView = (() => {
   }
 
   // The balance card from the last 30 days of spend: what was used, the
-  // meter (what's left of what you had 30 days ago) with a caption saying
+  // meter (what's left of it and of what was used) with a caption saying
   // so, the pace line, and a prompt when the credit runs out within
   // LOW_DAYS. It also learns your pace and favourite models for "That's
   // about".
@@ -523,13 +523,12 @@ const WalletView = (() => {
     }
     const used = document.getElementById('wallet-used');
     if (used) used.textContent = spent ? _usd(spent) : 'No usage yet';
-    const pct = left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0;
+    let pct = left + spent > 0 ? Math.round(left / (left + spent) * 100) : 0;
+    if (left > 0 && spent) pct = Math.min(99, Math.max(1, pct)); // some used, some left
     const fill = document.getElementById('wallet-meter-fill');
     if (fill) fill.style.width = `${pct}%`;
     const caption = document.getElementById('wallet-meter-caption');
-    if (caption) caption.textContent = spent
-      ? `${pct}% left of what you had 30 days ago, after ${_usd(spent)} used.`
-      : 'Your credit is all there: nothing spent in the last 30 days.';
+    if (caption) caption.textContent = spent ? `${pct}% left, after ${_usd(spent)} used in the last 30 days.` : '';
     document.querySelectorAll('.wallet-balance-pace[data-pace]').forEach(el => {
       el.textContent = paceText(left, spent, firstAt);
     });
