@@ -14,7 +14,8 @@ const { Workspace, runTag, _globToRegExp, _parseLoginPath, _parseLoginEnv, _rese
 let tmp, root, outside, ws;
 
 beforeEach(async () => {
-  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nice-code-')));
+  // native: Windows can name the folder in short (RUNNER~1), and Code works with its whole name.
+  tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'nice-code-')));
   root = path.join(tmp, 'project');
   outside = path.join(tmp, 'secret');
   fs.mkdirSync(path.join(root, 'src'), { recursive: true });
@@ -1514,8 +1515,10 @@ describe('commands as Windows is asked to run them', () => {
   it('gives cmd.exe the whole line as it was written, in the folder, with no window', async () => {
     const r = await run('git commit -m "a b" && dir');
     expect(r.file).toMatch(/cmd\.exe$/i);
-    expect(r.args.slice(0, 3)).toEqual(['/d', '/s', '/c']);
-    expect(r.args[3]).toMatch(/^".*git commit -m "a b" && dir"$/);
+    // Not in the line itself, where its quotes would end the ones around it.
+    expect(r.args.join(' ')).not.toContain('git');
+    expect(r.args.at(-1)).toMatch(/ \/s \/c "!LAFORGE_COMMAND!""$/);
+    expect(r.opts.env.LAFORGE_COMMAND).toBe('git commit -m "a b" && dir');
     expect(r.opts).toMatchObject({ cwd: root, windowsHide: true, windowsVerbatimArguments: true, detached: false });
     r.child.stdout.write('gone\r\n');
     await sleep(20);
@@ -1535,10 +1538,12 @@ describe('commands as Windows is asked to run them', () => {
     await r.done;
   });
 
-  // cmd.exe writes file names in the PC's old code page unless told.
+  // cmd.exe writes file names in the code page it started with: the PC's old
+  // one, unless the one that runs the command starts after it is changed.
   it('has cmd.exe write in UTF-8, as its output is read', async () => {
     const r = await run('dir');
-    expect(r.args[3]).toMatch(/^"chcp 65001 >nul 2>&1 & dir"$/);
+    expect(r.args.slice(0, 4)).toEqual(['/d', '/v:on', '/s', '/c']);
+    expect(r.args[4]).toBe('"chcp 65001 >nul 2>&1 & "' + r.file + '" /d /v:off /s /c "!LAFORGE_COMMAND!""');
     r.child.emit('close');
     await r.done;
   });
@@ -1584,6 +1589,24 @@ describe.runIf(process.platform === 'win32')('commands on Windows', () => {
   it('reads file names in any alphabet', async () => {
     fs.writeFileSync(path.join(root, 'Zoë 日本語.txt'), 'x');
     expect((await ws.run('dir /b', { timeoutMs: 20000 })).stdout).toContain('Zoë 日本語.txt');
+  }, 30000);
+
+  // Each as cmd.exe itself would run it, whatever quotes and signs are in it.
+  it.each([
+    'echo "a & b" & echo c ^& d',
+    'echo "one" "two" && echo three',
+    'echo 100%% %OS% %NOT_SET%',
+    'echo wow! & echo "so! many!"',
+    '(echo one & echo two) | findstr two',
+    'for %i in (1 2 3) do @echo %i',
+    'echo a> out.txt && type out.txt & del out.txt',
+    'if exist README.md (echo yes) else (echo no)',
+    'node -e "console.log(process.argv.slice(1))" "a b" c^|d "e & f"',
+    'nothing-by-that-name',
+  ])('runs a command as cmd.exe would: %s', async (command) => {
+    const plain = cp.spawnSync(process.env.ComSpec, ['/d', '/s', '/c', '"' + command + '"'], { cwd: root, windowsVerbatimArguments: true, windowsHide: true, encoding: 'utf8' });
+    const r = await ws.run(command, { timeoutMs: 20000 });
+    expect({ out: r.stdout, err: r.stderr, code: r.exitCode }).toEqual({ out: plain.stdout, err: plain.stderr, code: plain.status });
   }, 30000);
 
   it('ends what a stopped command started', async () => {

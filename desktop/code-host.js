@@ -348,11 +348,17 @@ function _capture(onLive) {
 
 function _shell() {
   // cmd.exe writes in the PC's old code page unless told, and a file name
-  // with accents would come through broken: its output is read as UTF-8.
-  if (process.platform === 'win32') return { file: process.env.ComSpec || 'cmd.exe', args: (c) => ['/d', '/s', '/c', '"chcp 65001 >nul 2>&1 & ' + c + '"'], verbatim: true };
+  // with accents would come through broken: its output is read as UTF-8. For
+  // its own commands (dir) it keeps to the code page it started with, so the
+  // command runs in a second one, which gets it as it was written: by the
+  // name of a variable, put in only once the first has read its own line.
+  if (process.platform === 'win32') {
+    const file = process.env.ComSpec || 'cmd.exe';
+    return { file, args: () => ['/d', '/v:on', '/s', '/c', '"chcp 65001 >nul 2>&1 & "' + file + '" /d /v:off /s /c "!LAFORGE_COMMAND!""'], env: (c) => ({ LAFORGE_COMMAND: c }), verbatim: true };
+  }
   const user = process.env.SHELL || '';
   const file = POSIX_SHELLS.has(path.basename(user)) ? user : (process.platform === 'darwin' ? '/bin/zsh' : '/bin/sh');
-  return { file, args: (c) => ['-c', c], verbatim: false };
+  return { file, args: (c) => ['-c', c], env: () => ({}), verbatim: false };
 }
 
 /* The PATH printed between the markers; '' when they are not both there. */
@@ -1191,7 +1197,7 @@ class Workspace {
       try {
         child = childProcess.spawn(sh.file, sh.args(command), {
           cwd: dir,
-          env: _commandEnv(pathVar),
+          env: { ..._commandEnv(pathVar), ...sh.env(command) },
           detached: !win,                  // its own process group, so the whole tree can be stopped
           windowsHide: true,
           windowsVerbatimArguments: sh.verbatim,
