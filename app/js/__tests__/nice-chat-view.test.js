@@ -745,6 +745,30 @@ describe('NiceChatView', () => {
     expect(el.querySelector('.app-empty h2').textContent).toBe('This chat is gone');
   });
 
+  it('takes files dropped anywhere on the page, and a picture dragged out of a page at the box alone', async () => {
+    mount('/');
+    const box = el.querySelector('#nc-prompt');
+    const drag = (on, type, name, types = ['Files']) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      e.dataTransfer = { types, files: name ? [new File(['x'], name, { type: 'text/plain' })] : [] };
+      on.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const picture = ['text/uri-list', 'text/html', 'Files'];
+    const page = el.querySelector('.nc');
+    expect(drag(page, 'dragover')).toBe(true);
+    expect(box.classList.contains('is-drop')).toBe(true);
+    drag(page, 'dragleave');
+    expect(box.classList.contains('is-drop')).toBe(false);
+    expect(drag(page, 'drop', 'beside.txt')).toBe(true);
+    expect(drag(page, 'dragover', '', picture)).toBe(false);
+    drag(page, 'drop', 'a slip.txt', picture);
+    drag(box, 'drop', 'a picture.txt', picture);
+    expect(drag(page, 'dragover', '', ['text/plain'])).toBe(false); // words, not a file
+    await flush(); await flush();
+    expect([...el.querySelectorAll('#nc-files .nc-file-name')].map(n => n.textContent)).toEqual(['beside.txt', 'a picture.txt']);
+  });
+
   it('sends files added with + and saves only their names', async () => {
     mount('/');
     await addFile(new File(['x'], 'shot.png', { type: 'image/png' }));

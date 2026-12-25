@@ -1,5 +1,6 @@
 import { test, expect } from './test.js';
-import { readFileSync } from 'fs';
+import { chromiumOnly } from './devices.js';
+import { readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 /**
@@ -67,6 +68,35 @@ test('files sent with a message go again after a reload', async ({ page }) => {
   expect(text).toContain('North,120');
   expect(parts.some(p => (p.type === 'image_url' && /^data:image\/png/.test(p.image_url.url)) || (p.type === 'image' && p.source))).toBe(true);
   expect(errors).toEqual([]);
+});
+
+// A file is let go where the hand is, not always on the message box: the
+// browser would open it, in place of the page or in a tab of its own.
+test('a file dropped beside the message box is added, and one dropped on the menu opens nothing', async ({ page, context }) => {
+  chromiumOnly('only Chromium can be told to drag a file in');
+  await page.route(/supabase\.co\//, (route) => route.abort());
+  const file = test.info().outputPath('sales.csv');
+  writeFileSync(file, 'region,total\nNorth,120\n');
+  await page.goto('./#/');
+  await page.waitForFunction(() => typeof NiceChatView !== 'undefined' && !!document.querySelector('#nc-input'), null, { timeout: 30000 });
+  const cdp = await context.newCDPSession(page);
+  const drag = async (x, y, ...types) => { for (const type of types) await cdp.send('Input.dispatchDragEvent', { type, x, y, data: { items: [], files: [file], dragOperationsMask: 1 } }); };
+  const box = await page.locator('#nc-prompt').boundingBox();
+  const x = box.x + 80, y = box.y - 120;
+  await drag(x, y, 'dragEnter', 'dragOver');
+  await expect(page.locator('#nc-prompt')).toHaveClass(/is-drop/); // where it will go
+  await drag(x, y, 'drop');
+  await expect(page.locator('#nc-files .nc-file')).toHaveText(/sales\.csv/);
+  await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-drop/);
+  const menu = await page.locator('.app-sidebar').boundingBox();
+  await drag(menu.x + 60, menu.y + menu.height / 2, 'dragEnter', 'dragOver', 'drop');
+  await page.evaluate(() => Router.navigate('#/docs'));
+  await page.locator('.docs-content p').first().waitFor();
+  await drag(x, y, 'dragEnter', 'dragOver', 'drop');
+  await page.waitForTimeout(700);
+  expect(context.pages().map(p => new URL(p.url()).protocol)).toEqual(['http:']);
+  await page.evaluate(() => Router.navigate('#/'));
+  await expect(page.locator('#nc-files .nc-file')).toHaveCount(1);
 });
 
 // What a provider refuses, it refuses with every later message too: a

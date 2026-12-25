@@ -2841,9 +2841,20 @@ const NICE = (() => {
     sync();
   }
 
+  // A file let go where nothing takes it: the browser would open it, in
+  // place of the app or in a tab of its own. Nothing happens instead.
+  function _refuseDrops() {
+    for (const type of ['dragover', 'drop']) document.addEventListener(type, (e) => {
+      if (e.defaultPrevented || ![...(e.dataTransfer?.types || [])].includes('Files')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'none';
+    });
+  }
+
   /* ── Init ── */
   function init() {
     _initErrorHandlers();
+    _refuseDrops();
     // The Mac desktop app draws its window buttons over the page's top-left
     // corner, and its header rows move the window (app.css).
     if (window.NiceDesktop && window.NiceDesktop.isDesktop && window.NiceDesktop.platform === 'darwin') {

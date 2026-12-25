@@ -212,6 +212,7 @@ const NiceChatView = (() => {
     el.addEventListener('submit', _onSubmit);
     el.addEventListener('input', _onAddressInput);
     el.addEventListener('keydown', _onAddressKey);
+    for (const t of DRAGS) el.addEventListener(t, _onDrag);
     _onStore = (e) => _storeChanged(e.detail || {});
     document.addEventListener(ChatStore.EVENT, _onStore);
     _show();
@@ -1984,18 +1985,6 @@ const NiceChatView = (() => {
     form.addEventListener('focusout', settle);
     input.addEventListener('input', () => form.classList.toggle('is-open', isOpen()));
     picker?.addEventListener('change', () => { const list = [...picker.files]; picker.value = ''; _addFiles(list); });
-    form.addEventListener('dragover', (e) => {
-      if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
-      e.preventDefault();
-      form.classList.add('is-drop');
-    });
-    form.addEventListener('dragleave', (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('is-drop'); });
-    form.addEventListener('drop', (e) => {
-      form.classList.remove('is-drop');
-      if (!e.dataTransfer?.files?.length) return;
-      e.preventDefault();
-      _addFiles([...e.dataTransfer.files]);
-    });
     input.addEventListener('paste', (e) => {
       const data = e.clipboardData;
       const list = [...(data?.files || [])];
@@ -2237,6 +2226,21 @@ const NiceChatView = (() => {
     }
     if (_el && _route && _place() === place) _paintFiles();
     await Promise.all(reads);
+  }
+
+  // Files dropped anywhere on the page go in the message box, which shows
+  // it. A picture dragged out of a page (a reply's, by a slip of the hand)
+  // goes in at the box itself alone.
+  const DRAGS = ['dragover', 'dragleave', 'drop'];
+  function _onDrag(e) {
+    const form = _el && _el.querySelector('#nc-prompt');
+    const types = [...(e.dataTransfer?.types || [])];
+    if (!form || !types.includes('Files')) return;
+    const takes = e.type !== 'dragleave' && (form.contains(e.target) || !types.includes('text/html'));
+    form.classList.toggle('is-drop', takes && e.type === 'dragover');
+    if (!takes) return;
+    e.preventDefault();
+    if (e.type === 'drop') _addFiles([...e.dataTransfer.files]);
   }
 
   // What the user picked or marked in the browser goes with the next
@@ -4368,7 +4372,7 @@ const NiceChatView = (() => {
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (_onModels && typeof OwnKeys !== 'undefined' && OwnKeys.EVENT) document.removeEventListener(OwnKeys.EVENT, _onModels);
     if (LLMConfig.KIND_EVENT) document.removeEventListener(LLMConfig.KIND_EVENT, _onKindChange);
-    if (_el) { _el.removeEventListener('input', _onAddressInput); _el.removeEventListener('keydown', _onAddressKey); _el.removeEventListener('submit', _onSubmit); _el.removeEventListener('click', _onClick); _el.classList.remove('view-no-scroll'); }
+    if (_el) { for (const t of DRAGS) _el.removeEventListener(t, _onDrag); _el.removeEventListener('input', _onAddressInput); _el.removeEventListener('keydown', _onAddressKey); _el.removeEventListener('submit', _onSubmit); _el.removeEventListener('click', _onClick); _el.classList.remove('view-no-scroll'); }
     _onStore = null;
     _onModels = null;
     _shown = null;
