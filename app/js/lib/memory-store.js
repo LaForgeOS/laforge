@@ -120,6 +120,40 @@ const MemoryStore = (() => {
     return _write({ on: d.on !== false, items, ..._gone(d.removed) }, { type: 'sync' });
   }
 
+  // The notes of `from` that `d` hasn't (by id or by words) put with its
+  // own: how many it took, and how many had no room.
+  function _join(d, from) {
+    const ids = new Set(d.items.map(x => x.id));
+    const words = new Set(d.items.map(x => x.text.toLowerCase()));
+    let took = 0, left = 0;
+    for (const x of (from && Array.isArray(from.items) ? from.items : [])) {
+      const t = x && typeof x.id === 'string' && typeof x.text === 'string' ? _clean(x.text) : '';
+      if (!t || ids.has(x.id) || words.has(t.toLowerCase())) continue;
+      ids.add(x.id);
+      words.add(t.toLowerCase());
+      if (d.items.length >= MAX_ITEMS) { left++; continue; }
+      // One deleted here goes by a new id: under its own, sync takes it out again.
+      const id = d.removed && d.removed[x.id] ? _id() : x.id;
+      d.items.push({ id, text: t, source: x.source === 'nice' ? 'nice' : 'user', ...(x.created_at ? { created_at: String(x.created_at) } : {}), ...(x.updated_at ? { updated_at: String(x.updated_at) } : {}) });
+      took++;
+    }
+    return { took, left };
+  }
+
+  /** The notes of a backup (DataIO) added to the ones here: { text, took,
+      left, room }, the record to keep, how many were added, how many didn't
+      fit and how many do. The switch stays as it is here; with no record here
+      it is the file's. */
+  function withBackup(text) {
+    let from = null, had = null;
+    try { from = JSON.parse(text); } catch { /* none in it */ }
+    try { had = localStorage.getItem(_key()); } catch { /* none here */ }
+    const d = _read();
+    const { took, left } = _join(d, from);
+    if (had === null && from && from.on === false) d.on = false;
+    return { text: JSON.stringify(d), took, left, room: MAX_ITEMS };
+  }
+
   /* ── Notes made signed out ──
      The guest's notes (Utils.KEYS.memory(null)) go to the account that
      signs in, as its chats do (ChatStore): each joins the account's notes
@@ -140,18 +174,7 @@ const MemoryStore = (() => {
     let g = null;
     try { g = JSON.parse(raw); } catch { g = null; }
     const d = _read();
-    const ids = new Set(d.items.map(x => x.id));
-    const words = new Set(d.items.map(x => x.text.toLowerCase()));
-    let took = 0;
-    for (const x of (g && Array.isArray(g.items) ? g.items : [])) {
-      if (d.items.length >= MAX_ITEMS) break;
-      const t = x && typeof x.id === 'string' && typeof x.text === 'string' ? _clean(x.text) : '';
-      if (!t || ids.has(x.id) || words.has(t.toLowerCase())) continue;
-      d.items.push({ id: x.id, text: t, source: x.source === 'nice' ? 'nice' : 'user', ...(x.created_at ? { created_at: String(x.created_at) } : {}) });
-      ids.add(x.id);
-      words.add(t.toLowerCase());
-      took++;
-    }
+    const { took } = _join(d, g);
     const off = had === null && g && g.on === false;
     if (off) d.on = false;
     if ((took || off) && !_write(d, { type: 'account' })) return false;
@@ -159,7 +182,7 @@ const MemoryStore = (() => {
     return took > 0;
   }
 
-  return { EVENT, MAX_ITEMS, ITEM_MAX, list, enabled, setEnabled, add, update, remove, promptBlock, syncData, applySync, takeSignedOut };
+  return { EVENT, MAX_ITEMS, ITEM_MAX, list, enabled, setEnabled, add, update, remove, promptBlock, syncData, applySync, withBackup, takeSignedOut };
 })();
 
 if (typeof window !== 'undefined') window.MemoryStore = MemoryStore;

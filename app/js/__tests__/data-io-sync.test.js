@@ -8,7 +8,8 @@
  *   - a file never turns sync on, and never brings its own record of what
  *     was synced,
  *   - a round on its way when the file is imported, in this tab or another,
- *     keeps nothing and sends no deletes.
+ *     keeps nothing and sends no deletes,
+ *   - the file's memory notes join the ones here instead of replacing them.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -34,8 +35,8 @@ async function exported() {
 }
 
 // Imports the file's text; the reload it ends with is a restart of the page.
-async function imported(text) {
-  globalThis.Confirm = { ask: async () => true };
+async function imported(text, seen = () => {}) {
+  globalThis.Confirm = { ask: async (o) => { seen(o); return true; } };
   const reload = DataIO._reload;
   let reloaded = false;
   DataIO._reload = () => { reloaded = true; };
@@ -159,6 +160,54 @@ describe('DataIO on a device that syncs its chats', () => {
     expect(table.writes.filter(w => w.includes('(deleted)'))).toEqual([]);
     expect(texts(made.id)).toEqual(['new']);
     expect(ChatStore.chat(kept.id)).toBeTruthy();
+  });
+
+  it('adds the notes in the file to the ones here, and a note deleted since is back for good', async () => {
+    const lost = MemoryStore.add('My shop is in Leeds').item;
+    const changed = MemoryStore.add('I write in UK English').item;
+    await ChatSync.sync();
+    const file = await exported();
+    MemoryStore.remove(lost.id);
+    MemoryStore.update(changed.id, 'I write in US English');
+    MemoryStore.add('Made since');
+    MemoryStore.setEnabled(false);
+    await ChatSync.sync();
+
+    await imported(file);
+    restart();
+    const notes = () => MemoryStore.list().map(x => x.text).sort();
+    const all = ['I write in US English', 'Made since', 'My shop is in Leeds'];
+    expect(notes()).toEqual(all);
+    expect(MemoryStore.enabled()).toBe(false);
+    await ChatSync.sync();
+    await ChatSync.sync();
+    expect(notes()).toEqual(all);
+    expect(table.rows.get('memory:notes').data.items.map(x => x.text).sort()).toEqual(all);
+    // The same file again adds nothing.
+    await imported(file);
+    expect(notes()).toEqual(all);
+  });
+
+  it('takes the notes and the switch from the file on a device with none', async () => {
+    MemoryStore.add('My shop is in Leeds');
+    MemoryStore.setEnabled(false);
+    const file = await exported();
+    localStorage.removeItem(Utils.KEYS.memory('u1'));
+    await imported(file);
+    expect(MemoryStore.list().map(x => x.text)).toEqual(['My shop is in Leeds']);
+    expect(MemoryStore.enabled()).toBe(false);
+  });
+
+  it('says how many notes there is no room for', async () => {
+    for (let i = 0; i < 3; i++) MemoryStore.add('From the file ' + i);
+    const file = await exported();
+    localStorage.removeItem(Utils.KEYS.memory('u1'));
+    for (let i = 0; i < MemoryStore.MAX_ITEMS - 1; i++) MemoryStore.add('Here ' + i);
+    let asked = '';
+    await imported(file, (o) => { asked = o.message; });
+    expect(asked).toContain("the file's memory notes are added to yours. 2 are left out: there is room for 50.");
+    expect(MemoryStore.list()).toHaveLength(50);
+    expect(MemoryStore.list().at(-1).text).toBe('From the file 0');
   });
 
   it('puts the chats that did not fit in the browser in the file, and no tool lists', async () => {

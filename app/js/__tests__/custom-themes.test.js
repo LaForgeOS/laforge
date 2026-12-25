@@ -216,6 +216,52 @@ describe('a theme as a file', () => {
   });
 });
 
+describe('a backup brought back (DataIO)', () => {
+  // The question it asks, and the page as it is after the reload.
+  async function imported(localStorageOf) {
+    const { Confirm: was } = globalThis, reload = DataIO._reload;
+    let asked = '', done = false;
+    globalThis.Confirm = { ask: async (o) => { asked = o.message; return true; } };
+    DataIO._reload = () => { done = true; };
+    try {
+      DataIO.importData(new File([JSON.stringify({ version: '1.0', exportDate: '2026-12-01T10:00:00Z', localStorage: localStorageOf })], 'x.json'));
+      for (let i = 0; i < 100 && !done; i++) await new Promise(r => setTimeout(r, 5));
+    } finally { globalThis.Confirm = was; DataIO._reload = reload; }
+    expect(done).toBe(true);
+    return asked;
+  }
+  const names = () => CustomThemes.list().map(t => t.name);
+  const drafts = () => JSON.parse(localStorage.getItem(Utils.KEYS.themeDrafts) || '[]').map(t => t.name);
+
+  it('adds its themes to the ones here: none made since is lost, and one changed since stays changed', async () => {
+    const file = { [MINE()]: JSON.stringify([harbor(), harbor({ id: 'my-gone', name: 'Deleted since' })]), [Utils.KEYS.theme]: 'my-gone' };
+    CustomThemes.save(harbor({ name: 'Harbor, changed since' }));
+    CustomThemes.save(harbor({ id: 'my-new', name: 'Made since' }));
+    const asked = await imported(file);
+    expect(names()).toEqual(['Harbor, changed since', 'Made since', 'Deleted since']);
+    // Not counted as a setting, and said for what it is.
+    expect(asked).toBe(`From ${new Date('2026-12-01T10:00:00Z').toLocaleDateString()}: 1 setting will be restored. The file's themes are added to yours. The page reloads after.`);
+    // Again: all of it is here now, so nothing is said to be added.
+    expect(await imported(file)).not.toContain('themes');
+    expect(names()).toHaveLength(3);
+  });
+
+  it('writes over nothing that is not saved yet, and brings no old copy of a theme kept here', async () => {
+    CustomThemes.save(harbor());
+    localStorage.setItem(Utils.KEYS.themeDrafts, JSON.stringify([harbor({ id: 'my-now', name: 'Half made now' })]));
+    await imported({ [Utils.KEYS.themeDrafts]: JSON.stringify([harbor({ name: 'Harbor, an old try' }), harbor({ id: 'my-then', name: 'Half made then' })]) });
+    expect(drafts()).toEqual(['Half made then', 'Half made now']);
+  });
+
+  it('says how many there is no room for', async () => {
+    localStorage.setItem(MINE(), JSON.stringify(Array.from({ length: 49 }, (_, i) => harbor({ id: 'my-here-' + i, name: 'Here ' + i }))));
+    const asked = await imported({ [MINE()]: JSON.stringify([1, 2].map(i => harbor({ id: 'my-file-' + i, name: 'File ' + i }))) });
+    expect(asked).toContain("the file's themes are added to yours. 1 is left out: there is room for 50.");
+    expect(names()).toHaveLength(50);
+    expect(names().at(-1)).toBe('File 1');
+  });
+});
+
 describe('a theme that is hard to read', () => {
   const blind = () => harbor({ colors: { bg: '#0c1a1d', panel: '#0c1a1d', menu: '#0c1a1d', text: '#0f1d20' } });
 

@@ -254,6 +254,21 @@ const CustomThemes = (() => {
     return true;
   }
 
+  /** What a backup holds under `key` (DataIO), the themes or what isn't
+   *  saved of them, added to what is here: { text, took, left, room }, what
+   *  to keep, how many were added, how many didn't fit and how many do. One
+   *  this device has stays as it is here. */
+  function withBackup(key, text) {
+    const read = (t) => { let list = null; try { list = JSON.parse(t || '[]'); } catch { /* none in it */ } return (Array.isArray(list) ? list : []).map(clean).filter(Boolean); };
+    const saved = _read().kept, here = key === KEY ? saved : read(localStorage.getItem(key));
+    const ids = new Set([...saved, ...here].map(t => t.id));
+    const theirs = read(text).filter(t => !ids.has(t.id) && ids.add(t.id));
+    // Of what isn't saved the editor keeps the last few: the ones here.
+    const all = key === KEY ? [...here, ...theirs].slice(0, MAX) : [...theirs, ...here];
+    const took = all.length - here.length;
+    return { text: JSON.stringify(all), took, left: theirs.length - took, room: MAX };
+  }
+
   /* ── From what is kept to a theme ────────────────────────────── */
   /** The colors its fields show: the ones picked, and for the rest what the
    *  theme it came from has. The menu and the quiet text follow the
@@ -536,5 +551,5 @@ const CustomThemes = (() => {
     if (mine) Theme.set(mine.id);
   }
 
-  return { MARKS, LOGOS, LOGO_MAX, logoArt, OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, unreadable, hex, use, moveOldEdits };
+  return { MARKS, LOGOS, LOGO_MAX, logoArt, OWN, styles, setStyles, COLORS, CARD, CARD_COLORS, FINISHES, LINE_MAX, cardColors, cardProblem, readable, PICTURE_MAX, bare, toFile, fromFile, withBackup, STARTS, REACTORS, NAME_MAX, DESC_MAX, RADIUS_MAX, list, get, copy, fresh, clean, save, remove, colors, build, problem, contrast, unreadable, hex, use, moveOldEdits };
 })();

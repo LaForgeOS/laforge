@@ -256,6 +256,15 @@ describe('DataIO', () => {
     expect(out.asked[0]).not.toContain('chats');
   });
 
+  it('counts one setting as one, leaves out what is no setting, and a date that is none', async () => {
+    State.set('user', { id: 'me-111' });
+    const theirs = { [Utils.KEYS.chats('me-111')]: record('Mine', 'x'), [Utils.KEYS.chatDrafts('me-111')]: '{}', 'nice-schedule-runs-me-111': '[]' };
+    let out = await imported({ exportDate: 'soon', localStorage: { ...theirs, 'ns-theme': 'matrix' } });
+    expect(out.asked[0]).toBe('This replaces the chats on this device with the ones in the file, and restores 1 setting. The page reloads after.');
+    out = await imported({ exportDate: null, localStorage: theirs });
+    expect(out.asked[0]).toBe('This replaces the chats on this device with the ones in the file. The page reloads after.');
+  });
+
   it('says to sign out, not to sign in, for chats in the file that were made while signed out', async () => {
     State.set('user', { id: 'me-111' });
     localStorage.setItem(Utils.KEYS.chats(null), record('Signed out', 'as it was here'));

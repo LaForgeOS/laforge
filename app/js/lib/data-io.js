@@ -37,6 +37,17 @@ const DataIO = (() => {
   const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-'];
   const _userId = () => { const u = State.get('user'); return (u && u.id) || null; };
   const _others = (key) => { const p = ACCOUNT_KEYS.find(x => key.startsWith(x)); return !!p && key !== p + (_userId() || 'guest'); };
+  // What someone made here is not a setting to write over: the file's themes
+  // and notes are added to the ones on this device. { text, took, left,
+  // room }: what to keep, how many are new here, how many of those don't fit,
+  // and how many can be kept. Null for the rest.
+  const THEME_KEYS = [Utils.KEYS.myThemes, Utils.KEYS.themeDrafts];
+  function _added(key, val) {
+    if (THEME_KEYS.includes(key) && typeof CustomThemes !== 'undefined') return CustomThemes.withBackup(key, val);
+    if (key === Utils.KEYS.memory(_userId()) && typeof MemoryStore !== 'undefined') return MemoryStore.withBackup(val);
+    return null;
+  }
+  const _isSetting = (key) => !THEME_KEYS.includes(key) && !ACCOUNT_KEYS.some(p => key.startsWith(p));
   const STATE_KEYS = ['notifications'];
   const _portable = (key) => !_session(key) && !_local(key) && !_device(key) && !_others(key) && PREFIX_KEYS.some(p => key.startsWith(p));
 
@@ -108,7 +119,7 @@ const DataIO = (() => {
         }
 
         const entries = Object.entries(envelope.localStorage).filter(([key]) => _portable(key));
-        const date = envelope.exportDate ? new Date(envelope.exportDate).toLocaleDateString() : 'unknown';
+        const when = envelope.exportDate ? new Date(envelope.exportDate) : NaN;
         // Said as it is: the chats here are replaced, not added to; and
         // chats saved under another account stay out, as do the ones made
         // while signed out (for those there is no account to sign in to).
@@ -116,13 +127,20 @@ const DataIO = (() => {
         const left = Object.keys(envelope.localStorage).filter(key => key.startsWith('nice-chats-') && _others(key));
         const guest = Utils.KEYS.chats(null);
         const chats = entries.some(([key]) => key === Utils.KEYS.chats(uid));
-        const notes = entries.some(([key]) => key === Utils.KEYS.memory(uid));
-        const settings = entries.length - (chats ? 1 : 0);
+        const joins = (key) => { const val = envelope.localStorage[key], a = val === undefined ? null : _added(key, val); return a && a.took + a.left ? a : null; };
+        const themes = joins(Utils.KEYS.myThemes), notes = joins(Utils.KEYS.memory(uid));
+        const over = (themes ? themes.left : 0) + (notes ? notes.left : 0);
+        const count = entries.filter(([key]) => _isSetting(key)).length;
+        const settings = count + (count === 1 ? ' setting' : ' settings');
         const syncing = typeof ChatSync !== 'undefined' && ChatSync.enabled();
-        const message = (chats
-          ? `From ${date}: this replaces the chats on this device with the ones in the file, and restores ${settings} settings.`
-            + (syncing ? ' Sync chats is on, so they are then merged with the chats in your account.' : '') + ' The page reloads after.'
-          : `From ${date}: ${settings} settings will be restored, and the page reloads after.`)
+        const said = [
+          chats ? `This replaces the chats on this device with the ones in the file${count ? `, and restores ${settings}` : ''}.` : count ? `${settings} will be restored.` : '',
+          chats && syncing ? 'Sync chats is on, so they are then merged with the chats in your account.' : '',
+          themes || notes ? `The file's ${[themes && 'themes', notes && 'memory notes'].filter(Boolean).join(' and ')} are added to yours.` : '',
+          over ? `${over} ${over === 1 ? 'is' : 'are'} left out: there is room for ${(themes || notes).room}${themes && notes ? ' of each' : ''}.` : '',
+          'The page reloads after.',
+        ].filter(Boolean).join(' ');
+        const message = (isNaN(when) ? said : `From ${when.toLocaleDateString()}: ${said[0].toLowerCase()}${said.slice(1)}`)
           + (left.some(key => key !== guest)
             ? ' Chats in the file from another account are left out. To import them, sign in to that account first.' : '')
           + (left.includes(guest)
@@ -143,7 +161,7 @@ const DataIO = (() => {
         // there is put back (what shrinks first, so each fits).
         const before = entries.map(([key]) => [key, localStorage.getItem(key)]);
         try {
-          entries.forEach(([key, val]) => { localStorage.setItem(key, String(val)); });
+          entries.forEach(([key, val]) => { localStorage.setItem(key, _added(key, val)?.text ?? String(val)); });
         } catch (err) {
           before.map(([key, old]) => [key, old, (old || '').length - (localStorage.getItem(key) || '').length])
             .sort((a, b) => a[2] - b[2])
