@@ -467,7 +467,7 @@ const CustomThemes = (() => {
     } else Theme.set(id);
   }
   function _ask(was) {
-    const el = document.createElement('div');
+    const el = document.createElement('div'), from = document.activeElement;
     el.className = 'theme-keep';
     el.setAttribute('role', 'alertdialog');
     el.setAttribute('aria-labelledby', 'theme-keep-text');
@@ -485,9 +485,12 @@ const CustomThemes = (() => {
       _asking = null;
       clearInterval(timer);
       document.removeEventListener('nice:theme-change', other);
+      const had = el.contains(document.activeElement);
       el.remove();
       try { localStorage.removeItem(TRIAL); } catch { /* read once at the next start */ }
       if (!keep) Theme.set(was);
+      // The keyboard goes back to where it was, or to the page that opened since.
+      if (had && document.activeElement === document.body) { if (from !== document.body && from?.isConnected) from.focus(); else Router.focusPage(); }
     };
     _asking = { end };
     document.addEventListener('nice:theme-change', other);

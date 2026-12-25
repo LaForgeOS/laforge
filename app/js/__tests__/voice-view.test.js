@@ -555,6 +555,17 @@ describe('VoiceView, its controls', () => {
     } finally { focus.mockRestore(); }
   });
 
+  it('leaves the keyboard with the question about a theme that is hard to read', async () => {
+    const ask = document.body.appendChild(document.createElement('div'));
+    ask.className = 'theme-keep';
+    ask.innerHTML = '<button>Go back</button>';
+    ask.firstChild.focus();
+    try {
+      await open();
+      expect(document.activeElement).toBe(ask.firstChild);
+    } finally { ask.remove(); }
+  });
+
   it('leaves the focus alone in a page just opened by its address', async () => {
     Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: false } });
     try {

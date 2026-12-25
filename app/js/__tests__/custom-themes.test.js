@@ -312,6 +312,38 @@ describe('a theme that is hard to read', () => {
     expect(Theme.current()).toBe('nice-dark');
   });
 
+  it('gives the keyboard back when it is answered: to where it was, or to the page that opened since', () => {
+    CustomThemes.save(blind());
+    const from = document.body.appendChild(document.createElement('button'));
+    const page = vi.spyOn(Router, 'focusPage').mockImplementation(() => {});
+    const answer = (say, start = () => from.focus()) => {
+      Theme.set('nice-dark');
+      start();
+      CustomThemes.use('my-harbor');
+      expect(document.activeElement).toBe(document.querySelector('[data-keep="no"]'));
+      say(document.querySelector('.theme-keep'));
+      expect(document.querySelector('.theme-keep')).toBeNull();
+    };
+    try {
+      answer((q) => q.querySelector('[data-keep="yes"]').click());
+      expect(document.activeElement).toBe(from);
+      answer((q) => q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+      expect(document.activeElement).toBe(from);
+      expect(page).not.toHaveBeenCalled();
+      answer((q) => { from.remove(); q.querySelector('[data-keep="yes"]').click(); });
+      expect(page).toHaveBeenCalledTimes(1);
+      // The card it was picked on went when the page was drawn in the new theme.
+      answer((q) => q.querySelector('[data-keep="yes"]').click(), () => document.activeElement.blur());
+      expect(page).toHaveBeenCalledTimes(2);
+      // Someone who went on typing elsewhere is left there.
+      const box = document.body.appendChild(document.createElement('input'));
+      document.body.appendChild(from);
+      answer((q) => { box.focus(); q.querySelector('[data-keep="yes"]').click(); });
+      expect(document.activeElement).toBe(box);
+      box.remove();
+    } finally { page.mockRestore(); from.remove(); }
+  });
+
   // Toggle Theme, in search, comes to it like to any other.
   it('asks when it is the next theme', () => {
     CustomThemes.save(blind());
