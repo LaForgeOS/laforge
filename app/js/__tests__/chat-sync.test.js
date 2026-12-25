@@ -279,6 +279,18 @@ describe('ChatSync', () => {
       await ChatSync.sync();
       expect(ChatSync.behind()).toMatch(/^"(Turned away|Too)" and 1 more can't be copied to your account, so they are only on this device\.$/);
     });
+
+    it('has a name for NICE\'s own chat too, and for one with nothing in it yet', async () => {
+      ChatStore.addMessage(ChatStore.conductorChat(true).id, { role: 'user', text: 'Hi' });
+      table.refuse = (r) => r.item_id === 'conductor';
+      await ChatSync.sync();
+      expect(ChatSync.behind()).toBe('Your chat with NICE can\'t be copied to your account, so it is only on this device.');
+      const c = ChatStore.createChat({});
+      table.refuse = (r) => r.item_id === c.id;
+      ChatStore.addMessage(ChatStore.conductorChat().id, { role: 'user', text: 'Again' });
+      await ChatSync.sync();
+      expect(ChatSync.behind()).toBe('"New chat" can\'t be copied to your account, so it is only on this device.');
+    });
   });
 
   describe('asking a new device once', () => {
