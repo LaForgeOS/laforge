@@ -93,7 +93,6 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     Tray: class extends EventEmitter { constructor() { super(); trays.push(this); } setToolTip() {} setContextMenu(m) { this.menu = m; } },
     Menu: { buildFromTemplate: (t) => Object.assign([...t], { popup: (o) => popups.push({ template: t, options: o }) }), setApplicationMenu: vi.fn() },
     clipboard: { writeText: vi.fn() },
-    Notification: { isSupported: () => false },
     nativeImage: { createFromPath: () => ({ setTemplateImage() {}, resize() { return this; } }) },
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
     session: { defaultSession: { setPermissionRequestHandler: (fn) => { guards.request = fn; }, setPermissionCheckHandler: (fn) => { guards.check = fn; }, webRequest: { onHeadersReceived() {} } } },

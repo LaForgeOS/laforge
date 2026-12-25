@@ -3,7 +3,7 @@
  * Lightweight wrapper loading the NICE web app locally.
  */
 
-const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -1037,17 +1037,6 @@ function navigateTo(hash) {
   // Sanitize hash to prevent JS injection via executeJavaScript
   const safeHash = hash.replace(/[^#/\w-]/g, '');
   mainWindow.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(safeHash)};`).catch(() => {});
-}
-
-// Desktop notifications bridge
-function showDesktopNotification(title, body) {
-  if (Notification.isSupported()) {
-    const notif = new Notification({ title, body });
-    notif.show();
-    notif.on('click', () => {
-      if (mainWindow) mainWindow.show();
-    });
-  }
 }
 
 // App lifecycle
