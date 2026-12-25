@@ -496,10 +496,10 @@ const Theme = (() => {
         if (want !== current()) set(want);
       });
     }
-    // With another window in front, what moves behind the page rests (app.css).
-    const away = () => document.documentElement.toggleAttribute('data-away', !document.hasFocus());
-    window.addEventListener('blur', away);
-    window.addEventListener('focus', away);
+    // In a window nobody is using, what moves in a theme stands still (the
+    // rules with is-behind). One with the keyboard in a frame of ours is used.
+    const away = () => document.documentElement.classList.toggle('is-behind', !document.hasFocus());
+    for (const e of ['blur', 'focus']) window.addEventListener(e, away);
     // Populate any `data-term` elements that rendered before set() ran.
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
   }

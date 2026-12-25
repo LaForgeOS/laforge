@@ -1484,14 +1484,9 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
    computer rest: moved on every frame it kept a quarter of a processor core busy. */
 @keyframes side-ring-drift { to { background-position:-200% 0; } }
 @media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before, .te-app-nice::before { animation:none; } }
-/* With another window in front (Theme), it rests, and so does what moves
-   behind The Grid and Cyberpunk: they kept half a processor core at work. */
-[data-away] :is(.side-conductor, .side-voice, .te-app-nice)::before,
-[data-away]:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, #tron-grid, #tron-city, #tron-cycles)::before,
-[data-away]:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, .side-header, #tron-cycles)::after,
-[data-away] .tron-dot { animation-play-state:paused; }
-/* Out of sight, it stands still. */
+/* Out of sight, it stands still; in a window nobody is using (is-behind: nice.js) too. */
 .app-sidebar:not(.open) :is(.side-conductor, .side-voice)::before { animation:none; }
+.is-behind :is(.side-conductor, .side-voice, .te-app-nice)::before { animation-play-state:paused; }
 /* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
 .app-sidebar .side-link.side-conductor svg { color:currentColor; opacity:1; }
 .side-conductor svg { flex-shrink:0; }
@@ -13700,6 +13695,12 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .side-group-count { font-weight:var(--fw-regular); }
 .side-group-list { display:flex; flex-direction:column; gap:2px; }
 .side-group-list[hidden] { display:none; }
+/* A row out of sight is drawn when it is scrolled to: thousands of chats took
+   most of the start. Such a row cuts off what it draws outside itself, so the
+   margin leaves room for the focus ring; without one, every row is drawn. */
+@supports (overflow-clip-margin:4px) {
+  .side-group-list > .side-ship-row { content-visibility:auto; contain-intrinsic-size:auto 36px; overflow-clip-margin:4px; }
+}
 .side-chat-row > .side-link { padding-left:40px; }
 /* Thousands of chats start as quickly as a few: a row out of sight is not
    laid out. The margin leaves room for the focus ring round a row in sight,
