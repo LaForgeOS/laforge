@@ -4025,11 +4025,12 @@ describe('NiceChatView, connectors', () => {
     send();
     await settle();
     expect(answers).toEqual([true, false]);
-    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Let Gemini 2.5 Flash gmail send in Gmail?', confirm: 'Allow once', cancel: 'Deny', unasked: true });
+    expect(ask.mock.calls[0][0]).toMatchObject({ title: 'Allow this in Gmail?', confirm: 'Allow once', cancel: 'Deny', unasked: true });
+    expect(ask.mock.calls[0][0].message).toMatch(/^Gemini 2\.5 Flash wants to: send\nFrom the chat "Reply to Sam"\n\nto: /);
     expect(ask.mock.calls[0][0].message).toContain('to: sam@example.com');
     expect(ask.mock.calls[0][0].message).toContain('body: Line one line two');
     const steps = [...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim());
-    expect(steps).toEqual(['Gmail: gmail search', 'Gmail: gmail send (not done)']);
+    expect(steps).toEqual(['Gmail: search', 'Gmail: send (not done)']);
   });
 
   it('says which fields are not shown and how long a shortened one is', async () => {

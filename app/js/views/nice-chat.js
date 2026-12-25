@@ -587,11 +587,18 @@ const NiceChatView = (() => {
   }
   // How a tool's name reads: gmail_search_messages → "gmail search messages".
   const _toolWords = (name) => String(name || '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
+  // Beside the connector's name, without it: "Gmail" and "send message".
+  function _toolDoes(where, name) {
+    const own = where.toLowerCase().split(/\s+/);
+    const words = _toolWords(name).split(' ');
+    while (words.length > 1 && own.includes(words[0])) words.shift();
+    return words.join(' ');
+  }
   function _connectorStep(linked, step) {
     const where = linked.byTool.get(step.action);
     if (!where) return null;
     const failed = step.observation && /^(Error|Action blocked)/i.test(String(step.observation));
-    return { kind: 'connector', title: `${where}: ${_toolWords(step.action)}${failed ? ' (not done)' : ''}` };
+    return { kind: 'connector', title: `${where}: ${_toolDoes(where, step.action)}${failed ? ' (not done)' : ''}` };
   }
   // A call that would change something: the user says whether it goes.
   // What it would do is shown field by field, each kept short. The model
@@ -615,8 +622,8 @@ const NiceChatView = (() => {
     }
     const chat = ChatStore.chat(chatId);
     const yes = await Confirm.ask({
-      title: `Let ${_label(model)} ${_toolWords(name)} in ${where}?`,
-      message: (chat && chat.title ? `From the chat "${chat.title}".\n\n` : '') + (lines.length ? lines.join('\n') : 'It gave no details.'),
+      title: `Allow this in ${where}?`,
+      message: `${_label(model)} wants to: ${_toolDoes(where, name)}\n${chat && chat.title ? `From the chat "${chat.title}"\n` : ''}\n` + (lines.length ? lines.join('\n') : 'It gave no details.'),
       confirm: 'Allow once',
       cancel: 'Deny',
       unasked: true,
