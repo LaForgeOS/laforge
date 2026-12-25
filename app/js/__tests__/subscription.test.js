@@ -60,6 +60,18 @@ describe('Subscription.handleBillingError', () => {
     expect(Notify.send).not.toHaveBeenCalled();
   });
 
+  it('speaks of credit only when credit is what is missing', () => {
+    // nice-ai's own answers, then the ones the platform gives for it.
+    for (const body of [
+      { code: 'mfa_required', error: 'Enter your two-step sign-in code first.' },
+      { code: 'price_changed', error: 'This message would cost at least $0.42, more than the $0.40 shown.' },
+      { code: 'step_too_long', error: 'This step is long.' },
+      { code: 'IDLE_TIMEOUT', message: 'Request idle timeout limit (150s) reached' },
+      { code: 'WORKER_ERROR', message: 'Function exited due to an error' },
+    ]) expect(Subscription.handleBillingError(body), body.code).toBe(false);
+    expect(Notify.send).not.toHaveBeenCalled();
+  });
+
   it('says it is out of credit, in the server words, with no plan to buy', () => {
     Subscription.handleBillingError({ code: 'insufficient_credit', error: 'This message could cost up to $0.08 and you have $0.03 available.' });
     expect(Notify.send).toHaveBeenCalledTimes(1);
