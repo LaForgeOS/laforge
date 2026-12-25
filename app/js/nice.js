@@ -267,9 +267,20 @@ const Theme = (() => {
   /** The theme the page looks like now. */
   function shown() { return _worn || getTheme(current()) || getTheme(DEFAULT); }
 
+  // From light to dark in one look only the colors change, so the page is
+  // left alone, with what is typed on it and where it is scrolled to. Not
+  // where the look is drawn on it: the reactor, the cards on Themes, and
+  // the Theme Editor, which puts its own theme on again.
+  function _onlyLight(name) {
+    const pair = pairOf(name), was = current();
+    return !!pair && was !== name && (was === pair.light || was === pair.dark)
+      && !_worn && !document.querySelector('#app-view :is(canvas, .theme-card)');
+  }
+
   function set(name) {
     const t = getTheme(name);
     if (!t) return;
+    const stays = _onlyLight(name);
     _worn = null;
     // With no room left on the device it is on until the page is closed.
     try { localStorage.setItem(_K_THEME, name); _unkept = ''; } catch { _unkept = name; }
@@ -291,7 +302,7 @@ const Theme = (() => {
     // Re-render the current view so any theme-specific DOM (Schematic's arc
     // reactor, JARVIS HUD rings, etc.) gets rebuilt against the new theme
     // instead of carrying stale markup from the previous one.
-    if (typeof Router !== 'undefined' && Router.refresh) Router.refresh();
+    if (!stays && typeof Router !== 'undefined' && Router.refresh) Router.refresh();
   }
 
   // Theme personality layer. Each theme entry can declare:
@@ -1044,7 +1055,7 @@ const NICE = (() => {
       // Asked of the tap's path, not of where its target is now: a tap that
       // redraws the list (+, or folding a group) has taken its button away.
       if (e.composedPath().includes(sidebar)) return;
-      if (e.target.closest('#mobile-sidebar-toggle, #side-ship-menu, .preview-panel, .nice-monitor')) return;
+      if (e.target.closest('#mobile-sidebar-toggle, #side-ship-menu, .confirm-overlay, .preview-panel, .nice-monitor')) return;
       sidebar.classList.remove('open');
     });
     _initCloseOnPick(sidebar);

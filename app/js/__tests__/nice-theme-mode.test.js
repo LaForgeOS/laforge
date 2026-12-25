@@ -3,7 +3,7 @@
  * nice.js), and the three buttons for it beside Themes in the account menu.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
@@ -53,6 +53,33 @@ describe('light, dark or the system\'s', () => {
     Theme.set('hal-9000');
     Theme.setMode('system');
     expect([Theme.current(), Theme.mode()]).toEqual(['nice', 'system']);
+  });
+});
+
+// Drawn again when the system turned dark, a page lost what was half typed
+// on it and went back to its top, and a chat to its end.
+describe('the page, when light turns dark', () => {
+  it('stays as it is, but where the look itself is drawn on it', () => {
+    const was = Router.refresh, refresh = Router.refresh = vi.fn();
+    onTestFinished(() => { Router.refresh = was; document.body.innerHTML = ''; });
+    const redrawn = (go) => { refresh.mockClear(); go(); return refresh.mock.calls.length; };
+    const page = (html) => { document.body.innerHTML = `<main id="app-view">${html}</main>`; };
+    page('<textarea></textarea>');
+    expect(redrawn(() => Theme.setMode('dark'))).toBe(0);
+    expect(Theme.current()).toBe('nice-dark');
+    expect(redrawn(() => Theme.setMode('system'))).toBe(0);
+    // Another theme has other words, and marks of its own.
+    expect([redrawn(() => Theme.set('office')), redrawn(() => Theme.set('office-dark')), redrawn(() => Theme.set('hal-9000'))]).toEqual([1, 0, 1]);
+    // The reactor, and the cards on Themes, which say which one is in use.
+    for (const part of ['<canvas></canvas>', '<div class="theme-card"></div>']) {
+      page(part);
+      Theme.set('nice');
+      expect(redrawn(() => Theme.set('nice-dark'))).toBe(1);
+    }
+    // The Theme Editor puts its own theme on again.
+    page('<input />');
+    Theme.wear(Theme.getTheme('matrix'));
+    expect(redrawn(() => Theme.set('nice'))).toBe(1);
   });
 });
 
