@@ -34,6 +34,9 @@ const AuditLog = (() => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch { /* no room */ }
     }
 
+    // The pages someone opens stay on their device: the account has no use for them.
+    if (action === 'navigation') return;
+
     // Persist to Supabase audit_log table (non-blocking, best-effort).
     // Only when signed in — the table's RLS policy is auth.uid() = user_id,
     // so anonymous writes 401 and are useless anyway (can't read them back).

@@ -70,6 +70,14 @@ beforeEach(() => {
 
 afterEach(() => { delete globalThis.TwoStep; });
 
+// The line outlives the account it was written for.
+it('writes a sign-in down without the email address', () => {
+  start();
+  fire(A, 'SIGNED_IN');
+  fire(null, 'SIGNED_OUT');
+  expect(AuditLog.log.mock.calls.map(c => [c[0], c[1].description])).toEqual([['auth', 'Signed in'], ['auth', 'Signed out']]);
+});
+
 describe('a SIGNED_IN that is not a sign-in', () => {
   it('leaves the page where it is when the window is shown again', () => {
     start({ stored: true });

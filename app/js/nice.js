@@ -1867,7 +1867,7 @@ const NICE = (() => {
         if (typeof AuthModal !== 'undefined') AuthModal.open('Your session expired. Please sign in again.', { show: true });
       }
       if (typeof AuditLog !== 'undefined') {
-        AuditLog.log('auth', { description: user ? 'Signed in as ' + (user.email || 'user') : 'Signed out' });
+        AuditLog.log('auth', { description: user ? 'Signed in' : 'Signed out' });
       }
     });
 
