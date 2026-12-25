@@ -232,3 +232,57 @@ describe('Another page under an open search', () => {
     expect(el.classList.contains('open')).toBe(false);
   });
 });
+
+// The arrows moved a color and nothing else: a screen reader heard nothing,
+// and from the ninth result on the chosen one was below the edge.
+describe('CommandPalette by keyboard', () => {
+  const box = () => document.getElementById('cmd-input');
+  const press = (k) => box().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const chosen = () => {
+    const rows = [...document.querySelectorAll('#cmd-results [role="option"]')];
+    const row = document.getElementById(box().getAttribute('aria-activedescendant') || 'none');
+    expect(rows.filter(r => r.getAttribute('aria-selected') === 'true')).toEqual(row ? [row] : []);
+    return rows.indexOf(row);
+  };
+  let seen, real;
+  beforeEach(() => {
+    State._reset();
+    globalThis.ChatStore = { projects: () => [], chats: () => [], messages: () => [] };
+    CommandPalette.init();
+    real = Element.prototype.scrollIntoView;
+    seen = [];
+    Element.prototype.scrollIntoView = function (o) { seen.push([this.id, o]); };
+    CommandPalette._search('');
+  });
+  afterEach(() => { Element.prototype.scrollIntoView = real; });
+
+  it('says which result Enter runs, and keeps it in sight', () => {
+    const n = document.querySelectorAll('#cmd-results .cmd-result').length;
+    expect(n).toBeGreaterThan(9);
+    expect(box().getAttribute('role')).toBe('combobox');
+    expect(document.getElementById(box().getAttribute('aria-controls')).getAttribute('role')).toBe('listbox');
+    expect(box().getAttribute('aria-expanded')).toBe('true');
+    expect(chosen()).toBe(0);
+    for (let i = 1; i < 10; i++) { press('ArrowDown'); expect(chosen()).toBe(i); }
+    const row = document.querySelector('.cmd-result.selected');
+    expect(seen.at(-1)).toEqual([row.id, { block: 'nearest' }]);
+    for (let i = 0; i < 10; i++) press('ArrowUp');
+    expect(chosen()).toBe(n - 1);
+  });
+
+  it('says when nothing was found, and goes on working after', () => {
+    const says = document.querySelector('#cmd-palette [role="status"]');
+    expect(says.textContent).toBe('');
+    CommandPalette._search('zzzzqqq');
+    expect(says.isConnected).toBe(true);
+    expect(says.textContent).toBe('No results found');
+    expect(box().getAttribute('aria-expanded')).toBe('false');
+    expect(chosen()).toBe(-1);
+    press('ArrowDown');
+    press('ArrowUp');
+    press('Enter');
+    CommandPalette._search('');
+    expect(says.textContent).toBe('');
+    expect(chosen()).toBe(0);
+  });
+});
