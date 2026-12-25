@@ -51,8 +51,11 @@ html:not(.js) { scroll-behavior: smooth; }
 html { --clear: calc(var(--head) + 24px); -webkit-text-size-adjust: 100%; scroll-padding-top: var(--clear); background: var(--bg); }
 /* What a link or the keyboard brings you to stays clear of the bar. Moving
    along the bar itself must not scroll the page, so while you are in it the
-   places a link can lead to keep that distance themselves. */
-html:has(.top :focus) { --clear: 0px; }
+   places a link can lead to keep that distance themselves. Page Down counts
+   on it too: it waits at the foot of the window meanwhile, but not in an open
+   menu, which can reach that far. */
+html:has(.top :focus) { --clear: 0px; scroll-padding-bottom: calc(var(--head) + 24px); }
+html:has(.panel :focus, .nav-open .menu :focus) { scroll-padding-bottom: 0; }
 main, main section, main [id], .foot { scroll-margin-top: calc(var(--head) + 24px - var(--clear)); }
 html.nav-lock { overflow: hidden; }
 body {
