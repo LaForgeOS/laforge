@@ -84,3 +84,22 @@ describe('the open menu on a phone', () => {
     expect(seen).toEqual([false, false]);
   });
 });
+
+describe('a link that someone shares', () => {
+  const size = (file) => { const b = readFileSync(file); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  const PAGE = { '/': 'index.html', '/download': 'download.html', '/open-source': 'open-source.html', '/app/': '../app/index.html' };
+
+  it.each(Object.keys(PAGE))('%s has a title, a line and a wide picture of the size it says', (path) => {
+    const head = doc(read(PAGE[path])).head;
+    const get = (k) => (head.querySelector(`meta[property="${k}"], meta[name="${k}"]`) || { content: '' }).content;
+    expect(get('og:title')).not.toBe('');
+    expect(get('og:description')).not.toBe('');
+    expect(get('og:url')).toBe('https://laforgeos.com' + path);
+    expect(get('twitter:card')).toBe('summary_large_image');
+    const picture = get('og:image');
+    expect(picture).toMatch(/^https:\/\/laforgeos\.com\/assets\/[\w-]+\.png$/);
+    expect(size(resolve(SITE, picture.replace('https://laforgeos.com/', '')))).toEqual([1200, 630]);
+    expect([get('og:image:width'), get('og:image:height')]).toEqual(['1200', '630']);
+    expect(get('og:image:alt')).not.toBe('');
+  });
+});
