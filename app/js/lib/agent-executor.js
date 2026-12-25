@@ -366,6 +366,11 @@ const AgentExecutor = (() => {
      `finalAnswer === null` + `maxStepsReached` lets the caller decide
      how to render the timeout (single-shot fallback vs. last observation).
      `stopped` means opts.shouldStop called the run off. */
+  // What a model is told once every call it made was turned down. The small
+  // models repeat what they read, so it asks for the words a person would use:
+  // "I did not send it.", not "Action blocked: user declined approval."
+  const _SAID_NO = 'The user said no to that, so it was not done. Don\'t call it again: go on another way if there is one, or else stop here. '
+    + 'Then say, in the first person and in one short sentence in the user\'s language, what you did not do.';
   // What the log says when a run is called off. Neutral: nobody declined
   // anything. The rows carry `stopped: true`, and ShipLog.buildContext folds
   // them into one note that the request was dropped, so a later call never
@@ -637,12 +642,7 @@ const AgentExecutor = (() => {
         // computer screenshot inside its own result for Claude's toolset).
         toolImages.forEach(im => toolResultParts.push({ type: 'image_url', image_url: { url: im.url }, _toolImage: true, _for: im.for }));
         const allDeclined = toolUseBlocks.length > 0 && toolUseBlocks.every(b => declined.has(b.id));
-        if (allDeclined) {
-          toolResultParts.push({
-            type: 'text',
-            text: 'The user declined every tool call above. Do not retry the same tools — try a different approach or stop and produce a Final Answer explaining what could not be done.',
-          });
-        }
+        if (allDeclined) toolResultParts.push({ type: 'text', text: _SAID_NO });
         conversationMessages.push({ role: 'user', content: toolResultParts });
         continue;
       }
@@ -739,7 +739,7 @@ const AgentExecutor = (() => {
         conversationMessages.push({
           role: 'user',
           content: wasDeclined
-            ? 'Observation: Action was declined by the user. Try a different approach or provide a Final Answer.'
+            ? 'Observation: ' + _SAID_NO
             : 'Observation: ' + observation,
         });
         continue;
@@ -1179,10 +1179,11 @@ const AgentExecutor = (() => {
     }
 
     const apiMessages = [{ role: 'system', content: systemPrompt }, ...messages];
+    const messagesFor = (modelId) => _fitWindow(_wordsInResults(_prepToolImages(apiMessages, modelId), modelId), modelId, toolsSchema);
     const primaryModel = llmConfig.model || 'gemini-2-5-flash';
     let requestBody = {
       model:          primaryModel,
-      messages:       _fitWindow(_prepToolImages(apiMessages, primaryModel), primaryModel, toolsSchema),
+      messages:       messagesFor(primaryModel),
       temperature:    llmConfig.temperature || 0.3,
       max_tokens:     llmConfig.max_tokens || (ownKey ? undefined : 2048),
       // Blueprint-assigned model: if the user can't pay for it, fall back to
@@ -1275,7 +1276,7 @@ const AgentExecutor = (() => {
         const fbBody = fb.noTools
           ? { ...requestBody, model: fb.id, tools: undefined }
           : { ...requestBody, model: fb.id, tools: _capToolsForModel(fb.id, toolsSchema) };
-        fbBody.messages = _fitWindow(_prepToolImages(apiMessages, fb.id), fb.id, toolsSchema);
+        fbBody.messages = messagesFor(fb.id);
         const fbRes = await _invokeWithBackoff(fbBody, streamOpts, shouldStop);
         data  = fbRes.data;
         error = fbRes.error;
@@ -1705,6 +1706,21 @@ const AgentExecutor = (() => {
     // Nothing but words beside the pictures: they go as words, not as JSON.
     const words = Object.keys(rest).length === 1 && typeof rest.text === 'string' ? rest.text : rest;
     return { result: words, images: __images.filter(u => typeof u === 'string' && _DATA_IMAGE.test(u)) };
+  }
+
+  /** The messages as sent to `modelId`: for Gemma, words that follow a tool's result go into that result. It takes them for its own and writes on from them (seen live 2026-12-25), where the other models follow them better beside it. Never changes `messages`. */
+  function _wordsInResults(messages, modelId) {
+    if (!/gemma/i.test(String(modelId))) return messages;
+    return messages.map(m => {
+      if (!m || !Array.isArray(m.content)) return m;
+      const content = [];
+      for (const p of m.content) {
+        const last = content[content.length - 1];
+        if (p && p.type === 'text' && last && last.type === 'tool_result') content[content.length - 1] = { ...last, content: `${last.content}\n\n${p.text}` };
+        else content.push(p);
+      }
+      return { ...m, content };
+    });
   }
 
   /** The messages as sent to `modelId`: tool images past the latest few, or all of them for a model that can't see, become text. Never changes `messages`. */

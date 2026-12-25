@@ -2890,7 +2890,42 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
       ).send('email Bob');
       const parts = lastUserContent(_requests[1]);
       expect(parts[0].content).toBe('Action blocked — user declined approval.');
-      expect(parts[1].text).toMatch(/declined every tool call/);
+      expect(parts[1].text).toMatch(/said no to that.*Don't call it again.*in the first person/);
+    } finally {
+      ToolRegistry.deregister(ID);
+    }
+  });
+
+  it('gives Gemma the words that follow a tool\'s result inside it', async () => {
+    // Beside it, Gemma takes them for its own and writes on from them.
+    const ID = 'mcp:allow:outlook_send_message';
+    ToolRegistry.register({
+      id: ID, name: 'outlook_send_message', description: 'Send mail',
+      schema: { type: 'object', properties: {} },
+      execute: async () => ({ ok: true }),
+    });
+    const talk = (llm_engine, opts) => AgentExecutor.converse(
+      { id: 'agent-mail', name: 'Mailer', config: { role: 'Assistant', llm_engine, tools: [ID] } },
+      { tools: [ID], approvalMode: 'review', onApprovalNeeded: () => Promise.resolve(false), ...opts },
+    ).send('email Bob');
+    try {
+      _replies.push(toolUse('outlook_send_message', { to: 'x' }), reply('I did not send it.'));
+      await talk('gemma-4-31b');
+      const parts = lastUserContent(_requests[1]);
+      expect(parts).toHaveLength(1);
+      expect(parts[0]).toMatchObject({ type: 'tool_result', content: expect.stringMatching(/^Action blocked — user declined approval\.\n\nThe user said no to that/) });
+      // At the step limit too, where it is asked where things stand.
+      _requests.length = 0;
+      _replies.push(toolUse('outlook_send_message', { to: 'x' }), reply('I sent one of two.'));
+      await talk('gemma-4-31b', { maxSteps: 1, onApprovalNeeded: () => Promise.resolve(true) });
+      const last = lastUserContent(_requests[1]);
+      expect(last).toHaveLength(1);
+      expect(last[0].content).toMatch(/"ok": true[\s\S]*You have used every step allowed/);
+      // The others get them beside it.
+      _requests.length = 0;
+      _replies.push(toolUse('outlook_send_message', { to: 'x' }), reply('I sent one of two.'));
+      await talk('claude-5-5-haiku', { maxSteps: 1, onApprovalNeeded: () => Promise.resolve(true) });
+      expect(lastUserContent(_requests[1]).map(p => p.type)).toEqual(['tool_result', 'text']);
     } finally {
       ToolRegistry.deregister(ID);
     }
