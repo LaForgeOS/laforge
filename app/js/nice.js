@@ -2324,7 +2324,7 @@ const NICE = (() => {
           <button class="btn btn-primary btn-sm" id="idle-dismiss-btn">I'm still here</button>
         </div>
       </div>`;
-    document.body.appendChild(overlay);
+    Utils.toFront(overlay);
     Utils.openWindow(overlay, { first: '#idle-dismiss-btn', onShut: () => overlay.remove() });
     document.getElementById('idle-dismiss-btn')?.addEventListener('click', _dismissIdleWarning);
   }
