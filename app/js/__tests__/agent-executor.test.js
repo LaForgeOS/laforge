@@ -1444,9 +1444,8 @@ describe('AgentExecutor', () => {
       });
 
       const _origMcpBridge = globalThis.McpBridge;
-      globalThis.McpBridge = {
-        loadTools: () => [SCOPE_TOOL_DECLARED, SCOPE_TOOL_LEAKED],
-      };
+      const loadTools = vi.fn(() => [SCOPE_TOOL_DECLARED, SCOPE_TOOL_LEAKED]);
+      globalThis.McpBridge = { loadTools };
 
       _scriptedResponses.push({
         content: 'Final Answer: ok',
@@ -1464,6 +1463,8 @@ describe('AgentExecutor', () => {
       const toolNames = (req.tools || []).map(t => t.name);
       expect(toolNames).toContain('gmail_search_messages');
       expect(toolNames).not.toContain('calendar_ms_list_events');
+      // And the bridge is told which, so it asks no other app for its tools.
+      expect(loadTools).toHaveBeenCalledWith(['gmail_search_messages']);
 
       globalThis.McpBridge = _origMcpBridge;
       ToolRegistry.deregister(SCOPE_TOOL_DECLARED);

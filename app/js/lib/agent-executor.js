@@ -175,7 +175,7 @@ const AgentExecutor = (() => {
     // connected and every tool was offered).
     let mcpToolIds = [];
     if (typeof McpBridge !== 'undefined') {
-      mcpToolIds = McpBridge.loadTools();
+      mcpToolIds = McpBridge.loadTools(Array.isArray(toolIds) ? toolIds : undefined);
     }
 
     // Tool resolution chain (most specific wins):
