@@ -66,14 +66,21 @@ describe('the open menu on a phone', () => {
     window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
     (0, eval)(read('site.js'));
   });
-  const page = () => [document.querySelector('#main'), document.querySelector('.foot')];
+  const page = () => ['.skip', '#main', '.foot'].map(q => document.querySelector(q));
 
   it('takes the page behind it out of reach, and gives it back when it closes', () => {
     const toggle = document.querySelector('.menu-toggle');
     toggle.click();
-    expect(page().map(e => e.inert)).toEqual([true, true]);
+    expect(page().map(e => e.inert)).toEqual([true, true, true]);
+    // Opened with a key: in the menu at once, as the button comes after it
+    // and the next Tab would leave the page.
+    expect(document.activeElement).toBe(document.querySelector('.menu-trigger'));
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(page().map(e => e.inert)).toEqual([false, false]);
+    expect(page().map(e => e.inert)).toEqual([false, false, false]);
+    expect(document.activeElement).toBe(toggle);
+    // Opened with a finger, nothing gets a ring around it.
+    toggle.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    expect(document.activeElement).toBe(toggle);
   });
 
   it('gives it back before a link in the menu goes to a place on the page', () => {
@@ -81,7 +88,7 @@ describe('the open menu on a phone', () => {
     let seen;
     document.addEventListener('click', (e) => { seen = page().map(x => x.inert); e.preventDefault(); }, { once: true });
     document.querySelector('.panel a[href="/download"]').click();
-    expect(seen).toEqual([false, false]);
+    expect(seen).toEqual([false, false, false]);
   });
 });
 

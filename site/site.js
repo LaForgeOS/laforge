@@ -23,7 +23,7 @@
   if (!toggle) return;
 
   var shut = null;
-  var behind = [document.getElementById('main'), document.querySelector('.foot')];
+  var behind = [document.querySelector('.skip'), document.getElementById('main'), document.querySelector('.foot')];
   var setOpen = function (open) {
     if (!open && shut) shut();
     top.classList.toggle('nav-open', open);
@@ -32,7 +32,13 @@
     toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     behind.forEach(function (part) { if (part) part.inert = open; });
   };
-  toggle.addEventListener('click', function () { setOpen(!top.classList.contains('nav-open')); });
+  toggle.addEventListener('click', function (e) {
+    var open = !top.classList.contains('nav-open');
+    setOpen(open);
+    // Opened with a key (no click to count), the next Tab is in the menu:
+    // the button comes after it, and Tab from there would leave the page.
+    if (open && !e.detail) top.querySelector('.menu-trigger').focus();
+  });
   // Following a link closes the sheet, so the page shows where it went.
   top.addEventListener('click', function (e) {
     var link = e.target.closest && e.target.closest('.menu a');
