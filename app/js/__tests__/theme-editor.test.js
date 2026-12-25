@@ -127,6 +127,34 @@ describe('Theme Editor', () => {
     expect(localStorage.getItem(Utils.KEYS.themeDrafts)).toBeNull();
   });
 
+  it('asks before it writes over what another window saved', async () => {
+    const kept = (colors) => CustomThemes.save({ id: 'my-sea', name: 'Sea', base: 'nice-dark', colors, fonts: {} });
+    const accent = async (v) => { type('[data-hex="accent"]', v); await nextFrame(); };
+    kept({ accent: '#55ccff' });
+    open('my-sea');
+    kept({ accent: '#55ccff', bg: '#111111' }); // in another window
+    await accent('#22ff22');
+    Confirm.ask.mockResolvedValue(false);
+    for (const b of ['#te-save', '#te-use']) { $(b).click(); await nextFrame(); }
+    expect(Confirm.ask.mock.calls.map(c => c[0].title)).toEqual(['Replace Sea?', 'Replace Sea?']);
+    expect([mine()[0].colors, Theme.current()]).toEqual([{ accent: '#55ccff', bg: '#111111' }, 'nice-dark']);
+    // Undone here, it is as it was saved there, and nothing is in the way.
+    $('#te-undo').click();
+    await nextFrame();
+    expect($('[data-hex="bg"]').value).toBe('#111111');
+    await accent('#22ff22');
+    $('#te-save').click();
+    expect([mine()[0].colors, Confirm.ask.mock.calls.length]).toEqual([{ accent: '#22ff22', bg: '#111111' }, 2]);
+    // Or this one takes its place.
+    kept({ bg: '#222222' });
+    await accent('#ff2222');
+    Confirm.ask.mockResolvedValue(true);
+    $('#te-use').click();
+    await nextFrame();
+    expect([mine()[0].colors, Theme.current()]).toEqual([{ accent: '#ff2222', bg: '#111111' }, 'my-sea']);
+    expect(Confirm.ask).toHaveBeenCalledTimes(3);
+  });
+
   it('puts it on with Use, and a change to the one in use with Save', async () => {
     const id = begin();
     type('[data-hex="accent"]', '#f2a65a');
@@ -156,6 +184,16 @@ describe('Theme Editor', () => {
     begin();
     open();
     expect(el.querySelector('.te-new a.te-pill')).toBeNull();
+  });
+
+  it('offers every theme begun and not saved, the newest first, each under a name of its own', () => {
+    begin();
+    type('[data-hex="bg"]', '#0c1a1d');
+    begin('nice');
+    expect($('.te-name').value).toBe('My theme 2');
+    type('[data-hex="bg"]', '#f4efe6');
+    open();
+    expect([...el.querySelectorAll('.te-new a.te-pill')].map(a => a.textContent)).toEqual(['Continue My theme 2', 'Continue My theme']);
   });
 
   it('undoes what was not saved', async () => {
@@ -363,6 +401,8 @@ describe('Theme Editor', () => {
     type('[data-hex="bg"]', '#0c1a1d');
     $('[data-side="code"]').click();
     expect($('[data-for="theme"]').hidden).toBe(true);
+    // The two buttons say which is on; the page around them is no button.
+    expect([$('.te-wrap').getAttribute('aria-pressed'), ...[...el.querySelectorAll('.te-sides button')].map(b => b.getAttribute('aria-pressed'))]).toEqual([null, 'false', 'true']);
     expect($('#te-src').value).toContain('--bg: #0c1a1d;');
     type('#te-src', $('#te-src').value.replace(/--accent: #\w+/, '--accent: #f2a65a') + '\n.theme .prompt { border-radius: 9px; }\n');
     await nextFrame();
@@ -565,6 +605,17 @@ describe('a reactor from a description', () => {
     await settle();
     expect($('.te-made').textContent).toBe('Stopped. It used $0.0005 of your credit.');
     expect([$('[data-reactor="own"]'), $('#te-describe').value]).toEqual([null, 'a jellyfish']);
+  });
+
+  it('takes a double click on Draw it as one, though Stop is there for the second', () => {
+    begin();
+    ReactorMaker.make = vi.fn((o) => { got = o; return new Promise(() => {}); });
+    const press = (sel, detail) => $(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    type('#te-describe', 'a jellyfish');
+    press('#te-make', 1); press('#te-stop', 2);
+    expect([$('.te-made').textContent, got.shouldStop()]).toEqual(['Drawing…', false]);
+    press('#te-stop', 1);
+    expect([$('.te-made').textContent, got.shouldStop()]).toEqual(['Stopped.', true]);
   });
 
   it('asks for a sign-in, and says so when offline or out of credit', async () => {

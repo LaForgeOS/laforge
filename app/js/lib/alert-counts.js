@@ -2,7 +2,7 @@
    Alert Counts (SSOT for "needs attention" indicators)
 
    One source of truth for the alert dots on the account menu items
-   (integrations / wallet); the gear aggregates them while the
+   (integrations / wallet / scheduled); the gear aggregates them while the
    menu is closed. An item shows a dot when its count > 0; a collapsed
    parent shows the sum of its children.
 
@@ -43,14 +43,21 @@ const AlertCounts = (() => {
     return left < WALLET_LOW_MICROS ? 1 : 0;
   }
 
+  // Scheduled: chats that didn't finish, until that page is opened. The
+  // server tells the account how each one ended, in an alert named so.
+  const aboutSchedule = (n) => /^Scheduled chat\b/.test((n && n.title) || '');
+  const failedSchedule = (n) => aboutSchedule(n) && /didn.t finish/.test(n.title);
+  function scheduled() {
+    return _state('notifications').filter(n => !n.read && failedSchedule(n)).length;
+  }
 
   // Keys grouped by their aggregating parent, so a surface can ask for "all
   // the Settings dots" without hardcoding the list.
   const GROUPS = {
-    settings: ['integrations', 'wallet'],
+    settings: ['integrations', 'wallet', 'scheduled'],
   };
 
-  const _BUCKETS = { integrations, wallet };
+  const _BUCKETS = { integrations, wallet, scheduled };
 
   // Count for a single key (0 if unknown).
   function count(key) {
@@ -72,5 +79,5 @@ const AlertCounts = (() => {
     return keys.reduce((n, k) => n + count(k), 0);
   }
 
-  return { get, count, sum, GROUPS };
+  return { get, count, sum, aboutSchedule, failedSchedule, GROUPS };
 })();

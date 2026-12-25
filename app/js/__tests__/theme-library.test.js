@@ -82,6 +82,23 @@ describe('the library', () => {
     expect(CustomThemes.get(t.id).lib).toBeUndefined();
   });
 
+  it('takes a double click on Add, or on its card, as one', async () => {
+    const press = (node, detail) => node.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    await open();
+    press($('.tcg-name'), 1); press($('.tl-look'), 2);
+    expect($('.tl-look')).not.toBeNull();
+    press($('.tl-look [data-add]'), 1); press($('.tl-look .themes-use'), 2);
+    expect([CustomThemes.list().length, Theme.current(), go.mock.calls.length, !!$('.tl-look')]).toEqual([1, 'nice-dark', 0, true]);
+    press($('.tl-look'), 1);
+    expect($('.tl-look')).toBeNull();
+    CustomThemes.remove(CustomThemes.list()[0].id);
+    await open();
+    press($('.tcg [data-add]'), 1); press($('.tcg .themes-use'), 2);
+    expect([Theme.current(), go.mock.calls.length]).toEqual(['nice-dark', 0]);
+    press($('.tcg .themes-use'), 1);
+    expect([Theme.current(), go.mock.calls.at(-1)[0]]).toEqual([CustomThemes.list()[0].id, '#/voice?start=tap']);
+  });
+
   it('draws nothing a stranger slipped in', async () => {
     db.library_themes_page = () => [
       { no: 103, made_by: '<img src=x onerror=alert(1)>', theme: theme('<script>alert(1)</script>', { id: 'nice', lib: { no: 1 }, desc: '"><img src=x>', reactor: 'own', drawing: '<svg><script>alert(1)</script><circle r="5" onload="alert(1)"/></svg>', css: '.menu { background: url(//x.test) }', card: { picture: 'https://x.test/a.png' }, colors: { accent: 'url(//x.test)' } }) },
@@ -198,6 +215,47 @@ describe('sharing one', () => {
     expect(CustomThemes.list()).toHaveLength(0);
   });
 
+  it('can be taken out from the library when its theme is not on this device', async () => {
+    State.set('user', { id: 'u7', email: 'd@x.test' });
+    CustomThemes.save({ id: 'my-skiff', ...theme('Skiff') });
+    const row = (id, name, more) => ({ local_id: id, state: 'accepted', note: '', no: null, made_by: 'Di', theme: theme(name), live: null, ...more });
+    let rows = [row('my-skiff', 'Skiff', { no: 110, live: theme('Skiff') }), row('my-gone', 'Gone <b>', { no: 111, live: theme('Gone') }), row('my-other', 'Other', { state: 'waiting' }), row('my-dim', 'Dim', { state: 'declined', note: 'Too dark' })];
+    db.library_themes_mine = () => rows;
+    db.library_theme_unshare = ({ p_local_id }) => { rows = rows.filter(r => r.local_id !== p_local_id); return null; };
+    await open();
+    const says = () => [...el.querySelectorAll('.themes-away li')].map(li => [...li.children].map(c => c.textContent).join(' | '));
+    expect(says()).toEqual(['Gone <b> #111 | Take it out', 'Other Waiting | Take it back', 'Dim Not accepted: Too dark | Forget it']);
+    // One with a number asks first, as in the Theme Editor.
+    Confirm.ask.mockResolvedValueOnce(false);
+    $('[data-away="my-gone"]').click();
+    await tick(12);
+    expect(says()).toHaveLength(3);
+    $('[data-away="my-gone"]').click();
+    await tick(12);
+    expect(Confirm.ask.mock.calls[1][0].title).toBe('Take #111 out of the library?');
+    expect(says()).toEqual(['Other Waiting | Take it back', 'Dim Not accepted: Too dark | Forget it']);
+    expect(document.activeElement.dataset.away).toBe('my-other');
+    db.library_theme_unshare = fail('X', 'down');
+    $('[data-away="my-other"]').click();
+    await tick(12);
+    expect(Notify.toast).toHaveBeenCalledWith('Nothing changed', 'It could not be taken out. Try again.');
+    // Only the library's page has them, and nothing where there are none.
+    await open('yours');
+    expect($('.themes-away')).toBeNull();
+    rows = [];
+    await ThemeLibrary.shares(true);
+    await open();
+    expect($('.themes-away').textContent.trim()).toBe('');
+  });
+
+  it('says that it stays there when it is deleted signed out', async () => {
+    const asked = async () => { Confirm.ask.mockClear(); await start(); $('#te-delete').click(); await tick(12); return Confirm.ask.mock.calls[0][0].message; };
+    // Nothing was ever shared from this device.
+    expect(await asked()).toBe("This can't be undone.");
+    localStorage.setItem(Utils.KEYS.themeBy, 'Bo');
+    expect(await asked()).toBe("If you shared it, it stays in the library until you sign in and take it out. This can't be undone.");
+  });
+
   it("shows the database's own reason, and keeps one hard to read at home", async () => {
     State.set('user', { id: 'u2', email: 'b@x.test' });
     await start();
@@ -248,6 +306,29 @@ describe('accepting them', () => {
     expect(calls.find(c => c[0] === 'library_theme_decide')[1]).toEqual({ p_id: 'w1', p_sent_at: at, p_accept: true, p_note: '' });
     expect(Notify.toast).toHaveBeenCalledWith('Dusk is #108', 'It is in the library now.');
     expect($('.themes-none').textContent).toBe('No themes are waiting.');
+  });
+
+  it('lists one that is no theme it can show, to be declined', async () => {
+    const dusk = db.library_themes_waiting()[0], more = [
+      { id: 'w2', no: 112, made_by: 'Bo', theme: { name: 'Odd <b>', base: 'nowhere' }, sent_at: at + '2' },
+      { id: 'w3', no: null, made_by: 'Bo', theme: { base: 'nowhere' }, sent_at: at + '3' },
+    ];
+    let rows = [dusk, ...more];
+    db.library_themes_waiting = () => rows;
+    await open('waiting');
+    const said = () => [...el.querySelectorAll('.themes-away li')].map(li => li.textContent.replace(/\s+/g, ' ').trim());
+    expect(said()).toEqual(['Odd <b> by BoDecline', 'No name by BoDecline']);
+    expect([el.querySelectorAll('.tcg').length, el.querySelector('[data-tab-to="waiting"]').textContent]).toEqual([1, 'Waiting 3']);
+    db.library_theme_decide = ({ p_id }) => { rows = rows.filter(r => r.id !== p_id); return null; };
+    $('.themes-away button').click();
+    await tick(12);
+    expect(calls.filter(c => c[0] === 'library_theme_decide').at(-1)[1]).toEqual({ p_id: 'w2', p_sent_at: at + '2', p_accept: false, p_note: 'It could not be read' });
+    expect(Confirm.ask).not.toHaveBeenCalled();
+    expect([said(), document.activeElement.textContent, el.querySelector('[data-tab-to="waiting"]').textContent]).toEqual([['No name by BoDecline'], 'Decline', 'Waiting 2']);
+    // With only such ones waiting, the page does not say that none are.
+    rows = [more[1]];
+    await open('waiting');
+    expect([said().length, $('.themes-none').hidden]).toEqual([1, true]);
   });
 
   it('declines with a note, and keeps the window when that fails', async () => {

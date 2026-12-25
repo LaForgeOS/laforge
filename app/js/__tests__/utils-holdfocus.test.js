@@ -117,7 +117,7 @@ describe('Keyboard shortcut list as a dialog', () => {
     const el = document.getElementById('shortcut-help');
     const dialog = el.querySelector('[role="dialog"]');
     expect(dialog.getAttribute('aria-modal')).toBe('true');
-    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Keyboard Shortcuts');
+    expect(document.getElementById(dialog.getAttribute('aria-labelledby')).textContent).toBe('Keyboard shortcuts');
     expect(el.contains(document.activeElement)).toBe(true);
     key('Escape');
     expect(el.classList.contains('open')).toBe(false);

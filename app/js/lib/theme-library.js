@@ -77,6 +77,10 @@ const ThemeLibrary = (() => {
     rows.catch(() => { if (_shares === now) _shares = null; });
     return rows;
   }
+  /** What the user shared that has no theme here to take it out from: made on
+   *  another device, or deleted while signed out. */
+  const away = async () => Object.entries(await shares()).filter(([id]) => !CustomThemes.get(id))
+    .map(([id, r]) => ({ id, ...r, name: (CustomThemes.clean({ ...r.theme, id: 'my-same', lib: null }) || { name: 'My theme' }).name }));
   // The user's own that the library has, as they are there, carry its number.
   function _number(rows) {
     Object.entries(rows).forEach(([id, r]) => {
@@ -109,14 +113,15 @@ const ThemeLibrary = (() => {
     if (!signedIn()) return false;
     try { return await _ask('is_admin') === true; } catch { return false; }
   }
-  /** What waits, oldest first. `at` is which version it is, for decide(). */
+  /** What waits, oldest first. `at` is which version it is, for decide().
+   *  One that is no theme has only a name: { id, at, name, by, unreadable }. */
   async function waiting() {
     const rows = await _ask('library_themes_waiting', undefined, 'The waiting themes could not be loaded. Try again.') || [];
-    return rows.map((r, i) => { const e = _entry(r, 'waiting-' + i); return e && { ...e, id: r.id, at: r.sent_at }; }).filter(Boolean);
+    return rows.filter(Boolean).map((r, i) => ({ ...(_entry(r, 'waiting-' + i) || { unreadable: true, name: _line(r.theme && r.theme.name) || 'No name', by: _line(r.made_by) }), id: r.id, at: r.sent_at }));
   }
   /** Accepts or declines one as it was seen. Gives its number. */
   const decide = ({ id, at }, accept, note = '') => _ask('library_theme_decide', { p_id: id, p_sent_at: at, p_accept: accept, p_note: note }, 'That could not be saved. Try again.');
   const remove = (no, note = '') => _ask('library_theme_remove', { p_no: no, p_note: note }, 'It could not be taken out. Try again.');
 
-  return { BY_MAX, signedIn, page, mine, add, shares, same, share, unshare, isAdmin, waiting, decide, remove };
+  return { BY_MAX, signedIn, page, mine, add, shares, away, same, share, unshare, isAdmin, waiting, decide, remove };
 })();

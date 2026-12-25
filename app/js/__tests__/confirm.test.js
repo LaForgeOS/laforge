@@ -3,7 +3,7 @@
  * replaces window.confirm (some windows answer it "no" unseen).
  */
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -67,6 +67,40 @@ describe('Confirm.ask', () => {
     expect(said).toHaveBeenCalledWith(false);
     expect(at()).toBe(typing);
     typing.remove();
+  });
+});
+
+describe('A question asked from a window', () => {
+  let win;
+  const shut = () => { win.removeAttribute('open'); win.remove(); win.dispatchEvent(new Event('close')); };
+  const esc = () => { const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; };
+  beforeEach(() => {
+    win = document.createElement('dialog');
+    win.setAttribute('open', '');
+    document.body.appendChild(win);
+  });
+  afterEach(() => win.remove());
+
+  it('is in that window, which covers the page', async () => {
+    const p = Confirm.ask({ title: 'Take it out?' });
+    expect(win.contains(box())).toBe(true);
+    answer('yes');
+    await expect(p).resolves.toBe(true);
+    // The page is where the next one goes, once the window is gone.
+    shut();
+    const next = Confirm.ask({});
+    expect(box().parentNode).toBe(document.body);
+    answer('no');
+    await next;
+  });
+
+  it('stays to be answered when the window closes under it', async () => {
+    const p = Confirm.ask({ title: 'Send the email?', unasked: true });
+    shut();
+    expect(box().parentNode).toBe(document.body);
+    expect(esc()).toBe(true);
+    await expect(p).resolves.toBe(false);
+    expect(esc()).toBe(false);
   });
 });
 

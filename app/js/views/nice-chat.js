@@ -286,12 +286,14 @@ const NiceChatView = (() => {
     }
     _shown = 'missing';
     if (_route.kind === 'chat' && _tempIds().includes(_route.id)) _missing('This temporary chat has ended', "Temporary chats aren't kept: one ends when you leave it, reload the page or sign out.");
+    else if (!_signedIn()) _missing(`Sign in to open this ${_route.kind}`, 'If it is in your account, it opens once you sign in.', true);
     else if (_route.kind === 'chat') _missing('This chat is gone', 'It was deleted, or it was made on another computer.');
     else _missing('This project is gone', 'It was deleted, or it was made on another computer.');
   }
 
-  function _missing(heading, body) {
-    _el.innerHTML = `<div class="app-empty"><h2>${_esc(heading)}</h2><p>${_esc(body)}</p><div class="app-empty-acts"><a href="#/" class="btn btn-sm">New chat</a></div></div>`;
+  function _missing(heading, body, signIn) {
+    _el.innerHTML = `<div class="app-empty"><h2>${_esc(heading)}</h2><p>${_esc(body)}</p><div class="app-empty-acts">${signIn ? '<button type="button" class="btn btn-primary btn-sm">Sign in</button>' : ''}<a href="#/" class="btn btn-sm">New chat</a></div></div>`;
+    _el.querySelector('.app-empty button')?.addEventListener('click', () => { if (typeof AuthModal !== 'undefined') AuthModal.open(heading); });
   }
 
   // Once a visit, the kept files of messages that are gone go too. Not
@@ -378,8 +380,10 @@ const NiceChatView = (() => {
         ${temp}
       </div>`;
     }
+    // A theme's own may be a whole sentence, which a name can't follow.
+    const hello = _greeting().replace(/,$/, ''), ended = /[.!?:;–—-][’”"')]*$/.test(hello);
     return `<div class="nc-hero nc-hero-home">
-      <h1 class="nc-greeting">${_esc(_greeting())}${name ? `, <span class="nc-greeting-name">${_esc(name)}</span>` : ''}</h1>
+      <h1 class="nc-greeting">${_esc(hello)}${name && !ended ? `, <span class="nc-greeting-name">${_esc(name)}</span>` : ''}</h1>
       <button type="button" class="nc-cta" data-act="new-project">New ${_esc(Terminology.named('project').toLowerCase())}</button>
       ${temp}
     </div>`;

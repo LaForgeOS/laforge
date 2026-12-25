@@ -37,6 +37,29 @@ beforeEach(() => {
 });
 afterEach(() => { ScheduledView.destroy(); el.remove(); globalThis.ChatSchedules = real; State.set('user', null); });
 
+describe('ScheduledView and the alerts about its chats', () => {
+  const alert = (id, title, over = {}) => ({ id, type: 'system', title, message: 'Morning brief', read: false, created_at: new Date().toISOString(), ...over });
+  let realMark;
+  beforeEach(() => { realMark = Notify.markRead; Notify.markRead = vi.fn((ids) => State.set('notifications', State.get('notifications').map(n => (ids.includes(n.id) ? { ...n, read: true } : n)))); });
+  afterEach(() => { Notify.markRead = realMark; State.set('notifications', []); State.destroyScoped(); });
+
+  it('marks them read once it is open, and reads the list again when one comes', async () => {
+    State.set('notifications', [alert('a', "Scheduled chat didn't finish"), alert('b', 'Could not save'), alert('c', 'Scheduled chat ready', { read: true })]);
+    ScheduledView.render(el);
+    expect(Notify.markRead.mock.calls).toEqual([[['a']]]);
+    expect(lists).toBe(1);
+    release();
+    await flush();
+    State.set('notifications', [alert('d', 'Scheduled chat ready'), ...State.get('notifications')]);
+    expect(Notify.markRead).toHaveBeenLastCalledWith(['d']);
+    expect(lists).toBe(2);
+    // One about something else is left, and read nothing again.
+    State.set('notifications', [alert('e', 'Something else'), ...State.get('notifications')]);
+    expect(Notify.markRead).toHaveBeenCalledTimes(2);
+    expect(lists).toBe(2);
+  });
+});
+
 describe('ScheduledView with a form open', () => {
   it('keeps what was typed when the list arrives under it', async () => {
     ScheduledView.render(el);
@@ -58,6 +81,43 @@ describe('ScheduledView with a form open', () => {
     // And it still works: Cancel closes it.
     el.querySelector('#sched-form [data-act="cancel"]').click();
     expect(el.querySelector('#sched-form')).toBeNull();
+  });
+
+  it('takes a limit in whole cents, and none left empty: that was a limit of nothing', async () => {
+    ScheduledView.render(el);
+    release();
+    await flush();
+    el.querySelector('[data-act="edit"]').click();
+    const form = el.querySelector('#sched-form');
+    const send = async (cap) => { form.elements.cap.value = cap; form.dispatchEvent(new Event('submit', { cancelable: true })); await flush(); };
+    for (const cap of ['', '-1', '100.01']) {
+      await send(cap);
+      expect([el.querySelector('#sched-err').textContent, el.querySelector('#sched-err').hidden]).toEqual(['Set a limit from $0 to $100.', false]);
+    }
+    expect(ChatSchedules.save).not.toHaveBeenCalled();
+    await send('2.005');
+    expect(ChatSchedules.save.mock.calls[0][0].monthly_cap_micros % 10000).toBe(0);
+    expect(el.querySelector('#sched-form')).toBeNull();
+  });
+
+  it('leaves the hour where it was made unless you move it here', async () => {
+    const here = real.timeZone(), there = here === 'Asia/Tokyo' ? 'Europe/London' : 'Asia/Tokyo';
+    const edit = async (over, change = () => {}) => {
+      ScheduledView._resetForTest();
+      ChatSchedules.list = vi.fn(async () => [item('s1', over)]);
+      ScheduledView.render(el);
+      await flush();
+      el.querySelector('[data-act="edit"]').click();
+      const form = el.querySelector('#sched-form'), zone = form.elements.tz && [...form.elements.tz.options].map(o => o.value);
+      form.elements.title.value = 'A new name';
+      change(form);
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+      return [zone, ChatSchedules.save.mock.lastCall[0].tz];
+    };
+    expect(await edit({ tz: there })).toEqual([[there, here], there]);
+    expect(await edit({ tz: there }, (form) => { form.elements.tz.value = here; })).toEqual([[there, here], here]);
+    expect(await edit({ tz: here })).toEqual([undefined, here]);
   });
 
   it('keeps it when a switch in the list is flipped', async () => {

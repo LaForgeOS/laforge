@@ -33,6 +33,24 @@ describe('Notify', () => {
     expect(container.querySelectorAll('.notify-toast').length).toBe(2);
   });
 
+  it('shows over a window that is open, and stays on the page when that closes', () => {
+    Notify.send({ title: 'Before', message: 'The window opened after this one.' });
+    const box = document.createElement('dialog');
+    box.setAttribute('open', '');
+    document.body.appendChild(box);
+    Notify.send({ title: 'Not added', message: 'You have 50 themes.' });
+    const says = () => [...document.querySelectorAll('.notify-toast-title')].map(t => t.textContent);
+    expect(box.querySelectorAll('.notify-toast')).toHaveLength(2);
+    // The pages take their window away as they close it.
+    box.removeAttribute('open');
+    box.remove();
+    box.dispatchEvent(new Event('close'));
+    expect(says()).toEqual(['Before', 'Not added']);
+    expect(document.getElementById('notify-container').parentNode).toBe(document.body);
+    Notify.send({ title: 'After', message: 'And one more.' });
+    expect(says()).toEqual(['Before', 'Not added', 'After']);
+  });
+
   it('still shows the message in the app with Push Notifications off', () => {
     // The switch is about alerts from the system; a failed save must still be said.
     localStorage.setItem('nice-settings', JSON.stringify({ notifications: false }));
@@ -478,6 +496,53 @@ describe('Notify — realtime sync', () => {
     await Notify.load({ id: 'u1' });
     captured({ eventType: 'UPDATE', new: { ...row, read: true } });
     expect(State.get('notifications')[0].read).toBe(true);
+  });
+
+  it('says so when a scheduled chat has ended, with a way to it', async () => {
+    const go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+    const row = (id, title, message) => ({ eventType: 'INSERT', new: { id, user_id: 'u1', type: 'system', title, message, read: false, created_at: new Date().toISOString() } });
+    const says = () => [...document.querySelectorAll('.notify-toast')].map(t => [t.dataset.kind, t.querySelector('.notify-toast-title').textContent, t.querySelector('.notify-toast-msg').textContent]);
+    await Notify.load({ id: 'u1' });
+    // What another device of the account was told is not news on this one.
+    captured(row('a', 'Could not save', 'Try again.'));
+    expect(says()).toEqual([]);
+    captured(row('b', "Scheduled chat didn't finish", 'Weekly review'));
+    captured(row('c', 'Scheduled chat ready', 'Morning brief'));
+    expect(says()).toEqual([['stop', "Scheduled chat didn't finish", 'Weekly review'], ['go', 'Scheduled chat ready', 'Morning brief']]);
+    // Told again (another tab marked it read, the list was read again), it is no news.
+    captured(row('c', 'Scheduled chat ready', 'Morning brief'));
+    expect(says()).toHaveLength(2);
+    document.querySelector('.toast-undo').click();
+    expect(go).toHaveBeenCalledWith('#/scheduled');
+    // On that page the list itself says it.
+    window.location.hash = '#/scheduled';
+    captured(row('d', 'Scheduled chat ready', 'Lunch'));
+    expect(says().map(s => s[2])).not.toContain('Lunch');
+    expect(State.get('notifications')[0].id).toBe('d');
+    window.location.hash = '';
+    go.mockRestore();
+  });
+
+  it('keeps nothing of an account that is out: not its alerts, nor their count on the app\'s icon', async () => {
+    navigator.setAppBadge = vi.fn(async () => {}); navigator.clearAppBadge = vi.fn(async () => {});
+    SB.db = () => ({ list: async () => [{ id: 's1', type: 'system', title: 'X', message: '', read: false, created_at: new Date().toISOString() }], create: async () => ({}), update: async () => ({}) });
+    await Notify.load({ id: 'u1' });
+    expect(navigator.setAppBadge).toHaveBeenCalledWith(1);
+    Notify.forget();
+    expect(State.get('notifications')).toBeUndefined();
+    expect(navigator.clearAppBadge).toHaveBeenCalled();
+    expect(unsubArg).toEqual({ __chan: 'notifications' });
+    delete navigator.setAppBadge; delete navigator.clearAppBadge;
+  });
+
+  it('tells alerts that could not be read from none, and keeps what was said meanwhile', async () => {
+    SB.db = () => ({ list: async () => { throw new Error('500'); }, create: async () => ({}), update: async () => ({}) });
+    State.set('notifications', undefined);
+    await Notify.load({ id: 'u1' });
+    expect(State.get('notifications')).toBeNull();
+    Notify.send({ title: 'Saved', message: '' });
+    await Notify.load({ id: 'u1' });
+    expect(State.get('notifications').map(n => n.title)).toEqual(['Saved']);
   });
 
   it('teardownRealtime unsubscribes the active channel', async () => {

@@ -127,7 +127,7 @@ const SettingsView = (() => {
               <span class="settings-row-desc">Receive La Forge's alerts on this device.</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} />
+              <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} aria-label="Push notifications" />
               <span class="settings-slider"></span>
             </label>
           </div>
@@ -136,7 +136,7 @@ const SettingsView = (() => {
               <span class="settings-row-name">Notice length</span>
               <span class="settings-row-desc">How long a notice stays on screen.</span>
             </div>
-            <select id="set-toast-duration" class="filter-select">
+            <select id="set-toast-duration" class="filter-select" aria-label="Notice length">
               ${[3,5,10].map(s => `<option value="${s}" ${(settings.toastDuration || 5) === s ? 'selected' : ''}>${s} seconds</option>`).join('')}
             </select>
           </div>
@@ -151,7 +151,7 @@ const SettingsView = (() => {
               <span class="settings-row-desc">Black, white and yellow, for text that is easier to read.</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-high-contrast" ${document.documentElement.getAttribute('data-contrast') === 'high' ? 'checked' : ''} />
+              <input type="checkbox" id="set-high-contrast" ${document.documentElement.getAttribute('data-contrast') === 'high' ? 'checked' : ''} aria-label="High contrast" />
               <span class="settings-slider"></span>
             </label>
           </div>
@@ -199,7 +199,7 @@ const SettingsView = (() => {
               <span class="settings-row-desc">You chose to let NICE SPACESHIP learn from your use to build faster, cheaper models. Turn it off anytime.</span>
             </div>
             <label class="settings-switch">
-              <input type="checkbox" id="set-training-consent" />
+              <input type="checkbox" id="set-training-consent" aria-label="Help improve La Forge" />
               <span class="settings-slider"></span>
             </label>
           </div>

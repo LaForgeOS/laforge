@@ -114,6 +114,19 @@ describe('what may be in one', () => {
     expect(t).toEqual({ id: 'my-abc', name: ('A name ' + 'x'.repeat(60)).slice(0, 40), base: 'nice', desc: 'ok', colors: { text: '#aabbcc' }, fonts: { b: "'Lora', serif" }, radius: 24, extra: { '--bg2': '#101010' } });
   });
 
+  it("has no font that draws something other than letters", () => {
+    expect(CustomThemes.clean(harbor({ fonts: { h: "'Webdings', sans-serif", b: "'Libre Barcode 39 Text', serif" } })).fonts).toEqual({});
+    expect(CustomThemes.clean(harbor({ fonts: { h: "'Flow Block', cursive", b: "'Georgia', serif" } })).fonts).toEqual({ b: "'Georgia', serif" });
+  });
+
+  it("keeps the old editor's colors only as far as they can be told to be readable", () => {
+    const t = CustomThemes.clean(harbor({ colors: {}, extra: { '--bg': 'white', '--surface': 'hsl(0, 0%, 100%)', '--accent': 'rgba(255, 0, 170, 0.8)', '--btn-radius': '4px', '--glow': '0 0 4px white' } }));
+    expect(t.extra).toEqual({ '--accent': 'rgba(255, 0, 170, 0.8)', '--btn-radius': '4px', '--glow': '0 0 4px white' });
+    expect(CustomThemes.problem(harbor({ colors: {}, extra: { '--bg': '#ffffff' } }))).toBe('Text is hard to read on the background.');
+    // The panels had two values of their own.
+    expect(CustomThemes.unreadable(CustomThemes.clean(harbor({ colors: {}, extra: { '--panel-bg': '#ffffff' } })))).toBe(true);
+  });
+
   it('turns down what is not a theme, and reads past it', () => {
     for (const bad of [null, 'x', [], {}, { id: 'nice', base: 'nice' }, { id: 'my-x"><b', base: 'nice' }, { id: 'my-abc', base: 'gone' }]) expect(CustomThemes.clean(bad)).toBeNull();
     localStorage.setItem(MINE(), JSON.stringify([null, { id: 'nice', base: 'nice' }, harbor(), harbor()]));

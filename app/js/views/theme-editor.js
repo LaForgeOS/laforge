@@ -57,6 +57,7 @@ const ThemeEditorView = (() => {
   }
   const _drop = (id) => _keep(_drafts().filter(d => d.id !== id));
   const _put = (t) => _keep([..._drafts().filter(d => d.id !== t.id), t]);
+  const _names = (but = '') => _drafts().filter(d => d.id !== but).map(d => d.name);
   const _same = (a, b) => ThemeLibrary.same(a, b);
   // Whether anything was picked for it, or only its copy made.
   const _touched = (t) => !_same(t, { id: t.id, name: t.name, base: t.base, colors: {}, fonts: {} }) || !/^My theme( \d+)?$/.test(t.name);
@@ -72,7 +73,7 @@ const ThemeEditorView = (() => {
   function _render(el, params) {
     const id = (params && params.id) || '';
     if (CustomThemes.STARTS.includes(id)) {
-      const t = CustomThemes.fresh(id);
+      const t = CustomThemes.fresh(id, _names());
       _put(t);
       location.replace('#/theme-editor/' + t.id);
       return;
@@ -93,7 +94,7 @@ const ThemeEditorView = (() => {
     // Begun and never touched: nothing to come back to.
     const drafts = _drafts().filter(d => CustomThemes.get(d.id) || _touched(d));
     _keep(drafts);
-    const open = drafts.filter(d => !CustomThemes.get(d.id)).at(-1);
+    const open = drafts.filter(d => !CustomThemes.get(d.id)).reverse();
     el.innerHTML = `
       <div class="te-new">
         <h2>Start from La Forge</h2>
@@ -101,7 +102,7 @@ const ThemeEditorView = (() => {
           ${CustomThemes.STARTS.map(id => `<a class="te-start" href="#/theme-editor/${id}" aria-label="Start from La Forge ${id === 'nice' ? 'light' : 'dark'}">${ThemesView.card(Theme.getTheme(id), true)}</a>`).join('')}
         </div>
         <div class="te-or">
-          ${open ? `<a class="te-pill" href="#/theme-editor/${_attr(open.id)}">Continue ${_esc(open.name)}</a>` : ''}
+          ${open.map(d => `<a class="te-pill" href="#/theme-editor/${_attr(d.id)}">Continue ${_esc(d.name)}</a>`).join('')}
           <button type="button" class="te-pill" id="te-open">Add from a file</button>
         </div>
       </div>`;
@@ -791,6 +792,7 @@ const ThemeEditorView = (() => {
     if (!ThemeLibrary.signedIn()) { if (typeof AuthModal !== 'undefined') AuthModal.open('Sign in to share themes'); return; }
     const wrong = CustomThemes.problem(now.t);
     if (wrong) { Notify.toast('Not shared yet', wrong); return; }
+    if (now.saved && !_same(now.t, now.saved) && _asksFirst(_onSend)) return;
     const back = document.activeElement, box = document.createElement('dialog');
     box.className = 'font-picker te-send';
     box.setAttribute('aria-labelledby', 'te-send-h');
@@ -879,15 +881,25 @@ const ThemeEditorView = (() => {
     return true;
   }
 
+  /* Saved in another window since it was opened here: asked about first, for
+     what was saved there would be gone. A yes goes on with `then`. */
+  function _asksFirst(then) {
+    const now = _now, kept = now.saved && CustomThemes.get(now.id);
+    if (!kept || _same(kept, now.saved) || _same(kept, now.t)) return false;
+    Confirm.ask({ title: `Replace ${kept.name}?`, message: 'It was changed in another window. What was saved there will be gone.', confirm: 'Replace', danger: true })
+      .then((yes) => { if (yes && _now === now) { now.saved = kept; then(); } });
+    return true;
+  }
+
   function _onSave() {
     const { id } = _now, fresh = !_now.saved;
-    if (!_save()) return;
+    if (_asksFirst(_onSave) || !_save()) return;
     // The one in use goes on again as it is now, which draws this page again.
     if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else _paint();
   }
 
   function _onUse() {
-    if ((!_now.saved || !_same(_now.t, _now.saved)) && !_save()) return;
+    if ((!_now.saved || !_same(_now.t, _now.saved)) && (_asksFirst(_onUse) || !_save())) return;
     _back = 'te-use';
     CustomThemes.use(_now.id);
   }
@@ -898,7 +910,8 @@ const ThemeEditorView = (() => {
     if (_now !== now) return;
     clearTimeout(now.keeping);
     now.keeping = 0;
-    now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base), id: now.id };
+    now.saved = now.saved && (CustomThemes.get(now.id) || now.saved);
+    now.t = now.saved ? JSON.parse(JSON.stringify(now.saved)) : { ...CustomThemes.fresh(now.t.base, _names(now.id)), id: now.id };
     if (now.saved) _drop(now.id); else _put(now.t);
     _drawEditor();
   }
@@ -912,7 +925,10 @@ const ThemeEditorView = (() => {
       Notify.toast('Not deleted', 'La Forge could not check whether you shared it. Try again.');
       return;
     }
-    const says = [on && `It is in use: ${_baseName(now.t)} goes on in its place.`, row && (row.no ? 'It leaves the library too, and its number is not used again.' : 'It is no longer shared.'), "This can't be undone."].filter(Boolean).join(' ');
+    // Signed out there is no telling, unless nothing was ever shared from here.
+    let maybe = false;
+    try { maybe = !ThemeLibrary.signedIn() && !!localStorage.getItem(BY); } catch { /* as if not */ }
+    const says = [on && `It is in use: ${_baseName(now.t)} goes on in its place.`, row && (row.no ? 'It leaves the library too, and its number is not used again.' : 'It is no longer shared.'), maybe && 'If you shared it, it stays in the library until you sign in and take it out.', "This can't be undone."].filter(Boolean).join(' ');
     if (!await Confirm.ask({ title: `Delete ${now.saved.name}?`, message: says, confirm: 'Delete', danger: true })) return;
     if (row) {
       try { await ThemeLibrary.unshare(now.id); } catch (err) { Notify.toast('Not deleted', err.message); return; }
@@ -1040,7 +1056,7 @@ const ThemeEditorView = (() => {
       if (b.dataset.side) {
         if (b.dataset.side === _side) return;
         _side = b.dataset.side;
-        _press('[data-side]', x => x === b);
+        _press('button[data-side]', x => x === b);
         _showFile();
       } else if (b.dataset.file) {
         _file = b.dataset.file;
@@ -1064,7 +1080,8 @@ const ThemeEditorView = (() => {
         _act();
       } else if (b.id === 'te-make') _make(false);
       else if (b.id === 'te-new-one') _make(true);
-      else if (b.id === 'te-stop') _stopMaking();
+      // The second click of a double on Draw it lands on Stop, in its place.
+      else if (b.id === 'te-stop') { if (e.detail < 2) _stopMaking(); }
       else if (b.id === 'te-before') _goBack();
       else if (b.dataset.reactor) {
         _now.t.reactor = b.dataset.reactor;

@@ -100,13 +100,13 @@ describe('Router on a route with no view', () => {
     history.replaceState(null, '', '#/no-such-place');
     RealRouter.refresh();
     expect(spaceView.destroy).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain('Page Not Found');
+    expect(host.textContent).toContain('Page not found');
     // It names the address and offers a way on, in plain words.
     expect(host.textContent).toContain('There is no page at /no-such-place');
     expect(host.querySelector('a[href="#/"]').textContent).toBe('New chat');
     expect(document.getElementById('app-fixed-tabs').children).toHaveLength(0);
-    expect(document.title).toBe('Page Not Found — La Forge');
-    expect(document.getElementById('app-page-title').textContent).toBe('Page Not Found');
+    expect(document.title).toBe('Page not found — La Forge');
+    expect(document.getElementById('app-page-title').textContent).toBe('Page not found');
     expect(current()).toEqual([]);
     // Leaving the not-found page destroys nothing twice.
     history.replaceState(null, '', '#/space');
@@ -127,7 +127,7 @@ describe('Router on a route with no view', () => {
       history.replaceState(null, '', '#/no-such-place');
       RealRouter.refresh();
       vi.advanceTimersByTime(500);
-      expect(host.textContent).toContain('Page Not Found');
+      expect(host.textContent).toContain('Page not found');
       expect(spaceView.render).not.toHaveBeenCalled();
       // Space never drew, so it is not torn down either.
       expect(spaceView.destroy).not.toHaveBeenCalled();

@@ -111,6 +111,39 @@ describe('the look the app starts in', () => {
   });
 });
 
+describe('the dark edges some themes have', () => {
+  it('are behind the page, never over its words', () => {
+    const css = readFileSync(resolve(__dirname, '..', '..', '..', 'public', 'css', 'theme.css'), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const layers = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /inset:\s*0/.test(body) && /radial-gradient\([^;]*rgba\((?:\d|1\d),/.test(body));
+    expect(layers.map(([, sel]) => sel.trim())).toEqual(['matrix', 'cyberpunk'].map(t => `[data-theme="${t}"] .app-main::before`));
+    layers.forEach(([, , body]) => expect(body).toMatch(/z-index:\s*-1;/));
+  });
+});
+
+describe('a device with no room left', () => {
+  const full = (then) => {
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { then(); } finally { localStorage.setItem = real; }
+  };
+
+  it('has the theme on until the page is closed', () => {
+    full(() => Theme.set('hal-9000'));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('hal-9000');
+    expect(Theme.current()).toBe('hal-9000');
+    expect(localStorage.getItem('ns-theme')).toBe('nice');
+    // Room again: the next one is kept.
+    Theme.set('matrix');
+    expect([Theme.current(), localStorage.getItem('ns-theme')]).toEqual(['matrix', 'matrix']);
+  });
+
+  it('starts all the same', () => {
+    localStorage.clear();
+    full(() => Theme.init());
+    expect(Theme.current()).toBe('nice-dark');
+  });
+});
+
 describe('its buttons in the account menu', () => {
   let went = [], menu;
   const on = () => [...menu.querySelectorAll('[aria-checked="true"]')].map(b => b.dataset.themeMode);

@@ -213,12 +213,13 @@ const ProfileView = (() => {
     }
 
     // Copy referral link button
-    document.getElementById('btn-copy-referral')?.addEventListener('click', () => {
+    document.getElementById('btn-copy-referral')?.addEventListener('click', async () => {
       const link = Utils.publicOrigin() + '/app/#/?ref=' + user.id.slice(0, 8);
-      navigator.clipboard.writeText(link).then(() => {
+      try {
+        await navigator.clipboard.writeText(link);
         const btn = document.getElementById('btn-copy-referral');
         if (btn) { btn.textContent = 'Copied'; setTimeout(() => { btn.innerHTML = '<svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-share"/></svg> Copy referral link'; }, 2000); }
-      }).catch(() => {});
+      } catch { _say('The link could not be copied', link); }
     });
   }
 

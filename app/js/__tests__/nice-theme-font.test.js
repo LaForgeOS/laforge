@@ -47,4 +47,22 @@ describe('a picked font and a change of theme', () => {
     Theme.set('office');
     expect(font('--font-b')).toContain('Inter');
   });
+
+  it('has a font and a theme on, though the device has no room to keep them', () => {
+    Font.set('auto');
+    Theme.set('nice');
+    localStorage.removeItem('ns-font');
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try {
+      Font.set('serif');
+      expect(Font.current()).toBe("'Playfair Display', serif");
+      Theme.set('matrix');
+      expect(font('--font-b')).toContain('Playfair Display');
+      expect(Theme.current()).toBe('matrix');
+    } finally { localStorage.setItem = real; }
+    // As the next start has it: the one that was kept.
+    Font.init();
+    expect(Font.current()).toBe('auto');
+  });
 });

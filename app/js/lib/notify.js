@@ -104,7 +104,12 @@ const Notify = (() => {
     return close;
   }
 
-  function _showToast(title, message, type, duration = 5000, undoCallback, actionLabel, persistent) {
+  // Settings > Notice length.
+  function _noticeMs() {
+    try { return (JSON.parse(localStorage.getItem(Utils.KEYS.settings)).toastDuration || 5) * 1000; } catch { return 5000; }
+  }
+
+  function _showToast(title, message, type, duration = _noticeMs(), undoCallback, actionLabel, persistent) {
     // Each type maps to an indicator meaning: stop (failed), go (done),
     // busy (needs attention), info. The monochrome NICE theme draws it as a
     // dot beside the title; the other themes color the side bar by type
@@ -149,8 +154,8 @@ const Notify = (() => {
       container = document.createElement('div');
       container.id = 'notify-container';
       container.className = 'notify-container';
-      document.body.appendChild(container);
     }
+    Utils.toFront(container);
 
     container.appendChild(toast);
 
@@ -223,7 +228,10 @@ const Notify = (() => {
         State.set('notifications', rows);
         _updateBadge();
       }
-    } catch (e) { /* best-effort; the session-only store still works */ }
+    } catch (e) {
+      // null: they could not be read. What was said meanwhile stays.
+      if (!State.get('notifications')) State.set('notifications', null);
+    }
     // Go live: stream inserts/updates so the badge and Alerts stay current
     // across tabs and devices without a reload. Runs even if the hydrate
     // above failed.
@@ -260,6 +268,10 @@ const Notify = (() => {
     if (echo) { echo.id = row.id; State.set('notifications', list); _updateBadge(); return; }
     State.set('notifications', [row, ...list].slice(0, 50));
     _updateBadge();
+    // The server's own news. The rest was said where it happened.
+    if (!row.read && AlertCounts.aboutSchedule(row) && !location.hash.startsWith('#/scheduled')) {
+      _showToast(row.title, row.message, AlertCounts.failedSchedule(row) ? 'task_failed' : 'task_complete', undefined, () => Router.navigate('#/scheduled'), 'Open');
+    }
   }
 
   // A row changed elsewhere (e.g. marked read in another tab). Sync read-state
@@ -280,15 +292,22 @@ const Notify = (() => {
     _rtChannel = null;
   }
 
-  /** Mark one notification read in State + Supabase and refresh the badge. */
+  /** The account is out: its alerts go, and their count on the app's icon. */
+  function forget() {
+    _teardownRealtime();
+    State.set('notifications', undefined);
+    _updateBadge();
+  }
+
+  /** Mark one notification read, or several, in State + Supabase and refresh the badge. */
   function markRead(id) {
     const notifs = State.get('notifications') || [];
-    const n = notifs.find(x => x.id === id);
-    if (!n || n.read) return;
-    n.read = true;
+    const now = notifs.filter(n => !n.read && [].concat(id).includes(n.id));
+    if (!now.length) return;
+    now.forEach(n => { n.read = true; });
     State.set('notifications', notifs);
     _updateBadge();
-    _persistRead([id]);
+    _persistRead(now.map(n => n.id));
   }
 
   /** Mark every notification read in State + Supabase and refresh the badge. */
@@ -365,5 +384,5 @@ const Notify = (() => {
   // A toast and nothing else: not stored, not counted, not pushed.
   const toast = (title, message, type = 'system') => _showToast(title, message, type);
 
-  return { init, requestPermission, send, toast, load, markRead, markAllRead, teardownRealtime: _teardownRealtime, subscribePush, updateBadge: _updateBadge };
+  return { init, requestPermission, send, toast, load, markRead, markAllRead, teardownRealtime: _teardownRealtime, forget, subscribePush, updateBadge: _updateBadge };
 })();

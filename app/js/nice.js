@@ -195,6 +195,7 @@ const Theme = (() => {
     document.querySelectorAll('.app-float-mark, .mobile-bar-nice-logo').forEach(svg => { svg.innerHTML = CustomThemes.logoArt(logo); });
   }
 
+  let _unkept = ''; // the one that is on, picked with no room on the device to keep it
   let _worn = null; // the theme the page wears for now, over the one that is on (wear)
   let _look = '';   // whose styles it wears
 
@@ -270,7 +271,8 @@ const Theme = (() => {
     const t = getTheme(name);
     if (!t) return;
     _worn = null;
-    localStorage.setItem(_K_THEME, name);
+    // With no room left on the device it is on until the page is closed.
+    try { localStorage.setItem(_K_THEME, name); _unkept = ''; } catch { _unkept = name; }
     _dress(t);
 
     // Theme-specific personality (body copy / toasts / placeholders)
@@ -482,7 +484,7 @@ const Theme = (() => {
     if (back !== null) localStorage.removeItem(_K_TRIAL);
     const saved = [back, localStorage.getItem(_K_THEME)].find(id => id && getTheme(id)) || DEFAULT;
     const moved = localStorage.getItem(_K_DARK) === '1';
-    localStorage.setItem(_K_DARK, '1');
+    try { localStorage.setItem(_K_DARK, '1'); } catch { /* no room: said again next time */ }
     return saved === 'nice' && !moved && localStorage.getItem(_K_AUTO) === null ? DEFAULT : saved;
   }
 
@@ -502,7 +504,7 @@ const Theme = (() => {
     if (typeof Terminology !== 'undefined' && Terminology.applyDOM) Terminology.applyDOM();
   }
 
-  function current() { return localStorage.getItem(_K_THEME) || DEFAULT; }
+  function current() { return _unkept || localStorage.getItem(_K_THEME) || DEFAULT; }
 
   /**
    * Apply the active theme's personality label map to a string. Used by
@@ -1933,7 +1935,7 @@ const NICE = (() => {
   // the token balance. The service worker also drops the API answers it
   // kept for reading offline (sw.js files them under the account).
   function _teardownAccount() {
-    if (typeof Notify !== 'undefined' && Notify.teardownRealtime) Notify.teardownRealtime();
+    if (typeof Notify !== 'undefined' && Notify.forget) Notify.forget();
     if (_tokenBalanceSub) {
       try { SB.client.removeChannel(_tokenBalanceSub); } catch { /* already gone */ }
       _tokenBalanceSub = null;
@@ -2856,7 +2858,7 @@ const NICE = (() => {
 
     // Account menu alert indicators
     _updateAlertIndicators();
-    ['mcp_connections', 'token_balance']
+    ['mcp_connections', 'token_balance', 'notifications']
       .forEach(k => State.on(k, _updateAlertIndicators));
     _paintMenuBalance();
     State.on('token_balance', _paintMenuBalance);
@@ -2907,13 +2909,14 @@ const NICE = (() => {
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced
-  // from the AlertCounts SSOT: the account menu items (integrations, wallet)
-  // each show their own dot; the gear aggregates them, but only
+  // from the AlertCounts SSOT: the account menu items (integrations, wallet,
+  // scheduled) each show their own dot; the gear aggregates them, but only
   // while the menu is closed, since once open the item dots are visible.
   function _updateAlertIndicators() {
     if (typeof AlertCounts === 'undefined') return;
     _setDot('alert-dot-integrations', AlertCounts.count('integrations'));
     _setDot('alert-dot-wallet',       AlertCounts.count('wallet'));
+    _setDot('alert-dot-scheduled',    AlertCounts.count('scheduled'));
     const popoverOpen = document.getElementById('side-popover')?.classList.contains('open');
     _setDot('gear-alert-dot', popoverOpen ? 0 : AlertCounts.sum('settings'));
   }

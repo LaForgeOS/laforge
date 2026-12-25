@@ -243,6 +243,8 @@ test.describe('Smoke Tests', () => {
     await page.locator('[data-file="drawing"]').click();
     await page.locator('#te-draw').click();
     await expect(page.locator('#te-stage .tc-own')).toBeVisible();
+    // Nothing drawn past its edge shows over the page.
+    await expect(page.locator('#te-stage .tc-own')).toHaveCSS('overflow', 'hidden');
     await page.locator('[data-file="words"]').click();
     await src.fill('assistant: Skipper\ngreeting: Welcome aboard');
     await expect(page.locator('.te-app-hello')).toHaveText('Welcome aboard');

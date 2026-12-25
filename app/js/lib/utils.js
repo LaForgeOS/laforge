@@ -404,7 +404,7 @@ const Utils = (() => {
      Failed to fetch", "Edge Function returned a non-2xx status code", a
      database's own complaint) gives way to the caller's sentence. A message
      already written for people passes through as it is. */
-  const _NET = /Failed to fetch|Load failed|NetworkError|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
+  const _NET = /Failed to fetch|Load failed|Network ?Error|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
   const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b/i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
@@ -507,6 +507,19 @@ const Utils = (() => {
     shut();
   }
 
+  /**
+   * Puts a notice or a question over everything. An open <dialog> covers the
+   * page whatever is on it, and only what is inside it can be pressed: so it
+   * goes in the one on top, and out of it again when that closes.
+   */
+  function toFront(node) {
+    const box = [...document.querySelectorAll('dialog[open]')].at(-1);
+    const to = box || document.body;
+    if (node.parentNode === to) return;
+    to.appendChild(node);
+    if (box) box.addEventListener('close', () => { if (node.parentNode === box) toFront(node); }, { once: true });
+  }
+
   /* The themes' web fonts (index.html's #web-fonts) load as a print
      stylesheet, so the first paint doesn't wait for Google Fonts. Once the
      sheet is in, it applies to every screen. A sheet that never arrives
@@ -537,5 +550,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, useWebFonts, KEYS };
 })();

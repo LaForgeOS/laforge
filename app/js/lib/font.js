@@ -23,8 +23,12 @@ const Font = (() => {
   // Loaded with the page (index.html's #web-fonts), or on every device.
   const HERE = ['Inter', 'Orbitron', 'Rajdhani', 'Fira Code', 'Share Tech Mono', 'Space Mono', 'IBM Plex Sans',
     'Press Start 2P', 'Exo 2', 'Playfair Display', 'EB Garamond', 'Courier Prime', 'Antonio', 'system-ui'];
+  // These draw pictures, bars or nothing where letters should be: with one
+  // on, no page could be read, nor the way back found.
+  const NO_LETTERS = /ding(s|bats)|symbol|ornament|\bicons?\b|barcode|redacted|^flow |wavefont|linefont|\bblank\b|last ?resort|marlett|mdl2|mt extra/i;
   const WAIT = 8000;
   const _loads = {};  // family → the promise of it having arrived
+  let _unkept = '';   // the one that is on, picked with no room on the device to keep it
 
   /** A font as CSS takes it, or '' when it isn't one. Reads what was kept
    *  before too, and the Theme Editor's unquoted names. */
@@ -32,7 +36,7 @@ const Font = (() => {
     const v = String(value || '');
     if (Object.prototype.hasOwnProperty.call(OLD, v)) return OLD[v];
     const m = /^\s*(['"]?)([A-Za-z0-9][A-Za-z0-9 -]{0,59})\1\s*,\s*(sans-serif|serif|monospace|cursive)\s*$/.exec(v);
-    if (!m) return '';
+    if (!m || NO_LETTERS.test(m[2])) return '';
     return m[2] === 'system-ui' ? `system-ui, ${m[3]}` : `'${m[2]}', ${m[3]}`;
   }
 
@@ -88,13 +92,14 @@ const Font = (() => {
     const body = own['--font-b'] || font;
     if (body) root.setAttribute('data-font', body === OLD.pixel ? 'pixel' : 'picked');
     else root.removeAttribute('data-font');
-    localStorage.setItem(_KEY, font || 'auto');
+    try { localStorage.setItem(_KEY, font || 'auto'); _unkept = ''; } catch { _unkept = font || 'auto'; }
   }
 
   /** The picked font, or 'auto' for the theme's own. */
-  function current() { return parse(localStorage.getItem(_KEY)) || 'auto'; }
+  function current() { return parse(_unkept || localStorage.getItem(_KEY)) || 'auto'; }
 
   function init() {
+    _unkept = '';
     set(current());
   }
 

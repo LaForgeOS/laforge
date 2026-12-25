@@ -4970,6 +4970,15 @@ html:not([data-theme]) .app-main,
 .themes-none[hidden] { display:none; }
 /* The library: its page beside the user's own, and a theme looked at. */
 .te-tabs.themes-tabs { align-self:center; margin-bottom:-6px; }
+/* What the user shared that is on another device, or on none. */
+.themes-away { align-self:center; width:min(480px, 100%); }
+.themes-away:empty { display:none; }
+.themes-away h2 { margin:0 0 4px; color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-sm); font-weight:400; letter-spacing:normal; text-transform:none; }
+.themes-away ul { margin:0; padding:0; list-style:none; }
+.themes-away li { display:flex; align-items:center; gap:12px; padding:8px 0; border-top:1px solid var(--border-hi, var(--border)); }
+.themes-away p { flex:1; min-width:0; margin:0; color:var(--text); overflow-wrap:anywhere; text-wrap:pretty; }
+.themes-away small { margin-left:6px; color:var(--text-muted); font-size:var(--text-sm); }
+.themes-away .te-pill { flex-shrink:0; }
 .themes-end { display:flex; flex-direction:column; align-items:center; gap:6px; }
 .themes-end:not(:has(button, p:not([hidden]))) { display:none; }
 button.themes-change { min-height:0; border:0; background:none; font-family:var(--font-b); font-weight:inherit; letter-spacing:normal; text-transform:none; cursor:pointer; }
@@ -6292,6 +6301,8 @@ html[data-theme] .nice-ai-input:focus-visible {
   position:fixed; top:calc(60px + var(--app-banner-height, 0px)); right:12px; z-index:500;
   display:flex; flex-direction:column; gap:8px; pointer-events:none;
 }
+/* Over an open window: above its corner, where its Close is. */
+@media (min-width:641px) { dialog > .notify-container { top:12px; } }
 .notify-toast {
   /* The panel colour is see-through in some themes: laid over the page's
      own, or the words under a notice show through it. */
@@ -7559,7 +7570,7 @@ h2 + .te-part { margin-top:0; }
 .te-guide-in .te-guide-list { display:flex; flex-wrap:wrap; gap:4px 16px; }
 
 /* A reactor drawn there. Its movements are ours: it only says which. */
-.tc-own { overflow:hidden; }
+.tc.tc-own { overflow:hidden; }
 .tc-own text { font-family:var(--font-h); }
 .tc-own :is(.own-turn, .own-turn-back, .own-breathe, .own-voice, .own-voice-turn, .own-voice-spread) { transform-box:view-box; transform-origin:50% 50%; }
 /* The state, for a shape or a movement that is only in one. It is kept in
@@ -9140,6 +9151,7 @@ h2 + .te-part { margin-top:0; }
 .tool-pick-bar { display:flex; gap:8px; margin-bottom:8px; }
 .tool-pick-search { flex:1; min-width:0; }
 .tool-pick-list { max-height:min(52vh, 460px); overflow:auto; border:1px solid var(--border); border-radius:calc(var(--radius) * .5); }
+.tool-pick-of { padding:12px 10px 6px; border-bottom:1px solid var(--border); font-size:var(--text-sm); }
 .tool-pick-row { display:flex; align-items:flex-start; gap:10px; padding:8px 10px; border-bottom:1px solid var(--border); cursor:pointer; }
 .tool-pick-row:last-child { border-bottom:none; }
 .tool-pick-row input[type="checkbox"] { margin-top:2px; }
@@ -9331,6 +9343,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .alerts-list { display:flex; flex-direction:column; gap:1px; }
 .alerts-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
 .alerts-empty p { margin:4px 0; }
+.alerts-empty .btn { margin-top:8px; }
 .alerts-item {
   display:flex; gap:12px; padding:12px; border-bottom:1px solid var(--border);
   cursor:pointer; transition:background .15s;
@@ -9346,7 +9359,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 /* A long alert shows four lines until it is clicked open. */
 .alerts-item-msg { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
 .alerts-item.open .alerts-item-msg { display:block; -webkit-line-clamp:unset; }
-.alerts-item--long { cursor:pointer; }
+.alerts-item--long, .alerts-item:has(a) { cursor:pointer; }
 
 /* ═══════════════════════════════════════════════════════════════════
    PHASE G: Mobile & Accessibility Styles
@@ -11195,6 +11208,7 @@ body.preview-active .nice-ai {
   color:var(--prose, var(--text-muted));
   line-height:var(--lh-base);
   margin:0 0 16px;
+  text-wrap:pretty;
 }
 .docs-content .docs-lead {
   font-size:var(--text-md);

@@ -43,7 +43,7 @@ const Router = (() => {
     const raw = window.location.hash.replace(/^#/, '') || '/';
     // A sign-in callback (#access_token=…, or #error_description=… when the
     // provider refuses) isn't a route: Supabase reads the fragment and clears
-    // it. Show home meanwhile, so no Page Not Found prints the tokens.
+    // it. Show home meanwhile, so no Page not found prints the tokens.
     if (/(?:^|[#&/])(?:access_token|error_description)=/.test(raw)) return '/';
     return raw.split('?')[0] || '/';
   }
@@ -99,9 +99,9 @@ const Router = (() => {
   // A path with no view gets this page, through the same steps as a view.
   function _notFound(p) {
     return {
-      title: 'Page Not Found',
+      title: 'Page not found',
       render: (el) => {
-        el.innerHTML = `<div class="app-empty"><h2>Page Not Found</h2>`
+        el.innerHTML = `<div class="app-empty"><h2>Page not found</h2>`
           + `<p>There is no page at <code>${Utils.esc(p)}</code>. The link may be old or mistyped.</p>`
           + `<div class="app-empty-acts"><a href="#/" class="btn btn-primary btn-sm">New chat</a></div></div>`;
       },

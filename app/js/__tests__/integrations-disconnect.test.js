@@ -42,7 +42,7 @@ globalThis.State = (() => {
   };
 })();
 
-globalThis.Utils = { shutWindow() {}, plainError: (e, fallback) => (e && e.message) || fallback, esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
+globalThis.Utils = { ...globalThis.Utils, plainError: (e, fallback) => (e && e.message) || fallback, esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
 
 // Mock SB — `create`/`remove` are controllable per test, and every call is
 // recorded so tests can assert what hit the DB.
@@ -781,6 +781,33 @@ describe('IntegrationsView cards follow the loaded connections', () => {
     window.location.hash = before;
   });
 
+  it('says a connector is connected when the account has it, not because the address says so', async () => {
+    const back = async (service) => {
+      // Each return is a page load: the view starts afresh.
+      loadScriptGlobal('views/integrations.js');
+      window.location.hash = `#/connections?${service}_connected=true`;
+      Notify.send.mockClear();
+      IntegrationsView.render(el());
+      const soon = Notify.send.mock.calls.length;
+      await flush();
+      expect(window.location.hash).toBe('#/connections');
+      return [soon, Notify.send.mock.calls.map(c => c[0].title)];
+    };
+    const ours = IntegrationsView;
+    try {
+      // Signed out, and signed in with nothing of the kind: a link anyone can write.
+      expect(await back('google')).toEqual([0, []]);
+      signIn();
+      listImpl = async () => [{ id: UUID, name: 'Sentry', catalog_id: 'cf-builds', status: 'connected' }, { id: DB_UUID, name: 'Slack', catalog_id: 'slack', status: 'error' }];
+      expect(await back('google')).toEqual([0, []]);
+      expect(await back('slack')).toEqual([0, []]);
+      expect(await back('cf_builds')).toEqual([0, ['Cloudflare Builds connected']]);
+      // The rows were still to come.
+      State.set('mcp_connections', undefined);
+      expect(await back('cf_builds')).toEqual([0, ['Cloudflare Builds connected']]);
+    } finally { globalThis.IntegrationsView = ours; window.location.hash = ''; }
+  });
+
   it('stops redrawing a view that has left the page', () => {
     seed([]);
     const node = el();
@@ -867,6 +894,26 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue');
   });
 
+  it('keeps the keyboard in the window, and gives it back to Tools after a save too', async () => {
+    const tab = (from, shiftKey = false) => { from.focus(); from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })); return document.activeElement; };
+    btn().focus();
+    btn().click();
+    const search = document.querySelector('.tool-pick-search');
+    const save = document.querySelector('[data-pick="save"]');
+    expect(document.activeElement).toBe(search);
+    expect(tab(save)).toBe(search);
+    expect(tab(search, true)).toBe(save);
+    save.click();
+    await new Promise(r => setTimeout(r, 0));
+    // The cards were drawn again: it is a new button.
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    expect(document.activeElement).toBe(btn());
+    btn().click();
+    document.querySelector('.tool-pick-overlay').click();
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    expect(document.activeElement).toBe(btn());
+  });
+
   it('names at most eight tools on a card, those on first, and counts the rest', () => {
     const names = Array.from({ length: 20 }, (_, i) => `tool_${i}`);
     seed([{ ...GH, available_tools: names, enabled_tools: ['tool_15', 'tool_3'] }]);
@@ -913,6 +960,42 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     expect(err.textContent).toBe('Sign in again to choose tools.');    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
+  // One sign-in with Google is three connections: Gmail, Calendar and Drive.
+  const google = (over = {}) => [['Gmail', 'google-gmail', ['gmail_search', 'gmail_send']], ['Google Calendar', 'google-calendar', ['calendar_list']], ['Google Drive', 'google-drive', ['drive_read']]]
+    .map(([name, catalog_id, available_tools], i) => ({ id: `${i + 1}`.repeat(8) + UUID.slice(8), name, catalog_id, status: 'connected', available_tools, tool_definitions: { [available_tools[0]]: { description: 'What it does' } }, ...over[catalog_id] }));
+
+  it('shows Google as one connection, with the tools of all it stands for', () => {
+    seed(google({ 'google-drive': { enabled_tools: [] } }));
+    expect(btn().textContent).toBe('Tools · 3 of 4');
+    expect([...btn().closest('.mcp-catalog-card').querySelectorAll('.mcp-tool-pill')].map(p => p.textContent + (p.matches('.mcp-tool-pill--off') ? ' off' : ''))).toEqual(['gmail_search', 'gmail_send', 'calendar_list', 'drive_read off']);
+    expect(el().querySelector('.integrations-stats').textContent).toBe('1 connected·4 tools');
+    seed(google({ 'google-calendar': { status: 'error' }, 'google-drive': { status: 'error' } }));
+    expect(el().querySelector('.mcp-reconnect-btn').textContent.trim()).toBe('Reconnect');
+    expect(el().querySelector('.integrations-stats').textContent).toBe('0 connected·4 tools·1 to reconnect');
+  });
+
+  it('lists Google\'s tools by service, and keeps each service its own', async () => {
+    const rows = google({ 'google-gmail': { enabled_tools: ['gmail_search'] } });
+    seed(rows);
+    btn().click();
+    const list = document.querySelector('.tool-pick-list');
+    expect(document.getElementById('tool-pick-title').textContent).toBe('Google Workspace tools');
+    expect([...list.querySelectorAll('h4, input')].map(n => n.textContent || n.dataset.tool)).toEqual(['Gmail', 'gmail_search', 'gmail_send', 'Google Calendar', 'calendar_list', 'Google Drive', 'drive_read']);
+    expect(boxes().map(b => b.checked)).toEqual([true, false, true, true]);
+    // A search leaves out a service with nothing to show.
+    const search = document.querySelector('.tool-pick-search');
+    search.value = 'drive';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect([...list.querySelectorAll('h4')].map(n => n.textContent)).toEqual(['Google Drive']);
+    document.querySelector('[data-pick="none"]').click();
+    expect(document.querySelector('.tool-pick-count').textContent).toBe('2 of 4 on.');
+    document.querySelector('[data-pick="save"]').click();
+    await new Promise(r => setTimeout(r, 0));
+    expect(McpBridge.setEnabledTools.mock.calls).toEqual([[rows[0].id, ['gmail_search']], [rows[1].id, null], [rows[2].id, []]]);
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    expect(btn().textContent).toBe('Tools · 2 of 4');
+  });
+
   it('asks a connection for its descriptions when it has none', async () => {
     seed([{ ...GH, tool_definitions: undefined }]);
     btn().click();
@@ -920,5 +1003,15 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     expect(document.querySelector('.tool-pick-list').textContent).toContain('Loading descriptions…');
     await new Promise(r => setTimeout(r, 0));
     expect(document.querySelector('.tool-pick-list').textContent).not.toContain('Loading descriptions…');
+  });
+
+  it('ticks a tool found only now, unless the account has chosen its own', async () => {
+    // The gateway's list is longer than the one saved at sign-in.
+    McpBridge.discoverTools = vi.fn(async (id) => { State.set('mcp_connections', State.get('mcp_connections').map(c => (c.id === id ? { ...c, available_tools: [...c.available_tools, 'new_' + c.catalog_id] } : c))); });
+    seed(google({ 'google-gmail': { tool_definitions: undefined }, 'google-drive': { tool_definitions: undefined, enabled_tools: ['drive_read'] } }));
+    btn().click();
+    expect(McpBridge.discoverTools).toHaveBeenCalledTimes(2);
+    await new Promise(r => setTimeout(r, 0));
+    expect(boxes().map(b => [b.dataset.tool, b.checked])).toEqual([['gmail_search', true], ['gmail_send', true], ['new_google-gmail', true], ['calendar_list', true], ['drive_read', true], ['new_google-drive', false]]);
   });
 });

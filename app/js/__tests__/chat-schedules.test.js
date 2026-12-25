@@ -119,6 +119,20 @@ describe('ChatSchedules: when', () => {
     expect(ChatSchedules.describe('0 8 * * 1')).toBe(`Mondays at ${at}`);
     expect(ChatSchedules.describe('*/5 * * * *')).toBe('On a schedule of its own');
   });
+
+  it('names the time zone only where the clock reads another time', () => {
+    const at = ChatSchedules.timeLabel(8, 0), here = vi.spyOn(Intl, 'DateTimeFormat');
+    const from = (timeZone) => here.mockImplementation(function () { return { resolvedOptions: () => ({ timeZone }) }; });
+    from('America/New_York');
+    expect(ChatSchedules.describe('0 8 * * 1', 'Asia/Tokyo')).toBe(`Mondays at ${at}, Tokyo time`);
+    expect(ChatSchedules.describe('0 8 * * *', 'America/Argentina/Buenos_Aires')).toBe(`Every day at ${at}, Buenos Aires time`);
+    expect(ChatSchedules.describe('0 8 * * *', 'UTC')).toBe(`Every day at ${at}, UTC`);
+    expect(ChatSchedules.describe('0 8 * * *', 'America/New_York')).toBe(`Every day at ${at}`);
+    // One zone under its other name.
+    from('Asia/Kolkata');
+    expect(ChatSchedules.describe('0 8 * * *', 'Asia/Calcutta')).toBe(`Every day at ${at}`);
+    here.mockRestore();
+  });
 });
 
 describe('ChatSchedules: answers into chats', () => {
@@ -232,7 +246,7 @@ describe('ScheduledView', () => {
 
   it('lists schedules with when they run, their model, connectors and last run', async () => {
     schedules = [
-      { id: 's1', title: 'Morning GitHub', prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * 1-5', tz: 'UTC', connectors: ['c-gh', 'c-gone'], monthly_cap_micros: 1000000, enabled: true },
+      { id: 's1', title: 'Morning GitHub', prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * 1-5', tz: ChatSchedules.timeZone(), connectors: ['c-gh', 'c-gone'], monthly_cap_micros: 1000000, enabled: true },
       { id: 's2', title: 'Weekly', prompt: 'p', model: 'gemini-2-5-flash', cron: '0 9 * * 1', tz: 'UTC', connectors: [], monthly_cap_micros: 1000000, enabled: false },
     ];
     runs = [{ id: 'r1', schedule_id: 's1', status: 'running', queued_at: ago(1) }];
@@ -247,6 +261,26 @@ describe('ScheduledView', () => {
     expect(rows[1].classList.contains('is-off')).toBe(true);
     expect(rows[1].textContent).toContain('Not run yet');
     ScheduledView.destroy();
+  });
+
+  it('adds up all of the month, and knows the last run of one that ran long ago', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-20T12:00:00Z') });
+    const realCost = LLMConfig.cost;
+    LLMConfig.cost = () => 1;
+    const one = (id) => ({ id, title: id, prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * *', tz: 'UTC', connectors: [], monthly_cap_micros: 5000000, enabled: true });
+    const ran = (id, day, cost = 200000) => { const at = new Date(Date.now() - day * 86400000).toISOString(); return { id: `${id}-${day}`, schedule_id: id, status: 'done', cost_micros: cost, queued_at: at, finished_at: at }; };
+    const daily = Array.from({ length: 18 }, (_, i) => 'daily' + i);
+    schedules = [...daily, 'weekly', 'old'].map(one);
+    // More runs than one read holds, the weekly one's behind them, and one
+    // from before the month, which is not added.
+    runs = [...daily.flatMap(id => Array.from({ length: 19 }, (_, d) => ran(id, d))), ran('daily0', 25), ran('weekly', 18, 990000), ran('old', 70)];
+    try {
+      await mount();
+      const lines = Object.fromEntries([...el.querySelectorAll('.sched-item')].map(r => [r.dataset.id, r.querySelector('.sched-run').textContent]));
+      expect(lines.daily0).toContain('$3.80 of $5.00 this month');
+      expect(lines.weekly).toContain('Ran 18d ago for $0.99 · $0.99 of $5.00 this month');
+      expect(lines.old).toMatch(/^Ran .* · \$0(\.00)? of \$5\.00 this month$/);
+    } finally { LLMConfig.cost = realCost; vi.useRealTimers(); ScheduledView.destroy(); }
   });
 
   it('makes a schedule in the device\'s time zone, with the connectors picked', async () => {
@@ -272,6 +306,26 @@ describe('ScheduledView', () => {
     });
     expect(el.querySelector('#sched-form')).toBeNull();
     expect(el.querySelector('.sched-item').textContent).toContain('Morning GitHub');
+    ScheduledView.destroy();
+  });
+
+  it('offers no model on your own key, and says why one saved with it can\'t run', async () => {
+    const real = LLMConfig.available;
+    LLMConfig.available = () => [...real(), 'byo:openai:gpt-9'];
+    schedules = [{ id: 's1', title: 'Mine', prompt: 'p', model: 'byo:openai:gpt-9', cron: '0 8 * * *', tz: 'UTC', connectors: [], monthly_cap_micros: 1000000, enabled: true }];
+    runs = [{ id: 'r1', schedule_id: 's1', status: 'error', error: 'It stopped before it finished, three times.', queued_at: ago(1), finished_at: ago(1) }];
+    await mount();
+    LLMConfig.available = real;
+    expect(el.querySelector('.sched-run').textContent).toContain('It can\'t run on your own key. Pick another model.');
+    LLMConfig.available = () => [...real(), 'byo:openai:gpt-9'];
+    for (const act of ['new', 'edit']) {
+      el.querySelector(`[data-act="${act}"]`).click();
+      const list = el.querySelector('#sched-form [name="model"]');
+      expect([...list.options].map(o => o.value).filter(id => id.startsWith('byo:'))).toEqual([]);
+      expect(list.value).toBe('gemini-2-5-flash');
+      el.querySelector('[data-act="cancel"]').click();
+    }
+    LLMConfig.available = real;
     ScheduledView.destroy();
   });
 
