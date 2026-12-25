@@ -2782,6 +2782,25 @@ describe('NiceChatView effort', () => {
     expect(el.querySelector('.nc-msg-assistant .is-live')).toBeNull();
   });
 
+  it('takes a double press on Send or Stop as one, though another is there for the second', async () => {
+    vi.stubGlobal('VoiceEngine', { supported: () => true });
+    let now = 1000;
+    // An iPhone counts every press as the first. True when it was let through.
+    const press = (sel, after, detail = 1) => el.querySelector(sel).dispatchEvent(Object.defineProperty(new MouseEvent('click', { bubbles: true, cancelable: true, detail }), 'timeStamp', { value: now += after }));
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    release = 'hold';
+    type('Write an essay');
+    press('#nc-send', 1000);
+    press('#nc-stop', 120, 2);
+    press('#nc-stop', 120);
+    const reply = () => ChatStore.messages(c.id)[1].status;
+    expect(reply()).toBe('pending');
+    press('#nc-stop', 1000);
+    expect([reply(), press('#nc-voice', 120), press('#nc-voice', 1000)]).toEqual(['stopped', false, true]);
+    vi.unstubAllGlobals();
+  });
+
   it('keeps what had streamed in when Stop is pressed, marked stopped, and lets Retry replace it', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     const c = ChatStore.createChat();

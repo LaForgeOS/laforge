@@ -1417,6 +1417,22 @@ describe('CodeView in the desktop app', () => {
     expect(sendLabel(el)).toBe('Send');
   });
 
+  it('takes a double press on Send as one, though Stop is there for the second', async () => {
+    const model = slowModel();
+    const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
+    const press = (detail, timeStamp) => el.querySelector('#code-send').dispatchEvent(Object.defineProperty(new MouseEvent('click', { bubbles: true, cancelable: true, detail }), 'timeStamp', { value: timeStamp }));
+    document.body.appendChild(el);
+    el.querySelector('#code-input').value = 'hi';
+    press(1, 1000);
+    await flush();
+    press(2, 1120);
+    press(1, 1240); // an iPhone counts every press as the first
+    expect([sendLabel(el), model.send.mock.calls.length]).toEqual(['Stop', 1]);
+    press(1, 3000);
+    expect(sendLabel(el)).toBe('Stopping');
+    el.remove();
+  });
+
   it('says while stopping that the reply will be dropped and when a new message can go', async () => {
     const model = slowModel();
     const { el } = await openWorkspace({ a: '' }, {}, { state: { user: { id: 'u1' } } });
