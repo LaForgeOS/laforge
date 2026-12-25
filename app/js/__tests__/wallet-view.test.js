@@ -400,6 +400,22 @@ describe('WalletView', () => {
         expect((await openUsage(null)).textContent).toContain('Could not load your usage.');
       });
 
+      it('offers to try again when it could not load, and keeps the button for a keyboard', async () => {
+        const el = await openUsage(null);
+        document.body.appendChild(el);
+        const again = () => el.querySelector('#usage-models button');
+        expect(again().textContent).toBe('Try again');
+        again().focus(); again().click();
+        await tick(); await tick();
+        expect(document.activeElement).toBe(again());
+        globalThis.SB.client = fakeLedger(LEDGER);
+        again().click();
+        await tick(); await tick();
+        expect(el.querySelector('.wallet-usage-total').textContent).toBe('$0.0186');
+        expect(again()).toBeNull();
+        el.remove();
+      });
+
       it('asks someone signed out to sign in', async () => {
         const el = await openUsage(LEDGER, {});
         expect(el.querySelector('[data-action="sign-in"]')).toBeTruthy();
