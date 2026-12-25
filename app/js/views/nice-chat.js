@@ -16,7 +16,7 @@ const NiceChatView = (() => {
   const DEFAULT_MODEL = 'gemini-2-5-flash';
   // What a failed reply says when the failure's own words are not for people.
   const NO_REPLY = 'The reply did not come through. Try again.';
-  const HISTORY_TURNS = 40;
+  const NICE_TURNS = 40;    // the latest of NICE's own conversation, which never ends
   const LINKED_MAX = 3;     // pages the user linked that a reply reads
   const LINKED_TEXT = 6000; // characters of each sent with the prompt
 
@@ -883,9 +883,9 @@ const NiceChatView = (() => {
       const kind = AttachmentUtils.classify(file);
       if (kind === 'image' || kind === 'pdf') {
         if (file.size > AttachmentUtils.CAPS[kind]) { _tell(`${file.name} is too large`, `${kind === 'pdf' ? 'A PDF' : 'An image'} in a project can be up to ${Math.round(AttachmentUtils.CAPS[kind] / 1024 / 1024)} MB.`); continue; }
-        let dataUrl;
-        try { dataUrl = await _read(file, 'data'); } catch { _tell(`Couldn't read ${file.name}`, 'Try adding it again.'); continue; }
-        const r = ChatStore.addProjectMedia(id, { name: file.name, kind, size: file.size });
+        let name, dataUrl;
+        try { ({ name, dataUrl } = await AttachmentUtils.read(file)); } catch { _tell(`Couldn't read ${file.name}`, AttachmentUtils.unreadHint(file)); continue; }
+        const r = ChatStore.addProjectMedia(id, { name, kind, size: file.size });
         if (r.error === 'count') { _tell(`Can't add ${file.name}`, `A project holds up to ${ChatStore.PROJECT_FILES_MAX} files. Remove one to add another.`); break; }
         if (r.error === 'media') { _tell(`Can't add ${file.name}`, `A project holds up to ${ChatStore.PROJECT_MEDIA_MAX} images and PDFs, since they go with every message. Remove one to add another.`); continue; }
         if (r.file) {
@@ -898,7 +898,7 @@ const NiceChatView = (() => {
       if (kind !== 'text') { _tell(`Can't add ${file.name}`, 'A project holds text files (notes, Markdown, CSV, JSON, code), images and PDFs.'); continue; }
       if (file.size > ChatStore.PROJECT_FILES_CHARS * 4) { _tell(`${file.name} is too large`, `A project's files hold about ${_tokensIn(ChatStore.PROJECT_FILES_CHARS).toLocaleString()} tokens in all.`); continue; }
       let text;
-      try { text = await _read(file, 'text'); } catch { _tell(`Couldn't read ${file.name}`, 'Try adding it again.'); continue; }
+      try { ({ text } = await AttachmentUtils.read(file)); } catch { _tell(`Couldn't read ${file.name}`, AttachmentUtils.unreadHint(file)); continue; }
       const r = ChatStore.addProjectFile(id, { name: file.name, text });
       if (r.error === 'count') { _tell(`Can't add ${file.name}`, `A project holds up to ${ChatStore.PROJECT_FILES_MAX} files. Remove one to add another.`); break; }
       if (r.error === 'size') _tell(`${file.name} doesn't fit`, `A project's files hold about ${_tokensIn(ChatStore.PROJECT_FILES_CHARS).toLocaleString()} tokens in all, since they go with every message. Remove one, or add a shorter file.`);
@@ -1624,7 +1624,8 @@ const NiceChatView = (() => {
     // reply reported (which had them) stands for them.
     const tools = _isConductor(chat) || (reported && reported.model === model) ? [] : _connectorSchemas(chat);
     if (tools.length) parts.push({ type: 'text', text: JSON.stringify(tools) });
-    return ContextMeter.measure({ model, history: chat ? _history(chat.id, null, null, model) : [], reported, draft: { role: 'user', content: parts } });
+    const sent = chat ? _fit(_whole(chat.id, null, null, model), model, chat) : { turns: [], left: false };
+    return ContextMeter.measure({ model, history: sent.turns, left: sent.left, reported, draft: { role: 'user', content: parts } });
   }
 
   function _contextHTML(chat) {
@@ -2158,17 +2159,6 @@ const NiceChatView = (() => {
     if (typeof Notify !== 'undefined') Notify.send({ title, message, type: 'error' });
   }
 
-  // A photo or video is read without the place it was taken.
-  async function _read(file, how) {
-    const from = how === 'text' ? file : await AttachmentUtils.withoutPlace(file);
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-      if (how === 'text') r.readAsText(from); else r.readAsDataURL(from);
-    });
-  }
-
   let _fileSeq = 0;
 
   // Each file takes its place in the list at once, before it is read, so
@@ -2187,12 +2177,12 @@ const NiceChatView = (() => {
       if (file.size > cap) { _tell(`${file.name} is too large`, `Files like this can be up to ${Math.round(cap / 1048576)} MB.`); continue; }
       const f = { id: 'f' + (++_fileSeq), kind, name: file.name, reading: true };
       staged.push(f);
-      reads.push(_read(file, kind === 'text' ? 'text' : 'url').then((data) => {
-        if (kind === 'text') f.text = data; else f.dataUrl = data;
+      reads.push(AttachmentUtils.read(file).then((data) => {
+        Object.assign(f, data);
         delete f.reading;
       }, () => {
         _files[place] = (_files[place] || []).filter(x => x !== f);
-        _tell(`Couldn't read ${file.name}`, 'Try adding it again.');
+        _tell(`Couldn't read ${file.name}`, AttachmentUtils.unreadHint(file));
       }).then(() => { if (_el && _route && _place() === place) _paintFiles(); }));
     }
     if (_el && _route && _place() === place) _paintFiles();
@@ -2230,6 +2220,8 @@ const NiceChatView = (() => {
   // desktop app passes a model on the user's own key images only.
   function _unreadable(model, files) {
     if (!files || !files.length) return null;
+    // Kept from before pictures were turned into kinds every model reads.
+    if (files.some(f => f.kind === 'image' && f.dataUrl && !AttachmentUtils.readsAsPicture(f.dataUrl.slice(5, f.dataUrl.indexOf(';'))))) return _KIND_WORDS.image;
     if (_ownKey(model)) {
       const other = files.find(f => f.kind !== 'image' && f.kind !== 'text');
       return other ? _KIND_WORDS[other.kind] : null;
@@ -2776,8 +2768,9 @@ const NiceChatView = (() => {
   // message a file came with carries it (a retry without them is refused).
   // An earlier one the model did read then, so it doesn't disown what it
   // answered from it, and can't now, so a new question about it gets no guess.
-  function _attachedNote(m, names, answering, gone) {
+  function _attachedNote(m, names, answering, gone, failed) {
     if (answering) return `(Attached: ${names})`;
+    if (failed) return `(Attached: ${names}. No answer came, and the file is not sent again. If a new question needs it, ask for it to be attached again.)`;
     const left = gone || m.files.map(f => f.name);
     if (!left.length) return `(Attached: ${names})`;
     const many = left.length > 1, it = many ? 'them' : 'it';
@@ -2790,16 +2783,19 @@ const NiceChatView = (() => {
   // what a send can bear: text files up to CARRY_TEXT characters, the
   // latest CARRY_IMAGES images and the latest PDF; audio and video go only
   // with their own message. A model that can't read a kind gets the name.
+  // So does one whose message got no answer: the file may be why, and sent
+  // again it would fail every message after it.
   // Returns message id → the files to send with it.
   const CARRY_TEXT = 60000;
   const CARRY_IMAGES = 2;
   const CARRY_PDFS = 1;
+  const _failed = (msgs, i) => !!msgs[i + 1] && msgs[i + 1].role === 'assistant' && msgs[i + 1].status === 'error';
   function _carried(msgs, upto, answering, model) {
     const out = new Map();
     let chars = 0, images = 0, pdfs = 0;
     for (let i = upto - 1; i >= 0; i--) {
       const m = msgs[i];
-      if (m.role !== 'user' || m.id === answering || !(m.files || []).length) continue;
+      if (m.role !== 'user' || m.id === answering || !(m.files || []).length || _failed(msgs, i)) continue;
       const files = _sentFiles.get(m.id);
       if (!files) continue;
       const take = [];
@@ -2829,7 +2825,7 @@ const NiceChatView = (() => {
     return p;
   }
 
-  function _history(chatId, uptoId, answering, model) {
+  function _whole(chatId, uptoId, answering, model) {
     const out = [];
     const msgs = ChatStore.messages(chatId);
     const upto = msgs.findIndex(m => m.id === uptoId);
@@ -2844,7 +2840,7 @@ const NiceChatView = (() => {
       chars += size;
       full.add(m.id);
     }
-    for (const m of msgs) {
+    for (const [i, m] of msgs.entries()) {
       if (m.id === uptoId) break;
       // A reply stopped part way goes with what it had said, marked as cut
       // off. One with nothing to show (failed, or stopped before any text)
@@ -2864,7 +2860,7 @@ const NiceChatView = (() => {
       const names = (m.files || []).map(f => f.name).join(', ');
       const sending = carry.get(m.id) || [];
       const gone = (m.files || []).map(f => f.name).filter(n => !sending.some(f => f.name === n));
-      const named = !names ? '' : _attachedNote(m, names, m.id === answering, gone);
+      const named = !names ? '' : _attachedNote(m, names, m.id === answering, gone, _failed(msgs, i));
       const pages = m.role !== 'user' || m.id === answering ? ''
         : full.has(m.id) ? _pagesBlock(m.pages) : _pagesNamed(m.pages);
       const text = [m.text, named].filter(Boolean).join('\n\n') + pages;
@@ -2882,11 +2878,37 @@ const NiceChatView = (() => {
           : [...parts(last.content), ...parts(m.content)];
       } else merged.push({ ...m });
     });
-    // The last turns only, opening on a user turn as providers require.
-    const kept = merged.slice(-HISTORY_TURNS);
-    while (kept.length && kept[0].role !== 'user') kept.shift();
-    return kept;
+    return merged;
   }
+
+  /* As much of a chat as goes with a message: all of it, while the model has
+     the room. Once that and what else goes (the system prompt, connectors'
+     tools) comes to most of its window, the oldest turns stay behind. The
+     model is told, so it doesn't deny what it can't see, and so is the
+     user (ContextMeter). They go CUT_STEP at a time: a start that stays the
+     same from one message to the next is billed at the cached rate. */
+  const CUT_STEP = 10;
+  const UNKNOWN_WINDOW = 128000; // a model on the user's own key does not say
+  const LEFT_OUT = '[The start of this conversation is not sent any more: it has grown too long.]';
+  function _fit(turns, model, chat) {
+    const nice = _isConductor(chat);
+    let from = nice ? Math.max(0, turns.length - NICE_TURNS) : 0;
+    const rest = nice ? [] : [{ role: 'system', content: _systemPrompt(false, chat) }];
+    const room = (ContextMeter.windowFor(model) || UNKNOWN_WINDOW) * ContextMeter.BUSY_AT;
+    let over = TokenConfig.estimateSendTokens([...rest, ...turns.slice(from)], { tools: nice ? [] : _connectorSchemas(chat) }) - room;
+    while (over > 0 && from < turns.length) over -= TokenConfig.estimateInputTokens([turns[from++]]);
+    // The last turn is the message being answered: it always goes.
+    if (from) from = Math.max(0, Math.min(Math.ceil(from / CUT_STEP) * CUT_STEP, turns.length - 1));
+    const kept = turns.slice(from);
+    // Opening on a user turn, as providers require.
+    while (kept.length && kept[0].role !== 'user') kept.shift();
+    if (from && kept.length) {
+      const { content } = kept[0];
+      kept[0] = { ...kept[0], content: typeof content === 'string' ? `${LEFT_OUT}\n\n${content}` : [{ type: 'text', text: LEFT_OUT }, ...content] };
+    }
+    return { turns: kept, left: from > 0 };
+  }
+  const _history = (chatId, uptoId, answering, model) => _fit(_whole(chatId, uptoId, answering, model), model, ChatStore.chat(chatId)).turns;
 
   function _systemPrompt(search, chat, media) {
     const project = chat && chat.project_id ? ChatStore.project(chat.project_id) : null;

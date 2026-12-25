@@ -629,21 +629,75 @@ describe('NiceChatView', () => {
     localStorage.removeItem('sb-test-auth-token');
   });
 
-  it('keeps a long chat\u2019s history to its last turns, opening on a user turn', async () => {
-    const c = ChatStore.createChat();
-    for (let i = 0; i < 30; i++) {
-      ChatStore.addMessage(c.id, { role: 'user', text: 'q' + i });
-      ChatStore.addMessage(c.id, { role: 'assistant', text: 'a' + i });
-    }
-    mount('/chat/' + c.id, { id: c.id });
-    type('last');
-    send();
-    await flush();
-    const h = calls[0].opts.history;
-    expect(h.length).toBeLessThanOrEqual(40);
-    expect(h[0].role).toBe('user');
-    expect(h[h.length - 1]).toEqual({ role: 'assistant', content: 'a29' });
-    expect(calls[0].prompt).toBe('last');
+  describe('a long chat', () => {
+    const LEFT_OUT = '[The start of this conversation is not sent any more: it has grown too long.]';
+    const ring = () => el.querySelector('.nc-ctx-text').textContent;
+    const fill = (c, turns, size = 0) => {
+      for (let i = 0; i < turns; i++) {
+        ChatStore.addMessage(c.id, { role: 'user', text: 'q' + i + ' '.repeat(size) + '.' });
+        ChatStore.addMessage(c.id, { role: 'assistant', text: 'a' + i });
+      }
+    };
+    const ask = async (c, text) => {
+      mount('/chat/' + c.id, { id: c.id });
+      type(text);
+      send();
+      await flush();
+      return calls.at(-1).opts.history;
+    };
+
+    it('goes whole while the model has the room', async () => {
+      const c = ChatStore.createChat();
+      fill(c, 30);
+      const h = await ask(c, 'What did I say first?');
+      expect(h).toHaveLength(60);
+      expect(h[0]).toEqual({ role: 'user', content: 'q0.' });
+      expect(h.at(-1)).toEqual({ role: 'assistant', content: 'a29' });
+      expect(calls[0].prompt).toBe('What did I say first?');
+      expect(ring()).not.toContain('left out');
+    });
+
+    it('leaves its oldest turns behind once it fills most of the window, and says so to both', async () => {
+      const room = vi.spyOn(ContextMeter, 'windowFor').mockReturnValue(20000);
+      const c = ChatStore.createChat();
+      fill(c, 30, 3000);
+      const h = await ask(c, 'last');
+      expect(h.length).toBeGreaterThan(10);
+      expect(h.length).toBeLessThan(60);
+      expect(h[0].role).toBe('user');
+      expect(h[0].content.startsWith(LEFT_OUT + '\n\nq')).toBe(true);
+      expect(h.at(-1)).toEqual({ role: 'assistant', content: 'a29' });
+      expect(calls[0].prompt).toBe('last');
+      expect(TokenConfig.estimateSendTokens(h)).toBeLessThan(16000);
+      expect(ring()).toMatch(/^Context \d+% full, older messages left out$/);
+      // The next message starts where this one did, for the cached rate.
+      const next = await ask(c, 'and now?');
+      expect(next[0]).toEqual(h[0]);
+      room.mockRestore();
+    });
+
+    it('sends the message itself however little room there is', async () => {
+      const room = vi.spyOn(ContextMeter, 'windowFor').mockReturnValue(100);
+      const c = ChatStore.createChat();
+      fill(c, 12, 1500);
+      const h = await ask(c, 'last');
+      expect(h).toEqual([]);
+      expect(calls[0].prompt).toBe(LEFT_OUT + '\n\nlast');
+      room.mockRestore();
+    });
+
+    it("is cut to its latest turns in NICE's own conversation, which never ends", async () => {
+      const c = ChatStore.conductorChat(true);
+      fill(c, 30);
+      mount('/nice', {});
+      type('last');
+      send();
+      await flush();
+      const h = calls.at(-1).opts.history;
+      expect(h.length).toBeGreaterThan(28);
+      expect(h.length).toBeLessThanOrEqual(40);
+      expect(h[0].content).toContain(LEFT_OUT);
+    });
   });
 
   it('says so when the chat is gone', () => {
@@ -706,6 +760,54 @@ describe('NiceChatView', () => {
     // The text file goes again in full; the audio by name only.
     expect(said(history[3])).toContain('Attached file `data.csv`:\n```\na,b\n```');
     expect(said(history[3])).toContain('memo.mp3 is not sent again.');
+  });
+
+  it('does not send a file again when its message got no answer: it may be why', async () => {
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    await addFile(new File(['x'], 'broken.png', { type: 'image/png' }));
+    type('What is this?');
+    replies = [new Error('Gemini is temporarily unavailable. Try again or switch models.')];
+    send();
+    await flush();
+    expect(ChatStore.messages(c.id)[1].status).toBe('error');
+    type('Never mind. What is 2+2?');
+    send();
+    await flush();
+    const said = JSON.stringify(calls[1].opts.history);
+    expect(said).not.toContain('image_url');
+    expect(said).toContain('(Attached: broken.png. No answer came, and the file is not sent again.');
+    // Retry still sends it, on this model or another.
+    el.querySelector('.nc-msg-assistant [data-act="retry"]').click();
+    await flush();
+    expect(calls[2].attachments.map(f => f.name)).toEqual(['broken.png']);
+  });
+
+  it('names, not sends, a kept picture of a kind no model reads', async () => {
+    const kept = new Map();
+    globalThis.FileStore = { put: vi.fn(async () => true), getMany: vi.fn(async () => kept), prune: vi.fn(async () => {}) };
+    const c = ChatStore.createChat();
+    const asked = ChatStore.addMessage(c.id, { role: 'user', text: 'My logo', files: [{ name: 'logo.svg', kind: 'image' }] });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Nice.' });
+    kept.set(asked.id, [{ kind: 'image', name: 'logo.svg', dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' }]);
+    mount('/chat/' + c.id, { id: c.id });
+    await settle();
+    type('And now?');
+    send();
+    await settle();
+    expect(JSON.stringify(calls[0].opts.history)).not.toContain('svg+xml');
+    delete globalThis.FileStore;
+  });
+
+  it('says which picture this browser cannot open, and what to do', async () => {
+    const decode = vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new Error('EncodingError'));
+    const told = vi.spyOn(Notify, 'send').mockImplementation(() => {});
+    mount('/');
+    await addFile(new File(['x'], 'IMG_1.heic', { type: 'image/heic' }));
+    expect(el.querySelectorAll('#nc-files .nc-file')).toHaveLength(0);
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't read IMG_1.heic", message: 'Save it as a PNG or JPEG and add that.' }));
+    decode.mockRestore();
+    told.mockRestore();
   });
 
   it('names earlier images, not sends them, to a model that can\'t see', async () => {
