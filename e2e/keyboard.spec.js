@@ -1,5 +1,5 @@
 import { test, expect, setTheme } from './test.js';
-import { onlyAt } from './devices.js';
+import { chromiumOnly, onlyAt } from './devices.js';
 
 /**
  * The app by keyboard alone. Pinned:
@@ -432,7 +432,7 @@ async function ring(page, selector) {
   const el = page.locator(selector).first();
   await el.waitFor({ state: 'attached' });
   const clip = await el.evaluate((e) => {
-    const box = e.closest('label') || e;
+    const box = e.closest('label, .nc-who') || e;
     box.scrollIntoView({ block: 'center' });
     const r = box.getBoundingClientRect(), x = Math.max(0, r.x - 8), y = Math.max(0, r.y - 8);
     return { x, y, width: r.right + 8 - x, height: r.bottom + 8 - y };
@@ -468,7 +468,13 @@ test('every kind of control shows that the keyboard is on it', async ({ page }) 
   await page.route(/supabase\.co\//, route => route.abort());
   await page.goto('./#/');
   await ready(page);
-  await page.evaluate(() => { State.set('user', { id: 'keys-e2e', email: 'keys@e2e.test' }); State.set('guestMode', false); });
+  const chat = await page.evaluate(() => {
+    State.set('user', { id: 'keys-e2e', email: 'keys@e2e.test' }); State.set('guestMode', false);
+    const [chat] = ['Plan my week', 'Opening day'].map(title => ChatStore.createChat({ title }));
+    const reply = ChatStore.addMessage(chat.id, { role: 'assistant', text: 'Hello', model: 'claude-5-5-haiku' });
+    ChatStore.updateMessage(chat.id, reply.id, { steps: [{ kind: 'search', title: 'Searched the web' }] });
+    return chat.id;
+  });
   // The ring itself, not the name that comes up beside some buttons.
   await page.addStyleTag({ content: '.side-tip { display:none !important; }' });
   const hidden = [];
@@ -479,6 +485,40 @@ test('every kind of control shows that the keyboard is on it', async ({ page }) 
     ['rx-78-2', '#/settings', '#btn-export-data', '#side-search', '#side-more-btn', '#set-high-contrast'],
     ['office', '#/settings', '#side-search', '#side-more-btn'],
     ['lcars', '#/settings', '#side-search', '#side-more-btn'],
+    ['lcars', `#/chat/${chat}`, '.side-chat.active', '.app-mode-btn.is-on'],
+    ['rx-78-2', `#/chat/${chat}`, '.nc-who-more', '.side-resizer'],
+  ]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await setTheme(page, theme);
+    for (const c of controls) if (await ring(page, c) < 40) hidden.push(`${theme} ${c}`);
+  }
+  expect(hidden).toEqual([]);
+  // LCARS writes a row's name in black: it is read only on the row's own color.
+  await setTheme(page, 'lcars');
+  const row = page.locator('.side-chat:not(.active)').first();
+  const fill = () => row.evaluate(e => getComputedStyle(e).backgroundColor);
+  const was = await fill();
+  await page.keyboard.press('Shift');
+  await row.focus();
+  await page.waitForTimeout(300);
+  expect(await fill()).toBe(was);
+});
+
+test('a Windows contrast theme shows it on what is on, too', async ({ page }) => {
+  chromiumOnly('only Windows has contrast themes');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.goto('./#/');
+  await ready(page);
+  await page.evaluate(() => { State.set('user', { id: 'keys-e2e', email: 'keys@e2e.test' }); State.set('guestMode', false); });
+  await page.addStyleTag({ content: '.side-tip { display:none !important; }' });
+  const hidden = [];
+  for (const [theme, hash, ...controls] of [
+    ['nice-dark', '#/settings', '#set-high-contrast', '.app-mode-btn.is-on'],
+    ['nice-dark', '#/models', '.bp-rarity-btn.active', '.vault-toggle input:not(:disabled)'],
+    ['office', '#/settings', '.app-mode-btn.is-on', '.side-resizer'],
+    ['rx-78-2', '#/settings', '#set-high-contrast'],
   ]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await setTheme(page, theme);
