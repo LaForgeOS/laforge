@@ -419,11 +419,12 @@ const VoiceView = (() => {
     }
     const now = _voiceNow();
     const own = CoreVoice.ownVoice();
+    const rate = own && !own.free && typeof TokenConfig !== 'undefined' && TokenConfig.voiceRate && TokenConfig.voiceRate(own.model);
     const all = LocalVoice.voices();
     const groups = [...new Set(all.map(_groupOf))];
     const ownHtml = own ? `<div class="voice-picker-grid"><button type="button" class="voice-option" data-own aria-pressed="${now ? 'false' : 'true'}"><strong>${_esc(own.label || name)}</strong><span>${_esc(own.free
       ? `The voice made for ${name}. Free, made on this device.`
-      : `The voice made for ${name}. It uses credit.`)}</span></button></div>
+      : rate ? `From your credit, ${rate}.` : `The voice made for ${name}. It uses credit.`)}</span></button></div>
         <p class="voice-picker-note">Or one of these. They are free, and made on this device.</p>` : '';
     panel.innerHTML = `${head}
         <div class="voice-picker-list">${ownHtml}${groups.map(g => `<h3>${_esc(g)}</h3><div class="voice-picker-grid">${all.filter(v => _groupOf(v) === g).map(v =>

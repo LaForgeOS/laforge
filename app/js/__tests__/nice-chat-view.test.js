@@ -4618,14 +4618,14 @@ describe('NiceChatView, temporary chats and read aloud', () => {
 
     it('says a character voice comes from credit, offers nothing while a reply is on its way, and stops on leaving', async () => {
       CoreVoice.isLocal = () => false;
-      CoreVoice.getConfig = () => ({ provider: 'elevenlabs', label: 'HAL 9000' });
+      CoreVoice.getConfig = () => ({ provider: 'elevenlabs', model: 'eleven_flash_v2_5', label: 'HAL 9000' });
       const c = ChatStore.createChat();
       ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
       const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Good afternoon.' });
       const pending = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
       mount('/chat/' + c.id, { id: c.id });
       const btn = el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
-      expect(btn.title).toBe('Read aloud in the HAL 9000 voice, from your credit');
+      expect(btn.title).toBe('Read aloud in the HAL 9000 voice, $0.08 per 1,000 characters from your credit');
       expect(el.querySelector(`.nc-msg-assistant[data-id="${pending.id}"] [data-act="speak"]`)).toBeNull();
       btn.click();
       mocks.Router.navigate('#/');

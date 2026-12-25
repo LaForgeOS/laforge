@@ -770,8 +770,8 @@ const NiceChatView = (() => {
     return typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak() && !CoreVoice.isLocal() ? CoreVoice.getConfig() : null;
   }
   function _readTitle() {
-    const paid = _paidVoice();
-    return paid ? `Read aloud in the ${paid.label || 'theme'} voice, from your credit` : 'Read aloud';
+    const paid = _paidVoice(), rate = paid && typeof TokenConfig !== 'undefined' && TokenConfig.voiceRate && TokenConfig.voiceRate(paid.model);
+    return paid ? `Read aloud in the ${paid.label || 'theme'} voice, ${rate ? rate + ' ' : ''}from your credit` : 'Read aloud';
   }
   function _browserSpeech() { return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function'; }
   function _canRead() { return (typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak()) || _browserSpeech(); }

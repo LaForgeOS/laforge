@@ -220,7 +220,7 @@ const WalletView = (() => {
                 </div>`;
               }).join('')}
             </div>
-            <p class="wallet-note">Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents.</p>
+            <p class="wallet-note">Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents. The voices of La Forge and Cyberpunk are free; the other themes' cost $0.08 per 1,000 characters, or $0.16 in <span class="whole">16-BIT</span> and The Office.</p>
           </div>
         </section>
 
@@ -615,6 +615,7 @@ const WalletView = (() => {
   function _modelName(row) {
     if (!row.model) return 'Other';
     if (typeof ChatImage !== 'undefined' && row.model === ChatImage.MODEL) return ChatImage.LABEL;
+    if (TokenConfig.isVoice(row.model)) return 'Voice';
     return typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(row.model) : row.model;
   }
 
@@ -631,7 +632,8 @@ const WalletView = (() => {
     for (const r of spend) {
       const amt = Math.abs(Number(r.amount_micros) || 0);
       const name = _modelName(r);
-      const m = byModel.get(name) || { name, requests: 0, micros: 0, tokensIn: 0, tokensOut: 0 };
+      const m = byModel.get(name) || { name, requests: 0, micros: 0, tokensIn: 0, tokensOut: 0, spoken: TokenConfig.isVoice(r.model) ? 0 : null };
+      if (m.spoken !== null) m.spoken += Number(r.metadata && r.metadata.chars) || 0;
       m.requests += 1;
       m.micros += amt;
       m.tokensIn += Number(r.tokens_in) || 0;
@@ -641,10 +643,11 @@ const WalletView = (() => {
     }
     const models = [...byModel.values()].sort((a, b) => b.micros - a.micros);
     const top = models[0].micros || 1;
+    const replies = models.reduce((n, m) => n + (m.spoken === null ? m.requests : 0), 0);
     return `
       <div class="wallet-usage-summary">
         <span class="wallet-usage-total">${_esc(_usd(total))}</span>
-        <span class="wallet-usage-total-label">over ${_fmt(spend.length)} ${spend.length === 1 ? 'reply' : 'replies'} · ${_esc(_tokPair(models))}</span>
+        <span class="wallet-usage-total-label">over ${_fmt(replies)} ${replies === 1 ? 'reply' : 'replies'} · ${_esc(_tokPair(models))}</span>
       </div>
       <div class="wallet-usage-list" role="table" aria-label="Spend by model, last ${USAGE_DAYS} days">
         <div class="wallet-usage-row wallet-usage-head" role="row">
@@ -660,7 +663,7 @@ const WalletView = (() => {
               <span class="wallet-usage-bar" aria-hidden="true"><span style="width:${Math.max(2, Math.round((m.micros / top) * 100))}%"></span></span>
             </span>
             <span class="wallet-usage-num" role="cell">${_fmt(m.requests)}</span>
-            <span class="wallet-usage-num wallet-usage-tokens" role="cell">${_esc(TokenConfig.formatTokens(m.tokensIn))} in · ${_esc(TokenConfig.formatTokens(m.tokensOut))} out</span>
+            <span class="wallet-usage-num wallet-usage-tokens" role="cell">${m.spoken === null ? `${_esc(TokenConfig.formatTokens(m.tokensIn))} in · ${_esc(TokenConfig.formatTokens(m.tokensOut))} out` : `${_fmt(m.spoken)} characters`}</span>
             <span class="wallet-usage-num" role="cell">${_esc(_usd(m.micros))}</span>
           </div>
         `).join('')}

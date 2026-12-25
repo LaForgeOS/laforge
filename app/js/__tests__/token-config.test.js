@@ -329,6 +329,13 @@ describe('text tokens beside dollars', () => {
     expect(TokenConfig.summarizeUsage(null)).toEqual({ tokensIn: 0, tokensOut: 0, micros: 0, replies: 0, lastModel: null });
   });
 
+  it('knows a voice: its price by the characters, and no reply', () => {
+    // Twice what ElevenLabs asks: $0.04 and $0.08 (nice-tts's PER_1000).
+    expect(['eleven_flash_v2_5', 'eleven_v3', 'gpt-5-mini', 'toString', undefined].map(TokenConfig.voiceRate)).toEqual(['$0.08 per 1,000 characters', '$0.16 per 1,000 characters', null, null, null]);
+    const rows = [{ type: 'charge', model: 'eleven_v3', amount_micros: -48_000 }, { type: 'charge', model: 'grok-4-3', amount_micros: -2_000, tokens_in: 100, tokens_out: 100 }];
+    expect(TokenConfig.summarizeUsage(rows)).toEqual({ tokensIn: 100, tokensOut: 100, micros: 50_000, replies: 1, lastModel: 'grok-4-3' });
+  });
+
   it('says about how many tokens credit buys at a 3:1 mix of input to output', () => {
     const r = TokenConfig.rateFor('claude-4-6-sonnet');
     const perToken = 0.75 * r.input + 0.25 * r.output;

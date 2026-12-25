@@ -269,6 +269,18 @@ const TokenConfig = (() => {
     return `${_rate(r.input)} in · ${_rate(r.output)} out per 1M tokens`;
   }
 
+  /* ── Voices ───────────────────────────────────────────────── */
+  /* A theme's own voice from ElevenLabs, by its model: their price in $ per
+     1,000 characters. nice-tts charges it × MARKUP (its PER_1000; change
+     both together). */
+  const VOICES = { 'eleven_flash_v2_5': 0.04, 'eleven_multilingual_v2': 0.08, 'eleven_v3': 0.08 };
+  const isVoice = (model) => Object.keys(VOICES).includes(model);
+
+  /** What a voice costs, "$0.08 per 1,000 characters", or null for another model. */
+  function voiceRate(model) {
+    return isVoice(model) ? `${_rate(VOICES[model] * MARKUP)} per 1,000 characters` : null;
+  }
+
   /* ── Text tokens, for people ──────────────────────────────── */
   /* The model's text tokens, as Claude's and OpenAI's usage pages show
      them: exact under 10,000 ("1,231"), then compact ("48.2K", "1.2M"). */
@@ -282,8 +294,9 @@ const TokenConfig = (() => {
   }
 
   /* Usage from credit_transactions 'charge' rows, newest first: the text
-     tokens in and out, what they cost, how many replies, and the model of
-     the newest one with a rate per token (a picture's has none). */
+     tokens in and out, what they cost, how many replies (a voice is none),
+     and the model of the newest one with a rate per token (a picture's has
+     none). */
   function summarizeUsage(rows) {
     const out = { tokensIn: 0, tokensOut: 0, micros: 0, replies: 0, lastModel: null };
     for (const r of Array.isArray(rows) ? rows : []) {
@@ -291,7 +304,7 @@ const TokenConfig = (() => {
       out.tokensIn += Math.max(0, Number(r.tokens_in) || 0);
       out.tokensOut += Math.max(0, Number(r.tokens_out) || 0);
       out.micros += Math.abs(Number(r.amount_micros) || 0);
-      out.replies += 1;
+      if (!isVoice(r.model)) out.replies += 1;
       if (!out.lastModel && rateFor(r.model)) out.lastModel = r.model;
     }
     return out;
@@ -362,7 +375,7 @@ const TokenConfig = (() => {
 
   return {
     POOLS, MODELS, MARKUP,
-    getModel, poolFor, isFreeModel, pricingFor, rateFor, raiseRate, costMicros, ratePair, longRate, rateLabel,
+    getModel, poolFor, isFreeModel, pricingFor, rateFor, raiseRate, costMicros, ratePair, longRate, rateLabel, isVoice, voiceRate,
     EFFORT_LEVELS, effortLevels, effortDefault,
     availableMicros, defaultEnabledModels,
     charsPerToken, estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,

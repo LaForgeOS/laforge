@@ -125,6 +125,8 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 /* ─────────────────────────────────────────────────────────────────
    APP HEADER (removed — layout now uses full-height sidebar)
 ───────────────────────────────────────────────────────────────── */
+/* A name that stays on one line. */
+.whole { white-space:nowrap; }
 .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; -webkit-user-select:none; user-select:none; /* not in what is copied */ }
 
 
@@ -7742,7 +7744,7 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
   font-family:var(--font-b); font-size:var(--text-sm);
 }
 .voice-option strong { font-weight:var(--fw-medium); }
-.voice-option span { color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.voice-option span { color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); text-wrap:balance; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .voice-option:hover { background:var(--tint, var(--surface)); }
 .voice-option:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 /* The voice in use is marked in the theme's own color; NICE, black on white, keeps its violet. */

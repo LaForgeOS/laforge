@@ -227,7 +227,7 @@ describe('VoiceView, choosing the voice', () => {
     const options = [...panel.querySelectorAll('.voice-option')];
     expect(options[0].hasAttribute('data-own')).toBe(true);
     expect(options[0].querySelector('strong').textContent).toBe('HAL 9000');
-    expect(options[0].querySelector('span').textContent).toBe('The voice made for HAL. It uses credit.');
+    expect(options[0].querySelector('span').textContent).toBe('From your credit, $0.08 per 1,000 characters.');
     expect(options[0].getAttribute('aria-pressed')).toBe('true');
     expect(panel.querySelector('.voice-picker-note').textContent).toMatch(/free/);
     expect(options.slice(1).map(o => o.dataset.voice)).toEqual(['Delia', 'Harper', 'Miles', 'Hugh', 'Old Mortlake']);
