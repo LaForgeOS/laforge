@@ -1595,9 +1595,13 @@ ${_esc(_draft)}</textarea>
 
   // Characters that are in the text and not seen in it, or that turn what
   // is around them back to front, shown as what they are: what is allowed
-  // is what was read. (A line's end keeps its carriage return.)
-  const UNSEEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]|\r(?!\n|$)/g;
-  const _escAll = (t) => _esc(String(t == null ? '' : t).replace(UNSEEN, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')));
+  // is what was read. (A line's end keeps its carriage return, and what joins
+  // letters or emoji stays: it is part of how they look.)
+  const UNSEEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|(?![\u200c\u200d\ufe00-\ufe0f])\p{Default_Ignorable_Code_Point}|\r(?!\n|$)/gu;
+  const _escAll = (t) => _esc(String(t == null ? '' : t).replace(UNSEEN, c => {
+    const n = c.codePointAt(0).toString(16);
+    return n.length > 4 ? `\\u{${n}}` : '\\u' + n.padStart(4, '0');
+  }));
 
   // A command as it is asked about. A run of empty lines, which would push
   // what follows it out of the box, is one line that says how many.

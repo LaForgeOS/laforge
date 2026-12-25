@@ -2156,9 +2156,12 @@ describe('CodeView agent tools', () => {
     expect(await box(run('ls\n\nrm x'))).toBe('$ ls\n\nrm x');
     // Text that turns itself around, or a mark with no width.
     expect(await box(run('echo \u202egnp.x\u202c a\u200bb'))).toBe('$ echo \\u202egnp.x\\u202c a\\u200bb');
+    // Whatever draws nothing: a soft hyphen, a blank letter, a tag character.
+    expect(await box(run('echo a\u00adb\u3164c\u{e0041}'))).toBe('$ echo a\\u00adb\\u3164c\\u{e0041}');
     expect(await box({ tool: 'edit_file', input: { path: 'a.js', old_text: 'x', new_text: 'y\u2066' } })).toContain('+ y\\u2066');
-    // An emoji made of several characters is what it looks like.
-    expect(await box(run('echo 👩‍👧'))).toBe('$ echo 👩‍👧');
+    // An emoji made of several characters is what it looks like, and so are letters held apart.
+    const joined = 'echo \u{1f469}\u200d\u{1f467} \u2764\ufe0f \u0645\u06cc\u200c\u062e';
+    expect(await box(run(joined))).toBe('$ ' + joined);
   });
 
   it('says how much there is to scroll to when a question does not fit its box', async () => {
