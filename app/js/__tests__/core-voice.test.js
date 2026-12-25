@@ -133,6 +133,21 @@ describe('CoreVoice clips', () => {
     expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
+  it('gives up on a voice service that does not answer, and says so', async () => {
+    vi.useFakeTimers();
+    try {
+      globalThis.fetch = vi.fn((url, { signal }) => new Promise((_, no) => { signal.addEventListener('abort', () => no(signal.reason)); }));
+      const onError = vi.fn(), onEnd = vi.fn();
+      CoreVoice.speak('Hello.', { onError, onEnd });
+      await vi.advanceTimersByTimeAsync(25000);
+      expect(onEnd).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(onError).toHaveBeenCalledWith('unavailable');
+      expect(onEnd).toHaveBeenCalledTimes(1);
+      expect(CoreVoice.isSpeaking()).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('plays the clip asked for while another was still on its way', async () => {
     const waiting = [];
     globalThis.fetch = vi.fn((url, { signal }) => new Promise((res, rej) => {

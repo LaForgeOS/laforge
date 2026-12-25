@@ -412,7 +412,7 @@ const Utils = (() => {
      caller's sentence. A message already written for people passes through
      as it is. */
   const _NET = /Failed to fetch|Load failed|Network ?Error|Network request failed|Failed to send a request|network connection was lost|\bAbortError\b|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
-  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b|statement timeout|invalid input syntax|row-level security|permission denied for|^error code: \d|^\s*</i;
+  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b|statement timeout|invalid input syntax|row-level security|permission denied for|^error code: \d|^\s*<|\bfetch failed\b|error sending request|signal has been aborted|\bInternal (?:server )?error\b|^Empty response$|(?:^|: )Overloaded$|check logs|idle timeout|\(\d{3}\)/i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
     return _NET.test(_said(err));
@@ -426,6 +426,21 @@ const Utils = (() => {
     }
     if (!msg || msg.length > 200 || _TECH.test(msg)) return fallback;
     return msg;
+  }
+
+  // The functions' platform ends a call that says nothing for 150 seconds,
+  // with an answer. One still quiet after this will never have one.
+  const CALL_WAIT = 170000;
+
+  /** fetch that ends as a lost connection (plainError says so) when no answer
+      has begun in `ms`: a browser waits for minutes on a line that is dead.
+      The error's name keeps the database client from asking again. */
+  function fetchWithin(url, init = {}, ms = CALL_WAIT) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), ms);
+    return fetch(url, { ...init, signal: stop.signal }).catch((err) => {
+      throw stop.signal.aborted ? Object.assign(new Error('Failed to fetch'), { name: 'AbortError' }) : err;
+    }).finally(() => clearTimeout(timer));
   }
 
   const _STOPS = 'a[href], button, input, select, textarea, [tabindex]';
@@ -562,5 +577,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, holdFocus, onLeave, openWindow, shutWindow, toFront, plainError, isNetworkError, fetchWithin, CALL_WAIT, useWebFonts, KEYS };
 })();

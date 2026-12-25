@@ -58,8 +58,8 @@ const SB = (() => {
      "Loading", a round of sync, a switch. A read is given up after 20
      seconds, the rest after half a minute, or later when it sends a lot.
      Only until the answer begins, so a long one still arrives on a slow
-     line. Signing in, and functions, which run models, take the time they
-     need. */
+     line. Signing in takes the time it needs, and functions, which run
+     models, have a longer limit of their own (Utils.CALL_WAIT). */
   const READS = /\/rest\/v1\/rpc\/(?:is_admin|library_themes_(?:page|mine|waiting))$/; // functions that only look something up
   function _fetch(input, init = {}) {
     const url = String(input);
@@ -68,13 +68,7 @@ const SB = (() => {
     const size = typeof body === 'string' ? body.length
       : body && body.values ? [...body.values()].reduce((n, v) => n + (v.size || 0), 0) : 0;
     const read = url.includes('/rest/v1/') && (init.method === 'GET' || READS.test(url));
-    const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), read ? 20000 : 30000 + size / 30); // 30 KB a second
-    return fetch(input, { ...init, signal: stop.signal }).catch((err) => {
-      // Said as a lost connection (Utils.plainError), under the name the
-      // client does not ask again for: three more goes would be over a minute.
-      throw stop.signal.aborted ? Object.assign(new Error('Failed to fetch'), { name: 'AbortError' }) : err;
-    }).finally(() => clearTimeout(timer));
+    return Utils.fetchWithin(input, init, read ? 20000 : 30000 + size / 30); // 30 KB a second
   }
 
   function client() {
@@ -364,7 +358,7 @@ const SB = (() => {
       const c = client();
       if (!c) return { data: null, error: 'Supabase client not available' };
       try {
-        const { data, error } = await c.functions.invoke(name, opts);
+        const { data, error } = await c.functions.invoke(name, { timeout: Utils.CALL_WAIT, ...opts });
         if (error) return { data: null, error };
         return { data, error: null };
       } catch (err) {

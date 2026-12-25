@@ -42,8 +42,10 @@ const ChatImage = (() => {
     if (b.reason === 'credit_billing_off') return "Images are billed from credit in dollars, and this account isn't billed that way yet.";
     if (status === 409 || b.code === 'price_changed') return 'An image costs more than expected right now, so none was made. Try again in a moment.';
     if (status === 503) return "The image model didn't answer, so nothing was charged. Try again in a moment.";
+    // Its own words are a chat model's: they say to switch, and there is no other.
+    if (status === 429) return 'The image model is busy, so nothing was charged. Try again in a moment.';
     const said = typeof b.error === 'string' ? b.error : (b.error && b.error.message) || b.message;
-    return said ? String(said).slice(0, 300) : `The image couldn't be made (${status}).`;
+    return Utils.plainError(said, "The image couldn't be made. Try again.");
   }
 
   /**
@@ -60,7 +62,7 @@ const ChatImage = (() => {
       const key = client.supabaseKey;
       const base = client.functionsUrl ? String(client.functionsUrl.href || client.functionsUrl).replace(/\/$/, '') : '';
       if (!session || !session.access_token) throw Object.assign(new Error('Sign in to make images.'), { said: true });
-      res = await fetch(base + '/nice-ai', {
+      res = await Utils.fetchWithin(base + '/nice-ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, ...(key ? { apikey: key } : {}) },
         body: JSON.stringify({ image: true, messages, ...(RATIOS.includes(aspect) ? { aspect_ratio: aspect } : {}), max_cost_micros: MAX_COST_MICROS }),
@@ -76,7 +78,9 @@ const ChatImage = (() => {
     const images = content
       .filter(p => p && p.type === 'image' && p.image && /^data:image\/(png|jpeg|webp|gif);base64,/.test(String(p.image.url || '')))
       .map(p => ({ url: p.image.url, mime: p.image.mime_type || String(p.image.url).slice(5, String(p.image.url).indexOf(';')) }));
-    const text = content.filter(p => p && p.type === 'text' && p.text).map(p => String(p.text)).join('\n\n').trim();
+    let text = content.filter(p => p && p.type === 'text' && p.text).map(p => String(p.text)).join('\n\n').trim();
+    // Why none was made comes as the maker's code: "(IMAGE_SAFETY)".
+    if (!images.length) text = text.replace(/ \([A-Z_]+\)/, '');
     const cost = (body && body.cost) || {};
     const usage = (body && body.usage) || {};
     const n = (v) => (typeof v === 'number' && v >= 0 ? Math.floor(v) : null);

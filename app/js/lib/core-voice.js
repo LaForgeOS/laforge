@@ -30,6 +30,7 @@
    that is refused all the same ends with onError('blocked').
 ═══════════════════════════════════════════════════════════════════ */
 const CoreVoice = (() => {
+  const ANSWER_WAIT = 30000;
   let _audio = null;
   let _blobUrl = null;
   let _abort = null;
@@ -248,7 +249,10 @@ const CoreVoice = (() => {
     try {
       const session = (await c.auth.getSession())?.data?.session;
       if (_abort !== abortCtrl) return;
-      const res = await fetch(supabaseUrl + '/functions/v1/nice-tts', {
+      // Half a minute with no answer is no voice: a conversation waits on it.
+      let late = 0;
+      const none = new Promise((_, no) => { late = setTimeout(() => { no(new Error('No answer')); abortCtrl.abort(); }, ANSWER_WAIT); });
+      const res = await Promise.race([none, fetch(supabaseUrl + '/functions/v1/nice-tts', {
         method: 'POST',
         signal,
         headers: {
@@ -257,7 +261,7 @@ const CoreVoice = (() => {
           ...(session ? { 'Authorization': 'Bearer ' + session.access_token } : {}),
         },
         body: JSON.stringify({ text, provider: tv.provider, voice: tv.voice, speed: tv.speed, model: tv.model, voice_settings: tv.settings }),
-      });
+      })]).finally(() => clearTimeout(late));
 
       // 402: not enough credit for this clip. Said once; no more are asked
       // for. Where a voice can be made on the device, this reply and the

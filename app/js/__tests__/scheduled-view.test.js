@@ -134,6 +134,24 @@ describe('ScheduledView with a form open', () => {
     expect(el.querySelector('#sched-form [name="title"]').value).toBe('Half typed');
   });
 
+  it('says why a run did not finish without the server\'s code', async () => {
+    const line = async (error) => {
+      ChatSchedules.runs = vi.fn(async () => [{ id: 'r1', schedule_id: 's1', status: 'error', error, queued_at: '2026-12-01T08:00:00Z', finished_at: '2026-12-01T08:01:00Z' }]);
+      ScheduledView._resetForTest();
+      ScheduledView.render(el);
+      release();
+      await flush();
+      const at = el.querySelector('.sched-item').textContent.match(/Didn't finish [^:]+: ([^\n]*)/);
+      ScheduledView.destroy();
+      return at && at[1].trim();
+    };
+    expect(await line("The model couldn't be reached (error sending request for url (https://x.test/functions/v1/nice-ai): client error (Connect)).")).toMatch(/^The model couldn't be reached\./);
+    expect(await line('The model is busy (504).')).toMatch(/^The model is busy\./);
+    expect(await line('fetch failed')).toMatch(/^it failed/);
+    expect(await line(null)).toMatch(/^it failed/);
+    expect(await line('It reached its limit for the month ($5.00).')).toMatch(/^It reached its limit for the month \(\$5\.00\)\./);
+  });
+
   it('draws nothing once the page has gone', async () => {
     ScheduledView.render(el);
     ScheduledView.destroy();

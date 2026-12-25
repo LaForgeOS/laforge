@@ -14,6 +14,7 @@ const BrowserTools = (() => {
 
   /* ── Config ── */
   const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+  const PAGE_WAIT = 30000;         // the server itself gives a page 15 seconds
 
   /* ── Core fetch ── */
   async function _fetchPage(url, opts = {}) {
@@ -33,13 +34,15 @@ const BrowserTools = (() => {
     const { data: { session } } = await SB.client.auth.getSession();
     if (!session?.access_token) throw new Error('Sign in to use browser tools');
 
-    const res = await fetch(`${supabaseUrl}/functions/v1/browser-proxy`, {
+    const res = await Utils.fetchWithin(`${supabaseUrl}/functions/v1/browser-proxy`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${session.access_token}`,
       },
       body: JSON.stringify({ url, selector: opts.selector || undefined })
+    }, PAGE_WAIT).catch((err) => {
+      throw err && err.name === 'AbortError' ? new Error('The page took too long to load.') : err;
     });
 
     if (!res.ok) {

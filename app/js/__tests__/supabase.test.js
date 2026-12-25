@@ -462,4 +462,16 @@ describe('a server that does not answer', () => {
     expect(wrote).toBe('failed');
     expect(fetched).toHaveBeenCalledTimes(3);
   });
+
+  // The platform ends a call that says nothing for 150 seconds itself, with
+  // an answer. Past that the line is dead, and a chat said "Thinking…" on it.
+  it('ends a function call once the platform must have, and no sooner', async () => {
+    const { SB, Utils } = over(vi.fn(never));
+    let said = null;
+    SB.functions.invoke('nice-ai', { body: {} }).then(({ error }) => { said = Utils.plainError(error); });
+    await vi.advanceTimersByTimeAsync(155000);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(said).toBe("Couldn't reach La Forge. Check your connection and try again.");
+  });
 });

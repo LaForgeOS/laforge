@@ -1437,6 +1437,9 @@ const AgentExecutor = (() => {
      too, not a finished reply, and so is one that ends with no
      message_stop: the provider broke off. */
   const FIRST_READ_MS = 1500;
+  // A stream with nothing on it for this long, not even the heartbeat, is
+  // dead. Counted in ticks: a computer that slept has not been waiting.
+  const QUIET_TICK_MS = 5000, QUIET_TICKS = 12;
   // After Stop, how long to look for the charge nice-ai writes when it
   // settles the stopped reply (ms between reads, about 4.5s in all).
   const SETTLE_WAITS = [300, 500, 800, 1200, 1700];
@@ -1478,7 +1481,7 @@ const AgentExecutor = (() => {
       const { data: { session } = {} } = client.auth ? await client.auth.getSession() : { data: {} };
       const key = client.supabaseKey;
       const base = client.functionsUrl ? String(client.functionsUrl.href || client.functionsUrl).replace(/\/$/, '') : '';
-      res = await fetch(base + '/nice-ai', {
+      res = await Utils.fetchWithin(base + '/nice-ai', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1548,6 +1551,13 @@ const AgentExecutor = (() => {
     };
     let ended = false; // a message_stop came, so the reply is whole
     let sawEvent = false; // a whole event has been read
+    let quiet = 0;
+    const quietTimer = setInterval(() => {
+      if (++quiet < QUIET_TICKS) return;
+      clearInterval(quietTimer);
+      failure = failure || 'The model stopped answering. Try again.';
+      reader.cancel().catch(() => {});
+    }, QUIET_TICK_MS);
     try {
       // Within the first FIRST_READ_MS, a Stop waits for the first whole
       // event (meta), even if it comes in pieces; after that, Stop is at once.
@@ -1563,6 +1573,7 @@ const AgentExecutor = (() => {
         if (asked && (n > 0 && (sawEvent || !buf))) { stopped = true; reader.cancel().catch(() => {}); break; }
         const read = n === 0 ? first : reader.read();
         chunk = asked ? await inTime(read) : await read;
+        quiet = 0;
         if (!chunk) { stopped = true; reader.cancel().catch(() => {}); break; }
         const { done, value } = chunk;
         if (done) break;
@@ -1582,6 +1593,7 @@ const AgentExecutor = (() => {
       if (!stopped) failure = failure || (err && err.message) || 'The reply was cut off.';
     } finally {
       if (stopTimer) clearInterval(stopTimer);
+      clearInterval(quietTimer);
     }
     // Stopped by the caller, or broken off: a reply in dollars is still
     // charged for what it used (nice-ai settles it when the stream is cut),
