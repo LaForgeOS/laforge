@@ -188,6 +188,28 @@ describe('LocalVoice, writing the model cannot spell', () => {
     expect(LocalVoice.tongue('こんにちは。')).toBe('ja');
   });
 
+  it('knows another language in its own letters too, where the device has a voice for it', async () => {
+    const texts = [
+      ['Il fera beau demain dans le nord, mais des averses sont prévues au sud.', 'fr'], ['Bonjour ! Comment puis-je vous aider ?', 'fr'],
+      ['¡Hola! ¿En qué puedo ayudarte hoy?', 'es'], ['Morgen wird es im Norden schön, aber im Süden sind Schauer möglich.', 'de'], ['Non sono sicuro di aver capito la domanda.', 'it'],
+      ['Não tenho certeza se entendi a sua pergunta.', 'pt'], ['Ik weet niet zeker of ik je vraag begrijp.', 'nl'], ['Nie wiem, czy dobrze rozumiem. Może to być coś innego?', 'pl'],
+    ];
+    // English, with names and words of other languages in it.
+    const english = ['Good afternoon. How can I help you?', 'To thank someone in French, say « merci pour votre aide ».', 'The restaurant is called Le Petit Prince de la Rue des Fleurs.',
+      'Los Angeles, San Francisco, El Paso, Las Cruces', 'Ludwig van Beethoven and Vincent van Gogh never met.', 'Do no harm.', 'Ask for less at once.', 'Rent a van.', '12:30'];
+    // This one has none for these: the model reads them.
+    for (const [text] of texts) expect(LocalVoice.tongue(text), text).toBe('');
+    voices = [...mac, ...['fr-FR', 'es-MX', 'de-DE', 'it-IT', 'pt-BR', 'nl-NL', 'pl-PL', 'da-DK', 'hu-HU', 'cs-CZ'].map(lang => ({ name: 'V-' + lang, lang, localService: true }))];
+    for (const [text, lang] of texts) expect(LocalVoice.tongue(text), text).toBe(lang);
+    for (const text of english) expect(LocalVoice.tongue(text), text).toBe('');
+    LocalVoice.speak(texts[0][0], { voice: 'Harper' }, hooks());
+    await flush();
+    expect(said.map(u => [u.voice.name, u.lang])).toEqual([['V-fr-FR', 'fr-FR']]);
+    expect(tts.calls).toEqual([]);
+    vi.stubGlobal('navigator', { languages: ['en-US', 'fr-CA'] });
+    expect(LocalVoice.tongue(texts[0][0])).toBe('fr-CA');
+  });
+
   it('is said by the device\'s own voice for the language, with nothing made or fetched', async () => {
     const h = hooks();
     LocalVoice.speak('こんにちは。明日の天気は晴れです。', { voice: 'Harper', speed: 1.1 }, h);

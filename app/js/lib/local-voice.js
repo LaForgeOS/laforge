@@ -17,9 +17,11 @@
    sound, onEnd on a natural end, a failure and stop() alike, onError
    ('unavailable') when nothing could be said.
 
-   The model spells English. Writing it has no letters for, Japanese or
-   Arabic, is said by the device's own voice for the language (the
-   browser's speechSynthesis); onError('language') where it has none.
+   The model speaks English. Another language is said by the device's own
+   voice for it (the browser's speechSynthesis). Where the device has none,
+   the model reads what is in its own letters, French or Polish, as if it
+   were English; for writing it has no letters for, Japanese or Arabic,
+   there is onError('language').
 
    A character's voice is shaped from one in the catalog: `pitch` plays it
    lower or higher (0.85 to 1.15, slower or faster with it), and
@@ -116,13 +118,51 @@ const LocalVoice = (() => {
     // if a tap has had it speak. No words, so no sound.
     if (_tapped || !_synth()) return;
     _tapped = true;
+    // Chrome lists its voices a moment after it is first asked for them.
+    try { _synth().getVoices(); } catch {}
     try { _synth().speak(new SpeechSynthesisUtterance('')); } catch {}
   }
 
-  /* ── Writing the model cannot spell ── */
+  /* ── Other languages ── */
   const WRITING = { Cyrillic: 'ru', Arabic: 'ar', Devanagari: 'hi', Hangul: 'ko', Greek: 'el', Hebrew: 'he', Thai: 'th', Bengali: 'bn', Tamil: 'ta', Telugu: 'te', Kannada: 'kn', Malayalam: 'ml', Gujarati: 'gu', Gurmukhi: 'pa', Oriya: 'or', Sinhala: 'si', Khmer: 'km', Lao: 'lo', Myanmar: 'my', Ethiopic: 'am', Georgian: 'ka', Armenian: 'hy' };
 
-  /** The language of a text mostly in writing the model cannot spell, else ''. */
+  // Those in the model's own letters, each by some of its commonest words.
+  const COMMON = {
+    en: 'the and of to is for that it you with are this be or have from not by your can if what they has but which',
+    fr: 'le la les des une est et pas que qui dans pour avec vous nous je il elle ce cette sont au du de un ne en sur plus très bien à mais où bonjour votre peut',
+    es: 'el la los las una es y que en de por con para su se del al lo un como más pero está son qué no tu hola puedo hoy si este esta',
+    de: 'der die das und ist nicht ein eine den dem mit von für auf sich auch es sie ich wird werden sind im wie zu des du um aus wenn oder dass diese hallo kann heute',
+    it: 'il la lo gli le una è di che non per con sono del della nel alla al un su si più anche ma da quando questo questa può ciao posso oggi',
+    pt: 'os um uma é de que não para com por em da na dos das se mais como mas ou ser foi são você sua está ao pode olá posso hoje este esta',
+    nl: 'de het een en van niet dat die op te zijn voor met aan er ook je wordt als bij naar maar ik uit om dit hallo kan deze',
+    pl: 'nie na się jest że jak co ale od po czy przez dla są może aby lub tego można tym będzie które oraz tylko cześć dziś mogę',
+    tr: 'bir ve bu için ile de da ne çok olarak daha gibi var olan ama kadar değil veya tüm sonra her yeni diğer merhaba bugün',
+    id: 'yang dan di ini itu untuk dengan tidak dari dalam akan pada ada saya anda adalah ke juga bisa dapat karena semua atau halo hari',
+    sv: 'och att det en som på är av för med den till inte har om ett jag du kan från när ska eller hej dig',
+    da: 'og det en som på er af med den til ikke har om et jeg du kan de vil fra denne der din når skal eller efter hvad igen hej dig',
+    nb: 'og det en som på er av med den til ikke har om et jeg du kan de å vil fra denne din når skal eller etter hva igjen hei deg',
+    fi: 'ja ei se että hän oli ovat mutta kun niin tai myös voi olla tämä ole tämän koska sen jos joka vain kaikki hei voit',
+    cs: 'se na je že tento ve jako pro jsou ale není které která může nebo aby po si jen při když bude protože ahoj dnes',
+    ro: 'și de la în nu cu este pe un că să din pentru care mai sunt sau această când va fi vă acest poate bună',
+    hu: 'az és hogy nem egy ez van meg csak már vagy mint kell lehet el ha mert akkor amikor szia ma',
+    vi: 'là và của có không được cho một các với trong này người để những bạn tôi thể khi đã sẽ vào từ xin chào',
+  };
+  let _common = null;
+
+  // The language of a text in the model's own letters, where it is plainly
+  // not English and the device has a voice for it, else ''. It goes by how
+  // many different ones of a language's words are there, and leaves out
+  // names: a word with a capital counts only at the start of a sentence.
+  function _latin(text) {
+    _common = _common || Object.entries(COMMON).map(([lang, words]) => [lang, words.split(' ')]);
+    const words = new Set(text.normalize('NFC').replace(/(^|[.!?:¡¿\n]\s*)(\p{Lu})/gu, (m, before, c) => before + c.toLowerCase()).match(/\p{L}+/gu));
+    const [[, english], ...others] = _common.map(([lang, common]) => [lang, common.filter(w => words.has(w)).length]);
+    others.sort((a, b) => b[1] - a[1]);
+    const [lang, most] = others[0];
+    return most > 1 && most > 2 * english && _synth() && _deviceVoice(_own(lang)) ? _own(lang) : '';
+  }
+
+  /** The language a text is said in by the device, else '' (the model says it). */
   function tongue(text) {
     const count = (script) => (String(text || '').match(new RegExp(`\\p{Script=${script}}`, 'gu')) || []).length;
     // Japanese is written in kana and Chinese characters, Chinese in these alone.
@@ -130,10 +170,15 @@ const LocalVoice = (() => {
     let lang = kana * 20 > han ? 'ja' : 'zh-CN', most = kana + han;
     for (const script in WRITING) { const n = count(script); if (n > most) { most = n; lang = WRITING[script]; } }
     // One of these characters says about as much as three letters do: Chinese that names a few programs is still Chinese.
-    if (most * (/^(ja|zh|ko)/.test(lang) ? 3 : 1) <= count('Latin')) return '';
+    if (most * (/^(ja|zh|ko)/.test(lang) ? 3 : 1) <= count('Latin')) return _latin(String(text || ''));
     // One of the user's own that is written the same comes first: Ukrainian, not Russian.
     const written = (l) => { try { return new Intl.Locale(l).maximize().script; } catch { return ''; } };
-    return ((typeof navigator !== 'undefined' && navigator.languages) || []).find(l => l.split('-')[0] === lang.split('-')[0] || written(l) === written(lang)) || lang;
+    return _own(lang, l => written(l) === written(lang));
+  }
+
+  // A language as the user has it, French as it is in Canada.
+  function _own(lang, like = () => false) {
+    return ((typeof navigator !== 'undefined' && navigator.languages) || []).find(l => l.split('-')[0] === lang.split('-')[0] || like(l)) || lang;
   }
 
   function _synth() { return typeof window !== 'undefined' && window.speechSynthesis && typeof SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null; }
