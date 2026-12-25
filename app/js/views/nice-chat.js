@@ -3131,8 +3131,13 @@ const NiceChatView = (() => {
   }
 
   const CUT_NOTE = 'This reply reached the model\'s length limit and stops part-way. Say "continue" for the rest.';
-  // All of the limit went before a word was written (on thinking, mostly).
-  const CUT_EMPTY = 'This reply reached the model\'s length limit before it wrote anything. Try again.';
+  // All of the limit went before a word was written (on thinking, mostly):
+  // the same again would go, and be charged, the same way.
+  const _cutEmpty = (chat, model, effort) => {
+    const { levels, current } = _effortOptions(chat, model);
+    return 'This reply reached the model\'s length limit before it wrote anything. '
+      + (levels.length && (effort || current) !== levels[0] ? 'Pick a lower effort or ask for less at once.' : 'Ask for less at once.');
+  };
   // Under what had streamed of a reply whose connection broke part-way.
   const BROKE_NOTE = 'The reply was cut off before it finished.';
   const SEARCH_NOTES = {
@@ -3714,7 +3719,7 @@ const NiceChatView = (() => {
     if (_leaving && failed) return;
     const why = failure ? (failure.message || String(failure))
       : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
-      : result && result.cutOff ? CUT_EMPTY
+      : result && result.cutOff ? _cutEmpty(ChatStore.chat(chatId), model, effort)
       : 'The model sent back an empty reply.';
     if (result && result.stopped) {
       // The calls made before Stop were charged: the reply says so.

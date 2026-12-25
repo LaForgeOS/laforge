@@ -5093,8 +5093,14 @@ describe('NiceChatView, a reply that ends badly', () => {
     send();
     await flush();
     const reply = ChatStore.messages(c.id)[1];
-    expect(reply).toMatchObject({ status: 'error', text: 'This reply reached the model\'s length limit before it wrote anything. Try again.' });
+    expect(reply).toMatchObject({ status: 'error', text: 'This reply reached the model\'s length limit before it wrote anything. Pick a lower effort or ask for less at once.' });
     expect(el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"] [data-act="retry"]`)).toBeTruthy();
+    // At its lowest effort already.
+    ChatStore.setChatEffort(c.id, 'low');
+    replies = [{ text: '', done: true, cutOff: true, calls: [] }];
+    el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"] [data-act="retry"]`).click();
+    await flush();
+    expect(ChatStore.messages(c.id)[1].text).toBe('This reply reached the model\'s length limit before it wrote anything. Ask for less at once.');
     // One that is simply empty says that.
     replies = [{ text: '  ', done: true, calls: [] }];
     type('Again');
