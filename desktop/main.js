@@ -15,7 +15,7 @@ const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck, isNewer, DOWNLOAD_URL } = require('./update-check');
-const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage } = require('./app-menu');
+const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage, reportLink } = require('./app-menu');
 const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
@@ -1177,6 +1177,7 @@ function setAppMenu() {
       shortcuts: () => _page("typeof Keyboard !== 'undefined' && Keyboard.showHelp && Keyboard.showHelp()"),
       docs: () => navigateTo('#/docs'),
       open: (url) => shell.openExternal(url),
+      report: () => shell.openExternal(reportLink({ platform: process.platform, version: app.getVersion(), system: process.getSystemVersion() })),
       checkUpdates: () => { _checkForUpdates().catch(() => {}); },
       about: _about,
       reload: () => { if (mainWindow) mainWindow.webContents.reload(); },

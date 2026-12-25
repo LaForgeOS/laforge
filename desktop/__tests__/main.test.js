@@ -418,6 +418,19 @@ describe('the main process', () => {
     t.restore();
   });
 
+  it('fills in its version and the computer\'s in a report of a problem', async () => {
+    process.getSystemVersion = () => '10.0.26100';   // Electron's own
+    try {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      const menu = t.electron.Menu.setApplicationMenu.mock.calls.at(-1)[0];
+      menu.flatMap(m => m.submenu || []).find(i => i.label === 'Report a Problem…').click();
+      expect(t.electron.shell.openExternal).toHaveBeenCalledWith('mailto:hello@laforgeos.com?subject=La%20Forge%209.9.9%20on%20Windows%2010.0.26100');
+    } finally {
+      delete process.getSystemVersion;
+    }
+  });
+
   it('leaves updates and laforge:// links to the Microsoft Store in the copy from it', async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ tag_name: 'desktop-v99.0.0' }) }));
