@@ -66,6 +66,14 @@ describe('Theme Editor', () => {
     expect(location.hash).toBe('#/theme-editor');
   });
 
+  it('says so when the device has no room to start one', () => {
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { open('nice-dark'); } finally { localStorage.setItem = real; }
+    expect(location.hash).toBe('#/theme-editor');
+    expect(Notify.toast).toHaveBeenCalledWith('Not saved', expect.stringContaining('no room left'));
+  });
+
   it('shows each change in the preview and on the page round it, and leaves the theme that is on', async () => {
     const before = root.getAttribute('style'), on = Theme.current();
     begin();
