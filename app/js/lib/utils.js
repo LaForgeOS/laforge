@@ -401,10 +401,11 @@ const Utils = (() => {
   /* A failure in words for the page. A dropped connection reads the same
      wherever it happens, and text written for programmers ("TypeError:
      Failed to fetch", "Edge Function returned a non-2xx status code", a
-     database's own complaint) gives way to the caller's sentence. A message
-     already written for people passes through as it is. */
+     database's own complaint, a gateway's web page) gives way to the
+     caller's sentence. A message already written for people passes through
+     as it is. */
   const _NET = /Failed to fetch|Load failed|NetworkError|Network request failed|Failed to send a request|network connection was lost|\bAbortError\b|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
-  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b/i;
+  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bdatabase error\b|statement timeout|invalid input syntax|row-level security|permission denied for|^error code: \d|^\s*</i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
     return _NET.test(_said(err));
