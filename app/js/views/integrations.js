@@ -546,26 +546,30 @@ const IntegrationsView = (() => {
     return `<button type="button" class="btn ${sizeCls} mcp-tools-btn" data-catalog-id="${Utils.escAttr(catalogId)}" data-conn-id="${Utils.escAttr(conn.id)}" aria-label="${Utils.escAttr(`Choose ${conn.name || 'its'} tools: ${on} of ${all} on`)}">${label}</button>`;
   }
 
-  let _picker = null; // { overlay, name, on: a Set of tools for each row's id, q, back }
+  let _picker = null; // { overlay, name, on: a Set of tools for each row's id, q }
   function _openToolPicker(connId, catalogId) {
     const conns = _cardConns(connId, catalogId);
     if (!conns.length || _picker) return;
     const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay open tool-pick-overlay';
+    overlay.className = 'modal-overlay tool-pick-overlay';
     const name = conns.length > 1 ? _cardName(connId, catalogId) : conns[0].name;
-    const picker = _picker = { overlay, name, on: new Map(conns.map(c => [c.id, new Set(McpBridge.toolsOn(c))])), q: '', back: document.activeElement, error: '' };
+    const picker = _picker = { overlay, name, on: new Map(conns.map(c => [c.id, new Set(McpBridge.toolsOn(c))])), q: '', error: '' };
     // Descriptions help choose: a connection that never described its tools is asked now.
     const ask = conns.filter(c => !c.tool_definitions || !Object.keys(c.tool_definitions).length);
     _picker.loading = ask.length;
     document.body.appendChild(overlay);
     _paintPicker(true);
-    const close = () => _closeToolPicker();
+    Utils.openWindow(overlay, { first: '.tool-pick-search', onShut: () => {
+      _picker = null;
+      overlay.remove();
+      // Saving drew the cards again, and with them the button that had the focus.
+      if (document.activeElement === document.body && _mounted) [..._mounted.querySelectorAll('.mcp-tools-btn')].find(b => b.dataset.connId === connId)?.focus();
+    } });
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) return close();
       const act = e.target.closest('[data-pick]');
       if (!act) return;
       const what = act.dataset.pick;
-      if (what === 'cancel') close();
+      if (what === 'cancel') _closeToolPicker();
       else if (what === 'save') _saveToolPicker();
       else if (what === 'all' || what === 'none') {
         for (const { conn, name } of _pickerShown()) _picker.on.get(conn.id)[what === 'all' ? 'add' : 'delete'](name);
@@ -583,8 +587,6 @@ const IntegrationsView = (() => {
       _picker.q = e.target.value.toLowerCase().trim();
       _paintPicker();
     });
-    _picker.onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
-    document.addEventListener('keydown', _picker.onKey, true);
     for (const c of ask) {
       McpBridge.discoverTools(c.id).catch(() => null).then(() => {
         if (_picker !== picker) return;
@@ -658,7 +660,6 @@ const IntegrationsView = (() => {
           </div>
         </div>
       </div>`;
-    _picker.overlay.querySelector('.tool-pick-search').focus();
   }
 
   async function _saveToolPicker() {
@@ -680,12 +681,7 @@ const IntegrationsView = (() => {
   }
 
   function _closeToolPicker() {
-    if (!_picker) return;
-    const { overlay, onKey, back } = _picker;
-    _picker = null;
-    overlay.remove();
-    if (onKey) document.removeEventListener('keydown', onKey, true);
-    if (back && back.isConnected && back.focus) back.focus();
+    if (_picker) Utils.shutWindow(_picker.overlay);
   }
 
   /** The card's description. The catalog's own says "read-only" for

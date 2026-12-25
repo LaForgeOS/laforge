@@ -42,7 +42,7 @@ globalThis.State = (() => {
   };
 })();
 
-globalThis.Utils = { shutWindow() {}, plainError: (e, fallback) => (e && e.message) || fallback, esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
+globalThis.Utils = { ...globalThis.Utils, plainError: (e, fallback) => (e && e.message) || fallback, esc: (s) => String(s == null ? '' : s), escAttr: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;') };
 
 // Mock SB — `create`/`remove` are controllable per test, and every call is
 // recorded so tests can assert what hit the DB.
@@ -865,6 +865,26 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     expect(document.querySelector('.tool-pick-overlay')).toBeNull();
     expect(btn().textContent).toBe('Tools · 2 of 3');
     expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue');
+  });
+
+  it('keeps the keyboard in the window, and gives it back to Tools after a save too', async () => {
+    const tab = (from, shiftKey = false) => { from.focus(); from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })); return document.activeElement; };
+    btn().focus();
+    btn().click();
+    const search = document.querySelector('.tool-pick-search');
+    const save = document.querySelector('[data-pick="save"]');
+    expect(document.activeElement).toBe(search);
+    expect(tab(save)).toBe(search);
+    expect(tab(search, true)).toBe(save);
+    save.click();
+    await new Promise(r => setTimeout(r, 0));
+    // The cards were drawn again: it is a new button.
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    expect(document.activeElement).toBe(btn());
+    btn().click();
+    document.querySelector('.tool-pick-overlay').click();
+    expect(document.querySelector('.tool-pick-overlay')).toBeNull();
+    expect(document.activeElement).toBe(btn());
   });
 
   it('names at most eight tools on a card, those on first, and counts the rest', () => {
