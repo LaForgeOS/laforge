@@ -12700,11 +12700,11 @@ body.preview-active .nice-ai {
 }
 .code-empty-go:hover { opacity:.88; }
 .code-empty-go:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-/* The desktop app is for a computer; a phone or tablet pairs with one instead. */
-.code-empty-pair { display:none; }
+/* The desktop app is for a computer; a phone or tablet is paired with one instead. */
+.code-empty-phone { display:none; }
 @media (hover:none) and (pointer:coarse) {
   .code-empty-get { display:none; }
-  .code-empty-pair { display:inline-flex; min-height:44px; }
+  .code-empty-phone { display:block; }
 }
 
 /* Narrow windows stack the panel under the chat, but not short landscape

@@ -254,14 +254,15 @@ const CodeView = (() => {
   }
 
   // On the website: what Code is in a sentence, and the way to get it. A
-  // phone can't run the desktop app, so there it is paired with a computer.
+  // phone can't run the desktop app: there the phone app, paired with a
+  // computer, works it.
   function _renderWebNotice(el) {
     el.innerHTML = `
       <div class="code-empty">
         <h1 class="code-empty-title">Code is in the desktop app</h1>
         <p class="code-empty-text">It works in a folder on your computer, and asks before it changes anything.</p>
         <a class="code-empty-go code-empty-get" href="https://laforgeos.com/download" target="_blank" rel="noopener">Get the desktop app</a>
-        <a class="code-empty-go code-empty-pair" href="#/remote">Pair with your computer</a>
+        <p class="code-empty-text code-empty-phone">On a phone or tablet, pair the La&nbsp;Forge app with your computer.</p>
       </div>`;
   }
 

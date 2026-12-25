@@ -192,6 +192,16 @@ const RemoteView = (() => {
   }
 
   function _paintNoHost() {
+    // The computer's code holds a link only the phone app opens: in a
+    // browser the steps would lead nowhere.
+    if (typeof NativeApp === 'undefined' || !NativeApp.isApp()) {
+      _el.innerHTML = `
+      <div class="remote-page remote-pair">
+        <h2 class="remote-pair-title">Remote is in the phone app</h2>
+        <p class="remote-lead">Pair it with your computer, and you can message Code, follow its work and answer its questions from your phone.</p>
+      </div>`;
+      return;
+    }
     // Under the page's own name (Remote), so a heading, not a second title,
     // and left-aligned: three steps read down the left edge.
     _el.innerHTML = `

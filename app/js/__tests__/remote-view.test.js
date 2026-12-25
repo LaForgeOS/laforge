@@ -14,7 +14,9 @@
  *   - Cancel on the computer's code calls the pairing off at RemoteHost,
  *   - what Code does on the computer is on screen only while this device is
  *     signed in to that computer's account,
- *   - a plan can be answered from the phone, as on the computer.
+ *   - a plan can be answered from the phone, as on the computer,
+ *   - a phone's browser, which can't open a pairing link, says where Remote
+ *     is and gives no steps.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
@@ -699,5 +701,24 @@ describe('RemoteView on the computer', () => {
       expect(q('#remote-left').textContent).not.toBe(said);
       q('#remote-pair-cancel').click();
     } finally { globalThis.RemoteHost = real; delete globalThis.qrcode; }
+  });
+});
+
+describe('RemoteView with no computer paired', () => {
+  afterEach(() => { delete globalThis.NativeApp; });
+
+  it('gives the steps to pair in the phone app', () => {
+    globalThis.NativeApp = { isApp: () => true };
+    RemoteView.render(el);
+    expect(q('.remote-pair-title').textContent).toBe('Pair this device with your computer');
+    expect(el.querySelectorAll('.remote-steps li')).toHaveLength(3);
+  });
+
+  it('says it is in the phone app where no pairing link can be opened', () => {
+    globalThis.NativeApp = { isApp: () => false };
+    RemoteView.render(el);
+    expect(q('.remote-pair-title').textContent).toBe('Remote is in the phone app');
+    expect(q('.remote-steps')).toBeNull();
+    expect(q('.remote-lead').textContent).toMatch(/pair it with your computer/i);
   });
 });
