@@ -67,7 +67,7 @@ const flight = () => {
   const canvas = document.createElement('canvas');
   canvas.className = 'sky';
   canvas.setAttribute('aria-hidden', 'true');
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true });
   if (!gl) return land();
 
   // A phone gets fewer lights, and a slow computer half or a quarter.

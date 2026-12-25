@@ -420,3 +420,20 @@ test('the front page reads its wall of code from a script that ships as written'
   if (await page.evaluate(() => document.documentElement.classList.contains('flight'))) await expect(page.locator('canvas.sky.on')).toHaveCount(1);
   expect(said.filter(text => !/^Failed to load resource|GL Driver Message|Automatic fallback/.test(text))).toEqual([]);
 });
+
+// Drawn by the processor, it held the page up for three of its first five seconds.
+test('a computer that would draw the front page slowly gets it without the flight', async ({ page }) => {
+  test.skip(process.env.E2E_ROOT !== 'dist', 'checks the built site');
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, how) { return /webgl/.test(kind) && how?.failIfMajorPerformanceCaveat ? null : real.call(this, kind, how); };
+  });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.locator('html')).not.toHaveClass(/flight/);
+  await expect(page.locator('canvas.sky')).toHaveCount(0);
+  // The rows have their own pictures then (home.js).
+  await expect(page.locator('#open .pic').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
