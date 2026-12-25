@@ -49,6 +49,7 @@ const SettingsView = (() => {
       who = _who(u);
       _draw(el);
     });
+    State.onScoped('token_balance', _paintBalance);
   }
 
   const _who = (user) => (user ? user.id : user);
@@ -326,6 +327,7 @@ const SettingsView = (() => {
     `;
 
     _bindEvents(el);
+    _paintBalance();
     _loadSubscriptionData();
     _loadConsent();
   }
@@ -669,16 +671,20 @@ const SettingsView = (() => {
     } catch (e) { /* leave unchecked (opt-in default) on read failure */ }
   }
 
+  // The credit left, in dollars (billing by real tokens), once it is known:
+  // it is read after a page opened by its address is drawn.
+  function _paintBalance() {
+    const el = document.getElementById('set-plan-name');
+    if (!el || typeof TokenConfig === 'undefined') return;
+    const balance = State.get('token_balance');
+    el.textContent = balance
+      ? `${TokenConfig.formatDollars(TokenConfig.availableMicros(balance))} of credit left. The free models need none.`
+      : 'The free models need no credit.';
+  }
+
   async function _loadSubscriptionData() {
     const user = State.get('user');
     if (!user) return;
-
-    // The credit left, in dollars (billing by real tokens).
-    const planNameEl = document.getElementById('set-plan-name');
-    if (planNameEl && typeof TokenConfig !== 'undefined') {
-      const left = TokenConfig.formatDollars(TokenConfig.availableMicros(State.get('token_balance')));
-      planNameEl.textContent = `${left} of credit left. The free models need none.`;
-    }
 
     // Credit history lives on the Credit page (token_transactions is the SSOT);
     // the old hardcoded "No billing history yet." lied to paying users.

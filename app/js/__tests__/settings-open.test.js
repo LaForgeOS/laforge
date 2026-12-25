@@ -56,3 +56,24 @@ describe('Settings, before the account has been read', () => {
     expect(el.textContent).toBe('another page');
   });
 });
+
+describe('Settings: the credit left', () => {
+  const left = (el) => el.querySelector('#set-plan-name').textContent;
+  const has = (micros) => ({ balance_micros: micros, held_micros: 0 });
+
+  it('says nothing of an amount until it is known, then the amount, and what it becomes', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect(left(el)).toBe('The free models need no credit.');
+    State.set('token_balance', has(24_350_000));
+    expect(left(el)).toBe('$24.35 of credit left. The free models need none.');
+    State.set('token_balance', has(1_000_000));
+    expect(left(el)).toBe('$1.00 of credit left. The free models need none.');
+    State.set('token_balance', null);
+    expect(left(el)).toBe('The free models need no credit.');
+  });
+
+  it('has the amount at once when it is known already', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER, token_balance: has(0) } });
+    expect(left(el)).toBe('$0.00 of credit left. The free models need none.');
+  });
+});
