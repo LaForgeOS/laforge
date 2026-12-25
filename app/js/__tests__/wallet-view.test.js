@@ -541,6 +541,22 @@ describe('WalletView', () => {
       }, []);
     });
 
+    it('says one true thing of the balance, for a new account too', async () => {
+      const says = async (rows, bal) => {
+        let out;
+        await withLedger(async (el) => { out = [el.querySelector('#wallet-meter-caption').textContent, el.querySelector('.wallet-balance-pace').textContent]; el.remove(); }, rows, bal);
+        return out;
+      };
+      const used = (micros) => [{ type: 'charge', amount_micros: -micros, model: 'grok-4-3', metadata: {}, created_at: ago(12 * 86400000) }];
+      // Nothing bought and nothing spent: $0.00 says it all.
+      expect(await says([], BAL(0))).toEqual(['', '']);
+      expect(await says([], BAL(5_000_000))).toEqual(['', 'Nothing spent in the last 30 days.']);
+      // Credit bought 12 days ago was not there 30 days ago, and some of it is gone.
+      expect((await says(used(9_620), BAL(25_000_000)))[0]).toBe('99% left, after $0.0096 used in the last 30 days.');
+      expect((await says(used(5_000_000), BAL(5_000_000)))[0]).toBe('50% left, after $5.00 used in the last 30 days.');
+      expect(await says(used(5_000_000), BAL(0))).toEqual(['0% left, after $5.00 used in the last 30 days.', 'All of it is used.']);
+    });
+
     it('tells you how long a buy lasts at your pace, with your own models first', async () => {
       const rows = Array.from({ length: 10 }, (_, i) => ({ type: 'charge', amount_micros: -4_000, model: 'grok-4-3', tokens_in: 100, tokens_out: 300, metadata: {}, created_at: new Date(Date.now() - i * 86400000).toISOString() }));
       await withLedger(async (el) => {
@@ -575,6 +591,43 @@ describe('WalletView', () => {
         expect(el.querySelector('#wallet-transactions').textContent).toContain('Refund');
         expect(el.querySelector('#wallet-transactions').textContent).not.toContain('Sonnet');
       });
+    });
+
+    it('shows the latest 20 in History, and the rest when asked', async () => {
+      const tick = () => new Promise(r => setTimeout(r, 0));
+      const adds = (n) => Array.from({ length: n }, (_, i) => ({ id: 't' + i, type: 'topup', amount_micros: (i + 1) * 1_000_000, metadata: {}, created_at: ago(i * 86400000) }));
+      const rows = adds(75);
+      await withLedger(async (el) => {
+        const shown = () => [...el.querySelectorAll('.wallet-tx-amount')].map(x => x.textContent);
+        const more = () => el.querySelector('.wallet-tx-more');
+        expect(shown()).toHaveLength(20);
+        const real = SB.client;
+        SB.client = { from: () => { throw new Error('offline'); } };
+        more().click();
+        await tick(); await tick();
+        expect(more().textContent).toBe('Could not load. Try again');
+        SB.client = real;
+        // One added since, on another device, moves the rest on by one: none
+        // comes twice, and pressing twice asks once.
+        rows.unshift({ id: 'new', type: 'topup', amount_micros: 1_000, metadata: {}, created_at: ago(-1000) });
+        more().click(); more().click();
+        await tick(); await tick();
+        expect(shown()).toHaveLength(69);
+        expect(new Set(shown()).size).toBe(69);
+        more().focus();
+        more().click();
+        await tick(); await tick();
+        expect(shown().at(-1)).toBe('+$75.00');
+        expect(shown()).toHaveLength(75);
+        expect(more()).toBeNull();
+        // The button that had the keyboard is gone: it goes on from what came.
+        expect(document.activeElement.textContent).toContain('+$70.00');
+        el.remove();
+      }, rows);
+      await withLedger(async (el) => {
+        expect(el.querySelectorAll('.wallet-tx-row')).toHaveLength(20);
+        expect(el.querySelector('.wallet-tx-more')).toBeNull();
+      }, adds(20));
     });
 
     it('shows the offline note when there is no DB client', async () => {

@@ -378,7 +378,14 @@ const LLMConfig = (() => {
     return k === 'all' || (k === 'open') === isOpen(id);
   }
   if (typeof window !== 'undefined') {
-    window.addEventListener('storage', (e) => { if (e.key === Utils.KEYS.modelKind) _kindChanged(); });
+    window.addEventListener('storage', (e) => {
+      if (e.key === Utils.KEYS.modelKind) _kindChanged();
+      // Models turned on or off in another tab: this one goes by them too,
+      // and doesn't write its older list over them.
+      if (e.key === Utils.KEYS.enabledModels) {
+        try { const map = JSON.parse(e.newValue); if (map && typeof map === 'object') State.set('enabled_models', map); } catch { /* as it was */ }
+      }
+    });
   }
 
   /* The models the user can pick, in catalog order: the ones switched on in
