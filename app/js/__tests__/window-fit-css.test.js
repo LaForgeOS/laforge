@@ -257,6 +257,12 @@ describe('A header row', () => {
   });
 });
 
+describe('What Settings says under a setting', () => {
+  it('leaves no word alone on its last line', () => {
+    expect(value('.settings-row-desc', 'text-wrap', TOP)).toBe('pretty');
+  });
+});
+
 // The page fills the whole screen (viewport-fit=cover), so a phone on its
 // side puts the camera cut-out over one edge of it. Each part at an edge
 // moves in by that side's safe area.
