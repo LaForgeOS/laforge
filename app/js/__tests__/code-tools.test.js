@@ -326,11 +326,12 @@ describe('CodeTools', () => {
   it('lets later words vary only where they are what a command looks at, builds or tests', () => {
     for (const [allowed, later] of [['yarn workspace web test', 'yarn workspace web deploy'], ['yarn workspaces run test', 'yarn workspaces run deploy'], ['./gradlew test', './gradlew test publish'], ['mvn clean install', 'mvn clean deploy'],
       ['npm audit', 'npm audit fix'], ['npm owner ls', 'npm owner add someone'], ['npm explore x', 'npm explore x -- rm -rf src'], ['cargo xtask test', 'cargo xtask release'], ['dotnet ef migrations list', 'dotnet ef database update 0'],
-      ['gh workflow run test.yml', 'gh workflow run deploy.yml'], ['helm upgrade staging ./chart', 'helm upgrade production ./chart'], ['git pull origin main', 'git pull https://example.com/other main']]) {
+      ['gh workflow run test.yml', 'gh workflow run deploy.yml'], ['helm upgrade staging ./chart', 'helm upgrade production ./chart'], ['git pull origin main', 'git pull https://example.com/other main'],
+      ['npm run deploy staging', 'npm run deploy production'], ['pnpm run release', 'pnpm run release major'], ['yarn run db:migrate', 'yarn run db:migrate down']]) {
       const kept = CodeTools.commandPrefix(allowed);
       expect([allowed, CodeTools.canRemember(allowed), CodeTools.prefixCovers(kept, allowed), CodeTools.prefixCovers(kept, later)]).toEqual([allowed, true, true, false]);
     }
-    for (const [allowed, later] of [['npm test', 'npm test src/a.test.js'], ['npm run build', 'npm run build web'], ['yarn build', 'yarn build web'], ['git diff', 'git diff main'], ['git add a.js', 'git add b.js'], ['git fetch origin', 'git fetch upstream'],
+    for (const [allowed, later] of [['npm test', 'npm test src/a.test.js'], ['npm run build', 'npm run build web'], ['npm run test:unit', 'npm run test:unit src/a.test.js'], ['yarn build', 'yarn build web'], ['git diff', 'git diff main'], ['git add a.js', 'git add b.js'], ['git fetch origin', 'git fetch upstream'],
       ['gh pr view 12', 'gh pr view 13'], ['kubectl get pods', 'kubectl get services'], ['docker compose logs web', 'docker compose logs db'], ['cargo test', 'cargo test parse'], ['terraform state list', 'terraform state list module.a']]) {
       expect([later, CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), later)]).toEqual([later, true]);
     }

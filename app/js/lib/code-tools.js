@@ -814,9 +814,11 @@ const CodeTools = (() => {
     const words = String(command || '').trim().split(/\s+/);
     const does = [_progOf(words[0]), ..._does(words).slice(1).map(w => w.toLowerCase())];
     if (!SUBCOMMAND_PROGS.has(does[0])) return true;
-    // npm run build: what comes after goes to the script.
-    if (does[2] && does[0] !== 'gh' && /^run(-script)?$/.test(does[1])) return false;
-    return !LOOKS.has(does[does.length - 1]) && !ONLY_ADDS.has(does.join(' '));
+    const last = does[does.length - 1];
+    // npm run test:unit goes by the script's name, and what comes after is the
+    // script's: allowed to deploy to staging, it must not later deploy elsewhere.
+    if (does[2] && does[0] !== 'gh' && /^run(-script)?$/.test(does[1])) return !LOOKS.has(last.split(/[^a-z]/)[0]);
+    return !LOOKS.has(last) && !ONLY_ADDS.has(does.join(' '));
   }
 
   /* Keep these lists and the canRemember cases in code-tools.test.js
