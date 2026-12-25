@@ -505,7 +505,7 @@ const Utils = (() => {
       held = false;
       document.removeEventListener('keydown', onKey, true);
       if (stay) stay();
-      if (back && back !== document.body && back.isConnected && back.focus) back.focus();
+      if (back && back !== document.body && back.isConnected && back.focus) back.focus({ preventScroll: true });
     };
   }
 

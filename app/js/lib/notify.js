@@ -173,7 +173,7 @@ const Notify = (() => {
     toast.addEventListener('focusin', (e) => { cancelTimer(); if (e.relatedTarget && !toast.contains(e.relatedTarget)) back = e.relatedTarget; });
     toast.addEventListener('focusout', (e) => { if (!toast.contains(e.relatedTarget) && !toast.matches(':hover')) startTimer(); });
     const shut = () => {
-      if (back && toast.contains(document.activeElement)) back.focus();
+      if (back && toast.contains(document.activeElement)) back.focus({ preventScroll: true });
       cancelTimer(); // last: the keyboard leaving starts it
       _dismiss(toast);
     };
