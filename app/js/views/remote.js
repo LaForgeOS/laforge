@@ -467,6 +467,37 @@ const RemoteView = (() => {
       ${_note && _status === 'live' ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(_note)}</span></div>` : ''}`;
   }
 
+  // Only what is new is drawn, as on the computer: a screen reader hears it
+  // once, and a step the reader opened stays open. The conversation there was
+  // when the page opened is not read out; a question that waits in it is.
+  function _patchThread(thread, html) {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    const first = !!_snap && !thread._snapped;
+    thread._snapped = !!_snap;
+    let cur = thread.firstElementChild;
+    const drop = (to) => { while (cur !== to) { const next = cur.nextElementSibling; cur.remove(); cur = next; } };
+    for (const node of [...t.content.children]) {
+      const drawn = node._html = node.outerHTML;
+      const ask = node.dataset.ask;
+      let same = cur;
+      while (same && same._html !== drawn && !(ask && same.dataset.ask === ask)) same = same.nextElementSibling;
+      if (same) {
+        drop(same);
+        // A question that was answered only has its buttons held.
+        const btns = node.querySelectorAll('button');
+        if (same._html !== drawn) same.querySelectorAll('button').forEach((b, i) => { b.disabled = !!btns[i] && btns[i].disabled; });
+        same._html = drawn;
+        cur = same.nextElementSibling;
+        continue;
+      }
+      if (node.matches('.code-msg-working') || (first && ask == null)) node.setAttribute('aria-live', 'off');
+      thread.insertBefore(node, cur);
+      Utils.sayMore(node.querySelector('.code-ask-pre'));
+    }
+    drop(null);
+  }
+
   function _paintRemote() {
     if (!_el || _desktop()) return;
     if (!_hostPair) { _paintNoHost(); return; }
@@ -478,12 +509,8 @@ const RemoteView = (() => {
     const atFoot = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 40;
     const html = _threadHTML();
     if (thread._html !== html) {
-      // A step the reader opened stays open.
-      const open = [...thread.querySelectorAll('details[open]')].map(d => [...thread.children].indexOf(d));
-      thread.innerHTML = html;
       thread._html = html;
-      open.forEach(i => { const d = thread.children[i]; if (d && d.tagName === 'DETAILS') d.open = true; });
-      Utils.sayMore(thread.querySelector('.code-ask-pre'));
+      _patchThread(thread, html);
       if (atFoot) thread.scrollTop = thread.scrollHeight;
     }
     const can = _canSend();

@@ -3154,6 +3154,8 @@ describe('CodeView agent tools', () => {
     const out = el.querySelector('.code-working-out');
     expect(out.hidden).toBe(false);
     expect(out.textContent).toBe('building');
+    // It changes with every line: a screen reader is not to read each one.
+    expect(out.closest('[aria-live]').getAttribute('aria-live')).toBe('off');
     el.querySelector('#code-tab-terminal').click();
     expect(termOut(el)).not.toContain('building');
     submitPrompt(el);

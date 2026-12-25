@@ -446,6 +446,53 @@ describe('RemoteView on the phone: whose work it shows', () => {
   });
 });
 
+// The whole thread was drawn again with every word from the computer, in a
+// live region: a screen reader read all of it out each time.
+describe('RemoteView on the phone: read out by a screen reader', () => {
+  const said = (text) => ({ role: 'assistant', text });
+  const step = { role: 'tool', title: 'Read a.js', detail: 'x', status: 'ok' };
+  const msgs = () => [...el.querySelectorAll('#remote-thread > *')];
+  const live = (n) => n.closest('[aria-live]').getAttribute('aria-live');
+
+  it('adds what is new to the thread, and leaves the rest as it is', async () => {
+    const thread = [{ role: 'user', text: 'one' }, step, said('two')];
+    const c = await attachComputer(() => ({ t: 'snap', s: { ...SNAP, thread } }));
+    await openPhone();
+    const old = msgs();
+    expect(old.map(live)).toEqual(['off', 'off', 'off']);
+    old[1].open = true;
+    thread.push(said('three'));
+    await c.say({ t: 'snap', s: { ...SNAP, thread, busy: true, out: 'line 1' } });
+    expect(old.map(n => n.isConnected)).toEqual([true, true, true]);
+    expect(live(msgs()[3])).toBe('polite');
+    // A running command's output comes a line at a time: it is not read out.
+    expect(live(q('.code-working-out'))).toBe('off');
+    // The computer sends the last messages only: the first one leaves.
+    const three = msgs()[3];
+    thread.shift();
+    thread.push(said('four'));
+    await c.say({ t: 'snap', s: { ...SNAP, thread, busy: true, out: 'line 1\nline 2' } });
+    expect(msgs().slice(0, 4).map(n => n.textContent.trim())).toEqual(['Read a.jsx', 'two', 'three', 'four']);
+    expect([...old, three].map(n => n.isConnected)).toEqual([false, true, true, true]);
+    expect(old[1].open).toBe(true);
+    expect(q('.code-working-out').textContent).toBe('line 1\nline 2');
+    await c.say({ t: 'snap', s: { ...SNAP, thread } });
+    expect(msgs()).toHaveLength(4);
+  });
+
+  it('reads a question that waits when the page is opened, once', async () => {
+    const ask = { id: 'r-1', kind: 'run', cost: false, question: 'Allow Code to run this command?', detail: '$ npm test' };
+    await attachComputer((b) => (b.t === 'answer' ? null : { t: 'snap', s: { ...SNAP, busy: true, ask } }));
+    await openPhone();
+    const card = q('.code-ask');
+    expect(live(card)).toBe('polite');
+    card.querySelector('[data-answer="once"]').click();
+    await settle();
+    expect(q('.code-ask')).toBe(card);
+    expect(card.querySelector('[data-answer="once"]').disabled).toBe(true);
+  });
+});
+
 describe('RemoteView on the phone: a plan', () => {
   const planned = { ...SNAP, plan: { id: 'p-1' } };
   const btn = (to) => q(`.code-plan [data-plan="${to}"]`);

@@ -2092,7 +2092,7 @@ ${_esc(_draft)}</textarea>
     const waiting = !!(_pending && _pending.gen === _gen);
     const text = _turn.stopAsked ? STOPPING_TEXT : waiting ? 'Waiting for your answer…' : 'Working…';
     if (!line) {
-      box.insertAdjacentHTML('beforeend', '<div class="code-msg code-msg-working"><div class="code-working-line"><span class="status-dot dot-a" aria-hidden="true"></span><span class="code-working-text"></span></div><pre class="code-working-out" hidden></pre></div>');
+      box.insertAdjacentHTML('beforeend', '<div class="code-msg code-msg-working"><div class="code-working-line"><span class="status-dot dot-a" aria-hidden="true"></span><span class="code-working-text"></span></div><pre class="code-working-out" aria-live="off" hidden></pre></div>');
       line = box.lastElementChild;
     }
     const label = line.querySelector('.code-working-text');
