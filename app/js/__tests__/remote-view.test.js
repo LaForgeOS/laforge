@@ -309,6 +309,11 @@ describe('RemoteView on the phone: a connection that ends without a word', () =>
     await pass(32000);
     expect(statusText()).toBe("Your Mac isn't answering. Open La Forge there and keep it running.");
     expect(q('.remote-status .status-dot').className).toContain('dot-r');
+    // Told to a screen reader, and once.
+    const said = q('.remote-status-text'), words = said.firstChild;
+    expect(said.getAttribute('role')).toBe('status');
+    await pass(3000);
+    expect(said.firstChild).toBe(words);
     expect(el.textContent).not.toContain('Working…');
     expect(q('#remote-thread').textContent).toContain('hi');
   });
