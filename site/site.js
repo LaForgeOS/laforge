@@ -59,6 +59,8 @@
       e.preventDefault();
       var open = !item.classList.contains('open');
       shut(open ? item : null);
+      // In a low window the panel scrolls: it opens at its top every time.
+      if (open) item.querySelector('.panel').scrollTop = 0;
       item.classList.toggle('open', open);
       trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
