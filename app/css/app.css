@@ -13153,6 +13153,13 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-md > :first-child { margin-top:0; }
 .nc-md > :last-child { margin-bottom:0; }
 .nc-md pre { overflow-x:auto; }
+/* Safari, with a mouse: the scroll bar of wide code or a wide table comes
+   after what follows has its place, and lay over it. A moment later the box
+   is laid out once more, and the rest moves down. Nothing of it shows. */
+@supports (hanging-punctuation:first) {
+  @keyframes nc-settle { from { min-height:1px; } }
+  .nc-md pre, .monitor-table-wrap { animation:nc-settle .02s; }
+}
 .nc-md :is(ol, ul) { padding-inline-start:1.5em; }
 .nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); text-wrap:balance; }
 /* Under the text a reply had when it was stopped. */

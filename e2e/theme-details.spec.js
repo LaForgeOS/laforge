@@ -155,6 +155,33 @@ test('what moves behind the page rests while another window is in front', async 
   expect(how.filter(k => /^(left|right|top|bottom|backgroundPosition)/.test(k))).toEqual([]);
 });
 
+// Safari's bars take room only with a mouse, and came after the rest was placed.
+test('the scroll bar of wide code or a wide table lies over nothing', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Show me' });
+    const cells = (f) => `| ${[...Array(14).keys()].map(f).join(' | ')} |`;
+    ChatStore.addMessage(c.id, { role: 'assistant', model: 'gemini-2-5-flash', text: `\`\`\`js\nconst line = "${'word '.repeat(90)}";\n\`\`\`\n\n${cells(i => `Column number ${i}`)}\n${cells(() => '---')}\n${cells(i => `a_long_value_${i}`)}\n\nWords after it.` });
+    window.__wide = '#/chat/' + c.id;
+    Router.navigate(window.__wide);
+  });
+  await page.locator('.nc-code pre').waitFor();
+  // Opened again: the first time, other parts still arriving can have it placed twice.
+  await page.evaluate(() => Router.navigate('#/'));
+  await page.locator('.nc-code pre').waitFor({ state: 'detached' });
+  await page.evaluate(() => Router.navigate(window.__wide));
+  await page.locator('.nc-code pre').waitFor();
+  await page.waitForTimeout(400);
+  await expect.poll(() => page.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const words = document.createRange(), md = document.querySelector('.nc-md');
+    const last = [...md.querySelectorAll('p')].find(p => p.textContent.includes('Words after it.'));
+    words.selectNodeContents(last);
+    return [box('.nc-code-acts').top >= box('.nc-code pre').bottom, words.getBoundingClientRect().top >= box('.monitor-table-wrap').bottom];
+  })).toEqual([true, true]);
+});
+
 test('a chat out of sight is not laid out, and one in sight keeps its whole focus ring', async ({ page }) => {
   await start(page);
   const margin = await page.evaluate(() => {
