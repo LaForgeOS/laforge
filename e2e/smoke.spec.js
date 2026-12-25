@@ -298,8 +298,9 @@ test.describe('Smoke Tests', () => {
     // The window's buttons are on screen, however small it is.
     await expect(look.locator('.tl-foot [data-add]')).toBeInViewport({ ratio: 1 });
     await look.locator('.tl-foot [data-add]').click();
-    await page.waitForTimeout(500); // sooner, in the same place, it is the second press of a double
-    await look.locator('.tl-foot .themes-use').click();
+    // Use takes its place, and the keyboard. A second press this soon is a double.
+    await expect(look.locator('.tl-foot .themes-use')).toBeFocused();
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => location.hash.startsWith('#/voice'));
     await page.evaluate(() => Router.navigate('#/'));
     await expect(page.locator('#nc-prompt')).toHaveCSS('border-top-color', 'rgb(155, 211, 106)');
