@@ -1308,7 +1308,8 @@ const AgentExecutor = (() => {
 
       // The model declined, with not a word to say so: an error that says it
       // (as the desktop app has it on the user's own key), not an empty reply.
-      if (data.stop_reason === 'refusal' && !_normalizeContentParts(rawContent).some(p => p.type !== 'text' || p.text.trim())) {
+      // Streamed, what it had written by then is not the whole answer either.
+      if (data.stop_reason === 'refusal' && (streamOpts || !_normalizeContentParts(rawContent).some(p => p.type !== 'text' || p.text.trim()))) {
         throw Object.assign(new Error('The model declined to answer this. Try other words or another model.'),
           data.cost ? { call: { model: answeredBy, downgraded: !!data.downgraded, cost: data.cost } } : {});
       }
