@@ -812,9 +812,11 @@ test.describe('Sign-in page', () => {
     expect(signIn).toHaveLength(6);
     const tall = await page.evaluate(() => matchMedia('(pointer: coarse)').matches) ? 44 : 40;
     expect(signIn.every(x => x.h === tall && x.round)).toBe(true);
-    // The other accounts are one row of logos, each still named.
-    const row = await Promise.all(['Google', 'Microsoft', 'GitHub'].map(n => page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first().boundingBox()));
-    expect(new Set(row.map(x => x.y)).size).toBe(1);
+    // The other accounts are one row of logos, each still named. Read at one
+    // instant, as the opening menu may still be moving the page.
+    for (const n of ['Google', 'Microsoft', 'GitHub']) await expect(page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first()).toBeAttached();
+    const row = await page.locator('#form-signin [data-oauth]').evaluateAll(list => list.map(x => x.getBoundingClientRect().top));
+    expect(new Set(row).size).toBe(1);
     if (phone) await page.keyboard.press('Escape');
     // A forgotten password starts from the email typed here.
     await page.locator('#si-forgot-btn').dispatchEvent('click');
