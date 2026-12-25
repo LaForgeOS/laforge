@@ -255,6 +255,13 @@ const ToolRegistry = (() => {
     },
   });
 
+  /** The words of a nice-ai answer: all the model that asked needs of it. */
+  function _replyText(data) {
+    const text = ((data && data.content) || []).map(p => (p && p.text) || '').join('').trim();
+    if (!text) throw new Error('The model sent back nothing.');
+    return data.stop_reason === 'max_tokens' ? `${text}\n\n[Cut off here: it reached the length limit.]` : text;
+  }
+
   /* ── code-gen: Generate code via LLM ── */
   register({
     id:          'code-gen',
@@ -282,7 +289,7 @@ const ToolRegistry = (() => {
         },
       });
       if (error) throw new Error(typeof error === 'string' ? error : error.message || 'Code generation failed');
-      return data;
+      return _replyText(data);
     },
   });
 
@@ -391,7 +398,7 @@ const ToolRegistry = (() => {
         },
       });
       if (error) throw new Error(typeof error === 'string' ? error : error.message || 'Summarization failed');
-      return data;
+      return _replyText(data);
     },
   });
 

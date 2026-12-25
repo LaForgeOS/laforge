@@ -34,11 +34,12 @@ describe('What a log keeps of the page\'s address', () => {
   it('is the page alone for a shared chat, in both logs', () => {
     history.replaceState(null, '', '#/shared/' + CHAT);
     Router.init(host);
-    expect(saved.map(([t, r]) => [t, r.metadata.path])).toEqual([['audit_log', '/shared']]);
+    expect(AuditLog.getEntries().map(e => e.details.path)).toEqual(['/shared']);
+    expect(saved).toEqual([]);
     history.replaceState(null, '', '#/shared/' + CHAT + 'Broken');
     Router.refresh();
-    expect(saved.map(s => s[0])).toEqual(['audit_log', 'audit_log', 'error_log']);
-    expect(saved[2][1].url).toBe(location.origin + location.pathname + '#/shared');
+    expect(saved.map(s => s[0])).toEqual(['error_log']);
+    expect(saved[0][1].url).toBe(location.origin + location.pathname + '#/shared');
     expect(JSON.stringify([saved, { ...localStorage }])).not.toContain('WhatTheySaid');
   });
 

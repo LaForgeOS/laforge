@@ -3593,7 +3593,7 @@ html:not([data-theme]) .app-main,
 }
 .bp-cselect-note {
   flex-basis:100%; color:var(--text-muted); font-size:var(--text-2xs); font-weight:var(--fw-regular);
-  white-space:normal; line-height:var(--lh-snug);
+  white-space:normal; line-height:var(--lh-snug); text-wrap:balance;
 }
 .bp-cselect-info { margin:0; padding:6px 10px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); white-space:normal; }
 .bp-cselect-option[aria-disabled="true"] { cursor:default; }
@@ -5440,6 +5440,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .sched-run.is-error { color:var(--color-error); }
 .sched-acts { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 .sched-form { gap:12px; }
+.sched-form .settings-row-desc, .sched-run { text-wrap:balance; }
 .sched-field { display:flex; flex-direction:column; gap:4px; font-size:var(--text-xs); color:var(--text-muted); border:none; margin:0; padding:0; min-width:0; }
 .sched-field[hidden] { display:none; }
 .sched-field > span, .sched-field > legend { font-family:var(--font-b); padding:0; }
@@ -10269,7 +10270,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-card { background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px); padding:16px 20px; }
 .wallet-card-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
 .wallet-card-head .wallet-section-title { margin:0; }
-.wallet-label { font-size:var(--text-sm); color:var(--text-muted); }
+.wallet-label { font-size:var(--text-sm); color:var(--text-muted); text-wrap:balance; }
 .wallet-big { font-size:var(--text-xl); font-weight:var(--fw-bold); color:var(--text); font-variant-numeric:tabular-nums; }
 .wallet-mid { font-size:var(--text-md); font-weight:var(--fw-medium); color:var(--text); font-variant-numeric:tabular-nums; }
 .wallet-balance-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
@@ -10311,7 +10312,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   .wallet-task-pick select { font-size:16px; } /* iOS zooms into smaller fields */
 }
 
-.wallet-meter-caption { margin:-4px 0 6px; font-size:var(--text-xs); }
+.wallet-meter-caption { margin:-4px 0 6px; font-size:var(--text-xs); text-wrap:balance; }
 .wallet-meter-caption:empty { display:none; }
 .wallet-low { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius, 10px); font-size:var(--text-sm); }
 .wallet-low[hidden] { display:none; }
@@ -13221,7 +13222,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-md > :last-child { margin-bottom:0; }
 .nc-md pre { overflow-x:auto; }
 .nc-md :is(ol, ul) { padding-left:1.5em; }
-.nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); }
+.nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); text-wrap:balance; }
 /* Under the text a reply had when it was stopped. */
 .nc-stopped { margin-top:var(--space-sm); font-size:var(--text-xs); }
 /* Above the buttons: what a long message will cost (price by size), on a line of its own so the total is never cut. */

@@ -199,6 +199,13 @@ const ChatStore = (() => {
   // account can't keep half of one (ChatSync).
   const _cut = (s, max) => s.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
   const _clean = (s, max) => _cut(String(s == null ? '' : s).replace(/\s+/g, ' ').trim(), max);
+  // A title made from a message: one too long ends at a word, with "…".
+  const _short = (s, max = TITLE_MAX) => {
+    const whole = _clean(s);
+    if (whole.length <= max) return whole;
+    const at = whole.lastIndexOf(' ', max - 1);
+    return (at > max / 2 ? whole.slice(0, at) : _cut(whole, max - 1)).replace(/[\s.,;:!?–—-]+$/, '') + '…';
+  };
   // When the user set a detail of a chat or project. Changed on two devices
   // at once, each detail then comes from the one that set it last (ChatSync).
   const _set = (x, detail) => { x.set_at = { ...(x.set_at || {}), [detail]: _now() }; };
@@ -621,7 +628,8 @@ const ChatStore = (() => {
     const c = data.chats.find(x => x.id === id);
     if (!c || c.temporary) return null;
     const now = _now();
-    const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
+    const copy = ' (fork)';
+    const title = c.title ? _short(c.title, TITLE_MAX - copy.length) + copy : '';
     const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.image ? { image: true } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(Array.isArray(c.connectors) && c.connectors.length ? { connectors: c.connectors.slice() } : {}) };
     data.chats.push(f);
     const pairs = [];
@@ -675,7 +683,7 @@ const ChatStore = (() => {
         : {}),
     };
     (data.messages[chatId] = data.messages[chatId] || []).push(m);
-    if (m.role === 'user' && !c.title) c.title = _clean(m.text || (m.files && m.files[0].name), TITLE_MAX);
+    if (m.role === 'user' && !c.title) c.title = _short(m.text || (m.files && m.files[0].name));
     c.updated_at = m.created_at;
     _write(data, { type: 'message', chatId, id: m.id });
     return m;
@@ -785,6 +793,8 @@ const ChatStore = (() => {
       if (im.length) m.images = im; else delete m.images;
     }
     if ('searchNote' in patch) { if (patch.searchNote) m.searchNote = String(patch.searchNote).slice(0, 20); else delete m.searchNote; }
+    // The model picked, when it was unavailable and another answered.
+    if ('insteadOf' in patch) { if (patch.insteadOf) m.insteadOf = String(patch.insteadOf); else delete m.insteadOf; }
     // The reply ran into its model's length limit: it stops part-way.
     if ('cut' in patch) { if (patch.cut) m.cut = true; else delete m.cut; }
     _write(data, { type: 'message', chatId, id });
@@ -994,7 +1004,7 @@ const ChatStore = (() => {
     let c = data.chats.find(x => x.id === id);
     if (!c) {
       const conns = (Array.isArray(schedule.connectors) ? schedule.connectors : []).filter(x => typeof x === 'string' && x).slice(0, CONNECTORS_MAX);
-      c = { id, project_id: null, title: _clean(schedule.title, TITLE_MAX) || 'Scheduled chat', model: run.model || schedule.model || null, created_at: asked, updated_at: asked, schedule: schedule.id, ...(conns.length ? { connectors: conns } : {}) };
+      c = { id, project_id: null, title: _short(schedule.title) || 'Scheduled chat', model: run.model || schedule.model || null, created_at: asked, updated_at: asked, schedule: schedule.id, ...(conns.length ? { connectors: conns } : {}) };
       data.chats.push(c);
     }
     const list = data.messages[id] = data.messages[id] || [];

@@ -455,6 +455,7 @@ const IntegrationsView = (() => {
   function _renderCustomCards(rows, viewMode) {
     return rows.map(conn => {
       const tools = conn.available_tools || [];
+      const none = conn.status === 'error' ? 'Could not be reached' : 'No tools yet';
       const name = _esc(_customName(conn));
       const desc = _esc(['Custom server', _hostOf(conn.server_url)].filter(Boolean).join(' · '));
       const icon = (cls) => `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-globe"/></svg>`;
@@ -462,7 +463,7 @@ const IntegrationsView = (() => {
         return `<div class="intg-list-row intg-list-row--connected" data-custom="${Utils.escAttr(conn.id)}">
           <div class="intg-list-icon">${icon('intg-list-icon-svg')}</div>
           <span class="intg-list-name" role="heading" aria-level="2">${name}</span>
-          <span class="intg-list-desc">${desc}${tools.length ? '' : ' · No tools yet'}</span>
+          <span class="intg-list-desc">${desc}${tools.length ? '' : ` · ${none}`}</span>
           ${_renderCustomActions(conn, 'btn-xs')}
         </div>`;
       }
@@ -474,7 +475,7 @@ const IntegrationsView = (() => {
             <span class="mcp-catalog-desc">${desc}</span>
           </div>
         </div>
-        <div class="mcp-catalog-tools">${tools.length ? _renderToolPills(tools, conn) : '<span class="mcp-tool-pill mcp-tool-pill--more">No tools yet</span>'}</div>
+        <div class="mcp-catalog-tools">${tools.length ? _renderToolPills(tools, conn) : `<span class="mcp-tool-pill mcp-tool-pill--more">${none}</span>`}</div>
         <div class="mcp-catalog-footer">
           <span class="mcp-catalog-transport"></span>
           <span class="mcp-catalog-acts">${_renderCustomActions(conn, 'btn-sm')}</span>
@@ -508,6 +509,8 @@ const IntegrationsView = (() => {
       tools = null;
     } finally {
       _discovering.delete(connId);
+      // Its saved row says so too; an answer puts "connected" back.
+      if (!tools) _setConns(_conns().map(c => (c.id === connId ? { ...c, status: 'error' } : c)));
       redraw();
     }
     // Disconnected, or another account, while the server answered.

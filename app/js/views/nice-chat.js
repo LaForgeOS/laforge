@@ -420,12 +420,13 @@ const NiceChatView = (() => {
     }
     return out.slice(0, CONNECTOR_TOOLS_MAX);
   }
+  const _schemaTokens = (tools) => TokenConfig.estimateSendTokens([], { tools }) - TokenConfig.estimateSendTokens([]);
   // What those descriptions come to, in tokens and on the picked model, for
   // the foot of the menu: "" when none are on.
   function _connCostLine(chat) {
     const tools = _connectorSchemas(chat);
     if (!tools.length || typeof TokenConfig === 'undefined' || !TokenConfig.estimateSendTokens) return '';
-    const tokens = TokenConfig.estimateSendTokens([], { tools }) - TokenConfig.estimateSendTokens([]);
+    const tokens = _schemaTokens(tools);
     const model = _pickedModel();
     const size = `Their tool descriptions go with each step of a reply: about ${typeof ContextMeter !== 'undefined' && ContextMeter.short ? ContextMeter.short(tokens) : tokens} tokens`;
     if (TokenConfig.isFreeModel && TokenConfig.isFreeModel(model)) return `${size}, free on ${_label(model)}.`;
@@ -1721,6 +1722,14 @@ const NiceChatView = (() => {
     return out;
   }
 
+  // The model picked, when it was unavailable and another answered. One moved
+  // to the free model is told by Subscription.handleDowngrade; one switched
+  // off, by the model menu.
+  function _insteadOf(model, calls) {
+    const last = Array.isArray(calls) && calls.length ? calls[calls.length - 1] : {};
+    return last.model && !last.downgraded && last.model !== _answeredBy(model) ? model : null;
+  }
+
   // The input the answering call's provider counted, for the context meter.
   function _reported(calls) {
     const last = Array.isArray(calls) && calls.length ? calls[calls.length - 1] : null;
@@ -1745,7 +1754,8 @@ const NiceChatView = (() => {
   // their provider's bill.
   function _costHTML(m, model) {
     // A stopped reply shows what it cost too: it pays for what it wrote.
-    if (m.status && m.status !== 'stopped') return '';
+    // So does one that failed once it, or a step before it, was charged.
+    if (m.status && m.status !== 'stopped' && !(m.status === 'error' && m.costMicros)) return '';
     // In tokens: all it used, then what went in and what came out. What
     // that came to in dollars is the tip, and on the Usage page.
     let text = '', tip = 'What this reply cost from your credit';
@@ -2784,11 +2794,14 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
     let chatId = _route.kind === 'chat' ? _route.id : null;
     const here = chatId ? ChatStore.chat(chatId) : null;
-    if (!_isConductor(here) && _pickedConnectors(here).length && typeof Confirm !== 'undefined' && Confirm.ask) {
+    // A picture uses no tools.
+    if (!_isConductor(here) && !_imageOn(here) && _pickedConnectors(here).length && typeof Confirm !== 'undefined' && Confirm.ask) {
       const key = place + '\n' + text;
       const micros = _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
       if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS && _quoteOk !== key) {
-        Confirm.ask({ title: 'Send with connectors on?', message: `Each step costs about ${TokenConfig.formatDollars(micros)}, most of it their tool descriptions. A reply that uses its tools often takes two or three steps.`, confirm: 'Send' })
+        // On a dear model it can be the reply that costs, not the descriptions.
+        const mostly = TokenConfig.costMicros(model, _schemaTokens(_connectorSchemas(here)), 0) * 2 > micros ? ', most of it their tool descriptions' : '';
+        Confirm.ask({ title: 'Send with connectors on?', message: `Each step costs about ${TokenConfig.formatDollars(micros)}${mostly}. A reply that uses its tools often takes two or three steps.`, confirm: 'Send' })
           .then((ok) => { if (!ok || !_el || _place() !== place) return; _quoteOk = key; _submit(); });
         return;
       }
@@ -3073,6 +3086,7 @@ const NiceChatView = (() => {
       const doc = '<!doctype html><meta charset="utf-8"><base target="_blank"><style>body{margin:0}</style>' + m.suggest;
       out += `<iframe class="nc-suggest" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" loading="lazy" srcdoc="${_attr(doc)}"></iframe>`;
     }
+    if (m.insteadOf && m.model) out += `<p class="nc-note nc-search-note nc-instead">${_esc(_label(m.insteadOf))} was unavailable, so ${_esc(_label(m.model))} answered.</p>`;
     if (m.searchNote && SEARCH_NOTES[m.searchNote]) out += `<p class="nc-note nc-search-note">${_esc(SEARCH_NOTES[m.searchNote])}</p>`;
     if (m.cut && !m.status) out += `<p class="nc-note nc-cut-note">${_esc(CUT_NOTE)}</p>`;
     return out;
@@ -3630,6 +3644,7 @@ const NiceChatView = (() => {
         status: null, text: result.text, cut: !!result.cutOff,
         ..._withSearches(_priced(model, result.calls), searched),
         ..._reported(result.calls),
+        insteadOf: _insteadOf(model, result.calls),
         sources, suggest: found.suggestions || null, searchNote: note,
         ...(search && !note && sources.length ? { steps: [{ kind: 'search', title: 'Searched the web' }, ...steps] } : {}),
       });

@@ -242,13 +242,20 @@ const SB = (() => {
   };
 
   /* ── Database helpers (with retry + null-safety) ── */
+  // The columns the page asks for, of a table that holds more than it may see:
+  // a connection's keys stay on the server.
+  const COLUMNS = {
+    mcp_connections: 'id,user_id,spaceship_id,name,server_url,transport,auth_type,available_tools,enabled_tools,status,last_error,last_error_at,catalog_id,created_at,updated_at',
+  };
+
   function db(table) {
+    const columns = COLUMNS[table] || '*';
     return {
       async list(filters = {}) {
         const c = client();
         if (!c) return [];
         return _retry(async () => {
-          let q = c.from(table).select('*');
+          let q = c.from(table).select(columns);
           // Reserved filter keys
           const reserved = new Set(['orderBy', 'asc', 'limit']);
           // Map userId → user_id for convenience, then apply all other filters as eq()
@@ -270,7 +277,7 @@ const SB = (() => {
         const c = client();
         if (!c) return null;
         return _retry(async () => {
-          const { data, error } = await c.from(table).select('*').eq('id', id).single();
+          const { data, error } = await c.from(table).select(columns).eq('id', id).single();
           if (error) throw error;
           return data;
         });
@@ -280,7 +287,7 @@ const SB = (() => {
         const c = client();
         if (!c) return null;
         return _retry(async () => {
-          const { data, error } = await c.from(table).insert(row).select().single();
+          const { data, error } = await c.from(table).insert(row).select(columns).single();
           if (error) throw error;
           return data;
         });
@@ -290,7 +297,7 @@ const SB = (() => {
         const c = client();
         if (!c) return null;
         return _retry(async () => {
-          const { data, error } = await c.from(table).update(changes).eq('id', id).select().single();
+          const { data, error } = await c.from(table).update(changes).eq('id', id).select(columns).single();
           if (error) throw error;
           return data;
         });

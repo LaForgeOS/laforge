@@ -63,7 +63,9 @@ const TokenConfig = (() => {
      high / max. Mirrors the levels in nice-ai's _shared/effort.ts. Thinking
      is charged as output, so a level has no price of its own: higher effort
      costs more by thinking longer. `default` is the level the model runs at
-     when none is chosen (its provider's default; null when it doesn't say).
+     when none is chosen: its provider's default (null when it doesn't say),
+     or the low nice-ai sends Kimi and Mistral Large 4, which at their own
+     can spend the whole reply thinking.
      Max runs only on a streamed reply (nice-ai runs it as High otherwise). */
   const LMH = ['low', 'medium', 'high'];
   const EFFORT = {
@@ -79,9 +81,9 @@ const TokenConfig = (() => {
     'grok-4-3':          { default: 'high',   levels: [...LMH, 'max'] },
     'gpt-oss-120b':      { default: null,     levels: LMH },
     'deepseek-v4-flash': { default: 'high',   levels: ['low', 'high', 'max'] },
-    'kimi-k2-6':         { default: 'max',    levels: ['low', 'high', 'max'] },
+    'kimi-k2-6':         { default: 'low',    levels: ['low', 'high', 'max'] },
     'nemotron-3-super':  { default: 'high',   levels: LMH },
-    'mistral-large-4':   { default: 'high',   levels: LMH },
+    'mistral-large-4':   { default: 'low',    levels: LMH },
     'mistral-small-4':   { default: null,     levels: ['low', 'high'] },
   };
   const EFFORT_LEVELS = ['low', 'medium', 'high', 'max'];
@@ -166,8 +168,8 @@ const TokenConfig = (() => {
   const REPLY_ALLOWANCE_TOKENS = 1000;
   /* A short message, for "about $0.0003 a short message" in the menus. */
   const SHORT_MESSAGE = { input: 100, output: 300 };
-  /* Above this a send shows its estimate first ("About $0.08 for this
-     message"), and Code asks before a step. 5¢ (Ben, 2026-12-04). */
+  /* Above this Code asks before a step, and the chat before a retry or a
+     send with connectors on. 5¢ (Ben, 2026-12-04). */
   const ESTIMATE_LINE_MICROS = 50_000;
 
   function _partTokens(p) {

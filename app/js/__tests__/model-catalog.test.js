@@ -45,6 +45,15 @@ describe('ModelCatalog.MODEL_CATALOG — shape', () => {
     }
   });
 
+  it('describes each model as its maker does now', () => {
+    // A size in the words is the size the context meter goes by.
+    const sized = MODEL_CATALOG.map(m => [m, /(\d+)([KM]) (?:token )?context/.exec(m.desc)]).filter(([, said]) => said);
+    expect(sized.length).toBeGreaterThan(1);
+    for (const [m, [, n, unit]] of sized) expect(Math.abs(Number(n) * (unit === 'M' ? 1e6 : 1e3) / m.context - 1), m.id).toBeLessThan(0.1);
+    // OpenAI's page gives that name to GPT-6.3 Astra.
+    expect(getById('gpt-5-4-pro').desc).not.toMatch(/flagship/i);
+  });
+
   it('has unique model ids', () => {
     const ids = MODEL_CATALOG.map(m => m.id);
     expect(new Set(ids).size).toBe(ids.length);

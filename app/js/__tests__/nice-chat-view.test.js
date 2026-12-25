@@ -2409,6 +2409,23 @@ describe('NiceChatView effort', () => {
     expect(ChatStore.messages(ChatStore.chats()[0].id).at(-1)).toMatchObject({ costMicros: 3500, tokensIn: 2100, tokensOut: 500, model: 'claude-4-6-sonnet' });
   });
 
+  it('says under a reply that another model answered, and why', async () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    const line = async (said, ...calls) => {
+      replies = [{ text: 'Hi', done: true, calls }];
+      type(said);
+      send();
+      await flush();
+      return ([...el.querySelectorAll('.nc-msg-assistant')].at(-1).querySelector('.nc-instead') || {}).textContent;
+    };
+    expect(await line('Hello', { model: 'grok-4-3' }, { model: 'gemini-2-5-flash', downgraded: false })).toBe('Grok 4.3 was unavailable, so Gemini 2.5 Flash answered.');
+    // Not when the picked model answered, nor when credit ran out: that is
+    // said by itself (Subscription.handleDowngrade).
+    expect(await line('Again', { model: 'grok-4-3', downgraded: false })).toBeUndefined();
+    expect(await line('Once more', { model: 'gemini-2-5-flash', downgraded: true })).toBeUndefined();
+  });
+
   it('sends no level until one is picked', async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
@@ -2638,6 +2655,9 @@ describe('NiceChatView effort', () => {
     send();
     await flush();
     expect(ChatStore.messages(c.id)[5]).toMatchObject({ status: 'error', costMicros: 4200, tokensIn: 300, tokensOut: 220 });
+    const cost = [...el.querySelectorAll('.nc-msg-assistant')].at(-1).querySelector('.nc-cost');
+    expect(cost.textContent).toBe('520 tokens · 300 in · 220 out');
+    expect(cost.title).toBe('$0.0042 from your credit');
   });
 
   it('shows what a stopped reply cost, once its call comes back, and never on a retry that took its place', async () => {
@@ -4140,6 +4160,27 @@ describe('NiceChatView, connectors', () => {
     expect(ask).toHaveBeenCalledTimes(2);
     expect(calls).toHaveLength(2);
     expect(calls[1].prompt).toBe('Hi again');
+  });
+
+  it('blames the tool descriptions only when they are most of a step, and never asks before a picture', async () => {
+    localStorage.setItem('nice-chat-model', 'gpt-5-4-pro');
+    const ask = vi.fn(async () => false);
+    globalThis.Confirm = { ask };
+    onTestFinished(() => { delete globalThis.Confirm; });
+    const c = ChatStore.createChat({ model: 'gpt-5-4-pro' });
+    ChatStore.setChatConnectors(c.id, ['c-gmail']);
+    mount('/chat/' + c.id, { id: c.id });
+    // Two small tools on a dear model: the reply is what costs.
+    type('Hi');
+    send();
+    await flush();
+    expect(ask.mock.calls[0][0].message).toMatch(/^Each step costs about \$0\.\d+\. A reply that uses its tools often takes two or three steps\.$/);
+    // A picture uses no tools.
+    ChatStore.setChatImage(c.id, true);
+    send();
+    await flush();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('#nc-input').value).toBe('');
   });
 
   it('shows what each tool did, and asks before one that changes something', async () => {

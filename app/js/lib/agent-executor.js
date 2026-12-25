@@ -447,6 +447,8 @@ const AgentExecutor = (() => {
           { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped, needsTools: opts && opts.needsTools }
         );
       } catch (err) {
+        // A reply that broke after it was charged for is one of the calls.
+        if (err && err.cost) calls.push({ model: err.answeredBy, downgraded: false, cost: err.cost });
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         // The calls before this one were made (and charged): they go back too.
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), calls };
@@ -1272,10 +1274,11 @@ const AgentExecutor = (() => {
         // body.error can be a nested object ({message, code, details}) when an
         // upstream provider error gets forwarded as-is. `new Error(obj)` would
         // coerce that to literal '[object Object]' — flatten it first.
-        throw new Error(_coerceErrorMessage(body && body.error)
+        const failed = new Error(_coerceErrorMessage(body && body.error)
           || (typeof error === 'string' ? error : null)
           || _coerceErrorMessage(error && error.message)
           || 'Edge function error');
+        throw error.cost ? Object.assign(failed, { cost: error.cost, answeredBy: prevModel }) : failed;
       }
       if (!data || data.error) throw new Error(data?.error || 'Empty response');
 
@@ -1419,6 +1422,9 @@ const AgentExecutor = (() => {
   // After Stop, how long to look for the charge nice-ai writes when it
   // settles the stopped reply (ms between reads, about 4.5s in all).
   const SETTLE_WAITS = [300, 500, 800, 1200, 1700];
+  // The longest a reply whose connection broke waits for that charge before
+  // the user hears that it broke.
+  const BROKE_WAIT_MS = 1000;
 
   /* What a stopped reply in dollars was charged: the charge row nice-ai
      writes for its hold (named in the stream's meta event) once the stream
@@ -1484,8 +1490,9 @@ const AgentExecutor = (() => {
     const stopTimer = shouldStop ? setInterval(() => {
       if (!stopped && ((firstDone && (sawEvent || !buf)) || Date.now() - t0 > FIRST_READ_MS) && shouldStop()) { stopped = true; reader.cancel().catch(() => {}); }
     }, 250) : null;
-    const final = (message) => ({ data: null, error: { message, final: true } });
-    let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null;
+    // It says what the reply was charged: the provider bills what it read.
+    const final = (message) => ({ data: null, error: { message, final: true, ...(meta.cost ? { cost: meta.cost } : {}) } });
+    let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null, broke = false;
     const meta = {};
     const handle = (raw) => {
       let event = 'message', data = '';
@@ -1554,25 +1561,23 @@ const AgentExecutor = (() => {
       // (its meta), and Stop wins from here.
       if (!stopped && shouldStop && shouldStop()) stopped = true;
     } catch (err) {
-      if (!stopped) failure = failure || (err && err.message) || 'The reply was cut off.';
+      if (!stopped) { failure = failure || (err && err.message) || 'The reply was cut off.'; broke = true; }
     } finally {
       if (stopTimer) clearInterval(stopTimer);
     }
-    if (stopped) {
-      // Stopped by the caller: what arrived, for it to drop or keep. A reply
-      // in dollars is still charged for what it used (nice-ai settles it
-      // when the stream is cut), so read that charge to show it.
-      // A reply moved to the free model (nice-ai's auto_downgrade only ever
-      // moves to it) is priced free; nothing to read.
-      if (!meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
-        const cost = await _settledCost(meta.hold);
-        if (cost) meta.cost = cost;
-      }
-    } else if (failure) {
-      return final(text ? `The reply was cut off: ${failure}` : failure);
-    } else if (!ended && !text) {
-      return final('The model sent back an empty reply.');
+    // Stopped by the caller, or its connection broke: a reply in dollars is
+    // still charged for what it used (nice-ai settles it when the stream is
+    // cut), so read that charge to show it. A reply moved to the free model
+    // (nice-ai's auto_downgrade only ever moves to it) is priced free;
+    // nothing to read.
+    if ((stopped || broke) && !meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
+      const read = _settledCost(meta.hold);
+      const cost = await (stopped ? read : Promise.race([read, new Promise(r => setTimeout(() => r(null), BROKE_WAIT_MS))]));
+      if (cost) meta.cost = cost;
     }
+    if (!stopped && failure) return final(text ? `The reply was cut off: ${failure}` : failure);
+    if (!stopped && !ended && !text) return final('The model sent back an empty reply.');
+    // Stopped or whole: what arrived, for the caller to drop or keep.
     return {
       data: {
         content: [{ type: 'text', text }],

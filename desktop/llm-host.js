@@ -90,14 +90,13 @@ const PROVIDERS = {
   google: { label: 'Google Gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta', sees: () => true },
   xai: { label: 'xAI', kind: 'openai', base: 'https://api.x.ai/v1', chatModel: (id) => !/(image|imagine|embed)/.test(id), sees: (id) => /(vision|grok-4)/.test(id) },
   groq: { label: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', chatModel: (id) => !/(whisper|tts|guard|playai)/.test(id), sees: (id) => /(llama-4|vision)/.test(id) },
-  // The reasoner's thinking has its own rules for tool calls across steps,
-  // which this does not handle yet.
-  deepseek: { label: 'DeepSeek', kind: 'openai', base: 'https://api.deepseek.com', chatModel: (id) => !/reasoner/.test(id), sees: () => false },
+  // The older reasoner's thinking has rules of its own for tool calls across
+  // steps, which this does not handle. The others get theirs back (_kept).
+  deepseek: { label: 'DeepSeek', kind: 'openai', base: 'https://api.deepseek.com', keepsReasoning: true, chatModel: (id) => !/reasoner/.test(id), sees: () => false },
   // The addresses nice-ai and model-watch call. Kimi takes only its
-  // default temperature, so none is sent. The thinking models keep their
-  // reasoning across tool calls, which this does not carry yet.
+  // default temperature, so none is sent.
   moonshot: {
-    label: 'Moonshot (Kimi)', kind: 'openai', base: 'https://api.moonshot.ai/v1', noTemperature: true,
+    label: 'Moonshot (Kimi)', kind: 'openai', base: 'https://api.moonshot.ai/v1', noTemperature: true, keepsReasoning: true,
     chatModel: (id) => !/thinking/.test(id), sees: (id) => /vision/.test(id),
   },
   // NVIDIA's catalog lists embedding, reranking, safety, speech, code
@@ -741,6 +740,38 @@ const _maxOut = (p, model, body) => body.max_tokens || (p.custom ? undefined : _
 // OpenAI's chat endpoint refuses function tools alongside reasoning on these
 // (nice-ai's OPENAI_TOOLS_WITHOUT_REASONING): their tool calls go without it.
 const OPENAI_TOOLS_WITHOUT_REASONING = /^gpt-6(-luna|\.1-terra)(-|$)/;
+// Its other newer models think with their tools, and Astra and Sol can't do
+// without: their steps go to the Responses API, where OpenAI takes both.
+const _toolsOnResponses = (p, model, body) => p.id === 'openai' && Array.isArray(body.tools) && body.tools.length > 0
+  && /^gpt-(5\.[4-9]|[6-9]|\d\d)/.test(model) && !OPENAI_TOOLS_WITHOUT_REASONING.test(model);
+
+/* The reasoning behind a tool call, which some models need back with the
+   call's result: DeepSeek refuses the next step without it, Kimi and OpenAI
+   ask for it. It rides on the turn's first call as its `signature`, as
+   Gemini's does, marked with the key and the model it belongs to: no other
+   model gets it, nor this one on the user's credit. */
+const _mark = (p, model) => 'byo:' + p.id + ':' + model + '|';
+const _keep = (p, model, reasoning) => (typeof reasoning === 'string' && reasoning ? { signature: _mark(p, model) + reasoning } : {});
+function _kept(p, model, parts) {
+  const call = parts.find(x => x.type === 'tool_use') || {};
+  const mark = _mark(p, model);
+  return typeof call.signature === 'string' && call.signature.startsWith(mark) ? call.signature.slice(mark.length) : '';
+}
+
+/** A tool call whose arguments came as text, as the app's own tool_use part. */
+function _toolCall(id, name, raw) {
+  // A reply cut off part-way leaves text that is not JSON; running the tool
+  // with nothing in its place would do the wrong thing quietly, so the call
+  // is marked and its caller answers the model with an error instead
+  // (bad_input holds what did arrive). A call with no arguments at all is
+  // whole: a tool that takes none.
+  let input, bad = null;
+  try {
+    input = JSON.parse(raw == null || raw === '' ? '{}' : raw);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) { input = {}; bad = String(raw); }
+  } catch { input = {}; bad = String(raw); }
+  return { type: 'tool_use', id, name, input, ...(bad !== null ? { bad_input: bad.slice(0, 200) } : {}) };
+}
 
 function _openaiBody(p, model, body, { streamed = false } = {}) {
   const { system, messages } = _splitSystem(body.messages);
@@ -754,7 +785,8 @@ function _openaiBody(p, model, body, { streamed = false } = {}) {
         id: x.id, type: 'function', function: { name: x.name, arguments: JSON.stringify(x.input || {}) },
       }));
       if (!text && !calls.length) continue;
-      out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
+      const reasoning = p.keepsReasoning ? _kept(p, model, parts) : '';
+      out.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}), ...(reasoning ? { reasoning_content: reasoning } : {}) });
       continue;
     }
     // A user turn: tool results go first as their own messages, then the rest.
@@ -786,29 +818,77 @@ function _openaiBody(p, model, body, { streamed = false } = {}) {
   return req;
 }
 
-function _openaiReply(r) {
+function _openaiReply(r, p, model) {
   const choice = (r.choices || [])[0] || {};
   const msg = choice.message || {};
   const content = [];
   if (typeof msg.content === 'string' && msg.content) content.push({ type: 'text', text: msg.content });
   (msg.tool_calls || []).forEach((c, i) => {
     if (!c || !c.function) return;
-    // Arguments come as text. A reply cut off part-way leaves text that is
-    // not JSON; running the tool with nothing in its place would do the
-    // wrong thing quietly, so the call is marked and its caller answers the
-    // model with an error instead (bad_input holds what did arrive).
-    let input = {}, bad = null;
-    const raw = c.function.arguments;
-    try {
-      input = JSON.parse(raw == null || raw === '' ? '{}' : raw);
-      if (!input || typeof input !== 'object' || Array.isArray(input)) { input = {}; bad = String(raw); }
-    } catch { input = {}; bad = String(raw); }
-    content.push({ type: 'tool_use', id: c.id || 'call_' + i, name: c.function.name, input, ...(bad !== null ? { bad_input: bad.slice(0, 200) } : {}) });
+    content.push({ ..._toolCall(c.id || 'call_' + i, c.function.name, c.function.arguments), ...(i === 0 && p && p.keepsReasoning ? _keep(p, model, msg.reasoning_content) : {}) });
   });
   const hasCalls = content.some(x => x.type === 'tool_use');
   const stop = hasCalls ? 'tool_use' : choice.finish_reason === 'length' ? 'max_tokens' : 'end_turn';
   const u = r.usage || {};
   return { content, stop_reason: stop, usage: { input_tokens: u.prompt_tokens || 0, output_tokens: u.completion_tokens || 0 }, model: r.model };
+}
+
+/* ── OpenAI's Responses API, for a step with tools ── */
+
+function _responsesBody(p, model, body) {
+  const { system, messages } = _splitSystem(body.messages);
+  const input = [];
+  for (const m of messages) {
+    const parts = _parts(m.content);
+    if (m.role === 'assistant') {
+      try { input.push(...JSON.parse(_kept(p, model, parts) || '[]')); } catch { /* cut short when the session was saved */ }
+      const text = parts.filter(x => x.type === 'text').map(x => x.text).join('\n');
+      if (text) input.push({ role: 'assistant', content: text });
+      for (const x of parts) if (x.type === 'tool_use') input.push({ type: 'function_call', call_id: x.id, name: x.name, arguments: JSON.stringify(x.input || {}) });
+      continue;
+    }
+    for (const x of parts) if (x.type === 'tool_result') input.push({ type: 'function_call_output', call_id: x.tool_use_id, output: _resultText(x.content) });
+    const rest = _responsesParts(parts.filter(x => x.type !== 'tool_result'));
+    if (rest.length) input.push({ role: 'user', content: rest });
+  }
+  const effort = _effortValue('openai', _level(body));
+  return {
+    // Not kept at OpenAI: each step sends the conversation, as on the chat endpoint.
+    model, input, store: false, max_output_tokens: _maxOut(p, model, body),
+    ...(system ? { instructions: system } : {}),
+    ...(effort ? { reasoning: { effort } } : {}),
+    // Not strict: a connector's own schema rarely meets strict mode's rules.
+    tools: body.tools.map(t => ({ type: 'function', name: t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} }, strict: false })),
+  };
+}
+
+const _responsesParts = (parts) => parts.map(x => {
+  if (x.type === 'text') return x.text ? { type: 'input_text', text: x.text } : null;
+  if (x.type === 'tool_result') return { type: 'input_text', text: _resultText(x.content) };
+  if (x.type === 'image_url' && x.image_url && x.image_url.url) return { type: 'input_image', image_url: x.image_url.url };
+  return { type: 'input_text', text: _leftOut(x).text };
+}).filter(Boolean);
+
+function _responsesReply(r, p, model) {
+  if (r.status === 'failed') fail('EPROVIDER', p.label + ' could not answer' + (r.error && r.error.message ? ': ' + String(r.error.message).slice(0, ERROR_MAX_CHARS) : '.'));
+  const items = (Array.isArray(r.output) ? r.output : []).filter(Boolean);
+  const thought = items.filter(x => x.type === 'reasoning' && x.encrypted_content);
+  const content = [];
+  let kept = thought.length ? _keep(p, model, JSON.stringify(thought)) : {};
+  for (const item of items) {
+    if (item.type === 'message') {
+      for (const c of Array.isArray(item.content) ? item.content : []) {
+        const text = c && (c.type === 'output_text' ? c.text : c.type === 'refusal' ? c.refusal : '');
+        if (text) content.push({ type: 'text', text });
+      }
+    } else if (item.type === 'function_call') {
+      content.push({ ..._toolCall(item.call_id, item.name, item.arguments), ...kept });
+      kept = {};
+    }
+  }
+  const stop = content.some(x => x.type === 'tool_use') ? 'tool_use' : r.status === 'incomplete' ? 'max_tokens' : 'end_turn';
+  const u = r.usage || {};
+  return { content, stop_reason: stop, usage: { input_tokens: u.input_tokens || 0, output_tokens: u.output_tokens || 0 }, model: r.model || model };
 }
 
 function _geminiBody(body, model, { streamed = false } = {}) {
@@ -821,7 +901,10 @@ function _geminiBody(body, model, { streamed = false } = {}) {
       if (p.type === 'text') return p.text ? { text: p.text } : null;
       if (p.type === 'tool_use') {
         names.set(p.id, p.name);
-        return { functionCall: { name: p.name, args: p.input || {} }, ...(p.signature ? { thoughtSignature: p.signature } : {}) };
+        // A call a model made on the user's credit may carry that model's own
+        // ("<model>|…"), which Google would refuse the request for.
+        const own = p.signature && !String(p.signature).includes('|');
+        return { functionCall: { name: p.name, args: p.input || {} }, ...(own ? { thoughtSignature: p.signature } : {}) };
       }
       if (p.type === 'tool_result') {
         return { functionResponse: { name: p.name || names.get(p.tool_use_id) || 'tool', response: { content: _resultText(p.content) } } };
@@ -961,12 +1044,7 @@ async function _searchResponses(fetchFn, p, auth, model, body) {
       if (t) input.push({ role: 'assistant', content: t });
       continue;
     }
-    const c = parts.map(x => {
-      if (x.type === 'text') return x.text ? { type: 'input_text', text: x.text } : null;
-      if (x.type === 'tool_result') return { type: 'input_text', text: _resultText(x.content) };
-      if (x.type === 'image_url' && x.image_url && x.image_url.url) return { type: 'input_image', image_url: x.image_url.url };
-      return { type: 'input_text', text: _leftOut(x).text };
-    }).filter(Boolean);
+    const c = _responsesParts(parts);
     if (c.length) input.push({ role: 'user', content: c });
   }
   const r = await _request(fetchFn, p.base + '/responses', { ...auth, body: { model, input, tools: [{ type: 'web_search' }], max_output_tokens: _maxOut(p, model, body) } });
@@ -1095,7 +1173,10 @@ async function _plainChat(fetchFn, p, auth, model, body) {
     const url = p.base + '/models/' + encodeURIComponent(model) + ':generateContent';
     return _geminiReply(await _request(fetchFn, url, { ...auth, body: _geminiBody(body, model) }), model);
   }
-  return _openaiReply(await _request(fetchFn, p.base + '/chat/completions', { ...auth, body: _openaiBody(p, model, body) }));
+  if (_toolsOnResponses(p, model, body)) {
+    return _responsesReply(await _request(fetchFn, p.base + '/responses', { ...auth, body: _responsesBody(p, model, body) }), p, model);
+  }
+  return _openaiReply(await _request(fetchFn, p.base + '/chat/completions', { ...auth, body: _openaiBody(p, model, body) }), p, model);
 }
 
 /* ── Streaming ─────────────────────────────────────────────────────── */

@@ -89,9 +89,9 @@ describe('ContextMeter levels and words', () => {
 });
 
 describe('the catalog windows', () => {
-  it("gives every model a window but Nemotron, whose hosted one NVIDIA doesn't state", () => {
+  it('gives every model a window', () => {
     const missing = ModelCatalog.MODEL_CATALOG.filter(m => !(m.context > 0)).map(m => m.id);
-    expect(missing).toEqual(['nemotron-3-super']);
+    expect(missing).toEqual([]);
     expect(ContextMeter.windowFor('gpt-5-mini')).toBe(922000);
     expect(ContextMeter.windowFor('claude-4-7-opus')).toBe(1000000);
   });

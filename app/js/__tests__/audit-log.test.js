@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi, onTestFinished } from 'vitest';
 
 // AuditLog is loaded globally by setup.js
 
@@ -88,6 +88,17 @@ describe('AuditLog', () => {
     expect(entries[0]).toHaveProperty('id');
     expect(entries[0]).toHaveProperty('timestamp');
     expect(new Date(entries[0].timestamp).getTime()).toBeGreaterThan(0);
+  });
+
+  it('keeps the pages opened on the device, and sends a sign-in to the account', () => {
+    const sent = [];
+    vi.stubGlobal('SB', { isReady: () => true, db: () => ({ create: async (row) => { sent.push(row); } }) });
+    State.set('user', { id: 'u1' });
+    onTestFinished(() => { vi.unstubAllGlobals(); State.set('user', null); });
+    AuditLog.log('navigation', { path: '/usage', description: 'Navigated to Usage' });
+    AuditLog.log('auth', { description: 'Signed in' });
+    expect(AuditLog.count()).toBe(2);
+    expect(sent.map(r => [r.user_id, r.type, r.description])).toEqual([['u1', 'auth', 'Signed in']]);
   });
 
   it('goes without a line when the storage is full, and never throws', () => {
