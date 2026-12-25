@@ -37,7 +37,21 @@ const Keyboard = (() => {
   const _covered = (at) => !!at.closest?.('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog')
     || [...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(n => n.getClientRects().length);
 
+  /* Code or a table too big for its place is a stop for Tab, where the arrow
+     keys slide it. Chrome sees to that by itself, Safari doesn't. Asked at
+     each Tab: what fits needs no stop. */
+  function _stopAtWide() {
+    document.querySelectorAll('.monitor-code-block, .nc-step-out, .monitor-table-wrap, .docs-table').forEach((box) => {
+      const slides = box.scrollWidth - box.clientWidth > 1 || box.scrollHeight - box.clientHeight > 1;
+      if (slides === box.hasAttribute('tabindex')) return;
+      const is = { tabindex: 0, role: 'group', 'aria-label': box.matches('pre') ? 'Code' : 'Table' };
+      for (const k in is) slides ? box.setAttribute(k, is[k]) : box.removeAttribute(k);
+    });
+  }
+
   function _handleKey(e) {
+    if (e.key === 'Tab') _stopAtWide();
+
     // Cmd/Ctrl+Shift+O → new chat (Claude/ChatGPT convention)
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
       e.preventDefault();
