@@ -252,6 +252,12 @@ describe('WalletView', () => {
       expect(el.querySelector('#wallet-task-usd').textContent).toBe('No credit used');
     });
 
+    it('promises no estimate the chat does not show', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      const note = el.querySelector('.wallet-task-pick').parentNode.querySelector('.wallet-note').textContent;
+      expect(note).toBe('About, from typical token counts: a reply is charged for what it really uses, thinking included. Code asks before a step over 5¢.');
+    });
+
     it('lists every model with its price per 1M tokens, cheapest first', async () => {
       const { el } = await mountView(WalletView, { state: { token_balance: BAL() } });
       const rows = [...el.querySelectorAll('.wallet-price-row')];

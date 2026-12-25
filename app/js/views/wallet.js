@@ -167,7 +167,7 @@ const WalletView = (() => {
               <select id="wallet-task-kind" aria-label="Task">${TASKS.map((t, i) => `<option value="${i}">${_esc(t[0])}</option>`).join('')}</select>
             </div>
             <div class="wallet-task-out"><span class="wallet-big" id="wallet-task-cost"></span> <span class="wallet-label" id="wallet-task-usd"></span></div>
-            <p class="wallet-note">About, from typical token counts: a reply is charged for what it really uses, thinking included. The chat shows its estimate before a message over 5¢ goes, and Code asks before a step over 5¢.</p>
+            <p class="wallet-note">About, from typical token counts: a reply is charged for what it really uses, thinking included. Code asks before a step over 5¢.</p>
           </div>
         </section>
 

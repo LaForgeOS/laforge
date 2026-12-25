@@ -168,8 +168,8 @@ const TokenConfig = (() => {
   const REPLY_ALLOWANCE_TOKENS = 1000;
   /* A short message, for "about $0.0003 a short message" in the menus. */
   const SHORT_MESSAGE = { input: 100, output: 300 };
-  /* Above this a send shows its estimate first ("About $0.08 for this
-     message"), and Code asks before a step. 5¢ (Ben, 2026-12-04). */
+  /* Above this Code asks before a step, and the chat before a retry or a
+     send with connectors on. 5¢ (Ben, 2026-12-04). */
   const ESTIMATE_LINE_MICROS = 50_000;
 
   function _partTokens(p) {
