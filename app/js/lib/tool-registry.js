@@ -83,13 +83,12 @@ const ToolRegistry = (() => {
       `hints` is what its server says of it: MCP's readOnlyHint and destructiveHint. */
   function isSideEffect(nameOrId, hints) {
     if (!nameOrId || typeof nameOrId !== 'string') return false;
-    const normalized = nameOrId.toLowerCase();
-    if (SIDE_EFFECT_PATTERNS.some(p => normalized.includes(p))) return true;
-    // A connector's tool is judged by the words of its own name.
+    // A connector's tool is judged by the whole words of its own name
+    // ("disputes" holds a "put"), with or without re-, un- or over- before them.
     const mcp = nameOrId.startsWith('mcp:');
     const words = nameWords(mcp ? nameOrId.split(':').slice(2).join(':') : nameOrId);
-    if (words.some(w => WRITE_WORDS.has(w))) return true;
-    if (!mcp) return false;
+    if (words.some(w => WRITE_WORDS.has(w) || WRITE_WORDS.has(w.replace(/^(re|un|over)/, '')))) return true;
+    if (!mcp) return SIDE_EFFECT_PATTERNS.some(p => nameOrId.toLowerCase().includes(p));
     const { readOnlyHint, destructiveHint } = hints || {};
     if (readOnlyHint === false || destructiveHint === true) return true;
     return readOnlyHint !== true && !words.some(w => READ_WORDS.has(w));
