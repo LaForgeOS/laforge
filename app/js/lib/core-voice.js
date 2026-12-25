@@ -38,9 +38,11 @@ const CoreVoice = (() => {
   let _endHook = null;
   let _mediaSource = null;
   let _reader = null;
-  // Set once the edge function answers 402 (not enough credit for voice):
-  // no more clips are asked for until the page loads again.
-  let _noCredit = false;
+  // The credit there was when the edge function answered 402 (not enough
+  // for voice): no more clips are asked for until there is more.
+  let _refusedAt = null;
+  const _credit = () => (typeof State !== 'undefined' && typeof TokenConfig !== 'undefined' ? TokenConfig.availableMicros(State.get('token_balance')) : 0);
+  const _noCredit = () => _refusedAt !== null && _credit() <= _refusedAt;
   let _player = null;    // the one element every clip plays through
   let _primed = false;   // whether a tap has given it leave to play
   let _silence = null;   // the address of a moment of silence
@@ -216,7 +218,7 @@ const CoreVoice = (() => {
     if (!text || !tv) { skip('unavailable'); return; }
     // Made on this device: no server, no credit.
     if (_local(tv)) { stop(); return LocalVoice.speak(text, tv, opts); }
-    if (_noCredit) {
+    if (_noCredit()) {
       const spare = _spare(tv);
       if (spare) { stop(); return LocalVoice.speak(text, spare, opts); }
       skip('credit');
@@ -268,12 +270,14 @@ const CoreVoice = (() => {
       // for. Where a voice can be made on the device, this reply and the
       // ones after it are spoken in the theme's free stand-in.
       if (res.status === 402) {
-        _noCredit = true;
+        _refusedAt = _credit();
         const spare = _spare(tv);
         if (typeof Notify !== 'undefined' && Notify.send) {
-          Notify.send({ title: 'Not enough credit for voice', type: 'system', message: spare
+          const said = spare
             ? 'Replies are spoken in a free voice for now. Add credit on the Credit page to hear this theme\'s own.'
-            : 'Add credit on the Credit page to hear replies.' });
+            : 'Add credit on the Credit page to hear replies.';
+          Notify.send({ title: 'Not enough credit for voice', type: 'system',
+            message: typeof Subscription !== 'undefined' && Subscription.creditPage ? Subscription.creditPage(said) : said });
         }
         if (!spare) { fail('credit'); return; }
         if (_abort !== abortCtrl) return;
@@ -456,7 +460,7 @@ const CoreVoice = (() => {
   }
 
   /** Whether the open theme has a voice to speak with. */
-  function canSpeak() { const tv = getConfig(); return !!tv && (_local(tv) ? LocalVoice.supported() : (!_noCredit || !!_spare(tv))); }
+  function canSpeak() { const tv = getConfig(); return !!tv && (_local(tv) ? LocalVoice.supported() : (!_noCredit() || !!_spare(tv))); }
 
   /** Whether the voice in use is made on this device, and so is free. */
   function isLocal() { return _local(getConfig()); }
@@ -465,7 +469,7 @@ const CoreVoice = (() => {
   function canChoose() { return !!themeVoice() && _canLocal(); }
 
   // For tests: as if the page had just loaded.
-  function _reset() { stop(); _player = null; _primed = false; _noCredit = false; }
+  function _reset() { stop(); _player = null; _primed = false; _refusedAt = null; }
 
   return { getConfig, themeVoice, ownVoice, canSpeak, isLocal, canChoose, isSpeaking, speak, stop, prime, _reset };
 })();

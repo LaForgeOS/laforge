@@ -255,6 +255,11 @@ describe('TokenConfig estimates a message', () => {
     expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'text', text: long(10) }, { type: 'image_url', image_url: { url: 'data:' } }] }])).toBe(3 + 1600);
     expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'document', document: { url: 'data:' } }] }])).toBe(3000);
     expect(TokenConfig.estimateInputTokens(null)).toBe(0);
+    // Chinese, Japanese, Korean and emoji: three quarters of a token a letter, wherever they stand.
+    const kana = '日本語のメモ'.repeat(100); // 600 letters
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: kana }])).toBe(450);
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'text', text: kana + long(400) }, { type: 'tool_result', content: '한국어' }] }])).toBe(553);
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: 'Привет, мир!' }])).toBe(3);
   });
 });
 

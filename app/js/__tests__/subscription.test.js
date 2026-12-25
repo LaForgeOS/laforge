@@ -95,6 +95,20 @@ describe('Subscription.handleBillingError', () => {
     expect(Notify.send.mock.calls[0][0].message).toMatch(/free messages for today/);
   });
 
+  it('points someone out of free messages who has credit to a paid model, not to buying more', () => {
+    const body = { code: 'free_limit', error: "You've used your 100 free messages for today. Add credit on the Credit page to keep going with any model, or come back later." };
+    State.set('token_balance', { balance_micros: 24_350_000, held_micros: 0 });
+    try {
+      Subscription.handleBillingError(body);
+      const arg = Notify.send.mock.calls.at(-1)[0];
+      expect(arg.message).toBe("You've used your free messages for today. Pick a paid model to go on with your credit, or come back later.");
+      expect(arg.undo).toBeUndefined();
+      expect(Subscription.creditPage(body.error, body.code)).toBe(arg.message); // the reply says the same
+    } finally { State.set('token_balance', null); }
+    Subscription.handleBillingError(body);
+    expect(Notify.send.mock.calls.at(-1)[0]).toMatchObject({ message: body.error, actionLabel: 'Add credit' });
+  });
+
   it('reads an old plan code from a stale server the same way', () => {
     for (const code of ['insufficient_tokens', 'subscription_required', 'addon_required', 'past_due']) {
       Notify.send.mockClear();
@@ -141,6 +155,50 @@ describe('Subscription.handleBillingError', () => {
     expect(Subscription.handleBillingError({ code: 'addon_required' })).toBe(true);
     expect(Subscription.handleBillingError({ code: 'insufficient_credit' })).toBe(true);
     expect(Subscription.handleBillingError({ code: 'past_due' })).toBe(true);
+  });
+});
+
+// The phone apps sell nothing: Apple and Google allow only their own payment
+// there, and no word that sends people elsewhere to pay.
+describe('Subscription in the phone apps', () => {
+  beforeEach(() => {
+    globalThis.Notify = { send: vi.fn() };
+    vi.stubGlobal('NativeApp', { isApp: () => true });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['This message needs at least $0.01 of credit and you don\'t have that much left. Add credit on the Billing page, or switch to a free model.', 'This message needs at least $0.01 of credit and you don\'t have that much left. Switch to a free model.'],
+    ['You\'ve used your 100 free messages for today. Add credit on the Billing page to keep going with any model, or come back later: each comes back a day after it was sent.', 'You\'ve used your 100 free messages for today. Come back later: each comes back a day after it was sent.'],
+    ['This image needs at least $0.08 of credit and you don\'t have that much left. Add credit on the Billing page.', 'This image needs at least $0.08 of credit and you don\'t have that much left.'],
+    // What a chat says under a reply the credit did not cover (nice-chat.js).
+    ['Your credit ran out part-way through this reply. Add credit for the rest.', 'Your credit ran out part-way through this reply.'],
+    ['Your credit ran out before this reply began. Add credit, or pick a free model.', 'Your credit ran out before this reply began. Pick a free model.'],
+    ['Something else went wrong.', 'Something else went wrong.'],
+  ])('leaves buying out of what the server says: %s', (said, shown) => {
+    expect(Subscription.creditPage(said)).toBe(shown);
+  });
+
+  it('says what ran out, with no button to buy more', () => {
+    Subscription.handleBillingError({ code: 'insufficient_credit' });
+    Subscription.handleBillingError({ code: 'free_limit' });
+    Subscription.handleDowngrade({ from: 'claude-4-6-sonnet' });
+    const sent = Notify.send.mock.calls.map(c => c[0]);
+    expect(sent.map(n => n.message)).toEqual([
+      "You're out of credit. Switch to a free model.",
+      "You've used your free messages for today. Come back later.",
+      "Your balance didn't cover Claude Sonnet 5.5, so a free model answered.",
+    ]);
+    expect(sent.some(n => n.actionLabel || n.undo)).toBe(false);
+  });
+
+  it('starts no checkout', async () => {
+    const invoke = vi.fn(async () => ({ data: { url: 'https://checkout.stripe.com/x' } }));
+    vi.stubGlobal('State', { get: () => ({ id: 'u1' }) });
+    vi.stubGlobal('SB', { isReady: () => true, client: { functions: { invoke } } });
+    vi.stubGlobal('TokenConfig', { validDollars: () => true });
+    expect(await Subscription.buyCredit(25)).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });
 
@@ -481,6 +539,17 @@ describe('Subscription checkout navigation', () => {
     expect(await Subscription.buyCredit(25)).toBe(true);
     expect(invoke).toHaveBeenCalledWith('stripe-tokens', { body: { dollars: 25, mode: 'test' } });
     expect(window.location.href).toBe('https://checkout.stripe.com/c/pay_1');
+    expect(sessionStorage.getItem('nice-bought')).toBe('25'); // UpgradeModal.checkReturn goes by it
+  });
+
+  it('buyCredit() signed out asks for a sign-in, and keeps the amount for after it', async () => {
+    State.set('user', null);
+    globalThis.AuthModal = { open: vi.fn() };
+    try {
+      expect(await Subscription.buyCredit(50)).toBe(false);
+      expect(AuthModal.open).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem('nice-buy')).toBe('50');
+    } finally { delete globalThis.AuthModal; sessionStorage.clear(); }
   });
 
   it('buyCredit() refuses an amount outside $5 to $1,000, or not whole dollars', async () => {

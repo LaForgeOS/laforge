@@ -3213,7 +3213,7 @@ html:not([data-theme]) .app-main,
 .auth-tab.active { color:var(--text); background:color-mix(in srgb, var(--text) 16%, transparent); }
 /* A light theme lifts the chosen side to white instead. */
 :is([data-theme="nice"], [data-theme="office"]) .auth-tab.active { background:#fff; }
-.auth-tab:focus-visible, .auth-submit:focus-visible, :is(.auth-google-btn, .auth-microsoft-btn, .auth-github-btn):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.auth-tab:focus-visible, .auth-submit:focus-visible, :is(.auth-google-btn, .auth-github-btn):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 
 .auth-form { display:flex; flex-direction:column; gap:var(--space-lg); width:100%; }
 .auth-field { display:flex; flex-direction:column; gap:6px; }
@@ -3292,19 +3292,18 @@ html:not([data-theme]) .app-main,
 
 /* Social sign-in buttons: a logo each, side by side */
 .auth-providers { display:flex; gap:8px; }
-.auth-google-btn, .auth-microsoft-btn, .auth-github-btn {
+.auth-google-btn, .auth-github-btn {
   position:relative; display:flex; align-items:center; justify-content:center;
   flex:1; height:var(--auth-h, 40px); padding:0; border:1px solid var(--border); border-radius:999px;
   background:var(--bg-alt); color:var(--text);
   cursor:pointer; transition:border-color .15s, background .15s;
 }
 .auth-google-btn:hover { border-color:var(--accent); background:rgba(255,255,255,.04); }
-.auth-microsoft-btn:hover { border-color:var(--mono, #0078d4); background:color-mix(in srgb, var(--mono, #0078d4) 8%, transparent); }
 .auth-github-btn:hover { border-color:var(--mono, #6e40c9); background:color-mix(in srgb, var(--mono, #6e40c9) 8%, transparent); }
 /* NICE light has no borders, and the box is the page's own colour: the
    buttons take a wash of the text colour so they read as buttons. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn, .auth-github-btn) { background:var(--tint); }
-:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-microsoft-btn, .auth-github-btn):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-github-btn) { background:var(--tint); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) :is(.auth-google-btn, .auth-github-btn):hover { background:color-mix(in srgb, var(--text) 11%, transparent); }
 .auth-divider {
   display:flex; align-items:center; gap:var(--space-md); color:var(--text-muted);
   font-family:var(--font-b); font-size:var(--text-xs); letter-spacing:var(--tracking-normal);
@@ -11156,6 +11155,8 @@ body.preview-active .nice-ai {
   line-height:var(--lh-base);
   margin-bottom:24px;
 }
+/* The phone apps sell no credit, so their guide doesn't tell how (Subscription.canBuy). */
+:is(.native-ios, .native-android) .docs-buy { display:none; }
 .docs-content ul, .docs-content ol {
   font-size:var(--text-base);
   color:var(--prose, var(--text-muted));

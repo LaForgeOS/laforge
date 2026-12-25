@@ -1243,6 +1243,32 @@ describe('AgentExecutor', () => {
       globalThis.SB = _SBsave;
     });
 
+    it('renews a sign-in the server no longer takes and asks again, once', async () => {
+      const kept = globalThis.SB;
+      onTestFinished(() => { globalThis.SB = kept; });
+      const refused = { data: null, error: { context: { status: 401, json: async () => ({ error: 'Unauthorized' }) }, message: 'x' } };
+      const answers = [refused, { data: { content: 'Here.', stop_reason: 'end_turn' }, error: null }];
+      const invoke = vi.fn(async () => answers.shift() || refused);
+      const refreshSession = vi.fn(async () => ({ data: {}, error: null }));
+      const signOut = vi.fn(async () => ({ error: null }));
+      globalThis.SB = { functions: { invoke }, client: { auth: { refreshSession, signOut } } };
+      const ask = () => AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'gemini-2-5-flash' } }, { tools: [], maxSteps: 1 }).send('hi');
+      expect(await ask()).toMatchObject({ text: 'Here.', done: true });
+      expect(refreshSession).toHaveBeenCalledTimes(1);
+      expect(invoke).toHaveBeenCalledTimes(2);
+      // The line is down, so nobody can say: signed in still.
+      refreshSession.mockResolvedValue({ data: {}, error: { name: 'AuthRetryableFetchError', status: 0, message: 'Failed to fetch' } });
+      expect((await ask()).error).toBe(true);
+      expect(signOut).not.toHaveBeenCalled();
+      // It is over: said in words, not asked again, and gone here too.
+      refreshSession.mockResolvedValue({ data: {}, error: { status: 400, message: 'Refresh Token Not Found' } });
+      const over = await ask();
+      expect(over.error).toBe(true);
+      expect(over.text).toBe('Error: Your sign-in has ended. Sign in again, then press Retry.');
+      expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+      expect(invoke).toHaveBeenCalledTimes(4);
+    });
+
     it('stops before the next tool and model call once shouldStop says so', async () => {
       _scriptedResponses.push({
         content: [

@@ -50,6 +50,7 @@ const VaultView = (() => {
     // Paid models run on the token balance: anyone signed in can switch
     // them on, and each message draws its price (nice-ai checks).
     const signedIn = !!(typeof State !== 'undefined' && State.get('user'));
+    const canBuy = typeof Subscription === 'undefined' || !Subscription.canBuy || Subscription.canBuy();
     const enabled = State.get('enabled_models') || _defaultEnabled();
 
     _drawn = _planKey();
@@ -82,9 +83,9 @@ const VaultView = (() => {
             <!-- Paid: one token balance, cheapest first -->
             <div class="vault-subsection">
               <h4 class="vault-subsection-title" aria-level="2">Uses credit</h4>
-              <p class="vault-subsection-note">${signedIn
-                ? 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. <a href="#/billing">Add credit on the Credit page</a>.'
-                : 'Each reply costs the text tokens it really uses, at the rate on its card, from your credit. Sign in to add credit and switch these on.'} A long conversation or large files send more tokens, and thinking counts like the reply. The arrow over a reply, or Details on a phone, shows the tokens it used.</p>
+              <p class="vault-subsection-note">Each reply costs the text tokens it really uses, at the rate on its card, from your credit.${signedIn
+                ? (canBuy ? ' <a href="#/billing">Add credit on the Credit page</a>.' : '')
+                : ` Sign in to ${canBuy ? 'add credit and ' : ''}switch these on.`} A long conversation or large files send more tokens, and thinking counts like the reply. The arrow over a reply, or Details on a phone, shows the tokens it used.</p>
               <div class="${_view === 'list' ? 'intg-list-container' : 'mcp-catalog-grid'} vault-model-grid">
                 ${_paidModels().map(m => _renderModelCard(m, enabled, signedIn, _view)).join('')}
               </div>

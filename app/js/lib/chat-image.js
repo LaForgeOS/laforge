@@ -37,7 +37,8 @@ const ChatImage = (() => {
     if (status === 402 || b.code === 'insufficient_credit') {
       const why = typeof b.error === 'string' && b.error ? b.error : 'An image costs about $0.08, more than the credit you have left.';
       if (typeof Subscription !== 'undefined' && Subscription.handleBillingError) Subscription.handleBillingError({ code: 'insufficient_credit', error: why });
-      return 'Not enough credit for an image (about $0.08). Add credit on the Credit page.';
+      const said = 'Not enough credit for an image (about $0.08). Add credit on the Credit page.';
+      return typeof Subscription !== 'undefined' && Subscription.creditPage ? Subscription.creditPage(said) : said;
     }
     if (b.reason === 'credit_billing_off') return "Images are billed from credit in dollars, and this account isn't billed that way yet.";
     if (status === 409 || b.code === 'price_changed') return 'An image costs more than expected right now, so none was made. Try again in a moment.';

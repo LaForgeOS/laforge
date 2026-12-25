@@ -20,16 +20,20 @@ const UpgradeModal = (() => {
   function close() {}
 
   /* Back from a purchase: Stripe returns to #/billing?credit=<dollars>
-     (or ?bought=<tokens> from a checkout started before the switch). */
+     (or ?bought=<tokens> from a checkout started before the switch).
+     Anyone can write that address, so the amount is said only in the tab
+     that started the purchase. The desktop app's checkout is in a browser,
+     which knows of none. */
   function checkReturn() {
     const hash = location.hash || '';
     const m = hash.match(/[?&](credit|bought)=(\d+)/);
     if (!m) return;
+    let started = null;
+    try { started = sessionStorage.getItem('nice-bought'); sessionStorage.removeItem('nice-bought'); } catch { /* storage off */ }
     if (typeof Notify !== 'undefined') {
-      const n = Number(m[2]).toLocaleString('en-US');
-      Notify.send(m[1] === 'credit'
-        ? { title: 'Credit on the way', message: `$${n} of credit, with any bonus, will be in your balance in a moment.`, type: 'success' }
-        : { title: 'Credit on the way', message: `What you paid for ${n} tokens will be in your balance in a moment.`, type: 'success' });
+      Notify.send(m[1] === 'credit' && started === m[2]
+        ? { title: 'Credit on the way', message: `$${Number(m[2]).toLocaleString('en-US')} of credit, with any bonus, will be in your balance in a moment.`, type: 'success' }
+        : { title: 'Back from checkout', message: 'What you paid for will be in your balance in a moment.', type: 'info' });
     }
     const cleanHash = hash.replace(/[?&](credit|bought)=\d+/, '').replace(/\?$/, '');
     history.replaceState(null, '', location.pathname + cleanHash);

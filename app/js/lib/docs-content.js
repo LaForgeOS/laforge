@@ -223,17 +223,18 @@
       </ul>
 
       <h2>Paid models</h2>
-      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 model calls a day. A message uses one, or more when the model searches or uses tools, and each comes back a day later. See and add to your credit under <strong>Credit</strong> in the account menu.</p>
+      <p>Each paid model charges a reply for the text tokens it uses, at the rate in its Price column, from your credit. The free models are free for up to 100 model calls a day. A message uses one, or more when the model searches or uses tools, and each comes back a day later. See <span class="docs-buy">and add to </span>your credit under <strong>Credit</strong> in the account menu.</p>
     `; },
 
     get 'tokens'() { return `
       <h1>Pricing</h1>
-      <p class="docs-lead">The paid AI models draw on your credit, in dollars. You add credit when you need it, and it never expires. There are no plans or subscriptions.</p>
+      <p class="docs-lead">The paid AI models draw on your credit, in dollars. <span class="docs-buy">You add credit when you need it, and it never expires. </span>There are no plans or subscriptions.</p>
 
       <h2>What a reply costs</h2>
-      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Credit page, with about what a short message costs. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; a web search adds the search provider's fee. A reply you stop pays for what it wrote.</p>
-      <p>The arrow beside the model's name over a reply opens the tokens it used: the total, then what went in and what came out. Rest the mouse on them for what that came to in dollars. On a phone, both are in Details, under the reply. In Code, the agent calls the model at every step of a task, and each step sends the conversation so far, so steps grow as the task goes on; before a step that would cost more than 5¢, Code shows about what it costs and asks you to continue or stop. You can allow long steps on a model for the rest of a conversation. Scheduled chats have no one to ask: a step your credit can't cover stops the run, with the reason in its result, and isn't charged. A message on a model you can't pay for moves to the free model. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
+      <p>A reply costs the text tokens it really uses: what it sends the model (the chat so far, its text and its files) and what the model writes, thinking included, each at the model's rate. Every model's rate per million tokens is on its card in Models, in the model menus and on the Credit page, with about what a short message costs. These tokens are the model's own count of text, not something you buy. Higher effort makes a model think longer, so it costs more; each web search adds 1 to 3 cents, and a picture is about 8 cents. A reply you stop pays for what it wrote.</p>
+      <p>The arrow beside the model's name over a reply opens the tokens it used: the total, then what went in, what came out and what that came to in dollars. On a phone, they are in Details, under the reply. In Code, the agent calls the model at every step of a task, and each step sends the conversation so far, so steps grow as the task goes on; before a step that would cost more than 5¢, Code shows about what it costs and asks you to continue or stop. You can allow long steps on a model for the rest of a conversation. Scheduled chats have no one to ask: a step your credit can't cover stops the run, with the reason in its result, and isn't charged. A message on a model you can't pay for moves to the free model. The free models (Gemini 3.5 Flash-Lite and Gemma 4) cost nothing.</p>
 
+      <div class="docs-buy">
       <h2>Adding credit</h2>
       <p>On the Credit page, pick any whole amount from $5 to $1,000 with the slider. Bigger amounts come with bonus credit:</p>
       <table>
@@ -244,7 +245,9 @@
           <tr><td>$50 to $1,000</td><td>25%</td><td>$62.50 to $1,250</td></tr>
         </tbody>
       </table>
-      <p>Between those amounts the bonus rises in a straight line. The Credit page shows what an amount buys, what a task costs on each model, and how long your credit lasts at your recent pace. <strong>Usage</strong>, under Credit in the account menu, shows the last 30 days of spending by model.</p>
+      <p>Between those amounts the bonus rises in a straight line.</p>
+      </div>
+      <p>The Credit page shows <span class="docs-buy">what an amount buys, </span>what a task costs on each model, and how long your credit lasts at your recent pace. <strong>Usage</strong>, under Credit in the account menu, shows the last 30 days of spending by model.</p>
     `; },
 
     get 'keyboard'() { return `

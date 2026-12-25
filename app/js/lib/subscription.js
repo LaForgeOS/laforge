@@ -289,10 +289,23 @@ const Subscription = (() => {
     }
   }
 
-  /** The server's messages call the Credit page by its old name, Billing. */
-  function creditPage(text) {
-    return typeof text === 'string' ? text.replace(/\bBilling page\b/g, 'Credit page') : text;
+  /** The phone apps sell no credit: Apple and Google allow only their own
+      payment there, and no word that sends people elsewhere to pay. */
+  function canBuy() { return !(typeof NativeApp !== 'undefined' && NativeApp.isApp()); }
+
+  /** The server's messages call the Credit page by its old name, Billing.
+      And they ask anyone out of free messages to add credit: someone who
+      has some only needs a paid model. Where nothing is sold, what a message
+      says of adding credit is left out: "…, or switch to a free model"
+      stays, as a sentence. */
+  function creditPage(text, code) {
+    if (code === 'free_limit' && _hasCredit()) return "You've used your free messages for today. Pick a paid model to go on with your credit, or come back later.";
+    if (typeof text !== 'string') return text;
+    const said = text.replace(/\bBilling page\b/g, 'Credit page');
+    if (canBuy()) return said;
+    return said.replace(/\bAdd credit\b.*?(?:, or (\w)|\.(?=\s|$))/g, (_, w) => (w ? w.toUpperCase() : '')).trim();
   }
+  const _hasCredit = () => typeof TokenConfig !== 'undefined' && TokenConfig.availableMicros(State.get('token_balance')) > 0;
 
   // The refusals that credit ends (nice-ai's 402s, an older server's too).
   // Any other code, such as a changed price, a two-step code still owed or
@@ -312,16 +325,12 @@ const Subscription = (() => {
     // _shared/free-limit.ts); credit is still the way on.
     const freeLimit = body.code === 'free_limit';
     const title   = freeLimit ? 'Free messages used up' : 'Not enough credit';
-    const message = creditPage(body.error) || (freeLimit
+    const message = creditPage(body.error || (freeLimit
       ? "You've used your free messages for today. Add credit on the Credit page to keep going with any model, or come back later."
-      : "You're out of credit. Add credit on the Credit page, or switch to a free model.");
-    const action  = 'Add credit';
+      : "You're out of credit. Add credit on the Credit page, or switch to a free model."), body.code);
     // Persistent, with a way to act on it: Credit, where credit is added.
-    Notify.send({
-      title, message, type: 'budget_alert', persistent: true,
-      actionLabel: action,
-      undo: () => { if (typeof Router !== 'undefined') Router.navigate('/billing'); },
-    });
+    const add = canBuy() && !(freeLimit && _hasCredit()) ? { actionLabel: 'Add credit', undo: () => { if (typeof Router !== 'undefined') Router.navigate('/billing'); } } : {};
+    Notify.send({ title, message, type: 'budget_alert', persistent: true, ...add });
     return true;
   }
 
@@ -343,7 +352,7 @@ const Subscription = (() => {
     // model instead.
     const name = typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(downgraded.from) : downgraded.from;
     const title = 'Switched to a free model';
-    const message = `Your balance didn't cover ${name}, so a free model answered. Add credit on the Credit page to use ${name} again.`;
+    const message = creditPage(`Your balance didn't cover ${name}, so a free model answered. Add credit on the Credit page to use ${name} again.`);
     Notify.send({ title, message, type: 'budget_alert' });
     return true;
   }
@@ -379,7 +388,7 @@ const Subscription = (() => {
     planId = PLAN_ALIASES[planId] || planId;
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to subscribe.', type: 'warning' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: 'Sign in to subscribe.', type: 'warning' });
       return;
     }
 
@@ -408,7 +417,7 @@ const Subscription = (() => {
   async function setAddon(addonId, enabled) {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to manage add-ons.', type: 'warning' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: 'Sign in to manage add-ons.', type: 'warning' });
       return;
     }
 
@@ -453,7 +462,7 @@ const Subscription = (() => {
   function buyTopUp(topUpId) {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to add credit.', type: 'warning' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: 'Sign in to add credit.', type: 'warning' });
       return;
     }
     const cfg = typeof StripeConfig !== 'undefined' ? StripeConfig.getTopUp(topUpId) : null;
@@ -468,10 +477,13 @@ const Subscription = (() => {
       its volume bonus (TokenConfig.bonusCents). The stripe-tokens function
       prices the purchase itself and returns a Stripe Checkout URL; the
       webhook credits the balance once it's paid. Resolves false when it
-      couldn't start. */
+      couldn't start, or where nothing is sold (canBuy). */
   async function buyCredit(dollars) {
+    if (!canBuy()) return false;
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user) {
+      // Signed in, they come back to Credit with the amount still picked.
+      try { sessionStorage.setItem('nice-buy', String(dollars)); } catch { /* storage off */ }
       if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open();
       else if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in to add credit', message: 'Sign in first, then add credit.', type: 'warning' });
       return false;
@@ -482,6 +494,7 @@ const Subscription = (() => {
     try {
       const { data, error } = await SB.client.functions.invoke('stripe-tokens', { body: { dollars, mode } });
       if (error || !data || !data.url) throw error || new Error('no checkout');
+      try { sessionStorage.setItem('nice-bought', String(dollars)); } catch { /* storage off */ }
       _openPaymentLink(data.url);
       return true;
     } catch {
@@ -502,7 +515,7 @@ const Subscription = (() => {
     const accessToken = session?.data?.session?.access_token;
     if (!accessToken) {
       if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Billing Error', message: 'Sign in first.', type: 'error' });
+        Notify.send({ title: 'Billing error', message: 'Sign in first.', type: 'error' });
       }
       return;
     }
@@ -545,7 +558,7 @@ const Subscription = (() => {
       window.location.href = url;
     } catch (err) {
       if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Billing Error', message: err.message || 'Failed to open billing portal', type: 'error' });
+        Notify.send({ title: 'Billing error', message: err.message || 'Failed to open billing portal', type: 'error' });
       }
     }
   }
@@ -654,6 +667,7 @@ const Subscription = (() => {
     upgradeSpaceship,
     openBillingPortal,
     handleBillingError,
+    canBuy,
     creditPage,
     handleDowngrade,
     paywallEnabled: _paywallEnabled,
