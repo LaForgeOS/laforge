@@ -338,6 +338,22 @@ const TwoStep = (() => {
 
   function onSignOut(fn) { _onSignOut = fn; }
 
+  /** A call our server refused for want of the code: two-step sign-in was
+      turned on somewhere else while the account was in use here. Asks for
+      the code over the page. True when the call can be made again. */
+  async function asked(error) {
+    const res = error && error.context;
+    if (!res || res.status !== 403 || typeof res.clone !== 'function') return false;
+    const body = await res.clone().json().catch(() => null);
+    if (!body || body.code !== 'mfa_required') return false;
+    const { user } = await SB.auth.checkUser();
+    const session = Object.assign({}, await SB.auth.getSession(), { user });
+    if (!user || !needsCode(session)) return !!user;
+    const ok = await ask(session);
+    if (!ok) _onSignOut();
+    return ok;
+  }
+
   function gate(session, event) {
     if (session && session.user && needsCode(session)) {
       if (!_held) { _held = true; _heldSignIn = event === 'SIGNED_IN'; }
@@ -351,7 +367,7 @@ const TwoStep = (() => {
     return { hold: false, event: out };
   }
 
-  return { EVENT, needsCode, gate, onSignOut, dismiss, factor, start, finish, turnOff, openSetup, ask,
+  return { EVENT, needsCode, gate, onSignOut, asked, dismiss, factor, start, finish, turnOff, openSetup, ask,
     recoveryStatus, newCodes, useCode, showCodes,
     _test: { aal: _aal, reset: () => { _held = false; _heldSignIn = false; _onSignOut = () => {}; } } };
 })();

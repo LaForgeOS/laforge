@@ -462,6 +462,20 @@ describe('SB.functions', () => {
     expect(error).toBe('Something broke');
   });
 
+  it('invoke makes the call again once the two-step code it was refused for is given, and not otherwise', async () => {
+    const refusal = { context: { status: 403 } };
+    for (const [given, calls] of [[true, 2], [false, 1]]) {
+      _mockFunctions.invoke.mockReset().mockResolvedValueOnce({ data: null, error: refusal }).mockResolvedValueOnce({ data: 'ok', error: null });
+      globalThis.TwoStep = { asked: vi.fn(async () => given) };
+      const { data, error } = await SB.functions.invoke('mcp-gateway', { body: { a: 1 } });
+      expect(TwoStep.asked).toHaveBeenCalledWith(refusal);
+      expect(_mockFunctions.invoke.mock.calls.map(c => c[1].body)).toEqual(Array(calls).fill({ a: 1 }));
+      expect([data, error]).toEqual(given ? ['ok', null] : [null, refusal]);
+    }
+    _mockFunctions.invoke.mockReset();
+    delete globalThis.TwoStep;
+  });
+
   it('invoke catches exceptions', async () => {
     _mockFunctions.invoke.mockRejectedValue(new Error('Network error'));
     const { data, error } = await SB.functions.invoke('test-fn', {});

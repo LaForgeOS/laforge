@@ -213,6 +213,26 @@ describe('AgentExecutor streaming', () => {
 
 // nice-ai sends a comment line every 15 seconds while a model thinks, so a
 // line with nothing on it is dead. The chat said "Thinking…" for good.
+// Two-step sign-in was turned on somewhere else while this chat was open.
+describe('AgentExecutor streaming, refused for want of the two-step code', () => {
+  const run = async (given) => {
+    seen = [];
+    const refusal = { error: 'Enter your two-step sign-in code first.', code: 'mfa_required' };
+    let n = 0;
+    globalThis.fetch = vi.fn(async () => (n++ ? sse([delta('Hello'), END]) : sse([], { status: 403, json: refusal })));
+    globalThis.TwoStep = { asked: vi.fn(async (e) => e.context.status === 403 && given) };
+    try { return await chat().send('Hi'); } finally { delete globalThis.TwoStep; }
+  };
+  it('goes on with the reply once the code is given', async () => {
+    expect((await run(true)).text).toBe('Hello');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('says what is wanted, asked once, when it is not', async () => {
+    expect(await run(false)).toMatchObject({ error: true, text: 'Error: Enter your two-step sign-in code first.' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('AgentExecutor streaming, gone quiet', () => {
   const held = (first) => {
     const line = { cancelled: false };

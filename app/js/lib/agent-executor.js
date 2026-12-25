@@ -1510,7 +1510,7 @@ const AgentExecutor = (() => {
     }
     return null;
   }
-  async function _invokeStream(body, { onDelta, shouldStop, onMeta } = {}) {
+  async function _invokeStream(body, { onDelta, shouldStop, onMeta } = {}, again = false) {
     let res;
     try {
       const client = SB.client || {};
@@ -1529,7 +1529,11 @@ const AgentExecutor = (() => {
     } catch (err) {
       return { data: null, error: { message: (err && err.message) || 'Network error' } };
     }
-    if (!res.ok) return { data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: res } };
+    if (!res.ok) {
+      const error = { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: res };
+      if (!again && typeof TwoStep !== 'undefined' && await TwoStep.asked(error)) return _invokeStream(body, { onDelta, shouldStop, onMeta }, true);
+      return { data: null, error };
+    }
     if (!res.body || !String(res.headers.get('Content-Type') || '').includes('text/event-stream')) {
       // Answered whole after all: read it as invoke would.
       try { return { data: await res.json(), error: null }; } catch { return { data: null, error: { message: 'Empty response' } }; }

@@ -447,7 +447,9 @@ const SB = (() => {
       const c = client();
       if (!c) return { data: null, error: 'Supabase client not available' };
       try {
-        const { data, error } = await c.functions.invoke(name, { timeout: Utils.CALL_WAIT, ...opts });
+        const call = () => c.functions.invoke(name, { timeout: Utils.CALL_WAIT, ...opts });
+        let { data, error } = await call();
+        if (error && typeof TwoStep !== 'undefined' && await TwoStep.asked(error)) ({ data, error } = await call());
         if (error) return { data: null, error };
         return { data, error: null };
       } catch (err) {
