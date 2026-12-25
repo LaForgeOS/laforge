@@ -11668,7 +11668,7 @@ body.preview-active .nice-ai {
   background:var(--bg-alt); color:var(--text);
   /* The sides take in a phone-on-its-side's safe areas (see PWA SAFE AREAS). */
   padding:6px calc(16px + env(safe-area-inset-right, 0px)) 6px calc(16px + env(safe-area-inset-left, 0px));
-  text-align:center;
+  text-align:center; text-wrap:balance;
   font-size:var(--text-sm); font-family:var(--font-b);
   line-height:var(--lh-base);
   border-bottom:1px solid var(--border);

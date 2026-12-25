@@ -323,7 +323,7 @@ const ChatSync = (() => {
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', 'Sync chats');
     el.innerHTML = `
-      <span>Sync your chats to this device? You can change this later in Settings.</span>
+      <span>Sync your chats to this device?</span>
       <button type="button" class="btn btn-xs btn-primary" data-answer="yes">Sync</button>
       <button type="button" class="btn btn-xs" data-answer="no">Not now</button>`;
     el.addEventListener('click', (e) => {
