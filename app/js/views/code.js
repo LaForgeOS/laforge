@@ -254,14 +254,13 @@ const CodeView = (() => {
   }
 
   // On the website: what Code is in a sentence, and the way to get it. A
-  // phone can't run the desktop app, so there it is paired with a computer.
+  // phone's browser is told the same: only the phone app pairs with a computer.
   function _renderWebNotice(el) {
     el.innerHTML = `
       <div class="code-empty">
         <h1 class="code-empty-title">Code is in the desktop app</h1>
         <p class="code-empty-text">It works in a folder on your computer, and asks before it changes anything.</p>
         <a class="code-empty-go code-empty-get" href="https://laforgeos.com/download" target="_blank" rel="noopener">Get the desktop app</a>
-        <a class="code-empty-go code-empty-pair" href="#/remote">Pair with your computer</a>
       </div>`;
   }
 
