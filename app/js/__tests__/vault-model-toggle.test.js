@@ -65,6 +65,25 @@ describe('VaultView signed out', () => {
   });
 });
 
+describe('VaultView in a list or a grid', () => {
+  it('keeps the keyboard on the view that was picked', async () => {
+    const head = document.createElement('div');
+    document.body.appendChild(head);
+    const had = Router.headActions;
+    Router.headActions = () => head;
+    try {
+      await mount();
+      const list = () => head.querySelector('[data-view="list"]'), grid = () => head.querySelector('[data-view="grid"]');
+      list().focus();
+      list().click();
+      expect(document.activeElement).toBe(list());
+      expect([list(), grid()].map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+      grid().click();
+      expect(document.activeElement).toBe(grid());
+    } finally { Router.headActions = had; }
+  });
+});
+
 describe('VaultView model toggle', () => {
   // The per-model grid renders inside the Advanced section (collapsed/`hidden`
   // by default); listeners bind at render time regardless of visibility, and

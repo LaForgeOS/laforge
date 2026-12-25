@@ -559,7 +559,8 @@ const SettingsView = (() => {
     // Reset
     // Both redraw only if Settings is still the page showing: the question
     // can be answered after the user has gone elsewhere, and the router
-    // draws every page into this same element.
+    // draws every page into this same element. The keyboard stays on the
+    // button, which is a new one then.
     const here = el.querySelector('.settings-wrap');
     const contrastOff = () => {
       document.documentElement.removeAttribute('data-contrast');
@@ -573,6 +574,7 @@ const SettingsView = (() => {
       localStorage.removeItem(Utils.KEYS.settings);
       contrastOff();
       if (here.isConnected) _draw(el);
+      document.getElementById('btn-reset-settings')?.focus();
     });
 
     // Buy Tokens, shortcuts, export — dispatch the registered bus command so
@@ -606,6 +608,7 @@ const SettingsView = (() => {
       if (typeof Theme !== 'undefined' && Theme.init) Theme.init();
       if (typeof Font !== 'undefined' && Font.init) Font.init();
       if (here.isConnected) _draw(el);
+      document.getElementById('btn-clear-cache')?.focus();
     });
 
     // Every other sign-out ends only this device's session. This one ends them

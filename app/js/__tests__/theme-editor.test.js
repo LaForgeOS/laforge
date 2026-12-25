@@ -50,11 +50,12 @@ beforeEach(() => {
   document.body.innerHTML = '<h1 id="app-page-head-title"></h1><div id="acts"></div><div id="view"></div>';
   head = $('#acts'); el = $('#view');
   Router.headActions = () => head;
+  Router.focusPage = vi.fn();
   globalThis.Notify = { toast: vi.fn(), send: vi.fn() };
   globalThis.Confirm = { ask: vi.fn(async () => true) };
   Theme.set('nice-dark');
 });
-afterEach(() => { ThemeEditorView.destroy(); delete Router.headActions; location.hash = ''; });
+afterEach(() => { ThemeEditorView.destroy(); delete Router.headActions; Router.focusPage = () => {}; location.hash = ''; });
 
 describe('Theme Editor', () => {
   it('starts from La Forge, light or dark, and from nothing else', () => {
@@ -120,7 +121,10 @@ describe('Theme Editor', () => {
     type('[data-hex="accent"]', '#aa3300');
     $('[data-reactor="lcars"]').click();
     await nextFrame();
+    $('#te-save').focus();
     $('#te-save').click();
+    // Saved, it can't be pressed again: the keyboard goes to the page.
+    expect(Router.focusPage).toHaveBeenCalledTimes(1);
     expect(mine()).toEqual([{ id, name: 'Harbor', base: 'nice', colors: { accent: '#aa3300' }, fonts: {}, reactor: 'lcars' }]);
     expect(Theme.current()).toBe('nice-dark');
     expect($('#te-save').disabled).toBe(true);
@@ -158,10 +162,12 @@ describe('Theme Editor', () => {
   it('puts it on with Use, and a change to the one in use with Save', async () => {
     const id = begin();
     type('[data-hex="accent"]', '#f2a65a');
+    $('#te-use').focus();
     $('#te-use').click();
     expect(Theme.current()).toBe(id);
     open(id);
     expect($('#te-use').disabled).toBe(true);
+    expect(Router.focusPage).toHaveBeenCalledTimes(1);
     type('[data-hex="accent"]', '#55ccff');
     await nextFrame();
     expect(Theme.getTheme(id).accent).toBe('#f2a65a');

@@ -94,6 +94,8 @@ describe('SettingsView: Clear', () => {
     expect(localStorage.getItem(Utils.KEYS.chats('u1'))).toBe('[{"id":"c1"}]');
     expect(localStorage.getItem(Utils.KEYS.myThemes)).toBe('[{"id":"my-harbor"}]');
     expect(document.getElementById('set-high-contrast').checked).toBe(false);
+    // The page is drawn again, and the keyboard is still on the button.
+    expect(document.activeElement).toBe(document.getElementById('btn-clear-cache'));
   });
 
   it('says what it resets before doing it, and does nothing on Cancel', async () => {
@@ -130,5 +132,6 @@ describe('SettingsView: Reset', () => {
     const asked = Confirm.ask.mock.calls[0][0];
     expect(asked.title + ' ' + asked.message).not.toMatch(/every setting|all settings/i);
     expect(el.querySelector('#btn-reset-settings').closest('.settings-row').textContent).not.toMatch(/all settings/i);
+    expect(document.activeElement).toBe(document.getElementById('btn-reset-settings'));
   });
 });

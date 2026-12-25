@@ -192,10 +192,13 @@ describe('sharing one', () => {
     expect($('#te-share').textContent).toBe('#107 in the libraryTake it out of the library');
     db.library_theme_unshare = () => null;
     db.library_themes_mine = () => [];
+    $('#te-unsend').focus();
     $('#te-unsend').click();
     await tick(12);
     expect(CustomThemes.list()[0].no).toBeUndefined();
     expect($('#te-share').textContent).toBe('Share to the library');
+    // That button is gone: the keyboard is on the one in its place.
+    expect(document.activeElement).toBe($('#te-send'));
   });
 
   it('leaves the library when its maker deletes it, or stays in both', async () => {
@@ -279,6 +282,26 @@ describe('accepting them', () => {
     State.set('user', { id: 'admin', email: 'a@x.test' });
     db.is_admin = () => true;
     db.library_themes_waiting = () => [{ id: 'w1', no: null, made_by: 'Ines', theme: theme('Dusk', { words: 'greeting: Good evening', css: '.menu { color: #fff }' }), sent_at: at }];
+  });
+
+  it('keeps the keyboard on the tab that was pressed', async () => {
+    await open('library');
+    const tab = (k) => el.querySelector(`[data-tab-to="${k}"]`);
+    go.mockImplementationOnce((to) => { expect(to).toBe('#/themes'); ThemesView.destroy(); el.innerHTML = ''; ThemesView.render(el, {}); });
+    tab('yours').focus();
+    tab('yours').click();
+    expect(document.activeElement).toBe(tab('yours'));
+    expect(tab('yours').getAttribute('aria-pressed')).toBe('true');
+    // The library is drawn twice: on its way, and here.
+    go.mockImplementationOnce(() => { ThemesView.destroy(); el.innerHTML = ''; ThemesView.render(el, { tab: 'library' }); });
+    tab('library').focus();
+    tab('library').click();
+    await tick(12);
+    expect(document.activeElement).toBe(tab('library'));
+    // Opened another way, it takes the keyboard from nothing.
+    document.activeElement.blur();
+    await open('library');
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('is offered only to an admin', async () => {

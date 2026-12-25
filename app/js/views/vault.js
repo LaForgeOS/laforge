@@ -501,6 +501,7 @@ const VaultView = (() => {
       if (_view === b.dataset.view) return;
       _view = b.dataset.view;
       render(el);
+      head.querySelector(`.intg-view-toggle [data-view="${_view}"]`)?.focus();
     }));
     el.querySelectorAll('.vault-pay').forEach(group => group.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pay]');

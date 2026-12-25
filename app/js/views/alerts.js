@@ -25,7 +25,6 @@ const AlertsView = (() => {
   }
 
   let _quiet = false; // up while an alert pressed here is marked read
-  const _toPage = () => document.getElementById('app-view')?.focus({ preventScroll: true });
   // Notify has them: undefined until they are read, null when they could not be.
   function _none() {
     const user = State.get('user');
@@ -54,12 +53,12 @@ const AlertsView = (() => {
     document.getElementById('alerts-mark-all')?.addEventListener('click', () => {
       if (typeof Notify !== 'undefined') Notify.markAllRead();
       // The button is gone: the keyboard goes to the page, not to nothing.
-      _toPage();
+      Router.focusPage();
     });
     el.querySelector('#alerts-again')?.addEventListener('click', () => {
       State.set('notifications', undefined);
       Notify.load();
-      _toPage();
+      Router.focusPage();
     });
 
     // A click, Enter or Space opens a long alert in full and marks it read;

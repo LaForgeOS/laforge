@@ -1340,10 +1340,11 @@ const NiceChatView = (() => {
     _repaintKeepingFocus();
   }
   function _closeArtifact() {
+    const a = _artifact;
     _artifact = null;
     _artifactNext = null;
     _sideOpen = false;
-    _repaintKeepingFocus();
+    _repaintKeepingFocus(a && `[data-act="artifact"][data-id="${CSS.escape(a.msgId)}"][data-i="${a.index}"]`);
   }
   const _artifactChanged = () => !!_artifact && _artifact.code !== _artifact.saved;
   // The mark a block with this code needs: longer than any run of it inside,
@@ -1945,6 +1946,9 @@ const NiceChatView = (() => {
 
   /* ── Wiring ── */
   const _touch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // The keyboard to the message box, where the control it was on goes. A
+  // phone or tablet would open its own over the page.
+  const _toBox = () => { if (!_touch()) _el.querySelector('#nc-input')?.focus({ preventScroll: true }); };
   function _wire() {
     const pfile = _el.querySelector('#nc-pfile');
     pfile?.addEventListener('change', () => { const list = [...pfile.files]; pfile.value = ''; _addProjectFiles(list); });
@@ -1979,7 +1983,7 @@ const NiceChatView = (() => {
     const picker = _el.querySelector('#nc-file');
     const more = _el.querySelector('#nc-more');
     more?.addEventListener('click', () => _setMenu(more.getAttribute('aria-expanded') !== 'true'));
-    _el.querySelector('#nc-attach')?.addEventListener('click', () => { _setMenu(false); picker?.click(); });
+    _el.querySelector('#nc-attach')?.addEventListener('click', () => { _setMenu(false); _toBox(); picker?.click(); });
     // Up and down move through the menu.
     _el.querySelector('#nc-menu')?.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -2191,7 +2195,11 @@ const NiceChatView = (() => {
     else if (btn.dataset.act === 'instr-cancel') _editInstructions(false);
     else if (btn.dataset.act === 'instr-save') _saveInstructions();
     else if (btn.dataset.act === 'pfile-add') _el.querySelector('#nc-pfile')?.click();
-    else if (btn.dataset.act === 'pfile-x' && _route && _route.kind === 'project') ChatStore.removeProjectFile(_route.id, btn.dataset.id);
+    else if (btn.dataset.act === 'pfile-x' && _route && _route.kind === 'project') {
+      const all = () => [..._el.querySelectorAll('[data-act="pfile-x"]')], nth = all().indexOf(btn);
+      ChatStore.removeProjectFile(_route.id, btn.dataset.id);
+      (all()[nth] || all()[nth - 1] || _el.querySelector('[data-act="pfile-add"]'))?.focus({ preventScroll: true });
+    }
     else if (btn.dataset.act === 'retry') _retry(_route.id, btn.dataset.id);
     else if (btn.dataset.act === 'temp') _toggleTemp();
     else if (btn.dataset.act === 'connectors') { const more = btn.closest('#nc-menu') && _el.querySelector('#nc-more'); if (more) _setMenu(false); _toggleConnMenu(btn, more || null); }
@@ -2732,10 +2740,13 @@ const NiceChatView = (() => {
       const node = t.content.firstElementChild;
       _drawn.set(node, html);
       if (cur && cur.dataset.id === m.id) {
-        // What was opened on it stays open.
+        // What was opened on it stays open, and the keyboard on its button.
+        // One that has gone (Retry, an edit sent) leaves it to the box.
         if (cur.classList.contains('is-open')) _setAbout(node, true);
         if (cur.querySelector('.nc-sources[open]')) node.querySelector('.nc-sources')?.setAttribute('open', '');
+        const on = document.activeElement, held = cur.contains(on) && on.matches('button, textarea'), at = held && _onButton();
         cur.replaceWith(node);
+        if (held) { const again = at && node.querySelector(at); if (again) again.focus({ preventScroll: true }); else _toBox(); }
       }
       else inner.insertBefore(node, cur || null);
     });
@@ -2757,9 +2768,11 @@ const NiceChatView = (() => {
     _el.querySelector('#nc-thread')?.classList.toggle('is-busy', busy);
     const has = toolbar.querySelector(busy ? '#nc-stop' : '#nc-send');
     if (has) return;
-    toolbar.querySelectorAll('#nc-stop, #nc-voice, #nc-send').forEach(b => b.remove());
+    const old = [...toolbar.querySelectorAll('#nc-stop, #nc-voice, #nc-send')], held = old.includes(document.activeElement);
+    old.forEach(b => b.remove());
     toolbar.insertAdjacentHTML('beforeend', _sendHTML(busy));
     toolbar.querySelector('#nc-stop')?.addEventListener('click', () => _stop(chat.id));
+    if (held) _toBox();
   }
 
   function _paintModel() {
@@ -3426,16 +3439,31 @@ const NiceChatView = (() => {
     if (!side) return;
     // The preview keeps its frame (and what runs in it) through redraws.
     if (_artifact && side.classList.contains('nc-artifact')) return;
-    const typed = _typedAddress();
+    const typed = _typedAddress(), at = _onButton();
     side.outerHTML = _sideHTML();
     if (typeof Resizer !== 'undefined') Resizer.sync(_el);
     _restoreAddress(typed);
+    _backOnButton(at);
   }
 
   // The boxes a redraw rebuilds from what was typed in them: the prompt, a
   // project's instructions and a message being edited.
   const TYPED_BOXES = ['#nc-input', '#nc-instr-text', '.nc-edit-text'];
-  function _repaintKeepingFocus() {
+  // The button the keyboard is on, in words that find it in the page drawn next.
+  function _onButton() {
+    const on = document.activeElement;
+    if (!on || !_el || !_el.contains(on)) return '';
+    if (on.id) return '#' + CSS.escape(on.id);
+    if (!on.dataset.act) return '';
+    return ['act', 'id', 'i'].filter(k => on.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(on.dataset[k])}"]`).join('');
+  }
+  // `next`: the button to go to when that one has gone (a panel's Close).
+  function _backOnButton(at, next) {
+    if (!at || !_el || document.activeElement !== document.body) return;
+    (_el.querySelector(at) || (next && _el.querySelector(next)))?.focus({ preventScroll: true });
+  }
+  function _repaintKeepingFocus(next) {
+    const at = _onButton();
     // The one being typed in keeps its caret and scroll as well as focus:
     // a box rebuilt from HTML has its caret at the start, so the next
     // words typed would land in front of those already there.
@@ -3459,13 +3487,14 @@ const NiceChatView = (() => {
     if (box2) { box2.scrollTop = editing.top; try { box2.setSelectionRange(editing.start, editing.end); } catch {} if (editing.focused) box2.focus({ preventScroll: true }); }
     const ask2 = asking && _el.querySelector('#nc-artifact-ask-text');
     if (ask2) { ask2.value = asking.value; if (asking.focused) ask2.focus({ preventScroll: true }); }
+    _backOnButton(at, next);
   }
 
   function _setSide(open) {
     if (!_el || _route.kind !== 'chat' || _sideOpen === open) return;
     _sideOpen = open;
     if (!open) { _sideLive = false; _artifact = null; }
-    _repaintKeepingFocus();
+    _repaintKeepingFocus('[data-act="side"]');
   }
 
   // Desktop: the user opens the page in the shared browser, or goes back
