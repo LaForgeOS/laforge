@@ -554,14 +554,6 @@ const VaultView = (() => {
         const enabled = { ...(State.get('enabled_models') || _defaultEnabled()), [modelId]: cb.checked };
         State.set('enabled_models', enabled); // _paintSwitches draws it
         try { localStorage.setItem(Utils.KEYS.enabledModels, JSON.stringify(enabled)); } catch {}
-
-        if (typeof Notify !== 'undefined') {
-          Notify.send({
-            title: cb.checked ? 'Model on' : 'Model off',
-            message: `${model.name} is now ${cb.checked ? 'on' : 'off'} in the chat and Code.`,
-            type: 'system',
-          });
-        }
       });
     });
 
