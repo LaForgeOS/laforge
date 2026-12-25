@@ -11245,7 +11245,7 @@ body.preview-active .nice-ai {
 /* Tables. One wider than the page slides in its own box. */
 .docs-table { overflow-x:auto; margin:0 0 24px; }
 /* The models: on a phone their prices and notes stood in columns one word wide. */
-.docs-table table[data-models-table] { min-width:660px; }
+@container docs (max-width:480px) { .docs-table table[data-models-table] { min-width:660px; } }
 .docs-content table {
   width:100%;
   border-collapse:collapse;
