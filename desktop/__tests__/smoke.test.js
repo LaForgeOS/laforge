@@ -3,7 +3,7 @@
  * The release build's start-up check (smoke.js), with the app, the key
  * store and each thing it starts replaced by stand-ins.
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, afterAll } from 'vitest';
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';
@@ -11,6 +11,16 @@ import path from 'path';
 
 const require = createRequire(import.meta.url);
 const Module = require('module');
+
+// The check makes folders of its own in the computer's temp folder. Here
+// that is one of the tests', gone when they are done.
+const before = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP };
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-smoke-test-'));
+for (const k of Object.keys(before)) process.env[k] = temp;
+afterAll(() => {
+  for (const [k, v] of Object.entries(before)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* still in use on Windows */ }
+});
 
 const UP = { title: 'La Forge', desktop: true, platform: process.platform, app: true, scripts: true, view: true };
 

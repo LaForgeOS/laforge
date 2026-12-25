@@ -1,10 +1,14 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import { EventEmitter } from 'events';
+import { spawn } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 const require = createRequire(import.meta.url);
-const { createAutoUpdate, FIRST_CHECK_MS, EVERY_MS, CHECK_TIMEOUT_MS } = require('../auto-update.js');
+const { createAutoUpdate, createPendingInstall, FIRST_CHECK_MS, EVERY_MS, CHECK_TIMEOUT_MS, MAKE_WAY_MS, WAIT_THEN_OPEN } = require('../auto-update.js');
 const { autoUpdateMessage } = require('../app-menu.js');
 
 // electron-updater's autoUpdater, as far as auto-update.js uses it. `found`
@@ -261,6 +265,136 @@ describe('automatic updates', () => {
     u.emit('update-available', { version: '3.10.0' });
     u.emit('error', new Error('checksum mismatch'));
     expect(au.state()).toMatchObject({ status: 'error', error: 'checksum mismatch' });
+  });
+});
+
+// The installer gives an update up when La Forge is open before it is done.
+// Quit and opened at once, La Forge stayed on the old version (25 December
+// 2026, twice in a row, going from 3.11.0 to 3.11.1).
+describe('opened while the installer puts in an update', () => {
+  const dirs = [];
+  const tempDir = () => { dirs.push(fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-update-test-'))); return dirs.at(-1); };
+  afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
+
+  /* One copy of La Forge that starts. `ids`: the installer's process ids, as
+     pgrep lists them. */
+  function copy({ version = '3.11.0', ids = ['4242'], ...rest } = {}) {
+    const file = path.join(tempDir(), 'update-ready.json');
+    const child = { pid: 99, on: vi.fn(), unref: vi.fn() };
+    const find = vi.fn(() => ({ stdout: ids.map(id => id + '\n').join('') }));
+    const start = vi.fn(() => child);
+    const p = createPendingInstall({ file, version, appPath: '/Applications/La Forge.app', bundleId: 'com.laforgeos.desktop', find, start, now: () => 1000, ...rest });
+    return { ...p, file, find, start, child };
+  }
+
+  it('leaves, and is opened again once the installer has ended', () => {
+    const c = copy({ ids: ['4242', '4243'] });
+    c.note('3.11.1');
+    expect(c.standAside()).toBe(true);
+    expect(c.find.mock.calls[0].slice(0, 2)).toEqual(['/usr/bin/pgrep', ['-f', '/ShipIt com.laforgeos.desktop.ShipIt ']]);
+    const [shell, args, options] = c.start.mock.calls[0];
+    expect(shell).toBe('/bin/sh');
+    expect(args).toEqual(['-c', WAIT_THEN_OPEN, 'laforge-update', '/usr/bin/open', '225', '4242', '4243']);
+    // It has to outlive the copy that started it, and La Forge is opened
+    // with the environment it had, its PATH for one.
+    expect(options).toMatchObject({ detached: true, stdio: 'ignore' });
+    expect(options.env).toEqual({ ...process.env, LAFORGE_APP: '/Applications/La Forge.app' });
+    expect(c.child.unref).toHaveBeenCalled();
+  });
+
+  it('just starts when no update is ready, and looks for nothing', () => {
+    const c = copy();
+    expect(c.standAside()).toBe(false);
+    expect(c.find).not.toHaveBeenCalled();
+  });
+
+  it('just starts as the new version, though the installer that opened it is still there', () => {
+    const c = copy({ version: '3.11.1' });
+    c.note('3.11.1');
+    expect(c.standAside()).toBe(false);
+    expect(c.start).not.toHaveBeenCalled();
+    expect(fs.existsSync(c.file)).toBe(false);
+  });
+
+  it('just starts when the installer is gone', () => {
+    const c = copy({ ids: [] });
+    c.note('3.11.1');
+    expect(c.standAside()).toBe(false);
+    expect(c.start).not.toHaveBeenCalled();
+    expect(fs.existsSync(c.file)).toBe(false);
+  });
+
+  it('just starts when macOS refused the update', () => {
+    const c = copy();
+    c.note('3.11.1');
+    c.forget();
+    expect(c.standAside()).toBe(false);
+    expect(c.find).not.toHaveBeenCalled();
+  });
+
+  it('makes way for 45 seconds at the most, however often it is opened', () => {
+    let at = 5000;
+    const c = copy({ now: () => at });
+    c.note('3.11.1');
+    expect(c.standAside()).toBe(true);
+    at += 18000;
+    expect(c.standAside()).toBe(true);
+    at += MAKE_WAY_MS - 18001;
+    expect(c.standAside()).toBe(true);
+    at += 1;
+    expect(c.standAside()).toBe(false);
+    // Each waits only for what is left: a later one would open La Forge
+    // again after it had been closed.
+    expect(c.start.mock.calls.map(([, args]) => args[4])).toEqual(['225', '135', '1']);
+    // A clock set back in between doesn't make it longer.
+    c.note('3.11.1');
+    expect(c.standAside()).toBe(true);
+    at -= 3600 * 1000;
+    expect(c.standAside()).toBe(false);
+  });
+
+  it('just starts whenever something fails', () => {
+    for (const failing of [
+      { find: () => { throw new Error('no pgrep'); } },
+      { find: () => ({ error: new Error('ETIMEDOUT'), stdout: null }) },
+      { start: () => { throw new Error('no shell'); } },
+      { start: () => ({ pid: undefined, on() {}, unref() {} }) },
+    ]) {
+      const c = copy(failing);
+      c.note('3.11.1');
+      expect(c.standAside()).toBe(false);
+    }
+    for (const text of ['', '{', 'null', '[]', '{"version":7}']) {
+      const c = copy();
+      fs.writeFileSync(c.file, text);
+      expect(c.standAside(), text).toBe(false);
+      expect(fs.existsSync(c.file), text).toBe(false);
+    }
+    // A disk that takes no more: without the time in the note it could go on for ever.
+    const c = copy({ fs: { ...fs, writeFileSync() { throw new Error('ENOSPC'); } } });
+    fs.writeFileSync(c.file, '{"version":"3.11.1"}');
+    expect(c.standAside()).toBe(false);
+    expect(c.start).not.toHaveBeenCalled();
+    expect(() => c.note('3.11.2')).not.toThrow();
+  });
+
+  it.skipIf(process.platform === 'win32')('is opened by the shell when the installer has ended, not before', async () => {
+    const dir = tempDir(), app = path.join(dir, 'La Forge.app'), open = path.join(dir, 'open');
+    const installer = spawn('sleep', ['30'], { stdio: 'ignore' });
+    const wait = (looks, ...ids) => new Promise(done => spawn('/bin/sh', ['-c', WAIT_THEN_OPEN, 'laforge-update', open, looks, ...ids], { stdio: 'ignore', env: { ...process.env, LAFORGE_APP: app } }).on('exit', done));
+    try {
+      // Stands in for `open`: says at the app's place whether it came too early.
+      fs.writeFileSync(open, `#!/bin/sh\nif ps -p ${installer.pid} >/dev/null 2>&1; then echo early $LAFORGE_APP > "$1"; else echo after $LAFORGE_APP > "$1"; fi\n`, { mode: 0o755 });
+      // One that never ends keeps it waiting only so long.
+      await wait('2', String(installer.pid));
+      expect(fs.readFileSync(app, 'utf8').trim()).toBe('early');
+      const opened = wait('225', '99999999', String(installer.pid));
+      setTimeout(() => installer.kill(), 500);
+      await opened;
+      expect(fs.readFileSync(app, 'utf8').trim()).toBe('after');
+    } finally {
+      installer.kill();
+    }
   });
 });
 

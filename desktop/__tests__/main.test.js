@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 import { createRequire } from 'module';
 import { EventEmitter } from 'events';
 import fs from 'fs';
@@ -9,6 +9,11 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 const Module = require('module');
 
+// The tests' own folders, gone when they are done.
+const folders = [];
+const tempDir = () => { folders.push(fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'))); return folders.at(-1); };
+afterAll(() => { for (const d of folders) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* still in use on Windows */ } } });
+
 /* main.js, run against a stand-in for Electron: enough of it to start the
    app, open its window and answer the page. */
 /* `updater` stands in for electron-updater's autoUpdater, in a build that
@@ -17,7 +22,7 @@ const Module = require('module');
    them ('./computer-host'). */
 /* `userData` is the data folder to start with (a second start of the same
    app); `displays` the screens that are connected, the first the primary. */
-function startApp({ platform = process.platform, packaged = false, switches = null, updater = null, modules = {}, userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-')), displays = null, store = false } = {}) {
+function startApp({ platform = process.platform, packaged = false, switches = null, updater = null, modules = {}, userData = tempDir(), displays = null, store = false } = {}) {
   const windows = [];
   let nextId = 1;
   class FakeContents extends EventEmitter {
@@ -510,6 +515,67 @@ describe('the main process', () => {
       }
     } finally {
       globalThis.fetch = realFetch;
+    }
+  });
+
+  it('makes way for an update that macOS is putting in, and only then', async () => {
+    // The updater's timers are not this test's.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    try {
+      const real = require('../auto-update.js');
+      const userData = tempDir();
+      const note = path.join(userData, 'update-ready.json');
+      const asked = [], opened = [];
+      let installer = '';
+      const modules = { './auto-update': { ...real, createPendingInstall: (o) => {
+        asked.push(o);
+        return real.createPendingInstall({ ...o, find: () => ({ stdout: installer }), start: (...a) => { opened.push(a); return { pid: 1, on() {}, unref() {} }; } });
+      } } };
+      const start = (o = {}) => {
+        const updater = new EventEmitter();
+        updater.checkForUpdates = vi.fn(async () => null);
+        t = startApp({ platform: 'darwin', packaged: true, switches: [], updater, modules, userData, ...o });
+        return updater;
+      };
+
+      // Ready, then refused by macOS: nothing is left of it.
+      let updater = start();
+      await t.ready();
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      expect(JSON.parse(fs.readFileSync(note, 'utf8'))).toEqual({ version: '10.0.0' });
+      updater.emit('error', new Error('refused'));
+      expect(fs.existsSync(note)).toBe(false);
+      expect(t.app.exit).not.toHaveBeenCalled();
+      t.restore();
+
+      // Ready, quit, and opened while the installer is at work: it leaves.
+      updater = start();
+      await t.ready();
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      t.restore();
+      installer = '4242\n';
+      start();
+      expect(t.app.exit).toHaveBeenCalledWith(0);
+      expect(opened).toHaveLength(1);
+      // It is this very app that is opened again, not its program file.
+      expect(opened[0][1].slice(-2)).toEqual(['225', '4242']);
+      expect(opened[0][2].env.LAFORGE_APP).toBe(path.resolve(process.execPath, '..', '..', '..'));
+      expect(asked.at(-1)).toMatchObject({ version: '9.9.9', bundleId: 'com.laforgeos.desktop' });
+      t.restore();
+
+      // The installer has ended: it starts.
+      installer = '';
+      start();
+      expect(t.app.exit).not.toHaveBeenCalled();
+      t.restore();
+
+      // Copies that don't update themselves never look.
+      const times = asked.length;
+      for (const o of [{ platform: 'win32' }, { packaged: false }, { updater: null }]) { start(o); expect(t.app.exit).not.toHaveBeenCalled(); t.restore(); }
+      expect(asked).toHaveLength(times);
+      t = null;
+    } finally {
+      vi.useRealTimers();
     }
   });
 
@@ -1206,7 +1272,7 @@ describe('the main process', () => {
   // something of its own runs.
   it('stops a computer action for Code\'s own Stop as the bar does: only the asking page\'s, and only while one runs', async () => {
     const helperFile = vi.spyOn(fs, 'existsSync').mockImplementation((p) => /laforge-computer(\.exe)?$/.test(String(p)));
-    const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
+    const userData = tempDir();
     fs.writeFileSync(path.join(userData, 'computer-control.json'), JSON.stringify({ enabled: true }));
     let barOpts = null;
     try {
@@ -1450,7 +1516,7 @@ describe('where the window was', () => {
 
   it('opens the usual window when the file is not what La Forge wrote', async () => {
     for (const text of ['', 'not json', '[1,2,3]', '{"x":"0","y":0,"width":1000,"height":700}', '{"x":-5000,"y":-5000,"width":1000,"height":700}', JSON.stringify({ x: 0, y: 0, width: 1e9, height: -1 })]) {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
+      const dir = tempDir();
       fs.writeFileSync(stateFile(dir), text);
       t = startApp({ displays: [LAPTOP], userData: dir });
       await t.ready();
