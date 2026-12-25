@@ -13,9 +13,11 @@ La Forge is an open-source workspace for working with AI models: **NICE**, a cha
 - `site/`: the laforgeos.com front page.
 - `e2e/` and `app/js/__tests__/`: the Playwright and Vitest suites.
 
-The app talks to La Forge's hosted backend (sign-in, the model proxy, connections and billing). Those functions are not in this repository yet; they move here later, after a review of their history.
+The app talks to La Forge's hosted backend (sign-in, the model proxy, connections and billing), which stays private.
 
 ## Running it
+
+You need Node 24. For the browser tests, run `npx playwright install` once. For computer control in the desktop app on a Mac, install Xcode's command line tools first (`xcode-select --install`).
 
 ```bash
 npm ci
@@ -26,6 +28,8 @@ npm run test:e2e -- --project=iphone   # one of them: chromium, webkit, iphone, 
 npm run test:e2e:dist   # the same, against the built site in dist/
 npm run build:site   # what laforgeos.com serves, in dist/
 ```
+
+The web app signs in to La Forge's live service: chatting there needs an account, and paid models use its credit. With no account, use the desktop app, with your own API key or a model server on your computer.
 
 The desktop app:
 
