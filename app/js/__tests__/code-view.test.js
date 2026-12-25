@@ -1315,7 +1315,7 @@ describe('CodeView in the desktop app', () => {
     expect(opts.maxSteps).toBeGreaterThan(1);
     expect(ToolRegistry.resolve('code-edit')).toBeTruthy();
     expect(send).toHaveBeenCalledWith('what is this?');
-    expect(el.querySelector('.code-msg-user').textContent).toBe('what is this?');
+    expect(el.querySelector('.code-msg-user').textContent).toBe('You said: what is this?');
     expect(el.querySelector('.code-msg-assistant strong').textContent).toBe('the');
     expect(sendLabel(el)).toBe('Send');
   });
@@ -1388,7 +1388,7 @@ describe('CodeView in the desktop app', () => {
     expect(sendLabel(el)).toBe('Stop');
     expect(el.querySelector('#code-send').classList.contains('is-busy')).toBe(true);
     expect(el.querySelector('.code-msg-working').textContent).toBe('Working…');
-    expect(el.querySelector('.code-msg-user').textContent).toBe('hi');
+    expect(el.querySelector('.code-msg-user').textContent).toBe('You said: hi');
 
     model.reply.resolve({ text: 'done', done: true });
     await flush();
@@ -1643,7 +1643,7 @@ describe('CodeView agent tools', () => {
     const { el } = await openWorkspace({ 'a.js': 'x' }, {}, { state: { user: { id: 'u1' } } });
     expect(await CodeView.remote.send('fix the tests')).toBe('');
     await flush();
-    expect(el.querySelector('.code-msg-user').textContent).toBe('fix the tests');
+    expect(el.querySelector('.code-msg-user').textContent).toBe('You said: fix the tests');
     expect(model.opts()).toBeTruthy();
     expect(el.querySelector('#code-input').value).toBe('');
     delete window.NiceDesktop;
@@ -2496,7 +2496,7 @@ describe('CodeView agent tools', () => {
     it('tells the model it is planning with each message, and shows the user only their words', async () => {
       const { model, el } = await planned();
       expect(model.send.mock.calls[0][0]).toMatch(/^rename x\n\n\(Plan mode is on\./);
-      expect(el.querySelector('.code-msg-user').textContent).toBe('rename x');
+      expect(el.querySelector('.code-msg-user').textContent).toBe('You said: rename x');
     });
 
     it('offers the go-ahead under a plan, and Yes, accept edits leaves Plan and says go', async () => {
@@ -2508,7 +2508,7 @@ describe('CodeView agent tools', () => {
       expect(modeOf(el)).toBe('edits');
       expect(model.send).toHaveBeenCalledTimes(2);
       expect(model.send.mock.calls[1][0]).toMatch(/^The plan is approved\. Go ahead and carry it out\.\n\n\(Plan mode is off now\./);
-      expect(el.querySelectorAll('.code-msg-user')[1].textContent).toBe('The plan is approved. Go ahead and carry it out.');
+      expect(el.querySelectorAll('.code-msg-user')[1].textContent).toBe('You said: The plan is approved. Go ahead and carry it out.');
       expect(document.activeElement).toBe(el.querySelector('#code-input'));
       expect(planCard(el)).toBeNull();
       await expect(model.opts().onApprovalNeeded(edit)).resolves.toBe(true);
@@ -3368,7 +3368,7 @@ describe('CodeView sessions', () => {
   };
   const user = { state: { user: { id: 'u1' } } };
   const title = (el) => el.querySelector('#code-session .code-session-title').textContent;
-  const texts = (el) => [...el.querySelectorAll('#code-thread > .code-msg')].map(m => m.textContent);
+  const texts = (el) => [...el.querySelectorAll('#code-thread > .code-msg')].map(m => m.textContent.replace(/^You said: /, ''));
   const openMenu = (el) => { el.querySelector('#code-session').click(); return el.querySelector('#code-session-pop'); };
   const rows = (el) => [...el.querySelectorAll('#code-session-pop .code-session-row .code-session-name')].map(n => n.textContent);
   async function said(el, text) { submitPrompt(el, text); await flush(); }

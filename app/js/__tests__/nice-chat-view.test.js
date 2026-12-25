@@ -5110,6 +5110,21 @@ describe('NiceChatView, read out by a screen reader', () => {
     expect(said()).toBe('Grok 4.3 answered: Mercury is. (code, on screen)');
   });
 
+  it('tells your messages from the replies, and from what NICE asked', () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Name a cafe', files: [{ name: 'menu.pdf', kind: 'pdf' }] });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Harbor', model: 'grok-4-3' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Shorter', from: 'conductor' });
+    mount('/chat/' + c.id, { id: c.id });
+    const starts = [...el.querySelectorAll('.nc-msg')].map(n => n.textContent.trim().replace(/\s+/g, ' '));
+    expect(starts[0]).toMatch(/^You said: menu\.pdf ?Name a cafe/);
+    expect(starts[1]).toMatch(/^Grok 4\.3/);
+    expect(starts[2]).toBe('NICE asked' + 'Shorter');
+    // For a screen reader only: the bubble holds what was typed.
+    expect([...el.querySelectorAll('.nc-msg-user')].map(n => n.querySelector('.nc-bubble').textContent)).toEqual(['Name a cafe', 'Shorter']);
+    expect(el.querySelector('.nc-msg-user .sr-only').textContent).toBe('You said: ');
+  });
+
   it('says why when one fails, breaks off or is stopped', async () => {
     let chat = await asked();
     await chat.end({ text: 'Error: The reply was cut off.', error: true, done: false });
