@@ -215,8 +215,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 :is([data-theme="office"], [data-theme="office-dark"]) .side-header #sidebar-toggle:hover { color:var(--nav-bg-dk); background:#fff; }
 :is([data-theme="office"], [data-theme="office-dark"]) .side-header #sidebar-toggle:hover * { color:var(--nav-bg-dk); }
-:is([data-theme="office"], [data-theme="office-dark"]) .app-mobile-bar .mobile-bar-btn,
-:is([data-theme="office"], [data-theme="office-dark"]) .app-mobile-bar .mobile-bar-btn-nice { color:#fff; }
 
 /* CTAs — pill shaped, solid filled */
 :is([data-theme="office"], [data-theme="office-dark"]) .btn-primary,
@@ -405,9 +403,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn,
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn-nice { color: #d4a017; }
-/* The phone's top bar in the sidebar's own color (the shared default is near white). */
-[data-theme="rx-78-2"] .app-mobile-bar { background:#2b4e8c; }
-[data-theme="16bit"] .app-mobile-bar { background:#0d1526; }
 /* Sidebar utility icons — boost contrast against Federation blue background */
 [data-theme="rx-78-2"] .app-sidebar #app-sidebar-toggle,
 [data-theme="rx-78-2"] .app-sidebar .side-history-btn:not(:disabled) { color: #d4a017; }
@@ -1857,7 +1852,9 @@ html:not([data-theme]) .app-main,
 @media (max-width:480px) { :is([data-theme="nice"],[data-theme="nice-dark"]) .app-sidebar { border-right:0; } }
 
 
-/* ── Mobile top bar (hidden by default, shown on mobile) ── */
+/* ── Mobile top bar (hidden by default, shown on mobile) ──
+   It has no color of its own: the mark stands on the page, on every page
+   and while one loads. Pages scroll below it, never under it. */
 /* --bar-gap: the air a phone keeps over its top row, so the mark stands as
    far from the screen's top as from its side (16px), as on desktop. None on
    a Mac's narrow window, whose window buttons the row is level with. */
@@ -1866,7 +1863,6 @@ html:not([data-theme]) .app-main,
 .app-mobile-bar {
   display:none;
   position:fixed; top:var(--app-banner-height, 0px); left:0; right:0; height:calc(48px + var(--bar-gap));
-  background:var(--nav-bg); backdrop-filter:blur(18px);
   align-items:center; padding:var(--bar-gap) 12px 0; z-index:301;
 }
 .mobile-bar-btn {
@@ -1912,14 +1908,10 @@ html:not([data-theme]) .app-main,
      (375px became 655px, and as much taller), and the drawer, fixed to
      that layout, hung its foot with the account button below the screen. */
   html { overflow-x:hidden; }
-  /* Below the 48px top bar, so 48px shorter than the screen: at full
-     height its foot hung below the screen, out of reach of its own scroll
-     (the old tab bar sat over that strip and hid it). */
-  .app-main {
-    margin-left:0; margin-top:calc(48px + var(--bar-gap) + var(--app-banner-height, 0px)); padding:0;
-    height:calc(100vh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
-    height:calc(100dvh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
-  }
+  /* The page starts at the top of the screen and keeps the bar's strip
+     clear. Started below it, what lies behind the page showed there: a band
+     of another color over the page. */
+  .app-main { margin-left:0; padding:calc(48px + var(--bar-gap)) 0 0; }
   .app-sidebar.open ~ .nice-ai { left:50%; width:calc(100% - 48px); }
   /* Room at the foot of a scrolling page, so its last row clears the
      home indicator and a thumb. */
@@ -1932,20 +1924,12 @@ html:not([data-theme]) .app-main,
      empty bar between. A page with none (the chat's start, Code's notice)
      keeps the mark's row. */
   body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) .app-mobile-bar {
-    right:auto; height:calc(52px + var(--bar-gap)); background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
+    right:auto; height:calc(52px + var(--bar-gap));
   }
-  /* The Office draws the mark white on its coloured bar; on the page's
-     own row it takes the accent, as the rest of the row's ink does. */
-  :is([data-theme="office"], [data-theme="office-dark"]) body:has(.app-main :is(.page-head:not([hidden]), .nc, .code-chat-hdr, .voice-head, .auth-wrap)) .app-mobile-bar .mobile-bar-btn-nice { color:var(--accent); }
-  .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) {
-    margin-top:var(--app-banner-height, 0px); padding-top:var(--bar-gap);
-    height:calc(100vh - var(--app-banner-height, 0px));
-    height:calc(100dvh - var(--app-banner-height, 0px));
-  }
+  .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) { padding-top:var(--bar-gap); }
   .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { min-height:52px; padding-left:64px; }
-  /* NICE's screens on a phone: no band at the top. The mark and the
-     chat's name sit on the page itself. */
-  body:has(.app-main .nc) .app-mobile-bar { height:calc(52px + var(--bar-gap)); background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
+  /* NICE's screens on a phone: the mark on one line with the chat's name. */
+  body:has(.app-main .nc) .app-mobile-bar { height:calc(52px + var(--bar-gap)); }
   /* 52px with New chat's 40px in it, so the mark, the name and the buttons
      share one line, and the mark holds still from screen to screen. */
   .app-main .nc-head { padding-top:6px; padding-bottom:6px; }
@@ -1953,13 +1937,8 @@ html:not([data-theme]) .app-main,
   /* New chat, top right, as a phone's assistant has it: the header's last
      button, a size up so a thumb finds it. */
   .app-main .nc-head .nc-new-chat { display:inline-flex; width:40px; height:40px; color:var(--text); }
-  /* With no name row (the chat's start), the page runs up under the mark
-     too, its top kept clear for it, so no band of another color is left. */
-  .app-main:has(.nc):not(:has(.nc-head)) {
-    margin-top:var(--app-banner-height, 0px); padding-top:var(--bar-gap);
-    height:calc(100vh - var(--app-banner-height, 0px));
-    height:calc(100dvh - var(--app-banner-height, 0px));
-  }
+  /* With no name row (the chat's start), the chat keeps the row clear itself. */
+  .app-main:has(.nc):not(:has(.nc-head)) { padding-top:var(--bar-gap); }
   .app-main .nc:not(:has(.nc-head)) { padding-top:52px; }
   /* The page's name goes after the mark; its actions wrap to rows under
      it at the content's edge, so only the name moves in. Its line is the
@@ -7838,10 +7817,12 @@ h2 + .te-part { margin-top:0; }
 /* Landscape-specific adjustments */
 @media (max-height:500px) and (orientation:landscape) {
   .side-header { padding:8px 12px; }
-  .app-main { padding-top:12px; padding-bottom:8px; }
+  .app-main { padding-bottom:8px; }
 
   .widget-card { padding:10px; }
 }
+/* Under a phone's top bar the page keeps more than this clear already. */
+@media (max-height:500px) and (orientation:landscape) and (min-width:769px) { .app-main { padding-top:12px; } }
 
 /* ═══════════════════════════════════════════════════════════════════
    MOBILE RESPONSIVE — Tabs, Cards, Panels

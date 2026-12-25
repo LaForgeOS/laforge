@@ -1,8 +1,9 @@
 /**
  * The phone shell (≤768px) in app.css, read through jsdom's CSS parser.
- * The main area sits below the 48px top bar, so it must be 48px shorter
- * than the screen, or its foot hangs off the bottom where its own scroll
- * can't reach (as it did once the bottom tab bar no longer covered it).
+ * The main area fills the screen, less the banners, and keeps the 48px top
+ * bar's strip clear with its padding: moved down by a margin, it showed what
+ * lies behind the page there, and its foot hung off the bottom where its own
+ * scroll can't reach.
  * At ≤380px the content tightens its sides and top but keeps its foot.
  */
 
@@ -11,8 +12,8 @@ import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
+const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../css/app.css'), 'utf8');
 const sheet = (() => {
-  const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../css/app.css'), 'utf8');
   const style = document.createElement('style');
   style.textContent = css;
   document.head.appendChild(style);
@@ -27,26 +28,24 @@ const inMedia = (media) => sheet
 const rulesIn = (selector, media) => inMedia(media).filter(r => r.selectorText === selector);
 
 describe('Phone shell CSS', () => {
-  it('sizes the main area to the screen less the top bar it sits under', () => {
-    const main = rulesIn('.app-main', '(max-width:768px)');
-    const sized = main.find(r => r.style.getPropertyValue('height'));
-    expect(sized, 'a height on .app-main at ≤768px').toBeTruthy();
-    expect(squash(sized.style.getPropertyValue('height'))).toContain('-48px');
-    expect(squash(sized.style.getPropertyValue('margin-top'))).toContain('48px');
-    // No more specific phone rule puts a full height back on a page, but
-    // the one for a page with a header row of its own (below).
-    const others = inMedia('(max-width:768px)').filter(r => /^\.app-main\S/.test(r.selectorText || '') && r.style.getPropertyValue('height') && !r.selectorText.startsWith('.app-main:has('));
-    expect(others.map(r => r.selectorText)).toEqual([]);
+  it('starts the page at the top of the screen and keeps the top bar\'s strip clear', () => {
+    const [main] = rulesIn('.app-main', '(max-width:768px)');
+    expect(squash(main.style.getPropertyValue('padding'))).toBe('calc(48px+var(--bar-gap))00');
+    // Its place and height are the ones it has at every size: no phone rule moves or stretches it.
+    const [base] = sheet.filter(r => r.selectorText === '.app-main' && r.style.getPropertyValue('height'));
+    expect(squash(base.style.getPropertyValue('margin-top'))).toBe('var(--app-banner-height,0px)');
+    expect(squash(base.style.getPropertyValue('height'))).toBe('calc(100dvh-var(--app-banner-height,0px))');
+    const moved = inMedia('(max-width:768px)').filter(r => /^\.app-main(?![ -])[^ ]*$|^\.app-main:has\(.*\)$/.test(r.selectorText || '') && ['height', 'margin-top', 'margin'].some(p => r.style.getPropertyValue(p)));
+    expect(moved.map(r => r.selectorText)).toEqual([]);
+    // A phone on its side has less room, not less than the bar needs.
+    for (const r of inMedia('(orientation:landscape)').filter(r => r.selectorText === '.app-main' && r.style.getPropertyValue('padding-top'))) expect(r.parentRule.media.mediaText).toMatch(/min-width: ?769px/);
   });
 
   it("puts the mark in the header row of a page that has one, not in a row above it", () => {
     // The sign-in card has no row, but starts at the top of the screen too.
     const rows = ':is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)';
-    // That page starts under the banners alone, and is as tall as what is left.
     const [main] = rulesIn(`.app-main:has(${rows})`, '(max-width:768px)');
     expect(main, 'the rule for a page with a header row').toBeTruthy();
-    expect(squash(main.style.getPropertyValue('margin-top'))).toBe('var(--app-banner-height,0px)');
-    expect(squash(main.style.getPropertyValue('height'))).not.toContain('48px');
     // The bar shrinks to the mark and lets the row show through it.
     const [bar] = rulesIn(`body:has(.app-main ${rows}) .app-mobile-bar`, '(max-width:768px)');
     expect(bar, 'the bar over a header row').toBeTruthy();
@@ -54,10 +53,15 @@ describe('Phone shell CSS', () => {
     // The same air stands over the bar and over the row, so they stay level.
     expect(squash(bar.style.getPropertyValue('height'))).toBe('calc(52px+var(--bar-gap))');
     expect(squash(main.style.getPropertyValue('padding-top'))).toBe('var(--bar-gap)');
-    expect(bar.style.getPropertyValue('background')).toMatch(/transparent/);
     // The row's words start after the 44px mark.
     const [heads] = rulesIn('.app-main :is(.nc-head, .code-chat-hdr, .voice-head)', '(max-width:768px)');
     expect(parseInt(heads.style.getPropertyValue('padding-left'), 10)).toBeGreaterThanOrEqual(58);
+  });
+
+  it('paints no band behind the mark, on any page and in any theme', () => {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const painted = [...plain.matchAll(/([^{}]*\.app-mobile-bar)\s*\{([^{}]*)\}/g)].filter(([, , rule]) => /background|backdrop|border|shadow/.test(rule));
+    expect(painted.map(([, sel]) => sel.trim())).toEqual([]);
   });
 
   it("keeps the content's foot at ≤380px (no padding shorthand there)", () => {

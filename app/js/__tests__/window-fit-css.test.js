@@ -303,7 +303,7 @@ describe('A phone on its side', () => {
   });
 
   it('is not undone by the phone layout, which zeroes the page\'s padding before these rules', () => {
-    const phonePad = css.indexOf('margin-left:0; margin-top:calc(48px + var(--bar-gap) + var(--app-banner-height, 0px)); padding:0;');
+    const phonePad = css.indexOf('.app-main { margin-left:0; padding:calc(48px + var(--bar-gap)) 0 0; }');
     expect(phonePad).toBeGreaterThan(0);
     expect(css.indexOf('.app-main { padding-right:env(safe-area-inset-right, 0px); }')).toBeGreaterThan(phonePad);
   });
