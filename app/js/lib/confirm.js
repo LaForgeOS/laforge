@@ -58,7 +58,7 @@ const Confirm = (() => {
         document.removeEventListener('keydown', onKey, true);
         stay();
         if (_open === overlay) _open = null;
-        if (back && back.isConnected && back.focus) back.focus();
+        if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
         resolve(!!yes);
         if (!_open) _next();
       };

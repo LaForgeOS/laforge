@@ -78,6 +78,20 @@ describe('Confirm.ask', () => {
     btn.remove();
   });
 
+  // A connector's question comes by itself, over a chat scrolled on since:
+  // answering it went back up to the button pressed last.
+  it('leaves the page where it is scrolled to', async () => {
+    const btn = document.createElement('button');
+    document.body.appendChild(btn);
+    btn.focus();
+    const focus = vi.spyOn(btn, 'focus');
+    const p = Confirm.ask({ unasked: true });
+    answer('no');
+    await p;
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    btn.remove();
+  });
+
   it('has no button in focus when it comes up by itself, so a key meant for a message answers nothing', async () => {
     const typing = document.createElement('textarea');
     document.body.appendChild(typing); typing.focus();
