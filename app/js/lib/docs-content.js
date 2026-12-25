@@ -156,14 +156,14 @@
 
       <h3>Workspace &amp; communications</h3>
       <ul>
-        <li><strong>Google Workspace</strong> — Gmail (search, read, send, draft, labels), Calendar (read, create, update, delete events), Drive (search, read, create, upload — files created or opened by La Forge)</li>
+        <li><strong>Google Workspace</strong> — Gmail (search, read, labels), Calendar (read events), Drive (search, read, create, upload, only files made by La Forge)</li>
         <li><strong>Microsoft 365</strong> — Outlook Mail, Outlook Calendar, Contacts, OneDrive</li>
-        <li><strong>Slack</strong> — messages, channels, threads, canvases, users (read-only)</li>
+        <li><strong>Slack</strong> — messages, channels, threads, canvases, users (read &amp; write)</li>
       </ul>
 
       <h3>Engineering &amp; observability</h3>
       <ul>
-        <li><strong>GitHub</strong> — repos, issues, PRs, code, releases, Actions (read-only)</li>
+        <li><strong>GitHub</strong> — repos, issues, PRs, code, releases, Actions (read &amp; write)</li>
         <li><strong>Linear</strong> — issues, projects, comments, teams, cycles, docs (read-only)</li>
         <li><strong>Atlassian</strong> — Jira issues, Confluence pages, Compass components (read-only)</li>
         <li><strong>Sentry</strong> — issues, events, projects, releases, Seer analysis (read-only)</li>
@@ -176,13 +176,13 @@
       <h3>Sales, marketing &amp; payments</h3>
       <ul>
         <li><strong>HubSpot</strong> — CRM objects, properties, campaigns, owners (read &amp; write)</li>
-        <li><strong>Stripe</strong> — customers, payments, subscriptions, invoices, products (read-only)</li>
-        <li><strong>Klaviyo</strong> — profiles, lists, segments, campaigns, flows, events, metrics (read-only)</li>
+        <li><strong>Stripe</strong> — customers, payments, subscriptions, invoices, products</li>
+        <li><strong>Klaviyo</strong> — profiles, lists, segments, campaigns, flows, events, metrics</li>
       </ul>
 
       <h3>Docs, design &amp; automation</h3>
       <ul>
-        <li><strong>Notion</strong> — pages, databases, comments, teams, users (read-only)</li>
+        <li><strong>Notion</strong> — pages, databases, comments, teams, users</li>
         <li><strong>Airtable</strong> — workspaces, bases, tables, records, comments (read-only)</li>
         <li><strong>Miro</strong> — boards, items, connectors, tags, search (read-only)</li>
         <li><strong>Calendly</strong> — event types, availability, booked meetings</li>

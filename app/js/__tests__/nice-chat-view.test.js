@@ -4192,11 +4192,11 @@ describe('NiceChatView, connectors', () => {
     onTestFinished(() => { delete globalThis.Confirm; });
     AgentExecutor.converse = (blueprint, opts) => ({
       send: async () => {
-        opts.onStep({ action: 'gmail_search', actionInput: { query: 'from:sam' }, observation: '[]' });
-        answers.push(await opts.onApprovalNeeded({ tool: 'gmail_send', input: { to: 'sam@example.com', subject: 'Hi', body: 'Line one\nline two' } }));
+        opts.onStep({ action: 'gmail_search', toolId: 'mcp:google-gmail:gmail_search', actionInput: { query: 'from:sam' }, observation: '[]' });
+        answers.push(await opts.onApprovalNeeded({ tool: 'gmail_send', toolId: 'mcp:google-gmail:gmail_send', input: { to: 'sam@example.com', subject: 'Hi', body: 'Line one\nline two' } }));
         ask.mockResolvedValueOnce(false);
-        answers.push(await opts.onApprovalNeeded({ tool: 'gmail_send', input: { to: 'x@example.com' } }));
-        opts.onStep({ action: 'gmail_send', actionInput: {}, observation: 'Action blocked — user declined approval.' });
+        answers.push(await opts.onApprovalNeeded({ tool: 'gmail_send', toolId: 'mcp:google-gmail:gmail_send', input: { to: 'x@example.com' } }));
+        opts.onStep({ action: 'gmail_send', toolId: 'mcp:google-gmail:gmail_send', actionInput: {}, observation: 'Action blocked — user declined approval.' });
         return { text: 'Sent one, not the other.', done: true };
       },
     });
@@ -4212,6 +4212,31 @@ describe('NiceChatView, connectors', () => {
     expect(steps).toEqual(['Gmail: gmail search', 'Gmail: gmail send (not done)']);
   });
 
+  it('names the right app when two have a tool of one name', async () => {
+    const github = { id: 'c-github', name: 'GitHub', catalog_id: 'github', status: 'connected', available_tools: ['list_issues', 'create_issue'], tool_definitions: { list_issues: {}, create_issue: {} } };
+    const linear = { ...LINEAR, available_tools: ['list_issues', 'create_issue'], tool_definitions: { list_issues: {}, create_issue: {} } };
+    State.set('mcp_connections', [github, linear]);
+    const c = ChatStore.createChat();
+    ChatStore.setChatConnectors(c.id, ['c-github', 'c-linear']);
+    const ask = vi.fn(async () => true);
+    globalThis.Confirm = { ask };
+    onTestFinished(() => { delete globalThis.Confirm; });
+    AgentExecutor.converse = (blueprint, opts) => ({
+      send: async () => {
+        opts.onStep({ action: 'list_issues', toolId: 'mcp:linear:list_issues', actionInput: {}, observation: '[]' });
+        await opts.onApprovalNeeded({ tool: 'create_issue', toolId: 'mcp:linear:create_issue', input: { title: 'Hi' } });
+        opts.onStep({ action: 'create_issue', toolId: 'mcp:github:create_issue', actionInput: {}, observation: '{}' });
+        return { text: 'Done.', done: true };
+      },
+    });
+    mount('/chat/' + c.id, { id: c.id });
+    type('List my open issues in Linear');
+    send();
+    await settle();
+    expect(ask.mock.calls[0][0].title).toMatch(/create issue in Linear\?$/);
+    expect([...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim())).toEqual(['Linear: list issues', 'GitHub: create issue']);
+  });
+
   it('says which fields are not shown and how long a shortened one is', async () => {
     const ask = vi.fn(async () => true);
     globalThis.Confirm = { ask };
@@ -4221,8 +4246,8 @@ describe('NiceChatView, connectors', () => {
     const input = { to: 'sam@example.com', subject: 'Hi', body: 'Dear Sam, ' + 'x'.repeat(1230), a: 1, b: 2, c: 3, d: 4, e: 5, bcc: 'else@example.com', reply_to: 'r@example.com' };
     AgentExecutor.converse = (blueprint, opts) => ({
       send: async () => {
-        await opts.onApprovalNeeded({ tool: 'gmail_send', input });
-        await opts.onApprovalNeeded({ tool: 'gmail_send', input: { to: 'sam@example.com', body: 'Short' } });
+        await opts.onApprovalNeeded({ tool: 'gmail_send', toolId: 'mcp:google-gmail:gmail_send', input });
+        await opts.onApprovalNeeded({ tool: 'gmail_send', toolId: 'mcp:google-gmail:gmail_send', input: { to: 'sam@example.com', body: 'Short' } });
         return { text: 'Sent.', done: true };
       },
     });

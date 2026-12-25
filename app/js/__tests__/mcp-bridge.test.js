@@ -91,6 +91,14 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
     SB.functions.invoke.mockReset();
   });
 
+  it('says which app a tool is from, for two of one name', () => {
+    State.set('mcp_connections', [
+      { id: '4f1c2a9e-0000-4000-8000-000000000000', name: 'My notes', catalog_id: null, status: 'connected', available_tools: ['search'] },
+      { id: 'conn-linear-1', name: 'Linear', catalog_id: 'linear', status: 'connected', available_tools: ['search'] },
+    ]);
+    expect(McpBridge.loadTools().map(id => ToolRegistry.get(id).source)).toEqual(['My notes', 'Linear']);
+  });
+
   it('registers tools with the bare short name as display name', () => {
     McpBridge.loadTools();
     const tool = ToolRegistry.resolve('gmail_create_draft');
@@ -161,6 +169,46 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
       const tool = ToolRegistry.resolve('gmail_search_messages');
       SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { messages: [] }, error: null }));
       expect(await tool.execute({ query: 'x' })).toEqual({ messages: [] });
+    });
+
+    it('hands on a picture as a picture, beside its words', async () => {
+      McpBridge.loadTools();
+      const tool = ToolRegistry.resolve('gmail_search_messages');
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { result: '(a picture)', images: ['data:image/png;base64,QUJD'] }, error: null }));
+      expect(await tool.execute({})).toEqual({ text: '(a picture)', __images: ['data:image/png;base64,QUJD'] });
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: { result: 'no picture', images: [] }, error: null }));
+      expect(await tool.execute({})).toBe('no picture');
+    });
+  });
+
+  describe('when the gateway could not do it', () => {
+    const refused = (body) => vi.fn(() => Promise.resolve({ data: null, error: { message: 'Edge Function returned a non-2xx status code', context: { json: async () => body } } }));
+
+    it('gives the reason alone, with the server\'s own words', async () => {
+      McpBridge.loadTools();
+      const tool = ToolRegistry.resolve('gmail_search_messages');
+      SB.functions.invoke = refused({ error: 'MCP server returned 403', detail: 'This workspace is archived' });
+      await expect(tool.execute({})).rejects.toThrow(/^MCP server returned 403: This workspace is archived$/);
+      SB.functions.invoke = refused({ error: 'MCP tool "gmail_search_messages" timed out', code: 'gateway_timeout' });
+      await expect(tool.execute({})).rejects.toThrow(/^MCP tool "gmail_search_messages" timed out$/);
+      // No answer to read: what is known.
+      SB.functions.invoke = vi.fn(() => Promise.resolve({ data: null, error: { message: 'Failed to send a request to the Edge Function' } }));
+      await expect(tool.execute({})).rejects.toThrow('Failed to send a request to the Edge Function');
+      // The same for a server's list of tools.
+      SB.functions.invoke = refused({ error: 'MCP server returned 401', detail: 'Sign in first' });
+      await expect(McpBridge.discoverTools('conn-gmail-1')).rejects.toThrow(/^MCP server returned 401: Sign in first$/);
+      expect(State.get('mcp_connections')[0].status).toBe('connected');
+    });
+
+    it('marks the connection at once when its sign-in is over, so its card says Reconnect', async () => {
+      const rows = State.get('mcp_connections');
+      for (const use of [() => ToolRegistry.resolve('gmail_search_messages').execute({}), () => McpBridge.discoverTools('conn-gmail-1')]) {
+        State.set('mcp_connections', [...rows, { id: 'other', name: 'Notion', status: 'connected' }]);
+        McpBridge.loadTools();
+        SB.functions.invoke = refused({ error: 'Reconnect Google Workspace in Connectors.', code: 'reconnect_needed' });
+        await expect(use()).rejects.toThrow(/^Reconnect Google Workspace in Connectors\.$/);
+        expect(State.get('mcp_connections').map(c => c.status)).toEqual(['error', 'connected']);
+      }
     });
   });
 

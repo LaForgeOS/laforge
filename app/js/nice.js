@@ -2262,74 +2262,6 @@ const NICE = (() => {
     } catch (_) { /* malformed JSON: leave it, boot proceeds on defaults */ }
   }
 
-  /* ── Realtime Presence ── */
-  let _presenceChannel = null;
-
-  function _initPresence() {
-    const user = State.get('user');
-    if (!user?.id || typeof SB === 'undefined' || !SB.client) return;
-
-    try {
-      const displayName = user.user_metadata?.display_name || user.email?.split('@')[0] || Terminology.label('guest');
-      _presenceChannel = SB.client.channel('nice-presence', {
-        config: { presence: { key: user.id } },
-      });
-
-      _presenceChannel
-        .on('presence', { event: 'sync' }, () => {
-          const state = _presenceChannel.presenceState();
-          const users = Object.values(state).flat();
-          State.set('onlineUsers', users);
-          _updatePresenceUI(users);
-        })
-        .subscribe(async (status) => {
-          if (status === 'SUBSCRIBED') {
-            await _presenceChannel.track({
-              user_id: user.id,
-              display_name: displayName,
-              current_view: Utils.loggedPath(),
-              online_at: new Date().toISOString(),
-            });
-          }
-        });
-
-      // Update presence on route change
-      window.addEventListener('hashchange', () => {
-        if (_presenceChannel) {
-          _presenceChannel.track({
-            user_id: user.id,
-            display_name: displayName,
-            current_view: Utils.loggedPath(),
-            online_at: new Date().toISOString(),
-          }).catch(() => {});
-        }
-      });
-    } catch (e) {
-      console.warn('[NICE] Presence init failed:', e);
-    }
-  }
-
-  function _updatePresenceUI(users) {
-    const el = document.getElementById('sidebar-presence');
-    if (!el) return;
-    const currentUser = State.get('user');
-    const others = users.filter(u => u.user_id !== currentUser?.id);
-    const count = users.length;
-
-    const avatarHTML = others.slice(0, 5).map(u => {
-      const initials = (u.display_name || 'U').slice(0, 2).toUpperCase();
-      const viewLabel = (u.current_view || '/').replace(/^\//, '') || 'Home';
-      return `<span class="presence-avatar" title="${Utils.escAttr((u.display_name || 'User') + ' viewing ' + viewLabel)}" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:.6rem;font-weight:700;cursor:default">${Utils.esc(initials)}</span>`;
-    }).join('');
-
-    el.innerHTML = `
-      <div class="presence-indicator">
-        <span class="presence-dot"></span>
-        <span class="presence-count">${count} online</span>
-        ${others.length ? `<div class="presence-avatars" style="display:flex;gap:2px;margin-left:6px">${avatarHTML}${others.length > 5 ? `<span class="presence-avatar presence-more" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--border);color:var(--text-muted);font-size:.55rem;font-weight:600">+${others.length - 5}</span>` : ''}</div>` : ''}
-      </div>`;
-  }
-
   /* ── Idle session timeout (lib/idle-timeout.js counts use across tabs) ── */
   function _initIdleTimeout() {
     if (typeof IdleTimeout === 'undefined') return;
@@ -2859,9 +2791,6 @@ const NICE = (() => {
 
     // Favorites / Bookmarks
     if (typeof Favorites !== 'undefined') Favorites.init();
-
-    // Realtime presence
-    _initPresence();
 
     // Idle session timeout
     _initIdleTimeout();

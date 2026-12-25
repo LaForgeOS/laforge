@@ -116,6 +116,8 @@ const ToolRegistry = (() => {
       // one fails, the agent loop doesn't run the rest of the group the
       // model asked for in the same reply.
       ...(typeof tool.batchGroup === 'string' && tool.batchGroup ? { batchGroup: tool.batchGroup } : {}),
+      // The connected app a tool is from, by its name.
+      ...(typeof tool.source === 'string' && tool.source ? { source: tool.source } : {}),
       execute:     tool.execute,
     });
     // Auto-alias on the display name so "Web Search" resolves to "web-search".
@@ -195,6 +197,7 @@ const ToolRegistry = (() => {
     if (tool.sideEffect && ctx.approvalMode === 'review' && typeof ctx.onApprovalNeeded === 'function') {
       const approved = await ctx.onApprovalNeeded({
         tool:      ctx.toolLabel || tool.name || tool.id,
+        toolId:    tool.id,
         input:     input,
         thought:   ctx.thought,
         stepIndex: ctx.stepIndex,

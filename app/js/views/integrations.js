@@ -13,14 +13,14 @@ const IntegrationsView = (() => {
      (e.g. the 'google' card matches google-gmail / google-calendar /
      google-drive rows written by the google-oauth callback). */
   const MCP_CATALOG = [
-    { id:'google',    name:'Google Workspace', desc:'Gmail, Drive, Calendar — read & write', find:'email files', icon:'brand-google',    tools:['gmail_search','gmail_read','gmail_send','gmail_draft','drive_search','drive_read','calendar_list','calendar_create','calendar_update'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
+    { id:'google',    name:'Google Workspace', desc:'Reads Gmail and Calendar. In Drive, only files La Forge made.', find:'email files', icon:'brand-google', tools:['gmail_search_messages','gmail_read_message','gmail_list_labels','calendar_list_events','calendar_get_event','calendar_list_calendars','drive_search_files','drive_get_file','drive_read_file','drive_upload_file','drive_create_folder'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
     { id:'microsoft', name:'Microsoft 365',    desc:'Outlook, Calendar, Contacts, OneDrive — read & write', find:'email files', icon:'brand-microsoft', tools:['outlook_search_messages','outlook_send_message','outlook_create_draft','calendar_ms_list_events','calendar_ms_create_event','contacts_ms_search','onedrive_search_files','onedrive_read_file','onedrive_upload_file'], transport:'streamable-http', auth:'oauth', cat:'workspace' },
     { id:'hubspot',   name:'HubSpot',           desc:'CRM objects, properties, campaigns — read & write',          icon:'brand-hubspot',   tools:['search_crm_objects','get_crm_objects','manage_crm_objects','search_properties','get_properties','search_owners','get_organization_details','get_user_details','get_campaign_contacts_by_type','get_campaign_analytics','get_campaign_asset_metrics'], transport:'streamable-http', auth:'oauth', cat:'crm' },
-    { id:'github',    name:'GitHub',            desc:'Repos, issues, pull requests, code, releases, Actions — read-only', icon:'brand-github', tools:['search_code','search_issues','search_pull_requests','search_repositories','search_users','get_commit','get_file_contents','get_label','get_latest_release','get_me','get_release_by_tag','get_tag','get_team_members','get_teams','issue_read','pull_request_read','list_branches','list_commits','list_issue_types','list_issues','list_pull_requests','list_releases','list_tags'], transport:'streamable-http', auth:'oauth', cat:'dev' },
-    { id:'slack',     name:'Slack',             desc:'Messages, channels, threads, canvases, users — read-only',         icon:'brand-slack',  tools:['slack_search_public','slack_search_public_and_private','slack_search_channels','slack_search_users','slack_read_channel','slack_read_thread','slack_read_canvas','slack_read_user_profile'], transport:'streamable-http', auth:'oauth', cat:'comms' },
+    { id:'github',    name:'GitHub',            desc:'Repos, issues, pull requests, code, releases, Actions — read & write', icon:'brand-github', tools:['search_code','search_issues','search_pull_requests','search_repositories','search_users','get_commit','get_file_contents','get_label','get_latest_release','get_me','get_release_by_tag','get_tag','get_team_members','get_teams','issue_read','pull_request_read','list_branches','list_commits','list_issue_types','list_issues','list_pull_requests','list_releases','list_tags'], transport:'streamable-http', auth:'oauth', cat:'dev' },
+    { id:'slack',     name:'Slack',             desc:'Messages, channels, threads, canvases, users — read & write',         icon:'brand-slack',  tools:['slack_search_public','slack_search_public_and_private','slack_search_channels','slack_search_users','slack_read_channel','slack_read_thread','slack_read_canvas','slack_read_user_profile'], transport:'streamable-http', auth:'oauth', cat:'comms' },
     { id:'linear',    name:'Linear',            desc:'Issues, projects, comments, teams, cycles, docs — read-only',      icon:'brand-linear', tools:['list_issues','get_issue','list_projects','get_project','list_teams','get_team','list_users','get_user','list_comments','list_cycles','list_milestones','get_milestone','list_documents','get_document','list_issue_labels','list_project_labels','list_issue_statuses','get_issue_status','get_attachment','extract_images','search_documentation'], transport:'streamable-http', auth:'oauth', cat:'pm' },
-    { id:'notion',    name:'Notion',            desc:'Pages, databases, comments, teams, users — read-only',             icon:'brand-notion', tools:['notion-search','notion-fetch','notion-get-comments','notion-get-teams','notion-get-users'], transport:'streamable-http', auth:'oauth', cat:'docs' },
-    { id:'stripe',    name:'Stripe',            desc:'Customers, payments, subscriptions, invoices, products — read-only', icon:'brand-stripe', tools:['list_customers','list_payment_intents','list_subscriptions','list_invoices','list_products','list_prices','list_coupons','list_disputes','retrieve_balance','get_stripe_account_info','fetch_stripe_resources','search_stripe_resources','search_stripe_documentation','stripe_api_details','stripe_api_search','stripe_integration_recommender'], transport:'streamable-http', auth:'oauth', cat:'payments' },
+    { id:'notion',    name:'Notion',            desc:'Pages, databases, comments, teams, users',             icon:'brand-notion', tools:['notion-search','notion-fetch','notion-get-comments','notion-get-teams','notion-get-users'], transport:'streamable-http', auth:'oauth', cat:'docs' },
+    { id:'stripe',    name:'Stripe',            desc:'Customers, payments, subscriptions, invoices, products', icon:'brand-stripe', tools:['list_customers','list_payment_intents','list_subscriptions','list_invoices','list_products','list_prices','list_coupons','list_disputes','retrieve_balance','get_stripe_account_info','fetch_stripe_resources','search_stripe_resources','search_stripe_documentation','stripe_api_details','stripe_api_search','stripe_integration_recommender'], transport:'streamable-http', auth:'oauth', cat:'payments' },
     { id:'atlassian', name:'Atlassian',         desc:'Jira issues, Confluence pages, Compass components — read-only',     icon:'brand-atlassian', tools:['searchJiraIssuesUsingJql','getJiraIssue','getVisibleJiraProjects','getTransitionsForJiraIssue','getIssueLinkTypes','getJiraIssueRemoteIssueLinks','getJiraIssueTypeMetaWithFields','getJiraProjectIssueTypesMetadata','lookupJiraAccountId','searchConfluenceUsingCql','getConfluencePage','getConfluenceSpaces','getPagesInConfluenceSpace','getConfluencePageDescendants','getConfluencePageFooterComments','getConfluencePageInlineComments','getConfluenceCommentChildren','searchAtlassian','fetchAtlassian','getTeamworkGraphContext','getTeamworkGraphObject','getCompassComponent','getCompassComponents','getCompassComponentActivityEvents','getCompassComponentLabels','getCompassComponentTypes','getCompassCustomFieldDefinitions','getCompassComponentsOwnedByMyTeams','atlassianUserInfo','getAccessibleAtlassianResources'], transport:'streamable-http', auth:'oauth', cat:'pm' },
     { id:'cloudflare',name:'Cloudflare',        desc:'Workers, KV, R2, D1, Hyperdrive — read, and run any SQL on D1', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','search_cloudflare_documentation','workers_list','workers_get_worker','workers_get_worker_code','kv_namespaces_list','kv_namespace_get','r2_buckets_list','r2_bucket_get','d1_databases_list','d1_database_get','d1_database_query','hyperdrive_configs_list','hyperdrive_config_get','migrate_pages_to_workers_guide'], transport:'streamable-http', auth:'oauth', cat:'dev' },
     { id:'cf-browser', name:'Cloudflare Browser',       desc:'Read web pages — HTML, Markdown, screenshots — billed to your Cloudflare account', icon:'brand-cloudflare', tools:['accounts_list','set_active_account','get_url_html_content','get_url_markdown','get_url_screenshot'], transport:'streamable-http', auth:'oauth', cat:'dev' },
@@ -31,7 +31,7 @@ const IntegrationsView = (() => {
     { id:'zapier',    name:'Zapier',            desc:'Discover and run any of 9,000+ Zapier-connected apps — actions you enable surface as tools', icon:'brand-zapier', tools:['discover_zapier_actions','enable_zapier_action','list_enabled_zapier_actions','execute_zapier_read_action'], transport:'streamable-http', auth:'none', cat:'automation' },
     { id:'airtable',  name:'Airtable',          desc:'Workspaces, bases, tables, records, comments — read-only',           icon:'brand-airtable', tools:['list_workspaces','list_bases','get_base_schema','list_tables','list_records','search_records','get_record','list_record_comments'], transport:'streamable-http', auth:'oauth', cat:'docs' },
     { id:'monday',    name:'monday.com',        desc:'Boards, items, sub-items, updates, documents — pending monday.com public-app review',           icon:'brand-monday', tools:['monday-list-boards','monday-get-board-groups','monday-list-items-in-groups','monday-list-subitems-in-items','monday-get-board-by-id','monday-get-item-by-id','monday-get-update','monday-list-documents','monday-get-document-content'], transport:'streamable-http', auth:'oauth', cat:'pm', comingSoon:true },
-    { id:'klaviyo',   name:'Klaviyo',           desc:'Profiles, lists, segments, campaigns, flows, events, metrics — read-only', icon:'brand-klaviyo', tools:['get_profiles','get_profile','get_lists','get_list','get_segments','get_segment','get_campaigns','get_campaign','get_events','get_metrics','get_metric','get_flows','get_flow'], transport:'streamable-http', auth:'oauth', cat:'marketing' },
+    { id:'klaviyo',   name:'Klaviyo',           desc:'Profiles, lists, segments, campaigns, flows, events, metrics', icon:'brand-klaviyo', tools:['get_profiles','get_profile','get_lists','get_list','get_segments','get_segment','get_campaigns','get_campaign','get_events','get_metrics','get_metric','get_flows','get_flow'], transport:'streamable-http', auth:'oauth', cat:'marketing' },
     { id:'miro',      name:'Miro',              desc:'Boards, items, connectors, tags, search — read-only',                icon:'brand-miro', tools:['list_boards','get_specific_board','list_items_on_board','get_specific_item','list_connectors_on_board','get_specific_connector','list_tags_on_board','get_tag','search_board_content'], transport:'streamable-http', auth:'oauth', cat:'design' },
     { id:'replicate', name:'Replicate',         desc:'Bring your own Replicate account — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) billed to your Replicate account, not La Forge', icon:'brand-replicate', tools:['search','search_docs','list_collections','get_collections','list_hardware','get_account','list_models','get_models','list_models_examples','get_models_readme','list_models_versions','get_models_versions','create_models','update_models','create_models_predictions','create_predictions','list_predictions','get_predictions','cancel_predictions','create_deployments','update_deployments','list_deployments','get_deployments','create_deployments_predictions','create_trainings','list_trainings','get_trainings','cancel_trainings'], transport:'streamable-http', auth:'oauth', cat:'media' },
     { id:'vercel',    name:'Vercel',            desc:'Deployments, projects, build & runtime logs — pending Vercel partner approval',  icon:'brand-vercel', tools:['list_teams','list_projects','get_project','list_deployments','get_deployment','get_deployment_build_logs','get_runtime_logs','search_documentation'], transport:'streamable-http', auth:'oauth', cat:'dev', comingSoon:true },
@@ -41,11 +41,13 @@ const IntegrationsView = (() => {
   ];
 
   /* Exact match on catalog_id, then umbrella-prefix fallback so
-     per-service rows resolve to the umbrella card. */
+     per-service rows resolve to the umbrella card. One of them that needs
+     signing in again stands for them all: they share the sign-in. */
   function _matchConnection(catalogId, mcps) {
     const exact = mcps.find(c => c.catalog_id === catalogId);
     if (exact) return exact;
-    return mcps.find(c => c.catalog_id && c.catalog_id.startsWith(catalogId + '-'));
+    const rows = mcps.filter(c => c.catalog_id && c.catalog_id.startsWith(catalogId + '-'));
+    return rows.find(c => c.status === 'error') || rows[0];
   }
 
   // A persisted connection carries its Supabase row UUID as its id. Rows
@@ -60,6 +62,17 @@ const IntegrationsView = (() => {
   // catalog ids / custom-url keys with a create in flight, so a double-click
   // can't open a second insert while the first is unconfirmed.
   const _connecting = new Set();
+
+  // Back from a provider whose sign-in could not be saved
+  // (?google_oauth_error=…). Any link can say so: only its name is used.
+  function _sayNotSaved() {
+    const [path, query] = window.location.hash.split('?');
+    const key = [...new URLSearchParams(query || '').keys()].find(k => k.endsWith('_error'));
+    const service = key && MCP_CATALOG.find(m => key.startsWith(m.id.replace(/-/g, '_') + '_'));
+    if (!service) return;
+    history.replaceState(null, '', path);
+    if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: `Could not finish connecting ${service.name}, please try again.`, type: 'error' });
+  }
 
   /* ── OAuth Return Handler ─────────────────────────────────────── */
   /* Lookup of `?<provider>_connected=true` params we may receive when
@@ -123,6 +136,7 @@ const IntegrationsView = (() => {
   function render(el) {
     // Handle OAuth return redirect
     _handleOAuthReturn(el);
+    _sayNotSaved();
 
     // A fresh mount starts from the default toolbar, so the search and view
     // state match what the markup below shows.
@@ -500,13 +514,15 @@ const IntegrationsView = (() => {
       (card?.querySelector('.mcp-discover-btn') || card?.querySelector('.mcp-disconnect-btn'))?.focus();
     };
     let tools = null;
+    let why = '';
     _discovering.add(connId);
     redraw();
     try {
       if (!_isPersistedId(connId) || typeof McpBridge === 'undefined') throw new Error('unavailable');
       tools = await McpBridge.discoverTools(connId);
-    } catch (_) {
+    } catch (err) {
       tools = null;
+      why = (err && err.reason && Utils.plainError({ message: err.reason }, '')) || '';
     } finally {
       _discovering.delete(connId);
       // Its saved row says so too; an answer puts "connected" back.
@@ -515,7 +531,7 @@ const IntegrationsView = (() => {
     }
     // Disconnected, or another account, while the server answered.
     if (!_conns().some(c => c.id === connId)) return;
-    if (!tools) say(`Could not reach ${name}`, 'It is saved, but La Forge could not read its tools. Check the URL and that the server needs no sign-in, then press Find tools on its card.', 'error');
+    if (!tools) say(`Could not reach ${name}`, `It is saved, but its tools could not be read${why ? ` (${why.replace(/\.$/, '')})` : ''}. Check the URL and that the server needs no sign-in, then press Find tools on its card.`, 'error');
     else if (!tools.length) say(`${name} has no tools`, 'The server answered and listed no tools, so chats have nothing to use. Press Find tools on its card to ask again.', 'error');
     else say('Custom MCP server connected', `${name} is now connected to your account.`, 'system');
   }
@@ -996,6 +1012,12 @@ const IntegrationsView = (() => {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Please sign in to connect ${name}.`, type: 'error' });
       return;
     }
+    // The phone app: the sign-in would end in the phone's browser, which has
+    // no way to hand it back yet.
+    if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
+      if (typeof Notify !== 'undefined') Notify.send({ title: `Connect ${name} on the web`, message: 'This app can\'t yet. Connect it on laforgeos.com or in the desktop app, and it works here too.', type: 'system' });
+      return;
+    }
     // The desktop app: sign-in happens in the user's own browser, from a
     // one-time start link the desktop asks the server for, and the browser
     // hands back through a laforge:// link (desktopConnected below).
@@ -1315,23 +1337,7 @@ const IntegrationsView = (() => {
     const catalog = MCP_CATALOG.find(m => m.id === 'zapier');
     const existing = _matchConnection('zapier', State.get('mcp_connections') || []);
     const user = State.get('user');
-
-    // Commit a connection object into State, replacing the existing Zapier row
-    // in place (so the card stays one row) or appending a fresh one.
-    const commit = (conn) => {
-      const cur = State.get('mcp_connections') || [];
-      _setConns(existing ? cur.map(c => (c.id === existing.id ? conn : c)) : [...cur, conn]);
-      Utils.shutWindow(document.getElementById('modal-zapier'));
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
-    };
-
-    // Signed out: local-only row, no DB row to reconcile or orphan.
-    if (!user) {
-      commit(existing
-        ? { ...existing, server_url: url, auth_type: 'none', status: 'connected', last_error: null, last_error_at: null }
-        : { id: 'mc-' + Date.now(), name: 'Zapier', server_url: url, transport: catalog.transport, auth_type: 'none', available_tools: catalog.tools, status: 'connected', catalog_id: 'zapier', created_at: new Date().toISOString() });
-      return;
-    }
+    if (!user) { if (errEl) errEl.textContent = 'Sign in to connect Zapier.'; return; }
 
     // Await the write and seed State from the returned row so its id is the
     // real Supabase UUID. Updating in place only works when the existing row
@@ -1339,27 +1345,45 @@ const IntegrationsView = (() => {
     // so it must be created (and then replaces the mc- row, not duplicated).
     if (_connecting.has('zapier')) return;
     _connecting.add('zapier');
-    let saved;
+    const win = document.getElementById('modal-zapier');
+    const button = win?.querySelector('.auth-submit');
+    if (errEl) errEl.textContent = '';
+    if (button) button.textContent = 'Connecting…';
+    let saved = null;
+    let tools = null;
+    let why = '';
     try {
-      if (existing && _isPersistedId(existing.id)) {
-        saved = await SB.db('mcp_connections').update(existing.id, { server_url: url, auth_type: 'none', status: 'connected' });
-      } else {
-        saved = await SB.db('mcp_connections').create({
-          user_id: user.id, spaceship_id: 'account', name: 'Zapier',
-          server_url: url, transport: catalog.transport, auth_type: 'none',
-          available_tools: catalog.tools, status: 'connected', catalog_id: 'zapier',
-        });
+      // Not connected yet: the gateway reaches the server by its row, and
+      // marks it connected once the server has answered.
+      const row = { server_url: url, auth_type: 'none', status: 'error' };
+      saved = existing && _isPersistedId(existing.id)
+        ? await SB.db('mcp_connections').update(existing.id, row)
+        : await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name: 'Zapier', transport: catalog.transport, available_tools: [], catalog_id: 'zapier', ...row });
+      if (saved) {
+        const cur = _conns();
+        _setConns(existing ? cur.map(c => (c.id === existing.id ? saved : c)) : [...cur, saved]);
+        tools = await McpBridge.discoverTools(saved.id);
       }
-    } catch (_) {
-      // fall through to the inline error below
+    } catch (err) {
+      why = (err && err.reason && Utils.plainError({ message: err.reason }, '')) || '';
     } finally {
       _connecting.delete('zapier');
+      if (button) button.textContent = 'Connect Zapier';
     }
     if (!saved) {
       if (errEl) errEl.textContent = 'Could not save the connection. Please try again.';
       return;
     }
-    commit(saved);
+    // Disconnected, or another account, while the server answered.
+    if (!_conns().some(c => c.id === saved.id)) return;
+    if (tools) {
+      Utils.shutWindow(win);
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
+      return;
+    }
+    const failed = `Zapier did not answer at this address${why ? ` (${why.replace(/\.$/, '')})` : ''}.`;
+    if (win?.classList.contains('open')) { if (errEl) errEl.textContent = `${failed} Check it and try again.`; }
+    else if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier is not connected', message: `${failed} Press Reconnect on its card to paste the address again.`, type: 'error' });
   }
 
   // Leaving the page closes what it opened over the app. The tool picker

@@ -162,6 +162,7 @@ const McpBridge = (() => {
           ToolRegistry.register({
             id: toolId,
             name: toolName,
+            source: conn.name,
             description: def.description || `MCP tool "${toolName}" from ${conn.name}. Invoked via MCP gateway.`,
             schema: def.inputSchema || {
               type: 'object',
@@ -212,6 +213,22 @@ const McpBridge = (() => {
     return [..._registeredToolIds];
   }
 
+  /** What the gateway says went wrong, as an error to throw: its own words,
+      then the server's. "reconnect_needed" is a sign-in that is over: the
+      connection is marked, so its card says Reconnect without a page load. */
+  async function _refusal(error, connectionId, fallback) {
+    let body = null;
+    try { body = await error.context.json(); } catch { /* no answer, or not one to read */ }
+    const { error: reason, detail, code } = body || {};
+    const said = typeof detail === 'string' ? detail : detail && JSON.stringify(detail);
+    const connections = State.get('mcp_connections');
+    if (code === 'reconnect_needed' && Array.isArray(connections)) {
+      State.set('mcp_connections', connections.map(c => (c.id === connectionId ? { ...c, status: 'error' } : c)));
+    }
+    const base = typeof error === 'string' ? error : error.message || fallback;
+    return Object.assign(new Error([reason, said].filter(Boolean).join(': ') || base), { reason });
+  }
+
   /**
    * Discover tools from an MCP server via the gateway edge function.
    * Updates the connection's available_tools in both State and DB.
@@ -231,9 +248,7 @@ const McpBridge = (() => {
       },
     });
 
-    if (error) {
-      throw new Error(typeof error === 'string' ? error : error.message || 'Discovery failed');
-    }
+    if (error) throw await _refusal(error, connectionId, 'Discovery failed');
 
     if (data?.error) {
       throw new Error(data.error);
@@ -283,23 +298,19 @@ const McpBridge = (() => {
       });
 
       if (error) {
-        let bodyDetail = '';
-        const ctx = error.context;
-        if (ctx && typeof ctx.json === 'function') {
-          try {
-            const body = await ctx.json();
-            if (body?.error) bodyDetail = body.error;
-            else if (body?.detail) bodyDetail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
-          } catch {}
-        }
-        const base = typeof error === 'string' ? error : error.message || 'MCP tool invocation failed';
         // The kept descriptions may be out of date: the next page load asks again.
         _forgetDefs(connectionId);
-        throw new Error(bodyDetail ? `${base}: ${bodyDetail}` : base);
+        throw await _refusal(error, connectionId, 'MCP tool invocation failed');
       }
 
       if (data?.error) {
         throw new Error(data.error + (data.detail ? ': ' + JSON.stringify(data.detail) : ''));
+      }
+
+      // A picture goes to the model as a picture: AgentExecutor moves
+      // __images into the conversation, beside the words that came with it.
+      if (Array.isArray(data?.images) && data.images.length) {
+        return { text: String(data.result || ''), __images: data.images };
       }
 
       // Return the gateway's `result` even when it is legitimately falsy

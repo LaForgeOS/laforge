@@ -2198,7 +2198,7 @@ describe('CodeView agent tools', () => {
     model.reply.resolve({ text: 'Done.', done: true, calls: [call('claude-5-5-haiku'), call('gemini-2-5-flash', true), call('gemini-2-5-flash', true)] });
     await flush();
     const note = [...el.querySelectorAll('.code-msg-note')].map(n => n.textContent).find(t => t.includes('credit'));
-    expect(note).toMatch(/^Your credit ran out, so \S.* did the last 2 steps\. Look over its work, and add credit on the Billing page to go on with \S.*\.$/);
+    expect(note).toMatch(/^Your credit ran out, so \S.* did the last 2 steps\. Look over its work, and add credit on the Credit page to go on with \S.*\.$/);
   });
 
   it('gives La Forge\'s models room for a long file in one reply, and leaves the user\'s own key its own limit', async () => {

@@ -372,6 +372,14 @@ describe('IntegrationsView disconnect confirmation', () => {
     expect(cardBtn('google').classList.contains('mcp-connect-btn')).toBe(true);
   });
 
+  it('asks to reconnect Google when any one of its services needs it', () => {
+    mount([
+      { id: UUID, name: 'Gmail', catalog_id: 'google-gmail', status: 'connected' },
+      { id: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', name: 'Calendar', catalog_id: 'google-calendar', status: 'error' },
+    ]);
+    expect(cardBtn('google').textContent.trim()).toBe('Reconnect');
+  });
+
   it('opens ready to use again after a failed disconnect', async () => {
     removeImpl = async () => { throw new Error('boom'); };
     mount();
@@ -766,6 +774,18 @@ describe('IntegrationsView cards follow the loaded connections', () => {
     State.set('mcp_connections', undefined);
     State.set('user', { id: 'u9' });
     expect(listCalls).toBe(0);
+  });
+
+  it('says so on return from a sign-in that could not be saved, in its own words', async () => {
+    State.set('user', { id: 'u1' });
+    seed([]);
+    const before = window.location.hash;
+    window.location.hash = '#/connections?google_oauth_error=write_failed%3Agoogle-drive';
+    IntegrationsView.render(el());
+    expect(Notify.send.mock.calls.map(c => c[0])).toEqual([{ title: 'Connection failed', message: 'Could not finish connecting Google Workspace, please try again.', type: 'error' }]);
+    // Said once: drawn again, the page has it no more in its address.
+    expect(window.location.hash).toBe('#/connections');
+    window.location.hash = before;
   });
 
   it('fetches again on return from a provider sign-in and shows the new row', async () => {
