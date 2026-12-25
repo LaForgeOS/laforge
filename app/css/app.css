@@ -7604,8 +7604,10 @@ h2 + .te-part { margin-top:0; }
   .te-preview { position:static; order:-1; height:auto; min-height:0; }
   .te-tabs { align-self:center; }
   .te-stage { flex:none; height:330px; }
-  /* What is being changed stays in sight above the controls, where there is height for both. */
-  @media (min-height:640px) { .te-preview { position:sticky; top:-24px; z-index:2; margin:-24px -6px 0; padding:24px 6px 14px; background:var(--app-surface, var(--bg)); } .te-stage { height:min(330px, 38dvh); } }
+  /* What is being changed stays in sight above the controls, where there is
+     height for both. A control the keyboard goes to, or a line typed, is
+     scrolled to below it: the stage, and its two rows of buttons. */
+  @media (min-height:640px) { .te-preview { position:sticky; top:-24px; z-index:2; margin:-24px -6px 0; padding:24px 6px 14px; background:var(--app-surface, var(--bg)); } .te-stage { height:min(330px, 38dvh); } .app-view-content:has(> .te-wrap) { scroll-padding-top:calc(min(330px, 38dvh) + 150px); } }
   .te-wrap .te-row input.te-hex[type="text"] { height:36px; font-size:16px; width:112px; }
   .te-wrap textarea.te-about { height:76px; font-size:16px; }
   .te-wrap input.te-line[type="text"] { font-size:16px; }

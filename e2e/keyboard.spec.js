@@ -63,6 +63,36 @@ test.describe('keyboard, desktop', () => {
   });
 });
 
+// In a narrow window the preview stays above the controls: a control the
+// keyboard goes to is scrolled out from under it.
+test('what the keyboard is on in the Theme Editor is not behind the preview', async ({ page, browserName }) => {
+  onlyAt('desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(/supabase\.co\//, route => route.abort());
+  await page.goto('./#/theme-editor/nice-dark');
+  await ready(page);
+  await expect(page.locator('.te-preview')).toBeVisible();
+  // Voice has one more row of buttons, so its preview is the tallest.
+  await page.locator('.te-preview [data-tab="voice"]').click();
+  await page.locator('.te-sides button').first().focus();
+  const hidden = [];
+  let seen = 0;
+  for (let i = 0; i < 120; i++) {
+    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    const is = await page.evaluate(() => {
+      const a = document.activeElement;
+      if (!a.closest('.te-controls')) return null;
+      const r = a.getBoundingClientRect();
+      return { name: a.getAttribute('aria-label') || a.id || a.textContent.trim(), under: r.top < document.querySelector('.te-preview').getBoundingClientRect().bottom };
+    });
+    if (!is) break;
+    seen++;
+    if (is.under) hidden.push(is.name);
+  }
+  expect(seen).toBeGreaterThan(30);
+  expect(hidden).toEqual([]);
+});
+
 test.describe('keyboard, in and out of the sidebar', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
   const inside = (page, where) => page.evaluate((w) => !!document.activeElement.closest(w), where);
