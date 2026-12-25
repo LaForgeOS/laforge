@@ -532,6 +532,44 @@ const Theme = (() => {
 })();
 
 /* ─────────────────────────────────────────────────────────────────
+   MODULE: Backdrop — runs the canvases that move behind a theme
+───────────────────────────────────────────────────────────────── */
+const Backdrop = (() => {
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** A canvas to switch on and off: `size` fits it to the window, `step`
+      draws it, every `ms`. Where the system asks for less motion it is a
+      still picture, `still` steps in. */
+  function of(canvas, { ms, size, step, still = 1 }) {
+    let on = false, raf = 0, last = 0;
+    function tick(now) {
+      raf = requestAnimationFrame(tick);
+      if (now - last < ms) return;
+      last = now;
+      step();
+    }
+    function go() {
+      cancelAnimationFrame(raf);
+      if (!on) return;
+      if (calm && calm.matches) for (let i = 0; i < still; i++) step();
+      else tick(0);
+    }
+    function toggle(v) {
+      on = v;
+      canvas.style.display = on ? 'block' : 'none';
+      if (on) size();
+      else canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      go();
+    }
+    window.addEventListener('resize', () => { if (on) { size(); go(); } });
+    if (calm && calm.addEventListener) calm.addEventListener('change', go);
+    return { toggle };
+  }
+
+  return { of };
+})();
+
+/* ─────────────────────────────────────────────────────────────────
    MODULE: Matrix Rain (canvas)
 ───────────────────────────────────────────────────────────────── */
 const MatrixRain = (() => {
@@ -539,7 +577,6 @@ const MatrixRain = (() => {
   if (!canvas) return { toggle: () => {} };
 
   const ctx = canvas.getContext('2d');
-  let _on = false, _raf = null;
   const chars = 'アカサタナハマヤラワ0123456789ABCDEF';
   let cols, drops;
 
@@ -550,14 +587,7 @@ const MatrixRain = (() => {
     drops = Array(cols).fill(1);
   }
 
-  let _lastDraw = 0;
-  const _drawInterval = 80; // ms between frames (higher = slower rain)
-
-  function _draw(time) {
-    _raf = requestAnimationFrame(_draw);
-    if (time - _lastDraw < _drawInterval) return;
-    _lastDraw = time;
-
+  function _draw() {
     ctx.fillStyle = 'rgba(0,0,0,0.05)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#00ff41';
@@ -570,18 +600,8 @@ const MatrixRain = (() => {
     }
   }
 
-  function toggle(on) {
-    _on = on;
-    canvas.style.display = on ? 'block' : 'none';
-    if (on) { _resize(); _draw(0); }
-    else {
-      if (_raf) { cancelAnimationFrame(_raf); _raf = null; }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }
-
-  window.addEventListener('resize', () => { if (_on) _resize(); });
-  return { toggle };
+  // 80 ms: higher is slower rain. Sixty steps fill the screen.
+  return Backdrop.of(canvas, { ms: 80, size: _resize, step: _draw, still: 60 });
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -592,8 +612,6 @@ const GundamField = (() => {
   if (!canvas) return { toggle: () => {} };
 
   const ctx = canvas.getContext('2d');
-  let _on = false, _raf = null;
-
   const PARTICLE_COUNT = 60;
   let particles = [];
 
@@ -622,14 +640,7 @@ const GundamField = (() => {
     _init();
   }
 
-  let _lastDraw = 0;
-  const _interval = 50;
-
-  function _draw(time) {
-    _raf = requestAnimationFrame(_draw);
-    if (time - _lastDraw < _interval) return;
-    _lastDraw = time;
-
+  function _draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     for (let i = 0; i < particles.length; i++) {
@@ -660,18 +671,7 @@ const GundamField = (() => {
     ctx.globalAlpha = 1;
   }
 
-  function toggle(on) {
-    _on = on;
-    canvas.style.display = on ? 'block' : 'none';
-    if (on) { _resize(); _draw(0); }
-    else {
-      if (_raf) { cancelAnimationFrame(_raf); _raf = null; }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }
-
-  window.addEventListener('resize', () => { if (_on) _resize(); });
-  return { toggle };
+  return Backdrop.of(canvas, { ms: 50, size: _resize, step: _draw });
 })();
 
 /* ─────────────────────────────────────────────────────────────────
@@ -682,8 +682,6 @@ const StarField16 = (() => {
   if (!canvas) return { toggle: () => {} };
 
   const ctx = canvas.getContext('2d');
-  let _on = false, _raf = null;
-
   const STAR_COUNT = 120;
   const LAYERS = [
     { speed: 0.3, size: 1, color: '#4a4060', count: 50 },   // far — dim purple
@@ -716,8 +714,6 @@ const StarField16 = (() => {
     _init();
   }
 
-  let _lastDraw = 0;
-  const _interval = 50; // ~20fps for retro feel
   let _sky = null, _scan = null;
   function _tile(w, h, paint) {
     const t = document.createElement('canvas'); t.width = w; t.height = h;
@@ -725,11 +721,7 @@ const StarField16 = (() => {
     return ctx.createPattern(t, 'repeat');
   }
 
-  function _draw(time) {
-    _raf = requestAnimationFrame(_draw);
-    if (time - _lastDraw < _interval) return;
-    _lastDraw = time;
-
+  function _draw() {
     // The sky with its subtle pixel grid, one tile repeated.
     if (!_sky) {
       _sky = _tile(4, 4, (g) => { g.fillStyle = '#1a1a2e'; g.fillRect(0, 0, 4, 4); g.fillStyle = 'rgba(255,255,255,0.012)'; g.fillRect(0, 0, 1, 1); });
@@ -760,18 +752,8 @@ const StarField16 = (() => {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
-  function toggle(on) {
-    _on = on;
-    canvas.style.display = on ? 'block' : 'none';
-    if (on) { _resize(); _draw(0); }
-    else {
-      if (_raf) { cancelAnimationFrame(_raf); _raf = null; }
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }
-
-  window.addEventListener('resize', () => { if (_on) _resize(); });
-  return { toggle };
+  // About 20 frames a second, for a retro feel.
+  return Backdrop.of(canvas, { ms: 50, size: _resize, step: _draw });
 })();
 
 /* ─────────────────────────────────────────────────────────────────
