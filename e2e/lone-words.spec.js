@@ -69,6 +69,22 @@ for (const [name, route, ready, words] of [
   });
 }
 
+test('no word stands alone in the text of a page or the sidebar', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#nc-input').waitFor({ state: 'visible', timeout: 30000 });
+  await page.evaluate(() => { State.set('user', { id: 'words-e2e', email: 'words@e2e.test' }); State.set('guestMode', false); });
+  const project = await page.evaluate(() => ChatStore.createProject('Roastery').id);
+  for (const route of ['#/nice', '#/project/' + project, '#/profile', '#/themes/library', '#/code']) {
+    await page.evaluate((to) => Router.navigate(to), route);
+    await page.locator('#app-view p').first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 344, 353, 375, 390, 450, 768, 1024]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await alone(page, 'p'), `${route} at ${width}px`).toEqual([]);
+    }
+  }
+});
+
 test('no word stands alone in a note under a reply', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');

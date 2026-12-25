@@ -6675,6 +6675,8 @@ html:has(.space-reactor) .jv-pp-reactor {
    itself down, past the foot of the screen, and typing on an iPad left it
    scrolled with the chat's title under the clock. */
 body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+/* No word alone on a last line, but in a reply, which grows as it is written. */
+:where(p:not(.nc-md p)) { text-wrap:pretty; }
 
 [data-theme="lcars"] { --fw-medium:600; --fw-bold:700; }
 
