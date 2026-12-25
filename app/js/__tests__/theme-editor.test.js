@@ -401,6 +401,8 @@ describe('Theme Editor', () => {
     type('[data-hex="bg"]', '#0c1a1d');
     $('[data-side="code"]').click();
     expect($('[data-for="theme"]').hidden).toBe(true);
+    // The two buttons say which is on; the page around them is no button.
+    expect([$('.te-wrap').getAttribute('aria-pressed'), ...[...el.querySelectorAll('.te-sides button')].map(b => b.getAttribute('aria-pressed'))]).toEqual([null, 'false', 'true']);
     expect($('#te-src').value).toContain('--bg: #0c1a1d;');
     type('#te-src', $('#te-src').value.replace(/--accent: #\w+/, '--accent: #f2a65a') + '\n.theme .prompt { border-radius: 9px; }\n');
     await nextFrame();

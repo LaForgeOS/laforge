@@ -1056,7 +1056,7 @@ const ThemeEditorView = (() => {
       if (b.dataset.side) {
         if (b.dataset.side === _side) return;
         _side = b.dataset.side;
-        _press('[data-side]', x => x === b);
+        _press('button[data-side]', x => x === b);
         _showFile();
       } else if (b.dataset.file) {
         _file = b.dataset.file;
