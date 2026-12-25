@@ -17,6 +17,10 @@
    sound, onEnd on a natural end, a failure and stop() alike, onError
    ('unavailable') when nothing could be said.
 
+   The model spells English. Writing it has no letters for, Japanese or
+   Arabic, is said by the device's own voice for the language (the
+   browser's speechSynthesis); onError('language') where it has none.
+
    A character's voice is shaped from one in the catalog: `pitch` plays it
    lower or higher (0.85 to 1.15, slower or faster with it), and
    fx: 'synthetic' gives it a machine's sheen.
@@ -35,6 +39,7 @@ const LocalVoice = (() => {
   let _fx = {};          // the effects built so far, by name: where a voice goes in
   let _job = null;       // what is being said: { abort, nodes, opts, started }
   let _listeners = [];   // who hears the load's progress
+  let _tapped = false;   // whether a tap has given the device's own voice leave to speak
   // Tests give their own stand-in for the runtime.
   let _import = (url) => import(url);
 
@@ -104,7 +109,65 @@ const LocalVoice = (() => {
    * Start the audio context from a tap, where a browser allows it: one made
    * later, as speech arrives, stays suspended in Safari and plays nothing.
    */
-  function unlock() { if (!supported()) return; try { _audio(); } catch {} }
+  function unlock() {
+    if (!supported()) return;
+    try { _audio(); } catch {}
+    // The device's own voice too: Safari on a phone lets it speak later only
+    // if a tap has had it speak. No words, so no sound.
+    if (_tapped || !_synth()) return;
+    _tapped = true;
+    try { _synth().speak(new SpeechSynthesisUtterance('')); } catch {}
+  }
+
+  /* ── Writing the model cannot spell ── */
+  const WRITING = { Cyrillic: 'ru', Arabic: 'ar', Devanagari: 'hi', Hangul: 'ko', Greek: 'el', Hebrew: 'he', Thai: 'th', Bengali: 'bn', Tamil: 'ta', Telugu: 'te', Kannada: 'kn', Malayalam: 'ml', Gujarati: 'gu', Gurmukhi: 'pa', Oriya: 'or', Sinhala: 'si', Khmer: 'km', Lao: 'lo', Myanmar: 'my', Ethiopic: 'am', Georgian: 'ka', Armenian: 'hy' };
+
+  /** The language of a text mostly in writing the model cannot spell, else ''. */
+  function tongue(text) {
+    const count = (script) => (String(text || '').match(new RegExp(`\\p{Script=${script}}`, 'gu')) || []).length;
+    // Japanese is written in kana and Chinese characters, Chinese in these alone.
+    const kana = count('Hiragana') + count('Katakana'), han = count('Han');
+    let lang = kana * 20 > han ? 'ja' : 'zh-CN', most = kana + han;
+    for (const script in WRITING) { const n = count(script); if (n > most) { most = n; lang = WRITING[script]; } }
+    if (most <= count('Latin')) return '';
+    // One of the user's own that is written the same comes first: Ukrainian, not Russian.
+    const written = (l) => { try { return new Intl.Locale(l).maximize().script; } catch { return ''; } };
+    return ((typeof navigator !== 'undefined' && navigator.languages) || []).find(l => l.split('-')[0] === lang.split('-')[0] || written(l) === written(lang)) || lang;
+  }
+
+  function _synth() { return typeof window !== 'undefined' && window.speechSynthesis && typeof SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null; }
+
+  // The device's voice for a language, and none that is made on a server:
+  // what is said here is sent nowhere. A Mac lists its novelty voices first,
+  // each under one name in many languages; a language's own has its own name.
+  function _deviceVoice(lang) {
+    const all = _synth().getVoices().filter(v => v.localService !== false);
+    const tag = (v) => v.lang.replace('_', '-').toLowerCase(), name = (v) => v.name.split(' (')[0];
+    const near = all.filter(v => tag(v).split('-')[0] === lang.toLowerCase().split('-')[0]);
+    const same = near.filter(v => tag(v) === lang.toLowerCase());
+    const those = same.length ? same : near;
+    return those.find(v => !all.some(x => tag(x) !== tag(v) && name(x) === name(v))) || those[0] || null;
+  }
+
+  async function _sayByDevice(job, said, lang) {
+    const synth = job.synth = _synth();
+    if (!synth) { _finish(job, 'language'); return; }
+    // Chrome lists its voices a moment after it is first asked for them.
+    if (!synth.getVoices().length) await new Promise((go) => { synth.addEventListener('voiceschanged', go, { once: true }); setTimeout(go, 1000); });
+    if (_job !== job) return;
+    const voice = _deviceVoice(lang);
+    if (!voice) { _finish(job, 'language'); return; }
+    const u = job.said = new SpeechSynthesisUtterance(said); // kept, or its end may never be told
+    u.voice = voice;
+    u.lang = voice.lang.replace('_', '-');
+    // A browser may refuse it without a word: then it is over.
+    const late = setTimeout(() => { if (_job === job && !job.started) { synth.cancel(); _finish(job, 'language'); } }, 5000);
+    u.onstart = () => { if (_job === job) _begin(job); };
+    u.onend = () => { clearTimeout(late); _finish(job); };
+    u.onerror = () => { clearTimeout(late); _finish(job, job.started ? 'cut' : 'language'); };
+    synth.cancel();
+    synth.speak(u);
+  }
 
   /* ── A machine's sheen ──
      'synthetic': the voice is heard again a few thousandths of a second
@@ -148,6 +211,13 @@ const LocalVoice = (() => {
     return head;
   }
 
+  // The first sound of a job.
+  function _begin(job) {
+    job.started = true;
+    if (typeof CoreReactor !== 'undefined') CoreReactor.setState('speaking');
+    if (job.opts.onStart) { try { job.opts.onStart(); } catch {} }
+  }
+
   // The end of a job, however it ends: its hooks fire once.
   function _finish(job, why) {
     if (_job !== job) return;
@@ -168,6 +238,8 @@ const LocalVoice = (() => {
     const said = String(text == null ? '' : text).trim();
     const job = _job = { abort: typeof AbortController === 'function' ? new AbortController() : null, nodes: [], opts: opts || {}, started: false, last: null };
     if (!said || !supported()) { _finish(job, 'unavailable'); return; }
+    const lang = tongue(said);
+    if (lang) return _sayByDevice(job, said, lang);
     let ctx = null, at = 0, into = null;
     const pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, Number(cfg && cfg.pitch) || 1));
     const onAudio = (samples) => {
@@ -183,12 +255,7 @@ const LocalVoice = (() => {
       at = when + buf.duration / (src.playbackRate ? pitch : 1);
       job.nodes.push(src);
       job.last = src;
-      if (!job.started) {
-        job.started = true;
-        if (typeof CoreReactor !== 'undefined') CoreReactor.setState('speaking');
-        _watch();
-        if (job.opts.onStart) { try { job.opts.onStart(); } catch {} }
-      }
+      if (!job.started) { _watch(); _begin(job); }
     };
     try {
       const tts = await load();
@@ -221,14 +288,18 @@ const LocalVoice = (() => {
     const job = _job;
     if (!job) return;
     if (job.abort) { try { job.abort.abort(); } catch {} }
+    if (job.synth) { try { job.synth.cancel(); } catch {} }
     job.nodes.forEach(n => { try { n.onended = null; n.stop(); } catch {} });
     _finish(job);
   }
 
   function isSpeaking() { return !!(_job && _job.started); }
 
-  function _setImport(fn) { _import = fn || ((url) => import(url)); }
-  function _reset() { stop(); _tts = null; _loading = null; _listeners = []; _ctx = null; _meter = null; _buf = null; _frame = 0; _fx = {}; }
+  /** Whether it is the device's own voice that is speaking, or about to. */
+  function byDevice() { return !!(_job && _job.synth); }
 
-  return { supported, loaded, load, voices, speak, stop, isSpeaking, unlock, RUNTIME, _setImport, _reset };
+  function _setImport(fn) { _import = fn || ((url) => import(url)); }
+  function _reset() { stop(); _tts = null; _loading = null; _listeners = []; _ctx = null; _meter = null; _buf = null; _frame = 0; _fx = {}; _tapped = false; }
+
+  return { supported, loaded, load, voices, tongue, speak, stop, isSpeaking, byDevice, unlock, RUNTIME, _setImport, _reset };
 })();

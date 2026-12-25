@@ -3913,6 +3913,24 @@ describe('NiceChatView, temporary chats and read aloud', () => {
       expect(btn().textContent).toBe('Read aloud');
     });
 
+    it('fetches no voice for a language it cannot say, and tells of one that nothing here can', async () => {
+      globalThis.LocalVoice = { loaded: () => false, load: vi.fn(async () => {}), tongue: (t) => (/[ぁ-ん]/.test(t) ? 'ja' : '') };
+      onTestFinished(() => { delete globalThis.LocalVoice; });
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'こんにちは。' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = () => el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      btn().click();
+      expect(btn().textContent).toBe('Stop reading');
+      expect(LocalVoice.load).not.toHaveBeenCalled();
+      expect(spoken).toEqual(['こんにちは。']);
+      const opts = CoreVoice.speak.mock.calls.at(-1)[1];
+      opts.onError('language'); opts.onEnd();
+      expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'No voice for this language', message: 'This device has none that can read it aloud.' }));
+      expect(btn().textContent).toBe('Read aloud');
+    });
+
     it('says when the voice stopped early, or lets the browser read what never started', async () => {
       const c = ChatStore.createChat();
       ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });

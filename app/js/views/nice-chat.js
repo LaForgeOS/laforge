@@ -711,8 +711,9 @@ const NiceChatView = (() => {
     const now = _speaking = { id, wait: '', heard: false };
     // A voice made on this device is fetched the first time it is wanted,
     // which takes a while: the button says so, and how far along it is.
+    // For a language it cannot say it is not fetched: the device's own is used.
     if (typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak() && CoreVoice.isLocal && CoreVoice.isLocal()
-      && typeof LocalVoice !== 'undefined' && LocalVoice.loaded && !LocalVoice.loaded()) {
+      && typeof LocalVoice !== 'undefined' && LocalVoice.loaded && !LocalVoice.loaded() && !(LocalVoice.tongue && LocalVoice.tongue(text))) {
       const wait = (pct) => {
         if (_speaking !== now || now.heard) return;
         const says = `Getting the voice ready… ${Math.round(pct)}%`;
@@ -747,6 +748,7 @@ const NiceChatView = (() => {
           if ((failed === 'unavailable' || failed === 'signed-out' || failed === 'credit' || (failed === 'cut' && !now.heard)) && browser()) { _paintReading(); return; }
           if (failed === 'cut') _tell('The voice stopped early', 'Press Read aloud to hear it again.');
           if (failed === 'blocked') _tell('The browser kept it quiet', 'Press Read aloud again to hear it.');
+          if (failed === 'language') _tell('No voice for this language', 'This device has none that can read it aloud.');
           done();
         },
       });

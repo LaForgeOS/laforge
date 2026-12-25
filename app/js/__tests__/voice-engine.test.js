@@ -45,7 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   VoiceEngine.stop();
   vi.useRealTimers();
-  delete window.webkitSpeechRecognition; delete window.NiceDesktop; delete globalThis.LocalHearing;
+  delete window.webkitSpeechRecognition; delete window.NiceDesktop; delete globalThis.LocalHearing; delete globalThis.LocalVoice;
   delete globalThis.CoreVoice; delete globalThis.CoreReactor;
 });
 
@@ -267,7 +267,16 @@ describe('interrupting', () => {
       await flush();
       expect(VoiceEngine.state()).toBe('speaking');
 
+      // The device's own voice is not taken out of what the microphone
+      // hears, as the app's is: it is not taken for the user's.
+      let byDevice = true;
+      globalThis.LocalVoice = { byDevice: () => byDevice };
       loud = 20;            // 20/128 × 5 = 0.78: a voice
+      frame(100);
+      frame(200 + VoiceEngine.BARGE_MS);
+      expect(VoiceEngine.state()).toBe('speaking');
+      byDevice = false;
+
       frame(1000);
       frame(1100);          // a short noise…
       loud = 0;
