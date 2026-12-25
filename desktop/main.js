@@ -16,7 +16,7 @@ const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck, isNewer, DOWNLOAD_URL } = require('./update-check');
 const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage, reportLink } = require('./app-menu');
-const { createAutoUpdate } = require('./auto-update');
+const { createAutoUpdate, createPendingInstall } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
 
@@ -47,6 +47,17 @@ app.setAboutPanelOptions({ applicationName: 'La Forge', applicationVersion: requ
 // at once would fight over its sign-in and saved files. A second launch
 // shows the first one's window instead.
 if (!app.requestSingleInstanceLock()) app.exit(0);
+// Opened while macOS is putting in an update: leave, or the update is
+// given up. La Forge opens by itself when it is in (auto-update.js).
+const UPDATES_ITSELF = app.isPackaged && process.platform === 'darwin' && require('./package.json').autoUpdate === true;
+const pendingInstall = UPDATES_ITSELF ? createPendingInstall({
+  file: path.join(app.getPath('userData'), 'update-ready.json'),
+  version: app.getVersion(),
+  appPath: path.resolve(process.execPath, '..', '..', '..'),
+  bundleId: APP_ID,
+  log: (m) => console.warn('[update]', m),
+}) : null;
+if (pendingInstall && pendingInstall.standAside()) app.exit(0);
 app.on('second-instance', (_event, argv) => {
   // On Windows a laforge:// link starts a second La Forge with the link
   // among its arguments: it comes here instead (app-link.js).
@@ -592,11 +603,12 @@ function _presentEntry(id) {
 const updateCheck = createUpdateCheck({ current: app.getVersion() });
 const autoUpdate = _autoUpdate();
 function _autoUpdate() {
-  if (!app.isPackaged || process.platform !== 'darwin' || require('./package.json').autoUpdate !== true) return null;
+  if (!UPDATES_ITSELF) return null;
   try {
     return createAutoUpdate({
       updater: require('electron-updater').autoUpdater,
       onReady: (version) => {
+        pendingInstall.note(version);
         for (const w of BrowserWindow.getAllWindows()) {
           if (!w.isDestroyed()) w.webContents.send('desktop:update-ready', { current: app.getVersion(), latest: version });
         }
@@ -604,6 +616,7 @@ function _autoUpdate() {
       // macOS turned the update away: the page takes Restart back and
       // links to the download page instead.
       onRefused: (version) => {
+        pendingInstall.forget();
         // No restart follows: closing the window puts it away again.
         _installing = false;
         for (const w of BrowserWindow.getAllWindows()) {

@@ -513,6 +513,66 @@ describe('the main process', () => {
     }
   });
 
+  it('makes way for an update that macOS is putting in, and only then', async () => {
+    // The updater's timers are not this test's.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+    try {
+      const real = require('../auto-update.js');
+      const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-test-'));
+      const note = path.join(userData, 'update-ready.json');
+      const asked = [], opened = [];
+      let installer = '';
+      const modules = { './auto-update': { ...real, createPendingInstall: (o) => {
+        asked.push(o);
+        return real.createPendingInstall({ ...o, find: () => ({ stdout: installer }), start: (...a) => { opened.push(a); return { pid: 1, on() {}, unref() {} }; } });
+      } } };
+      const start = (o = {}) => {
+        const updater = new EventEmitter();
+        updater.checkForUpdates = vi.fn(async () => null);
+        t = startApp({ platform: 'darwin', packaged: true, switches: [], updater, modules, userData, ...o });
+        return updater;
+      };
+
+      // Ready, then refused by macOS: nothing is left of it.
+      let updater = start();
+      await t.ready();
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      expect(JSON.parse(fs.readFileSync(note, 'utf8'))).toEqual({ version: '10.0.0' });
+      updater.emit('error', new Error('refused'));
+      expect(fs.existsSync(note)).toBe(false);
+      expect(t.app.exit).not.toHaveBeenCalled();
+      t.restore();
+
+      // Ready, quit, and opened while the installer is at work: it leaves.
+      updater = start();
+      await t.ready();
+      updater.emit('update-downloaded', { version: '10.0.0' });
+      t.restore();
+      installer = '4242\n';
+      start();
+      expect(t.app.exit).toHaveBeenCalledWith(0);
+      expect(opened).toHaveLength(1);
+      // It is this very app that is opened again, not its program file.
+      expect(opened[0][1].slice(-3)).toEqual([path.resolve(process.execPath, '..', '..', '..'), '225', '4242']);
+      expect(asked.at(-1)).toMatchObject({ version: '9.9.9', bundleId: 'com.laforgeos.desktop' });
+      t.restore();
+
+      // The installer has ended: it starts.
+      installer = '';
+      start();
+      expect(t.app.exit).not.toHaveBeenCalled();
+      t.restore();
+
+      // Copies that don't update themselves never look.
+      const times = asked.length;
+      for (const o of [{ platform: 'win32' }, { packaged: false }, { updater: null }]) { start(o); expect(t.app.exit).not.toHaveBeenCalled(); t.restore(); }
+      expect(asked).toHaveLength(times);
+      t = null;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('takes Restart back and offers the download when macOS refuses an update', async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });

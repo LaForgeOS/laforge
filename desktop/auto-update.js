@@ -26,9 +26,15 @@
  * for Updates asks GitHub instead (main.js) and says when a still newer
  * release is out; it downloads by itself after the restart.
  *
+ * A La Forge that is opened while the installer is still at work makes way
+ * for it (createPendingInstall, below).
+ *
  * Windows, and a Mac build that isn't signed, keep update-check.js: a banner
  * and a link to the download page.
  */
+
+const { spawn, spawnSync } = require('child_process');
+const { isNewer } = require('./update-check');
 
 const FIRST_CHECK_MS = 10 * 1000;
 const EVERY_MS = 6 * 3600 * 1000;
@@ -182,4 +188,93 @@ function createAutoUpdate({ updater, onReady = () => {}, onRefused = () => {}, l
   return { start, check, state, install };
 }
 
-module.exports = { createAutoUpdate, FIRST_CHECK_MS, EVERY_MS, CHECK_TIMEOUT_MS };
+// How long La Forge makes way for one installer, counted from the first
+// time: a hung one must not keep it closed.
+const MAKE_WAY_MS = 45 * 1000;
+// $1 opens the app $2 when the installer's processes, $4 and on, have
+// ended. It looks for them every 0.2 seconds, $3 times at the most.
+const LOOK_EVERY_MS = 200;
+const WAIT_THEN_OPEN = `
+open=$1 app=$2 n=$3; shift 3
+while [ "$n" -gt 0 ]; do
+  left=
+  for p; do if ps -p "$p" >/dev/null 2>&1; then left=1; fi; done
+  [ -n "$left" ] || break
+  sleep 0.2; n=$((n - 1))
+done
+exec "$open" "$app"`;
+
+/**
+ * An update that is ready, and the installer that puts it in.
+ *
+ * Once La Forge has quit, the installer (Squirrel's ShipIt) checks the new
+ * copy and swaps it in. That shows nothing and can take ten seconds, and
+ * the installer gives up if La Forge is open again by then. So someone who
+ * quit La Forge and opened it at once stayed on the old version, and
+ * nothing said why.
+ *
+ * A La Forge that starts while the installer is at work therefore leaves
+ * at once, before it has opened anything. A small shell script waits for
+ * the installer to end and opens La Forge again, now the new one.
+ *
+ * The version that is ready is noted in a file: without that note, a start
+ * costs no more than looking for it. And La Forge just starts whenever
+ * anything here fails, or when the installer is still there MAKE_WAY_MS
+ * after La Forge first made way.
+ *
+ * file: where the note is kept. version, appPath: this copy's own.
+ * find, start: child_process's spawnSync and spawn (or stand-ins in tests).
+ */
+function createPendingInstall({ file, version, appPath, bundleId, fs = require('fs'), find = spawnSync, start = spawn, now = Date.now, log = () => {} }) {
+  /** An update is ready: the installer waits for La Forge to quit. */
+  function note(ready) {
+    try { fs.writeFileSync(file, JSON.stringify({ version: ready })); } catch (e) { log('update not noted: ' + e.message); }
+  }
+
+  /** There is none any more: it is in, or macOS refused it. */
+  function forget() {
+    try { fs.rmSync(file, { force: true }); } catch { /* read again at the next start */ }
+  }
+
+  // The installer's process ids. Its first argument is its own name.
+  function installers() {
+    const r = find('/usr/bin/pgrep', ['-f', '/ShipIt ' + bundleId.replace(/\./g, '\\.') + '\\.ShipIt '], { encoding: 'utf8', timeout: 2000 });
+    return String((r && r.stdout) || '').split('\n').filter((id) => /^\d+$/.test(id));
+  }
+
+  /** Called first thing at every start. True when this copy has to leave
+      now: it is opened again once the installer has ended. */
+  function standAside() {
+    let noted;
+    try { noted = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
+      if (e.code !== 'ENOENT') forget();
+      return false;
+    }
+    try {
+      const since = typeof noted.since === 'number' ? noted.since : now();
+      const waited = now() - since;
+      const ids = isNewer(noted.version, version) && waited >= 0 && waited < MAKE_WAY_MS ? installers() : [];
+      if (!ids.length) { forget(); return false; }
+      // First of all, so that an installer that never ends can't keep
+      // La Forge from starting.
+      fs.writeFileSync(file, JSON.stringify({ version: noted.version, since }));
+      // Opened several times, all of them stop waiting at the same moment.
+      const looks = Math.ceil((MAKE_WAY_MS - waited) / LOOK_EVERY_MS);
+      const sh = start('/bin/sh', ['-c', WAIT_THEN_OPEN, 'laforge-update', '/usr/bin/open', appPath, String(looks), ...ids], {
+        detached: true, stdio: 'ignore', cwd: '/', env: { ...process.env, PATH: '/usr/bin:/bin' },
+      });
+      sh.on('error', () => {});
+      if (!sh.pid) return false;
+      sh.unref();
+      return true;
+    } catch (e) {
+      log('did not wait for the installer: ' + e.message);
+      forget();
+      return false;
+    }
+  }
+
+  return { note, forget, standAside };
+}
+
+module.exports = { createAutoUpdate, createPendingInstall, FIRST_CHECK_MS, EVERY_MS, CHECK_TIMEOUT_MS, MAKE_WAY_MS, WAIT_THEN_OPEN };

@@ -26,7 +26,7 @@ difference, so nothing Mac-only ships without its Windows half being known.
 | Saved API keys | Encrypted by the system (Keychain) | Encrypted by the system (DPAPI) | `llm-host.js` `KeyStore` |
 | Folder safety checks | Knows `/Volumes` and `/System/Volumes/Data` | Drive letters; a file busy in another app is retried on rename | `code-host.js` |
 | Shortcuts in the built-in browser | Cmd | Ctrl | `browser-host.js` |
-| Updates | `electron-updater` from `releases/latest/download/latest-mac.yml` and the zips; Check for Updates downloads or offers Restart | Banner and Check for Updates link to the download page | `auto-update.js`, `update-check.js`, `main.js` |
+| Updates | `electron-updater` from `releases/latest/download/latest-mac.yml` and the zips; Check for Updates downloads or offers Restart; opened while the installer is at work, La Forge makes way and opens by itself after it | Banner and Check for Updates link to the download page | `auto-update.js`, `update-check.js`, `main.js` |
 | Menu bar | La Forge menu with About, Check for Updates and Settings (Cmd+,) | Hidden until Alt; About and Check for Updates in Help, Settings in File (Ctrl+,) | `app-menu.js` |
 | Closing the last window | App stays running | App quits, and asks first while Code is working | `main.js` |
 | Sign-in banner | Doubles as the title bar: drags the window, clears the window buttons | Sits under the window's own title bar | `app.css` (`.desktop-mac .app-banners`) |
@@ -70,9 +70,9 @@ with the new packages.
 
 ## Gaps
 
-- **Updating itself is proven only release to release.** The first release
-  with `auto-update.js` is installed by hand; the next one is the first to
-  arrive by itself. Releases before it show the banner.
+- **Updating itself is proven only release to release**, on a real Mac: 3.10.4
+  to 3.11.0 to 3.11.1 arrived by themselves on 25 December 2026. A local
+  build is signed ad hoc and shows the banner.
 
 - **Desktop unit tests** run on Linux and Windows in CI (`ci.yml`, the
   `desktop` job), and on a Mac when a change touches what they use. Some `code-host` tests are Unix-only and skip on Windows.
