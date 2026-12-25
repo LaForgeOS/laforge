@@ -2504,6 +2504,17 @@ describe('NiceChatView context meter', () => {
     expect(ring().getAttribute('aria-label').startsWith(el.querySelector('.nc-ctx-text').textContent)).toBe(true);
   });
 
+  it('keeps the keyboard on it when its numbers change', () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    const was = ring();
+    was.focus();
+    expect(document.activeElement).toBe(was);
+    type('x'.repeat(400000));
+    expect(ring()).not.toBe(was);
+    expect(document.activeElement).toBe(ring());
+  });
+
   it("keeps the provider's count of a reply's input and starts from it", async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
@@ -4203,8 +4214,15 @@ describe('NiceChatView, temporary chats and read aloud', () => {
     it('never writes down what is typed in it: a message, or a change to its code', async () => {
       const kept = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i))).join('\n');
       mount('/');
-      el.querySelector('[data-act="temp"]').click();
+      // Typed before the switch: it goes when that is turned on, and is back when it is off.
       type('Private at the start');
+      const temp = () => el.querySelector('[data-act="temp"]').click();
+      temp();
+      expect(kept()).not.toContain('Private at the start');
+      temp();
+      expect(kept()).toContain('Private at the start');
+      temp();
+      type('Private at the start, and more');
       expect(kept()).not.toContain('Private at the start');
       replies = [{ text: '```js\nconst a = 1;\n```', done: true }];
       type('Write it');
