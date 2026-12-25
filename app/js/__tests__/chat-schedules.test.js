@@ -322,8 +322,8 @@ describe('ScheduledView', () => {
 
   it('adds up all of the month, and knows the last run of one that ran long ago', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-20T12:00:00Z') });
-    const realCost = LLMConfig.cost;
-    LLMConfig.cost = () => 1;
+    const realCost = LLMConfig.listCost;
+    LLMConfig.listCost = () => 1;
     const one = (id) => ({ id, title: id, prompt: 'p', model: 'gemini-2-5-flash', cron: '0 8 * * *', tz: 'UTC', connectors: [], monthly_cap_micros: 5000000, enabled: true });
     const ran = (id, day, cost = 200000) => { const at = new Date(Date.now() - day * 86400000).toISOString(); return { id: `${id}-${day}`, schedule_id: id, status: 'done', cost_micros: cost, queued_at: at, finished_at: at }; };
     const daily = Array.from({ length: 18 }, (_, i) => 'daily' + i);
@@ -337,7 +337,7 @@ describe('ScheduledView', () => {
       expect(lines.daily0).toContain('$3.80 of $5.00 this month');
       expect(lines.weekly).toContain('Ran 18d ago for $0.99 · $0.99 of $5.00 this month');
       expect(lines.old).toMatch(/^Ran .* · \$0(\.00)? of \$5\.00 this month$/);
-    } finally { LLMConfig.cost = realCost; vi.useRealTimers(); ScheduledView.destroy(); }
+    } finally { LLMConfig.listCost = realCost; vi.useRealTimers(); ScheduledView.destroy(); }
   });
 
   it('makes a schedule in the device\'s time zone, with the connectors picked', async () => {
@@ -384,6 +384,18 @@ describe('ScheduledView', () => {
     }
     LLMConfig.available = real;
     ScheduledView.destroy();
+  });
+
+  it('calls a model paid though your own key pays for it in your chats', async () => {
+    // The server that answers a schedule can't use that key: it takes your credit.
+    vi.stubGlobal('OwnKeys', { isOwnKey: (id) => id.startsWith('byo:'), resolve: (id) => (id === 'gpt-5-mini' ? 'byo:openai:gpt-6-luna' : id), switchedOn: () => [] });
+    schedules = [{ id: 's1', title: 'Mine', prompt: 'p', model: 'gpt-5-mini', cron: '0 8 * * *', tz: 'UTC', connectors: [], monthly_cap_micros: 1000000, enabled: true }];
+    try {
+      await mount();
+      expect(el.querySelector('.sched-run').textContent).toContain('of $1.00 this month');
+      el.querySelector('[data-act="edit"]').click();
+      expect(el.querySelector('#sched-form [name="model"] option:checked').textContent).toMatch(/ · Paid$/);
+    } finally { vi.unstubAllGlobals(); ScheduledView.destroy(); }
   });
 
   it('asks for a name and a message before saving', async () => {

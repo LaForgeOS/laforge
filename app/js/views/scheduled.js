@@ -38,6 +38,8 @@ const ScheduledView = (() => {
   // One on the user's own key runs on their computer. The server that
   // answers a schedule can't.
   const _onOwnKey = (id) => String(id || '').startsWith('byo:');
+  // So a model their key pays for in their chats takes credit here.
+  const _paid = (id) => LLMConfig.listCost(id) > 0;
 
   // How each chat went is on this page, so the alerts about it are read
   // here. One that comes while it is open: a run has ended.
@@ -179,7 +181,7 @@ const ScheduledView = (() => {
     if (conns.length) bits.push(conns.join(', '));
     if (missing > 0) bits.push(`${missing} connector${missing === 1 ? '' : 's'} no longer connected`);
     const spent = _monthSpend(s.id);
-    const cost = LLMConfig.cost(s.model) ? `${_dollars(spent)} of ${_dollars(s.monthly_cap_micros)} this month` : 'Free';
+    const cost = _paid(s.model) ? `${_dollars(spent)} of ${_dollars(s.monthly_cap_micros)} this month` : 'Free';
     const stuck = _onOwnKey(s.model);
     const hasChat = typeof ChatStore !== 'undefined' && ChatStore.chat(ChatStore.scheduleChatId(s.id));
     return `
@@ -207,7 +209,7 @@ const ScheduledView = (() => {
     const models = _models().filter(id => !_onOwnKey(id));
     const model = s && !_onOwnKey(s.model) ? s.model : (models.includes('gemini-2-5-flash') ? 'gemini-2-5-flash' : models[0]);
     const modelOpts = (models.includes(model) ? models : [model, ...models])
-      .map(id => `<option value="${_attr(id)}" ${id === model ? 'selected' : ''}>${_esc(_label(id))} · ${LLMConfig.cost(id) ? 'Paid' : 'Free'}</option>`).join('');
+      .map(id => `<option value="${_attr(id)}" ${id === model ? 'selected' : ''}>${_esc(_label(id))} · ${_paid(id) ? 'Paid' : 'Free'}</option>`).join('');
     const picked = new Set(s ? s.connectors || [] : []);
     const conns = _connections();
     const connList = conns.length
