@@ -377,8 +377,10 @@ const NiceChatView = (() => {
         ${temp}
       </div>`;
     }
+    // A theme's own may be a whole sentence, which a name can't follow.
+    const hello = _greeting().replace(/,$/, ''), ended = /[.!?:;–—-][’”"')]*$/.test(hello);
     return `<div class="nc-hero nc-hero-home">
-      <h1 class="nc-greeting">${_esc(_greeting())}${name ? `, <span class="nc-greeting-name">${_esc(name)}</span>` : ''}</h1>
+      <h1 class="nc-greeting">${_esc(hello)}${name && !ended ? `, <span class="nc-greeting-name">${_esc(name)}</span>` : ''}</h1>
       <button type="button" class="nc-cta" data-act="new-project">New ${_esc(Terminology.named('project').toLowerCase())}</button>
       ${temp}
     </div>`;
