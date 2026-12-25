@@ -5,6 +5,7 @@
  *   - Sound Effects: nothing in the app read it, so the row is gone, and
  *     Reset no longer names sounds among what it puts back.
  *   - System notices: off, it hid failures too, so that switch is gone.
+ *   - Language: a menu with one choice, which did nothing, is gone.
  *   - Push notifications: on only when the browser lets them through.
  *   - All of them, with storage full: each goes back to what is kept, and
  *     says why in plain words.
@@ -97,6 +98,32 @@ describe('Settings: Sound Effects', () => {
     const asked = Confirm.ask.mock.calls[0][0];
     expect(asked.title + ' ' + asked.message).not.toMatch(/sound/i);
     expect(asked.message).toBe('Notifications, notice length and high contrast go back to their defaults.');
+  });
+});
+
+describe('Settings: its words', () => {
+  it('has names in sentence case, and names no site a La Forge user has not heard of', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    const names = [...el.querySelectorAll('.settings-row-name, .settings-section-title')].map(n => n.textContent.replace('La Forge', '').trim());
+    expect(names.length).toBeGreaterThan(15);
+    expect(names.filter(n => / [A-Z]/.test(n.replace('Privacy & Data', '')))).toEqual([]);
+    expect(el.textContent).not.toMatch(/High Contrast|nicespaceship\.com|WCAG/);
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => false) });
+    document.getElementById('btn-clear-cache').click();
+    await new Promise((r) => setTimeout(r));
+    expect(Confirm.ask.mock.calls[0][0].message).toBe('The theme, font, notifications and high contrast on this device go back to their defaults. The themes you made, your chats and account stay.');
+  });
+
+  it('offers no menu with a single choice', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect([...el.querySelectorAll('select')].filter(s => s.options.length < 2)).toEqual([]);
+    expect(el.textContent).not.toContain('Language');
+  });
+
+  it('does not say the settings are kept with the account: they stay on the device', async () => {
+    const { el } = await mountView(SettingsView);
+    expect(el.textContent).toContain('Sign in to open Settings');
+    expect(el.textContent).not.toMatch(/kept with/);
   });
 });
 

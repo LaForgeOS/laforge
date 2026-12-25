@@ -22,7 +22,6 @@ const SettingsView = (() => {
       <div class="app-empty">
         <svg class="app-empty-icon" fill="none" stroke="currentColor" stroke-width="1.2"><use href="#icon-profile"/></svg>
         <h2>Sign in to open Settings</h2>
-        <p>Your settings are kept with your account.</p>
         <div class="app-empty-acts">
           ${useModal
             ? '<button type="button" class="btn btn-primary btn-sm" data-auth-prompt>Sign in</button>'
@@ -148,17 +147,8 @@ const SettingsView = (() => {
           <h3 class="settings-section-title" aria-level="2">Display</h3>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Language</span>
-              <span class="settings-row-desc">La Forge is in English for now.</span>
-            </div>
-            <select id="set-language" class="filter-select" aria-label="Language">
-              <option value="en" selected>English</option>
-            </select>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-info">
               <span class="settings-row-name">High contrast</span>
-              <span class="settings-row-desc">Increase contrast for better readability (WCAG AAA).</span>
+              <span class="settings-row-desc">Black, white and yellow, for text that is easier to read.</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-high-contrast" ${document.documentElement.getAttribute('data-contrast') === 'high' ? 'checked' : ''} />
@@ -247,8 +237,8 @@ const SettingsView = (() => {
           </div>
           <div class="settings-row">
             <div class="settings-row-info">
-              <span class="settings-row-name">Reset Look and Settings</span>
-              <span class="settings-row-desc">The theme and font on this device go back to their defaults, with notifications and High Contrast. The themes you made, your chats and account stay.</span>
+              <span class="settings-row-name">Reset look and settings</span>
+              <span class="settings-row-desc">The theme and font on this device go back to their defaults, with notifications and high contrast. The themes you made, your chats and account stay.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-clear-cache">Reset</button>
           </div>
@@ -256,7 +246,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sign out of all devices</span>
-              <span class="settings-row-desc">End every session on your account, on every device and browser, including nicespaceship.com. Use it if you lose a device or forget to sign out somewhere.</span>
+              <span class="settings-row-desc">End every session on your account, on every device and browser, including this one. Use it if you lose a device or forget to sign out somewhere.</span>
             </div>
             <button class="btn btn-sm btn-danger" id="btn-signout-everywhere">Sign out</button>
           </div>
@@ -562,7 +552,7 @@ const SettingsView = (() => {
 
     // The look and the settings kept on this device, back to their defaults.
     document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
-      if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, notifications and High Contrast on this device go back to their defaults. The themes you made, your chats and account stay.', confirm: 'Reset', danger: true })) return;
+      if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, notifications and high contrast on this device go back to their defaults. The themes you made, your chats and account stay.', confirm: 'Reset', danger: true })) return;
       [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.themeAuto, Utils.KEYS.font, Utils.KEYS.guiSettings].forEach(k => localStorage.removeItem(k));
       contrastOff();
       // Apply the defaults now, as the next start would. With only the keys
