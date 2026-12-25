@@ -186,7 +186,7 @@
         <li><strong>Airtable</strong> — workspaces, bases, tables, records, comments (read-only)</li>
         <li><strong>Miro</strong> — boards, items, connectors, tags, search (read-only)</li>
         <li><strong>Calendly</strong> — event types, availability, booked meetings</li>
-        <li><strong>Zapier</strong> — discover and run any of 9,000+ Zapier-connected apps (actions you enable surface as tools)</li>
+        <li><strong>Zapier</strong> — runs actions in the apps you use with Zapier (the ones you turn on there show up as tools)</li>
         <li><strong>Replicate</strong> — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) — billed to <em>your</em> Replicate account, not La Forge</li>
       </ul>
 

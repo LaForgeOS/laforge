@@ -40,6 +40,12 @@ describe('IntegrationsView connector descriptions', () => {
     expect(css).toMatch(/\.mcp-catalog-desc \{[^}]*text-wrap:balance/);
   });
 
+  // The list keeps growing, La Forge's and theirs.
+  it('says of no service how many apps it reaches', () => {
+    IntegrationsView.render(el);
+    for (const text of [el.textContent, DocsContent.BODIES.integrations]) expect(text).not.toMatch(/\d[\d,]*\+? (?:[\w-]+ )?apps\b/i);
+  });
+
   it('says before connecting what the sign-in lets a chat do', () => {
     IntegrationsView.render(el);
     const desc = (name) => cardFor(el, name).querySelector('.mcp-catalog-desc').textContent;
