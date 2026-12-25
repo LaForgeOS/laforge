@@ -3,7 +3,7 @@
  * up, which has a heading of its own, and back once signed in.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -33,6 +33,31 @@ describe('the Profile header row', () => {
     expect(el.querySelector('.auth-wrap')).toBeNull();
     changed(null);
     expect(head().hidden).toBe(true);
+  });
+});
+
+describe('copying the referral link', () => {
+  it('says so, with the link, when the browser does not let it be copied', async () => {
+    document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
+    const el = document.getElementById('app-view');
+    State.get = (k) => (k === 'user' ? { id: 'a1b2c3d4-0000', email: 'a@example.com', user_metadata: {} } : null);
+    State.onScoped = () => {};
+    Notify.toast = vi.fn();
+    ProfileView.render(el);
+    const btn = el.querySelector('#btn-copy-referral');
+    const press = async (clipboard) => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+      btn.click();
+      await new Promise(r => setTimeout(r));
+    };
+    const link = expect.stringMatching(/^https?:\/\/.*\/app\/#\/\?ref=a1b2c3d4$/);
+    await press({ writeText: async () => { throw new DOMException('Write permission denied.', 'NotAllowedError'); } });
+    await press(undefined);
+    expect(Notify.toast.mock.calls).toEqual([['The link could not be copied', link], ['The link could not be copied', link]]);
+    expect(btn.textContent.trim()).toBe('Copy referral link');
+    await press({ writeText: async () => {} });
+    expect(btn.textContent).toBe('Copied');
+    delete navigator.clipboard;
   });
 });
 
