@@ -6,7 +6,8 @@
  *
  * Five kinds: 'image' | 'audio' | 'video' | 'pdf' | 'text'. Anything
  * else returns null — callers should surface an "unsupported file"
- * error.
+ * error. A small file with no type and no known ending (Dockerfile,
+ * LICENSE, yarn.lock) counts as text; `read` turns it away if it isn't.
  *
  * MIME type is the primary signal. A type that says nothing here (none,
  * `application/octet-stream`, or what the computer made of the name: a CSV
@@ -61,12 +62,13 @@ const AttachmentUtils = (() => {
     'sql',
   ].join('|') + ')$', 'i');
 
-  function classify(file) {
-    if (!file) return null;
+  // What its type and name say a file is, or null when they say nothing.
+  function _said(file) {
     const type = (file.type || '').toLowerCase();
     const name = (file.name || '').toLowerCase();
     if (type.startsWith('image/')) return 'image';
-    if (type.startsWith('audio/')) return 'audio';
+    // go.mod is a Go project's, though browsers take it for music.
+    if (type.startsWith('audio/') && !name.endsWith('.mod')) return 'audio';
     // A TypeScript file and a television recording share an ending.
     if (type.startsWith('video/') && !name.endsWith('.ts')) return 'video';
     if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
@@ -76,6 +78,11 @@ const AttachmentUtils = (() => {
     if (VIDEO_EXTENSIONS.test(name)) return 'video';
     if (TEXT_EXTENSIONS.test(name))  return 'text';
     return null;
+  }
+
+  function classify(file) {
+    if (!file) return null;
+    return _said(file) || (!file.type && file.size <= CAPS.text ? 'text' : null);
   }
 
   function maxBytes(kind) {
@@ -369,14 +376,23 @@ const AttachmentUtils = (() => {
    */
   async function read(file) {
     const kind = classify(file);
-    if (kind === 'text') return { name: file.name, text: _letters(new Uint8Array(await _load(file, 'readAsArrayBuffer'))) };
+    if (kind === 'text') {
+      const b = new Uint8Array(await _load(file, 'readAsArrayBuffer'));
+      // As git tells a program or an archive from text: a zero byte near its start.
+      const wide = (b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff);
+      if (!_said(file) && !wide && b.subarray(0, 8000).includes(0)) throw new Error('Not text');
+      return { name: file.name, text: _letters(b) };
+    }
     const drawn = kind === 'image' ? await _picture(file) : null;
     if (drawn) return { name: String(file.name || 'Picture').replace(/\.[^.]*$/, '') + drawn.ending, dataUrl: drawn.dataUrl };
     return { name: file.name, dataUrl: await _load(await withoutPlace(file), 'readAsDataURL') };
   }
 
   /** What to do about a file `read` could not take. */
-  const unreadHint = (file) => (classify(file) === 'image' ? 'Save it as a PNG or JPEG and add that.' : 'Try adding it again.');
+  const unreadHint = (file) => {
+    const kind = _said(file);
+    return kind === 'image' ? 'Save it as a PNG or JPEG and add that.' : kind ? 'Try adding it again.' : 'It is not a text file.';
+  };
 
   return { classify, maxBytes, requiredCapability, buildUserContent, withoutPlace, read, open, readsAsPicture, unreadHint, MAX_COUNT, CAPS, FALLBACK_MODEL };
 })();
