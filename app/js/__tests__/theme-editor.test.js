@@ -163,6 +163,19 @@ describe('Theme Editor', () => {
     expect(Confirm.ask).toHaveBeenCalledTimes(3);
   });
 
+  it('takes a double press on Undo changes as one, though Delete theme moves into its place', async () => {
+    CustomThemes.save({ id: 'my-sea', name: 'Sea', base: 'nice-dark', colors: { accent: '#55ccff' }, fonts: {} });
+    open('my-sea');
+    type('[data-hex="accent"]', '#22ff22');
+    await nextFrame();
+    const press = (sel, detail) => $(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    press('#te-undo', 1); press('#te-delete', 2);
+    await new Promise(r => setTimeout(r, 20));
+    expect([Confirm.ask.mock.calls.length, $('[data-hex="accent"]').value]).toEqual([0, '#55ccff']);
+    press('#te-delete', 0);
+    await vi.waitFor(() => expect(Confirm.ask).toHaveBeenCalledTimes(1));
+  });
+
   it('puts it on with Use, and a change to the one in use with Save', async () => {
     const id = begin();
     type('[data-hex="accent"]', '#f2a65a');
