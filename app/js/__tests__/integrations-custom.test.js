@@ -221,6 +221,77 @@ describe('Connectors: Find tools keeps the keyboard', () => {
   });
 });
 
+describe('Connectors: Zapier, by the address the user pastes', () => {
+  const RIGHT = 'https://mcp.zapier.com/api/v1/connect?token=right';
+  let updated;
+  beforeEach(() => {
+    updated = [];
+    const db = mocks.SB.db();
+    mocks.SB.db = () => ({ ...db, update: async (id, changes) => { updated.push(changes); return { ...State.get('mcp_connections').find(c => c.id === id), ...changes }; } });
+    // As McpBridge does: the row is connected once the server has answered.
+    discover = globalThis.McpBridge.discoverTools = vi.fn(async (id) => {
+      const tools = [{ name: 'gmail_find_email' }];
+      State.set('mcp_connections', State.get('mcp_connections').map(c => (c.id === id ? { ...c, available_tools: tools.map(t => t.name), status: 'connected' } : c)));
+      return tools;
+    });
+    State.set('user', { id: 'u1' });
+    State.set('mcp_connections', []);
+    IntegrationsView.render(el);
+    cardFor('Zapier').querySelector('.mcp-connect-btn').click();
+  });
+  const isOpen = () => el.querySelector('#modal-zapier').classList.contains('open');
+  const submit = (url) => {
+    el.querySelector('#zapier-url').value = url;
+    el.querySelector('#zapier-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  };
+
+  it('is connected only once Zapier has answered, with the tools it gave', async () => {
+    let answer;
+    const asked = discover.getMockImplementation();
+    discover.mockImplementationOnce((id) => new Promise(r => { answer = () => r(asked(id)); }));
+    submit(RIGHT);
+    await flush();
+    expect(created[0]).toMatchObject({ catalog_id: 'zapier', server_url: RIGHT, status: 'error', available_tools: [] });
+    expect(el.querySelector('#zapier-form .auth-submit').textContent).toBe('Connecting…');
+    expect(isOpen()).toBe(true);
+    expect(mocks.Notify.send).not.toHaveBeenCalled();
+    answer();
+    await flush();
+    expect(isOpen()).toBe(false);
+    expect(mocks.Notify.send.mock.calls.map(c => c[0].title)).toEqual(['Zapier connected']);
+    expect(cardFor('Zapier').textContent).toContain('Connected');
+    expect(cardFor('Zapier').textContent).toContain('gmail_find_email');
+  });
+
+  it('says in the form that Zapier did not answer, and takes a corrected address', async () => {
+    discover.mockRejectedValueOnce(Object.assign(new Error('MCP server returned 401: bad token'), { reason: 'MCP server returned 401' }));
+    submit('https://mcp.zapier.com/api/v1/connect?token=wrnog');
+    await flush();
+    expect(isOpen()).toBe(true);
+    expect(el.querySelector('#zapier-error').textContent).toBe('Zapier did not answer at this address (MCP server returned 401). Check it and try again.');
+    expect(el.querySelector('#zapier-form .auth-submit').textContent).toBe('Connect Zapier');
+    expect(mocks.Notify.send).not.toHaveBeenCalled();
+    expect(cardFor('Zapier').textContent).toContain('Reconnect');
+
+    submit(RIGHT);
+    await flush();
+    expect(updated).toEqual([{ server_url: RIGHT, auth_type: 'none', status: 'error' }]);
+    expect(State.get('mcp_connections')).toMatchObject([{ server_url: RIGHT, status: 'connected' }]);
+    expect(isOpen()).toBe(false);
+  });
+
+  it('says it in a notice when the form was shut meanwhile', async () => {
+    let fail;
+    discover.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+    submit(RIGHT);
+    await flush();
+    el.querySelector('#close-zapier-modal').click();
+    fail(new Error('timed out'));
+    await flush();
+    expect(mocks.Notify.send.mock.calls.map(c => [c[0].title, c[0].type])).toEqual([['Zapier is not connected', 'error']]);
+  });
+});
+
 describe('Connectors: its two forms with the keyboard', () => {
   it('Escape shuts the form, which is empty the next time', () => {
     State.set('user', { id: 'u1' });

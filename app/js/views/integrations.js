@@ -1268,23 +1268,7 @@ const IntegrationsView = (() => {
     const catalog = MCP_CATALOG.find(m => m.id === 'zapier');
     const existing = _matchConnection('zapier', State.get('mcp_connections') || []);
     const user = State.get('user');
-
-    // Commit a connection object into State, replacing the existing Zapier row
-    // in place (so the card stays one row) or appending a fresh one.
-    const commit = (conn) => {
-      const cur = State.get('mcp_connections') || [];
-      _setConns(existing ? cur.map(c => (c.id === existing.id ? conn : c)) : [...cur, conn]);
-      Utils.shutWindow(document.getElementById('modal-zapier'));
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
-    };
-
-    // Signed out: local-only row, no DB row to reconcile or orphan.
-    if (!user) {
-      commit(existing
-        ? { ...existing, server_url: url, auth_type: 'none', status: 'connected', last_error: null, last_error_at: null }
-        : { id: 'mc-' + Date.now(), name: 'Zapier', server_url: url, transport: catalog.transport, auth_type: 'none', available_tools: catalog.tools, status: 'connected', catalog_id: 'zapier', created_at: new Date().toISOString() });
-      return;
-    }
+    if (!user) { if (errEl) errEl.textContent = 'Sign in to connect Zapier.'; return; }
 
     // Await the write and seed State from the returned row so its id is the
     // real Supabase UUID. Updating in place only works when the existing row
@@ -1292,27 +1276,45 @@ const IntegrationsView = (() => {
     // so it must be created (and then replaces the mc- row, not duplicated).
     if (_connecting.has('zapier')) return;
     _connecting.add('zapier');
-    let saved;
+    const win = document.getElementById('modal-zapier');
+    const button = win?.querySelector('.auth-submit');
+    if (errEl) errEl.textContent = '';
+    if (button) button.textContent = 'Connecting…';
+    let saved = null;
+    let tools = null;
+    let why = '';
     try {
-      if (existing && _isPersistedId(existing.id)) {
-        saved = await SB.db('mcp_connections').update(existing.id, { server_url: url, auth_type: 'none', status: 'connected' });
-      } else {
-        saved = await SB.db('mcp_connections').create({
-          user_id: user.id, spaceship_id: 'account', name: 'Zapier',
-          server_url: url, transport: catalog.transport, auth_type: 'none',
-          available_tools: catalog.tools, status: 'connected', catalog_id: 'zapier',
-        });
+      // Not connected yet: the gateway reaches the server by its row, and
+      // marks it connected once the server has answered.
+      const row = { server_url: url, auth_type: 'none', status: 'error' };
+      saved = existing && _isPersistedId(existing.id)
+        ? await SB.db('mcp_connections').update(existing.id, row)
+        : await SB.db('mcp_connections').create({ user_id: user.id, spaceship_id: 'account', name: 'Zapier', transport: catalog.transport, available_tools: [], catalog_id: 'zapier', ...row });
+      if (saved) {
+        const cur = _conns();
+        _setConns(existing ? cur.map(c => (c.id === existing.id ? saved : c)) : [...cur, saved]);
+        tools = await McpBridge.discoverTools(saved.id);
       }
-    } catch (_) {
-      // fall through to the inline error below
+    } catch (err) {
+      why = (err && err.reason && Utils.plainError({ message: err.reason }, '')) || '';
     } finally {
       _connecting.delete('zapier');
+      if (button) button.textContent = 'Connect Zapier';
     }
     if (!saved) {
       if (errEl) errEl.textContent = 'Could not save the connection. Please try again.';
       return;
     }
-    commit(saved);
+    // Disconnected, or another account, while the server answered.
+    if (!_conns().some(c => c.id === saved.id)) return;
+    if (tools) {
+      Utils.shutWindow(win);
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
+      return;
+    }
+    const failed = `Zapier did not answer at this address${why ? ` (${why.replace(/\.$/, '')})` : ''}.`;
+    if (win?.classList.contains('open')) { if (errEl) errEl.textContent = `${failed} Check it and try again.`; }
+    else if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier is not connected', message: `${failed} Press Reconnect on its card to paste the address again.`, type: 'error' });
   }
 
   // Leaving the page closes what it opened over the app. The tool picker
