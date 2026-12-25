@@ -99,4 +99,13 @@ describe('IntegrationsView connector descriptions', () => {
     expect(cardFor(el, 'Linear').querySelector('.mcp-catalog-desc').textContent).toMatch(/— read-only$/);
     expect(cardFor(el, 'Sentry').querySelector('.mcp-catalog-desc').textContent).toMatch(/— read-only$/);
   });
+
+  it('drops "read & write" from a connected card whose tools only read, as its badge says', () => {
+    State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee3', catalog_id: 'github', status: 'connected',
+      available_tools: ['search_code', 'list_issues'] }]);
+    IntegrationsView.render(el);
+    const card = cardFor(el, 'GitHub');
+    expect(card.querySelector('.mcp-scope-badge').textContent).toBe('R');
+    expect(card.querySelector('.mcp-catalog-desc').textContent).toBe('Repos, issues, pull requests, code, releases, Actions');
+  });
 });
