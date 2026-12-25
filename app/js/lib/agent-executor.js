@@ -1227,7 +1227,7 @@ const AgentExecutor = (() => {
       // refused), so it can't carry on a run another model started.
       const othersCalls = !/^deepseek/.test(String(primaryModel)) && apiMessages.some(m => Array.isArray(m.content) && m.content.some(p => p && p.type === 'tool_use'));
       for (const fb of fallbackChain) {
-        if (tried >= MAX_FALLBACKS) break;
+        if (tried >= MAX_FALLBACKS || (shouldStop && shouldStop())) break;
         if (!((error || data?.error) && _isRetryableError(error, data))) break;
         if (othersCalls && /^deepseek/.test(fb.id)) continue;
         if (typeof Notify !== 'undefined') {
@@ -1368,7 +1368,7 @@ const AgentExecutor = (() => {
   }
 
   /* Invoke nice-ai with bounded same-model exponential backoff on transient
-     overload (up to 3 attempts: immediate, +600ms, +1200ms). */
+     overload (up to 3 attempts: immediate, +600ms, +1200ms). Stop ends it. */
   async function _invokeWithBackoff(body, streamOpts, shouldStop) {
     // A streamed reply on the user's key is never sent twice: each attempt
     // is billed to their key, and one that broke part way is an error.
@@ -1381,6 +1381,7 @@ const AgentExecutor = (() => {
       if (!((res.error || res.data?.error) && _isTransientOverload(res.error, res.data))) break;
       if (await _wantsAnotherModel(res.error)) break;
       await new Promise(r => setTimeout(r, _RETRY_BASE_MS * Math.pow(2, i - 1)));
+      if (shouldStop && shouldStop()) break;
       res = await invoke(body);
     }
     return res;
