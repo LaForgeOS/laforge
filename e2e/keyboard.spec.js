@@ -31,7 +31,7 @@ test.describe('keyboard, desktop', () => {
     await page.keyboard.press('Enter');
     expect(await active(page)).toBe('#app-view');
     expect(await page.evaluate(() => location.hash)).toBe('#/models');
-    await expect(page.locator('#app-view')).not.toContainText('Page Not Found');
+    await expect(page.locator('#app-view')).not.toContainText('Page not found');
   });
 
   test('the shortcut list takes focus, closes on Escape and gives focus back', async ({ page }) => {

@@ -125,7 +125,7 @@ const Keyboard = (() => {
     el.innerHTML = `
       <div class="modal-box" style="max-width:520px" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-title">
         <div class="modal-hdr">
-          <h3 class="modal-title" id="shortcut-help-title">Keyboard Shortcuts</h3>
+          <h3 class="modal-title" id="shortcut-help-title">Keyboard shortcuts</h3>
           <button class="modal-close kb-close" aria-label="Close">
             <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
           </button>

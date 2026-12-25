@@ -988,7 +988,7 @@ const IntegrationsView = (() => {
   async function _initiateOAuthGeneric(name, baseUrl) {
     const user = State.get('user');
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: `Please sign in to connect ${name}.`, type: 'error' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: `Please sign in to connect ${name}.`, type: 'error' });
       return;
     }
     // The desktop app: sign-in happens in the user's own browser, from a
@@ -1053,7 +1053,7 @@ const IntegrationsView = (() => {
     if (claim && desk) {
       let session = null;
       try { session = await SB.auth.getSession(); } catch (_) { /* treated as signed out */ }
-      if (!session?.access_token) return say('Sign In Required', `Sign in to La Forge to finish connecting ${name}.`, 'error');
+      if (!session?.access_token) return say('Sign in required', `Sign in to La Forge to finish connecting ${name}.`, 'error');
       try {
         await desk.connectorClaim(service, claim, session.access_token);
       } catch (e) {
@@ -1283,7 +1283,7 @@ const IntegrationsView = (() => {
   function _openZapierConnect() {
     const user = State.get('user');
     if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Please sign in to connect Zapier.', type: 'error' });
+      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in required', message: 'Please sign in to connect Zapier.', type: 'error' });
       return;
     }
     _openForm('modal-zapier', '#zapier-url');

@@ -106,7 +106,7 @@ describe('IntegrationsView._initiateOAuthGeneric', () => {
     State.set('user', null);
     await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
     expect(fetch).not.toHaveBeenCalled();
-    expect(lastToast()).toMatchObject({ title: 'Sign In Required', message: 'Please sign in to connect GitHub.' });
+    expect(lastToast()).toMatchObject({ title: 'Sign in required', message: 'Please sign in to connect GitHub.' });
     expect(loc.href).toBe(START_PAGE);
   });
 
@@ -278,7 +278,7 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
     window.NiceDesktop = { isDesktop: true, connectorClaim };
     await IntegrationsView.desktopConnected('stripe', CLAIM);
     expect(connectorClaim).not.toHaveBeenCalled();
-    expect(lastToast()).toMatchObject({ title: 'Sign In Required', message: 'Sign in to La Forge to finish connecting Stripe.' });
+    expect(lastToast()).toMatchObject({ title: 'Sign in required', message: 'Sign in to La Forge to finish connecting Stripe.' });
   });
 });
 
