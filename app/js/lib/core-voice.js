@@ -376,7 +376,10 @@ const CoreVoice = (() => {
     _reader = reader;
     try {
       while (true) {
-        const r = await reader.read();
+        // As long without the next part of it as without an answer: it broke off.
+        let late = 0;
+        const none = new Promise((_, no) => { late = setTimeout(() => no(new Error('No more of it')), ANSWER_WAIT); });
+        const r = await Promise.race([none, reader.read()]).finally(() => clearTimeout(late));
         if (_abort !== abortCtrl) return;
         if (r.done) {
           readerDone = true;
@@ -391,6 +394,7 @@ const CoreVoice = (() => {
       // The connection dropped part-way: what came is heard to its end, and
       // then the caller is told that it broke off ('cut').
       cut = true;
+      reader.cancel().catch(() => {});
       readerDone = true;
       tryEndOfStream();
     } finally {

@@ -212,6 +212,23 @@ describe('CoreVoice clips that arrive as they play', () => {
     expect(CoreVoice.isSpeaking()).toBe(false);
   });
 
+  it('takes one whose sound stops coming for one that broke off', async () => {
+    const onError = vi.fn(), onEnd = vi.fn();
+    CoreVoice.speak('A long reply.', { onError, onEnd }); await ready();
+    vi.useFakeTimers();
+    try {
+      chunks[0].give('a'); await flush();
+      await vi.advanceTimersByTimeAsync(29000);
+      expect(source.ended).toEqual([]);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(source.ended).toEqual(['end']);
+      expect(cancel).toHaveBeenCalled();
+      made[0].onended();
+      expect(onError.mock.calls).toEqual([['cut']]);
+      expect(onEnd).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('ends a whole one with nothing to report', async () => {
     const onError = vi.fn(), onEnd = vi.fn();
     CoreVoice.speak('A reply.', { onError, onEnd }); await ready();
