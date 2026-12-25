@@ -145,7 +145,7 @@ describe('NiceChatView on a model on the user\'s own server', () => {
     expect(shown(c).querySelector('.nc-stopped').textContent).toBe('The reply was cut off before it finished.');
     expect(shown(c).querySelector('[data-act="retry"]')).toBeTruthy();
     // Copied as Markdown, it says the same.
-    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('One. Two. Three\n\n_The reply was cut off before it finished._');
+    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('One. Two. Three\n\n*The reply was cut off before it finished.*');
     // The next question goes with what was said, and that it was cut off: the user did not stop it.
     llm.chatStream.mockImplementationOnce(async (id, body, onText) => { onText('Four'); return done('Four'); });
     type('Go on');

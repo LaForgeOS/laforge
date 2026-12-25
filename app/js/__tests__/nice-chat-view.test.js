@@ -2307,7 +2307,7 @@ describe('NiceChatView chat header and menu', () => {
     expect(md).toContain('# Plan it');
     expect(md).toContain('**You:**\n\nPlan the launch');
     expect(md).toMatch(/\*\*Gemini[^*]*:\*\*\n\nStep one/);
-    expect(md).toMatch(/\*\*You:\*\*\n\nDraw it\n\n\*\*[^*]+:\*\*\n\n_A picture was made here\._$/);
+    expect(md).toMatch(/\*\*You:\*\*\n\nDraw it\n\n\*\*[^*]+:\*\*\n\n\*A picture was made here\.\*$/);
     expect(mocks.Notify.send).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Copied the chat as Markdown' }));
   });
 
@@ -3164,7 +3164,7 @@ describe('NiceChatView effort', () => {
     const c = ChatStore.createChat({ title: 'T' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
     ChatStore.addMessage(c.id, { role: 'assistant', text: 'Half', status: 'stopped', model: 'grok-4-3' });
-    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('Half\n\n_Stopped._');
+    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('Half\n\n*Stopped.*');
   });
 
   it('ignores a saved level the model does not offer', async () => {
@@ -4732,7 +4732,7 @@ describe('NiceChatView, a reply that ends badly', () => {
     // A reply the user stopped still says Stopped, in the chat and when copied.
     ChatStore.updateMessage(c.id, reply.id, { cut: false });
     expect(el.querySelector(`.nc-msg-assistant[data-id="${reply.id}"] .nc-stopped`).textContent).toBe('Stopped');
-    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('The first paragraph\n\n_Stopped._');
+    expect(NiceChatView._chatMarkdown(ChatStore.chat(c.id))).toContain('The first paragraph\n\n*Stopped.*');
   });
 
   it('does not take the text a retry is writing for the old call\'s, when the old call fails late', async () => {

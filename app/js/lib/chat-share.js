@@ -38,12 +38,13 @@ const ChatShare = (() => {
   const _canZip = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function'
     && typeof ReadableStream === 'function' && typeof Response === 'function';
 
-  /** What a reply holds beside its words, as Markdown: a word for its pictures, its web sources, and that it did not finish. */
+  /** What a reply holds beside its words, as Markdown the app draws too: a word for its pictures, its web sources, and that it did not finish. */
   function extras(m) {
     const n = (m.images || []).length;
-    const sources = (m.sources || []).map(c => `- [${(c.title || c.url).replace(/[[\]]/g, '')}](<${c.url.replace(/[<>]/g, encodeURIComponent)}>)`).join('\n');
-    const ended = m.cut ? '_The reply was cut off before it finished._' : m.status === 'stopped' ? '_Stopped._' : '';
-    return [n ? `_${n === 1 ? 'A picture was' : n + ' pictures were'} made here._` : '', sources ? `Sources:\n${sources}` : '', ended].filter(Boolean).join('\n\n');
+    const at = (url) => url.replace(/[<>()\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+    const sources = (m.sources || []).map(c => `- [${(c.title || c.url).replace(/[[\]]/g, '')}](${at(c.url)})`).join('\n');
+    const ended = m.cut ? '*The reply was cut off before it finished.*' : m.status === 'stopped' ? '*Stopped.*' : '';
+    return [n ? `*${n === 1 ? 'A picture was' : n + ' pictures were'} made here.*` : '', sources ? `Sources:\n${sources}` : '', ended].filter(Boolean).join('\n\n');
   }
 
   /** What a chat's link holds: its finished messages, text and files' names. */
@@ -56,7 +57,7 @@ const ChatShare = (() => {
       if (!text && !files.length) continue;
       m.push({
         r: x.role === 'user' ? 'u' : 'a',
-        x: x.status === 'error' ? '_This reply failed._' : text,
+        x: x.status === 'error' ? '*This reply failed.*' : text,
         ...(x.role === 'assistant' && x.model ? { md: String(x.model) } : {}),
         ...(files.length ? { f: files } : {}),
       });
