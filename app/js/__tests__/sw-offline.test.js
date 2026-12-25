@@ -161,12 +161,21 @@ describe('with the server failing or stalled', () => {
   });
 });
 
-describe('a new release', () => {
+/* The site answers a script's address with the newest release's file,
+   whatever ?v= it carries. A window still running an older release was
+   handed that file and broke, though its own was kept on the device; and
+   every visit fetched every file again. */
+describe('a release, once kept', () => {
   const V1 = 1790000001000, V2 = 1790000002000;
+  const LAZY = '/app/js/lazy/SettingsView.js?v=';
   const pageOf = (v) => `<main id="app-view"></main><script defer src="./js/nice.bundle.min.js?v=${v}"></script>\n`
     + `<link rel="prefetch" as="script" data-view="SettingsView" href="./js/lazy/SettingsView.js?v=${v}">`;
-  let live; // what the site serves now
+  // What the site serves now, and how often it is asked.
+  let live, asked, down;
   const net = async (url) => {
+    asked.push(url.replace(ORIGIN, ''));
+    if (down === 'gone') throw new TypeError('Failed to fetch');
+    if (down) return res('Service unavailable', down, 'text/html');
     const path = new URL(url).pathname;
     return path === '/app/' ? res(pageOf(live), 200, 'text/html') : res(`${path} of ${live}`);
   };
@@ -176,6 +185,56 @@ describe('a new release', () => {
     await sw.run('install', {});
     return sw;
   };
+  beforeEach(() => { asked = []; down = null; });
+
+  it('opens a screen from the page\'s own release after another has gone out', async () => {
+    const sw = await deploy(V1);
+    live = V2;
+    expect((await sw.get(LAZY + V1)).body).toBe(`/app/js/lazy/SettingsView.js of ${V1}`);
+  });
+
+  it('is not fetched again on the next visit', async () => {
+    const sw = await deploy(V1);
+    asked.length = 0;
+    await sw.get('/app/js/nice.bundle.min.js?v=' + V1);
+    await sw.get(LAZY + V1);
+    expect(asked).toEqual([]);
+    // The page is asked for each time, so a new release is seen.
+    await sw.get('/app/', 'navigate');
+    expect(asked).toEqual(['/app/']);
+    // So are the repository's own files, whose ?v= stays as they are edited.
+    const dev = boot({ net: site({}) });
+    await dev.run('install', {});
+    const address = [...dev.store.keys()].find(u => u.includes('/nice.js?v='));
+    dev.store.set(address, res('before the edit'));
+    expect((await dev.get(address)).body).toBe('// /app/js/nice.js');
+  });
+
+  it('opens the app when the site answers 503', async () => {
+    const sw = await deploy(V1);
+    down = 503;
+    expect((await sw.get('/app/', 'navigate')).body).toBe(pageOf(V1));
+    expect((await sw.get('/app/js/nice.bundle.min.js?v=' + V1)).body).toBe(`/app/js/nice.bundle.min.js of ${V1}`);
+  });
+
+  it('stays for a window that still runs it when another takes the update, and goes with the next', async () => {
+    const first = await deploy(V1);
+    await first.get('/app/?credit=5', 'navigate');
+    const second = await deploy(V2, first.stores);
+    await second.run('activate', {});
+    // The new worker answers both windows now.
+    expect((await second.get(LAZY + V1)).body).toBe(`/app/js/lazy/SettingsView.js of ${V1}`);
+    expect((await second.get(LAZY + V2)).body).toBe(`/app/js/lazy/SettingsView.js of ${V2}`);
+    // Only the scripts and styles: offline, the app that opens is the new one.
+    down = 'gone';
+    expect((await second.get('/app/', 'navigate')).body).toBe(pageOf(V2));
+    expect((await second.get('/app/?credit=5', 'navigate')).body).toBe(pageOf(V2));
+    expect((await second.get('/app/icons/icon-192.png')).body).toBe(`/app/icons/icon-192.png of ${V2}`);
+    down = null;
+    const third = await deploy(1790000003000, first.stores);
+    await third.run('activate', {});
+    expect([...first.stores.keys()].filter(k => k.includes(String(V1)))).toEqual([]);
+  });
 
   it('leaves the voice and speech models a person downloaded where they are', async () => {
     const first = await deploy(V1);
@@ -189,6 +248,7 @@ describe('a new release', () => {
     // The last release's copies of the account's answers do go.
     expect(first.stores.has(`nice-v${V1}-data`)).toBe(false);
   });
+
 });
 
 /* What the account's API answers are kept for: the same account, offline.

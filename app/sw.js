@@ -1,7 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    NICE — Service Worker (auto-versioned by CI)
    Keeps the page and everything it loads, so the app opens offline.
-   Network-first for JS/CSS (always fresh), cache-first for static.
+   A release's own JS/CSS come from the copy kept, the page from the
+   network first, so a new release is seen.
    Includes offline fallback page, periodic sync, Badge API support.
    Bump CACHE_VERSION to force a full cache refresh on deploy.
 ═══════════════════════════════════════════════════════════════════ */
@@ -10,6 +11,11 @@
 const CACHE_VERSION = 48;
 const CACHE_NAME = `nice-v${CACHE_VERSION}`;
 const DATA_CACHE = `nice-v${CACHE_VERSION}-data`;
+// A deploy is stamped with the time it was built (build-site.js), and so is
+// the ?v= on every script and stylesheet of its page. The number above is
+// what the repository's own files run under, and their ?v= does not change
+// as they are edited.
+const DEPLOYED = CACHE_VERSION > 1e12;
 
 // Always kept, whatever the page lists.
 const PRECACHE_ASSETS = [
@@ -102,21 +108,28 @@ self.addEventListener('message', e => {
 });
 
 // Activate — purge this app's older caches, and only those: the voice and
-// speech models a person downloaded are in caches of their own.
+// speech models a person downloaded are in caches of their own. The files of
+// the release before stay, for a window that still runs it.
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(keys => {
       const old = keys.filter(k => /^nice-v\d+(-data)?$/.test(k) && k !== CACHE_NAME && k !== DATA_CACHE);
-      return Promise.all(old.map(k => caches.delete(k)));
+      const before = old.filter(k => !k.endsWith('-data')).sort((a, b) => a.slice(6) - b.slice(6)).pop();
+      return Promise.all(old.filter(k => k !== before).map(k => caches.delete(k)));
     }).then(() => self.clients.claim())
   );
 });
 
+// Where a copy is looked for: `own` in this release's cache alone, `kept`
+// in the one of the release before too. A page is only ever this release's.
+const own = (request, opts) => caches.open(CACHE_NAME).then(cache => cache.match(request, opts));
+const kept = (request, opts) => own(request, opts).then(hit => hit || caches.match(request, opts));
+
 // A copy kept here for a request: the exact address first; failing that
 // the same file under another ?v= (the page and this cache can be one
 // deploy apart, and a link back into the app can carry a query).
-function cachedCopy(request) {
-  return caches.match(request).then(hit => hit || caches.match(request, { ignoreSearch: true }));
+function cachedCopy(request, from) {
+  return from(request).then(hit => hit || from(request, { ignoreSearch: true }));
 }
 
 // Network first, but not for ever. On a connection that has stalled, a copy
@@ -126,7 +139,7 @@ function cachedCopy(request) {
 // the new file. When the network fails outright, `offline` says what to
 // serve instead.
 const WAIT = 4000;
-function networkFirst(e, offline) {
+function networkFirst(e, from, offline) {
   const net = fetch(e.request, { cache: 'reload' }).then(resp => {
     if (resp && resp.status === 200) {
       const clone = resp.clone();
@@ -135,7 +148,7 @@ function networkFirst(e, offline) {
     return resp;
   });
   const stalled = new Promise(resolve => setTimeout(resolve, WAIT))
-    .then(() => caches.match(e.request))
+    .then(() => from(e.request))
     .then(hit => hit || net);
   return Promise.race([net, stalled]).catch(offline);
 }
@@ -171,7 +184,8 @@ const dataKey = (url, who) => url + (url.includes('?') ? '&' : '?') + 'sw-kept-f
 // Fetch strategy:
 // - Supabase API: network-first; when the network fails, the copy kept for
 //   the same account (never another's, and nothing when it cannot be told whose)
-// - JS/CSS files: network-first (fresh code, kept copy when offline or stalled)
+// - JS/CSS files of a deploy: the kept copy, which is the right one for the
+//   page that asks for that ?v=; otherwise network-first
 // - Navigation requests: network-first, then the kept app, then the offline page
 // - Everything else: stale-while-revalidate
 self.addEventListener('fetch', e => {
@@ -223,17 +237,20 @@ self.addEventListener('fetch', e => {
     // The app is one page: any address inside it opens from the kept copy
     // when the network is gone or the server is failing, whatever query the
     // address carries. The offline page is for when nothing is kept yet.
-    const kept = () => cachedCopy(e.request).then(hit => hit || caches.match('/app/'));
+    const page = () => cachedCopy(e.request, own).then(hit => hit || own('/app/'));
     e.respondWith(
-      networkFirst(e, () => kept().then(hit => hit || caches.match('/app/offline.html')))
-        .then(resp => (resp && resp.status >= 500 ? kept().then(hit => hit || resp) : resp))
+      networkFirst(e, own, () => page().then(hit => hit || own('/app/offline.html')))
+        .then(resp => (resp && resp.status >= 500 ? page().then(hit => hit || resp) : resp))
     );
   } else if (isCodeAsset) {
-    e.respondWith(networkFirst(e, () => cachedCopy(e.request)));
+    // The site answers every ?v= with the newest release's file: a window
+    // still running an older one would be handed a file that is not its own.
+    const mine = DEPLOYED && url.searchParams.has('v') ? kept(e.request) : Promise.resolve();
+    e.respondWith(mine.then(hit => hit || networkFirst(e, kept, () => cachedCopy(e.request, kept))));
   } else {
     // Stale-while-revalidate for HTML, images, fonts
     e.respondWith(
-      caches.match(e.request).then(cached => {
+      kept(e.request).then(cached => {
         const fetched = fetch(e.request).then(resp => {
           if (resp && resp.status === 200) {
             const clone = resp.clone();
