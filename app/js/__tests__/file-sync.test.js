@@ -149,6 +149,24 @@ describe('FileSync', () => {
     expect(stored).toEqual([['m1', [PIC, NOTE], { synced: true }]]);
   });
 
+  // With one file too large for the account, the others went up again at every start.
+  it('leaves a file that is there already when it tries a message again', async () => {
+    kept = ['m1'];
+    const huge = { kind: 'pdf', name: 'huge.pdf', dataUrl: 'data:application/pdf;base64,' + 'A'.repeat(FileSync.MAX_FILE) };
+    local.set('m1', [huge, PIC, NOTE]);
+    await FileSync.upload('m1', [huge, PIC, NOTE]);
+    expect([...objects.keys()].sort()).toEqual(['u1/m1.1.json', 'u1/m1.2.json']);
+    const sent = [...objects.values()];
+    objects.delete('u1/m1.2.json');
+    // The next start.
+    FileSync._reset();
+    await FileSync.tidy(true);
+    expect([...objects.keys()].sort()).toEqual(['u1/m1.1.json', 'u1/m1.2.json']);
+    expect(sent).toContain(objects.get('u1/m1.1.json'));
+    expect(sent).not.toContain(objects.get('u1/m1.2.json'));
+    expect(FileSync.behind()).toBe('A file is too large to copy to your account, so it is only on this device.');
+  });
+
   it('says what is only on this device and why, and takes it back once it has gone up', async () => {
     const told = vi.fn();
     document.addEventListener('chat-sync', told);

@@ -114,7 +114,8 @@ const FileSync = (() => {
   }
 
   /** Sends a key's files up. Those too large for the bucket stay on this
-      device. The first goes last: a key without it is not all there yet. */
+      device. The first goes last: a key without it is not all there yet.
+      What a key holds never changes, so a file already there is left as it is. */
   async function upload(key, files) {
     if (!key || !Array.isArray(files) || !files.length || !on()) return false;
     const uid = _userId();
@@ -123,9 +124,11 @@ const FileSync = (() => {
     try {
       const list = await _listed();
       let room = MAX_TOTAL - _total(list);
+      const had = list.keys.get(key) || { names: [], size: 0 };
       const names = [];
-      let size = 0;
+      let size = had.size;
       for (let n = files.length - 1; n >= 0; n--) {
+        if (had.names[n]) { names[n] = had.names[n]; continue; }
         const f = _valid(files[n]);
         if (!f) continue;
         const body = JSON.stringify(f);
