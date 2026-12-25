@@ -447,8 +447,8 @@ const NiceChatView = (() => {
   // first (once per message), as a long retry does: the descriptions are
   // easy to miss, and go again with each step.
   let _quoteOk = null;
-  // So does a long PDF or recording that costs over it by itself. A chat is
-  // asked about once, and again when it would cost twice what was agreed to.
+  // So does a long file that costs over it by itself. A chat is asked about
+  // once, and again when it would cost twice what was agreed to.
   const _filesOk = new Map();
   function _connections() {
     const rows = State.get('mcp_connections');
@@ -1708,13 +1708,33 @@ const NiceChatView = (() => {
      when it costs nothing here (free, or on the user's own key). */
   // A picked file as the count takes it: what it holds decides (FileTokens).
   const _mediaPart = ({ kind, dataUrl: url }) => (kind === 'image' ? { type: 'image_url', image_url: { url } } : { type: 'document', document: { url } });
-  // What a chat's PDFs and recordings, and those picked now, cost with one message.
-  function _filesCost(model, chatId, files) {
-    if (!LLMConfig.cost(model) || typeof TokenConfig === 'undefined') return 0;
-    const long = (parts) => parts.filter(p => p.type === 'document' || p.type === 'media');
-    const sent = chatId ? _history(chatId, null, null, model).flatMap(m => (Array.isArray(m.content) ? long(m.content) : [])) : [];
-    const content = [...sent, ...long((files || []).filter(f => f.kind !== 'text').map(_mediaPart))];
-    return content.length ? TokenConfig.costMicros(model, TokenConfig.estimateInputTokens([{ role: 'user', content }], model), 0) : 0;
+  // The files a chat sends again with its next message (_carried). Pictures
+  // are left out here and below: they cost little.
+  function _filesAgain(model, chatId) {
+    const msgs = chatId ? ChatStore.messages(chatId) : [];
+    return [..._carried(msgs, msgs.length, null, model).values()].flat().filter(f => f.kind !== 'image');
+  }
+  // What files cost with one message.
+  function _filesCost(model, files) {
+    const content = files.filter(f => f.kind !== 'image').map(f => (f.kind === 'text' ? { type: 'text', text: String(f.text || '') } : _mediaPart(f)));
+    if (!content.length || !LLMConfig.cost(model) || typeof TokenConfig === 'undefined') return 0;
+    return TokenConfig.costMicros(model, TokenConfig.estimateInputTokens([{ role: 'user', content }], model), 0);
+  }
+  // Asks before those files go, with what they cost: "Send this file?".
+  // picked: the files of the message about to go, or none (they are the chat's).
+  function _askFiles(model, chatId, cost, picked, again) {
+    const files = picked.length ? picked : again, many = picked.length > 1;
+    const pdfs = files.filter(f => f.kind === 'pdf').length;
+    const what = pdfs ? `${pdfs > 1 ? 'latest ' : ''}PDF` : 'file';
+    // Each step of a reply that runs code (_codeTool) sends them all again.
+    const steps = picked.some(f => f.kind === 'text' && DATA_FILE.test(f.name || '')) || (chatId && _dataFiles(chatId));
+    const goes = pdfs || files.some(f => f.kind === 'text' && String(f.text || '').length <= CARRY_TEXT);
+    return Confirm.ask({
+      title: !picked.length ? `Send with this chat's ${pdfs ? 'PDF' : 'file'}?` : many ? 'Send these files?' : 'Send this file?',
+      message: (steps ? `Each step costs about ${cost} on ${_label(model)}. A reply that runs code on ${many ? 'the files' : 'the file'} often takes two or three steps.` : `It costs about ${cost} on ${_label(model)}.`)
+        + (goes ? ` The ${what} goes with each later question too, so those cost about as much.` : ''),
+      confirm: 'Send',
+    });
   }
   function _quoteFor(chatId, model, text, files) {
     return _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
@@ -2934,12 +2954,11 @@ const NiceChatView = (() => {
         return;
       }
     }
-    const theirs = _imageOn(here) ? 0 : _filesCost(model, chatId, files);
+    const again = _imageOn(here) ? [] : _filesAgain(model, chatId);
+    const theirs = _imageOn(here) ? 0 : _filesCost(model, [...again, ...files]);
     if (theirs > TokenConfig.ESTIMATE_LINE_MICROS && theirs > 2 * (_filesOk.get(chatId) || 0) && _quoteOk !== key && typeof Confirm !== 'undefined' && Confirm.ask) {
       const cost = TokenConfig.formatDollars(_quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId));
-      const pdfs = files.filter(f => f.kind === 'pdf').length;
-      const again = files.length && !pdfs ? '' : ` The ${pdfs > 1 ? 'latest ' : ''}PDF goes with each later question too, so those cost about as much.`;
-      Confirm.ask({ title: !files.length ? "Send with this chat's PDF?" : files.length > 1 ? 'Send these files?' : 'Send this file?', message: `It costs about ${cost} on ${_label(model)}.${again}`, confirm: 'Send' })
+      _askFiles(model, chatId, cost, files, again)
         .then((ok) => { if (!ok || !_el || _place() !== place) return; _quoteOk = key; _submit(); });
       return;
     }

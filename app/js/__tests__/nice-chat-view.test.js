@@ -4846,6 +4846,52 @@ describe('NiceChatView, connectors', () => {
     expect([ask.mock.calls.length, calls.length]).toEqual([2, 3]);
   });
 
+  it('asks before a long text file too, and says when each step sends it again', async () => {
+    const { available, label } = LLMConfig;
+    LLMConfig.available = () => ['gemini-2-5-flash', 'claude-5-5-haiku', 'claude-4-7-opus'];
+    LLMConfig.label = (id) => ({ 'claude-5-5-haiku': 'Claude Haiku 5.5', 'claude-4-7-opus': 'Claude Opus 5.5' }[id] || id);
+    localStorage.setItem('nice-chat-model', 'claude-5-5-haiku');
+    const ask = vi.fn(async () => false);
+    globalThis.Confirm = { ask };
+    onTestFinished(() => { delete globalThis.Confirm; Object.assign(LLMConfig, { available, label }); });
+    const text = (name, chars) => new File(['plain words '.repeat(Math.ceil(chars / 12)).slice(0, chars)], name, { type: 'text/plain' });
+    mount('/');
+    // Over 100,000 tokens Haiku costs five times as much: asked, and on a no the file stays.
+    await addFile(text('log.txt', 540000));
+    type('What went wrong?');
+    send();
+    await settle();
+    expect(ask.mock.calls[0][0]).toEqual({ title: 'Send this file?', confirm: 'Send',
+      message: expect.stringMatching(/^Each step costs about \$0\.\d+ on Claude Haiku 5\.5\. A reply that runs code on the file often takes two or three steps\.$/) });
+    expect(calls).toHaveLength(0);
+    expect(el.querySelectorAll('.nc-file')).toHaveLength(1);
+    ask.mockResolvedValueOnce(true);
+    send();
+    await settle();
+    expect([ask.mock.calls.length, calls.length]).toEqual([2, 1]);
+    // One that long isn't sent again, so the next question costs little.
+    type('And after that?');
+    send();
+    await settle();
+    expect([ask.mock.calls.length, calls.length]).toEqual([2, 2]);
+    // A shorter one is, so on a dear model the chat asks before it goes again.
+    mocks.Router.navigate('#/');
+    await addFile(text('notes.md', 50000));
+    type('Sum these up');
+    send();
+    await settle();
+    expect([ask.mock.calls.length, calls.length]).toEqual([2, 3]);
+    const id = ChatStore.chats()[0].id;
+    ChatStore.setChatModel(id, 'claude-4-7-opus');
+    mount('/chat/' + id, { id });
+    type('Shorter');
+    send();
+    await settle();
+    expect(ask.mock.calls[2][0]).toEqual({ title: "Send with this chat's file?", confirm: 'Send',
+      message: expect.stringMatching(/^It costs about \$0\.\d+ on Claude Opus 5\.5\. The file goes with each later question too, so those cost about as much\.$/) });
+    expect(calls).toHaveLength(3);
+  });
+
   it('blames the tool descriptions only when they are most of a step, and never asks before a picture', async () => {
     localStorage.setItem('nice-chat-model', 'gpt-5-4-pro');
     const ask = vi.fn(async () => false);
