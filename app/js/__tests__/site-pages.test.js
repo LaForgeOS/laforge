@@ -64,13 +64,16 @@ describe('what the pages promise', () => {
   });
 });
 
+/** A page with its menu at work. */
+const onPage = () => {
+  document.documentElement.innerHTML = '<head></head><body></body>';
+  document.body.innerHTML = doc(read('download.html')).body.innerHTML;
+  window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
+  (0, eval)(read('site.js'));
+};
+
 describe('the open menu on a phone', () => {
-  beforeEach(() => {
-    document.documentElement.innerHTML = '<head></head><body></body>';
-    document.body.innerHTML = doc(read('download.html')).body.innerHTML;
-    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
-    (0, eval)(read('site.js'));
-  });
+  beforeEach(onPage);
   const page = () => ['.skip', '#main', '.foot'].map(q => document.querySelector(q));
 
   it('takes the page behind it out of reach, and gives it back when it closes', () => {
@@ -94,6 +97,40 @@ describe('the open menu on a phone', () => {
     document.addEventListener('click', (e) => { seen = page().map(x => x.inert); e.preventDefault(); }, { once: true });
     document.querySelector('.panel a[href="/download"]').click();
     expect(seen).toEqual([false, false, false]);
+  });
+
+  it('keeps the name you press where it is', () => {
+    const item = document.querySelectorAll('.menu-item')[1];
+    let list;
+    // Moved while every list is shut, the menu is short, and the browser
+    // cuts its place in it.
+    Object.defineProperty(item.querySelector('.panel'), 'scrollTop', { set: () => { list = item.classList.contains('open'); } });
+    item.querySelector('.menu-trigger').click();
+    expect(list).toBe(true);
+  });
+});
+
+describe('an open menu in a low window', () => {
+  const open = (sizes) => {
+    const item = document.querySelectorAll('.menu-item')[1], panel = item.querySelector('.panel'), name = item.querySelector('.menu-trigger');
+    Object.defineProperties(panel, { scrollHeight: { value: sizes[0] }, clientHeight: { value: sizes[1] } });
+    name.click();
+    return { panel, name };
+  };
+  beforeEach(onPage);
+
+  it('starts at its top every time', () => {
+    const { panel, name } = open([432, 356]);
+    panel.scrollTop = 76;
+    name.click();
+    name.click();
+    expect(panel.scrollTop).toBe(0);
+  });
+
+  it('is no stop of its own for the Tab key, which Firefox makes of what scrolls', () => {
+    expect(open([432, 356]).panel.getAttribute('tabindex')).toBe('-1');
+    onPage();
+    expect(open([365, 365]).panel.hasAttribute('tabindex')).toBe(false);
   });
 });
 
