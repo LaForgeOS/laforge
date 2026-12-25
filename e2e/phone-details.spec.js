@@ -405,3 +405,18 @@ test('the site sends its styles without their comments', async ({ page }) => {
   const sheets = await page.evaluate(async () => Promise.all([...document.querySelectorAll('link[rel=stylesheet][href*="/css/"]')].map(async l => [l.href.split('?')[0].split('/').pop(), (await (await fetch(l.href)).text()).includes('/*')])));
   expect(sheets).toEqual([['theme.css', false], ['app.css', false]]);
 });
+
+test('the front page reads its wall of code from a script that ships as written', async ({ page }) => {
+  test.skip(process.env.E2E_ROOT !== 'dist', 'checks the built site');
+  const said = [];
+  page.on('console', m => { if (/error|warn/.test(m.type())) said.push(m.text()); });
+  page.on('pageerror', e => said.push(e.message));
+  await page.goto('/');
+  // flight.js shows its own source: names, notes and line breaks and all.
+  const lines = await page.evaluate(() => flight.toString().split('\n').map(line => line.trim()));
+  expect(lines[1]).toBe('// You are reading the program that draws');
+  expect(lines.filter(line => line.startsWith('//') && line.length > 40).length).toBeGreaterThan(28);
+  // It draws where the browser can, and gives nothing up on the way.
+  if (await page.evaluate(() => document.documentElement.classList.contains('flight'))) await expect(page.locator('canvas.sky.on')).toHaveCount(1);
+  expect(said.filter(text => !/^Failed to load resource|GL Driver Message|Automatic fallback/.test(text))).toEqual([]);
+});

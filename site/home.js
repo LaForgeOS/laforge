@@ -369,6 +369,8 @@
       map.ball.push([Math.cos(around) * ring, by, Math.sin(around) * ring, 0.7 + roll() * 0.8]);
     }
     mapEl.classList.add('live');
+    // The flight (flight.js) draws the same conversation, so it reads this.
+    graph.light = map;
   }
   function placeMap() {
     if (!map || !fit(map)) return;
@@ -1429,6 +1431,8 @@
       raf = requestAnimationFrame(voice);
     }
     chips.forEach(function (c, n) { c.addEventListener('click', function () { picked = true; show(n); }); });
+    // Scrolling through the flight steps through the themes, until someone picks one.
+    stage.step = function (by) { if (!picked) show((at + by + chips.length) % chips.length); };
     show(0);
     if (still) { stage.setAttribute('data-jv-state', 'idle'); return; }
     if ('IntersectionObserver' in window) new IntersectionObserver(function (es) {
@@ -1522,6 +1526,8 @@
     });
   }
   if ('ResizeObserver' in window) new ResizeObserver(survey).observe(document.body);
+  // While the flight runs it draws the large pictures, and these rest. The small ones go on.
+  function flown(f) { return document.documentElement.classList.contains('flight') && !f.mini && !f.small; }
   var frame = 0, last = 0;
   function run(now) {
     frame = 0;
@@ -1530,17 +1536,17 @@
     last = now;
     pageAt = window.scrollY;
     glance.x += (glance.tx - glance.x) * (1 - Math.exp(-dt / 260)); glance.y += (glance.ty - glance.y) * (1 - Math.exp(-dt / 260));
-    if (forge && forge.seen && forge.wide) { drawForge(now, dt); any = true; }
-    if (map && map.seen && map.wide) { drawMap(now, dt); any = true; }
-    pics.forEach(function (f) { if (f.seen && f.wide) { drawPic(f, dt); any = true; } });
-    slabs.forEach(function (f) { if (f.seen) { tip(f, dt); any = true; } });
+    if (forge && forge.seen && forge.wide && !flown(forge)) { drawForge(now, dt); any = true; }
+    if (map && map.seen && map.wide && !flown(map)) { drawMap(now, dt); any = true; }
+    pics.forEach(function (f) { if (f.seen && f.wide && !flown(f)) { drawPic(f, dt); any = true; } });
+    slabs.forEach(function (f) { if (f.seen && !flown(f)) { tip(f, dt); any = true; } });
     if (any) frame = requestAnimationFrame(run); else last = 0;
   }
   function wake() { if (!still && !frame) { last = 0; frame = requestAnimationFrame(run); } }
   function place() {
     placeForge(); placeMap(); pics.forEach(fit);
     // A canvas is wiped when it is sized, so every picture is drawn once here, on screen or not.
-    if (!still) { var t0 = performance.now(); pics.forEach(function (f) { if (f.wide) drawPic(f, 0); }); if (map && map.wide) drawMap(t0, 0); return wake(); }
+    if (!still) { var t0 = performance.now(); pics.forEach(function (f) { if (f.wide && !flown(f)) drawPic(f, 0); }); if (map && map.wide && !flown(map)) drawMap(t0, 0); return wake(); }
     // Held still: both pictures at rest.
     if (forge && forge.wide) { for (var t = 0; t < 7; t++) post(4000, 300 + t * 260); drawForge(4000, 0); }
     if (map && map.wide) drawMap(4000, 0);
@@ -1555,7 +1561,7 @@
       var box = f.canvas.getBoundingClientRect();
       return Math.abs(box.width - (f.wide || 0)) > 0.5 || Math.abs(box.height - (f.high || 0)) > 0.5;
     });
-    if (changed) place();
+    if (changed) place(); else wake();
   });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
   // Small pictures that arrive together come up one after another, in the order they're read:

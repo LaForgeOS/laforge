@@ -77,8 +77,10 @@ writeFileSync(page, appHtml.replace(/\?v=[\w.-]+/g, `?v=${stamp}`));
 // spaces. Nothing is drawn before the styles are in, and written out they
 // were most of the wait for a first visit on a slow line. The files in the
 // repository, which the desktop and phone apps read, stay as they are.
-const SITE_ASSETS = ['style.css', 'home.js', 'site.js', 'theme-cores.css', 'theme-cores.js'];
-for (const f of ['app/css/app.css', 'public/css/theme.css', ...SITE_ASSETS]) {
+// flight.js ships as written: the front page puts its own lines on a wall,
+// for people to read, and has nothing to draw there without them.
+const SITE_ASSETS = ['style.css', 'home.js', 'site.js', 'preflight.js', 'flight.js', 'theme-cores.css', 'theme-cores.js'];
+for (const f of ['app/css/app.css', 'public/css/theme.css', ...SITE_ASSETS.filter(name => name !== 'flight.js')]) {
   const file = resolve(OUT, f);
   writeFileSync(file, slim(readFileSync(file, 'utf8'), f.endsWith('.css') ? 'css' : 'js'));
 }

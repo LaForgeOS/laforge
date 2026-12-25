@@ -96,15 +96,22 @@
   var parts = foot ? [page, foot] : [page], busy = false;
   var still = window.matchMedia('(prefers-reduced-motion: reduce)');
   var path = function (p) { return p.replace(/\/index\.html$/, '/').replace(/\.html$/, ''); };
+  // The front page's picture in light (flight.js) goes and comes with the words.
+  var sky = function () { return parts.concat(Array.prototype.slice.call(document.querySelectorAll('.sky'))); };
+  var fades = [];
   var fade = function (to, ms, easing) {
-    return Promise.all(parts.map(function (part) {
-      return part.animate({ opacity: [getComputedStyle(part).opacity, to] }, { duration: ms, easing: easing, fill: 'forwards' }).finished;
+    return Promise.all(sky().map(function (part) {
+      var one = part.animate({ opacity: [getComputedStyle(part).opacity, to] }, { duration: ms, easing: easing, fill: 'forwards' });
+      fades.push(one);
+      return one.finished;
     }));
   };
-  var clear = function () { parts.forEach(function (part) { part.getAnimations().forEach(function (a) { a.cancel(); }); }); };
+  // Only these fades: on an iPhone an animation of its own carries the picture down the page.
+  var clear = function () { fades.splice(0).forEach(function (one) { one.cancel(); }); };
+  // The address first: so the browser keeps the place you leave, and Back returns you to it.
   var arrive = function (target, hash) {
-    target.scrollIntoView({ behavior: 'instant', block: 'start' });
     if (location.hash !== hash) history.pushState(null, '', hash);
+    target.scrollIntoView({ behavior: 'instant', block: 'start' });
     // Keyboard and screen reader users land where the page did.
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
     target.focus({ preventScroll: true });
@@ -126,13 +133,27 @@
       return fade(1, 760, 'cubic-bezier(.2,0,.2,1)');
     }).catch(function () {}).then(function () { clear(); busy = false; });
   });
-  // Back and forward between places on the page jump, as the fade did.
-  window.addEventListener('popstate', function () {
-    var target = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (target) target.scrollIntoView({ behavior: 'instant', block: 'start' }); else if (!location.hash) window.scrollTo(0, 0);
-  });
-  // Arriving from another page part way down: fade in there.
-  if (location.hash.length > 1 && !still.matches && document.getElementById(decodeURIComponent(location.hash.slice(1)))) {
+  // Arriving from another page part way down: go there first, then fade in.
+  // On the way back or after a reload the browser knows the place better.
+  var goal = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (goal && !still.matches) {
+    var came = performance.getEntriesByType('navigation')[0];
+    if (came && came.type === 'navigate') goal.scrollIntoView({ behavior: 'instant', block: 'start' });
     parts.forEach(function (part) { part.animate({ opacity: [0, 1] }, { duration: 760, easing: 'cubic-bezier(.2,0,.2,1)' }); });
   }
 })();
+
+// While one page turns into the next (style.css, "From page to page") the
+// browser keeps every press to itself. So a press ends that, and then counts.
+document.addEventListener('click', function (e) {
+  if (e.target !== document.documentElement || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !document.getAnimations) return;
+  var turning = document.getAnimations().filter(function (a) { return a.effect && /^::view-transition/.test(a.effect.pseudoElement || ''); });
+  if (!turning.length) return;
+  turning.forEach(function (a) { a.finish(); });
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () {
+      var under = document.elementFromPoint(e.clientX, e.clientY), press = under && under.closest('a, button');
+      if (press) press.click();
+    });
+  });
+});

@@ -101,3 +101,13 @@ test('no word stands alone in a note under a reply', async ({ page }) => {
   await page.evaluate(() => document.fonts.ready);
   expect(await alone(page, '.nc-msg-assistant .nc-note')).toEqual([]);
 });
+
+test("no word stands alone in the website's footer on a small phone", async ({ page }) => {
+  test.skip(process.env.E2E_ROOT !== 'dist', 'checks the built site');
+  await page.goto('/open-source');
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await alone(page, '.foot a, .foot p', 2), `at ${width}px`).toEqual([]);
+  }
+});
