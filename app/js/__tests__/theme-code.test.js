@@ -71,6 +71,21 @@ describe('the Styles file', () => {
     expect(css('.menu { letter-spacing: 2px }')).toContain('letter-spacing:2px!important');
   });
 
+  it('keeps a shadow close to its part, so it hides nothing beside it', () => {
+    const no = (value, what) => expect(says(`.prompt { box-shadow: ${value} }`)).toEqual([`1 ${what} can't be used for box-shadow.`]);
+    no('60px 0 0 60px #000', '60px');
+    no('0 0 4px #000, 0 -20px 0 #000', '-20px');
+    no('0 0 30px var(--accent)', '30px');
+    no('0 0 0 5px #000', '5px');
+    no('1em 0 #000', '1em');
+    no('var(--radius) 0 #000', 'var(--radius)');
+    no(Array(4).fill('0 0 24px #000').join(', '), 'More than 3 shadows');
+    // A glow, a soft shadow under it, and what stays inside the part.
+    for (const value of ['0 0 24px var(--accent)', '0 8px 24px -12px #000, 0 0 0 1px #333', 'inset 0 0 60px 20px #000']) {
+      expect(says(`.prompt { box-shadow: ${value} }`)).toEqual([]);
+    }
+  });
+
   it('puts new values into the text and leaves the rest as it was written', () => {
     const src = '/* mine */\n.theme {\n  --bg:#111111; /* night */\n}\n.menu { color: #fff }';
     const out = ThemeCode.withValues(src, [['--bg', '#222222', true], ['--accent', '#f2a65a', true], ['--text', '#fafafa', false]]);

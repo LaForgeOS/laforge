@@ -70,7 +70,9 @@ const ThemeCode = (() => {
 
   /* ── What can be said of them ────────────────────────────────────
      `px` is the longest length, so nothing grows over what is beside it, and
-     `least` the shortest: letters any closer lie on top of each other. */
+     `least` the shortest: letters any closer lie on top of each other. `out`
+     is how far a shadow outside a part may go: moved (across, down), blurred
+     and spread. */
   const LINE = ['solid', 'dashed', 'dotted', 'double', 'none'];
   const PLACE = ['to', 'at', 'top', 'right', 'bottom', 'left', 'center', 'circle', 'ellipse', 'closest-side', 'farthest-side', 'closest-corner', 'farthest-corner'];
   const _side = (px, words) => Object.fromEntries(['top', 'right', 'bottom', 'left'].map(s => ['border-' + s, { px, words, color: true }]));
@@ -84,7 +86,7 @@ const ThemeCode = (() => {
     'border-width': { px: 8 },
     'border-style': { words: LINE },
     'border-radius': { px: 60 },
-    'box-shadow': { color: true, px: 60, words: ['inset', 'none'] },
+    'box-shadow': { color: true, px: 60, words: ['inset', 'none'], out: [8, 8, 24, 4] },
     'font-weight': { plain: true, words: ['normal', 'bold'] },
     'font-style': { words: ['normal', 'italic'] },
     'letter-spacing': { px: 4, least: -0.5, words: ['normal'] },
@@ -145,7 +147,21 @@ const ThemeCode = (() => {
     }
     if (depth || !out.length) return { bad: _short(said) || 'nothing' };
     if (out.filter(p => p.color || p.use).length > COLORS_MAX) return { bad: `More than ${COLORS_MAX} colors` };
-    return { pieces: out };
+    const far = rule.out && _far(out, rule.out);
+    return far ? { bad: far } : { pieces: out };
+  }
+  // What takes a shadow over the things beside its part: a length, or more
+  // of them than still let those show through.
+  const SHADOWS_MAX = 3;
+  function _far(pieces, most) {
+    const shadows = [[]];
+    pieces.forEach(p => { if (p.raw === ',') shadows.push([]); else shadows.at(-1).push(p); });
+    const outside = shadows.filter(one => !one.some(p => p.raw === 'inset'));
+    if (outside.length > SHADOWS_MAX) return `More than ${SHADOWS_MAX} shadows`;
+    const px = (p) => p.use ? CustomThemes.RADIUS_MAX : parseFloat(p.raw) * (p.raw.endsWith('em') ? 16 : 1);
+    const far = outside.map(one => one.filter(p => p.use ? VALUES[p.use].size : /^[-.\d]/.test(p.raw))
+      .find((p, i) => (i === 3 ? px(p) : Math.abs(px(p))) > most[i])).find(Boolean);
+    return far && (far.use ? `var(${far.use})` : far.raw);
   }
 
   // Written for real, with the theme's own values in place of var().
