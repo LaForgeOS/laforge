@@ -135,6 +135,18 @@ function cachedCopy(request, from) {
   return from(request).then(hit => hit || from(request, { ignoreSearch: true }));
 }
 
+// Keeps a copy of an answer. Not of the page a network that wants a sign-in,
+// or a company's filter, gives for every address as a 200: that is shown,
+// but kept it would open in place of the app offline.
+async function keep(request, resp, name = CACHE_NAME, key = request) {
+  if (!resp || resp.status !== 200) return;
+  const copy = resp.clone();
+  const ours = request.mode === 'navigate'
+    ? (await resp.clone().text()).includes('id="app-view"')
+    : !(resp.headers.get('content-type') || '').includes('text/html');
+  if (ours) await (await caches.open(name)).put(key, copy);
+}
+
 // Network first, but not for ever. On a connection that has stalled, a copy
 // already kept under this exact address is served after WAIT ms, while the
 // request carries on and refreshes the copy for next time. `cache:'reload'`
@@ -144,10 +156,7 @@ function cachedCopy(request, from) {
 const WAIT = 4000;
 function networkFirst(e, from, offline) {
   const net = fetch(e.request, { cache: 'reload' }).then(resp => {
-    if (resp && resp.status === 200) {
-      const clone = resp.clone();
-      e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone)));
-    }
+    e.waitUntil(keep(e.request, resp));
     return resp;
   });
   const stalled = new Promise(resolve => setTimeout(resolve, WAIT))
@@ -210,10 +219,7 @@ self.addEventListener('fetch', e => {
     const asked = forgotten;
     e.respondWith(
       fetch(e.request).then(resp => {
-        if (resp && resp.status === 200 && asked === forgotten) {
-          const clone = resp.clone();
-          e.waitUntil(caches.open(DATA_CACHE).then(cache => cache.put(key, clone)).catch(() => {}));
-        }
+        if (asked === forgotten) e.waitUntil(keep(e.request, resp, DATA_CACHE, key).catch(() => {}));
         return resp;
       }).catch(() => caches.open(DATA_CACHE).then(cache => cache.match(key)))
     );
@@ -259,10 +265,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       kept(e.request).then(cached => {
         const fetched = fetch(e.request).then(resp => {
-          if (resp && resp.status === 200) {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          }
+          keep(e.request, resp);
           return resp;
         }).catch(() => cached);
 

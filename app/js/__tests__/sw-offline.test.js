@@ -137,6 +137,28 @@ describe('with the server failing or stalled', () => {
     expect((await sw.get('/app/js/nice.js?v=x')).status).toBe(502);
   });
 
+  // A network that wants a sign-in, or a company's filter, can give a page of
+  // its own for every address, as a 200. It took the app's place offline.
+  it('shows the page a network puts in front of the app, and does not keep it', async () => {
+    const down = {};
+    const base = site(down);
+    let network = false;
+    const PAGE = '<!DOCTYPE html><h1>Hotel Wi-Fi</h1>';
+    const sw = boot({ net: async (url) => (network ? res(PAGE, 200, 'text/html; charset=utf-8') : base(url)) });
+    await sw.run('install', {});
+    network = true;
+    const script = sw.api.shellAssets(HTML).find(u => u.includes('nice.js'));
+    const API = 'https://abcdefgh.supabase.co/rest/v1/notifications?select=*';
+    expect((await sw.get('/app/', 'navigate')).body).toBe(PAGE);
+    for (const u of [script, '/app/icons/icon-192.png', API]) await sw.get(u);
+    network = false;
+    down.on = true;
+    expect((await sw.get('/app/', 'navigate')).body).toBe(HTML);
+    expect((await sw.get(script)).body).toBe('// /app/js/nice.js');
+    expect((await sw.get('/app/icons/icon-192.png')).body).toBe('// /app/icons/icon-192.png');
+    expect(sw.data.size).toBe(0);
+  });
+
   it('serves the kept copy after a wait, and lets the request finish', async () => {
     vi.useFakeTimers();
     try {
