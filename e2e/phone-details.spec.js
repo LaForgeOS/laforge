@@ -278,6 +278,18 @@ test('a small button takes a thumb', async ({ page }) => {
   expect(await reach('.nc-instr-edit')).toBe(true);
 });
 
+test('the last row of a list in Settings has no line under it', async ({ page }) => {
+  await start(page, form() || 'desktop');
+  await page.evaluate(() => { State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false); Router.navigate('#/settings'); });
+  await page.locator('#settings-chats .settings-switch').waitFor();
+  // Under "Sync chats" comes a row that shows only once sync is turned off.
+  const lines = () => page.evaluate(() => [...document.querySelectorAll('#settings-chats .settings-row')].filter(r => r.offsetHeight).map(r => getComputedStyle(r).borderBottomWidth));
+  await expect(page.locator('#settings-chat-copy')).toBeHidden();
+  expect(await lines()).toEqual(['0px']);
+  await page.evaluate(() => { document.getElementById('settings-chat-copy').hidden = false; });
+  expect(await lines()).toEqual(['1px', '0px']);
+});
+
 // Any pull down of a finger, which is how a long page is scrolled back up,
 // showed a turning arrow over it and said "Page refreshed". Nothing was.
 test.describe('with a finger', () => {
