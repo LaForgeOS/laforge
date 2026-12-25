@@ -6682,6 +6682,11 @@ html:has(.space-reactor) .jv-pp-reactor {
 body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 /* No word alone on a last line, but in a reply, which grows as it is written. */
 :where(p:not(.nc-md p)) { text-wrap:pretty; }
+/* Firefox has no "pretty" yet, so there these are balanced. Documentation is
+   running text, which that would make narrow: it stays as it is. */
+@supports not (text-wrap:pretty) {
+  :where(p:not(.nc-md p, .docs-content p), .settings-row-desc) { text-wrap:balance; }
+}
 
 [data-theme="lcars"] { --fw-medium:600; --fw-bold:700; }
 

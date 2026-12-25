@@ -261,6 +261,12 @@ describe('What Settings says under a setting', () => {
   it('leaves no word alone on its last line', () => {
     expect(value('.settings-row-desc', 'text-wrap', TOP)).toBe('pretty');
   });
+
+  // The words set to "pretty" there, and every paragraph, are balanced in Firefox.
+  it('does so in Firefox too, which has no "pretty"', () => {
+    const rule = squash(css).match(/@supportsnot\(text-wrap:pretty\)\{:where\((.*?)\)\{text-wrap:balance;\}\}/);
+    expect(rule?.[1]).toBe('p:not(.nc-mdp,.docs-contentp),.settings-row-desc');
+  });
 });
 
 // The page fills the whole screen (viewport-fit=cover), so a phone on its
