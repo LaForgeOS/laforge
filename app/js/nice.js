@@ -1088,6 +1088,8 @@ const NICE = (() => {
         else if (e.key === 'ArrowUp') { e.preventDefault(); focusRow(at - 1); }
         else if (e.key === 'Home') { e.preventDefault(); focusRow(0); }
         else if (e.key === 'End') { e.preventDefault(); focusRow(-1); }
+        // Tab goes on from its button, as from any menu.
+        else if (e.key === 'Tab') { setMenu(false); moreBtn.focus(); }
       });
       document.addEventListener('click', (e) => {
         if (popover.classList.contains('open') && !popover.contains(e.target) && !moreBtn.contains(e.target)) setMenu(false);

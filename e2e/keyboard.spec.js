@@ -88,6 +88,25 @@ test.describe('keyboard, in and out of the sidebar', () => {
     expect(await active(page)).toBe('#app-float-toggle');
   });
 
+  test('Tab leaves the account menu and shuts it', async ({ page, browserName }) => {
+    onlyAt('desktop');
+    await page.route(/supabase\.co\//, route => route.abort());
+    await page.goto('./#/models');
+    await ready(page);
+    const menu = page.getByRole('menu', { name: 'Account' });
+    // On to what is after its button (the sidebar's edge), or back to what is
+    // before. Safari stops at every control only with Option held.
+    for (const [key, there] of [['Tab', '.side-resizer'], ['Shift+Tab', '#app-sidebar']]) {
+      await page.locator('#side-more-btn').focus();
+      await page.keyboard.press('Enter');
+      await expect(menu).toBeVisible();
+      await page.keyboard.press((browserName === 'webkit' ? 'Alt+' : '') + key);
+      await expect(menu).toBeHidden({ timeout: 2000 });
+      expect(await inside(page, there)).toBe(true);
+      expect(await active(page)).not.toBe('#side-more-btn');
+    }
+  });
+
   test('archiving or deleting something listed there goes on to what is next', async ({ page }) => {
     onlyAt('desktop');
     await page.route(/supabase\.co\//, route => route.abort());
