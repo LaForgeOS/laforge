@@ -37,9 +37,23 @@ const ScheduledView = (() => {
   // answers a schedule can't.
   const _onOwnKey = (id) => String(id || '').startsWith('byo:');
 
+  // How each chat went is on this page, so the alerts about it are read
+  // here. One that comes while it is open: a run has ended.
+  function _followAlerts() {
+    let open = false;
+    State.onScoped('notifications', (all) => {
+      const ended = (all || []).filter(n => !n.read && AlertCounts.aboutSchedule(n)).map(n => n.id);
+      if (!ended.length) return;
+      Notify.markRead(ended);
+      if (open) _load();
+    });
+    open = true;
+  }
+
   function render(el) {
     _el = el;
     _editing = null;
+    _followAlerts();
     _paint();
     _load();
   }

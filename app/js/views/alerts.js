@@ -58,8 +58,8 @@ const AlertsView = (() => {
       Notify.load();
     });
 
-    // A click opens a long alert in full and marks it read. The list isn't
-    // drawn again.
+    // A click opens a long alert in full and marks it read, and one about a
+    // scheduled chat goes to Scheduled. The list isn't drawn again.
     el.querySelectorAll('.alerts-item').forEach(item => {
       const msg = item.querySelector('.alerts-item-msg');
       if (msg && msg.scrollHeight > msg.clientHeight + 1) item.classList.add('alerts-item--long');
@@ -73,6 +73,7 @@ const AlertsView = (() => {
           _quiet = false;
           if (!el.querySelector('.alerts-item.unread')) document.getElementById('alerts-mark-all')?.remove();
         }
+        if (item.querySelector('a.alerts-item-title')) Router.navigate('#/scheduled');
       });
     });
   }
@@ -87,7 +88,7 @@ const AlertsView = (() => {
         </div>
         <div class="alerts-item-body">
           <div class="alerts-item-top">
-            <span class="alerts-item-title">${Utils.esc(n.title || '')}</span>
+            ${AlertCounts.aboutSchedule(n) ? `<a class="alerts-item-title" href="#/scheduled">${Utils.esc(n.title)}</a>` : `<span class="alerts-item-title">${Utils.esc(n.title || '')}</span>`}
             <span class="alerts-item-time">${time}</span>
           </div>
           <p class="alerts-item-msg">${Utils.esc(n.message || '')}</p>

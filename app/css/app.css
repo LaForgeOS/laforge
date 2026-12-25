@@ -9318,7 +9318,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 /* A long alert shows four lines until it is clicked open. */
 .alerts-item-msg { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
 .alerts-item.open .alerts-item-msg { display:block; -webkit-line-clamp:unset; }
-.alerts-item--long { cursor:pointer; }
+.alerts-item--long, .alerts-item:has(a) { cursor:pointer; }
 
 /* ═══════════════════════════════════════════════════════════════════
    PHASE G: Mobile & Accessibility Styles

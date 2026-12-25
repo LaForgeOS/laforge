@@ -105,7 +105,12 @@ const Notify = (() => {
     return close;
   }
 
-  function _showToast(title, message, type, duration = 5000, undoCallback, actionLabel, persistent) {
+  // Settings > Notice length.
+  function _noticeMs() {
+    try { return (JSON.parse(localStorage.getItem(Utils.KEYS.settings)).toastDuration || 5) * 1000; } catch { return 5000; }
+  }
+
+  function _showToast(title, message, type, duration = _noticeMs(), undoCallback, actionLabel, persistent) {
     // Each type maps to an indicator meaning: stop (failed), go (done),
     // busy (needs attention), info. The monochrome NICE theme draws it as a
     // dot beside the title; the other themes color the side bar by type
@@ -252,6 +257,10 @@ const Notify = (() => {
     if (echo) { echo.id = row.id; State.set('notifications', list); _updateBadge(); return; }
     State.set('notifications', [row, ...list].slice(0, 50));
     _updateBadge();
+    // The server's own news. The rest was said where it happened.
+    if (!row.read && AlertCounts.aboutSchedule(row) && !location.hash.startsWith('#/scheduled')) {
+      _showToast(row.title, row.message, AlertCounts.failedSchedule(row) ? 'task_failed' : 'task_complete', undefined, () => Router.navigate('#/scheduled'), 'Open');
+    }
   }
 
   // A row changed elsewhere (e.g. marked read in another tab). Sync read-state
@@ -279,15 +288,15 @@ const Notify = (() => {
     _updateBadge();
   }
 
-  /** Mark one notification read in State + Supabase and refresh the badge. */
+  /** Mark one notification read, or several, in State + Supabase and refresh the badge. */
   function markRead(id) {
     const notifs = State.get('notifications') || [];
-    const n = notifs.find(x => x.id === id);
-    if (!n || n.read) return;
-    n.read = true;
+    const now = notifs.filter(n => !n.read && [].concat(id).includes(n.id));
+    if (!now.length) return;
+    now.forEach(n => { n.read = true; });
     State.set('notifications', notifs);
     _updateBadge();
-    _persistRead([id]);
+    _persistRead(now.map(n => n.id));
   }
 
   /** Mark every notification read in State + Supabase and refresh the badge. */

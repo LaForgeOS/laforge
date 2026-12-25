@@ -36,6 +36,29 @@ beforeEach(() => {
 });
 afterEach(() => { ScheduledView.destroy(); el.remove(); globalThis.ChatSchedules = real; State.set('user', null); });
 
+describe('ScheduledView and the alerts about its chats', () => {
+  const alert = (id, title, over = {}) => ({ id, type: 'system', title, message: 'Morning brief', read: false, created_at: new Date().toISOString(), ...over });
+  let realMark;
+  beforeEach(() => { realMark = Notify.markRead; Notify.markRead = vi.fn((ids) => State.set('notifications', State.get('notifications').map(n => (ids.includes(n.id) ? { ...n, read: true } : n)))); });
+  afterEach(() => { Notify.markRead = realMark; State.set('notifications', []); State.destroyScoped(); });
+
+  it('marks them read once it is open, and reads the list again when one comes', async () => {
+    State.set('notifications', [alert('a', "Scheduled chat didn't finish"), alert('b', 'Could not save'), alert('c', 'Scheduled chat ready', { read: true })]);
+    ScheduledView.render(el);
+    expect(Notify.markRead.mock.calls).toEqual([[['a']]]);
+    expect(lists).toBe(1);
+    release();
+    await flush();
+    State.set('notifications', [alert('d', 'Scheduled chat ready'), ...State.get('notifications')]);
+    expect(Notify.markRead).toHaveBeenLastCalledWith(['d']);
+    expect(lists).toBe(2);
+    // One about something else is left, and read nothing again.
+    State.set('notifications', [alert('e', 'Something else'), ...State.get('notifications')]);
+    expect(Notify.markRead).toHaveBeenCalledTimes(2);
+    expect(lists).toBe(2);
+  });
+});
+
 describe('ScheduledView with a form open', () => {
   it('keeps what was typed when the list arrives under it', async () => {
     ScheduledView.render(el);

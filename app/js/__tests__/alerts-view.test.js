@@ -13,6 +13,7 @@ describe('AlertsView', () => {
     State._reset();
     globalThis.Notify.markRead = vi.fn();
     globalThis.Notify.markAllRead = vi.fn();
+    Router.navigate.mockClear();
     el = document.createElement('div');
     document.body.innerHTML = '';
     document.body.append(el);
@@ -79,6 +80,17 @@ describe('AlertsView', () => {
     el.querySelector('#alerts-again').click();
     expect(el.textContent.trim()).toBe('Loading…');
     expect(Notify.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens Scheduled from an alert about a scheduled chat', () => {
+    State.set('notifications', [alert('1', { title: "Scheduled chat didn't finish", read: false }), alert('2')]);
+    AlertsView.render(el);
+    const [about, other] = el.querySelectorAll('.alerts-item');
+    other.click();
+    expect(Router.navigate).not.toHaveBeenCalled();
+    about.click();
+    expect(Notify.markRead).toHaveBeenCalledWith('1');
+    expect(Router.navigate).toHaveBeenCalledWith('#/scheduled');
   });
 
   it('opens a long alert in full on click, and closes it on the next', () => {

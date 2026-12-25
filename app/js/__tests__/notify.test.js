@@ -431,6 +431,31 @@ describe('Notify — realtime sync', () => {
     expect(State.get('notifications')[0].read).toBe(true);
   });
 
+  it('says so when a scheduled chat has ended, with a way to it', async () => {
+    const go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+    const row = (id, title, message) => ({ eventType: 'INSERT', new: { id, user_id: 'u1', type: 'system', title, message, read: false, created_at: new Date().toISOString() } });
+    const says = () => [...document.querySelectorAll('.notify-toast')].map(t => [t.dataset.kind, t.querySelector('.notify-toast-title').textContent, t.querySelector('.notify-toast-msg').textContent]);
+    await Notify.load({ id: 'u1' });
+    // What another device of the account was told is not news on this one.
+    captured(row('a', 'Could not save', 'Try again.'));
+    expect(says()).toEqual([]);
+    captured(row('b', "Scheduled chat didn't finish", 'Weekly review'));
+    captured(row('c', 'Scheduled chat ready', 'Morning brief'));
+    expect(says()).toEqual([['stop', "Scheduled chat didn't finish", 'Weekly review'], ['go', 'Scheduled chat ready', 'Morning brief']]);
+    // Told again (another tab marked it read, the list was read again), it is no news.
+    captured(row('c', 'Scheduled chat ready', 'Morning brief'));
+    expect(says()).toHaveLength(2);
+    document.querySelector('.toast-undo').click();
+    expect(go).toHaveBeenCalledWith('#/scheduled');
+    // On that page the list itself says it.
+    window.location.hash = '#/scheduled';
+    captured(row('d', 'Scheduled chat ready', 'Lunch'));
+    expect(says().map(s => s[2])).not.toContain('Lunch');
+    expect(State.get('notifications')[0].id).toBe('d');
+    window.location.hash = '';
+    go.mockRestore();
+  });
+
   it('keeps nothing of an account that is out: not its alerts, nor their count on the app\'s icon', async () => {
     navigator.setAppBadge = vi.fn(async () => {}); navigator.clearAppBadge = vi.fn(async () => {});
     SB.db = () => ({ list: async () => [{ id: 's1', type: 'system', title: 'X', message: '', read: false, created_at: new Date().toISOString() }], create: async () => ({}), update: async () => ({}) });

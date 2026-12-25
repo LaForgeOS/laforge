@@ -2920,7 +2920,7 @@ const NICE = (() => {
 
     // Account menu alert indicators
     _updateAlertIndicators();
-    ['mcp_connections', 'token_balance']
+    ['mcp_connections', 'token_balance', 'notifications']
       .forEach(k => State.on(k, _updateAlertIndicators));
     _paintMenuBalance();
     State.on('token_balance', _paintMenuBalance);
@@ -2982,13 +2982,14 @@ const NICE = (() => {
   }
 
   // One rule (item dot when count > 0; a parent shows the sum), all sourced
-  // from the AlertCounts SSOT: the account menu items (integrations, wallet)
-  // each show their own dot; the gear aggregates them, but only
+  // from the AlertCounts SSOT: the account menu items (integrations, wallet,
+  // scheduled) each show their own dot; the gear aggregates them, but only
   // while the menu is closed, since once open the item dots are visible.
   function _updateAlertIndicators() {
     if (typeof AlertCounts === 'undefined') return;
     _setDot('alert-dot-integrations', AlertCounts.count('integrations'));
     _setDot('alert-dot-wallet',       AlertCounts.count('wallet'));
+    _setDot('alert-dot-scheduled',    AlertCounts.count('scheduled'));
     const popoverOpen = document.getElementById('side-popover')?.classList.contains('open');
     _setDot('gear-alert-dot', popoverOpen ? 0 : AlertCounts.sum('settings'));
   }
