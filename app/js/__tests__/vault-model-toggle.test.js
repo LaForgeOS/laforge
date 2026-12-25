@@ -269,6 +269,11 @@ describe('VaultView header row', () => {
     expect(el.textContent).toContain('Add credit on the Credit page');
   });
 
+  it('says where a reply has its tokens, which are not under it', async () => {
+    const { el } = await mount();
+    expect(el.querySelector('.vault-subsection-note').textContent).toMatch(/thinking counts like the reply\. The arrow over a reply, or Details on a phone, shows the tokens it used\.$/);
+  });
+
   it('lists the paid models cheapest first, by what a short message costs', async () => {
     const { el } = await mount();
     const paid = [...el.querySelectorAll('.vault-model-grid')].at(-1);

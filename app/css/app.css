@@ -11194,6 +11194,7 @@ body.preview-active .nice-ai {
   color:var(--prose, var(--text-muted));
   line-height:var(--lh-base);
   margin:0 0 16px;
+  text-wrap:pretty;
 }
 .docs-content .docs-lead {
   font-size:var(--text-md);

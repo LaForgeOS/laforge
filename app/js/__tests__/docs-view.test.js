@@ -58,6 +58,15 @@ describe('DocsView Pricing page', () => {
     expect(text).toContain('$62.50 to $1,250');
     expect(1000 + TokenConfig.bonusCents(1000) / 100).toBe(1250);
   });
+
+  it('says where a reply has its tokens and cost: over it, or in Details on a phone', () => {
+    const el = document.createElement('div');
+    window.location.hash = '#/docs?s=tokens';
+    DocsView.render(el);
+    expect(el.textContent).not.toMatch(/under each reply/i);
+    expect(el.textContent).toContain('The arrow beside the model\'s name over a reply opens the tokens it used');
+    expect(el.textContent).toContain('On a phone, both are in Details, under the reply.');
+  });
 });
 
 // Getting Started said Voice "is not in the desktop app yet" (it is: the
