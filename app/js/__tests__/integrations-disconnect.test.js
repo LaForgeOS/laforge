@@ -928,7 +928,7 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     seed([{ ...GH, enabled_tools: ['get_me'] }]);
     btn().click();
     const search = document.querySelector('.tool-pick-search');
-    search.value = 'repositor';
+    search.value = 'Repositor  search'; // each word on its own
     search.dispatchEvent(new Event('input', { bubbles: true }));
     expect(boxes().map(b => b.dataset.tool)).toEqual(['search_repositories']);
     document.querySelector('[data-pick="all"]').click();

@@ -50,6 +50,10 @@ describe('IntegrationsView connector descriptions', () => {
       return [...el.querySelectorAll('.mcp-catalog-name, .intg-list-name')].map(n => n.textContent.trim());
     };
     expect(search('email')).toEqual(['Google Workspace', 'Microsoft 365']);
+    // Each word on its own: they stand apart on a card.
+    expect(search('Google Drive')).toEqual(['Google Workspace']);
+    expect(search('outlook  calendar')).toEqual(['Microsoft 365']);
+    expect(search('google zzz')).toEqual([]);
     expect(search('zzz')).toEqual([]);
     expect(el.querySelector('#intg-mcp-grid').textContent).toBe('No connectors match.');
     el.querySelector('#mcp-view-list').click();

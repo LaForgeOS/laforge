@@ -613,7 +613,7 @@ const IntegrationsView = (() => {
   function _pickerShown() {
     const q = _picker.q;
     return _pickerConns().flatMap(conn => (conn.available_tools || [])
-      .filter(n => !q || (n + ' ' + _toolWords(n) + ' ' + _toolDesc(conn, n)).toLowerCase().includes(q))
+      .filter(n => _finds(q, n, _toolWords(n), _toolDesc(conn, n)))
       .map(name => ({ conn, name })));
   }
 
@@ -714,14 +714,16 @@ const IntegrationsView = (() => {
 
   /* ── Filter & View Logic ─────────────────────────────────────── */
   let _mcpView = 'grid', _mcpQ = '';
+  // Word by word: "google drive" is Google Workspace, whose card says Drive.
+  const _finds = (q, ...text) => q.split(/\s+/).every(w => text.join(' ').toLowerCase().includes(w));
 
   // The catalogue's cards, then one for each custom server.
   function _cardsHTML() {
     let filtered = MCP_CATALOG;
     let custom = _customConns(_conns());
     if (_mcpQ) {
-      filtered = filtered.filter(m => [m.name, m.desc, m.find].join(' ').toLowerCase().includes(_mcpQ));
-      custom = custom.filter(c => (_customName(c) + ' custom server ' + _hostOf(c.server_url)).toLowerCase().includes(_mcpQ));
+      filtered = filtered.filter(m => _finds(_mcpQ, m.name, m.desc, m.find));
+      custom = custom.filter(c => _finds(_mcpQ, _customName(c), 'custom server', _hostOf(c.server_url)));
     }
     return _renderMcpCards(filtered, _conns(), _mcpView) + _renderCustomCards(custom, _mcpView) || '<p class="text-muted">No connectors match.</p>';
   }
