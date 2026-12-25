@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { readFileSync } from 'fs';
 import { createRequire } from 'module';
+import { resolve } from 'path';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 const require = createRequire(import.meta.url);
@@ -31,6 +33,11 @@ describe('IntegrationsView connector descriptions', () => {
     const card = cardFor(el, 'Linear');
     expect(card.querySelector('.mcp-scope-badge').textContent).toBe('R+W');
     expect(card.querySelector('.mcp-catalog-desc').textContent).toBe('Issues, projects, comments, teams, cycles, docs');
+  });
+
+  it('leaves no word of a card alone on its last line', () => {
+    const css = readFileSync(resolve(__dirname, '../../css/app.css'), 'utf8');
+    expect(css).toMatch(/\.mcp-catalog-desc \{[^}]*text-wrap:balance/);
   });
 
   it('says before connecting what the sign-in lets a chat do', () => {
