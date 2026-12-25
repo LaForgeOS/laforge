@@ -313,6 +313,9 @@ const RemoteView = (() => {
   }
 
   function _onBody(body) {
+    // La Forge was opened again on the computer: what is on screen is from
+    // before, so it is asked for anew.
+    if (body.t === 'here') { _ask({ t: 'hello', device: _deviceName() }); return; }
     if (_awayTimer) { clearTimeout(_awayTimer); _awayTimer = 0; }
     if (body.t === 'refused') {
       // Nothing of what the computer showed before stays on the screen, and
