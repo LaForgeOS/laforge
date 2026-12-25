@@ -943,6 +943,9 @@ describe('NiceChatView', () => {
     opts.onStep({ action: 'search_web', actionInput: { query: 'UK VAT threshold 2026' }, observation: '' });
     const reply = ChatStore.messages(c.id)[1];
     expect(ChatStore.messages(c.id)[1].steps).toEqual([{ kind: 'search', title: 'Searched the web for "UK VAT threshold 2026"' }]);
+    // One that failed did not search, whatever it was asked.
+    opts.onStep({ action: 'search_web', actionInput: { query: 'VAT 2027' }, observation: '{\n  "error": "The search did not work."\n}' });
+    expect(ChatStore.messages(c.id)[1].steps[1].title).toBe('Searched the web for "VAT 2027" (not done)');
     await settle();
     // Done: the tools go, and the reply lists the pages the searches cited.
     expect(made.size).toBe(0);
@@ -1390,7 +1393,7 @@ describe('NiceChatView web search', () => {
         return { url, title: 'Example <i>page</i>', text: 'Para one\n\nPara <b>two</b>' };
       }),
       page: (url) => url === 'https://example.com/a' ? { url, title: 'Example <i>page</i>', text: 'Para one\n\nPara <b>two</b>' } : null,
-      describe: (action, input) => ({ kind: 'read', title: 'Read example.com', url: input.url }),
+      describe: (action, input) => ({ kind: 'read', title: 'Read ' + new URL(input.url).host, url: input.url }),
       last: () => null,
     };
   });
@@ -1595,7 +1598,9 @@ describe('NiceChatView web search', () => {
     expect(calls[0].prompt).toContain('Para one');
     expect(calls[0].prompt).toContain(ChatBrowse.NOTE);
     expect(calls[0].prompt).toContain('Page: https://broken.test/x\n(It could not be read: That page did not answer.)');
-    expect([...el.querySelectorAll('.nc-step')].map(s => s.textContent.trim())).toEqual(['Read example.com']);
+    // The one that failed is said too, and is not the page the panel opens on.
+    expect([...el.querySelectorAll('.nc-step')].map(s => s.textContent.trim())).toEqual(['Read example.com', 'Read broken.test (not done)']);
+    expect([...el.querySelectorAll('.nc-step a')].map(a => a.href)).toEqual(['https://example.com/a']);
   });
 
   // A page that draws itself with scripts has no text for the reader. The
@@ -3237,14 +3242,17 @@ describe('NiceChatView, the conductor (#/nice)', () => {
 
     call.opts.onStep({ action: 'list_projects_and_chats', actionInput: {}, observation: '{}' });
     call.opts.onStep({ action: 'read_chat', actionInput: { chat_id: c.id }, observation: '{}' });
+    call.opts.onStep({ action: 'forget', actionInput: { memory_id: 'm-gone' }, observation: '{\n  "forgot": "Lives in Leeds."\n}' });
+    call.opts.onStep({ action: 'remember', actionInput: { text: 'Lives in York.' }, observation: '{\n  "error": "The user has turned memory off in Settings."\n}' });
     release();
     await settle();
 
     const own = ChatStore.conductorChat();
     const reply = ChatStore.messages(own.id)[1];
     expect(reply).toMatchObject({ role: 'assistant', text: 'The launch site has one chat.' });
-    expect(reply.steps.map(s => s.title)).toEqual(['Looked over your projects and chats', 'Read "Pricing copy"']);
-    expect([...el.querySelectorAll('.nc-step')].map(n => n.textContent)).toEqual(['Looked over your projects and chats', 'Read "Pricing copy"']);
+    const did = ['Looked over your projects and chats', 'Read "Pricing copy"', 'Forgot: "Lives in Leeds."', 'Remembered: "Lives in York." (not done)'];
+    expect(reply.steps.map(s => s.title)).toEqual(did);
+    expect([...el.querySelectorAll('.nc-step')].map(n => n.textContent)).toEqual(did);
     expect(el.querySelector('.nc-who').textContent).toMatch(/^Geordi · /);
     // Still in no list, with a message in it.
     expect(ChatStore.chats().map(x => x.id)).toEqual([c.id]);
