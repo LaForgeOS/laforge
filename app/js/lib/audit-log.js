@@ -28,9 +28,10 @@ const AuditLog = (() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
     } catch (e) {
-      // localStorage full — trim harder
+      // localStorage full — trim harder, or go without: opening a page must
+      // never fail over its line in the log.
       entries.splice(0, 100);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch { /* no room */ }
     }
 
     // Persist to Supabase audit_log table (non-blocking, best-effort).

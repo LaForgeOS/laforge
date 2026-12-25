@@ -215,10 +215,9 @@ const NiceChatView = (() => {
     _onStore = (e) => _storeChanged(e.detail || {});
     document.addEventListener(ChatStore.EVENT, _onStore);
     _show();
-    // Once a visit, the kept files of messages that are gone go too.
     if (!_pruned && typeof FileStore !== 'undefined' && State.get('user')) {
       _pruned = true;
-      setTimeout(() => { if (typeof FileStore !== 'undefined' && State.get('user')) FileStore.prune(ChatStore.fileMessageIds()); }, 5000);
+      setTimeout(_tidyFiles, 5000);
     }
 
     _onModels = () => _paintModel();
@@ -293,6 +292,15 @@ const NiceChatView = (() => {
 
   function _missing(heading, body) {
     _el.innerHTML = `<div class="app-empty"><h2>${_esc(heading)}</h2><p>${_esc(body)}</p><div class="app-empty-acts"><a href="#/" class="btn btn-sm">New chat</a></div></div>`;
+  }
+
+  // Once a visit, the kept files of messages that are gone go too. Not
+  // before sync has brought the account's chats here, nor while the list of
+  // chats was found damaged: the files of all of them would go.
+  async function _tidyFiles() {
+    if (typeof ChatSync !== 'undefined' && ChatSync.enabled() && !await ChatSync.sync()) return;
+    if (typeof FileStore === 'undefined' || !State.get('user') || ChatStore.damaged()) return;
+    FileStore.prune(ChatStore.fileMessageIds());
   }
 
   function _place() { return _route.kind + ':' + (_route.id || ''); }
@@ -4197,5 +4205,5 @@ const NiceChatView = (() => {
 
   function _resetForTest() { _conducting = null; _turns.clear(); _live.clear(); _draft = {}; _files = {}; _browseDraft = {}; _researchDraft = {}; _imageDraft = {}; _tempDraft = false; _speaking = null; _connectorsDraft = {}; _sideOpen = false; _sideLive = false; _sideFrame = false; _sideBack = []; _sideFwd = []; _sideNotice = null; _sideUrl = null; _sideReading = null; _sideError = null; _sentFiles.clear(); _warming.clear(); _editing = null; _instr = null; _projectMedia.clear(); _pruned = false; _artifact = null; _artifactNext = null; _codeSeq = 0; }
 
-  return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _resetForTest };
+  return { title, ownHead: true, render, destroy, newProject, newChat, voiceTurn, stopVoiceTurn, _chatMarkdown, _tidyFiles, _resetForTest };
 })();

@@ -6,9 +6,11 @@
    again. The chats themselves stay in localStorage (ChatStore), which is
    too small for images and PDFs.
    Each account's files are its own (keyed by user id). prune() lets go of
-   the files of messages no longer kept, then the oldest past MAX_BYTES.
+   the files of messages no longer kept, then, past MAX_BYTES, the oldest
+   of those the account has a copy of.
    Where IndexedDB can't open (private windows in some browsers, tests),
-   every call answers as if nothing were kept.
+   every call answers as if nothing were kept, and the user is told once
+   that pictures and files last only as long as the page.
    When the account syncs chats, FileSync keeps a copy in the account too:
    put() sends a file up, and getMany() fetches one this device lacks.
    takeSignedOut() gives the files kept while signed out to the account
@@ -16,28 +18,9 @@
    clearAll() lets go of the whole store, every account's (Delete Account).
 ═══════════════════════════════════════════════════════════════════ */
 const FileStore = (() => {
-  const DB = 'nice-files';
-  const STORE = 'files';
   const MAX_BYTES = 200 * 1024 * 1024;
-
-  let _db = null;
-
-  function _open() {
-    if (_db) return _db;
-    if (typeof indexedDB === 'undefined') return (_db = Promise.resolve(null));
-    _db = new Promise((resolve) => {
-      let r;
-      try { r = indexedDB.open(DB, 1); } catch { resolve(null); return; }
-      r.onupgradeneeded = () => {
-        const os = r.result.createObjectStore(STORE, { keyPath: 'key' });
-        os.createIndex('user', 'user');
-      };
-      r.onsuccess = () => resolve(r.result);
-      r.onerror = () => resolve(null);
-      r.onblocked = () => resolve(null);
-    });
-    return _db;
-  }
+  const _db = Utils.bigStore('nice-files', 'files', (db) => db.createObjectStore('files', { keyPath: 'key' }).createIndex('user', 'user'));
+  const _tx = _db.run;
 
   function _user() {
     const u = typeof State !== 'undefined' ? State.get('user') : null;
@@ -49,15 +32,12 @@ const FileStore = (() => {
     return new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
   }
 
-  async function _tx(mode, fn) {
-    const db = await _open();
-    if (!db) return null;
-    try {
-      const tx = db.transaction(STORE, mode);
-      const out = await fn(tx.objectStore(STORE));
-      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
-      return out;
-    } catch { return null; }
+  // Said once: a file kept neither here nor in the account goes with the page.
+  let _told = false;
+  function _sayNotKept() {
+    if (_told || typeof Notify === 'undefined') return;
+    _told = true;
+    Notify.send({ title: 'Pictures and files not saved', message: `This ${Utils.here()} has no room to keep them. Download the ones you want before you close the page.`, type: 'error', persistent: true });
   }
 
   const _size = (files) => files.reduce((n, f) => n + String(f.dataUrl || '').length + String(f.text || '').length, 0);
@@ -69,7 +49,10 @@ const FileStore = (() => {
     const user = _user();
     const kept = files.map(f => ({ kind: f.kind, name: f.name, ...(f.text != null ? { text: String(f.text) } : {}), ...(f.dataUrl ? { dataUrl: String(f.dataUrl) } : {}) }));
     const done = await _tx('readwrite', (os) => _req(os.put({ key: _key(user, msgId), user, msg: msgId, at: Date.now(), size: _size(kept), files: kept })));
-    if (!(opts && opts.synced) && typeof FileSync !== 'undefined') FileSync.upload(msgId, kept);
+    if (!(opts && opts.synced)) {
+      const up = typeof FileSync !== 'undefined' ? FileSync.upload(msgId, kept) : false;
+      if (done === null) Promise.resolve(up).then((ok) => { if (!ok) _sayNotKept(); });
+    }
     return done !== null;
   }
 
@@ -96,28 +79,40 @@ const FileStore = (() => {
     await _tx('readwrite', (os) => Promise.all((msgIds || []).map(id => _req(os.delete(_key(user, id))).catch(() => null))));
   }
 
-  /** Lets go of this account's files for messages not in keepIds (kept over an hour), then the oldest past MAX_BYTES. */
+  /** Lets go of this account's files for messages not in keepIds (kept over
+      an hour), then, past MAX_BYTES, of the oldest the account has a copy
+      of (getMany brings one back). One kept nowhere else stays. */
   async function prune(keepIds) {
     const keep = new Set(keepIds || []);
     const user = _user();
-    await _tx('readwrite', async (os) => {
-      const rows = await _req(os.index('user').getAll(user));
-      const live = [];
-      // A message just sent in another tab may not be in this tab's copy
-      // of the chats yet: files kept in the last hour stay.
-      const recent = Date.now() - 60 * 60 * 1000;
-      for (const row of rows || []) {
-        if (keep.has(row.msg) || row.at > recent) live.push(row);
+    // A message just sent in another tab may not be in this tab's copy
+    // of the chats yet: files kept in the last hour stay.
+    const recent = Date.now() - 60 * 60 * 1000;
+    const live = [];
+    // One row at a time: together they can be more than the page has memory for.
+    await _tx('readwrite', (os) => new Promise((resolve, reject) => {
+      const r = os.index('user').openCursor(user);
+      r.onerror = () => reject(r.error);
+      r.onsuccess = () => {
+        const at = r.result;
+        if (!at) { resolve(); return; }
+        const row = at.value;
+        if (keep.has(row.msg) || row.at > recent) live.push({ key: row.key, msg: row.msg, at: row.at, size: row.size || 0, files: (row.files || []).length });
         else os.delete(row.key);
-      }
-      let total = live.reduce((n, r) => n + (r.size || 0), 0);
-      live.sort((a, b) => a.at - b.at);
-      for (const row of live) {
-        if (total <= MAX_BYTES) break;
-        os.delete(row.key);
-        total -= row.size || 0;
-      }
-    });
+        at.continue();
+      };
+    }));
+    let total = live.reduce((n, r) => n + r.size, 0);
+    if (total <= MAX_BYTES || typeof FileSync === 'undefined') return;
+    const safe = await FileSync.kept();
+    const go = [];
+    for (const row of live.sort((a, b) => a.at - b.at)) {
+      if (total <= MAX_BYTES) break;
+      if ((safe.get(row.msg) || 0) < row.files) continue;
+      go.push(row.key);
+      total -= row.size;
+    }
+    if (go.length) await _tx('readwrite', (os) => Promise.all(go.map(k => _req(os.delete(k)))));
   }
 
   /** The files kept while signed out go to the account now signed in, as
@@ -149,25 +144,11 @@ const FileStore = (() => {
     return moved.map(row => row.msg);
   }
 
-  /** Lets go of every file kept on this device, for every account: the
-      whole store goes (Delete Account). True once it is gone; false when
-      it couldn't be, or another tab still has it open (it goes when that
-      tab closes). */
-  async function clearAll() {
-    const db = _db ? await _db : null;
-    if (db) { try { db.close(); } catch { /* closed already */ } }
-    _db = null;
-    if (typeof indexedDB === 'undefined') return false;
-    return new Promise((resolve) => {
-      let r;
-      try { r = indexedDB.deleteDatabase(DB); } catch { resolve(false); return; }
-      r.onsuccess = () => resolve(true);
-      r.onerror = () => resolve(false);
-      r.onblocked = () => resolve(false);
-    });
-  }
+  /** Lets go of every file kept on this device, for every account (Delete
+      Account). True once they are gone (Utils.bigStore). */
+  const clearAll = () => _db.drop();
 
-  function _reset() { _db = null; }
+  function _reset() { _db.reset(); _told = false; }
 
   return { put, getMany, remove, prune, takeSignedOut, clearAll, MAX_BYTES, _reset };
 })();

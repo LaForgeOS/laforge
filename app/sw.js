@@ -157,6 +157,12 @@ function whose(request) {
     return null;
   }
 }
+// Never answered from a kept copy, and never kept:
+//  - synced chats and their files (ChatSync, FileSync). They are on the
+//    device already, and an old answer read as news from another device put
+//    old chats back over newer ones;
+//  - connections, whose rows hold the keys to the user's other accounts.
+const NOT_KEPT = /^\/(?:rest\/v1\/(?:chat_sync_items|mcp_connections)|storage\/v1)(?:\/|$)/;
 // Where an API answer is kept: its address, and whose it is.
 const dataKey = (url, who) => url + (url.includes('?') ? '&' : '?') + 'sw-kept-for=' + encodeURIComponent(who);
 
@@ -172,8 +178,10 @@ self.addEventListener('fetch', e => {
 
   // Supabase API calls: network-first, with the same account's kept copy
   // when the network fails. A request whose account cannot be told is left
-  // to the network alone.
+  // to the network alone. So is what must be fresh or not kept at all
+  // (NOT_KEPT).
   if (url.hostname.includes('supabase')) {
+    if (NOT_KEPT.test(url.pathname)) return;
     const who = whose(e.request);
     if (!who) return;
     const key = dataKey(e.request.url, who);

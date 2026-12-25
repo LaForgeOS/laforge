@@ -30,30 +30,31 @@ const McpBridge = (() => {
      this browser for a week, per account and connection, and put back on the
      rows when they load: only a connection whose tool names have changed,
      or whose kept copy is old, is asked again. Tool descriptions only, never
-     credentials; an account's copies go when it signs out. */
-  const DEFS_PREFIX = 'nice-mcp-defs-';
+     credentials; an account's copies go when it signs out.
+     They are kept in IndexedDB: a few busy connectors describe their tools
+     in millions of characters, and localStorage has room for five, which the
+     chats need. Where IndexedDB can't open, they last as long as the page. */
+  const _defsDb = Utils.bigStore('nice-tools', 'defs', (db) => db.createObjectStore('defs', { keyPath: ['user', 'conn'] }));
   const DEFS_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-  const _defsKey = (uid, connId) => `${DEFS_PREFIX}${uid}-${connId}`;
   const _uid = () => { const u = State.get('user'); return u && u.id ? u.id : null; };
-  function _storage() { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; } }
+  let _defs = new Map();       // connection id → { user, conn, at, defs }: the signed-in account's
   function _keepDefs(connId, defs) {
-    const uid = _uid(), ls = _storage();
-    if (!uid || !ls) return;
-    try { ls.setItem(_defsKey(uid, connId), JSON.stringify({ at: Date.now(), defs })); }
-    catch { try { ls.removeItem(_defsKey(uid, connId)); } catch {} } // full: go without
+    const user = _uid();
+    if (!user) return;
+    const row = { user, conn: connId, at: Date.now(), defs };
+    _defs.set(connId, row);
+    _defsDb.run('readwrite', (os) => { os.put(row); });
   }
   function _forgetDefs(connId) {
-    const uid = _uid(), ls = _storage();
-    if (uid && ls) try { ls.removeItem(_defsKey(uid, connId)); } catch {}
+    const user = _uid();
+    _defs.delete(connId);
+    if (user) _defsDb.run('readwrite', (os) => { os.delete([user, connId]); });
   }
   // The kept descriptions of a row's tools: null unless there is one for
   // each of its tools and no others, and it is under a week old.
-  function _keptDefs(uid, conn) {
-    const ls = _storage();
+  function _keptDefs(conn) {
     const names = Array.isArray(conn.available_tools) ? conn.available_tools : [];
-    if (!ls || !names.length) return null;
-    let kept;
-    try { kept = JSON.parse(ls.getItem(_defsKey(uid, conn.id)) || 'null'); } catch { return null; }
+    const kept = names.length ? _defs.get(conn.id) : null;
     if (!kept || !kept.defs || typeof kept.defs !== 'object' || !(Date.now() - kept.at < DEFS_MAX_AGE)) return null;
     const keys = Object.keys(kept.defs);
     if (keys.length !== new Set(names).size || !names.every(n => Object.prototype.hasOwnProperty.call(kept.defs, n))) return null;
@@ -62,36 +63,35 @@ const McpBridge = (() => {
   // Puts kept descriptions back on rows that lack them, and drops the kept
   // copies of connections the account no longer has.
   function _restoreDefs(rows) {
-    const uid = _uid(), ls = _storage();
-    if (!Array.isArray(rows) || !uid || !ls) return;
+    if (!Array.isArray(rows) || !_uid()) return;
     let changed = false;
     const next = rows.map(c => {
       if (!c || !c.id || (c.tool_definitions && Object.keys(c.tool_definitions).length)) return c;
-      const defs = _keptDefs(uid, c);
+      const defs = _keptDefs(c);
       if (!defs) return c;
       changed = true;
       return { ...c, tool_definitions: defs };
     });
-    try {
-      const ids = new Set(rows.map(c => c && c.id));
-      const mine = DEFS_PREFIX + uid + '-';
-      for (let i = ls.length - 1; i >= 0; i--) {
-        const k = ls.key(i);
-        if (k && k.startsWith(mine) && !ids.has(k.slice(mine.length))) ls.removeItem(k);
-      }
-    } catch {}
+    const ids = new Set(rows.map(c => c && c.id));
+    [..._defs.keys()].filter(id => !ids.has(id)).forEach(_forgetDefs);
     if (changed) State.set('mcp_connections', next);
   }
-  // Every account's copies but the signed-in one's.
-  function _dropOtherDefs(uid) {
-    const ls = _storage();
-    if (!ls) return;
-    try {
-      for (let i = ls.length - 1; i >= 0; i--) {
-        const k = ls.key(i);
-        if (k && k.startsWith(DEFS_PREFIX) && !(uid && k.startsWith(DEFS_PREFIX + uid + '-'))) ls.removeItem(k);
-      }
-    } catch {}
+  // The signed-in account's copies, read; every other account's go. So do
+  // the ones kept in localStorage before.
+  function _readDefs(uid) {
+    _defs = new Map();
+    try { Utils.dropKeys(k => k.startsWith('nice-mcp-defs-')); } catch { /* storage blocked */ }
+    _defsDb.run('readwrite', (os) => {
+      const all = os.getAll();
+      all.onsuccess = () => {
+        for (const row of all.result || []) {
+          if (row.user !== uid) os.delete([row.user, row.conn]);
+          // One the gateway gave while these were being read is newer.
+          else if (_uid() === uid && !_defs.has(row.conn)) _defs.set(row.conn, row);
+        }
+      };
+      // The rows may have come first.
+    }).then(() => { if (uid && _uid() === uid) _restoreDefs(State.get('mcp_connections')); });
   }
 
   /** The tools of a connection the account uses: those it ticked on the
@@ -355,7 +355,7 @@ const McpBridge = (() => {
     if (id === _accountId) return;
     _accountId = id;
     _dropRetry();
-    _dropOtherDefs(id);
+    _readDefs(id);
     State.set('mcp_connections', null);
     if (id) _loadAccount(id);
   }

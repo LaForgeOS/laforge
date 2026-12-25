@@ -167,6 +167,7 @@ const Utils = (() => {
     sidebarWidth: 'nice-sidebar-width',
     chatTab: 'nice-chat-tab', // sessionStorage: this tab's id, for ChatStore's drafts
     tempChats: 'nice-temp-chats', // sessionStorage: the ids of this tab's temporary chats, so one that has ended says so
+    room: 'nice-room', // characters held back while the app is open (holdRoom)
     lastActive: 'nice-last-active', // when any tab was last used, for IdleTimeout
     chatSideWidth: 'nice-chat-side-width',
     codePanelWidth: 'nice-code-panel-width',
@@ -199,6 +200,94 @@ const Utils = (() => {
   function here() {
     const desk = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop;
     return desk || (typeof NativeApp !== 'undefined' && NativeApp.isApp()) ? 'app' : 'browser';
+  }
+
+  /* The browser gives a site about five million characters of storage, the
+     chats, the settings and the sign-in together. Two things keep it usable
+     when it fills up. makeRoom lets go of what La Forge can do without, one
+     kind a call: connectors' tool lists and the activity log first, then a
+     damaged copy of the chats. True when something went, so the write that
+     failed is worth another try. */
+  const SPARE = [
+    (k) => k.startsWith('nice-mcp-defs-') || k === KEYS.auditLog,
+    (k) => k.startsWith('nice-chats-') && k.endsWith('-damaged'),
+  ];
+  const makeRoom = () => SPARE.some(dropKeys);
+  // Removes what localStorage has under the names `is` picks. True when it had any.
+  function dropKeys(is) {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(k => k && is(k));
+    keys.forEach(k => localStorage.removeItem(k));
+    return keys.length > 0;
+  }
+  // And a little is held back while the app is open (holdRoom), let go as it
+  // starts (freeRoom): with none free at all the sign-in can't be read, and
+  // the app opened signed out, with every chat gone from sight.
+  function holdRoom() {
+    for (const n of [2000, 500]) {
+      try { localStorage.setItem(KEYS.room, ' '.repeat(n)); return; } catch { /* less, then */ }
+    }
+  }
+  function freeRoom() { try { localStorage.removeItem(KEYS.room); } catch { /* storage blocked */ } }
+  freeRoom();
+  // Whether n more characters would still fit.
+  function hasRoom(n) {
+    const probe = KEYS.room + '-probe';
+    try { localStorage.setItem(probe, ' '.repeat(n)); return true; } catch { return false; }
+    finally { try { localStorage.removeItem(probe); } catch { /* storage blocked */ } }
+  }
+
+  /* What localStorage is too small for goes in IndexedDB: one store in one
+     database. run() gives fn the store, and resolves to what fn does once
+     that is written down; to null when it can't be (no room, or a private
+     window without IndexedDB). drop() deletes the database: true once it is
+     gone, false when it couldn't be, or another tab still has it open (it
+     goes when that tab closes). */
+  function bigStore(name, store, create) {
+    let db = null; // a promise of the open database
+    const shut = (d) => { try { d.close(); } catch { /* closed already */ } };
+    function open() {
+      if (db) return db;
+      const mine = db = new Promise((resolve) => {
+        let r;
+        try { r = indexedDB.open(name, 1); } catch { resolve(null); return; }
+        r.onupgradeneeded = () => create(r.result);
+        r.onsuccess = () => {
+          const d = r.result;
+          // The browser closed it (site data cleared, an app put away for
+          // long), or another tab lets it go: the next call opens it again.
+          d.onclose = d.onversionchange = () => { shut(d); if (db === mine) db = null; };
+          resolve(d);
+        };
+        r.onerror = r.onblocked = () => resolve(null);
+      });
+      // One that did not open is tried again at the next call.
+      mine.then((d) => { if (!d && db === mine) db = null; });
+      return mine;
+    }
+    async function run(mode, fn, again) {
+      const d = await open();
+      if (!d) return null;
+      let tx;
+      try { tx = d.transaction(store, mode); }
+      catch { shut(d); db = null; return again ? null : run(mode, fn, true); } // closed without a word
+      try {
+        const out = await fn(tx.objectStore(store));
+        await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error); });
+        return out;
+      } catch { return null; }
+    }
+    async function drop() {
+      const d = db ? await db : null;
+      if (d) shut(d);
+      db = null;
+      return new Promise((resolve) => {
+        let r;
+        try { r = indexedDB.deleteDatabase(name); } catch { resolve(false); return; }
+        r.onsuccess = () => resolve(true);
+        r.onerror = r.onblocked = () => resolve(false);
+      });
+    }
+    return { run, drop, reset: () => { db = null; } };
   }
 
   // The page's address as a log may keep it: the route alone. A shared
@@ -359,5 +448,5 @@ const Utils = (() => {
     else link.addEventListener('load', apply, { once: true });
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, here, loggedPath, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
 })();

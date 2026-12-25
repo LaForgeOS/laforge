@@ -13,42 +13,13 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
+import { syncTable } from './helpers/sync-table.js';
 
 installViewMocks();
 loadModule('lib/chat-store.js');
 loadModule('lib/chat-sync.js');
 
-// The table: rows by user, kind and item, each write stamped later than the last.
-let rows, clock, writes;
-function server() {
-  return {
-    from: () => {
-      const q = { filters: [], lim: 1e9 };
-      const api = {
-        select: () => api,
-        order: () => api,
-        limit: (n) => { q.lim = n; return api; },
-        gte: (_, v) => { q.filters.push(r => r.updated_at >= v); return api; },
-        gt: (_, v) => { q.filters.push(r => r.updated_at > v); return api; },
-        then: (ok, bad) => Promise.resolve({ data: [...rows.values()].filter(r => q.filters.every(f => f(r))).sort((a, b) => a.updated_at.localeCompare(b.updated_at)).slice(0, q.lim).map(r => JSON.parse(JSON.stringify(r))), error: null }).then(ok, bad),
-        upsert: (list) => ({
-          select: async () => {
-            const out = list.map(r => {
-              clock += 1000;
-              const row = { ...JSON.parse(JSON.stringify(r)), updated_at: new Date(clock).toISOString() };
-              rows.set(r.kind + ':' + r.item_id, row);
-              writes.push(r.kind + ':' + r.item_id + (r.deleted ? ' (deleted)' : ''));
-              return { kind: r.kind, item_id: r.item_id, updated_at: row.updated_at };
-            });
-            return { data: out, error: null };
-          },
-        }),
-      };
-      return api;
-    },
-  };
-}
-
+const table = syncTable();
 // Two devices: each its own browser storage, one account.
 const devices = { a: {}, b: {} };
 function on(name) {
@@ -65,10 +36,10 @@ function on(name) {
 }
 
 beforeEach(() => {
-  rows = new Map(); clock = Date.parse('2026-12-09T12:00:00Z'); writes = [];
+  table.reset();
   devices.a = {}; devices.b = {}; devices.current = null; devices.syncOn = true;
   localStorage.clear();
-  globalThis.SB = { client: server(), isOnline: () => true };
+  globalThis.SB = { client: table.client, isOnline: () => true };
   State.set('user', { id: 'u1' });
   on('a');
 });
@@ -79,16 +50,16 @@ describe('ChatSync', () => {
     ChatStore.createChat({});
     expect(ChatSync.enabled()).toBe(false);
     expect(await ChatSync.sync()).toBe(false);
-    expect(writes).toEqual([]);
+    expect(table.writes).toEqual([]);
     ChatSync.setEnabled(true);
     expect(ChatSync.enabled()).toBe(true);
     await ChatSync.sync();
-    expect(writes).toHaveLength(1);
+    expect(table.writes).toHaveLength(1);
     // Off forgets what was synced, and sends nothing.
     ChatSync.setEnabled(false);
     ChatStore.createChat({});
     expect(await ChatSync.sync()).toBe(false);
-    expect(writes).toHaveLength(1);
+    expect(table.writes).toHaveLength(1);
   });
 
   it('takes a device\'s projects and chats to the other, and its changes back', async () => {
@@ -97,7 +68,7 @@ describe('ChatSync', () => {
     ChatStore.addMessage(c.id, { role: 'user', text: 'Price list?' });
     ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here it is.' });
     expect(await ChatSync.sync()).toBe(true);
-    expect(writes.sort()).toEqual(['chat:' + c.id, 'project:' + p.id]);
+    expect(table.writes.sort()).toEqual(['chat:' + c.id, 'project:' + p.id]);
 
     on('b');
     await ChatSync.sync();
@@ -105,17 +76,17 @@ describe('ChatSync', () => {
     expect(ChatStore.chats(p.id).map(x => x.id)).toEqual([c.id]);
     expect(ChatStore.messages(c.id).map(m => m.text)).toEqual(['Price list?', 'Here it is.']);
     // Taken as it came: nothing goes back.
-    expect(writes).toHaveLength(2);
+    expect(table.writes).toHaveLength(2);
     ChatStore.renameChat(c.id, 'Prices');
     await ChatSync.sync();
-    expect(writes).toHaveLength(3);
+    expect(table.writes).toHaveLength(3);
 
     on('a');
     await ChatSync.sync();
     expect(ChatStore.chat(c.id).title).toBe('Prices');
     // Nothing changed here since: nothing sent.
     await ChatSync.sync();
-    expect(writes).toHaveLength(3);
+    expect(table.writes).toHaveLength(3);
   });
 
   it('keeps the messages both devices added to one chat', async () => {
@@ -146,7 +117,7 @@ describe('ChatSync', () => {
     expect(ChatStore.chat(c.id)).toBeTruthy();
     ChatStore.deleteChat(c.id);
     await ChatSync.sync();
-    expect(writes).toContain('chat:' + c.id + ' (deleted)');
+    expect(table.writes).toContain('chat:' + c.id + ' (deleted)');
     on('a');
     await ChatSync.sync();
     expect(ChatStore.chat(c.id)).toBeNull();
@@ -165,14 +136,14 @@ describe('ChatSync', () => {
     expect(ChatStore.conductorChat(false).id).toBe(theirs.id);
     expect(ChatStore.messages(theirs.id).map(m => m.text)).toEqual(['Hello NICE']);
     // B had one of its own, never synced: merged and sent back once, then settled.
-    expect(writes).toEqual(['chat:conductor', 'chat:conductor']);
+    expect(table.writes).toEqual(['chat:conductor', 'chat:conductor']);
     on('a');
     await ChatSync.sync();
     expect(ChatStore.conductorChat(false).id).toBe(mine.id);
     expect(ChatStore.messages(mine.id).map(m => m.text)).toEqual(['Hello NICE']);
     on('b');
     await ChatSync.sync();
-    expect(writes).toHaveLength(2);
+    expect(table.writes).toHaveLength(2);
   });
 
   it('waits for a reply being written, and sends nothing signed out', async () => {
@@ -180,25 +151,25 @@ describe('ChatSync', () => {
     ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
     const reply = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
     await ChatSync.sync();
-    expect(writes).toEqual([]);
+    expect(table.writes).toEqual([]);
     ChatStore.updateMessage(c.id, reply.id, { status: null, text: 'Hello' });
     await ChatSync.sync();
-    expect(writes).toEqual(['chat:' + c.id]);
+    expect(table.writes).toEqual(['chat:' + c.id]);
     State.set('user', null);
     ChatStore.createChat({});
     expect(await ChatSync.sync()).toBe(false);
-    expect(writes).toHaveLength(1);
+    expect(table.writes).toHaveLength(1);
   });
 
   it('takes memory notes to the other device, and keeps notes both added', async () => {
     loadModule('lib/memory-store.js');
     MemoryStore.add('Writes in UK English');
     await ChatSync.sync();
-    expect(writes).toEqual(['memory:notes']);
+    expect(table.writes).toEqual(['memory:notes']);
     on('b');
     await ChatSync.sync();
     expect(MemoryStore.list().map(x => x.text)).toEqual(['Writes in UK English']);
-    expect(writes).toHaveLength(1);
+    expect(table.writes).toHaveLength(1);
     MemoryStore.add('Has a shop in Leeds', 'nice');
     on('a');
     MemoryStore.add('Prices in pounds');
@@ -225,10 +196,10 @@ describe('ChatSync', () => {
     MemoryStore.add('Writes in UK English');
     const c = ChatStore.createChat({});
     expect(await ChatSync.sync()).toBe(true);
-    expect(writes).toEqual(['chat:' + c.id]);
+    expect(table.writes).toEqual(['chat:' + c.id]);
     globalThis.SB.client = real;
     await ChatSync.sync();
-    expect(writes).toEqual(['chat:' + c.id, 'memory:notes']);
+    expect(table.writes).toEqual(['chat:' + c.id, 'memory:notes']);
   });
   describe('asking a new device once', () => {
     const prompt = () => document.querySelector('.chat-sync-ask');

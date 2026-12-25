@@ -24,9 +24,12 @@ const DataIO = (() => {
   //    sync is turned on on each device, and a record that does not match
   //    the chats beside it makes the next round delete or roll back chats;
   //  - the log of what was done here, by every account that used the device;
-  //  - when the device was last used and how its session ends (IdleTimeout).
+  //  - when the device was last used and how its session ends (IdleTimeout);
+  //  - connectors' tool lists, which come from each service again, and the
+  //    room held back (Utils.holdRoom).
   const _device = (key) => key === 'nice-remote-pairs' || key.startsWith('nice-chat-sync-')
-    || key === Utils.KEYS.auditLog || key === Utils.KEYS.lastActive || key === Utils.KEYS.ephemeralSession;
+    || key === Utils.KEYS.auditLog || key === Utils.KEYS.lastActive || key === Utils.KEYS.ephemeralSession
+    || key.startsWith('nice-mcp-defs-') || key === Utils.KEYS.room;
   // Kept per account (ChatStore, MemoryStore, ChatSchedules): a shared
   // computer never shows one person's chats to another, so a file holds
   // the signed-in account's only (the signed-out record's when nobody is
@@ -49,6 +52,9 @@ const DataIO = (() => {
         lsData[key] = localStorage.getItem(key);
       }
     }
+    // The chats as they are on the screen: with storage full, the newest
+    // are in memory only, and those are the ones a backup is for.
+    if (typeof ChatStore !== 'undefined' && ChatStore.unsaved()) lsData[Utils.KEYS.chats(_userId())] = ChatStore.exportRecord();
 
     const stateData = {};
     STATE_KEYS.forEach(k => {

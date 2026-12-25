@@ -89,4 +89,12 @@ describe('AuditLog', () => {
     expect(entries[0]).toHaveProperty('timestamp');
     expect(new Date(entries[0].timestamp).getTime()).toBeGreaterThan(0);
   });
+
+  it('goes without a line when the storage is full, and never throws', () => {
+    AuditLog.log('navigation', { path: '/' });
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; };
+    try { expect(() => AuditLog.log('navigation', { path: '/billing' })).not.toThrow(); } finally { localStorage.setItem = real; }
+    expect(AuditLog.getEntries()).toHaveLength(1);
+  });
 });

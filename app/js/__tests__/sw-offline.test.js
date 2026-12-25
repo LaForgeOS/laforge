@@ -165,7 +165,7 @@ describe('with the server failing or stalled', () => {
    the last person's rows, and ChatSync then sent them into the wrong account. */
 describe('answers from the account\'s API', () => {
   const API = 'https://abcdefgh.supabase.co';
-  const ROWS = API + '/rest/v1/chat_sync_items?select=kind,item_id,data,deleted,updated_at&order=updated_at.asc&limit=500';
+  const ROWS = API + '/rest/v1/notifications?select=*&order=created_at.desc&limit=50';
   const USER = API + '/auth/v1/user';
   const KEY = 'project-anon-key';
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -200,6 +200,24 @@ describe('answers from the account\'s API', () => {
     // A later sign-in of the same account carries a new token: still its own.
     const later = { apikey: KEY, Authorization: 'Bearer ' + token({ sub: 'user-a', role: 'authenticated', iat: 2 }) };
     expect((await offline(ROWS, later)).body).toBe('answer for user-a');
+  });
+
+  // An old answer read as news from another device put old chats back over
+  // newer ones; and a connection's row holds the keys to another account.
+  it('are never kept, or given from a copy, for synced chats, their files and connections', async () => {
+    for (const url of [
+      API + '/rest/v1/chat_sync_items?select=kind,item_id,data,deleted,updated_at&order=updated_at.asc&limit=500',
+      API + '/rest/v1/mcp_connections?select=*&user_id=eq.user-a',
+      API + '/storage/v1/object/chat-files/user-a/m1.0.json',
+    ]) {
+      await sw.get(url, 'cors', as('user-a'));
+      expect(sw.seen.answered).toBe(false);
+      expect(await offline(url, as('user-a'))).toBeUndefined();
+    }
+    expect(sw.data.size).toBe(0);
+    // A table whose name only begins the same is another table.
+    await sw.get(API + '/rest/v1/mcp_connections_log?select=*', 'cors', as('user-a'));
+    expect(sw.data.size).toBe(1);
   });
 
   it('keeps what anyone may read for whoever is signed out', async () => {

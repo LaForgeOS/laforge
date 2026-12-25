@@ -32,6 +32,7 @@ const Notify = (() => {
    * @param {string} opts.title
    * @param {string} opts.message
    * @param {string} opts.type - one of: agent_error, task_complete, task_failed, fleet_deployed, budget_alert, system
+   * @returns {Function|undefined} closes the toast, for one that stays (persistent) until what it says is over
    */
   function send({ title, message, type = 'system', undo, actionLabel, persistent }) {
     const settings = JSON.parse(localStorage.getItem(Utils.KEYS.settings) || '{}');
@@ -63,7 +64,7 @@ const Notify = (() => {
     // toast that the user might miss isn't acceptable. Only manual close
     // (X button or action click) dismisses it.
     const duration = (settings.toastDuration || 5) * 1000;
-    _showToast(title, message, type, duration, undo, actionLabel, persistent);
+    const close = _showToast(title, message, type, duration, undo, actionLabel, persistent);
 
     // Record in the in-memory store the Alerts page and the PWA
     // badge both read. send() is the producer; without it that store stays empty
@@ -101,6 +102,7 @@ const Notify = (() => {
 
     // Update badge
     _updateBadge();
+    return close;
   }
 
   function _showToast(title, message, type, duration = 5000, undoCallback, actionLabel, persistent) {
@@ -169,6 +171,7 @@ const Notify = (() => {
         _dismiss(toast);
       });
     }
+    return () => { cancelTimer(); _dismiss(toast); };
   }
 
   function _dismiss(toast) {

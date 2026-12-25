@@ -17,49 +17,14 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
+import { syncTable } from './helpers/sync-table.js';
 
 installViewMocks();
 loadModule('lib/chat-store.js');
 loadModule('lib/memory-store.js');
 loadModule('lib/chat-sync.js');
 
-// The table: each write stamped later than the last. `gate` holds a read
-// until it is let go, and `hold` a write; `refuse` names the rows the table
-// turns away, as its size check does (a whole request fails when one of
-// its rows does).
-let rows, clock, writes, requests, gate, hold, refuse;
-function server() {
-  return {
-    from: () => {
-      const q = { filters: [], lim: 1e9 };
-      const api = {
-        select: () => api,
-        order: () => api,
-        limit: (n) => { q.lim = n; return api; },
-        gte: (_, v) => { q.filters.push(r => r.updated_at >= v); return api; },
-        gt: (_, v) => { q.filters.push(r => r.updated_at > v); return api; },
-        then: (ok, bad) => (gate ? gate() : Promise.resolve()).then(() => ({ data: [...rows.values()].filter(r => q.filters.every(f => f(r))).sort((a, b) => a.updated_at.localeCompare(b.updated_at)).slice(0, q.lim).map(r => JSON.parse(JSON.stringify(r))), error: null })).then(ok, bad),
-        upsert: (list) => ({
-          select: async () => {
-            if (hold) await hold();
-            requests.push(list.map(r => r.kind + ':' + r.item_id));
-            if (refuse && list.some(refuse)) return { data: null, error: { code: '23514', message: 'new row violates check constraint' } };
-            const out = list.map(r => {
-              clock += 1000;
-              const row = { ...JSON.parse(JSON.stringify(r)), updated_at: new Date(clock).toISOString() };
-              rows.set(r.kind + ':' + r.item_id, row);
-              writes.push(r.kind + ':' + r.item_id + (r.deleted ? ' (deleted)' : ''));
-              return { kind: r.kind, item_id: r.item_id, updated_at: row.updated_at };
-            });
-            return { data: out, error: null };
-          },
-        }),
-      };
-      return api;
-    },
-  };
-}
-
+const table = syncTable();
 // Two devices: each its own browser storage, one account. Going to a
 // device is also a restart of it: nothing in memory comes along.
 const devices = { a: {}, b: {} };
@@ -89,23 +54,23 @@ function fullFor(key) {
 function roomAgain() { if (_setItem) { localStorage.setItem = _setItem; _setItem = null; } }
 
 beforeEach(() => {
-  rows = new Map(); clock = Date.parse('2026-12-09T12:00:00Z'); writes = []; requests = []; gate = null; hold = null; refuse = null;
+  table.reset();
   devices.a = {}; devices.b = {}; devices.current = null;
   localStorage.clear();
-  globalThis.SB = { client: server(), isOnline: () => true };
+  globalThis.SB = { client: table.client, isOnline: () => true };
   State.set('user', { id: 'u1' });
   on('a');
 });
 afterEach(() => { roomAgain(); });
 
 const texts = (id) => ChatStore.messages(id).map(m => m.text);
-const sent = (key) => rows.get(key);
+const sent = (key) => table.rows.get(key);
 // Holds the next write on its way: `reached` settles when the round gets
 // to it, and `go()` lets it through.
 function heldWrite() {
   let go;
-  const reached = new Promise(at => { hold = () => new Promise(r => { go = r; at(); }); });
-  return { reached, go: () => { hold = null; go(); } };
+  const reached = new Promise(at => { table.hold = () => new Promise(r => { go = r; at(); }); });
+  return { reached, go: () => { table.hold = null; go(); } };
 }
 
 describe('ChatSync on a device whose storage is full', () => {
@@ -128,9 +93,9 @@ describe('ChatSync on a device whose storage is full', () => {
     on('a');
     expect(ChatStore.chat(x.id)).toBeNull();
     expect(texts(old.id)).toEqual(['one']);
-    writes = [];
+    table.writes = [];
     await ChatSync.sync();
-    expect(writes.filter(w => w.includes('(deleted)'))).toEqual([]);
+    expect(table.writes.filter(w => w.includes('(deleted)'))).toEqual([]);
     expect(sent('chat:' + x.id).deleted).toBe(false);
     expect(sent('chat:' + old.id).data.messages).toHaveLength(2);
     // Both are back on the device, from the account.
@@ -194,14 +159,14 @@ describe('ChatSync on a device whose storage is full', () => {
     const c = ChatStore.createChat({ title: 'While full' });
     ChatStore.addMessage(c.id, { role: 'user', text: 'one' });
     await ChatSync.sync();
-    expect(writes).toEqual(['chat:' + c.id]);
+    expect(table.writes).toEqual(['chat:' + c.id]);
     // Nothing changed: nothing is sent again, and nothing read again as new.
     await ChatSync.sync();
     await ChatSync.sync();
-    expect(writes).toEqual(['chat:' + c.id]);
+    expect(table.writes).toEqual(['chat:' + c.id]);
     ChatStore.addMessage(c.id, { role: 'assistant', text: 'two' });
     await ChatSync.sync();
-    expect(writes).toEqual(['chat:' + c.id, 'chat:' + c.id]);
+    expect(table.writes).toEqual(['chat:' + c.id, 'chat:' + c.id]);
     expect(sent('chat:' + c.id).data.messages).toHaveLength(2);
     // What the device has saved of its sync still matches its saved chats: none.
     expect(JSON.parse(localStorage.getItem(Utils.KEYS.chatSync('u1'))).items).toEqual({});
@@ -220,9 +185,9 @@ describe('ChatSync on a device whose storage is full', () => {
     ChatStore._reset();
     ChatStore.renameChat(kept.id, 'Saved, renamed');
     expect(ChatStore.chat(x.id)).toBeNull();
-    writes = [];
+    table.writes = [];
     await ChatSync.sync();
-    expect(writes.filter(w => w.includes('(deleted)'))).toEqual([]);
+    expect(table.writes.filter(w => w.includes('(deleted)'))).toEqual([]);
     expect(sent('chat:' + x.id).deleted).toBe(false);
     expect(texts(x.id)).toEqual(['important']);
   });
@@ -233,14 +198,14 @@ describe('ChatSync on a device whose storage is full', () => {
     await ChatSync.sync();
     // The read is on its way when storage fills: a message cannot be saved.
     let read;
-    gate = () => new Promise(r => { read = r; });
+    table.gate = () => new Promise(r => { read = r; });
     const write = heldWrite();
     const round = ChatSync.sync();
     await Promise.resolve();
     fullFor(Utils.KEYS.chats('u1'));
     ChatStore.addMessage(c.id, { role: 'user', text: 'two, unsaved' });
     expect(ChatStore.unsaved()).toBeTruthy();
-    gate = null; read();
+    table.gate = null; read();
     // The write is on its way when another tab saves its chats: this tab
     // reads them, and its unsaved message is gone from memory.
     await write.reached;
@@ -252,9 +217,9 @@ describe('ChatSync on a device whose storage is full', () => {
     expect(sent('chat:' + c.id).data.messages).toHaveLength(2);
     // The message is taken back from the account, not written over with
     // the older saved copy.
-    writes = [];
+    table.writes = [];
     await ChatSync.sync();
-    expect(writes).toEqual([]);
+    expect(table.writes).toEqual([]);
     expect(sent('chat:' + c.id).data.messages).toHaveLength(2);
     expect(texts(c.id)).toEqual(['one', 'two, unsaved']);
   });
@@ -281,9 +246,9 @@ describe('ChatSync on a device whose storage is full', () => {
     expect(ChatStore.chat(c.id)).toBeNull();
     write.go();
     await round;
-    writes = [];
+    table.writes = [];
     await ChatSync.sync();
-    expect(writes.filter(w => w.includes('(deleted)'))).toEqual([]);
+    expect(table.writes.filter(w => w.includes('(deleted)'))).toEqual([]);
     expect(sent('chat:' + c.id).deleted).toBe(false);
     expect(texts(c.id)).toEqual(['important']);
     expect(ChatStore.chat(mine.id)).toBeTruthy();
@@ -291,7 +256,7 @@ describe('ChatSync on a device whose storage is full', () => {
 });
 
 describe('ChatSync when the account changes during a read', () => {
-  const held = () => { let release; gate = () => new Promise(r => { release = r; }); return () => { gate = null; release(); }; };
+  const held = () => { let release; table.gate = () => new Promise(r => { release = r; }); return () => { table.gate = null; release(); }; };
 
   beforeEach(async () => {
     const c = ChatStore.createChat({ title: 'Private to u1' });
@@ -337,23 +302,23 @@ describe('ChatSync and a row the table refuses', () => {
     ChatStore.addMessage(big.id, { role: 'user', text: 'long' });
     const small = ChatStore.createChat({ title: 'Small' });
     ChatStore.addMessage(small.id, { role: 'user', text: 'short' });
-    refuse = (r) => r.item_id === big.id;
+    table.refuse = (r) => r.item_id === big.id;
     await ChatSync.sync();
-    expect(writes).toEqual(['chat:' + small.id]);
+    expect(table.writes).toEqual(['chat:' + small.id]);
     // The next rounds do not send the refused chat again as it is...
-    const before = requests.length;
+    const before = table.requests.length;
     await ChatSync.sync();
     await ChatSync.sync();
-    expect(requests.length).toBe(before);
+    expect(table.requests.length).toBe(before);
     // ...and later chats still go.
     const later = ChatStore.createChat({ title: 'Later' });
     await ChatSync.sync();
-    expect(writes).toEqual(['chat:' + small.id, 'chat:' + later.id]);
+    expect(table.writes).toEqual(['chat:' + small.id, 'chat:' + later.id]);
     // Changed (made smaller, say), it is tried again.
-    refuse = null;
+    table.refuse = null;
     ChatStore.renameChat(big.id, 'Now it fits');
     await ChatSync.sync();
-    expect(writes).toContain('chat:' + big.id);
+    expect(table.writes).toContain('chat:' + big.id);
   });
 
   it('measures a row in bytes, as the table does', async () => {
@@ -363,7 +328,7 @@ describe('ChatSync and a row the table refuses', () => {
     ChatStore.addMessage(big.id, { role: 'user', text: '世'.repeat(1700000) });
     const small = ChatStore.createChat({ title: 'Small' });
     await ChatSync.sync();
-    expect(requests.flat()).toEqual(['chat:' + small.id]);
+    expect(table.requests.flat()).toEqual(['chat:' + small.id]);
   });
 
   it('stops the round on any other failure, as before', async () => {
@@ -390,12 +355,12 @@ describe('ChatSync and notes that could not be written', () => {
     // B changed its notes too, so it merges; but the merged notes cannot be written.
     on('b');
     fullFor(Utils.KEYS.memory('u1'));
-    writes = [];
+    table.writes = [];
     await ChatSync.sync();
-    expect(writes).toEqual([]);
+    expect(table.writes).toEqual([]);
     expect(sent('memory:notes').data.items.map(x => x.text)).toEqual(['From A, first', 'From A, second']);
     await ChatSync.sync();
-    expect(writes).toEqual([]);
+    expect(table.writes).toEqual([]);
     // With room again the merge is made, and all three are kept.
     roomAgain();
     await ChatSync.sync();

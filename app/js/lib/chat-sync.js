@@ -8,9 +8,15 @@
 
    What this device last synced of each item is kept (its hash, and the
    row's time), so it knows what changed here and what changed elsewhere.
-   An item changed on one side only goes to the other. A chat changed on
-   both keeps the messages of both, by id, and notes changed on both keep
-   the notes of both; a project changed on both keeps this device's. A reply still being written waits until it is done.
+   An item changed on one side only goes to the other. One changed on both
+   is merged: a chat keeps the messages of both, a project the files of
+   both, the notes those of both, all by id, but what either took out
+   stays out; and each name, model, folder and so on comes from the side
+   that set it last (set_at). A reply still being written waits until it
+   is done.
+   A row is only written while it is still the one this device last saw.
+   When another device wrote it first, it is read, merged and sent again,
+   so neither device's change is written over.
    The files of synced chats go with them, in the account's storage (FileSync).
 
    What was synced is only written down while the chats themselves are
@@ -31,11 +37,14 @@ const ChatSync = (() => {
   const OVERLAP_MS = 120000;
   const PAGE = 500;
   const BATCH_CHARS = 2000000;
-  // The table keeps a row under 5,000,000 bytes, and turns away a write
-  // that breaks one of its checks with this code.
+  // The table keeps a row under 5,000,000 bytes.
   const ROW_BYTES = 4900000;
-  const REFUSED = '23514';
+  // So does a row it can't take at all: text that isn't valid (class 22),
+  // another check (23), or one over the database's own limits (54).
+  const _refusal = (e) => /^(22|23|54)/.test(String((e && e.code) || ''));
   const GONE = 'deleted'; // what _refused keeps for a refused delete
+  const TRIES = 4;        // how often a round merges and sends again
+  const AT_ONCE = 5;      // rows written at the same time
 
   let _uid = null;
   let _timer = 0;
@@ -66,8 +75,14 @@ const ChatSync = (() => {
     } catch { /* a fresh start */ }
     return { pulled: null, items: {} };
   }
+  // The little room held back (Utils.holdRoom) is there for this too: when
+  // the chats fill the storage, turning sync on is the way out.
   function _writeState(uid, s) {
-    try { localStorage.setItem(Utils.KEYS.chatSync(uid), JSON.stringify(s)); return true; } catch { return false; /* next time */ }
+    const key = Utils.KEYS.chatSync(uid), text = JSON.stringify(s);
+    try { localStorage.setItem(key, text); return true; } catch { /* full */ }
+    Utils.freeRoom();
+    try { localStorage.setItem(key, text); return true; } catch { return false; /* next time */ }
+    finally { Utils.holdRoom(); }
   }
 
   // FNV-1a over the item's JSON: enough to tell a changed item from the same one.
@@ -77,6 +92,19 @@ const ChatSync = (() => {
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(16) + ':' + s.length;
   }
+
+  // Text the table can keep: half an emoji and the NUL character are turned
+  // away, and with them everything sent along.
+  const _fit = (s) => s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]|\u0000/g, (m) => (m.length === 2 ? m : m === '\u0000' ? '' : '\uFFFD'));
+  const _plain = (v) => (typeof v === 'string' ? _fit(v)
+    : Array.isArray(v) ? v.map(_plain)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [_fit(k), _plain(x)]))
+    : v);
+  // The same content, whatever order the table gives its keys in.
+  const _sorted = (v) => (Array.isArray(v) ? v.map(_sorted)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, _sorted(v[k])]))
+    : v);
+  const _same = (a, b) => JSON.stringify(_sorted(_plain(a))) === JSON.stringify(_sorted(_plain(b)));
 
   const _pending = (it) => it.kind === 'chat' && it.data.messages.some(m => m.status === 'pending');
 
@@ -100,24 +128,70 @@ const ChatSync = (() => {
     return true;
   }
 
-  // A chat changed here and elsewhere: the messages of both, by id (this
-  // device's copy of one both have), in order; the chat's newer details.
-  function merge(local, remote) {
-    const byId = new Map(remote.data.messages.map(m => [m.id, m]));
-    for (const m of local.data.messages) byId.set(m.id, m);
-    const messages = [...byId.values()].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
-    const newer = String(local.data.chat.updated_at || '') >= String(remote.data.chat.updated_at || '') ? local.data.chat : remote.data.chat;
-    return { kind: 'chat', id: local.id, data: { chat: { ...newer, id: local.id }, messages } };
+  const _byTime = (key) => (a, b) => String(a[key] || '').localeCompare(String(b[key] || ''));
+  const _times = (x) => (x && x.set_at && typeof x.set_at === 'object' ? x.set_at : {});
+
+  // `base` with each detail as the side that set it last left it: ChatStore
+  // notes when the user set one (set_at). One neither side has a time for
+  // stays base's.
+  const CHAT_DETAILS = ['title', 'project_id', 'archived_at', 'model', 'effort', 'browse', 'research', 'image', 'connectors'];
+  const PROJECT_DETAILS = ['name', 'instructions', 'archived_at'];
+  function _details(base, mine, theirs, fields) {
+    const out = { ...base }, at = {};
+    const a = _times(mine), b = _times(theirs);
+    for (const f of fields) {
+      if (!a[f] && !b[f]) continue;
+      const from = String(a[f] || '') >= String(b[f] || '') ? mine : theirs;
+      at[f] = from === mine ? a[f] : b[f];
+      if (from[f] === undefined) delete out[f]; else out[f] = from[f];
+    }
+    for (const t of [a, b]) for (const k of Object.keys(t)) if (k.startsWith('gone:')) at[k] = t[k];
+    delete out.set_at;
+    return Object.keys(at).length ? { ...out, set_at: at } : out;
   }
 
-  // Notes changed here and elsewhere: the notes of both, by id (this
-  // device's copy of one both have), this device's switch.
-  function mergeMemory(local, remote) {
-    const byId = new Map(((remote.data && remote.data.items) || []).map(x => [x.id, x]));
-    for (const x of local.data.items) byId.set(x.id, x);
-    const items = [...byId.values()].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
-    return { kind: 'memory', id: local.id, data: { on: local.data.on, items } };
+  // The messages, files or notes of both sides, by id, but those taken out
+  // on either; of one both have, the one changed last (this device's when
+  // neither was), as `changed` tells the time.
+  function _both(mine, theirs, gone, changed) {
+    const byId = new Map(theirs.map(x => [x.id, x]));
+    for (const x of mine) {
+      const other = byId.get(x.id);
+      if (!other || String(x[changed] || '') >= String(other[changed] || '')) byId.set(x.id, x);
+    }
+    return [...byId.values()].filter(x => !gone(x.id));
   }
+
+  // A chat changed here and elsewhere: the messages of both, in order, and
+  // each detail as set last.
+  function merge(local, remote) {
+    const mine = local.data.chat, theirs = remote.data.chat;
+    const newer = String(mine.updated_at || '') >= String(theirs.updated_at || '') ? mine : theirs;
+    const chat = _details(newer, mine, theirs, CHAT_DETAILS);
+    const messages = _both(local.data.messages, remote.data.messages, (id) => _times(chat)['gone:' + id], 'edited_at').sort(_byTime('created_at'));
+    return { kind: 'chat', id: local.id, data: { chat: { ...chat, id: local.id }, messages } };
+  }
+
+  // A project changed here and elsewhere: the files of both, and its name
+  // and instructions as set last.
+  function mergeProject(local, remote) {
+    const mine = local.data, theirs = remote.data || {};
+    const out = _details(mine, mine, theirs, PROJECT_DETAILS);
+    const list = (p) => (Array.isArray(p.files) ? p.files.filter(f => f && typeof f.id === 'string') : []);
+    const files = _both(list(mine), list(theirs), (id) => _times(out)['gone:' + id]).sort(_byTime('added_at'));
+    if (files.length) out.files = files; else delete out.files;
+    return { kind: 'project', id: local.id, data: { ...out, id: local.id } };
+  }
+
+  // Notes changed here and elsewhere: the notes of both, and this device's
+  // switch.
+  function mergeMemory(local, remote) {
+    const theirs = remote.data || {};
+    const removed = { ...(theirs.removed || {}), ...(local.data.removed || {}) };
+    const items = _both(local.data.items, theirs.items || [], (id) => removed[id], 'updated_at').sort(_byTime('created_at'));
+    return { kind: 'memory', id: local.id, data: { on: local.data.on, items, ...(Object.keys(removed).length ? { removed } : {}) } };
+  }
+  const MERGE = { chat: merge, project: mergeProject, memory: mergeMemory };
 
   // The rows other devices wrote since the last read, in pages.
   async function _pullRows(c, since) {
@@ -137,14 +211,22 @@ const ChatSync = (() => {
     return rows;
   }
 
-  // `gone` says whether the round no longer stands (the account changed
-  // while the rows were on their way). `round.notes` is set false when the
-  // notes read could not be written here.
-  async function _pull(c, st, gone, round) {
-    const rows = await _pullRows(c, st.pulled);
-    // Before anything is read or written: the stores now belong to whoever
-    // is signed in, and these rows may be another account's.
-    if (gone()) return;
+  // These rows as they stand now, by their names (kind:id).
+  async function _rowsOf(c, keys) {
+    const want = new Set(keys), rows = [];
+    for (let i = 0; i < keys.length; i += 50) {
+      const ids = keys.slice(i, i + 50).map(k => k.slice(k.indexOf(':') + 1));
+      const { data, error } = await c.from(TABLE).select('kind,item_id,data,deleted,updated_at').in('item_id', ids);
+      if (error) throw error;
+      rows.push(...(data || []).filter(r => want.has(r.kind + ':' + r.item_id)));
+    }
+    return rows;
+  }
+
+  // Puts rows read from the table into this device's chats. `round.notes`
+  // is set false when the notes read could not be written here. `named`:
+  // they were read by name (_rowsOf), so others as new may be waiting.
+  function _take(rows, st, round, named) {
     if (!rows.length) return;
     const was = { pulled: st.pulled, notes: st.items[NOTES_KEY] };
     const local = new Map(_items().map(it => [_key(it), it]));
@@ -152,9 +234,11 @@ const ChatSync = (() => {
     const taken = new Set(); // items taken as they came, not merged
     for (const r of rows) {
       const key = r.kind + ':' + r.item_id;
-      if (r.updated_at > (st.pulled || '')) st.pulled = r.updated_at;
+      if (!named && r.updated_at > (st.pulled || '')) st.pulled = r.updated_at;
       const had = st.items[key];
-      if (had && had.at === r.updated_at) continue; // this device's own write, or one it has
+      // This device's own write, or one it has; or an answer from before
+      // that, which is no news.
+      if (had && (had.at === r.updated_at || (!named && r.updated_at < had.at))) continue;
       const mine = local.get(key);
       const dirty = mine ? (!had || had.hash !== hash(mine) || _pending(mine)) : !!(had && !had.deleted);
       if (r.deleted) {
@@ -166,14 +250,19 @@ const ChatSync = (() => {
       const theirs = { kind: r.kind, id: r.item_id, data: r.data };
       st.items[key] = { hash: hash(theirs), at: r.updated_at };
       if (!dirty) { changes.push(theirs); taken.add(key); }
-      else if (mine && r.kind === 'chat') changes.push(merge(mine, theirs));
-      else if (mine && r.kind === 'memory') changes.push(mergeMemory(mine, theirs));
+      else if (mine && MERGE[r.kind]) {
+        const both = MERGE[r.kind](mine, theirs);
+        // Nothing of this device's that the row lacks (its own write, whose
+        // answer was lost, or another tab's): settled, not sent again.
+        if (_same(both.data, theirs.data) && !_pending(mine)) taken.add(key);
+        if (!_same(both.data, mine.data)) changes.push(both);
+      }
       // Otherwise this device's change (or its delete) goes out next.
     }
-    if (changes.length) {
+    if (changes.length || taken.size) {
       let kept = true;
       _applying = true;
-      try { kept = _apply(changes); } finally { _applying = false; }
+      try { if (changes.length) kept = _apply(changes); } finally { _applying = false; }
       // An item taken as it came is now what this device last synced, as
       // this device keeps it; a merged one differs, so it goes out next.
       for (const it of _items()) if (taken.has(_key(it))) st.items[_key(it)].hash = hash(it);
@@ -194,6 +283,8 @@ const ChatSync = (() => {
     return new TextEncoder().encode(s).length;
   }
 
+  /** Sends what changed here. Gives back the names of the rows that are no
+      longer as this device last saw them: nothing of those was sent. */
   async function _push(c, uid, st, round) {
     const out = [];
     const seen = new Set();
@@ -208,31 +299,41 @@ const ChatSync = (() => {
       if (_refused.get(k) === h) continue;
       // No notes, never synced: nothing to tell the other devices.
       if (it.kind === 'memory' && !it.data.items.length && !had) continue;
-      out.push({ k, h, row: { user_id: uid, kind: it.kind, item_id: it.id, data: it.data, deleted: false } });
+      out.push({ k, h, at: had && had.at, row: { user_id: uid, kind: it.kind, item_id: it.id, data: _plain(it.data), deleted: false } });
     }
     for (const [k, had] of Object.entries(st.items)) {
       if (seen.has(k) || had.deleted || _refused.get(k) === GONE) continue;
       const at = k.indexOf(':');
-      out.push({ k, h: null, row: { user_id: uid, kind: k.slice(0, at), item_id: k.slice(at + 1), data: {}, deleted: true } });
+      out.push({ k, h: null, at: had.at, row: { user_id: uid, kind: k.slice(0, at), item_id: k.slice(at + 1), data: {}, deleted: true } });
     }
-    // In batches of about BATCH_CHARS, so one long chat never holds up the rest.
-    let batch = [], size = 0;
+    const passed = [];
+    const sent = (b, at) => { st.items[b.k] = b.h ? { hash: b.h, at } : { hash: null, deleted: true, at }; };
+    // Rows this device has never seen: each only where the table has none
+    // of its name.
     const write = async (list) => {
-      const { data, error } = await c.from(TABLE).upsert(list.map(b => b.row), { onConflict: 'user_id,kind,item_id' }).select('kind,item_id,updated_at');
+      const { data, error } = await c.from(TABLE).upsert(list.map(b => b.row), { onConflict: 'user_id,kind,item_id', ignoreDuplicates: true }).select('kind,item_id,updated_at');
       if (error) throw error;
-      for (const r of data || []) {
-        const b = list.find(x => x.row.kind === r.kind && x.row.item_id === r.item_id);
-        if (b) st.items[b.k] = b.h ? { hash: b.h, at: r.updated_at } : { hash: null, deleted: true, at: r.updated_at };
-      }
+      const put = new Map((data || []).map(r => [r.kind + ':' + r.item_id, r.updated_at]));
+      for (const b of list) { if (put.has(b.k)) sent(b, put.get(b.k)); else passed.push(b.k); }
     };
+    // A row it has seen: only while it is still that one.
+    const replace = async (b) => {
+      const { data, error } = await c.from(TABLE).update({ data: b.row.data, deleted: b.row.deleted })
+        .eq('user_id', uid).eq('kind', b.row.kind).eq('item_id', b.row.item_id).eq('updated_at', b.at).select('kind,item_id,updated_at');
+      if (error) throw error;
+      if (data && data.length) sent(b, data[0].updated_at); else passed.push(b.k);
+    };
+    // New rows go in batches of about BATCH_CHARS, so one long chat never
+    // holds up the rest.
+    let batch = [], size = 0;
     // One row the table will not take fails the whole request: its rows
     // then go one at a time, so only that one stays behind, and it is not
     // sent again as it is. Any other failure (offline, signed out) ends
     // the round, as before.
     const alone = async (b) => {
-      try { await write([b]); }
+      try { await (b.at ? replace(b) : write([b])); }
       catch (e) {
-        if (!e || e.code !== REFUSED) throw e;
+        if (!_refusal(e)) throw e;
         _refused.set(b.k, b.h || GONE);
       }
     };
@@ -243,22 +344,30 @@ const ChatSync = (() => {
       if (list.length === 1) return alone(list[0]);
       try { await write(list); }
       catch (e) {
-        if (!e || e.code !== REFUSED) throw e;
+        if (!_refusal(e)) throw e;
         for (const b of list) await alone(b);
       }
     };
+    const seenBefore = [];
     for (const b of out) {
       if (b.row.kind === 'memory') continue;
       const json = JSON.stringify(b.row.data);
       if (_bytes(json) > ROW_BYTES) continue; // over a row's limit: kept on this device only
+      if (b.at) { seenBefore.push(b); continue; }
       const n = json.length;
       if (size + n > BATCH_CHARS) await send();
       batch.push(b); size += n;
     }
     await send();
+    for (let i = 0; i < seenBefore.length; i += AT_ONCE) {
+      const done = await Promise.allSettled(seenBefore.slice(i, i + AT_ONCE).map(alone));
+      const bad = done.find(d => d.status === 'rejected');
+      if (bad) throw bad.reason;
+    }
     // The notes on their own: if they can't go, the chats still went.
     const notes = out.find(b => b.row.kind === 'memory');
-    if (notes) { batch = [notes]; try { await send(); } catch { batch = []; } }
+    if (notes) { try { await alone(notes); } catch { /* next round */ } }
+    return passed;
   }
 
   // What was synced is forgotten: nothing held in memory, and a round on
@@ -372,6 +481,13 @@ const ChatSync = (() => {
       const epoch = _epoch;
       const st = run && _held && _held.uid === uid && _held.run === run ? _held.st : _readState(uid);
       _held = null;
+      // The list of chats here began again since (it was gone, or could not
+      // be read): what was synced was another list's. Every chat missing now
+      // would be sent as deleted, so the round starts afresh instead, and
+      // takes them back from the account.
+      const list = typeof ChatStore.born === 'function' ? ChatStore.born() : '';
+      if ((st.of || '') !== list) { st.pulled = null; st.items = {}; _refused = new Map(); }
+      st.of = list;
       const round = { notes: true };
       // The stretch of unsaved changes this round counts on: the one it
       // began with, or the first that begins while it runs (a change made
@@ -389,9 +505,24 @@ const ChatSync = (() => {
       // sync off): this round's record is of chats that tab replaced.
       const reborn = () => _readState(uid).born !== st.born;
       try {
-        await _pull(c, st, gone, round);
+        // What was read is let go when the round no longer stands: the
+        // stores now belong to whoever is signed in, and the rows may be
+        // another account's.
+        const news = await _pullRows(c, st.pulled);
+        if (gone()) return false;
+        _take(news, st, round);
         if (gone() || reborn()) return false;
-        await _push(c, uid, st, round);
+        for (let i = 1; ; i++) {
+          const passed = await _push(c, uid, st, round);
+          if (!passed.length || i === TRIES) break;
+          if (gone() || reborn()) return false;
+          const rows = await _rowsOf(c, passed);
+          if (gone() || reborn()) return false;
+          // One no longer in the table at all is new to it again.
+          const there = new Set(rows.map(r => r.kind + ':' + r.item_id));
+          for (const k of passed) if (!there.has(k)) delete st.items[k];
+          _take(rows, st, round, true);
+        }
         // With this device's chats now up to date, its files are tidied too.
         if (typeof FileSync !== 'undefined') FileSync.tidy();
         return true;
@@ -459,7 +590,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, enabled, setEnabled, offerOnce, forget, hash, merge, mergeMemory, TABLE, _reset };
+  return { start, sync, enabled, setEnabled, offerOnce, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;

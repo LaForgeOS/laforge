@@ -83,6 +83,13 @@ const FileSync = (() => {
   }
   const _total = (list) => [...list.keys.values()].reduce((n, k) => n + k.size, 0);
 
+  /** How many files of each key the account has, by key: none while off,
+      or when it can't be asked. */
+  async function kept() {
+    if (!on()) return new Map();
+    try { return new Map([...(await _listed()).keys].map(([key, k]) => [key, k.names.filter(Boolean).length])); } catch { return new Map(); }
+  }
+
   /** Sends a key's files up. Those too large for the bucket stay on this device. */
   async function upload(key, files) {
     if (!key || !Array.isArray(files) || !files.length || !on()) return false;
@@ -173,7 +180,7 @@ const FileSync = (() => {
 
   function _reset() { _list = null; _tidied = 0; _tidying = null; _sent.clear(); }
 
-  return { on, upload, fetch, tidy, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
+  return { on, kept, upload, fetch, tidy, BUCKET, MAX_FILE, MAX_TOTAL, UNUSED_FOR, _reset };
 })();
 
 if (typeof window !== 'undefined') window.FileSync = FileSync;

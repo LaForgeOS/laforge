@@ -16,10 +16,19 @@ const MemoryStore = (() => {
     return (Utils.KEYS.memory ? Utils.KEYS.memory((u && u.id) || null) : 'nice-memory-' + ((u && u.id) || 'guest'));
   }
 
+  // The notes removed, by id, with when: another device's copy still has
+  // them (ChatSync). The latest REMOVED_MAX. { removed } or, with none, {}.
+  const REMOVED_MAX = 100;
+  function _gone(all) {
+    const list = all && typeof all === 'object' ? Object.entries(all).filter(([, at]) => typeof at === 'string') : [];
+    if (!list.length) return {};
+    return { removed: Object.fromEntries(list.sort((a, b) => a[1].localeCompare(b[1])).slice(-REMOVED_MAX)) };
+  }
+
   function _read() {
     try {
       const d = JSON.parse(localStorage.getItem(_key()) || 'null');
-      if (d && Array.isArray(d.items)) return { on: d.on !== false, items: d.items.filter(x => x && typeof x.text === 'string' && x.id) };
+      if (d && Array.isArray(d.items)) return { on: d.on !== false, items: d.items.filter(x => x && typeof x.text === 'string' && x.id), ..._gone(d.removed) };
     } catch { /* a broken record starts empty */ }
     return { on: true, items: [] };
   }
@@ -40,7 +49,8 @@ const MemoryStore = (() => {
     return saved;
   }
 
-  const _clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, ITEM_MAX);
+  // Cut at a whole character: an emoji is two, and the account can't keep half of one.
+  const _clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, ITEM_MAX).replace(/[\uD800-\uDBFF]$/, '');
   const _id = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   function list() { return _read().items; }
@@ -73,7 +83,7 @@ const MemoryStore = (() => {
     const d = _read();
     const item = d.items.find(x => x.id === id);
     if (!item || !t) return null;
-    item.text = t;
+    if (item.text !== t) { item.text = t; item.updated_at = new Date().toISOString(); }
     return _write(d, { type: 'update', id }) ? item : null;
   }
 
@@ -81,6 +91,7 @@ const MemoryStore = (() => {
     const d = _read();
     if (!d.items.some(x => x.id === id)) return false;
     d.items = d.items.filter(x => x.id !== id);
+    Object.assign(d, _gone({ ...(d.removed || {}), [id]: new Date().toISOString() }));
     return _write(d, { type: 'remove', id });
   }
 
@@ -105,8 +116,8 @@ const MemoryStore = (() => {
     const items = d.items
       .filter(x => x && typeof x.id === 'string' && typeof x.text === 'string' && _clean(x.text) && !seen.has(x.id) && seen.add(x.id))
       .slice(0, MAX_ITEMS)
-      .map(x => ({ id: x.id, text: _clean(x.text), source: x.source === 'nice' ? 'nice' : 'user', ...(x.created_at ? { created_at: String(x.created_at) } : {}) }));
-    return _write({ on: d.on !== false, items }, { type: 'sync' });
+      .map(x => ({ id: x.id, text: _clean(x.text), source: x.source === 'nice' ? 'nice' : 'user', ...(x.created_at ? { created_at: String(x.created_at) } : {}), ...(x.updated_at ? { updated_at: String(x.updated_at) } : {}) }));
+    return _write({ on: d.on !== false, items, ..._gone(d.removed) }, { type: 'sync' });
   }
 
   /* ── Notes made signed out ──

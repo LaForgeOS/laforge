@@ -42,6 +42,19 @@ describe('Notify', () => {
     expect(toasts[0].querySelector('.notify-toast-title').textContent).toBe('Could not save');
   });
 
+  it('hands back a way to close a toast that stays, once what it says is over', () => {
+    vi.useFakeTimers();
+    try {
+      const close = Notify.send({ title: 'Chats not saved', message: 'Full.', type: 'error', persistent: true });
+      vi.advanceTimersByTime(60000);
+      expect(document.querySelectorAll('.notify-toast')).toHaveLength(1);
+      close();
+      vi.advanceTimersByTime(1000);
+      expect(document.querySelectorAll('.notify-toast')).toHaveLength(0);
+      close(); // already gone: nothing happens
+    } finally { vi.useRealTimers(); }
+  });
+
   it('should respect per-category disabling', () => {
     localStorage.setItem('nice-settings', JSON.stringify({
       notifCategories: { agent_error: false }

@@ -13,6 +13,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
+import { syncTable } from './helpers/sync-table.js';
 
 installViewMocks();
 loadModule('lib/chat-store.js');
@@ -20,35 +21,7 @@ loadModule('lib/memory-store.js');
 loadModule('lib/chat-sync.js');
 loadModule('lib/data-io.js');
 
-let rows, clock, writes, gate;
-function server() {
-  return {
-    from: () => {
-      const q = { filters: [], lim: 1e9 };
-      const api = {
-        select: () => api,
-        order: () => api,
-        limit: (n) => { q.lim = n; return api; },
-        gte: (_, v) => { q.filters.push(r => r.updated_at >= v); return api; },
-        gt: (_, v) => { q.filters.push(r => r.updated_at > v); return api; },
-        then: (ok, bad) => (gate ? gate() : Promise.resolve()).then(() => ({ data: [...rows.values()].filter(r => q.filters.every(f => f(r))).sort((a, b) => a.updated_at.localeCompare(b.updated_at)).slice(0, q.lim).map(r => JSON.parse(JSON.stringify(r))), error: null })).then(ok, bad),
-        upsert: (list) => ({
-          select: async () => {
-            const out = list.map(r => {
-              clock += 1000;
-              const row = { ...JSON.parse(JSON.stringify(r)), updated_at: new Date(clock).toISOString() };
-              rows.set(r.kind + ':' + r.item_id, row);
-              writes.push(r.kind + ':' + r.item_id + (r.deleted ? ' (deleted)' : ''));
-              return { kind: r.kind, item_id: r.item_id, updated_at: row.updated_at };
-            });
-            return { data: out, error: null };
-          },
-        }),
-      };
-      return api;
-    },
-  };
-}
+const table = syncTable();
 
 async function exported() {
   let blob = null;
@@ -75,9 +48,9 @@ async function imported(text) {
 const restart = () => { ChatStore._reset(); ChatSync._reset(); };
 
 beforeEach(() => {
-  rows = new Map(); clock = Date.parse('2026-12-09T12:00:00Z'); writes = []; gate = null;
+  table.reset();
   localStorage.clear();
-  globalThis.SB = { client: server(), isOnline: () => true };
+  globalThis.SB = { client: table.client, isOnline: () => true };
   State.set('user', { id: 'u1' });
   localStorage.setItem(Utils.KEYS.chatSync('u1'), JSON.stringify({ pulled: null, items: {}, on: true }));
   restart();
@@ -101,23 +74,23 @@ describe('DataIO on a device that syncs its chats', () => {
     const made = ChatStore.createChat({ title: 'Made since' });
     ChatStore.addMessage(made.id, { role: 'user', text: 'new' });
     await ChatSync.sync();
-    expect(rows.get('chat:' + lost.id).deleted).toBe(true);
+    expect(table.rows.get('chat:' + lost.id).deleted).toBe(true);
 
     await imported(file);
     restart();
     expect(ChatStore.chat(lost.id)).toBeTruthy();
-    writes = [];
+    table.writes = [];
     await ChatSync.sync();
     await ChatSync.sync();
     // Nothing is sent as deleted, and the restored chat is in the account again.
-    expect(writes.filter(w => w.includes('(deleted)'))).toEqual([]);
-    expect(rows.get('chat:' + lost.id).deleted).toBe(false);
+    expect(table.writes.filter(w => w.includes('(deleted)'))).toEqual([]);
+    expect(table.rows.get('chat:' + lost.id).deleted).toBe(false);
     expect(texts(lost.id)).toEqual(['hello']);
     // What the account had since the file is still there, and here.
     expect(texts(grown.id)).toEqual(['before the file', 'after the file']);
-    expect(rows.get('chat:' + grown.id).data.messages).toHaveLength(2);
+    expect(table.rows.get('chat:' + grown.id).data.messages).toHaveLength(2);
     expect(texts(made.id)).toEqual(['new']);
-    expect(rows.get('chat:' + made.id).deleted).toBe(false);
+    expect(table.rows.get('chat:' + made.id).deleted).toBe(false);
   });
 
   it('never turns sync on from a file', async () => {
@@ -131,9 +104,9 @@ describe('DataIO on a device that syncs its chats', () => {
     await imported(JSON.stringify(file));
     restart();
     expect(ChatSync.enabled()).toBe(false);
-    writes = [];
+    table.writes = [];
     expect(await ChatSync.sync()).toBe(false);
-    expect(writes).toEqual([]);
+    expect(table.writes).toEqual([]);
   });
 
   it('keeps nothing of a round that was on its way when the file came in', async () => {
@@ -145,17 +118,17 @@ describe('DataIO on a device that syncs its chats', () => {
     await ChatSync.sync();
 
     let release;
-    gate = () => new Promise(r => { release = r; });
+    table.gate = () => new Promise(r => { release = r; });
     const round = ChatSync.sync();
     await Promise.resolve();
     await imported(file);
-    gate = null; release();
+    table.gate = null; release();
     expect(await round).toBe(false);
     restart();
-    writes = [];
+    table.writes = [];
     await ChatSync.sync();
-    expect(writes.filter(w => w.includes('(deleted)'))).toEqual([]);
-    expect(rows.get('chat:' + made.id).deleted).toBe(false);
+    expect(table.writes.filter(w => w.includes('(deleted)'))).toEqual([]);
+    expect(table.rows.get('chat:' + made.id).deleted).toBe(false);
     expect(texts(made.id)).toEqual(['new']);
     expect(ChatStore.chat(kept.id)).toBeTruthy();
   });
@@ -169,7 +142,7 @@ describe('DataIO on a device that syncs its chats', () => {
     await ChatSync.sync();
 
     let release;
-    gate = () => new Promise(r => { release = r; });
+    table.gate = () => new Promise(r => { release = r; });
     const round = ChatSync.sync();
     await Promise.resolve();
     // The other tab: the file's chats, and a sync record started afresh.
@@ -177,14 +150,30 @@ describe('DataIO on a device that syncs its chats', () => {
     localStorage.setItem(Utils.KEYS.chats('u1'), before);
     localStorage.setItem(Utils.KEYS.chatSync('u1'), JSON.stringify({ pulled: null, items: {}, on: true, born: 'other-tab' }));
     ChatStore._reset();
-    gate = null; release();
-    writes = [];
+    table.gate = null; release();
+    table.writes = [];
     expect(await round).toBe(false);
-    expect(writes).toEqual([]);
+    expect(table.writes).toEqual([]);
     expect(JSON.parse(localStorage.getItem(Utils.KEYS.chatSync('u1'))).born).toBe('other-tab');
     await ChatSync.sync();
-    expect(writes.filter(w => w.includes('(deleted)'))).toEqual([]);
+    expect(table.writes.filter(w => w.includes('(deleted)'))).toEqual([]);
     expect(texts(made.id)).toEqual(['new']);
     expect(ChatStore.chat(kept.id)).toBeTruthy();
+  });
+
+  it('puts the chats that did not fit in the browser in the file, and no tool lists', async () => {
+    const c = ChatStore.createChat({ title: 'Kept' });
+    ChatStore.addMessage(c.id, { role: 'user', text: 'fits' });
+    localStorage.setItem('nice-mcp-defs-u1-c1', '{}');
+    const real = localStorage.setItem;
+    localStorage.setItem = () => { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; };
+    let file;
+    try {
+      ChatStore.addMessage(c.id, { role: 'assistant', text: 'does not fit' });
+      expect(ChatStore.unsaved()).toBeTruthy();
+      file = JSON.parse(await exported()).localStorage;
+    } finally { localStorage.setItem = real; }
+    expect(JSON.parse(file[Utils.KEYS.chats('u1')]).messages[c.id].map(m => m.text)).toEqual(['fits', 'does not fit']);
+    expect(Object.keys(file).filter(k => k.startsWith('nice-mcp-defs-'))).toEqual([]);
   });
 });

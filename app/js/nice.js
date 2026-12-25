@@ -2873,6 +2873,7 @@ const NICE = (() => {
     _initScrollToTop();
     _initShellButtons();
     _initAuth();
+    Utils.holdRoom(); // the sign-in has been read
     _initAdminSurfaces();
     _initRoutes();
     _registerSW();

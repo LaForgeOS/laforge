@@ -67,6 +67,8 @@ async function addFile(file) {
   Object.defineProperty(picker, 'files', { configurable: true, value: [file] });
   picker.dispatchEvent(new Event('change'));
   await settle();
+  // On a busy computer the file takes longer to read, and a send waits for it.
+  await vi.waitFor(() => { if (el.querySelector('.nc-file.is-reading')) throw new Error('still reading'); });
 }
 
 let el;
@@ -4268,5 +4270,37 @@ describe('NiceChatView, forking a chat with files', () => {
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }));
     const fork = ChatStore.chats(null).find(x => x.id !== c.id);
     expect(path).toBe('/chat/' + fork.id);
+  });
+});
+
+describe('NiceChatView, letting go of files no chat uses', () => {
+  let prune;
+  beforeEach(() => { prune = vi.fn(async () => {}); globalThis.FileStore = { prune, put: vi.fn(async () => true), getMany: vi.fn(async () => new Map()) }; State.set('user', { id: 'u1' }); });
+  afterEach(() => { delete globalThis.FileStore; delete globalThis.ChatSync; localStorage.removeItem(Utils.KEYS.chats('u1') + '-damaged'); });
+
+  it('goes by the chats here', async () => {
+    const c = ChatStore.createChat({ title: 'Sales' });
+    const m = ChatStore.addMessage(c.id, { role: 'user', text: 'Total?', files: [{ name: 'data.csv', kind: 'text' }] });
+    await NiceChatView._tidyFiles();
+    expect(prune.mock.calls[0][0]).toContain(m.id);
+  });
+
+  it('waits for sync to bring the account\'s chats, and leaves it when that fails', async () => {
+    let done;
+    globalThis.ChatSync = { enabled: () => true, sync: () => new Promise(r => { done = r; }) };
+    const first = NiceChatView._tidyFiles();
+    await settle();
+    expect(prune).not.toHaveBeenCalled();
+    done(true); await first;
+    expect(prune).toHaveBeenCalledTimes(1);
+    const second = NiceChatView._tidyFiles();
+    done(false); await second;
+    expect(prune).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets nothing go while the list of chats was found damaged', async () => {
+    localStorage.setItem(Utils.KEYS.chats('u1') + '-damaged', '{"v":1,');
+    await NiceChatView._tidyFiles();
+    expect(prune).not.toHaveBeenCalled();
   });
 });
