@@ -60,7 +60,8 @@ globalThis.AgentExecutor = {
 };
 
 const flush = () => new Promise(r => setTimeout(r, 0));
-const settle = () => new Promise(r => setTimeout(r, 20));
+// In turns, not one wait: on a busy computer one timer can come before the work it waits for.
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 2)); };
 
 async function addFile(file) {
   const picker = el.querySelector('#nc-file');
