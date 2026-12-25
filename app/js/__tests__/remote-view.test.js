@@ -674,6 +674,12 @@ describe('RemoteView with no computer paired', () => {
     expect(text()).toContain('Remote is in the La Forge app');
     expect(text()).not.toContain('Camera');
   });
+
+  it('speaks to an Android phone as well as an iPhone', () => {
+    expect(text()).not.toMatch(/iPhone|iPad/);
+    globalThis.NativeApp = { isApp: () => true };
+    expect(text()).toContain('Click Pair a phone or tablet.');
+  });
 });
 
 describe('RemoteView on the computer', () => {
@@ -726,8 +732,10 @@ describe('RemoteView on the computer', () => {
     globalThis.RemoteHost = { CHANGED: real.CHANGED, pair: vi.fn(async () => made), cancel: vi.fn((id) => Remote.removePair(id)), sweep: vi.fn(() => Remote.sweep()), forget: vi.fn() };
     try {
       RemoteView.render(el);
+      expect(q('#remote-pair').textContent).toBe('Pair a phone or tablet');
       q('#remote-pair').click();
       await settle();
+      expect(el.textContent).not.toMatch(/iPhone|iPad/);
       const said = q('#remote-left').textContent;
       expect(said).toMatch(/^This code works for \d+:\d\d more\./);
       expect(said).not.toMatch(/only once/);

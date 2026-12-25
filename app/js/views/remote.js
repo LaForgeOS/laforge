@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
    La Forge — Remote View
-   On the computer (desktop app): pair a phone or iPad with a QR code, and
+   On the computer (desktop app): pair a phone or tablet with a QR code, and
    see or remove the paired ones. Everywhere else, and as Code in the
-   iPhone and iPad app: work Code on a paired computer, following its
+   phone and tablet app: work Code on a paired computer, following its
    thread, sending messages, answering its questions and stopping it.
    The pairing and the encrypted channel are lib/remote.js.
 ═══════════════════════════════════════════════════════════════════ */
@@ -79,8 +79,8 @@ const RemoteView = (() => {
     if (!open) _pairing = null;
     _el.innerHTML = `
       <div class="remote-page">
-        <p class="remote-lead">Work Code on this computer from your iPhone or iPad. Your phone sends messages, follows the work and answers Code's questions; everything runs here, in the folder open in Code, with the same permissions. Messages are encrypted between your devices, so La Forge's servers only pass them along.</p>
-        ${!user ? '<p class="remote-note">Sign in to La Forge to pair a phone or see the paired ones.</p>' : open ? _pairingHTML(open) : '<button type="button" class="btn btn-primary btn-sm" id="remote-pair">Pair a phone or iPad</button>'}
+        <p class="remote-lead">Work Code on this computer from your phone or tablet. It sends messages, follows the work and answers Code's questions; everything runs here, in the folder open in Code, with the same permissions. Messages are encrypted between your devices, so La Forge's servers only pass them along.</p>
+        ${!user ? '<p class="remote-note">Sign in to La Forge to pair a phone or see the paired ones.</p>' : open ? _pairingHTML(open) : '<button type="button" class="btn btn-primary btn-sm" id="remote-pair">Pair a phone or tablet</button>'}
         ${!user ? '' : `<h2 class="remote-h">Paired devices</h2>
         ${paired.length ? `<ul class="remote-list">${paired.map(p => `
           <li class="remote-row">
@@ -108,7 +108,7 @@ const RemoteView = (() => {
       <div class="remote-pairing">
         <div class="remote-qr" id="remote-qr" role="img" aria-label="Pairing code"></div>
         <ol class="remote-steps">
-          <li>Install La Forge on your iPhone or iPad and sign in with the same account.</li>
+          <li>Install La Forge on your phone or tablet and sign in with the same account.</li>
           <li>Open the Camera, point it at this code, and tap the La Forge link that appears.</li>
         </ol>
         <p class="remote-note" id="remote-left"></p>
@@ -198,7 +198,7 @@ const RemoteView = (() => {
       _el.innerHTML = `
       <div class="remote-page remote-pair">
         <h2 class="remote-pair-title">Remote is in the La Forge app</h2>
-        <p class="remote-lead">Open La Forge on your iPhone or iPad to message Code on your computer, follow its work and answer its questions.</p>
+        <p class="remote-lead">Open La Forge on your phone or tablet to message Code on your computer, follow its work and answer its questions.</p>
       </div>`;
       return;
     }
@@ -210,7 +210,7 @@ const RemoteView = (() => {
         <p class="remote-lead">Then you can message Code, follow its work and answer its questions from here.</p>
         <ol class="remote-steps">
           <li>On your computer, open La Forge and choose Remote in the account menu.</li>
-          <li>Click Pair a phone or iPad.</li>
+          <li>Click Pair a phone or tablet.</li>
           <li>Open the Camera on this device, point it at the code and tap the La Forge link.</li>
         </ol>
       </div>`;
