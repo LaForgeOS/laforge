@@ -224,6 +224,47 @@ describe('a password-reset link', () => {
   });
 });
 
+describe('a friend who joins through a link with Google', () => {
+  const joined = (ago, provider = 'google') => ({ user: { email: 'a@example.com', app_metadata: { provider }, created_at: new Date(Date.now() - ago).toISOString() } });
+  const tick = () => new Promise(r => setTimeout(r));
+  let say, rpc;
+  beforeEach(() => {
+    loadScriptGlobal('lib/supabase.js');
+    SB.isReady();
+    say = _mockAuth.onAuthStateChange.mock.calls.at(-1)[0];
+    rpc = _mockClient.rpc = vi.fn(async () => ({ data: true, error: null }));
+    localStorage.setItem(Utils.KEYS.utmFirst, JSON.stringify({ ref: 'abcd1234' }));
+  });
+  afterEach(() => { localStorage.removeItem(Utils.KEYS.utmFirst); });
+
+  it('is counted for whoever sent it: once, after the first sign-in', async () => {
+    say('INITIAL_SESSION', null);
+    say('INITIAL_SESSION', joined(5000));
+    expect(rpc).not.toHaveBeenCalled(); // never inside the event
+    say('SIGNED_IN', joined(5000));
+    await tick();
+    expect(rpc.mock.calls).toEqual([['claim_referral', { p_ref: 'abcd1234' }]]);
+  });
+
+  it('is asked again when the count failed', async () => {
+    rpc.mockResolvedValueOnce({ error: { message: 'timeout' } });
+    say('SIGNED_IN', joined(5000));
+    await tick();
+    say('SIGNED_IN', joined(5000));
+    await tick();
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not for an account that was there before, one by email, whose sign-up carried it, or no link', async () => {
+    say('SIGNED_IN', joined(2 * 86400000));
+    say('SIGNED_IN', joined(5000, 'email'));
+    localStorage.removeItem(Utils.KEYS.utmFirst);
+    say('SIGNED_IN', joined(5000));
+    await tick();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe('SB module API', () => {
   it('exposes required public methods', () => {
     expect(SB.isReady).toBeTypeOf('function');

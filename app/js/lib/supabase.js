@@ -161,6 +161,7 @@ const SB = (() => {
       // token in the URL; Supabase parses it and emits PASSWORD_RECOVERY. Surface
       // the update-password form so they can set a new password.
       _client.auth.onAuthStateChange((event, session) => {
+        _claimReferral(session && session.user);
         if (event !== 'PASSWORD_RECOVERY' || typeof AuthModal === 'undefined' || !AuthModal.openPasswordReset) return;
         const form = () => AuthModal.openPasswordReset(session && session.user && session.user.email);
         // An account with two-step sign-in gives its code first: nice.js asks
@@ -232,6 +233,20 @@ const SB = (() => {
       const ref = first && first.ref;
       return (typeof ref === 'string' && /^[0-9a-f]{8}$/.test(ref)) ? ref : null;
     } catch { return null; }
+  }
+
+  // A friend who joined through a link with Google or GitHub: that sign-up
+  // can't carry the link's code, so it goes now, while the account is new.
+  // The database counts it once.
+  let _claimed = false;
+  function _claimReferral(user) {
+    const ref = user && !_claimed && (user.app_metadata || {}).provider !== 'email' && _capturedRef();
+    if (!ref || !(Date.now() - Date.parse(user.created_at) < 86400000)) return;
+    _claimed = true;
+    // After the event: a call made in it would wait for itself.
+    setTimeout(async () => {
+      try { if ((await _client.rpc('claim_referral', { p_ref: ref })).error) _claimed = false; } catch { _claimed = false; }
+    });
   }
 
   /* ── Auth ── */
