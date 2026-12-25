@@ -162,13 +162,32 @@ const ChatSync = (() => {
     return [...byId.values()].filter(x => !gone(x.id));
   }
 
+  // The ids of both lists as one, each list's own order kept: a device's
+  // clock can be minutes off, and a message never goes before one its
+  // writer had read. Only what neither list says goes by the time.
+  function _woven(mine, theirs) {
+    const here = new Set(mine.map(x => x.id)), there = new Set(theirs.map(x => x.id));
+    const out = new Set(); // in the order put in
+    let i = 0, j = 0;
+    while (i < mine.length && j < theirs.length) {
+      const a = mine[i], b = theirs[j];
+      if (out.has(a.id)) i++;
+      else if (there.has(a.id)) { out.add(b.id); j++; } // up to the one both have
+      else if (here.has(b.id) || _byTime('created_at')(a, b) < 0) { out.add(a.id); i++; }
+      else { out.add(b.id); j++; }
+    }
+    for (const x of [...mine.slice(i), ...theirs.slice(j)]) out.add(x.id);
+    return [...out];
+  }
+
   // A chat changed here and elsewhere: the messages of both, in order, and
   // each detail as set last.
   function merge(local, remote) {
     const mine = local.data.chat, theirs = remote.data.chat;
     const newer = String(mine.updated_at || '') >= String(theirs.updated_at || '') ? mine : theirs;
     const chat = _details(newer, mine, theirs, CHAT_DETAILS);
-    const messages = _both(local.data.messages, remote.data.messages, (id) => _times(chat)['gone:' + id], 'edited_at').sort(_byTime('created_at'));
+    const kept = new Map(_both(local.data.messages, remote.data.messages, (id) => _times(chat)['gone:' + id], 'edited_at').map(m => [m.id, m]));
+    const messages = _woven(local.data.messages, remote.data.messages).filter(id => kept.has(id)).map(id => kept.get(id));
     return { kind: 'chat', id: local.id, data: { chat: { ...chat, id: local.id }, messages } };
   }
 

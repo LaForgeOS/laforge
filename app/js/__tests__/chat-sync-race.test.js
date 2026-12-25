@@ -3,7 +3,8 @@
  * table's answer is not the plain one. Two devices, one account, through
  * the stand-in for chat_sync_items. Pinned:
  *   - two devices that read before either has written keep both changes,
- *     on both devices and in the account,
+ *     on both devices and in the account, each message after those its
+ *     writer had read,
  *   - an old answer (a kept copy of a read) takes nothing back,
  *   - what one device renamed, moved, archived or took out stays so when
  *     the other changed something else,
@@ -102,6 +103,29 @@ describe('ChatSync when two devices write at once', () => {
     const row = table.rows.get('chat:' + c.id);
     expect(row.deleted ? [] : row.data.messages.map(m => m.text)).toEqual(row.deleted ? [] : ['from A']);
     for (const d of ['a', 'b']) { on(d); expect(!!ChatStore.chat(c.id)).toBe(!row.deleted); }
+  });
+
+  // The phone's messages went to the top of the chat, and the model read it
+  // in that order from then on.
+  it('puts no message before one its writer had read, though a clock is minutes slow', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    let t = Date.parse('2026-12-10T09:00:00Z');
+    const say = (id, text, off) => { t += 60000; vi.setSystemTime(t + off); ChatStore.addMessage(id, { role: 'user', text }); vi.setSystemTime(t); };
+    try {
+      for (const off of [0, -10 * 60000]) {
+        vi.setSystemTime(t);
+        const c = await shared();
+        on('a'); say(c.id, '1 computer', 0); await ChatSync.sync();
+        on('b'); await ChatSync.sync(); say(c.id, '2 phone', off); say(c.id, '3 phone', off);
+        on('a'); say(c.id, '4 computer', 0);
+        await atOnce('a', 'b');
+        await settle();
+        for (const d of ['a', 'b']) { on(d); expect(texts(c.id)).toEqual(['1 computer', '2 phone', '3 phone', '4 computer']); }
+        table.writes = [];
+        await settle();
+        expect(table.writes).toEqual([]);
+      }
+    } finally { vi.useRealTimers(); }
   });
 
   it('sends once, and settles: later rounds write nothing', async () => {
