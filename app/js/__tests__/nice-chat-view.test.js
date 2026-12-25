@@ -2214,6 +2214,9 @@ describe('NiceChatView chat header and menu', () => {
 
   it('copies the chat as Markdown', async () => {
     const { c } = seed();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Draw it' });
+    const drawn = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending', model: 'gemini-2-5-flash-image' });
+    ChatStore.updateMessage(c.id, drawn.id, { status: null, images: [{ name: 'rocket.png' }] });
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     mount('/chat/' + c.id, { id: c.id });
@@ -2224,6 +2227,7 @@ describe('NiceChatView chat header and menu', () => {
     expect(md).toContain('# Plan it');
     expect(md).toContain('**You:**\n\nPlan the launch');
     expect(md).toMatch(/\*\*Gemini[^*]*:\*\*\n\nStep one/);
+    expect(md).toMatch(/\*\*You:\*\*\n\nDraw it\n\n\*\*[^*]+:\*\*\n\n_A picture was made here\._$/);
     expect(mocks.Notify.send).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Copied the chat as Markdown' }));
   });
 

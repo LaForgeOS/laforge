@@ -15,6 +15,7 @@ const ChatShare = (() => {
   const MAX_LINK = 1_500_000;
   // Some apps cut links past this; the share says so.
   const LONG_LINK = 8000;
+  // What the page that opens a link takes from it.
   const TEXT_MAX = 200_000;
   const MESSAGES_MAX = 400;
 
@@ -37,12 +38,19 @@ const ChatShare = (() => {
   const _canZip = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function'
     && typeof ReadableStream === 'function' && typeof Response === 'function';
 
+  /** What a reply holds beside its words, as Markdown: a word for its pictures, and its web sources. */
+  function extras(m) {
+    const n = (m.images || []).length;
+    const sources = (m.sources || []).map(c => `- [${(c.title || c.url).replace(/[[\]]/g, '')}](<${c.url.replace(/[<>]/g, encodeURIComponent)}>)`).join('\n');
+    return [n ? `_${n === 1 ? 'A picture was' : n + ' pictures were'} made here._` : '', sources ? `Sources:\n${sources}` : ''].filter(Boolean).join('\n\n');
+  }
+
   /** What a chat's link holds: its finished messages, text and files' names. */
   function pack(chat, messages) {
     const m = [];
     for (const x of messages || []) {
       if (x.status === 'pending' || (x.role !== 'user' && x.role !== 'assistant')) continue;
-      const text = String(x.text || '').trim();
+      const text = [String(x.text || '').trim(), extras(x)].filter(Boolean).join('\n\n');
       const files = (x.files || []).map(f => String(f.name || '').slice(0, 200)).filter(Boolean);
       if (!text && !files.length) continue;
       m.push({
@@ -86,7 +94,10 @@ const ChatShare = (() => {
   /** The whole link for a chat: { url, long } or { error: 'empty' | 'too-long' }. */
   async function link(chat, messages) {
     const data = await encode(chat, messages);
-    if (pack(chat, messages).m.length === 0) return { error: 'empty' };
+    const { m } = pack(chat, messages);
+    if (m.length === 0) return { error: 'empty' };
+    // Its reader would get only a part, with no word of it.
+    if (m.length > MESSAGES_MAX || m.some(x => x.x.length > TEXT_MAX)) return { error: 'too-long' };
     // The desktop and phone apps' own pages open nowhere else, so a link
     // made there goes to the site.
     const site = Utils.publicOrigin();
@@ -96,7 +107,7 @@ const ChatShare = (() => {
     return { url, long: url.length > LONG_LINK };
   }
 
-  return { pack, encode, decode, link, MAX_LINK, LONG_LINK };
+  return { extras, pack, encode, decode, link, MAX_LINK, LONG_LINK };
 })();
 
 if (typeof window !== 'undefined') window.ChatShare = ChatShare;
