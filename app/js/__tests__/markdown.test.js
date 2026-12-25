@@ -150,6 +150,16 @@ describe('Markdown.render tables', () => {
     expect(html).toContain('<tr><td class="monitor-td-right">1</td><td class="monitor-td-center">a</td><td></td></tr>');
   });
 
+  // In a table Markdown asks for \| where a | is meant, in code as well.
+  it('drops the backslash of an escaped pipe, in a link and in code too', () => {
+    const t = document.createElement('template');
+    t.innerHTML = Markdown.render('| a | b |\n|---|---|\n| [x](https://a.example/?q=1\\|2) | `string \\| null` |');
+    expect(t.content.querySelector('a').getAttribute('href')).toBe('https://a.example/?q=1|2');
+    expect(t.content.querySelector('code').textContent).toBe('string | null');
+    // Code outside a table is shown as written.
+    expect(Markdown.render('`grep "a\\|b"`')).toContain('a\\|b');
+  });
+
   it('leaves lines with a pipe that are no table as they were', () => {
     expect(Markdown.render('a | b\nc | d')).toBe('<p>a | b<br>c | d</p>');
     expect(Markdown.render('use `a | b` here')).toContain('<code class="monitor-inline-code">a | b</code>');
