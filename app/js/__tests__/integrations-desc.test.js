@@ -1,9 +1,12 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { createRequire } from 'module';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
+const require = createRequire(import.meta.url);
 installViewMocks();
 
 beforeAll(() => {
+  globalThis.DocsContent = require('../lib/docs-content.js');
   loadModule('views/integrations.js');
 });
 
@@ -22,12 +25,31 @@ describe('IntegrationsView connector descriptions', () => {
   });
 
   it('drops "read-only" from a connected card whose tools can make changes', () => {
-    State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1', catalog_id: 'slack', status: 'connected',
-      available_tools: ['slack_read_channel', 'slack_send_message'] }]);
+    State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee1', catalog_id: 'linear', status: 'connected',
+      available_tools: ['list_issues', 'save_issue'] }]);
     IntegrationsView.render(el);
-    const card = cardFor(el, 'Slack');
+    const card = cardFor(el, 'Linear');
     expect(card.querySelector('.mcp-scope-badge').textContent).toBe('R+W');
-    expect(card.querySelector('.mcp-catalog-desc').textContent).toBe('Messages, channels, threads, canvases, users');
+    expect(card.querySelector('.mcp-catalog-desc').textContent).toBe('Issues, projects, comments, teams, cycles, docs');
+  });
+
+  it('says before connecting what the sign-in lets a chat do', () => {
+    IntegrationsView.render(el);
+    const desc = (name) => cardFor(el, name).querySelector('.mcp-catalog-desc').textContent;
+    const docs = document.createElement('div');
+    docs.innerHTML = DocsContent.BODIES.integrations;
+    const inDocs = (name) => [...docs.querySelectorAll('li')].find(li => li.querySelector('strong')?.textContent === name).textContent;
+    // Google is asked to read mail and calendars, and for the files La Forge makes in Drive.
+    expect(desc('Google Workspace')).toBe('Reads Gmail and Calendar. In Drive, only files La Forge made.');
+    expect(cardFor(el, 'Google Workspace').querySelector('.mcp-catalog-tools').textContent).not.toMatch(/send|draft|calendar_create|calendar_update/);
+    expect(inDocs('Google Workspace')).not.toMatch(/send|draft|update|delete/);
+    // Slack and GitHub are asked for writing too.
+    for (const name of ['Slack', 'GitHub']) {
+      expect(desc(name), name).toMatch(/— read & write$/);
+      expect(inDocs(name), name).toMatch(/\(read & write\)$/);
+    }
+    // These sign-ins ask for no such limit.
+    for (const name of ['Notion', 'Stripe', 'Klaviyo']) expect(desc(name) + inDocs(name), name).not.toContain('read-only');
   });
 
   it('goes by the same rule as a chat, what the server says of a tool included', () => {
@@ -42,10 +64,10 @@ describe('IntegrationsView connector descriptions', () => {
   });
 
   it('keeps "read-only" when the connection can only read, and before connecting', () => {
-    State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee2', catalog_id: 'slack', status: 'connected',
-      available_tools: ['slack_read_channel', 'slack_search_public'] }]);
+    State.set('mcp_connections', [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee2', catalog_id: 'linear', status: 'connected',
+      available_tools: ['list_issues', 'get_issue'] }]);
     IntegrationsView.render(el);
-    expect(cardFor(el, 'Slack').querySelector('.mcp-catalog-desc').textContent).toMatch(/— read-only$/);
     expect(cardFor(el, 'Linear').querySelector('.mcp-catalog-desc').textContent).toMatch(/— read-only$/);
+    expect(cardFor(el, 'Sentry').querySelector('.mcp-catalog-desc').textContent).toMatch(/— read-only$/);
   });
 });
