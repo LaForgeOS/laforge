@@ -50,12 +50,13 @@
 html:not(.js) { scroll-behavior: smooth; }
 html { --clear: calc(var(--head) + 24px); -webkit-text-size-adjust: 100%; scroll-padding-top: var(--clear); background: var(--bg); }
 /* What a link or the keyboard brings you to stays clear of the bar. Moving
-   along the bar itself must not scroll the page, so while you are in it the
-   places a link can lead to keep that distance themselves. Page Down counts
-   on it too: it waits at the foot of the window meanwhile, but not in an open
-   menu, which can reach that far. */
-html:has(.top :focus) { --clear: 0px; scroll-padding-bottom: calc(var(--head) + 24px); }
-html:has(.panel :focus, .nav-open .menu :focus) { scroll-padding-bottom: 0; }
+   along the bar itself must not scroll the page, so while the keyboard is in
+   it the places a link can lead to keep that distance themselves. Page Down
+   counts on it too: it waits at the foot of the window meanwhile, as far as
+   the bar leaves room. An open menu can reach the foot but starts under the
+   bar, so there the distance is the bar's own height. */
+html:has(.top :focus-visible) { --clear: 0px; scroll-padding-bottom: min(var(--head) + 24px, 100vh - var(--head)); }
+html:has(.panel :focus-visible, .nav-open .menu :focus-visible) { --clear: var(--head); scroll-padding-bottom: 0; }
 main, main section, main [id], .foot { scroll-margin-top: calc(var(--head) + 24px - var(--clear)); }
 html.nav-lock { overflow: hidden; }
 body {
@@ -773,7 +774,8 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .panel-lead .btn { margin-top: 22px; }
 @media (min-width: 901px) {
   .menu-list { gap: 10px; }
-  .panel { position: absolute; left: 0; right: 0; top: var(--head); background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .9); transform: translateY(-8px); transition: opacity .3s ease, transform .3s ease, visibility 0s .3s; }
+  /* In a low window a panel scrolls inside itself. */
+  .panel { position: absolute; left: 0; right: 0; top: var(--head); max-height: calc(100vh - var(--head)); overflow-y: auto; scroll-padding-block: 24px; background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .9); transform: translateY(-8px); transition: opacity .3s ease, transform .3s ease, visibility 0s .3s; }
   .menu-item.open > .panel { visibility: visible; opacity: 1; transform: none; transition: opacity .45s cubic-bezier(.2, 0, .2, 1), transform .5s cubic-bezier(.2, .7, .2, 1), visibility 0s; }
   .panel-in { width: var(--page); margin: 0 auto; padding: 36px 0 52px; display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 32px clamp(24px, 4vw, 64px); text-align: left; }
 }
