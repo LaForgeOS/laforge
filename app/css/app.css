@@ -1537,6 +1537,9 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   display:flex; flex-direction:column;
 }
 .app-sidebar.open ~ .app-main { margin-left:var(--side-w); }
+/* A window drawn in its page (Settings, Connectors) covers the menu beside
+   it as the others do, which hang on the body. */
+@media (min-width:769px) { .app-main:has(.modal-overlay.open) { z-index:250; } }
 
 /* ── Dividers (Resizer) ──
    An 8px hit area over the hairline between two columns; a 2px line

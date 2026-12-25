@@ -11,6 +11,7 @@ import { SIZES, form, onlyAt } from './devices.js';
  *   - a quote in a reply has its bar,
  *   - the chat's menu shows no keyboard letters,
  *   - Documentation has room for its text beside an open menu,
+ *   - a window of Settings or Connectors lies over the open menu,
  *   - search, which fills a phone's screen, has a button that closes it,
  *   - on a phone held sideways, the lists over the message box stay on the
  *     screen and scroll.
@@ -101,6 +102,28 @@ test('a quote in a reply has its bar, and the menu no keyboard letters', async (
     await page.locator('[data-act="chat-menu"]').click();
     await expect(page.locator('.nc-chat-menu .nc-menu-item').first()).toBeVisible();
     for (const k of await page.locator('.nc-chat-menu .nc-menu-key').all()) await expect(k).toBeHidden();
+  }
+});
+
+test('a window in the page lies over the menu beside it', async ({ page }) => {
+  await start(page, 'tablet');
+  await page.evaluate(() => { State.set('user', { id: 'phone-e2e', email: 'phone@e2e.test' }); State.set('guestMode', false); });
+  for (const [route, id] of [['#/settings', 'modal-delete-account'], ['#/connections', 'modal-add-mcp']]) {
+    await page.evaluate((r) => Router.navigate(r), route);
+    await page.waitForFunction((i) => !!document.getElementById(i), id);
+    await page.evaluate((i) => Utils.openWindow(document.getElementById(i)), id);
+    const win = page.locator('.modal-overlay.open .modal-box');
+    await expect(win).toBeVisible();
+    // The menu reaches under it, and its title is what is on top there.
+    await expect.poll(() => win.evaluate((w) => {
+      const t = w.querySelector('.modal-title').getBoundingClientRect();
+      return document.querySelector('.app-sidebar').getBoundingClientRect().right > t.left + 4
+        && w.contains(document.elementFromPoint(t.left + 4, t.top + t.height / 2));
+    }), route).toBe(true);
+    // A press on the menu shuts the window and goes nowhere.
+    await page.mouse.click(40, 600);
+    await expect(win).toHaveCount(0);
+    expect(await page.evaluate(() => location.hash)).toBe(route);
   }
 });
 
