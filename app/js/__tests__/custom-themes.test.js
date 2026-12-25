@@ -127,6 +127,12 @@ describe('what may be in one', () => {
     expect(CustomThemes.unreadable(CustomThemes.clean(harbor({ colors: {}, extra: { '--panel-bg': '#ffffff' } })))).toBe(true);
   });
 
+  it("takes a color that was picked over the old editor's, and no see-through page", () => {
+    const kept = (more) => CustomThemes.clean(harbor({ colors: {}, ...more })).extra;
+    expect(kept({ colors: { bg: '#0a0a0a', text: '#fafafa' }, extra: { '--bg': '#ffffff', '--text': '#ffffff', '--accent': '#ff00aa' } })).toEqual({ '--accent': '#ff00aa' });
+    expect(kept({ extra: { '--bg': 'rgba(0, 0, 0, 0)', '--text': '#ffffff' } })).toEqual({ '--text': '#ffffff' });
+  });
+
   it('turns down what is not a theme, and reads past it', () => {
     for (const bad of [null, 'x', [], {}, { id: 'nice', base: 'nice' }, { id: 'my-x"><b', base: 'nice' }, { id: 'my-abc', base: 'gone' }]) expect(CustomThemes.clean(bad)).toBeNull();
     localStorage.setItem(MINE(), JSON.stringify([null, { id: 'nice', base: 'nice' }, harbor(), harbor()]));
