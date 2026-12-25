@@ -271,6 +271,9 @@ describe('AttachmentUtils.withoutPlace', () => {
     expect(film.length).toBe(movie.length);
     expect(film).toContain('+00.0000-000.0000+000.000/ end');
     expect(film).toContain('+12.3456-123.4567/ is picture data here');
+    // A Mac or an iPhone puts it in an MP4 as numbers, in a box of its own.
+    const numbers = (at) => bytes(box('ftyp', bytes('mp42')), box('moov', bytes('velocity ', box('loci', bytes([0, 0, 0, 0, 0x55, 0xc4], at)), ' end')));
+    expect(text(await clean(numbers(bytes('Home\0\0', PLACE, 'earth\0\0')), 'a.mp4', 'video/mp4'))).toBe(text(numbers(bytes(new Array(6 + PLACE.length + 7).fill(0)))));
   });
 
   it('gives back what it does not know, or cannot follow, as it was', async () => {

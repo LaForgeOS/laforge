@@ -266,7 +266,8 @@ const AttachmentUtils = (() => {
     return hit ? [out] : null;
   }
 
-  // A video's place is a line of text in its index: +37.3349-122.0090/.
+  // A video's place is a line of text in its index, +37.3349-122.0090/, or in
+  // an MP4 from a Mac or an iPhone numbers, in a box named loci.
   function _blankVideoPlace(b) {
     const v = _view(b);
     for (let at = 0; at + 8 <= b.length;) {
@@ -282,6 +283,11 @@ const AttachmentUtils = (() => {
         for (const m of text.matchAll(/[+-]\d{2,6}(?:\.\d+)?[+-]\d{3,7}(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?(?=\/)/g)) {
           hit = true;
           for (let i = m.index; i < m.index + m[0].length; i++) if (index[i] >= 0x30 && index[i] <= 0x39) index[i] = 0x30;
+        }
+        for (const { index: i } of text.matchAll(/loci/g)) {
+          // Its size comes before its name, its version and language after.
+          const from = i + 10, end = i < 4 ? 0 : i - 4 + _view(index).getUint32(i - 4);
+          if (end > from && end <= index.length) { index.fill(0, from, end); hit = true; }
         }
         return hit ? [out] : null;
       }
