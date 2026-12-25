@@ -8,6 +8,7 @@ import { test, expect } from './test.js';
  *   - idle in both, both warn, and "I'm still here" in one puts both away;
  *     the warning has the keyboard, and a screen reader is told of it,
  *   - it comes over a theme or font window left open, where it can be pressed,
+ *   - Back leaves it up: the sign-out still comes,
  *   - idle to the end, it signs out.
  */
 test('the idle sign-out goes by use in any tab', async ({ context }) => {
@@ -55,6 +56,9 @@ test('the idle sign-out goes by use in any tab', async ({ context }) => {
     const b = document.querySelector('#idle-dismiss-btn'), r = b.getBoundingClientRect();
     return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b;
   })).toBe(true);
+  await a.evaluate(() => { document.querySelector('#over').close(); location.hash = '#/settings'; });
+  await a.waitForFunction(() => location.hash === '#/settings' && !!document.querySelector('#app-view .settings-row, #app-view .settings-grid'));
+  await expect(warning(a)).toBeVisible();
   await a.locator('#idle-dismiss-btn').dispatchEvent('click');
   await expect(warning(a)).toHaveCount(0);
   await a.evaluate(() => document.querySelector('#over').remove());

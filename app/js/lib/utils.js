@@ -526,7 +526,9 @@ const Utils = (() => {
    * With a mouse or trackpad the focus starts in `first`; on a touch screen
    * on the window itself, so no keyboard comes up before it is asked for.
    * While `busy` says so, nothing pressed shuts it: what it is about is
-   * under way and can't be called off.
+   * under way and can't be called off. One about `everyPage` stays when
+   * another page is shown: the warning before the idle sign-out, which Back
+   * put away without the sign-out being put off.
    */
   const _windows = new WeakMap();
   function openWindow(overlay, opts = {}) {
@@ -540,12 +542,12 @@ const Utils = (() => {
     overlay.classList.add('open');
     overlay.addEventListener('click', press);
     if (!fine) box.setAttribute('tabindex', '-1');
-    const stay = onLeave(shut);
+    const stay = opts.everyPage ? null : onLeave(shut);
     const release = holdFocus(box, { onEscape: ask, first: fine ? opts.first : box });
     _windows.set(overlay, () => {
       overlay.classList.remove('open');
       overlay.removeEventListener('click', press);
-      stay();
+      if (stay) stay();
       release();
       if (opts.onShut) opts.onShut();
     });

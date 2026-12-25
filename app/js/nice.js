@@ -2338,7 +2338,7 @@ const NICE = (() => {
         </div>
       </div>`;
     Utils.toFront(overlay);
-    Utils.openWindow(overlay, { first: '#idle-dismiss-btn', onShut: () => overlay.remove() });
+    Utils.openWindow(overlay, { first: '#idle-dismiss-btn', everyPage: true, onShut: () => overlay.remove() });
     document.getElementById('idle-dismiss-btn')?.addEventListener('click', _dismissIdleWarning);
   }
 

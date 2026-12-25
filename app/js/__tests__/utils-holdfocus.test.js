@@ -231,6 +231,18 @@ describe('Utils.openWindow, for a window that is part of its page', () => {
     expect(shut).toHaveBeenCalledTimes(3);
   });
 
+  // Back put away the warning before the idle sign-out, and the sign-out
+  // still came, five minutes later, without a word.
+  it('stays on another page when it is about every page', () => {
+    opener.focus();
+    Utils.openWindow(win, { first: '#field', onShut: shut, everyPage: true });
+    location.hash = '#/usage'; window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(isOpen()).toBe(true);
+    key('Escape');
+    expect(isOpen()).toBe(false);
+    expect(shut).toHaveBeenCalledTimes(1);
+  });
+
   it('stays when the address it was opened at is told of late', () => {
     location.hash = '#/settings';
     open();
