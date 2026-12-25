@@ -1324,7 +1324,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 /* NICE keeps the row lit while the pointer is on the button (which takes
    :hover off the link) and while the menu is open, with its own hover look.
    Other themes keep their own rows untouched. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) .side-ship-row:is(.menu-open, :has(.side-ship-more:hover)) > .side-link:not(.active) { background:var(--tint); color:var(--text); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .side-ship-row:is(.menu-open, :hover) > .side-link:not(.active) { background:var(--tint); color:var(--text); }
 .side-ship-more {
   position:absolute; top:50%; right:6px; transform:translateY(-50%);
   display:flex; align-items:center; justify-content:center;
@@ -4976,7 +4976,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
   .tl-foot { padding:14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
   .tl-foot:has(.tl-note) { flex-direction:column; align-items:stretch; gap:12px; }
   .tl-foot:has(.tl-note) > input[type="text"].tl-note { flex:none; }
-  .tl-foot:has(.tl-note) > span { margin:0; }
+  .tl-foot:has(.tl-note) > .tl-decide { margin:0; }
   .tl-foot:has(.tl-note) .te-pill { flex:1; }
 }
 .font-picker :is(input.tl-note, .te-send-in input)[type="text"] { box-sizing:border-box; flex:1; min-width:0; width:100%; height:40px; min-height:0; margin:0; padding:0 16px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:var(--surface); color:var(--text); font-family:var(--font-b); font-size:16px; box-shadow:none; }
@@ -13276,7 +13276,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-wave i { display:block; width:2px; height:2px; border-radius:1px; background:var(--text-muted); transition:height .07s linear; }
 .nc-model .bp-cselect-trigger { height:36px; padding:0 4px 0 10px; gap:4px; border-color:transparent; border-radius:18px; background:transparent; color:var(--text); font-size:var(--text-sm); }
 /* With Effort after it the pair reads as one, "Model Medium": one caret, at the end. */
-.nc-pick:has(.nc-effort .bp-cselect) .nc-model .bp-cselect-trigger > svg { display:none; }
+.nc-pick.has-effort .nc-model .bp-cselect-trigger > svg { display:none; }
 /* The model's name gives way on a narrow bar: one line, cut short, never
    wrapped (the Effort menu beside it keeps its word). */
 .nc-model .bp-cselect { min-width:0; max-width:100%; display:inline-flex; }
@@ -13314,7 +13314,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   /* The model's name centered in its pill, no caret: a tap opens the menu. */
   .nc-model .bp-cselect-trigger { padding:0 14px; gap:0; justify-content:center; }
   .nc-model .bp-cselect-trigger > svg, .nc-effort .bp-cselect-trigger > svg { display:none; }
-  .nc-pick:has(.nc-effort .bp-cselect) .nc-model .bp-cselect-trigger { padding-right:4px; }
+  .nc-pick.has-effort .nc-model .bp-cselect-trigger { padding-right:4px; }
   .nc-effort .bp-cselect-trigger { padding:0 14px 0 2px; gap:0; }
   /* The context ring only once there is something to say: past 80%. */
   .nc-pick .nc-ctx-wrap:not(:has(.nc-ctx-dot)) { display:none; }
@@ -13672,9 +13672,9 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 [data-jv-state="streaming"] .jv-pp-reactor:has(> .tc) { animation:none; }
 .app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .tc { opacity:.5; }
 /* HAL's eye and the JARVIS reactor dim the same way while the microphone is off. */
-.app-main:has(.voice-view) .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
-.app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .jv-pp-reactor > :not(.tc) { opacity:.5; }
-.app-main:has(.voice-view[data-state="off"]) .tc * { animation-play-state:paused; }
+html[data-voice] .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
+html:is([data-voice="muted"], [data-voice="off"]) .jv-pp-reactor > :not(.tc) { opacity:.5; }
+html[data-voice="off"] .tc * { animation-play-state:paused; }
 /* What turns or swells does so about the middle of the drawing. */
 .tc-lc-glow, .tc-gr-arcs, .tc-gr-ticks, .tc-gr-eye, .tc-mx-ring, .tc-mx-core, .tc-cy-all,
 .tc-rx-arc, .tc-rx-dash, .tc-rx-sweep, .tc-rx-dia { transform-box:view-box; transform-origin:200px 200px; }
