@@ -11235,9 +11235,12 @@ body.preview-active .nice-ai {
 
 /* No word is left alone on a last line. */
 .docs-content :is(p, li, dd) { text-wrap:pretty; }
+.docs-content :is(.docs-lead, td, .docs-badge) { text-wrap:balance; }
 
 /* Tables. One wider than the page slides in its own box. */
 .docs-table { overflow-x:auto; margin:0 0 24px; }
+/* The models: on a phone their prices and notes stood in columns one word wide. */
+.docs-table table[data-models-table] { min-width:660px; }
 .docs-content table {
   width:100%;
   border-collapse:collapse;

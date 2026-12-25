@@ -164,13 +164,13 @@
       <h3>Engineering &amp; observability</h3>
       <ul>
         <li><strong>GitHub</strong> — repos, issues, PRs, code, releases, Actions (read &amp; write)</li>
-        <li><strong>Linear</strong> — issues, projects, comments, teams, cycles, docs (read-only)</li>
-        <li><strong>Atlassian</strong> — Jira issues, Confluence pages, Compass components (read-only)</li>
-        <li><strong>Sentry</strong> — issues, events, projects, releases, Seer analysis (read-only)</li>
+        <li><strong>Linear</strong> — issues, projects, comments, teams, cycles, docs&nbsp;(read-only)</li>
+        <li><strong>Atlassian</strong> — Jira issues, Confluence pages, Compass components&nbsp;(read-only)</li>
+        <li><strong>Sentry</strong> — issues, events, projects, releases, Seer analysis&nbsp;(read-only)</li>
         <li><strong>Cloudflare</strong> — Workers, KV, R2, D1, Hyperdrive (read-only; D1 query allows raw SQL)</li>
         <li><strong>Cloudflare Browser</strong> — fetch URLs as HTML, Markdown, or screenshot (BYO Cloudflare account)</li>
-        <li><strong>Cloudflare Observability</strong> — Workers logs, metrics, field discovery (read-only)</li>
-        <li><strong>Cloudflare Builds</strong> — Workers Builds CI/CD: list, fetch, logs (read-only)</li>
+        <li><strong>Cloudflare Observability</strong> — Workers logs, metrics, field discovery&nbsp;(read-only)</li>
+        <li><strong>Cloudflare Builds</strong> — Workers Builds CI/CD: list, fetch, logs&nbsp;(read-only)</li>
       </ul>
 
       <h3>Sales, marketing &amp; payments</h3>
@@ -183,8 +183,8 @@
       <h3>Docs, design &amp; automation</h3>
       <ul>
         <li><strong>Notion</strong> — pages, databases, comments, teams, users</li>
-        <li><strong>Airtable</strong> — workspaces, bases, tables, records, comments (read-only)</li>
-        <li><strong>Miro</strong> — boards, items, connectors, tags, search (read-only)</li>
+        <li><strong>Airtable</strong> — workspaces, bases, tables, records, comments&nbsp;(read-only)</li>
+        <li><strong>Miro</strong> — boards, items, connectors, tags, search&nbsp;(read-only)</li>
         <li><strong>Calendly</strong> — event types, availability, booked meetings</li>
         <li><strong>Zapier</strong> — runs actions in the apps you use with Zapier (the ones you turn on there show up as tools)</li>
         <li><strong>Replicate</strong> — search and run thousands of open-source models (Flux, Stable Diffusion, Kling, Luma, Bark) — billed to <em>your</em> Replicate account, not La Forge</li>
