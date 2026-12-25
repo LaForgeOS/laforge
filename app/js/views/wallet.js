@@ -364,7 +364,7 @@ const WalletView = (() => {
   const USAGE_MAX_PAGES = 20;
 
   const _ledger = () => SB.client.from('credit_transactions')
-    .select('type, amount_micros, balance_after_micros, model, tokens_in, tokens_out, metadata, created_at');
+    .select('id, type, amount_micros, balance_after_micros, model, tokens_in, tokens_out, metadata, created_at');
 
   // The last 30 days of charges, newest first. Read in pages of 1,000 (the
   // server's row cap) so a busy month is counted in full. Throws when the
@@ -407,16 +407,55 @@ const WalletView = (() => {
     }
 
     try {
-      const { data, error } = await _ledger()
-        .not('type', 'in', `(${[...SPEND].join(',')})`)
-        .order('created_at', { ascending: false })
-        .limit(20);
-      if (error) throw error;
+      const rows = await _historyRows(0, HISTORY_FIRST);
       if (seq !== _renders) return;
-      historyEl.innerHTML = _renderHistory(data || []);
+      historyEl.innerHTML = _renderHistory(rows.slice(0, HISTORY_FIRST));
+      if (rows.length > HISTORY_FIRST) _offerMore(historyEl, rows.slice(0, HISTORY_FIRST), seq);
     } catch {
       historyEl.innerHTML = '<p class="wallet-empty">Could not load your history.</p>';
     }
+  }
+
+  const HISTORY_FIRST = 20, HISTORY_MORE = 50;
+  // `count` rows of History, newest first, and one past them when there are more.
+  async function _historyRows(from, count) {
+    const { data, error } = await _ledger()
+      .not('type', 'in', `(${[...SPEND].join(',')})`)
+      // A purchase and its bonus are of one moment: the purchase first.
+      .order('created_at', { ascending: false }).order('type', { ascending: false }).order('id')
+      .range(from, from + count);
+    if (error) throw error;
+    return data || [];
+  }
+
+  function _offerMore(box, rows, seq) {
+    const list = box.querySelector('.wallet-tx-list');
+    const shown = new Set(rows.map(r => r.id));
+    let from = rows.length, busy = false;
+    list.insertAdjacentHTML('afterend', '<button type="button" class="btn btn-sm wallet-tx-more">Show more</button>');
+    const btn = list.nextElementSibling;
+    btn.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      btn.textContent = 'Getting more…';
+      try {
+        const got = await _historyRows(from, HISTORY_MORE);
+        if (seq !== _renders) return;
+        // By id: one added meanwhile moves the rest on by one.
+        const next = got.slice(0, HISTORY_MORE).filter(r => !shown.has(r.id));
+        next.forEach(r => shown.add(r.id));
+        const last = list.lastElementChild;
+        list.insertAdjacentHTML('beforeend', next.map(_historyRow).join(''));
+        from += HISTORY_MORE;
+        btn.textContent = 'Show more';
+        if (got.length > HISTORY_MORE) return;
+        const first = last.nextElementSibling;
+        if (first && document.activeElement === btn) { first.tabIndex = -1; first.focus(); }
+        btn.remove();
+      } catch {
+        btn.textContent = 'Could not load. Try again';
+      } finally { busy = false; }
+    });
   }
 
   // Under the balance: how long it lasts at the last 30 days' pace. A newer
@@ -575,34 +614,30 @@ const WalletView = (() => {
   }
 
   function _renderHistory(rows) {
-    if (!rows.length) return '<p class="wallet-empty">No purchases yet.</p>';
+    return rows.length ? `<div class="wallet-tx-list">${rows.map(_historyRow).join('')}</div>` : '<p class="wallet-empty">No purchases yet.</p>';
+  }
+
+  function _historyRow(tx) {
+    const isRefund = tx.type === 'refund';
+    const icon = tx.type === 'bonus' || tx.type === 'conversion' ? 'gift' : isRefund ? 'refresh' : 'credit-card';
+    const amt = _usd(Math.abs(Number(tx.amount_micros) || 0));
+    const tokens = Number(tx.metadata && tx.metadata.tokens);
+    const label = tx.type === 'topup' ? 'Added credit'
+      : tx.type === 'bonus' ? 'Bonus credit'
+      : tx.type === 'conversion' ? `Your tokens, converted${tokens > 0 ? ` (${_fmt(tokens)} tokens)` : ''}`
+      : isRefund ? 'Refund'
+      : 'Adjustment';
+    const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const display = (Number(tx.amount_micros) < 0 ? '-' : '+') + amt;
     return `
-      <div class="wallet-tx-list">
-        ${rows.map(tx => {
-          const isRefund = tx.type === 'refund';
-          const icon = tx.type === 'bonus' || tx.type === 'conversion' ? 'gift' : isRefund ? 'refresh' : 'credit-card';
-          const amt = _usd(Math.abs(Number(tx.amount_micros) || 0));
-          const tokens = Number(tx.metadata && tx.metadata.tokens);
-          const label = tx.type === 'topup' ? 'Added credit'
-            : tx.type === 'bonus' ? 'Bonus credit'
-            : tx.type === 'conversion' ? `Your tokens, converted${tokens > 0 ? ` (${_fmt(tokens)} tokens)` : ''}`
-            : isRefund ? 'Refund'
-            : 'Adjustment';
-          const date = new Date(tx.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-          const display = (Number(tx.amount_micros) < 0 ? '-' : '+') + amt;
-          return `
-            <div class="wallet-tx-row">
-              <span class="wallet-tx-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${icon}"/></svg></span>
-              <div class="wallet-tx-info">
-                <span class="wallet-tx-label">${_esc(label)}</span>
-                <span class="wallet-tx-date">${_esc(date)}</span>
-              </div>
-              <span class="wallet-tx-amount ${Number(tx.amount_micros) < 0 ? 'tx-debit' : 'tx-credit'}">${_esc(display)}</span>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `;
+      <div class="wallet-tx-row">
+        <span class="wallet-tx-icon"><svg class="icon" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><use href="#icon-${icon}"/></svg></span>
+        <div class="wallet-tx-info">
+          <span class="wallet-tx-label">${_esc(label)}</span>
+          <span class="wallet-tx-date">${_esc(date)}</span>
+        </div>
+        <span class="wallet-tx-amount ${Number(tx.amount_micros) < 0 ? 'tx-debit' : 'tx-credit'}">${_esc(display)}</span>
+      </div>`;
   }
 
   function destroy() { _renders++; if (_offBalance) _offBalance(); _summary = null; }

@@ -9873,6 +9873,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-tx-amount { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-sm); font-weight:var(--fw-medium); flex-shrink:0; }
 .wallet-tx-amount.tx-credit { color:var(--color-success); }
 .wallet-tx-amount.tx-debit { color:var(--text-muted); }
+.wallet-tx-more { display:block; margin:12px auto 0; }
 
 /* Sections */
 .wallet-section { margin-bottom: 24px; }

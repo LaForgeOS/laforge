@@ -553,6 +553,43 @@ describe('WalletView', () => {
       });
     });
 
+    it('shows the latest 20 in History, and the rest when asked', async () => {
+      const tick = () => new Promise(r => setTimeout(r, 0));
+      const adds = (n) => Array.from({ length: n }, (_, i) => ({ id: 't' + i, type: 'topup', amount_micros: (i + 1) * 1_000_000, metadata: {}, created_at: ago(i * 86400000) }));
+      const rows = adds(75);
+      await withLedger(async (el) => {
+        const shown = () => [...el.querySelectorAll('.wallet-tx-amount')].map(x => x.textContent);
+        const more = () => el.querySelector('.wallet-tx-more');
+        expect(shown()).toHaveLength(20);
+        const real = SB.client;
+        SB.client = { from: () => { throw new Error('offline'); } };
+        more().click();
+        await tick(); await tick();
+        expect(more().textContent).toBe('Could not load. Try again');
+        SB.client = real;
+        // One added since, on another device, moves the rest on by one: none
+        // comes twice, and pressing twice asks once.
+        rows.unshift({ id: 'new', type: 'topup', amount_micros: 1_000, metadata: {}, created_at: ago(-1000) });
+        more().click(); more().click();
+        await tick(); await tick();
+        expect(shown()).toHaveLength(69);
+        expect(new Set(shown()).size).toBe(69);
+        more().focus();
+        more().click();
+        await tick(); await tick();
+        expect(shown().at(-1)).toBe('+$75.00');
+        expect(shown()).toHaveLength(75);
+        expect(more()).toBeNull();
+        // The button that had the keyboard is gone: it goes on from what came.
+        expect(document.activeElement.textContent).toContain('+$70.00');
+        el.remove();
+      }, rows);
+      await withLedger(async (el) => {
+        expect(el.querySelectorAll('.wallet-tx-row')).toHaveLength(20);
+        expect(el.querySelector('.wallet-tx-more')).toBeNull();
+      }, adds(20));
+    });
+
     it('shows the offline note when there is no DB client', async () => {
       const { el } = await mountView(WalletView, { state: { user: { id: 'u1' }, token_balance: BAL() } });
       await new Promise(r => setTimeout(r, 0));
