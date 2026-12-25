@@ -43,6 +43,74 @@ describe.each(['code-frame', 'artifact-frame'])('public/%s.html', (name) => {
   });
 });
 
+// Safari, and a phone's web view, run the frame on La Forge's own thread: a
+// loop in the page that never ended held the whole app, Close with it.
+describe('public/artifact-frame.html, a loop that never ends', () => {
+  const script = readFileSync(join(ROOT, 'public', 'artifact-frame.html'), 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+  // The frame's own script on a window and a clock of ours, which moves on
+  // a tenth of a second each time it is read.
+  function frame() {
+    let now = 1000;
+    const timers = [], told = [];
+    const win = { addEventListener() {}, setTimeout: (fn) => { timers.push(fn); }, parent: { postMessage: (m) => { told.push(m.type); } }, alert: () => { now += 60000; } };
+    const { watched, watchedPage } = new Function('window', 'Date', script + '; return { watched, watchedPage };')(win, { now: () => (now += 100) });
+    const run = (code) => new Function('window', '__turn', 'alert', 'let out;' + code + '\n;return out;')(win, win.__turn, win.alert);
+    return { watched, watchedPage, run, told, rest: () => { timers.splice(0).forEach(fn => fn()); } };
+  }
+
+  it('is stopped, and the chat is told once', () => {
+    for (const code of [
+      'while (true) {}', 'while(1);', 'for (;;) {}', 'for (let i = 0; i < 9; i--);', 'do { out = 1 } while (true)',
+      'const a = [1]; for (const x of a) { a.push(x); }',
+      'const f = () => `${[1].map(x => { while (x) x++; })}`; f();',
+      'class A { go() { if (1) for (let i = 1, k = {}; i; i++) k = (i, i); } } new A().go();',
+    ]) {
+      const f = frame();
+      expect(() => f.run(f.watched(code)), code).toThrow('ran for more than 5 seconds');
+      // It tries again in its next turn, and is stopped sooner.
+      f.rest();
+      expect(() => f.run(f.watched(code)), code).toThrow('ran for more than 5 seconds');
+      expect(f.told.filter(t => t !== 'nice-artifact-ready')).toEqual(['nice-artifact-stopped']);
+    }
+  });
+
+  it('is told from a page that only does a lot, or waits for an answer', () => {
+    const f = frame();
+    for (let i = 0; i < 200; i++) { f.run(f.watched('for (let i = 0; i < 9999; i++);')); f.rest(); }
+    f.run(f.watched('for (let i = 0; i < 99; i++) { for (let k = 0; k < 256; k++); alert("Your turn"); }'));
+    expect(f.told).toEqual(['nice-artifact-ready']);
+  });
+
+  it('leaves everything else in a page as it was written', () => {
+    const f = frame();
+    const same = [
+      'let n = 0; while (n < 5) n++; out = n;',
+      'let n = 0; do n++; while (n < 5) out = n;',
+      'let s = ""; for (let i = 0, a = [3, 4]; i < a.length; i++) s += a[i]; out = s;',
+      'let n = 0; for ( ; ; ) { if (++n > 9) break; } out = n;',
+      'let s = ""; for (const k of ["a", "b"]) { s += k } for (const k in { c: 1 }) s += k; out = s;',
+      'let s = ""; outer: for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { if (j == 1) continue outer; s += i + "" + j; } out = s;',
+      'if (true) for (let i = 0; i < 2; i++) out = i; else while (false);',
+      "out = 'while (x) for (a; b; c)' + \"while (\" + `for (;;) ${[1, 2].map(x => { while (x > 1) x--; return `while (${x})`; })} while (`;",
+      'let i = 4; out = "a/while (x)/".replace(/[/]while \\(x\\)/g, "\'") + i++ / 2 / 1; // while (true)',
+      'const o = { while: 1, for: 2 }; out = o.while + o.for; /* while ( */',
+      'const o = { for(a) { return a } }; out = o.for(3);',
+    ];
+    for (const code of same) expect(f.run(f.watched(code)), code).toBe(f.run(code));
+    // Written wrong, it is left for the browser to say so.
+    expect(f.watched('while (true {')).toBe('while (true {');
+  });
+
+  it('is looked for in the scripts of the page, whatever kind they are, and in nothing else', () => {
+    const { watchedPage } = frame();
+    const page = (html) => watchedPage(html).split('__turn').length - 1;
+    expect(page('<script>while (a) b()</script><p>while (x)</p><SCRIPT type="text/javascript">for (;;) {}</SCRIPT>')).toBe(2);
+    expect(page('<script type="module">import * as T from "https://x.example/t.js";\nexport const n = await T.go();\nwhile (n) T.go(n);</script>')).toBe(1);
+    const other = '<script type="x-shader/x-vertex">for (int i = 0; i < 3; i++) {}</script><script type="text/babel">while (a) {}</script><script src="https://x.example/a.js"></script><style>/* while (a) */</style>';
+    expect(watchedPage(other)).toBe(other);
+  });
+});
+
 describe('public/code-frame.html', () => {
   const html = readFileSync(join(ROOT, 'public', 'code-frame.html'), 'utf8');
 

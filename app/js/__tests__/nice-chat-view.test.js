@@ -1632,6 +1632,20 @@ describe('NiceChatView web search', () => {
     expect([...el.querySelectorAll('.nc-step')].map(s => s.textContent.trim())).toEqual(['Read example.com']);
   });
 
+  // A page that draws itself with scripts has no text for the reader. The
+  // model was told it had read it before, and made its answer up.
+  it('says so when a linked page has no text, which is not one read earlier', async () => {
+    ChatBrowse.read = vi.fn(async (url) => ({ url, title: 'App', text: ' \n' }));
+    mount('/');
+    el.querySelector('#nc-browse').click();
+    type('Sum up https://example.com/app');
+    send();
+    await settle();
+    expect(calls[0].prompt).toContain('Page: https://example.com/app\n(It could not be read: The page has no text in it.)');
+    expect(calls[0].prompt).not.toContain('read earlier');
+    expect(ChatStore.messages(ChatStore.chats()[0].id).find(m => m.role === 'user').pages).toEqual([{ url: 'https://example.com/app', error: 'The page has no text in it.' }]);
+  });
+
   it('keeps the pages a message linked for follow-up questions, and doesn\'t read them again on a retry', async () => {
     mount('/');
     el.querySelector('#nc-browse').click();
@@ -2929,8 +2943,19 @@ describe('NiceChatView effort', () => {
     expect(post).not.toHaveBeenCalled();
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-ready' }, source: frame.contentWindow }));
     expect(post).toHaveBeenCalledWith({ type: 'nice-artifact', html: '<!DOCTYPE html><p id="x">Hi</p><script>x.textContent = 42</script>' }, '*');
+    // A loop in it that never ends is stopped there, and the panel says so,
+    // until the page is opened anew.
+    const note = () => el.querySelector('.nc-artifact-state').textContent.trim();
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-stopped' }, source: window }));
+    expect(note()).toBe('');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-stopped' }, source: frame.contentWindow }));
+    expect(note()).toBe('The page ran too long and was stopped');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-ready' }, source: frame.contentWindow }));
+    expect(note()).toBe('');
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'nice-artifact-stopped' }, source: frame.contentWindow }));
     // Code shows it to edit; Close puts the panel away.
     el.querySelector('[data-act="artifact-view"][data-view="code"]').click();
+    expect(note()).toBe('');
     expect(el.querySelector('#nc-artifact-edit').value).toContain('<script>x.textContent = 42</script>');
     el.querySelector('[data-act="artifact-close"]').click();
     expect(el.querySelector('.nc-side')).toBeNull();
