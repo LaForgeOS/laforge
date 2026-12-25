@@ -20,6 +20,7 @@ loadModule('lib/stripe-config.js');
 loadModule('lib/subscription.js');
 loadModule('lib/model-catalog.js'); // real model names
 loadModule('lib/llm-config.js');
+loadModule('lib/chat-image.js');
 loadModule('views/wallet.js');
 loadModule('views/usage.js');
 
@@ -527,6 +528,18 @@ describe('WalletView', () => {
         // $25 of credit plus its bonus, at 4,000 micros a reply: 6,875, said to three figures.
         expect(first).toContain('about 6,880 replies like yours');
       }, rows);
+    });
+
+    it('counts pictures under their name, and prices no tokens by them', async () => {
+      const charge = (model, i) => ({ type: 'charge', amount_micros: -77_400, model, tokens_in: 20, tokens_out: 1290, metadata: {}, created_at: ago(i * 60000) });
+      const rows = [...Array.from({ length: 6 }, (_, i) => charge(ChatImage.MODEL, i)), charge('grok-4-3', 7)];
+      await withLedger(async (el) => {
+        const items = [...el.querySelectorAll('#wallet-buys .wallet-buys-item')].map(x => x.textContent);
+        expect(items[0]).toMatch(/tokenson Grok 4.7 · about [0-9,]+ replies like yours/);
+        expect(items.join()).not.toMatch(/^0 tokens|,0 tokens|image/i);
+        expect(el.querySelector('#wallet-more-tokens').textContent).toMatch(/more tokens at Grok 4\.7's rate\.$/);
+      }, rows, BAL(5_000_000));
+      expect(WalletView.usageHTML(rows)).toContain('>Gemini 2.5 Flash Image<');
     });
 
     it('lists purchases and refunds in History, not spend', async () => {

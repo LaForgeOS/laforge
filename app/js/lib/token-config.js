@@ -266,7 +266,7 @@ const TokenConfig = (() => {
 
   /* Usage from credit_transactions 'charge' rows, newest first: the text
      tokens in and out, what they cost, how many replies, and the model of
-     the newest one. */
+     the newest one with a rate per token (a picture's has none). */
   function summarizeUsage(rows) {
     const out = { tokensIn: 0, tokensOut: 0, micros: 0, replies: 0, lastModel: null };
     for (const r of Array.isArray(rows) ? rows : []) {
@@ -275,7 +275,7 @@ const TokenConfig = (() => {
       out.tokensOut += Math.max(0, Number(r.tokens_out) || 0);
       out.micros += Math.abs(Number(r.amount_micros) || 0);
       out.replies += 1;
-      if (!out.lastModel && r.model) out.lastModel = r.model;
+      if (!out.lastModel && rateFor(r.model)) out.lastModel = r.model;
     }
     return out;
   }

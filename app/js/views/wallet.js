@@ -501,10 +501,10 @@ const WalletView = (() => {
     _paintHeadBalance();
 
     // Your own models and what a reply on each costs you on average, for
-    // "That's about".
+    // "That's about". One with no rate per token (pictures) says nothing there.
     const byModel = new Map();
     for (const r of spend) {
-      if (!r.model) continue;
+      if (!TokenConfig.rateFor(r.model)) continue;
       const m = byModel.get(r.model) || { micros: 0, n: 0 };
       m.micros += Math.abs(Number(r.amount_micros) || 0);
       m.n += 1;
@@ -520,6 +520,7 @@ const WalletView = (() => {
 
   function _modelName(row) {
     if (!row.model) return 'Other';
+    if (typeof ChatImage !== 'undefined' && row.model === ChatImage.MODEL) return ChatImage.LABEL;
     return typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(row.model) : row.model;
   }
 
