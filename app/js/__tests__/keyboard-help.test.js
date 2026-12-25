@@ -36,33 +36,33 @@ describe('Keyboard Shortcuts overlay', () => {
     globalThis.CodeView = { shortcuts: () => [] };
     Keyboard.showHelp();
     expect(titles()).toEqual(['Navigation', 'Global']);
-    expect(rows('Navigation')[0]).toBe('G H | Go Home');
-    expect(rows('Global')).toContain('⌘ ⇧ O | New Chat');
+    expect(rows('Navigation')[0]).toBe('G H | Go home');
+    expect(rows('Global')).toContain('⌘ ⇧ O | New chat');
   });
 
   it('names the keys of the keyboard in use: the Mac\'s signs there, Ctrl and Shift elsewhere', () => {
     Keyboard.showHelp();
-    expect(rows('Global')).toEqual(['Cmd K | Command Palette', '⌘ , | Settings', '⌘ / | Show Shortcuts', '⌘ ⇧ O | New Chat', '? | Show Shortcuts']);
+    expect(rows('Global')).toEqual(['⌘ K | Search', '⌘ , | Settings', '⌘ / | Show shortcuts', '⌘ ⇧ O | New chat', '? | Show shortcuts']);
     Keyboard.hideHelp();
 
     // A Windows keyboard has no ⌘ or ⇧ on it; the shortcuts there are Ctrl's.
     for (const p of ['Win32', 'Linux x86_64']) {
       platform = p;
       Keyboard.showHelp();
-      expect(rows('Global'), p).toEqual(['Ctrl K | Command Palette', 'Ctrl , | Settings', 'Ctrl / | Show Shortcuts', 'Ctrl Shift O | New Chat', '? | Show Shortcuts']);
+      expect(rows('Global'), p).toEqual(['Ctrl K | Search', 'Ctrl , | Settings', 'Ctrl / | Show shortcuts', 'Ctrl Shift O | New chat', '? | Show shortcuts']);
       expect(document.getElementById('shortcut-help').textContent, p).not.toMatch(/⌘|⇧|Cmd/);
       // Held together, so joined with a plus like the Mac's.
-      const row = [...document.querySelectorAll('#shortcut-help .kb-row')].find(r => r.textContent.includes('New Chat'));
-      expect(row.textContent).toBe('Ctrl+Shift+ONew Chat');
+      const row = [...document.querySelectorAll('#shortcut-help .kb-row')].find(r => r.textContent.includes('New chat'));
+      expect(row.textContent).toBe('Ctrl+Shift+ONew chat');
       Keyboard.hideHelp();
     }
     // The other sections do not change with the keyboard.
-    expect(rows('Navigation')[0]).toBe('G H | Go Home');
+    expect(rows('Navigation')[0]).toBe('G H | Go home');
 
     // An iPad's keyboard has the Mac's keys.
     platform = 'iPad';
     Keyboard.showHelp();
-    expect(rows('Global')).toContain('⌘ ⇧ O | New Chat');
+    expect(rows('Global')).toContain('⌘ ⇧ O | New chat');
   });
 
   it('lists Code\'s keys as Code gives them, read again each time it opens', () => {

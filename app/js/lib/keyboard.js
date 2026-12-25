@@ -11,21 +11,22 @@ const Keyboard = (() => {
 
   // The chord opens Alerts; only the sci-fi themes call that Comms. A
   // label factory picks up the active theme each time the help opens.
-  const _goAlerts = () => Terminology.pick('Go Alerts', 'Go Comms');
+  const _goAlerts = () => Terminology.pick('Go to alerts', 'Go to comms');
   const SHORTCUTS = [
     // Navigation chords: G + letter
-    { chord: ['g', 'h'], label: 'Go Home', action: () => Router.navigate('#/') },
+    { chord: ['g', 'h'], label: 'Go home', action: () => Router.navigate('#/') },
     { chord: ['g', 'c'], label: _goAlerts,         action: () => Router.navigate('#/alerts') },
-    { chord: ['g', 'v'], label: 'Go Models',       action: () => Router.navigate('#/models') },
-    { chord: ['g', 'p'], label: 'Go Profile',      action: () => Router.navigate('#/profile') },
-    { chord: ['g', 't'], label: 'Go Settings',     action: () => Router.navigate('#/settings') },
+    { chord: ['g', 'v'], label: 'Go to models',    action: () => Router.navigate('#/models') },
+    { chord: ['g', 'p'], label: 'Go to profile',   action: () => Router.navigate('#/profile') },
+    { chord: ['g', 't'], label: 'Go to settings',  action: () => Router.navigate('#/settings') },
     // Single key
-    { chord: ['?'],      label: 'Show Shortcuts',   action: () => Keyboard.showHelp() },
+    { chord: ['?'],      label: 'Show shortcuts',   action: () => Keyboard.showHelp() },
     // Modifier shortcuts (handled separately in _handleKey, listed here for help overlay).
     // Written with the Mac's signs; _sectionsHTML names the keys of the keyboard in use.
+    { chord: ['⌘','K'],     label: 'Search',          held: true, action: () => {} },
     { chord: ['⌘',','],     label: 'Settings',        held: true, action: () => {} },
-    { chord: ['⌘','/'],     label: 'Show Shortcuts',  held: true, action: () => {} },
-    { chord: ['⌘','⇧','O'], label: 'New Chat',        held: true, action: () => {} },
+    { chord: ['⌘','/'],     label: 'Show shortcuts',  held: true, action: () => {} },
+    { chord: ['⌘','⇧','O'], label: 'New chat',        held: true, action: () => {} },
   ];
 
   function init() {
@@ -113,7 +114,7 @@ const Keyboard = (() => {
       ['Navigation', rows(s => s.chord[0] === 'g')],
       ['Actions', rows(s => s.chord[0] === 'n')],
       ['Code', code.map(_shortcutRow).join('')],
-      ['Global', '<div class="kb-row"><kbd>' + (mac ? 'Cmd' : 'Ctrl') + '</kbd>+<kbd>K</kbd><span>Command Palette</span></div>' + held.map(_shortcutRow).join('') + rows(s => s.chord[0] === '?')],
+      ['Global', held.map(_shortcutRow).join('') + rows(s => s.chord[0] === '?')],
     ].filter(([, html]) => html).map(([title, html]) => '<div class="kb-section-title">' + title + '</div>' + html).join('');
   }
 
