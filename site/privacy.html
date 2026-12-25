@@ -160,26 +160,27 @@
     <h2>Your chats and your work</h2>
     <ul>
       <li><strong>NICE chats.</strong> Your projects, chats, messages and memory notes stay in your browser's storage on your device. We don't keep a copy on our servers unless you turn on <em>Sync chats with your account</em> in Settings: then we keep one in your account, which only you can read, so your other devices have them. That copy includes the files you attach, the pictures NICE makes and the files you add to a project. Deleting your account always removes it.</li>
-      <li><strong>Code.</strong> Code works on folders on your own computer, in the desktop app. Its conversation lives in memory and goes when you close the folder or the app. The files it reads go to the model you chose, as part of your request.</li>
+      <li><strong>Code.</strong> Code works on folders on your own computer, in the desktop app. Its conversations stay on your computer, so you can open them again: what you wrote, what the model answered and part of what its commands printed. Delete one in Code, and it goes. The files it reads go to the model you chose, as part of your request.</li>
       <li><strong>Files you attach.</strong> They go to the model with that message, and the chat keeps them on your device, so a later question can be about them. They're in your account too only if you sync chats.</li>
       <li><strong>Themes you share.</strong> A theme you make stays on your device unless you share it to the library. Then we keep it in your account, with the name you type for its card, and look at it before anyone else can see it. If we accept it, the theme and that name are public: anyone can see them and add a copy, signed in or not. We never show your email address. To take it out, open it in the Theme Editor on the device you shared it from, or email us. Deleting your account takes it out too. Copies people have already added stay with them.</li>
     </ul>
 
     <h2>AI models</h2>
-    <p>When you send a message on one of La Forge's hosted models, it goes through our server to that model's provider: Google, Anthropic, OpenAI, xAI, Groq, DeepSeek, Moonshot AI or NVIDIA. Each provider handles it under its own terms and privacy policy.</p>
+    <p>When you send a message on one of La Forge's hosted models, it goes through our server to that model's provider: Google, Anthropic, OpenAI, xAI, Groq, DeepSeek, Moonshot AI or Mistral AI. If a model is down, La Forge can send the message to another provider's model instead, and tells you. The date and your time zone go with it, so the model gets hours right. Each provider handles it under its own terms and privacy policy.</p>
     <ul>
       <li>For every request we record the model, the number of tokens used and the cost. That lets us run billing and show you your usage. We don't store your messages or the replies.</li>
       <li>To check the quality of the models' replies, we may keep a short excerpt of a reply, without your account attached.</li>
-      <li><strong>Web search.</strong> When you turn on web search, the model searches with its provider's own search tool. When you link a page, our server fetches it so the model can read it.</li>
+      <li><strong>NICE and your other chats.</strong> To answer you, NICE can read your other chats. What it reads goes to the provider of the model NICE runs on.</li>
+      <li><strong>Web search.</strong> When you turn on web search, or when NICE looks something up for you, a model searches with its provider's own search tool. When you link a page, our server fetches it so the model can read it.</li>
       <li><strong>Connectors in chats.</strong> When you turn on a connected app in a chat, the model can use that app's tools for you. What they return from your account goes to the model's provider with the conversation, as your messages do. Anything that would send, create, change or delete something in the app waits for you to allow it.</li>
       <li><strong>Scheduled chats.</strong> We keep a chat you schedule in your account: its name, its message, its model, when it runs, your time zone and the connectors it may use. At those times our servers send the message to the model's provider, with what the connectors' tools return from your account, as a chat would, and keep the answer, what it cost and the tools it used for 90 days, so your devices can show it in its chat. A scheduled chat only reads: we never give it a tool that would send, create, change or delete something. When you delete it, we delete its runs.</li>
-      <li><strong>Read aloud.</strong> If you have La Forge read a reply aloud in NICE's own voice, your device makes the audio and the text goes nowhere. In the other themes, the text goes to ElevenLabs to make the audio. Where neither voice can be used, your browser's own speech reads it; some browsers use their maker's speech service for that.</li>
-      <li><strong>Dictation and voice.</strong> When you dictate into the prompt or talk to NICE in voice mode, your browser turns your speech into text. Some browsers, Chrome among them, send the audio to their maker's speech service to do that. In the iPhone, iPad and Android apps, the device's own speech recognition does it, and it may send the audio to Apple or Google. La Forge reads the microphone's level in the page, to draw the waveform and to notice you speaking, and doesn't record or keep the audio. Your device makes NICE's own voice: La Forge downloads its voice model once from Hugging Face, and what it says goes nowhere. In the other themes, the reply's text goes to ElevenLabs to make the audio, as with Read aloud.</li>
+      <li><strong>Read aloud.</strong> If you have La Forge read a reply aloud in NICE's own voice or Cyberpunk's, your device makes the audio and the text goes nowhere. In the other themes, the text goes to ElevenLabs to make the audio. Where neither voice can be used, your browser's own speech reads it; some browsers use their maker's speech service for that.</li>
+      <li><strong>Dictation and voice.</strong> When you dictate into the prompt or talk to NICE in voice mode, your browser turns your speech into text. Some browsers, Chrome among them, send the audio to their maker's speech service to do that. In the iPhone, iPad and Android apps, the device's own speech recognition does it, and it may send the audio to Apple or Google. In the desktop app, your computer does it: La Forge downloads what it needs once from Hugging Face and jsDelivr, and the audio goes nowhere. La Forge reads the microphone's level in the page, to draw the waveform and to notice you speaking, and doesn't record or keep the audio. Your device makes NICE's own voice and Cyberpunk's: La Forge downloads the voice model once from Hugging Face, and what they say goes nowhere. In the other themes, the reply's text goes to ElevenLabs to make the audio, as with Read aloud.</li>
       <li><strong>Your own API keys.</strong> In the desktop app, you can use models on your own keys. The app keeps those keys encrypted on your computer, and calls the provider directly. Those requests don't pass through our servers.</li>
     </ul>
 
     <h2>Helping improve La Forge</h2>
-    <p>This is off unless you turn it on. If you turn on <em>Help improve La Forge</em> in Settings, we keep copies of your requests and replies, with personal details removed where we can find them, to build better and cheaper models. Turn it off at any time in Settings, and we stop collecting.</p>
+    <p>We don't collect your requests and replies to build models. If you turned on <em>Help improve La Forge</em> while we offered it, we keep copies of them with your account, with email addresses, phone numbers and keys taken out where we find them. Turn it off in Settings, and we stop collecting.</p>
 
     <h2>Connected apps</h2>
     <p>You can connect apps such as Google, Microsoft 365, GitHub, Slack, Notion and others in Connectors. La Forge connects an app only after you approve it on that app's own consent screen. We store the access it grants so La Forge can act for you. We use that access only for what you or your agents ask La Forge to do. Disconnect an app in Connectors at any time, and we delete its access.</p>
@@ -192,12 +193,15 @@
     <p><strong>Google Limited Use.</strong> La Forge's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We use Google user data only to provide the features you use. We don't transfer it except to provide those features, for security or as the law requires. We don't use it for advertising. No person reads it unless you agree, it's needed for security or the law, or it has been aggregated and anonymized.</p>
 
     <h2>Payments</h2>
-    <p>Stripe processes your credit purchases. We never see or store your card number. We keep your plan, your credit balance and a record of each purchase, grant and refund.</p>
+    <p>Stripe processes your credit purchases. We never see or store your card number. We keep your credit balance and a record of each purchase, grant and refund.</p>
 
     <h2>What else we keep</h2>
     <ul>
-      <li><strong>Error reports.</strong> When the app hits an error, it sends us the error message, the page address and your browser's name and version, so we can fix it.</li>
+      <li><strong>Sign-ins.</strong> We record when you sign in, or open the app signed in, and delete each record after 90 days.</li>
+      <li><strong>Error reports.</strong> When the app hits an error, it sends us the error message, where in the app's code it happened, the page address, your browser's name and version and, if you're signed in, your account, so we can fix it. We delete each report after 30 days.</li>
       <li><strong>Notifications.</strong> If you allow notifications, your browser gives us an address to send them to.</li>
+      <li><strong>Remote.</strong> It passes messages between your phone and your computer through our server, sealed so that we can't read them.</li>
+      <li><strong>New versions.</strong> The desktop app asks GitHub whether there is one.</li>
       <li><strong>Settings on your device.</strong> Your theme, the models you switched on and similar choices stay in your browser's storage. If you turn off <em>Keep me signed in</em>, one cookie, gone when you close the browser, tells the app to sign you out.</li>
       <li><strong>Site analytics.</strong> We count visits with Cloudflare Web Analytics, which sets no cookies and doesn't track you across other sites.</li>
     </ul>
@@ -210,7 +214,7 @@
     </ul>
 
     <h2>Who handles it</h2>
-    <p>Supabase hosts accounts and their data in its US West region, encrypted in transit and at rest. Cloudflare serves the site and the app. Stripe handles payments. The AI providers above answer your messages, and ElevenLabs makes read-aloud audio. Each handles your data only to provide its part of La Forge.</p>
+    <p>Supabase hosts accounts and their data in its US West region, encrypted in transit and at rest. Cloudflare serves the site and the app. Stripe handles payments. The AI providers above answer your messages, and ElevenLabs makes read-aloud audio. Each handles your data to provide its part of La Forge. One says it may also use messages to improve its own products: Moonshot AI (Kimi).</p>
     <p>The app loads its fonts from Google Fonts. Google receives your internet address, your browser's name and version, and which fonts you load, but nothing from your account or your chats.</p>
 
     <h2>Deleting your data</h2>
@@ -220,7 +224,7 @@
     <p>La Forge is for people 13 and older, or older where the law sets a higher age. We don't knowingly collect personal data from children under that age. If you believe a child has made an account, email <a href="mailto:hello@laforgeos.com">hello@laforgeos.com</a> and we delete it.</p>
 
     <h2>Open source</h2>
-    <p>La Forge's app is open source under the Apache 2.0 license, so you can read exactly what it collects at <a href="https://github.com/LaForgeOS/laforge">github.com/LaForgeOS/laforge</a>. That repository doesn't yet include the server functions that call the AI providers and connected apps.</p>
+    <p>La Forge's app is open source under the Apache 2.0 license, so you can read exactly what it collects at <a href="https://github.com/LaForgeOS/laforge">github.com/LaForgeOS/laforge</a>. It doesn't include our server functions, which call the AI providers and connected apps.</p>
 
     <h2>Changes</h2>
     <p>When this policy changes, we update the date above, and we tell you in the app or by email if the change matters.</p>

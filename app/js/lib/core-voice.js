@@ -22,6 +22,8 @@
    the theme's own (the voice screen's list): that choice is free, and is
    kept per theme. A theme with a voice from a provider also names a
    `spare`, the on-device voice that speaks for it once credit has run out.
+   A provider's voice costs credit, so its price is said and taken first,
+   once (agree()). nice-tts is sent that price, and charges only at it.
 
    A browser will not start sound the user has not asked for. Safari, on a
    phone above all, counts a reply spoken seconds after the last tap as
@@ -152,6 +154,50 @@ const CoreVoice = (() => {
 
   const _local = (tv) => !!tv && tv.provider === 'phonon' && typeof LocalVoice !== 'undefined';
 
+  // The price taken for a provider's voice, kept on this device for the
+  // account. A higher one is asked about again.
+  const _price = (tv) => (typeof TokenConfig !== 'undefined' && TokenConfig.voicePrice(tv.model)) || 0;
+  const _priceKey = () => Utils.KEYS.voicePrice((State.get('user') || {}).id);
+  let _took = {};
+  function _taken(price) {
+    let was = _took[_priceKey()] || 0;
+    try { was = Math.max(was, Number(localStorage.getItem(_priceKey())) || 0); } catch { /* storage blocked */ }
+    return price > 0 && was + 1e-9 >= price;
+  }
+  function _take(price) {
+    _took[_priceKey()] = price;
+    try { localStorage.setItem(_priceKey(), String(price)); } catch { /* for as long as the page is open, then */ }
+  }
+  // Nobody to ask about a price: signed out, or no credit. The server says which.
+  const _cannotPay = () => !State.get('user') || (State.get('balance_read') === true && _credit() <= 0);
+
+  /**
+   * Say, the first time, what the voice in use costs, and ask if it may
+   * speak. Call it from the tap that asks for speech. Resolves to false when
+   * the question was closed with no answer: then nothing is to be said.
+   */
+  async function agree() {
+    const tv = getConfig(), price = tv && !_local(tv) ? _price(tv) : 0;
+    if (!price || _taken(price) || _noCredit() || _cannotPay() || typeof Confirm === 'undefined') return true;
+    const spare = _spare(tv);
+    const yes = await Confirm.ask({
+      title: `Use the ${tv.label || 'theme'} voice?`,
+      message: `It costs ${TokenConfig.voiceRate(tv.model)} from your credit. An answer of 300 characters is about ${Math.round(price * 30)}\u00a0cents.`,
+      confirm: 'Use it',
+      cancel: spare ? 'Use a free voice' : 'No',
+      dismissed: null,
+    });
+    if (yes) _take(price);
+    else if (yes === false && spare && typeof Conductor !== 'undefined') Conductor.setVoice(spare.voice);
+    return yes !== null;
+  }
+
+  /** The voice in use was picked with its price in view: nothing to ask. */
+  function agreed() {
+    const tv = getConfig();
+    if (tv && !_local(tv) && _price(tv)) _take(_price(tv));
+  }
+
   function isSpeaking() { return (!!_audio && !_audio.paused) || (typeof LocalVoice !== 'undefined' && LocalVoice.isSpeaking()); }
 
   // Detect the best available progressive-playback path for audio/mpeg.
@@ -218,10 +264,12 @@ const CoreVoice = (() => {
     if (!text || !tv) { skip('unavailable'); return; }
     // Made on this device: no server, no credit.
     if (_local(tv)) { stop(); return LocalVoice.speak(text, tv, opts); }
-    if (_noCredit()) {
+    // Its price not taken, it does not speak: the free stand-in does.
+    const price = _price(tv), taken = _taken(price);
+    if (_noCredit() || (!taken && !_cannotPay())) {
       const spare = _spare(tv);
       if (spare) { stop(); return LocalVoice.speak(text, spare, opts); }
-      skip('credit');
+      skip(_noCredit() ? 'credit' : 'unavailable');
       return;
     }
     const c = typeof SB !== 'undefined' ? SB.client : null;
@@ -263,23 +311,28 @@ const CoreVoice = (() => {
           'apikey': SB._key,
           ...(session ? { 'Authorization': 'Bearer ' + session.access_token } : {}),
         },
-        body: JSON.stringify({ text, provider: tv.provider, voice: tv.voice, speed: tv.speed, model: tv.model, voice_settings: tv.settings }),
+        body: JSON.stringify({ text, provider: tv.provider, voice: tv.voice, speed: tv.speed, model: tv.model, voice_settings: tv.settings, ...(taken ? { shown_rate: price } : {}) }),
       })]).finally(() => clearTimeout(late));
 
       // 402: not enough credit for this clip. Said once; no more are asked
       // for. Where a voice can be made on the device, this reply and the
       // ones after it are spoken in the theme's free stand-in.
       if (res.status === 402) {
-        _refusedAt = _credit();
+        let why = null;
+        try { why = await res.json(); } catch { /* no reason given */ }
+        const dearer = !!why && why.code === 'price_changed';
+        // More than was said, now: asked about again the next time.
+        if (dearer) TokenConfig.raiseVoice(tv.model, why.rate);
+        else _refusedAt = _credit();
         const spare = _spare(tv);
-        if (typeof Notify !== 'undefined' && Notify.send) {
+        if (!dearer && typeof Notify !== 'undefined' && Notify.send) {
           const said = spare
             ? 'Replies are spoken in a free voice for now. Add credit on the Credit page to hear this theme\'s own.'
             : 'Add credit on the Credit page to hear replies.';
           Notify.send({ title: 'Not enough credit for voice', type: 'system',
             message: typeof Subscription !== 'undefined' && Subscription.creditPage ? Subscription.creditPage(said) : said });
         }
-        if (!spare) { fail('credit'); return; }
+        if (!spare) { fail(dearer ? 'unavailable' : 'credit'); return; }
         if (_abort !== abortCtrl) return;
         // The clip that never came is put away; LocalVoice has the hooks now.
         _cleanup();
@@ -469,7 +522,7 @@ const CoreVoice = (() => {
   function canChoose() { return !!themeVoice() && _canLocal(); }
 
   // For tests: as if the page had just loaded.
-  function _reset() { stop(); _player = null; _primed = false; _refusedAt = null; }
+  function _reset() { stop(); _player = null; _primed = false; _refusedAt = null; _took = {}; }
 
-  return { getConfig, themeVoice, ownVoice, canSpeak, isLocal, canChoose, isSpeaking, speak, stop, prime, _reset };
+  return { getConfig, themeVoice, ownVoice, canSpeak, isLocal, canChoose, isSpeaking, agree, agreed, speak, stop, prime, _reset };
 })();

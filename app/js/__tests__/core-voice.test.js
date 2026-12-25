@@ -12,7 +12,9 @@
  *   - a clip that ends is forgotten by the element it played through,
  *   - a clip asked for while another is on its way is the one that plays,
  *   - a clip that breaks off part-way is heard as far as it came, and the
- *     caller is told; one cut off by stop() leaves no error behind.
+ *     caller is told; one cut off by stop() leaves no error behind,
+ *   - a voice that costs credit speaks only at a price that was said and
+ *     taken, once; until then, and for whoever says no, a free one does.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -36,6 +38,8 @@ class FakeAudio {
 
 beforeEach(() => {
   CoreVoice._reset();
+  State.set('user', { id: 'u1' });
+  localStorage.setItem(Utils.KEYS.voicePrice('u1'), '0.08'); // its price was said, and taken
   made = []; plays = [];
   playResult = () => Promise.resolve();
   real = { Audio: globalThis.Audio, fetch: globalThis.fetch, Theme: globalThis.Theme, create: URL.createObjectURL, revoke: URL.revokeObjectURL };
@@ -250,5 +254,125 @@ describe('CoreVoice clips that arrive as they play', () => {
       await new Promise(r => setTimeout(r, 10));
       expect(loose).not.toHaveBeenCalled();
     } finally { process.off('unhandledRejection', loose); }
+  });
+});
+
+describe('CoreVoice and what a voice costs', () => {
+  const KEY = Utils.KEYS.voicePrice('u1');
+  const sent = () => fetch.mock.calls.map(c => JSON.parse(c[1].body));
+  let voice, answer, picked;
+  beforeEach(() => {
+    localStorage.removeItem(KEY);
+    voice = { ...HAL, spare: 'Miles' };
+    picked = '';
+    globalThis.Theme.getTheme = () => ({ id: 'hal-9000', voice });
+    globalThis.Conductor = { voiceChoice: () => picked, setVoice: vi.fn((v) => { picked = v; }) };
+    globalThis.LocalVoice = { ...globalThis.LocalVoice, supported: () => true, speak: vi.fn() };
+    globalThis.Confirm = { ask: vi.fn(async () => answer) };
+    answer = true;
+  });
+  afterEach(() => { delete globalThis.Conductor; delete globalThis.Confirm; });
+
+  it('says its price and asks before the first one speaks, then sends that price with each', async () => {
+    expect(await CoreVoice.agree()).toBe(true);
+    expect(Confirm.ask).toHaveBeenCalledWith({
+      title: 'Use the HAL 9000 voice?',
+      message: 'It costs $0.08 per 1,000 characters from your credit. An answer of 300 characters is about 2\u00a0cents.',
+      confirm: 'Use it', cancel: 'Use a free voice', dismissed: null,
+    });
+    CoreVoice.speak('One.'); await flush();
+    expect(sent().map(b => b.shown_rate)).toEqual([0.08]);
+    // Once: not the next time, nor once the page has loaded again.
+    CoreVoice._reset();
+    expect(await CoreVoice.agree()).toBe(true);
+    expect(Confirm.ask).toHaveBeenCalledTimes(1);
+    // A dearer one is another price, and so is any for another account.
+    voice = { ...voice, model: 'eleven_v3', label: 'Dwight' };
+    await CoreVoice.agree();
+    expect(Confirm.ask.mock.calls[1][0].message).toBe('It costs $0.16 per 1,000 characters from your credit. An answer of 300 characters is about 5\u00a0cents.');
+    voice = { ...voice, model: 'eleven_flash_v2_5' };
+    await CoreVoice.agree();
+    expect(Confirm.ask).toHaveBeenCalledTimes(2);
+    State.set('user', { id: 'u2' });
+    await CoreVoice.agree();
+    expect(Confirm.ask).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes the free voice from then on for whoever asks for it', async () => {
+    answer = false;
+    expect(await CoreVoice.agree()).toBe(true);
+    expect(Conductor.setVoice).toHaveBeenCalledWith('Miles');
+    CoreVoice.speak('One.'); await flush();
+    expect(LocalVoice.speak).toHaveBeenCalledWith('One.', expect.objectContaining({ provider: 'phonon', voice: 'Miles' }), undefined);
+    expect(await CoreVoice.agree()).toBe(true);
+    expect(Confirm.ask).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('says nothing after a question closed with no answer, and asks again', async () => {
+    answer = null;
+    expect(await CoreVoice.agree()).toBe(false);
+    expect(await CoreVoice.agree()).toBe(false);
+    expect(Confirm.ask).toHaveBeenCalledTimes(2);
+    expect(Conductor.setVoice).not.toHaveBeenCalled();
+  });
+
+  it('is not used where nobody was asked: a free one speaks, or none', async () => {
+    CoreVoice.speak('One.'); await flush();
+    expect(LocalVoice.speak).toHaveBeenCalledWith('One.', { provider: 'phonon', voice: 'Miles', speed: 1 }, undefined);
+    LocalVoice.supported = () => false;
+    const onError = vi.fn(), onEnd = vi.fn();
+    CoreVoice.speak('Two.', { onError, onEnd }); await flush();
+    expect(onError).toHaveBeenCalledWith('unavailable');
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('needs no question once it was picked with its price beside it', async () => {
+    CoreVoice.agreed();
+    expect(await CoreVoice.agree()).toBe(true);
+    expect(Confirm.ask).not.toHaveBeenCalled();
+    expect(localStorage.getItem(KEY)).toBe('0.08');
+  });
+
+  it('asks nobody who has a free voice, no account or no credit', async () => {
+    voice = { provider: 'phonon', voice: 'Delia', speed: 1 };
+    await CoreVoice.agree();
+    CoreVoice.agreed();
+    expect(localStorage.getItem(KEY)).toBeNull();
+    voice = HAL;
+    State.set('user', null);
+    await CoreVoice.agree();
+    State.set('user', { id: 'u1' });
+    State.set('balance_read', true);
+    State.set('token_balance', { balance_micros: 0, held_micros: 0 });
+    await CoreVoice.agree();
+    expect(Confirm.ask).not.toHaveBeenCalled();
+    // The server is asked, and says there is no credit; no price goes with it.
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 402, json: async () => ({ code: 'insufficient_credit' }) }));
+    CoreVoice.speak('One.'); await flush();
+    expect(sent()[0]).not.toHaveProperty('shown_rate');
+    expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Not enough credit for voice' }));
+    // With credit whose amount could not be read, it asks.
+    State.set('balance_read', false);
+    State.set('token_balance', null);
+    CoreVoice._reset();
+    await CoreVoice.agree();
+    expect(Confirm.ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again when the server says it costs more now', async () => {
+    State.set('balance_read', true);
+    State.set('token_balance', { balance_micros: 5_000_000, held_micros: 0 });
+    await CoreVoice.agree();
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 402, json: async () => ({ code: 'price_changed', rate: 0.1 }) }));
+    CoreVoice.speak('One.'); await flush();
+    expect(LocalVoice.speak).toHaveBeenCalledTimes(1);
+    expect(Notify.send).not.toHaveBeenCalled();
+    await CoreVoice.agree();
+    expect(Confirm.ask.mock.calls.at(-1)[0].message).toMatch(/^It costs \$0\.10 per 1,000 characters/);
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, blob: async () => ({}) }));
+    CoreVoice.speak('Two.'); await flush();
+    expect(sent()[0].shown_rate).toBe(0.1);
   });
 });

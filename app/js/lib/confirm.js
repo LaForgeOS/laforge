@@ -12,6 +12,10 @@
    or Enter meant for the message answers nothing.
 
    cancel: '' leaves one button, for something to be told, not asked.
+
+   dismissed: what Escape, a click outside and leaving the page answer, where
+   that is not the same as pressing the second button.
+
    One is asked at a time: the next waits until the first has its answer.
 ═══════════════════════════════════════════════════════════════════ */
 
@@ -25,13 +29,13 @@ const Confirm = (() => {
     const here = location.hash;
     return new Promise((resolve) => _waiting.push(() => {
       // One about a page that is gone by now is not asked any more.
-      if (!opts.unasked && location.hash !== here) { resolve(false); _next(); }
+      if (!opts.unasked && location.hash !== here) { resolve(opts.dismissed === undefined ? false : opts.dismissed); _next(); }
       else resolve(_show(opts, true));
     }));
   }
   const _next = () => { const show = _waiting.shift(); if (show) show(); };
 
-  function _show({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false, unasked = false } = {}, waited = false) {
+  function _show({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false, unasked = false, dismissed = false } = {}, waited = false) {
     const back = document.activeElement;
     const shown = Date.now();
     const overlay = document.createElement('div');
@@ -58,8 +62,8 @@ const Confirm = (() => {
         document.removeEventListener('keydown', onKey, true);
         stay();
         if (_open === overlay) _open = null;
-        if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
-        resolve(!!yes);
+        if (back && back.isConnected && back.focus) back.focus({ preventScroll: true, focusVisible: Utils.byKey() });
+        resolve(yes);
         if (!_open) _next();
       };
       // Come right after another, it lies where that one was answered: the
@@ -68,7 +72,7 @@ const Confirm = (() => {
       const box = overlay.querySelector('.confirm-box');
       const buttons = () => [...overlay.querySelectorAll('[data-answer]')];
       const onKey = (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!tooSoon()) finish(false); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!tooSoon()) finish(dismissed); }
         else if (e.key === 'Tab') {
           // Focus stays inside the box.
           const [first, last] = [buttons()[0], buttons().at(-1)];
@@ -80,11 +84,11 @@ const Confirm = (() => {
         if (tooSoon()) return;
         const b = e.target.closest('[data-answer]');
         if (b) finish(b.dataset.answer === 'yes');
-        else if (e.target === overlay) finish(false);
+        else if (e.target === overlay) finish(dismissed);
       });
       document.addEventListener('keydown', onKey, true);
       // One that came up by itself is about a chat, wherever the reader is.
-      const stay = unasked ? () => {} : Utils.onLeave(() => finish(false));
+      const stay = unasked ? () => {} : Utils.onLeave(() => finish(dismissed));
       _open = overlay;
       if (unasked) { box.tabIndex = -1; box.focus(); return; }
       // A destructive answer is never the one Enter lands on by default.

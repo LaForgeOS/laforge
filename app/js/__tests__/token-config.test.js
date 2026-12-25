@@ -44,7 +44,9 @@ describe('TokenConfig — prices by real tokens', () => {
     expect(TokenConfig.MARKUP).toBe(2);
     for (const [id, m] of Object.entries(TokenConfig.MODELS)) {
       if (m.tier === 'free') continue;
-      expect(TokenConfig.rateFor(id), id).toEqual({ input: m.pricing.input * 2, output: m.pricing.output * 2 });
+      const { long, ...rate } = TokenConfig.rateFor(id);
+      expect(rate, id).toEqual({ input: m.pricing.input * 2, output: m.pricing.output * 2 });
+      expect(long, id).toEqual(m.pricing.long && { over: m.pricing.long.over, input: m.pricing.long.input * 2, output: m.pricing.long.output * 2 });
     }
     expect(TokenConfig.rateFor('claude-4-7-opus')).toEqual({ input: 8, output: 40 });
   });
@@ -53,13 +55,29 @@ describe('TokenConfig — prices by real tokens', () => {
     // $8 / $40 per 1M is 8 and 40 micros a token.
     expect(TokenConfig.costMicros('claude-4-7-opus', 1000, 1000)).toBe(48_000);
     expect(TokenConfig.costMicros('claude-4-7-opus', 1e6, 0)).toBe(8_000_000);
-    expect(TokenConfig.costMicros('nemotron-3-super', 1, 0)).toBe(1); // 0.18 micros rounds up
+    expect(TokenConfig.costMicros('gpt-5-mini', 1, 0)).toBe(1); // 0.20 micros rounds up
     expect(TokenConfig.costMicros('claude-4-7-opus', -5, undefined)).toBe(0);
+  });
+
+  // The makers' own steps, as nice-ai charges them (its LONG_PRICING).
+  it('costs a very long message its higher rate, all of it, and says so', () => {
+    const says = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, TokenConfig.longRate(id)]).filter(([, l]) => l));
+    expect(says).toEqual({
+      'claude-5-5-haiku': '$1 / $5 over 100K tokens', 'grok-4-3': '$8 / $24 over 200K tokens',
+      'gpt-5-mini': '$0.40 / $1.50 over 272K tokens', 'gpt-6-1-terra': '$4 / $15 over 272K tokens',
+      'openai-o3': '$8 / $30 over 272K tokens', 'gpt-5-4-pro': '$32 / $120 over 272K tokens',
+    });
+    expect(TokenConfig.costMicros('claude-5-5-haiku', 100_000, 1000)).toBe(21_000);
+    expect(TokenConfig.costMicros('claude-5-5-haiku', 100_001, 1000)).toBe(105_001);
+    expect(TokenConfig.costMicros('grok-4-3', 200_000, 1000)).toBe(1_624_000);
+    // Before it goes, too: 360,000 characters are 120,000 tokens, and 150,000 with the margin.
+    const long = TokenConfig.estimateMicros('claude-5-5-haiku', [{ role: 'user', content: 'x'.repeat(360_000 - 150) }]);
+    expect(long).toBe(150_000 + 1000 * 5);
   });
 
   it('names the rate per 1M tokens', () => {
     expect(TokenConfig.rateLabel('claude-4-6-sonnet')).toBe('$4 in · $20 out per 1M tokens');
-    expect(TokenConfig.rateLabel('nemotron-3-super')).toBe('$0.18 in · $0.90 out per 1M tokens');
+    expect(TokenConfig.rateLabel('gpt-oss-120b')).toBe('$0.66 in · $1.42 out per 1M tokens');
   });
 
   it('prices a short message at 100 tokens in and 300 out', () => {
@@ -123,16 +141,20 @@ describe('TokenConfig — prices by real tokens', () => {
 
   // A page left open, or an app not updated, when a model got dearer.
   it('shows the price nice-ai says a model has now, once it says a higher one', () => {
-    TokenConfig.raiseRate('kimi-k2-6', { input: 4, output: 20 });
-    expect(TokenConfig.rateFor('kimi-k2-6')).toEqual({ input: 4, output: 20 });
-    expect(TokenConfig.ratePair('kimi-k2-6')).toBe('$4 / $20');
-    expect(TokenConfig.costMicros('kimi-k2-6', 1000, 1000)).toBe(24_000);
+    TokenConfig.raiseRate('kimi-k2-6', { input: 6, output: 30 });
+    expect(TokenConfig.rateFor('kimi-k2-6')).toEqual({ input: 6, output: 30 });
+    expect(TokenConfig.ratePair('kimi-k2-6')).toBe('$6 / $30');
+    expect(TokenConfig.costMicros('kimi-k2-6', 1000, 1000)).toBe(36_000);
     // Nothing that is no price, and none for a free model.
     TokenConfig.raiseRate('grok-4-3', { input: 'x' });
     TokenConfig.raiseRate('grok-4-3', null);
     TokenConfig.raiseRate('gemma-4-31b', { input: 4, output: 20 });
-    expect([TokenConfig.rateFor('grok-4-3'), TokenConfig.rateFor('gemma-4-31b')]).toEqual([{ input: 4, output: 12 }, null]);
-    TokenConfig.raiseRate('kimi-k2-6', { input: 0.48, output: 16.8 });
+    expect([TokenConfig.ratePair('grok-4-3'), TokenConfig.rateFor('gemma-4-31b')]).toEqual(['$4 / $12', null]);
+    TokenConfig.raiseRate('kimi-k2-6', { input: 4, output: 20 });
+    // The price of a very long message goes up with it.
+    TokenConfig.raiseRate('grok-4-3', { input: 5, output: 12, long: { over: 100_000, input: 10, output: 24 } });
+    expect([TokenConfig.ratePair('grok-4-3'), TokenConfig.longRate('grok-4-3')]).toEqual(['$5 / $12', '$10 / $24 over 100K tokens']);
+    TokenConfig.raiseRate('grok-4-3', { input: 4, output: 12, long: { over: 199_999, input: 8, output: 24 } });
   });
 
   it('shows an estimate above 5 cents', () => {
@@ -305,6 +327,21 @@ describe('text tokens beside dollars', () => {
     ];
     expect(TokenConfig.summarizeUsage(rows)).toEqual({ tokensIn: 1156, tokensOut: 75, micros: 1_300, replies: 3, lastModel: 'deepseek-v4-flash' });
     expect(TokenConfig.summarizeUsage(null)).toEqual({ tokensIn: 0, tokensOut: 0, micros: 0, replies: 0, lastModel: null });
+  });
+
+  it('knows a voice: its price by the characters, and no reply', () => {
+    // Twice what ElevenLabs asks: $0.04 and $0.08 (nice-tts's PER_1000).
+    expect(['eleven_flash_v2_5', 'eleven_v3', 'gpt-5-mini', 'toString', undefined].map(TokenConfig.voiceRate)).toEqual(['$0.08 per 1,000 characters', '$0.16 per 1,000 characters', null, null, null]);
+    expect(['eleven_flash_v2_5', 'eleven_v3', 'gpt-5-mini'].map(TokenConfig.voicePrice)).toEqual([0.08, 0.16, null]);
+    const rows = [{ type: 'charge', model: 'eleven_v3', amount_micros: -48_000 }, { type: 'charge', model: 'grok-4-3', amount_micros: -2_000, tokens_in: 100, tokens_out: 100 }];
+    expect(TokenConfig.summarizeUsage(rows)).toEqual({ tokensIn: 100, tokensOut: 100, micros: 50_000, replies: 1, lastModel: 'grok-4-3' });
+  });
+
+  it('shows what a voice costs now, where the server says it is more', () => {
+    TokenConfig.raiseVoice('eleven_multilingual_v2', 0.2);
+    expect(TokenConfig.voiceRate('eleven_multilingual_v2')).toBe('$0.20 per 1,000 characters');
+    for (const [model, price] of [['eleven_multilingual_v2', 0.1], ['eleven_multilingual_v2', 'dear'], ['gpt-5-mini', 1]]) TokenConfig.raiseVoice(model, price);
+    expect([TokenConfig.voicePrice('eleven_multilingual_v2'), TokenConfig.voicePrice('gpt-5-mini')]).toEqual([0.2, null]);
   });
 
   it('says about how many tokens credit buys at a 3:1 mix of input to output', () => {

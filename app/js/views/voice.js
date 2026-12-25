@@ -225,6 +225,13 @@ const VoiceView = (() => {
   // the reply stays on screen.
   async function _ready() {
     const run = _run;
+    // A voice that costs credit says its price first, once. Closed with no
+    // answer, the conversation waits for Start.
+    if (typeof CoreVoice !== 'undefined' && CoreVoice.agree && !CoreVoice.isLocal() && !(await CoreVoice.agree())) {
+      if (_run === run) { _showStart(true); _mark('ready'); }
+      return false;
+    }
+    if (_run !== run) return false;
     if (VoiceEngine.hearsLocally && VoiceEngine.hearsLocally() && typeof LocalHearing !== 'undefined' && !LocalHearing.loaded()) {
       _say('Getting ready to hear you…');
       try {
@@ -419,11 +426,12 @@ const VoiceView = (() => {
     }
     const now = _voiceNow();
     const own = CoreVoice.ownVoice();
+    const rate = own && !own.free && typeof TokenConfig !== 'undefined' && TokenConfig.voiceRate && TokenConfig.voiceRate(own.model);
     const all = LocalVoice.voices();
     const groups = [...new Set(all.map(_groupOf))];
     const ownHtml = own ? `<div class="voice-picker-grid"><button type="button" class="voice-option" data-own aria-pressed="${now ? 'false' : 'true'}"><strong>${_esc(own.label || name)}</strong><span>${_esc(own.free
       ? `The voice made for ${name}. Free, made on this device.`
-      : `The voice made for ${name}. It uses credit.`)}</span></button></div>
+      : rate ? `From your credit, ${rate}.` : `The voice made for ${name}. It uses credit.`)}</span></button></div>
         <p class="voice-picker-note">Or one of these. They are free, and made on this device.</p>` : '';
     panel.innerHTML = `${head}
         <div class="voice-picker-list">${ownHtml}${groups.map(g => `<h3>${_esc(g)}</h3><div class="voice-picker-grid">${all.filter(v => _groupOf(v) === g).map(v =>
@@ -472,8 +480,10 @@ const VoiceView = (() => {
       _paintPick();
     };
     if (b.hasAttribute('data-own')) {
-      // Back to the character's own voice. One from a provider is not played here: it costs credit.
+      // Back to the character's own voice. One from a provider is not played
+      // here: it costs credit, at the price on its button.
       Conductor.setVoice('');
+      if (CoreVoice.agreed) CoreVoice.agreed();
       mark();
       if (own && own.free) { LocalVoice.speak(SAMPLE(), own, {}); _say('Pick a voice to hear it.'); }
       else { LocalVoice.stop(); _say(`${_ownLabel()} uses credit, so it is not played here.`); }

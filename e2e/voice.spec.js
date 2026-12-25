@@ -16,10 +16,14 @@ import { SIZES, onlyAt } from './devices.js';
  *   - on a phone, the centerpiece goes with the page when the menu slides it,
  *   - on a phone on its side, the controls are still on screen,
  *   - a click or a tap on Voice frames nothing, a key frames the stage,
+ *   - a voice that costs credit says its price before the conversation
+ *     starts: once, and again only for a dearer one,
  *   - nothing on the page throws.
  */
 
 const THEMES = ['nice', 'nice-dark', 'hal-9000', 'jarvis', 'lcars', 'grid', 'matrix', 'cyberpunk', 'rx-78-2', '16bit', 'office', 'office-dark'];
+// Where, in that order, the price is a new one: the first voice from credit, and the first dearer one.
+const ASKS = { 'hal-9000': '$0.08', '16bit': '$0.16' };
 async function openVoice(page) {
   // The stand-in user is not a real account: nothing goes to the server for it.
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -100,6 +104,10 @@ for (const [size, device] of Object.entries(SIZES)) {
       for (const theme of THEMES) {
         await go(page, '#/', theme);
         await go(page, '#/voice');
+        if (ASKS[theme]) {
+          await expect(page.locator('#confirm-msg')).toContainText(`It costs ${ASKS[theme]} per 1,000 characters`);
+          await page.getByRole('button', { name: 'Use it', exact: true }).click();
+        }
         await expect(page.locator('.voice-view')).toHaveAttribute('data-state', 'listening');
         await entered(page);
         const listening = await look(page);
@@ -166,6 +174,7 @@ test.describe('voice screen, a phone on its side', () => {
   test('keeps its words and controls on screen, whole', async ({ page }) => {
     onlyAt('phone');
     await openVoice(page);
+    await page.evaluate(() => localStorage.setItem(Utils.KEYS.voicePrice('voice-e2e'), '0.16')); // its price was said, and taken
     for (const viewport of [{ width: 923, height: 411 }, { width: 844, height: 390 }, { width: 667, height: 320 }]) {
       await page.setViewportSize(viewport);
       for (const theme of ['nice-dark', '16bit', 'jarvis']) {

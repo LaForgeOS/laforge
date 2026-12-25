@@ -1753,7 +1753,7 @@ describe('NiceChatView web search', () => {
   });
 
   it('a model that can\'t search answers from what it knows, and says so', async () => {
-    const c = ChatStore.createChat({ model: 'nemotron-3-super' });
+    const c = ChatStore.createChat({ model: 'mistral-small-4' });
     ChatStore.setChatBrowse(c.id, true);
     mount('/chat/' + c.id, { id: c.id });
     expect(el.querySelector('#nc-browse').title).toContain('can\'t search');
@@ -3717,13 +3717,6 @@ describe('NiceChatView, the conductor (#/nice)', () => {
       expect(t.allowed()).toBe(true);
     });
 
-    it('are the only thing asked about: NICE goes on messaging and starting chats', async () => {
-      const t = await turn('read_chat', 'send_to_chat', { chat_id: 'x', message: 'Hi' }, false);
-      await ask('Ask the other chat');
-      expect(t.ask).not.toHaveBeenCalled();
-      expect(t.allowed()).toBe(true);
-    });
-
     // A file goes to the model again with each question after its own.
     it('are asked about while an earlier file or page still goes with the question', async () => {
       const t = await turn(null, 'remember', { text: 'Pays by wire' }, false);
@@ -3750,6 +3743,115 @@ describe('NiceChatView, the conductor (#/nice)', () => {
       await NiceChatView.voiceTurn('What did I say about tea?');
       expect(t.ask).not.toHaveBeenCalled();
       expect(t.allowed().refuse).toMatch(/ask/);
+    });
+  });
+
+  // A message makes another chat's model answer, at a cost, so text NICE read
+  // must not send one by itself.
+  describe('messages to other chats', () => {
+    /** NICE's answers, each a list of [tool, input]. `went` says for each call
+        whether it went, or that NICE has to ask aloud. */
+    const play = (turns, answer = true) => {
+      globalThis.ToolRegistry = { register: () => {} };
+      const ask = vi.fn(async () => answer), real = AgentExecutor.converse, went = [];
+      globalThis.Confirm = { ask };
+      onTestFinished(() => { delete globalThis.Confirm; AgentExecutor.converse = real; });
+      const run = { send_to_chat: Conductor.sendToChat, start_chat: Conductor.startChat };
+      AgentExecutor.converse = (blueprint, opts) => ({
+        send: async () => {
+          if (!opts.onApprovalNeeded) return { text: 'Fine.', done: true }; // the other chat's model
+          for (const [tool, input = {}] of turns.shift() || []) {
+            const ok = await opts.onApprovalNeeded({ tool, input });
+            if (ok === true && run[tool]) await run[tool](input);
+            opts.onStep({ action: tool, actionInput: input, observation: ok === true ? '{}' : 'Action blocked — user declined approval.' });
+            went.push(ok && ok.refuse ? 'aloud' : ok);
+          }
+          return { text: 'Done.', done: true };
+        },
+      });
+      mount('/nice');
+      return { ask, went };
+    };
+    const say = async (text) => { type(text); send(); await settle(); await settle(); };
+    const milk = () => ChatStore.createChat({ model: 'grok-4-3', title: 'Milk' });
+    const to = (c, message = 'Which milk?') => ['send_to_chat', { chat_id: c.id, message }];
+    const READ = ['read_chat'];
+
+    it('go at once when only the user has spoken, and after a look at the list', async () => {
+      const c = milk();
+      const t = play([[['list_projects_and_chats'], to(c)]], false);
+      await say('Ask Milk which milk');
+      expect(t.ask).not.toHaveBeenCalled();
+      expect(ChatStore.messages(c.id).map(m => m.text)).toEqual(['Which milk?', 'Fine.']);
+    });
+
+    it('are asked about once it has read something: where to, what, and that it costs', async () => {
+      const c = milk();
+      const t = play([[READ, to(c, 'Which\n\nmilk?')]], false);
+      await say('Sum up my chats');
+      expect(t.ask).toHaveBeenCalledTimes(1);
+      expect(t.ask.mock.calls[0][0]).toEqual({
+        title: 'Let NICE write in another chat?', message: 'To Grok 4.3 in "Milk", whose answer uses your credit\n\nWhich milk?',
+        confirm: 'Send it', cancel: 'No', unasked: true,
+      });
+      expect(t.went).toEqual([true, false]);
+      expect(ChatStore.messages(c.id)).toHaveLength(0);
+      expect(ChatStore.messages(ChatStore.conductorChat().id)[1].steps.at(-1).title).toBe('Asked Grok 4.3 in "Milk" (not done)');
+    });
+
+    it('are asked about for a new chat too, with how long a cut message is', async () => {
+      const t = play([[READ, ['start_chat', { message: 'x'.repeat(1500), model: 'grok-4-3' }]]], false);
+      await say('Sum up my chats');
+      const q = t.ask.mock.calls[0][0];
+      expect(q).toMatchObject({ title: 'Let NICE start a chat?', confirm: 'Start it' });
+      expect(q.message).toBe('With Grok 4.3, whose answer uses your credit\n\n' + 'x'.repeat(600) + '… (1,500 characters in all)');
+      expect(ChatStore.chats().filter(c => !c.conductor)).toHaveLength(0);
+    });
+
+    it('say nothing of credit where the answer is free', async () => {
+      const c = milk(), was = globalThis.TokenConfig;
+      globalThis.TokenConfig = { ...was, isFreeModel: () => true };
+      onTestFinished(() => { globalThis.TokenConfig = was; });
+      const t = play([[READ, to(c)]], false);
+      await say('Sum up my chats');
+      expect(t.ask.mock.calls[0][0].message).toBe('To Grok 4.3 in "Milk"\n\nWhich milk?');
+    });
+
+    it('are asked about once for each chat in an answer, and for every new chat', async () => {
+      const c = milk(), d = milk(), start = ['start_chat', { message: 'Hi', model: 'grok-4-3' }];
+      const t = play([[READ, to(c), to(c), to(d), start, start], [READ, to(c)]]);
+      await say('Compare the two');
+      expect(t.ask).toHaveBeenCalledTimes(4);
+      await say('And again');
+      expect(t.ask).toHaveBeenCalledTimes(5);
+    });
+
+    it('go on in a chat it wrote in before it had read anything', async () => {
+      const c = milk(), d = milk();
+      const t = play([[to(c), to(c), to(d)]], false);
+      await say('Let the two talk');
+      expect(t.went).toEqual([true, true, false]); // the first answer is something it read
+      expect(t.ask).toHaveBeenCalledTimes(1);
+    });
+
+    it('are asked about aloud on the voice screen, and go after a yes though it reads again', async () => {
+      const c = milk(), d = milk(), start = ['start_chat', { message: 'Hi', model: 'grok-4-3' }];
+      const t = play([[READ, to(c)], [READ, to(c), to(d)], [READ, to(c)], [READ, start], [READ, start, start]]);
+      const aloud = async (text) => { t.went.length = 0; await NiceChatView.voiceTurn(text); return t.went.slice(1); };
+      expect(await aloud('What about milk?')).toEqual(['aloud']);
+      expect(await aloud('Yes')).toEqual([true, 'aloud']);
+      expect(await aloud('No, leave it')).toEqual(['aloud']); // the yes was for that one answer
+      expect(await aloud('Ask Grok')).toEqual(['aloud']);
+      expect(await aloud('Yes')).toEqual([true, 'aloud']);
+      expect(t.ask).not.toHaveBeenCalled();
+    });
+
+    it('need no question when nothing would go: the tool says what is wrong', async () => {
+      const c = milk();
+      const t = play([[READ, ['send_to_chat', { chat_id: 'gone', message: 'Hi' }], to(c, '  '), ['start_chat', { message: 'Hi', model: 'nobody' }]]], false);
+      await say('Sum up my chats');
+      expect(t.ask).not.toHaveBeenCalled();
+      expect(t.went).toEqual([true, true, true, true]);
     });
   });
 
@@ -4516,18 +4618,45 @@ describe('NiceChatView, temporary chats and read aloud', () => {
 
     it('says a character voice comes from credit, offers nothing while a reply is on its way, and stops on leaving', async () => {
       CoreVoice.isLocal = () => false;
-      CoreVoice.getConfig = () => ({ provider: 'elevenlabs', label: 'HAL 9000' });
+      CoreVoice.getConfig = () => ({ provider: 'elevenlabs', model: 'eleven_flash_v2_5', label: 'HAL 9000' });
       const c = ChatStore.createChat();
       ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
       const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Good afternoon.' });
       const pending = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending' });
       mount('/chat/' + c.id, { id: c.id });
       const btn = el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
-      expect(btn.title).toBe('Read aloud in the HAL 9000 voice, from your credit');
+      expect(btn.title).toBe('Read aloud in the HAL 9000 voice, $0.08 per 1,000 characters from your credit');
       expect(el.querySelector(`.nc-msg-assistant[data-id="${pending.id}"] [data-act="speak"]`)).toBeNull();
       btn.click();
       mocks.Router.navigate('#/');
       expect(CoreVoice.stop).toHaveBeenCalled();
+    });
+
+    it('asks about the price of a character voice first, and reads nothing when that is closed or the chat was left', async () => {
+      CoreVoice.isLocal = () => false;
+      CoreVoice.getConfig = () => ({ provider: 'elevenlabs', model: 'eleven_flash_v2_5', label: 'HAL 9000' });
+      let reply;
+      CoreVoice.agree = vi.fn(() => new Promise(r => { reply = r; }));
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Good afternoon.' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = () => el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      btn().click();
+      expect(CoreVoice.prime).toHaveBeenCalled(); // at the tap itself: later is too late for a phone
+      expect(btn().textContent).toBe('Read aloud');
+      reply(false); await settle();
+      expect(CoreVoice.speak).not.toHaveBeenCalled();
+      btn().click(); reply(true); await settle();
+      expect(spoken).toEqual(['Good afternoon.']);
+      expect(btn().textContent).toBe('Stop reading');
+      btn().click();
+      btn().click();
+      const at = window.location.hash;
+      window.location.hash = '#/elsewhere';
+      onTestFinished(() => { window.location.hash = at; });
+      reply(true); await settle();
+      expect(spoken).toHaveLength(1);
     });
   });
 });
@@ -4689,7 +4818,7 @@ describe('NiceChatView, connectors', () => {
     const pdf = (pages) => new File(['%PDF-1.4\n' + Array.from({ length: pages }, (_, i) => `${i + 3} 0 obj\n<< /Type /Page >>\nendobj\n`).join('')], 'report.pdf', { type: 'application/pdf' });
     mount('/');
     // On a cheap model it costs little: no question.
-    await addFile(pdf(60));
+    await addFile(pdf(20));
     type('Sum this up');
     send();
     await settle();
