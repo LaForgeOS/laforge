@@ -4194,6 +4194,41 @@ describe('CodeView attachments', () => {
     expect(send.mock.calls[1]).toEqual(['again']);
   });
 
+  it('takes a text file by what is in it when its name does not say', async () => {
+    const { el, send } = await ready();
+    await pick(el, [file('Dockerfile', '', 'FROM node:24'), file('a.out', '', '\x7fELF\0\0')]);
+    expect(names(el)).toEqual(['Dockerfile']);
+    expect(lastNote(el)).toBe('a.out could not be read. It is not a text file.');
+    submitPrompt(el, 'is this right?');
+    await flush();
+    expect(send.mock.calls[0][1]).toEqual([expect.objectContaining({ kind: 'text', name: 'Dockerfile', text: 'FROM node:24' })]);
+  });
+
+  it('sends a file on its own, with no words', async () => {
+    const { el, send } = await ready();
+    await pick(el, [file('notes.txt', 'text/plain', 'hello')]);
+    submitPrompt(el, '');
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toBe('(Attached: notes.txt)');
+    expect(send.mock.calls[0][1].map(f => f.name)).toEqual(['notes.txt']);
+    expect(names(el)).toEqual([]);
+    expect(el.querySelector('.code-msg-user .nc-file-name').textContent).toBe('notes.txt');
+    // Nothing at all still goes nowhere.
+    submitPrompt(el, '');
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the files again when a message of files alone failed', async () => {
+    const { el, send } = await ready();
+    send.mockImplementationOnce(async () => ({ error: true, text: 'Error: it broke' }));
+    await pick(el, [file('notes.txt', 'text/plain', 'hello')]);
+    submitPrompt(el, '');
+    await flush(); await flush();
+    expect(lastNote(el)).toBe('Add the files again to send them.');
+  });
+
   it('keeps the files added to the prompt across a session switch, one still being read too', async () => {
     const { el, send } = await ready();
     submitPrompt(el, 'first thing');

@@ -159,6 +159,14 @@ describe('CodeSessions', () => {
     expect(empty[1].content).toContain('ended before it was answered');
   });
 
+  it('names the files of a message that was files alone, in its title and to the model', () => {
+    const thread = [{ role: 'user', text: '', files: ['plan.md', 'shot.png'] }, { role: 'assistant', text: 'Read them.', final: true }];
+    const r = CodeSessions.save(ROOT, { thread });
+    expect(r.title).toBe('plan.md');
+    // An empty turn would be refused by the provider.
+    expect(CodeSessions.get(ROOT, r.id).history[0]).toEqual({ role: 'user', content: '(Attached: plan.md, shot.png)' });
+  });
+
   it('keeps the latest messages and turns of a very long session', () => {
     const thread = [];
     for (let i = 0; i < L.MAX_THREAD; i++) thread.push(...turn('ask ' + i, 'answer ' + i));

@@ -1087,10 +1087,10 @@ ${_esc(_draft)}</textarea>
     const input = _el && _el.querySelector('#code-input');
     if (!input) return;
     const text = say || input.value.trim();
-    if (!text || _busyNow()) return;
-    const model = _modelNow();
     // The go-ahead takes no files: what is picked waits for the next message.
     const files = say ? [] : _attach;
+    if ((!text && !files.length) || _busyNow()) return;
+    const model = _modelNow();
     if (files.some(f => f.reading)) {
       _addMsg({ role: 'note', temp: true, text: 'A file is still being read. Send again in a moment.' });
       return;
@@ -1158,7 +1158,7 @@ ${_esc(_draft)}</textarea>
     // So does the user having cleared the task list: the agent may still
     // hold it, from its own calls or from a reopened session's prompt.
     const clearedNote = _tasksCleared ? TASKS_CLEARED_NOTE : '';
-    const out = text + (files.length ? '\n\n(Attached: ' + files.map(f => f.name).join(', ') + ')' : '') + (planNote ? '\n\n' + planNote : '') + (clearedNote ? '\n\n' + clearedNote : '');
+    const out = [text, files.length ? '(Attached: ' + files.map(f => f.name).join(', ') + ')' : '', planNote, clearedNote].filter(Boolean).join('\n\n');
     // A stop of computer control holds until the user's next message.
     const computer = _convoComputer && _computer();
     if (computer) computer.resume().catch(() => {});
@@ -1236,7 +1236,7 @@ ${_esc(_draft)}</textarea>
     // left there.
     if (back) {
       _setBox(text);
-      _addMsg({ role: 'note', temp: true, text: 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : tooLong ? '.' : ', to send again.') }, false);
+      _addMsg({ role: 'note', temp: true, text: !text ? 'Add the files again to send them.' : 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : tooLong ? '.' : ', to send again.') }, false);
     }
     _paintSend();
     _paintWorking();
@@ -1943,7 +1943,7 @@ ${_esc(_draft)}</textarea>
   }
 
   function _msgHTML(m) {
-    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files" role="group" aria-label="Attached">${m.files.map(_sentFileHTML).join('')}</span>` : ''}</div>`;
+    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files${m.text ? '' : ' is-alone'}" role="group" aria-label="Attached">${m.files.map(_sentFileHTML).join('')}</span>` : ''}</div>`;
     if (m.role === 'note') {
       return m.error
         ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`

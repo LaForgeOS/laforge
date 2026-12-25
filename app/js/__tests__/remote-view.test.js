@@ -211,6 +211,14 @@ describe('RemoteView on the phone: answering a question', () => {
   });
 });
 
+describe('RemoteView on the phone: the conversation', () => {
+  it('names the files sent with a message, which can be files alone', async () => {
+    await attachComputer(() => ({ t: 'snap', s: { folder: 'proj', model: 'M', busy: false, working: '', out: '', ask: null, thread: [{ role: 'user', text: '', files: ['plan.md', '<b>.txt'] }] } }));
+    await openPhone();
+    expect([...el.querySelectorAll('.code-msg-user .nc-file-name')].map(n => n.textContent)).toEqual(['plan.md', '<b>.txt']);
+  });
+});
+
 describe('RemoteView on the phone: a computer that was away', () => {
   it('comes back by itself once La Forge is open on the computer', async () => {
     await openPhone();

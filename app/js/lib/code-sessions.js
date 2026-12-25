@@ -130,6 +130,10 @@ const CodeSessions = (() => {
   const _cut = (s, max) => { const t = String(s == null ? '' : s); return t.length > max ? t.slice(0, max) + '\n…' : t; };
   const _byRecent = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
 
+  // A message can be files alone: they are named in place of its words,
+  // since providers refuse an empty turn.
+  const _saidIn = (m) => (String(m.text || '').trim() || !(m.files || []).length ? m.text : '(Attached: ' + m.files.join(', ') + ')');
+
   /** A title from the first thing the user asked. */
   function titleFor(text) {
     const t = _clean(text, 400);
@@ -170,7 +174,7 @@ const CodeSessions = (() => {
     const used = () => (tools.length ? '\n\n[La Forge note: tools used in this turn: ' + tools.slice(0, 30).join('; ') + '.]' : '');
     const close = (answer) => {
       if (!user) return;
-      out.push({ role: 'user', content: _cut(user.text, TEXT_MAX) },
+      out.push({ role: 'user', content: _cut(_saidIn(user), TEXT_MAX) },
         { role: 'assistant', content: answer == null ? '[La Forge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]' + used() : _cut(answer, TEXT_MAX) + used() });
       user = null;
     };
@@ -220,7 +224,7 @@ const CodeSessions = (() => {
       sessions.push(s);
     }
     const firstAsk = kept.find(m => m.role === 'user');
-    s.title = _clean(title, TITLE_MAX) || s.title || titleFor(firstAsk ? firstAsk.text : '') || 'New session';
+    s.title = _clean(title, TITLE_MAX) || s.title || titleFor(firstAsk ? firstAsk.text || (firstAsk.files || [])[0] : '') || 'New session';
     // Never behind the folder's others, whatever the clock says: the
     // session being saved is the newest, and is never the one dropped.
     s.updatedAt = Math.max(now, ...sessions.filter(x => x !== s).map(x => (x.updatedAt || 0) + 1));
