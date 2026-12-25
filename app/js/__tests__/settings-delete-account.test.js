@@ -229,3 +229,25 @@ describe('SettingsView — account-deletion submit', () => {
     expect(error.textContent).toBe('rate limited');
   });
 });
+
+describe('SettingsView — the Delete account window with the keyboard', () => {
+  it('has the keyboard, and Escape shuts and empties it', async () => {
+    await mount();
+    const { modal, input, btn, openBtn } = els();
+    openBtn.focus();
+    openBtn.click();
+    expect(modal.classList.contains('open')).toBe(true);
+    expect(modal.querySelector('[role="dialog"]').contains(document.activeElement)).toBe(true);
+    type(input, 'DELETE');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(modal.classList.contains('open')).toBe(false);
+    expect([input.value, btn.disabled]).toEqual(['', true]);
+    expect(document.activeElement).toBe(openBtn);
+  });
+
+  it('reads out why it failed', async () => {
+    await mount();
+    expect(els().error.getAttribute('role')).toBe('alert');
+    expect(els().input.getAttribute('aria-describedby')).toBe('delete-account-error');
+  });
+});

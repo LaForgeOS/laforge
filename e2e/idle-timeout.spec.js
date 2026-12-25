@@ -5,7 +5,8 @@ import { test, expect } from './test.js';
  * out ends the session in every tab, so a tab left alone must not sign
  * the user out while they work in another. Pinned:
  *   - a tab untouched for an hour stays signed in while the other is used,
- *   - idle in both, both warn, and "I'm still here" in one puts both away,
+ *   - idle in both, both warn, and "I'm still here" in one puts both away;
+ *     the warning has the keyboard, and a screen reader is told of it,
  *   - idle to the end, it signs out.
  */
 test('the idle sign-out goes by use in any tab', async ({ context }) => {
@@ -34,6 +35,8 @@ test('the idle sign-out goes by use in any tab', async ({ context }) => {
   await context.clock.fastForward('31:00');
   await expect(warning(a)).toHaveCount(1);
   await expect(warning(b)).toHaveCount(1);
+  await expect(a.getByRole('alertdialog', { name: 'Session Expiring' })).toHaveAccessibleDescription(/5 minutes/);
+  await expect(a.locator('#idle-dismiss-btn')).toBeFocused();
   // A click alone (the fake clock holds the frames a pointer click waits for).
   await a.locator('#idle-dismiss-btn').dispatchEvent('click');
   await expect(warning(a)).toHaveCount(0);

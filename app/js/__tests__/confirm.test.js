@@ -69,3 +69,24 @@ describe('Confirm.ask', () => {
     typing.remove();
   });
 });
+
+describe('Leaving the page under a question', () => {
+  const here = location.hash;
+  afterEach(() => history.replaceState(null, '', here || '#'));
+  const go = (h) => { location.hash = h; window.dispatchEvent(new HashChangeEvent('hashchange')); };
+
+  it('answers no: it was about the page that is gone', async () => {
+    const p = Confirm.ask({ title: 'Reset the look and settings?' });
+    go('#/usage');
+    await expect(p).resolves.toBe(false);
+    expect(box()).toBeNull();
+  });
+
+  it('leaves one that came up by itself, which a chat still waits for', async () => {
+    const p = Confirm.ask({ title: 'Send the email?', unasked: true });
+    go('#/models');
+    expect(box()).toBeTruthy();
+    answer('yes');
+    await expect(p).resolves.toBe(true);
+  });
+});

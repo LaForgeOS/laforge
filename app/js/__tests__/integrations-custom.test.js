@@ -213,3 +213,33 @@ describe('Connectors: Find tools keeps the keyboard', () => {
     expect(card.querySelector('.mcp-disconnect-btn')).toBeTruthy();
   });
 });
+
+describe('Connectors: its two forms with the keyboard', () => {
+  it('Escape shuts the form, which is empty the next time', () => {
+    State.set('user', { id: 'u1' });
+    State.set('mcp_connections', []);   // loaded, and none: the button waits for that
+    IntegrationsView.render(el);
+    const opener = el.querySelector('#btn-add-custom-mcp');
+    opener.focus();
+    opener.click();
+    const win = el.querySelector('#modal-add-mcp');
+    expect(win.querySelector('[role="dialog"]').contains(document.activeElement)).toBe(true);
+    el.querySelector('#mcp-name').value = 'Half a name';
+    el.querySelector('#mcp-error').textContent = 'Name and URL are required.';
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(win.classList.contains('open')).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    opener.click();
+    expect([el.querySelector('#mcp-name').value, el.querySelector('#mcp-error').textContent]).toEqual(['', '']);
+    win.querySelector('.modal-close').click();
+    expect(win.classList.contains('open')).toBe(false);
+  });
+
+  it('reads out why either form failed', () => {
+    IntegrationsView.render(el);
+    for (const [error, field] of [['#mcp-error', '#mcp-url'], ['#zapier-error', '#zapier-url']]) {
+      expect(el.querySelector(error).getAttribute('role')).toBe('alert');
+      expect(el.querySelector(field).getAttribute('aria-describedby')).toBe(error.slice(1));
+    }
+  });
+});

@@ -173,9 +173,9 @@ const IntegrationsView = (() => {
 
       <!-- Custom MCP Modal -->
       <div class="modal-overlay" id="modal-add-mcp">
-        <div class="modal-box">
+        <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="mcp-title">
           <div class="modal-hdr">
-            <h3 class="modal-title">Add a custom MCP server</h3>
+            <h3 class="modal-title" id="mcp-title">Add a custom MCP server</h3>
             <button class="modal-close" id="close-mcp-modal" aria-label="Close">
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
             </button>
@@ -188,7 +188,7 @@ const IntegrationsView = (() => {
               </div>
               <div class="auth-field">
                 <label for="mcp-url">Server URL</label>
-                <input type="url" id="mcp-url" required placeholder="https://mcp.example.com" />
+                <input type="url" id="mcp-url" required placeholder="https://mcp.example.com" aria-describedby="mcp-error" />
               </div>
               <div class="auth-field">
                 <label for="mcp-transport">Transport</label>
@@ -198,7 +198,7 @@ const IntegrationsView = (() => {
                 </select>
               </div>
               <p class="auth-sub">The server has to work without a sign-in, or carry its access in the URL. La Forge can't keep a separate key or token for it yet.</p>
-              <div class="auth-error" id="mcp-error"></div>
+              <div class="auth-error" id="mcp-error" role="alert"></div>
               <button type="submit" class="auth-submit">Connect server</button>
             </form>
           </div>
@@ -207,9 +207,9 @@ const IntegrationsView = (() => {
 
       <!-- Zapier Connect Modal -->
       <div class="modal-overlay" id="modal-zapier">
-        <div class="modal-box">
+        <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="zapier-title">
           <div class="modal-hdr">
-            <h3 class="modal-title">Connect Zapier</h3>
+            <h3 class="modal-title" id="zapier-title">Connect Zapier</h3>
             <button class="modal-close" id="close-zapier-modal" aria-label="Close">
               <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
             </button>
@@ -219,9 +219,9 @@ const IntegrationsView = (() => {
               <p class="auth-sub">Zapier gives each account its own MCP server URL. Visit <a href="https://mcp.zapier.com" target="_blank" rel="noopener">mcp.zapier.com</a>, create or open your MCP server, then copy its Server URL (it contains a private access token) and paste it below.</p>
               <div class="auth-field">
                 <label for="zapier-url">MCP Server URL</label>
-                <input type="url" id="zapier-url" required placeholder="https://mcp.zapier.com/api/v1/connect?token=..." />
+                <input type="url" id="zapier-url" required placeholder="https://mcp.zapier.com/api/v1/connect?token=..." aria-describedby="zapier-error" />
               </div>
-              <div class="auth-error" id="zapier-error"></div>
+              <div class="auth-error" id="zapier-error" role="alert"></div>
               <button type="submit" class="auth-submit">Connect Zapier</button>
             </form>
           </div>
@@ -770,27 +770,9 @@ const IntegrationsView = (() => {
     // View toggle (grid/list)
     document.getElementById('mcp-view-grid')?.addEventListener('click', () => { _mcpView = 'grid'; _toggleViewBtns('mcp'); _applyFilters(el); });
     document.getElementById('mcp-view-list')?.addEventListener('click', () => { _mcpView = 'list'; _toggleViewBtns('mcp'); _applyFilters(el); });
-    // Custom MCP modal
-    document.getElementById('btn-add-custom-mcp')?.addEventListener('click', () => {
-      document.getElementById('modal-add-mcp')?.classList.add('open');
-    });
-    document.getElementById('close-mcp-modal')?.addEventListener('click', () => {
-      document.getElementById('modal-add-mcp')?.classList.remove('open');
-      document.getElementById('mcp-custom-form')?.reset();
-    });
-    document.getElementById('modal-add-mcp')?.addEventListener('click', (e) => {
-      if (e.target.id === 'modal-add-mcp') { e.target.classList.remove('open'); document.getElementById('mcp-custom-form')?.reset(); }
-    });
+    // Custom MCP modal, and Zapier's (paste-URL flow, not OAuth)
+    document.getElementById('btn-add-custom-mcp')?.addEventListener('click', () => _openForm('modal-add-mcp', '#mcp-name'));
     document.getElementById('mcp-custom-form')?.addEventListener('submit', (e) => _addCustomMcp(e, el));
-
-    // Zapier connect modal (paste-URL flow, not OAuth)
-    document.getElementById('close-zapier-modal')?.addEventListener('click', () => {
-      document.getElementById('modal-zapier')?.classList.remove('open');
-      document.getElementById('zapier-form')?.reset();
-    });
-    document.getElementById('modal-zapier')?.addEventListener('click', (e) => {
-      if (e.target.id === 'modal-zapier') { e.target.classList.remove('open'); document.getElementById('zapier-form')?.reset(); }
-    });
     document.getElementById('zapier-form')?.addEventListener('submit', (e) => _connectZapier(e, el));
 
   }
@@ -1202,6 +1184,15 @@ const IntegrationsView = (() => {
     }
   }
 
+  // One of the page's two forms in a window, empty each time.
+  function _openForm(id, first) {
+    const win = document.getElementById(id);
+    if (!win) return;
+    const clear = () => { win.querySelector('form').reset(); win.querySelector('.auth-error').textContent = ''; };
+    clear();
+    Utils.openWindow(win, { first, onShut: clear });
+  }
+
   async function _addCustomMcp(e, el) {
     e.preventDefault();
     const errEl = document.getElementById('mcp-error');
@@ -1217,8 +1208,7 @@ const IntegrationsView = (() => {
     // is connected is for the server to say: see _discoverCustom.
     const finish = (conn) => {
       _setConns([..._conns(), conn]);
-      document.getElementById('modal-add-mcp')?.classList.remove('open');
-      document.getElementById('mcp-custom-form')?.reset();
+      Utils.shutWindow(document.getElementById('modal-add-mcp'));
     };
 
     const user = State.get('user');
@@ -1259,11 +1249,7 @@ const IntegrationsView = (() => {
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Please sign in to connect Zapier.', type: 'error' });
       return;
     }
-    document.getElementById('zapier-form')?.reset();
-    const errEl = document.getElementById('zapier-error');
-    if (errEl) errEl.textContent = '';
-    document.getElementById('modal-zapier')?.classList.add('open');
-    setTimeout(() => document.getElementById('zapier-url')?.focus(), 50);
+    _openForm('modal-zapier', '#zapier-url');
   }
 
   // Zapier issues each account a per-user MCP URL with the access token
@@ -1293,8 +1279,7 @@ const IntegrationsView = (() => {
     const commit = (conn) => {
       const cur = State.get('mcp_connections') || [];
       _setConns(existing ? cur.map(c => (c.id === existing.id ? conn : c)) : [...cur, conn]);
-      document.getElementById('modal-zapier')?.classList.remove('open');
-      document.getElementById('zapier-form')?.reset();
+      Utils.shutWindow(document.getElementById('modal-zapier'));
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Zapier connected', message: 'Your Zapier MCP server is now linked. Enable specific actions at mcp.zapier.com.', type: 'system' });
     };
 

@@ -3,7 +3,7 @@
    The app's own "are you sure?" box, in place of window.confirm, which
    some windows answer "no" without showing anything (the desktop app,
    embedded browsers). Confirm.ask resolves true for the confirm button,
-   false for Cancel, Escape or a click outside.
+   false for Cancel, Escape, a click outside or leaving the page.
 
      if (!await Confirm.ask({ title: 'Delete the chat?', message: '…', confirm: 'Delete', danger: true })) return;
 
@@ -38,6 +38,7 @@ const Confirm = (() => {
         if (!overlay.isConnected) return;
         overlay.remove();
         document.removeEventListener('keydown', onKey, true);
+        stay();
         _open = null;
         if (back && back.isConnected && back.focus) back.focus();
         resolve(!!yes);
@@ -59,6 +60,8 @@ const Confirm = (() => {
         else if (e.target === overlay) finish(false);
       });
       document.addEventListener('keydown', onKey, true);
+      // One that came up by itself is about a chat, wherever the reader is.
+      const stay = unasked ? () => {} : Utils.onLeave(() => finish(false));
       _open = { overlay, finish };
       if (unasked) { box.tabIndex = -1; box.focus(); return; }
       // A destructive answer is never the one Enter lands on by default.

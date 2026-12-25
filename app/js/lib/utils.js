@@ -449,6 +449,7 @@ const Utils = (() => {
       else if (!e.shiftKey && (at === -1 || at === list.length - 1)) { e.preventDefault(); list[0].focus(); }
     };
     document.addEventListener('keydown', onKey, true);
+    const stay = opts.onEscape && opts.leaves ? onLeave(opts.onEscape) : null;
     const start = (opts.first && (typeof opts.first === 'string' ? box.querySelector(opts.first) : opts.first)) || stops()[0];
     if (start) start.focus();
     else { if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1'); box.focus(); }
@@ -457,8 +458,52 @@ const Utils = (() => {
       if (!held) return;
       held = false;
       document.removeEventListener('keydown', onKey, true);
+      if (stay) stay();
       if (back && back !== document.body && back.isConnected && back.focus) back.focus();
     };
+  }
+
+  /** Calls `left` once another page is shown (Back, a link): a box that was
+     up over this one goes with it. Returns what stops the watch. */
+  function onLeave(left) {
+    const here = location.hash;
+    const on = () => { if (location.hash === here) return; off(); left(); };
+    const off = () => window.removeEventListener('hashchange', on);
+    window.addEventListener('hashchange', on);
+    return off;
+  }
+
+  /**
+   * A window that is part of its page: a .modal-overlay with a .modal-box in
+   * it. Shown, it has the keyboard as above. Escape, its Close, a press
+   * beside it and leaving the page all shut it, and so does shutWindow.
+   * With a mouse or trackpad the focus starts in `first`; on a touch screen
+   * on the window itself, so no keyboard comes up before it is asked for.
+   */
+  const _windows = new WeakMap();
+  function openWindow(overlay, opts = {}) {
+    const box = overlay && overlay.querySelector('.modal-box');
+    if (!box) return;
+    shutWindow(overlay);
+    const shut = () => shutWindow(overlay);
+    const press = (e) => { if (e.target === overlay || e.target.closest('.modal-close')) shut(); };
+    const fine = !window.matchMedia || matchMedia('(hover: hover) and (pointer: fine)').matches;
+    overlay.classList.add('open');
+    overlay.addEventListener('click', press);
+    if (!fine) box.setAttribute('tabindex', '-1');
+    const release = holdFocus(box, { onEscape: shut, leaves: true, first: fine ? opts.first : box });
+    _windows.set(overlay, () => {
+      overlay.classList.remove('open');
+      overlay.removeEventListener('click', press);
+      release();
+      if (opts.onShut) opts.onShut();
+    });
+  }
+  function shutWindow(overlay) {
+    const shut = overlay && _windows.get(overlay);
+    if (!shut) return;
+    _windows.delete(overlay);
+    shut();
   }
 
   /* The themes' web fonts (index.html's #web-fonts) load as a print
@@ -484,5 +529,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, enterSends, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, useWebFonts, KEYS };
 })();

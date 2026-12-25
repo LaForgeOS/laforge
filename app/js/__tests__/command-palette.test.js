@@ -218,3 +218,17 @@ describe('CommandPalette command ranking', () => {
     expect(labels('thed')).toContain('Theme Editor');
   });
 });
+
+describe('Another page under an open search', () => {
+  it('shuts it', () => {
+    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
+    const el = [...document.querySelectorAll('.cmd-palette')].pop();
+    CommandPalette.open();
+    expect(el.classList.contains('open')).toBe(true);
+    const here = location.hash;
+    location.hash = '#/usage';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    history.replaceState(null, '', here || '#');
+    expect(el.classList.contains('open')).toBe(false);
+  });
+});

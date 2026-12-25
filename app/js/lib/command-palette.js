@@ -77,7 +77,7 @@ const CommandPalette = (() => {
     input.value = '';
     // Tab stays in the palette, and closing it puts focus back where it
     // was (Utils.holdFocus).
-    _release = Utils.holdFocus(_el.querySelector('.cmd-palette-box'), { onEscape: close, first: '#cmd-input' });
+    _release = Utils.holdFocus(_el.querySelector('.cmd-palette-box'), { onEscape: close, leaves: true, first: '#cmd-input' });
     _search('');
   }
 

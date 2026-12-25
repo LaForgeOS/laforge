@@ -2366,25 +2366,22 @@ const NICE = (() => {
     if (document.getElementById('idle-warning-modal')) return;
     const overlay = document.createElement('div');
     overlay.id = 'idle-warning-modal';
-    overlay.className = 'modal-overlay open';
-    overlay.setAttribute('role', 'dialog');
+    overlay.className = 'modal-overlay';
     overlay.innerHTML = `
-      <div class="modal-box" style="max-width:400px;text-align:center;">
-        <div class="modal-hdr"><h3 class="modal-title">Session Expiring</h3></div>
+      <div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="idle-title" aria-describedby="idle-text" style="max-width:400px;text-align:center;">
+        <div class="modal-hdr"><h3 class="modal-title" id="idle-title">Session Expiring</h3></div>
         <div class="modal-body">
-          <p style="margin-bottom:16px;">Your session will expire in 5 minutes due to inactivity.</p>
+          <p id="idle-text" style="margin-bottom:16px;">Your session will expire in 5 minutes due to inactivity.</p>
           <button class="btn btn-primary btn-sm" id="idle-dismiss-btn">I'm still here</button>
         </div>
       </div>`;
     document.body.appendChild(overlay);
-    document.getElementById('idle-dismiss-btn')?.addEventListener('click', () => {
-      _dismissIdleWarning();
-    });
+    Utils.openWindow(overlay, { first: '#idle-dismiss-btn', onShut: () => overlay.remove() });
+    document.getElementById('idle-dismiss-btn')?.addEventListener('click', _dismissIdleWarning);
   }
 
   function _dismissIdleWarning() {
-    const modal = document.getElementById('idle-warning-modal');
-    if (modal) modal.remove();
+    Utils.shutWindow(document.getElementById('idle-warning-modal'));
   }
 
   /* ── Global error handlers ── */

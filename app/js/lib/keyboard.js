@@ -33,6 +33,9 @@ const Keyboard = (() => {
     _createHelpOverlay();
   }
 
+  const _covered = (at) => !!at.closest?.('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], dialog')
+    || [...document.querySelectorAll('[aria-modal="true"], dialog[open]')].some(n => n.getClientRects().length);
+
   function _handleKey(e) {
     // Cmd/Ctrl+Shift+O → new chat (Claude/ChatGPT convention)
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
@@ -60,6 +63,9 @@ const Keyboard = (() => {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
     // Ignore if modifier held
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // An open menu, list or window has the letters: typed in it, or with it
+    // over the page, they do not change the page behind it.
+    if (_covered(e.target)) return;
 
     const key = e.key.toLowerCase();
 
@@ -156,7 +162,7 @@ const Keyboard = (() => {
     el.classList.add('open');
     // The list has the keyboard while it is up: Tab stays in it, Escape
     // closes it, and focus goes back to where it was (Utils.holdFocus).
-    _release = Utils.holdFocus(el.querySelector('.modal-box'), { onEscape: hideHelp });
+    _release = Utils.holdFocus(el.querySelector('.modal-box'), { onEscape: hideHelp, leaves: true });
   }
 
   function hideHelp() {

@@ -279,9 +279,9 @@ const SettingsView = (() => {
 
         ${user ? `
         <div class="modal-overlay" id="modal-delete-account">
-          <div class="modal-box">
+          <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
             <div class="modal-hdr">
-              <h3 class="modal-title">Delete account</h3>
+              <h3 class="modal-title" id="delete-account-title">Delete account</h3>
               <button class="modal-close" id="close-delete-account" aria-label="Close">
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-x"/></svg>
               </button>
@@ -292,9 +292,9 @@ const SettingsView = (() => {
               <form id="delete-account-form" class="auth-form">
                 <div class="auth-field">
                   <label for="delete-account-confirm">Type <strong>DELETE</strong> to confirm</label>
-                  <input type="text" id="delete-account-confirm" autocomplete="off" placeholder="DELETE" />
+                  <input type="text" id="delete-account-confirm" autocomplete="off" placeholder="DELETE" aria-describedby="delete-account-error" />
                 </div>
-                <div class="auth-error" id="delete-account-error"></div>
+                <div class="auth-error" id="delete-account-error" role="alert"></div>
                 <div class="settings-danger-actions">
                   <button type="button" class="btn btn-sm" id="cancel-delete-account">Cancel</button>
                   <button type="submit" class="btn btn-sm btn-danger" id="confirm-delete-account" disabled>Delete my account</button>
@@ -596,17 +596,14 @@ const SettingsView = (() => {
     const delInput = document.getElementById('delete-account-confirm');
     const delBtn = document.getElementById('confirm-delete-account');
     const delError = document.getElementById('delete-account-error');
-    const closeDelModal = () => {
-      delModal?.classList.remove('open');
+    const onShut = () => {
       if (delInput) delInput.value = '';
       if (delBtn) delBtn.disabled = true;
       if (delError) delError.textContent = '';
     };
 
-    document.getElementById('btn-delete-account')?.addEventListener('click', () => delModal?.classList.add('open'));
-    document.getElementById('close-delete-account')?.addEventListener('click', closeDelModal);
-    document.getElementById('cancel-delete-account')?.addEventListener('click', closeDelModal);
-    delModal?.addEventListener('click', (e) => { if (e.target === delModal) closeDelModal(); });
+    document.getElementById('btn-delete-account')?.addEventListener('click', () => Utils.openWindow(delModal, { first: delInput, onShut }));
+    document.getElementById('cancel-delete-account')?.addEventListener('click', () => Utils.shutWindow(delModal));
     delInput?.addEventListener('input', () => { if (delBtn) delBtn.disabled = delInput.value.trim() !== 'DELETE'; });
 
     document.getElementById('delete-account-form')?.addEventListener('submit', async (e) => {

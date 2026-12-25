@@ -84,3 +84,53 @@ describe('Keyboard Shortcuts overlay', () => {
     expect(document.querySelector('#shortcut-help .kb-row:last-of-type') && [...document.querySelectorAll('#shortcut-help .kb-row')].find(r => r.textContent.includes('Leave')).textContent).toBe('Shift+EscLeave');
   });
 });
+
+describe('The letters that go to a page', () => {
+  let went;
+  const type = (keys, at = document.body) => { for (const k of keys) at.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); };
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    went = [];
+    globalThis.Router = { navigate: (h) => went.push(h) };
+    Keyboard.init();
+  });
+
+  it('work on the page', () => {
+    type('gp');
+    expect(went).not.toEqual([]);
+  });
+
+  it('do nothing in an open menu, list or window', () => {
+    for (const role of ['menu', 'listbox', 'dialog', 'alertdialog']) {
+      document.body.insertAdjacentHTML('beforeend', `<div role="${role}"><button>x</button></div>`);
+      type('gp?', document.body.lastElementChild.firstElementChild);
+    }
+    document.body.insertAdjacentHTML('beforeend', '<dialog open><button>x</button></dialog>');
+    type('gp?', document.body.lastElementChild.firstElementChild);
+    expect(went).toEqual([]);
+    expect(document.getElementById('shortcut-help').classList.contains('open')).toBe(false);
+  });
+
+  it('do nothing with a window over the page, wherever the keyboard is', () => {
+    document.body.insertAdjacentHTML('beforeend', '<div aria-modal="true" id="up"></div>');
+    document.getElementById('up').getClientRects = () => [{}];
+    type('gp');
+    expect(went).toEqual([]);
+    document.getElementById('up').getClientRects = () => [];   // drawn, not shown
+    type('gp');
+    expect(went).not.toEqual([]);
+  });
+});
+
+describe('Going to another page', () => {
+  it('shuts the shortcut list', () => {
+    document.body.innerHTML = '';
+    Keyboard.init();
+    Keyboard.showHelp();
+    const here = location.hash;
+    location.hash = '#/usage';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    history.replaceState(null, '', here || '#');
+    expect(document.getElementById('shortcut-help').classList.contains('open')).toBe(false);
+  });
+});

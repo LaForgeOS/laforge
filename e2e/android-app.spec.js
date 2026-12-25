@@ -89,6 +89,22 @@ test('Back closes the sign-in window, the account menu and Search on the first p
 
 const gap = (page) => page.evaluate(() => { const t = document.querySelector('#nc-thread'); return Math.round(t.scrollHeight - t.scrollTop - t.clientHeight); });
 
+test('Back shuts a window that is part of its page, and stays there', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => { State.set('user', { id: 'android-e2e', email: 'android@e2e.test' }); State.set('guestMode', false); State.set('mcp_connections', []); });
+  for (const [hash, open, box] of [
+    ['#/settings', '#btn-delete-account', '#modal-delete-account'],
+    ['#/connections', '#btn-add-custom-mcp', '#modal-add-mcp'],
+  ]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await page.locator(open).click();
+    await expect(page.locator(box)).toBeVisible();
+    await back(page);
+    await expect(page.locator(box)).toBeHidden();
+    expect(await where(page)).toBe(hash);
+  }
+});
+
 test('a chat at its end stays there when the keyboard comes up', async ({ page }) => {
   await start(page);
   await chat(page, 60);

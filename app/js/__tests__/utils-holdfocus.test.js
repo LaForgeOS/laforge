@@ -148,3 +148,67 @@ describe('Quick Notes panel', () => {
     expect(panel.inert).toBe(true);
   });
 });
+
+describe('Utils.openWindow, for a window that is part of its page', () => {
+  let win, shut;
+  const here = location.hash;
+  beforeEach(() => {
+    document.body.insertAdjacentHTML('beforeend', `
+      <div class="modal-overlay" id="win"><div class="modal-box" role="dialog" aria-modal="true">
+        <button class="modal-close"><span id="x">x</span></button><input id="field" />
+      </div></div>`);
+    win = document.getElementById('win');
+    shut = vi.fn();
+  });
+  afterEach(() => { Utils.shutWindow(win); history.replaceState(null, '', here || '#'); });
+  const open = () => { opener.focus(); Utils.openWindow(win, { first: '#field', onShut: shut }); };
+  const isOpen = () => win.classList.contains('open');
+
+  it('has the keyboard while it is up, and gives it back', () => {
+    window.matchMedia = Object.assign(() => ({ matches: true, addEventListener() {}, removeEventListener() {} }), { was: window.matchMedia });
+    open();
+    expect(isOpen()).toBe(true);
+    expect(document.activeElement.id).toBe('field');
+    const tab = key('Tab');
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement.className).toBe('modal-close');
+    Utils.shutWindow(win);
+    window.matchMedia = window.matchMedia.was;
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    expect(shut).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts on itself on a touch screen, so no keyboard comes up', () => {
+    const was = window.matchMedia;
+    window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+    open();
+    window.matchMedia = was;
+    expect(document.activeElement).toBe(win.querySelector('.modal-box'));
+  });
+
+  it('shuts on Escape, its Close, a press beside it and another page, once each', () => {
+    for (const [n, close] of [
+      () => { expect(key('Escape').defaultPrevented).toBe(true); },
+      () => win.querySelector('#x').click(),
+      () => win.click(),
+      () => { location.hash = '#/usage'; window.dispatchEvent(new HashChangeEvent('hashchange')); },
+    ].entries()) {
+      open();
+      win.querySelector('.modal-box').click();   // a press inside changes nothing
+      expect(isOpen()).toBe(true);
+      close();
+      expect(isOpen()).toBe(false);
+      expect(shut).toHaveBeenCalledTimes(n + 1);
+    }
+    // Shut, it takes no key.
+    expect(key('Escape').defaultPrevented).toBe(false);
+  });
+
+  it('stays when the address it was opened at is told of late', () => {
+    location.hash = '#/settings';
+    open();
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(isOpen()).toBe(true);
+  });
+});
