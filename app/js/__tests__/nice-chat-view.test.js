@@ -700,6 +700,19 @@ describe('NiceChatView', () => {
     });
   });
 
+  it('leaves the context ring as it is while it has nothing new to say', async () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'x'.repeat(8000) });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Long.' });
+    mount('/chat/' + c.id, { id: c.id });
+    type('a');
+    const ring = el.querySelector('#nc-ctx');
+    type('ab');
+    type('abc');
+    expect(ring).not.toBeNull();
+    expect(el.querySelector('#nc-ctx')).toBe(ring);
+  });
+
   it('says so when the chat is gone', () => {
     mount('/chat/nope', { id: 'nope' });
     expect(el.querySelector('.app-empty h2').textContent).toBe('This chat is gone');

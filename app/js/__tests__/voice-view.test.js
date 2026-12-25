@@ -80,6 +80,18 @@ afterEach(() => {
 
 const open = async () => { VoiceView.render(el); await new Promise(r => setTimeout(r, 0)); };
 
+it('says on the page itself whether it listens, for the theme\'s core, and takes that back when it closes', async () => {
+  const on = () => document.documentElement.dataset.voice;
+  VoiceView.render(el);
+  expect(on()).toBe('off');
+  await new Promise(r => setTimeout(r, 0));
+  expect(on()).toBe('listening');
+  engine.opts.onState('muted');
+  expect([on(), el.querySelector('.voice-view').dataset.state]).toEqual(['muted', 'muted']);
+  VoiceView.destroy();
+  expect(on()).toBeUndefined();
+});
+
 describe('the choice of voice', () => {
   it('is kept per account and says so when it changes', () => {
     const seen = vi.fn();

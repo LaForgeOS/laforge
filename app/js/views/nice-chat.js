@@ -1637,7 +1637,9 @@ const NiceChatView = (() => {
     if (!wrap) return;
     const chat = _route.kind === 'chat' ? ChatStore.chat(_route.id) : null;
     const html = _contextHTML(chat);
-    if (wrap.innerHTML !== html) wrap.innerHTML = html;
+    // Asked of what was written, not of what the page gives back: the browser
+    // spells it its own way.
+    if (wrap._drawn !== html) { wrap.innerHTML = html; wrap._drawn = html; }
   }
 
   // What nice-ai charged for a reply, from the calls it made: the dollars
@@ -1998,6 +2000,7 @@ const NiceChatView = (() => {
   }
 
   function _mountEffort() {
+    _el.querySelector('.nc-pick')?.classList.toggle('has-effort', !!_el.querySelector('#nc-effort'));
     if (typeof CSelect === 'undefined' || !_el.querySelector('#nc-effort')) return;
     CSelect.mount('nc-effort', (value) => {
       _rememberEffort(value);
