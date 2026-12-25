@@ -444,12 +444,21 @@ function _killEverything() {
   terminals.killAll();
 }
 
-/* Quitting ends what Code is doing part way, so it is asked about first.
+/* Quitting ends what Code is doing part way, and so does a restart to
+   install an update, so each is asked about first.
    The page says when a turn is under way: a model at work between two
    commands counts too, and only the page knows of it. */
 const working = new Set();   // webContents ids
 let _quitAgreed = false;
 let _quitAsked = false;
+
+// Whether the user goes on although Code is still working.
+async function _stopsCode(button, detail) {
+  const { response } = await _messageBox(mainWindow, {
+    type: 'question', message: 'Code is still working', detail, buttons: [button, 'Cancel'], defaultId: 1, cancelId: 1,
+  });
+  return response === 0;
+}
 
 // Holds back a quit, or the close that leads to one, until the user agrees.
 function _asksFirst(e) {
@@ -458,16 +467,9 @@ function _asksFirst(e) {
   if (_quitAsked) return true;
   _quitAsked = true;
   _bringForward();
-  _messageBox(mainWindow, {
-    type: 'question',
-    message: 'Code is still working',
-    detail: 'If you quit now, it stops part way.',
-    buttons: ['Quit', 'Cancel'],
-    defaultId: 1,
-    cancelId: 1,
-  }).then(({ response }) => {
+  _stopsCode('Quit', 'If you quit now, it stops part way.').then((yes) => {
     _quitAsked = false;
-    if (response !== 0) return;
+    if (!yes) return;
     _quitAgreed = true;
     app.quit();
   }, () => { _quitAsked = false; });
@@ -630,12 +632,14 @@ handle('desktop:latest-release', async () => {
   if (st.status === 'error') return answer;
   return answer && { ...answer, auto: true, ready: false };
 });
-// Restarts to install a ready update; false when there is none. The updater
-// closes every window before the app hears that it is quitting, so the Mac
-// window has to know now that this close is for good, or it would only be
-// put away and the restart would wait for ever.
-function _installUpdate() {
+// Restarts to install a ready update; false when there is none, null when the
+// user would rather let Code finish. The updater closes every window before
+// the app hears that it is quitting, so the Mac window has to know now that
+// this close is for good, or it would only be put away and the restart would
+// wait for ever.
+async function _installUpdate() {
   if (!autoUpdate) return false;
+  if (working.size && !await _stopsCode('Restart', 'If you restart now, it stops part way. The update also goes in the next time you quit.')) return null;
   _installing = true;
   if (!autoUpdate.install()) _installing = false;
   return _installing;
@@ -1160,7 +1164,7 @@ async function _checkForUpdates() {
       });
       // Restart with nothing to install any more: macOS refused the update
       // while this was open. Say what there is now.
-      if (said.restart && response === 0 && !_installUpdate()) return _checkForUpdates();
+      if (said.restart && response === 0 && await _installUpdate() === false) return _checkForUpdates();
       if (said.download && response === 0) shell.openExternal(DOWNLOAD_URL);
       return;
     }

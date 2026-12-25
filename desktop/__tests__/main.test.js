@@ -983,7 +983,7 @@ describe('the main process', () => {
       t.restore();
     });
 
-    it('does not ask again when the user has pressed Restart to install an update', async () => {
+    it('asks once when Restart is pressed to install an update, and installs nothing on Cancel', async () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
       vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
@@ -996,9 +996,15 @@ describe('the main process', () => {
         updater.emit('update-available', { version: '10.0.0' });
         updater.emit('update-downloaded', { version: '10.0.0' });
         await t.invoke('code:working', true);
+        // Not false, which has the page look for the update afresh.
+        expect((await t.invoke('desktop:install-update')).value).toBe(null);
+        expect(box()).toMatchObject({ message: 'Code is still working', buttons: ['Restart', 'Cancel'], defaultId: 1, cancelId: 1 });
+        expect(updater.quitAndInstall).not.toHaveBeenCalled();
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
         expect((await t.invoke('desktop:install-update')).value).toBe(true);
+        expect(updater.quitAndInstall).toHaveBeenCalledTimes(1);
         expect(quit()).toBe(true);
-        expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+        expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2);
         t.restore(); t = null;
       } finally {
         vi.useRealTimers();
