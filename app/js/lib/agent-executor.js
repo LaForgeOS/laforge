@@ -1253,6 +1253,9 @@ const AgentExecutor = (() => {
       const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
       // Whether the request that was answered carried the tools natively.
       let nativeTools = Array.isArray(requestBody.tools) && requestBody.tools.length > 0;
+      // Whether each one refused the request itself (503): a long wait (429) is not that.
+      const refuses = async (err) => err?.context?.status === 503 && await _wantsAnotherModel(err);
+      let refused = await refuses(error);
       // DeepSeek takes back only the tool calls it made itself (checked
       // live 2026-12-09: another model's calls, or its own renamed, are
       // refused), so it can't carry on a run another model started.
@@ -1274,13 +1277,16 @@ const AgentExecutor = (() => {
         error = fbRes.error;
         prevModel = fb.id;
         nativeTools = Array.isArray(fbBody.tools) && fbBody.tools.length > 0;
+        refused = refused && await refuses(error);
         tried++;
       }
 
       // Every model tried is busy. The last one's words name a maker nobody
-      // picked, and say to switch: what was just done.
+      // picked, and say to switch: what was just done. Where all refused the
+      // request itself (a file or a length none takes), waiting changes nothing.
       if (tried && (error || data?.error) && _isRetryableError(error, data)) {
-        throw new Error(`${named(primaryModel)} and ${tried > 1 ? 'the others tried' : named(prevModel)} can't answer right now. Try again in a minute.`);
+        throw new Error(`${named(primaryModel)} and ${tried > 1 ? 'the others tried' : named(prevModel)} can't ${refused
+          ? 'take this message. Try a shorter one, or one without files.' : 'answer right now. Try again in a minute.'}`);
       }
 
       if (error) {
@@ -1336,7 +1342,8 @@ const AgentExecutor = (() => {
 
       // The model declined, with not a word to say so: an error that says it
       // (as the desktop app has it on the user's own key), not an empty reply.
-      if (data.stop_reason === 'refusal' && !_normalizeContentParts(rawContent).some(p => p.type !== 'text' || p.text.trim())) {
+      // Streamed, what it had written by then is not the whole answer either.
+      if (data.stop_reason === 'refusal' && (streamOpts || !_normalizeContentParts(rawContent).some(p => p.type !== 'text' || p.text.trim()))) {
         throw Object.assign(new Error('The model declined to answer this. Try other words or another model.'),
           data.cost ? { call: { model: answeredBy, downgraded: !!data.downgraded, cost: data.cost } } : {});
       }

@@ -129,7 +129,8 @@ const LocalVoice = (() => {
     const kana = count('Hiragana') + count('Katakana'), han = count('Han');
     let lang = kana * 20 > han ? 'ja' : 'zh-CN', most = kana + han;
     for (const script in WRITING) { const n = count(script); if (n > most) { most = n; lang = WRITING[script]; } }
-    if (most <= count('Latin')) return '';
+    // One of these characters says about as much as three letters do: Chinese that names a few programs is still Chinese.
+    if (most * (/^(ja|zh|ko)/.test(lang) ? 3 : 1) <= count('Latin')) return '';
     // One of the user's own that is written the same comes first: Ukrainian, not Russian.
     const written = (l) => { try { return new Intl.Locale(l).maximize().script; } catch { return ''; } };
     return ((typeof navigator !== 'undefined' && navigator.languages) || []).find(l => l.split('-')[0] === lang.split('-')[0] || written(l) === written(lang)) || lang;

@@ -2242,18 +2242,25 @@ describe('AgentExecutor — provider tool cap', () => {
   // switch models: what the app had just done, three times.
   it('names the model picked when every one tried is busy', async () => {
     const label = (id) => ({ 'gpt-5-mini': 'GPT-6 Luna', 'gemma-4-31b': 'Gemma 4 31B', 'gemini-2-5-flash': 'Gemini 3.5 Flash-Lite' }[id] || id);
-    const said = async (chain, last) => {
+    const busy = [{ error: 'Gemini is temporarily unavailable. Try again or switch models.' }, 503];
+    const said = async (chain, last, before = busy) => {
       globalThis.LLMConfig = { forBlueprint: () => ({ model: 'gpt-5-mini', temperature: 0.3, max_tokens: 2048, fallbackChain: chain.map(id => ({ id, noTools: false })) }), label };
-      globalThis.SB = { functions: { invoke: async (_n, { body }) => ({ data: null, error: { message: 'non-2xx', context: new Response(...(last && body.model === chain[chain.length - 1]
-        ? [JSON.stringify({ error: 'Sign in again.' }), { status: 401 }]
-        : [JSON.stringify({ error: 'Gemini is temporarily unavailable. Try again or switch models.' }), { status: 503 }])) } }) } };
+      globalThis.SB = { functions: { invoke: async (_n, { body }) => {
+        const [answer, status] = last && body.model === chain[chain.length - 1] ? last : before;
+        return { data: null, error: { message: 'non-2xx', context: new Response(JSON.stringify(answer), { status }) } };
+      } } };
       return (await AgentExecutor.converse({ id: 'a-all', name: 'X', config: { role: 'Assistant' } }, {}).send('hi')).text;
     };
     expect(await said(['gemma-4-31b', 'gemini-2-5-flash'])).toBe("Error: GPT-6 Luna and the others tried can't answer right now. Try again in a minute.");
     expect(await said(['gemma-4-31b'])).toBe("Error: GPT-6 Luna and Gemma 4 31B can't answer right now. Try again in a minute.");
     // With no other model to try, the server's own words stand; so does a reason of another kind.
     expect(await said([])).toBe('Error: Gemini is temporarily unavailable. Try again or switch models.');
-    expect(await said(['gemma-4-31b'], true)).toBe('Error: Sign in again.');
+    expect(await said(['gemma-4-31b'], [{ error: 'Sign in again.' }, 401])).toBe('Error: Sign in again.');
+    // A file or a length none of them takes: a minute changes nothing. One that was only busy may take it.
+    const refused = [{ error: "Gemini can't take this request. Try another model.", reason: 'try_another_model' }, 503];
+    expect(await said(['gemma-4-31b', 'gemini-2-5-flash'], refused, refused)).toBe("Error: GPT-6 Luna and the others tried can't take this message. Try a shorter one, or one without files.");
+    expect(await said(['gemma-4-31b'], refused)).toBe("Error: GPT-6 Luna and Gemma 4 31B can't answer right now. Try again in a minute.");
+    expect(await said(['gemma-4-31b'], [refused[0], 429], refused)).toBe("Error: GPT-6 Luna and Gemma 4 31B can't answer right now. Try again in a minute.");
   });
 
   it('still drops tools entirely when a fallback entry sets noTools', async () => {

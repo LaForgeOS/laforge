@@ -165,6 +165,11 @@ describe('AgentExecutor streaming', () => {
     SB.functions.invoke = vi.fn(async () => ({ data: { content: [], stop_reason: 'refusal', cost: COST }, error: null }));
     const whole = () => AgentExecutor.converse({ id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } }, { tools: [], maxSteps: 1 }).send('Hi');
     expect(await whole()).toMatchObject({ error: true, text: said, calls });
+    // Half-way through, what it had written is not the whole answer.
+    globalThis.fetch = vi.fn(async () => sse([
+      delta('Once upon a'), ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'refusal' } }), END, ev('cost', { type: 'cost', cost: COST }),
+    ]));
+    expect(await chat().send('Hi')).toMatchObject({ error: true, text: said, calls });
     // Its own words, when it gave some, are the answer.
     SB.functions.invoke = vi.fn(async () => ({ data: { content: [{ type: 'text', text: "I can't help with that." }], stop_reason: 'refusal' }, error: null }));
     expect(await whole()).toMatchObject({ done: true, text: "I can't help with that." });

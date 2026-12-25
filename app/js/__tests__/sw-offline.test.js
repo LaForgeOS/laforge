@@ -159,6 +159,17 @@ describe('with the server failing or stalled', () => {
     expect(sw.data.size).toBe(0);
   });
 
+  // A deploy's files are not asked for again once kept: a wrong one would stay.
+  it('keeps no page in the place of a script at install either', async () => {
+    const base = site({});
+    let wrong = true;
+    const sw = boot({ version: 1790000001000, net: async (url) => (wrong && url.includes('/nice.js') ? res('<!DOCTYPE html>', 200, 'text/html') : base(url)) });
+    await sw.run('install', {});
+    wrong = false;
+    const script = sw.api.shellAssets(HTML).find(u => u.includes('/nice.js'));
+    expect((await sw.get(script)).body).toBe('// /app/js/nice.js');
+  });
+
   it('serves the kept copy after a wait, and lets the request finish', async () => {
     vi.useFakeTimers();
     try {
@@ -179,6 +190,11 @@ describe('with the server failing or stalled', () => {
       finish();
       await vi.advanceTimersByTimeAsync(1);
       expect(sw.store.get(ORIGIN + asked).body).toBe('fresh');
+      // The app too, whatever query its address carries.
+      let page;
+      sw.get('/app/?ref=abc', 'navigate').then(r => { page = r; });
+      await vi.advanceTimersByTimeAsync(sw.api.WAIT + 100);
+      expect(page && page.body).toBe(HTML);
     } finally { vi.useRealTimers(); }
   });
 });

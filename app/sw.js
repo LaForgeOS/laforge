@@ -82,7 +82,7 @@ self.addEventListener('install', e => {
     // it again when it asks for it.
     const shell = await cache.match('/app/');
     const assets = shell ? shellAssets(await shell.text()) : [];
-    await Promise.all(assets.map(u => cache.add(u).catch(() => {})));
+    await Promise.all(assets.map(u => fetch(u).then(resp => keep(u, resp)).catch(() => {})));
   })());
 });
 
@@ -252,7 +252,7 @@ self.addEventListener('fetch', e => {
     // address carries. The offline page is for when nothing is kept yet.
     const page = () => cachedCopy(e.request, own).then(hit => hit || own('/app/'));
     e.respondWith(
-      networkFirst(e, own, () => page().then(hit => hit || own('/app/offline.html')))
+      networkFirst(e, page, () => page().then(hit => hit || own('/app/offline.html')))
         .then(resp => (resp && resp.status >= 500 ? page().then(hit => hit || resp) : resp))
     );
   } else if (isCodeAsset) {
