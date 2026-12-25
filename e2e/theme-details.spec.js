@@ -25,15 +25,16 @@ const start = async (page, size = 'desktop') => {
   await page.locator('#nc-input').waitFor({ state: 'visible', timeout: 30000 });
 };
 const themes = (page) => page.evaluate(() => Theme.THEMES.map(t => t.id));
-// How far apart an element's words (or its hint's) are from what they lie on.
-const reads = (page, sel, pseudo = null) => page.evaluate(([sel, pseudo]) => {
+// How far apart an element's words (or its hint's, or a dot) are from what they lie on.
+const reads = (page, sel, pseudo = null, part = 'color') => page.evaluate(([sel, pseudo, part]) => {
   const e = document.querySelector(sel), cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  const under = []; for (let n = e; n; n = n.parentElement) under.unshift(getComputedStyle(n).backgroundColor);
+  const under = []; for (let n = part === 'color' ? e : e.parentElement; n; n = n.parentElement) under.unshift(getComputedStyle(n).backgroundColor);
   const lay = (colors) => { cx.fillStyle = '#fff'; cx.fillRect(0, 0, 1, 1); for (const c of colors) { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const lum = (c) => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const [a, b] = [lay(under), lay([...under, getComputedStyle(e, pseudo).color])].map(lum).sort((x, y) => y - x);
+  const [a, b] = [lay(under), lay([...under, getComputedStyle(e, pseudo)[part]])].map(lum).sort((x, y) => y - x);
   return (a + 0.05) / (b + 0.05);
-}, [sel, pseudo]);
+}, [sel, pseudo, part]);
+const dot = (page, sel) => reads(page, sel, null, 'backgroundColor');
 
 test('the hint in an empty field can be read in every theme', async ({ page }) => {
   await start(page);
@@ -94,6 +95,17 @@ test('a list you open has its arrow, and Add credit its color under the pointer'
     await page.evaluate((t) => Theme.wear(Theme.list().find(x => x.id === t)), id);
     await add.hover();
     await expect.poll(() => reads(page, '#btn-buy-tokens-settings'), id).toBeGreaterThan(4.5);
+  }
+});
+
+test('the letter on a profile, a link and the dot in a button stand out in every theme', async ({ page }) => {
+  await start(page);
+  await page.addStyleTag({ content: '* { transition:none !important; }' });
+  await page.evaluate(() => document.querySelector('.app-main').insertAdjacentHTML('beforeend', '<div id="bits"><span class="profile-avatar">AL</span><p class="auth-sub">At <a href="#x">zapier.com</a></p><label class="auth-accept"><a href="#x">Terms</a></label><button class="btn btn-sm"><span class="status-dot dot-g"></span> Connected</button><button class="btn btn-sm btn-danger"><span class="status-dot dot-r"></span> Reconnect</button></div>'));
+  for (const id of await themes(page)) {
+    await page.evaluate((t) => Theme.wear(Theme.list().find(x => x.id === t)), id);
+    for (const sel of ['.profile-avatar', '.auth-sub a', '.auth-accept a']) expect.soft(await reads(page, `#bits ${sel}`), `${sel} in ${id}`).toBeGreaterThan(4.5);
+    for (const sel of ['.dot-g', '.dot-r']) expect.soft(await dot(page, `#bits ${sel}`), `${sel} in ${id}`).toBeGreaterThan(2.5); // the word beside it says the same
   }
 });
 

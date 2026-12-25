@@ -1354,7 +1354,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   background:var(--nav-surface2, var(--surface2)); color:var(--nav-text, var(--text));
   font-family:var(--font-b); font-size:var(--text-2xs); font-weight:var(--fw-bold); line-height:1;
 }
-.side-link.active .side-ship-mark { background:var(--accent); color:var(--bg); }
+.side-link.active .side-ship-mark { background:var(--accent); color:var(--on-accent); }
 /* Sidebar user card (footer) */
 .side-account {
   display:flex; align-items:center; gap:10px; width:100%; position:relative;
@@ -3360,7 +3360,7 @@ html:not([data-theme]) .app-main,
 }
 .profile-avatar {
   width:80px; height:80px; border-radius:50%;
-  background:var(--accent); color:var(--bg);
+  background:var(--accent); color:var(--on-accent);
   display:flex; align-items:center; justify-content:center;
   font-family:var(--font-b); font-size:1.4rem; font-weight:var(--fw-bold);
 }
@@ -10268,6 +10268,9 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
    the chosen one outlined in ink. */
 .wallet-packs .wallet-pack.btn { background:var(--tint, var(--bg-alt)); color:var(--text-muted); }
 .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); color:var(--text); font-weight:var(--fw-medium); }
+/* LCARS buttons are filled with orange: a bright dot does not show on it. */
+[data-theme="lcars"] .btn > .status-dot.dot-g { background:#0b5d2a; }
+[data-theme="lcars"] .btn > .status-dot.dot-r { background:#a01010; }
 /* LCARS buttons are filled, with no edge: these are not, and need one. */
 [data-theme="lcars"] .wallet-packs .wallet-pack.btn { border:2px solid #666688; }
 [data-theme="lcars"] .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); }
