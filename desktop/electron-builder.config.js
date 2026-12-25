@@ -109,8 +109,10 @@ module.exports = {
   // plain Node (ELECTRON_RUN_AS_NODE=1), or with Node's inspector open, and
   // run its own code as La Forge: with the Accessibility, Screen Recording
   // and microphone permissions people gave La Forge, and the Keychain item
-  // that encrypts their saved keys. The app uses none of the three itself
-  // (its search worker is a thread, the terminal has its own helper).
+  // that encrypts their saved keys. The app needs none of the three itself
+  // (its search worker is a thread, the terminal has its own helper). On
+  // Windows node-pty would fork to list what runs in a terminal it closes;
+  // refused that, it leaves it to Windows, which ends them with the terminal.
   // smoke.js checks the built app really refuses.
   electronFuses: testBuild ? undefined : {
     runAsNode: false,
