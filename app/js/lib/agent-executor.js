@@ -1231,6 +1231,7 @@ const AgentExecutor = (() => {
         if (tried >= MAX_FALLBACKS || (shouldStop && shouldStop())) break;
         if (!((error || data?.error) && _isRetryableError(error, data))) break;
         if (othersCalls && /^deepseek/.test(fb.id)) continue;
+        if (!_readsAsMuch(fb.id, primaryModel, apiMessages)) continue;
         if (typeof Notify !== 'undefined') {
           // By the names the model menu shows, not their ids.
           const named = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
@@ -1354,9 +1355,9 @@ const AgentExecutor = (() => {
 
   /* True only for TRANSIENT overload (503/429) — the SAME model usually
      succeeds on a short retry, so back off and retry in place before walking
-     the fallbackChain (useless when the user has only one model enabled, e.g.
-     free-tier Gemini Flash). 404/unknown-model is not transient (needs a model
-     swap) so it skips straight to fallback. Keep in sync with ship-log.js. */
+     the fallbackChain (which may be empty: a model on the user's own key).
+     404/unknown-model is not transient (needs a model swap) so it skips
+     straight to fallback. Keep in sync with ship-log.js. */
   function _isTransientOverload(error, data) {
     if (error && error.final) return false;
     const httpStatus = error?.context?.status;
@@ -1660,6 +1661,17 @@ const AgentExecutor = (() => {
       out[i] = { ...m, content: parts };
     }
     return out;
+  }
+
+  /* Whether a model reads each file in the conversation that the one picked
+     reads. One that can't would answer as if the file was not there. */
+  function _readsAsMuch(id, picked, messages) {
+    const card = (x) => (typeof ModelCatalog !== 'undefined' && ModelCatalog.getById && ModelCatalog.getById(x)) || {};
+    const has = card(id), had = card(picked);
+    const needs = (p) => p.type === 'document' ? 'pdf'
+      : p.type === 'media' ? (/^data:video\//.test(p.media.url) ? 'video' : 'audio')
+      : p.type === 'image_url' && !p._toolImage ? 'vision' : null;
+    return !messages.some(m => Array.isArray(m.content) && m.content.some(p => p && had[needs(p)] && !has[needs(p)]));
   }
 
   /* shouldStop: for a reply that is not shown as it is written (one with

@@ -381,9 +381,13 @@ describe('LLMConfig', () => {
       }
     });
 
-    it('returns empty chain when primary is gemini-2-5-flash (bottom of ladder)', () => {
-      const chain = LLMConfig.buildFallbackChain('gemini-2-5-flash', {});
-      expect(chain).toHaveLength(0);
+    // Most chats start on the last step of the ladder. When it was busy the
+    // chat gave up, with another free model standing by.
+    it('goes from the free model at the bottom to the other free one, never to a paid one', () => {
+      const all = Object.fromEntries(Object.keys(TokenConfig.MODELS).map(id => [id, true]));
+      for (const on of [all, {}]) {   // free models are on whatever the switches say
+        expect(LLMConfig.buildFallbackChain('gemini-2-5-flash', on).map(m => m.id)).toEqual(['gemma-4-31b']);
+      }
     });
 
     it('returns full chain from unknown primary model', () => {
@@ -408,10 +412,10 @@ describe('LLMConfig', () => {
       expect(ids[ids.length - 1]).toBe('gemini-2-5-flash');
     });
 
-    it('fallbackChain is empty when primary is already gemini-2-5-flash', () => {
+    it('fallbackChain holds only free models when primary is gemini-2-5-flash', () => {
       const bp = { config: { llm_engine: 'gemini-2-5-flash' } };
       const cfg = LLMConfig.forBlueprint(bp);
-      expect(cfg.fallbackChain).toHaveLength(0);
+      expect(cfg.fallbackChain.map(m => m.id)).toEqual(['gemma-4-31b']);
     });
   });
 
