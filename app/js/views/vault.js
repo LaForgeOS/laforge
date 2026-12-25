@@ -20,6 +20,8 @@ const VaultView = (() => {
 
   const SPEED_BARS = { fastest: '●●●●○', fast: '●●●○○', medium: '●●○○○', slow: '●○○○○' };
   const QUALITY_BARS = { best: '●●●●●', excellent: '●●●●○', good: '●●●○○', basic: '●●○○○' };
+  // The dots, and for a screen reader how many of them are full.
+  const _bars = (dots) => dots ? `<span aria-hidden="true">${dots}</span><span class="sr-only">${dots.replace(/○/g, '').length} of ${dots.length}</span>` : '';
 
   /* ── Pool helpers ─────────────────────────────────────────────── */
 
@@ -441,8 +443,8 @@ const VaultView = (() => {
         </div>
         ${pay}
         <div class="vault-model-bars">
-          <span class="vault-model-bar"><span class="vault-model-bar-label">Speed</span> <span class="vault-model-speed">${SPEED_BARS[model.speed] || ''}</span></span>
-          <span class="vault-model-bar"><span class="vault-model-bar-label">Quality</span> <span class="vault-model-quality">${QUALITY_BARS[model.quality] || ''}</span></span>
+          <span class="vault-model-bar"><span class="vault-model-bar-label">Speed</span> <span class="vault-model-speed">${_bars(SPEED_BARS[model.speed])}</span></span>
+          <span class="vault-model-bar"><span class="vault-model-bar-label">Quality</span> <span class="vault-model-quality">${_bars(QUALITY_BARS[model.quality])}</span></span>
         </div>
         <div class="mcp-catalog-footer">
           <span class="mcp-catalog-transport vault-model-cost">${_esc(weightLabel)}</span>
