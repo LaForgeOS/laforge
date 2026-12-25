@@ -7,9 +7,6 @@
    MODULE: Theme Engine (reused from main site)
 ───────────────────────────────────────────────────────────────── */
 const Theme = (() => {
-  // BUILTIN derived from THEMES — no separate list to maintain
-  let BUILTIN; // set after THEMES definition
-
   // Local key constants — Theme loads before Utils, so can't use Utils.KEYS
   const _K_THEME = 'ns-theme';
   const _K_FONT  = 'ns-font';
@@ -178,8 +175,6 @@ const Theme = (() => {
         settings:{ stability:0.65, similarity_boost:0.9, style:0.15, use_speaker_boost:true },
         intro:'Identify yourself.' } },
   ];
-
-  BUILTIN = THEMES.filter(t => t.builtin).map(t => t.id);
 
   let _hadFonts = false;  // whether the theme now on has fonts of its own
   let _put = [];  // the variables the theme now on set, for the next to clear
@@ -533,7 +528,7 @@ const Theme = (() => {
     return out;
   }
 
-  return { set, init, pairOf, followsSystem, setFollowSystem, mode, setMode, wear, shown, list, getTheme, current, rewrite, THEMES, BUILTIN };
+  return { set, init, pairOf, followsSystem, setFollowSystem, mode, setMode, wear, shown, list, getTheme, current, rewrite, THEMES };
 })();
 
 /* ─────────────────────────────────────────────────────────────────

@@ -56,6 +56,18 @@ describe('light, dark or the system\'s', () => {
   });
 });
 
+// "Toggle Theme" in search passed over the two dark looks, so someone who
+// left the one they had never came back to it.
+describe('the command for the next theme', () => {
+  it('goes through every theme, and back to the first', () => {
+    const next = NavCommands.COMMANDS.find(c => c.id === 'cycle-theme').run;
+    const all = Theme.list().map(t => t.id);
+    const seen = all.map(() => { next(); return Theme.current(); });
+    expect([...seen].sort()).toEqual([...all].sort());
+    expect(seen.at(-1)).toBe('nice');
+  });
+});
+
 describe('the look the app starts in', () => {
   const start = (saved) => {
     localStorage.clear();

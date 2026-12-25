@@ -23,8 +23,6 @@
 
 const NavCommands = (() => {
 
-  // Cycle to the next built-in theme. Owned here because "Toggle Theme" is a
-  // bus command now, not a palette-private thunk.
   // Settings holds Import, and Settings is for a signed-in account. Someone
   // on their own keys can export from here, so they can restore from here.
   function _importData() {
@@ -39,9 +37,11 @@ const NavCommands = (() => {
     pick.click();
   }
 
+  // On to the next theme, the user's own among them. Owned here because
+  // "Toggle Theme" is a bus command now, not a palette-private thunk.
   function _cycleTheme() {
     if (typeof Theme === 'undefined') return;
-    const themes = Theme.BUILTIN;
+    const themes = Theme.list().map(t => t.id);
     const idx = themes.indexOf(Theme.current());
     Theme.set(themes[(idx + 1) % themes.length]);
   }
