@@ -23,7 +23,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   class FakeContents extends EventEmitter {
     constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn() }; }
     replaceMisspelling = vi.fn();
-    setWindowOpenHandler() {}
+    setWindowOpenHandler(fn) { this.openWindow = fn; }
     send(...a) { this.sent.push(a); }
     isDestroyed() { return false; }
     executeJavaScript = vi.fn(async () => undefined);
@@ -84,6 +84,8 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   const trays = [];
   // Every menu opened with popup(), as its template.
   const popups = [];
+  // The session's two permission handlers, as Chromium would call them.
+  const guards = {};
   const electron = {
     app, dialog,
     BrowserWindow: FakeWindow,
@@ -94,7 +96,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     Notification: { isSupported: () => false },
     nativeImage: { createFromPath: () => ({ setTemplateImage() {}, resize() { return this; } }) },
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
-    session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, webRequest: { onHeadersReceived() {} } } },
+    session: { defaultSession: { setPermissionRequestHandler: (fn) => { guards.request = fn; }, setPermissionCheckHandler: (fn) => { guards.check = fn; }, webRequest: { onHeadersReceived() {} } } },
     shell: { openExternal: vi.fn(), showItemInFolder: vi.fn() },
     ipcMain: { handle: (ch, fn) => handlers.set(ch, fn), on() {} },
     safeStorage: { isEncryptionAvailable: () => false },
@@ -137,7 +139,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
     const sender = main()[0].webContents;
     return handlers.get(channel)({ sender, senderFrame: sender.mainFrame }, ...args);
   };
-  return { app, electron, dialog, handlers, windows, trays, popups, FakeWindow, main, invoke, restore, userData, exported, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
+  return { app, electron, dialog, handlers, windows, trays, popups, guards, FakeWindow, main, invoke, restore, userData, exported, ready: async () => { ready(); await new Promise(r => setImmediate(r)); } };
 }
 
 describe('the main process', () => {
@@ -208,6 +210,70 @@ describe('the main process', () => {
     expect(await call({ sender, senderFrame: { url: 'nice://app/app/' } })).toMatchObject({ ok: false, error: { code: 'EFORBIDDEN' } });
     sender.mainFrame.url = 'https://example.com/';
     expect(await call({ sender, senderFrame: sender.mainFrame })).toMatchObject({ ok: false, error: { code: 'EFORBIDDEN' } });
+    t.restore();
+  });
+
+  it('gives its own page the microphone, notifications and writing to the clipboard, and nothing else', async () => {
+    t = startApp();
+    await t.ready();
+    const PAGE = 'nice://app/app/';
+    const asked = (permission, details = {}) => {
+      let said;
+      t.guards.request(null, permission, (yes) => { said = yes; }, { requestingUrl: PAGE, isMainFrame: true, ...details });
+      return said;
+    };
+    const has = (permission, origin = 'nice://app/', details = {}) => t.guards.check(null, permission, origin, { requestingUrl: PAGE, isMainFrame: true, ...details });
+    expect(asked('media', { mediaTypes: ['audio'] })).toBe(true);
+    expect(has('media', 'nice://app/', { mediaType: 'audio' })).toBe(true);
+    for (const p of ['notifications', 'clipboard-sanitized-write']) {
+      expect(asked(p), p).toBe(true);
+      expect(has(p), p).toBe(true);
+    }
+    // The camera, alone, with the microphone, or when it isn't said which.
+    for (const mediaTypes of [['video'], ['audio', 'video'], [], undefined]) expect(asked('media', { mediaTypes }), String(mediaTypes)).toBe(false);
+    expect(has('media', 'nice://app/', { mediaType: 'video' })).toBe(false);
+    for (const p of ['geolocation', 'clipboard-read', 'display-capture', 'midi', 'midiSysex', 'openExternal', 'fullscreen', 'pointerLock', 'hid', 'serial', 'usb', 'unknown']) {
+      expect(asked(p), p).toBe(false);
+      expect(has(p), p).toBe(false);
+    }
+    // A frame in the page (a preview), and any other page.
+    for (const p of ['notifications', 'clipboard-sanitized-write']) {
+      expect(asked(p, { isMainFrame: false }), p).toBe(false);
+      expect(has(p, 'nice://app/', { isMainFrame: false }), p).toBe(false);
+      for (const url of ['https://example.com/', 'file:///x.html', 'nice://app/public/x.html', '']) {
+        expect(asked(p, { requestingUrl: url }), url).toBe(false);
+      }
+      expect(has(p, 'https://example.com', { requestingUrl: 'https://example.com/' })).toBe(false);
+    }
+    t.restore();
+  });
+
+  it('never leaves its own page or opens a window: web links go to the browser, others nowhere', async () => {
+    t = startApp();
+    await t.ready();
+    const contents = t.main()[0].webContents;
+    const { openExternal } = t.electron.shell;
+    const goes = (url) => {
+      const e = { preventDefault: vi.fn() };
+      contents.emit('will-navigate', e, url);
+      return e.preventDefault.mock.calls.length === 0;
+    };
+    expect(goes('nice://app/app/#/code')).toBe(true);
+    expect(openExternal).not.toHaveBeenCalled();
+    for (const url of ['https://example.com/a', 'http://localhost:3000/', 'mailto:a@example.com', 'tel:+15550100']) {
+      openExternal.mockClear();
+      expect(goes(url), url).toBe(false);
+      expect(openExternal, url).toHaveBeenCalledWith(url);
+      openExternal.mockClear();
+      expect(contents.openWindow({ url }), url).toEqual({ action: 'deny' });
+      expect(openExternal, url).toHaveBeenCalledWith(url);
+    }
+    openExternal.mockClear();
+    for (const url of ['file:///etc/passwd', 'smb://server/share', 'javascript:alert(1)', 'data:text/html,x', 'vscode://file/x', 'ms-msdt:/id', 'nice://application/']) {
+      expect(goes(url), url).toBe(false);
+      expect(contents.openWindow({ url }), url).toEqual({ action: 'deny' });
+    }
+    expect(openExternal).not.toHaveBeenCalled();
     t.restore();
   });
 
