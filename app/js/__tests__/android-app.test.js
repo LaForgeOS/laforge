@@ -74,6 +74,9 @@ describe('The Android app', () => {
     expect(plugin).toContain('startActivityForResult(call, saveAs, "placed")');
     // Its answers are the ones NativeApp.save reads.
     expect(plugin).toContain('call.reject("The file was not saved.", "CANCELED");');
+    // The file stays out of the state Android keeps while a place is picked:
+    // it ends an app that hands it a picture there.
+    expect(plugin).toMatch(/@Override\s+protected Bundle saveInstanceState\(\) \{\s+return null;/);
     expect(read('app/js/lib/native-app.js')).toContain("cap.nativePromise('SaveFile', 'save', { name, type, data: await _base64(blob) })");
     const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
     expect(main.indexOf('registerPlugin(SaveFilePlugin.class);')).toBeGreaterThan(-1);
