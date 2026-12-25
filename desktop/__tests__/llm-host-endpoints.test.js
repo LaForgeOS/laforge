@@ -179,6 +179,15 @@ describe('a model that thinks out loud', () => {
     expect((await said(pieces, { tools: [{ name: 'read_file', description: 'Read', parameters: {} }] })).text).toBe('Paris.');
   });
 
+  // vLLM without its parser on: the first tag is in what the model was asked.
+  it('leaves it out of the finished answer when only the closing tag comes', async () => {
+    const pieces = ['The user wants ', 'a capital.\n</thi', 'nk>\n', '\nParis.'];
+    expect((await said(pieces)).text).toBe('Paris.');
+    expect((await said(pieces, { tools: [{ name: 'read_file', description: 'Read', parameters: {} }] })).text).toBe('Paris.');
+    const about = 'End it with `</think>`, like this:\n\n```\n<think>\nHm.\n</think>\nHi\n```';
+    expect((await said([about])).text).toBe(about);
+  });
+
   it('leaves an answer as it is: one that speaks of the tag, and one with nothing after it', async () => {
     expect(await said(['Use ', '<think>a</think>', ' for that.'])).toEqual({ shown: ['Use ', '<think>a</think>', ' for that.'], text: 'Use <think>a</think> for that.' });
     // The answer may be in there, and an empty reply would tell nobody anything.
