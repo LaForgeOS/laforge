@@ -8,10 +8,12 @@
  *   - a delete reaches the other device,
  *   - the conductor's conversation is one on both, whatever its id on each,
  *   - a reply still being written waits, and signed out nothing is sent,
- *   - it is off until turned on (Settings › Chats), and off sends nothing.
+ *   - it is off until turned on (Settings › Chats), and off sends nothing,
+ *   - a device is asked once whether to sync: when the account syncs on
+ *     another, and where the browser clears chats by itself.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 import { syncTable } from './helpers/sync-table.js';
 
@@ -304,6 +306,82 @@ describe('ChatSync', () => {
       await new Promise(r => setTimeout(r, 0));
       expect(prompt()).not.toBeNull();
       ChatSync._reset();
+    });
+  });
+
+  // Safari, and every browser on an iPhone or iPad, clears a site's storage
+  // after a week of browsing without a visit. With sync off that was every
+  // chat, and nothing said so.
+  describe('where the browser clears chats by itself', () => {
+    const prompt = () => document.querySelector('.chat-sync-ask');
+    const button = (name) => [...prompt().querySelectorAll('button')].find(b => b.textContent.trim() === name);
+    const browser = (vendor, more = {}) => {
+      for (const [k, v] of Object.entries({ vendor, standalone: undefined, ...more })) Object.defineProperty(navigator, k, { value: v, configurable: true });
+    };
+    const talk = (n) => { const c = ChatStore.createChat({}); for (let i = 0; i < n; i++) { ChatStore.addMessage(c.id, { role: 'user', text: 'Q' + i }); ChatStore.addMessage(c.id, { role: 'assistant', text: 'A' + i }); } return c; };
+    const visit = async () => { ChatSync._reset(); document.body.innerHTML = ''; ChatSync.start(); await new Promise(r => setTimeout(r, 5)); };
+    beforeEach(async () => { devices.syncOn = false; localStorage.clear(); ChatStore._reset(); await visit(); });
+    afterEach(() => { ChatSync._reset(); vi.unstubAllGlobals(); for (const k of ['vendor', 'standalone', 'storage']) delete navigator[k]; });
+
+    it('asks once to keep a copy in the account, when a few messages are there', async () => {
+      browser('Apple Computer, Inc.');
+      talk(1);
+      expect(prompt()).toBeNull();
+      const c = talk(3);
+      expect(prompt().textContent).toContain('This browser clears chats after a week away. Keep a copy in your account?');
+      button('Not now').click();
+      talk(3);
+      await visit();
+      expect(prompt()).toBeNull();
+      expect(ChatSync.enabled()).toBe(false);
+      // Another device that syncs is still asked about.
+      table.client.from().upsert([{ kind: 'chat', item_id: 'x', data: {}, deleted: false }]).then(() => {});
+      await visit();
+      expect(prompt().textContent).toContain('Sync your chats to this device?');
+      button('Sync').click();
+      await vi.waitFor(() => expect(table.writes).toContain('chat:' + c.id));
+    });
+
+    it('asks at the next visit too, of chats already there', async () => {
+      browser('Google Inc.');
+      talk(3);
+      expect(prompt()).toBeNull();
+      browser('Apple Computer, Inc.');
+      await visit();
+      button('Sync').click();
+      expect(ChatSync.enabled()).toBe(true);
+      expect(prompt()).toBeNull();
+    });
+
+    it('asks nothing where chats are not cleared, or once sync was turned off by hand', async () => {
+      browser('Google Inc.'); talk(3);
+      browser(''); talk(3);
+      browser('Apple Computer, Inc.', { standalone: true }); talk(3); // opened from the Home Screen
+      expect(prompt()).toBeNull();
+      browser('Apple Computer, Inc.');
+      ChatSync.setEnabled(true); ChatSync.setEnabled(false);
+      talk(3);
+      expect(prompt()).toBeNull();
+    });
+
+    it('says it of the iPhone and iPad app, not of the Android one', () => {
+      browser('Apple Computer, Inc.');
+      vi.stubGlobal('NativeApp', { isApp: () => true, platform: () => 'ios' });
+      expect(ChatSync.clears()).toBe('This device may clear chats when it is low on space.');
+      vi.stubGlobal('NativeApp', { isApp: () => true, platform: () => 'android' });
+      expect(ChatSync.clears()).toBe('');
+    });
+
+    it('asks the browser once to clear these chats last, but not Firefox, which would ask the user', async () => {
+      const persist = vi.fn(async () => true);
+      browser('', { storage: { persist } });
+      talk(1);
+      expect(persist).not.toHaveBeenCalled();
+      browser('Google Inc.', { storage: { persist } });
+      await visit();
+      expect(persist).toHaveBeenCalledTimes(1);
+      talk(1);
+      expect(persist).toHaveBeenCalledTimes(1);
     });
   });
 });

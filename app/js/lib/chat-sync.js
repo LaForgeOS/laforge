@@ -407,7 +407,7 @@ const ChatSync = (() => {
     const uid = _userId();
     if (!uid) return false;
     if (!on) _afresh();
-    _writeState(uid, on ? { ..._readState(uid), on: true, asked: true } : { pulled: null, items: {}, born: _born(), asked: true });
+    _writeState(uid, on ? { ..._readState(uid), on: true, asked: true } : { pulled: null, items: {}, born: _born(), asked: true, told: true });
     _closeAsk();
     if (on) sync();
     const done = enabled() === !!on;
@@ -436,6 +436,9 @@ const ChatSync = (() => {
   //
   // It stands in the app's strip of banners (nice.js: _banners), which moves
   // the page down. As a pop-up it stayed over the first lines of every page.
+  //
+  // Where chats can be cleared from the device by itself, it is asked once
+  // more, when it has some that are kept nowhere else (_offerCopy).
   const ASK_ID = 'chat-sync-ask';
   const _ask = () => (typeof document === 'undefined' ? null : document.getElementById(ASK_ID));
   let _asking = false;
@@ -445,14 +448,15 @@ const ChatSync = (() => {
     if (!el) return;
     if (_banners) _banners.remove(ASK_ID); else el.remove();
   }
-  function _showAsk(uid) {
+  // `once`: what the device's record calls this question, once answered.
+  function _showAsk(uid, words, once) {
     const el = document.createElement('div');
     el.id = ASK_ID;
     el.className = 'app-banner update-banner chat-sync-ask';
     el.setAttribute('role', 'group');
     el.setAttribute('aria-label', 'Sync chats');
     el.innerHTML = `
-      <span>Sync your chats to this device?</span>
+      <span>${Utils.esc(words)}</span>
       <button type="button" class="btn btn-xs btn-primary" data-answer="yes">Sync</button>
       <button type="button" class="btn btn-xs" data-answer="no">Not now</button>`;
     el.addEventListener('click', (e) => {
@@ -460,10 +464,46 @@ const ChatSync = (() => {
       if (!b) return;
       if (_userId() !== uid) { _closeAsk(); return; }
       if (b.dataset.answer === 'yes') setEnabled(true);
-      else { _writeState(uid, { ..._readState(uid), asked: true }); _closeAsk(); }
+      else { _writeState(uid, { ..._readState(uid), [once]: true }); _closeAsk(); }
     });
     (_banners ? _banners.stack() : document.body).appendChild(el);
     if (_banners) _banners.resized();
+  }
+
+  /** Safari, and every browser on an iPhone or iPad, clears what a site keeps
+      after a week of browsing without a visit to it (not one opened from the
+      Home Screen), and iOS may clear the app's when space runs low. That in
+      words, or '' where nothing is cleared. */
+  function clears() {
+    if (Utils.here() === 'app') return typeof NativeApp !== 'undefined' && NativeApp.platform() === 'ios' ? 'This device may clear chats when it is low on space.' : '';
+    if (!/^Apple/.test((typeof navigator !== 'undefined' && navigator.vendor) || '') || navigator.standalone) return '';
+    return typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches ? '' : 'This browser clears chats after a week away.';
+  }
+
+  // Three questions with their answers: enough to miss.
+  const FEW = 6;
+  const _hasFew = () => {
+    let n = 0;
+    for (const c of [ChatStore.conductorChat(), ...ChatStore.chats()]) if (c && (n += ChatStore.messages(c.id).filter(m => m.status !== 'pending').length) >= FEW) return true;
+    return false;
+  };
+  function _offerCopy() {
+    const uid = _userId();
+    if (!uid || _ask() || !clears()) return false;
+    const st = _readState(uid);
+    if (st.on === true || st.told === true || !_hasFew()) return false;
+    _showAsk(uid, clears() + ' Keep a copy in your account?', 'told');
+    return true;
+  }
+
+  // Asks the browser, once there are chats, to clear this site's storage
+  // last. Firefox would put a question of its own to the user, so not there.
+  let _kept = false;
+  function _keepStorage() {
+    const s = typeof navigator !== 'undefined' && navigator.vendor && navigator.storage;
+    if (_kept || !s || !s.persist || !ChatStore.chats().length) return;
+    _kept = true;
+    s.persist().catch(() => { /* cleared as any other site's */ });
   }
 
   /** Asks this device once whether to sync, when sync is off here and the
@@ -473,16 +513,18 @@ const ChatSync = (() => {
     const c = _client();
     if (_asking || !uid || !c || typeof document === 'undefined') return false;
     const st = _readState(uid);
-    if (st.on === true || st.asked === true || _ask()) return false;
+    if (st.on === true || _ask()) return false;
+    if (st.asked === true) return _offerCopy();
     if (typeof SB !== 'undefined' && SB.isOnline && !SB.isOnline()) return false;
     _asking = true;
     try {
       const { data, error } = await c.from(TABLE).select('item_id').limit(1);
-      if (error || !data || !data.length) return false;
+      if (error || !data) return false;
       // Signed out, turned on or answered while the read was on its way.
       const now = _readState(uid);
-      if (_userId() !== uid || now.on === true || now.asked === true) return false;
-      _showAsk(uid);
+      if (_userId() !== uid || now.on === true || now.asked === true || _ask()) return false;
+      if (!data.length) return _offerCopy();
+      _showAsk(uid, 'Sync your chats to this device?', 'asked');
       return true;
     } catch { return false; } finally { _asking = false; }
   }
@@ -574,7 +616,8 @@ const ChatSync = (() => {
 
   function _onChange(e) {
     if (_applying || (e && e.detail && e.detail.type === 'sync')) return;
-    if (enabled()) _soon();
+    _keepStorage();
+    if (enabled()) _soon(); else _offerCopy();
   }
 
   function _onUser(user) {
@@ -582,6 +625,7 @@ const ChatSync = (() => {
     if (uid === _uid) return;
     _uid = uid;
     _closeAsk();
+    _keepStorage();
     if (uid) { if (enabled()) sync(); else offerOnce(); }
   }
 
@@ -607,7 +651,7 @@ const ChatSync = (() => {
   function _reset() {
     clearTimeout(_timer); clearInterval(_poll);
     _timer = 0; _poll = 0; _running = null; _again = false; _applying = false; _uid = null;
-    _held = null; _refused = new Map(); _asking = false; _banners = null;
+    _held = null; _refused = new Map(); _asking = false; _banners = null; _kept = false;
     if (_started && typeof document !== 'undefined') {
       document.removeEventListener(ChatStore.EVENT, _onChange);
       if (typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onChange);
@@ -616,7 +660,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, enabled, setEnabled, offerOnce, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
+  return { start, sync, enabled, setEnabled, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;

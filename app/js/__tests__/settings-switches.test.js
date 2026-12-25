@@ -48,6 +48,13 @@ describe('Settings: Sync chats', () => {
     const desc = el.querySelector('#settings-chats .settings-row-desc').textContent;
     expect(desc).toContain('Off, they are kept only in this browser, for this account, and your other devices don\'t have them.');
     expect(desc).not.toContain('on this device');
+    expect(desc).not.toContain('clear');
+  });
+
+  it('says so where the browser clears them by itself', async () => {
+    vi.stubGlobal('ChatSync', { enabled: () => false, setEnabled: vi.fn(), clears: () => 'This browser clears chats after a week away.' });
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect(el.querySelector('#settings-chats .settings-row-desc').textContent).toContain('This browser clears chats after a week away.');
   });
 
   it('stays as clicked when the choice was saved', async () => {
