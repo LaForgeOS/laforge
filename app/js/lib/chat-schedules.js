@@ -137,14 +137,14 @@ const ChatSchedules = (() => {
     const c = _client();
     if (!c) throw new Error('Sign in to change scheduled chats.');
     const { error } = await c.from(TABLE).delete().eq('id', id);
-    if (error) throw _err(error, 'It could not be deleted.');
+    if (error) throw _err(error, 'Try again in a moment.');
   }
 
   async function runNow(id) {
     const c = _client();
     if (!c || !_userId()) throw new Error('Sign in to run a scheduled chat.');
     const { data, error } = await c.rpc('run_chat_schedule_now', { p_schedule_id: id });
-    if (error) throw _err(error, 'It could not start.');
+    if (error) throw _err(error, 'Try again in a moment.');
     return data;
   }
 

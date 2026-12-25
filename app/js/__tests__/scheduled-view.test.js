@@ -184,6 +184,28 @@ describe('ScheduledView with a form open', () => {
     expect(await line('It reached its limit for the month ($5.00).')).toMatch(/^It reached its limit for the month \(\$5\.00\)\./);
   });
 
+  it('says once that a chat can\'t be started or deleted, and what to do', async () => {
+    const client = SB.client, send = Notify.send, ask = globalThis.Confirm;
+    const said = [];
+    Notify.send = (n) => said.push(`${n.title}. ${n.message}`);
+    globalThis.Confirm = { ask: async () => true };
+    // A server that is down answers with a page, not with words for people.
+    const down = { error: { message: '<html><h1>502 Bad Gateway</h1></html>' } };
+    SB.client = { rpc: async () => down, from: () => ({ delete: () => ({ eq: async () => down }) }) };
+    try {
+      ScheduledView.render(el);
+      release();
+      await flush();
+      el.querySelector('[data-act="run"]').click();
+      await flush();
+      release();
+      await flush();
+      el.querySelector('[data-act="delete"]').click();
+      await flush();
+      expect(said).toEqual(['It could not start. Try again in a moment.', 'Not deleted. Try again in a moment.']);
+    } finally { SB.client = client; Notify.send = send; globalThis.Confirm = ask; }
+  });
+
   it('draws nothing once the page has gone', async () => {
     ScheduledView.render(el);
     ScheduledView.destroy();
