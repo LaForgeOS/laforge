@@ -131,10 +131,10 @@ describe('CodeView on the website', () => {
     expect(el.querySelector('.code-view')).toBeNull();
   });
 
-  it('leads somewhere: the download on a computer, pairing on a phone', async () => {
+  // A pairing code opens the phone app; no browser can take one.
+  it('leads to the download, and not to a pairing that a browser cannot do', async () => {
     const { el } = await mountView(CodeView);
-    expect(el.querySelector('.code-empty-get').href).toBe('https://laforgeos.com/download');
-    expect(el.querySelector('.code-empty-pair').getAttribute('href')).toBe('#/remote');
+    expect([...el.querySelectorAll('a')].map(a => a.href)).toEqual(['https://laforgeos.com/download']);
   });
 });
 

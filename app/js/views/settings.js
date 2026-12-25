@@ -187,7 +187,7 @@ const SettingsView = (() => {
               <span class="settings-row-name">Balance</span>
               <span class="settings-row-desc" id="set-plan-name">The free models need no credit.</span>
             </div>
-            <button class="btn btn-sm btn-buy-tokens" id="btn-buy-tokens-settings">Add credit</button>
+            <button class="btn btn-sm btn-primary" id="btn-buy-tokens-settings">Add credit</button>
           </div>
           <div class="settings-row">
             <div class="settings-row-info">

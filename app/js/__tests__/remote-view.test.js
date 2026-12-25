@@ -698,6 +698,25 @@ describe('RemoteView.listen: pairing links', () => {
   });
 });
 
+describe('RemoteView with no computer paired', () => {
+  afterEach(() => { delete globalThis.NativeApp; });
+  const text = () => {
+    const el = document.createElement('div');
+    RemoteView.render(el);
+    return el.textContent.replace(/\s+/g, ' ');
+  };
+
+  it('gives the steps in the phone app', () => {
+    globalThis.NativeApp = { isApp: () => true };
+    expect(text()).toContain('Open the Camera on this device');
+  });
+
+  it("says in a phone's browser that Remote is in the app, with no steps that can't work", () => {
+    expect(text()).toContain('Remote is in the La Forge app');
+    expect(text()).not.toContain('Camera');
+  });
+});
+
 describe('RemoteView on the computer', () => {
   it('lists the devices of whoever is signed in, and none to nobody', () => {
     window.NiceDesktop = { isDesktop: true, platform: 'darwin' };
