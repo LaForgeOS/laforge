@@ -1119,7 +1119,8 @@ const ThemeEditorView = (() => {
       else if (b.dataset.font) _pickFont(b.dataset.font);
       else if (b.id === 'te-voice') _voices();
       else if (b.id === 'te-undo') _onUndo();
-      else if (b.id === 'te-delete') _onDelete();
+      // It moves into the place of Undo changes, which goes once pressed.
+      else if (b.id === 'te-delete') { if (!Utils.secondPress(e)) _onDelete(); }
       else if (b.id === 'te-more-btn' || b.id === 'te-card-more-btn') {
         const open = b.getAttribute('aria-expanded') !== 'true';
         if (b.id === 'te-more-btn') _more = open; else _moreCard = open;

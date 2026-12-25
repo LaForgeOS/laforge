@@ -362,7 +362,7 @@ const SettingsView = (() => {
     });
     box.addEventListener('click', (e) => {
       const x = e.target.closest('[data-memory-remove]');
-      if (!x) return;
+      if (!x || Utils.secondPress(e)) return; // the next one moves into its place
       const items = [...box.querySelectorAll('[data-memory-remove]')];
       const at = items.indexOf(x);
       MemoryStore.remove(x.dataset.memoryRemove);

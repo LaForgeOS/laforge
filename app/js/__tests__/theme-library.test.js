@@ -230,6 +230,19 @@ describe('sharing one', () => {
     expect(CustomThemes.list()).toHaveLength(0);
   });
 
+  it('takes one out by a double press, not the next, which moves into its place', async () => {
+    State.set('user', { id: 'u8', email: 'e@x.test' });
+    let rows = ['my-one', 'my-two', 'my-three'].map(id => ({ local_id: id, state: 'declined', note: '', no: null, made_by: 'Ed', theme: theme(id), live: null }));
+    db.library_themes_mine = () => rows;
+    db.library_theme_unshare = ({ p_local_id }) => { rows = rows.filter(r => r.local_id !== p_local_id); return null; };
+    await open();
+    for (const [detail, left] of [[1, 2], [2, 2], [1, 1]]) {
+      press($('[data-away]'), detail);
+      await tick(12);
+      expect(rows).toHaveLength(left);
+    }
+  });
+
   it('can be taken out from the library when its theme is not on this device', async () => {
     State.set('user', { id: 'u7', email: 'd@x.test' });
     CustomThemes.save({ id: 'my-skiff', ...theme('Skiff') });

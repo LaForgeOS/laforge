@@ -728,7 +728,7 @@ const ThemesView = (() => {
       const shelf = e.target.closest('[data-shelf]');
       if (shelf) { _load(el, shelf.dataset.shelf === 'more'); return; }
       const away = e.target.closest('[data-away]');
-      if (away) { _takeOut(el, away); return; }
+      if (away) { if (!Utils.secondPress(e)) _takeOut(el, away); return; } // the next one moves into its place
       const look = e.target.closest('[data-look]'), add = e.target.closest('[data-add]');
       if (look) { _open(el, look.dataset.look); return; }
       if (add) { _add(el, add.dataset.add); return; }
