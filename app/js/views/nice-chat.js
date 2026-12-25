@@ -1304,6 +1304,12 @@ const NiceChatView = (() => {
     return _saveArtifact();
   }
   const _artifactChanged = () => !!_artifact && _artifact.code !== _artifact.saved;
+  // The mark a block with this code needs: longer than any run of it inside,
+  // or a line of the code would end the block.
+  function _markFor(code, mark = '```') {
+    while (code.includes(mark)) mark += mark[0];
+    return mark;
+  }
   /** The text with its i-th fenced block's code replaced (as _codeBlocks finds them). */
   function _withBlock(text, i, code) {
     const s = String(text || '');
@@ -1313,7 +1319,8 @@ const NiceChatView = (() => {
     // took the indent off to show it), or it would leave its step and the
     // steps after it would be numbered afresh.
     const body = f.indent ? code.split('\n').map(l => (l ? f.indent + l : l)).join('\n') : code;
-    return s.slice(0, f.start) + '```' + f.lang + '\n' + body + '\n' + f.indent + '```' + s.slice(f.end);
+    const mark = _markFor(code, f.mark);
+    return s.slice(0, f.start) + mark + f.info + '\n' + body + '\n' + f.indent + mark + s.slice(f.end);
   }
   // The code as changed goes into the reply, so the chat (and the model,
   // in later turns) reads it as it now is.
@@ -1323,8 +1330,6 @@ const NiceChatView = (() => {
     const m = ChatStore.messages(a.chatId).find(x => x.id === a.msgId);
     if (!m || m.status) { _tell('The code could not be saved', 'Its reply is gone, or still being written.'); return false; }
     const code = a.code.replace(/\n+$/, '');
-    // A fence inside it would end the block early.
-    if (/^```/m.test(code)) { _tell('The code could not be saved', 'It has a line starting with ```, which would end its block in the reply.'); return false; }
     ChatStore.updateMessage(a.chatId, a.msgId, { text: _withBlock(m.text, a.index, code) });
     const box = _el && _el.querySelector('#nc-artifact-edit');
     if (box && box.value !== code) box.value = code;
@@ -1355,11 +1360,12 @@ const NiceChatView = (() => {
     const part = box && a.view === 'code' ? a.code.slice(box.selectionStart, box.selectionEnd).trim() : '';
     const msgs = ChatStore.messages(a.chatId);
     const latest = [...msgs].reverse().find(x => x.role === 'assistant' && !x.status);
-    const fence = '```' + (a.lang || '');
+    const mark = _markFor(a.code);
+    const fence = mark + (a.lang || '');
     const what = _previewable(a) ? (a.lang === 'svg' || /^\s*<svg/i.test(a.code) ? 'SVG' : 'page') : 'code';
     const prompt = `Change the ${what} ${latest && latest.id === a.msgId ? 'in your last reply' : 'below'}: ${ask}`
-      + (latest && latest.id === a.msgId ? '' : `\n\n${fence}\n${a.code}\n\`\`\``)
-      + (part && part !== a.code.trim() ? `\n\nChange only this part of it:\n${fence}\n${part}\n\`\`\`` : '')
+      + (latest && latest.id === a.msgId ? '' : `\n\n${fence}\n${a.code}\n${mark}`)
+      + (part && part !== a.code.trim() ? `\n\nChange only this part of it:\n${fence}\n${part}\n${mark}` : '')
       + `\n\nReply with all of the updated ${what} in one code block.`;
     if (!ChatStore.addMessage(a.chatId, { role: 'user', text: prompt })) return false;
     _artifactNext = { chatId: a.chatId, after: a.msgId, lang: a.lang, page: _previewable(a), view: a.view };

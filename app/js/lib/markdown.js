@@ -120,9 +120,13 @@ const Markdown = (() => {
     return out.join('\n').replace(/\x00PIPE\x00/g, '|');
   }
 
-  /* The fenced code blocks of a text, in order: { start, end, lang, code,
-     closed, indent }. The language is anything without a space ("c++",
-     "c#", "objective-c"). A fence opened at the start of a line and never
+  /* The fenced code blocks of a text, in order: { start, end, mark, info,
+     lang, code, closed, indent }. A line that starts with three or more ` or
+     ~ (its mark) opens one, and a line that is only the same mark, as long
+     or longer, closes it, as CommonMark has it: a README in four backticks
+     keeps the blocks inside it. The language is the first word after the
+     mark ("c++", "c#", "objective-c"), and info is all that follows it.
+     A fence opened at the start of a line and never
      closed takes the rest of the text: that is every code block while its
      reply is still being written, and one in a reply that was stopped,
      which must not be drawn as prose (a "# comment" as a heading) until the
@@ -134,12 +138,39 @@ const Markdown = (() => {
      refuse it indented). One inside a quote ("> ```") has the > as its
      indent, and loses it the same way. start is at the fence itself, after the indent;
      whoever writes a block back puts the indent on each line again. */
-  const _CLOSED = /```([^\s`]*)[ \t]*\n([\s\S]*?)```/g;
-  const _OPEN = /(^|\n)([ \t]*(?:>[ \t]*)?)```([^\s`]*)[ \t]*\n([\s\S]*)$/;
-  // The spaces a fence at `at` is indented by: all there is before it on its line, or none.
-  function _indentAt(s, at) {
-    const before = s.slice(s.lastIndexOf('\n', at - 1) + 1, at);
-    return /^[ \t]*(?:>[ \t]*)?$/.test(before) ? before : '';
+  const _MARK = /^([ \t]*(?:>[ \t]*)?)(`{3,}|~{3,})([^\n]*)$/;
+  const _width = (s) => s.replace(/\t/g, '    ').length;
+  // The block a line opens, or null. One opened inside a line ("Run this:
+  // ```sh") names its language at most, and is late: it has to be closed.
+  function _opened(line, at, never) {
+    const m = line.match(_MARK);
+    // With another backtick after it, it is inline code: ```x```.
+    if (m && !(m[2][0] === '`' && m[3].includes('`'))) return _block(line, at, m[1], m[2], m[3].trim(), false);
+    const l = line.match(/(^|[^`])(`{3,})([^\s`]*)\s*$/);
+    const before = l ? line.slice(0, l.index + l[1].length) : '';
+    return l && !before.includes('```') && l[2].length < never ? _block(line, at, before, l[2], l[3], true) : null;
+  }
+  function _block(line, at, before, mark, info, late) {
+    const lang = info.split(/\s+/)[0];
+    return { start: at + before.length, mark, info, lang, indent: late ? '' : before, late, far: _width(before), quoted: /^[ \t]*>/.test(line), holds: /^(md|markdown|mdx)$/i.test(lang), within: 0 };
+  }
+  // Where a line ends the open block b: [the end of its code, of its mark], or null.
+  function _closed(line, at, b) {
+    let m = line.match(_MARK), ends;
+    if (m) {
+      // Further in than the block, or in a quote the block is not in, it is code.
+      if (m[2][0] !== b.mark[0] || m[2].length < b.mark.length || _width(m[1]) > b.far + 3 || (m[1].includes('>') && !b.quoted)) return null;
+      // One with a language opens a block inside, which Markdown can hold.
+      if (m[3].trim()) { if (b.holds && !m[3].includes('`')) b.within++; return null; }
+      ends = [at, at + m[1].length + m[2].length];
+    } else {
+      // Some models leave out the line end before it: "x = 1```".
+      m = line.match(/^([^`]*)(`{3,})\s*$/);
+      if (!m || b.mark[0] !== '`' || m[2].length < b.mark.length) return null;
+      ends = [at + m[1].length, at + m[1].length + m[2].length];
+    }
+    if (b.within) { b.within--; return null; }
+    return ends;
   }
   function _dedent(code, indent) {
     if (!indent) return code;
@@ -150,14 +181,28 @@ const Markdown = (() => {
   function fences(text) {
     const s = String(text == null ? '' : text);
     const out = [];
-    let last = 0;
-    for (const m of s.matchAll(_CLOSED)) {
-      const indent = _indentAt(s, m.index);
-      out.push({ start: m.index, end: m.index + m[0].length, lang: m[1], code: _dedent(m[2], indent), closed: true, indent });
-      last = m.index + m[0].length;
+    if (!/```|~~~/.test(s)) return out;
+    let b = null, never = Infinity;
+    const add = (codeEnd, end, closed) => {
+      out.push({ start: b.start, end, mark: b.mark, info: b.info, lang: b.lang, code: _dedent(s.slice(b.from, codeEnd), b.indent), closed, indent: b.indent });
+      b = null;
+    };
+    for (let at = 0; at <= s.length;) {
+      const nl = s.indexOf('\n', at), line = s.slice(at, nl < 0 ? s.length : nl);
+      const next = at + line.length + 1;
+      if (b) {
+        const ends = _closed(line, at, b);
+        if (ends) add(ends[0], ends[1], true);
+      } else if (nl >= 0) {
+        b = _opened(line, at, never);
+        if (b) b.from = next;
+      }
+      at = next;
+      // A late one that nothing closed was only words about backticks: what
+      // follows it is read again. No other as long is closed either.
+      if (at > s.length && b && b.late) { at = b.from; never = b.mark.length; b = null; }
     }
-    const open = s.slice(last).match(_OPEN);
-    if (open) out.push({ start: last + open.index + open[1].length + open[2].length, end: s.length, lang: open[3], code: _dedent(open[4], open[2]), closed: false, indent: open[2] });
+    if (b) add(s.length, s.length, false);
     return out;
   }
 

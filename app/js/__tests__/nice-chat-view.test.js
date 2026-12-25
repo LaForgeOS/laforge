@@ -2910,13 +2910,39 @@ describe('NiceChatView effort', () => {
     box().setSelectionRange(0, 0);
     box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     expect(box().value).toBe('  const a = 3;');
-    // A line starting with a fence would end the block early: not saved.
+    // A line of backticks in it would end the block early: the block's own
+    // mark is made longer, and it opens again as it was saved.
     box().value = 'a\n```\nb';
     box().dispatchEvent(new Event('input', { bubbles: true }));
     el.querySelector('[data-act="artifact-save"]').click();
-    expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'The code could not be saved' }));
-    expect(ChatStore.messages(c.id)[1].text).toContain('const a = 3;');
+    expect(ChatStore.messages(c.id)[1].text).toBe('One:\n\n```py\nprint(1)\n```\n\nTwo:\n\n````js\na\n```\nb\n````');
+    el.querySelector('[data-act="artifact-close"]').click();
+    el.querySelectorAll('[data-act="artifact"]')[1].click();
+    expect(box().value).toBe('a\n```\nb');
     expect(r).toBeTruthy();
+  });
+
+  it('opens a README whole, and puts it back in its own marks', async () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Write a README' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n\n~~~md title="README.md"\n# App\n\n```sh\nnpm i\n```\n~~~\n\nAnything else?' });
+    mount('/chat/' + c.id, { id: c.id });
+    expect(el.querySelectorAll('.nc-msg-assistant pre')).toHaveLength(1);
+    el.querySelector('[data-act="artifact"]').click();
+    const box = el.querySelector('#nc-artifact-edit');
+    expect(box.value).toBe('# App\n\n```sh\nnpm i\n```');
+    expect(el.querySelector('.nc-artifact .nc-side-tab').textContent).toBe('Markdown');
+    box.value = box.value.replace('App', 'My app');
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    el.querySelector('[data-act="artifact-save"]').click();
+    expect(ChatStore.messages(c.id)[1].text).toBe('Here:\n\n~~~md title="README.md"\n# My app\n\n```sh\nnpm i\n```\n~~~\n\nAnything else?');
+    // Sent back to be changed, it is in marks its own cannot end.
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Thanks' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Any time.' });
+    el.querySelector('#nc-artifact-ask-text').value = 'add a badge';
+    el.querySelector('#nc-artifact-ask').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(calls[0].prompt).toContain('\n\n````md\n# My app\n\n```sh\nnpm i\n```\n````\n\n');
   });
 
   it('opens the right block of a reply whose first block is c++, and saves a block that never closed', () => {
