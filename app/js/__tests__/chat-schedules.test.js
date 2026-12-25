@@ -275,6 +275,26 @@ describe('ScheduledView', () => {
     ScheduledView.destroy();
   });
 
+  it('offers no model on your own key, and says why one saved with it can\'t run', async () => {
+    const real = LLMConfig.available;
+    LLMConfig.available = () => [...real(), 'byo:openai:gpt-9'];
+    schedules = [{ id: 's1', title: 'Mine', prompt: 'p', model: 'byo:openai:gpt-9', cron: '0 8 * * *', tz: 'UTC', connectors: [], monthly_cap_micros: 1000000, enabled: true }];
+    runs = [{ id: 'r1', schedule_id: 's1', status: 'error', error: 'It stopped before it finished, three times.', queued_at: ago(1), finished_at: ago(1) }];
+    await mount();
+    LLMConfig.available = real;
+    expect(el.querySelector('.sched-run').textContent).toContain('It can\'t run on your own key. Pick another model.');
+    LLMConfig.available = () => [...real(), 'byo:openai:gpt-9'];
+    for (const act of ['new', 'edit']) {
+      el.querySelector(`[data-act="${act}"]`).click();
+      const list = el.querySelector('#sched-form [name="model"]');
+      expect([...list.options].map(o => o.value).filter(id => id.startsWith('byo:'))).toEqual([]);
+      expect(list.value).toBe('gemini-2-5-flash');
+      el.querySelector('[data-act="cancel"]').click();
+    }
+    LLMConfig.available = real;
+    ScheduledView.destroy();
+  });
+
   it('asks for a name and a message before saving', async () => {
     await mount();
     el.querySelector('[data-act="new"]').click();

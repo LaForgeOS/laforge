@@ -33,6 +33,9 @@ const ScheduledView = (() => {
     return s.charAt(0).toUpperCase() + s.slice(1);
   };
   const _dollars = (micros) => TokenConfig.formatDollars(micros);
+  // One on the user's own key runs on their computer. The server that
+  // answers a schedule can't.
+  const _onOwnKey = (id) => String(id || '').startsWith('byo:');
 
   function render(el) {
     _el = el;
@@ -133,13 +136,14 @@ const ScheduledView = (() => {
     if (missing > 0) bits.push(`${missing} connector${missing === 1 ? '' : 's'} no longer connected`);
     const spent = _monthSpend(s.id);
     const cost = LLMConfig.cost(s.model) ? `${_dollars(spent)} of ${_dollars(s.monthly_cap_micros)} this month` : 'Free';
+    const stuck = _onOwnKey(s.model);
     const hasChat = typeof ChatStore !== 'undefined' && ChatStore.chat(ChatStore.scheduleChatId(s.id));
     return `
       <div class="sched-item${s.enabled ? '' : ' is-off'}" role="listitem" data-id="${_attr(s.id)}">
         <div class="sched-main">
           <span class="settings-row-name">${_esc(s.title)}</span>
           <span class="settings-row-desc">${_esc(bits.join(' · '))}</span>
-          <span class="settings-row-desc sched-run${run && run.status === 'error' ? ' is-error' : ''}">${_esc(_runLine(run))} · ${_esc(cost)}</span>
+          <span class="settings-row-desc sched-run${stuck || (run && run.status === 'error') ? ' is-error' : ''}">${_esc(stuck ? "It can't run on your own key. Pick another model." : `${_runLine(run)} · ${cost}`)}</span>
         </div>
         <div class="sched-acts">
           <button type="button" class="btn btn-sm" data-act="run" ${open || _busy ? 'disabled' : ''}>${open ? 'Running…' : 'Run now'}</button>
@@ -156,8 +160,8 @@ const ScheduledView = (() => {
 
   function _formHTML(s) {
     const w = (s && ChatSchedules.whenOf(s.cron)) || { every: 'weekdays', day: 1, hour: 8, minute: 0 };
-    const models = _models();
-    const model = s ? s.model : (models.includes('gemini-2-5-flash') ? 'gemini-2-5-flash' : models[0]);
+    const models = _models().filter(id => !_onOwnKey(id));
+    const model = s && !_onOwnKey(s.model) ? s.model : (models.includes('gemini-2-5-flash') ? 'gemini-2-5-flash' : models[0]);
     const modelOpts = (models.includes(model) ? models : [model, ...models])
       .map(id => `<option value="${_attr(id)}" ${id === model ? 'selected' : ''}>${_esc(_label(id))} · ${LLMConfig.cost(id) ? 'Paid' : 'Free'}</option>`).join('');
     const picked = new Set(s ? s.connectors || [] : []);
