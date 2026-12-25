@@ -1904,6 +1904,26 @@ describe('AgentExecutor — _callLLM fallback', () => {
     } finally { ToolRegistry.deregister(TOOL); }
   });
 
+  // Gemini reads PDFs and Gemma doesn't: it would answer as if none was there.
+  it('skips a model that can\'t read a file in the chat', async () => {
+    globalThis.LLMConfig.forBlueprint = () => ({
+      model: 'gemini-2-5-pro', temperature: 0.3, max_tokens: 2048,
+      fallbackChain: [{ id: 'gpt-5-mini', tier: 'standard', noTools: false }, { id: 'gemma-4-31b', tier: 'free', noTools: false }, { id: 'gemini-2-5-flash', tier: 'free', noTools: false }],
+    });
+    const asked = async (files) => {
+      _invokeCalls = [];
+      globalThis.SB = { functions: { invoke: async (_n, opts) => {
+        _invokeCalls.push(opts.body.model);
+        return { data: null, error: { context: { status: 404 }, message: 'gone' } };
+      } } };
+      await AgentExecutor.converse({ id: 'a-reads', name: 'X', config: { role: 'Assistant' } }, { spaceshipId: 'ship-fb-reads' }).send('hello', files);
+      return _invokeCalls;
+    };
+    expect(await asked([{ kind: 'pdf', name: 'a.pdf', dataUrl: 'data:application/pdf;base64,AAAA' }])).toEqual(['gemini-2-5-pro', 'gemini-2-5-flash']);
+    expect(await asked([{ kind: 'audio', name: 'a.mp3', dataUrl: 'data:audio/mpeg;base64,AAAA' }])).toEqual(['gemini-2-5-pro', 'gemini-2-5-flash']);
+    expect(await asked([{ kind: 'image', name: 'a.png', dataUrl: 'data:image/png;base64,AAAA' }])).toEqual(['gemini-2-5-pro', 'gpt-5-mini', 'gemma-4-31b', 'gemini-2-5-flash']);
+  });
+
   it('still falls back to DeepSeek before any tool call', async () => {
     globalThis.LLMConfig.forBlueprint = () => ({
       model: 'gpt-oss-120b', temperature: 0.3, max_tokens: 2048,

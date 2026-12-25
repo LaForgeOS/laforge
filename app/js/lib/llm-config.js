@@ -117,12 +117,15 @@ const LLMConfig = (() => {
   // capability order, not price order (Kimi K3.1 Pro sits below GPT-OSS 120B
   // at several times its price), and a switch the user did not pick must not
   // raise what a reply costs them.
+  // The free models are the last steps, and most chats start on the very last
+  // one: a free model's way on is the other free ones, which are always on.
   function buildFallbackChain(primaryModel, enabledModels) {
     const canonical = _canonicalize(primaryModel);
     const enabled = enabledModels && typeof enabledModels === 'object'
       ? Object.keys(enabledModels).filter(k => enabledModels[k]).map(_canonicalize)
       : [];
     const idx = CAPABILITY_CHAIN.findIndex(m => m.id === canonical);
+    if (idx >= 0 && CAPABILITY_CHAIN[idx].tier === 'free') return CAPABILITY_CHAIN.filter(m => m.tier === 'free' && m.id !== canonical);
     const dearer = _dearerThan(canonical);
     return CAPABILITY_CHAIN
       .slice(idx >= 0 ? idx + 1 : 0)
