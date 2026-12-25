@@ -3,6 +3,9 @@
   "version": "3.10.4",
   "description": "La Forge desktop app: AI models working together, and Code for your own folders",
   "main": "main.js",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "postinstall": "node scripts/pty-helper.js && node scripts/computer-helper.js && node scripts/speech-runtime.js",
     "start": "electron .",

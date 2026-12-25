@@ -31,8 +31,59 @@ describe('what the repository says about itself', () => {
     expect(read('README.md')).toMatch(/With no account, use the desktop app/);
   });
 
+  it('names a Node version that every part runs on, and tests with no older one', () => {
+    const min = (range) => (/>=\s*(\d+)/.exec(range) || [])[1] * 1;
+    const said = Number((/You need Node (\d+)/.exec(read('README.md')) || [])[1]);
+    const needs = ['package.json', 'desktop/package.json', 'mobile/package.json'].map(f => min((json(f).engines || {}).node));
+    for (const n of needs) expect(said).toBeGreaterThanOrEqual(n);
+    // What the web app's own packages ask for.
+    expect(needs[0]).toBeGreaterThanOrEqual(min(json('node_modules/@supabase/supabase-js/package.json').engines.node));
+    for (const f of fs.readdirSync(path.join(ROOT, '.github', 'workflows'))) {
+      const flow = read('.github/workflows/' + f);
+      if (/\bnpm ci\b/.test(flow)) for (const [, v] of flow.matchAll(/node-version: '?(\d+)/g)) expect(Number(v), f).toBeGreaterThanOrEqual(needs[0]);
+    }
+  });
+
   it('names what the commands need besides: the test browsers, and Xcode\'s tools', () => {
     expect(read('README.md')).toContain('npx playwright install');
     expect(read('README.md')).toContain('xcode-select --install');
+  });
+});
+
+describe('the commands in the README', () => {
+  let child = null;
+  afterEach(() => { if (child) child.kill(); child = null; });
+  const get = (url) => new Promise((ok, no) => http.get(url, (res) => { let t = ''; res.on('data', d => { t += d; }); res.on('end', () => ok({ status: res.statusCode, to: res.headers.location, text: t })); }).on('error', no));
+  const freePort = () => new Promise((ok) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+
+  it('npm run dev prints the address of the app, and the addresses above it lead there', async () => {
+    const port = await freePort();
+    child = spawn(process.execPath, ['scripts/dev-server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '' } });
+    const said = await new Promise((ok, no) => {
+      let out = '';
+      child.stdout.on('data', (d) => { out += d; const m = /https?:\/\/\S+/.exec(out); if (m && out.includes('\n')) ok(m[0]); });
+      child.on('exit', () => no(new Error('it ended: ' + out)));
+    });
+    const page = await get(said);
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('id="app-view"');
+    for (const above of ['/', '/app']) expect(await get(`http://127.0.0.1:${port}${above}`)).toMatchObject({ status: 302, to: '/app/' });
+  });
+
+  it('every script runs on Windows too, where NAME=value before a command is an error', () => {
+    for (const f of ['package.json', 'desktop/package.json', 'mobile/package.json']) {
+      for (const [name, run] of Object.entries(json(f).scripts || {})) expect(run, `${f}: ${name}`).not.toMatch(/(^|&&\s*)[A-Z_][A-Z0-9_]*=/);
+    }
+  });
+
+  it('the browser tests read the built site when asked to, from a server of one known version', () => {
+    const command = (env) => {
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', "const c = (await import('./playwright.config.js')).default; console.log(c.webServer.command)"], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, NODE_NO_WARNINGS: '1', E2E_ROOT: '', npm_lifecycle_event: '', ...env } });
+      expect(r.stderr).toBe('');
+      return r.stdout.trim();
+    };
+    expect(command({})).toMatch(/ serve@\d+\.\d+\.\d+ \. /);
+    expect(command({ npm_lifecycle_event: 'test:e2e:dist' })).toMatch(/ serve@\d+\.\d+\.\d+ dist /);
+    expect(command({ E2E_ROOT: 'dist' })).toMatch(/ dist /);
   });
 });

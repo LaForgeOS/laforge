@@ -8,11 +8,14 @@
     "type": "git",
     "url": "https://github.com/LaForgeOS/laforge.git"
   },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:e2e:dist": "node scripts/build-site.js && E2E_ROOT=dist playwright test",
+    "test:e2e:dist": "node scripts/build-site.js && playwright test",
     "dev": "node scripts/dev-server.js",
     "build": "node scripts/build.js",
     "build:site": "node scripts/build-site.js"
@@ -25,5 +28,8 @@
     "esbuild": "0.28.2",
     "jsdom": "25.0.1",
     "vitest": "4.1.12"
+  },
+  "overrides": {
+    "parse5": "^8.1.1"
   }
 }

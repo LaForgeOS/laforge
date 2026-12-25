@@ -3,8 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 // The tests load the repository as it is, one script per module. With
 // E2E_ROOT=dist they load the built site instead (run
 // `node scripts/build-site.js` first), where the app is the one bundled
-// script that ships. CI runs them that way.
-const root = process.env.E2E_ROOT || '.';
+// script that ships. CI runs them that way. `npm run test:e2e:dist` does
+// both: its name says so here, as Windows can't set E2E_ROOT in the command.
+const root = process.env.E2E_ROOT || (process.env.npm_lifecycle_event === 'test:e2e:dist' ? 'dist' : '.');
 
 // Several checkouts on one machine each start their own server: give each
 // its own port (E2E_PORT=3347 npx playwright test), or one tests the other's
@@ -34,7 +35,8 @@ export default defineConfig({
     { name: 'android', use: { ...devices['Pixel 7'] } },
   ],
   webServer: {
-    command: `npx serve ${root} -l ${port} --no-clipboard`,
+    // One version, not the newest there is on the day of the test.
+    command: `npx --yes --prefer-offline serve@14.2.8 ${root} -l ${port} --no-clipboard`,
     port,
     reuseExistingServer: true,
   },
