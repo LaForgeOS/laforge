@@ -605,9 +605,14 @@ const NiceChatView = (() => {
   }
   function _connectorStep(linked, step) {
     const where = linked.byTool.get(step.toolId);
-    if (!where) return null;
-    const failed = step.observation && /^(Error|Action blocked)/i.test(String(step.observation));
-    return { kind: 'connector', title: `${where}: ${_toolDoes(where, step.action)}${failed ? ' (not done)' : ''}` };
+    return where ? { kind: 'connector', title: `${where}: ${_toolDoes(where, step.action)}` } : null;
+  }
+  // The line under a reply for a step. One whose tool did nothing says so,
+  // in the executor's words or its own { error }: what was asked for is not
+  // what was done. It names no page, since none was read.
+  function _stepLine(step, line) {
+    const failed = /^(Error|Action blocked|Not executed)|^\{\s*"error":/i.test(String(step.observation || ''));
+    return line && failed ? { kind: line.kind, title: line.title + ' (not done)' } : line;
   }
   // A call that would change something: the user says whether it goes.
   // What it would do is shown field by field, each kept short. The model
@@ -3575,16 +3580,14 @@ const NiceChatView = (() => {
               if (turn.stop || !step || !step.action) return;
               const m = ChatStore.messages(chatId).find(x => x.id === pending.id);
               const read = Conductor.chatRead(step.action, step.actionInput);
-              const line = Conductor.describe(step.action, step.actionInput);
-              if (/^Action blocked/.test(String(step.observation || ''))) line.title += ' (not done)';
               if (!Conductor.note(step.action)) turn.read = true;
               if (m) ChatStore.updateMessage(chatId, pending.id, {
-                steps: [...(m.steps || []), line],
+                steps: [...(m.steps || []), _stepLine(step, Conductor.describe(step.action, step.actionInput, step.observation))],
                 ...(read ? { chats: [...(m.chats || []), { id: read }] } : {}),
               });
             } } : tools.length ? { onStep: (step) => {
               if (turn.stop || !step) return;
-              const line = step.action === 'run_code' ? _codeStep(step) : (linkedTo && _connectorStep(linkedTo, step)) || _researchStep(step);
+              const line = step.action === 'run_code' ? _codeStep(step) : _stepLine(step, (linkedTo && _connectorStep(linkedTo, step)) || _researchStep(step));
               const m = line && ChatStore.messages(chatId).find(x => x.id === pending.id);
               if (m) ChatStore.updateMessage(chatId, pending.id, { steps: [...(m.steps || []), line] });
             } } : {}),
@@ -3801,7 +3804,11 @@ const NiceChatView = (() => {
         _pageRead(chatId);
         pages.push({ url: p.url, ...(p.url !== url ? { from: url } : {}), title: p.title, text: String(p.text || '').slice(0, LINKED_TEXT), ...(p.frameable ? { frameable: true } : {}) });
       } catch (e) {
-        pages.push({ url, error: (e && e.message) || String(e) });
+        const error = (e && e.message) || String(e);
+        pages.push({ url, error });
+        if (turn.stop) break;
+        steps.push(_stepLine({ observation: 'Error: ' + error }, ChatBrowse.describe('read_page', { url })));
+        ChatStore.updateMessage(chatId, replyId, { steps });
       }
     }
     if (pages.length && !turn.stop) ChatStore.updateMessage(chatId, asked.id, { pages });

@@ -199,6 +199,9 @@ describe('NICE and memory', () => {
     expect(Conductor.describe('remember', { text: 'Writes in UK English.' })).toEqual({ kind: 'memory', title: 'Remembered: "Writes in UK English."' });
     expect(Conductor.describe('forget', { memory_id: r.id })).toEqual({ kind: 'memory', title: 'Forgot: "Writes in UK English."' });
     expect(Conductor.forget({ memory_id: '[' + r.id + ']' })).toEqual({ forgot: 'Writes in UK English.' });
+    // Said once it is gone: its words are in what the tool answered.
+    expect(Conductor.describe('forget', { memory_id: r.id }, JSON.stringify({ forgot: 'Writes in UK English.' }, null, 2))).toEqual({ kind: 'memory', title: 'Forgot: "Writes in UK English."' });
+    expect(Conductor.describe('forget', { memory_id: r.id }, 'Error: x').title).toBe('Forgot a note');
     expect(Conductor.forget({ memory_id: r.id })).toEqual({ error: 'No note has that id.' });
     MemoryStore.setEnabled(false);
     expect(Conductor.remember({ text: 'Anything' })).toEqual({ error: 'The user has turned memory off in Settings.' });

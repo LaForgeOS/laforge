@@ -411,8 +411,9 @@ const Conductor = (() => {
     return c ? c.id : null;
   }
 
-  // A step in words, for the line under a reply: { kind, title }.
-  function describe(key, input) {
+  // A step in words, for the line under a reply: { kind, title }. result is
+  // what its tool answered, as text.
+  function describe(key, input, result) {
     const t = _byKey.get(key);
     if (!t) return { kind: 'other', title: String(key || '') };
     if (t.id === 'nice-overview') return { kind: 'look', title: 'Looked over your projects and chats' };
@@ -424,8 +425,12 @@ const Conductor = (() => {
     }
     if (t.id === 'nice-remember') return { kind: 'memory', title: 'Remembered' + (i.text ? ': "' + _clip(i.text, 80) + '"' : '') };
     if (t.id === 'nice-forget') {
-      const item = typeof MemoryStore !== 'undefined' ? MemoryStore.list().find(x => x.id === String(i.memory_id || '').replace(/^\[|\]$/g, '')) : null;
-      return { kind: 'memory', title: 'Forgot' + (item ? ': "' + _clip(item.text, 80) + '"' : ' a note') };
+      // The note is gone by now, its words with it, but for the answer's.
+      let words = '';
+      try { words = JSON.parse(result).forgot; } catch { /* it forgot nothing */ }
+      const item = words || typeof MemoryStore === 'undefined' ? null : MemoryStore.list().find(x => x.id === String(i.memory_id || '').replace(/^\[|\]$/g, ''));
+      if (item) words = item.text;
+      return { kind: 'memory', title: 'Forgot' + (words ? ': "' + _clip(words, 80) + '"' : ' a note') };
     }
     const c = _findChat(i.chat_id || i.chat || i.title);
     if (t.id === 'nice-send') return { kind: 'send', title: c ? 'Asked ' + _modelLabel(c.model) + ' in "' + (c.title || 'New chat') + '"' : 'Tried to message a chat' };
