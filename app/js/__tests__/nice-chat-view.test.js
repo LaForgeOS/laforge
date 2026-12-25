@@ -1687,6 +1687,16 @@ describe('NiceChatView web search', () => {
     expect(ChatStore.messages(ChatStore.chats()[0].id).find(m => m.role === 'user').pages).toEqual([{ url: 'https://example.com/app', error: 'The page has no text in it.' }]);
   });
 
+  it('tells the model of the linked pages past the ones it reads', async () => {
+    mount('/');
+    el.querySelector('#nc-browse').click();
+    type('Compare ' + [1, 2, 3, 4, 5].map(n => `https://p${n}.test/`).join(' '));
+    send();
+    await settle();
+    expect(ChatBrowse.read).toHaveBeenCalledTimes(3);
+    expect(calls[0].prompt).toMatch(/Page: https:\/\/p3\.test\/[\s\S]*\n\(The other 2 linked pages were not read\.\)$/);
+  });
+
   it('keeps the pages a message linked for follow-up questions, and doesn\'t read them again on a retry', async () => {
     mount('/');
     el.querySelector('#nc-browse').click();
@@ -1738,7 +1748,7 @@ describe('NiceChatView web search', () => {
     const big = 'z'.repeat(5000);
     for (const n of [1, 2, 3]) {
       const u = ChatStore.addMessage(c.id, { role: 'user', text: 'Page ' + n });
-      ChatStore.updateMessage(c.id, u.id, { pages: [{ url: 'https://p' + n + '.test/', title: 'P' + n, text: 'text' + n + big }] });
+      ChatStore.updateMessage(c.id, u.id, { pages: [{ url: 'https://p' + n + '.test/', title: 'P' + n, text: 'text' + n + big }, { url: 'https://down.test/' + n, error: 'The site did not answer.' }] });
       ChatStore.addMessage(c.id, { role: 'assistant', text: 'ok ' + n });
     }
     mount('/chat/' + c.id, { id: c.id });
@@ -1746,7 +1756,7 @@ describe('NiceChatView web search', () => {
     send();
     await settle();
     const sent = calls[0].opts.history.map(h => h.content).join('\n');
-    expect(sent).toContain('Page: https://p1.test/ (read earlier, text not sent again)');
+    expect(sent).toContain('Page: https://p1.test/ (read earlier, text not sent again)\nPage: https://down.test/1 (it could not be read: The site did not answer.)');
     expect(sent).not.toContain('text1');
     expect(sent).toContain('text2');
     expect(sent).toContain('text3');
