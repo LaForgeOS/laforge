@@ -305,6 +305,7 @@ const SettingsView = (() => {
     `;
 
     _bindEvents(el);
+    _paintPush();
     _paintBalance();
     _loadSubscriptionData();
     _loadConsent();
@@ -467,16 +468,17 @@ const SettingsView = (() => {
 
     // Push Notifications. (Sound Effects stood beside it; nothing in the
     // app ever played a sound, so that switch is gone.)
-    document.getElementById('set-notif')?.addEventListener('change', (e) => {
+    document.getElementById('set-notif')?.addEventListener('change', async (e) => {
       const s = _getSettings();
       s.notifications = e.target.checked;
-      if (!_saveSettings(s)) { e.target.checked = !e.target.checked; return; }
       // Turning Push Notifications on is a user gesture, the only moment we
       // may prompt for browser permission (auto-subscribe on auth never
-      // prompts). If the user denies, the toggle stays on but unsubscribed.
-      if (e.target.checked && typeof Notify !== 'undefined' && Notify.subscribePush) {
-        Notify.subscribePush({ interactive: true }).catch(() => {});
+      // prompts).
+      if (_saveSettings(s) && s.notifications && typeof Notify !== 'undefined') {
+        await Notify.requestPermission();
+        Notify.subscribePush().catch(() => {});
       }
+      _paintPush();
     });
 
     // High contrast toggle (Step 54)
@@ -646,6 +648,18 @@ const SettingsView = (() => {
       cb.checked = !!(profile && profile.training_consent);
       if (cb.checked) document.getElementById('set-privacy-section')?.removeAttribute('hidden');
     } catch (e) { /* leave unchecked (opt-in default) on read failure */ }
+  }
+
+  // On only when it is on here and the browser lets them through. The phone
+  // apps have none, so the row goes.
+  function _paintPush() {
+    const box = document.getElementById('set-notif');
+    if (!box) return;
+    const row = box.closest('.settings-row');
+    if (typeof Notification === 'undefined') { row.remove(); return; }
+    box.checked = _getSettings().notifications && Notification.permission === 'granted';
+    row.querySelector('.settings-row-desc').textContent = Notification.permission === 'denied'
+      ? 'Your browser blocks these. Allow them in its site settings.' : "Receive La Forge's alerts on this device.";
   }
 
   // The credit left, in dollars (billing by real tokens), once it is known:

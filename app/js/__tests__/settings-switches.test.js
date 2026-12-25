@@ -5,6 +5,7 @@
  *   - Sound Effects: nothing in the app read it, so the row is gone, and
  *     Reset no longer names sounds among what it puts back.
  *   - System notices: off, it hid failures too, so that switch is gone.
+ *   - Push notifications: on only when the browser lets them through.
  *   - All of them, with storage full: each goes back to what is kept, and
  *     says why in plain words.
  */
@@ -18,6 +19,7 @@ loadModule('views/settings.js');
 
 const USER = { id: 'u1', email: 'founder@nicespaceship.com' };
 
+beforeEach(() => { vi.stubGlobal('Notification', { permission: 'granted' }); });
 afterEach(() => { SettingsView.destroy && SettingsView.destroy(); vi.unstubAllGlobals(); });
 
 describe('Settings: Sync chats', () => {
@@ -95,6 +97,62 @@ describe('Settings: Sound Effects', () => {
     const asked = Confirm.ask.mock.calls[0][0];
     expect(asked.title + ' ' + asked.message).not.toMatch(/sound/i);
     expect(asked.message).toBe('Notifications, notice length and high contrast go back to their defaults.');
+  });
+});
+
+describe('Settings: Push notifications', () => {
+  // What the browser answers when it is asked.
+  const browser = (permission, answer) => {
+    vi.stubGlobal('Notification', { permission });
+    Notify.requestPermission = vi.fn(async () => { Notification.permission = answer; return answer === 'granted'; });
+    Notify.subscribePush = vi.fn(async () => null);
+  };
+  const open = async () => {
+    localStorage.clear();
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    const box = el.querySelector('#set-notif');
+    return { el, box, says: () => box.closest('.settings-row').querySelector('.settings-row-desc').textContent };
+  };
+  const flip = async (box, to) => { box.checked = to; box.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r)); };
+  const BLOCKED = 'Your browser blocks these. Allow them in its site settings.';
+
+  it('is off until the browser has been asked, and on once it says yes', async () => {
+    browser('default', 'granted');
+    const { box, says } = await open();
+    expect(box.checked).toBe(false);
+    expect(says()).toBe("Receive La Forge's alerts on this device.");
+    await flip(box, true);
+    expect(Notify.requestPermission).toHaveBeenCalledTimes(1);
+    expect(Notify.subscribePush).toHaveBeenCalledTimes(1);
+    expect(box.checked).toBe(true);
+    await flip(box, false);
+    expect(box.checked).toBe(false);
+    expect(JSON.parse(localStorage.getItem(Utils.KEYS.settings)).notifications).toBe(false);
+  });
+
+  it('goes back to off when the browser says no, and says where to allow them', async () => {
+    browser('default', 'denied');
+    const { box, says } = await open();
+    await flip(box, true);
+    expect(box.checked).toBe(false);
+    expect(says()).toBe(BLOCKED);
+  });
+
+  it('is off, and says why, where the browser blocks them already', async () => {
+    browser('denied', 'denied');
+    const { box, says } = await open();
+    expect(box.checked).toBe(false);
+    expect(says()).toBe(BLOCKED);
+  });
+
+  it('is not offered where there are none, as in the phone apps', async () => {
+    vi.stubGlobal('Notification', undefined);
+    delete globalThis.Notification;
+    localStorage.clear();
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect(el.querySelector('#set-notif')).toBeNull();
+    expect(el.textContent).not.toContain('Push notifications');
+    expect(el.querySelector('#set-toast-duration')).toBeTruthy();
   });
 });
 

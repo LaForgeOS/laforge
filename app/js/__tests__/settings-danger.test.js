@@ -46,6 +46,7 @@ function applySaved() {
 
 beforeEach(() => {
   vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
+  vi.stubGlobal('Notification', { permission: 'granted' });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
