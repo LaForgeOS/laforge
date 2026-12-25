@@ -444,7 +444,9 @@ const RemoteView = (() => {
     if (p.expires && p.expires < Date.now()) return 'That pairing code has run out. Make a new one on your computer.';
     const user = _user();
     if (!user) return 'Sign in to La Forge on this device first, with the same account as your computer, then scan the code again.';
-    if (p.userId && p.userId !== user.id) return 'That code is for a different La Forge account. Sign in with the account you use on your computer.';
+    // A code the app makes always names its account. One that names none was
+    // made elsewhere, and what is typed here would go to whoever made it.
+    if (p.userId !== user.id) return 'That code is for a different La Forge account. Sign in with the account you use on your computer.';
     Remote.savePair({ id: p.id, key: p.key, role: 'host', name: p.name, created: Date.now() });
     _hostPair = null;
     // In the phone app Code is Remote; in a browser it's its own page.

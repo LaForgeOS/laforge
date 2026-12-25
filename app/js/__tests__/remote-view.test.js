@@ -430,6 +430,16 @@ describe('RemoteView.listen: pairing links', () => {
     expect(toasts()).toEqual(["Couldn't pair"]);
   });
 
+  it('refuses a link that names no account, which the app never makes', () => {
+    State.set('user', { id: 'u1' });
+    const made = Remote.newPairing({ name: "Someone else's computer", userId: '' }).link;
+    localStorage.clear();
+    expect(RemoteView.acceptLink(made)).toContain('a different La Forge account');
+    expect(hosts()).toEqual([]);
+    expect(RemoteView.acceptLink(link)).toBe('');
+    expect(hosts().map(p => p.name)).toEqual(['your Mac']);
+  });
+
   it('holds only the newest link while it waits', async () => {
     const other = Remote.newPairing({ name: 'your PC', userId: 'u1' }).link;
     localStorage.clear();
