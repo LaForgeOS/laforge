@@ -132,28 +132,6 @@ const SettingsView = (() => {
               <span class="settings-slider"></span>
             </label>
           </div>
-        </div>
-
-        <!-- Notification Categories -->
-        <div class="settings-section">
-          <h3 class="settings-section-title" aria-level="2">Notification types</h3>
-          ${[
-            { key:'system', label:'System', desc:'General system notifications.' },
-          ].map(cat => {
-            const enabled = (settings.notifCategories || {})[cat.key] !== false;
-            return `
-              <div class="settings-row">
-                <div class="settings-row-info">
-                  <span class="settings-row-name">${cat.label}</span>
-                  <span class="settings-row-desc">${cat.desc}</span>
-                </div>
-                <label class="settings-switch">
-                  <input type="checkbox" class="set-notif-cat" data-cat="${cat.key}" ${enabled ? 'checked' : ''} />
-                  <span class="settings-slider"></span>
-                </label>
-              </div>
-            `;
-          }).join('')}
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Notice length</span>
@@ -501,16 +479,6 @@ const SettingsView = (() => {
         document.documentElement.removeAttribute('data-contrast');
         localStorage.removeItem(Utils.KEYS.highContrast);
       }
-    });
-
-    // Notification category toggles
-    document.querySelectorAll('.set-notif-cat').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const s = _getSettings();
-        if (!s.notifCategories) s.notifCategories = {};
-        s.notifCategories[cb.dataset.cat] = cb.checked;
-        _saveSettings(s);
-      });
     });
 
     // Toast duration

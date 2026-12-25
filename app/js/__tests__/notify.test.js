@@ -63,19 +63,15 @@ describe('Notify', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('should respect per-category disabling', () => {
-    localStorage.setItem('nice-settings', JSON.stringify({
-      notifCategories: { agent_error: false }
-    }));
-    // agent_error disabled - should not show
-    Notify.send({ title: 'Error', message: 'blocked', type: 'agent_error' });
-    const container = document.getElementById('notify-container');
-    expect(container).toBeNull();
-
-    // system not disabled - should show
-    Notify.send({ title: 'System', message: 'allowed', type: 'system' });
-    const container2 = document.getElementById('notify-container');
-    expect(container2).toBeTruthy();
+  it('shows and records every notice, also where the switch for System notices was left off', () => {
+    // Settings had that switch. Failures go out under that type too, so with
+    // it off nothing said that voice had stopped or the page had broken.
+    localStorage.setItem('nice-settings', JSON.stringify({ notifCategories: { system: false } }));
+    State.set('notifications', []);
+    Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'system' });
+    Notify.send({ title: 'Not saved', message: 'Try again.' });
+    expect([...document.querySelectorAll('.notify-toast-title')].map(t => t.textContent)).toEqual(['Voice unavailable', 'Not saved']);
+    expect(State.get('notifications')).toHaveLength(2);
   });
 
   it('should tag each type with its indicator kind', () => {
@@ -236,12 +232,6 @@ describe('Notify — notification store + PWA badge', () => {
     const notifs = State.get('notifications');
     expect(notifs[0].title).toBe('Second');
     expect(notifs.filter(n => !n.read).length).toBe(2);
-  });
-
-  it('does not record a notification whose category is switched off', () => {
-    localStorage.setItem('nice-settings', JSON.stringify({ notifCategories: { system: false } }));
-    Notify.send({ title: 'Nope', message: 'x', type: 'system' });
-    expect((State.get('notifications') || []).length).toBe(0);
   });
 
   it('records it with Push Notifications off, as it shows it', () => {

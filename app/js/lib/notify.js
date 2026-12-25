@@ -40,10 +40,6 @@ const Notify = (() => {
     try { settings = JSON.parse(localStorage.getItem(Utils.KEYS.settings)); } catch { /* damaged */ }
     settings = settings || {};
 
-    // Check per-category settings
-    const categories = settings.notifCategories || {};
-    if (categories[type] === false) return;
-
     // The system's own notification. Settings > Push Notifications turns
     // this off and nothing else: it used to drop the toast and the stored
     // entry too, so a failed save said nothing at all. And it is only for

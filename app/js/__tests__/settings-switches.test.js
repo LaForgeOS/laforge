@@ -4,6 +4,7 @@
  *     ChatSync.setEnabled says false; the box must go back to what sync is.
  *   - Sound Effects: nothing in the app read it, so the row is gone, and
  *     Reset no longer names sounds among what it puts back.
+ *   - System notices: off, it hid failures too, so that switch is gone.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -72,6 +73,15 @@ describe('Settings: Sound Effects', () => {
     expect(el.textContent).not.toMatch(/Play a sound/);
     // Push Notifications, beside it, is still there.
     expect(el.querySelector('#set-notif')).toBeTruthy();
+  });
+
+  it('has no switch that hides notices, and how long one stays is with the rest', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect(el.textContent).not.toContain('Notification types');
+    expect(el.textContent).not.toContain('General system notifications');
+    const section = el.querySelector('#set-toast-duration').closest('.settings-section');
+    expect(section.querySelector('#set-notif')).toBeTruthy();
+    expect([...section.querySelectorAll('input')].map(i => i.id)).toEqual(['set-notif']);
   });
 
   it('is not named by Reset, on the page or in its question', async () => {
