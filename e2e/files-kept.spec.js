@@ -14,7 +14,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 
 test('files sent with a message go again after a reload', async ({ page }) => {
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  // Safari also calls each request that the reload below cuts off an error.
+  // That is the browser's, not the app's.
+  page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errors.push(e.message); });
   const bodies = [];
   await page.route(/supabase\.co\//, (route) => route.abort());
   await page.route(/\/functions\/v1\/nice-ai/, async (route) => {
