@@ -1215,7 +1215,7 @@ ${_esc(_draft)}</textarea>
     if (moved.length) {
       const name = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id);
       const did = moved.length === calls.length ? 'did this turn' : moved.length === 1 ? 'did the last step' : `did the last ${moved.length} steps`;
-      _addMsg({ role: 'note', text: `Your credit ran out, so ${name(moved[0].model)} ${did}. Look over its work, and add credit on the Billing page to go on with ${name(model)}.` });
+      _addMsg({ role: 'note', text: `Your credit ran out, so ${name(moved[0].model)} ${did}. Look over its work, and add credit on the Credit page to go on with ${name(model)}.` });
     }
     // What the turn used, in the model's text tokens, and in dollars when
     // nice-ai said what its steps cost (not on the user's own key).
