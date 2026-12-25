@@ -55,7 +55,11 @@ describe('ChatImage', () => {
     globalThis.Subscription = { handleBillingError: vi.fn() };
     const said = async (status, body) => { answer(status, body); return ChatImage.make([{ role: 'user', content: 'x' }]).then(() => null, e => e.message); };
     expect(await said(402, { code: 'insufficient_credit' })).toBe('Not enough credit for an image (about $0.08). Add credit on the Credit page.');
-    expect(Subscription.handleBillingError).toHaveBeenCalledWith({ code: 'insufficient_credit' });
+    // The notice beside it is about the image too: some credit may be left,
+    // and no free model makes images.
+    expect(Subscription.handleBillingError).toHaveBeenLastCalledWith({ code: 'insufficient_credit', error: 'An image costs about $0.08, more than the credit you have left.' });
+    await said(402, { code: 'insufficient_credit', error: 'This image needs at least $0.0774 of credit.' });
+    expect(Subscription.handleBillingError).toHaveBeenLastCalledWith({ code: 'insufficient_credit', error: 'This image needs at least $0.0774 of credit.' });
     expect(await said(403, { reason: 'credit_billing_off' })).toMatch(/isn't billed that way yet/);
     expect(await said(409, { code: 'price_changed' })).toMatch(/costs more than expected/);
     expect(await said(503, { error: 'x' })).toMatch(/nothing was charged/);
