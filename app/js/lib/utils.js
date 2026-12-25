@@ -403,7 +403,7 @@ const Utils = (() => {
      Failed to fetch", "Edge Function returned a non-2xx status code", a
      database's own complaint) gives way to the caller's sentence. A message
      already written for people passes through as it is. */
-  const _NET = /Failed to fetch|Load failed|NetworkError|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
+  const _NET = /Failed to fetch|Load failed|Network ?Error|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
   const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b/i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
