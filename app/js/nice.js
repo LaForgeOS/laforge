@@ -1334,6 +1334,7 @@ const NICE = (() => {
       if (opened) side.classList.remove('open');
     };
     input.addEventListener('keydown', (e) => {
+      if (Utils.composing(e)) return;
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
     });

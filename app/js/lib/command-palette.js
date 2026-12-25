@@ -222,6 +222,7 @@ const CommandPalette = (() => {
   }
 
   function _handleKeys(e) {
+    if (Utils.composing(e)) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       _selectedIdx = (_selectedIdx + 1) % _results.length;

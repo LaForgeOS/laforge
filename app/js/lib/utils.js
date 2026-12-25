@@ -382,12 +382,18 @@ const Utils = (() => {
   }
   const _keysOnScreen = () => !(_tall.get(window.innerWidth) - _height() < 120);
 
+  /* Whether a key is the input method's, choosing characters (Japanese,
+     Chinese): Enter then takes the word, and ends nothing. Safari has ended
+     the composing by the time that Enter is heard, so there only the key
+     code says so. */
+  const composing = (e) => !!e.isComposing || e.keyCode === 229;
+
   /* Whether this key sends what was typed: Enter, but not with Shift and not
      while an input method is choosing its characters. An on-screen keyboard
      draws the key as a new line and has no Shift+Enter, so there it makes
      one, and the round button sends. */
   function enterSends(e) {
-    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return false;
+    if (e.key !== 'Enter' || e.shiftKey || composing(e)) return false;
     const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     return !touch || e.metaKey || e.ctrlKey || !_keysOnScreen();
   }
@@ -536,5 +542,5 @@ const Utils = (() => {
     box.insertAdjacentElement('afterend', note);
   }
 
-  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, roomAbove, composing, enterSends, holdFocus, onLeave, openWindow, shutWindow, plainError, isNetworkError, useWebFonts, KEYS };
 })();

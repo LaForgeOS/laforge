@@ -37,6 +37,9 @@ describe('Utils.enterSends', () => {
     expect(Utils.enterSends(press())).toBe(true);
     expect(Utils.enterSends(press({ shiftKey: true }))).toBe(false);
     expect(Utils.enterSends(press({ isComposing: true }))).toBe(false);
+    // Safari has ended the composing by then: only the code says the key was
+    // for the word.
+    expect(Utils.enterSends(press({ keyCode: 229 }))).toBe(false);
     expect(Utils.enterSends(press({ key: 'a' }))).toBe(false);
   });
 

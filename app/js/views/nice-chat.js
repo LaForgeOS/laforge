@@ -4253,6 +4253,7 @@ const NiceChatView = (() => {
       _el?.querySelector('[data-act="chat-menu"]')?.focus();
     };
     input.addEventListener('keydown', (e) => {
+      if (Utils.composing(e)) return;
       if (e.key === 'Enter') { e.preventDefault(); finish(true); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
     });

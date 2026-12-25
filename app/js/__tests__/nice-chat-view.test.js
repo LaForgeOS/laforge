@@ -2143,6 +2143,9 @@ describe('NiceChatView chat header and menu', () => {
     const input = el.querySelector('.nc-title-input');
     expect(document.activeElement).toBe(input);
     input.value = 'Launch plan';
+    // The Enter that takes a Japanese word, as Safari and as the others tell of it.
+    for (const init of [{ keyCode: 229 }, { isComposing: true }]) input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, ...init }));
+    expect(el.querySelector('.nc-title-input')).toBe(input);
     key(input, 'Enter');
     expect(ChatStore.chat(c.id).title).toBe('Launch plan');
     expect(el.querySelector('.nc-title').textContent).toBe('Launch plan');

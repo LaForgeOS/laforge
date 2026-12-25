@@ -482,7 +482,7 @@ const CodeView = (() => {
     input.addEventListener('keydown', (e) => {
       // The menu's own keys (arrows, Home, End, Escape) are the text's here.
       e.stopPropagation();
-      if (e.isComposing) return;
+      if (Utils.composing(e)) return;
       if (e.key === 'Enter') { e.preventDefault(); end(true, true); }
       else if (e.key === 'Escape') { e.preventDefault(); end(false, true); }
     });
@@ -690,7 +690,7 @@ ${_esc(_draft)}</textarea>
       if (Utils.enterSends(e)) { e.preventDefault(); if (!_busyNow()) _send(); }
       // Escape stops the turn, as the stop button does.
       // (Not while an input method is composing: there Escape cancels its candidates.)
-      else if (e.key === 'Escape' && !e.isComposing && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
+      else if (e.key === 'Escape' && !Utils.composing(e) && _busyNow() && !_turn.stopAsked) { e.preventDefault(); e.stopPropagation(); _stop(); }
     });
     const fit = () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; };
     input.addEventListener('input', () => { _draft = input.value; _saveDraftSoon(); fit(); });
