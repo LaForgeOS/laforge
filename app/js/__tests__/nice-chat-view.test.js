@@ -2668,6 +2668,11 @@ describe('NiceChatView effort', () => {
     // said by itself (Subscription.handleDowngrade).
     expect(await line('Again', { model: 'grok-4-3', downgraded: false })).toBeUndefined();
     expect(await line('Once more', { model: 'gemini-2-5-flash', downgraded: true })).toBeUndefined();
+    // On the user's own key the picked model answers under its name there.
+    vi.stubGlobal('OwnKeys', { resolve: (id) => (id === 'grok-4-3' ? 'byo:xai:grok-4-3' : id), isOwnKey: (id) => id.startsWith('byo:'), label: () => 'Grok 4.3', providerLabel: () => 'xAI', models: () => [] });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    expect(await line('On my key', { model: 'byo:xai:grok-4-3', downgraded: false })).toBeUndefined();
+    expect(await line('On credit', { model: 'gemini-2-5-flash', downgraded: false })).toBe('Grok 4.3 was unavailable, so Gemini 2.5 Flash answered.');
   });
 
   it('sends no level until one is picked', async () => {

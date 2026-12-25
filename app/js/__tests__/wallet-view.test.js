@@ -439,6 +439,38 @@ describe('WalletView', () => {
         expect(el.textContent).toContain('GPT-6 Luna');
       });
 
+      it('reads the month once, shows the first answer to come, and never an older one over a newer', async () => {
+        State.destroyScoped();
+        State.set('credit_usage', { tokensIn: 0 });
+        const answers = [];
+        const read = vi.spyOn(WalletView, 'loadSpend').mockImplementation(() => new Promise((res, rej) => answers.push({ res, rej })));
+        const drawn = vi.spyOn(WalletView, 'usageHTML').mockImplementation((s) => `<div class="wallet-usage-list">${s}</div>`);
+        try {
+          const el = await openUsage([]);
+          expect(answers.length).toBe(1);
+          const says = async () => { await tick(); return el.querySelector('#usage-models').textContent; };
+          const more = () => State.set('credit_usage', { tokensIn: answers.length });
+          more(); // the month's total arrives: read again
+          answers[0].res('first');
+          expect(await says()).toBe('first');
+          more();
+          answers[2].res('third');
+          expect(await says()).toBe('third');
+          answers[1].res('second');
+          expect(await says()).toBe('third');
+          more();
+          answers[3].rej(new Error('down'));
+          expect(await says()).toBe('third');
+          more();
+          State.set('user', { id: 'u2' }); // another account: a page and a read of its own
+          expect(answers.length).toBe(6);
+          answers[4].res('of u1');
+          expect(await says()).toBe('Loading usage…');
+          answers[5].res('of u2');
+          expect(await says()).toBe('of u2');
+        } finally { read.mockRestore(); drawn.mockRestore(); }
+      });
+
       it('says so when nothing was spent, or the server says no', async () => {
         expect((await openUsage([])).textContent).toContain('Nothing spent in the last 30 days.');
         expect((await openUsage(null)).textContent).toContain('Could not load your usage.');

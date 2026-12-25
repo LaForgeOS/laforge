@@ -1792,10 +1792,11 @@ const NiceChatView = (() => {
 
   // The model picked, when it was unavailable and another answered. One moved
   // to the free model is told by Subscription.handleDowngrade; one switched
-  // off, by the model menu.
+  // off, by the model menu. On the user's own key the picked model answers
+  // under its other name there (LLMConfig.resolve).
   function _insteadOf(model, calls) {
-    const last = Array.isArray(calls) && calls.length ? calls[calls.length - 1] : {};
-    return last.model && !last.downgraded && last.model !== _answeredBy(model) ? model : null;
+    const last = Array.isArray(calls) && calls.length ? calls[calls.length - 1] : {}, asked = _answeredBy(model);
+    return last.model && !last.downgraded && last.model !== asked && last.model !== LLMConfig.resolve(asked) ? model : null;
   }
 
   // The input the answering call's provider counted, for the context meter.
