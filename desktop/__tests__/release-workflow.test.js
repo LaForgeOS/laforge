@@ -42,6 +42,19 @@ function script(jobText, name) {
 }
 
 describe('the desktop release workflow', () => {
+  // The other jobs run the install scripts of some hundred packages, which
+  // must not be able to replace a download people already get.
+  it('lets only the job that publishes change the releases, and leaves the others no key', () => {
+    expect(text.slice(0, text.indexOf('\njobs:'))).toMatch(/^permissions:\n {2}contents: read$/m);
+    expect(job('publish')).toMatch(/^ {4}permissions:\n {6}contents: write$/m);
+    for (const name of ['version', 'test', 'build']) {
+      expect(job(name), name).not.toContain('permissions:');
+      const steps = job(name).split(/^ {6}- /m).filter(x => x.startsWith('uses: actions/checkout@'));
+      expect(steps.length, name).toBe(1);
+      expect(steps[0], name).toMatch(/^ {10}persist-credentials: false$/m);
+    }
+  });
+
   it('is read the same from a checkout with Windows line ends', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-release-crlf-'));
     try {
