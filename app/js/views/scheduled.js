@@ -111,7 +111,8 @@ const ScheduledView = (() => {
     if (run.status === 'queued') return 'Starting…';
     if (run.status === 'running') return 'Running…';
     const when = Utils.timeAgo(run.finished_at || run.queued_at);
-    if (run.status === 'error') return `Didn't finish ${when}: ${run.error || 'it failed'}`;
+    // The server puts its own reason in brackets after the sentence.
+    if (run.status === 'error') return `Didn't finish ${when}: ${Utils.plainError(String(run.error || '').replace(/ \((?:\d{3}|error sending request.*)\)/, ''), 'it failed')}`;
     // What it cost, when it cost anything: the month's line says the rest.
     const cost = Number(run.cost_micros) ? ` for ${_dollars(run.cost_micros)}` : '';
     return `Ran ${when}${cost}`;

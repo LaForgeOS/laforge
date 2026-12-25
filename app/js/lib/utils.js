@@ -409,8 +409,8 @@ const Utils = (() => {
      Failed to fetch", "Edge Function returned a non-2xx status code", a
      database's own complaint) gives way to the caller's sentence. A message
      already written for people passes through as it is. */
-  const _NET = /Failed to fetch|Load failed|NetworkError|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
-  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b/i;
+  const _NET = /Failed to fetch|Load failed|NetworkError|\bnetwork error\b|Network request failed|Failed to send a request|network connection was lost|ERR_(?:INTERNET|NETWORK|CONNECTION|NAME)/i;
+  const _TECH = /\b(?:Type|Syntax|Reference|Range)Error\b|non-2xx status|PGRST\d|schema cache|violates [\w -]*constraint|Unexpected (?:token|end)|is not a function|is not defined|Cannot read prop|\bJWT\b|\bfetch failed\b|error sending request|signal has been aborted|\bInternal (?:server )?error\b|^Empty response$|(?:^|: )Overloaded$|check logs|idle timeout|\(\d{3}\)/i;
   const _said = (err) => String((err && typeof err === 'object' ? err.message : err) || '').trim();
   function isNetworkError(err) {
     return _NET.test(_said(err));
