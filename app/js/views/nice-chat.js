@@ -1668,7 +1668,11 @@ const NiceChatView = (() => {
     const html = _contextHTML(chat);
     // Asked of what was written, not of what the page gives back: the browser
     // spells it its own way.
-    if (wrap._drawn !== html) { wrap.innerHTML = html; wrap._drawn = html; }
+    if (wrap._drawn === html) return;
+    const at = _onButton();
+    wrap.innerHTML = html;
+    wrap._drawn = html;
+    _backOnButton(at);
   }
 
   // What nice-ai charged for a reply, from the calls it made: the dollars

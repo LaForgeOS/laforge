@@ -2371,6 +2371,17 @@ describe('NiceChatView context meter', () => {
     expect(ring().getAttribute('aria-label').startsWith(el.querySelector('.nc-ctx-text').textContent)).toBe(true);
   });
 
+  it('keeps the keyboard on it when its numbers change', () => {
+    localStorage.setItem('nice-chat-model', 'grok-4-3');
+    mount('/');
+    const was = ring();
+    was.focus();
+    expect(document.activeElement).toBe(was);
+    type('x'.repeat(400000));
+    expect(ring()).not.toBe(was);
+    expect(document.activeElement).toBe(ring());
+  });
+
   it("keeps the provider's count of a reply's input and starts from it", async () => {
     localStorage.setItem('nice-chat-model', 'grok-4-3');
     mount('/');
