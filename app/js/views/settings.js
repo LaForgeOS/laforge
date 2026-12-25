@@ -69,6 +69,7 @@ const SettingsView = (() => {
             <div class="settings-row-info">
               <span class="settings-row-name">Sync chats with your account</span>
               <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, new ones are kept only in this ${Utils.here()}, for this account, and your other devices don't have them.${ChatSync.clears ? ' ' + ChatSync.clears() : ''}</span>
+              <span class="settings-row-desc settings-chat-behind" role="status"></span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-chat-sync" ${ChatSync.enabled() ? 'checked' : ''} aria-label="Sync chats with your account" />
@@ -344,6 +345,7 @@ const SettingsView = (() => {
   }
 
   let _onMemory = null;
+  let _onSynced = null;
   function _bindMemory(el) {
     const box = el.querySelector('#settings-memory');
     if (!box) return;
@@ -479,6 +481,13 @@ const SettingsView = (() => {
     // The box shows what sync is: when the choice could not be saved
     // (ChatSync says so itself), it goes back.
     const showCopy = _bindChatCopy(el);
+    // What sync could not copy yet: now, and after each of its rounds.
+    const behind = el.querySelector('.settings-chat-behind');
+    if (behind && ChatSync.behind) {
+      _onSynced = () => { behind.textContent = ChatSync.behind(); };
+      document.addEventListener(ChatSync.EVENT, _onSynced);
+      _onSynced();
+    }
     el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => {
       if (!ChatSync.setEnabled(e.target.checked)) e.target.checked = ChatSync.enabled();
       showCopy();
@@ -728,6 +737,8 @@ const SettingsView = (() => {
   function destroy() {
     if (_onMemory && typeof MemoryStore !== 'undefined') document.removeEventListener(MemoryStore.EVENT, _onMemory);
     _onMemory = null;
+    if (_onSynced && typeof ChatSync !== 'undefined') document.removeEventListener(ChatSync.EVENT, _onSynced);
+    _onSynced = null;
   }
 
   return { title, render, destroy };

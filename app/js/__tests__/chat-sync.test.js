@@ -224,6 +224,63 @@ describe('ChatSync', () => {
     await ChatSync.sync();
     expect(table.writes).toEqual(['chat:' + c.id, 'memory:notes']);
   });
+  // Every failure was swallowed: Settings went on saying that chats are in
+  // the account while none of the new ones were.
+  describe('what the account lacks, said for Settings', () => {
+    const chat = (title) => { const c = ChatStore.createChat({ title }); ChatStore.addMessage(c.id, { role: 'user', text: title }); return c; };
+    const down = () => { globalThis.SB.client = { from: () => { throw new Error('Failed to fetch'); } }; };
+
+    it('is nothing while all is copied, and says so and since when once it can\'t be', async () => {
+      const told = vi.fn();
+      document.addEventListener(ChatSync.EVENT, told);
+      try {
+        chat('First');
+        await ChatSync.sync();
+        expect(ChatSync.behind()).toBe('');
+        down();
+        await ChatSync.sync();
+        // It failed, but nothing here is waiting to be copied.
+        expect(ChatSync.behind()).toBe('');
+        chat('Second');
+        await ChatSync.sync();
+        const rec = JSON.parse(localStorage.getItem(Utils.KEYS.chatSync('u1')));
+        localStorage.setItem(Utils.KEYS.chatSync('u1'), JSON.stringify({ ...rec, at: Date.now() - 3 * 3600000 }));
+        expect(ChatSync.behind()).toBe('Your newest chats are only on this device. The last copy was 3h ago, and La Forge keeps trying.');
+        expect(told).toHaveBeenCalledTimes(3);
+        globalThis.SB.client = table.client;
+        await ChatSync.sync();
+        expect(ChatSync.behind()).toBe('');
+      } finally { document.removeEventListener(ChatSync.EVENT, told); }
+    });
+
+    it('says it of a device that never got through, and of one with no connection', async () => {
+      down();
+      chat('First');
+      await ChatSync.sync();
+      expect(ChatSync.behind()).toBe('Your chats are only on this device so far. La Forge keeps trying.');
+      ChatSync.setEnabled(false);
+      expect(ChatSync.behind()).toBe('');
+      globalThis.SB = { client: table.client, isOnline: () => true };
+      ChatSync.setEnabled(true);
+      await ChatSync.sync();
+      globalThis.SB.isOnline = () => false;
+      chat('On a train');
+      expect(ChatSync.behind()).toContain('Your newest chats are only on this device.');
+    });
+
+    it('names a chat the account will not take, while the others go', async () => {
+      const bad = chat('Turned away');
+      table.refuse = (r) => r.item_id === bad.id;
+      chat('Goes');
+      expect(await ChatSync.sync()).toBe(true);
+      expect(ChatSync.behind()).toBe('"Turned away" can\'t be copied to your account, so it is only on this device.');
+      const other = chat('Too');
+      table.refuse = (r) => [bad.id, other.id].includes(r.item_id);
+      await ChatSync.sync();
+      expect(ChatSync.behind()).toMatch(/^"(Turned away|Too)" and 1 more can't be copied to your account, so they are only on this device\.$/);
+    });
+  });
+
   describe('asking a new device once', () => {
     const prompt = () => document.querySelector('.chat-sync-ask');
     const button = (name) => [...prompt().querySelectorAll('button')].find(b => b.textContent.trim() === name);

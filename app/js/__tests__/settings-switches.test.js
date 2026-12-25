@@ -43,6 +43,22 @@ describe('Settings: Sync chats', () => {
     expect(box.checked).toBe(true);
   });
 
+  it('says under the switch what has not been copied, and stops once it has', async () => {
+    let behind = 'Your newest chats are only on this device. The last copy was 3h ago, and La Forge keeps trying.';
+    vi.stubGlobal('ChatSync', { enabled: () => true, setEnabled: vi.fn(() => true), EVENT: 'nice:chat-synced', behind: () => behind });
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    const line = el.querySelector('#settings-chats [role=status]');
+    expect(line.textContent).toBe(behind);
+    behind = '';
+    document.dispatchEvent(new CustomEvent('nice:chat-synced'));
+    expect(line.textContent).toBe('');
+    // Left, the page listens no more.
+    SettingsView.destroy();
+    behind = 'x';
+    document.dispatchEvent(new CustomEvent('nice:chat-synced'));
+    expect(line.textContent).toBe('');
+  });
+
   it('says where chats are kept with it off: this browser, this account, not other devices', async () => {
     vi.stubGlobal('ChatSync', { enabled: () => false, setEnabled: vi.fn() });
     const { el } = await mountView(SettingsView, { state: { user: USER } });

@@ -60,6 +60,9 @@ const ChatSync = (() => {
   // Rows the table refused, by item, with the hash refused: not sent again
   // until the item changes.
   let _refused = new Map();
+  // The last round could not be finished.
+  let _failed = false;
+  const EVENT = 'nice:chat-synced'; // a round has ended, well or not
   // Goes up when what was synced is forgotten (sync turned on or off, an
   // import): a round begun before then keeps nothing.
   let _epoch = 0;
@@ -608,9 +611,12 @@ const ChatSync = (() => {
         }
         // With this device's chats now up to date, its files are tidied too.
         if (typeof FileSync !== 'undefined') FileSync.tidy();
+        _failed = false;
+        st.at = Date.now();
         return true;
       } catch (e) {
         // Offline, signed out, or the table not there yet: the next round tries again.
+        _failed = true;
         return false;
       } finally {
         // Turned off meanwhile: what this round learnt is not kept.
@@ -627,7 +633,27 @@ const ChatSync = (() => {
     finally {
       _running = null;
       if (_again) { _again = false; _soon(); }
+      document.dispatchEvent(new CustomEvent(EVENT));
     }
+  }
+
+  /** What is here and not in the account, though sync is on, in words for
+      Settings. '' when all is copied, or about to be. */
+  function behind() {
+    const uid = _userId();
+    if (!uid || !enabled()) return '';
+    const st = _held && _held.uid === uid ? _held.st : _readState(uid);
+    const left = _items().filter(it => !_pending(it) && (it.kind !== 'memory' || it.data.items.length) && (st.items[_key(it)] || {}).hash !== hash(it));
+    if (!left.length) return '';
+    if (_failed || (SB.isOnline && !SB.isOnline())) {
+      return st.at ? `Your newest chats are only on this device. The last copy was ${Utils.timeAgo(st.at)}, and La Forge keeps trying.`
+        : 'Your chats are only on this device so far. La Forge keeps trying.';
+    }
+    const never = left.filter(it => _refused.get(_key(it)) === hash(it) || _bytes(JSON.stringify(it.data)) > ROW_BYTES);
+    if (!never.length) return '';
+    const it = never[0], name = it.kind === 'memory' ? 'What NICE remembers' : `"${it.kind === 'project' ? it.data.name : it.data.chat.title}"`;
+    return never.length === 1 ? `${name} can't be copied to your account, so it is only on this device.`
+      : `${name} and ${never.length - 1} more can't be copied to your account, so they are only on this device.`;
   }
 
   function _soon() {
@@ -671,7 +697,7 @@ const ChatSync = (() => {
 
   function _reset() {
     clearTimeout(_timer); clearInterval(_poll);
-    _timer = 0; _poll = 0; _running = null; _again = false; _applying = false; _uid = null;
+    _timer = 0; _poll = 0; _running = null; _again = false; _failed = false; _applying = false; _uid = null;
     _held = null; _refused = new Map(); _asking = false; _banners = null; _kept = false;
     if (_started && typeof document !== 'undefined') {
       document.removeEventListener(ChatStore.EVENT, _onChange);
@@ -681,7 +707,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, enabled, setEnabled, hasCopy, removeCopy, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
+  return { start, sync, behind, EVENT, enabled, setEnabled, hasCopy, removeCopy, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;
