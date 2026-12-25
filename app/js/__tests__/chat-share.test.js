@@ -73,6 +73,13 @@ describe('ChatShare', () => {
     // The same chat either way.
     expect(desk.url.split('#/shared/')[1]).toBe(here.url.split('#/shared/')[1]);
   });
+
+  it('makes a link to the site from the phone app, whose page is on the phone', async () => {
+    globalThis.NativeApp = { isApp: () => true };
+    onTestFinished(() => { delete globalThis.NativeApp; });
+    const { url } = await ChatShare.link(chat, messages);
+    expect(url.startsWith('https://laforgeos.com/app/#/shared/')).toBe(true);
+  });
 });
 
 describe('SharedChatView', () => {

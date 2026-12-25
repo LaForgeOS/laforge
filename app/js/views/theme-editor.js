@@ -213,7 +213,7 @@ const ThemeEditorView = (() => {
           </div>
           <div>
           <div class="te-share" id="te-share"></div>
-          ${_canSaveFiles() ? '<button type="button" class="te-pill te-file" id="te-file">Save to a file</button>' : ''}
+          <button type="button" class="te-pill te-file" id="te-file">Save to a file</button>
           <button type="button" class="te-pill te-file" id="te-open">Add from a file</button>
           <div class="te-end">
             <button type="button" class="te-link" id="te-undo">${_now.saved ? 'Undo changes' : 'Start over'}</button>
@@ -748,28 +748,11 @@ const ThemeEditorView = (() => {
     _changed();
   }
 
-  // The phone apps have no downloads; on iPhone and iPad a file goes out
-  // by the share sheet, which can keep it in Files.
-  const _inApp = () => typeof NativeApp !== 'undefined' && NativeApp.isApp();
-  function _canSaveFiles() {
-    if (!_inApp()) return true;
-    try { return !!navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'theme.json', { type: 'application/json' })] }); } catch { return false; }
-  }
   async function _saveFile() {
     const { t } = _now;
     const name = t.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'My theme';
-    const file = new File([CustomThemes.toFile(t)], `${/theme$/i.test(name) ? name : name + ' theme'}.json`, { type: 'application/json' });
-    if (_inApp()) {
-      try { await navigator.share({ files: [file] }); } catch { /* closed without keeping it */ }
-      return;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(file);
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try { await Utils.saveFile(`${/theme$/i.test(name) ? name : name + ' theme'}.json`, new Blob([CustomThemes.toFile(t)], { type: 'application/json' })); }
+    catch { Notify.toast('Could not save the file', 'Try again.'); }
   }
   const _chooseFile = () => _choose('.json,application/json', _addFile);
 

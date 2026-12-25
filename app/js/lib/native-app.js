@@ -75,6 +75,43 @@ const NativeApp = (() => {
     return true;
   }
 
+  function _base64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  /**
+   * Gives the user a file to keep, where a web view has no downloads: on
+   * iPhone and iPad the share sheet (Save to Files, Save Image), on Android
+   * its own Save as (SaveFilePlugin in mobile/android). Resolves false when
+   * the person closes it without saving; throws when it can't be saved.
+   */
+  async function save(name, blob) {
+    const cap = _cap();
+    if (!cap) throw new Error('Not in the app.');
+    if (platform() === 'android') {
+      const type = String(blob.type || '').split(';')[0] || 'application/octet-stream';
+      try {
+        await cap.nativePromise('SaveFile', 'save', { name, type, data: await _base64(blob) });
+        return true;
+      } catch (err) {
+        if (err && err.code === 'CANCELED') return false;
+        throw err;
+      }
+    }
+    try {
+      await navigator.share({ files: [new File([blob], name, { type: blob.type })] });
+      return true;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return false;
+      throw err;
+    }
+  }
+
   /* A colour as [r, g, b] (0-255), from #rgb, #rrggbb or rgb()/rgba(); null
      otherwise, and for a transparent one, which has no colour to read. */
   function _rgb(c) {
@@ -121,5 +158,5 @@ const NativeApp = (() => {
     Promise.resolve(bars.setStyle({ style: _isDark(_pageColour()) ? 'DARK' : 'LIGHT' })).catch(() => {});
   }
 
-  return { isApp, platform, signIn, matchBars, RETURN_URL, _readReturn, _isDark };
+  return { isApp, platform, signIn, save, matchBars, RETURN_URL, _readReturn, _isDark };
 })();

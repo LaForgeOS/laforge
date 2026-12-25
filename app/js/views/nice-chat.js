@@ -1428,13 +1428,10 @@ const NiceChatView = (() => {
     const page = _previewable(_artifact);
     const ext = page ? (svg ? 'svg' : 'html') : (EXTS[_artifact.lang] || (/^[a-z0-9]{1,8}$/.test(_artifact.lang) ? _artifact.lang : 'txt'));
     const blob = new Blob([_artifact.code], { type: page ? (svg ? 'image/svg+xml' : 'text/html') : 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = page ? (svg ? 'image.svg' : 'page.html') : 'code.' + ext;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    _keep(page ? (svg ? 'image.svg' : 'page.html') : 'code.' + ext, blob);
+  }
+  function _keep(name, blob) {
+    return Utils.saveFile(name, blob).catch(() => _tell(`Couldn't save ${name}`, 'Try again.'));
   }
 
   /* ── Code on the user's data ──
@@ -3513,12 +3510,7 @@ const NiceChatView = (() => {
   function _saveImage(msgId, i) {
     const f = (_sentFiles.get(msgId) || []).filter(x => x.kind === 'image')[i];
     if (!f || !f.dataUrl) return;
-    const a = document.createElement('a');
-    a.href = f.dataUrl;
-    a.download = f.name || 'image.png';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    _keep(f.name || 'image.png', Utils.dataUrlBlob(f.dataUrl));
   }
 
   function _imagesHTML(m) {

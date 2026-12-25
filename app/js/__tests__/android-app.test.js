@@ -62,6 +62,20 @@ describe('The Android app', () => {
     expect(main.indexOf('registerPlugin(WebAuthPlugin.class);')).toBeLessThan(main.indexOf('super.onCreate'));
   });
 
+  it('has the SaveFile plugin the page saves files with', () => {
+    const plugin = read(`${ANDROID}/src/main/java/com/laforgeos/app/SaveFilePlugin.java`);
+    expect(plugin).toContain('@CapacitorPlugin(name = "SaveFile")');
+    expect(plugin).toMatch(/@PluginMethod\s+public void save\(PluginCall call\)/);
+    expect(plugin).toMatch(/@ActivityCallback\s+private void placed\(PluginCall call, ActivityResult result\)/);
+    expect(plugin).toContain('startActivityForResult(call, saveAs, "placed")');
+    // Its answers are the ones NativeApp.save reads.
+    expect(plugin).toContain('call.reject("The file was not saved.", "CANCELED");');
+    expect(read('app/js/lib/native-app.js')).toContain("cap.nativePromise('SaveFile', 'save', { name, type, data: await _base64(blob) })");
+    const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
+    expect(main.indexOf('registerPlugin(SaveFilePlugin.class);')).toBeGreaterThan(-1);
+    expect(main.indexOf('registerPlugin(SaveFilePlugin.class);')).toBeLessThan(main.indexOf('super.onCreate'));
+  });
+
   it('takes its version and build number from the release workflow', () => {
     const gradle = read(`${ANDROID}/build.gradle`);
     expect(gradle).toContain("versionCode((project.findProperty('versionCode') ?: '1') as Integer)");

@@ -93,6 +93,44 @@ describe('NativeApp', () => {
   });
 });
 
+// A web view has no downloads: Export said it had worked and saved nothing.
+describe('NativeApp.save', () => {
+  const file = () => new Blob(['{"a":1}'], { type: 'application/json' });
+  const share = (fn) => { Object.defineProperty(navigator, 'share', { value: fn, configurable: true }); return fn; };
+  afterEach(() => { delete window.Capacitor; delete navigator.share; });
+
+  it('hands the file to the share sheet on iPhone and iPad', async () => {
+    inApp('');
+    const sheet = share(vi.fn(async () => {}));
+    await expect(NativeApp.save('backup.json', file())).resolves.toBe(true);
+    const [f] = sheet.mock.lastCall[0].files;
+    expect([f.name, f.type, f.size]).toEqual(['backup.json', 'application/json', 7]);
+  });
+
+  it('says so when the sheet is closed without saving, and throws when it fails', async () => {
+    inApp('');
+    share(async () => { throw Object.assign(new Error('closed'), { name: 'AbortError' }); });
+    await expect(NativeApp.save('backup.json', file())).resolves.toBe(false);
+    share(async () => { throw new Error('no'); });
+    await expect(NativeApp.save('backup.json', file())).rejects.toThrow('no');
+  });
+
+  it('asks Android where to save it', async () => {
+    const nativePromise = vi.fn(async () => ({}));
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', nativePromise };
+    await expect(NativeApp.save('page.html', new Blob(['hi'], { type: 'text/html;charset=utf-8' }))).resolves.toBe(true);
+    expect(nativePromise).toHaveBeenCalledWith('SaveFile', 'save', { name: 'page.html', type: 'text/html', data: btoa('hi') });
+    nativePromise.mockRejectedValueOnce(Object.assign(new Error('not saved'), { code: 'CANCELED' }));
+    await expect(NativeApp.save('page.html', file())).resolves.toBe(false);
+    nativePromise.mockRejectedValueOnce(Object.assign(new Error('full'), { code: 'FAILED' }));
+    await expect(NativeApp.save('page.html', file())).rejects.toThrow('full');
+  });
+
+  it('refuses outside the app', async () => {
+    await expect(NativeApp.save('a.txt', file())).rejects.toThrow('Not in the app.');
+  });
+});
+
 // With the phone in dark mode and a light theme, the system's white status
 // bar icons vanished on the page's white: they follow the page instead.
 describe('NativeApp.matchBars', () => {

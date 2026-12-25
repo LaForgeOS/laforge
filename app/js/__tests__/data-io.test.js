@@ -39,6 +39,23 @@ describe('DataIO', () => {
     HTMLAnchorElement.prototype.click = origClick;
   });
 
+  it('says the data was saved only when it was', async () => {
+    const save = vi.spyOn(Utils, 'saveFile'), note = vi.spyOn(Notify, 'send').mockImplementation(() => {});
+    try {
+      save.mockResolvedValueOnce(true);
+      await DataIO.exportData();
+      expect(save.mock.lastCall[0]).toMatch(/^nice-export-\d{4}-\d\d-\d\d\.json$/);
+      expect(note.mock.calls).toEqual([[{ title: 'Data exported', message: 'Your La Forge data has been saved to a file.', type: 'system' }]]);
+      // The phone's share sheet, closed without keeping the file.
+      save.mockResolvedValueOnce(false);
+      await DataIO.exportData();
+      expect(note).toHaveBeenCalledTimes(1);
+      save.mockRejectedValueOnce(new Error('full'));
+      await DataIO.exportData();
+      expect(note.mock.lastCall[0]).toMatchObject({ title: 'Could not export', type: 'error' });
+    } finally { save.mockRestore(); note.mockRestore(); }
+  });
+
   it('leaves Code\'s saved conversations and drafts, and unsent chat text, out of an export', async () => {
     localStorage.setItem(Utils.KEYS.codeSessions, '{"v":1,"folders":{"/Users/me/project":[]}}');
     localStorage.setItem(Utils.KEYS.codeDrafts, '{"/Users/me/project":{"text":"half typed","at":1}}');

@@ -38,9 +38,10 @@ const DataIO = (() => {
   const _portable = (key) => !_session(key) && !_local(key) && !_device(key) && !_others(key) && PREFIX_KEYS.some(p => key.startsWith(p));
 
   /**
-   * Export all NICE data as a downloadable JSON file.
+   * Export all NICE data as a JSON file. Resolves once it is saved, or the
+   * user chose not to keep it.
    */
-  function exportData() {
+  async function exportData() {
     const lsData = {};
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -66,19 +67,16 @@ const DataIO = (() => {
     };
 
     const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
     const d = new Date();
-    a.href = url;
-    a.download = `nice-export-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    if (typeof Notify !== 'undefined') {
-      Notify.send({ title: 'Data Exported', message: 'Your La Forge data has been downloaded.', type: 'system' });
+    const name = `nice-export-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
+    let note;
+    try {
+      if (!await Utils.saveFile(name, blob)) return;
+      note = { title: 'Data exported', message: 'Your La Forge data has been saved to a file.', type: 'system' };
+    } catch {
+      note = { title: 'Could not export', message: 'The file could not be saved. Try again.', type: 'error' };
     }
+    if (typeof Notify !== 'undefined') Notify.send(note);
   }
 
   /**

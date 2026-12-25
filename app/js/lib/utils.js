@@ -189,11 +189,38 @@ const Utils = (() => {
   };
 
   // Origin for links people share: the site's own, also from the desktop
-  // app (whose page lives at nice://app, which nobody else can open).
+  // app (whose page lives at nice://app) and the phone app (its page is at
+  // an address on the phone), which nobody else can open.
   function publicOrigin() {
-    return (typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop)
-      ? 'https://laforgeos.com'
-      : window.location.origin;
+    const desk = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop;
+    const phone = typeof NativeApp !== 'undefined' && NativeApp.isApp();
+    return desk || phone ? 'https://laforgeos.com' : window.location.origin;
+  }
+
+  /**
+   * Gives the user a file to keep: a download, or, in the phone app, which
+   * has none, the phone's own way to save one (NativeApp.save). Resolves
+   * true once it is on its way, false when they closed that without saving.
+   */
+  async function saveFile(name, blob) {
+    if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) return NativeApp.save(name, blob);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return true;
+  }
+
+  // A data: address (base64) as the file it holds.
+  function dataUrlBlob(url) {
+    const [head, body] = String(url).split(',');
+    const text = atob(body || '');
+    const b = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) b[i] = text.charCodeAt(i);
+    return new Blob([b], { type: (head.match(/^data:([^;,]+)/) || [])[1] || 'application/octet-stream' });
   }
 
   /* A phone's browser scrolls the whole page to lift a focused field over
@@ -313,5 +340,5 @@ const Utils = (() => {
     else link.addEventListener('load', apply, { once: true });
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, publicOrigin, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
 })();
