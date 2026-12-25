@@ -213,6 +213,35 @@ describe('AgentExecutor streaming', () => {
 
 // nice-ai sends a comment line every 15 seconds while a model thinks, so a
 // line with nothing on it is dead. The chat said "Thinking…" for good.
+// A page left open, or an app not updated, when the model got dearer.
+describe('AgentExecutor streaming, on a model whose price went up', () => {
+  it('sends the price it shows, says the new one before it takes any, and shows and sends that from then on', async () => {
+    seen = [];
+    const old = TokenConfig.rateFor('openai-o3');
+    const now = { input: old.input * 2, output: old.output * 2 };
+    const said = "This model's price went up.";
+    globalThis.fetch = vi.fn(async (url, init) => {
+      const { shown_rates: shown } = JSON.parse(init.body);
+      requests.push(shown);
+      return shown.input < now.input ? sse([], { status: 409, json: { error: said, code: 'price_changed', rates: now } }) : sse([delta('Hello'), END]);
+    });
+    try {
+      expect(await chat('openai-o3').send('Hi')).toMatchObject({ error: true, text: 'Error: ' + said });
+      expect(TokenConfig.rateFor('openai-o3')).toEqual(now);
+      expect((await chat('openai-o3').send('Hi')).text).toBe('Hello');
+      expect(requests).toEqual([old, now]);
+    } finally { TokenConfig.raiseRate('openai-o3', old); }
+  });
+
+  it('sends none for a free model', async () => {
+    seen = [];
+    globalThis.fetch = vi.fn(async (url, init) => { requests.push(JSON.parse(init.body)); return sse([delta('Hello'), END]); });
+    await chat('gemma-4-31b').send('Hi');
+    expect(requests).toHaveLength(1);
+    expect('shown_rates' in requests[0]).toBe(false);
+  });
+});
+
 // Two-step sign-in was turned on somewhere else while this chat was open.
 describe('AgentExecutor streaming, refused for want of the two-step code', () => {
   const run = async (given) => {

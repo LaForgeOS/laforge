@@ -93,12 +93,14 @@ const LLMConfig = (() => {
     { id: 'gemini-2-5-flash',  tier: 'free',     noTools: false },
   ];
 
-  // A model's rates per 1M tokens in and out: zero for the free models, null
-  // when unknown.
+  // What the same text costs on a model, in and out: its rates by how much a
+  // token of its holds. Zero for the free models, null when unknown.
   function _rates(id) {
     if (typeof TokenConfig === 'undefined' || !TokenConfig.pricingFor) return null;
     if (TokenConfig.isFreeModel && TokenConfig.isFreeModel(id)) return { input: 0, output: 0 };
-    return TokenConfig.pricingFor(id);
+    const p = TokenConfig.pricingFor(id);
+    const chars = TokenConfig.charsPerToken ? TokenConfig.charsPerToken(id) : 1;
+    return p && { input: p.input / chars, output: p.output / chars };
   }
 
   // Whether a model costs more than `primary`, in or out. Unknown rates
