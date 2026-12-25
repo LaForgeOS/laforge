@@ -2910,6 +2910,55 @@ describe('NiceChatView effort', () => {
     expect(r).toBeTruthy();
   });
 
+  // Closing the panel asked "Save your changes to this code first?", where
+  // Cancel let them go; the Browser button, another chat and a reload didn't ask.
+  it('keeps a change to a reply\'s code that was not saved, whichever way the panel is left', () => {
+    const c = ChatStore.createChat(), other = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Write it' });
+    const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'One:\n\n```py\nprint(1)\n```\n\nTwo:\n\n```js\nconst a = 1;\n```' });
+    const go = (chat, fresh) => { NiceChatView.destroy(); el.remove(); if (fresh) { NiceChatView._resetForTest(); State.set('user', { id: 'u1', email: 'ben@test.com' }); } mount('/chat/' + chat.id, { id: chat.id }); };
+    const act = (name, i = 0) => el.querySelectorAll(`[data-act="${name}"]`)[i].click();
+    const box = () => el.querySelector('#nc-artifact-edit');
+    const change = (code) => { box().value = code; box().dispatchEvent(new Event('input', { bubbles: true })); };
+    const marked = () => [...el.querySelectorAll('.nc-msg-assistant .nc-code')].map(b => /Changes not saved/.test(b.textContent));
+    mount('/chat/' + c.id, { id: c.id });
+    for (const [way, leave] of Object.entries({
+      'Close': () => act('artifact-close'),
+      'its own button again': () => act('artifact', 1),
+      'another block': () => act('artifact', 0),
+      'the Browser button': () => act('side'),
+      'another chat': () => { go(other); go(c); },
+      'a reload': () => go(c, true),
+    })) {
+      act('artifact', 1);
+      change('const a = 2;');
+      leave();
+      expect(box() ? box().value : '', way).not.toContain('const a = 2;');
+      expect(marked(), way).toEqual([false, true]);
+      act('artifact', 1);
+      expect(box().value, way).toBe('const a = 2;');
+      expect(el.querySelector('.nc-artifact-state').textContent, way).toContain('Not saved');
+      act('artifact-revert');
+      expect(box().value, way).toBe('const a = 1;');
+      expect(marked(), way).toEqual([false, false]);
+      act('artifact-close');
+    }
+    expect(ChatStore.messages(c.id)[1].text).toContain('const a = 1;');
+    // Saved (and saved back as it was), or answered anew: nothing of it is left to show.
+    act('artifact', 1);
+    for (const code of ['const a = 3;', 'const a = 1;']) {
+      change(code);
+      act('artifact-save');
+      expect(marked()).toEqual([false, false]);
+    }
+    change('const a = 4;');
+    act('artifact-close');
+    ChatStore.updateMessage(c.id, r.id, { text: '```py\nprint(2)\n```\n\n```js\nconst total = 10;\n```' });
+    act('artifact', 1);
+    expect(box().value).toBe('const total = 10;');
+    expect(el.querySelector('.nc-artifact-note')).toBeNull();
+  });
+
   it('opens the right block of a reply whose first block is c++, and saves a block that never closed', () => {
     const c = ChatStore.createChat();
     ChatStore.addMessage(c.id, { role: 'user', text: 'Write it' });
@@ -3706,6 +3755,33 @@ describe('NiceChatView, temporary chats and read aloud', () => {
       mocks.Router.navigate('#/chat/' + inP.id);
       expect(el.querySelector('[data-act="temp"]')).toBeNull();
       expect(ChatStore.chat(c.id)).toBeNull();
+    });
+
+    it('never writes down what is typed in it: a message, or a change to its code', async () => {
+      const kept = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i))).join('\n');
+      mount('/');
+      el.querySelector('[data-act="temp"]').click();
+      type('Private at the start');
+      expect(kept()).not.toContain('Private at the start');
+      replies = [{ text: '```js\nconst a = 1;\n```', done: true }];
+      type('Write it');
+      send();
+      await settle();
+      type('Private half typed');
+      el.querySelector('[data-act="artifact"]').click();
+      const box = () => el.querySelector('#nc-artifact-edit');
+      box().value = 'const secret = 2;';
+      box().dispatchEvent(new Event('input', { bubbles: true }));
+      expect(kept()).not.toMatch(/Private half typed|const secret/);
+      // It is there for as long as the chat is.
+      el.querySelector('[data-act="artifact-close"]').click();
+      el.querySelector('[data-act="artifact"]').click();
+      expect(box().value).toBe('const secret = 2;');
+      expect(el.querySelector('#nc-input').value).toBe('Private half typed');
+      // In any other chat it is kept over a reload.
+      mount('/');
+      type('Not private');
+      expect(kept()).toContain('Not private');
     });
 
     it('lets a reply on its way finish before a chat left behind ends', async () => {

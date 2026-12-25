@@ -336,7 +336,9 @@ const NiceChatView = (() => {
     _draft[_dk(place)] = t;
     const key = _unsentKey();
     const all = _readUnsent(key);
-    const keep = !!t.trim() && t.length <= UNSENT_MAX;
+    // For a temporary chat it stays in this page, as the chat does.
+    const temporary = _route && (_route.kind === 'home' ? _tempDraft : ChatStore.chat(_route.id)?.temporary);
+    const keep = !!t.trim() && t.length <= UNSENT_MAX && !temporary;
     if (keep ? (all[place] && all[place].text === t) : !all[place]) return;
     if (keep) all[place] = { text: t, at: Date.now() }; else delete all[place];
     for (const old of Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(UNSENT_PLACES)) delete all[old];
@@ -1264,36 +1266,47 @@ const NiceChatView = (() => {
       const preview = _previewable(b)
         ? `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('play', 'icon-xs')}<span>Preview</span></button>`
         : `<button type="button" class="nc-code-act" data-act="artifact" data-id="${_attr(m.id)}" data-i="${i}" aria-pressed="${on ? 'true' : 'false'}">${Utils.icon('code', 'icon-xs')}<span>Edit</span></button>`;
-      return `<div class="nc-code">${pre}<div class="nc-code-acts">${pane ? '' : preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
+      const note = !pane && _codeDraft(m.id, i, b.code) ? '<span class="nc-artifact-note">Changes not saved</span>' : '';
+      return `<div class="nc-code">${pre}<div class="nc-code-acts">${note}${pane ? '' : preview}<button type="button" class="nc-code-act" data-act="code-copy" data-id="${_attr(m.id)}" data-i="${i}">${Utils.icon('file', 'icon-xs')}<span>Copy</span></button></div></div>`;
     });
   }
   function _blockOf(chatId, msgId, i) {
     const m = ChatStore.messages(chatId).find(x => x.id === msgId);
     return m ? _codeBlocks(m.text)[Number(i)] || null : null;
   }
+  /* Code changed by hand and not saved yet is kept as a message half typed
+     is (_setDraft), so the panel can be put away, and the chat left, without
+     losing it; its block says so. Kept by the code it was changed
+     from: a reply written anew starts clean. */
+  function _codePlace(msgId, i, code) {
+    let h = 0;
+    for (let n = 0; n < code.length; n++) h = (h * 31 + code.charCodeAt(n)) | 0;
+    return `code:${msgId}:${i}:${h}`;
+  }
+  // Every block asks at every redraw, so storage is read once for each.
+  function _codeDraft(msgId, i, code) {
+    const place = _codePlace(msgId, i, code), k = _dk(place);
+    return k in _draft ? _draft[k] : _draftText(place);
+  }
+  function _keepCode() {
+    const a = _artifact;
+    _setDraft(_codePlace(a.msgId, a.index, a.saved), _artifactChanged() ? a.code : '');
+  }
   function _openArtifact(chatId, msgId, i, view) {
     const b = _blockOf(chatId, msgId, i);
     if (!b) return;
     // Preview (or Edit) again on the same block puts it away.
     if (!view && _artifact && _artifact.msgId === msgId && _artifact.index === Number(i) && _sideOpen) { _closeArtifact(); return; }
-    if (_artifact && !_artifactKept()) return;
-    _artifact = { chatId, msgId, index: Number(i), lang: b.lang, code: b.code, saved: b.code, view: _previewable(b) ? (view || 'preview') : 'code' };
+    _artifact = { chatId, msgId, index: Number(i), lang: b.lang, code: _codeDraft(msgId, Number(i), b.code) || b.code, saved: b.code, view: _previewable(b) ? (view || 'preview') : 'code' };
     _sideOpen = true;
     _sideLive = false;
     _repaintKeepingFocus();
   }
   function _closeArtifact() {
-    if (!_artifactKept()) return;
     _artifact = null;
     _artifactNext = null;
     _sideOpen = false;
     _repaintKeepingFocus();
-  }
-  // Changes not saved yet: kept, or let go, before the panel shows something else.
-  function _artifactKept() {
-    if (!_artifact || _artifact.code === _artifact.saved) return true;
-    if (typeof confirm === 'function' && !confirm('Save your changes to this code first?')) return true;
-    return _saveArtifact();
   }
   const _artifactChanged = () => !!_artifact && _artifact.code !== _artifact.saved;
   /** The text with its i-th fenced block's code replaced (as _codeBlocks finds them). */
@@ -1320,6 +1333,7 @@ const NiceChatView = (() => {
     ChatStore.updateMessage(a.chatId, a.msgId, { text: _withBlock(m.text, a.index, code) });
     const box = _el && _el.querySelector('#nc-artifact-edit');
     if (box && box.value !== code) box.value = code;
+    _setDraft(_codePlace(a.msgId, a.index, a.saved), '');
     a.code = a.saved = code;
     _paintArtifactState();
     return true;
@@ -1327,6 +1341,7 @@ const NiceChatView = (() => {
   function _revertArtifact() {
     if (!_artifact) return;
     _artifact.code = _artifact.saved;
+    _keepCode();
     _repaintKeepingFocus();
     _el?.querySelector('#nc-artifact-edit')?.focus({ preventScroll: true });
   }
@@ -2032,6 +2047,7 @@ const NiceChatView = (() => {
     if (e.target && e.target.id === 'nc-artifact-edit' && _artifact) {
       const was = _artifactChanged();
       _artifact.code = e.target.value;
+      _keepCode();
       if (was !== _artifactChanged()) _paintArtifactState();
       return;
     }
