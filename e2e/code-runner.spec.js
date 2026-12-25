@@ -3,8 +3,10 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 /**
- * CodeRunner under the site's own policies (_headers): La Forge's on the
- * app, the code frame's own on it. Pinned:
+ * CodeRunner under the site's own policies: La Forge's (_headers) on the
+ * app, the code frame's own in the frame's own tag. The frame is served
+ * here with no headers, as in the phone app and as laforgeos.com did until
+ * its rule named the address Pages really answers on. Pinned:
  *   - code works out a figure from a CSV file it reads whole,
  *   - it can't read La Forge's storage or reach the network,
  *   - a run that never ends is stopped, and the next run still works,
@@ -26,15 +28,10 @@ test.use({ serviceWorkers: 'allow' });
 
 test('runs code on a file in a sandbox with no storage or network', async ({ page }) => {
   test.setTimeout(60000);
-  const app = policy('/app/*'), frame = policy('/public/code-frame.html');
-  expect(frame).toBeTruthy();
+  const app = policy('/app/*');
   await page.route(/\/app\/(index\.html)?(\?.*)?$/, async (route) => {
     const res = await route.fetch();
     await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': app } });
-  });
-  await page.route(/\/public\/code-frame\.html/, async (route) => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': frame } });
   });
   await page.route(/supabase\.co\//, (route) => route.abort());
   await page.goto('./#/');
@@ -43,7 +40,7 @@ test('runs code on a file in a sandbox with no storage or network', async ({ pag
   const r = await page.evaluate(async (csv) => {
     localStorage.setItem('secret-e2e', 'x');
     const sum = await CodeRunner.run('const by = {}; for (const r of csv("sales.csv")) by[r.region] = (by[r.region] || 0) + r.sales; console.log("rows", csv("sales.csv").length); return by;', { 'sales.csv': csv });
-    const reach = await CodeRunner.run('let s, n; try { s = typeof localStorage === "undefined" ? "none" : localStorage.length } catch (e) { s = "blocked" } try { await fetch("https://example.com"); n = "reached" } catch (e) { n = "blocked" } return s + " " + n;', {});
+    const reach = await CodeRunner.run('let s, n; try { s = typeof localStorage === "undefined" ? "none" : localStorage.length } catch (e) { s = "blocked" } try { await fetch("https://example.com"); n = "reached" } catch (e) { n = "blocked" } return s + " " + n + " " + typeof EventSource + " " + typeof Worker;', {});
     const loop = await CodeRunner.run('while (true) {}', {});
     const after = await CodeRunner.run('return 6 * 7', {});
     const bad = await CodeRunner.run('csv("missing.csv")', { 'a.csv': 'x' });
@@ -52,7 +49,11 @@ test('runs code on a file in a sandbox with no storage or network', async ({ pag
   }, rows);
   expect(r.sum.output).toBe('rows 5000');
   expect(JSON.parse(r.sum.result)).toEqual({ York: 6250000, Leeds: 6252500 });
-  expect(r.reach.result).toBe('none blocked');
+  expect(r.reach.result).toBe('none blocked undefined undefined');
+  // The frame's own policy, apart from what the worker takes away: this
+  // same site answers, so without the policy it would be reached.
+  const frame = page.frames().find((f) => f.url().includes('/public/code-frame'));
+  expect(await frame.evaluate(() => fetch(document.baseURI, { mode: 'no-cors' }).then(() => 'reached', () => 'blocked'))).toBe('blocked');
   expect(r.loop.error).toMatch(/^Stopped: the code ran past 10 seconds/);
   expect(r.after.result).toBe('42');
   // An error says what went wrong, and where in the code where the

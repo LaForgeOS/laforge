@@ -103,8 +103,19 @@
 # The code frame (CodeRunner): a model's JavaScript runs in a worker it
 # starts from a data: address, with no network and, framed with no origin,
 # no reach into La Forge's storage or session.
+# Pages answers /x.html by sending the browser to /x, and a rule holds only
+# for the address it names, so each frame is named both ways. Each file
+# carries the same policy in a tag of its own (frame-policy.test.js).
+/public/code-frame
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; worker-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
+
 /public/code-frame.html
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; worker-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'
+  Cache-Control: no-cache
+
+/public/artifact-frame
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; base-uri 'none'; form-action 'none'
   Cache-Control: no-cache
 
 /public/artifact-frame.html

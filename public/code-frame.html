@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data:; worker-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Code</title>
 </head>
@@ -11,13 +12,19 @@
   an answer from the user's files, run in a worker this frame starts for
   each run. The chat frames this page hidden and sandboxed to scripts with
   no origin, so the code can't reach La Forge's storage or session; this
-  page's policy (_headers) lets it run but reach no network. A run past its
-  time is stopped. Runs come from the window that framed this one, and
+  page's policy (the tag above, and the same one in _headers) lets it run
+  but reach no network. The tag holds wherever the page is served, the
+  phone app included, which has no headers. A run past its time is stopped. Runs come from the window that framed this one, and
   their results go back only to it.
 -->
 <script>
   var WORKER = [
     'var LIMIT = 20000;',
+    // A second lock on the network: Firefox lets a worker's EventSource past
+    // the policy.
+    '["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "importScripts", "Worker"].forEach(function (n) {',
+    '  if (n in self) Object.defineProperty(self, n, { value: undefined });',
+    '});',
     'function fmt(v) {',
     '  if (typeof v === "string") return v;',
     '  if (v === undefined) return "undefined";',

@@ -5,10 +5,11 @@ import { join } from 'path';
 
 /**
  * A page a reply wrote, previewed beside the chat, under the site's own
- * security policies (_headers): La Forge's on the app, the preview frame's
- * own on it. Pinned:
+ * security policies: La Forge's (_headers) on the app, the preview frame's
+ * own in the frame's own tag, which is served here with no headers. Pinned:
  *   - the page's inline script runs in the frame,
  *   - the frame has no origin: its script can't read La Forge's storage,
+ *   - the frame's policy holds for the page written into it: https only,
  *   - it fits beside the chat on a desktop and over it on a phone.
  */
 
@@ -28,7 +29,7 @@ function policy(path) {
 // origin: the app's own code never does.
 test.use({ serviceWorkers: 'allow' });
 
-const PAGE = '<!DOCTYPE html><html><body><p id="out">waiting</p><script>let seen; try { seen = localStorage.length } catch (e) { seen = "blocked" } document.getElementById("out").textContent = "ran: " + (6 * 7) + ", storage: " + seen;</script></body></html>';
+const PAGE = '<!DOCTYPE html><html><body><p id="out">waiting</p><script>let seen; try { seen = localStorage.length } catch (e) { seen = "blocked" } const say = (net) => { document.getElementById("out").textContent = "ran: " + (6 * 7) + ", storage: " + seen + ", http: " + net; }; fetch(document.baseURI, { mode: "no-cors" }).then(() => say("open"), () => say("blocked"));</script></body></html>';
 
 for (const [name, { viewport: size }] of Object.entries(SIZES)) {
   test(`previews a reply's page under the site's policies, ${size.width}px`, async ({ page }) => {
@@ -36,16 +37,11 @@ for (const [name, { viewport: size }] of Object.entries(SIZES)) {
     await page.setViewportSize(size);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    const app = policy('/app/*'), frame = policy('/public/artifact-frame.html');
+    const app = policy('/app/*');
     expect(app).toBeTruthy();
-    expect(frame).toBeTruthy();
     await page.route(/\/app\/(index\.html)?(\?.*)?$/, async (route) => {
       const res = await route.fetch();
       await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': app } });
-    });
-    await page.route(/\/public\/artifact-frame\.html/, async (route) => {
-      const res = await route.fetch();
-      await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': frame } });
     });
     await page.route(/supabase\.co\//, (route) => route.abort());
     await page.goto('./#/');
@@ -62,7 +58,7 @@ for (const [name, { viewport: size }] of Object.entries(SIZES)) {
     await page.waitForFunction(() => !!Router.drawn() && !!document.querySelector('[data-act="artifact"]'));
     await page.click('[data-act="artifact"]');
     const out = page.frameLocator('.nc-artifact-frame').locator('#out');
-    await expect(out).toHaveText('ran: 42, storage: blocked');
+    await expect(out).toHaveText('ran: 42, storage: blocked, http: blocked');
     const box = await page.locator('.nc-artifact').boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width + 1);

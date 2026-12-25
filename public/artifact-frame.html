@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; connect-src https:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Preview</title>
@@ -12,8 +13,9 @@
   La Forge's preview frame (NiceChatView's artifacts): the page a reply
   wrote, run here, never in La Forge's own page. The chat opens this in a
   frame sandboxed to scripts with no origin, so nothing here can reach La
-  Forge's storage or session; its own policy (_headers) lets the page's
-  scripts and styles run, which La Forge's policy would stop. The page
+  Forge's storage or session; its own policy (the tag above, and the same
+  one in _headers) lets the page's scripts and styles run, which La Forge's
+  policy would stop, and holds for the page written into it too. The page
   arrives once, from the window that framed this one.
 -->
 <script>
