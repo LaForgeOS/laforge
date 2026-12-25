@@ -151,10 +151,14 @@ describe('NiceChatView', () => {
     expect(menu.hidden).toBe(true);
     expect(more.getAttribute('aria-expanded')).toBe('false');
     more.click();
-    const pick = vi.fn();
+    // The files chosen, or none, the keyboard comes back to the box.
+    let on = '';
+    const pick = vi.fn(() => { on = document.activeElement.id; });
     el.querySelector('#nc-file').click = pick;
+    el.querySelector('#nc-attach').focus();
     el.querySelector('#nc-attach').click();
     expect(pick).toHaveBeenCalledOnce();
+    expect(on).toBe('nc-input');
     expect(menu.hidden).toBe(true);
   });
 
@@ -352,7 +356,11 @@ describe('NiceChatView', () => {
     expect(calls[1].opts.tools).toEqual([expect.stringMatching(/^nice-run-code-/)]);
     await settle();
     mocks.Router.navigate('#/project/' + p.id);
-    el.querySelector('[data-act="pfile-x"]').click();
+    await pick(new File(['Milk'], 'menu.txt', { type: 'text/plain' }));
+    // The keyboard goes on to the next file, and to Add when none is left.
+    const drop = () => { const b = el.querySelector('[data-act="pfile-x"]'); b.focus(); b.click(); return document.activeElement; };
+    expect(drop().getAttribute('aria-label')).toBe('Remove menu.txt');
+    expect(drop().dataset.act).toBe('pfile-add');
     expect('files' in ChatStore.project(p.id)).toBe(false);
     expect(el.querySelector('.nc-pfiles')).toBeNull();
   });
@@ -481,8 +489,11 @@ describe('NiceChatView', () => {
     await flush();
     const failed = el.querySelector('.nc-msg-assistant');
     expect(failed.querySelector('.nc-note').textContent).toBe('Insufficient tokens');
+    failed.querySelector('[data-act="retry"]').focus();
     failed.querySelector('[data-act="retry"]').click();
     await flush();
+    // The button goes with the reply it was on.
+    expect(document.activeElement).toBe(el.querySelector('#nc-input'));
     const msgs = ChatStore.messages(c.id);
     expect(msgs).toHaveLength(2);
     expect(msgs[1]).toMatchObject({ text: 'Second time' });
@@ -1580,6 +1591,30 @@ describe('NiceChatView web search', () => {
     expect(el.querySelector('.nc-side')).toBeNull();
   });
 
+  // Opening or closing the panel draws the page again, and whoever pressed
+  // the button for it was left with the keyboard on nothing.
+  it('keeps the keyboard on the button that opened the panel, and gives it back when that closes', async () => {
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Two scripts' });
+    const m = ChatStore.addMessage(c.id, { role: 'assistant', text: '```js\nconst a = 1;\n```\n\nand\n\n```js\nconst b = 2;\n```' });
+    mount('/chat/' + c.id, { id: c.id });
+    await flush();
+    const press = (q) => { const b = el.querySelector(q); b.focus(); b.click(); };
+    const on = () => { const a = document.activeElement; return [a.dataset.act, a.dataset.i]; };
+    press('[data-act="side"]');
+    expect(el.querySelector('.nc-side')).not.toBeNull();
+    expect(on()).toEqual(['side', undefined]);
+    press('[data-act="side-close"]');
+    expect(el.querySelector('.nc-side')).toBeNull();
+    expect(on()).toEqual(['side', undefined]);
+    press(`[data-act="artifact"][data-id="${m.id}"][data-i="1"]`);
+    expect(el.querySelector('.nc-artifact')).not.toBeNull();
+    expect(on()).toEqual(['artifact', '1']);
+    press('[data-act="artifact-close"]');
+    expect(el.querySelector('.nc-artifact')).toBeNull();
+    expect(on()).toEqual(['artifact', '1']);
+  });
+
   it('reads the pages the user linked and sends them with the prompt as data', async () => {
     mount('/');
     el.querySelector('#nc-browse').click();
@@ -2548,7 +2583,10 @@ describe('NiceChatView effort', () => {
     send();
     await flush();
     calls[0].opts.onDelta('The first paragraph');
+    el.querySelector('#nc-stop').focus();
     el.querySelector('#nc-stop').click();
+    // Its button goes, and the keyboard is in the box, not on nothing.
+    expect(document.activeElement).toBe(el.querySelector('#nc-input'));
     const reply = () => ChatStore.messages(c.id)[1];
     expect(reply()).toMatchObject({ status: 'stopped', text: 'The first paragraph' });
     // A piece that lands after Stop is not added.
