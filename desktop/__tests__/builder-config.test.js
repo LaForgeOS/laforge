@@ -110,6 +110,19 @@ describe('the desktop build config', () => {
   });
 });
 
+describe('the download page', () => {
+  const fs = require('fs'), path = require('path');
+  const plist = path.join(__dirname, '..', 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'Info.plist');
+
+  // Electron decides it, and raises it now and then: an older Mac refuses
+  // the app after the whole download.
+  it.skipIf(!fs.existsSync(plist))('names the oldest macOS that this Electron opens on', () => {
+    const [, oldest] = /<key>LSMinimumSystemVersion<\/key>\s*<string>(\d+)/.exec(fs.readFileSync(plist, 'utf8'));
+    const page = fs.readFileSync(path.join(__dirname, '..', '..', 'site', 'download.html'), 'utf8');
+    expect(page).toContain(`Works on macOS ${oldest} `);
+  });
+});
+
 describe('laforge:// in the built app', () => {
   it('declares the laforge scheme, so macOS and Linux send its links to La Forge', () => {
     const c = load();

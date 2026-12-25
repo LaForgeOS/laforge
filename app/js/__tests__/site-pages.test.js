@@ -51,4 +51,10 @@ describe('what the pages promise', () => {
   it('says that you pay for what you use, not for tokens alone: a web search has its own fee', () => {
     for (const p of PAGES) expect(words(doc(read(p + '.html')).body)).not.toMatch(/only for the tokens/i);
   });
+
+  it('says which systems the desktop app runs on', () => {
+    const main = words(doc(read('download.html')).querySelector('#main'));
+    expect(main).toMatch(/Works on macOS \d+ \w+ and later\./);
+    expect(main).toMatch(/Works on Windows 10 and later\./);
+  });
 });
