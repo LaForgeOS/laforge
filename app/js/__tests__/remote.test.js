@@ -294,9 +294,8 @@ describe('RemoteHost', () => {
     expect(got).toEqual([expect.objectContaining({ t: 'snap', s: expect.objectContaining({ folder: 'site' }) })]);
   });
 
-  // The phone may have been signed out while La Forge was closed here.
-  it('says nothing to a paired phone after La Forge was opened again until the phone has spoken', async () => {
-    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+  // La Forge opened again here: a new page, which has heard no phone yet.
+  async function openAgain() {
     RemoteHost._links.forEach(l => l.close());
     RemoteHost._links.clear();
     got.length = 0;
@@ -304,14 +303,36 @@ describe('RemoteHost', () => {
     const opened = new Function(src + '\nreturn RemoteHost;')();
     const before = account;
     await opened.start();
+    const changed = account;
     account = before;
     await settled();
-    code.watch.mock.calls.at(-1)[0]({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
+    return { changed, tell: code.watch.mock.calls.at(-1)[0], close: () => opened._links.forEach(l => l.close()) };
+  }
+
+  // The phone may have been signed out while La Forge was closed here.
+  it('shows a paired phone nothing after La Forge was opened again until the phone has spoken, and says it is there', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    const again = await openAgain();
+    again.tell({ folder: 'site', busy: true, thread: [{ role: 'user', text: 'secret' }], ask: null });
     await settled();
-    expect(got).toEqual([]);
+    expect(got).toEqual([{ t: 'here' }]);
     await phone.send({ t: 'get', user: 'u1' });
-    expect(got).toEqual([expect.objectContaining({ t: 'snap' })]);
-    opened._links.forEach(l => l.close());
+    expect(got.slice(1)).toEqual([expect.objectContaining({ t: 'snap' })]);
+    again.close();
+  });
+
+  it('says so once the session is back, when that takes longer than the channel, and to its own phones only', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    user = null;
+    const again = await openAgain();
+    expect(got).toEqual([]);
+    const now = async (who) => { user = who; again.changed(who); await settled(); };
+    await now({ id: 'u2' });
+    expect(got).toEqual([]);
+    await now({ id: 'u1' });
+    await now({ id: 'u1', is_admin: false });
+    expect(got).toEqual([{ t: 'here' }]);
+    again.close();
   });
 
   /* Who is shown the work: the account signed in here, on both sides. */
@@ -344,7 +365,7 @@ describe('RemoteHost', () => {
     await signIn({ id: 'u1' });
     tell(work);
     await settled();
-    expect(got).toHaveLength(2);
+    expect(got.slice(2)).toEqual([{ t: 'here' }]);
     await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
     expect(got.at(-1).t).toBe('snap');
   });
@@ -360,6 +381,18 @@ describe('RemoteHost', () => {
     tell(work);
     await settled();
     expect(got).toHaveLength(1);
+  });
+
+  it('shows nothing to a phone whose message Code was still taking when its account was signed out here', async () => {
+    await phone.send({ t: 'hello', device: 'iPhone', user: 'u1' });
+    let taken;
+    code.send.mockImplementationOnce(() => new Promise(r => { taken = r; }));
+    await phone.send({ t: 'send', id: '1', text: 'run the tests', user: 'u1' });
+    got.length = 0;
+    await signIn(null);
+    taken('');
+    await settled();
+    expect(got.map(b => b.t)).not.toContain('snap');
   });
 
   it('keeps with a pair whose it is', async () => {

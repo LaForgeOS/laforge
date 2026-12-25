@@ -279,7 +279,7 @@ const RemoteHost = (() => {
   // while that is the account signed in here: not one that was signed out
   // since, not the phone of whoever was signed in before, not a code still
   // waiting to be scanned, and none that has said nothing since La Forge
-  // was opened. A phone that hears nothing says hello again by itself.
+  // was opened (_greet has it say hello).
   const _spoke = new Map();   // pair id → account id
   function _follows(id) {
     const p = _kept(id);
@@ -297,7 +297,10 @@ const RemoteHost = (() => {
       : 'Sign in to La Forge on this device first, with the same account as your computer.');
 
   // Someone else signed in here, or nobody: the phones that followed the
-  // work are told so, and are sent nothing more.
+  // work are told so, and are sent nothing more. Whoever signed in has
+  // phones of their own.
+  let _as = null;   // the id of the account signed in here
+  const _account = () => (_user() || {}).id || null;
   function _onUser() {
     for (const [id, account] of _spoke) {
       if (_follows(id)) continue;
@@ -305,6 +308,9 @@ const RemoteHost = (() => {
       if (link) link.send({ t: 'refused', why: _refusal(account) });
       _spoke.delete(id);
     }
+    if (_account() === _as) return;
+    _as = _account();
+    for (const id of _links.keys()) _greet(id);
   }
 
   function _changed() { document.dispatchEvent(new CustomEvent(CHANGED)); }
@@ -369,15 +375,21 @@ const RemoteHost = (() => {
     } else if (body.t === 'stop') {
       if (code) code.stop();
     }
-    // hello, get and everything else: the phone sees where things stand.
-    link.send(_snapNow());
+    // hello, get and everything else: the phone sees where things stand,
+    // unless it was signed out here while Code was taking its message.
+    if (_follows(pair.id)) link.send(_snapNow());
   }
 
   // A phone that followed the work hears where Code stands as soon as a
-  // channel that dropped is back.
+  // channel that dropped is back. One that has not spoken since La Forge
+  // was opened here still shows what was so before, and is told only that
+  // it can ask.
   function _greet(id) {
     const link = _links.get(id);
-    if (link && _follows(id)) link.send(_snapNow());
+    const p = _kept(id);
+    if (!link || !link.live || !p || p.pending || !_account()) return;
+    if (_follows(id)) link.send(_snapNow());
+    else if (!p.user || p.user === _account()) link.send({ t: 'here' });
   }
 
   async function _join(pair) {
@@ -398,9 +410,10 @@ const RemoteHost = (() => {
   async function start() {
     if (!_desktop() || typeof SB === 'undefined' || !SB.client) return;
     sweep();
+    _as = _account();
+    if (!_offUser && typeof State !== 'undefined' && State.on) { State.on('user', _onUser); _offUser = () => State.off('user', _onUser); }
     const mine = Remote.pairs().filter(p => p.role === 'remote');
     for (const p of mine) { try { await _join(p); } catch { /* tried again on the next start */ } }
-    if (!_offUser && typeof State !== 'undefined' && State.on) { State.on('user', _onUser); _offUser = () => State.off('user', _onUser); }
     const code = _code();
     if (code && !_offWatch && _links.size) _offWatch = code.watch((snap) => _sendAll({ t: 'snap', s: _fit(snap) }));
   }

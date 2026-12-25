@@ -271,6 +271,17 @@ describe('RemoteView on the phone: a computer that was away', () => {
     expect(computer.heard.length).toBe(before);
   });
 
+  it('asks again when La Forge is opened again on the computer, so what it shows is not from before', async () => {
+    await attachComputer(() => ({ t: 'snap', s: { ...SNAP, busy: true } }));
+    await openPhone();
+    expect(el.textContent).toContain('Stop');
+    computer.reply = () => ({ t: 'snap', s: SNAP });
+    const n = computer.heard.length;
+    await computer.say({ t: 'here' });
+    expect(computer.heard.slice(n)).toEqual([{ t: 'hello', device: expect.any(String), user: 'u1' }]);
+    expect(el.textContent).not.toContain('Stop');
+  });
+
   it('does not try while the page is hidden', async () => {
     await openPhone();
     vi.advanceTimersByTime(6100);
