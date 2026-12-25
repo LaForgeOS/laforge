@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { appPolicy } from '../scripts/csp-hashes.js';
 import { test, expect, setTheme } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
-import { onlyAt, notOnPhone } from './devices.js';
+import { chromiumOnly, onlyAt, notOnPhone } from './devices.js';
 
 /**
  * La Forge E2E Smoke Tests
@@ -504,6 +504,43 @@ test.describe('Accessibility', () => {
       const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
       expect(violations.flatMap(v => v.nodes.map(n => `${title}: ${n.target} ${n.any[0]?.message || ''}`))).toEqual([]);
     }
+  });
+
+  // Such a theme puts a color of its own in place of every fill.
+  test('what is on looks on in a Windows contrast theme', async ({ page }) => {
+    chromiumOnly('only Windows has contrast themes');
+    await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+    await page.route(/supabase\.co\//, route => route.abort());
+    await waitForApp(page);
+    await page.evaluate(() => { State.set('user', { id: 'contrast-e2e', email: 'contrast@e2e.test' }); State.set('guestMode', false); });
+    await navigateTo(page, '#/settings', 'Settings');
+    const sw = page.locator('.settings-switch:has(#set-high-contrast)');
+    const off = await sw.screenshot();
+    await sw.click();
+    const on = await sw.screenshot();
+    await sw.evaluate(e => { e.style.opacity = 0; });
+    const none = await sw.screenshot();
+    expect([on.equals(off), on.equals(none), off.equals(none)]).toEqual([false, false, false]);
+
+    const fill = (sel) => page.locator(sel).filter({ visible: true }).first().evaluate(e => getComputedStyle(e).backgroundColor);
+    for (const [hash, title, chosen, other] of [
+      ['#/models', 'Models', '.vault-kind [aria-pressed="true"]', '.vault-kind [aria-pressed="false"]'],
+      ['#/connections', 'Connectors', '#mcp-view-grid', '#mcp-view-list'],
+      ['#/docs', 'Documentation', '.docs-nav-btn.active', '.docs-nav-btn:not(.active)'],
+    ]) {
+      await navigateTo(page, hash, title);
+      expect(await fill(chosen), title).not.toBe(await fill(other));
+    }
+    // A dot has nothing but its color to say what it says.
+    await navigateTo(page, '#/settings', 'Settings');
+    const dot = await page.evaluate(() => {
+      const d = document.querySelector('.app-sidebar .nav-alert-dot');
+      const c = getComputedStyle(Object.assign(d, { hidden: false }));
+      return { dot: c.backgroundColor, page: getComputedStyle(document.body).backgroundColor };
+    });
+    expect(dot.dot).not.toBe(dot.page);
+    await page.keyboard.press('ControlOrMeta+k');
+    expect(await fill('.cmd-result.selected')).not.toBe(await fill('.cmd-result:not(.selected)'));
   });
 
   test('ARIA landmarks exist', async ({ page }) => {

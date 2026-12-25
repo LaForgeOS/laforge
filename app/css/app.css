@@ -14184,6 +14184,21 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .vault-model-desc, .settings-sub, .settings-row-desc, .mcp-catalog-desc { font-size:var(--text-sm); }
   .btn { font-size:var(--text-sm); }
 }
+/* A Windows contrast theme puts one color of its own in place of every
+   fill, so what is on is drawn in the theme's own colors: a switch, the
+   chosen one of a row, the page you are on. A dot keeps its color. */
+@media (forced-colors: active) {
+  :is(.settings-slider, .vault-toggle-slider, #_) { inset:-1px; border:1px solid ButtonText; background:Canvas; forced-color-adjust:none; }
+  :is(.settings-slider, .vault-toggle-slider, #_)::before { background:ButtonText; }
+  :checked + :is(.settings-slider, .vault-toggle-slider, #_) { background:Highlight; }
+  :checked + :is(.settings-slider, .vault-toggle-slider, #_)::before { background:HighlightText; }
+  :is(.te-range, #_) { --accent:Highlight; --text:ButtonText; forced-color-adjust:none; }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="page"], [aria-current="true"],
+      .app-mode-btn.is-on, .bp-rarity-btn.active, .docs-nav-btn.active, .wallet-pack.active, #_) { background:Highlight; color:HighlightText; forced-color-adjust:none; }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="page"], [aria-current="true"],
+      .app-mode-btn.is-on, .bp-rarity-btn.active, .docs-nav-btn.active, .wallet-pack.active, #_) :not(.status-dot, .nav-alert-dot) { background-color:transparent; color:HighlightText; }
+  .status-dot, .nav-alert-dot, .is-asking::after { forced-color-adjust:none; }
+}
 /* A finger needs about 44px. Where the layout has room, the small
    controls grow; the rest keep their drawn size and get a hit area that
    reaches 44px (::before), over the gap beside them. */
