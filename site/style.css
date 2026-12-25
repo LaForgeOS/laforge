@@ -311,7 +311,8 @@ main > section + section { margin-top: var(--gap); }
 .foot-col a { text-decoration: none; color: var(--text); transition: color .15s; }
 .foot-col a:hover { color: var(--mist); }
 .foot-base { margin-top: 72px; padding-top: 28px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 16px 14px; color: var(--mist); }
-.foot-base img { width: 22px; opacity: .9; }
+/* The mark is black on a device in light mode, and this page never is. */
+.foot-base img { width: 22px; filter: brightness(0) invert(1); opacity: .9; }
 .foot-legal { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .foot-legal a { display: inline-block; padding-block: 4px; color: var(--mist); text-decoration: none; transition: color .15s; }
 .foot-legal a:hover { color: var(--text); }
@@ -382,6 +383,11 @@ main > section + section { margin-top: var(--gap); }
   .log-steps code { min-width: 0; }
   .row { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; font-size: 14px; }
   .row > span { padding: 14px 0; }
+}
+/* What you ask NICE takes a third line here. */
+@media (max-width: 372px) {
+  .log { height: 325px; }
+  .log-ask { height: calc(3 * 1.6em + 12px); }
 }
 @media (max-width: 360px) {
   .top-in { gap: 8px; }
