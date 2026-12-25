@@ -147,6 +147,13 @@ describe('AttachmentUtils.buildUserContent', () => {
     expect(out).toContain('see file');
   });
 
+  // The first block inside a README ended it: the rest read as the user's words.
+  it('keeps a file with code blocks of its own whole, in a longer mark', () => {
+    const text = '# App\n\n```bash\nnpm i\n```\n\nThen run it.';
+    const out = AttachmentUtils.buildUserContent('see file', [{ ...txt, text }]);
+    expect(out).toContain('````\n' + text + '\n````');
+  });
+
   it('returns a parts array with an image_url part for an image', () => {
     const out = AttachmentUtils.buildUserContent('look', [img]);
     expect(Array.isArray(out)).toBe(true);
