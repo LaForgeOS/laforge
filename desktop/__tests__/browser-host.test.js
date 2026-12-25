@@ -886,7 +886,7 @@ describe('pagePick', () => {
       const on = (el, type) => any.mock.calls[any.mock.calls.findIndex((c, i) => c[0] === type && any.mock.contexts[i] === el)][1];
       const button = (name) => root.querySelector('button[aria-label="' + name + '"]');
       const bar = button('Close').parentNode, canvas = root.querySelector('canvas');
-      const got = { settled, button, bar: on(bar, 'click'), down: on(canvas, 'pointerdown'), up: on(canvas, 'pointerup') };
+      const got = { settled, button, root, bar: on(bar, 'click'), down: on(canvas, 'pointerdown'), up: on(canvas, 'pointerup') };
       shadow.mockRestore(); any.mockRestore();
       got.press = (name, detail) => got.bar(real({ detail, composedPath: () => [button(name), bar] }));
       // A line drawn, so there is something to add to the chat.
@@ -918,6 +918,21 @@ describe('pagePick', () => {
       await vi.advanceTimersByTimeAsync(200);
       expect(p.settled.value).toEqual({ marks: true, pressed: true });
       expect(add.mock.calls.filter(c => c[2] === true).map(c => c[0]).sort()).toEqual(TAIL);
+    });
+
+    it('gives the keyboard back to Color and Line width when a choice is made with a key', () => {
+      const p = inside();
+      const pick = (name, detail) => {
+        p.press(name, detail);
+        const choice = [...p.root.querySelectorAll('[role="menuitemradio"]')].at(-1);
+        choice.focus();
+        p.bar(real({ detail, composedPath: () => [choice, p.button(name).parentNode] }));
+        return p.root.activeElement?.getAttribute('aria-label') ?? null;
+      };
+      expect(pick('Color', 0)).toBe('Color');
+      expect(pick('Line width', 0)).toBe('Line width');
+      p.button('Draw').focus();
+      expect(pick('Color', 1)).not.toBe('Color'); // the mouse needs no place kept
     });
 
     it('counts the half second from the press, not from the click that follows it', async () => {

@@ -797,7 +797,9 @@ function pagePick(args) {
       if (b.dataset.menu) {
         if (b.dataset.menu === 'color') ink = b.dataset.value;
         else lineW = Number(b.dataset.value) || lineW;
-        closeMenu(); paintPickers(); restyleTyping();
+        // Picked with a key, the keyboard goes back to the button, as Escape
+        // sends it: the choice it stood on is gone.
+        closeMenu(e.detail === 0); paintPickers(); restyleTyping();
         if (typing) setTimeout(() => typing && typing.focus(), 0);
         // Picking a colour or width means drawing: Select turns into the pen.
         if (mode === 'select') setMode('pen');
