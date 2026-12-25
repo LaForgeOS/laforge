@@ -9071,7 +9071,7 @@ h2 + .te-part { margin-top:0; }
 .mcp-catalog-icon-svg { width:36px; height:36px; display:block; }
 .mcp-catalog-info { display:flex; flex-direction:column; gap:2px; }
 .mcp-catalog-name { font-family:var(--font-b); font-size:.85rem; font-weight:var(--fw-bold); }
-.mcp-catalog-desc { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); }
+.mcp-catalog-desc { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); text-wrap:balance; }
 .mcp-catalog-tools { display:flex; flex-wrap:wrap; gap:4px; }
 .mcp-tool-pill {
   max-width:100%; overflow-wrap:anywhere;
