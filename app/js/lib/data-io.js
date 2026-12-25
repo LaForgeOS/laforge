@@ -115,16 +115,28 @@ const DataIO = (() => {
         const uid = _userId();
         const left = Object.keys(envelope.localStorage).filter(key => key.startsWith('nice-chats-') && _others(key));
         const guest = Utils.KEYS.chats(null);
+        // Another account's, with no others in the file: they go into this
+        // one, and the question says whose they were. Their account may be
+        // gone, and then no other could take them.
+        const theirs = left.filter(key => key !== guest);
+        const taken = uid && theirs.length === 1 && !entries.some(([key]) => key === Utils.KEYS.chats(uid)) ? theirs[0].slice('nice-chats-'.length) : null;
+        if (taken) {
+          left.splice(left.indexOf(theirs[0]), 1);
+          for (const name of [Utils.KEYS.chats, Utils.KEYS.memory]) {
+            const val = envelope.localStorage[name(taken)];
+            if (val !== undefined && !entries.some(([key]) => key === name(uid))) entries.push([name(uid), val]);
+          }
+        }
         const chats = entries.some(([key]) => key === Utils.KEYS.chats(uid));
         const notes = entries.some(([key]) => key === Utils.KEYS.memory(uid));
         const settings = entries.length - (chats ? 1 : 0);
         const syncing = typeof ChatSync !== 'undefined' && ChatSync.enabled();
         const message = (chats
-          ? `From ${date}: this replaces the chats on this device with the ones in the file, and restores ${settings} settings.`
+          ? `From ${date}: this replaces the chats on this device with the ones in the file${taken ? `, saved under ${envelope.userEmail || 'another account'},` : ','} and restores ${settings} settings.`
             + (syncing ? ' Sync chats is on, so they are then merged with the chats in your account.' : '') + ' The page reloads after.'
           : `From ${date}: ${settings} settings will be restored, and the page reloads after.`)
           + (left.some(key => key !== guest)
-            ? ' Chats in the file from another account are left out. To import them, sign in to that account first.' : '')
+            ? ' Chats in the file from another account are left out. To import them, sign in' + (uid || theirs.length > 1 ? ' to that account first.' : ' first.') : '')
           + (left.includes(guest)
             ? ' Chats in the file that were made while signed out are left out. To import them, sign out first.' : '');
         if (!await Confirm.ask({ title: 'Import La Forge data?', message, confirm: 'Import' })) return;
