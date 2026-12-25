@@ -2573,13 +2573,13 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
 
   it('answers a text call for an advertised tool that is not connected and carries on', async () => {
     // PromptBuilder still lists every config.tools label once one of them
-    // resolves, so the model is told about Gmail while only Web Search is in
+    // resolves, so the model is told about Gmail while only the code generator is in
     // the native schema, and the text format is its only way to try Gmail.
-    const inbox = { id: 'agent-inbox', name: 'Inbox', config: { role: 'Assistant', tools: ['Web Search', 'gmail_search_messages'] } };
+    const inbox = { id: 'agent-inbox', name: 'Inbox', config: { role: 'Assistant', tools: ['Code Generator', 'gmail_search_messages'] } };
     _replies.push(reply('Thought: check inbox\nAction: gmail_search_messages\nAction Input: {"query": "invoice"}'));
     _replies.push(reply('Final Answer: Gmail is not connected, so I cannot search your inbox.'));
     const turn = await AgentExecutor.converse(inbox, { tools: inbox.config.tools }).send('find the invoice');
-    expect(_requests[0].tools.map(t => t.name)).toEqual(['Web_Search']);
+    expect(_requests[0].tools.map(t => t.name)).toEqual(['Code_Generator']);
     expect(_requests[0].messages[0].content).toContain('gmail_search_messages');
     expect(_execSpy).not.toHaveBeenCalled();
     expect(lastUserContent(_requests[1])).toBe('Observation: Error: tool "gmail_search_messages" is not available to this agent');
@@ -2710,18 +2710,18 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
   });
 
   it('names every tool with a function name providers accept, and runs a call by that name', async () => {
-    // "Web Search" went out with its space, and every provider refused the call.
-    const webSpy = vi.spyOn(ToolRegistry.get('web-search'), 'execute').mockResolvedValue('Bills 13, Chiefs 10');
-    _replies.push(toolUse('Web_Search', { query: 'thanksgiving score' }));
-    _replies.push(reply('Final Answer: The Bills won.'));
-    const ids = ['web-search', 'calculator', 'fetch-url', 'current-time'];
-    const turn = await AgentExecutor.converse({ id: 'agent-r', name: 'Researcher', config: { role: 'Research' } }, { tools: ids }).send('who won?');
+    // A name went out with its space, and every provider refused the call.
+    const made = vi.spyOn(ToolRegistry.get('code-gen'), 'execute').mockResolvedValue('let n = 1;');
+    _replies.push(toolUse('Code_Generator', { prompt: 'a counter' }));
+    _replies.push(reply('Final Answer: Here it is.'));
+    const ids = ['code-gen', 'calculator', 'fetch-url', 'current-time'];
+    const turn = await AgentExecutor.converse({ id: 'agent-r', name: 'Researcher', config: { role: 'Research' } }, { tools: ids }).send('write a counter');
     const names = _requests[0].tools.map(t => t.name);
     expect(names).toHaveLength(ids.length);
     names.forEach(n => expect(n).toMatch(/^[A-Za-z0-9_-]{1,64}$/));
-    expect(names).toContain('Web_Search');
-    expect(webSpy).toHaveBeenCalledWith(expect.objectContaining({ query: 'thanksgiving score' }), expect.anything());
-    expect(turn.text).toBe('The Bills won.');
+    expect(names).toContain('Code_Generator');
+    expect(made).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'a counter' }), expect.anything());
+    expect(turn.text).toBe('Here it is.');
   });
 
   it('runs the tool shown under a name that is another tool\'s id, and labels steps by the tool\'s own name', async () => {
@@ -2732,19 +2732,19 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
       schema: { type: 'object', properties: { expression: { type: 'string' } } },
       execute: async (input) => { calls.push(input); return '2'; },
     });
-    vi.spyOn(ToolRegistry.get('web-search'), 'execute').mockResolvedValue('found');
+    vi.spyOn(ToolRegistry.get('code-gen'), 'execute').mockResolvedValue('made');
     const builtIn = vi.spyOn(ToolRegistry.get('calculator'), 'execute');
     try {
       _replies.push(toolUse('calculator', { expression: '1+1' }));
-      _replies.push(toolUse('Web_Search', { query: 'q' }));
+      _replies.push(toolUse('Code_Generator', { prompt: 'p' }));
       _replies.push(reply('Final Answer: 2'));
       const turn = await AgentExecutor.converse(
         { id: 'agent-c', name: 'Calc', config: { role: 'Research' } },
-        { tools: [ID, 'calculator', 'web-search'] },
+        { tools: [ID, 'calculator', 'code-gen'] },
       ).send('1+1');
       expect(calls).toEqual([{ expression: '1+1' }]);
       expect(builtIn).not.toHaveBeenCalled();
-      expect(turn.steps.map(st => st.action).slice(0, 2)).toEqual(['calculator', 'Web Search']);
+      expect(turn.steps.map(st => st.action).slice(0, 2)).toEqual(['calculator', 'Code Generator']);
     } finally {
       ToolRegistry.deregister(ID);
     }
@@ -2763,25 +2763,25 @@ describe('AgentExecutor — runs only the tools the agent was given', () => {
   });
 
   it('runs the tool the model was shown under a name, not the registry alias for that name', async () => {
-    // "search" is a built-in alias for web-search, so resolving the bare
-    // name used to run web-search instead of the connected tool.
-    const ID = 'mcp:allow:search';
+    // "summary" is a built-in alias for summarize, so resolving the bare
+    // name used to run summarize instead of the connected tool.
+    const ID = 'mcp:allow:summary';
     const calls = [];
     ToolRegistry.register({
-      id: ID, name: 'search', description: 'Docs search',
+      id: ID, name: 'summary', description: 'Docs summary',
       schema: { type: 'object', properties: { q: { type: 'string' } } },
       execute: async (input) => { calls.push(input); return 'hit'; },
     });
-    const webSpy = vi.spyOn(ToolRegistry.get('web-search'), 'execute').mockResolvedValue('web');
+    const builtIn = vi.spyOn(ToolRegistry.get('summarize'), 'execute').mockResolvedValue('its own');
     try {
-      _replies.push(toolUse('search', { q: 'pricing' }));
+      _replies.push(toolUse('summary', { q: 'pricing' }));
       _replies.push(reply('Final Answer: found it.'));
       await AgentExecutor.converse(
         { id: 'agent-docs', name: 'Docs', config: { role: 'Support', tools: [ID] } },
         { tools: [ID] },
-      ).send('search the docs');
+      ).send('sum up the docs');
       expect(calls).toEqual([{ q: 'pricing' }]);
-      expect(webSpy).not.toHaveBeenCalled();
+      expect(builtIn).not.toHaveBeenCalled();
       expect(lastUserContent(_requests[1])[0].content).toBe('hit');
     } finally {
       ToolRegistry.deregister(ID);

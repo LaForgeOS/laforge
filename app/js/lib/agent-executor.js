@@ -246,7 +246,7 @@ const AgentExecutor = (() => {
     // its app's name in front (_offeredName).
     //
     // The model sees each tool under a function name every provider takes
-    // (_callName): letters, digits, _ and - only, so "Web Search" goes out
+    // (_callName): letters, digits, _ and - only, so "Code Generator" goes out
     // as Web_Search. A display name with a space made every provider refuse
     // the whole call.
     const seenNames = new Set();
@@ -321,8 +321,8 @@ const AgentExecutor = (() => {
      given it. ToolRegistry.resolve also matches aliases and fuzzy names
      across every registered tool, so its answer counts only inside the set,
      and a name the model was shown wins over a registry alias for it (the
-     built-in "search" alias points at web-search, not a connected tool
-     called "search"). */
+     built-in "summary" alias points at summarize, not a connected tool
+     called "summary"). */
   function _allowedToolId(requested, allowedTools) {
     if (!requested || typeof requested !== 'string' || !allowedTools) return null;
     // The names the model was shown come first: one may match another
