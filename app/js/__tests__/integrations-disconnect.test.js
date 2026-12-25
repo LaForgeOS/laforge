@@ -911,7 +911,7 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     expect(saved).toEqual([['get_me', 'search_repositories']]);
     expect(document.querySelector('.tool-pick-overlay')).toBeNull();
     expect(btn().textContent).toBe('Tools · 2 of 3');
-    expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue');
+    expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue (off)');
   });
 
   it('keeps the keyboard in the window, and gives it back to Tools after a save too', async () => {
@@ -939,7 +939,7 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     seed([{ ...GH, available_tools: names, enabled_tools: ['tool_15', 'tool_3'] }]);
     const card = btn().closest('.mcp-catalog-card');
     const pills = [...card.querySelectorAll('.mcp-tool-pill')].map(p => p.textContent);
-    expect(pills).toEqual(['tool_3', 'tool_15', 'tool_0', 'tool_1', 'tool_2', 'tool_4', 'tool_5', 'tool_6', 'and 12 more']);
+    expect(pills).toEqual(['tool_3', 'tool_15', 'tool_0 (off)', 'tool_1 (off)', 'tool_2 (off)', 'tool_4 (off)', 'tool_5 (off)', 'tool_6 (off)', 'and 12 more']);
     expect(card.querySelectorAll('.mcp-tool-pill--off')).toHaveLength(6);
     expect(btn().textContent).toBe('Tools · 2 of 20');
   });
@@ -987,7 +987,7 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
   it('shows Google as one connection, with the tools of all it stands for', () => {
     seed(google({ 'google-drive': { enabled_tools: [] } }));
     expect(btn().textContent).toBe('Tools · 3 of 4');
-    expect([...btn().closest('.mcp-catalog-card').querySelectorAll('.mcp-tool-pill')].map(p => p.textContent + (p.matches('.mcp-tool-pill--off') ? ' off' : ''))).toEqual(['gmail_search', 'gmail_send', 'calendar_list', 'drive_read off']);
+    expect([...btn().closest('.mcp-catalog-card').querySelectorAll('.mcp-tool-pill')].map(p => p.textContent)).toEqual(['gmail_search', 'gmail_send', 'calendar_list', 'drive_read (off)']);
     expect(el().querySelector('.integrations-stats').textContent).toBe('1 connected·4 tools');
     seed(google({ 'google-calendar': { status: 'error' }, 'google-drive': { status: 'error' } }));
     expect(el().querySelector('.mcp-reconnect-btn').textContent.trim()).toBe('Reconnect');
