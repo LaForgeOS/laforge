@@ -484,7 +484,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="rx-78-2"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select) {
   font-family: 'Rajdhani', sans-serif;
   border: 1px solid #3a3f55;
-  background: #12131a;
+  background-color: #12131a;
   color: #e0e0e8;
 }
 [data-theme="rx-78-2"] input:focus,
@@ -582,10 +582,11 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 
 /* ── Global pixel rendering ── */
 [data-theme="16bit"] { image-rendering: pixelated; }
-/* Not a trading card on Themes, nor what is in it: each keeps its own theme's look. */
-[data-theme="16bit"] *:not(:where(.tcg, .tcg *)) { border-radius: 0px !important; }
+/* Not a trading card on Themes or the small app in a preview, nor what is in
+   them: each keeps its own theme's look. */
+[data-theme="16bit"] *:not(:where(.tcg, .tcg *, .te-app, .te-app *)) { border-radius: 0px !important; }
 /* Its pixel font, unless the user picked one for every theme (Font). */
-[data-theme="16bit"]:where(:not([data-font="picked"])) *:not(:where(.tcg, .tcg *)) { font-family: 'Press Start 2P', monospace !important; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) *:not(:where(.tcg, .tcg *, .te-app, .te-app *)) { font-family: 'Press Start 2P', monospace !important; }
 
 /* ── Pixelated SVG icons — crisp edges, chunky strokes ── */
 [data-theme="16bit"] svg:not(:where(.tcg *)) {
@@ -644,7 +645,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="16bit"]:where(:not([data-font="picked"])) h1 { font-size: var(--text-2xl); line-height: 1.8; }
 [data-theme="16bit"]:where(:not([data-font="picked"])) h2 { font-size: var(--text-xl);  line-height: 1.7; }
 [data-theme="16bit"]:where(:not([data-font="picked"])) h3 { font-size: var(--text-lg);  line-height: 1.6; }
-[data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
+[data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg, .te-app, .te-ink, .nc-greeting) *, .wallet-big, .wallet-mid, .wallet-head-num) {
   font-size: 10px;
   line-height: 2;
 }
@@ -1079,7 +1080,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    and the Schematic stack stop hogging vertical space. Headings scale
    one tier down too. */
 @media (max-width:640px) {
-  [data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
+  [data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg, .te-app, .te-ink, .nc-greeting) *, .wallet-big, .wallet-mid, .wallet-head-num) {
     font-size: 8px;
     line-height: 1.5;
   }
@@ -1095,6 +1096,10 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   [data-theme="16bit"]:where(:not([data-font="picked"])) .bpl-cat,
   [data-theme="16bit"]:where(:not([data-font="picked"])) .bpl-header { font-size: 8px; }
   [data-theme="16bit"]:where(:not([data-font="picked"])) .bp-sub-tab { font-size: 8px; }
+  /* Its letters are as wide as they are high: a time needs a line of its own
+     to show AM or PM, and the hint in an empty field smaller ones. */
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .sched-when .sched-field { flex-basis: 100%; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) input::placeholder { font-size: 8px; }
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -1371,7 +1376,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 .side-account-avatar img { width:100%; height:100%; object-fit:cover; }
 .side-account-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .side-account-text .hdr-username { color:var(--nav-text, var(--text)); }
-.side-account-chev { width:14px; height:14px; flex-shrink:0; opacity:.7; transition:transform .15s; }
+.side-account-chev { width:14px; height:14px; flex-shrink:0; stroke-width:2; transition:transform .15s; }
 .side-account[aria-expanded="true"] .side-account-chev { transform:rotate(180deg); }
 .side-footer { position:relative; }
 /* Menus float over content, and --panel-bg is translucent in most themes
@@ -3251,12 +3256,10 @@ html:not([data-theme]) .app-main,
 .auth-row :is(.auth-remember, .auth-link) { font-size:inherit; }
 .auth-card .auth-form :is(.auth-remember, .auth-accept) input { width:16px; height:16px; flex:none; margin:0; }
 .auth-card .auth-error { padding:0 16px; }
-.auth-card .auth-form .auth-field input::placeholder { color:color-mix(in srgb, var(--text-muted) 80%, transparent); }
 .auth-card .auth-form .auth-submit { margin-top:4px; }
 /* On a light theme's grey page the fields are white. */
 :is([data-theme="nice"], [data-theme="office"]) .auth-card .auth-form .auth-field input { background:#fff; }
 .auth-field input:focus, .auth-field textarea:focus { outline:none; border-color:var(--accent); }
-.auth-field input::placeholder, .auth-field textarea::placeholder { color:var(--text-dim); }
 
 .auth-remember {
   display:flex; align-items:center; gap:8px; cursor:pointer;
@@ -3292,6 +3295,7 @@ html:not([data-theme]) .app-main,
 .auth-foot-links { display:flex; justify-content:center; gap:24px; }
 .auth-foot-link { color:inherit; text-decoration:none; }
 .auth-foot-link:hover { color:var(--text); text-decoration:underline; text-underline-offset:2px; }
+.auth-sub a { color:var(--link, var(--accent)); }
 .auth-foot-link:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
 .auth-error { font-family:var(--font-b); font-size:var(--text-xs); color:var(--color-error); }
 /* An empty message takes no room, so the card's gaps stay even. */
@@ -3517,7 +3521,8 @@ html:not([data-theme]) .app-main,
 }
 /* The box around it is its frame, and lights up while it is typed in. */
 .search-box .search-input:focus-visible { outline:none; }
-.search-input::placeholder { color:var(--text-dim); }
+/* The hint in an empty field, one color for every theme. */
+::placeholder { color:var(--text-muted); opacity:1; }
 /* The wrapper draws the frame, so it is the wrapper that shows focus. */
 .search-box:focus-within { border-color:var(--accent); }
 .filter-select {
@@ -4074,7 +4079,6 @@ html:not([data-theme]) .app-main,
   padding:4px 6px; font-family:var(--font-b); font-size:var(--text-sm);
   color:var(--text);
 }
-.builder-cap-add::placeholder { color:var(--text-dim); }
 
 /* ─────────────────────────────────────────────────────────────────
    MISSION COMPOSER — prompt-driven mission authoring
@@ -6291,10 +6295,10 @@ html[data-theme] .nice-ai-input:focus-visible {
 @keyframes notifyIn { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
 @keyframes notifyOut { to { opacity:0; transform:translateX(20px); } }
 .notify-toast-bar { width:4px; flex-shrink:0; background:var(--accent); }
-.notify-toast:is([data-type="agent_error"], [data-type="task_failed"]) .notify-toast-bar { background:var(--color-error); }
-.notify-toast[data-type="task_complete"] .notify-toast-bar { background:var(--color-success); }
-.notify-toast[data-type="budget_alert"] .notify-toast-bar { background:var(--color-warning); }
-.notify-toast[data-type="fleet_deployed"] .notify-toast-bar { background:var(--color-info); }
+.notify-toast[data-kind="stop"] .notify-toast-bar { background:var(--color-error); }
+.notify-toast[data-kind="go"] .notify-toast-bar { background:var(--color-success); }
+.notify-toast[data-kind="busy"] .notify-toast-bar { background:var(--color-warning); }
+.notify-toast[data-kind="info"] .notify-toast-bar { background:var(--color-info); }
 .notify-toast-body { flex:1; padding:10px 12px; }
 .notify-toast-title { font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium); display:block; color:var(--text); }
 /* NICE is monochrome: no side bar. The kind shows as an indicator dot
@@ -6313,7 +6317,7 @@ html[data-theme] .nice-ai-input:focus-visible {
 :is([data-theme="nice"],[data-theme="nice-dark"]) .notify-toast[data-kind="info"] { --dot:var(--dot-info); }
 .notify-toast-msg { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; }
 .notify-toast-close {
-  background:none; border:none; color:var(--text-dim); cursor:pointer;
+  background:none; border:none; color:var(--text-muted); cursor:pointer;
   padding:8px 10px; font-size:1rem; align-self:flex-start;
 }
 
@@ -6696,7 +6700,6 @@ body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoo
 /* The row is its frame. By its id, as every theme draws a border on each
    text field and lights it on focus, which made a box within the box. */
 #cmd-input, #cmd-input:focus { padding:0; border:0; border-radius:0; outline:none; box-shadow:none; background:none; }
-.cmd-palette-input::placeholder { color:var(--text-dim, var(--text-muted)); }
 .cmd-palette-kbd {
   flex-shrink:0; font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px; cursor:pointer;
   border:1px solid var(--border); border-radius:3px; background:none; color:var(--text-muted);
@@ -9237,8 +9240,6 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .token-stat-label { font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-caps); }
 @media(max-width:480px) { .token-gauge-stats { grid-template-columns:repeat(2, 1fr); } }
 
-.btn-buy-tokens { background:var(--accent); color:var(--bg); border:none; font-weight:var(--fw-medium); font-size:.8rem; cursor:pointer; }
-.btn-buy-tokens:hover { opacity:.85; }
 
 /* ── Spaceship Upgrade Modal ── */
 .upgrade-modal-overlay { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); opacity:0; transition:opacity .2s ease; }
@@ -9271,7 +9272,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── Toast undo button ── */
 .toast-undo { background: none; border: 1px solid var(--accent); color: var(--accent); padding: 0.25rem 0.75rem; border-radius: var(--radius); cursor: pointer; font-size: 0.75rem; margin-left: 0.5rem; }
-.toast-undo:hover { background: var(--accent); color: var(--bg); }
+.toast-undo:hover { background: var(--accent); color: var(--on-accent); }
 
 /* ── Mobile bottom sheet ── */
 @media (max-width: 768px) {
@@ -9366,6 +9367,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   --accent:#ffff00 !important; --accent2:#00ffff !important;
   --border:#fff !important; --border-hi:#ffff00 !important;
   --panel-bg:#000 !important; --panel-border:#fff !important;
+  color-scheme:dark !important;
   --glow:none !important; --glow-hi:none !important;
   --nav-bg:rgba(0,0,0,.98) !important;
 }
@@ -10249,7 +10251,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-balance-top > div { display:flex; flex-direction:column; gap:2px; }
 .wallet-balance-used { text-align:right; }
 .wallet-usage-link { color:var(--link, var(--text)); text-decoration:underline; text-underline-offset:2px; margin-top:4px; }
-.wallet-meter { height:6px; border-radius:3px; background:var(--border); overflow:hidden; margin:14px 0 10px; }
+.wallet-meter { height:6px; border-radius:3px; background:color-mix(in srgb, var(--text) 14%, transparent); overflow:hidden; margin:14px 0 10px; }
 .wallet-meter span { display:block; height:100%; background:var(--accent); transition:width .3s; }
 .wallet-signin { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0 0 12px; }
 .wallet-slider { width:100%; margin:4px 0 0; accent-color:var(--accent); }
@@ -10266,6 +10268,9 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-buy { width:100%; }
 .wallet-task-pick { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .wallet-task-pick select { flex:1 1 200px; min-width:0; }
+/* LCARS buttons are filled, with no edge: these are not, and need one. */
+[data-theme="lcars"] .wallet-packs .wallet-pack.btn { border:2px solid #666688; }
+[data-theme="lcars"] .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); }
 .wallet-task-out { display:flex; align-items:baseline; gap:8px; }
 .wallet-prices { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); column-gap:12px; }
 /* Each row takes the table's columns (subgrid), so every cell lines up. */
@@ -10326,7 +10331,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-usage-head span:not(:first-child), .wallet-usage-num { text-align: right; font-variant-numeric: tabular-nums; }
 .wallet-usage-model { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wallet-usage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wallet-usage-bar { display: block; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.wallet-usage-bar { display: block; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; }
 .wallet-usage-bar span { display: block; height: 100%; background: var(--accent); }
 
 /* ── Vault pool gating ─────────────────────────────────────── */
@@ -12869,7 +12874,7 @@ body.preview-active .nice-ai {
 .nc-code-act:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 /* The preview panel: the page in its frame, or its code. */
 .nc-artifact-body { display:flex; flex-direction:column; padding:0; }
-.nc-artifact-frame { flex:1; width:100%; min-height:0; border:0; background:#fff; }
+.nc-artifact-frame { flex:1; width:100%; min-height:0; border:0; color-scheme:normal; background:#fff; }
 .nc-artifact-code { flex:1; margin:0; overflow:auto; border-radius:0; }
 /* The code, to change by hand; and under it, Save or Undo, and a change to ask for. */
 .nc-artifact-edit {
@@ -13481,7 +13486,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-sources-list li { min-width:0; overflow-wrap:anywhere; }
 .nc .nc-sources-list a { color:var(--link, var(--text)); }
 .nc-source-host { margin-left:6px; color:var(--text-muted); }
-.nc-suggest { display:block; width:100%; height:60px; margin:10px 0 0; border:0; background:transparent; }
+.nc-suggest { display:block; width:100%; height:60px; margin:10px 0 0; border:0; color-scheme:normal; background:transparent; }
 .nc-search-note { margin-top:10px; }
 
 /* Phones: as Code, the prompt sits at the foot of the screen, clear of
@@ -13643,7 +13648,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 }
 .side-group-toggle:hover { color:var(--nav-text, var(--text)); }
 .side-group-toggle:focus-visible { outline:1px solid var(--accent); outline-offset:2px; }
-.side-group-chev { width:18px; height:12px; flex-shrink:0; transition:transform .15s; }
+.side-group-chev { width:18px; height:12px; flex-shrink:0; stroke-width:2.25; transition:transform .15s; }
 .side-group.is-open .side-group-chev { transform:rotate(90deg); }
 .side-group-count { font-weight:var(--fw-regular); }
 .side-group-list { display:flex; flex-direction:column; gap:2px; }
@@ -13663,7 +13668,9 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
    text on the theme's dark page. Where the accent is used as ink, the
    theme takes a lighter blue of the same hue. Its sidebar is that blue,
    so the sidebar's quieter text is a soft white, not the page's grey. */
-[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .docs-nav-btn.active, .docs-nav-btn.active span, .kb-row kbd, .bp-rarity-btn.active, .monitor-link) { color:#8fb0ea; }
+[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .docs-nav-btn.active, .docs-nav-btn.active span, .kb-row kbd, .bp-rarity-btn.active, .monitor-link, .auth-accept a, .auth-sub a, .toast-undo:not(:hover), .te-ink .v) { color:var(--link, #8fb0ea); }
+[data-theme="rx-78-2"] .side-link.active svg { color:#fff; }
+[data-theme="rx-78-2"] :is(.wallet-meter, .wallet-usage-bar) span { background:#8fb0ea; }
 [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"], [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"] .bp-cselect-opt-label { color:#8fb0ea; }
 [data-theme="rx-78-2"] .app-sidebar :is(.side-group-hdr, .side-group-toggle, .side-empty, .side-group-add) { color:rgba(255,255,255,0.8); }
 /* The Office is the one light theme with coloured status inks: on white they need to be deeper. */

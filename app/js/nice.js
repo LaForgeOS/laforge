@@ -163,7 +163,7 @@ const Theme = (() => {
         settings:{ stability:0.55, similarity_boost:0.85, style:0.3, use_speaker_boost:true },
         intro:'Player One — ready!' } },
     { id:'office', no:3, name:'The Office', desc:'A light, warm workspace in plain business words.', persona:{ name:'Dwight', callsign:'Captain' }, chips:['Run a security audit','Schedule the beet inventory','Identify all unauthorized personnel'], builtin:true, accent:'#0F52BA', preview:['#f0f0f2','#0F52BA','#3b7dd8'],
-      data:{ colors:{ '--bg':'#e8e8ec','--bg2':'#dcdce0','--bg-alt':'#f0f0f2','--surface':'rgba(0,0,0,0.02)','--surface2':'#f5f5f7','--border':'#d4d4d8','--border-hi':'#0F52BA','--accent':'#0F52BA','--on-accent':'#ffffff','--color-error':'#b91c1c','--color-success':'#166534','--accent2':'#3b7dd8','--text':'#18181b','--text-muted':'#52525b','--text-dim':'#a1a1aa','--glow':'0 0 0 1px rgba(15,82,186,0.08)','--glow-hi':'0 0 12px rgba(15,82,186,0.12)','--panel-bg':'#ffffff','--panel-border':'#d4d4d8','--nav-bg':'#647591','--nav-bg-dk':'#0E4C92','--nav-bg-hover':'#0a3d78','--nav-text':'#ffffff','--nav-text-muted':'#ffffff','--nav-text-dim':'rgba(255,255,255,0.6)','--nav-border':'rgba(255,255,255,0.15)','--nav-surface':'rgba(0,0,0,0.12)','--nav-surface2':'rgba(0,0,0,0.18)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
+      data:{ colors:{ '--bg':'#e8e8ec','--bg2':'#dcdce0','--bg-alt':'#f0f0f2','--surface':'rgba(0,0,0,0.02)','--surface2':'#f5f5f7','--border':'#d4d4d8','--border-hi':'#0F52BA','--accent':'#0F52BA','--on-accent':'#ffffff','--color-error':'#b91c1c','--color-success':'#166534','--accent2':'#3b7dd8','--text':'#18181b','--text-muted':'#52525b','--text-dim':'#a1a1aa','--glow':'0 0 0 1px rgba(15,82,186,0.08)','--glow-hi':'0 0 12px rgba(15,82,186,0.12)','--panel-bg':'#ffffff','--panel-border':'#d4d4d8','--nav-bg':'#647591','--nav-bg-dk':'#0E4C92','--nav-bg-hover':'#0a3d78','--nav-text':'#ffffff','--nav-text-muted':'#ffffff','--nav-text-dim':'rgba(255,255,255,0.8)','--nav-border':'rgba(255,255,255,0.15)','--nav-surface':'rgba(0,0,0,0.12)','--nav-surface2':'rgba(0,0,0,0.18)' }, fonts:{ '--font-h':"'Inter', sans-serif", '--font-b':"'Inter', sans-serif" }, radius:'10px' },
       voice:{ provider:'elevenlabs', voice:'dwight', speed:1.0, model:'eleven_v3', label:'Dwight', spare:'Easton',
         // Dwight K. Schrute — declarative, emphatic, ASSISTANT TO the regional
         // manager. Resolves to ELEVENLABS_DWIGHT_VOICE_ID server-side. Low
@@ -245,12 +245,13 @@ const Theme = (() => {
     if (typeof Font !== 'undefined' && (fonts || _hadFonts || Font.current() !== 'auto')) Font.set(Font.current());
     _hadFonts = fonts;
 
+    const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+    // What the browser draws itself (the clock in a time field, the lists it
+    // opens, its scroll bars) is dark on a dark page and light on a light one.
+    root.style.colorScheme = typeof NativeApp !== 'undefined' && NativeApp._isDark(bg) ? 'dark' : 'light';
     // Update theme-color meta for PWA
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
-      meta.setAttribute('content', bg || '#ffffff');
-    }
+    if (meta) meta.setAttribute('content', bg || '#ffffff');
   }
 
   /** Has the page look like another theme (the one in the Theme Editor),
