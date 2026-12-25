@@ -219,6 +219,21 @@ describe('Notify — the system notification', () => {
     expect(Sys).not.toHaveBeenCalled();
   });
 
+  // Chrome on Android lets only the service worker raise one: a page's own
+  // `new Notification()` throws there, and the notice was never seen.
+  it('is raised through the service worker where the page may not', async () => {
+    const no = vi.fn(function () { throw new TypeError('Illegal constructor'); });
+    no.permission = 'granted';
+    vi.stubGlobal('Notification', no);
+    const showNotification = vi.fn(async () => {});
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { serviceWorker: { getRegistration: async () => ({ showNotification }) } }));
+    focused = false;
+    Notify.send({ title: 'Task done', message: 'Your export is ready.', type: 'task_complete' });
+    await vi.waitFor(() => expect(showNotification).toHaveBeenCalledTimes(1));
+    expect(showNotification.mock.calls[0]).toEqual(['Task done', expect.objectContaining({ body: 'Your export is ready.', tag: 'task_complete' })]);
+    expect(toasts()).toBe(1);
+  });
+
   it('is never raised without permission', () => {
     Sys.permission = 'default';
     Notify.init();

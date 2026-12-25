@@ -48,14 +48,13 @@ const Notify = (() => {
     // start, so every toast was also going to the system's list.
     const away = document.hidden || !document.hasFocus();
     if (settings.notifications !== false && _permission === 'granted' && away) {
+      const opts = { body: message, icon: '/app/icons/icon-192.png', badge: '/app/icons/icon-192.png', tag: type };
       try {
-        new Notification(title, {
-          body: message,
-          icon: '/app/icons/icon-192.png',
-          badge: '/app/icons/icon-192.png',
-          tag: type,
-        });
-      } catch(e) { /* mobile may not support constructor */ }
+        new Notification(title, opts);
+      } catch {
+        // Chrome on Android lets only the service worker raise one.
+        if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(reg => reg && reg.showNotification(title, opts)).catch(() => {});
+      }
     }
 
     // In-app notification. `persistent: true` skips the auto-dismiss timer
