@@ -211,6 +211,75 @@ describe('Notify — the system notification', () => {
   });
 });
 
+// One that offers a button went after five seconds with the pointer or the
+// keyboard on that button.
+describe('Notify — a notice someone is on', () => {
+  const ways = [['pointer', 'pointerenter', 'pointerleave'], ['keyboard', 'focusin', 'focusout']];
+  beforeEach(() => {
+    localStorage.clear();
+    document.getElementById('notify-container')?.remove();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each(ways)('stays while the %s is on it, and goes its time after', (_, on, off) => {
+    Notify.send({ title: 'Out of credit', message: 'Add some to go on.', undo: () => {}, actionLabel: 'Add credit' });
+    const toast = document.querySelector('.notify-toast');
+    vi.advanceTimersByTime(4000);
+    toast.dispatchEvent(new Event(on));
+    vi.advanceTimersByTime(60000);
+    expect(toast.classList.contains('dismiss')).toBe(false);
+    toast.dispatchEvent(new Event(off));
+    vi.advanceTimersByTime(4900);
+    expect(toast.classList.contains('dismiss')).toBe(false);
+    vi.advanceTimersByTime(500);
+    expect(toast.isConnected).toBe(false);
+  });
+
+  it('stays when the pointer leaves and the keyboard is still on its button', () => {
+    Notify.send({ title: 'Out of credit', message: 'Add some to go on.', undo: () => {}, actionLabel: 'Add credit' });
+    const toast = document.querySelector('.notify-toast');
+    toast.querySelector('.toast-undo').focus();
+    toast.dispatchEvent(new Event('pointerenter'));
+    toast.dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(60000);
+    expect(toast.isConnected).toBe(true);
+    // Closing it is still closing it, with nothing left to go off.
+    toast.querySelector('.notify-toast-close').click();
+    vi.advanceTimersByTime(400);
+    expect(toast.isConnected).toBe(false);
+  });
+
+  it('gives the keyboard back to where it came from when it is closed', () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="before">Send</button>');
+    const before = document.getElementById('before');
+    Notify.send({ title: 'Chat archived', message: 'It is under Archived.' });
+    before.focus();
+    const x = document.querySelector('.notify-toast-close');
+    x.focus();
+    x.click();
+    expect(document.activeElement).toBe(before);
+    // Not where it has gone on to since.
+    Notify.send({ title: 'Out of credit', message: 'Add some to go on.', undo: () => document.getElementById('other').focus(), actionLabel: 'Add credit' });
+    document.body.insertAdjacentHTML('beforeend', '<button id="other">Buy</button>');
+    const go = document.querySelector('.toast-undo');
+    go.focus();
+    go.click();
+    expect(document.activeElement.id).toBe('other');
+    before.remove();
+    document.getElementById('other').remove();
+  });
+
+  it('that stays until it is closed is not put on the clock by leaving it', () => {
+    Notify.send({ title: 'You are offline', message: 'Changes wait here.', persistent: true });
+    const toast = document.querySelector('.notify-toast');
+    toast.dispatchEvent(new Event('pointerenter'));
+    toast.dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(60000);
+    expect(toast.isConnected).toBe(true);
+  });
+});
+
 describe('Notify — notification store + PWA badge', () => {
   beforeEach(() => {
     localStorage.clear();

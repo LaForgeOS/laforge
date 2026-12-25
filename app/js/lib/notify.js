@@ -157,23 +157,32 @@ const Notify = (() => {
     // Auto dismiss after configured duration unless persistent. Persistent
     // toasts only go away on manual close (X) or action click — used for
     // one-shot critical messages where missing the toast would defeat the
-    // point (discovery CTAs, must-acknowledge prompts).
-    const timer = persistent ? null : setTimeout(() => _dismiss(toast), duration);
-    const cancelTimer = () => { if (timer) clearTimeout(timer); };
-
-    toast.querySelector('.notify-toast-close')?.addEventListener('click', () => {
-      cancelTimer();
+    // point (discovery CTAs, must-acknowledge prompts). The time stands still
+    // while the pointer or the keyboard is on the toast, and closing it gives
+    // the keyboard back to where it came from.
+    let timer = null, back = null;
+    const cancelTimer = () => clearTimeout(timer);
+    const startTimer = () => { cancelTimer(); if (!persistent) timer = setTimeout(() => _dismiss(toast), duration); };
+    startTimer();
+    toast.addEventListener('pointerenter', cancelTimer);
+    toast.addEventListener('pointerleave', () => { if (!toast.contains(document.activeElement)) startTimer(); });
+    toast.addEventListener('focusin', (e) => { cancelTimer(); if (e.relatedTarget && !toast.contains(e.relatedTarget)) back = e.relatedTarget; });
+    toast.addEventListener('focusout', (e) => { if (!toast.contains(e.relatedTarget) && !toast.matches(':hover')) startTimer(); });
+    const shut = () => {
+      if (back && toast.contains(document.activeElement)) back.focus();
+      cancelTimer(); // last: the keyboard leaving starts it
       _dismiss(toast);
-    });
+    };
+
+    toast.querySelector('.notify-toast-close')?.addEventListener('click', shut);
 
     if (undoCallback) {
       toast.querySelector('.toast-undo')?.addEventListener('click', () => {
-        cancelTimer();
         try { undoCallback(); } catch(e) { console.error('[NICE] Undo callback error:', e); }
-        _dismiss(toast);
+        shut();
       });
     }
-    return () => { cancelTimer(); _dismiss(toast); };
+    return shut;
   }
 
   function _dismiss(toast) {
