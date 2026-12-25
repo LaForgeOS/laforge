@@ -83,6 +83,38 @@ describe('ScheduledView with a form open', () => {
     expect(el.querySelector('#sched-form')).toBeNull();
   });
 
+  it('keeps it when the page is drawn again or left, for the same account', async () => {
+    const start = async () => { ScheduledView.render(el); release(); await flush(); };
+    const again = async () => { ScheduledView.destroy(); el.innerHTML = ''; await start(); };
+    const field = (name) => el.querySelector(`#sched-form [name="${name}"]`);
+    const type = (name, value) => { field(name).value = value; field(name).dispatchEvent(new Event('input', { bubbles: true })); };
+    await start();
+    el.querySelector('[data-act="new"]').click();
+    type('title', 'Friday numbers');
+    type('every', 'week');
+    await again();
+    expect([field('title').value, field('every').value]).toEqual(['Friday numbers', 'week']);
+    el.querySelector('[data-act="cancel"]').click();
+    await again();
+    expect(field('title')).toBeNull();
+    // A change to one that is there, and saved as that one.
+    el.querySelector('[data-act="edit"]').click();
+    type('prompt', 'Only the news.');
+    await again();
+    el.querySelector('#sched-form').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(ChatSchedules.save).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'Only the news.' }), 's1');
+    await again();
+    expect(field('prompt')).toBeNull();
+    // Never for someone else.
+    el.querySelector('[data-act="edit"]').click();
+    type('prompt', 'Mine');
+    ScheduledView.destroy();
+    State.set('user', { id: 'u2' });
+    await start();
+    expect(field('prompt')).toBeNull();
+  });
+
   it('takes a limit in whole cents, and none left empty: that was a limit of nothing', async () => {
     ScheduledView.render(el);
     release();

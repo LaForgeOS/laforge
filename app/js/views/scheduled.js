@@ -21,6 +21,8 @@ const ScheduledView = (() => {
   let _editing = null;   // null, 'new', or a schedule's id
   let _busy = false;
   let _refresh = 0;
+  let _typed = null;     // the form something was typed in
+  let _left = null;      // that form, when the page went with it open
 
   const _esc = (s) => Utils.esc(String(s == null ? '' : s));
   const _attr = (s) => Utils.escAttr(String(s == null ? '' : s));
@@ -56,9 +58,11 @@ const ScheduledView = (() => {
 
   function render(el) {
     _el = el;
-    _editing = null;
+    const left = _left && _left.who === _uid() ? _left : null;
+    _left = null;
+    _editing = left ? left.editing : null;
     _followAlerts();
-    _paint();
+    _repaint(left && left.form);
     _load();
     // The account is read after a page opened by its address is drawn.
     let who = _uid();
@@ -128,9 +132,11 @@ const ScheduledView = (() => {
 
   /* A redraw the user did not ask for (the list loading or refreshing, a
      switch flipped, a run started) keeps an open form exactly as it is.
-     The form used to come back as first drawn, with what was typed gone. */
-  function _repaint() {
-    const open = _el && _editing ? _el.querySelector('#sched-form') : null;
+     The form used to come back as first drawn, with what was typed gone.
+     So does the page drawn again (Match system changes the theme by itself)
+     or left and opened again. */
+  const _form = () => (_el && _editing ? _el.querySelector('#sched-form') : null);
+  function _repaint(open = _form()) {
     const at = open && open.contains(document.activeElement) ? document.activeElement : null;
     _paint();
     const fresh = open && _el ? _el.querySelector('#sched-form') : null;
@@ -264,6 +270,7 @@ const ScheduledView = (() => {
     const form = q('#sched-form');
     if (form) {
       form.addEventListener('submit', (e) => { e.preventDefault(); _submit(form); });
+      form.addEventListener('input', () => { _typed = form; });
       form.querySelector('[data-act="cancel"]').addEventListener('click', () => {
         const to = _editing === 'new' ? { act: 'new' } : { act: 'edit', id: _editing };
         _editing = null;
@@ -377,6 +384,8 @@ const ScheduledView = (() => {
   function destroy() {
     clearTimeout(_refresh);
     _refresh = 0;
+    const form = _form();
+    _left = form && form === _typed ? { who: _uid(), editing: _editing, form } : null;
     _el = null;
   }
 
