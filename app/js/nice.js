@@ -1049,7 +1049,7 @@ const NICE = (() => {
       // Asked of the tap's path, not of where its target is now: a tap that
       // redraws the list (+, or folding a group) has taken its button away.
       if (e.composedPath().includes(sidebar)) return;
-      if (e.target.closest('#mobile-sidebar-toggle, #side-ship-menu, .preview-panel, .nice-monitor')) return;
+      if (e.target.closest('#mobile-sidebar-toggle, #side-ship-menu, .confirm-overlay, .preview-panel, .nice-monitor')) return;
       sidebar.classList.remove('open');
     });
     _initCloseOnPick(sidebar);

@@ -282,6 +282,19 @@ test.describe('keyboard, phone', () => {
     await expect(page.locator('#app-sidebar')).not.toHaveClass(/open/);
     expect(await page.evaluate(() => ChatStore.projects().some(p => p.name === 'Launch site'))).toBe(true);
   });
+
+  test('the menu stays open when a chat in it is deleted, and when the answer is no', async ({ page }) => {
+    await page.evaluate(() => { for (const text of ['One', 'Two']) ChatStore.addMessage(ChatStore.createChat().id, { role: 'user', text }); });
+    await page.locator('#mobile-sidebar-toggle').click();
+    for (const answer of ['no', 'yes']) {
+      await page.locator('.side-ship-more[data-chat]').first().tap();
+      await page.locator('#side-ship-menu [data-act="delete"]').tap();
+      await page.locator(`.confirm-box [data-answer="${answer}"]`).tap();
+      await expect(page.locator('.confirm-box')).toHaveCount(0);
+      await expect(page.locator('#app-sidebar')).toHaveClass(/open/);
+    }
+    await expect(page.locator('.side-ship-more[data-chat]')).toHaveCount(1);
+  });
 });
 
 // Every theme draws a border on text fields and lights it on focus. The
