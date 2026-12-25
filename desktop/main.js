@@ -318,6 +318,7 @@ function createWindow() {
   const contentsId = contents.id;
   // Code's browser goes with the page too: a new page starts with none.
   AppProtocol.stopWhenPageGoes(contents, () => {
+    working.delete(contentsId);
     const ws = workspaces.get(contentsId);
     if (ws) ws.killAll();
     terminals.killAll(contentsId);
@@ -348,14 +349,16 @@ function createWindow() {
   // (Cmd+W, the red button) therefore only puts it away: the page lives on,
   // and with it Code's run, a reply on its way and the terminals. The Dock,
   // the menu bar icon and a second start show it again. It closes for good
-  // when La Forge quits. Elsewhere closing the window quits the app.
+  // when La Forge quits. Elsewhere closing the window quits the app, so it
+  // asks there as quitting does (_asksFirst).
   // Computer control does not live on: the apps the user allowed were
   // allowed "until you reload or close La Forge", and with no window on
   // screen nothing but the bar would say the mouse and keyboard are still
   // in use. It ends here, as it did when closing destroyed the page; what
   // the page asks for next starts with no app allowed.
   win.on('close', (e) => {
-    if (process.platform !== 'darwin' || _quitting || _installing) return;
+    if (_quitting || _installing) return;
+    if (process.platform !== 'darwin') { _asksFirst(e); return; }
     e.preventDefault();
     _closeComputer(contentsId);
     // Hidden while full screen, a window leaves its black Space behind.
@@ -369,6 +372,7 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     clearTimeout(keepSoon);
+    working.delete(contentsId);
     const ws = workspaces.get(contentsId);
     if (ws) _retire(ws);
     workspaces.delete(contentsId);
@@ -405,6 +409,36 @@ function _retire(ws) {
 function _killEverything() {
   for (const ws of [...workspaces.values(), ...retired]) ws.killAll({ hard: true });
   terminals.killAll();
+}
+
+/* Quitting ends what Code is doing part way, so it is asked about first.
+   The page says when a turn is under way: a model at work between two
+   commands counts too, and only the page knows of it. */
+const working = new Set();   // webContents ids
+let _quitAgreed = false;
+let _quitAsked = false;
+
+// Holds back a quit, or the close that leads to one, until the user agrees.
+function _asksFirst(e) {
+  if (!working.size || _quitAgreed || _installing) return false;
+  e.preventDefault();
+  if (_quitAsked) return true;
+  _quitAsked = true;
+  _bringForward();
+  _messageBox(mainWindow, {
+    type: 'question',
+    message: 'Code is still working',
+    detail: 'If you quit now, it stops part way.',
+    buttons: ['Quit', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  }).then(({ response }) => {
+    _quitAsked = false;
+    if (response !== 0) return;
+    _quitAgreed = true;
+    app.quit();
+  }, () => { _quitAsked = false; });
+  return true;
 }
 
 function _fromApp(event) {
@@ -677,6 +711,11 @@ handle('code:run', async (event, command, opts) => {
     // `tag` comes back on every event so the page can tell its runs apart.
     onData: (d) => { if (!sender.isDestroyed()) sender.send('code:run-data', { ...d, tag }); },
   });
+});
+// A turn of Code's has started (true) or ended: quitting asks in between.
+handle('code:working', (event, on) => {
+  if (on === true) working.add(event.sender.id); else working.delete(event.sender.id);
+  return true;
 });
 handle('code:kill', (event, id) => _workspace(event).kill(id));
 handle('code:cancel', (event, tag) => {
@@ -1140,8 +1179,11 @@ app.whenReady().then(() => {
 });
 
 // From here on the Mac window's close is for good (see createWindow).
-app.on('before-quit', () => { _quitting = true; });
-app.on('before-quit', _killEverything);
+app.on('before-quit', (e) => {
+  if (_asksFirst(e)) return;
+  _quitting = true;
+  _killEverything();
+});
 app.on('will-quit', _killEverything);
 app.on('will-quit', () => {
   for (const id of [...computers.keys()]) _closeComputer(id);

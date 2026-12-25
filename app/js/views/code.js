@@ -1338,11 +1338,18 @@ ${_esc(_draft)}</textarea>
   // A turn at work counts as use, so the idle sign-out waits for it; a
   // question waiting for the user does not, so a device left alone with
   // one still signs out (IdleTimeout).
+  // The desktop app hears of the whole turn, a question included: it asks
+  // before it quits in the middle of one.
   let _idleRelease = null;
+  let _saidWorking = false;
   function _syncIdle() {
     const working = _busyNow() && !_pending;
     if (working && !_idleRelease && typeof IdleTimeout !== 'undefined' && IdleTimeout.hold) _idleRelease = IdleTimeout.hold();
     else if (!working && _idleRelease) { _idleRelease(); _idleRelease = null; }
+    if (_busyNow() === _saidWorking) return;
+    _saidWorking = _busyNow();
+    const host = _host();
+    if (host && host.working) host.working(_saidWorking).catch(() => {});
   }
 
   // A question now waits (`p`), or none does (null).

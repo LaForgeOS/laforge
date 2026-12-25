@@ -784,6 +784,108 @@ describe('the main process', () => {
     });
   });
 
+  describe('quitting while Code works', () => {
+    // As Electron asks: true when the quit goes on.
+    const quit = () => {
+      const e = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      t.app.emit('before-quit', e);
+      return !e.defaultPrevented;
+    };
+    const box = () => t.dialog.showMessageBox.mock.calls.at(-1).at(-1);
+    const answered = () => new Promise(r => setImmediate(r));
+
+    it('asks first, leaves everything running on Cancel, and quits on Quit', async () => {
+      const { Workspace } = require('../code-host.js');
+      const killAll = vi.spyOn(Workspace.prototype, 'killAll');
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'laforge-main-quit-'));
+      try {
+        t = startApp({ platform: 'darwin' });
+        await t.ready();
+        const win = t.main()[0];
+        t.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [dir] });
+        await t.invoke('code:open-folder');
+        expect(await t.invoke('code:working', true)).toEqual({ ok: true, value: true });
+        expect(quit()).toBe(false);
+        expect(box()).toMatchObject({ message: 'Code is still working', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1 });
+        // Pressed again with the question open: one question.
+        expect(quit()).toBe(false);
+        expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(1);
+        await answered();
+        expect(t.app.quit).not.toHaveBeenCalled();
+        expect(killAll).not.toHaveBeenCalled();
+        // The window's close still only puts it away, and the next quit asks again.
+        expect(win.close()).toBe(false);
+        t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+        expect(quit()).toBe(false);
+        await vi.waitFor(() => expect(t.app.quit).toHaveBeenCalledTimes(1));
+        expect(quit()).toBe(true);
+        expect(killAll).toHaveBeenCalledWith({ hard: true });
+        expect(win.close()).toBe(true);
+        expect(t.dialog.showMessageBox).toHaveBeenCalledTimes(2);
+      } finally {
+        killAll.mockRestore();
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+      t.restore();
+    });
+
+    it('asks on Windows when the window is closed, which ends La Forge there', async () => {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      const win = t.main()[0];
+      await t.invoke('code:working', true);
+      expect(win.close()).toBe(false);
+      expect(box().message).toBe('Code is still working');
+      await answered();
+      expect(t.main()).toEqual([win]);
+      t.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
+      expect(win.close()).toBe(false);
+      await vi.waitFor(() => expect(t.app.quit).toHaveBeenCalledTimes(1));
+      expect(quit()).toBe(true);
+      expect(win.close()).toBe(true);
+      t.restore();
+    });
+
+    it('does not ask when nothing is under way: the turn is over, or its page is gone', async () => {
+      t = startApp({ platform: 'win32' });
+      await t.ready();
+      await t.invoke('code:working', true);
+      await t.invoke('code:working', false);
+      expect(quit()).toBe(true);
+      t.restore();
+      t = startApp({ platform: 'darwin' });
+      await t.ready();
+      await t.invoke('code:working', true);
+      t.main()[0].webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+      expect(quit()).toBe(true);
+      expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+      t.restore();
+    });
+
+    it('does not ask again when the user has pressed Restart to install an update', async () => {
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+      try {
+        const updater = new EventEmitter();
+        updater.checkForUpdates = vi.fn(async () => null);
+        updater.quitAndInstall = vi.fn();
+        t = startApp({ platform: 'darwin', packaged: true, switches: [], updater });
+        await t.ready();
+        updater.emit('update-available', { version: '10.0.0' });
+        updater.emit('update-downloaded', { version: '10.0.0' });
+        await t.invoke('code:working', true);
+        expect((await t.invoke('desktop:install-update')).value).toBe(true);
+        expect(quit()).toBe(true);
+        expect(t.dialog.showMessageBox).not.toHaveBeenCalled();
+        t.restore(); t = null;
+      } finally {
+        vi.useRealTimers();
+        globalThis.fetch = realFetch;
+      }
+    });
+  });
+
   describe('the menu bar and tray icon', () => {
     // On a Mac one click opens the icon's menu and is also reported as a
     // click; on Windows a left click is only a click.
