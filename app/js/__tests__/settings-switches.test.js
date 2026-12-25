@@ -6,6 +6,7 @@
  *     Reset no longer names sounds among what it puts back.
  *   - System notices: off, it hid failures too, so that switch is gone.
  *   - Language: a menu with one choice, which did nothing, is gone.
+ *   - Import: a button, which a keyboard can reach.
  *   - Push notifications: on only when the browser lets them through.
  *   - All of them, with storage full: each goes back to what is kept, and
  *     says why in plain words.
@@ -124,6 +125,24 @@ describe('Settings: its words', () => {
     const { el } = await mountView(SettingsView);
     expect(el.textContent).toContain('Sign in to open Settings');
     expect(el.textContent).not.toMatch(/kept with/);
+  });
+});
+
+describe('Settings: Import data', () => {
+  it('is a button like the one above it, which opens the choice of a file', async () => {
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    const buttons = [...el.querySelectorAll('button')].map(b => b.textContent.trim());
+    expect(buttons.slice(buttons.indexOf('Export'), buttons.indexOf('Export') + 2)).toEqual(['Export', 'Import']);
+    const file = el.querySelector('#btn-import-file');
+    const opened = vi.fn();
+    file.addEventListener('click', opened);
+    [...el.querySelectorAll('button')].find(b => b.textContent.trim() === 'Import').click();
+    expect(opened).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('DataIO', { importData: vi.fn() });
+    const json = new File(['{}'], 'la-forge.json', { type: 'application/json' });
+    Object.defineProperty(file, 'files', { configurable: true, value: [json] });
+    file.dispatchEvent(new Event('change'));
+    expect(DataIO.importData).toHaveBeenCalledWith(json);
   });
 });
 

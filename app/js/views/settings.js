@@ -220,8 +220,8 @@ const SettingsView = (() => {
               <span class="settings-row-name">Import data</span>
               <span class="settings-row-desc">Restore La Forge data from a previously exported JSON file.</span>
             </div>
-            <label class="btn btn-sm" for="btn-import-file" style="cursor:pointer">Import</label>
-            <input type="file" id="btn-import-file" accept=".json" style="display:none" />
+            <button type="button" class="btn btn-sm" id="btn-import-data">Import</button>
+            <input type="file" id="btn-import-file" accept=".json" hidden />
           </div>
         </div>
 
@@ -544,6 +544,7 @@ const SettingsView = (() => {
     }));
 
     // Import data
+    document.getElementById('btn-import-data')?.addEventListener('click', () => document.getElementById('btn-import-file').click());
     document.getElementById('btn-import-file')?.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (file && typeof DataIO !== 'undefined') DataIO.importData(file);
