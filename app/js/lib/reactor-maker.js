@@ -75,7 +75,7 @@ Reply with the SVG alone: no words before or after it, no code fence.`;
   /** About what one costs on a model, in micros: 0 on a free one. */
   function estimate(model, from = '') {
     const c = { bg: '', accent: '', text: '', panel: '', link: '' };
-    return TokenConfig.costMicros(model, TokenConfig.estimateSendTokens([{ content: _system() + _ask('', from, c) }]), TOKENS_OUT);
+    return TokenConfig.costMicros(model, TokenConfig.estimateSendTokens([{ content: _system() + _ask('', from, c) }], { model }), TOKENS_OUT);
   }
 
   /** The drawing in a reply, without what a model may write round it. */

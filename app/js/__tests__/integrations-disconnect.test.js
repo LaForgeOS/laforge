@@ -48,6 +48,8 @@ globalThis.Utils = { ...globalThis.Utils, plainError: (e, fallback) => (e && e.m
 // recorded so tests can assert what hit the DB.
 const DB_UUID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 let removeCalls = [];
+let invokeCalls = [];
+let invokeImpl;
 let removeImpl = async () => {};
 let createCalls = [];
 let createImpl = async (row) => ({ ...row, id: DB_UUID });
@@ -65,6 +67,8 @@ globalThis.SB = {
     remove: async (id) => { removeCalls.push(id); return removeImpl(id); },
   }),
   realtime: { subscribe: () => null, unsubscribe: () => {} },
+  // A backend that knows no "disconnect": each row is deleted from here.
+  functions: { invoke: async (name, opts) => { invokeCalls.push([name, opts.body]); return invokeImpl(); } },
 };
 
 globalThis.Router = { navigate: vi.fn(), path: () => '/security', on: () => {}, init: () => {}, replace: () => {} };
@@ -95,6 +99,8 @@ IntegrationsView.MCP_CATALOG.push({
 
 const UUID = '3f1aa8c0-1234-4abc-89ab-0123456789ab';
 const el = () => document.getElementById('test-el');
+// The gateway disconnects once this is called.
+const holdGateway = () => { let done; invokeImpl = () => new Promise((res) => { done = res; }); return () => done({ data: { ok: true }, error: null }); };
 const seed = (rows) => State.set('mcp_connections', rows);
 // A signed-in user whose connections have loaded (none yet). Tests that
 // start from other rows call seed() after this.
@@ -127,6 +133,8 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="test-el"></div>';
   removeCalls = [];
   removeImpl = async () => {};
+  invokeCalls = [];
+  invokeImpl = async () => ({ data: null, error: new Error('Edge Function returned a non-2xx status code') });
   createCalls = [];
   createImpl = async (row) => ({ ...row, id: DB_UUID });
   updateCalls = [];
@@ -178,17 +186,17 @@ describe('IntegrationsView._disconnectMcp', () => {
     seed([{ id: 'mc-123', name: 'Custom', status: 'connected' }]);
     await IntegrationsView._disconnectMcp('mc-123');
     expect(removeCalls).toEqual([]);
+    expect(invokeCalls).toEqual([]);
     expect(State.get('mcp_connections')).toEqual([]);
     expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Custom disconnected' }));
   });
 
   it('ignores a second call while a delete is in flight', async () => {
-    let release;
-    removeImpl = () => new Promise((res) => { release = res; });
+    const release = holdGateway();
     seed([{ id: UUID, name: 'Notion', catalog_id: 'notion', status: 'connected' }]);
     const p1 = IntegrationsView._disconnectMcp(UUID, 'notion');
     await IntegrationsView._disconnectMcp(UUID, 'notion');
-    expect(removeCalls).toEqual([UUID]);
+    expect(invokeCalls).toHaveLength(1);
     release();
     await p1;
     expect(State.get('mcp_connections')).toEqual([]);
@@ -209,6 +217,16 @@ describe('IntegrationsView._disconnectMcp', () => {
     expect(removeCalls.slice().sort()).toEqual([UUID, UUID2, UUID3].sort());
     expect(State.get('mcp_connections').map(c => c.catalog_id)).toEqual(['notion']);
     expect(Notify.send).toHaveBeenCalledTimes(1);
+    expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Google Workspace disconnected' }));
+  });
+
+  it('has the gateway end the permission at the app too, once for all of a card', async () => {
+    invokeImpl = async () => ({ data: { ok: true }, error: null });
+    seed(googleRows());
+    await IntegrationsView._disconnectMcp(UUID, 'google');
+    expect(invokeCalls).toEqual([['mcp-gateway', { action: 'disconnect', connectionIds: [UUID, UUID2, UUID3] }]]);
+    expect(removeCalls).toEqual([]);
+    expect(State.get('mcp_connections').map(c => c.catalog_id)).toEqual(['notion']);
     expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Google Workspace disconnected' }));
   });
 
@@ -309,8 +327,7 @@ describe('IntegrationsView disconnect confirmation', () => {
   });
 
   it('does not ask again about a card that is already disconnecting', async () => {
-    let release;
-    removeImpl = () => new Promise((res) => { release = res; });
+    const release = holdGateway();
     mount();
     cardBtn('notion').click();
     document.getElementById('disconnect-confirm').click();
@@ -324,8 +341,7 @@ describe('IntegrationsView disconnect confirmation', () => {
   });
 
   it('leaves another account alone when it signs in while a delete runs', async () => {
-    let release;
-    removeImpl = () => new Promise((res) => { release = res; });
+    const release = holdGateway();
     listImpl = () => new Promise(() => {});
     mount();
     const p = IntegrationsView._disconnectMcp(UUID, 'notion');
@@ -339,15 +355,14 @@ describe('IntegrationsView disconnect confirmation', () => {
   });
 
   it('disconnects on confirm, holds the button while it runs, then closes on the Connect button', async () => {
-    let release;
-    removeImpl = () => new Promise((res) => { release = res; });
+    const release = holdGateway();
     mount();
     cardBtn('notion').click();
     const confirmBtn = document.getElementById('disconnect-confirm');
     confirmBtn.click();
     confirmBtn.click();
     expect(confirmBtn.disabled).toBe(true);
-    expect(removeCalls).toEqual([UUID]);
+    expect(invokeCalls).toHaveLength(1);
     expect(open()).toBe(true);
     release();
     await flush();

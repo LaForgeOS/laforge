@@ -55,6 +55,7 @@ const OVER = [
   ['/connections', ['.mcp-tools-btn'], '.tool-pick-box'],
   ['/connections', ['.mcp-disconnect-btn'], '[aria-labelledby="disconnect-title"]'],
   ['/scheduled', ['[data-act="new"]'], '#sched-form'],
+  ['/security', ['#sec-password'], '#am-rs-now'],
   ['/settings', ['#btn-font'], '.font-picker'],
   ['/settings', ['#btn-show-shortcuts'], '#shortcut-help .modal-box'],
   ['/settings', ['#btn-delete-account'], '#modal-delete-account .modal-box'],

@@ -76,11 +76,15 @@ describe('TokenConfig — prices by real tokens', () => {
     expect(TokenConfig.SERVER_SYSTEM_CHARS).toBe(150);
     // The system prompt counts too: (40,000 + 4,000 + 150) chars / 4 = 11,038 tokens, × 1.25.
     expect(TokenConfig.estimateSendTokens(msgs)).toBe(13798);
-    // On Opus ($8 / $40 a million): 13,798 in and 1,000 out.
-    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs)).toBe(13798 * 8 + 1000 * 40);
-    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs, { outputTokens: 0 })).toBe(13798 * 8);
-    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs, null)).toBe(13798 * 8 + 1000 * 40);
+    // On GPT-6.2 Sol ($4 / $20 a million): 13,798 in and 1,000 out.
+    expect(TokenConfig.estimateMicros('openai-o3', msgs)).toBe(13798 * 4 + 1000 * 20);
+    expect(TokenConfig.estimateMicros('openai-o3', msgs, { outputTokens: 0 })).toBe(13798 * 4);
+    expect(TokenConfig.estimateMicros('openai-o3', msgs, null)).toBe(13798 * 4 + 1000 * 20);
     expect(TokenConfig.estimateMicros('gemini-2-5-flash', msgs)).toBe(0);
+    // Claude's tokens hold less, about 3 characters: 14,717 of them, × 1.25, on Opus ($8 / $40).
+    expect(TokenConfig.estimateSendTokens(msgs, { model: 'claude-4-7-opus' })).toBe(18397);
+    expect(TokenConfig.estimateMicros('claude-4-7-opus', msgs)).toBe(18397 * 8 + 1000 * 40);
+    expect(TokenConfig.estimateInputTokens(msgs, 'claude-5-5-haiku')).toBe(1334);
     // The context meter's count leaves system messages out, as before.
     expect(TokenConfig.estimateInputTokens(msgs)).toBe(1000);
   });
@@ -113,8 +117,22 @@ describe('TokenConfig — prices by real tokens', () => {
     expect(before).toBe(60000);
     // After: all of it with the margin, and 1,000 out.
     const after = TokenConfig.estimateMicros('claude-4-7-opus', sent, { tools });
-    expect(after).toBe(Math.ceil(7453 * 1.25) * 8 + 1000 * 40);
+    expect(after).toBe(Math.ceil(Math.ceil(29810 / 3) * 1.25) * 8 + 1000 * 40);
     expect(after).toBeGreaterThan(sentTokens * 8 + 1000 * 40);
+  });
+
+  // A page left open, or an app not updated, when a model got dearer.
+  it('shows the price nice-ai says a model has now, once it says a higher one', () => {
+    TokenConfig.raiseRate('kimi-k2-6', { input: 4, output: 20 });
+    expect(TokenConfig.rateFor('kimi-k2-6')).toEqual({ input: 4, output: 20 });
+    expect(TokenConfig.ratePair('kimi-k2-6')).toBe('$4 / $20');
+    expect(TokenConfig.costMicros('kimi-k2-6', 1000, 1000)).toBe(24_000);
+    // Nothing that is no price, and none for a free model.
+    TokenConfig.raiseRate('grok-4-3', { input: 'x' });
+    TokenConfig.raiseRate('grok-4-3', null);
+    TokenConfig.raiseRate('gemma-4-31b', { input: 4, output: 20 });
+    expect([TokenConfig.rateFor('grok-4-3'), TokenConfig.rateFor('gemma-4-31b')]).toEqual([{ input: 4, output: 12 }, null]);
+    TokenConfig.raiseRate('kimi-k2-6', { input: 0.48, output: 16.8 });
   });
 
   it('shows an estimate above 5 cents', () => {

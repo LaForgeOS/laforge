@@ -1247,9 +1247,13 @@ const IntegrationsView = (() => {
     const gone = new Set(rows.filter(c => !_isPersistedId(c.id)).map(c => c.id));
     const persisted = rows.filter(c => _isPersistedId(c.id));
     persisted.forEach(c => _disconnecting.add(c.id));
+    // The gateway also ends the permission at the app itself. Without it (an
+    // older backend, or one that is down) the rows are deleted from here.
+    const ids = persisted.map(c => c.id);
+    const done = ids.length > 0 && !(await SB.functions.invoke('mcp-gateway', { timeout: 15000, body: { action: 'disconnect', connectionIds: ids } })).error;
     await Promise.all(persisted.map(async (c) => {
       try {
-        await SB.db('mcp_connections').remove(c.id);
+        if (!done) await SB.db('mcp_connections').remove(c.id);
         gone.add(c.id);
       } catch (_) {
         // Stays in State, so the card still reads "Connected": the truth
