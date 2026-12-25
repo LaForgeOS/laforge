@@ -811,7 +811,7 @@ const NiceChatView = (() => {
   function _knowledgeHTML(project) {
     const instr = _instructionsHTML(project);
     const files = (project.files || []).length ? _projectFilesHTML(project) : '';
-    const picker = `<input type="file" id="nc-pfile" multiple hidden accept="text/*,.md,.markdown,.csv,.tsv,.json,.jsonl,.yaml,.yml,.xml,.html,.css,.js,.ts,.py,.sql,.log,.ini,.toml,image/*,.pdf,application/pdf">`;
+    const picker = `<input type="file" id="nc-pfile" multiple hidden>`;
     const add = files ? '' : `<button type="button" class="nc-cta" data-act="pfile-add">Add files</button>`;
     const ctas = [instr.startsWith('<button') ? instr : '', add].filter(Boolean).join('');
     return `${instr.startsWith('<button') ? '' : instr}${files}${ctas ? `<div class="nc-ctas">${ctas}</div>` : ''}${picker}`;

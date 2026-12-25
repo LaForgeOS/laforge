@@ -329,7 +329,8 @@ describe('NiceChatView', () => {
     expect([...el.querySelectorAll('.nc-ctas .nc-cta')].map(b => b.textContent)).toEqual(['Add instructions', 'Add files']);
     const picker = el.querySelector('#nc-pfile');
     const pick = async (...files) => { Object.defineProperty(el.querySelector('#nc-pfile'), 'files', { configurable: true, value: files }); el.querySelector('#nc-pfile').dispatchEvent(new Event('change')); await settle(); };
-    expect(picker).toBeTruthy();
+    // Any file can be picked, as in a chat: no list of endings has a Dockerfile's.
+    expect(picker.hasAttribute('accept')).toBe(false);
     await pick(new File(['Bag: 250g, £9.50'], 'prices.csv', { type: 'text/csv' }), new File([new Uint8Array([1, 2])], 'jingle.mp3', { type: 'audio/mpeg' }));
     expect(ChatStore.project(p.id).files.map(f => f.name)).toEqual(['prices.csv']);
     expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: "Can't add jingle.mp3" }));
@@ -3607,7 +3608,6 @@ describe('NiceChatView, the conductor (#/nice)', () => {
     const p = ChatStore.createProject('Roastery');
     mount('/project/' + p.id, { id: p.id });
     const pick = async (...files) => { Object.defineProperty(el.querySelector('#nc-pfile'), 'files', { configurable: true, value: files }); el.querySelector('#nc-pfile').dispatchEvent(new Event('change')); await settle(); };
-    expect(el.querySelector('#nc-pfile').getAttribute('accept')).toContain('image/*,.pdf');
     await pick(new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' }), new File(['%PDF-1.4'], 'menu.pdf', { type: 'application/pdf' }));
     // Each file is read in turn: both are in once the second is.
     await vi.waitFor(() => expect((ChatStore.project(p.id).files || []).length).toBe(2));

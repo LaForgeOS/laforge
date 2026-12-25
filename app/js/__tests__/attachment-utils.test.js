@@ -68,6 +68,8 @@ describe('AttachmentUtils.classify', () => {
     for (const name of ['Dockerfile', 'Makefile', 'LICENSE', 'README', 'yarn.lock', '.eslintrc', '.env.local', 'notes.ipynb', 'run.bat']) {
       expect(AttachmentUtils.classify(fakeFile(name, '')), name).toBe('text');
     }
+    // As "some bytes" it says no more than none.
+    expect(AttachmentUtils.classify(fakeFile('Dockerfile', 'application/octet-stream'))).toBe('text');
     expect(AttachmentUtils.classify({ ...fakeFile('disk.xyz', ''), size: AttachmentUtils.CAPS.text + 1 })).toBeNull();
     // A Go project's file, which browsers take for a kind of music.
     expect(AttachmentUtils.classify(fakeFile('go.mod', 'audio/mod'))).toBe('text');
