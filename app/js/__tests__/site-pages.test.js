@@ -140,14 +140,30 @@ describe('an open menu, once the Tab key moves on past it', () => {
   });
 
   it('takes the Tab key no more while it fades, and does again once it is open', () => {
-    const item = past(true), panel = item.querySelector('.panel');
-    expect(panel.inert).toBe(true);
+    const item = past(true), links = item.querySelector('.panel-in');
+    expect(links.inert).toBe(true);
+    // The second press of a double click still lands on it, and not on the page behind.
+    expect(item.querySelector('.panel').inert).toBeFalsy();
     item.querySelector('.menu-trigger').click();
-    expect(panel.inert).toBe(false);
+    expect(links.inert).toBe(false);
   });
 
   it('stays open on a phone, where the lists stand one below the other', () => {
     expect(past().classList.contains('open')).toBe(true);
+  });
+});
+
+describe('an open menu, when a tablet is turned upright', () => {
+  it('closes, or its list would lie unseen over the page and take its presses', () => {
+    onPage(true);
+    const item = document.querySelector('.menu-item');
+    item.querySelector('.menu-trigger').click();
+    expect(item.classList.contains('open')).toBe(true);
+    window.matchMedia.mock.results.forEach(({ value: query }) => {
+      query.matches = false;
+      query.addEventListener.mock.calls.forEach(([, turned]) => turned());
+    });
+    expect(item.classList.contains('open')).toBe(false);
   });
 });
 
