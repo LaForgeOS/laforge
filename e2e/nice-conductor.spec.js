@@ -249,6 +249,33 @@ for (const [size, device] of Object.entries(SIZES)) {
       });
       expect(said.nice).toBe('> ' + said.chat);
       await expect(page.locator('.nc-thread .nc-msg-assistant').last().locator('.monitor-quote')).toHaveText(said.chat);
+
+      // Its conversation goes from its menu, once that is confirmed, and
+      // nothing else goes with it.
+      const items = page.locator('#side-ship-menu').getByRole('menuitem');
+      const options = async () => {
+        if (!await page.evaluate(() => document.querySelector('.app-sidebar').classList.contains('open'))) await page.locator(size === 'phone' ? '#mobile-sidebar-toggle' : '#app-float-toggle').click();
+        await page.getByRole('button', { name: 'NICE options' }).click();
+      };
+      const remove = async (answer) => {
+        await options();
+        await items.filter({ hasText: 'Delete conversation' }).click();
+        const ask = page.getByRole('alertdialog', { name: 'Delete the conversation with NICE?' });
+        await expect(ask).toContainText('Your chats and its notes about you stay.');
+        await ask.getByRole('button', { name: answer }).click();
+        await expect(ask).toHaveCount(0);
+      };
+      await remove('Cancel');
+      expect(await page.evaluate(() => ChatStore.messages(ChatStore.conductorChat().id).length)).toBe(6);
+      await remove('Delete');
+      await expect(page.locator('.nc-conductor-hint')).toHaveCount(1);
+      await expect(page.locator('.nc-msg')).toHaveCount(0);
+      await expect(page.locator('.nc-pane')).toHaveCount(0);
+      expect((await store(page)).chats.map(c => c.title).sort()).toEqual(['Draft the pricing page', 'Name a coffee shop', 'Tagline']);
+      // With nothing said, there is nothing to delete.
+      await options();
+      await expect(items).toHaveText(['Rename']);
+      await page.keyboard.press('Escape');
       expect(errors).toEqual([]);
     });
   });

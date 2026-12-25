@@ -1349,6 +1349,10 @@ const NICE = (() => {
     if (kind === 'conductor') {
       if (act === 'rename') _startRename('conductor', id);
       else if (act === 'reset' && typeof Conductor !== 'undefined') Conductor.rename('');
+      else if (act === 'delete') {
+        const own = ChatStore.conductorChat(false);
+        if (own && await Confirm.ask({ title: `Delete the conversation with ${Conductor.name()}?`, message: "Your chats and its notes about you stay. This can't be undone.", confirm: 'Delete', danger: true })) ChatStore.deleteChat(own.id);
+      }
       return;
     }
     if (kind === 'project') {
@@ -1485,11 +1489,13 @@ const NICE = (() => {
           + item('rename', 'edit', 'Rename') + item('archive', 'archive', 'Archive') + divider + item('delete', 'x', 'Delete');
     } else if (btn.dataset.conductor && typeof Conductor !== 'undefined') {
       const usual = Conductor.themeName() || Conductor.DEFAULT;
+      const own = ChatStore.conductorChat(false);
       menu.dataset.kind = 'conductor';
       menu.dataset.id = btn.dataset.conductor;
       menu.setAttribute('aria-label', `${Conductor.name()} options`);
       menu.innerHTML = item('rename', 'edit', 'Rename')
-        + (Conductor.customName() ? item('reset', 'x', `Go back to ${usual}`) : '');
+        + (Conductor.customName() ? item('reset', 'x', `Go back to ${usual}`) : '')
+        + (own && ChatStore.messages(own.id).length ? divider + item('delete', 'x', 'Delete conversation') : '');
     } else if (btn.dataset.folder) {
       const id = btn.dataset.folder;
       const name = btn.closest('.side-ship-row')?.querySelector('.side-folder span')?.textContent || 'Folder';

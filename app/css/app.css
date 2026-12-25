@@ -3479,7 +3479,7 @@ html:not([data-theme]) .app-main,
 .confirm-box { max-width:400px; }
 .confirm-box:focus { outline:none; }
 .confirm-box .modal-title { margin-bottom:8px; }
-.confirm-msg { margin:0; font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); white-space:pre-line; overflow-wrap:anywhere; }
+.confirm-msg { margin:0; font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); white-space:pre-line; overflow-wrap:anywhere; text-wrap:pretty; }
 .confirm-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
 
 /* Mobile top bar — base styles moved before media queries */
