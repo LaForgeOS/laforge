@@ -13235,7 +13235,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
    a check while it is on, floating over the box at the plus. */
 .nc-menu {
   position:absolute; left:4px; bottom:calc(100% + 8px); z-index:40;
-  width:min(300px, calc(100vw - 32px)); padding:6px;
+  width:min(300px, calc(100vw - 32px)); padding:6px; overflow-y:auto;
   border:1px solid var(--border); border-radius:20px; color:var(--text);
   /* Solid, as the other menus: the panel tone over the opaque page color. */
   background-color:var(--bg, #000);

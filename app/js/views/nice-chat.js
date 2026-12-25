@@ -1827,9 +1827,14 @@ const NiceChatView = (() => {
     if (!open) { if (refocus) more.focus(); return; }
     const outside = (e) => { if (!menu.contains(e.target) && !more.contains(e.target)) _setMenu(false); };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _setMenu(false, true); } };
+    // No taller than the room over the box, which is little on a phone held
+    // sideways: the menu scrolls there.
+    const fit = () => { if (form) menu.style.maxHeight = Math.max(0, form.getBoundingClientRect().top - 16) + 'px'; };
+    fit();
+    window.addEventListener('resize', fit);
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', key, true);
-    _menuOff = () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true); };
+    _menuOff = () => { window.removeEventListener('resize', fit); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true); };
     menu.querySelector('.nc-mitem:not([hidden])')?.focus({ preventScroll: true });
   }
 

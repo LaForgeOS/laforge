@@ -151,3 +151,24 @@ test('held sideways, the list of models is on the screen, to its end', async ({ 
   });
   expect(left).toBeLessThanOrEqual(1);
 });
+
+test('held sideways, the + menu is on the screen, whatever is typed', async ({ page }) => {
+  await start(page, 'phone');
+  await page.setViewportSize(SIDEWAYS);
+  await page.locator('#nc-input').fill('One\nTwo\nThree');
+  await page.locator('#nc-more').click();
+  await expect(page.locator('#nc-menu')).toBeVisible();
+  const top = async () => (await box(page, '#nc-menu')).y;
+  expect(await top()).toBeGreaterThanOrEqual(0);
+  // Every tool in it can be brought into view above the message box.
+  const last = page.locator('#nc-menu .nc-mitem:visible').last();
+  await last.evaluate(b => b.scrollIntoView({ block: 'nearest' }));
+  const b = await last.boundingBox();
+  expect(b.y).toBeGreaterThanOrEqual(0);
+  expect(b.y + b.height).toBeLessThanOrEqual((await box(page, '#nc-prompt')).y);
+  // Turned upright and back while it is open.
+  await page.setViewportSize(SIZES.phone.viewport);
+  await expect.poll(() => page.locator('#nc-menu').evaluate(m => m.scrollHeight - m.clientHeight)).toBeLessThanOrEqual(0);
+  await page.setViewportSize(SIDEWAYS);
+  await expect.poll(top).toBeGreaterThanOrEqual(0);
+});
