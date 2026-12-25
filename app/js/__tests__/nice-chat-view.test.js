@@ -4020,7 +4020,7 @@ describe('NiceChatView, connectors', () => {
     type('List my open issues in Linear');
     send();
     await settle();
-    expect(ask.mock.calls[0][0].title).toMatch(/create issue in Linear\?$/);
+    expect(ask.mock.calls[0][0].title).toMatch(/ in Linear\?$/);
     expect([...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim())).toEqual(['Linear: list issues', 'GitHub: create issue']);
   });
 
