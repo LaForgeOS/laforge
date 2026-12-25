@@ -864,7 +864,7 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     expect(saved).toEqual([['get_me', 'search_repositories']]);
     expect(document.querySelector('.tool-pick-overlay')).toBeNull();
     expect(btn().textContent).toBe('Tools · 2 of 3');
-    expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue');
+    expect(el().querySelector('.mcp-tool-pill--off').textContent).toBe('create_issue (off)');
   });
 
   it('names at most eight tools on a card, those on first, and counts the rest', () => {
@@ -872,7 +872,7 @@ describe('IntegrationsView: choosing a connection\'s tools', () => {
     seed([{ ...GH, available_tools: names, enabled_tools: ['tool_15', 'tool_3'] }]);
     const card = btn().closest('.mcp-catalog-card');
     const pills = [...card.querySelectorAll('.mcp-tool-pill')].map(p => p.textContent);
-    expect(pills).toEqual(['tool_3', 'tool_15', 'tool_0', 'tool_1', 'tool_2', 'tool_4', 'tool_5', 'tool_6', 'and 12 more']);
+    expect(pills).toEqual(['tool_3', 'tool_15', 'tool_0 (off)', 'tool_1 (off)', 'tool_2 (off)', 'tool_4 (off)', 'tool_5 (off)', 'tool_6 (off)', 'and 12 more']);
     expect(card.querySelectorAll('.mcp-tool-pill--off')).toHaveLength(6);
     expect(btn().textContent).toBe('Tools · 2 of 20');
   });
