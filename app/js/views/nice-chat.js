@@ -608,7 +608,7 @@ const NiceChatView = (() => {
   // in the executor's words or its own { error }: what was asked for is not
   // what was done. It names no page, since none was read.
   function _stepLine(step, line) {
-    const failed = /^(Error|Action blocked|Not executed)|^\{\s*"error":/i.test(String(step.observation || ''));
+    const failed = /^(Error\b|Action blocked|Not executed)|^\{\s*"error":(?!\s*(null|false|""))/i.test(String(step.observation || ''));
     return line && failed ? { kind: line.kind, title: line.title + ' (not done)' } : line;
   }
   // A call that would change something: the user says whether it goes.

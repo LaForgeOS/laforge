@@ -4234,6 +4234,8 @@ describe('NiceChatView, connectors', () => {
         ask.mockResolvedValueOnce(false);
         answers.push(await opts.onApprovalNeeded({ tool: 'gmail_send', input: { to: 'x@example.com' } }));
         opts.onStep({ action: 'gmail_send', actionInput: {}, observation: 'Action blocked — user declined approval.' });
+        // An answer about errors, or that names none, is an answer.
+        for (const observation of ['Errors in the last day: 3', '{\n  "error": null,\n  "messages": []\n}', '{"error": "No such label"}']) opts.onStep({ action: 'gmail_search', actionInput: {}, observation });
         return { text: 'Sent one, not the other.', done: true };
       },
     });
@@ -4247,7 +4249,7 @@ describe('NiceChatView, connectors', () => {
     expect(ask.mock.calls[0][0].message).toContain('to: sam@example.com');
     expect(ask.mock.calls[0][0].message).toContain('body: Line one line two');
     const steps = [...el.querySelectorAll('.nc-step')].map(li => li.textContent.trim());
-    expect(steps).toEqual(['Gmail: search', 'Gmail: send (not done)']);
+    expect(steps).toEqual(['Gmail: search', 'Gmail: send (not done)', 'Gmail: search', 'Gmail: search', 'Gmail: search (not done)']);
   });
 
   it('says which fields are not shown and how long a shortened one is', async () => {
