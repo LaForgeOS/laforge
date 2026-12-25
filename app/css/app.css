@@ -6612,7 +6612,11 @@ html:has(.space-reactor) .jv-pp-reactor {
 .err-boundary-actions { display:flex; gap:8px; margin-top:8px; }
 
 /* macOS thickens light text on a dark page unless told not to. */
-body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+/* flow-root keeps .app-main's margin (the room for the banners and the phone
+   app's status bar) inside the page. Without it that margin moved the page
+   itself down, past the foot of the screen, and typing on an iPad left it
+   scrolled with the chat's title under the clock. */
+body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 
 [data-theme="lcars"] { --fw-medium:600; --fw-bold:700; }
 
