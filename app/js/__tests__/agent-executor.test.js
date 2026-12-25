@@ -892,6 +892,41 @@ describe('AgentExecutor', () => {
         expect(JSON.stringify(steps)).not.toContain('SECRETDATA');
       });
 
+      // The words of Ollama for a model without tools, and of llama.cpp and
+      // vLLM when they were started without them.
+      it.each([
+        ['Ollama answered 400: registry.ollama.ai/library/gemma3:4b does not support tools', 400],
+        ['llama.cpp answered 500: tools param requires --jinja flag', 500],
+        ['vLLM answered 400: "auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set', 400],
+      ])('goes on without its tools when the server takes none: %s', async (message, status) => {
+        const chat = vi.fn(async (body) => {
+          if (body.tools) throw { code: 'EPROVIDER', message, status };
+          return { content: [{ type: 'text', text: 'Final Answer: Paris.' }], stop_reason: 'end_turn' };
+        });
+        window.NiceDesktop = { llm: { chat } };
+        const turn = await AgentExecutor.converse(ownAgent, { tools: ['outlook_search_messages'] }).send('Capital of France?');
+        expect(turn.text).toBe('Paris.');
+        expect(chat.mock.calls.map(c => !!c[0].tools)).toEqual([true, false]);
+      });
+
+      it('says to pick another model where the tools are the point', async () => {
+        const chat = vi.fn(async () => { throw { code: 'EPROVIDER', message: 'Ollama answered 400: registry.ollama.ai/library/gemma3:4b does not support tools', status: 400 }; });
+        window.NiceDesktop = { llm: { chat } };
+        const agent = { ...ownAgent, config: { ...ownAgent.config, llm_engine: 'byo:custom-ollama:gemma3:4b' } };
+        const turn = await AgentExecutor.converse(agent, { tools: ['outlook_search_messages'], needsTools: 'Code' }).send('hi');
+        expect(turn.error).toBe(true);
+        expect(turn.text).toBe('Error: gemma3:4b can\'t use tools, which Code needs. Pick another model.');
+        expect(chat).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not send a request again without its tools for any other failure', async () => {
+        const chat = vi.fn(async () => { throw { code: 'EPROVIDER', message: 'Ollama answered 400: invalid tool schema', status: 400 }; });
+        window.NiceDesktop = { llm: { chat } };
+        const turn = await AgentExecutor.converse(ownAgent, { tools: ['outlook_search_messages'] }).send('hi');
+        expect(turn.text).toContain('invalid tool schema');
+        expect(chat).toHaveBeenCalledTimes(1);
+      });
+
       it('says own-key models need the desktop app on the website', async () => {
         const controller = AgentExecutor.converse(ownAgent, { tools: [] });
         const turn = await controller.send('hi');

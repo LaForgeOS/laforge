@@ -1124,7 +1124,7 @@ ${_esc(_draft)}</textarea>
         ? CodeTools.IDS.filter(id => _computerOn || !CodeTools.COMPUTER_IDS.includes(id)) : [];
       _convoComputer = _computerOn;
       _convo = AgentExecutor.converse(_convoBlueprint, {
-        tools, maxSteps: MAX_STEPS, keepToolTurns: true,
+        tools, maxSteps: MAX_STEPS, keepToolTurns: true, needsTools: 'Code',
         ...(_restored && _restored.length ? { history: _restored } : {}),
         approvalMode: 'review',
         onApprovalNeeded: (req) => _ask(req, gen),

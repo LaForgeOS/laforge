@@ -1291,6 +1291,7 @@ describe('CodeView in the desktop app', () => {
     expect(opts.tools).toEqual(CodeTools.IDS.filter(id => !CodeTools.COMPUTER_IDS.includes(id)));
     expect(opts.approvalMode).toBe('review');
     expect(opts.keepToolTurns).toBe(true);
+    expect(opts.needsTools).toBe('Code');
     expect(opts.maxSteps).toBeGreaterThan(1);
     expect(ToolRegistry.resolve('code-edit')).toBeTruthy();
     expect(send).toHaveBeenCalledWith('what is this?');
