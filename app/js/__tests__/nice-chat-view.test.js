@@ -3471,6 +3471,21 @@ describe('NiceChatView focus', () => {
     await settle();
     expect(document.activeElement).not.toBe(el.querySelector('#nc-input'));
   });
+
+  // The router fades the old page out, and a quick typist is still in it.
+  it('takes along what is typed while the first message opens the chat', () => {
+    mount('/');
+    type('Hello');
+    const draw = mocks.Router.navigate.getMockImplementation();
+    mocks.Router.navigate.mockImplementationOnce((hash) => {
+      NiceChatView.destroy();
+      type('An');
+      draw(hash);
+    });
+    send();
+    const box = el.querySelector('#nc-input');
+    expect([path.slice(0, 6), box.value, box.selectionStart]).toEqual(['/chat/', 'An', 2]);
+  });
 });
 
 describe('NiceChatView, the conductor (#/nice)', () => {

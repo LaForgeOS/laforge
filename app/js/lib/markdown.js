@@ -92,12 +92,14 @@ const Markdown = (() => {
   const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
   function _tables(s) {
     if (!s.includes('|')) return s;
-    s = s.replace(/<code class="monitor-inline-code">[^<]*<\/code>|<[^>]*>/g, (m) => m.replace(/\|/g, '\x00PIPE\x00')).replace(/\\\|/g, '\x00PIPE\x00');
+    const keep = (m) => m.replace(/\|/g, '\x00PIPE\x00');
+    s = s.replace(/<code class="monitor-inline-code">[^<]*<\/code>/g, keep).replace(/\\\|/g, '\x00PIPE\x00').replace(/<[^>]*>/g, keep);
     const cells = (line) => {
       let t = line.trim();
       if (t.startsWith('|')) t = t.slice(1);
       if (t.endsWith('|')) t = t.slice(0, -1);
-      return t.split('|').map(c => c.trim());
+      // Code in a cell has its \| still: there too it stands for a |.
+      return t.split('|').map(c => c.trim().replace(/\\(?=\x00PIPE\x00)/g, ''));
     };
     const lines = s.split('\n'), out = [];
     for (let i = 0; i < lines.length; i++) {

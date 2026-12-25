@@ -273,8 +273,8 @@ const NiceChatView = (() => {
       }
       if (_focusChat && _route.kind === 'chat' && _route.id === _focusChat) {
         _focusChat = null;
-        const touch = _touch();
-        if (!touch) _el.querySelector('#nc-input')?.focus({ preventScroll: true });
+        const box = !_touch() && _el.querySelector('#nc-input');
+        if (box) { box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); }
       }
       return;
     }
@@ -2932,7 +2932,12 @@ const NiceChatView = (() => {
     if (sent && files.length) _keepFiles(chatId, sent.id, files);
     _reply(chatId, model, null);
     _showSent(chatId);
-    if (_route.kind !== 'chat') { _focusChat = chatId; Router.navigate('#/chat/' + encodeURIComponent(chatId)); }
+    if (_route.kind !== 'chat') {
+      _focusChat = chatId;
+      // The router fades this page out: what is typed in it meanwhile goes along.
+      _el.querySelector('#nc-input')?.addEventListener('input', (e) => _setDraft('chat:' + chatId, e.target.value));
+      Router.navigate('#/chat/' + encodeURIComponent(chatId));
+    }
   }
 
   // The conversation so far, as the model reads it: finished turns only.
