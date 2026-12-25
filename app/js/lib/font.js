@@ -25,6 +25,7 @@ const Font = (() => {
     'Press Start 2P', 'Exo 2', 'Playfair Display', 'EB Garamond', 'Courier Prime', 'Antonio', 'system-ui'];
   const WAIT = 8000;
   const _loads = {};  // family → the promise of it having arrived
+  let _unkept = '';   // the one that is on, picked with no room on the device to keep it
 
   /** A font as CSS takes it, or '' when it isn't one. Reads what was kept
    *  before too, and the Theme Editor's unquoted names. */
@@ -88,13 +89,14 @@ const Font = (() => {
     const body = own['--font-b'] || font;
     if (body) root.setAttribute('data-font', body === OLD.pixel ? 'pixel' : 'picked');
     else root.removeAttribute('data-font');
-    localStorage.setItem(_KEY, font || 'auto');
+    try { localStorage.setItem(_KEY, font || 'auto'); _unkept = ''; } catch { _unkept = font || 'auto'; }
   }
 
   /** The picked font, or 'auto' for the theme's own. */
-  function current() { return parse(localStorage.getItem(_KEY)) || 'auto'; }
+  function current() { return parse(_unkept || localStorage.getItem(_KEY)) || 'auto'; }
 
   function init() {
+    _unkept = '';
     set(current());
   }
 
