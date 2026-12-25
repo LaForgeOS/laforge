@@ -57,6 +57,30 @@ describe('what the pages promise', () => {
     for (const p of PAGES) expect(words(doc(read(p + '.html')).body)).not.toMatch(/only for the tokens/i);
   });
 
+  it('names every company a message can go to on the privacy page', () => {
+    const { MODELS } = load('token-config.js', 'TokenConfig');
+    const main = words(doc(read('privacy.html')).querySelector('#main'));
+    const goes = /goes through our server to that model's provider: ([^.]*)\./.exec(main)[1];
+    for (const m of load('model-catalog.js', 'ModelCatalog').MODEL_CATALOG) if (MODELS[m.id]) expect(goes, m.name).toContain(m.provider);
+  });
+
+  it('says on the privacy page which themes\' voices the device makes', () => {
+    const app = readFileSync(resolve(ROOT, 'app/js/nice.js'), 'utf-8');
+    const made = [...app.matchAll(/voice:\{ provider:'phonon'[^}]*?label:'(\w+)'/g)].map(m => m[1]);
+    expect([...new Set(made)]).toEqual(['NICE', 'Delamain']); // Delamain speaks in Cyberpunk
+    const main = words(doc(read('privacy.html')).querySelector('#main'));
+    expect(main).toContain("in NICE's own voice or Cyberpunk's, your device makes the audio");
+    expect(main).toContain("Your device makes NICE's own voice and Cyberpunk's:");
+  });
+
+  it('counts the free limit in the terms as the server does, and names Code\'s modes as the app does', () => {
+    const main = words(doc(read('terms.html')).querySelector('#main'));
+    expect(main).toContain('free for up to 100 model calls a day');
+    expect(main).toContain('a small fee for each web search');
+    const code = readFileSync(resolve(ROOT, 'app/js/views/code.js'), 'utf-8');
+    for (const mode of ['Accept edits', 'Full access']) { expect(code).toContain(`'${mode}'`); expect(main).toContain(mode); }
+  });
+
   it('says which systems the desktop app runs on', () => {
     const main = words(doc(read('download.html')).querySelector('#main'));
     expect(main).toMatch(/Works on macOS \d+ \w+ and later\./);
