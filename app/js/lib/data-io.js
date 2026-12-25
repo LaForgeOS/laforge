@@ -163,7 +163,7 @@ const DataIO = (() => {
         }
 
         if (typeof Notify !== 'undefined') {
-          Notify.send({ title: 'Data Imported', message: 'Reloading to apply changes...', type: 'system' });
+          Notify.send({ title: 'Data imported', message: 'Reloading to apply changes...', type: 'system' });
         }
 
         // At once: until the page reloads, the app still holds the chats
