@@ -343,6 +343,10 @@ const IntegrationsView = (() => {
     if (_pending()) {
       return `<button class="btn ${sizeCls}" disabled>${_loadFailed ? 'Unavailable' : 'Loading…'}</button>`;
     }
+    // Not disabled: that would drop the focus. Another press does nothing.
+    if (_starting.has(mcp.id)) {
+      return `<button class="btn ${sizeCls} mcp-connect-btn" data-catalog-id="${mcp.id}" aria-disabled="true">Connecting…</button>`;
+    }
     if (conn && conn.status === 'error') {
       const baseTip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
       const tip = conn.last_error ? `${baseTip}\n\nGateway: ${conn.last_error}` : baseTip;
@@ -960,9 +964,16 @@ const IntegrationsView = (() => {
     announce(row);
   }
 
-  // Desktop connectors whose start link is being fetched: a double-click on
-  // Connect would otherwise open the browser twice.
-  const _desktopStarting = new Set();
+  // Connectors whose sign-in is being started: a double-click on Connect
+  // would otherwise start it twice. Their card says Connecting….
+  const _starting = new Set();
+  function _markStarting(service, on) {
+    if (on) _starting.add(service); else _starting.delete(service);
+    // Drawn again, the button that was pressed is a new one.
+    const held = document.activeElement?.dataset?.catalogId === service;
+    _onChange();
+    if (held && _showing()) _mounted.querySelector(`button[data-catalog-id="${service}"]`)?.focus();
+  }
 
   /** Start an OAuth connection. POST /start binds the flow to this signed-in
    *  user and this browser, then returns the provider's consent URL. */
@@ -977,14 +988,14 @@ const IntegrationsView = (() => {
     // hands back through a laforge:// link (desktopConnected below).
     const desk = typeof window !== 'undefined' && window.NiceDesktop && typeof window.NiceDesktop.connectorStart === 'function' ? window.NiceDesktop : null;
     const service = (String(baseUrl).match(/\/functions\/v1\/([a-z0-9-]+)-oauth$/) || [])[1];
+    if (_starting.has(service)) return;
+    _markStarting(service, true);
     if (desk && service) {
-      if (_desktopStarting.has(service)) return;
-      _desktopStarting.add(service);
       let started = false;
       try {
         const session = await SB.auth.getSession();
         if (session?.access_token) started = await desk.connectorStart(service, session.access_token) === true;
-      } catch (_) { /* reported below */ } finally { _desktopStarting.delete(service); }
+      } catch (_) { /* reported below */ } finally { _markStarting(service, false); }
       if (typeof Notify !== 'undefined') {
         Notify.send(started
           ? { title: 'Finish in your browser', message: `Sign in to ${name} in your browser, then come back to La Forge.`, type: 'system' }
@@ -1003,16 +1014,20 @@ const IntegrationsView = (() => {
           credentials: 'include',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
           body: JSON.stringify({ redirect_url: window.location.origin + '/app/#/connections' }),
+          signal: AbortSignal.timeout(20000),
         });
         const body = res.ok ? await res.json() : null;
         if (typeof body?.url === 'string' && body.url.startsWith('https://')) consentUrl = body.url;
       }
     } catch (_) { /* reported below */ }
     if (!consentUrl) {
+      _markStarting(service, false);
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Connection failed', message: `Could not start connecting ${name}, please try again.`, type: 'error' });
       return;
     }
     window.location.href = consentUrl;
+    // Should this page stay (another app took the link) or be shown again on Back.
+    setTimeout(() => _markStarting(service, false), 5000);
   }
 
   /** The desktop app's browser finished a connector's sign-in and handed
