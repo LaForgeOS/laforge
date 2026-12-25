@@ -64,11 +64,11 @@ describe('what the pages promise', () => {
   });
 });
 
-/** A page with its menu at work. */
-const onPage = () => {
+/** A page with its menu at work, in a phone's narrow window unless asked. */
+const onPage = (wide) => {
   document.documentElement.innerHTML = '<head></head><body></body>';
   document.body.innerHTML = doc(read('download.html')).body.innerHTML;
-  window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), addListener: vi.fn() }));
+  window.matchMedia = vi.fn(() => ({ matches: wide === true, addEventListener: vi.fn(), addListener: vi.fn() }));
   (0, eval)(read('site.js'));
 };
 
@@ -107,6 +107,47 @@ describe('the open menu on a phone', () => {
     Object.defineProperty(item.querySelector('.panel'), 'scrollTop', { set: () => { list = item.classList.contains('open'); } });
     item.querySelector('.menu-trigger').click();
     expect(list).toBe(true);
+  });
+
+  it('scrolls along when a list closes above the name you press', () => {
+    const [first, second] = document.querySelectorAll('.menu-item');
+    const sheet = document.querySelector('.menu'), name = second.querySelector('.menu-trigger');
+    first.querySelector('.menu-trigger').click();
+    // The open list is 532px high, and the name would leave at the top.
+    name.getBoundingClientRect = () => ({ top: (first.classList.contains('open') ? 665 : 133) - sheet.scrollTop });
+    sheet.scrollTop = 160;
+    name.click();
+    expect(second.classList.contains('open')).toBe(true);
+    expect(name.getBoundingClientRect().top).toBe(505);
+  });
+});
+
+describe('an open menu, once the Tab key moves on past it', () => {
+  const past = (wide) => {
+    onPage(wide);
+    const [first, second] = document.querySelectorAll('.menu-item');
+    first.querySelector('.menu-trigger').click();
+    [...first.querySelectorAll('.panel a')].pop().focus();
+    expect(first.classList.contains('open')).toBe(true);
+    second.querySelector('.menu-trigger').focus();
+    return first;
+  };
+
+  it('closes on a wide screen, where it would lie over what comes next', () => {
+    const item = past(true);
+    expect(item.classList.contains('open')).toBe(false);
+    expect(item.querySelector('.menu-trigger').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('takes the Tab key no more while it fades, and does again once it is open', () => {
+    const item = past(true), panel = item.querySelector('.panel');
+    expect(panel.inert).toBe(true);
+    item.querySelector('.menu-trigger').click();
+    expect(panel.inert).toBe(false);
+  });
+
+  it('stays open on a phone, where the lists stand one below the other', () => {
+    expect(past().classList.contains('open')).toBe(true);
   });
 });
 

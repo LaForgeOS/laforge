@@ -7,7 +7,8 @@
    reduced motion the page just jumps.
 
    The menu's panels. Each of the three names opens a panel of links under
-   the bar; another name, a link, Escape or a click elsewhere closes it.
+   the bar; another name, a link, Escape or a click elsewhere closes it,
+   and so does the Tab key once it moves on past the panel.
 
    The phone menu. On a wide screen the header's
    links sit in a row and need no script. On a phone the three-line button
@@ -51,12 +52,14 @@
   });
   // The three names in the menu each open a panel of links. Without this
   // script each name is a plain link to its page.
-  var items = Array.prototype.slice.call(top.querySelectorAll('.menu-item'));
+  var items = Array.prototype.slice.call(top.querySelectorAll('.menu-item')), sheet = top.querySelector('.menu');
   shut = function (keep) {
     items.forEach(function (item) {
       if (item === keep) return;
       item.classList.remove('open');
       item.querySelector('.menu-trigger').setAttribute('aria-expanded', 'false');
+      // Out of the Tab key's reach at once, though it takes a moment to fade.
+      item.querySelector('.panel').inert = true;
     });
     top.classList.toggle('panel-open', !!keep);
   };
@@ -66,10 +69,14 @@
     trigger.setAttribute('aria-expanded', 'false');
     trigger.addEventListener('click', function (e) {
       e.preventDefault();
-      var open = !item.classList.contains('open');
+      var open = !item.classList.contains('open'), was = trigger.getBoundingClientRect().top;
       shut(open ? item : null);
       item.classList.toggle('open', open);
       trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      panel.inert = !open;
+      // On a phone a list may just have closed above the name you pressed:
+      // the sheet scrolls along, so the name stays in sight.
+      sheet.scrollTop += trigger.getBoundingClientRect().top - was;
       if (!open) return;
       // In a low window the panel scrolls: it opens at its top every time,
       // and Firefox's Tab key goes to its links, not to the panel first.
@@ -92,6 +99,11 @@
   var wide = window.matchMedia('(min-width: 901px)');
   var onWide = function () { if (wide.matches) setOpen(false); };
   if (wide.addEventListener) wide.addEventListener('change', onWide);
+  // Left open there, a panel would lie over what the Tab key comes to next.
+  document.addEventListener('focusin', function (e) {
+    var open = top.querySelector('.menu-item.open');
+    if (wide.matches && open && !open.contains(e.target) && e.target.matches(':focus-visible')) shut();
+  });
 })();
 
 (function () {
