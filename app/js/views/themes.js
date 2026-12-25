@@ -25,6 +25,7 @@ const ThemesView = (() => {
 
   let _view = 'grid';  // card, grid or list, for this visit to the app
   let _query = '';     // what is typed in the search, until the page is left
+  let _pressed = '';   // the tab the keyboard is on, until its page is drawn
   let _tab = 'yours';  // or 'library', or 'waiting'
   let _shelf = null;   // the library as far as it is here: { el, tab, list, before, state, said }
   let _admin = null;   // { user, yes, count } once asked
@@ -118,8 +119,12 @@ const ThemesView = (() => {
     if (!mine.yes) return;
     try { mine.count = (await ThemeLibrary.waiting()).length; } catch { /* the page says so when opened */ }
     const tabs = _admin === mine && el.querySelector('.themes-tabs');
-    if (tabs) tabs.outerHTML = _tabs();
+    if (!tabs) return;
+    const held = tabs.contains(document.activeElement);
+    tabs.outerHTML = _tabs();
+    if (held) _toTab(el);
   }
+  const _toTab = (el) => el.querySelector(`[data-tab-to="${_tab}"]`)?.focus({ preventScroll: true });
 
   /* ── The library ────────────────────────────────────────────── */
   async function _load(el, more = false) {
@@ -165,6 +170,10 @@ const ThemesView = (() => {
     const slot = typeof Router !== 'undefined' && Router.headActions ? Router.headActions() : null;
     if (slot) slot.innerHTML = _renderViewBar();
 
+    // Each tab is a page of its own: the keyboard stays on the one pressed.
+    const held = _pressed === _tab || el.querySelector('.themes-tabs')?.contains(document.activeElement);
+    _pressed = '';
+
     const current = _current();
     const shared = _tab !== 'yours';
     const all = shared ? (_shelf ? _shelf.list : []).map(e => e.built) : _themes();
@@ -182,6 +191,7 @@ const ThemesView = (() => {
       </div>`;
 
     _bind(el, slot);
+    if (held) _toTab(el);
   }
 
   // Whether the user's copy of one of the library's is the theme in use.
@@ -669,7 +679,12 @@ const ThemesView = (() => {
     const deck = _bindDeck(wrap);
     wrap.addEventListener('click', (e) => {
       const to = e.target.closest('[data-tab-to]');
-      if (to) { if (to.dataset.tabTo !== _tab) Router.navigate('#/themes' + (to.dataset.tabTo === 'yours' ? '' : '/' + to.dataset.tabTo)); return; }
+      if (to) {
+        if (to.dataset.tabTo === _tab) return;
+        _pressed = document.activeElement === to ? to.dataset.tabTo : '';
+        Router.navigate('#/themes' + (to.dataset.tabTo === 'yours' ? '' : '/' + to.dataset.tabTo));
+        return;
+      }
       const shelf = e.target.closest('[data-shelf]');
       if (shelf) { _load(el, shelf.dataset.shelf === 'more'); return; }
       const look = e.target.closest('[data-look]'), add = e.target.closest('[data-add]');

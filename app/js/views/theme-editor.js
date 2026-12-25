@@ -237,7 +237,13 @@ const ThemeEditorView = (() => {
     _drawShare();
     ThemesView.tilt(el.querySelector('#te-stage'));
     _bind(h1, slot);
-    if (_back) { const b = document.getElementById(_back); _back = ''; if (b) b.focus({ preventScroll: true }); }
+    if (_back) { const id = _back; _back = ''; _focusOn(id); }
+  }
+
+  // The keyboard on that button, or on the page once it can't be pressed.
+  function _focusOn(id) {
+    const b = document.getElementById(id);
+    if (b && !b.disabled) b.focus({ preventScroll: true }); else Router.focusPage();
   }
 
   const _styles = (vars) => ThemesView.styles(vars), _varsOf = (built) => ThemesView.varsOf(_now.t, built);
@@ -773,7 +779,11 @@ const ThemeEditorView = (() => {
       : (row.no ? `<p>#${row.no} in the library</p>` : '')
         + (row.state === 'waiting' ? `<p>${row.no ? 'Your changes are' : 'Shared, and'} waiting to be accepted</p>` : row.state === 'declined' ? `<p>${row.no ? 'Your changes were not accepted' : 'Not accepted'}${row.note ? `: ${_esc(row.note)}` : ''}</p>` : '')
         + (changed ? btn(row.no ? 'Share the changes' : 'Share it again') : '') + out(row.no ? 'Take it out of the library' : row.state === 'waiting' ? 'Take it back' : 'Forget it');
-    if (box.dataset.was !== html) { box.dataset.was = html; box.innerHTML = html; }
+    if (box.dataset.was === html) return;
+    const held = box.contains(document.activeElement);
+    box.dataset.was = html;
+    box.innerHTML = html;
+    if (held) box.querySelector('button')?.focus({ preventScroll: true });
   }
 
   const BY = Utils.KEYS.themeBy;
@@ -883,7 +893,7 @@ const ThemeEditorView = (() => {
     const { id } = _now, fresh = !_now.saved;
     if (!_save()) return;
     // The one in use goes on again as it is now, which draws this page again.
-    if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else _paint();
+    if (Theme.current() === id) { _back = 'te-save'; Theme.set(id); } else if (fresh) { _back = 'te-save'; _drawEditor(); } else { _paint(); _focusOn('te-save'); }
   }
 
   function _onUse() {
