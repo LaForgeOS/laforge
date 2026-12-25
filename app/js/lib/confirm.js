@@ -10,14 +10,29 @@
    unasked: the box comes up by itself (a model wants to send an email), and
    may do so while someone types. No button has the focus then, so the space
    or Enter meant for the message answers nothing.
+
+   One is asked at a time: the next waits until the first has its answer.
 ═══════════════════════════════════════════════════════════════════ */
 
 const Confirm = (() => {
-  let _open = null; // { overlay, finish } while a box is up
+  let _open = null; // the overlay while a box is up
+  const _waiting = []; // what shows each question asked under it, in turn
+  const SETTLE_MS = 500;
 
-  function ask({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false, unasked = false } = {}) {
-    if (_open) _open.finish(false);
+  function ask(opts = {}) {
+    if (!_open || !_open.isConnected) return _show(opts);
+    const here = location.hash;
+    return new Promise((resolve) => _waiting.push(() => {
+      // One about a page that is gone by now is not asked any more.
+      if (!opts.unasked && location.hash !== here) { resolve(false); _next(); }
+      else resolve(_show(opts, true));
+    }));
+  }
+  const _next = () => { const show = _waiting.shift(); if (show) show(); };
+
+  function _show({ title = 'Are you sure?', message = '', confirm = 'OK', cancel = 'Cancel', danger = false, unasked = false } = {}, waited = false) {
     const back = document.activeElement;
+    const shown = Date.now();
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay open confirm-overlay';
     overlay.innerHTML = `
@@ -42,11 +57,15 @@ const Confirm = (() => {
         _open = null;
         if (back && back.isConnected && back.focus) back.focus();
         resolve(!!yes);
+        _next();
       };
+      // Come right after another, it lies where that one was answered: the
+      // second press of a double click is not an answer to it.
+      const tooSoon = () => waited && Date.now() - shown < SETTLE_MS;
       const box = overlay.querySelector('.confirm-box');
       const buttons = () => [...overlay.querySelectorAll('[data-answer]')];
       const onKey = (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!tooSoon()) finish(false); }
         else if (e.key === 'Tab') {
           // Focus stays inside the box.
           const [first, last] = [buttons()[0], buttons().at(-1)];
@@ -55,6 +74,7 @@ const Confirm = (() => {
         }
       };
       overlay.addEventListener('click', (e) => {
+        if (tooSoon()) return;
         const b = e.target.closest('[data-answer]');
         if (b) finish(b.dataset.answer === 'yes');
         else if (e.target === overlay) finish(false);
@@ -62,7 +82,7 @@ const Confirm = (() => {
       document.addEventListener('keydown', onKey, true);
       // One that came up by itself is about a chat, wherever the reader is.
       const stay = unasked ? () => {} : Utils.onLeave(() => finish(false));
-      _open = { overlay, finish };
+      _open = overlay;
       if (unasked) { box.tabIndex = -1; box.focus(); return; }
       // A destructive answer is never the one Enter lands on by default.
       overlay.querySelector(danger ? '[data-answer="no"]' : '[data-answer="yes"]').focus();

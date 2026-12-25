@@ -70,10 +70,50 @@ describe('Confirm.ask', () => {
   });
 });
 
+describe('Two questions at once', () => {
+  const title = () => box() && box().querySelector('#confirm-title').textContent;
+  afterEach(() => { vi.useRealTimers(); });
+
+  // The second took the place of the first, and the model was told that the
+  // user had said no.
+  it('are asked one after the other, and nobody has said no to the first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const said = vi.fn();
+    const first = Confirm.ask({ title: 'Send from one chat?', unasked: true });
+    const second = Confirm.ask({ title: 'Send from the other?', unasked: true });
+    first.then(said);
+    await Promise.resolve();
+    expect(document.querySelectorAll('.confirm-overlay')).toHaveLength(1);
+    expect(title()).toBe('Send from one chat?');
+    expect(said).not.toHaveBeenCalled();
+    answer('yes');
+    await expect(first).resolves.toBe(true);
+    expect(title()).toBe('Send from the other?');
+    // The second press of a double click was meant for the first.
+    answer('yes');
+    expect(title()).toBe('Send from the other?');
+    vi.setSystemTime(Date.now() + 1000);
+    answer('no');
+    await expect(second).resolves.toBe(false);
+    expect(box()).toBeNull();
+  });
+});
+
 describe('Leaving the page under a question', () => {
   const here = location.hash;
   afterEach(() => history.replaceState(null, '', here || '#'));
   const go = (h) => { location.hash = h; window.dispatchEvent(new HashChangeEvent('hashchange')); };
+
+  it('answers no to one still waiting its turn as well', async () => {
+    const first = Confirm.ask({ title: 'Send the email?', unasked: true });
+    const second = Confirm.ask({ title: 'Delete the chat?' });
+    go('#/usage');
+    expect(box().querySelector('#confirm-title').textContent).toBe('Send the email?');
+    answer('yes');
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(false);
+    expect(box()).toBeNull();
+  });
 
   it('answers no: it was about the page that is gone', async () => {
     const p = Confirm.ask({ title: 'Reset the look and settings?' });
