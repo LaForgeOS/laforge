@@ -42,6 +42,14 @@ describe('Notify', () => {
     expect(toasts[0].querySelector('.notify-toast-title').textContent).toBe('Could not save');
   });
 
+  it('still says a message when the saved settings are damaged', () => {
+    for (const broken of ['{"notif', 'null', '7']) {
+      localStorage.setItem('nice-settings', broken);
+      expect(() => Notify.send({ title: 'Could not save', message: 'Try again.', type: 'error' })).not.toThrow();
+    }
+    expect(document.querySelectorAll('#notify-container .notify-toast')).toHaveLength(3);
+  });
+
   it('hands back a way to close a toast that stays, once what it says is over', () => {
     vi.useFakeTimers();
     try {

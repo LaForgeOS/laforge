@@ -105,18 +105,26 @@ const DataIO = (() => {
     if (typeof Notify !== 'undefined') Notify.send({ title: 'Could not import', message, type: 'error' });
   }
 
+  const _parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
+  const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  // Whether it is one of our exports, and whole: settings that don't read
+  // would stop every notice, and chats that don't would come up empty.
+  function _whole(envelope) {
+    const kept = _isObj(envelope) && envelope.version && envelope.localStorage;
+    if (!_isObj(kept)) return false;
+    const reads = (key, ok) => kept[key] === undefined || ok(_parsed(kept[key]));
+    return reads(Utils.KEYS.settings, _isObj) && reads(Utils.KEYS.chats(_userId()), d => _isObj(d) && Array.isArray(d.chats));
+  }
+
   function importData(file) {
     if (!file) return;
     const reader = new FileReader();
 
+    reader.onerror = () => _fail('The file could not be opened. Try again.');
     reader.onload = async (e) => {
       try {
-        const envelope = JSON.parse(e.target.result);
-
-        if (!envelope.version || !envelope.localStorage) {
-          _fail('That file is not a La Forge export. It is missing required fields.');
-          return;
-        }
+        const envelope = _parsed(e.target.result);
+        if (!_whole(envelope)) { _fail('That file is not a La Forge export, or it is damaged.'); return; }
 
         const entries = Object.entries(envelope.localStorage).filter(([key]) => _portable(key));
         const when = envelope.exportDate ? new Date(envelope.exportDate) : NaN;
@@ -140,11 +148,12 @@ const DataIO = (() => {
           over ? `${over} ${over === 1 ? 'is' : 'are'} left out: there is room for ${(themes || notes).room}${themes && notes ? ' of each' : ''}.` : '',
           'The page reloads after.',
         ].filter(Boolean).join(' ');
-        const message = (isNaN(when) ? said : `From ${when.toLocaleDateString()}: ${said[0].toLowerCase()}${said.slice(1)}`)
-          + (left.some(key => key !== guest)
-            ? ' Chats in the file from another account are left out. To import them, sign in to that account first.' : '')
+        const others = (left.some(key => key !== guest)
+          ? ' Chats in the file from another account are left out. To import them, sign in to that account first.' : '')
           + (left.includes(guest)
             ? ' Chats in the file that were made while signed out are left out. To import them, sign out first.' : '');
+        if (!chats && !count && !themes && !notes) { _fail('There is nothing in that file to import here.' + others); return; }
+        const message = (isNaN(when) ? said : `From ${when.toLocaleDateString()}: ${said[0].toLowerCase()}${said.slice(1)}`) + others;
         if (!await Confirm.ask({ title: 'Import La Forge data?', message, confirm: 'Import' })) return;
         // Signed out or switched while the question was up: the file was
         // sorted for the account that asked.
@@ -187,8 +196,8 @@ const DataIO = (() => {
         // At once: until the page reloads, the app still holds the chats
         // it had, and its next save would put them back over the file's.
         api._reload();
-      } catch (err) {
-        _fail('The file could not be read: ' + err.message);
+      } catch {
+        _fail('Something went wrong with the import. Try again.');
       }
     };
 

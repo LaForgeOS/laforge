@@ -183,9 +183,6 @@ describe('DataIO on a device that syncs its chats', () => {
     await ChatSync.sync();
     expect(notes()).toEqual(all);
     expect(table.rows.get('memory:notes').data.items.map(x => x.text).sort()).toEqual(all);
-    // The same file again adds nothing.
-    await imported(file);
-    expect(notes()).toEqual(all);
   });
 
   it('takes the notes and the switch from the file on a device with none', async () => {

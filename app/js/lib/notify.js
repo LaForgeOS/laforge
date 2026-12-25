@@ -35,7 +35,10 @@ const Notify = (() => {
    * @returns {Function|undefined} closes the toast, for one that stays (persistent) until what it says is over
    */
   function send({ title, message, type = 'system', undo, actionLabel, persistent }) {
-    const settings = JSON.parse(localStorage.getItem(Utils.KEYS.settings) || '{}');
+    // Settings that don't read are as if none were set: the message is still said.
+    let settings = null;
+    try { settings = JSON.parse(localStorage.getItem(Utils.KEYS.settings)); } catch { /* damaged */ }
+    settings = settings || {};
 
     // Check per-category settings
     const categories = settings.notifCategories || {};

@@ -136,7 +136,7 @@ describe('DataIO', () => {
     return { text, keys: Object.keys(JSON.parse(text).localStorage) };
   }
 
-  // Runs an import of `envelope` to its end: the reload, or a notice that it failed.
+  // Runs an import of `envelope` (or of a file's text) to its end: the reload, or a notice that it failed.
   async function imported(envelope, { yes = true } = {}) {
     const asked = [];
     const failed = [];
@@ -147,7 +147,8 @@ describe('DataIO', () => {
     let reloaded = 0;
     globalThis.DataIO._reload = () => { reloaded++; };
     try {
-      globalThis.DataIO.importData(new File([JSON.stringify({ version: '1.0', exportDate: '2026-12-01T10:00:00Z', ...envelope })], 'x.json', { type: 'application/json' }));
+      const text = typeof envelope === 'string' ? envelope : JSON.stringify({ version: '1.0', exportDate: '2026-12-01T10:00:00Z', ...envelope });
+      globalThis.DataIO.importData(new File([text], 'x.json', { type: 'application/json' }));
       for (let i = 0; i < 100 && !reloaded && !failed.length && !(asked.length && !yes); i++) await new Promise(r => setTimeout(r, 5));
       await new Promise(r => setTimeout(r, 5));
     } finally {
@@ -263,6 +264,27 @@ describe('DataIO', () => {
     expect(out.asked[0]).toBe('This replaces the chats on this device with the ones in the file, and restores 1 setting. The page reloads after.');
     out = await imported({ exportDate: null, localStorage: theirs });
     expect(out.asked[0]).toBe('This replaces the chats on this device with the ones in the file. The page reloads after.');
+  });
+
+  it('says in plain words when a file is not an export, is damaged, or has nothing for this account', async () => {
+    State.set('user', { id: 'me-111' });
+    localStorage.setItem(Utils.KEYS.chats('me-111'), record('Mine', 'as it was'));
+    const bad = 'That file is not a La Forge export, or it is damaged.';
+    const whole = JSON.stringify({ version: '1.0', localStorage: { 'ns-theme': 'matrix' } });
+    for (const text of ['', 'not json', 'null', '[]', '"x"', whole.slice(0, -9), '{"version":"1.0"}', '{"version":"1.0","localStorage":null}', '{"version":"1.0","localStorage":"x"}']) {
+      const out = await imported(text);
+      expect([text, out.failed, out.asked]).toEqual([text, [bad], []]);
+    }
+    // Written as they are, these would silence every notice and empty the chats.
+    for (const broken of [{ [Utils.KEYS.settings]: '{"notif' }, { [Utils.KEYS.settings]: 'null' }, { [Utils.KEYS.chats('me-111')]: '{"v":1,"chats":[{"id"' }]) {
+      const out = await imported({ localStorage: { 'ns-theme': 'matrix', ...broken } });
+      expect([broken, out.failed, out.asked]).toEqual([broken, [bad], []]);
+    }
+    expect(localStorage.getItem('ns-theme')).toBeNull();
+    expect(localStorage.getItem(Utils.KEYS.chats('me-111'))).toContain('as it was');
+    expect((await imported({ localStorage: {} })).failed).toEqual(['There is nothing in that file to import here.']);
+    expect((await imported({ localStorage: { [Utils.KEYS.chats('other-222')]: record('Theirs', 'x') } })).failed)
+      .toEqual(['There is nothing in that file to import here. Chats in the file from another account are left out. To import them, sign in to that account first.']);
   });
 
   it('says to sign out, not to sign in, for chats in the file that were made while signed out', async () => {

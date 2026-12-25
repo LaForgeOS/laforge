@@ -249,7 +249,7 @@ describe('a backup brought back (DataIO)', () => {
   it('writes over nothing that is not saved yet, and brings no old copy of a theme kept here', async () => {
     CustomThemes.save(harbor());
     localStorage.setItem(Utils.KEYS.themeDrafts, JSON.stringify([harbor({ id: 'my-now', name: 'Half made now' })]));
-    await imported({ [Utils.KEYS.themeDrafts]: JSON.stringify([harbor({ name: 'Harbor, an old try' }), harbor({ id: 'my-then', name: 'Half made then' })]) });
+    await imported({ [Utils.KEYS.theme]: 'nice', [Utils.KEYS.themeDrafts]: JSON.stringify([harbor({ name: 'Harbor, an old try' }), harbor({ id: 'my-then', name: 'Half made then' })]) });
     expect(drafts()).toEqual(['Half made then', 'Half made now']);
   });
 
