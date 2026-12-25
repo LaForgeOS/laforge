@@ -1984,14 +1984,18 @@ const NiceChatView = (() => {
     const more = _el.querySelector('#nc-more');
     more?.addEventListener('click', () => _setMenu(more.getAttribute('aria-expanded') !== 'true'));
     _el.querySelector('#nc-attach')?.addEventListener('click', () => { _setMenu(false); _toBox(); picker?.click(); });
-    // Up and down move through the menu.
-    _el.querySelector('#nc-menu')?.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-      const items = [..._el.querySelectorAll('#nc-menu .nc-mitem:not([hidden])')];
+    // Up and down move through the menu, Home and End go to its ends.
+    const menu = _el.querySelector('#nc-menu');
+    menu?.addEventListener('keydown', (e) => {
+      const items = [...menu.querySelectorAll('.nc-mitem:not([hidden])')];
       const at = items.indexOf(document.activeElement);
+      const to = { ArrowDown: (at + 1) % items.length, ArrowUp: (at + items.length - 1) % items.length, Home: 0, End: items.length - 1 }[e.key];
+      if (to === undefined) return;
       e.preventDefault();
-      items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+      items[to]?.focus();
     });
+    // Tabbing out of it closes it, as a click outside does.
+    menu?.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget) && _el) _setMenu(false); });
     // A chip turns its tool off; Connectors' opens its list.
     _el.querySelector('#nc-on')?.addEventListener('click', (e) => {
       const chip = e.target.closest('.nc-chip');

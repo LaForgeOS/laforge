@@ -185,6 +185,17 @@ const CSelect = (() => {
         const i = list.indexOf(document.activeElement);
         list[e.key === 'ArrowDown' ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1)]?.focus();
       }
+      else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        opts().filter(o => o.getAttribute('aria-disabled') !== 'true').at(e.key === 'Home' ? 0 : -1)?.focus();
+      }
+      // Tab goes on from its button, as from a native list. The buttons
+      // above the options are a stop of their own on the way back.
+      else if (e.key === 'Tab') {
+        const heads = [...menu.querySelectorAll('[data-head]')], i = heads.indexOf(document.activeElement);
+        if (e.shiftKey && i < 0 && heads.length) { e.preventDefault(); heads.at(-1).focus(); }
+        else if (i < 0 || (e.shiftKey && !i)) { hide(); trigger.focus(); }
+      }
     };
     const onReflow = (e) => {
       if (!root.isConnected) { window.removeEventListener('scroll', onReflow, true); window.removeEventListener('resize', onReflow); return; }

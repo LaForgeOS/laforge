@@ -52,6 +52,33 @@ describe('CSelect', () => {
     expect(menu.hidden).toBe(true);
   });
 
+  it('is shut by Tab, which goes on from its button, and Home and End go to its ends', () => {
+    const press = (key, shiftKey = false) => { const e = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(e); return e.defaultPrevented; };
+    const menu = mountAt(100);
+    const trigger = document.querySelector('#cs .bp-cselect-trigger');
+    expect(press('End')).toBe(true);
+    expect(document.activeElement.dataset.value).toBe('b');
+    expect(press('Home')).toBe(true);
+    expect(document.activeElement.dataset.value).toBe('a');
+    expect(press('Tab')).toBe(false);
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    // The buttons above the options are a stop of their own on the way back.
+    document.body.innerHTML = CSelect.html('ch', 'Model', [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }], 'c',
+      { head: { label: 'Show', value: 'all', items: [{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }] } });
+    CSelect.mount('ch', () => {});
+    const top = document.querySelector('#ch .bp-cselect-menu');
+    document.querySelector('#ch .bp-cselect-trigger').click();
+    expect(press('Tab', true)).toBe(true);
+    expect(document.activeElement.dataset.head).toBe('open');
+    expect(press('Tab')).toBe(false);
+    expect(top.hidden).toBe(false);
+    document.querySelector('#ch [data-head="all"]').focus();
+    expect(press('Tab', true)).toBe(false);
+    expect(top.hidden).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('#ch .bp-cselect-trigger'));
+  });
+
   // iOS sends no click for a tap on blank page: the press shuts it.
   it('shuts at a press outside it, and stays open at one inside', () => {
     const menu = mountAt(100);

@@ -175,6 +175,24 @@ describe('NiceChatView', () => {
     expect(menu.hidden).toBe(true);
   });
 
+  it('goes to the ends of the + menu with Home and End, and shuts it when the keyboard leaves it', () => {
+    mount('/');
+    const menu = el.querySelector('#nc-menu');
+    el.querySelector('#nc-more').click();
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    press('End');
+    expect(document.activeElement.id).toBe('nc-connectors');
+    press('Home');
+    expect(document.activeElement.id).toBe('nc-attach');
+    // Tab walks through it, and past the last it is left.
+    el.querySelector('#nc-browse').focus();
+    expect(menu.hidden).toBe(false);
+    el.querySelector('#nc-model .bp-cselect-trigger').focus();
+    expect(menu.hidden).toBe(true);
+    expect(el.querySelector('#nc-more').getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(el.querySelector('#nc-model .bp-cselect-trigger'));
+  });
+
   // A tool turned on before a redraw still shows as its chip after it.
   it('draws the chips of the tools that are on with the prompt', () => {
     mount('/');
