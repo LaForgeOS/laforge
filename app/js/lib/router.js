@@ -151,7 +151,7 @@ const Router = (() => {
 
     // Audit log: record navigation
     if (typeof AuditLog !== 'undefined') {
-      AuditLog.log('navigation', { path: p, description: 'Navigated to ' + title });
+      AuditLog.log('navigation', { path: Utils.loggedPath('#' + p), description: 'Navigated to ' + title });
     }
 
     // Render new view with error boundary + transition
@@ -240,7 +240,7 @@ const Router = (() => {
           message: ('View render error: ' + (err.message || err)).slice(0, 500),
           source: 'router._renderError',
           stack: (err.stack || '').slice(0, 2000),
-          url: location.href.slice(0, 200),
+          url: location.origin + location.pathname + '#' + Utils.loggedPath(),
           user_agent: navigator.userAgent.slice(0, 200),
         }).catch(() => {});
       }

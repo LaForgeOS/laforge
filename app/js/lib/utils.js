@@ -201,6 +201,13 @@ const Utils = (() => {
     return desk || (typeof NativeApp !== 'undefined' && NativeApp.isApp()) ? 'app' : 'browser';
   }
 
+  // The page's address as a log may keep it: the route alone. A shared
+  // chat's address holds the whole chat, and a sign-in's its keys.
+  function loggedPath(hash = window.location.hash) {
+    const p = (/^#(\/[^?]*)/.exec(hash || '') || [])[1] || '/';
+    return p.startsWith('/shared/') ? '/shared' : p;
+  }
+
   /**
    * Gives the user a file to keep: a download, or, in the phone app, which
    * has none, the phone's own way to save one (NativeApp.save). Resolves
@@ -352,5 +359,5 @@ const Utils = (() => {
     else link.addEventListener('load', apply, { once: true });
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, here, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
+  return { esc, escAttr, safeUrl, publicOrigin, here, loggedPath, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
 })();

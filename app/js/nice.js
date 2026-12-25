@@ -2297,7 +2297,7 @@ const NICE = (() => {
             await _presenceChannel.track({
               user_id: user.id,
               display_name: displayName,
-              current_view: Router.path(),
+              current_view: Utils.loggedPath(),
               online_at: new Date().toISOString(),
             });
           }
@@ -2309,7 +2309,7 @@ const NICE = (() => {
           _presenceChannel.track({
             user_id: user.id,
             display_name: displayName,
-            current_view: Router.path(),
+            current_view: Utils.loggedPath(),
             online_at: new Date().toISOString(),
           }).catch(() => {});
         }
@@ -2412,7 +2412,7 @@ const NICE = (() => {
           line: e.line || null,
           col: e.col || null,
           stack: (e.stack || '').slice(0, 2000),
-          url: location.href.slice(0, 200),
+          url: location.origin + location.pathname + '#' + Utils.loggedPath(),
           user_agent: navigator.userAgent.slice(0, 200),
         });
       } catch { /* don't recurse on error logging failures */ }
