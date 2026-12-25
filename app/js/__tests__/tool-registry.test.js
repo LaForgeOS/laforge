@@ -386,6 +386,18 @@ describe('ToolRegistry', () => {
       expect(body).not.toHaveProperty('systemPrompt');
       expect(body).not.toHaveProperty('config');
     });
+
+    it.each([
+      ['code-gen', { prompt: 'a sum function' }],
+      ['summarize', { text: 'Long text.' }],
+    ])('%s gives the model the words alone, not the whole answer', async (id, input) => {
+      const reply = (data) => { SB.functions = { invoke: vi.fn(async () => ({ data, error: null })) }; return ToolRegistry.get(id).execute(input); };
+      const usage = { input_tokens: 9, output_tokens: 4 };
+      expect(await reply({ content: [{ type: 'text', text: 'one ' }, { type: 'text', text: 'two' }], usage, cost: { charged_micros: 0 } })).toBe('one two');
+      // One that stopped part-way still says so.
+      expect(await reply({ content: [{ type: 'text', text: 'one' }], stop_reason: 'max_tokens', usage })).toBe('one\n\n[Cut off here: it reached the length limit.]');
+      await expect(reply({ content: [], usage })).rejects.toThrow('The model sent back nothing.');
+    });
   });
 });
 
