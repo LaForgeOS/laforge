@@ -16,6 +16,10 @@ const McpBridge = (() => {
    * and register them in ToolRegistry.
    * Call before agent execution to make MCP tools available.
    *
+   * @param {string[]} [wanted] The tools the run was given, by id or name.
+   *   Only a connection with one of them is asked to describe its tools: a
+   *   chat with no connector on has nothing to ask the user's apps. Left
+   *   out, the run may use any of them, so all are asked.
    * @returns {string[]} Array of registered MCP tool IDs
    */
   // Track which connections we've already kicked an async discovery for
@@ -118,9 +122,10 @@ const McpBridge = (() => {
     return value;
   }
 
-  function loadTools() {
+  function loadTools(wanted) {
     // Clean up any previously registered MCP tools
     unloadTools();
+    const inUse = Array.isArray(wanted) ? new Set(wanted) : null;
 
     const connections = State.get('mcp_connections') || [];
     const connectedMcps = connections.filter(c => c.status === 'connected');
@@ -137,7 +142,8 @@ const McpBridge = (() => {
       // Fire-and-forget — the next loadTools() call (next agent run) will
       // pick up the cached schemas via State.
       const hasDefs = toolDefs && Object.keys(toolDefs).length > 0;
-      if (tools.length > 0 && !hasDefs && !_discoveryFired.has(conn.id)) {
+      const used = !inUse || tools.some(n => inUse.has(n) || inUse.has(`mcp:${prefix}:${n}`));
+      if (used && tools.length > 0 && !hasDefs && !_discoveryFired.has(conn.id)) {
         _discoveryFired.add(conn.id);
         if (typeof discoverTools === 'function') {
           discoverTools(conn.id).catch(err => {

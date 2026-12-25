@@ -262,6 +262,25 @@ describe('McpBridge.loadTools — short-name resolution for agents', () => {
       McpBridge.loadTools();
       expect(SB.functions.invoke).toHaveBeenCalledTimes(1);
     });
+
+    it('asks only the apps whose tools the run was given', async () => {
+      const row = (id, name, catalog_id, tool) => ({ id, name, catalog_id, status: 'connected', available_tools: [tool], tool_definitions: {} });
+      State.set('mcp_connections', [
+        row('conn-w-mail', 'Gmail', 'google-gmail', 'gmail_create_draft'),
+        row('conn-w-linear', 'Linear', 'linear', 'list_issues'),
+        row('conn-w-notes', 'My notes', null, 'search'),
+      ]);
+      const asked = () => SB.functions.invoke.mock.calls.map(([, o]) => o.body.connectionId);
+      McpBridge.loadTools([]); // a chat with no connector on
+      McpBridge.loadTools(['web_search']);
+      expect(asked()).toEqual([]);
+      McpBridge.loadTools(['web_search', 'mcp:linear:list_issues']);
+      expect(asked()).toEqual(['conn-w-linear']);
+      McpBridge.loadTools(['gmail_create_draft']); // by its short name
+      expect(asked()).toEqual(['conn-w-linear', 'conn-w-mail']);
+      expect(McpBridge.loadTools()).toHaveLength(3); // they are all there to call, and now all are asked
+      expect(asked()).toEqual(['conn-w-linear', 'conn-w-mail', 'conn-w-notes']);
+    });
   });
 });
 
