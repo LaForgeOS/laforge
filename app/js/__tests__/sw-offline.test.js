@@ -179,6 +179,11 @@ describe('with the server failing or stalled', () => {
       finish();
       await vi.advanceTimersByTimeAsync(1);
       expect(sw.store.get(ORIGIN + asked).body).toBe('fresh');
+      // The app too, whatever query its address carries.
+      let page;
+      sw.get('/app/?ref=abc', 'navigate').then(r => { page = r; });
+      await vi.advanceTimersByTimeAsync(sw.api.WAIT + 100);
+      expect(page && page.body).toBe(HTML);
     } finally { vi.useRealTimers(); }
   });
 });
