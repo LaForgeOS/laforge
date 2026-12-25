@@ -17,12 +17,13 @@ const SRC = readFileSync(join(APP, 'sw.js'), 'utf8');
 const HTML = readFileSync(join(APP, 'index.html'), 'utf8');
 const ORIGIN = 'https://laforgeos.com';
 
-const res = (body, status = 200) => ({ status, body, clone() { return this; }, text: async () => body, headers: { get: () => 'application/javascript' } });
+const res = (body, status = 200, type = 'application/javascript') => ({ status, body, clone() { return this; }, text: async () => body, headers: { get: () => type } });
 const abs = (u) => new URL(typeof u === 'string' ? u : u.url, ORIGIN + '/app/').href;
 
-function boot({ net }) {
+// `version` as build-site.js stamps a deploy's worker; without one it is the
+// repository's own. `stores`: another worker's, for two releases on one device.
+function boot({ net, version, stores = new Map() }) {
   // Each named cache its own store, as a browser keeps them.
-  const stores = new Map();
   const storeOf = (name) => { if (!stores.has(name)) stores.set(name, new Map()); return stores.get(name); };
   const matchIn = (list) => async (req, opts = {}) => {
     const url = abs(req);
@@ -47,7 +48,8 @@ function boot({ net }) {
   const self = { location: { origin: ORIGIN }, addEventListener: (t, f) => { handlers[t] = f; }, registration: { scope: ORIGIN + '/app/' }, clients: { claim() {}, matchAll: async () => [] }, skipWaiting() {} };
   class Request { constructor(url) { this.url = abs(url); } }
   const fetch = (req) => net(abs(req), req);
-  const api = new Function('self', 'caches', 'fetch', 'location', 'Request', SRC + '\nreturn { shellAssets, PRECACHE_ASSETS, WAIT, CACHE_NAME, DATA_CACHE };')(self, caches, fetch, { hostname: 'laforgeos.com' }, Request);
+  const src = version ? SRC.replace(/const CACHE_VERSION = \d+/, `const CACHE_VERSION = ${version}`) : SRC;
+  const api = new Function('self', 'caches', 'fetch', 'location', 'Request', src + '\nreturn { shellAssets, PRECACHE_ASSETS, WAIT, CACHE_NAME, DATA_CACHE };')(self, caches, fetch, { hostname: 'laforgeos.com' }, Request);
   const seen = { answered: false };
   const run = async (type, event) => { let out; const waits = []; seen.answered = false; handlers[type]({ ...event, respondWith: (p) => { out = p; seen.answered = true; }, waitUntil: (p) => { waits.push(p); } }); const r = await out; await Promise.all(waits); return r; };
   const headersOf = (h) => ({ get: (name) => { const k = Object.keys(h).find(x => x.toLowerCase() === String(name).toLowerCase()); return k ? h[k] : null; } });
@@ -156,6 +158,36 @@ describe('with the server failing or stalled', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(sw.store.get(ORIGIN + asked).body).toBe('fresh');
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('a new release', () => {
+  const V1 = 1790000001000, V2 = 1790000002000;
+  const pageOf = (v) => `<main id="app-view"></main><script defer src="./js/nice.bundle.min.js?v=${v}"></script>\n`
+    + `<link rel="prefetch" as="script" data-view="SettingsView" href="./js/lazy/SettingsView.js?v=${v}">`;
+  let live; // what the site serves now
+  const net = async (url) => {
+    const path = new URL(url).pathname;
+    return path === '/app/' ? res(pageOf(live), 200, 'text/html') : res(`${path} of ${live}`);
+  };
+  const deploy = async (version, stores) => {
+    live = version;
+    const sw = boot({ net, version, stores });
+    await sw.run('install', {});
+    return sw;
+  };
+
+  it('leaves the voice and speech models a person downloaded where they are', async () => {
+    const first = await deploy(V1);
+    first.stores.set('laforge-hearing', new Map([['model', res('27 MB')]]));
+    first.stores.set('phonon-webgpu', new Map());
+    first.stores.set(`nice-v${V1}-data`, new Map());
+    const second = await deploy(V2, first.stores);
+    await second.run('activate', {});
+    expect(first.stores.has('laforge-hearing')).toBe(true);
+    expect(first.stores.has('phonon-webgpu')).toBe(true);
+    // The last release's copies of the account's answers do go.
+    expect(first.stores.has(`nice-v${V1}-data`)).toBe(false);
   });
 });
 

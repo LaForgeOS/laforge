@@ -101,12 +101,14 @@ self.addEventListener('message', e => {
   }
 });
 
-// Activate — purge ALL old caches
+// Activate — purge this app's older caches, and only those: the voice and
+// speech models a person downloaded are in caches of their own.
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME && k !== DATA_CACHE).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then(keys => {
+      const old = keys.filter(k => /^nice-v\d+(-data)?$/.test(k) && k !== CACHE_NAME && k !== DATA_CACHE);
+      return Promise.all(old.map(k => caches.delete(k)));
+    }).then(() => self.clients.claim())
   );
 });
 
