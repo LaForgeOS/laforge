@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 
 describe('PromptBuilder', () => {
 
@@ -247,6 +247,23 @@ describe('PromptBuilder', () => {
       const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
       const weekday = today.toLocaleDateString('en-US', { weekday: 'long' });
       expect(result.startsWith('Today is ' + iso + ' (' + weekday + ').')).toBe(true);
+    });
+
+    it('says which time zone the user is in, for hours in calendars and tools', () => {
+      const zone = vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({ resolvedOptions: () => ({ timeZone: 'America/Denver' }) });
+      const offset = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(420);
+      try {
+        expect(PromptBuilder.build({ name: 'X', config: { role: 'Ops' } })).toContain("The user's time zone is America/Denver (UTC-07:00)");
+        offset.mockReturnValue(-330);
+        zone.mockReturnValue({ resolvedOptions: () => ({ timeZone: 'Asia/Kolkata' }) });
+        expect(PromptBuilder.today()).toContain('Asia/Kolkata (UTC+05:30)');
+        // A browser that won't name the zone still says how far it is from UTC.
+        zone.mockImplementation(() => { throw new RangeError('no zone'); });
+        expect(PromptBuilder.today()).toContain("The user's time zone is UTC+05:30");
+      } finally {
+        zone.mockRestore();
+        offset.mockRestore();
+      }
     });
 
     it('still anchors today even on the null-blueprint default path', () => {

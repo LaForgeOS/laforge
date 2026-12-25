@@ -57,8 +57,8 @@
        DeepSeek Flash "1M" (api-docs.deepseek.com/quick_start/pricing)
        Kimi K3.1 Pro 1,048,576 (platform.kimi.ai/docs/pricing/chat)
        Mistral Large 4 "1M", Small 4 "256K" (docs.mistral.ai/models/…)
-     Rounded figures are taken as the round number (1M as 1,000,000). None
-     for Nemotron 3.5 Super: NVIDIA doesn't state its hosted window. */
+       Nemotron 3.5 Super 262,144 (build.nvidia.com's page for it, read 2026-12-24)
+     Rounded figures are taken as the round number (1M as 1,000,000). */
   const MODEL_CATALOG = [
     // 2026-11-28 lineup: ids stay so saved chats, agents and settings keep
     // working; nice-ai's *_MODEL_MAP sends each to the model named here.
@@ -78,14 +78,14 @@
     { id: 'gpt-oss-120b',     name: 'GPT-OSS 120B',      provider: 'OpenAI',    speed: 'fastest', quality: 'good',      desc: 'Open-weights frontier reasoning on Groq silicon. 128K context.',     context: 131072, icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, open: true, docs: 'https://openai.com/open-models/' },
     // xAI supports vision upstream, but it is not smoke-tested through
     // nice-ai's OpenAI-compat translator yet; flip once verified.
-    { id: 'grok-4-3',         name: 'Grok 4.7',          provider: 'xAI',       speed: 'fast',    quality: 'excellent', desc: '1M token context and always-on reasoning. Real-time research.',      context: 500000, icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, was: ['Grok 4.3'] },
+    { id: 'grok-4-3',         name: 'Grok 4.7',          provider: 'xAI',       speed: 'fast',    quality: 'excellent', desc: '500K token context and always-on reasoning. Real-time research.',    context: 500000, icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, was: ['Grok 4.3'] },
     { id: 'deepseek-v4-flash', name: 'DeepSeek V4.1 Flash', provider: 'DeepSeek',  speed: 'fast',    quality: 'excellent', desc: 'Frontier open-source intelligence at commodity prices. 1M context.', context: 1000000, icon: 'circle', vision: false, pdf: false, audio: false, video: false, search: true, was: ['DeepSeek V4 Flash'], open: true },
     // Kimi supports visual input upstream, but the image passthrough is
     // not smoke-tested through nice-ai yet. Flip vision once verified.
     { id: 'kimi-k2-6',        name: 'Kimi K3.1 Pro',     provider: 'Moonshot AI', speed: 'slow',   quality: 'excellent', desc: 'Agentic open-source model built for long-horizon tool work.',        context: 1048576, icon: 'circle', vision: false, pdf: false, audio: false, video: false, was: ['Kimi K2.6'], open: true },
     { id: 'gpt-6-1-terra',    name: 'GPT-6.1 Terra',     provider: 'OpenAI',    speed: 'fast',    quality: 'excellent', desc: 'OpenAI\'s mid-range model, between Luna and Sol. Coding and computer use.', context: 922000, icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true },
     { id: 'claude-5-5-haiku', name: 'Claude Haiku 5.5',  provider: 'Anthropic', speed: 'fastest', quality: 'good',      desc: 'Anthropic\'s fastest model. Quick answers and everyday tasks.',      context: 1000000, icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
-    { id: 'nemotron-3-super', name: 'Nemotron 3.5 Super', provider: 'NVIDIA',    speed: 'fast',    quality: 'good',      desc: 'Efficient open reasoning. 120B parameters, 12B active per pass.',    icon: 'circle', vision: false, pdf: false, audio: false, video: false, open: true },
+    { id: 'nemotron-3-super', name: 'Nemotron 3.5 Super', provider: 'NVIDIA',    speed: 'fast',    quality: 'good',      desc: 'Efficient open reasoning. 120B parameters, 12B active per pass.',    context: 262144, icon: 'circle', vision: false, pdf: false, audio: false, video: false, open: true },
     // Mistral's open-weight models, on Mistral's own API (pinned upstream
     // mistral-large-4-0 / mistral-small-2603 in nice-ai).
     { id: 'mistral-large-4',  name: 'Mistral Large 4',   provider: 'Mistral AI', speed: 'medium', quality: 'excellent', desc: 'Mistral\'s open-weight flagship. Long context, and it reads images.', context: 1000000, icon: 'circle', vision: true,  pdf: false, audio: false, video: false, open: true },
@@ -97,7 +97,7 @@
     { id: 'claude-5-2-fable',  name: 'Claude Fable 5.2',  provider: 'Anthropic', speed: 'slow',    quality: 'best',      desc: 'Anthropic\'s most capable model, for the hardest reasoning and long agent work.', context: 1000000, icon: 'circle', vision: true,  pdf: true,  audio: false, video: false, search: true },
 
     // ── Flagships (paid, from the credit)
-    { id: 'gpt-5-4-pro',      name: 'GPT-6.2 Astra',     provider: 'OpenAI',    speed: 'medium',  quality: 'best',      desc: 'Complex reasoning and coding, multimodal. OpenAI\'s flagship.',           context: 922000, icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['GPT-5.4 Pro'] },
+    { id: 'gpt-5-4-pro',      name: 'GPT-6.2 Astra',     provider: 'OpenAI',    speed: 'medium',  quality: 'best',      desc: 'Complex reasoning and coding, multimodal. OpenAI\'s large model.',        context: 922000, icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['GPT-5.4 Pro'] },
     { id: 'openai-o3',        name: 'GPT-6.2 Sol',       provider: 'OpenAI',    speed: 'medium',  quality: 'best',      desc: 'Frontier reasoning and STEM solving at a working price.',       context: 922000, icon: 'circle', vision: true,  pdf: false, audio: false, video: false, search: true, was: ['OpenAI o3'] },
     { id: 'gemini-2-5-pro',   name: 'Gemini 4 Carbon',   provider: 'Google',    speed: 'medium',  quality: 'excellent', desc: 'Native multimodal synthesis. 1M+ token context window.',             context: 1048576, icon: 'circle', vision: true,  pdf: true,  audio: true,  video: true, search: true, was: ['Gemini 2.5 Pro'] },
   ];

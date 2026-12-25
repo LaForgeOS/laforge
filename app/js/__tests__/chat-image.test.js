@@ -43,22 +43,46 @@ describe('ChatImage', () => {
   });
 
   it('sends no shape it does not support, and reads a picture that was not made', async () => {
-    answer(200, { stop_reason: 'no_image', content: [{ type: 'text', text: 'No image was made.' }], usage: { input_tokens: 9, output_tokens: 0 }, cost: { micros: 6 } });
+    answer(200, { stop_reason: 'no_image', content: [{ type: 'text', text: 'No image was made (IMAGE_SAFETY). Try describing it another way.' }], usage: { input_tokens: 9, output_tokens: 0 }, cost: { micros: 6 } });
     const out = await ChatImage.make([{ role: 'user', content: 'x' }], { aspect: '7:3' });
+    expect(out.text).toBe('No image was made. Try describing it another way.');
     expect(sent.body.aspect_ratio).toBeUndefined();
     expect(out.noImage).toBe(true);
     expect(out.images).toEqual([]);
     expect(out.costMicros).toBe(6);
   });
 
+  it('gives up on a picture that never comes', async () => {
+    vi.useFakeTimers();
+    try {
+      globalThis.fetch = vi.fn((url, { signal }) => new Promise((_, fail) => { if (signal) signal.addEventListener('abort', () => fail(signal.reason)); }));
+      let said = null;
+      ChatImage.make([{ role: 'user', content: 'a fox' }]).catch((e) => { said = e.message; });
+      await vi.advanceTimersByTimeAsync(155000);
+      expect(said).toBeNull();
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(said).toBe("Couldn't reach NICE to make the image. Check the connection and try again.");
+    } finally { vi.useRealTimers(); }
+  });
+
   it('says why a picture was refused', async () => {
     globalThis.Subscription = { handleBillingError: vi.fn() };
     const said = async (status, body) => { answer(status, body); return ChatImage.make([{ role: 'user', content: 'x' }]).then(() => null, e => e.message); };
     expect(await said(402, { code: 'insufficient_credit' })).toBe('Not enough credit for an image (about $0.08). Add credit on the Credit page.');
-    expect(Subscription.handleBillingError).toHaveBeenCalledWith({ code: 'insufficient_credit' });
+    // The notice beside it is about the image too: some credit may be left,
+    // and no free model makes images.
+    expect(Subscription.handleBillingError).toHaveBeenLastCalledWith({ code: 'insufficient_credit', error: 'An image costs about $0.08, more than the credit you have left.' });
+    await said(402, { code: 'insufficient_credit', error: 'This image needs at least $0.0774 of credit.' });
+    expect(Subscription.handleBillingError).toHaveBeenLastCalledWith({ code: 'insufficient_credit', error: 'This image needs at least $0.0774 of credit.' });
     expect(await said(403, { reason: 'credit_billing_off' })).toMatch(/isn't billed that way yet/);
     expect(await said(409, { code: 'price_changed' })).toMatch(/costs more than expected/);
     expect(await said(503, { error: 'x' })).toMatch(/nothing was charged/);
+    // Only one model makes pictures: there is no other to switch to.
+    expect(await said(429, { error: 'Gemini is temporarily unavailable. Try again or switch models.' })).toBe('The image model is busy, so nothing was charged. Try again in a moment.');
+    // The platform's own words, and an answer with none.
+    for (const body of [{ message: 'Request idle timeout limit (150s) reached' }, { message: 'Function failed due to not having enough compute resources (please check logs)' }, null]) {
+      expect(await said(504, body)).toBe("The image couldn't be made. Try again.");
+    }
     expect(await said(400, { error: 'bad aspect_ratio' })).toBe('bad aspect_ratio');
     globalThis.SB.client.auth.getSession = async () => ({ data: { session: null } });
     expect(await said(200, {})).toBe('Sign in to make images.');

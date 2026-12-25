@@ -20,6 +20,7 @@ loadModule('lib/stripe-config.js');
 loadModule('lib/subscription.js');
 loadModule('lib/model-catalog.js'); // real model names
 loadModule('lib/llm-config.js');
+loadModule('lib/chat-image.js');
 loadModule('views/wallet.js');
 loadModule('views/usage.js');
 
@@ -74,6 +75,40 @@ describe('WalletView', () => {
     it('shows the balance for a signed-in user, in dollars, less what replies hold', async () => {
       const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(18_420_000, 420_000) } });
       expect(el.querySelector('.wallet-balance .wallet-big').textContent).toBe('$18.00');
+    });
+
+    // A page opened by its address is drawn before the account has been read,
+    // and on a slow connection that takes longer than the page waits.
+    it('asks nobody to sign in while the account is read, and shows its credit once it is', async () => {
+      vi.useFakeTimers();
+      const el = document.createElement('div');
+      try {
+        State._reset();
+        localStorage.setItem('nice-auth', '{"user":{"id":"u1"}}');
+        WalletView.render(el);
+        await vi.advanceTimersByTimeAsync(3500);
+        const card = () => el.querySelector('.wallet-balance').textContent.trim();
+        expect(card()).toBe('Loading…');
+        State.set('token_balance', BAL(18_000_000));
+        State.set('user', USER);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(el.querySelector('.wallet-balance .wallet-big').textContent).toBe('$18.00');
+        // The same account told again leaves the page, and an amount picked on it, alone.
+        const drawn = el.firstElementChild;
+        State.set('user', { ...USER });
+        await vi.advanceTimersByTimeAsync(100);
+        expect(el.firstElementChild).toBe(drawn);
+        // The sign-in is over.
+        localStorage.removeItem('nice-auth');
+        State.set('user', null);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(card()).toContain('Sign in');
+      } finally {
+        localStorage.removeItem('nice-auth');
+        WalletView.destroy();
+        State.destroyScoped();
+        vi.useRealTimers();
+      }
     });
 
     it('asks a guest to sign in, and says the free models need no credit', async () => {
@@ -219,6 +254,7 @@ describe('WalletView', () => {
       expect(el.querySelector('#wallet-slider').value).toBe(at(10));
       expect(el.querySelector('#wallet-buy-price').textContent).toBe('$10.00');
       expect(el.querySelector('.wallet-pack.active').dataset.dollars).toBe('10');
+      expect([...el.querySelectorAll('.wallet-pack[aria-pressed="true"]')].map(b => b.dataset.dollars)).toEqual(['10']);
     });
 
     it('buys the slider\'s amount once per click', async () => {
@@ -237,6 +273,8 @@ describe('WalletView', () => {
       const model = el.querySelector('#wallet-task-model');
       const kind = el.querySelector('#wallet-task-kind');
       expect(model.value).toBe('claude-4-6-sonnet');
+      // Drawn as the app's other dropdowns are, not the browser's bare ones.
+      expect([model, kind].map(s => s.className)).toEqual(['filter-select', 'filter-select']);
       // 300 in and 500 out on Sonnet ($4 / $20 per 1M).
       expect(TokenConfig.costMicros('claude-4-6-sonnet', 300, 500)).toBe(11_200);
       expect(el.querySelector('#wallet-task-cost').textContent).toBe('about $0.0112');
@@ -250,6 +288,12 @@ describe('WalletView', () => {
       model.dispatchEvent(new Event('change'));
       expect(el.querySelector('#wallet-task-cost').textContent).toBe('Free');
       expect(el.querySelector('#wallet-task-usd').textContent).toBe('No credit used');
+    });
+
+    it('promises no estimate the chat does not show', async () => {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      const note = el.querySelector('.wallet-task-pick').parentNode.querySelector('.wallet-note').textContent;
+      expect(note).toBe('About, from typical token counts: a reply is charged for what it really uses, thinking included. Code asks before a step over 5¢.');
     });
 
     it('lists every model with its price per 1M tokens, cheapest first', async () => {
@@ -395,9 +439,57 @@ describe('WalletView', () => {
         expect(el.textContent).toContain('GPT-6 Luna');
       });
 
+      it('reads the month once, shows the first answer to come, and never an older one over a newer', async () => {
+        State.destroyScoped();
+        State.set('credit_usage', { tokensIn: 0 });
+        const answers = [];
+        const read = vi.spyOn(WalletView, 'loadSpend').mockImplementation(() => new Promise((res, rej) => answers.push({ res, rej })));
+        const drawn = vi.spyOn(WalletView, 'usageHTML').mockImplementation((s) => `<div class="wallet-usage-list">${s}</div>`);
+        try {
+          const el = await openUsage([]);
+          expect(answers.length).toBe(1);
+          const says = async () => { await tick(); return el.querySelector('#usage-models').textContent; };
+          const more = () => State.set('credit_usage', { tokensIn: answers.length });
+          more(); // the month's total arrives: read again
+          answers[0].res('first');
+          expect(await says()).toBe('first');
+          more();
+          answers[2].res('third');
+          expect(await says()).toBe('third');
+          answers[1].res('second');
+          expect(await says()).toBe('third');
+          more();
+          answers[3].rej(new Error('down'));
+          expect(await says()).toBe('third');
+          more();
+          State.set('user', { id: 'u2' }); // another account: a page and a read of its own
+          expect(answers.length).toBe(6);
+          answers[4].res('of u1');
+          expect(await says()).toBe('Loading usage…');
+          answers[5].res('of u2');
+          expect(await says()).toBe('of u2');
+        } finally { read.mockRestore(); drawn.mockRestore(); }
+      });
+
       it('says so when nothing was spent, or the server says no', async () => {
         expect((await openUsage([])).textContent).toContain('Nothing spent in the last 30 days.');
         expect((await openUsage(null)).textContent).toContain('Could not load your usage.');
+      });
+
+      it('offers to try again when it could not load, and keeps the button for a keyboard', async () => {
+        const el = await openUsage(null);
+        document.body.appendChild(el);
+        const again = () => el.querySelector('#usage-models button');
+        expect(again().textContent).toBe('Try again');
+        again().focus(); again().click();
+        await tick(); await tick();
+        expect(document.activeElement).toBe(again());
+        globalThis.SB.client = fakeLedger(LEDGER);
+        again().click();
+        await tick(); await tick();
+        expect(el.querySelector('.wallet-usage-total').textContent).toBe('$0.0186');
+        expect(again()).toBeNull();
+        el.remove();
       });
 
       it('asks someone signed out to sign in', async () => {
@@ -516,6 +608,22 @@ describe('WalletView', () => {
       }, []);
     });
 
+    it('says one true thing of the balance, for a new account too', async () => {
+      const says = async (rows, bal) => {
+        let out;
+        await withLedger(async (el) => { out = [el.querySelector('#wallet-meter-caption').textContent, el.querySelector('.wallet-balance-pace').textContent]; el.remove(); }, rows, bal);
+        return out;
+      };
+      const used = (micros) => [{ type: 'charge', amount_micros: -micros, model: 'grok-4-3', metadata: {}, created_at: ago(12 * 86400000) }];
+      // Nothing bought and nothing spent: $0.00 says it all.
+      expect(await says([], BAL(0))).toEqual(['', '']);
+      expect(await says([], BAL(5_000_000))).toEqual(['', 'Nothing spent in the last 30 days.']);
+      // Credit bought 12 days ago was not there 30 days ago, and some of it is gone.
+      expect((await says(used(9_620), BAL(25_000_000)))[0]).toBe('99% left, after $0.0096 used in the last 30 days.');
+      expect((await says(used(5_000_000), BAL(5_000_000)))[0]).toBe('50% left, after $5.00 used in the last 30 days.');
+      expect(await says(used(5_000_000), BAL(0))).toEqual(['0% left, after $5.00 used in the last 30 days.', 'All of it is used.']);
+    });
+
     it('tells you how long a buy lasts at your pace, with your own models first', async () => {
       const rows = Array.from({ length: 10 }, (_, i) => ({ type: 'charge', amount_micros: -4_000, model: 'grok-4-3', tokens_in: 100, tokens_out: 300, metadata: {}, created_at: new Date(Date.now() - i * 86400000).toISOString() }));
       await withLedger(async (el) => {
@@ -529,6 +637,18 @@ describe('WalletView', () => {
       }, rows);
     });
 
+    it('counts pictures under their name, and prices no tokens by them', async () => {
+      const charge = (model, i) => ({ type: 'charge', amount_micros: -77_400, model, tokens_in: 20, tokens_out: 1290, metadata: {}, created_at: ago(i * 60000) });
+      const rows = [...Array.from({ length: 6 }, (_, i) => charge(ChatImage.MODEL, i)), charge('grok-4-3', 7)];
+      await withLedger(async (el) => {
+        const items = [...el.querySelectorAll('#wallet-buys .wallet-buys-item')].map(x => x.textContent);
+        expect(items[0]).toMatch(/tokenson Grok 4.7 · about [0-9,]+ replies like yours/);
+        expect(items.join()).not.toMatch(/^0 tokens|,0 tokens|image/i);
+        expect(el.querySelector('#wallet-more-tokens').textContent).toMatch(/more tokens at Grok 4\.7's rate\.$/);
+      }, rows, BAL(5_000_000));
+      expect(WalletView.usageHTML(rows)).toContain('>Gemini 2.5 Flash Image<');
+    });
+
     it('lists purchases and refunds in History, not spend', async () => {
       await withLedger(async (el) => {
         const rows = el.querySelectorAll('#wallet-transactions .wallet-tx-row');
@@ -538,6 +658,43 @@ describe('WalletView', () => {
         expect(el.querySelector('#wallet-transactions').textContent).toContain('Refund');
         expect(el.querySelector('#wallet-transactions').textContent).not.toContain('Sonnet');
       });
+    });
+
+    it('shows the latest 20 in History, and the rest when asked', async () => {
+      const tick = () => new Promise(r => setTimeout(r, 0));
+      const adds = (n) => Array.from({ length: n }, (_, i) => ({ id: 't' + i, type: 'topup', amount_micros: (i + 1) * 1_000_000, metadata: {}, created_at: ago(i * 86400000) }));
+      const rows = adds(75);
+      await withLedger(async (el) => {
+        const shown = () => [...el.querySelectorAll('.wallet-tx-amount')].map(x => x.textContent);
+        const more = () => el.querySelector('.wallet-tx-more');
+        expect(shown()).toHaveLength(20);
+        const real = SB.client;
+        SB.client = { from: () => { throw new Error('offline'); } };
+        more().click();
+        await tick(); await tick();
+        expect(more().textContent).toBe('Could not load. Try again');
+        SB.client = real;
+        // One added since, on another device, moves the rest on by one: none
+        // comes twice, and pressing twice asks once.
+        rows.unshift({ id: 'new', type: 'topup', amount_micros: 1_000, metadata: {}, created_at: ago(-1000) });
+        more().click(); more().click();
+        await tick(); await tick();
+        expect(shown()).toHaveLength(69);
+        expect(new Set(shown()).size).toBe(69);
+        more().focus();
+        more().click();
+        await tick(); await tick();
+        expect(shown().at(-1)).toBe('+$75.00');
+        expect(shown()).toHaveLength(75);
+        expect(more()).toBeNull();
+        // The button that had the keyboard is gone: it goes on from what came.
+        expect(document.activeElement.textContent).toContain('+$70.00');
+        el.remove();
+      }, rows);
+      await withLedger(async (el) => {
+        expect(el.querySelectorAll('.wallet-tx-row')).toHaveLength(20);
+        expect(el.querySelector('.wallet-tx-more')).toBeNull();
+      }, adds(20));
     });
 
     it('shows the offline note when there is no DB client', async () => {

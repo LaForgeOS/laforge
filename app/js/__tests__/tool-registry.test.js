@@ -229,15 +229,35 @@ describe('ToolRegistry', () => {
 
     it('counts a connector tool as a write by the whole words of its name', () => {
       for (const id of ['mcp:github:add_issue_comment', 'mcp:github:merge_pull_request', 'mcp:github:assign_copilot_to_issue',
-        'mcp:linear:setIssueLabel', 'mcp:notion:notion-duplicate-page', 'mcp:sentry:resolveIssue', 'mcp:slack:addReaction']) {
+        'mcp:linear:setIssueLabel', 'mcp:notion:notion-duplicate-page', 'mcp:sentry:resolveIssue', 'mcp:slack:addReaction',
+        'mcp:klaviyo:resend_preview', 'mcp:neon:recreateView', 'mcp:box:overwrite-list', 'mcp:x:unsend_message_list',
+        'mcp:x:revert_list', 'mcp:x:undo_get', 'mcp:x:recoverView', 'mcp:x:get_or_make_list', 'mcp:x:findAndKillSession',
+        'mcp:x:search_and_buy', 'mcp:x:fetch_and_wipe_logs', 'mcp:x:regenerate_view']) {
         expect(ToolRegistry.isSideEffect(id), id).toBe(true);
       }
       // Reads stay reads: a write word inside another word doesn't count,
       // nor does the connector's own name.
       for (const id of ['mcp:github:get_me', 'mcp:github:search_repositories', 'mcp:google-gmail:get_address',
-        'mcp:linear:list_settings', 'mcp:stripe:retrieve_balance', 'mcp:klaviyo:get_profiles']) {
+        'mcp:linear:list_settings', 'mcp:stripe:retrieve_balance', 'mcp:klaviyo:get_profiles', 'mcp:stripe:list_disputes',
+        'mcp:calendly:availability-list_user_availability_schedules', 'mcp:posthog:get_insights', 'mcp:x:getInputSchema', 'mcp:x:list_updates', 'mcp:x:list_follow_ups']) {
         expect(ToolRegistry.isSideEffect(id), id).toBe(false);
       }
+    });
+
+    it('counts a connector tool as a write unless its name or its server says it only reads', () => {
+      const writes = (name, hints) => ToolRegistry.isSideEffect('mcp:x:' + name, hints);
+      for (const name of ['manage_crm_objects', 'd1_database_query', 'transitionJiraIssue', 'finalize_invoice', 'change_item_column_values',
+        'request_copilot_review', 'pause_project', 'label_message', 'toggle_list_visibility']) {
+        expect(writes(name), name).toBe(true);
+      }
+      expect(writes('board_insights')).toBe(true);
+      expect(writes('board_insights', { readOnlyHint: true })).toBe(false);
+      expect(writes('list_things', { readOnlyHint: false })).toBe(true);
+      expect(writes('list_things', { destructiveHint: true })).toBe(true);
+      // A name that says it writes is believed over a server that says it doesn't.
+      expect(writes('delete_things', { readOnlyHint: true })).toBe(true);
+      // La Forge's own tools are known, whatever their names.
+      expect(ToolRegistry.isSideEffect('calculator')).toBe(false);
     });
 
     it('defaults surfaces to agent-only when omitted', () => {
@@ -369,6 +389,18 @@ describe('ToolRegistry', () => {
       expect(body.system.length).toBeGreaterThan(0);
       expect(body).not.toHaveProperty('systemPrompt');
       expect(body).not.toHaveProperty('config');
+    });
+
+    it.each([
+      ['code-gen', { prompt: 'a sum function' }],
+      ['summarize', { text: 'Long text.' }],
+    ])('%s gives the model the words alone, not the whole answer', async (id, input) => {
+      const reply = (data) => { SB.functions = { invoke: vi.fn(async () => ({ data, error: null })) }; return ToolRegistry.get(id).execute(input); };
+      const usage = { input_tokens: 9, output_tokens: 4 };
+      expect(await reply({ content: [{ type: 'text', text: 'one ' }, { type: 'text', text: 'two' }], usage, cost: { charged_micros: 0 } })).toBe('one two');
+      // One that stopped part-way still says so.
+      expect(await reply({ content: [{ type: 'text', text: 'one' }], stop_reason: 'max_tokens', usage })).toBe('one\n\n[Cut off here: it reached the length limit.]');
+      await expect(reply({ content: [], usage })).rejects.toThrow('The model sent back nothing.');
     });
   });
 });

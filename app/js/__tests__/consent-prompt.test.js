@@ -99,10 +99,18 @@ describe('ConsentPrompt.maybeShow', () => {
     expect(localStorage.getItem('nice-consent-prompted')).toBe(ConsentPrompt.VERSION);
   });
 
-  it('renders the prompt for a fresh, un-consented user', async () => {
-    await ConsentPrompt.maybeShow();
+  it('renders the prompt for a fresh, un-consented user, and takes Escape as "Not now"', async () => {
+    const heard = [];
+    const listen = document.addEventListener;
+    document.addEventListener = (name, fn) => { if (name === 'keydown') heard.push(fn); };
+    try { await ConsentPrompt.maybeShow(); } finally { document.addEventListener = listen; }
     expect(createdEls.length).toBe(1);
     expect(createdEls[0].className).toBe('consent-modal-overlay');
+    // Taken: nothing behind the question answers the same key.
+    const key = { key: 'Escape', preventDefault: vi.fn() };
+    heard.forEach(fn => fn(key));
+    expect(key.preventDefault).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('nice-consent-prompted')).toBe(ConsentPrompt.VERSION);
   });
 
   it('does nothing when no user is signed in', async () => {

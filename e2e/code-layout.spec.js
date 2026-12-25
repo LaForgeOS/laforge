@@ -1,4 +1,4 @@
-import { test, expect, setTheme } from './test.js';
+import { test, expect, setTheme, faults, alone } from './test.js';
 import { chromiumOnly } from './devices.js';
 
 // Code runs only in the desktop app, which is Chromium (Electron), in a
@@ -21,9 +21,9 @@ test.beforeEach(async ({ page }) => {
 const ROOT = '/Users/me/project';
 
 /** Opens Code on a folder, with `sessions` already saved for it. */
-async function openCode(page, { width, height, sessions = [], browser = false }) {
+async function openCode(page, { width, height, sessions = [], browser = false, terminal = '' }) {
   await page.setViewportSize({ width, height });
-  await page.addInitScript(({ root, sessions, browser }) => {
+  await page.addInitScript(({ root, sessions, browser, terminal }) => {
     const ws = { root, name: 'project' };
     // The app's browser, as far as a screenshot needs it: a picture big
     // enough to change the thread's height when it arrives.
@@ -34,7 +34,10 @@ async function openCode(page, { width, height, sessions = [], browser = false })
       return { url: 'http://localhost:3000/', title: 'App', width: 800, height: 500, dataUrl: c.toDataURL('image/png') };
     };
     const none = async () => null;
-    window.NiceDesktop = { ...(browser ? { browser: { state: none, place: none, open: none, back: none, forward: none, reload: none, stop: none, onState: () => () => {}, screenshot: shot } } : {}), code: {
+    // A shell that says the same to everyone who opens it.
+    let say = () => {};
+    const shell = { open: async () => { setTimeout(() => say({ id: 1, data: terminal }), 50); return { id: 1 }; }, write: none, resize: none, kill: none, onData: (fn) => { say = fn; return () => {}; }, onExit: () => () => {} };
+    window.NiceDesktop = { ...(terminal ? { terminal: shell } : {}), ...(browser ? { browser: { state: none, place: none, open: none, back: none, forward: none, reload: none, stop: none, onState: () => () => {}, screenshot: shot } } : {}), code: {
       openFolder: async () => ws, openRecent: async () => ws, workspace: async () => ws, recents: async () => [],
       list: async (dir) => ({ path: dir, entries: [{ name: 'README.md', type: 'file' }], truncated: false }),
       read: async (path) => ({ path, content: '# hi', totalLines: 1, startLine: 1, endLine: 1 }),
@@ -44,7 +47,7 @@ async function openCode(page, { width, height, sessions = [], browser = false })
     localStorage.removeItem('nice-code-drafts');
     if (sessions.length) localStorage.setItem('nice-code-sessions', JSON.stringify({ v: 1, folders: { [root]: sessions } }));
     else localStorage.removeItem('nice-code-sessions');
-  }, { root: ROOT, sessions, browser });
+  }, { root: ROOT, sessions, browser, terminal });
   await page.goto('./#/code');
   await page.locator('.code-view #code-input').waitFor({ state: 'visible', timeout: 30000 });
   // The web fonts arrive after the first paint (Utils.useWebFonts) and
@@ -772,6 +775,24 @@ test.describe('Code layout', () => {
     }
   });
 
+  test('axe finds nothing wrong with Code, in the light and the dark La Forge', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCode(page, { width: 1280, height: 800, sessions: [session(1, [...turn(0, 'error'), ...turn(1)])] });
+    const found = [];
+    for (const theme of ['nice', 'nice-dark']) {
+      await setTheme(page, theme);
+      await page.locator('#code-input').waitFor();
+      found.push(...await faults(page, theme));
+      for (const [press, there] of [['#code-session', '#code-session-pop'], ['#code-model .mode-menu-trigger', '#code-model .mode-menu-pop']]) {
+        await page.locator(press).click();
+        await page.locator(there).waitFor();
+        found.push(...await faults(page, `${theme} ${there}`));
+        await page.keyboard.press('Escape');
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
   test('coming back to Code shows the latest message above an open task list', async ({ page }) => {
     const thread = Array.from({ length: 12 }, (_, i) => turn(i)).flat();
     await openCode(page, { width: 1280, height: 800, sessions: [session(1, thread)] });
@@ -788,4 +809,56 @@ test.describe('Code layout', () => {
     await expect(page.locator('#code-thread')).toContainText('Stopping here.');
     await expect.poll(() => fromFoot(page)).toBeLessThanOrEqual(1);
   });
+});
+
+test("no word stands alone in Code's own notes", async ({ page }) => {
+  await openCode(page, { width: 1180, height: 800 });
+  await page.addStyleTag({ content: '.code-thread-empty { max-width:var(--at, 360px) !important; }' });
+  for (const at of [180, 220, 260, 300, 340, 360]) {
+    await page.evaluate((w) => document.documentElement.style.setProperty('--at', w + 'px'), at);
+    expect(await alone(page, '.code-thread-empty'), `${at}px`).toEqual([]);
+  }
+  await page.getByRole('button', { name: /^Permission mode:/ }).click();
+  await expect(page.locator('.mode-menu-note').first()).toBeVisible();
+  expect(await alone(page, '.mode-menu-note')).toEqual([]);
+  await page.keyboard.press('Escape');
+  await page.locator('#code-tab-diff').click();
+  await expect(page.locator('.code-tree-err').first()).toBeVisible();
+  for (const width of [800, 900, 1024, 1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const at of [13, 14, 15]) {
+      await page.evaluate((px) => { document.querySelector('.code-tree-err').style.fontSize = px + 'px'; }, at);
+      expect(await alone(page, '.code-tree-err'), `Diff in a ${width}px window, ${at}px letters`).toEqual([]);
+    }
+  }
+});
+
+// 16-BIT sets the words of a page larger than the terminal's: only the top
+// of every line in it showed.
+test('the terminal shows every line whole in every theme', async ({ page }) => {
+  await openCode(page, { width: 1300, height: 850, terminal: '$ ls -la\r\n\x1b[34mgypsy|jumped\x1b[0m README.md\r\n' + 'x'.repeat(400) + '\r\n$ ' });
+  await page.locator('#code-tab-terminal').click();
+  await expect(page.locator('.xterm-rows')).toContainText('gypsy|jumped');
+  for (const id of await page.evaluate(() => Theme.list().map(t => t.id))) {
+    await setTheme(page, id);
+    if (!(await page.locator('.xterm-rows').isVisible())) await page.locator('#code-tab-terminal').click();
+    // Each line's words inside its row and the panel, lines that don't touch,
+    // and letters as wide as the columns they are counted in.
+    await expect.poll(() => page.evaluate(() => {
+      const panel = document.querySelector('.term-holder').getBoundingClientRect(), screen = document.querySelector('.xterm-screen').getBoundingClientRect();
+      const rows = [...document.querySelectorAll('.xterm-rows > div')].filter(row => row.textContent.trim());
+      const wrong = rows.length > 3 ? [] : ['no lines'];
+      let full = false;
+      for (const row of rows) {
+        const r = row.getBoundingClientRect(), span = row.querySelector('span'), words = document.createRange();
+        words.selectNodeContents(row);
+        const w = words.getBoundingClientRect(), text = row.textContent.trim().slice(0, 12);
+        if (r.top - w.top > 1 || w.bottom - r.bottom > 1) wrong.push('cut: ' + text);
+        if (w.right > panel.right + 1) wrong.push('too wide: ' + text);
+        if (r.height < 1.1 * parseFloat(getComputedStyle(span).fontSize)) wrong.push('touches the next: ' + text);
+        if (/^x+$/.test(text) && !full) { full = true; if (Math.abs(w.width - screen.width) > 4) wrong.push(`${Math.round(w.width)} of ${Math.round(screen.width)} px wide: ` + text); }
+      }
+      return wrong;
+    }), { message: id }).toEqual([]);
+  }
 });

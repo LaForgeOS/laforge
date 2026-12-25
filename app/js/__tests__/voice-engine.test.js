@@ -11,7 +11,8 @@
  *   - speaking or thinking can be interrupted, by hand or by a voice over it,
  *   - errors are reported and the conversation carries on where it can,
  *   - muting and stopping let go of the recognition and the microphone,
- *   - a microphone that cannot be used ends the conversation, said once.
+ *   - a microphone that cannot be used ends the conversation, said once,
+ *   - the Android app is asked for the microphone once, not twice at a time.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -44,7 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   VoiceEngine.stop();
   vi.useRealTimers();
-  delete window.webkitSpeechRecognition; delete window.NiceDesktop; delete globalThis.LocalHearing;
+  delete window.webkitSpeechRecognition; delete window.NiceDesktop; delete globalThis.LocalHearing; delete globalThis.LocalVoice;
   delete globalThis.CoreVoice; delete globalThis.CoreReactor;
 });
 
@@ -187,6 +188,15 @@ describe('a turn', () => {
     expect(again.seen.errors).toEqual(['no-reply']);
   });
 
+  it('passes on why no reply came', async () => {
+    const onError = vi.fn();
+    begin({ ask: vi.fn(async () => ({ error: 'no-reply', detail: "You're offline." })), onError });
+    sr().onresult(said('hello'));
+    vi.advanceTimersByTime(VoiceEngine.SILENCE_MS);
+    await flush();
+    expect(onError).toHaveBeenCalledWith('no-reply', "You're offline.");
+  });
+
   it('passes on why the voice did not play, and still listens again', async () => {
     const { seen } = begin();
     sr().onresult(said('hello'));
@@ -257,7 +267,16 @@ describe('interrupting', () => {
       await flush();
       expect(VoiceEngine.state()).toBe('speaking');
 
+      // The device's own voice is not taken out of what the microphone
+      // hears, as the app's is: it is not taken for the user's.
+      let byDevice = true;
+      globalThis.LocalVoice = { byDevice: () => byDevice };
       loud = 20;            // 20/128 × 5 = 0.78: a voice
+      frame(100);
+      frame(200 + VoiceEngine.BARGE_MS);
+      expect(VoiceEngine.state()).toBe('speaking');
+      byDevice = false;
+
       frame(1000);
       frame(1100);          // a short noise…
       loud = 0;
@@ -433,7 +452,92 @@ describe('stopping', () => {
   });
 });
 
+describe('VoiceEngine in the Android app, which can hold one microphone question', () => {
+  let answer, asked;
+  const raf = globalThis.requestAnimationFrame, caf = globalThis.cancelAnimationFrame;
+  beforeEach(() => {
+    asked = 0;
+    globalThis.NativeApp = { platform: () => 'android' };
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => { asked++; return new Promise((yes, no) => { answer = { yes: () => yes({ getTracks: () => [{ stop() {} }] }), no: (name) => no(Object.assign(new Error('no'), { name })) }; }); } } });
+    window.AudioContext = class { createAnalyser() { return { fftSize: 0, getByteTimeDomainData: (b) => b.fill(128) }; } createMediaStreamSource() { return { connect() {} }; } close() {} };
+    globalThis.requestAnimationFrame = () => 1; globalThis.cancelAnimationFrame = () => {};
+  });
+  afterEach(() => {
+    VoiceEngine.stop();
+    globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf;
+    delete globalThis.NativeApp; delete window.AudioContext; delete navigator.mediaDevices;
+  });
+
+  it('listens once the meter\'s question is answered, and not before', async () => {
+    const { seen } = begin();
+    expect(asked).toBe(1);
+    expect(seen.states).toEqual(['listening']);
+    expect(made).toHaveLength(0);
+    answer.yes(); await flush(); await flush();
+    expect(made).toHaveLength(1);
+    expect(sr().on).toBe(true);
+    // Turned off and on again: the same order.
+    VoiceEngine.setMuted(true);
+    VoiceEngine.setMuted(false);
+    expect(asked).toBe(2);
+    expect(made).toHaveLength(1);
+    answer.yes(); await flush(); await flush();
+    expect(made).toHaveLength(2);
+  });
+
+  it('takes a no for a no, and does not ask again', async () => {
+    const { seen } = begin();
+    answer.no('NotAllowedError'); await flush(); await flush();
+    expect(seen.errors).toEqual(['mic-blocked']);
+    expect(made).toHaveLength(0);
+    expect(VoiceEngine.state()).toBe('off');
+  });
+
+  it('listens without the meter where only the meter cannot be had', async () => {
+    begin();
+    answer.no('NotReadableError'); await flush(); await flush();
+    expect(made).toHaveLength(1);
+  });
+
+  it('starts nothing when it was ended while the question was up', async () => {
+    begin();
+    VoiceEngine.stop();
+    answer.yes(); await flush(); await flush();
+    expect(made).toHaveLength(0);
+  });
+
+  it('asks for both at once elsewhere, as browsers allow', () => {
+    NativeApp.platform = () => 'web';
+    begin();
+    expect(asked).toBe(1);
+    expect(made).toHaveLength(1);
+  });
+});
+
 describe('VoiceEngine.speakable', () => {
+  it('reads a table a row at a time, without the dashes under its headings', () => {
+    const table = '| Day | Task | Time |\n| --- | :---: | ---: |\n| Monday | Outline | 1 hour |\n| Tuesday | **Draft** | 2 hours |';
+    expect(VoiceEngine.speakable('The plan:\n\n' + table + '\n\nThat is all.'))
+      .toBe('The plan: Day, Task, Time. Monday, Outline, 1 hour. Tuesday, Draft, 2 hours. That is all.');
+    expect(VoiceEngine.speakable('Day | Task\n--- | ---\nMonday | Outline')).toBe('Day, Task Monday, Outline');
+    expect(VoiceEngine.speakable('One.\n\n---\n\nTwo -- or so.')).toBe('One. Two -- or so.');
+  });
+
+  it('is quick with a long line of spaces, dashes and bars', () => {
+    const t0 = Date.now();
+    for (const c of [' ', '-', '|', '| ', '-- ', '|--']) VoiceEngine.speakable('x' + c.repeat(60000) + 'x');
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
+  it('names the place where the rest can be read', () => {
+    const long = 'A sentence of some length goes here. '.repeat(60);
+    expect(VoiceEngine.speakable(long, undefined, 'in the chat')).toMatch(/ The rest is in the chat\.$/);
+    expect(VoiceEngine.speakable('See:\n```js\nlet a;\n```', undefined, 'in the chat')).toBe('See: (code, in the chat)');
+    // All of it, however it is marked, and one the reply never closed.
+    expect(VoiceEngine.speakable('See:\n````md\n# App\n```js\nlet a;\n```\n````\nThat is it.')).toBe('See: (code, on screen) That is it.');
+    expect(VoiceEngine.speakable('See:\n~~~js\nlet a;\n~~~\nThen:\n```js\nlet b;')).toBe('See: (code, on screen) Then: (code, on screen)');
+  });
+
   it('turns a written reply into something a voice can say', () => {
     expect(VoiceEngine.speakable('## Status\n\n- **Draft 2** is done\n- See [the doc](https://x.test/a) or https://y.test\n\n```js\nlet a = 1;\n```\nUse `npm test`.'))
       .toBe('Status Draft 2 is done See the doc or a link (code, on screen) Use npm test.');

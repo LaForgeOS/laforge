@@ -77,9 +77,9 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     forgetRecent: (id) => call('code:forget-recent', id),
     revealRecent: (id) => call('code:reveal-recent', id),
     workspace: () => call('code:workspace'),
-    /** Resolves to { content, lineEndings: 'crlf'|'lf'|'mixed', … }; a CRLF file's content comes back with LF. */
+    /** Resolves to { content, version, lineEndings: 'crlf'|'lf'|'mixed', … }; a CRLF file's content comes back with LF. */
     read: (path, opts) => call('code:read', path, opts),
-    /** opts.overwrite replaces an existing file that is not exact UTF-8 text, which is otherwise refused (EENCODING). Over a CRLF file, LF is written as CRLF unless opts.lineEndings is 'keep'. */
+    /** opts.overwrite replaces an existing file that is not exact UTF-8 text, which is otherwise refused (EENCODING). Over a CRLF file, LF is written as CRLF unless opts.lineEndings is 'keep'. opts.seen: the versions the caller knows; a text file in any other is not written over, and { unseen: true } comes back. opts.append adds the text at the end instead. */
     write: (path, content, opts) => call('code:write', path, content, opts),
     edit: (path, oldText, newText, opts) => call('code:edit', path, oldText, newText, opts),
     /** Resolves to { path, entries: [{ name, type }], truncated }. opts.offset: how many entries to skip, to list on where a long folder was cut (truncated says more remain). */
@@ -90,6 +90,10 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     kill: (id) => call('code:kill', id),
     /** Call off a run by its tag before it has an id; it then never starts. */
     cancel: (tag) => call('code:cancel', tag),
+    /** Whether a turn of the agent's is under way: the app asks before it quits in the middle of one. */
+    working: (on) => call('code:working', on),
+    /** Has what the page stored written to disk within two seconds, not when the browser gets to it. */
+    flush: () => call('code:flush'),
     /** Live output of running commands: fn({ id, tag, stream: 'start'|'stdout'|'stderr', data, truncated? }), `tag` as passed to run() as a string of at most 200 characters (or null). Returns an unsubscribe. */
     onRunData: (fn) => {
       const listener = (_e, d) => fn(d);

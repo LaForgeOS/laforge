@@ -8,10 +8,14 @@
  *   - it can ask for the microphone, for voice and dictation,
  *   - Google and GitHub sign-in has its plugin (WebAuth), registered on the
  *     web view, under the name the page calls,
- *   - its version and build number come from the release workflow.
+ *   - its version and build number come from the release workflow,
+ *   - it is told when the connection goes and comes back,
+ *   - it starts dark, with no white behind the page, and starts the page
+ *     again when Android ends it,
+ *   - the README names what its build needs, by the project's own numbers.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -60,6 +64,53 @@ describe('The Android app', () => {
     const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
     expect(main.indexOf('registerPlugin(WebAuthPlugin.class);')).toBeGreaterThan(-1);
     expect(main.indexOf('registerPlugin(WebAuthPlugin.class);')).toBeLessThan(main.indexOf('super.onCreate'));
+  });
+
+  it('has the SaveFile plugin the page saves files with', () => {
+    const plugin = read(`${ANDROID}/src/main/java/com/laforgeos/app/SaveFilePlugin.java`);
+    expect(plugin).toContain('@CapacitorPlugin(name = "SaveFile")');
+    expect(plugin).toMatch(/@PluginMethod\s+public void save\(PluginCall call\)/);
+    expect(plugin).toMatch(/@ActivityCallback\s+private void placed\(PluginCall call, ActivityResult result\)/);
+    expect(plugin).toContain('startActivityForResult(call, saveAs, "placed")');
+    // Its answers are the ones NativeApp.save reads.
+    expect(plugin).toContain('call.reject("The file was not saved.", "CANCELED");');
+    // The file stays out of the state Android keeps while a place is picked:
+    // it ends an app that hands it a picture there.
+    expect(plugin).toMatch(/@Override\s+protected Bundle saveInstanceState\(\) \{\s+return null;/);
+    expect(read('app/js/lib/native-app.js')).toContain("cap.nativePromise('SaveFile', 'save', { name, type, data: await _base64(blob) })");
+    const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
+    expect(main.indexOf('registerPlugin(SaveFilePlugin.class);')).toBeGreaterThan(-1);
+    expect(main.indexOf('registerPlugin(SaveFilePlugin.class);')).toBeLessThan(main.indexOf('super.onCreate'));
+  });
+
+  it('may see whether there is a connection, or the page is never told', () => {
+    expect(read(`${ANDROID}/src/main/AndroidManifest.xml`)).toContain('<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />');
+  });
+
+  it('starts on one dark colour, behind the mark and behind the page', () => {
+    expect(read(`${ANDROID}/src/main/res/values/colors.xml`)).toContain('<color name="start">#080808</color>');
+    const styles = read(`${ANDROID}/src/main/res/values/styles.xml`);
+    const style = (name) => styles.slice(styles.indexOf(`<style name="${name}"`), styles.indexOf('</style>', styles.indexOf(`<style name="${name}"`)));
+    expect(style('AppTheme.NoActionBar')).toContain('<item name="android:windowBackground">@color/start</item>');
+    expect(style('AppTheme.NoActionBarLaunch')).toContain('<item name="windowSplashScreenBackground">@color/start</item>');
+  });
+
+  it('starts the page again when Android ends it, instead of closing', () => {
+    const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
+    expect(main).toContain('bridge.addWebViewListener(new PageLost());');
+    expect(main).toMatch(/onRenderProcessGone\(WebView webView, RenderProcessGoneDetail detail\) \{\s+recreate\(\);\s+return true;/);
+  });
+
+  it('has what its build needs in the README', () => {
+    const readme = read('README.md');
+    const sdk = read('mobile/android/variables.gradle').match(/compileSdkVersion = (\d+)/)[1];
+    const java = read(`${ANDROID}/capacitor.build.gradle`).match(/sourceCompatibility JavaVersion\.VERSION_(\d+)/)[1];
+    const node = JSON.parse(read('mobile/package.json')).engines.node.match(/\d+/)[0];
+    for (const need of ['npm run android', `Android SDK ${sdk}`, `Java ${java}`, `Node ${node}`, '`mobile/`']) expect(readme).toContain(need);
+  });
+
+  it('has none of the template\'s sample tests, one of which asked for another app\'s name', () => {
+    for (const kind of ['test', 'androidTest']) expect(existsSync(resolve(ROOT, ANDROID, 'src', kind, 'java/com/getcapacitor')), kind).toBe(false);
   });
 
   it('takes its version and build number from the release workflow', () => {

@@ -3,7 +3,7 @@
  * Tests retry logic, null-safety, db helpers, auth helpers, and edge functions.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -143,6 +143,28 @@ describe('SB.db() CRUD helpers', () => {
 
     await SB.db('mission_runs').list({ userId: 'abc-123' });
     expect(mockQuery.eq).toHaveBeenCalledWith('user_id', 'abc-123');
+  });
+
+  it("never asks for a connection's keys, whichever way its row is read", async () => {
+    const asked = [];
+    const query = { data: [], error: null, single: async () => ({ data: {}, error: null }) };
+    ['insert', 'update', 'eq', 'order', 'limit'].forEach(m => { query[m] = () => query; });
+    query.select = (columns = '*') => { asked.push(columns); return query; };
+    _mockFrom.mockReturnValue(query);
+    const connections = SB.db('mcp_connections');
+    await connections.list({ userId: 'u1' });
+    await connections.get('c1');
+    await connections.create({ name: 'GitHub' });
+    await connections.update('c1', { status: 'error' });
+    expect(asked).toHaveLength(4);
+    for (const columns of asked) {
+      expect(columns).not.toMatch(/\*|auth_config/);
+      // What the Connectors page and the chat draw from.
+      expect(columns.split(',')).toEqual(expect.arrayContaining(['id', 'name', 'server_url', 'status', 'last_error', 'catalog_id', 'available_tools', 'enabled_tools']));
+    }
+    asked.length = 0;
+    await SB.db('notifications').list();
+    expect(asked).toEqual(['*']);
   });
 });
 
@@ -327,5 +349,129 @@ describe('SB.pkceClient (desktop sign-in in the browser)', () => {
     expect(opts.auth.storageKey).not.toBe('nice-auth');
     // The app's own client keeps its flow: email links and the website are unchanged.
     expect(SB.client).not.toBe(pk);
+  });
+});
+
+// One request the server took and never answered held up everything behind
+// it: no chat went to the account again until the page was reloaded.
+describe('a request nobody answers', () => {
+  const real = globalThis.fetch;
+  let base, ask;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    globalThis.fetch = vi.fn((url, init = {}) => new Promise((_, no) => {
+      if (init.signal) init.signal.addEventListener('abort', () => no(Object.assign(new Error('signal is aborted'), { name: 'AbortError' })));
+    }));
+    loadScriptGlobal('lib/supabase.js');
+    SB.client; // made now, with the app's own options
+    const [url, , opts] = supabase.createClient.mock.calls[0];
+    base = url;
+    ask = (opts.global && opts.global.fetch) || ((...a) => fetch(...a));
+  });
+  afterEach(() => { vi.useRealTimers(); globalThis.fetch = real; });
+  const watch = (path, init) => {
+    let now = 'waiting';
+    ask(base + path, init).then(() => { now = 'answered'; }, (e) => { now = e.name; });
+    return () => now;
+  };
+
+  it('is given up after 20 seconds when it reads and half a minute when it writes, for the tables and the files', async () => {
+    const all = [
+      watch('/rest/v1/chat_schedules?select=*', { method: 'GET' }),
+      watch('/rest/v1/chat_sync_items', { method: 'POST', body: '[{"kind":"chat"}]' }),
+      watch('/storage/v1/object/list/chat-files', { method: 'POST', body: '{"limit":100}' }),
+    ];
+    await vi.advanceTimersByTimeAsync(19000);
+    expect(all.map(f => f())).toEqual(['waiting', 'waiting', 'waiting']);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(all.map(f => f())).toEqual(['AbortError', 'waiting', 'waiting']);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(all.map(f => f())).toEqual(['AbortError', 'AbortError', 'AbortError']);
+  });
+
+  it('gets longer when it sends a lot, which a slow line needs, and still ends', async () => {
+    const chat = watch('/rest/v1/chat_sync_items', { method: 'POST', body: 'x'.repeat(4900000) });
+    const form = new FormData(); form.append('', new Blob(['x'.repeat(4900000)]));
+    const picture = watch('/storage/v1/object/chat-files/u/a.0.json', { method: 'POST', body: form });
+    await vi.advanceTimersByTimeAsync(120000);
+    expect([chat(), picture()]).toEqual(['waiting', 'waiting']);
+    await vi.advanceTimersByTimeAsync(600000);
+    expect([chat(), picture()]).toEqual(['AbortError', 'AbortError']);
+  });
+
+  it('leaves alone what may take long: signing in, and functions, which run models', async () => {
+    const all = [watch('/auth/v1/token?grant_type=password', { method: 'POST', body: '{}' }), watch('/functions/v1/nice-ai', { method: 'POST', body: '{}' })];
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(all.map(f => f())).toEqual(['waiting', 'waiting']);
+  });
+
+  it('stops counting once the answer begins, however long it is to read', async () => {
+    let signal;
+    globalThis.fetch = vi.fn(async (url, init) => { signal = init.signal; return new Response('[]'); });
+    await ask(base + '/rest/v1/chat_sync_items?select=*', { method: 'GET' });
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(signal.aborted).toBe(false);
+  });
+
+  it('ends when its caller ends it, too', async () => {
+    const stop = new AbortController();
+    const one = watch('/rest/v1/chat_schedules', { method: 'GET', signal: stop.signal });
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(one()).toBe('AbortError');
+  });
+});
+
+// Usage and the theme library said "Loading" for as long as the browser was
+// willing to wait: minutes, when the server took a request and never answered.
+describe('a server that does not answer', () => {
+  // The client the app ships, over a network the test holds.
+  const over = (fetched) => {
+    const read = (file) => readFileSync(resolve(__dirname_local, '../..', file), 'utf8');
+    const lib = new Function('fetch', read('vendor/supabase-js-2.119.2.js') + '\n;return supabase;')(fetched);
+    return new Function('supabase', 'fetch', read('js/lib/supabase.js') + read('js/lib/utils.js') + '\n;return { SB, Utils };')(lib, fetched);
+  };
+  const cut = (init, fail) => { if (init && init.signal) init.signal.addEventListener('abort', () => fail(init.signal.reason)); };
+  const never = (url, init) => new Promise((_, fail) => { cut(init, fail); });
+  // The headers come at once; the rows take a slow line half a minute.
+  const slow = async (url, init) => ({
+    ok: true, status: 200, statusText: '', headers: new Headers({ 'content-type': 'application/json' }),
+    text: () => new Promise((done, fail) => { setTimeout(() => done('[{"id":"1"}]'), 30000); cut(init, fail); }),
+  });
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('ends a read after 20 seconds and says why, a write after 30, but not a read that is coming in', async () => {
+    const fetched = vi.fn(never);
+    const { SB, Utils } = over(fetched);
+    let said = null, library = null, wrote = null, rows = null;
+    SB.db('credit_transactions').list().catch((e) => { said = Utils.plainError(e); });
+    SB.client.rpc('library_themes_page', { p_query: '' }).then(({ error }) => { library = Utils.plainError(error); });
+    SB.db('chats').create({ id: '1' }).then(() => { wrote = 'done'; }, () => { wrote = 'failed'; });
+    over(slow).SB.db('chats').list().then((r) => { rows = r; });
+    await vi.advanceTimersByTimeAsync(19000);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(said).toBe("Couldn't reach La Forge. Check your connection and try again.");
+    expect(library).toBe(said);
+    expect(wrote).toBeNull();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(rows).toEqual([{ id: '1' }]);
+    // Each was asked once: a write may have been done all the same.
+    expect(wrote).toBe('failed');
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
+  // The platform ends a call that says nothing for 150 seconds itself, with
+  // an answer. Past that the line is dead, and a chat said "Thinking…" on it.
+  it('ends a function call once the platform must have, and no sooner', async () => {
+    const { SB, Utils } = over(vi.fn(never));
+    let said = null;
+    SB.functions.invoke('nice-ai', { body: {} }).then(({ error }) => { said = Utils.plainError(error); });
+    await vi.advanceTimersByTimeAsync(155000);
+    expect(said).toBeNull();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(said).toBe("Couldn't reach La Forge. Check your connection and try again.");
   });
 });

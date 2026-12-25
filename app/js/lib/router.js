@@ -11,6 +11,7 @@
  * @property {function(): Object.<string,string>} query — Parse query params from window.location.search
  * @property {function(): Object.<string,string>} hashQuery — Parse query params after the hash path
  * @property {function(HTMLElement): void} init — Start the router, rendering into the given container element
+ * @property {function(): void} focusPage — Put the keyboard on the page as a whole
  * @property {function(): ?Object} drawn — The view the router has drawn (null while a swap is on its way)
  */
 
@@ -43,7 +44,7 @@ const Router = (() => {
     const raw = window.location.hash.replace(/^#/, '') || '/';
     // A sign-in callback (#access_token=…, or #error_description=… when the
     // provider refuses) isn't a route: Supabase reads the fragment and clears
-    // it. Show home meanwhile, so no Page Not Found prints the tokens.
+    // it. Show home meanwhile, so no Page not found prints the tokens.
     if (/(?:^|[#&/])(?:access_token|error_description)=/.test(raw)) return '/';
     return raw.split('?')[0] || '/';
   }
@@ -99,9 +100,9 @@ const Router = (() => {
   // A path with no view gets this page, through the same steps as a view.
   function _notFound(p) {
     return {
-      title: 'Page Not Found',
+      title: 'Page not found',
       render: (el) => {
-        el.innerHTML = `<div class="app-empty"><h2>Page Not Found</h2>`
+        el.innerHTML = `<div class="app-empty"><h2>Page not found</h2>`
           + `<p>There is no page at <code>${Utils.esc(p)}</code>. The link may be old or mistyped.</p>`
           + `<div class="app-empty-acts"><a href="#/" class="btn btn-primary btn-sm">New chat</a></div></div>`;
       },
@@ -110,8 +111,38 @@ const Router = (() => {
 
   let _swapTimer = 0; // the animated swap still waiting to draw the last route
 
-  /* Render the matched view (or the not-found page) */
-  function _render() {
+  /* Where the keyboard is on the page, as a call that puts it back once the
+     page is drawn again: the control with that id, and the cursor in it. */
+  function _place() {
+    const on = document.activeElement;
+    if (!on || !on.id || !_el.contains(on)) return () => {};
+    const { id, selectionStart: from, selectionEnd: to } = on;
+    return () => {
+      const now = document.activeElement === document.body && document.getElementById(id);
+      if (!now) return;
+      now.focus({ preventScroll: true });
+      if (typeof from === 'number' && now.setSelectionRange) now.setSelectionRange(from, to);
+    };
+  }
+
+  /* What the open page is called, in the tab, the browser's history and for
+     a screen reader. A view whose pages have names of their own (a chat's)
+     gives them in nameOf(params), and calls retitle when one changes. */
+  let _params = {};
+  const _nameOf = (view) => (view.nameOf && view.nameOf(_params)) || view.title || 'La Forge';
+  function _entitle(name) {
+    const srTitle = document.getElementById('app-page-title');
+    if (srTitle && srTitle.textContent !== name) srTitle.textContent = name;
+    const tab = `${name} — La Forge`;
+    if (document.title !== tab) document.title = tab;
+  }
+  function retitle() {
+    if (_currentView) _entitle(_nameOf(_currentView));
+  }
+
+  /* Render the matched view (or the not-found page). `again` is the page
+     that is up drawn once more. */
+  function _render(again) {
     const p = path();
     const match = _match(p);
     const view = match ? match.view : _notFound(p);
@@ -135,23 +166,22 @@ const Router = (() => {
       State.destroyScoped();
     }
 
-    // The screen-reader title (nice.js and Favorites read it on hashchange)
-    // changes now; the visible header changes with the view (_drawHead).
-    const title = view.title || 'La Forge';
-    const srTitle = document.getElementById('app-page-title');
-    if (srTitle) srTitle.textContent = title;
-    document.title = `${title} — La Forge`;
+    // The tab and the screen-reader title change now; the visible header
+    // changes with the view (_drawHead).
+    _params = params;
+    const title = _nameOf(view);
+    _entitle(title);
 
-    // Announce route change to screen readers
+    // Announce route change to screen readers: a page drawn again is none.
     const announcer = document.getElementById('sr-announcer');
-    if (announcer) announcer.textContent = 'Navigated to ' + title;
+    if (announcer && !again) announcer.textContent = 'Navigated to ' + title;
 
     // Update active states in sidebar + tab bar
     _updateNav(p);
 
-    // Audit log: record navigation
+    // Audit log: record navigation, without the name of a chat
     if (typeof AuditLog !== 'undefined') {
-      AuditLog.log('navigation', { path: p, description: 'Navigated to ' + title });
+      AuditLog.log('navigation', { path: Utils.loggedPath('#' + p), description: 'Navigated to ' + (view.title || 'La Forge') });
     }
 
     // Render new view with error boundary + transition
@@ -164,22 +194,24 @@ const Router = (() => {
 
     if (reducedMotion || !hasContent || !match) {
       // Instant swap (first render, reduced motion, or the not-found page)
+      const back = again ? _place() : null;
       _el.innerHTML = '';
       _el.scrollTop = 0;
       _currentView = view;
-      _drawHead(view, title);
-      _draw(view, params, p);
+      _drawHead(view);
+      _draw(view, params, p, back);
     } else {
       // Animated transition
       _el.classList.add('view-exit');
       _swapTimer = setTimeout(() => {
         _swapTimer = 0;
+        const back = again ? _place() : null;
         _el.innerHTML = '';
         _el.scrollTop = 0;
         _el.classList.remove('view-exit');
         _currentView = view;
-        _drawHead(view, title);
-        _draw(view, params, p);
+        _drawHead(view);
+        _draw(view, params, p, back);
         requestAnimationFrame(() => {
           _el.classList.add('view-enter');
           setTimeout(() => _el.classList.remove('view-enter'), 200);
@@ -192,14 +224,15 @@ const Router = (() => {
      that hands back a promise which fails later (Credit's render is
      async: its failure went unhandled and left a blank page), as long as
      its page is still the one showing. */
-  function _draw(view, params, p) {
+  function _draw(view, params, p, back) {
     const fail = (err) => {
       console.error('[NICE] View render error on %s:', p, err);
       if (_currentView === view) _showError(p, err);
     };
     try {
       const out = view.render ? view.render(_el, params) : null;
-      if (out && typeof out.then === 'function') out.then(null, fail);
+      if (out && typeof out.then === 'function') out.then(back, fail);
+      if (back) back();
     } catch (err) {
       fail(err);
     }
@@ -208,11 +241,11 @@ const Router = (() => {
   /* The page's header row: its name, and an empty actions slot the view
      fills (headActions). Drawn with the view, not before it, so the old
      page keeps its header while it fades out. */
-  function _drawHead(view, title) {
+  function _drawHead(view) {
     const head = document.getElementById('app-page-head');
     if (head) head.hidden = !!view.ownHead;
     const titleEl = document.getElementById('app-page-head-title');
-    if (titleEl) titleEl.textContent = title;
+    if (titleEl) titleEl.textContent = view.title || 'La Forge';
     document.getElementById('app-page-actions')?.replaceChildren();
   }
 
@@ -240,7 +273,7 @@ const Router = (() => {
           message: ('View render error: ' + (err.message || err)).slice(0, 500),
           source: 'router._renderError',
           stack: (err.stack || '').slice(0, 2000),
-          url: location.href.slice(0, 200),
+          url: location.origin + location.pathname + '#' + Utils.loggedPath(),
           user_agent: navigator.userAgent.slice(0, 200),
         }).catch(() => {});
       }
@@ -308,17 +341,26 @@ const Router = (() => {
   /* Re-render the current view (e.g. after a theme change so any
      theme-specific DOM the previous view rendered gets rebuilt fresh). */
   function refresh() {
-    if (_el) _render();
+    if (_el) _render(true);
+  }
+
+  /* The keyboard on the page as a whole, so Tab goes on to its first
+     control: for the skip link, a page picked in the sidebar, or a control
+     that goes when it is pressed. */
+  function focusPage() {
+    if (!_el) return;
+    if (!_el.hasAttribute('tabindex')) _el.setAttribute('tabindex', '-1');
+    _el.focus({ preventScroll: true });
   }
 
   /* Start listening */
   function init(containerEl) {
     _el = containerEl;
-    window.addEventListener('hashchange', _render);
+    window.addEventListener('hashchange', () => _render());
     // path() normalizes empty hash to '/', so we don't force '#/' onto the URL
     // on first load — that was cosmetically polluting the address bar.
     _render();
   }
 
-  return { on, navigate, path, query, hashQuery, init, refresh, syncNav, drawn, headActions };
+  return { on, navigate, path, query, hashQuery, init, refresh, retitle, focusPage, syncNav, drawn, headActions };
 })();

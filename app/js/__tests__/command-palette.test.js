@@ -109,6 +109,20 @@ describe('CommandPalette NICE chats and projects', () => {
     expect(results.slice(0, 2).map(r => r.path)).toEqual(['/chat/c1', '/chat/c2']);
   });
 
+  it('opens what is picked on Enter, but not on the Enter that takes a Japanese word', () => {
+    CommandPalette.init();
+    CommandPalette.open();
+    const went = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+    const press = (init) => document.getElementById('cmd-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
+    try {
+      press({ isComposing: true });
+      press({ keyCode: 229 });
+      expect(went).not.toHaveBeenCalled();
+      press({});
+      expect(went).toHaveBeenCalled();
+    } finally { went.mockRestore(); }
+  });
+
   it('escapes a project name shown beside its chat', () => {
     CommandPalette.init();
     CommandPalette._search('pricing');
@@ -216,5 +230,101 @@ describe('CommandPalette command ranking', () => {
   it('still matches scattered letters in a name', () => {
     expect(labels('stg')).toContain('Settings');
     expect(labels('thed')).toContain('Theme Editor');
+  });
+});
+
+// On a phone it covers the screen and there is no Esc key: without this
+// button the only way out was to open something.
+describe('Its Close button', () => {
+  it('shuts it', () => {
+    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
+    const el = [...document.querySelectorAll('.cmd-palette')].pop();
+    CommandPalette.open();
+    const shut = [...el.querySelectorAll('.cmd-palette-box button')].find(b => /close/i.test(b.getAttribute('aria-label') || ''));
+    expect(shut).toBeTruthy();
+    shut.click();
+    expect(el.classList.contains('open')).toBe(false);
+  });
+});
+
+describe('Escape in it', () => {
+  it('shuts it, but not when it only drops a half-made Japanese word', () => {
+    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
+    const el = [...document.querySelectorAll('.cmd-palette')].pop();
+    CommandPalette.open();
+    const press = (init) => el.querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }));
+    press({ isComposing: true });
+    press({ keyCode: 229 });
+    expect(el.classList.contains('open')).toBe(true);
+    press({});
+    expect(el.classList.contains('open')).toBe(false);
+  });
+});
+
+describe('Another page under an open search', () => {
+  it('shuts it', () => {
+    if (!document.querySelector('.cmd-palette')) CommandPalette.init();
+    const el = [...document.querySelectorAll('.cmd-palette')].pop();
+    CommandPalette.open();
+    expect(el.classList.contains('open')).toBe(true);
+    const here = location.hash;
+    location.hash = '#/usage';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    history.replaceState(null, '', here || '#');
+    expect(el.classList.contains('open')).toBe(false);
+  });
+});
+
+// The arrows moved a color and nothing else: a screen reader heard nothing,
+// and from the ninth result on the chosen one was below the edge.
+describe('CommandPalette by keyboard', () => {
+  const box = () => document.getElementById('cmd-input');
+  const press = (k) => box().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const chosen = () => {
+    const rows = [...document.querySelectorAll('#cmd-results [role="option"]')];
+    const row = document.getElementById(box().getAttribute('aria-activedescendant') || 'none');
+    expect(rows.filter(r => r.getAttribute('aria-selected') === 'true')).toEqual(row ? [row] : []);
+    return rows.indexOf(row);
+  };
+  let seen, real;
+  beforeEach(() => {
+    State._reset();
+    globalThis.ChatStore = { projects: () => [], chats: () => [], messages: () => [] };
+    CommandPalette.init();
+    real = Element.prototype.scrollIntoView;
+    seen = [];
+    Element.prototype.scrollIntoView = function (o) { seen.push([this.id, o]); };
+    CommandPalette._search('');
+  });
+  afterEach(() => { Element.prototype.scrollIntoView = real; });
+
+  it('says which result Enter runs, and keeps it in sight', () => {
+    const n = document.querySelectorAll('#cmd-results .cmd-result').length;
+    expect(n).toBeGreaterThan(9);
+    expect(box().getAttribute('role')).toBe('combobox');
+    expect(document.getElementById(box().getAttribute('aria-controls')).getAttribute('role')).toBe('listbox');
+    expect(box().getAttribute('aria-expanded')).toBe('true');
+    expect(chosen()).toBe(0);
+    for (let i = 1; i < 10; i++) { press('ArrowDown'); expect(chosen()).toBe(i); }
+    const row = document.querySelector('.cmd-result.selected');
+    expect(seen.at(-1)).toEqual([row.id, { block: 'nearest' }]);
+    for (let i = 0; i < 10; i++) press('ArrowUp');
+    expect(chosen()).toBe(n - 1);
+  });
+
+  it('says when nothing was found, and goes on working after', () => {
+    const says = document.querySelector('#cmd-palette [role="status"]');
+    expect(says.textContent).toBe('');
+    CommandPalette._search('zzzzqqq');
+    expect(says.isConnected).toBe(true);
+    expect(says.textContent).toBe('No results found');
+    expect(box().getAttribute('aria-expanded')).toBe('false');
+    expect(chosen()).toBe(-1);
+    press('ArrowDown');
+    press('ArrowUp');
+    press('Enter');
+    CommandPalette._search('');
+    expect(says.textContent).toBe('');
+    expect(chosen()).toBe(0);
   });
 });

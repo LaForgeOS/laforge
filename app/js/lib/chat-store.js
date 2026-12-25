@@ -36,6 +36,9 @@ const ChatStore = (() => {
   // a reload would lose, and tells one stretch from the next by it.
   let _unsaved = 0;
   let _stretches = 0;
+  // A record that is there but can't be read: { key, raw }, or, when a newer
+  // La Forge wrote it (another tab's, after an update), { key, newer: true }.
+  let _unread = null;
 
   function _userId() {
     const user = typeof State !== 'undefined' ? State.get('user') : null;
@@ -44,18 +47,23 @@ const ChatStore = (() => {
 
   function _key() { return Utils.KEYS.chats(_userId()); }
 
-  function _empty() { return { v: VERSION, projects: [], chats: [], messages: {} }; }
+  // `born` names this list. ChatSync tells by it a list that began again
+  // from one whose chats the user deleted.
+  function _empty() { return { v: VERSION, born: _id(), projects: [], chats: [], messages: {} }; }
 
   function _read() {
     const key = _key();
     if (_cache && _cacheKey === key) return _cache;
-    let data = null;
-    try { data = JSON.parse(localStorage.getItem(key) || 'null'); } catch { data = null; }
+    let raw = null, data = null, say = null;
+    try { raw = localStorage.getItem(key); data = JSON.parse(raw || 'null'); } catch { data = null; }
     // Read from storage: whatever was held unsaved is gone from this tab.
     _unsaved = 0;
     if (!data || data.v !== VERSION || !Array.isArray(data.projects) || !Array.isArray(data.chats) || typeof data.messages !== 'object' || !data.messages) {
+      const known = _unread && _unread.key === key;
+      _unread = raw && raw !== 'null' ? { key, ...(data && data.v > VERSION ? { newer: true } : { raw }) } : null;
+      say = _unread && !known ? _unread : null;
       data = _empty();
-    }
+    } else _unread = null;
     // Temporary chats live only in this tab's memory: back in from the
     // record held before, the same account's.
     if (_held && _heldKey === key) {
@@ -67,6 +75,7 @@ const ChatStore = (() => {
     }
     _cache = _held = data;
     _cacheKey = _heldKey = key;
+    if (say) _sayUnread(say);
     return data;
   }
 
@@ -82,22 +91,96 @@ const ChatStore = (() => {
     return { ...data, chats, messages };
   }
 
-  function _write(data, change) {
+  const _syncing = () => typeof ChatSync !== 'undefined' && typeof ChatSync.enabled === 'function' && ChatSync.enabled();
+  const _tell = (n) => (typeof Notify !== 'undefined' ? Notify.send({ persistent: true, type: 'error', ...n }) : null);
+  let _closeFull = null; // closes the notice that the chats are not saved
+
+  function _sayUnread(u) {
+    if (u.newer) _tell({ title: 'La Forge was updated', message: 'Reload this window to see your chats.', actionLabel: 'Reload', undo: () => window.location.reload() });
+    else if (_syncing()) _tell({ title: 'Chats could not be read', message: `The copy in this ${Utils.here()} is damaged. Getting them back from your account.` });
+    else _tell({ title: 'Chats could not be read', message: `The copy in this ${Utils.here()} is damaged. It is kept, and new chats start a new list.` });
+  }
+
+  // The list was damaged, and its copy is all there is of it: what its
+  // chats use (FileStore) must not be tidied away as no longer needed.
+  function damaged() {
+    _read();
+    return !!_unread || localStorage.getItem(_key() + '-damaged') !== null;
+  }
+
+  // A damaged record is kept under a name of its own before a new list
+  // takes its place. Not when there is no room for it: the new one matters
+  // more then.
+  function _putAside(key) {
+    if (!_unread || _unread.key !== key || !_unread.raw) return;
+    const { raw } = _unread;
+    _unread = null;
     try {
-      localStorage.setItem(_key(), JSON.stringify(_persisted(data)));
+      localStorage.removeItem(key);
+      // Of two, the one that holds more.
+      if ((localStorage.getItem(key + '-damaged') || '').length < raw.length) localStorage.setItem(key + '-damaged', raw);
+    } catch { /* no room */ }
+  }
+
+  // False when storage has no room, even without what La Forge can do
+  // without (Utils.makeRoom).
+  function _save(key, text) {
+    try { localStorage.setItem(key, text); return true; } catch { /* full */ }
+    try { if (Utils.makeRoom()) { localStorage.setItem(key, text); return true; } } catch { /* still full */ }
+    return false;
+  }
+
+  function _write(data, change) {
+    const key = _key();
+    // A newer La Forge's chats are never written over by an older one.
+    const newer = !!_unread && _unread.key === key && !!_unread.newer;
+    if (!newer) _putAside(key);
+    if (!newer && _save(key, JSON.stringify(_persisted(data)))) {
       _unsaved = 0;
-    } catch (e) {
-      // Storage full: the change stays in memory for this visit, and the
-      // user hears that it will not survive a reload.
-      if (!_unsaved) _unsaved = ++_stretches;
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Chats not saved', message: 'This browser is out of storage, so recent chats will be gone after a reload.', type: 'error' });
-      }
+      if (_closeFull) { _closeFull(); _closeFull = null; }
+      Utils.toDisk();
+    }
+    // The change stays in memory for this visit, and the user hears that it
+    // will not survive a reload: once, in a notice that stays.
+    else if (!_unsaved) {
+      _unsaved = ++_stretches;
+      if (!newer) _sayFull();
     }
     _cache = _held = data;
-    _cacheKey = _heldKey = _key();
+    _cacheKey = _heldKey = key;
     _emit(change);
   }
+
+  // What to do about a full storage. Sync chats is for an account.
+  const _way = () => (_userId()
+    ? { text: 'Delete some old ones, or turn on Sync chats to keep them in your account.', actionLabel: 'Open Settings', undo: () => { if (typeof Router !== 'undefined') Router.navigate('#/settings'); } }
+    : { text: 'Delete some old ones to make room.' });
+  function _sayFull() {
+    if (_syncing()) { _closeFull = _tell({ title: 'No room for all your chats', message: `This ${Utils.here()} is out of storage, so your newest chats are kept in your account only. Delete some old ones to make room.` }); return; }
+    const { text, ...way } = _way();
+    _closeFull = _tell({ title: 'Chats not saved', message: `This ${Utils.here()} is out of storage, so new chats will be gone after a reload. ${text}`, ...way });
+  }
+
+  // Before that happens: once a week while there is little room left.
+  const LITTLE_ROOM = 500000; // characters, about a tenth of the storage (a fifth on an iPhone)
+  const SAY_AGAIN = 7 * 24 * 60 * 60 * 1000;
+  function _sayNearlyFull() {
+    const data = _read();
+    if (_syncing() || _unsaved || Date.now() - (Date.parse(data.room_said || '') || 0) < SAY_AGAIN) return;
+    if ((localStorage.getItem(_key()) || '').length < LITTLE_ROOM || Utils.hasRoom(LITTLE_ROOM)) return;
+    data.room_said = _now();
+    _write(data, { type: 'room' });
+    const { text, ...way } = _way();
+    _tell({ title: 'Chats are almost out of room', message: `This ${Utils.here()} can keep only a few more. ${text}`, type: 'warning', ...way });
+  }
+
+  /** The name of this tab's list of chats (see _empty), '' for one made
+      before lists had names. */
+  function born() { return _read().born || ''; }
+
+  /** The signed-in account's chats as storage would keep them: what this
+      tab holds, saved or not (DataIO's export). */
+  function exportRecord() { return JSON.stringify(_persisted(_read())); }
 
   /** 0 when storage holds this tab's chats; otherwise the number of the
       stretch of changes it could not save (storage full). */
@@ -113,7 +196,29 @@ const ChatStore = (() => {
   }
 
   const _now = () => new Date().toISOString();
-  const _clean = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
+  // Never through the middle of a character: an emoji is two, and the
+  // account can't keep half of one (ChatSync).
+  const _cut = (s, max) => s.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
+  const _clean = (s, max) => _cut(String(s == null ? '' : s).replace(/\s+/g, ' ').trim(), max);
+  // A title made from a message: one too long ends at a word, with "…".
+  const _short = (s, max = TITLE_MAX) => {
+    const whole = _clean(s);
+    if (whole.length <= max) return whole;
+    const at = whole.lastIndexOf(' ', max - 1);
+    return (at > max / 2 ? whole.slice(0, at) : _cut(whole, max - 1)).replace(/[\s.,;:!?–—-]+$/, '') + '…';
+  };
+  // When the user set a detail of a chat or project. Changed on two devices
+  // at once, each detail then comes from the one that set it last (ChatSync).
+  const _set = (x, detail) => { x.set_at = { ...(x.set_at || {}), [detail]: _now() }; };
+  // So does what was taken out, a chat's messages or a project's files:
+  // another device's copy still has them. The latest GONE_MAX of each.
+  const GONE_MAX = 100;
+  function _noteGone(x, list) {
+    if (!x || !list.length || !_syncing()) return;
+    list.forEach(y => _set(x, 'gone:' + y.id));
+    const marks = Object.keys(x.set_at).filter(k => k.startsWith('gone:')).sort((a, b) => String(x.set_at[a]).localeCompare(String(x.set_at[b])));
+    marks.slice(0, -GONE_MAX).forEach(k => { delete x.set_at[k]; });
+  }
   const _byRecent = (a, b) => String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at));
 
   /* ── Projects ── */
@@ -138,6 +243,7 @@ const ChatStore = (() => {
     const clean = _clean(name, NAME_MAX);
     if (!p || !clean || clean === p.name) return p || null;
     p.name = clean;
+    _set(p, 'name');
     _write(data, { type: 'project', id });
     return p;
   }
@@ -149,9 +255,11 @@ const ChatStore = (() => {
     const data = _read();
     const p = data.projects.find(x => x.id === id);
     if (!p) return null;
-    const clean = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, INSTRUCTIONS_MAX);
-    if (clean === (p.instructions || '')) return p;
-    if (clean) p.instructions = clean; else delete p.instructions;
+    const clean = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    const kept = _cut(clean, INSTRUCTIONS_MAX);
+    if (kept === (p.instructions || '')) return p;
+    if (kept) p.instructions = kept; else delete p.instructions;
+    _set(p, 'instructions');
     _write(data, { type: 'project', id });
     return p;
   }
@@ -175,6 +283,7 @@ const ChatStore = (() => {
     if (files.length >= PROJECT_FILES_MAX) return { error: 'count' };
     if (projectFilesChars({ files }) + text.length > PROJECT_FILES_CHARS) return { error: 'size' };
     const f = { id: _id(), name, text, added_at: _now() };
+    _noteGone(p, (p.files || []).filter(x => !files.includes(x)));
     p.files = [...files, f];
     _write(data, { type: 'project', id });
     return { file: f };
@@ -193,6 +302,7 @@ const ChatStore = (() => {
     if (files.length >= PROJECT_FILES_MAX) return { error: 'count' };
     if (files.filter(isProjectMedia).length >= PROJECT_MEDIA_MAX) return { error: 'media' };
     const f = { id: _id(), name, kind, size: Math.max(0, Math.floor(Number(file.size) || 0)), added_at: _now() };
+    _noteGone(p, (p.files || []).filter(x => !files.includes(x)));
     p.files = [...files, f];
     _write(data, { type: 'project', id });
     return { file: f };
@@ -202,6 +312,7 @@ const ChatStore = (() => {
     const data = _read();
     const p = data.projects.find(x => x.id === id);
     if (!p || !(p.files || []).some(f => f.id === fileId)) return false;
+    _noteGone(p, p.files.filter(f => f.id === fileId));
     p.files = p.files.filter(f => f.id !== fileId);
     if (!p.files.length) delete p.files;
     _write(data, { type: 'project', id });
@@ -214,9 +325,9 @@ const ChatStore = (() => {
     if (!data.projects.some(p => p.id === id)) return false;
     data.projects = data.projects.filter(p => p.id !== id);
     const gone = data.chats.filter(c => c.project_id === id).map(c => c.id);
+    _dropDraftsOf([id, ...gone], data);
     gone.forEach(cid => { delete data.messages[cid]; });
     data.chats = data.chats.filter(c => c.project_id !== id);
-    _dropDraftsOf(gone);
     _write(data, { type: 'project', id, deleted: true });
     return true;
   }
@@ -360,6 +471,7 @@ const ChatStore = (() => {
     const x = list.find(y => y.id === id);
     if (!x || x.temporary || !!x.archived_at === !!on) return false;
     if (on) x.archived_at = _now(); else delete x.archived_at;
+    _set(x, 'archived_at');
     _write(data, { type: kind, id, archived: !!on });
     return true;
   }
@@ -412,6 +524,7 @@ const ChatStore = (() => {
     const clean = _clean(title, TITLE_MAX);
     if (!c || !clean || clean === c.title) return c || null;
     c.title = clean;
+    _set(c, 'title');
     _write(data, { type: 'chat', id });
     return c;
   }
@@ -421,6 +534,7 @@ const ChatStore = (() => {
     const c = data.chats.find(x => x.id === id);
     if (!c || !model || c.model === model) return c || null;
     c.model = model;
+    _set(c, 'model');
     _write(data, { type: 'chat', id });
     return c;
   }
@@ -433,6 +547,7 @@ const ChatStore = (() => {
     const next = level || null;
     if (!c || (c.effort || null) === next) return c || null;
     if (next) c.effort = next; else delete c.effort;
+    _set(c, 'effort');
     _write(data, { type: 'chat', id });
     return c;
   }
@@ -443,6 +558,7 @@ const ChatStore = (() => {
     const c = data.chats.find(x => x.id === id);
     if (!c || !!c.browse === !!on) return c || null;
     if (on) c.browse = true; else delete c.browse;
+    _set(c, 'browse');
     _write(data, { type: 'chat', id });
     return c;
   }
@@ -454,6 +570,7 @@ const ChatStore = (() => {
     const c = data.chats.find(x => x.id === id);
     if (!c || !!c.research === !!on) return c || null;
     if (on) c.research = true; else delete c.research;
+    _set(c, 'research');
     _write(data, { type: 'chat', id });
     return c;
   }
@@ -465,6 +582,7 @@ const ChatStore = (() => {
     const c = data.chats.find(x => x.id === id);
     if (!c || !!c.image === !!on) return c || null;
     if (on) c.image = true; else delete c.image;
+    _set(c, 'image');
     _write(data, { type: 'chat', id });
     return c;
   }
@@ -480,6 +598,7 @@ const ChatStore = (() => {
     const was = Array.isArray(c.connectors) ? c.connectors : [];
     if (next.length === was.length && next.every((x, i) => x === was[i])) return c;
     if (next.length) c.connectors = next; else delete c.connectors;
+    _set(c, 'connectors');
     _write(data, { type: 'chat', id });
     return c;
   }
@@ -492,6 +611,7 @@ const ChatStore = (() => {
     const pid = projectId && data.projects.some(p => p.id === projectId) ? projectId : null;
     if (c.project_id === pid) return c;
     c.project_id = pid;
+    _set(c, 'project_id');
     _write(data, { type: 'chat', id, moved: true });
     return c;
   }
@@ -509,7 +629,8 @@ const ChatStore = (() => {
     const c = data.chats.find(x => x.id === id);
     if (!c || c.temporary) return null;
     const now = _now();
-    const title = c.title ? _clean(c.title + ' (fork)', TITLE_MAX) : '';
+    const copy = ' (fork)';
+    const title = c.title ? _short(c.title, TITLE_MAX - copy.length) + copy : '';
     const f = { id: _id(), project_id: c.project_id || null, title, model: c.model || null, created_at: now, updated_at: now, ...(c.browse ? { browse: true } : {}), ...(c.research ? { research: true } : {}), ...(c.image ? { image: true } : {}), ...(c.effort ? { effort: c.effort } : {}), ...(Array.isArray(c.connectors) && c.connectors.length ? { connectors: c.connectors.slice() } : {}) };
     data.chats.push(f);
     const pairs = [];
@@ -534,8 +655,8 @@ const ChatStore = (() => {
     const data = _read();
     if (!data.chats.some(c => c.id === id)) return false;
     data.chats = data.chats.filter(c => c.id !== id);
+    _dropDraftsOf([id], data);
     delete data.messages[id];
-    _dropDraftsOf([id]);
     _write(data, { type: 'chat', id, deleted: true });
     return true;
   }
@@ -563,7 +684,7 @@ const ChatStore = (() => {
         : {}),
     };
     (data.messages[chatId] = data.messages[chatId] || []).push(m);
-    if (m.role === 'user' && !c.title) c.title = _clean(m.text || (m.files && m.files[0].name), TITLE_MAX);
+    if (m.role === 'user' && !c.title) c.title = _short(m.text || (m.files && m.files[0].name));
     c.updated_at = m.created_at;
     _write(data, { type: 'message', chatId, id: m.id });
     return m;
@@ -575,8 +696,8 @@ const ChatStore = (() => {
     kind: String((s && s.kind) || 'other').slice(0, 20),
     title: _clean(s && s.title, 200),
     ...(s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url) ? { url: s.url.slice(0, 2000) } : {}),
-    ...(s && typeof s.code === 'string' ? { code: s.code.slice(0, 5000) } : {}),
-    ...(s && typeof s.output === 'string' && s.output ? { output: s.output.slice(0, 3000) } : {}),
+    ...(s && typeof s.code === 'string' ? { code: _cut(s.code, 5000) } : {}),
+    ...(s && typeof s.output === 'string' && s.output ? { output: _cut(s.output, 3000) } : {}),
   }));
 
   // The chats the conductor read or wrote in for a reply, one entry each, in
@@ -620,7 +741,7 @@ const ChatStore = (() => {
     .map(p => ({
       url: p.url.slice(0, 2000),
       ...(_http(p.from) && p.from !== p.url ? { from: p.from.slice(0, 2000) } : {}),
-      ...(p.error ? { error: _clean(p.error, 300) } : { title: _clean(p.title, 200), text: String(p.text == null ? '' : p.text).slice(0, PAGE_TEXT_MAX) }),
+      ...(p.error ? { error: _clean(p.error, 300) } : { title: _clean(p.title, 200), text: _cut(String(p.text == null ? '' : p.text), PAGE_TEXT_MAX) }),
     }));
   function _trimPages(data) {
     const all = [];
@@ -673,6 +794,8 @@ const ChatStore = (() => {
       if (im.length) m.images = im; else delete m.images;
     }
     if ('searchNote' in patch) { if (patch.searchNote) m.searchNote = String(patch.searchNote).slice(0, 20); else delete m.searchNote; }
+    // The model picked, when it was unavailable and another answered.
+    if ('insteadOf' in patch) { if (patch.insteadOf) m.insteadOf = String(patch.insteadOf); else delete m.insteadOf; }
     // The reply ran into its model's length limit: it stops part-way.
     if ('cut' in patch) { if (patch.cut) m.cut = true; else delete m.cut; }
     _write(data, { type: 'message', chatId, id });
@@ -695,6 +818,7 @@ const ChatStore = (() => {
     data.messages[chatId] = list.slice(0, at + 1);
     const chat = data.chats.find(c => c.id === chatId);
     if (chat) chat.updated_at = _now();
+    _noteGone(chat, list.slice(at + 1));
     _write(data, { type: 'message', chatId, id, edited: true });
     return m;
   }
@@ -714,6 +838,7 @@ const ChatStore = (() => {
     const list = data.messages[chatId];
     if (!list || !list.some(m => m.id === id)) return false;
     data.messages[chatId] = list.filter(m => m.id !== id);
+    _noteGone(data.chats.find(c => c.id === chatId), list.filter(m => m.id === id));
     _dropDraft(id);
     _write(data, { type: 'message', chatId, id, deleted: true });
     return true;
@@ -795,7 +920,7 @@ const ChatStore = (() => {
     const costMicros = typeof extra.costMicros === 'number' ? extra.costMicros : (was ? was.costMicros : undefined);
     const model = typeof extra.model === 'string' ? extra.model : (was ? was.model : undefined);
     const temp = was ? !!was.temp : !!(chat(chatId) || {}).temporary;
-    _open.set(id, { chatId, text: text.slice(0, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(temp ? { temp: true } : {}), ...(typeof costMicros === 'number' ? { costMicros } : {}), ...(model ? { model } : {}) });
+    _open.set(id, { chatId, text: _cut(text, DRAFT_MAX), key: was ? was.key : _draftKey(), chats: was ? was.chats : _key(), ...(temp ? { temp: true } : {}), ...(typeof costMicros === 'number' ? { costMicros } : {}), ...(model ? { model } : {}) });
     if (!was) _flushDrafts(); // at once: other tabs see it is open
     else if (!_draftTimer && typeof setTimeout === 'function') _draftTimer = setTimeout(_flushDrafts, DRAFT_MS);
     if (!_beat && typeof setInterval === 'function') _beat = setInterval(_flushDrafts, DRAFT_BEAT_MS);
@@ -808,13 +933,22 @@ const ChatStore = (() => {
     const d = _readDrafts(key);
     if (id in d) { delete d[id]; _writeDrafts(d, key); }
   }
-  function _dropDraftsOf(chatIds) {
-    const ids = new Set(chatIds);
+  // The drafts of chats that go, and of their project: replies on their way,
+  // and what was typed and not sent (NiceChatView's, by place: 'chat:' + id,
+  // or 'code:' + the message whose code was changed). Called while their
+  // messages are still in `data`.
+  function _dropDraftsOf(goneIds, data) {
+    const ids = new Set(goneIds.flatMap(id => [id, ...(data.messages[id] || []).map(m => m.id)]));
     for (const [id, v] of _open) if (ids.has(v.chatId)) _open.delete(id);
     if (!_open.size) _stopBeat();
     const d = _readDrafts();
     const kept = Object.fromEntries(Object.entries(d).filter(([, v]) => !ids.has(v && v.chatId)));
     if (Object.keys(kept).length !== Object.keys(d).length) _writeDrafts(kept);
+    try {
+      const key = Utils.KEYS.chatUnsent(_userId()), all = JSON.parse(localStorage.getItem(key));
+      for (const place of Object.keys(all)) if (ids.has(place.split(':')[1])) delete all[place];
+      localStorage.setItem(key, JSON.stringify(all));
+    } catch { /* none kept */ }
   }
 
   // A reply still on its way when the page went away never comes back:
@@ -863,6 +997,16 @@ const ChatStore = (() => {
     return changed;
   }
 
+  // Puts messages in, together, after the last one no newer than they are.
+  // None that is there moves: a device's clock can be minutes off, and a
+  // reply stays after what it answers.
+  function _putIn(list, ...add) {
+    const t = String(add[0].created_at || '');
+    let at = list.length;
+    while (at && String(list[at - 1].created_at || '') > t) at--;
+    list.splice(at, 0, ...add);
+  }
+
   /* ── Scheduled chats (ChatSchedules) ──
      Each schedule's answers go in one chat, whose id comes from the
      schedule's, and each run in two messages, the prompt and its answer,
@@ -880,7 +1024,7 @@ const ChatStore = (() => {
     let c = data.chats.find(x => x.id === id);
     if (!c) {
       const conns = (Array.isArray(schedule.connectors) ? schedule.connectors : []).filter(x => typeof x === 'string' && x).slice(0, CONNECTORS_MAX);
-      c = { id, project_id: null, title: _clean(schedule.title, TITLE_MAX) || 'Scheduled chat', model: run.model || schedule.model || null, created_at: asked, updated_at: asked, schedule: schedule.id, ...(conns.length ? { connectors: conns } : {}) };
+      c = { id, project_id: null, title: _short(schedule.title) || 'Scheduled chat', model: run.model || schedule.model || null, created_at: asked, updated_at: asked, schedule: schedule.id, ...(conns.length ? { connectors: conns } : {}) };
       data.chats.push(c);
     }
     const list = data.messages[id] = data.messages[id] || [];
@@ -888,8 +1032,7 @@ const ChatStore = (() => {
     const failed = run.status === 'error';
     const steps = _steps((Array.isArray(run.steps) ? run.steps : []).map(st => ({ kind: 'connector', title: String((st && st.title) || '') + (st && st.ok === false ? ' (not done)' : '') })));
     const n = (v) => { const x = Math.floor(Number(v)); return x >= 0 && x < 1e12 ? x : 0; };
-    list.push({ id: run.id + ':q', role: 'user', text: String(run.prompt || ''), model: null, created_at: asked });
-    list.push({
+    _putIn(list, { id: run.id + ':q', role: 'user', text: String(run.prompt || ''), model: null, created_at: asked }, {
       id: run.id + ':a', role: 'assistant',
       text: String((failed ? run.error : run.reply) || (failed ? 'It failed.' : '')),
       model: run.model || null, created_at: ended,
@@ -897,7 +1040,6 @@ const ChatStore = (() => {
       ...(steps.length ? { steps } : {}),
       ...(!failed || n(run.cost_micros) ? { costMicros: n(run.cost_micros), tokensIn: n(run.tokens_in), tokensOut: n(run.tokens_out) } : {}),
     });
-    list.sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)));
     if (String(ended) > String(c.updated_at || '')) c.updated_at = ended;
     _write(data, { type: 'message', chatId: id, id: run.id + ':a' });
     return c;
@@ -938,7 +1080,7 @@ const ChatStore = (() => {
         const conductor = it.id === CONDUCTOR_ITEM;
         const local = conductor ? data.chats.find(c => c.conductor) : data.chats.find(c => c.id === it.id);
         if (it.deleted) {
-          if (local) { data.chats = data.chats.filter(c => c !== local); delete data.messages[local.id]; _dropDraftsOf([local.id]); changed = true; }
+          if (local) { _dropDraftsOf([local.id], data); data.chats = data.chats.filter(c => c !== local); delete data.messages[local.id]; changed = true; }
           continue;
         }
         const d = it.data;
@@ -998,8 +1140,7 @@ const ChatStore = (() => {
         const have = new Set(mine.map(m => m.id));
         const add = list.filter(m => !have.has(m.id));
         if (!add.length) continue;
-        mine.push(...add);
-        mine.sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || '')));
+        add.forEach(m => _putIn(mine, m));
         const last = add.reduce((t, m) => (String(m.created_at || '') > t ? String(m.created_at) : t), String(conductor.updated_at || ''));
         if (last) conductor.updated_at = last;
         took = true;
@@ -1110,6 +1251,7 @@ const ChatStore = (() => {
     const data = _read();
     const settled = _settleStale(data);
     if (!_adoptSignedOut(data, { type: 'account' }) && settled) _write(data, { type: 'external' });
+    if (typeof window !== 'undefined') setTimeout(_sayNearlyFull, 15000); // not while the page is opening
   }
 
   function _reset() {
@@ -1127,7 +1269,7 @@ const ChatStore = (() => {
     archiveProject, archiveChat, archived,
     chats, chat, createChat, addScheduledRun, scheduleChatId, setChatTemporary, temporaryChats, renameChat, setChatModel, setChatEffort, setChatBrowse, setChatResearch, setChatImage, setChatConnectors, CONNECTORS_MAX, moveChat, forkChat, deleteChat,
     messages, addMessage, updateMessage, rewriteMessage, removeMessage, fileMessageIds, saveDraft,
-    syncItems, applySync, unsaved,
-    _reset, _flushDrafts,
+    syncItems, applySync, unsaved, born, exportRecord, damaged,
+    _reset, _flushDrafts, _sayNearlyFull,
   };
 })();

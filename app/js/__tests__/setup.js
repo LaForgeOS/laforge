@@ -70,6 +70,8 @@ globalThis.Router = {
   path: () => '/',
   on: () => {},
   init: () => {},
+  focusPage: () => {},
+  retitle: () => {},
 };
 
 // Mock Theme (needed by CommandPalette)
@@ -138,3 +140,6 @@ beforeEach(() => {
   mockLocalStorage.clear();
   globalThis.State._reset();
 });
+
+// jsdom draws no pictures: here every one can be.
+if (typeof HTMLImageElement !== 'undefined' && !HTMLImageElement.prototype.decode) HTMLImageElement.prototype.decode = async () => {};

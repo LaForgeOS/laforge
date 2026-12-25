@@ -1,9 +1,12 @@
 /**
- * The Profile page's header row (profile.js): off while the sign-in card is
- * up, which has a heading of its own, and back once signed in.
+ * The Profile page (profile.js): its header row, off while the sign-in card
+ * is up, which has a heading of its own, and back once signed in; and the
+ * photo, each account's own on a device two people share.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { installViewMocks, loadModule } from './helpers/view-harness.js';
 
 installViewMocks();
@@ -36,6 +39,31 @@ describe('the Profile header row', () => {
   });
 });
 
+describe('copying the referral link', () => {
+  it('says so, with the link, when the browser does not let it be copied', async () => {
+    document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
+    const el = document.getElementById('app-view');
+    State.get = (k) => (k === 'user' ? { id: 'a1b2c3d4-0000', email: 'a@example.com', user_metadata: {} } : null);
+    State.onScoped = () => {};
+    Notify.toast = vi.fn();
+    ProfileView.render(el);
+    const btn = el.querySelector('#btn-copy-referral');
+    const press = async (clipboard) => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+      btn.click();
+      await new Promise(r => setTimeout(r));
+    };
+    const link = expect.stringMatching(/^https?:\/\/.*\/app\/#\/\?ref=a1b2c3d4$/);
+    await press({ writeText: async () => { throw new DOMException('Write permission denied.', 'NotAllowedError'); } });
+    await press(undefined);
+    expect(Notify.toast.mock.calls).toEqual([['The link could not be copied', link], ['The link could not be copied', link]]);
+    expect(btn.textContent.trim()).toBe('Copy referral link');
+    await press({ writeText: async () => {} });
+    expect(btn.textContent).toBe('Copied');
+    delete navigator.clipboard;
+  });
+});
+
 describe('changing the profile photo', () => {
   it('is a button with a name and a camera on show, which opens the file picker', () => {
     document.body.innerHTML = '<header id="app-page-head"></header><div id="app-view"></div>';
@@ -53,5 +81,93 @@ describe('changing the profile photo', () => {
     input.click = () => { opened++; };
     btn.click();
     expect(opened).toBe(1);
+  });
+});
+
+describe('choosing a photo', () => {
+  const PHOTO = 'data:image/jpeg;base64,QU5OQQ==';
+  const anna = { id: 'anna', email: 'anna@example.com', user_metadata: {} };
+  const bob = { id: 'bob', email: 'bob@example.com', user_metadata: {} };
+  let el, user, said, readable, updateUser;
+
+  // jsdom draws nothing: a picture that loads or not, and a canvas's answer.
+  class Picture { set src(_v) { setTimeout(() => (readable ? this.onload : this.onerror)?.()); } }
+
+  beforeEach(() => {
+    document.body.innerHTML = '<header id="app-page-head"></header><span id="hdr-user"></span><span id="hdr-username"></span><div id="app-view"></div>';
+    el = document.getElementById('app-view');
+    said = [];
+    readable = true;
+    updateUser = vi.fn(async () => ({ error: null }));
+    State.get = (k) => (k === 'user' ? user : null);
+    State.onScoped = () => {};
+    globalThis.Notify.toast = (...a) => { said.push(a); };
+    vi.stubGlobal('SB', { client: { auth: { updateUser } } });
+    vi.stubGlobal('Image', Picture);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage() {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(PHOTO);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  const open = (who) => { user = who; ProfileView.render(el); };
+  async function choose(name = 'me.jpg', { type = 'image/jpeg', size } = {}) {
+    const input = el.querySelector('#profile-avatar-input');
+    const file = new File(['x'], name, { type });
+    if (size) Object.defineProperty(file, 'size', { value: size });
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => { if (!said.length) throw new Error('nothing said'); }, { timeout: 1000 });
+  }
+  const photo = () => el.querySelector('.profile-avatar-img')?.getAttribute('src') || null;
+
+  it('keeps it for the account that chose it: the next person here sees their own letters', async () => {
+    updateUser.mockResolvedValue({ error: new Error('offline') });
+    open(anna);
+    await choose();
+    expect(said[0][0]).toBe('Photo updated');
+    open(bob);
+    expect(photo()).toBeNull();
+    expect(el.querySelector('.profile-avatar').textContent).toBe('BO');
+    open(anna);
+    expect(photo()).toBe(PHOTO);
+  });
+
+  it('draws the account\'s own in the menu\'s button too, never the last person\'s', async () => {
+    open(anna);
+    await choose();
+    const src = readFileSync(resolve(__dirname, '..', 'nice.js'), 'utf-8');
+    const draw = src.match(/\n  function _updateHeaderUser\(\) \{\n[\s\S]*?\n  \}\n/);
+    const header = (who) => {
+      user = who;
+      new Function('State', 'Utils', 'Terminology', `${draw[0]} _updateHeaderUser();`)(State, Utils, Terminology);
+      return document.querySelector('#hdr-user img')?.getAttribute('src') || document.getElementById('hdr-user').textContent;
+    };
+    expect(header(bob)).toBe('B');
+    expect(header(anna)).toBe(PHOTO);
+  });
+
+  it('says so when the picture cannot be read, as an iPhone\'s HEIC in Chrome', async () => {
+    readable = false;
+    open(anna);
+    await choose('IMG_0001.HEIC', { type: 'image/heic' });
+    expect(said).toEqual([['That picture could not be read', 'Choose a JPEG or PNG.']]);
+    expect(updateUser).not.toHaveBeenCalled();
+  });
+
+  it('takes a photo straight from a camera, and refuses one far too large', async () => {
+    open(anna);
+    await choose('camera.jpg', { size: 12 * 1024 * 1024 });
+    expect(said[0][0]).toBe('Photo updated');
+    said.length = 0;
+    await choose('poster.png', { type: 'image/png', size: 21 * 1024 * 1024 });
+    expect(said).toEqual([['That image is too large', 'Choose one under 20 MB.']]);
+  });
+
+  it('still saves it to the account when this device has no room for it', async () => {
+    open(anna);
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    await choose();
+    expect(updateUser).toHaveBeenCalledWith({ data: { avatar_url: PHOTO } });
+    expect(said[0]).toEqual(['Photo updated', '']);
   });
 });

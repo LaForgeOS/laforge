@@ -21,7 +21,7 @@ function teardownWith({ serviceWorker } = {}) {
   if (serviceWorker === undefined) delete navigator.serviceWorker;
   else Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: serviceWorker });
   const env = {
-    Notify: { teardownRealtime: vi.fn() },
+    Notify: { forget: vi.fn() },
     SB: { client: { removeChannel: vi.fn() } },
     State: { set: vi.fn() },
   };
@@ -53,7 +53,7 @@ describe('when an account is out', () => {
 
   it('still stops what streamed for the account', () => {
     const t = teardownWith({ serviceWorker: { controller: { postMessage: vi.fn() } } });
-    expect(t.Notify.teardownRealtime).toHaveBeenCalled();
+    expect(t.Notify.forget).toHaveBeenCalled();
     expect(t.SB.client.removeChannel).toHaveBeenCalledWith({ topic: 'balance' });
     expect(t.State.set).toHaveBeenCalledWith('token_balance', null);
     expect(t.State.set).toHaveBeenCalledWith('credit_usage', null);

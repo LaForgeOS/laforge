@@ -44,9 +44,9 @@
       ]
     },
     {
-      "name": "Connections",
-      "short_name": "Connections",
-      "description": "Connect apps and choose models",
+      "name": "Connectors",
+      "short_name": "Connectors",
+      "description": "Connect your apps",
       "url": "/app/#/connections",
       "icons": [
         {

@@ -27,7 +27,7 @@ describe("a reply's type", () => {
   });
 
   it('is not thickened by macOS, and its bold stops at 600', () => {
-    expect(css).toMatch(/^body \{ -webkit-font-smoothing:antialiased;/m);
+    expect(css).toMatch(/^body \{[^}]*-webkit-font-smoothing:antialiased;/m);
     expect(css).toMatch(/\.nc-md\) :is\(strong, \.monitor-h\) \{[^}]*font-weight:var\(--fw-bold\)/);
     expect(css).toMatch(/^b, strong, th \{ font-weight: var\(--fw-bold\); \}/m);
     expect(css).toMatch(/--fw-bold: +600;/);

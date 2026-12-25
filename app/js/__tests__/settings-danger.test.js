@@ -46,6 +46,7 @@ function applySaved() {
 
 beforeEach(() => {
   vi.stubGlobal('Confirm', { ask: vi.fn(async () => true) });
+  vi.stubGlobal('Notification', { permission: 'granted' });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,6 +75,14 @@ describe('SettingsView: Clear', () => {
     expect(root.hasAttribute('data-contrast')).toBe(false);
   });
 
+  it('stops following the system, so the look is the one a new device has', async () => {
+    localStorage.setItem('ns-theme-auto', '1');
+    await mountView(SettingsView, { state: { user: USER } });
+    await click('btn-clear-cache');
+    expect(localStorage.getItem('ns-theme-auto')).toBeNull();
+    expect(Utils.KEYS.themeAuto).toBe('ns-theme-auto');
+  });
+
   it('removes the look and High Contrast with the rest, and keeps the chats and the themes made here', async () => {
     localStorage.setItem(Utils.KEYS.myThemes, '[{"id":"my-harbor"}]');
     await mountView(SettingsView, { state: { user: USER } });
@@ -85,6 +94,8 @@ describe('SettingsView: Clear', () => {
     expect(localStorage.getItem(Utils.KEYS.chats('u1'))).toBe('[{"id":"c1"}]');
     expect(localStorage.getItem(Utils.KEYS.myThemes)).toBe('[{"id":"my-harbor"}]');
     expect(document.getElementById('set-high-contrast').checked).toBe(false);
+    // The page is drawn again, and the keyboard is still on the button.
+    expect(document.activeElement).toBe(document.getElementById('btn-clear-cache'));
   });
 
   it('says what it resets before doing it, and does nothing on Cancel', async () => {
@@ -121,5 +132,6 @@ describe('SettingsView: Reset', () => {
     const asked = Confirm.ask.mock.calls[0][0];
     expect(asked.title + ' ' + asked.message).not.toMatch(/every setting|all settings/i);
     expect(el.querySelector('#btn-reset-settings').closest('.settings-row').textContent).not.toMatch(/all settings/i);
+    expect(document.activeElement).toBe(document.getElementById('btn-reset-settings'));
   });
 });

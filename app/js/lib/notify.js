@@ -32,13 +32,13 @@ const Notify = (() => {
    * @param {string} opts.title
    * @param {string} opts.message
    * @param {string} opts.type - one of: agent_error, task_complete, task_failed, fleet_deployed, budget_alert, system
+   * @returns {Function|undefined} closes the toast, for one that stays (persistent) until what it says is over
    */
   function send({ title, message, type = 'system', undo, actionLabel, persistent }) {
-    const settings = JSON.parse(localStorage.getItem(Utils.KEYS.settings) || '{}');
-
-    // Check per-category settings
-    const categories = settings.notifCategories || {};
-    if (categories[type] === false) return;
+    // Settings that don't read are as if none were set: the message is still said.
+    let settings = null;
+    try { settings = JSON.parse(localStorage.getItem(Utils.KEYS.settings)); } catch { /* damaged */ }
+    settings = settings || {};
 
     // The system's own notification. Settings > Push Notifications turns
     // this off and nothing else: it used to drop the toast and the stored
@@ -48,14 +48,13 @@ const Notify = (() => {
     // start, so every toast was also going to the system's list.
     const away = document.hidden || !document.hasFocus();
     if (settings.notifications !== false && _permission === 'granted' && away) {
+      const opts = { body: message, icon: '/app/icons/icon-192.png', badge: '/app/icons/icon-192.png', tag: type };
       try {
-        new Notification(title, {
-          body: message,
-          icon: '/app/icons/icon-192.png',
-          badge: '/app/icons/icon-192.png',
-          tag: type,
-        });
-      } catch(e) { /* mobile may not support constructor */ }
+        new Notification(title, opts);
+      } catch {
+        // Chrome on Android lets only the service worker raise one.
+        if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(reg => reg && reg.showNotification(title, opts)).catch(() => {});
+      }
     }
 
     // In-app notification. `persistent: true` skips the auto-dismiss timer
@@ -63,7 +62,7 @@ const Notify = (() => {
     // toast that the user might miss isn't acceptable. Only manual close
     // (X button or action click) dismisses it.
     const duration = (settings.toastDuration || 5) * 1000;
-    _showToast(title, message, type, duration, undo, actionLabel, persistent);
+    const close = _showToast(title, message, type, duration, undo, actionLabel, persistent);
 
     // Record in the in-memory store the Alerts page and the PWA
     // badge both read. send() is the producer; without it that store stays empty
@@ -101,9 +100,15 @@ const Notify = (() => {
 
     // Update badge
     _updateBadge();
+    return close;
   }
 
-  function _showToast(title, message, type, duration = 5000, undoCallback, actionLabel, persistent) {
+  // Settings > Notice length.
+  function _noticeMs() {
+    try { return (JSON.parse(localStorage.getItem(Utils.KEYS.settings)).toastDuration || 5) * 1000; } catch { return 5000; }
+  }
+
+  function _showToast(title, message, type, duration = _noticeMs(), undoCallback, actionLabel, persistent) {
     // Each type maps to an indicator meaning: stop (failed), go (done),
     // busy (needs attention), info. The monochrome NICE theme draws it as a
     // dot beside the title; the other themes color the side bar by type
@@ -129,6 +134,9 @@ const Notify = (() => {
     toast.className = 'notify-toast';
     if (type) toast.dataset.type = type;
     if (kind) toast.dataset.kind = kind;
+    // Read out at once; the others when the screen reader has a moment (the
+    // container is a live region, index.html).
+    if (kind === 'stop') toast.setAttribute('role', 'alert');
     toast.innerHTML = `
       <div class="notify-toast-bar"></div>
       <div class="notify-toast-body">
@@ -145,30 +153,40 @@ const Notify = (() => {
       container = document.createElement('div');
       container.id = 'notify-container';
       container.className = 'notify-container';
-      document.body.appendChild(container);
     }
+    Utils.toFront(container);
 
     container.appendChild(toast);
 
     // Auto dismiss after configured duration unless persistent. Persistent
     // toasts only go away on manual close (X) or action click — used for
     // one-shot critical messages where missing the toast would defeat the
-    // point (discovery CTAs, must-acknowledge prompts).
-    const timer = persistent ? null : setTimeout(() => _dismiss(toast), duration);
-    const cancelTimer = () => { if (timer) clearTimeout(timer); };
-
-    toast.querySelector('.notify-toast-close')?.addEventListener('click', () => {
-      cancelTimer();
+    // point (discovery CTAs, must-acknowledge prompts). The time stands still
+    // while the pointer or the keyboard is on the toast, and closing it gives
+    // the keyboard back to where it came from.
+    let timer = null, back = null;
+    const cancelTimer = () => clearTimeout(timer);
+    const startTimer = () => { cancelTimer(); if (!persistent) timer = setTimeout(() => _dismiss(toast), duration); };
+    startTimer();
+    toast.addEventListener('pointerenter', cancelTimer);
+    toast.addEventListener('pointerleave', () => { if (!toast.contains(document.activeElement)) startTimer(); });
+    toast.addEventListener('focusin', (e) => { cancelTimer(); if (e.relatedTarget && !toast.contains(e.relatedTarget)) back = e.relatedTarget; });
+    toast.addEventListener('focusout', (e) => { if (!toast.contains(e.relatedTarget) && !toast.matches(':hover')) startTimer(); });
+    const shut = () => {
+      if (back && toast.contains(document.activeElement)) back.focus({ preventScroll: true });
+      cancelTimer(); // last: the keyboard leaving starts it
       _dismiss(toast);
-    });
+    };
+
+    toast.querySelector('.notify-toast-close')?.addEventListener('click', shut);
 
     if (undoCallback) {
       toast.querySelector('.toast-undo')?.addEventListener('click', () => {
-        cancelTimer();
         try { undoCallback(); } catch(e) { console.error('[NICE] Undo callback error:', e); }
-        _dismiss(toast);
+        shut();
       });
     }
+    return shut;
   }
 
   function _dismiss(toast) {
@@ -209,7 +227,10 @@ const Notify = (() => {
         State.set('notifications', rows);
         _updateBadge();
       }
-    } catch (e) { /* best-effort; the session-only store still works */ }
+    } catch (e) {
+      // null: they could not be read. What was said meanwhile stays.
+      if (!State.get('notifications')) State.set('notifications', null);
+    }
     // Go live: stream inserts/updates so the badge and Alerts stay current
     // across tabs and devices without a reload. Runs even if the hydrate
     // above failed.
@@ -246,6 +267,14 @@ const Notify = (() => {
     if (echo) { echo.id = row.id; State.set('notifications', list); _updateBadge(); return; }
     State.set('notifications', [row, ...list].slice(0, 50));
     _updateBadge();
+    // The server's own news. The rest was said where it happened. A toast is
+    // gone in seconds, so it waits until the window is seen.
+    if (row.read || !AlertCounts.aboutSchedule(row) || location.hash.startsWith('#/scheduled')) return;
+    const say = () => {
+      if (!(State.get('notifications') || []).some(n => n.id === row.id && !n.read)) return; // read elsewhere, or the account is out
+      _showToast(row.title, row.message, AlertCounts.failedSchedule(row) ? 'task_failed' : 'task_complete', undefined, () => Router.navigate('#/scheduled'), 'Open');
+    };
+    if (document.hidden) document.addEventListener('visibilitychange', say, { once: true }); else say();
   }
 
   // A row changed elsewhere (e.g. marked read in another tab). Sync read-state
@@ -266,15 +295,22 @@ const Notify = (() => {
     _rtChannel = null;
   }
 
-  /** Mark one notification read in State + Supabase and refresh the badge. */
+  /** The account is out: its alerts go, and their count on the app's icon. */
+  function forget() {
+    _teardownRealtime();
+    State.set('notifications', undefined);
+    _updateBadge();
+  }
+
+  /** Mark one notification read, or several, in State + Supabase and refresh the badge. */
   function markRead(id) {
     const notifs = State.get('notifications') || [];
-    const n = notifs.find(x => x.id === id);
-    if (!n || n.read) return;
-    n.read = true;
+    const now = notifs.filter(n => !n.read && [].concat(id).includes(n.id));
+    if (!now.length) return;
+    now.forEach(n => { n.read = true; });
     State.set('notifications', notifs);
     _updateBadge();
-    _persistRead([id]);
+    _persistRead(now.map(n => n.id));
   }
 
   /** Mark every notification read in State + Supabase and refresh the badge. */
@@ -351,5 +387,5 @@ const Notify = (() => {
   // A toast and nothing else: not stored, not counted, not pushed.
   const toast = (title, message, type = 'system') => _showToast(title, message, type);
 
-  return { init, requestPermission, send, toast, load, markRead, markAllRead, teardownRealtime: _teardownRealtime, subscribePush, updateBadge: _updateBadge };
+  return { init, requestPermission, send, toast, load, markRead, markAllRead, teardownRealtime: _teardownRealtime, forget, subscribePush, updateBadge: _updateBadge };
 })();

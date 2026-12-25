@@ -31,10 +31,11 @@ const CommandPalette = (() => {
       <div class="cmd-palette-box" role="dialog" aria-modal="true" aria-label="Search and commands">
         <div class="cmd-palette-input-wrap">
           <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="#icon-search"/></svg>
-          <input type="text" class="cmd-palette-input" id="cmd-input" placeholder="Search chats, projects and actions…" autocomplete="off" />
-          <kbd class="cmd-palette-kbd">ESC</kbd>
+          <input type="text" class="cmd-palette-input" id="cmd-input" placeholder="Search chats, projects and actions…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="cmd-results" />
+          <button type="button" class="cmd-palette-kbd" aria-label="Close search (Esc)"><span>ESC</span>${Utils.icon('x', 'icon-sm')}</button>
         </div>
-        <div class="cmd-palette-results" id="cmd-results"></div>
+        <div class="cmd-palette-results" id="cmd-results" role="listbox" aria-label="Results"></div>
+        <div class="cmd-no-results" role="status"></div>
       </div>
     `;
     document.body.appendChild(_el);
@@ -45,11 +46,12 @@ const CommandPalette = (() => {
         e.preventDefault();
         _isOpen ? close() : open();
       }
-      if (e.key === 'Escape' && _isOpen) close();
     });
 
-    // Backdrop click
+    // A press beside it, or on its Close: on a phone it covers the screen,
+    // and there is no Esc key.
     _el.querySelector('.cmd-palette-backdrop')?.addEventListener('click', close);
+    _el.querySelector('.cmd-palette-kbd')?.addEventListener('click', close);
 
     // Input
     const input = document.getElementById('cmd-input');
@@ -72,12 +74,11 @@ const CommandPalette = (() => {
     if (_isOpen) return;
     _isOpen = true;
     _el.classList.add('open');
-    _selectedIdx = 0;
     const input = document.getElementById('cmd-input');
     input.value = '';
     // Tab stays in the palette, and closing it puts focus back where it
     // was (Utils.holdFocus).
-    _release = Utils.holdFocus(_el.querySelector('.cmd-palette-box'), { onEscape: close, first: '#cmd-input' });
+    _release = Utils.holdFocus(_el.querySelector('.cmd-palette-box'), { onEscape: close, leaves: true, first: '#cmd-input' });
     _search('');
   }
 
@@ -102,7 +103,6 @@ const CommandPalette = (() => {
 
     items.sort((a, b) => b.score - a.score);
     _results = items.slice(0, 12);
-    _selectedIdx = 0;
     _renderResults();
     return _results;
   }
@@ -196,10 +196,6 @@ const CommandPalette = (() => {
   function _renderResults() {
     const container = document.getElementById('cmd-results');
     if (!container) return;
-    if (!_results.length) {
-      container.innerHTML = '<div class="cmd-no-results">No results found</div>';
-      return;
-    }
     // Insert separator before data results
     let hasData = false;
     const html = _results.map((r, i) => {
@@ -210,24 +206,38 @@ const CommandPalette = (() => {
       }
       const typeLabel = _esc(r.type === 'nav' ? 'Navigate' : r.type === 'action' ? 'Action' : (r.meta || 'Data'));
       return sep + `
-        <div class="cmd-result ${i === _selectedIdx ? 'selected' : ''}" data-idx="${i}">
+        <div class="cmd-result" id="cmd-r-${i}" role="option" data-idx="${i}">
           <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5"><use href="${r.icon}"/></svg>
           <span class="cmd-result-label">${_esc(r.label)}</span>
           <span class="cmd-result-type">${typeLabel}</span>
         </div>`;
     }).join('');
     container.innerHTML = html;
+    _el.querySelector('.cmd-no-results').textContent = _results.length ? '' : 'No results found';
+    document.getElementById('cmd-input').setAttribute('aria-expanded', String(!!_results.length));
+    _select(0);
+  }
+
+  // The result Enter runs: marked, kept in sight, and named to a screen reader.
+  function _select(idx) {
+    _selectedIdx = idx;
+    const rows = document.querySelectorAll('#cmd-results .cmd-result');
+    rows.forEach((row, i) => {
+      row.classList.toggle('selected', i === idx);
+      row.setAttribute('aria-selected', String(i === idx));
+    });
+    document.getElementById('cmd-input').setAttribute('aria-activedescendant', rows[idx] ? rows[idx].id : '');
+    rows[idx]?.scrollIntoView?.({ block: 'nearest' });
   }
 
   function _handleKeys(e) {
+    if (Utils.composing(e)) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      _selectedIdx = (_selectedIdx + 1) % _results.length;
-      _renderResults();
+      if (_results.length) _select((_selectedIdx + 1) % _results.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      _selectedIdx = (_selectedIdx - 1 + _results.length) % _results.length;
-      _renderResults();
+      if (_results.length) _select((_selectedIdx - 1 + _results.length) % _results.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       _execute(_selectedIdx);

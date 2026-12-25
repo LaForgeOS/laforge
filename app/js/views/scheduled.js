@@ -21,10 +21,14 @@ const ScheduledView = (() => {
   let _editing = null;   // null, 'new', or a schedule's id
   let _busy = false;
   let _refresh = 0;
+  let _typed = null;     // the form something was typed in
+  let _left = null;      // that form, when the page went with it open
 
   const _esc = (s) => Utils.esc(String(s == null ? '' : s));
   const _attr = (s) => Utils.escAttr(String(s == null ? '' : s));
   const _signedIn = () => !!(typeof State !== 'undefined' && State.get('user'));
+  // The account's id; null signed out, undefined while a sign-in kept here is still being read.
+  const _uid = () => { const u = State.get('user'); return u ? u.id : u; };
   const _models = () => { const l = LLMConfig.available(); return l.length ? l : ['gemini-2-5-flash']; };
   const _label = (id) => LLMConfig.label(id);
   const _connections = () => (State.get('mcp_connections') || []).filter(c => c && c.status === 'connected' && (typeof McpBridge !== 'undefined' && McpBridge.toolsOn ? McpBridge.toolsOn(c) : c.available_tools || []).length);
@@ -33,18 +37,49 @@ const ScheduledView = (() => {
     return s.charAt(0).toUpperCase() + s.slice(1);
   };
   const _dollars = (micros) => TokenConfig.formatDollars(micros);
+  // One on the user's own key runs on their computer. The server that
+  // answers a schedule can't.
+  const _onOwnKey = (id) => String(id || '').startsWith('byo:');
+  // So a model their key pays for in their chats takes credit here.
+  const _paid = (id) => LLMConfig.listCost(id) > 0;
+
+  // How each chat went is on this page, so the alerts about it are read
+  // here. One that comes while it is open: a run has ended.
+  function _followAlerts() {
+    let open = false;
+    State.onScoped('notifications', (all) => {
+      const ended = (all || []).filter(n => !n.read && AlertCounts.aboutSchedule(n)).map(n => n.id);
+      if (!ended.length) return;
+      Notify.markRead(ended);
+      if (open) _load();
+    });
+    open = true;
+  }
 
   function render(el) {
     _el = el;
-    _editing = null;
-    _paint();
+    const left = _left && _left.who === _uid() ? _left : null;
+    _left = null;
+    _editing = left ? left.editing : null;
+    _followAlerts();
+    _repaint(left && left.form);
     _load();
+    // The account is read after a page opened by its address is drawn.
+    let who = _uid();
+    State.onScoped('user', () => {
+      if (_uid() === who) return;
+      who = _uid();
+      _items = []; _runs = []; _loaded = false; _error = ''; _editing = null;
+      _paint();
+      _load();
+    });
   }
 
   async function _load() {
     if (!_signedIn() || typeof ChatSchedules === 'undefined') { _loaded = true; _paint(); return; }
     try {
-      const [items, runs] = await Promise.all([ChatSchedules.list(), ChatSchedules.runs(200)]);
+      const items = await ChatSchedules.list();
+      const runs = await ChatSchedules.runs(items.map(s => s.id));
       _items = items; _runs = runs; _error = '';
     } catch (e) {
       _error = e.message || 'Scheduled chats could not load.';
@@ -62,8 +97,26 @@ const ScheduledView = (() => {
   }
 
   /* ── Painting ── */
-  function _paint() {
+  /* Every change draws the page again. The keyboard stays on the button it
+     was on, or goes to the next best one: Edit in the same row, or in the
+     row that took its place, or New. The page stays where it is scrolled to:
+     while a chat runs, the list is drawn again every few seconds. */
+  function _at() {
+    const on = document.activeElement;
+    if (!_el.contains(on) || !on.dataset.act) return null;
+    const row = on.closest('.sched-item');
+    return { act: on.dataset.act, id: row ? row.dataset.id : '', nth: row ? [...row.parentNode.children].indexOf(row) : -1 };
+  }
+  function _focus({ act, id, nth }, still) {
+    const rows = [..._el.querySelectorAll('.sched-item')];
+    const row = id ? rows.find(r => r.dataset.id === id) || rows[nth] || rows.at(-1) : null;
+    const same = !row || row.dataset.id === id ? (row || _el).querySelector(`[data-act="${act}"]:not(:disabled)`) : null;
+    (same || (row || _el).querySelector(row ? '[data-act="edit"]' : '[data-act="new"]'))?.focus({ preventScroll: still });
+  }
+
+  function _paint(to) {
     if (!_el) return;
+    const at = to || _at();
     const form = _editing ? _formHTML(_editing === 'new' ? null : _items.find(s => s.id === _editing)) : '';
     _el.innerHTML = `
       <div class="settings-wrap sched-wrap">
@@ -75,26 +128,29 @@ const ScheduledView = (() => {
         ${_listHTML()}
       </div>`;
     _wire();
+    if (at) _focus(at, !to);
   }
 
   /* A redraw the user did not ask for (the list loading or refreshing, a
      switch flipped, a run started) keeps an open form exactly as it is.
-     The form used to come back as first drawn, with what was typed gone. */
-  function _repaint() {
-    const open = _el && _editing ? _el.querySelector('#sched-form') : null;
+     The form used to come back as first drawn, with what was typed gone.
+     So does the page drawn again (Match system changes the theme by itself)
+     or left and opened again. */
+  const _form = () => (_el && _editing ? _el.querySelector('#sched-form') : null);
+  function _repaint(open = _form()) {
     const at = open && open.contains(document.activeElement) ? document.activeElement : null;
     _paint();
     const fresh = open && _el ? _el.querySelector('#sched-form') : null;
     if (!fresh) return;
     fresh.replaceWith(open);
-    if (at) at.focus();
+    if (at) at.focus({ preventScroll: true });
   }
 
   function _listHTML() {
-    if (!_signedIn()) {
+    if (!_signedIn() && !(_uid() === undefined && Utils.hasAuthSession())) {
       return `<div class="settings-section sched-empty"><p>Sign in to schedule chats.</p><div><button type="button" class="btn btn-sm btn-primary" data-act="sign-in">Sign in</button></div></div>`;
     }
-    if (!_loaded) return '<div class="settings-section sched-empty"><p class="text-muted">Loading…</p></div>';
+    if (!_loaded || !_signedIn()) return '<div class="settings-section sched-empty"><p class="text-muted">Loading…</p></div>';
     if (_error) return `<div class="settings-section sched-empty"><p>${_esc(_error)}</p><div><button type="button" class="btn btn-sm" data-act="reload">Try again</button></div></div>`;
     if (!_items.length) {
       return _editing ? '' : '<div class="settings-section sched-empty"><p>No scheduled chats yet.</p><p class="text-muted">For example: every weekday at 8:00, "Summarise the issues opened in my GitHub repositories yesterday."</p></div>';
@@ -111,15 +167,15 @@ const ScheduledView = (() => {
     if (run.status === 'queued') return 'Starting…';
     if (run.status === 'running') return 'Running…';
     const when = Utils.timeAgo(run.finished_at || run.queued_at);
-    if (run.status === 'error') return `Didn't finish ${when}: ${run.error || 'it failed'}`;
+    // The server puts its own reason in brackets after the sentence.
+    if (run.status === 'error') return `Didn't finish ${when}: ${Utils.plainError(String(run.error || '').replace(/ \((?:\d{3}|error sending request.*)\)/, ''), 'it failed')}`;
     // What it cost, when it cost anything: the month's line says the rest.
     const cost = Number(run.cost_micros) ? ` for ${_dollars(run.cost_micros)}` : '';
     return `Ran ${when}${cost}`;
   }
 
   function _monthSpend(id) {
-    const now = new Date();
-    const from = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const from = ChatSchedules.monthStart();
     return _runs.filter(r => r.schedule_id === id && new Date(r.queued_at).getTime() >= from).reduce((n, r) => n + (Number(r.cost_micros) || 0), 0);
   }
 
@@ -128,18 +184,19 @@ const ScheduledView = (() => {
     const open = run && (run.status === 'queued' || run.status === 'running');
     const conns = (s.connectors || []).map(id => _connections().find(c => c.id === id)).filter(Boolean).map(_connName);
     const missing = (s.connectors || []).length - conns.length;
-    const bits = [ChatSchedules.describe(s.cron), _label(s.model)];
+    const bits = [ChatSchedules.describe(s.cron, s.tz), _label(s.model)];
     if (conns.length) bits.push(conns.join(', '));
     if (missing > 0) bits.push(`${missing} connector${missing === 1 ? '' : 's'} no longer connected`);
     const spent = _monthSpend(s.id);
-    const cost = LLMConfig.cost(s.model) ? `${_dollars(spent)} of ${_dollars(s.monthly_cap_micros)} this month` : 'Free';
+    const cost = _paid(s.model) ? `${_dollars(spent)} of ${_dollars(s.monthly_cap_micros)} this month` : 'Free';
+    const stuck = _onOwnKey(s.model);
     const hasChat = typeof ChatStore !== 'undefined' && ChatStore.chat(ChatStore.scheduleChatId(s.id));
     return `
       <div class="sched-item${s.enabled ? '' : ' is-off'}" role="listitem" data-id="${_attr(s.id)}">
         <div class="sched-main">
           <span class="settings-row-name">${_esc(s.title)}</span>
           <span class="settings-row-desc">${_esc(bits.join(' · '))}</span>
-          <span class="settings-row-desc sched-run${run && run.status === 'error' ? ' is-error' : ''}">${_esc(_runLine(run))} · ${_esc(cost)}</span>
+          <span class="settings-row-desc sched-run${stuck || (run && run.status === 'error') ? ' is-error' : ''}">${_esc(stuck ? "It can't run on your own key. Pick another model." : `${_runLine(run)} · ${cost}`)}</span>
         </div>
         <div class="sched-acts">
           <button type="button" class="btn btn-sm" data-act="run" ${open || _busy ? 'disabled' : ''}>${open ? 'Running…' : 'Run now'}</button>
@@ -156,17 +213,18 @@ const ScheduledView = (() => {
 
   function _formHTML(s) {
     const w = (s && ChatSchedules.whenOf(s.cron)) || { every: 'weekdays', day: 1, hour: 8, minute: 0 };
-    const models = _models();
-    const model = s ? s.model : (models.includes('gemini-2-5-flash') ? 'gemini-2-5-flash' : models[0]);
+    const models = _models().filter(id => !_onOwnKey(id));
+    const model = s && !_onOwnKey(s.model) ? s.model : (models.includes('gemini-2-5-flash') ? 'gemini-2-5-flash' : models[0]);
     const modelOpts = (models.includes(model) ? models : [model, ...models])
-      .map(id => `<option value="${_attr(id)}" ${id === model ? 'selected' : ''}>${_esc(_label(id))} · ${LLMConfig.cost(id) ? 'Paid' : 'Free'}</option>`).join('');
+      .map(id => `<option value="${_attr(id)}" ${id === model ? 'selected' : ''}>${_esc(_label(id))} · ${_paid(id) ? 'Paid' : 'Free'}</option>`).join('');
     const picked = new Set(s ? s.connectors || [] : []);
     const conns = _connections();
     const connList = conns.length
       ? conns.map(c => `<label class="sched-conn"><input type="checkbox" name="connector" value="${_attr(c.id)}" ${picked.has(c.id) ? 'checked' : ''} /> <span>${_esc(_connName(c))}</span></label>`).join('')
       : '<p class="settings-row-desc">No connectors yet. Connect one on the <a href="#/connections">Connectors</a> page to let a schedule read from it.</p>';
     const time = `${String(w.hour).padStart(2, '0')}:${String(w.minute).padStart(2, '0')}`;
-    const tz = s ? s.tz : ChatSchedules.timeZone();
+    // One made in another time zone keeps its hour there, unless it is moved here.
+    const here = ChatSchedules.timeZone(), away = !!s && !ChatSchedules.sameClock(s.tz, here);
     const cap = ((s ? s.monthly_cap_micros : ChatSchedules.CAP_DEFAULT) / 1e6).toFixed(2);
     return `
       <form class="settings-section sched-form" id="sched-form" novalidate>
@@ -186,8 +244,10 @@ const ScheduledView = (() => {
             <select name="day" class="filter-select">${ChatSchedules.DAYS.map((d, i) => `<option value="${i}" ${i === w.day ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
           <label class="sched-field"><span>At</span>
             <input type="time" name="time" class="memory-input" value="${time}" required /></label>
+          ${away ? `<label class="sched-field"><span>Time zone</span>
+            <select name="tz" class="filter-select">${[s.tz, here].map(z => `<option value="${_attr(z)}">${_esc(ChatSchedules.zoneLabel(z))}</option>`).join('')}</select></label>` : ''}
         </div>
-        <p class="settings-row-desc">Times are in ${_esc(tz)}${s && tz !== ChatSchedules.timeZone() ? `, where it was made. Saving it here moves it to ${_esc(ChatSchedules.timeZone())}` : ''}.</p>
+        ${away ? '' : `<p class="settings-row-desc">Times are in ${_esc(here)}.</p>`}
         <label class="sched-field"><span>Model</span>
           <select name="model" class="filter-select">${modelOpts}</select></label>
         <fieldset class="sched-field sched-conns"><legend>Connectors it may read</legend>${connList}</fieldset>
@@ -211,7 +271,12 @@ const ScheduledView = (() => {
     const form = q('#sched-form');
     if (form) {
       form.addEventListener('submit', (e) => { e.preventDefault(); _submit(form); });
-      form.querySelector('[data-act="cancel"]').addEventListener('click', () => { _editing = null; _paint(); });
+      form.addEventListener('input', () => { _typed = form; });
+      form.querySelector('[data-act="cancel"]').addEventListener('click', () => {
+        const to = _editing === 'new' ? { act: 'new' } : { act: 'edit', id: _editing };
+        _editing = null;
+        _paint(to);
+      });
       form.querySelector('[name="every"]').addEventListener('change', (e) => { form.querySelector('#sched-day').hidden = e.target.value !== 'week'; });
       // At most ten connectors.
       form.querySelectorAll('[name="connector"]').forEach(box => box.addEventListener('change', () => {
@@ -245,15 +310,17 @@ const ScheduledView = (() => {
     if (!title) return _formError('Give it a name.');
     if (!prompt) return _formError('Write the message it sends.');
     if (!(hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59)) return _formError('Pick a time.');
-    const capDollars = Number(f.get('cap'));
-    if (!(capDollars >= 0) || capDollars > ChatSchedules.CAP_MAX / 1e6) return _formError(`Set a limit from $0 to $${ChatSchedules.CAP_MAX / 1e6}.`);
+    // In whole cents, as the form shows it. One left empty is not a limit of $0.
+    const cap = String(f.get('cap') || '').trim(), capMicros = Math.round(Number(cap) * 100) * 1e4;
+    if (!cap || !(capMicros >= 0 && capMicros <= ChatSchedules.CAP_MAX)) return _formError(`Set a limit from $0 to $${ChatSchedules.CAP_MAX / 1e6}.`);
+    const was = _items.find(s => s.id === _editing);
     const fields = {
       title, prompt,
       model: String(f.get('model') || ''),
       cron: ChatSchedules.cronFor({ every: f.get('every'), day: Number(f.get('day')), hour: hh, minute: mm }),
-      tz: ChatSchedules.timeZone(),
+      tz: String(f.get('tz') || (was ? was.tz : ChatSchedules.timeZone())),
       connectors: f.getAll('connector').map(String),
-      monthly_cap_micros: Math.round(capDollars * 1e6),
+      monthly_cap_micros: capMicros,
     };
     _busy = true;
     _formError('');
@@ -263,7 +330,7 @@ const ScheduledView = (() => {
       _items = id ? _items.map(s => (s.id === id ? saved : s)) : [..._items, saved];
       _editing = null;
       _busy = false;
-      _paint();
+      _paint(form.contains(document.activeElement) ? { act: 'edit', id: saved.id } : null);
     } catch (e) {
       _busy = false;
       _formError(e.message || 'It could not be saved.');
@@ -318,6 +385,8 @@ const ScheduledView = (() => {
   function destroy() {
     clearTimeout(_refresh);
     _refresh = 0;
+    const form = _form();
+    _left = form && form === _typed ? { who: _uid(), editing: _editing, form } : null;
     _el = null;
   }
 

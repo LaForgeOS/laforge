@@ -24,23 +24,38 @@ const DataIO = (() => {
   //    sync is turned on on each device, and a record that does not match
   //    the chats beside it makes the next round delete or roll back chats;
   //  - the log of what was done here, by every account that used the device;
-  //  - when the device was last used and how its session ends (IdleTimeout).
+  //  - when the device was last used and how its session ends (IdleTimeout);
+  //  - connectors' tool lists, which come from each service again, and the
+  //    room held back (Utils.holdRoom).
   const _device = (key) => key === 'nice-remote-pairs' || key.startsWith('nice-chat-sync-')
-    || key === Utils.KEYS.auditLog || key === Utils.KEYS.lastActive || key === Utils.KEYS.ephemeralSession;
+    || key === Utils.KEYS.auditLog || key === Utils.KEYS.lastActive || key === Utils.KEYS.ephemeralSession
+    || key.startsWith('nice-mcp-defs-') || key === Utils.KEYS.room;
   // Kept per account (ChatStore, MemoryStore, ChatSchedules): a shared
   // computer never shows one person's chats to another, so a file holds
   // the signed-in account's only (the signed-out record's when nobody is
   // signed in), and an import writes no other account's.
-  const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-'];
+  const ACCOUNT_KEYS = ['nice-chats-', 'nice-chat-drafts-', 'nice-memory-', 'nice-schedule-runs-', 'nice-avatar-url-'];
   const _userId = () => { const u = State.get('user'); return (u && u.id) || null; };
   const _others = (key) => { const p = ACCOUNT_KEYS.find(x => key.startsWith(x)); return !!p && key !== p + (_userId() || 'guest'); };
+  // What someone made here is not a setting to write over: the file's themes
+  // and notes are added to the ones on this device. { text, took, left,
+  // room }: what to keep, how many are new here, how many of those don't fit,
+  // and how many can be kept. Null for the rest.
+  const THEME_KEYS = [Utils.KEYS.myThemes, Utils.KEYS.themeDrafts];
+  function _added(key, val) {
+    if (THEME_KEYS.includes(key) && typeof CustomThemes !== 'undefined') return CustomThemes.withBackup(key, val);
+    if (key === Utils.KEYS.memory(_userId()) && typeof MemoryStore !== 'undefined') return MemoryStore.withBackup(val);
+    return null;
+  }
+  const _isSetting = (key) => !THEME_KEYS.includes(key) && !ACCOUNT_KEYS.some(p => key.startsWith(p));
   const STATE_KEYS = ['notifications'];
   const _portable = (key) => !_session(key) && !_local(key) && !_device(key) && !_others(key) && PREFIX_KEYS.some(p => key.startsWith(p));
 
   /**
-   * Export all NICE data as a downloadable JSON file.
+   * Export all NICE data as a JSON file. Resolves once it is saved, or the
+   * user chose not to keep it.
    */
-  function exportData() {
+  async function exportData() {
     const lsData = {};
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -48,6 +63,9 @@ const DataIO = (() => {
         lsData[key] = localStorage.getItem(key);
       }
     }
+    // The chats as they are on the screen: with storage full, the newest
+    // are in memory only, and those are the ones a backup is for.
+    if (typeof ChatStore !== 'undefined' && ChatStore.unsaved()) lsData[Utils.KEYS.chats(_userId())] = ChatStore.exportRecord();
 
     const stateData = {};
     STATE_KEYS.forEach(k => {
@@ -66,19 +84,18 @@ const DataIO = (() => {
     };
 
     const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
     const d = new Date();
-    a.href = url;
-    a.download = `nice-export-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    if (typeof Notify !== 'undefined') {
-      Notify.send({ title: 'Data Exported', message: 'Your La Forge data has been downloaded.', type: 'system' });
+    const name = `nice-export-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
+    let note;
+    try {
+      if (!await Utils.saveFile(name, blob)) return;
+      // The desktop app asks where to save it, and Cancel there is not told here.
+      if (window.NiceDesktop) return;
+      note = { title: 'Data exported', message: 'Your La Forge data has been saved to a file.', type: 'system' };
+    } catch {
+      note = { title: 'Could not export', message: 'The file could not be saved. Try again.', type: 'error' };
     }
+    if (typeof Notify !== 'undefined') Notify.send(note);
   }
 
   /**
@@ -90,45 +107,79 @@ const DataIO = (() => {
     if (typeof Notify !== 'undefined') Notify.send({ title: 'Could not import', message, type: 'error' });
   }
 
+  const _parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
+  const _isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const _areChats = (text) => { const d = _parsed(text); return _isObj(d) && Array.isArray(d.chats); };
+  // Whether it is one of our exports, and whole: settings that don't read
+  // would stop every notice, and chats that don't would come up empty.
+  function _whole(envelope) {
+    const kept = _isObj(envelope) && envelope.version && envelope.localStorage;
+    if (!_isObj(kept)) return false;
+    const reads = (key, ok) => kept[key] === undefined || ok(kept[key]);
+    return reads(Utils.KEYS.settings, text => _isObj(_parsed(text))) && reads(Utils.KEYS.chats(_userId()), _areChats);
+  }
+
   function importData(file) {
     if (!file) return;
     const reader = new FileReader();
 
+    reader.onerror = () => _fail('The file could not be opened. Try again.');
     reader.onload = async (e) => {
       try {
-        const envelope = JSON.parse(e.target.result);
-
-        if (!envelope.version || !envelope.localStorage) {
-          _fail('That file is not a La Forge export. It is missing required fields.');
-          return;
-        }
+        const envelope = _parsed(e.target.result);
+        if (!_whole(envelope)) { _fail('That file is not a La Forge export, or it is damaged.'); return; }
 
         const entries = Object.entries(envelope.localStorage).filter(([key]) => _portable(key));
-        const date = envelope.exportDate ? new Date(envelope.exportDate).toLocaleDateString() : 'unknown';
+        const when = envelope.exportDate ? new Date(envelope.exportDate) : NaN;
         // Said as it is: the chats here are replaced, not added to; and
         // chats saved under another account stay out, as do the ones made
         // while signed out (for those there is no account to sign in to).
         const uid = _userId();
         const left = Object.keys(envelope.localStorage).filter(key => key.startsWith('nice-chats-') && _others(key));
         const guest = Utils.KEYS.chats(null);
+        // Another account's, with no others in the file: they go into this
+        // one, and the question says whose they were. Their account may be
+        // gone, and then no other could take them.
+        const theirs = left.filter(key => key !== guest);
+        const taken = uid && theirs.length === 1 && !entries.some(([key]) => key === Utils.KEYS.chats(uid)) ? theirs[0].slice('nice-chats-'.length) : null;
+        if (taken) {
+          if (!_areChats(envelope.localStorage[theirs[0]])) { _fail('That file is not a La Forge export, or it is damaged.'); return; }
+          left.splice(left.indexOf(theirs[0]), 1);
+          for (const name of [Utils.KEYS.chats, Utils.KEYS.memory]) {
+            const val = envelope.localStorage[name(taken)];
+            if (val !== undefined && !entries.some(([key]) => key === name(uid))) entries.push([name(uid), val]);
+          }
+        }
         const chats = entries.some(([key]) => key === Utils.KEYS.chats(uid));
-        const notes = entries.some(([key]) => key === Utils.KEYS.memory(uid));
-        const settings = entries.length - (chats ? 1 : 0);
+        const joins = (key) => {
+          const found = entries.find(([k]) => k === key);
+          const a = found && _added(key, found[1]);
+          return a && a.took + a.left ? a : null;
+        };
+        const themes = joins(Utils.KEYS.myThemes), notes = joins(Utils.KEYS.memory(uid));
+        const over = (themes ? themes.left : 0) + (notes ? notes.left : 0);
+        const count = entries.filter(([key]) => _isSetting(key)).length;
+        const settings = count + (count === 1 ? ' setting' : ' settings');
         const syncing = typeof ChatSync !== 'undefined' && ChatSync.enabled();
-        const message = (chats
-          ? `From ${date}: this replaces the chats on this device with the ones in the file, and restores ${settings} settings.`
-            + (syncing ? ' Sync chats is on, so they are then merged with the chats in your account.' : '') + ' The page reloads after.'
-          : `From ${date}: ${settings} settings will be restored, and the page reloads after.`)
-          + (left.some(key => key !== guest)
-            ? ' Chats in the file from another account are left out. To import them, sign in to that account first.' : '')
+        const said = [
+          chats ? `This replaces the chats on this device with the ones in the file${taken ? `, saved under ${envelope.userEmail || 'another account'}` : ''}${count ? `, and restores ${settings}` : ''}.` : count ? `${settings} will be restored.` : '',
+          chats && syncing ? 'Sync chats is on, so they are then merged with the chats in your account.' : '',
+          themes || notes ? `The file's ${[themes && 'themes', notes && 'memory notes'].filter(Boolean).join(' and ')} are added to yours.` : '',
+          over ? `${over} ${over === 1 ? 'is' : 'are'} left out: there is room for ${(themes || notes).room}${themes && notes ? ' of each' : ''}.` : '',
+          'The page reloads after.',
+        ].filter(Boolean).join(' ');
+        const others = (left.some(key => key !== guest)
+          ? ` Chats in the file from another account are left out. To import them, sign in${uid || theirs.length > 1 ? ' to that account' : ''} first.` : '')
           + (left.includes(guest)
             ? ' Chats in the file that were made while signed out are left out. To import them, sign out first.' : '');
+        if (!chats && !count && !themes && !notes) { _fail('There is nothing in that file to import here.' + others); return; }
+        const message = (isNaN(when) ? said : `From ${when.toLocaleDateString()}: ${said[0].toLowerCase()}${said.slice(1)}`) + others;
         if (!await Confirm.ask({ title: 'Import La Forge data?', message, confirm: 'Import' })) return;
         // Signed out or switched while the question was up: the file was
         // sorted for the account that asked.
         if (_userId() !== uid) return;
 
-        const full = () => _fail('This browser is out of storage, so nothing was imported.');
+        const full = () => _fail(`This ${Utils.here()} is out of storage, so nothing was imported.`);
         // Chats or notes from a file are not the ones this device last
         // synced: ChatSync forgets what it synced first, so its next round
         // merges them with the account's. Left as it was, it would send
@@ -139,7 +190,7 @@ const DataIO = (() => {
         // there is put back (what shrinks first, so each fits).
         const before = entries.map(([key]) => [key, localStorage.getItem(key)]);
         try {
-          entries.forEach(([key, val]) => { localStorage.setItem(key, String(val)); });
+          entries.forEach(([key, val]) => { localStorage.setItem(key, _added(key, val)?.text ?? String(val)); });
         } catch (err) {
           before.map(([key, old]) => [key, old, (old || '').length - (localStorage.getItem(key) || '').length])
             .sort((a, b) => a[2] - b[2])
@@ -159,14 +210,14 @@ const DataIO = (() => {
         }
 
         if (typeof Notify !== 'undefined') {
-          Notify.send({ title: 'Data Imported', message: 'Reloading to apply changes...', type: 'system' });
+          Notify.send({ title: 'Data imported', message: 'Reloading to apply changes...', type: 'system' });
         }
 
         // At once: until the page reloads, the app still holds the chats
         // it had, and its next save would put them back over the file's.
         api._reload();
-      } catch (err) {
-        _fail('The file could not be read: ' + err.message);
+      } catch {
+        _fail('Something went wrong with the import. Try again.');
       }
     };
 

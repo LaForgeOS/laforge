@@ -17,7 +17,25 @@ const AlertsView = (() => {
   };
 
   function render(el) {
+    _draw(el);
+    // They are read after a page opened by its address is drawn, and new
+    // ones come while it is open.
+    State.onScoped('notifications', () => { if (!_quiet) _draw(el); });
+    State.onScoped('user', () => { if (State.get('notifications') === undefined) _draw(el); });
+  }
+
+  let _quiet = false; // up while an alert pressed here is marked read
+  // Notify has them: undefined until they are read, null when they could not be.
+  function _none() {
+    const user = State.get('user');
+    if (State.get('notifications') === null) return '<p>Alerts could not load.</p><p><button type="button" class="btn btn-sm" id="alerts-again">Try again</button></p>';
+    if (State.get('notifications') === undefined && (user || (user === undefined && Utils.hasAuthSession()))) return '<p>Loading…</p>';
+    return '<p>No alerts yet.</p><p class="text-muted">Alerts about your chats, scheduled chats and account show up here.</p>';
+  }
+
+  function _draw(el) {
     const notifs = State.get('notifications') || [];
+    const open = [...el.querySelectorAll('.alerts-item.open')].map(i => i.dataset.id);
 
     el.innerHTML = `
       <div class="alerts-view">
@@ -25,7 +43,7 @@ const AlertsView = (() => {
           ${notifs.some(n => !n.read) ? '<button class="btn btn-sm" id="alerts-mark-all">Mark all read</button>' : ''}
         </div>
         <div class="alerts-list" id="alerts-list">
-          ${notifs.length ? notifs.map(n => _renderItem(n)).join('') : '<div class="alerts-empty"><p>No alerts yet.</p><p class="text-muted">Alerts about your chats, scheduled chats and account show up here.</p></div>'}
+          ${notifs.length ? notifs.map(n => _renderItem(n)).join('') : `<div class="alerts-empty">${_none()}</div>`}
         </div>
       </div>
     `;
@@ -34,20 +52,47 @@ const AlertsView = (() => {
     // read-state persists across reloads (the badge no longer re-lights).
     document.getElementById('alerts-mark-all')?.addEventListener('click', () => {
       if (typeof Notify !== 'undefined') Notify.markAllRead();
-      render(el);
+      // The button is gone: the keyboard goes to the page, not to nothing.
+      Router.focusPage();
+    });
+    el.querySelector('#alerts-again')?.addEventListener('click', () => {
+      State.set('notifications', undefined);
+      Notify.load();
+      Router.focusPage();
     });
 
-    // A click opens a long alert in full and marks it read. The list isn't
-    // drawn again, so the alert stays open.
+    // A click, Enter or Space opens a long alert in full and marks it read;
+    // one about a scheduled chat goes to Scheduled, by its title's link. The
+    // list isn't drawn again, so the alert stays open.
     el.querySelectorAll('.alerts-item').forEach(item => {
       const msg = item.querySelector('.alerts-item-msg');
-      if (msg && msg.scrollHeight > msg.clientHeight + 1) item.classList.add('alerts-item--long');
-      item.addEventListener('click', () => {
-        if (item.classList.contains('alerts-item--long')) item.classList.toggle('open');
-        if (!item.classList.contains('unread')) return;
-        item.classList.remove('unread');
-        if (typeof Notify !== 'undefined') Notify.markRead(item.dataset.id);
-        if (!el.querySelector('.alerts-item.unread')) document.getElementById('alerts-mark-all')?.remove();
+      const link = item.querySelector('a.alerts-item-title');
+      const was = open.includes(item.dataset.id);
+      const long = was || (msg && msg.scrollHeight > msg.clientHeight + 1);
+      if (long) item.classList.add('alerts-item--long');
+      if (was) item.classList.add('open');
+      if (!link && long) item.setAttribute('aria-expanded', String(was));
+      if (!link && (long || item.classList.contains('unread'))) { item.tabIndex = 0; item.setAttribute('role', 'button'); }
+      const press = () => {
+        if (item.classList.contains('alerts-item--long')) {
+          const shown = item.classList.toggle('open');
+          if (!link) item.setAttribute('aria-expanded', String(shown));
+        }
+        if (item.classList.contains('unread')) {
+          item.classList.remove('unread');
+          item.querySelector('.alerts-item-top .sr-only')?.remove();
+          _quiet = true;
+          if (typeof Notify !== 'undefined') Notify.markRead(item.dataset.id);
+          _quiet = false;
+          if (!el.querySelector('.alerts-item.unread')) document.getElementById('alerts-mark-all')?.remove();
+        }
+        if (link) Router.navigate('#/scheduled');
+      };
+      item.addEventListener('click', press);
+      if (!link) item.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        press();
       });
     });
   }
@@ -62,7 +107,7 @@ const AlertsView = (() => {
         </div>
         <div class="alerts-item-body">
           <div class="alerts-item-top">
-            <span class="alerts-item-title">${Utils.esc(n.title || '')}</span>
+            ${n.read ? '' : '<span class="sr-only">Unread. </span>'}${AlertCounts.aboutSchedule(n) ? `<a class="alerts-item-title" href="#/scheduled">${Utils.esc(n.title)}</a>` : `<span class="alerts-item-title">${Utils.esc(n.title || '')}</span>`}
             <span class="alerts-item-time">${time}</span>
           </div>
           <p class="alerts-item-msg">${Utils.esc(n.message || '')}</p>

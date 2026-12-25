@@ -60,6 +60,18 @@ describe('CodeTools', () => {
     expect(bad('run_command', null)).toBe('Command is empty.');
   });
 
+  // Left out without a word, any of these would make the call do something
+  // else than it says: replace a file it meant to add to, or work in the
+  // wrong folder.
+  it('turns down an argument the tool does not have, and lets a remark pass', () => {
+    const bad = CodeTools.badCall;
+    expect(bad('write_file', { path: 'a', content: 'x', mode: 'append' })).toBe('write_file has no "mode". It takes path, content, append and overwrite.');
+    expect(bad('edit_file', { path: 'a', old_text: 'x', new_text: 'y', line: 4 })).toBe('edit_file has no "line". It takes path, old_text, new_text and replace_all.');
+    expect(bad('run_command', { command: 'rm -rf *', cwd: 'build' })).toBe('run_command has no "cwd". It takes command and timeout_ms.');
+    for (const extra of [{ description: 'List them' }, { explanation: 'why' }, { mode: '' }, { mode: null }, { background: false }]) expect(bad('run_command', { command: 'ls', ...extra })).toBe('');
+    expect(bad('write_file', { path: 'a', content: 'x', append: true, overwrite: false })).toBe('');
+  });
+
   it('takes a task list, cleaned up, and changes nothing', async () => {
     CodeTools.register();
     window.NiceDesktop = { code: {} };
@@ -181,11 +193,11 @@ describe('CodeTools', () => {
     const h = host({ write: vi.fn(async (p) => ({ path: p, created: false, bytes: 1 })) });
     window.NiceDesktop = { code: h };
     await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x', overwrite: true });
-    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: true });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: true, seen: [] });
     await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x' });
-    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false, seen: [] });
     await ToolRegistry.execute('code-write', { path: 'a.csv', content: 'x', overwrite: 'yes' });
-    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false });
+    expect(h.write).toHaveBeenLastCalledWith('a.csv', 'x', { overwrite: false, seen: [] });
     expect(CodeTools.TOOLS.find(t => t.id === 'code-write').schema.properties.overwrite.type).toBe('boolean');
   });
 
@@ -283,6 +295,72 @@ describe('CodeTools', () => {
       expect(CodeTools.isSimpleCommand(c)).toBe(false);
       expect(CodeTools.prefixCovers('npm test', c)).toBe(false);
     }
+  });
+
+  // "Always allow git checkout", given to make a branch, must not later
+  // cover "git checkout .", which throws every unsaved change away.
+  it('never remembers a subcommand that plain words turn into one that throws work away or runs something else', () => {
+    for (const c of ['git checkout main', 'git checkout .', 'git restore src/app.js', 'git reset HEAD~3', 'git clean', 'git stash', 'git stash drop', 'git push origin main', 'git worktree remove x',
+      'git remote remove origin', 'git reflog expire', 'git rm src/app.js', 'git update-ref x', 'docker rm web', 'docker rmi web', 'docker volume rm data', 'docker system prune', 'docker image prune',
+      'docker container exec web sh', 'kubectl delete pod web', 'kubectl config delete-context prod', 'terraform destroy', 'terraform state rm x', 'terraform workspace delete x', 'helm uninstall web',
+      'gh repo delete me/app', 'gh release delete v1', 'npm rm left-pad', 'npm config set script-shell ./x.sh', 'npm pkg set scripts.test=x', 'npm create x', 'npm init x', 'pip config set x y', 'uv tool run x', 'rustup run nightly x']) {
+      expect([c, CodeTools.canRemember(c)]).toEqual([c, false]);
+    }
+    // What only adds or looks is still offered.
+    for (const c of ['git switch main', 'git switch fix', 'git branch fix', 'git status', 'git add .', 'git commit', 'git fetch origin', 'docker volume ls', 'docker ps', 'kubectl get pods', 'kubectl config view', 'terraform plan', 'gh pr view 12', 'npm run clean', 'cargo build']) {
+      expect([c, CodeTools.canRemember(c)]).toEqual([c, true]);
+    }
+    // Looking at volumes does not cover removing them.
+    expect(CodeTools.commandPrefix('docker volume ls')).toBe('docker volume ls');
+    expect(CodeTools.prefixCovers('docker volume ls', 'docker volume rm data')).toBe(false);
+    // Installing one package does not cover the next: each runs its own scripts.
+    expect(CodeTools.commandPrefix('npm install')).toBe('npm install');
+    expect(CodeTools.remembersExactly('npm install left-pad')).toBe(true);
+    expect(CodeTools.prefixCovers('npm install', 'npm install')).toBe(true);
+    expect(CodeTools.prefixCovers('npm install', 'npm install left-pad')).toBe(false);
+    expect(CodeTools.prefixCovers('pip install flask', 'pip install flask django')).toBe(false);
+  });
+
+  // Some say what they do further on than the second word, or do one thing
+  // after another: allowed to test, they must not later publish.
+  it('lets later words vary only where they are what a command looks at, builds or tests', () => {
+    for (const [allowed, later] of [['yarn workspace web test', 'yarn workspace web deploy'], ['yarn workspaces run test', 'yarn workspaces run deploy'], ['./gradlew test', './gradlew test publish'], ['mvn clean install', 'mvn clean deploy'],
+      ['npm audit', 'npm audit fix'], ['npm owner ls', 'npm owner add someone'], ['npm explore x', 'npm explore x -- rm -rf src'], ['cargo xtask test', 'cargo xtask release'], ['dotnet ef migrations list', 'dotnet ef database update 0'],
+      ['gh workflow run test.yml', 'gh workflow run deploy.yml'], ['helm upgrade staging ./chart', 'helm upgrade production ./chart'], ['git pull origin main', 'git pull https://example.com/other main'],
+      ['npm run deploy staging', 'npm run deploy production'], ['pnpm run release', 'pnpm run release major'], ['yarn run db:migrate', 'yarn run db:migrate down']]) {
+      const kept = CodeTools.commandPrefix(allowed);
+      expect([allowed, CodeTools.canRemember(allowed), CodeTools.prefixCovers(kept, allowed), CodeTools.prefixCovers(kept, later)]).toEqual([allowed, true, true, false]);
+    }
+    for (const [allowed, later] of [['npm test', 'npm test src/a.test.js'], ['npm run build', 'npm run build web'], ['npm run test:unit', 'npm run test:unit src/a.test.js'], ['yarn build', 'yarn build web'], ['git diff', 'git diff main'], ['git add a.js', 'git add b.js'], ['git fetch origin', 'git fetch upstream'],
+      ['gh pr view 12', 'gh pr view 13'], ['kubectl get pods', 'kubectl get services'], ['docker compose logs web', 'docker compose logs db'], ['cargo test', 'cargo test parse'], ['terraform state list', 'terraform state list module.a']]) {
+      expect([later, CodeTools.prefixCovers(CodeTools.commandPrefix(allowed), later)]).toEqual([later, true]);
+    }
+  });
+
+  it('takes a yes in quotes for a yes', async () => {
+    const h = host();
+    window.NiceDesktop = { code: h };
+    await ToolRegistry.execute('code-search', { pattern: 'x', ignore_case: 'true' });
+    expect(h.search).toHaveBeenLastCalledWith('x', { dir: '.', glob: '', ignoreCase: true });
+    await ToolRegistry.execute('code-edit', { path: 'a', old_text: 'x', new_text: 'y', replace_all: 'true' });
+    expect(h.edit).toHaveBeenLastCalledWith('a', 'x', 'y', { replaceAll: true });
+    await ToolRegistry.execute('code-edit', { path: 'a', old_text: 'x', new_text: 'y', replace_all: 'false' });
+    expect(h.edit).toHaveBeenLastCalledWith('a', 'x', 'y', { replaceAll: false });
+    expect(CodeTools.describe('write_file', { path: 'a', content: 'x', append: 'true' })).toEqual({ kind: 'write', title: 'Add to a', path: 'a', append: true });
+  });
+
+  it('tells the model how a command ended, that a cd does not last, and leaves out the terminal\'s codes', async () => {
+    const run = async (command, r) => { window.NiceDesktop = { code: host({ run: vi.fn(async () => ({ exitCode: 0, stdout: '', stderr: '', ...r })) }) }; return ToolRegistry.execute('code-run', { command }); };
+    expect(await run('./app', { exitCode: null, signal: 'SIGSEGV' })).toMatchObject({ exitCode: null, signal: 'SIGSEGV', note: 'The command was ended by SIGSEGV: it crashed, or something else stopped it.' });
+    // Stopped from here, or out of time: that is said already.
+    expect(await run('./app', { exitCode: null, signal: 'SIGTERM', killed: true })).toEqual({ exitCode: null, stopped: true, stdout: '', stderr: '' });
+    expect(await run('./app', { exitCode: null, signal: 'SIGTERM', timedOut: true })).toEqual({ exitCode: null, timedOut: true, stdout: '', stderr: '' });
+    expect((await run('cd build')).note).toBe('The next command starts in the open folder again: a cd does not carry over.');
+    expect((await run('cd build && rm -rf out')).note).toBeUndefined();
+    expect((await run('cdk deploy')).note).toBeUndefined();
+    const r = await run('npm test', { stdout: '\x1b[1m\x1b[32m✓\x1b[39m\x1b[22m passes \x1b]0;title\x07[31m]', stderr: '\x1b[2K\x1b[1Gred' });
+    expect(r.stdout).toBe('✓ passes [31m]');
+    expect(r.stderr).toBe('red');
   });
 });
 

@@ -3,7 +3,7 @@
  * Lightweight wrapper loading the NICE web app locally.
  */
 
-const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard, powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +15,7 @@ const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck, isNewer, DOWNLOAD_URL } = require('./update-check');
-const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage } = require('./app-menu');
+const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage, reportLink } = require('./app-menu');
 const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
@@ -194,6 +194,7 @@ let _installing = false;
 const WINDOW_SIZE = { width: 1200, height: 800 };
 const WINDOW_MIN = { width: 800, height: 600 };
 const WINDOW_KEEP_MS = 500; // after the last move or resize of a drag
+const STORE_KEEP_MS = 15000;
 const _windowFile = () => path.join(app.getPath('userData'), 'window-state.json');
 
 /**
@@ -251,6 +252,18 @@ function _keepWindow(win) {
   } catch { /* not kept this time: the next window opens where the last kept one was */ }
 }
 
+// The menu a right-click opens on a page, the app's own or one in Code's
+// browser: Copy, Paste, spelling, links (app-menu.js).
+function _contextMenu(win, contents, params) {
+  const template = contextMenuTemplate(params, {
+    replace: (word) => contents.replaceMisspelling(word),
+    learn: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+    open: (url) => { if (EXTERNAL.test(url)) shell.openExternal(url); },
+    copy: (text) => clipboard.writeText(text),
+  });
+  if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+}
+
 function createWindow() {
   let displays = [];
   try { displays = screen.getAllDisplays(); } catch { /* no screen to read: the usual window */ }
@@ -306,6 +319,7 @@ function createWindow() {
   const contentsId = contents.id;
   // Code's browser goes with the page too: a new page starts with none.
   AppProtocol.stopWhenPageGoes(contents, () => {
+    working.delete(contentsId);
     const ws = workspaces.get(contentsId);
     if (ws) ws.killAll();
     terminals.killAll(contentsId);
@@ -313,16 +327,28 @@ function createWindow() {
     _closeComputer(contentsId);
   });
 
-  // A right-click's menu: Copy, Paste, spelling, links (app-menu.js).
   const win = mainWindow;
-  contents.on('context-menu', (e, params) => {
-    const template = contextMenuTemplate(params, {
-      replace: (word) => contents.replaceMisspelling(word),
-      learn: (word) => contents.session.addWordToSpellCheckerDictionary(word),
-      open: (url) => { if (EXTERNAL.test(url)) shell.openExternal(url); },
-      copy: (text) => clipboard.writeText(text),
-    });
-    if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+  contents.on('context-menu', (e, params) => _contextMenu(win, contents, params));
+
+  // A page that dies (out of memory, say) leaves an empty window that
+  // nothing in the app brings back, so it is started again. One that dies
+  // again soon after is asked about: it could go round for ever.
+  let diedAt = 0;
+  contents.on('render-process-gone', (e, { reason }) => {
+    if (_quitting || reason === 'clean-exit') return;
+    const again = Date.now() - diedAt < 60000;
+    diedAt = Date.now();
+    const start = () => { if (!win.isDestroyed()) contents.reload(); };
+    // Not from inside the event: the page is still being cleared away.
+    if (!again) { setImmediate(start); return; }
+    _messageBox(win, {
+      type: 'error',
+      message: 'La Forge stopped working',
+      detail: 'Your chats and files are kept.',
+      buttons: ['Reload', 'Quit'],
+      defaultId: 0,
+      cancelId: 0,
+    }).then(({ response }) => { if (response === 1) app.quit(); else start(); }, () => {});
   });
 
   // Show when ready (prevents white flash). Maximized here and not when the
@@ -340,19 +366,30 @@ function createWindow() {
   for (const moved of ['resize', 'move', 'maximize', 'unmaximize']) win.on(moved, keepLater);
   win.on('close', () => { clearTimeout(keepSoon); _keepWindow(win); });
 
+  // Chats live in the page's own storage, which the browser writes to disk
+  // when it suits it, a minute or two later: a crash or an empty battery in
+  // between took the newest ones. Written every few seconds, and at once
+  // when the window or the computer is left.
+  const keepStore = () => { if (!contents.isDestroyed()) contents.session.flushStorageData(); };
+  const storeTimer = setInterval(keepStore, STORE_KEEP_MS);
+  for (const left of ['blur', 'hide', 'session-end']) win.on(left, keepStore);
+  for (const left of ['suspend', 'lock-screen']) powerMonitor.on(left, keepStore);
+
   // On a Mac the app stays in the Dock and the menu bar when its window is
   // closed, so it looks as if it were still working. Closing the window
   // (Cmd+W, the red button) therefore only puts it away: the page lives on,
   // and with it Code's run, a reply on its way and the terminals. The Dock,
   // the menu bar icon and a second start show it again. It closes for good
-  // when La Forge quits. Elsewhere closing the window quits the app.
+  // when La Forge quits. Elsewhere closing the window quits the app, so it
+  // asks there as quitting does (_asksFirst).
   // Computer control does not live on: the apps the user allowed were
   // allowed "until you reload or close La Forge", and with no window on
   // screen nothing but the bar would say the mouse and keyboard are still
   // in use. It ends here, as it did when closing destroyed the page; what
   // the page asks for next starts with no app allowed.
   win.on('close', (e) => {
-    if (process.platform !== 'darwin' || _quitting || _installing) return;
+    if (_quitting || _installing) return;
+    if (process.platform !== 'darwin') { _asksFirst(e); return; }
     e.preventDefault();
     _closeComputer(contentsId);
     // Hidden while full screen, a window leaves its black Space behind.
@@ -366,6 +403,9 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     clearTimeout(keepSoon);
+    clearInterval(storeTimer);
+    for (const left of ['suspend', 'lock-screen']) powerMonitor.off(left, keepStore);
+    working.delete(contentsId);
     const ws = workspaces.get(contentsId);
     if (ws) _retire(ws);
     workspaces.delete(contentsId);
@@ -402,6 +442,38 @@ function _retire(ws) {
 function _killEverything() {
   for (const ws of [...workspaces.values(), ...retired]) ws.killAll({ hard: true });
   terminals.killAll();
+}
+
+/* Quitting ends what Code is doing part way, and so does a restart to
+   install an update, so each is asked about first.
+   The page says when a turn is under way: a model at work between two
+   commands counts too, and only the page knows of it. */
+const working = new Set();   // webContents ids
+let _quitAgreed = false;
+let _quitAsked = false;
+
+// Whether the user goes on although Code is still working.
+async function _stopsCode(button, detail) {
+  const { response } = await _messageBox(mainWindow, {
+    type: 'question', message: 'Code is still working', detail, buttons: [button, 'Cancel'], defaultId: 1, cancelId: 1,
+  });
+  return response === 0;
+}
+
+// Holds back a quit, or the close that leads to one, until the user agrees.
+function _asksFirst(e) {
+  if (!working.size || _quitAgreed || _installing) return false;
+  e.preventDefault();
+  if (_quitAsked) return true;
+  _quitAsked = true;
+  _bringForward();
+  _stopsCode('Quit', 'If you quit now, it stops part way.').then((yes) => {
+    _quitAsked = false;
+    if (!yes) return;
+    _quitAgreed = true;
+    app.quit();
+  }, () => { _quitAsked = false; });
+  return true;
 }
 
 function _fromApp(event) {
@@ -560,12 +632,14 @@ handle('desktop:latest-release', async () => {
   if (st.status === 'error') return answer;
   return answer && { ...answer, auto: true, ready: false };
 });
-// Restarts to install a ready update; false when there is none. The updater
-// closes every window before the app hears that it is quitting, so the Mac
-// window has to know now that this close is for good, or it would only be
-// put away and the restart would wait for ever.
-function _installUpdate() {
+// Restarts to install a ready update; false when there is none, null when the
+// user would rather let Code finish. The updater closes every window before
+// the app hears that it is quitting, so the Mac window has to know now that
+// this close is for good, or it would only be put away and the restart would
+// wait for ever.
+async function _installUpdate() {
   if (!autoUpdate) return false;
+  if (working.size && !await _stopsCode('Restart', 'If you restart now, it stops part way. The update also goes in the next time you quit.')) return null;
   _installing = true;
   if (!autoUpdate.install()) _installing = false;
   return _installing;
@@ -643,7 +717,7 @@ handle('code:workspace', (event) => _describe(workspaces.get(event.sender.id)));
 handle('code:read', async (event, p, opts) => (await _workspaceThere(event)).readFile(p, opts || {}));
 handle('code:write', async (event, p, content, opts) => {
   const o = opts || {};
-  return (await _workspaceThere(event)).writeFile(p, content, { overwrite: o.overwrite, lineEndings: o.lineEndings });
+  return (await _workspaceThere(event)).writeFile(p, content, { overwrite: o.overwrite, lineEndings: o.lineEndings, seen: o.seen, append: o.append });
 });
 handle('code:edit', async (event, p, oldText, newText, opts) => (await _workspaceThere(event)).editFile(p, oldText, newText, opts || {}));
 // list() takes where to list on from (a count of entries), for a folder
@@ -674,6 +748,22 @@ handle('code:run', async (event, command, opts) => {
     // `tag` comes back on every event so the page can tell its runs apart.
     onData: (d) => { if (!sender.isDestroyed()) sender.send('code:run-data', { ...d, tag }); },
   });
+});
+// A turn of Code's has started (true) or ended: quitting asks in between.
+handle('code:working', (event, on) => {
+  if (on === true) working.add(event.sender.id); else working.delete(event.sender.id);
+  return true;
+});
+// What the page stored (the chats, Code's conversations) goes to disk within
+// two seconds, once for all of it. The browser puts that off, by half a minute
+// when a lot is written, and a crash or a forced quit meanwhile would take it.
+const flushing = new Set();
+handle('code:flush', (event) => {
+  const stored = event.sender.session;
+  if (flushing.has(stored)) return true;
+  flushing.add(stored);
+  setTimeout(() => { flushing.delete(stored); stored.flushStorageData(); }, 2000);
+  return true;
 });
 handle('code:kill', (event, id) => _workspace(event).kill(id));
 handle('code:cancel', (event, tag) => {
@@ -780,6 +870,9 @@ function _browser(event) {
       zoom: () => (sender.isDestroyed() ? 1 : sender.getZoomFactor()),
       notify: (state) => { if (!sender.isDestroyed()) sender.send('browser:state', state); },
       onPickKey: () => { if (!sender.isDestroyed()) sender.send('browser:pick-key'); },
+      // Its Copy and Paste act on whatever has the keyboard, which a
+      // right-click does not give the page on every system.
+      onMenu: (page, params) => { page.focus(); _contextMenu(win, page, params); },
     });
     browsers.set(sender.id, b);
   }
@@ -1033,17 +1126,6 @@ function navigateTo(hash) {
   mainWindow.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(safeHash)};`).catch(() => {});
 }
 
-// Desktop notifications bridge
-function showDesktopNotification(title, body) {
-  if (Notification.isSupported()) {
-    const notif = new Notification({ title, body });
-    notif.show();
-    notif.on('click', () => {
-      if (mainWindow) mainWindow.show();
-    });
-  }
-}
-
 // App lifecycle
 // The menu bar (app-menu.js), on Mac and Windows alike. On the Mac the
 // first menu carries the app's name: Electron's own would say
@@ -1082,7 +1164,7 @@ async function _checkForUpdates() {
       });
       // Restart with nothing to install any more: macOS refused the update
       // while this was open. Say what there is now.
-      if (said.restart && response === 0 && !_installUpdate()) return _checkForUpdates();
+      if (said.restart && response === 0 && await _installUpdate() === false) return _checkForUpdates();
       if (said.download && response === 0) shell.openExternal(DOWNLOAD_URL);
       return;
     }
@@ -1118,6 +1200,7 @@ function setAppMenu() {
       shortcuts: () => _page("typeof Keyboard !== 'undefined' && Keyboard.showHelp && Keyboard.showHelp()"),
       docs: () => navigateTo('#/docs'),
       open: (url) => shell.openExternal(url),
+      report: () => shell.openExternal(reportLink({ platform: process.platform, version: app.getVersion(), system: process.getSystemVersion() })),
       checkUpdates: () => { _checkForUpdates().catch(() => {}); },
       about: _about,
       reload: () => { if (mainWindow) mainWindow.webContents.reload(); },
@@ -1145,8 +1228,11 @@ app.whenReady().then(() => {
 });
 
 // From here on the Mac window's close is for good (see createWindow).
-app.on('before-quit', () => { _quitting = true; });
-app.on('before-quit', _killEverything);
+app.on('before-quit', (e) => {
+  if (_asksFirst(e)) return;
+  _quitting = true;
+  _killEverything();
+});
 app.on('will-quit', _killEverything);
 app.on('will-quit', () => {
   for (const id of [...computers.keys()]) _closeComputer(id);

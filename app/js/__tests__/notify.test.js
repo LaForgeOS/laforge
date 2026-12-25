@@ -33,6 +33,24 @@ describe('Notify', () => {
     expect(container.querySelectorAll('.notify-toast').length).toBe(2);
   });
 
+  it('shows over a window that is open, and stays on the page when that closes', () => {
+    Notify.send({ title: 'Before', message: 'The window opened after this one.' });
+    const box = document.createElement('dialog');
+    box.setAttribute('open', '');
+    document.body.appendChild(box);
+    Notify.send({ title: 'Not added', message: 'You have 50 themes.' });
+    const says = () => [...document.querySelectorAll('.notify-toast-title')].map(t => t.textContent);
+    expect(box.querySelectorAll('.notify-toast')).toHaveLength(2);
+    // The pages take their window away as they close it.
+    box.removeAttribute('open');
+    box.remove();
+    box.dispatchEvent(new Event('close'));
+    expect(says()).toEqual(['Before', 'Not added']);
+    expect(document.getElementById('notify-container').parentNode).toBe(document.body);
+    Notify.send({ title: 'After', message: 'And one more.' });
+    expect(says()).toEqual(['Before', 'Not added', 'After']);
+  });
+
   it('still shows the message in the app with Push Notifications off', () => {
     // The switch is about alerts from the system; a failed save must still be said.
     localStorage.setItem('nice-settings', JSON.stringify({ notifications: false }));
@@ -42,19 +60,36 @@ describe('Notify', () => {
     expect(toasts[0].querySelector('.notify-toast-title').textContent).toBe('Could not save');
   });
 
-  it('should respect per-category disabling', () => {
-    localStorage.setItem('nice-settings', JSON.stringify({
-      notifCategories: { agent_error: false }
-    }));
-    // agent_error disabled - should not show
-    Notify.send({ title: 'Error', message: 'blocked', type: 'agent_error' });
-    const container = document.getElementById('notify-container');
-    expect(container).toBeNull();
+  it('still says a message when the saved settings are damaged', () => {
+    for (const broken of ['{"notif', 'null', '7']) {
+      localStorage.setItem('nice-settings', broken);
+      expect(() => Notify.send({ title: 'Could not save', message: 'Try again.', type: 'error' })).not.toThrow();
+    }
+    expect(document.querySelectorAll('#notify-container .notify-toast')).toHaveLength(3);
+  });
 
-    // system not disabled - should show
-    Notify.send({ title: 'System', message: 'allowed', type: 'system' });
-    const container2 = document.getElementById('notify-container');
-    expect(container2).toBeTruthy();
+  it('hands back a way to close a toast that stays, once what it says is over', () => {
+    vi.useFakeTimers();
+    try {
+      const close = Notify.send({ title: 'Chats not saved', message: 'Full.', type: 'error', persistent: true });
+      vi.advanceTimersByTime(60000);
+      expect(document.querySelectorAll('.notify-toast')).toHaveLength(1);
+      close();
+      vi.advanceTimersByTime(1000);
+      expect(document.querySelectorAll('.notify-toast')).toHaveLength(0);
+      close(); // already gone: nothing happens
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('shows and records every notice, also where the switch for System notices was left off', () => {
+    // Settings had that switch. Failures go out under that type too, so with
+    // it off nothing said that voice had stopped or the page had broken.
+    localStorage.setItem('nice-settings', JSON.stringify({ notifCategories: { system: false } }));
+    State.set('notifications', []);
+    Notify.send({ title: 'Voice unavailable', message: 'The voice service could not be reached.', type: 'system' });
+    Notify.send({ title: 'Not saved', message: 'Try again.' });
+    expect([...document.querySelectorAll('.notify-toast-title')].map(t => t.textContent)).toEqual(['Voice unavailable', 'Not saved']);
+    expect(State.get('notifications')).toHaveLength(2);
   });
 
   it('should tag each type with its indicator kind', () => {
@@ -184,6 +219,21 @@ describe('Notify — the system notification', () => {
     expect(Sys).not.toHaveBeenCalled();
   });
 
+  // Chrome on Android lets only the service worker raise one: a page's own
+  // `new Notification()` throws there, and the notice was never seen.
+  it('is raised through the service worker where the page may not', async () => {
+    const no = vi.fn(function () { throw new TypeError('Illegal constructor'); });
+    no.permission = 'granted';
+    vi.stubGlobal('Notification', no);
+    const showNotification = vi.fn(async () => {});
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { serviceWorker: { getRegistration: async () => ({ showNotification }) } }));
+    focused = false;
+    Notify.send({ title: 'Task done', message: 'Your export is ready.', type: 'task_complete' });
+    await vi.waitFor(() => expect(showNotification).toHaveBeenCalledTimes(1));
+    expect(showNotification.mock.calls[0]).toEqual(['Task done', expect.objectContaining({ body: 'Your export is ready.', tag: 'task_complete' })]);
+    expect(toasts()).toBe(1);
+  });
+
   it('is never raised without permission', () => {
     Sys.permission = 'default';
     Notify.init();
@@ -191,6 +241,88 @@ describe('Notify — the system notification', () => {
     Notify.send({ title: 'x', message: 'y', type: 'system' });
     expect(toasts()).toBe(1);
     expect(Sys).not.toHaveBeenCalled();
+  });
+});
+
+// One that offers a button went after five seconds with the pointer or the
+// keyboard on that button.
+describe('Notify — a notice someone is on', () => {
+  const ways = [['pointer', 'pointerenter', 'pointerleave'], ['keyboard', 'focusin', 'focusout']];
+  beforeEach(() => {
+    localStorage.clear();
+    document.getElementById('notify-container')?.remove();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each(ways)('stays while the %s is on it, and goes its time after', (_, on, off) => {
+    Notify.send({ title: 'Out of credit', message: 'Add some to go on.', undo: () => {}, actionLabel: 'Add credit' });
+    const toast = document.querySelector('.notify-toast');
+    vi.advanceTimersByTime(4000);
+    toast.dispatchEvent(new Event(on));
+    vi.advanceTimersByTime(60000);
+    expect(toast.classList.contains('dismiss')).toBe(false);
+    toast.dispatchEvent(new Event(off));
+    vi.advanceTimersByTime(4900);
+    expect(toast.classList.contains('dismiss')).toBe(false);
+    vi.advanceTimersByTime(500);
+    expect(toast.isConnected).toBe(false);
+  });
+
+  it('stays when the pointer leaves and the keyboard is still on its button', () => {
+    Notify.send({ title: 'Out of credit', message: 'Add some to go on.', undo: () => {}, actionLabel: 'Add credit' });
+    const toast = document.querySelector('.notify-toast');
+    toast.querySelector('.toast-undo').focus();
+    toast.dispatchEvent(new Event('pointerenter'));
+    toast.dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(60000);
+    expect(toast.isConnected).toBe(true);
+    // Closing it is still closing it, with nothing left to go off.
+    toast.querySelector('.notify-toast-close').click();
+    vi.advanceTimersByTime(400);
+    expect(toast.isConnected).toBe(false);
+  });
+
+  it('gives the keyboard back to where it came from when it is closed', () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="before">Send</button>');
+    const before = document.getElementById('before');
+    Notify.send({ title: 'Chat archived', message: 'It is under Archived.' });
+    before.focus();
+    const x = document.querySelector('.notify-toast-close');
+    x.focus();
+    x.click();
+    expect(document.activeElement).toBe(before);
+    // Not where it has gone on to since.
+    Notify.send({ title: 'Out of credit', message: 'Add some to go on.', undo: () => document.getElementById('other').focus(), actionLabel: 'Add credit' });
+    document.body.insertAdjacentHTML('beforeend', '<button id="other">Buy</button>');
+    const go = document.querySelector('.toast-undo');
+    go.focus();
+    go.click();
+    expect(document.activeElement.id).toBe('other');
+    before.remove();
+    document.getElementById('other').remove();
+  });
+
+  // With a mouse, what was pressed last may be far up the page by now.
+  it('closed, it does not scroll the page to where the keyboard was', () => {
+    document.body.insertAdjacentHTML('beforeend', '<button id="before">Export</button>');
+    const before = document.getElementById('before'), focus = vi.spyOn(before, 'focus');
+    Notify.send({ title: 'Chat archived', message: 'It is under Archived.' });
+    before.focus();
+    const x = document.querySelector('.notify-toast-close');
+    x.focus();
+    x.click();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    before.remove();
+  });
+
+  it('that stays until it is closed is not put on the clock by leaving it', () => {
+    Notify.send({ title: 'You are offline', message: 'Changes wait here.', persistent: true });
+    const toast = document.querySelector('.notify-toast');
+    toast.dispatchEvent(new Event('pointerenter'));
+    toast.dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(60000);
+    expect(toast.isConnected).toBe(true);
   });
 });
 
@@ -215,12 +347,6 @@ describe('Notify — notification store + PWA badge', () => {
     const notifs = State.get('notifications');
     expect(notifs[0].title).toBe('Second');
     expect(notifs.filter(n => !n.read).length).toBe(2);
-  });
-
-  it('does not record a notification whose category is switched off', () => {
-    localStorage.setItem('nice-settings', JSON.stringify({ notifCategories: { system: false } }));
-    Notify.send({ title: 'Nope', message: 'x', type: 'system' });
-    expect((State.get('notifications') || []).length).toBe(0);
   });
 
   it('records it with Push Notifications off, as it shows it', () => {
@@ -398,6 +524,69 @@ describe('Notify — realtime sync', () => {
     await Notify.load({ id: 'u1' });
     captured({ eventType: 'UPDATE', new: { ...row, read: true } });
     expect(State.get('notifications')[0].read).toBe(true);
+  });
+
+  it('says so when a scheduled chat has ended, with a way to it', async () => {
+    const go = vi.spyOn(Router, 'navigate').mockImplementation(() => {});
+    const row = (id, title, message) => ({ eventType: 'INSERT', new: { id, user_id: 'u1', type: 'system', title, message, read: false, created_at: new Date().toISOString() } });
+    const says = () => [...document.querySelectorAll('.notify-toast')].map(t => [t.dataset.kind, t.querySelector('.notify-toast-title').textContent, t.querySelector('.notify-toast-msg').textContent]);
+    await Notify.load({ id: 'u1' });
+    // What another device of the account was told is not news on this one.
+    captured(row('a', 'Could not save', 'Try again.'));
+    expect(says()).toEqual([]);
+    captured(row('b', "Scheduled chat didn't finish", 'Weekly review'));
+    captured(row('c', 'Scheduled chat ready', 'Morning brief'));
+    expect(says()).toEqual([['stop', "Scheduled chat didn't finish", 'Weekly review'], ['go', 'Scheduled chat ready', 'Morning brief']]);
+    // Told again (another tab marked it read, the list was read again), it is no news.
+    captured(row('c', 'Scheduled chat ready', 'Morning brief'));
+    expect(says()).toHaveLength(2);
+    document.querySelector('.toast-undo').click();
+    expect(go).toHaveBeenCalledWith('#/scheduled');
+    // On that page the list itself says it.
+    window.location.hash = '#/scheduled';
+    captured(row('d', 'Scheduled chat ready', 'Lunch'));
+    expect(says().map(s => s[2])).not.toContain('Lunch');
+    expect(State.get('notifications')[0].id).toBe('d');
+    window.location.hash = '';
+    go.mockRestore();
+  });
+
+  it('waits with that until the window is seen, and drops it once it is no news', async () => {
+    const see = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => !on }); if (on) document.dispatchEvent(new Event('visibilitychange')); };
+    const row = (id, message) => ({ eventType: 'INSERT', new: { id, user_id: 'u1', type: 'system', title: 'Scheduled chat ready', message, read: false, created_at: new Date().toISOString() } });
+    const says = () => [...document.querySelectorAll('.notify-toast-msg')].map(m => m.textContent);
+    try {
+      await Notify.load({ id: 'u1' });
+      see(false);
+      captured(row('a', 'Morning brief')); captured(row('b', 'Read on the phone')); captured({ eventType: 'UPDATE', new: { ...row('b', '').new, read: true } });
+      expect(says()).toEqual([]);
+      see(true);
+      expect(says()).toEqual(['Morning brief']);
+      see(false); captured(row('c', 'Of an account that went out')); Notify.forget(); see(true);
+      expect(says()).toEqual(['Morning brief']);
+    } finally { delete document.hidden; }
+  });
+
+  it('keeps nothing of an account that is out: not its alerts, nor their count on the app\'s icon', async () => {
+    navigator.setAppBadge = vi.fn(async () => {}); navigator.clearAppBadge = vi.fn(async () => {});
+    SB.db = () => ({ list: async () => [{ id: 's1', type: 'system', title: 'X', message: '', read: false, created_at: new Date().toISOString() }], create: async () => ({}), update: async () => ({}) });
+    await Notify.load({ id: 'u1' });
+    expect(navigator.setAppBadge).toHaveBeenCalledWith(1);
+    Notify.forget();
+    expect(State.get('notifications')).toBeUndefined();
+    expect(navigator.clearAppBadge).toHaveBeenCalled();
+    expect(unsubArg).toEqual({ __chan: 'notifications' });
+    delete navigator.setAppBadge; delete navigator.clearAppBadge;
+  });
+
+  it('tells alerts that could not be read from none, and keeps what was said meanwhile', async () => {
+    SB.db = () => ({ list: async () => { throw new Error('500'); }, create: async () => ({}), update: async () => ({}) });
+    State.set('notifications', undefined);
+    await Notify.load({ id: 'u1' });
+    expect(State.get('notifications')).toBeNull();
+    Notify.send({ title: 'Saved', message: '' });
+    await Notify.load({ id: 'u1' });
+    expect(State.get('notifications').map(n => n.title)).toEqual(['Saved']);
   });
 
   it('teardownRealtime unsubscribes the active channel', async () => {

@@ -14,7 +14,9 @@ import { SIZES, form } from './devices.js';
  *     Image, Connectors); a tool picked shuts it and shows as a chip beside
  *     the plus, and the chip turns it off; Escape shuts it; Files opens the
  *     file picker,
- *   - no button in the prompt is outlined (the context ring is a ring).
+ *   - no button in the prompt is outlined (the context ring is a ring),
+ *   - with two tools on, their icons lie over nothing and can be pressed: on
+ *     a phone they have a line of their own.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -121,10 +123,13 @@ for (const size of ['phone', 'tablet']) {
       await expect(page.locator('#nc-prompt')).toHaveClass(/is-open/);
       await rowUnderText(page, '#nc-send');
       if (await voice(page)) await expect(page.locator('#nc-voice')).toBeHidden();
-      // Emptied and left: a pill again.
+      // Emptied and left: a pill again, as tall as before, its line whole
+      // (it kept the open box's height, and Android drew a scroll bar in it).
       await page.locator('#nc-input').fill('');
       await page.evaluate(() => document.activeElement?.blur());
       await expect(page.locator('#nc-prompt')).not.toHaveClass(/is-open/);
+      await expect.poll(() => page.locator('#nc-input').evaluate((t) => t.scrollHeight - t.clientHeight)).toBeLessThanOrEqual(0);
+      expect(Math.abs((await box(page, '#nc-prompt')).height - prompt.height)).toBeLessThanOrEqual(1);
     });
 
     test('opens the plus\'s menu over the box', async ({ page }) => {
@@ -145,4 +150,100 @@ test('puts the text over one quiet row on a desktop, the tools in the plus\'s me
   await rowUnderText(page, '#nc-send');
   await page.locator('#nc-input').fill('');
   await menu(page);
+});
+
+// Which of the prompt's buttons lie over another, or take a press meant for it.
+const tangled = (page) => page.locator('#nc-prompt button:visible').evaluateAll((all) => {
+  const bs = all.filter(b => !b.closest('.nc-menu, .bp-cselect-menu')).map(b => ({ b, r: b.getBoundingClientRect() }));
+  const out = [];
+  for (const [i, x] of bs.entries()) {
+    const hit = document.elementFromPoint(x.r.x + x.r.width / 2, x.r.y + x.r.height / 2);
+    if (!x.b.contains(hit)) out.push(`${x.b.id || x.b.dataset.for || x.b.className} is under something`);
+    for (const y of bs.slice(i + 1)) {
+      if (Math.min(x.r.right, y.r.right) - Math.max(x.r.left, y.r.left) > 1 && Math.min(x.r.bottom, y.r.bottom) - Math.max(x.r.top, y.r.top) > 1) out.push(`${x.b.id || x.b.dataset.for} lies over ${y.b.id || y.b.className}`);
+    }
+  }
+  return out;
+});
+const twoToolsOn = async (page) => {
+  for (const id of ['#nc-browse', '#nc-research']) {
+    await page.locator('#nc-more').click();
+    await page.locator(id).click();
+  }
+  await expect(page.locator('#nc-on .nc-chip')).toHaveCount(2);
+  await page.locator('#nc-input').click();
+};
+
+test('gives two tools a line of their own on a phone', async ({ page }) => {
+  test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
+  await open(page, 'phone');
+  await twoToolsOn(page);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect.poll(() => tangled(page), String(width)).toEqual([]);
+    expect((await box(page, '#nc-on')).y).toBeLessThan((await box(page, '#nc-more')).y);
+    expect((await box(page, '#nc-model-wrap .bp-cselect-label')).width).toBeGreaterThan(40);
+  }
+});
+
+const LONG = 'The words of a message that takes four or five lines on a phone that is held upright, and two or three once it is turned on its side, so that the box has to be measured again.';
+
+// Its height was measured only while typing: with the phone turned, half of
+// a message was out of sight, or the box was half empty.
+test('the box fits its words when the phone is turned', async ({ page }) => {
+  test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
+  await open(page, 'phone');
+  const input = page.locator('#nc-input');
+  await input.fill(LONG);
+  // How much taller or lower the box is than its words.
+  const off = () => input.evaluate((t) => {
+    const has = t.style.height;
+    t.style.height = 'auto';
+    const needs = t.scrollHeight;
+    t.style.height = has;
+    return t.offsetHeight - needs;
+  });
+  await expect.poll(off).toBe(0);
+  const tall = (await box(page, '#nc-input')).height;
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: Math.max(width, height), height: Math.min(width, height) });
+  await expect.poll(async () => (await box(page, '#nc-input')).height).toBeLessThan(tall - 20);
+  await expect.poll(off).toBe(0);
+  await page.setViewportSize({ width, height });
+  await expect.poll(async () => (await box(page, '#nc-input')).height).toBeGreaterThan(tall - 20);
+  await expect.poll(off).toBe(0);
+});
+
+// Safari says nothing when a font arrives: the last line of a long draft was cut off.
+test('the box fits its words when their font comes late', async ({ page }) => {
+  test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
+  await page.route(/fonts\.gstatic\.com/, async (route) => { await new Promise(r => setTimeout(r, 1500)); await route.continue().catch(() => {}); });
+  await open(page, 'phone');
+  const input = page.locator('#nc-input');
+  await input.fill(LONG);
+  const came = await page.waitForFunction(() => [...document.fonts].some(f => /Inter/.test(f.family) && f.status === 'loaded'), null, { timeout: 15000 }).then(() => true, () => false);
+  test.skip(!came, 'the font is not to be had here');
+  await page.waitForTimeout(300);
+  expect(await input.evaluate((t) => { const has = t.style.height; t.style.height = 'auto'; const needs = t.scrollHeight; t.style.height = has; return t.offsetHeight - needs; })).toBe(0);
+});
+
+test('keeps the tools clear of the model beside a preview', async ({ page }) => {
+  test.skip(!!form() && form() !== 'desktop', 'checks the desktop layout');
+  await open(page, 'desktop');
+  await page.evaluate(() => {
+    State.set('user', { id: 'prompt-e2e', email: 'prompt@e2e.test' }); State.set('guestMode', false);
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Go on' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n\n```html\n<!DOCTYPE html><html><body><p>Hello</p></body></html>\n```' });
+    Router.navigate('#/chat/' + c.id);
+  });
+  await page.locator('[data-act="artifact"]').click();
+  await expect(page.locator('.nc-side')).toBeVisible();
+  await twoToolsOn(page);
+  for (const width of [1440, 1280, 1024, 820]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => tangled(page), String(width)).toEqual([]);
+  }
+  await page.locator('#nc-on .nc-chip').first().click();
+  await expect.poll(() => tangled(page), 'one tool').toEqual([]);
 });

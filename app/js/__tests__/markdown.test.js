@@ -150,6 +150,16 @@ describe('Markdown.render tables', () => {
     expect(html).toContain('<tr><td class="monitor-td-right">1</td><td class="monitor-td-center">a</td><td></td></tr>');
   });
 
+  // In a table Markdown asks for \| where a | is meant, in code as well.
+  it('drops the backslash of an escaped pipe, in a link and in code too', () => {
+    const t = document.createElement('template');
+    t.innerHTML = Markdown.render('| a | b |\n|---|---|\n| [x](https://a.example/?q=1\\|2) | `string \\| null` |');
+    expect(t.content.querySelector('a').getAttribute('href')).toBe('https://a.example/?q=1|2');
+    expect(t.content.querySelector('code').textContent).toBe('string | null');
+    // Code outside a table is shown as written.
+    expect(Markdown.render('`grep "a\\|b"`')).toContain('a\\|b');
+  });
+
   it('leaves lines with a pipe that are no table as they were', () => {
     expect(Markdown.render('a | b\nc | d')).toBe('<p>a | b<br>c | d</p>');
     expect(Markdown.render('use `a | b` here')).toContain('<code class="monitor-inline-code">a | b</code>');
@@ -225,6 +235,71 @@ describe('Markdown.render code blocks', () => {
     expect(Markdown.fences('a ``` b\nc')).toEqual([]);
     const text = 'Use ```x``` then\n```js\nreal()\n```';
     expect(Markdown.fences(text).map(f => f.code)).toEqual(['real()\n']);
+  });
+});
+
+describe('Markdown code blocks with code blocks inside them', () => {
+  const blocks = (text) => Markdown.fences(text).map(f => [f.lang, f.code, f.closed]);
+  const readme = '# App\n\n```js\nlet a = 1;\n```\n\nDone.\n';
+
+  it('reads one marked with four backticks or with ~~~ whole', () => {
+    for (const [open, close] of [['````md', '````'], ['~~~md', '~~~'], ['~~~~ md', '~~~~~']]) {
+      const text = `Here:\n\n${open}\n${readme}${close}\n\nAfter.`;
+      expect(blocks(text)).toEqual([['md', readme, true]]);
+      const div = document.createElement('div');
+      div.innerHTML = Markdown.render(text);
+      expect(div.querySelectorAll('pre')).toHaveLength(1);
+      expect(div.querySelector('pre code').textContent).toBe(readme.trim());
+      expect(div.textContent).toMatch(/^Here:# App[^]*Done\.After\.$/);
+    }
+    // One still being written, too.
+    expect(blocks('````md\n' + readme)).toEqual([['md', readme, false]]);
+  });
+
+  // Models forget the fourth backtick.
+  it('reads Markdown in three backticks whole when the blocks in it name their language', () => {
+    const more = readme + '\n```sh\nnpm i\n```\n';
+    expect(blocks('```markdown\n' + more + '```\nAfter\n```css\nb {}\n```')).toEqual([['markdown', more, true], ['css', 'b {}\n', true]]);
+    // Only Markdown holds blocks: one that never closed ends where the next does.
+    expect(blocks('```js\na\n```css\nb\n```\nAfter')).toEqual([['js', 'a\n```css\nb\n', true]]);
+  });
+
+  it('takes the first word after the mark for the language, whatever follows it', () => {
+    expect(blocks('```js title="a.js"\nlet a;\n```')).toEqual([['js', 'let a;\n', true]]);
+    expect(blocks('``` python \nx\n```  \nAfter')).toEqual([['python', 'x\n', true]]);
+    expect(blocks('```js\r\nlet a;\r\n```\r\nAfter')).toEqual([['js', 'let a;\r\n', true]]);
+    expect(Markdown.fences('```js title="a.js"\nlet a;\n```')[0]).toMatchObject({ mark: '```', info: 'js title="a.js"' });
+  });
+
+  it('ends one at its own mark, not at backticks in its code', () => {
+    const js = 'const t = ````js\\nx`;\nconst u = 1;\n';
+    expect(blocks('```html\n' + js + '```')).toEqual([['html', js, true]]);
+    const py = 'def f():\n    """Example:\n\n    ```\n    f()\n    ```\n    """\n';
+    expect(blocks('```python\n' + py + '```\nAfter')).toEqual([['python', py, true]]);
+    expect(blocks('```\n~~~\n> ```\n```')).toEqual([['', '~~~\n> ```\n', true]]);
+    // A model that leaves out the line end before it still means the end.
+    expect(blocks('```js\nlet a;```\nAfter')).toEqual([['js', 'let a;', true]]);
+  });
+
+  it('takes backticks at the end of a line of words for a block only when it is closed', () => {
+    expect(blocks('Type ```\nto start one:\n\n```js\na')).toEqual([['js', 'a', false]]);
+    expect(blocks('1. ```sh\n   ls\n   ```\n2. Done')).toEqual([['sh', '   ls\n', true]]);
+  });
+
+  it('is quick with a long text of marks', () => {
+    const t0 = Date.now();
+    for (const line of ['a ```x\n', '```x\n', '``` x', '`'.repeat(50) + ' ', '~~~\n> ']) Markdown.fences(line.repeat(20000));
+    Markdown.fences(Array.from({ length: 600 }, (_, i) => 'a ' + '`'.repeat(603 - i) + 'x\n').join(''));
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
+
+describe('Markdown.render to-do items and pictures', () => {
+  it('draws the box of a to-do item, and a picture as the link it is', () => {
+    const items = (text) => { const div = document.createElement('div'); div.innerHTML = Markdown.render(text); return [...div.querySelectorAll('li')].map(li => li.textContent); };
+    expect(items('- [ ] Milk\n- [x] Eggs\n* [X] Tea\n1. [ ] Go')).toEqual(['\u2610 Milk', '\u2611 Eggs', '\u2611 Tea', '\u2610 Go']);
+    expect(items('- [x](https://a.example/) a link\n- [ ]\n- a [ ] b')).toEqual(['x a link', '[ ]', 'a [ ] b']);
+    expect(Markdown.render('See ![a fox](https://a.example/fox.png).')).toBe('<p>See <a href="https://a.example/fox.png" target="_blank" rel="noopener noreferrer" class="monitor-link">a fox</a>.</p>');
   });
 });
 

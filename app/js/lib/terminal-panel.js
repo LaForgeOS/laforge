@@ -88,6 +88,7 @@ const TerminalPanel = (() => {
   }
   const _font = (el) => getComputedStyle(el).fontFamily || 'monospace';
   const _fontSize = (el) => parseFloat(getComputedStyle(el).fontSize) || 13;
+  const _lineHeight = (el) => parseFloat(getComputedStyle(el).getPropertyValue('--term-line')) || 1;
 
   function _ended(s) {
     if (s.id != null) _byId.delete(s.id);
@@ -226,15 +227,21 @@ const TerminalPanel = (() => {
     s.term.options.theme = _theme(s.host);
     s.term.options.fontFamily = _font(s.host);
     s.term.options.fontSize = _fontSize(s.host);
+    s.term.options.lineHeight = _lineHeight(s.host);
   }
 
-  // A new font or size changes how many columns and rows fit.
-  // A theme's font may not be loaded yet either: fitted again once it is.
+  // A new font or size changes how many columns and rows fit. A theme's font
+  // may not be loaded yet: asked for here, and measured once it is.
   const _onTheme = () => {
     for (const s of _sessions.values()) {
       _restyle(s); _fit(s);
-      if (s.host) _fontReady(s.host).then(() => _fit(s));
+      if (s.host) _fontReady(s.host);
     }
+  };
+  // A font arrived. xterm measures its letters only when it is given another
+  // one: until then it drew them as wide as the font that stood in.
+  const _onFont = () => {
+    for (const s of _sessions.values()) { s.term.options.fontFamily = 'monospace'; _restyle(s); _fit(s); }
   };
 
   /**
@@ -260,6 +267,7 @@ const TerminalPanel = (() => {
       if (gone || !host.isConnected) return;
       _subscribe();
       document.addEventListener('nice:theme-change', _onTheme);
+      document.fonts?.addEventListener?.('loadingdone', _onFont);
       const s = session = _sessions.get(key) || _create(key);
       s.host = host;
       s.onUnavailable = onUnavailable || null;
@@ -318,6 +326,7 @@ const TerminalPanel = (() => {
     if (_offData) { _offData(); _offData = null; }
     if (_offExit) { _offExit(); _offExit = null; }
     document.removeEventListener('nice:theme-change', _onTheme);
+    document.fonts?.removeEventListener?.('loadingdone', _onFont);
     _unavailable = false;
     _loading = null;
   }

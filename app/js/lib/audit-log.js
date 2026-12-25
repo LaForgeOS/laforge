@@ -28,10 +28,14 @@ const AuditLog = (() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
     } catch (e) {
-      // localStorage full — trim harder
+      // localStorage full — trim harder, or go without: opening a page must
+      // never fail over its line in the log.
       entries.splice(0, 100);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch { /* no room */ }
     }
+
+    // The pages someone opens stay on their device: the account has no use for them.
+    if (action === 'navigation') return;
 
     // Persist to Supabase audit_log table (non-blocking, best-effort).
     // Only when signed in — the table's RLS policy is auth.uid() = user_id,
@@ -100,7 +104,8 @@ const AuditLog = (() => {
 
   function _getAll() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const kept = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(kept) ? kept.filter(e => e && e.details) : [];
     } catch { return []; }
   }
 

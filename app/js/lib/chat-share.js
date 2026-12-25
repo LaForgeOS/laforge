@@ -15,6 +15,7 @@ const ChatShare = (() => {
   const MAX_LINK = 1_500_000;
   // Some apps cut links past this; the share says so.
   const LONG_LINK = 8000;
+  // What the page that opens a link takes from it.
   const TEXT_MAX = 200_000;
   const MESSAGES_MAX = 400;
 
@@ -37,17 +38,26 @@ const ChatShare = (() => {
   const _canZip = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function'
     && typeof ReadableStream === 'function' && typeof Response === 'function';
 
+  /** What a reply holds beside its words, as Markdown the app draws too: a word for its pictures, its web sources, and that it did not finish. */
+  function extras(m) {
+    const n = (m.images || []).length;
+    const at = (url) => url.replace(/[<>()\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+    const sources = (m.sources || []).map(c => `- [${(c.title || c.url).replace(/[[\]]/g, '')}](${at(c.url)})`).join('\n');
+    const ended = m.cut ? '*The reply was cut off before it finished.*' : m.status === 'stopped' ? '*Stopped.*' : '';
+    return [n ? `*${n === 1 ? 'A picture was' : n + ' pictures were'} made here.*` : '', sources ? `Sources:\n${sources}` : '', ended].filter(Boolean).join('\n\n');
+  }
+
   /** What a chat's link holds: its finished messages, text and files' names. */
   function pack(chat, messages) {
     const m = [];
     for (const x of messages || []) {
       if (x.status === 'pending' || (x.role !== 'user' && x.role !== 'assistant')) continue;
-      const text = String(x.text || '').trim();
+      const text = [String(x.text || '').trim(), extras(x)].filter(Boolean).join('\n\n');
       const files = (x.files || []).map(f => String(f.name || '').slice(0, 200)).filter(Boolean);
       if (!text && !files.length) continue;
       m.push({
         r: x.role === 'user' ? 'u' : 'a',
-        x: x.status === 'stopped' ? (text ? text + '\n\n_Stopped._' : '_Stopped._') : x.status === 'error' ? '_This reply failed._' : text,
+        x: x.status === 'error' ? '*This reply failed.*' : text,
         ...(x.role === 'assistant' && x.model ? { md: String(x.model) } : {}),
         ...(files.length ? { f: files } : {}),
       });
@@ -86,17 +96,20 @@ const ChatShare = (() => {
   /** The whole link for a chat: { url, long } or { error: 'empty' | 'too-long' }. */
   async function link(chat, messages) {
     const data = await encode(chat, messages);
-    if (pack(chat, messages).m.length === 0) return { error: 'empty' };
-    // The desktop app's own page (nice://app) opens nowhere else, so a link
+    const { m } = pack(chat, messages);
+    if (m.length === 0) return { error: 'empty' };
+    // Its reader would get only a part, with no word of it.
+    if (m.length > MESSAGES_MAX || m.some(x => x.x.length > TEXT_MAX)) return { error: 'too-long' };
+    // The desktop and phone apps' own pages open nowhere else, so a link
     // made there goes to the site.
-    const desk = typeof window !== 'undefined' && window.NiceDesktop && window.NiceDesktop.isDesktop;
-    const base = (typeof location !== 'undefined' && !desk ? location.origin + location.pathname : 'https://laforgeos.com/app/');
+    const site = Utils.publicOrigin();
+    const base = site + (site === location.origin ? location.pathname : '/app/');
     const url = base + '#/shared/' + data;
     if (url.length > MAX_LINK) return { error: 'too-long' };
     return { url, long: url.length > LONG_LINK };
   }
 
-  return { pack, encode, decode, link, MAX_LINK, LONG_LINK };
+  return { extras, pack, encode, decode, link, MAX_LINK, LONG_LINK };
 })();
 
 if (typeof window !== 'undefined') window.ChatShare = ChatShare;

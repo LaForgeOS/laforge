@@ -7,7 +7,8 @@
    and not with the La Forge account: they are about folders on its disk,
    and Code works signed out too, on the user's own keys.
 
-   A session is { id, title, createdAt, updatedAt, thread, history, tasks }:
+   A session is { id, title, createdAt, updatedAt, thread, history, tasks,
+   cut }:
      thread   what the view draws: the user's messages, the agent's text,
               notes and tool step lines. Kept small: a step keeps a cut
               of its result (none for a file read, whose text is on disk),
@@ -18,6 +19,7 @@
               and which tools it used, not what the tools returned.
      tasks    the agent's task list as it stood ([{ text, status }]),
               so it is above the prompt again when the session is.
+     cut      true once its oldest messages had to go.
 
    What is typed in a folder's prompt box and not yet sent is kept too
    (draft / keepDraft), in a small record of its own
@@ -29,7 +31,7 @@
    well inside the browser's storage quota that every other saved thing
    shares. One session takes a SHARE of it at most, so a very long one
    gives up its own oldest messages and never the other sessions; past
-   that, the oldest sessions go first.
+   that, the oldest sessions go first, and save() says which.
 ═══════════════════════════════════════════════════════════════════ */
 
 const CodeSessions = (() => {
@@ -63,7 +65,7 @@ const CodeSessions = (() => {
       const good = (Array.isArray(list) ? list : []).filter(s => s && typeof s === 'object' && typeof s.id === 'string' && Array.isArray(s.thread))
         .map(s => {
           const tasks = _tasks(s.tasks);
-          return { id: s.id, title: _clean(s.title, TITLE_MAX) || 'New session', createdAt: Number(s.createdAt) || 0, updatedAt: Number(s.updatedAt) || 0, thread: s.thread.map(_msg).filter(Boolean), ...(tasks.length ? { tasks } : {}) };
+          return { id: s.id, title: _clean(s.title, TITLE_MAX) || 'New session', createdAt: Number(s.createdAt) || 0, updatedAt: Number(s.updatedAt) || 0, thread: s.thread.map(_msg).filter(Boolean), ...(tasks.length ? { tasks } : {}), ...(s.cut === true ? { cut: true } : {}) };
         });
       if (good.length) out.folders[root] = good;
     }
@@ -90,33 +92,35 @@ const CodeSessions = (() => {
 
   // Makes room: the oldest other session goes, or, when `keep` is the only
   // one left, the oldest quarter of its own messages. False when there is
-  // nothing left to drop.
-  function _shrink(data, keep) {
+  // nothing left to drop. `dropped` takes the titles of what went.
+  function _shrink(data, keep, dropped) {
     const old = _oldest(data, keep);
     if (old) {
+      dropped.push(old.s.title);
       data.folders[old.root] = data.folders[old.root].filter(s => s !== old.s);
       if (!data.folders[old.root].length) delete data.folders[old.root];
       return true;
     }
     if (!keep || keep.thread.length <= 2) return false;
     keep.thread = _newer(keep.thread);
+    keep.cut = true;
     return true;
   }
 
   // Writes the record within its budget, `keep` (the session being saved)
   // last to go. False when it could not be written.
-  function _write(data, keep) {
+  function _write(data, keep, dropped = []) {
     if (data.newer) return false;
     let json = JSON.stringify(data);
     while (json.length > BUDGET) {
-      if (!_shrink(data, keep)) return false;
+      if (!_shrink(data, keep, dropped)) return false;
       json = JSON.stringify(data);
     }
     for (;;) {
       try { localStorage.setItem(_key(), json); return true; }
       catch {
         // The quota is shared with everything else La Forge saves.
-        if (!_shrink(data, keep)) return false;
+        if (!_shrink(data, keep, dropped)) return false;
         json = JSON.stringify(data);
       }
     }
@@ -125,6 +129,10 @@ const CodeSessions = (() => {
   const _clean = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
   const _cut = (s, max) => { const t = String(s == null ? '' : s); return t.length > max ? t.slice(0, max) + '\n…' : t; };
   const _byRecent = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
+
+  // A message can be files alone: they are named in place of its words,
+  // since providers refuse an empty turn.
+  const _saidIn = (m) => (String(m.text || '').trim() || !(m.files || []).length ? m.text : '(Attached: ' + m.files.join(', ') + ')');
 
   /** A title from the first thing the user asked. */
   function titleFor(text) {
@@ -166,7 +174,7 @@ const CodeSessions = (() => {
     const used = () => (tools.length ? '\n\n[La Forge note: tools used in this turn: ' + tools.slice(0, 30).join('; ') + '.]' : '');
     const close = (answer) => {
       if (!user) return;
-      out.push({ role: 'user', content: _cut(user.text, TEXT_MAX) },
+      out.push({ role: 'user', content: _cut(_saidIn(user), TEXT_MAX) },
         { role: 'assistant', content: answer == null ? '[La Forge note: this turn ended before it was answered: it was stopped, failed, or the app was closed.]' + used() : _cut(answer, TEXT_MAX) + used() });
       user = null;
     };
@@ -200,11 +208,14 @@ const CodeSessions = (() => {
 
   /**
    * Saves a session's thread under `id` (a new one when it has none).
-   * Returns { id, title, saved }: `saved` is false when storage is full.
+   * Returns { id, title, saved, dropped }: `saved` is false when storage
+   * is full, and `dropped` lists the titles of the older sessions, of this
+   * folder or another, that went to make room.
    */
   function save(root, { id, title, thread, tasks }) {
     const data = _read();
-    const kept = (thread || []).map(_msg).filter(Boolean).slice(-MAX_THREAD);
+    const all = (thread || []).map(_msg).filter(Boolean);
+    const kept = all.slice(-MAX_THREAD);
     const sessions = data.folders[root] || [];
     let s = id ? sessions.find(x => x.id === id) : null;
     const now = Date.now();
@@ -213,22 +224,25 @@ const CodeSessions = (() => {
       sessions.push(s);
     }
     const firstAsk = kept.find(m => m.role === 'user');
-    s.title = _clean(title, TITLE_MAX) || s.title || titleFor(firstAsk ? firstAsk.text : '') || 'New session';
+    s.title = _clean(title, TITLE_MAX) || s.title || titleFor(firstAsk ? firstAsk.text || (firstAsk.files || [])[0] : '') || 'New session';
     // Never behind the folder's others, whatever the clock says: the
     // session being saved is the newest, and is never the one dropped.
     s.updatedAt = Math.max(now, ...sessions.filter(x => x !== s).map(x => (x.updatedAt || 0) + 1));
     s.thread = kept;
+    if (kept.length < all.length) s.cut = true;
     // The list as it stands now; none kept once there is none.
     const list = _tasks(tasks);
     if (list.length) s.tasks = list; else delete s.tasks;
     // Its own oldest messages go before any other session does (_write).
-    while (s.thread.length > 2 && JSON.stringify(s.thread).length > SHARE) s.thread = _newer(s.thread);
-    data.folders[root] = sessions.sort(_byRecent).slice(0, MAX_SESSIONS);
+    while (s.thread.length > 2 && JSON.stringify(s.thread).length > SHARE) { s.thread = _newer(s.thread); s.cut = true; }
+    const dropped = sessions.sort(_byRecent).slice(MAX_SESSIONS).map(x => x.title);
+    data.folders[root] = sessions.slice(0, MAX_SESSIONS);
     // The folders used longest ago go when there are too many.
     const roots = Object.keys(data.folders).filter(r => r !== root).sort((a, b) => (data.folders[b][0].updatedAt || 0) - (data.folders[a][0].updatedAt || 0));
-    for (const old of roots.slice(MAX_FOLDERS - 1)) delete data.folders[old];
-    const saved = _write(data, s);
-    return { id: s.id, title: s.title, saved };
+    for (const old of roots.slice(MAX_FOLDERS - 1)) { dropped.push(...data.folders[old].map(x => x.title)); delete data.folders[old]; }
+    const saved = _write(data, s, dropped);
+    // Not written, the record is as it was, with all of them in it.
+    return { id: s.id, title: s.title, saved, dropped: saved ? dropped : [] };
   }
 
   /** Gives a session a name of the user's choosing. Its place in the list

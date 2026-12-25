@@ -2,9 +2,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
-const { menuTemplate, contextMenuTemplate, updateMessage, LINKS } = require('../app-menu.js');
+const { menuTemplate, contextMenuTemplate, updateMessage, reportLink, LINKS } = require('../app-menu.js');
 
-const act = () => ({ newChat: vi.fn(), code: vi.fn(), settings: vi.fn(), shortcuts: vi.fn(), docs: vi.fn(), open: vi.fn(), checkUpdates: vi.fn(), about: vi.fn(), reload: vi.fn() });
+const act = () => ({ newChat: vi.fn(), code: vi.fn(), settings: vi.fn(), shortcuts: vi.fn(), docs: vi.fn(), open: vi.fn(), report: vi.fn(), checkUpdates: vi.fn(), about: vi.fn(), reload: vi.fn() });
 const items = (menu) => menu.flatMap(m => (m.submenu || []).map(i => i.label || i.role).filter(Boolean));
 const find = (menu, label) => menu.flatMap(m => m.submenu || []).find(i => i.label === label);
 
@@ -32,9 +32,16 @@ describe('app menu', () => {
     expect(find(m, 'New Chat').accelerator).toBe('CmdOrCtrl+Shift+O');
     expect(find(m, 'Settings…').accelerator).toBe('Cmd+,');
     expect(find(m, 'Keyboard Shortcuts').accelerator).toBe('CmdOrCtrl+/');
-    find(m, 'New Chat').click(); find(m, 'Report a Problem…').click();
+    for (const label of ['New Chat', 'Report a Problem…', 'Terms of Service']) find(m, label).click();
     expect(a.newChat).toHaveBeenCalled();
-    expect(a.open).toHaveBeenCalledWith(LINKS.issues);
+    expect(a.report).toHaveBeenCalled();
+    expect(a.open).toHaveBeenCalledWith(LINKS.terms);
+  });
+
+  it('reports a problem by email, which needs no account, with the app and the computer in its subject', () => {
+    const said = (o) => { const to = new URL(reportLink({ version: '3.10.4', ...o })); return [to.protocol + to.pathname, to.searchParams.get('subject')]; };
+    expect(said({ platform: 'darwin', system: '27.2' })).toEqual(['mailto:hello@laforgeos.com', 'La Forge 3.10.4 on macOS 27.2']);
+    expect(said({ platform: 'win32', system: '10.0.26100' })).toEqual(['mailto:hello@laforgeos.com', 'La Forge 3.10.4 on Windows 10.0.26100']);
   });
 });
 

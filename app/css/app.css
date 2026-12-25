@@ -52,7 +52,6 @@
   --on-accent:     #fff;     /* text/knob on an --accent or status fill */
 
   /* ─── Typography scale (SSOT) ──────────────────────────────────
-     See CLAUDE.md → Typography System for full rules.
      Minor-third ratio (1.2×). Use tokens, never raw font-size.
   */
   --text-3xs:  0.5rem;     /* 8px, dense chrome micro only (stat label, count badge), not prose */
@@ -87,7 +86,6 @@
      Cards are TCG-style collectibles; the 11px prose floor does not
      apply. Use these tokens ONLY inside blueprint-card / blueprint-tile
      / agent-card / spaceship-card selectors. Floor is 8px.
-     See CLAUDE.md → Typography System → Card exemption.
   */
   --card-text-name:    1.1rem;    /* ~17.6px — primary card title */
   --card-text-name-sm: 0.875rem;  /* 14px — secondary card title (agent, tile, compact) */
@@ -128,7 +126,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    APP HEADER (removed — layout now uses full-height sidebar)
 ───────────────────────────────────────────────────────────────── */
 .app-hdr { display:none; }
-.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; -webkit-user-select:none; user-select:none; /* not in what is copied */ }
 
 
 .app-hdr-btn {
@@ -217,8 +215,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 :is([data-theme="office"], [data-theme="office-dark"]) .side-header #sidebar-toggle:hover { color:var(--nav-bg-dk); background:#fff; }
 :is([data-theme="office"], [data-theme="office-dark"]) .side-header #sidebar-toggle:hover * { color:var(--nav-bg-dk); }
-:is([data-theme="office"], [data-theme="office-dark"]) .app-mobile-bar .mobile-bar-btn,
-:is([data-theme="office"], [data-theme="office-dark"]) .app-mobile-bar .mobile-bar-btn-nice { color:#fff; }
 
 /* CTAs — pill shaped, solid filled */
 :is([data-theme="office"], [data-theme="office-dark"]) .btn-primary,
@@ -407,9 +403,6 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 }
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn,
 [data-theme="rx-78-2"] .app-mobile-bar .mobile-bar-btn-nice { color: #d4a017; }
-/* The phone's top bar in the sidebar's own color (the shared default is near white). */
-[data-theme="rx-78-2"] .app-mobile-bar { background:#2b4e8c; }
-[data-theme="16bit"] .app-mobile-bar { background:#0d1526; }
 /* Sidebar utility icons — boost contrast against Federation blue background */
 [data-theme="rx-78-2"] .app-sidebar #app-sidebar-toggle,
 [data-theme="rx-78-2"] .app-sidebar .side-history-btn:not(:disabled) { color: #d4a017; }
@@ -484,7 +477,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="rx-78-2"] select:not(.nice-ai-model-select):not(.nice-ai-mode-select) {
   font-family: 'Rajdhani', sans-serif;
   border: 1px solid #3a3f55;
-  background: #12131a;
+  background-color: #12131a;
   color: #e0e0e8;
 }
 [data-theme="rx-78-2"] input:focus,
@@ -582,10 +575,11 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 
 /* ── Global pixel rendering ── */
 [data-theme="16bit"] { image-rendering: pixelated; }
-/* Not a trading card on Themes, nor what is in it: each keeps its own theme's look. */
-[data-theme="16bit"] *:not(:where(.tcg, .tcg *)) { border-radius: 0px !important; }
+/* Not a trading card on Themes or the small app in a preview, nor what is in
+   them: each keeps its own theme's look. */
+[data-theme="16bit"] *:not(:where(.tcg, .tcg *, .te-app, .te-app *)) { border-radius: 0px !important; }
 /* Its pixel font, unless the user picked one for every theme (Font). */
-[data-theme="16bit"]:where(:not([data-font="picked"])) *:not(:where(.tcg, .tcg *)) { font-family: 'Press Start 2P', cursive !important; }
+[data-theme="16bit"]:where(:not([data-font="picked"])) *:not(:where(.tcg, .tcg *, .te-app, .te-app *)) { font-family: 'Press Start 2P', monospace !important; }
 
 /* ── Pixelated SVG icons — crisp edges, chunky strokes ── */
 [data-theme="16bit"] svg:not(:where(.tcg *)) {
@@ -644,7 +638,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
 [data-theme="16bit"]:where(:not([data-font="picked"])) h1 { font-size: var(--text-2xl); line-height: 1.8; }
 [data-theme="16bit"]:where(:not([data-font="picked"])) h2 { font-size: var(--text-xl);  line-height: 1.7; }
 [data-theme="16bit"]:where(:not([data-font="picked"])) h3 { font-size: var(--text-lg);  line-height: 1.6; }
-[data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
+[data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg, .te-app, .te-ink, .nc-greeting, .xterm) *, .wallet-big, .wallet-mid, .wallet-head-num) {
   font-size: 10px;
   line-height: 2;
 }
@@ -1079,7 +1073,7 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
    and the Schematic stack stop hogging vertical space. Headings scale
    one tier down too. */
 @media (max-width:640px) {
-  [data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg) *) {
+  [data-theme="16bit"]:where(:not([data-font="picked"])) :is(p, li, span, label, td, th):not(:is(.blueprint-card, .blueprint-card-grid, .blueprint-card-mini, .blueprint-card-compact, .agent-card, .spaceship-card, .blueprint-tile, .tcg, .te-app, .te-ink, .nc-greeting, .xterm) *, .wallet-big, .wallet-mid, .wallet-head-num) {
     font-size: 8px;
     line-height: 1.5;
   }
@@ -1095,6 +1089,10 @@ h4 { font-size: var(--text-base); font-weight: var(--fw-medium); line-height: va
   [data-theme="16bit"]:where(:not([data-font="picked"])) .bpl-cat,
   [data-theme="16bit"]:where(:not([data-font="picked"])) .bpl-header { font-size: 8px; }
   [data-theme="16bit"]:where(:not([data-font="picked"])) .bp-sub-tab { font-size: 8px; }
+  /* Its letters are as wide as they are high: a time needs a line of its own
+     to show AM or PM, and the hint in an empty field smaller ones. */
+  [data-theme="16bit"]:where(:not([data-font="picked"])) .sched-when .sched-field { flex-basis: 100%; }
+  [data-theme="16bit"]:where(:not([data-font="picked"])) input::placeholder { font-size: 8px; }
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -1324,7 +1322,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 /* NICE keeps the row lit while the pointer is on the button (which takes
    :hover off the link) and while the menu is open, with its own hover look.
    Other themes keep their own rows untouched. */
-:is([data-theme="nice"],[data-theme="nice-dark"]) .side-ship-row:is(.menu-open, :has(.side-ship-more:hover)) > .side-link:not(.active) { background:var(--tint); color:var(--text); }
+:is([data-theme="nice"],[data-theme="nice-dark"]) .side-ship-row:is(.menu-open, :hover) > .side-link:not(.active) { background:var(--tint); color:var(--text); }
 .side-ship-more {
   position:absolute; top:50%; right:6px; transform:translateY(-50%);
   display:flex; align-items:center; justify-content:center;
@@ -1349,7 +1347,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   background:var(--nav-surface2, var(--surface2)); color:var(--nav-text, var(--text));
   font-family:var(--font-b); font-size:var(--text-2xs); font-weight:var(--fw-bold); line-height:1;
 }
-.side-link.active .side-ship-mark { background:var(--accent); color:var(--bg); }
+.side-link.active .side-ship-mark { background:var(--accent); color:var(--on-accent); }
 /* Sidebar user card (footer) */
 .side-account {
   display:flex; align-items:center; gap:10px; width:100%; position:relative;
@@ -1371,7 +1369,7 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
 .side-account-avatar img { width:100%; height:100%; object-fit:cover; }
 .side-account-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .side-account-text .hdr-username { color:var(--nav-text, var(--text)); }
-.side-account-chev { width:14px; height:14px; flex-shrink:0; opacity:.7; transition:transform .15s; }
+.side-account-chev { width:14px; height:14px; flex-shrink:0; stroke-width:2; transition:transform .15s; }
 .side-account[aria-expanded="true"] .side-account-chev { transform:rotate(180deg); }
 .side-footer { position:relative; }
 /* Menus float over content, and --panel-bg is translucent in most themes
@@ -1474,11 +1472,24 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   background:var(--nice-ring, linear-gradient(90deg, #7fb2ff, #b9a3ff 25%, #ff9ecb 50%, #b9a3ff 75%, #7fb2ff)) 0 0 / 200% 100%;
   -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite:xor; mask-composite:exclude;
-  animation:side-ring-drift 12s linear infinite;
+  animation:side-ring-drift 12s steps(120) infinite;
 }
-/* The colours drift along the outline, one whole turn of the gradient so the loop has no seam. */
+/* The colours drift along the outline, one whole turn of the gradient so the loop has no seam.
+   Ten small moves a second look the same as sixty in colours this soft, and let the
+   computer rest: moved on every frame it kept a quarter of a processor core busy. */
 @keyframes side-ring-drift { to { background-position:-200% 0; } }
 @media (prefers-reduced-motion:reduce) { .side-conductor::before, .side-voice::before, .te-app-nice::before { animation:none; } }
+/* With another window in front (is-behind: nice.js), it rests, and so does what moves
+   behind The Grid and Cyberpunk: they kept half a processor core at work.
+   So do the line that runs through JARVIS and the glow of a main button. */
+.is-behind :is(.side-conductor, .side-voice, .te-app-nice)::before,
+.is-behind:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, #tron-grid, #tron-city, #tron-cycles)::before,
+.is-behind:is([data-theme="grid"], [data-theme="cyberpunk"]) :is(body, .bg-grid, .app-main, .app-view-content, .side-header, #tron-cycles)::after,
+.is-behind .tron-dot,
+.is-behind[data-theme="jarvis"] .side-header::after,
+.is-behind:is([data-theme="grid"], [data-theme="cyberpunk"], [data-theme="jarvis"]) :is(.btn-primary, .side-link.active, .app-hdr-title) { animation-play-state:paused; }
+/* Out of sight, it stands still. */
+.app-sidebar:not(.open) :is(.side-conductor, .side-voice)::before { animation:none; }
 /* Its mark is the ink of its name, at full strength in every theme: the outline is what sets it apart. */
 .app-sidebar .side-link.side-conductor svg { color:currentColor; opacity:1; }
 .side-conductor svg { flex-shrink:0; }
@@ -1494,10 +1505,6 @@ html:not([data-app-mode="nice"]) .side-search-btn { display:none; }
   background:var(--nav-surface, var(--surface));
   color:var(--nav-text, var(--text));
 }
-.side-link[draggable="true"] { cursor:grab; }
-.side-link[draggable="true"]:active { cursor:grabbing; }
-.side-link.side-dragging { opacity:.35; transform:scale(.95); }
-.side-link.side-drag-over { border-top:2px solid var(--accent); margin-top:-2px; }
 .side-link.active { background:var(--nav-surface2, var(--surface2)); color:var(--nav-text, var(--accent)); }
 .side-link.active svg { color:var(--nav-text, var(--accent)); }
 .side-divider { height:1px; background:var(--border); margin:6px 12px; }
@@ -1845,7 +1852,9 @@ html:not([data-theme]) .app-main,
 @media (max-width:480px) { :is([data-theme="nice"],[data-theme="nice-dark"]) .app-sidebar { border-right:0; } }
 
 
-/* ── Mobile top bar (hidden by default, shown on mobile) ── */
+/* ── Mobile top bar (hidden by default, shown on mobile) ──
+   It has no color of its own: the mark stands on the page, on every page
+   and while one loads. Pages scroll below it, never under it. */
 /* --bar-gap: the air a phone keeps over its top row, so the mark stands as
    far from the screen's top as from its side (16px), as on desktop. None on
    a Mac's narrow window, whose window buttons the row is level with. */
@@ -1854,7 +1863,6 @@ html:not([data-theme]) .app-main,
 .app-mobile-bar {
   display:none;
   position:fixed; top:var(--app-banner-height, 0px); left:0; right:0; height:calc(48px + var(--bar-gap));
-  background:var(--nav-bg); backdrop-filter:blur(18px);
   align-items:center; padding:var(--bar-gap) 12px 0; z-index:301;
 }
 .mobile-bar-btn {
@@ -1900,14 +1908,10 @@ html:not([data-theme]) .app-main,
      (375px became 655px, and as much taller), and the drawer, fixed to
      that layout, hung its foot with the account button below the screen. */
   html { overflow-x:hidden; }
-  /* Below the 48px top bar, so 48px shorter than the screen: at full
-     height its foot hung below the screen, out of reach of its own scroll
-     (the old tab bar sat over that strip and hid it). */
-  .app-main {
-    margin-left:0; margin-top:calc(48px + var(--bar-gap) + var(--app-banner-height, 0px)); padding:0;
-    height:calc(100vh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
-    height:calc(100dvh - 48px - var(--bar-gap) - var(--app-banner-height, 0px));
-  }
+  /* The page starts at the top of the screen and keeps the bar's strip
+     clear. Started below it, what lies behind the page showed there: a band
+     of another color over the page. */
+  .app-main { margin-left:0; padding:calc(48px + var(--bar-gap)) 0 0; }
   .app-sidebar.open ~ .nice-ai { left:50%; width:calc(100% - 48px); }
   /* Room at the foot of a scrolling page, so its last row clears the
      home indicator and a thumb. */
@@ -1920,20 +1924,12 @@ html:not([data-theme]) .app-main,
      empty bar between. A page with none (the chat's start, Code's notice)
      keeps the mark's row. */
   body:has(.app-main :is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) .app-mobile-bar {
-    right:auto; height:calc(52px + var(--bar-gap)); background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
+    right:auto; height:calc(52px + var(--bar-gap));
   }
-  /* The Office draws the mark white on its coloured bar; on the page's
-     own row it takes the accent, as the rest of the row's ink does. */
-  :is([data-theme="office"], [data-theme="office-dark"]) body:has(.app-main :is(.page-head:not([hidden]), .nc, .code-chat-hdr, .voice-head, .auth-wrap)) .app-mobile-bar .mobile-bar-btn-nice { color:var(--accent); }
-  .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) {
-    margin-top:var(--app-banner-height, 0px); padding-top:var(--bar-gap);
-    height:calc(100vh - var(--app-banner-height, 0px));
-    height:calc(100dvh - var(--app-banner-height, 0px));
-  }
+  .app-main:has(:is(.page-head:not([hidden]), .nc-head, .code-chat-hdr, .voice-head, .auth-wrap)) { padding-top:var(--bar-gap); }
   .app-main :is(.nc-head, .code-chat-hdr, .voice-head) { min-height:52px; padding-left:64px; }
-  /* NICE's screens on a phone: no band at the top. The mark and the
-     chat's name sit on the page itself. */
-  body:has(.app-main .nc) .app-mobile-bar { height:calc(52px + var(--bar-gap)); background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none; border-bottom-color:transparent; box-shadow:none; }
+  /* NICE's screens on a phone: the mark on one line with the chat's name. */
+  body:has(.app-main .nc) .app-mobile-bar { height:calc(52px + var(--bar-gap)); }
   /* 52px with New chat's 40px in it, so the mark, the name and the buttons
      share one line, and the mark holds still from screen to screen. */
   .app-main .nc-head { padding-top:6px; padding-bottom:6px; }
@@ -1941,13 +1937,8 @@ html:not([data-theme]) .app-main,
   /* New chat, top right, as a phone's assistant has it: the header's last
      button, a size up so a thumb finds it. */
   .app-main .nc-head .nc-new-chat { display:inline-flex; width:40px; height:40px; color:var(--text); }
-  /* With no name row (the chat's start), the page runs up under the mark
-     too, its top kept clear for it, so no band of another color is left. */
-  .app-main:has(.nc):not(:has(.nc-head)) {
-    margin-top:var(--app-banner-height, 0px); padding-top:var(--bar-gap);
-    height:calc(100vh - var(--app-banner-height, 0px));
-    height:calc(100dvh - var(--app-banner-height, 0px));
-  }
+  /* With no name row (the chat's start), the chat keeps the row clear itself. */
+  .app-main:has(.nc):not(:has(.nc-head)) { padding-top:var(--bar-gap); }
   .app-main .nc:not(:has(.nc-head)) { padding-top:52px; }
   /* The page's name goes after the mark; its actions wrap to rows under
      it at the content's edge, so only the name moves in. Its line is the
@@ -3247,29 +3238,40 @@ html:not([data-theme]) .app-main,
 .auth-row :is(.auth-remember, .auth-link) { font-size:inherit; }
 .auth-card .auth-form :is(.auth-remember, .auth-accept) input { width:16px; height:16px; flex:none; margin:0; }
 .auth-card .auth-error { padding:0 16px; }
-.auth-card .auth-form .auth-field input::placeholder { color:color-mix(in srgb, var(--text-muted) 80%, transparent); }
 .auth-card .auth-form .auth-submit { margin-top:4px; }
 /* On a light theme's grey page the fields are white. */
 :is([data-theme="nice"], [data-theme="office"]) .auth-card .auth-form .auth-field input { background:#fff; }
 .auth-field input:focus, .auth-field textarea:focus { outline:none; border-color:var(--accent); }
-.auth-field input::placeholder, .auth-field textarea::placeholder { color:var(--text-dim); }
 
 .auth-remember {
   display:flex; align-items:center; gap:8px; cursor:pointer;
   font-family:var(--font-b); font-size:.78rem; color:var(--text-muted);
 }
-.auth-remember input[type="checkbox"] {
-  width:14px; height:14px; accent-color:var(--accent); cursor:pointer;
+/* A box to tick, drawn here: with the near-white ink of NICE Dark, Android's
+   own box was white on white, ticked or not. */
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"] {
+  appearance:none; -webkit-appearance:none; display:inline-grid; place-content:center; flex:none;
+  width:16px; height:16px; margin:0; border:1px solid var(--text-muted); border-radius:4px; background:transparent; cursor:pointer;
+}
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:checked { border-color:var(--accent); background:var(--accent); }
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:checked::after {
+  content:''; box-sizing:border-box; width:10px; height:6px; border:solid var(--on-accent, var(--bg)); border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg);
+}
+:is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (forced-colors: active) {
+  :is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"] { appearance:auto; -webkit-appearance:auto; }
+  :is(.auth-remember, .auth-accept, .sched-conn, .tool-pick-row) input[type="checkbox"]:checked::after { content:none; }
 }
 .auth-accept {
   display:flex; align-items:flex-start; gap:8px; cursor:pointer;
   font-family:var(--font-b); font-size:.78rem; line-height:var(--lh-snug); color:var(--text-muted);
 }
 .auth-accept input[type="checkbox"] {
-  width:14px; height:14px; margin-top:2px; flex:none; accent-color:var(--accent); cursor:pointer;
+  margin-top:2px;
 }
 .auth-accept a { color:var(--accent); text-decoration:none; white-space:nowrap; }
 .auth-accept a:hover { text-decoration:underline; }
+.auth-sub a { color:var(--link, var(--accent)); }
 /* The page's foot: Privacy and Terms, and the open-source line under them. */
 .auth-foot { flex:none; padding-top:20px; text-align:center; font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-snug); color:var(--text-muted); }
 .auth-foot p { margin:0 0 8px; text-wrap:balance; }
@@ -3334,7 +3336,7 @@ html:not([data-theme]) .app-main,
 }
 .profile-avatar {
   width:80px; height:80px; border-radius:50%;
-  background:var(--accent); color:var(--bg);
+  background:var(--accent); color:var(--on-accent);
   display:flex; align-items:center; justify-content:center;
   font-family:var(--font-b); font-size:1.4rem; font-weight:var(--fw-bold);
 }
@@ -3427,6 +3429,9 @@ html:not([data-theme]) .app-main,
   display:none; align-items:center; justify-content:center; padding:24px;
 }
 .modal-overlay.open { display:flex; }
+/* One drawn in its page (Connectors, Settings) lies over the sidebar as the
+   others do: the page is under it, and took the window's left part along. */
+.app-main:has(.modal-overlay.open) { z-index:300; }
 /* The phone layout's top bar is drawn over a dialog as the banner strip
    is, so there the overlay starts under the bar too, as the page does:
    a box at its full height had its title row and Close under the bar.
@@ -3458,8 +3463,9 @@ html:not([data-theme]) .app-main,
 /* Confirm (lib/confirm.js): the app's own "are you sure?" box. */
 .confirm-overlay { z-index:400; }
 .confirm-box { max-width:400px; }
+.confirm-box:focus { outline:none; }
 .confirm-box .modal-title { margin-bottom:8px; }
-.confirm-msg { margin:0; font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); white-space:pre-line; overflow-wrap:anywhere; }
+.confirm-msg { margin:0; font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); white-space:pre-line; overflow-wrap:anywhere; text-wrap:pretty; }
 .confirm-acts { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
 
 /* Mobile top bar — base styles moved before media queries */
@@ -3497,7 +3503,8 @@ html:not([data-theme]) .app-main,
 }
 /* The box around it is its frame, and lights up while it is typed in. */
 .search-box .search-input:focus-visible { outline:none; }
-.search-input::placeholder { color:var(--text-dim); }
+/* The hint in an empty field, one color for every theme. */
+::placeholder { color:var(--text-muted); opacity:1; }
 /* The wrapper draws the frame, so it is the wrapper that shows focus. */
 .search-box:focus-within { border-color:var(--accent); }
 .filter-select {
@@ -3530,6 +3537,8 @@ html:not([data-theme]) .app-main,
 }
 .bp-cselect-trigger:hover { border-color:var(--border-hi); }
 .bp-cselect-trigger:focus-visible { outline:none; border-color:var(--accent); }
+/* The ones in the message box have no border to color. */
+.nc-pick .bp-cselect-trigger:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .bp-cselect-trigger svg { flex-shrink:0; color:var(--text-muted); }
 .bp-cselect-menu {
   position:fixed; top:0; left:0;
@@ -3562,7 +3571,7 @@ html:not([data-theme]) .app-main,
 }
 .bp-cselect-note {
   flex-basis:100%; color:var(--text-muted); font-size:var(--text-2xs); font-weight:var(--fw-regular);
-  white-space:normal; line-height:var(--lh-snug);
+  white-space:normal; line-height:var(--lh-snug); text-wrap:balance;
 }
 .bp-cselect-info { margin:0; padding:6px 10px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); white-space:normal; }
 .bp-cselect-option[aria-disabled="true"] { cursor:default; }
@@ -3590,13 +3599,13 @@ html:not([data-theme]) .app-main,
   font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
 .vault-kind button:hover, .vault-pay button:hover { color:var(--text); }
-.vault-kind button:focus-visible, .vault-pay button:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
+.vault-kind button:focus-visible, .vault-pay button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .vault-kind button[aria-pressed="true"], .vault-pay button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
 /* A model card's "Pay with": La Forge tokens or the user's own key. */
 .vault-pay-row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-sm); }
 .vault-pay-label { font-size:var(--text-xs); color:var(--text-muted); }
 .vault-pay button { padding:2px 10px; font-size:var(--text-xs); }
-.vault-pay-note { margin:0; font-size:var(--text-xs); line-height:var(--lh-snug); color:var(--text-muted); }
+.vault-pay-note { margin:0; font-size:var(--text-xs); line-height:var(--lh-snug); color:var(--text-muted); text-wrap:balance; }
 .vault-model-row:has(> .vault-model-row-pay) { flex-wrap:wrap; }
 /* Under the row's name: past its logo column and the row's gap. */
 .vault-model-row-pay { flex-basis:100%; display:flex; flex-direction:column; gap:var(--space-xs); padding-left:calc(24px + var(--space-md)); }
@@ -3617,7 +3626,7 @@ html:not([data-theme]) .app-main,
   font-family:var(--font-b); font-size:var(--text-xs); font-weight:var(--fw-medium);
 }
 .bp-cselect-head button:hover { color:var(--text); }
-.bp-cselect-head button:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
+.bp-cselect-head button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .bp-cselect-head button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent, var(--bg)); }
 
 /* Loading / Error */
@@ -4054,7 +4063,6 @@ html:not([data-theme]) .app-main,
   padding:4px 6px; font-family:var(--font-b); font-size:var(--text-sm);
   color:var(--text);
 }
-.builder-cap-add::placeholder { color:var(--text-dim); }
 
 /* ─────────────────────────────────────────────────────────────────
    MISSION COMPOSER — prompt-driven mission authoring
@@ -4938,10 +4946,19 @@ html:not([data-theme]) .app-main,
 .themes-none[hidden] { display:none; }
 /* The library: its page beside the user's own, and a theme looked at. */
 .te-tabs.themes-tabs { align-self:center; margin-bottom:-6px; }
+/* What the user shared that is on another device, or on none. */
+.themes-away { align-self:center; width:min(480px, 100%); }
+.themes-away:empty { display:none; }
+.themes-away h2 { margin:0 0 4px; color:var(--text-muted); font-family:var(--font-b); font-size:var(--text-sm); font-weight:400; letter-spacing:normal; text-transform:none; }
+.themes-away ul { margin:0; padding:0; list-style:none; }
+.themes-away li { display:flex; align-items:center; gap:12px; padding:8px 0; border-top:1px solid var(--border-hi, var(--border)); }
+.themes-away p { flex:1; min-width:0; margin:0; color:var(--text); overflow-wrap:anywhere; text-wrap:pretty; }
+.themes-away small { margin-left:6px; color:var(--text-muted); font-size:var(--text-sm); }
+.themes-away .te-pill { flex-shrink:0; }
 .themes-end { display:flex; flex-direction:column; align-items:center; gap:6px; }
 .themes-end:not(:has(button, p:not([hidden]))) { display:none; }
 button.themes-change { min-height:0; border:0; background:none; font-family:var(--font-b); font-weight:inherit; letter-spacing:normal; text-transform:none; cursor:pointer; }
-.font-picker.tl-look { width:min(860px, calc(100vw - 32px)); height:min(680px, calc(100dvh - 32px)); max-height:none; }
+.font-picker.tl-look { width:min(860px, calc(100vw - 32px - 2*max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)))); height:min(680px, calc(100dvh - 32px)); max-height:none; }
 .tl-look .font-head h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tl-look .font-head small { margin-left:8px; color:var(--text-muted); font-size:var(--text-sm); font-weight:400; }
 .tl-look > .te-tabs { align-self:center; margin:4px 0 14px; }
@@ -4963,7 +4980,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
   .tl-foot { padding:14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); }
   .tl-foot:has(.tl-note) { flex-direction:column; align-items:stretch; gap:12px; }
   .tl-foot:has(.tl-note) > input[type="text"].tl-note { flex:none; }
-  .tl-foot:has(.tl-note) > span { margin:0; }
+  .tl-foot:has(.tl-note) > .tl-decide { margin:0; }
   .tl-foot:has(.tl-note) .te-pill { flex:1; }
 }
 .font-picker :is(input.tl-note, .te-send-in input)[type="text"] { box-sizing:border-box; flex:1; min-width:0; width:100%; height:40px; min-height:0; margin:0; padding:0 16px; border:1px solid var(--border-hi, var(--border)); border-radius:999px; background:var(--surface); color:var(--text); font-family:var(--font-b); font-size:16px; box-shadow:none; }
@@ -5272,7 +5289,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .vault-model-row-maker { flex:0 0 96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--text-xs); color:var(--text-muted); }
 .vault-model-row-cost { flex:0 0 auto; min-width:120px; text-align:right; }
 /* A model's price: the plain number users choose by, so it reads as text, not chrome. */
-.vault-model-card .vault-model-cost { font-size:var(--text-xs); color:var(--text); font-weight:var(--fw-medium); }
+.vault-model-card .vault-model-cost { font-size:var(--text-xs); color:var(--text); font-weight:var(--fw-medium); text-wrap:balance; }
 .vault-model-row .vault-model-docs { flex-shrink:0; }
 .vault-model-mark.vault-model-mark--sm { box-sizing:border-box; width:24px; height:24px; line-height:1; font-size:var(--text-3xs); }
 .vault-model-card .mcp-catalog-info { flex:1; min-width:0; }
@@ -5282,12 +5299,12 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .vault-model-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vault-model-maker { display:flex; align-items:center; gap:6px; white-space:nowrap; }
 .vault-model-maker .vault-model-open { margin-left:0; }
-.vault-model-desc { margin:0; min-height:calc(2em * var(--lh-base)); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); } /* two lines kept, so the rows below line up across a row of cards */
+.vault-model-desc { margin:0; min-height:calc(2em * var(--lh-base)); font-family:var(--font-b); font-size:var(--text-xs); line-height:var(--lh-base); color:var(--text-muted); text-wrap:balance; } /* two lines kept, so the rows below line up across a row of cards */
 .vault-model-bars { display:flex; align-items:center; gap:16px; }
 .vault-model-bar { display:inline-flex; align-items:center; gap:6px; }
 .vault-model-bar-label { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); }
 .vault-model-speed, .vault-model-quality { font-family:var(--font-m, monospace); font-size:var(--text-xs); color:var(--text-muted); }
-.vault-model-docs { display:inline-flex; align-items:center; gap:4px; font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); text-decoration:none; }
+.vault-model-docs { display:inline-flex; align-items:center; gap:4px; font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); text-decoration:none; white-space:nowrap; }
 .vault-model-docs:hover { color:var(--text); text-decoration:underline; }
 .vault-model-docs .icon { width:12px; height:12px; }
 /* A locked card ignores the pointer (its switch can't change), but its docs link still opens. */
@@ -5358,7 +5375,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 ───────────────────────────────────────────────────────────────── */
 .settings-wrap { max-width:var(--width-content); margin:0 auto; display:flex; flex-direction:column; gap:24px; }
 .settings-actions { display:flex; justify-content:flex-end; }
-.settings-sub { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); margin:0; line-height:1.5; }
+.settings-sub { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); margin:0; line-height:1.5; text-wrap:pretty; }
 
 .settings-section {
   border:var(--border-width) solid var(--border); background:var(--panel-bg);
@@ -5393,14 +5410,16 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .sched-empty { gap:8px; font-size:var(--text-sm); color:var(--text); }
 .sched-empty p { margin:0; }
 .sched-list { padding:4px 18px; gap:0; }
-.sched-item { display:flex; align-items:center; gap:14px; padding:12px 0; border-bottom:1px solid var(--border); }
+/* Its buttons stand beside the words while those have room, and else below. */
+.sched-item { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:12px 0; border-bottom:1px solid var(--border); }
 .sched-item:last-child { border-bottom:none; }
-.sched-item.is-off .sched-main { opacity:.6; }
-.sched-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.sched-item.is-off .settings-row-name { color:var(--text-muted); }
+.sched-main { flex:1 1 260px; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .sched-main .settings-row-desc { margin-top:0; overflow-wrap:anywhere; }
 .sched-run.is-error { color:var(--color-error); }
 .sched-acts { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
 .sched-form { gap:12px; }
+.sched-form .settings-row-desc, .sched-run { text-wrap:balance; }
 .sched-field { display:flex; flex-direction:column; gap:4px; font-size:var(--text-xs); color:var(--text-muted); border:none; margin:0; padding:0; min-width:0; }
 .sched-field[hidden] { display:none; }
 .sched-field > span, .sched-field > legend { font-family:var(--font-b); padding:0; }
@@ -5415,19 +5434,26 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .sched-form-err[hidden] { display:none; }
 .sched-form-acts { display:flex; justify-content:flex-end; gap:8px; }
 @media (max-width:640px) {
-  .sched-intro, .sched-item { flex-direction:column; align-items:stretch; }
+  .sched-intro { flex-direction:column; align-items:stretch; }
   .sched-acts { justify-content:flex-start; }
+  /* The switch stands by the title: after four buttons it fell on a line of its own. */
+  .sched-item { position:relative; }
+  .sched-main { padding-inline-end:52px; }
+  .sched-acts .settings-switch { position:absolute; top:12px; inset-inline-end:0; }
 }
 .settings-danger-actions { display:flex; gap:.6rem; justify-content:flex-end; margin-top:.4rem; }
 
+.settings-row[hidden] { display:none; }
 .settings-row {
   display:flex; align-items:center; justify-content:space-between; gap:14px;
   padding:10px 0; border-bottom:1px solid var(--border);
 }
-.settings-row:last-child { border-bottom:none; }
+.settings-row:is(:last-child, :has(+ .settings-row[hidden]:last-child)) { border-bottom:none; }
 .settings-row-info { flex:1; min-width:0; }
 .settings-row-name { font-family:var(--font-b); font-size:var(--text-sm); display:block; color:var(--text); }
-.settings-row-desc { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; line-height:1.5; }
+.settings-row-desc { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; line-height:1.5; text-wrap:pretty; }
+/* What sync could not copy yet: read before what sync is. */
+.settings-chat-behind { color:var(--text); }
 
 /* Toggle switch */
 .settings-switch { position:relative; display:inline-block; width:36px; height:20px; flex-shrink:0; }
@@ -5444,6 +5470,8 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 }
 .settings-switch input:checked + .settings-slider { background:var(--accent); }
 .settings-switch input:checked + .settings-slider::before { transform:translateX(16px); background:var(--on-accent); }
+/* The checkbox itself has no size, so what is drawn for it shows the ring. */
+:is(.settings-switch, .toggle-switch, .vault-toggle) input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
 
 .settings-range-group { display:flex; align-items:center; gap:8px; flex-shrink:0; }
 
@@ -5692,7 +5720,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .monitor-table-wrap { overflow-x:auto; margin:10px 0; }
 .monitor-table { border-collapse:collapse; font-size:.92em; line-height:var(--lh-snug); }
 /* Words stay whole in a cell (the reply around it breaks anywhere): a table too wide for its column scrolls. */
-.monitor-table :is(th, td) { padding:6px 10px; border:1px solid var(--border); text-align:left; vertical-align:top; overflow-wrap:normal; word-break:normal; }
+.monitor-table :is(th, td) { padding:6px 10px; border:1px solid var(--border); text-align:start; vertical-align:top; overflow-wrap:normal; word-break:normal; }
 .monitor-table :is(th, .monitor-inline-code) { white-space:nowrap; }
 .monitor-table th { font-weight:var(--fw-medium); background:var(--bg-alt, var(--surface)); }
 .monitor-table .monitor-td-center { text-align:center; }
@@ -5708,8 +5736,15 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
   background:var(--bg-alt); border:1px solid var(--border); border-radius:3px;
   padding:1px 5px; font-family:var(--font-b); font-size:.82em;
 }
+/* Arabic and Hebrew: a message follows its own writing (dir="auto"), a
+   paragraph the one it is in, and code always reads from the left. */
+:is(.code-msg-assistant, .nc-md) p { unicode-bidi:plaintext; }
+:is(.code-msg-assistant, .nc-md) :is(pre, .monitor-inline-code) { direction:ltr; unicode-bidi:isolate; }
+/* A box follows its first words as one: worked out line by line, as a
+   browser does for a textarea, each letter of a very long message lagged. */
+textarea[dir="auto"] { unicode-bidi:isolate; }
 /* A quote in a reply (a model quoting another's words). */
-.monitor-quote { margin:6px 0; padding:2px 0 2px 12px; border-left:3px solid var(--border); color:var(--text-muted); }
+.monitor-quote { margin:6px 0; padding-block:2px; padding-inline-start:12px; border-inline-start:3px solid var(--border); color:var(--text-muted); }
 li > .monitor-quote { margin:4px 0 2px; }
 .nc-md > p:empty, .monitor-quote > p:empty { display:none; }
 .monitor-quote > :is(p, ul, ol, pre, .nc-code, .monitor-table-wrap):not(:first-child) { margin-top:.6em; }
@@ -6258,8 +6293,13 @@ html[data-theme] .nice-ai-input:focus-visible {
   position:fixed; top:calc(60px + var(--app-banner-height, 0px)); right:12px; z-index:500;
   display:flex; flex-direction:column; gap:8px; pointer-events:none;
 }
+/* Over an open window: above its corner, where its Close is. */
+@media (min-width:641px) { dialog > .notify-container { top:12px; } }
 .notify-toast {
-  display:flex; align-items:stretch; background:var(--panel-bg);
+  /* The panel colour is see-through in some themes: laid over the page's
+     own, or the words under a notice show through it. */
+  display:flex; align-items:stretch;
+  background-color:var(--bg); background-image:linear-gradient(var(--panel-bg), var(--panel-bg));
   border:var(--border-width) solid var(--border); border-radius:var(--radius);
   min-width:280px; max-width:360px; pointer-events:auto;
   animation:notifyIn .3s ease; overflow:hidden;
@@ -6268,10 +6308,10 @@ html[data-theme] .nice-ai-input:focus-visible {
 @keyframes notifyIn { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
 @keyframes notifyOut { to { opacity:0; transform:translateX(20px); } }
 .notify-toast-bar { width:4px; flex-shrink:0; background:var(--accent); }
-.notify-toast:is([data-type="agent_error"], [data-type="task_failed"]) .notify-toast-bar { background:var(--color-error); }
-.notify-toast[data-type="task_complete"] .notify-toast-bar { background:var(--color-success); }
-.notify-toast[data-type="budget_alert"] .notify-toast-bar { background:var(--color-warning); }
-.notify-toast[data-type="fleet_deployed"] .notify-toast-bar { background:var(--color-info); }
+.notify-toast[data-kind="stop"] .notify-toast-bar { background:var(--color-error); }
+.notify-toast[data-kind="go"] .notify-toast-bar { background:var(--color-success); }
+.notify-toast[data-kind="busy"] .notify-toast-bar { background:var(--color-warning); }
+.notify-toast[data-kind="info"] .notify-toast-bar { background:var(--color-info); }
 .notify-toast-body { flex:1; padding:10px 12px; }
 .notify-toast-title { font-family:var(--font-b); font-size:var(--text-sm); font-weight:var(--fw-medium); display:block; color:var(--text); }
 /* NICE is monochrome: no side bar. The kind shows as an indicator dot
@@ -6290,7 +6330,7 @@ html[data-theme] .nice-ai-input:focus-visible {
 :is([data-theme="nice"],[data-theme="nice-dark"]) .notify-toast[data-kind="info"] { --dot:var(--dot-info); }
 .notify-toast-msg { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); display:block; margin-top:2px; }
 .notify-toast-close {
-  background:none; border:none; color:var(--text-dim); cursor:pointer;
+  background:none; border:none; color:var(--text-muted); cursor:pointer;
   padding:8px 10px; font-size:1rem; align-self:flex-start;
 }
 
@@ -6341,6 +6381,8 @@ html[data-theme] .nice-ai-input:focus-visible {
    theme it takes the page's gray, not a white band over it, and goes white
    with the menu when that is open. */
 :is(html:not([data-theme]), [data-theme="nice"]).native-app body:not(:has(.app-sidebar.open)) .app-banners:empty { background:var(--app-surface, var(--bg)); }
+/* From the home screen the clock is white in every theme: it is on black. */
+.home-screen .app-banners { background:#000 !important; }
 .native-app .app-sidebar { padding-top:0; }
 /* The sides. The page asks to fill the whole screen (viewport-fit=cover),
    so on a phone turned on its side, in Safari as in the app, it runs under
@@ -6612,30 +6654,56 @@ html:has(.space-reactor) .jv-pp-reactor {
 .err-boundary-actions { display:flex; gap:8px; margin-top:8px; }
 
 /* macOS thickens light text on a dark page unless told not to. */
-body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+/* flow-root keeps .app-main's margin (the room for the banners and the phone
+   app's status bar) inside the page. Without it that margin moved the page
+   itself down, past the foot of the screen, and typing on an iPad left it
+   scrolled with the chat's title under the clock. */
+body { display:flow-root; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+/* No word alone on a last line, but in a reply, which grows as it is written. */
+:where(p:not(.nc-md p)) { text-wrap:pretty; }
+/* Firefox has no "pretty" yet, so there these are balanced. Documentation is
+   running text, which that would make narrow: it stays as it is. */
+@supports not (text-wrap:pretty) {
+  :where(p:not(.nc-md p, .docs-content p), .settings-row-desc) { text-wrap:balance; }
+}
 
 [data-theme="lcars"] { --fw-medium:600; --fw-bold:700; }
 
 /* ── Skip to Content (a11y) ── */
 .skip-to-content {
-  position:absolute; top:-40px; left:0; z-index:10000;
+  position:absolute; top:0; left:0; z-index:10000; transform:translateY(-100%);
   background:var(--accent); color:var(--on-accent, var(--bg)); padding:8px 16px;
   font-family:var(--font-b); font-size:.75rem; text-decoration:none;
-  transition:top .2s;
+  transition:transform .2s;
 }
 /* Above the banner strip (z-index 9999), or a banner hides it. */
-.skip-to-content:focus { top:0; }
+.skip-to-content:focus { transform:none; }
 /* Where the skip link puts focus: the page itself, which shows no ring. */
 #app-view:focus { outline:none; }
 /* A dialog that takes focus itself (Utils.holdFocus) shows no ring either. */
-[role="dialog"][tabindex="-1"]:focus { outline:none; }
+:is([role="dialog"], [role="alertdialog"])[tabindex="-1"]:focus { outline:none; }
 
 /* ── Focus Visible ── */
 *:focus-visible {
   outline:2px solid var(--accent);
   outline-offset:2px;
 }
-.side-link:focus-visible { background:var(--surface, var(--bg-alt)); }
+/* LCARS keeps a row's own color under its black name. */
+:where(html:not([data-theme="lcars"])) .side-link:focus-visible { background:var(--surface, var(--bg-alt)); }
+/* Where the accent is too close to what is behind it: GUNDAM's gold, but on
+   what brings its own colors, and in a colored sidebar the control's own ink.
+   (#_ outranks each control's own ring above and below.) */
+[data-theme="rx-78-2"] :is(:focus-visible, input:focus-visible + span, #_):not(.themes-use, .themes-change, .theme-keep button, .space-card-head) { outline-color:#d4a017; }
+:is([data-theme="office"], [data-theme="lcars"], [data-theme="rx-78-2"]) .app-sidebar :is(:focus-visible, #_) { outline-color:currentColor; }
+/* In LCARS a row's ring lies on the black around the row, and the chosen
+   mode's, a black button, on the lavender bar. */
+[data-theme="lcars"] .app-sidebar .side-link:is(:focus-visible, #_) { outline-color:var(--accent); }
+[data-theme="lcars"] .app-sidebar .app-mode-btn:is(:focus-visible, #_) { outline-color:#000; }
+/* GUNDAM's gold again, where the ring is drawn by something in the control. */
+[data-theme="rx-78-2"] .nc-who-more:focus-visible::after { outline-color:#d4a017; }
+[data-theme="rx-78-2"] .pane-resizer:focus-visible::after { background:#d4a017; }
+/* GUNDAM's cut corners would cut the ring off too. */
+[data-theme="rx-78-2"] .btn:focus-visible { clip-path:none; }
 
 /* ── Screen Reader Only ── */
 .sr-only {
@@ -6669,11 +6737,13 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 /* The row is its frame. By its id, as every theme draws a border on each
    text field and lights it on focus, which made a box within the box. */
 #cmd-input, #cmd-input:focus { padding:0; border:0; border-radius:0; outline:none; box-shadow:none; background:none; }
-.cmd-palette-input::placeholder { color:var(--text-dim, var(--text-muted)); }
 .cmd-palette-kbd {
-  font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px;
-  border:1px solid var(--border); border-radius:3px; color:var(--text-muted);
+  flex-shrink:0; font-family:var(--font-b); font-size:var(--text-3xs); padding:2px 6px; cursor:pointer;
+  border:1px solid var(--border); border-radius:3px; background:none; color:var(--text-muted);
 }
+.cmd-palette-kbd:hover { color:var(--text); }
+.cmd-palette-kbd:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.cmd-palette-kbd .icon { display:none; }
 .cmd-palette-results { max-height:320px; overflow-y:auto; }
 .cmd-result {
   display:flex; align-items:center; gap:10px; padding:10px 16px;
@@ -6684,6 +6754,7 @@ body { -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 .cmd-result-label { flex:1; font-size:.82rem; color:var(--text); }
 .cmd-result-type { font-family:var(--font-b); font-size:var(--text-3xs); color:var(--text-muted); letter-spacing:var(--tracking-caps); }
 .cmd-no-results { padding:24px 16px; text-align:center; color:var(--text-muted); font-size:.78rem; }
+.cmd-no-results:empty { padding:0; }
 
 /* ── Keyboard Shortcut Help ── */
 .kb-shortcut-grid { display:flex; flex-direction:column; gap:4px; }
@@ -7508,7 +7579,7 @@ h2 + .te-part { margin-top:0; }
 .te-guide-in .te-guide-list { display:flex; flex-wrap:wrap; gap:4px 16px; }
 
 /* A reactor drawn there. Its movements are ours: it only says which. */
-.tc-own { overflow:hidden; }
+.tc.tc-own { overflow:hidden; }
 .tc-own text { font-family:var(--font-h); }
 .tc-own :is(.own-turn, .own-turn-back, .own-breathe, .own-voice, .own-voice-turn, .own-voice-spread) { transform-box:view-box; transform-origin:50% 50%; }
 /* The state, for a shape or a movement that is only in one. It is kept in
@@ -7553,8 +7624,10 @@ h2 + .te-part { margin-top:0; }
   .te-preview { position:static; order:-1; height:auto; min-height:0; }
   .te-tabs { align-self:center; }
   .te-stage { flex:none; height:330px; }
-  /* What is being changed stays in sight above the controls, where there is height for both. */
-  @media (min-height:640px) { .te-preview { position:sticky; top:-24px; z-index:2; margin:-24px -6px 0; padding:24px 6px 14px; background:var(--app-surface, var(--bg)); } .te-stage { height:min(330px, 38dvh); } }
+  /* What is being changed stays in sight above the controls, where there is
+     height for both. A control the keyboard goes to, or a line typed, is
+     scrolled to below it: the stage, and its two rows of buttons. */
+  @media (min-height:640px) { .te-preview { position:sticky; top:-24px; z-index:2; margin:-24px -6px 0; padding:24px 6px 14px; background:var(--app-surface, var(--bg)); } .te-stage { height:min(330px, 38dvh); } .app-view-content:has(> .te-wrap) { scroll-padding-top:calc(min(330px, 38dvh) + 150px); } }
   .te-wrap .te-row input.te-hex[type="text"] { height:36px; font-size:16px; width:112px; }
   .te-wrap textarea.te-about { height:76px; font-size:16px; }
   .te-wrap input.te-line[type="text"] { font-size:16px; }
@@ -7643,21 +7716,11 @@ h2 + .te-part { margin-top:0; }
 .af-empty { padding:20px; text-align:center; color:var(--text-muted); font-size:.82rem; }
 
 /* ═══════════════════════════════════════════════════════════════════
-   PRESENCE INDICATOR
-═══════════════════════════════════════════════════════════════════ */
-.presence-indicator { display:flex; align-items:center; gap:0.5rem; padding:0.5rem 0.75rem; font-size:0.75rem; color:var(--text-muted); }
-.presence-dot {
-  width:8px; height:8px; border-radius:50%; background:var(--dot-go, var(--color-success));
-  box-shadow:0 0 4px #22c55e; animation:presencePulse 2s ease-in-out infinite;
-}
-.presence-count { font-family:var(--font-b); font-size:0.7rem; color:var(--text-muted); }
-@keyframes presencePulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
-
-/* ═══════════════════════════════════════════════════════════════════
    AGENT BUSY BADGE
 ═══════════════════════════════════════════════════════════════════ */
 .agent-busy-badge { display:inline-flex; align-items:center; gap:0.25rem; font-size:var(--text-xs); padding:0.15rem 0.5rem; border-radius:999px; background:color-mix(in srgb, var(--color-info) 15%, transparent); color:var(--color-info); }
 .agent-busy-badge::before { content:''; width:6px; height:6px; border-radius:50%; background:var(--color-info); animation:presencePulse 1.5s ease-in-out infinite; }
+@keyframes presencePulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
 
 /* ═══════════════════════════════════════════════════════════════════
    MISSION RUNNING PULSE
@@ -7736,9 +7799,17 @@ h2 + .te-part { margin-top:0; }
     border-radius:0;
     max-height:100vh; max-height:100dvh;
     height:100vh; height:100dvh;
+    padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    /* The panel's tone over the page's own colour: nothing under it shows through. */
+    background-color:var(--bg); background-image:linear-gradient(var(--panel-bg), var(--panel-bg));
     display:flex; flex-direction:column;
   }
-  .cmd-palette-box .cmd-results { flex:1; overflow-y:auto; }
+  .cmd-palette-results { flex:1; min-height:0; max-height:none; padding-bottom:env(safe-area-inset-bottom, 0px); }
+  /* It covers the screen: the way out is an X a thumb can press. */
+  .cmd-palette-input-wrap { padding:4px 4px 4px 16px; }
+  .cmd-palette-kbd { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0; border:0; border-radius:50%; }
+  .cmd-palette-kbd > span { display:none; }
+  .cmd-palette-kbd .icon { display:block; }
   #cmd-input { min-height:48px; }
   .cmd-result { min-height:48px; padding:12px 16px; }
 }
@@ -7746,10 +7817,12 @@ h2 + .te-part { margin-top:0; }
 /* Landscape-specific adjustments */
 @media (max-height:500px) and (orientation:landscape) {
   .side-header { padding:8px 12px; }
-  .app-main { padding-top:12px; padding-bottom:8px; }
+  .app-main { padding-bottom:8px; }
 
   .widget-card { padding:10px; }
 }
+/* Under a phone's top bar the page keeps more than this clear already. */
+@media (max-height:500px) and (orientation:landscape) and (min-width:769px) { .app-main { padding-top:12px; } }
 
 /* ═══════════════════════════════════════════════════════════════════
    MOBILE RESPONSIVE — Tabs, Cards, Panels
@@ -7774,9 +7847,10 @@ h2 + .te-part { margin-top:0; }
     mask-image: none;
   }
 
-  /* Card grids: single column on narrow screens */
+  /* Card grids: single column on narrow screens, never wider than the screen
+     however big the phone's text is set */
   .mcp-catalog-grid {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 
   /* Security posture card: smaller gauge */
@@ -7846,75 +7920,6 @@ h2 + .te-part { margin-top:0; }
 
   /* Mission board cards: easier grab on mobile */
 }
-
-/* ═══════════════════════════════════════════════════════════════════
-   QUICK NOTES PANEL
-═══════════════════════════════════════════════════════════════════ */
-.qn-panel {
-  position:fixed; right:-360px; top:0; bottom:0;
-  width:340px; max-width:90vw;
-  background:var(--panel-bg, var(--bg));
-  border-left:1px solid var(--border);
-  z-index:250; display:flex; flex-direction:column;
-  transition:right .25s ease;
-  backdrop-filter:blur(18px);
-}
-.qn-panel.open { right:0; }
-
-.qn-header {
-  display:flex; justify-content:space-between; align-items:center;
-  padding:10px 14px; border-bottom:1px solid var(--border);
-}
-.qn-title { font-family:var(--font-b); font-size:.85rem; color:var(--text); letter-spacing:var(--tracking-caps); }
-.qn-header-actions { display:flex; gap:6px; }
-.qn-btn {
-  background:none; border:1px solid var(--border); color:var(--text-muted);
-  padding:4px 10px; border-radius:var(--radius); font-size:.72rem;
-  cursor:pointer; font-family:var(--font-b); transition:color .15s, border-color .15s;
-}
-.qn-btn:hover { color:var(--text); border-color:var(--accent); }
-.qn-close { font-size:1.1rem; padding:2px 8px; border:none; }
-
-.qn-editor {
-  flex:1; resize:none; padding:14px;
-  background:transparent; border:none; color:var(--text);
-  font-family:var(--font-b); font-size:.82rem; line-height:1.6;
-  outline:none;
-}
-.qn-editor::placeholder { color:var(--text-muted); }
-
-.qn-footer {
-  display:flex; justify-content:space-between; padding:8px 14px;
-  font-size:var(--text-2xs); color:var(--text-muted); font-family:var(--font-b);
-  border-top:1px solid var(--border);
-}
-
-@media (max-width:480px) {
-  .qn-panel { width:100vw; max-width:100vw; right:-100vw; }
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   FAVORITES / BOOKMARKS
-═══════════════════════════════════════════════════════════════════ */
-.sidebar-favorites { padding:0 8px; }
-.fav-section-label {
-  font-family:var(--font-b); font-size:var(--text-xs);
-  letter-spacing:var(--tracking-caps); color:var(--text-muted); padding:8px 12px 4px;
-}
-.fav-link { position:relative; }
-.fav-link .fav-remove {
-  display:none; position:absolute; right:6px; top:50%; transform:translateY(-50%);
-  background:none; border:none; color:var(--text-muted); cursor:pointer;
-  font-size:.9rem; padding:2px 6px; border-radius:var(--radius);
-  line-height:1;
-}
-.fav-link:hover .fav-remove { display:block; }
-.fav-link .fav-remove:hover { color:var(--color-error); background:color-mix(in srgb, var(--color-error) 10%, transparent); }
-
-/* Favorite button active state (filled star) */
-#btn-favorite.active svg { fill:var(--accent); color:var(--accent); }
-#btn-favorite { transition:transform .15s; }
-#btn-favorite:active { transform:scale(.85); }
 
 /* ═══════════════════════════════════════════════════════════════════
    RARITY SYSTEM — Badges + Premium Card Effects
@@ -8982,7 +8987,7 @@ h2 + .te-part { margin-top:0; }
    Combined Integrations View
 ═══════════════════════════════════════════════════════════════ */
 .integrations-wrap { max-width:var(--width-large); margin:0 auto; display:flex; flex-direction:column; gap:28px; }
-.integrations-stats { display:flex; align-items:center; gap:8px; margin:0 0 0 auto; font-family:var(--font-b); font-size:var(--text-sm); color:var(--text-muted); white-space:nowrap; }
+.integrations-stats { display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; margin:0 0 0 auto; font-family:var(--font-b); font-size:var(--text-sm); color:var(--text-muted); white-space:nowrap; }
 .integrations-stats:empty { display:none; }
 .intg-stat { display:inline-flex; align-items:center; gap:4px; }
 .intg-stat-num { font-weight:var(--fw-medium); color:var(--text); }
@@ -9014,7 +9019,7 @@ h2 + .te-part { margin-top:0; }
 /* ═══════════════════════════════════════════════════════════════
    MCP Catalog (Integrations view)
 ═══════════════════════════════════════════════════════════════ */
-.mcp-catalog-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
+.mcp-catalog-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap:12px; }
 .mcp-catalog-card {
   background:var(--panel-bg); border:var(--border-width) solid var(--border); border-radius:var(--radius);
   padding:14px; display:flex; flex-direction:column; gap:10px; transition:border-color .2s;
@@ -9036,9 +9041,10 @@ h2 + .te-part { margin-top:0; }
 .mcp-catalog-icon-svg { width:36px; height:36px; display:block; }
 .mcp-catalog-info { display:flex; flex-direction:column; gap:2px; }
 .mcp-catalog-name { font-family:var(--font-b); font-size:.85rem; font-weight:var(--fw-bold); }
-.mcp-catalog-desc { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); }
+.mcp-catalog-desc { font-family:var(--font-b); font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); text-wrap:balance; }
 .mcp-catalog-tools { display:flex; flex-wrap:wrap; gap:4px; }
 .mcp-tool-pill {
+  max-width:100%; overflow-wrap:anywhere;
   font-family:var(--font-b); font-size:var(--text-3xs); letter-spacing:var(--tracking-normal);
   padding:2px 8px; border-radius:var(--radius);
   background:var(--bg-alt, var(--bg)); border:1px solid var(--border);
@@ -9074,7 +9080,7 @@ h2 + .te-part { margin-top:0; }
 }
 .mcp-catalog-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; }
 .mcp-catalog-acts { display:inline-flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
-.mcp-tool-pill--off { opacity:.4; text-decoration:line-through; }
+.mcp-tool-pill--off { text-decoration:line-through; }
 .mcp-tool-pill--more { border-style:dashed; color:var(--text-muted); }
 /* Choosing a connection's tools (IntegrationsView). */
 .tool-pick-box { max-width:560px; width:calc(100vw - 32px); }
@@ -9082,9 +9088,10 @@ h2 + .te-part { margin-top:0; }
 .tool-pick-bar { display:flex; gap:8px; margin-bottom:8px; }
 .tool-pick-search { flex:1; min-width:0; }
 .tool-pick-list { max-height:min(52vh, 460px); overflow:auto; border:1px solid var(--border); border-radius:calc(var(--radius) * .5); }
+.tool-pick-of { padding:12px 10px 6px; border-bottom:1px solid var(--border); font-size:var(--text-sm); }
 .tool-pick-row { display:flex; align-items:flex-start; gap:10px; padding:8px 10px; border-bottom:1px solid var(--border); cursor:pointer; }
 .tool-pick-row:last-child { border-bottom:none; }
-.tool-pick-row input { margin-top:3px; flex-shrink:0; }
+.tool-pick-row input[type="checkbox"] { margin-top:2px; }
 .tool-pick-text { display:flex; flex-direction:column; gap:2px; min-width:0; }
 .tool-pick-name { font-size:var(--text-sm); color:var(--text); }
 .tool-pick-desc { font-size:var(--text-xs); color:var(--text-muted); line-height:var(--lh-snug); overflow-wrap:anywhere; }
@@ -9096,11 +9103,16 @@ h2 + .te-part { margin-top:0; }
 .mcp-catalog-transport { font-size:var(--text-3xs); color:var(--text-muted); letter-spacing:var(--tracking-normal); }
 
 @media (max-width:600px) {
-  .mcp-catalog-grid { grid-template-columns:1fr; }
   .vault-model-desc { min-height:0; } /* one card a row: nothing to line up with */
   /* A phone's list row: logo, name, docs and switch. */
   .vault-model-row :is(.vault-model-row-maker, .intg-list-desc, .vault-model-row-cost) { display:none; }
   .vault-model-row-name { flex:1 1 auto; }
+  /* A connector's row: logo, name and its button; a connected one has
+     several, on a line of their own. */
+  #intg-mcp-grid .intg-list-row { flex-wrap:wrap; }
+  #intg-mcp-grid .intg-list-desc { display:none; }
+  #intg-mcp-grid .intg-list-name { flex:1; }
+  #intg-mcp-grid :is(.intg-list-row--connected, .intg-list-row--error) .intg-list-name { flex:1 1 calc(100% - 48px); }
   /* Search on its own row, the counts and the view toggle under it */
   .intg-toolbar .intg-search { flex-basis:100%; max-width:none; }
   .integrations-stats { margin-left:0; }
@@ -9195,8 +9207,6 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .token-stat-label { font-size:var(--text-2xs); color:var(--text-muted); letter-spacing:var(--tracking-caps); }
 @media(max-width:480px) { .token-gauge-stats { grid-template-columns:repeat(2, 1fr); } }
 
-.btn-buy-tokens { background:var(--accent); color:var(--bg); border:none; font-weight:var(--fw-medium); font-size:.8rem; cursor:pointer; }
-.btn-buy-tokens:hover { opacity:.85; }
 
 /* ── Spaceship Upgrade Modal ── */
 .upgrade-modal-overlay { position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); opacity:0; transition:opacity .2s ease; }
@@ -9229,7 +9239,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── Toast undo button ── */
 .toast-undo { background: none; border: 1px solid var(--accent); color: var(--accent); padding: 0.25rem 0.75rem; border-radius: var(--radius); cursor: pointer; font-size: 0.75rem; margin-left: 0.5rem; }
-.toast-undo:hover { background: var(--accent); color: var(--bg); }
+.toast-undo:hover { background: var(--accent); color: var(--on-accent); }
 
 /* ── Mobile bottom sheet ── */
 @media (max-width: 768px) {
@@ -9270,6 +9280,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .alerts-list { display:flex; flex-direction:column; gap:1px; }
 .alerts-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
 .alerts-empty p { margin:4px 0; }
+.alerts-empty .btn { margin-top:8px; }
 .alerts-item {
   display:flex; gap:12px; padding:12px; border-bottom:1px solid var(--border);
   cursor:pointer; transition:background .15s;
@@ -9285,25 +9296,11 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 /* A long alert shows four lines until it is clicked open. */
 .alerts-item-msg { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
 .alerts-item.open .alerts-item-msg { display:block; -webkit-line-clamp:unset; }
-.alerts-item--long { cursor:pointer; }
+.alerts-item--long, .alerts-item:has(a) { cursor:pointer; }
 
 /* ═══════════════════════════════════════════════════════════════════
    PHASE G: Mobile & Accessibility Styles
 ═══════════════════════════════════════════════════════════════════ */
-
-/* ── Pull-to-refresh indicator ── */
-.pull-refresh-indicator {
-  position:absolute; top:-50px; left:50%; transform:translateX(-50%);
-  width:36px; height:36px; border-radius:50%;
-  background:var(--panel-bg, #1a1a2e); border:1px solid var(--border);
-  display:flex; align-items:center; justify-content:center;
-  transition:top .2s ease, opacity .2s ease;
-  opacity:0; z-index:10;
-  font-size:.7rem; color:var(--text-muted);
-}
-.pull-refresh-indicator.visible { top:8px; opacity:1; }
-.pull-refresh-indicator.refreshing { animation:spin .6s linear infinite; }
-@keyframes spin { from { transform:translateX(-50%) rotate(0); } to { transform:translateX(-50%) rotate(360deg); } }
 
 /* ── Swipe gesture utilities ── */
 /* Ready for JS integration — apply .swipeable to cards that support swipe actions */
@@ -9318,10 +9315,13 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── High contrast mode ── */
 [data-contrast="high"] {
-  --bg:#000 !important; --bg-alt:#111 !important;
+  color-scheme:dark !important;
+  --bg:#000 !important; --bg-alt:#111 !important; --bg2:#000 !important;
+  --app-surface:#000 !important; --surface:#111 !important; --surface2:#222 !important;
   --text:#fff !important; --text-muted:#ccc !important;
   --prose:#fff !important; --link:#ffff00 !important; --diff-add:#00ff00 !important; --diff-del:#ff9999 !important;
-  --accent:#ffff00 !important; --accent2:#00ffff !important;
+  --accent:#ffff00 !important; --accent2:#00ffff !important; --on-accent:#000 !important;
+  --color-error:#ff9999 !important; --color-success:#00ff00 !important; --color-warning:#ffff00 !important; --color-info:#00ffff !important;
   --border:#fff !important; --border-hi:#ffff00 !important;
   --panel-bg:#000 !important; --panel-border:#fff !important;
   --glow:none !important; --glow-hi:none !important;
@@ -9818,6 +9818,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-tx-amount { font-family:var(--font-b, Inter, sans-serif); font-size:var(--text-sm); font-weight:var(--fw-medium); flex-shrink:0; }
 .wallet-tx-amount.tx-credit { color:var(--color-success); }
 .wallet-tx-amount.tx-debit { color:var(--text-muted); }
+.wallet-tx-more { display:block; margin:12px auto 0; }
 
 /* Sections */
 .wallet-section { margin-bottom: 24px; }
@@ -10075,7 +10076,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
   align-items: center;
   gap: 10px;
 }
-.vault-subsection-note { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; }
+.vault-subsection-note { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; text-wrap: pretty; }
 /* Its link reads as part of the sentence, underlined: never the browser's own blue. */
 .vault-subsection-note a { color:inherit; text-decoration:underline; text-underline-offset:2px; }
 .vault-subsection-note a:hover { color:var(--text); }
@@ -10200,14 +10201,14 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-card { background:var(--panel-bg); border:1px solid var(--border); border-radius:var(--radius, 10px); padding:16px 20px; }
 .wallet-card-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
 .wallet-card-head .wallet-section-title { margin:0; }
-.wallet-label { font-size:var(--text-sm); color:var(--text-muted); }
+.wallet-label { font-size:var(--text-sm); color:var(--text-muted); text-wrap:balance; }
 .wallet-big { font-size:var(--text-xl); font-weight:var(--fw-bold); color:var(--text); font-variant-numeric:tabular-nums; }
 .wallet-mid { font-size:var(--text-md); font-weight:var(--fw-medium); color:var(--text); font-variant-numeric:tabular-nums; }
 .wallet-balance-top { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
 .wallet-balance-top > div { display:flex; flex-direction:column; gap:2px; }
 .wallet-balance-used { text-align:right; }
 .wallet-usage-link { color:var(--link, var(--text)); text-decoration:underline; text-underline-offset:2px; margin-top:4px; }
-.wallet-meter { height:6px; border-radius:3px; background:var(--border); overflow:hidden; margin:14px 0 10px; }
+.wallet-meter { height:6px; border-radius:3px; background:color-mix(in srgb, var(--text) 14%, transparent); overflow:hidden; margin:14px 0 10px; }
 .wallet-meter span { display:block; height:100%; background:var(--accent); transition:width .3s; }
 .wallet-signin { font-size:var(--text-sm); color:var(--text-muted); line-height:var(--lh-base); margin:0 0 12px; }
 .wallet-slider { width:100%; margin:4px 0 0; accent-color:var(--accent); }
@@ -10218,8 +10219,14 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
    the chosen one outlined in ink. */
 .wallet-packs .wallet-pack.btn { background:var(--tint, var(--bg-alt)); color:var(--text-muted); }
 .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); color:var(--text); font-weight:var(--fw-medium); }
+/* LCARS buttons are filled with orange: a bright dot does not show on it. */
+[data-theme="lcars"] .btn > .status-dot.dot-g { background:#0b5d2a; }
+[data-theme="lcars"] .btn > .status-dot.dot-r { background:#a01010; }
+/* LCARS buttons are filled, with no edge: these are not, and need one. */
+[data-theme="lcars"] .wallet-packs .wallet-pack.btn { border:2px solid #666688; }
+[data-theme="lcars"] .wallet-packs .wallet-pack.btn.active { border-color:var(--accent); }
 .wallet-buys-intro { margin:0 0 8px; }
-.wallet-buys { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:16px; }
+.wallet-buys { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px; margin-bottom:16px; }
 .wallet-buys-item { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:var(--radius, 10px); background:var(--tint, var(--bg-alt)); }
 .wallet-buy { width:100%; }
 .wallet-task-pick { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
@@ -10232,11 +10239,13 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 @media (max-width: 480px) {
   .wallet-card { padding:14px 14px; }
   .wallet-balance-used { text-align:left; }
-  .wallet-prices { column-gap:8px; }
   .wallet-task-pick select { font-size:16px; } /* iOS zooms into smaller fields */
+  /* Too narrow for three columns: what a message costs goes under the name. */
+  .wallet-prices { grid-template-columns:minmax(0, 1fr) auto; column-gap:8px; }
+  .wallet-price-row > .wallet-label { grid-column:1 / -1; text-align:left; }
 }
 
-.wallet-meter-caption { margin:-4px 0 6px; font-size:var(--text-xs); }
+.wallet-meter-caption { margin:-4px 0 6px; font-size:var(--text-xs); text-wrap:balance; }
 .wallet-meter-caption:empty { display:none; }
 .wallet-low { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius, 10px); font-size:var(--text-sm); }
 .wallet-low[hidden] { display:none; }
@@ -10244,7 +10253,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-save { font-size:var(--text-xs); font-weight:var(--fw-medium); color:var(--text); border:1px solid var(--border); border-radius:999px; padding:2px 8px; }
 .wallet-save[hidden] { display:none; }
 .wallet-best { font-size:var(--text-xs); font-weight:var(--fw-medium); color:var(--text-muted); }
-.wallet-buys-pace { margin:0 0 8px; font-size:var(--text-sm); color:var(--text); }
+.wallet-buys-pace { margin:0 0 8px; font-size:var(--text-sm); color:var(--text); text-wrap:pretty; }
 .wallet-buys-pace[hidden] { display:none; }
 .wallet-head-balance .status-dot { margin-right:6px; align-self:center; }
 
@@ -10264,9 +10273,9 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 
 /* ── Billing: section notes, usage table ───────────────────── */
 .wallet-section-title:has(+ .wallet-section-sub) { margin-bottom: 4px; }
-.wallet-section-sub { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; }
+.wallet-section-sub { font-size: var(--text-sm); color: var(--text-muted); line-height: var(--lh-base); margin: 0 0 12px; text-wrap: pretty; }
 .wallet-subtitle { font-family: var(--font-b, Inter, sans-serif); font-size: var(--text-sm); font-weight: var(--fw-medium); margin: 20px 0 12px; }
-.wallet-note { font-size: var(--text-xs); color: var(--text-muted); line-height: var(--lh-base); margin: 12px 0 0; }
+.wallet-note { font-size: var(--text-xs); color: var(--text-muted); line-height: var(--lh-base); margin: 12px 0 0; text-wrap: pretty; }
 .wallet-empty { font-size: var(--text-sm); color: var(--text-muted); margin: 0; }
 
 .wallet-usage-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; }
@@ -10284,7 +10293,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .wallet-usage-head span:not(:first-child), .wallet-usage-num { text-align: right; font-variant-numeric: tabular-nums; }
 .wallet-usage-model { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wallet-usage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wallet-usage-bar { display: block; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.wallet-usage-bar { display: block; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; }
 .wallet-usage-bar span { display: block; height: 100%; background: var(--accent); }
 
 /* ── Vault pool gating ─────────────────────────────────────── */
@@ -11044,6 +11053,7 @@ body.preview-active .nice-ai {
 ═══════════════════════════════════════════════════════════════════ */
 /* The page scrolls in .app-view-content like every view; the section
    list stays in reach by sticking to the top of it. */
+.docs-page { container:docs / inline-size; }
 .docs-wrap {
   display:flex;
   align-items:flex-start;
@@ -11138,6 +11148,7 @@ body.preview-active .nice-ai {
   color:var(--prose, var(--text-muted));
   line-height:var(--lh-base);
   margin:0 0 16px;
+  text-wrap:pretty;
 }
 .docs-content .docs-lead {
   font-size:var(--text-md);
@@ -11213,12 +11224,18 @@ body.preview-active .nice-ai {
   margin:0;
 }
 
-/* Tables */
+/* No word is left alone on a last line. */
+.docs-content :is(p, li, dd) { text-wrap:pretty; }
+.docs-content :is(.docs-lead, td, .docs-badge) { text-wrap:balance; }
+
+/* Tables. One wider than the page slides in its own box. */
+.docs-table { overflow-x:auto; margin:0 0 24px; }
+/* The models: on a phone their prices and notes stood in columns one word wide. */
+@container docs (max-width:480px) { .docs-table table[data-models-table] { min-width:660px; } }
 .docs-content table {
   width:100%;
   border-collapse:collapse;
   font-size:var(--text-sm);
-  margin:0 0 24px;
 }
 .docs-content th {
   text-align:left;
@@ -11288,21 +11305,21 @@ body.preview-active .nice-ai {
 }
 .docs-empty h2 { color:var(--text); margin-bottom:8px; }
 
-/* Responsive */
-@media (max-width:768px) {
+/* Responsive: by the room the page has, which the menu takes 280px of. */
+@container docs (max-width:720px) {
   .docs-wrap { flex-direction:column; align-items:stretch; }
   .docs-sidebar {
     position:static;
     width:100%;
     border-right:none;
     border-bottom:1px solid var(--border);
-    padding:12px 0;
-    overflow-x:auto;
+    padding:12px 0 4px;
   }
-  .docs-nav { display:flex; gap:0; white-space:nowrap; padding:0 8px; }
+  /* The room above and below is a thumb's, and the focus ring's. */
+  .docs-nav { display:flex; gap:0; white-space:nowrap; padding:8px; overflow-x:auto; }
   .docs-nav li { flex-shrink:0; }
   .docs-nav-btn { padding:6px 12px; font-size:var(--text-xs); white-space:nowrap; }
-  .docs-search-wrap { padding:0 12px 8px; }
+  .docs-search-wrap { padding:0 12px; }
   .docs-content { padding:20px 16px 32px; }
   .docs-content h1 { font-size:var(--text-xl); }
   .docs-content h2 { font-size:var(--text-md); margin:32px 0 12px; padding-top:16px; }
@@ -11659,7 +11676,7 @@ body.preview-active .nice-ai {
   background:var(--bg-alt); color:var(--text);
   /* The sides take in a phone-on-its-side's safe areas (see PWA SAFE AREAS). */
   padding:6px calc(16px + env(safe-area-inset-right, 0px)) 6px calc(16px + env(safe-area-inset-left, 0px));
-  text-align:center;
+  text-align:center; text-wrap:balance;
   font-size:var(--text-sm); font-family:var(--font-b);
   line-height:var(--lh-base);
   border-bottom:1px solid var(--border);
@@ -11973,7 +11990,7 @@ body.preview-active .nice-ai {
   .bp-filter-controls .bp-filter-field {
     display:flex; flex-direction:column; align-items:stretch; gap:6px;
   }
-  /* Eyebrow labels: per CLAUDE.md, overline role = --text-xs + bold
+  /* Eyebrow labels: the overline role = --text-xs + bold
      + uppercase + tracking-caps. Was rendering fw-regular which read
      as inert noise; bold makes them read as field labels. */
   .bp-filter-controls .bp-filter-label {
@@ -12269,16 +12286,17 @@ body.preview-active .nice-ai {
    most themes, and the thread's text would show through the button. */
 .code-latest:hover { background-image:linear-gradient(var(--tint, var(--surface)), var(--tint, var(--surface))); }
 .code-latest:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.code-thread-empty { margin:auto; max-width:360px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
+.code-thread-empty { margin:auto; max-width:360px; text-align:center; text-wrap:balance; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
 .code-msg { max-width:760px; color:var(--text); font-size:var(--text-base); line-height:var(--lh-base); overflow-wrap:anywhere; }
 .code-msg pre { overflow-x:auto; }
-.code-msg :is(ol, ul) { padding-left:1.5em; }
+.code-msg :is(ol, ul) { padding-inline-start:1.5em; }
 .code-msg-user {
   align-self:flex-end; max-width:80%; padding:10px 14px; border-radius:calc(var(--radius) * 1.2);
   background:var(--surface); white-space:pre-wrap;
 }
 /* The files a message went with: chips under its text, as the prompt shows them. */
 .code-msg-files { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; white-space:normal; }
+.code-msg-files.is-alone { margin-top:0; }
 .code-msg-note, .code-msg-working { color:var(--text-muted); font-size:var(--text-sm); }
 /* A note that something failed: ink, with the stop dot centred on its
    first line (the note may wrap). */
@@ -12323,14 +12341,14 @@ body.preview-active .nice-ai {
   max-width:760px; padding:12px 14px; border:1px solid var(--border-hi, var(--border)); border-radius:calc(var(--radius) * 1.2);
   background:var(--bg); color:var(--text); font-size:var(--text-sm);
 }
-.code-ask-q { display:flex; align-items:center; gap:8px; font-weight:var(--fw-medium); overflow-wrap:anywhere; }
+.code-ask-q { display:flex; align-items:center; gap:8px; font-weight:var(--fw-medium); overflow-wrap:anywhere; text-wrap:balance; }
 .code-ask-q code { font-family:var(--font-m); }
 .code-ask-note { margin:6px 0 0; color:var(--text-muted); font-size:var(--text-xs); }
 .code-diff-add, .code-plus { color:var(--diff-add, var(--color-success, var(--text))); }
 .code-diff-del, .code-minus { color:var(--diff-del, var(--color-error, var(--text-muted))); }
 /* Lines an edit leaves as they are: there to place the change, not to read. */
 .code-diff-same, .code-diff-gap { color:var(--text-muted); opacity:.7; }
-.code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.code-ask-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; text-wrap:balance; }
 
 /* The agent's task list, between the thread and the prompt. The box is
    the scroller: it takes at most 40% of the chat column and shrinks before
@@ -12355,7 +12373,7 @@ body.preview-active .nice-ai {
 /* The task in hand, in the summary line of a folded list. */
 .code-tasks-now { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); text-align:right; }
 .code-tasks-box[open] .code-tasks-now { display:none; }
-.code-tasks-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0 14px 10px; list-style:none; }
+.code-tasks-list { display:flex; flex-direction:column; gap:4px; margin:0; padding:0 14px 10px; list-style:none; text-wrap:pretty; }
 .code-tasks-foot { display:flex; justify-content:flex-end; padding:0 10px 8px; }
 .code-tasks-clear {
   padding:3px 8px; border:0; border-radius:calc(var(--radius) - 2px); background:transparent; cursor:pointer;
@@ -12442,7 +12460,7 @@ body.preview-active .nice-ai {
 .mode-menu-tick { width:14px; height:14px; }
 .mode-menu-text { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
 .mode-menu-name { display:inline-flex; align-items:center; gap:6px; font-weight:var(--fw-medium); }
-.mode-menu-note { color:var(--text-muted); font-size:var(--text-xs); }
+.mode-menu-note { color:var(--text-muted); font-size:var(--text-xs); text-wrap:balance; }
 .mode-menu-key {
   flex-shrink:0; min-width:18px; padding:0 4px; border-radius:calc(var(--radius) - 2px); background:var(--tint, var(--surface));
   color:var(--text-muted); font-family:var(--font-m); font-size:var(--text-2xs); line-height:var(--lh-base); text-align:center;
@@ -12508,7 +12526,7 @@ body.preview-active .nice-ai {
 .code-tree-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .code-tree-row .icon { width:14px; height:14px; flex-shrink:0; color:var(--text-muted); }
 .code-tree-err,
-.code-tree-more { padding:8px 12px 8px calc(12px + min(var(--depth, 0), 12) * 14px); color:var(--text-muted); font-size:var(--text-sm); }
+.code-tree-more { padding:8px 12px 8px calc(12px + min(var(--depth, 0), 12) * 14px); color:var(--text-muted); font-size:var(--text-sm); text-wrap:pretty; }
 .code-tree-foot {
   position:sticky; bottom:0; flex-shrink:0; display:flex; align-items:center; height:var(--code-tree-foot-h);
   padding:0 12px; border-top:1px solid var(--border); background:var(--bg2);
@@ -12569,13 +12587,16 @@ body.preview-active .nice-ai {
 
 /* The terminal (TerminalPanel): xterm.js draws in .term-holder and scrolls
    itself, so the panel body around it does not. Its text, background,
-   font and size are read from this element's computed style. */
+   font, size and lines are read from this element's computed style. */
 .code-panel-body:has(> .term-panel) { overflow:hidden; }
 .term-panel {
   flex:1; min-height:0; min-width:0; padding:8px 4px 8px 12px;
   background:var(--bg2); color:var(--text); font-family:var(--font-m); font-size:var(--text-sm);
+  letter-spacing:normal; /* a cell is as wide as its letter */
 }
 .term-holder { width:100%; height:100%; }
+/* The pixel font fills its line from top to bottom: its lines touched. */
+:is([data-theme="16bit"]:not([data-font="picked"]), [data-font="pixel"]) .term-panel { --term-line:1.5; }
 .term-panel[data-state="failed"] { color:var(--text-muted); }
 
 .code-term { flex:1; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
@@ -12665,12 +12686,7 @@ body.preview-active .nice-ai {
 }
 .code-empty-go:hover { opacity:.88; }
 .code-empty-go:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-/* The desktop app is for a computer; a phone or tablet pairs with one instead. */
-.code-empty-pair { display:none; }
-@media (hover:none) and (pointer:coarse) {
-  .code-empty-get { display:none; }
-  .code-empty-pair { display:inline-flex; min-height:44px; }
-}
+@media (pointer:coarse) { .code-empty-go { min-height:44px; } }
 
 /* Narrow windows stack the panel under the chat, but not short landscape
    ones (the range of the landscape rule above): there a chat row can't
@@ -12732,11 +12748,14 @@ body.preview-active .nice-ai {
   .nc-hero.nc-hero-home > .nc-greeting { flex-basis:100%; }
 }
 .nc-greeting {
+  max-width:100%; overflow-wrap:anywhere; /* a name with no spaces in it */
   margin:0; color:var(--text); font-family:var(--font-h); font-size:var(--text-2xl);
   font-weight:var(--fw-bold); line-height:var(--lh-tight); letter-spacing:var(--tracking-display);
 }
 /* The name moves to a second line whole, not one word of it. */
 .nc-greeting-name { display:inline-block; }
+/* A phone's keyboard pushes the page up behind the clock (Utils.keepPageSettled). */
+.is-lifted .nc-hero > .nc-greeting { visibility:hidden; }
 .nc-overline {
   margin:0 0 -16px; color:var(--text-muted); font-size:var(--text-sm); font-weight:var(--fw-medium);
 }
@@ -12818,7 +12837,7 @@ body.preview-active .nice-ai {
 /* A reply's code: Copy, and Preview for a page. */
 .nc-code { position:relative; }
 .nc-code > pre { margin-bottom:0; }
-.nc-code-acts { display:flex; justify-content:flex-end; gap:4px; margin:4px 0 12px; }
+.nc-code-acts { display:flex; justify-content:flex-end; align-items:center; gap:4px; margin:4px 0 12px; }
 .nc-code-act {
   display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border:1px solid var(--border); border-radius:calc(var(--radius) * .5);
   background:none; color:var(--text-muted); cursor:pointer; font:inherit; font-size:var(--text-xs);
@@ -12828,7 +12847,7 @@ body.preview-active .nice-ai {
 .nc-code-act:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 /* The preview panel: the page in its frame, or its code. */
 .nc-artifact-body { display:flex; flex-direction:column; padding:0; }
-.nc-artifact-frame { flex:1; width:100%; min-height:0; border:0; background:#fff; }
+.nc-artifact-frame { flex:1; width:100%; min-height:0; border:0; color-scheme:normal; background:#fff; }
 .nc-artifact-code { flex:1; margin:0; overflow:auto; border-radius:0; }
 /* The code, to change by hand; and under it, Save or Undo, and a change to ask for. */
 .nc-artifact-edit {
@@ -12925,7 +12944,7 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 /* 16-BIT sets its own pixel text (10px on lines twice as tall, 8px and 1.5 on a phone): the block is measured in it. */
 [data-theme="16bit"] .voice-words { --w-sm:10px; --w-base:10px; --w-lh:2; --w-status:2; }
 @media (max-width:640px) { [data-theme="16bit"] .voice-words { --w-sm:8px; --w-base:8px; --w-lh:1.5; --w-status:1.5; } }
-.voice-status { min-height:1.5em; margin:0 0 6px; color:var(--text-muted); font-size:var(--w-sm); }
+.voice-status { min-height:1.5em; margin:0 0 6px; color:var(--text-muted); font-size:var(--w-sm); text-wrap:balance; }
 .voice-status.is-problem { color:var(--text); }
 .voice-heard { margin:0; color:var(--text-muted); font-size:var(--w-sm); line-height:var(--w-lh); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .voice-said { margin:6px 0 0; color:var(--text); color:color-mix(in srgb, var(--text) 80%, var(--text-muted)); font-size:var(--w-base); font-weight:var(--fw-regular, 400); line-height:var(--w-lh); overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--said-lines); overflow:hidden; }
@@ -12974,6 +12993,16 @@ button.voice-close { padding:0; border:0; background:none; cursor:pointer; }
 /* The voice in use is marked in the theme's own color; NICE, black on white, keeps its violet. */
 .voice-option[aria-pressed="true"] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
 :is([data-theme="nice"], [data-theme="nice-dark"]) .voice-option[aria-pressed="true"] { border-color:#a596ff; box-shadow:inset 0 0 0 1px #a596ff; }
+
+/* A phone on its side: the centerpiece takes what is left, not the buttons'
+   place under it, and Close stands over its corner. */
+@media (max-height:500px) {
+  .voice-head { position:absolute; top:0; right:0; z-index:2; }
+  .voice-stage { min-height:0; }
+  .voice-words { --said-lines:2; }
+  .voice-controls { padding:8px 16px 12px; }
+  .voice-picker { bottom:64px; max-height:calc(100% - 72px); }
+}
 
 /* The themed centerpiece, sized to the stage. It keeps that size while the
    user talks: their voice shows inside and around it, never as its size. */
@@ -13058,6 +13087,8 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-head-project { flex-shrink:0; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:var(--text-base); text-decoration:none; }
 .nc-head-project:hover { color:var(--text); }
 .nc-head-sep { flex-shrink:0; color:var(--text-muted); padding:0 2px; }
+/* A phone's width goes to the chat's own name; its project is in the menu. */
+@media (max-width:480px) { .nc-head-project, .nc-head-sep { display:none; } }
 .nc-head-acts { display:flex; align-items:center; gap:4px; flex-shrink:0; }
 .nc-head-btn[aria-expanded="true"] { color:var(--text); background:var(--tint, var(--surface)); }
 .side-popover.nc-chat-menu, .side-popover.nc-chat-submenu { position:fixed; bottom:auto; right:auto; margin:0; min-width:220px; z-index:303; max-height:calc(100dvh - var(--app-banner-height, 0px) - 16px); overflow-y:auto; }
@@ -13065,9 +13096,15 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-menu-item { justify-content:space-between; gap:24px; }
 .nc-menu-item > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
 .nc-menu-key { font-family:var(--font-b); font-size:var(--text-xs); color:var(--text-muted); }
+/* A screen worked by touch has no keys to press for them. */
+@media (hover:none) { .nc-menu-key, .mode-menu-key { display:none; } }
 .nc-menu-item.is-danger, .nc-menu-item.is-danger:hover, .nc-menu-item.is-danger:focus-visible { color:var(--color-error, #e5484d); }
 .nc-menu-empty { margin:0; padding:6px 12px; color:var(--text-muted); font-size:var(--text-sm); }
-.nc-thread { flex:1; min-height:0; overflow-y:auto; padding:24px 24px 8px; }
+/* Positioned, so the hidden pieces inside its messages (labels for a screen
+   reader, buttons shown on hover) scroll with them. Laid out against the page
+   they made it taller than the screen, and a phone's keyboard then pushed
+   the whole chat up. */
+.nc-thread { position:relative; flex:1; min-height:0; overflow-y:auto; padding:24px 24px 8px; }
 .nc-thread-inner { display:flex; flex-direction:column; gap:20px; max-width:760px; margin:0 auto; }
 .nc-msg { color:var(--text); font-size:var(--text-base); line-height:var(--lh-base); overflow-wrap:anywhere; }
 .nc-msg-user { align-self:flex-end; max-width:80%; }
@@ -13080,7 +13117,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-msg-user:hover .nc-msg-acts, .nc-msg-acts:focus-within { opacity:1; }
 @media (hover:none) { .nc-msg-acts { opacity:1; } }
 .nc-thread.is-busy .nc-msg-acts { display:none; }
-/* Under a reply: Read aloud, on the left, shown the same way; kept in view while it reads. */
+/* Under a reply: Copy and Read aloud, on the left, shown the same way; kept in view while it reads. */
 .nc-reply-acts { justify-content:flex-start; margin-left:-6px; }
 .nc-msg-assistant:hover .nc-msg-acts, .nc-reply-acts:has([aria-pressed="true"]) { opacity:1; }
 .nc-msg-act[aria-pressed="true"] { color:var(--accent); }
@@ -13123,8 +13160,15 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-md > :first-child { margin-top:0; }
 .nc-md > :last-child { margin-bottom:0; }
 .nc-md pre { overflow-x:auto; }
-.nc-md :is(ol, ul) { padding-left:1.5em; }
-.nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); }
+/* Safari, with a mouse: the scroll bar of wide code or a wide table comes
+   after what follows has its place, and lay over it. A moment later the box
+   is laid out once more, and the rest moves down. Nothing of it shows. */
+@supports (hanging-punctuation:first) {
+  @keyframes nc-settle { from { min-height:1px; } }
+  .nc-md pre, .monitor-table-wrap { animation:nc-settle .02s; }
+}
+.nc-md :is(ol, ul) { padding-inline-start:1.5em; }
+.nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); text-wrap:balance; }
 /* Under the text a reply had when it was stopped. */
 .nc-stopped { margin-top:var(--space-sm); font-size:var(--text-xs); }
 /* Above the buttons: what a long message will cost (price by size), on a line of its own so the total is never cut. */
@@ -13186,6 +13230,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-menu {
   position:absolute; left:4px; bottom:calc(100% + 8px); z-index:40;
   width:min(300px, calc(100vw - 32px)); padding:6px;
+  overflow-y:auto; overscroll-behavior:contain; /* its height: _setMenu */
   border:1px solid var(--border); border-radius:20px; color:var(--text);
   /* Solid, as the other menus: the panel tone over the opaque page color. */
   background-color:var(--bg, #000);
@@ -13236,7 +13281,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-wave i { display:block; width:2px; height:2px; border-radius:1px; background:var(--text-muted); transition:height .07s linear; }
 .nc-model .bp-cselect-trigger { height:36px; padding:0 4px 0 10px; gap:4px; border-color:transparent; border-radius:18px; background:transparent; color:var(--text); font-size:var(--text-sm); }
 /* With Effort after it the pair reads as one, "Model Medium": one caret, at the end. */
-.nc-pick:has(.nc-effort .bp-cselect) .nc-model .bp-cselect-trigger > svg { display:none; }
+.nc-pick.has-effort .nc-model .bp-cselect-trigger > svg { display:none; }
 /* The model's name gives way on a narrow bar: one line, cut short, never
    wrapped (the Effort menu beside it keeps its word). */
 .nc-model .bp-cselect { min-width:0; max-width:100%; display:inline-flex; }
@@ -13271,10 +13316,15 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-on { order:2; }
   .nc-toolbar-gap { display:none; }
   .nc-pick .nc-model { max-width:calc(100vw - 230px); }
+  /* The pill takes the room the buttons leave, so a long name is cut in it
+     and never lies over the mic. Two tools or more get a line of their own. */
+  .nc-prompt.is-open .nc-toolbar { flex-wrap:wrap; }
+  .nc-prompt.is-open .nc-pick { flex:1 1 0; min-width:0; max-width:max-content; justify-content:center; }
+  .nc-prompt.is-open .nc-on:has(.nc-chip + .nc-chip) { order:0; flex:0 0 100%; }
   /* The model's name centered in its pill, no caret: a tap opens the menu. */
   .nc-model .bp-cselect-trigger { padding:0 14px; gap:0; justify-content:center; }
   .nc-model .bp-cselect-trigger > svg, .nc-effort .bp-cselect-trigger > svg { display:none; }
-  .nc-pick:has(.nc-effort .bp-cselect) .nc-model .bp-cselect-trigger { padding-right:4px; }
+  .nc-pick.has-effort .nc-model .bp-cselect-trigger { padding-right:4px; }
   .nc-effort .bp-cselect-trigger { padding:0 14px 0 2px; gap:0; }
   /* The context ring only once there is something to say: past 80%. */
   .nc-pick .nc-ctx-wrap:not(:has(.nc-ctx-dot)) { display:none; }
@@ -13324,6 +13374,28 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-ctx-word { display:none; }
   .nc-ctx-text { transition:none; }
   .nc-pick:has(.nc-ctx:hover, .nc-ctx:focus-visible) .nc-effort { display:none; }
+  /* The tools that are on are icons there, as on a phone. */
+  .nc-chip > span, .nc-chip-x { display:none; }
+  .nc-chip { width:32px; padding:0; justify-content:center; }
+}
+/* Beside a preview it can be as narrow as a phone's: there too, two tools or
+   more take a line of their own, not the model's place. */
+@media (min-width:901px) {
+  @container nc-dock (max-width:440px) {
+    .nc-on { flex-shrink:0; }
+    .nc-toolbar:has(.nc-chip + .nc-chip) { flex-wrap:wrap; }
+    .nc-on:has(.nc-chip + .nc-chip) { order:0; flex:0 0 100%; }
+    .nc-on:has(.nc-chip + .nc-chip) ~ .nc-toolbar-gap { display:none; }
+    .nc-on:has(.nc-chip + .nc-chip) ~ .nc-pick { flex:1 1 0; justify-content:center; margin:0 4px; }
+  }
+}
+/* Narrower still (an upright iPad), one tool does too. */
+@container nc-dock (max-width:270px) {
+  .nc-toolbar { flex-wrap:wrap; }
+  .nc-on { order:0; flex:0 0 100%; }
+  .nc-toolbar-gap { display:none; }
+  .nc-pick { flex:1 1 0; justify-content:center; }
+  .nc-model .bp-cselect-trigger { padding:0 6px; }
 }
 .nc-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;
@@ -13411,12 +13483,12 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-sources-label:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .nc-sources[open] > .nc-sources-label { margin-bottom:4px; }
 /* The pixel font's numbers are wide: room for them left of the list. */
-:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc :is(.nc-md, .nc-sources) ol { padding-left:3em; }
+:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc :is(.nc-md, .nc-sources) ol { padding-inline-start:3em; }
 .nc-sources-list { margin:0; padding-left:1.5em; display:flex; flex-direction:column; gap:2px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
 .nc-sources-list li { min-width:0; overflow-wrap:anywhere; }
 .nc .nc-sources-list a { color:var(--link, var(--text)); }
 .nc-source-host { margin-left:6px; color:var(--text-muted); }
-.nc-suggest { display:block; width:100%; height:60px; margin:10px 0 0; border:0; background:transparent; }
+.nc-suggest { display:block; width:100%; height:60px; margin:10px 0 0; border:0; color-scheme:normal; background:transparent; }
 .nc-search-note { margin-top:10px; }
 
 /* Phones: as Code, the prompt sits at the foot of the screen, clear of
@@ -13430,6 +13502,9 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   /* The Browser panel covers the chat on a phone; its close button returns. */
   .nc-side { position:absolute; inset:0; z-index:5; width:auto; min-width:0; max-width:none; border-left:0; }
   .nc-split { position:relative; }
+  /* So the mark, which stands over the page, would lie on the panel's name. */
+  body:has(.app-main .nc-side) .app-mobile-bar { display:none; }
+  .nc-side-tabs :is(.nc-side-view, .web-pane-btn) { min-width:44px; min-height:44px; }
 }
 /* A short screen (a phone on its side, its browser's bars taking a share:
    300 to 400px left): the box keeps less room below it, and a long message
@@ -13490,23 +13565,24 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-used-more[open] > summary > svg { transform:rotate(180deg); }
   /* Under way: the words breathe between the two inks, never too faint to read. */
   .nc-used-row.is-live .nc-used-sub, .nc-thread .nc-working, .nc-thread .is-pending > .nc-steps .nc-step { animation:nc-breathe 1.6s ease-in-out infinite alternate; }
-  /* The answer: room between its parts, and another model's words in full ink. */
+  /* The answer: room between its parts, and, in NICE's own conversation,
+     another model's words in full ink. */
   .nc-thread .nc-md > * + * { margin-top:.9em; }
-  .nc-thread .nc-md :is(ul, ol) { padding-left:1.25em; }
+  .nc-thread .nc-md :is(ul, ol) { padding-inline-start:1.25em; }
   .nc-thread .nc-md li + li { margin-top:.45em; }
-  .nc-thread .monitor-quote { margin-inline:0; padding:0; border:0; color:var(--text); }
+  .nc-conductor .nc-thread .monitor-quote { margin-inline:0; padding:0; border:0; color:var(--text); }
   .nc-thread .nc-md > p:empty:first-child + .monitor-quote { margin-top:0; }
   .nc-thread .monitor-quote > :is(p, ul, ol, pre, .nc-code, .monitor-table-wrap):not(:first-child) { margin-top:.9em; }
   .nc-thread .monitor-inline-code { border-color:transparent; background:var(--nc-fill); -webkit-box-decoration-break:clone; box-decoration-break:clone; }
   /* Under a reply: Read aloud and Details, as icons. An older reply keeps
-     Details alone, which has Read aloud in it, unless it is being read. */
+     Details alone, which has Copy and Read aloud in it, unless it is being read. */
   .nc-thread .nc-msg-acts { margin-top:4px; opacity:1; }
   .nc-thread .nc-reply-acts { margin-left:-13px; }
   .nc-thread .nc-msg-act { justify-content:center; min-width:44px; min-height:44px; padding:0; }
   .nc-thread .nc-reply-acts > .nc-msg-act > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   .nc-thread .nc-reply-acts svg { width:18px; height:18px; }
   .nc-msg-more { display:inline-flex; }
-  .nc-thread .nc-msg:not(:last-child) [data-act="speak"][aria-pressed="false"] { display:none; }
+  .nc-thread :is([data-act="copy-reply"], .nc-msg:not(:last-child) [data-act="speak"][aria-pressed="false"]) { display:none; }
   /* Edit: there for the keyboard and a screen reader, shown once the message is pressed. */
   .nc-thread .nc-msg-user .nc-msg-act { padding:0 8px; font-size:var(--text-sm); }
   .nc-thread .nc-msg-user:not(.is-tapped, .nc-msg-editing) > .nc-msg-acts:not(:focus-within) { position:absolute; width:1px; height:1px; margin:-1px; overflow:hidden; clip-path:inset(50%); }
@@ -13574,12 +13650,18 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 }
 .side-group-toggle:hover { color:var(--nav-text, var(--text)); }
 .side-group-toggle:focus-visible { outline:1px solid var(--accent); outline-offset:2px; }
-.side-group-chev { width:18px; height:12px; flex-shrink:0; transition:transform .15s; }
+.side-group-chev { width:18px; height:12px; flex-shrink:0; stroke-width:2.25; transition:transform .15s; }
 .side-group.is-open .side-group-chev { transform:rotate(90deg); }
 .side-group-count { font-weight:var(--fw-regular); }
 .side-group-list { display:flex; flex-direction:column; gap:2px; }
 .side-group-list[hidden] { display:none; }
 .side-chat-row > .side-link { padding-left:40px; }
+/* Thousands of chats start as quickly as a few: a row out of sight is not
+   laid out. The margin leaves room for the focus ring round a row in sight,
+   and Safari, which knows no such margin, lays every row out. */
+@supports (overflow-clip-margin:4px) {
+  .side-chat-row { content-visibility:auto; contain-intrinsic-size:auto 36px; overflow-clip-margin:4px; }
+}
 .side-archived .side-link { color:var(--nav-text-muted, var(--text-muted)); }
 .side-ship-row.is-renaming > .side-link,
 .side-ship-row.is-renaming > .side-ship-more { display:none; }
@@ -13594,11 +13676,13 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
    text on the theme's dark page. Where the accent is used as ink, the
    theme takes a lighter blue of the same hue. Its sidebar is that blue,
    so the sidebar's quieter text is a soft white, not the page's grey. */
-[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .docs-nav-btn.active, .docs-nav-btn.active span, .kb-row kbd, .bp-rarity-btn.active, .monitor-link) { color:#8fb0ea; }
+[data-theme="rx-78-2"] :is(.link, .profile-callsign, .profile-badge, .docs-nav-btn.active, .docs-nav-btn.active span, .kb-row kbd, .bp-rarity-btn.active, .monitor-link, .auth-accept a, .auth-sub a, .toast-undo:not(:hover), .te-ink .v) { color:var(--link, #8fb0ea); }
+[data-theme="rx-78-2"] .side-link.active svg { color:#fff; }
+[data-theme="rx-78-2"] :is(.wallet-meter, .wallet-usage-bar) span { background:#8fb0ea; }
 [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"], [data-theme="rx-78-2"] .bp-cselect-option[aria-selected="true"] .bp-cselect-opt-label { color:#8fb0ea; }
 [data-theme="rx-78-2"] .app-sidebar :is(.side-group-hdr, .side-group-toggle, .side-empty, .side-group-add) { color:rgba(255,255,255,0.8); }
 /* The Office is the one light theme with coloured status inks: on white they need to be deeper. */
-[data-theme="office"] :is(.mcp-tool-pill--write, .mcp-scope-badge--write) { color:#92400e; border-color:rgba(146,64,14,0.4); background:rgba(146,64,14,0.08); }
+[data-theme="office"]:not([data-contrast="high"]) :is(.mcp-tool-pill--write, .mcp-scope-badge--write) { color:#92400e; border-color:rgba(146,64,14,0.4); background:rgba(146,64,14,0.08); }
 /* 16-BIT's green and red buttons: ink that reads on each. */
 [data-theme="16bit"] .btn-primary { color:#10131f; text-shadow:none; }
 [data-theme="16bit"] .btn-danger { color:#fff; }
@@ -13628,9 +13712,9 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 [data-jv-state="streaming"] .jv-pp-reactor:has(> .tc) { animation:none; }
 .app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .tc { opacity:.5; }
 /* HAL's eye and the JARVIS reactor dim the same way while the microphone is off. */
-.app-main:has(.voice-view) .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
-.app-main:has(.voice-view:is([data-state="muted"], [data-state="off"])) .jv-pp-reactor > :not(.tc) { opacity:.5; }
-.app-main:has(.voice-view[data-state="off"]) .tc * { animation-play-state:paused; }
+html[data-voice] .jv-pp-reactor > :not(.tc) { transition:opacity .25s; }
+html:is([data-voice="muted"], [data-voice="off"]) .jv-pp-reactor > :not(.tc) { opacity:.5; }
+html[data-voice="off"] .tc * { animation-play-state:paused; }
 /* What turns or swells does so about the middle of the drawing. */
 .tc-lc-glow, .tc-gr-arcs, .tc-gr-ticks, .tc-gr-eye, .tc-mx-ring, .tc-mx-core, .tc-cy-all,
 .tc-rx-arc, .tc-rx-dash, .tc-rx-sweep, .tc-rx-dia { transform-box:view-box; transform-origin:200px 200px; }
@@ -14126,6 +14210,24 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .vault-model-desc, .settings-sub, .settings-row-desc, .mcp-catalog-desc { font-size:var(--text-sm); }
   .btn { font-size:var(--text-sm); }
 }
+/* A Windows contrast theme puts one color of its own in place of every
+   fill, so what is on is drawn in the theme's own colors: a switch, the
+   chosen one of a row, the page you are on. A dot keeps its color. */
+@media (forced-colors: active) {
+  :is(.settings-slider, .vault-toggle-slider, #_) { inset:-1px; border:1px solid ButtonText; background:Canvas; forced-color-adjust:none; }
+  :is(.settings-slider, .vault-toggle-slider, #_)::before { background:ButtonText; }
+  :checked + :is(.settings-slider, .vault-toggle-slider, #_) { background:Highlight; }
+  :checked + :is(.settings-slider, .vault-toggle-slider, #_)::before { background:HighlightText; }
+  :is(.te-range, #_) { --accent:Highlight; --text:ButtonText; forced-color-adjust:none; }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="page"], [aria-current="true"],
+      .app-mode-btn.is-on, .bp-rarity-btn.active, .docs-nav-btn.active, .wallet-pack.active, #_) { background:Highlight; color:HighlightText; forced-color-adjust:none; }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current="page"], [aria-current="true"],
+      .app-mode-btn.is-on, .bp-rarity-btn.active, .docs-nav-btn.active, .wallet-pack.active, #_) :not(.status-dot, .nav-alert-dot) { background-color:transparent; color:HighlightText; }
+  .status-dot, .nav-alert-dot, .is-asking::after { forced-color-adjust:none; }
+  /* Where the keyboard is, in that theme's ink: the accent may be its page's color. */
+  :is(:focus-visible, :focus-visible + span) { outline-color:CanvasText !important; }
+  .pane-resizer:is(:focus-visible, #_)::after { background:Highlight; forced-color-adjust:none; }
+}
 /* A finger needs about 44px. Where the layout has room, the small
    controls grow; the rest keep their drawn size and get a hit area that
    reaches 44px (::before), over the gap beside them. */
@@ -14137,6 +14239,7 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .nc-head-btn { width:40px; height:40px; }
   .nc-head-btn.nc-temp-btn { width:auto; height:40px; }
   .nc-cta { min-height:44px; }
+  .wallet-task-pick select { min-height:44px; }
   .voice-close { width:44px; height:44px; }
   .app-sidebar .side-link { min-height:44px; }
   .side-ship-more { width:36px; height:36px; }
@@ -14147,9 +14250,11 @@ html[data-theme] select:focus-visible { outline:2px solid var(--accent); outline
   .auth-modal-close { width:44px; height:44px; top:4px; right:4px; }
   /* :where, so a control placed absolutely (a row's dot button) stays so. */
   :where(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
-      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice) { position:relative; }
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice,
+      .nc-instr-edit, .nc-file-x, .memory-x, .settings-switch, .wallet-usage-link, .vault-kind button, .cmd-palette-kbd) { position:relative; }
   :is(.btn, .nc-btn, .nc-head-btn, .nc-msg-act, .nc-code-act, .side-group-add, .side-ship-more,
-      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice)::before {
+      .side-group-toggle, .side-theme-btn, .app-mode-btn, .bp-rarity-btn, .docs-nav-btn, .vault-model-docs, .auth-tab, .auth-link, .side-voice,
+      .nc-instr-edit, .nc-file-x, .memory-x, .settings-switch, .wallet-usage-link, .vault-kind button, .cmd-palette-kbd)::before {
     content:''; position:absolute; top:50%; left:50%; width:max(100%, 44px); height:max(100%, 44px); transform:translate(-50%, -50%);
   }
 }

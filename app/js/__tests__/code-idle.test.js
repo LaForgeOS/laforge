@@ -2,7 +2,9 @@
  * Code and the idle sign-out (views/code.js, lib/idle-timeout.js). Pinned:
  *   - a turn at work holds the sign-out off, and lets go when it ends,
  *   - a question waiting for the user lets go, so a device left alone with
- *     one still signs out; answering it holds again.
+ *     one still signs out; answering it holds again,
+ *   - the desktop app hears when a turn starts and ends (views/code.js), so
+ *     it can ask before it quits in the middle of one.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
@@ -30,6 +32,7 @@ function fakeHost() {
     kill: vi.fn(async () => true),
     cancel: vi.fn(async () => true),
     onRunData: vi.fn(() => () => {}),
+    working: vi.fn(async () => true),
   };
 }
 
@@ -80,5 +83,18 @@ describe('Code and the idle sign-out', () => {
     expect(CodeView.remote.answer(false, false, id)).toBe(true);
     await expect(asked).resolves.toBe(false);
     expect(held).toBe(1);
+  });
+
+  it('tells the desktop app while a turn is under way, a question of its own included', async () => {
+    const { opts, finish } = await started();
+    const { working } = window.NiceDesktop.code;
+    expect(working.mock.calls).toEqual([[true]]);
+    opts.onApprovalNeeded({ tool: 'run_command', input: { command: 'npm test' } });
+    await flush();
+    expect(working.mock.calls).toEqual([[true]]);
+    CodeView.remote.answer(false, false, CodeView.remote.snapshot().ask.id);
+    finish({ text: 'done' });
+    await flush();
+    expect(working.mock.calls).toEqual([[true], [false]]);
   });
 });

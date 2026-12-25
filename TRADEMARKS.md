@@ -13,3 +13,5 @@ Please don't:
 - use the names or mark in your product's or company's name.
 
 If you ship a fork, give it its own name and logo. Questions: ben@laforgeos.com.
+
+Other names and marks belong to their owners, who have no connection with La Forge.

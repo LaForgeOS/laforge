@@ -87,15 +87,19 @@ const Markdown = (() => {
   // Tables: a row of cells, a row of dashes under it, then the rows. The
   // text is escaped and its inline markup made by now, so a cell keeps its
   // code and links; a | inside inline code, or written \|, is not a border.
+  // Nor is one in a link's address: it cut the <a> in two there, and what
+  // the next row said became the link's own style, over the whole page.
   const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
   function _tables(s) {
     if (!s.includes('|')) return s;
-    s = s.replace(/<code class="monitor-inline-code">[^<]*<\/code>/g, (m) => m.replace(/\|/g, '\x00PIPE\x00')).replace(/\\\|/g, '\x00PIPE\x00');
+    const keep = (m) => m.replace(/\|/g, '\x00PIPE\x00');
+    s = s.replace(/<code class="monitor-inline-code">[^<]*<\/code>/g, keep).replace(/\\\|/g, '\x00PIPE\x00').replace(/<[^>]*>/g, keep);
     const cells = (line) => {
       let t = line.trim();
       if (t.startsWith('|')) t = t.slice(1);
       if (t.endsWith('|')) t = t.slice(0, -1);
-      return t.split('|').map(c => c.trim());
+      // Code in a cell has its \| still: there too it stands for a |.
+      return t.split('|').map(c => c.trim().replace(/\\(?=\x00PIPE\x00)/g, ''));
     };
     const lines = s.split('\n'), out = [];
     for (let i = 0; i < lines.length; i++) {
@@ -118,9 +122,13 @@ const Markdown = (() => {
     return out.join('\n').replace(/\x00PIPE\x00/g, '|');
   }
 
-  /* The fenced code blocks of a text, in order: { start, end, lang, code,
-     closed, indent }. The language is anything without a space ("c++",
-     "c#", "objective-c"). A fence opened at the start of a line and never
+  /* The fenced code blocks of a text, in order: { start, end, mark, info,
+     lang, code, closed, indent }. A line that starts with three or more ` or
+     ~ (its mark) opens one, and a line that is only the same mark, as long
+     or longer, closes it, as CommonMark has it: a README in four backticks
+     keeps the blocks inside it. The language is the first word after the
+     mark ("c++", "c#", "objective-c"), and info is all that follows it.
+     A fence opened at the start of a line and never
      closed takes the rest of the text: that is every code block while its
      reply is still being written, and one in a reply that was stopped,
      which must not be drawn as prose (a "# comment" as a heading) until the
@@ -132,12 +140,39 @@ const Markdown = (() => {
      refuse it indented). One inside a quote ("> ```") has the > as its
      indent, and loses it the same way. start is at the fence itself, after the indent;
      whoever writes a block back puts the indent on each line again. */
-  const _CLOSED = /```([^\s`]*)[ \t]*\n([\s\S]*?)```/g;
-  const _OPEN = /(^|\n)([ \t]*(?:>[ \t]*)?)```([^\s`]*)[ \t]*\n([\s\S]*)$/;
-  // The spaces a fence at `at` is indented by: all there is before it on its line, or none.
-  function _indentAt(s, at) {
-    const before = s.slice(s.lastIndexOf('\n', at - 1) + 1, at);
-    return /^[ \t]*(?:>[ \t]*)?$/.test(before) ? before : '';
+  const _MARK = /^([ \t]*(?:>[ \t]*)?)(`{3,}|~{3,})([^\n]*)$/;
+  const _width = (s) => s.replace(/\t/g, '    ').length;
+  // The block a line opens, or null. One opened inside a line ("Run this:
+  // ```sh") names its language at most, and is late: it has to be closed.
+  function _opened(line, at, never) {
+    const m = line.match(_MARK);
+    // With another backtick after it, it is inline code: ```x```.
+    if (m && !(m[2][0] === '`' && m[3].includes('`'))) return _block(line, at, m[1], m[2], m[3].trim(), false);
+    const l = line.match(/(^|[^`])(`{3,})([^\s`]*)\s*$/);
+    const before = l ? line.slice(0, l.index + l[1].length) : '';
+    return l && !before.includes('```') && l[2].length < never ? _block(line, at, before, l[2], l[3], true) : null;
+  }
+  function _block(line, at, before, mark, info, late) {
+    const lang = info.split(/\s+/)[0];
+    return { start: at + before.length, mark, info, lang, indent: late ? '' : before, late, far: _width(before), quoted: /^[ \t]*>/.test(line), holds: /^(md|markdown|mdx)$/i.test(lang), within: 0 };
+  }
+  // Where a line ends the open block b: [the end of its code, of its mark], or null.
+  function _closed(line, at, b) {
+    let m = line.match(_MARK), ends;
+    if (m) {
+      // Further in than the block, or in a quote the block is not in, it is code.
+      if (m[2][0] !== b.mark[0] || m[2].length < b.mark.length || _width(m[1]) > b.far + 3 || (m[1].includes('>') && !b.quoted)) return null;
+      // One with a language opens a block inside, which Markdown can hold.
+      if (m[3].trim()) { if (b.holds && !m[3].includes('`')) b.within++; return null; }
+      ends = [at, at + m[1].length + m[2].length];
+    } else {
+      // Some models leave out the line end before it: "x = 1```".
+      m = line.match(/^([^`]*)(`{3,})\s*$/);
+      if (!m || b.mark[0] !== '`' || m[2].length < b.mark.length) return null;
+      ends = [at + m[1].length, at + m[1].length + m[2].length];
+    }
+    if (b.within) { b.within--; return null; }
+    return ends;
   }
   function _dedent(code, indent) {
     if (!indent) return code;
@@ -148,14 +183,28 @@ const Markdown = (() => {
   function fences(text) {
     const s = String(text == null ? '' : text);
     const out = [];
-    let last = 0;
-    for (const m of s.matchAll(_CLOSED)) {
-      const indent = _indentAt(s, m.index);
-      out.push({ start: m.index, end: m.index + m[0].length, lang: m[1], code: _dedent(m[2], indent), closed: true, indent });
-      last = m.index + m[0].length;
+    if (!/```|~~~/.test(s)) return out;
+    let b = null, never = Infinity;
+    const add = (codeEnd, end, closed) => {
+      out.push({ start: b.start, end, mark: b.mark, info: b.info, lang: b.lang, code: _dedent(s.slice(b.from, codeEnd), b.indent), closed, indent: b.indent });
+      b = null;
+    };
+    for (let at = 0; at <= s.length;) {
+      const nl = s.indexOf('\n', at), line = s.slice(at, nl < 0 ? s.length : nl);
+      const next = at + line.length + 1;
+      if (b) {
+        const ends = _closed(line, at, b);
+        if (ends) add(ends[0], ends[1], true);
+      } else if (nl >= 0) {
+        b = _opened(line, at, never);
+        if (b) b.from = next;
+      }
+      at = next;
+      // A late one that nothing closed was only words about backticks: what
+      // follows it is read again. No other as long is closed either.
+      if (at > s.length && b && b.late) { at = b.from; never = b.mark.length; b = null; }
     }
-    const open = s.slice(last).match(_OPEN);
-    if (open) out.push({ start: last + open.index + open[1].length + open[2].length, end: s.length, lang: open[3], code: _dedent(open[4], open[2]), closed: false, indent: open[2] });
+    if (b) add(s.length, s.length, false);
     return out;
   }
 
@@ -167,10 +216,18 @@ const Markdown = (() => {
       '<span class="code-diff-' + (sign === '+' ? 'add' : 'del') + '">' + line + '</span>');
   }
 
+  // Every tag render() writes, whole. Whatever else would be read as a tag
+  // was cut or run together by a pass, and is shown as the text it is: no
+  // text of a reply can give the page an attribute of its own.
+  const _TAG = /^<(?:\/(?:p|strong|em|del|code|pre|a|[uo]l|li|h[34]|blockquote|table|thead|tbody|t[rhd]|div|span)|(?:p|br|hr|strong|em|del|code|pre|a|[uo]l|li|h[34]|blockquote|table|thead|tbody|t[rhd]|div|span)(?: (?:class|href|target|rel|start|data-lang)="[^"<>]*")*)>$/;
+  const _wholeTags = (s) => s.replace(/<[^>]*>?/g, (t) => (_TAG.test(t) ? t : '&lt;' + t.slice(1).replace(/</g, '&lt;')));
+
   function render(text) {
     // Extract fenced code blocks BEFORE escaping (preserve raw content)
     const codeBlocks = [];
-    text = String(text == null ? '' : text);
+    // \x00 is how the passes below mark a place, so none in the text may
+    // stay one (CommonMark draws it as \uFFFD too).
+    text = String(text == null ? '' : text).replace(/\x00/g, '\uFFFD');
     let s = '';
     let at = 0;
     for (const f of fences(text)) {
@@ -197,6 +254,9 @@ const Markdown = (() => {
     // its items are held the same way, after the >, for _quotes to draw.
     s = s.replace(QUOTED_ITEM, (m, q, ind, bullet, num) => q + '\x00LI' + (bullet ? 'u' : 'o') + ind.replace(/\t/g, '    ').length + (num ? ':' + num : '') + '\x00');
 
+    // A to-do item ("- [ ] Milk", "- [x] Eggs") is drawn with its box.
+    s = s.replace(/(\x00LI[uo]\d+(?::\d+)?\x00)\[([ xX])\][ \t]+(?=\S)/g, (m, item, x) => item + (x === ' ' ? '\u2610 ' : '\u2611 '));
+
     // Inline code: `text`. Held aside until the bold, italic and strike
     // passes are done, so what is in it stays as written (`__init__`,
     // `*args, **kwargs`).
@@ -215,10 +275,11 @@ const Markdown = (() => {
     s = s.replace(/\x00IC(\d+)\x00/g, (m, i) => inline[+i] || '');
     // Markdown links [text](https://…): http and https only. Held aside as
     // tokens so the bare-URL pass below doesn't link the address again.
+    // A picture, ![text](https://…), is a link too: none loads by itself.
     const mdLinks = [];
     {
       // The text may hold one level of brackets: a model's [[1]](https://…).
-      const re = /\[((?:[^[\]\n]|\[[^[\]\n]*\]){1,300})\]\((?=https?:\/\/)/g;
+      const re = /!?\[((?:[^[\]\n]|\[[^[\]\n]*\]){1,300})\]\((?=https?:\/\/)/g;
       let out = '', i = 0, m;
       while ((m = re.exec(s))) {
         const start = m.index + m[0].length, end = _urlEnd(s, start);
@@ -281,7 +342,7 @@ const Markdown = (() => {
       // replacement patterns (shell and PHP are full of them).
       s = s.replace('\x00CODE' + i + '\x00', () => block);
     });
-    return s;
+    return _wholeTags(s);
   }
 
   return { render, fences };

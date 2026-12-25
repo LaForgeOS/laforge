@@ -28,15 +28,17 @@ const DocsView = (() => {
   function render(el) {
     _el = el;
 
-    // Read section from URL (?s=agents)
-    const params = new URLSearchParams(location.hash.split('?')[1] || '');
-    const urlSection = params.get('s');
-    if (urlSection && SECTIONS.find(s => s.id === urlSection)) {
-      _activeSection = urlSection;
+    // Read section from URL (?s=models). An address without one is given the
+    // section shown, so Back can return to it.
+    const asked = _asked();
+    if (asked) {
+      _activeSection = asked.id;
+    } else {
+      history.replaceState(null, '', _address(_activeSection));
     }
 
     el.innerHTML = `
-      <div class="docs-wrap">
+      <div class="docs-page"><div class="docs-wrap">
         <nav class="docs-sidebar">
           <div class="docs-search-wrap">
             <input type="text" class="docs-search" id="docs-search" placeholder="Search docs…" aria-label="Search docs" />
@@ -44,7 +46,7 @@ const DocsView = (() => {
           <ul class="docs-nav" id="docs-nav">
             ${SECTIONS.map(s => `
               <li>
-                <button class="docs-nav-btn${s.id === _activeSection ? ' active' : ''}" data-section="${s.id}">
+                <button class="docs-nav-btn" data-section="${s.id}">
                   ${_iconSvg(s.icon)}
                   <span>${s.label}</span>
                 </button>
@@ -55,42 +57,56 @@ const DocsView = (() => {
         <section class="docs-content" id="docs-content">
           ${_renderSection(_activeSection)}
         </section>
-      </div>
+      </div></div>
     `;
 
+    _markChosen();
     _bindEvents();
+  }
+
+  const _address = (id) => '#/docs?s=' + encodeURIComponent(id);
+  const _asked = () => SECTIONS.find(s => s.id === new URLSearchParams(location.hash.split('?')[1] || '').get('s'));
+  const nameOf = () => `${title}: ${(_asked() || SECTIONS.find(s => s.id === _activeSection)).label}`;
+
+  function _markChosen() {
+    document.querySelectorAll('.docs-nav-btn').forEach(b => {
+      const on = b.dataset.section === _activeSection;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  // Another section is a step in the history. It is drawn in place, so the
+  // keyboard stays where it was in the list.
+  function _open(id) {
+    if (id !== _activeSection) history.pushState(null, '', _address(id));
+    _activeSection = id;
+    _searchQuery = '';
+    const searchInput = document.getElementById('docs-search');
+    if (searchInput) searchInput.value = '';
+    _markChosen();
+    Router.retitle();
+    const content = document.getElementById('docs-content');
+    if (content) {
+      content.innerHTML = _renderSection(id);
+      if (_el) _el.scrollTop = 0;
+    }
   }
 
   function _bindEvents() {
     // Section nav
     document.getElementById('docs-nav')?.addEventListener('click', e => {
       const btn = e.target.closest('[data-section]');
-      if (!btn) return;
-      _activeSection = btn.dataset.section;
-      history.replaceState(null, '', '#/docs?s=' + encodeURIComponent(_activeSection));
-      document.querySelectorAll('.docs-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.section === _activeSection));
-      const content = document.getElementById('docs-content');
-      if (content) {
-        content.innerHTML = _renderSection(_activeSection);
-        if (_el) _el.scrollTop = 0;
-      }
+      if (btn) _open(btn.dataset.section);
     });
 
-    // Search result clicks → navigate to section
+    // Search result clicks → navigate to section. The result pressed goes,
+    // so the keyboard goes on from the section in the list.
     document.getElementById('docs-content')?.addEventListener('click', e => {
       const hit = e.target.closest('.docs-search-hit[data-section]');
       if (!hit) return;
-      _activeSection = hit.dataset.section;
-      _searchQuery = '';
-      const searchInput = document.getElementById('docs-search');
-      if (searchInput) searchInput.value = '';
-      history.replaceState(null, '', '#/docs?s=' + encodeURIComponent(_activeSection));
-      document.querySelectorAll('.docs-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.section === _activeSection));
-      const content = document.getElementById('docs-content');
-      if (content) {
-        content.innerHTML = _renderSection(_activeSection);
-        if (_el) _el.scrollTop = 0;
-      }
+      _open(hit.dataset.section);
+      document.querySelector('.docs-nav-btn.active')?.focus({ preventScroll: true });
     });
 
     // Search
@@ -133,7 +149,7 @@ const DocsView = (() => {
 
     return `
       <div class="docs-search-results">
-        <h2>Search Results</h2>
+        <h2>Search results</h2>
         <p class="docs-muted">${matches.length} section${matches.length !== 1 ? 's' : ''} matched</p>
         ${matches.map(m => `
           <button class="docs-search-hit" data-section="${m.section.id}">
@@ -149,20 +165,20 @@ const DocsView = (() => {
      SECTION CONTENT
   ══════════════════════════════════════════════════════════════════ */
   function _renderSection(id) {
-    const body = BODIES[id];
+    let body = BODIES[id];
     if (!body) return '<p>Section not found.</p>';
 
     // Models section: replace the static fallback table with live rows
     // pulled from ModelCatalog (the list Models shows) when it's there.
     // Not from VaultView: on laforgeos.com Models loads when first opened.
     if (id === 'models' && typeof ModelCatalog !== 'undefined' && ModelCatalog.MODEL_CATALOG) {
-      return body.replace(
+      body = body.replace(
         /<tbody>[\s\S]*?<\/tbody>/,
         `<tbody>${_renderLiveModelRows()}</tbody>`
       );
     }
 
-    return body;
+    return body.replace(/<table[\s\S]*?<\/table>/g, '<div class="docs-table">$&</div>');
   }
 
   // The price per 1M tokens and about what a short message costs, from the
@@ -198,5 +214,5 @@ const DocsView = (() => {
     _searchQuery = '';
   }
 
-  return { render, destroy, title };
+  return { render, destroy, title, nameOf };
 })();

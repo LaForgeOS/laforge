@@ -50,7 +50,7 @@ globalThis.Router = { navigate: vi.fn(), path: () => '/security', on: () => {}, 
 globalThis.Notify = { send: vi.fn(), init: () => {} };
 
 const START_PAGE = 'https://nicespaceship.ai/app/#/connections';
-const loc = { origin: 'https://nicespaceship.ai', href: START_PAGE };
+const loc = { origin: 'https://nicespaceship.ai', href: START_PAGE, hash: '#/connections', search: '' };
 Object.defineProperty(window, 'location', { value: loc, configurable: true, writable: true });
 
 globalThis.fetch = vi.fn();
@@ -78,9 +78,16 @@ beforeEach(() => {
 });
 
 describe('IntegrationsView._initiateOAuthGeneric', () => {
+  // Runs what is left for after the page has gone: here it never goes.
+  const leave = async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
+    return () => { vi.runAllTimers(); vi.useRealTimers(); };
+  };
+
   it('asks /start with the JWT and the app redirect, then goes to the consent URL', async () => {
     fetch.mockResolvedValue(reply(200, { url: CONSENT }));
-    await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
+    (await leave())();
 
     expect(fetch).toHaveBeenCalledTimes(1);
     const [url, init] = fetch.mock.calls[0];
@@ -99,7 +106,7 @@ describe('IntegrationsView._initiateOAuthGeneric', () => {
     State.set('user', null);
     await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
     expect(fetch).not.toHaveBeenCalled();
-    expect(lastToast()).toMatchObject({ title: 'Sign In Required', message: 'Please sign in to connect GitHub.' });
+    expect(lastToast()).toMatchObject({ title: 'Sign in required', message: 'Please sign in to connect GitHub.' });
     expect(loc.href).toBe(START_PAGE);
   });
 
@@ -125,12 +132,59 @@ describe('IntegrationsView._initiateOAuthGeneric', () => {
     expect(loc.href).toBe(START_PAGE);
   });
 
+  it('says Connecting…, starts once however often it is pressed, and ends when nobody answers', async () => {
+    const el = document.body.appendChild(document.createElement('div'));
+    State.set('mcp_connections', []);
+    IntegrationsView.render(el);
+    const btn = () => el.querySelector('button[data-catalog-id="github"]');
+    const press = async () => { btn().focus(); btn().click(); await new Promise(r => setTimeout(r, 0)); };
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    let answer;
+    fetch.mockImplementation(() => new Promise((yes, no) => { answer = { yes, no }; }));
+    await press();
+    await press();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(btn().textContent).toBe('Connecting…');
+    expect(document.activeElement).toBe(btn());
+    expect(fetch.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
+    expect(timeout).toHaveBeenCalledWith(20000);
+    answer.no(new DOMException('signal timed out', 'TimeoutError'));
+    await new Promise(r => setTimeout(r, 0));
+    expect(btn().textContent).toBe('Connect');
+    expect(document.activeElement).toBe(btn());
+    expect(lastToast()).toMatchObject({ title: 'Connection failed' });
+
+    // Answered, it says so until the page has gone; if it stays, the button works again.
+    fetch.mockResolvedValue(reply(200, { url: CONSENT }));
+    const later = await leave();
+    expect(loc.href).toBe(CONSENT);
+    expect(btn().textContent).toBe('Connecting…');
+    later();
+    expect(btn().textContent).toBe('Connect');
+    timeout.mockRestore();
+    el.remove();
+  });
+
   it('never navigates to a non-https consent URL', async () => {
     for (const bad of ['javascript:alert(1)', 'http://github.com/login', '', null]) {
       fetch.mockResolvedValue(reply(200, { url: bad }));
       await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
       expect(loc.href).toBe(START_PAGE);
     }
+  });
+});
+
+describe('IntegrationsView in the phone app', () => {
+  afterEach(() => { delete globalThis.NativeApp; });
+
+  // The company's sign-in would end in the phone's browser, which can't
+  // hand it back to the app.
+  it('says where an app can be connected, and starts nothing that can\'t end', async () => {
+    globalThis.NativeApp = { isApp: () => true };
+    await IntegrationsView._initiateOAuthGeneric('GitHub', BASE);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(loc.href).toBe(START_PAGE);
+    expect(lastToast()).toEqual({ title: 'Connect GitHub on the web', message: 'This app can\'t yet. Connect it on laforgeos.com or in the desktop app, and it works here too.', type: 'system' });
   });
 });
 
@@ -238,7 +292,7 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
     window.NiceDesktop = { isDesktop: true, connectorClaim };
     await IntegrationsView.desktopConnected('stripe', CLAIM);
     expect(connectorClaim).not.toHaveBeenCalled();
-    expect(lastToast()).toMatchObject({ title: 'Sign In Required', message: 'Sign in to La Forge to finish connecting Stripe.' });
+    expect(lastToast()).toMatchObject({ title: 'Sign in required', message: 'Sign in to La Forge to finish connecting Stripe.' });
   });
 });
 

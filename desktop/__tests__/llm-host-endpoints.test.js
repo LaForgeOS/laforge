@@ -157,6 +157,45 @@ describe('a server on this computer, with no key', () => {
   });
 });
 
+// Some models write their thinking into the reply, as <think>…</think>
+// before the answer, and a server passes it on when it has no parser on.
+describe('a model that thinks out loud', () => {
+  let port = 11434;
+  const said = async (pieces, { tools } = {}) => {
+    const { host } = hostWith((url, init) => {
+      if (url.endsWith('/models')) return json(200, OLLAMA_MODELS);
+      if (!JSON.parse(init.body).stream) return json(200, reply(pieces.join('')));
+      return sse([...pieces.map(content => ({ choices: [{ delta: { content } }] })), { choices: [{ delta: {}, finish_reason: 'stop' }] }, '[DONE]']);
+    });
+    const { id } = await host.addEndpoint({ label: 'Ollama', base: `http://localhost:${port++}/v1` });
+    const shown = [];
+    const r = await host.chatStream({ model: 'byo:' + id + ':qwen3:8b', messages: [{ role: 'user', content: 'Capital of France?' }], ...(tools ? { tools } : {}) }, { onText: (t) => shown.push(t) });
+    return { shown, text: r.content.map(c => c.text).join('') };
+  };
+
+  it('gives its answer without the thinking, streamed and whole', async () => {
+    const pieces = ['<thi', 'nk>\nThe user wants ', 'a capital.\n</thi', 'nk>', '\n\n', 'Par', 'is.'];
+    expect(await said(pieces)).toEqual({ shown: ['Par', 'is.'], text: 'Paris.' });
+    expect((await said(pieces, { tools: [{ name: 'read_file', description: 'Read', parameters: {} }] })).text).toBe('Paris.');
+  });
+
+  // vLLM without its parser on: the first tag is in what the model was asked.
+  it('leaves it out of the finished answer when only the closing tag comes', async () => {
+    const pieces = ['The user wants ', 'a capital.\n</thi', 'nk>\n', '\nParis.'];
+    expect((await said(pieces)).text).toBe('Paris.');
+    expect((await said(pieces, { tools: [{ name: 'read_file', description: 'Read', parameters: {} }] })).text).toBe('Paris.');
+    const about = 'End it with `</think>`, like this:\n\n```\n<think>\nHm.\n</think>\nHi\n```';
+    expect((await said([about])).text).toBe(about);
+  });
+
+  it('leaves an answer as it is: one that speaks of the tag, and one with nothing after it', async () => {
+    expect(await said(['Use ', '<think>a</think>', ' for that.'])).toEqual({ shown: ['Use ', '<think>a</think>', ' for that.'], text: 'Use <think>a</think> for that.' });
+    // The answer may be in there, and an empty reply would tell nobody anything.
+    expect(await said(['<', 'think> is a tag', ' models use.'])).toEqual({ shown: ['<think> is a tag models use.'], text: '<think> is a tag models use.' });
+    expect(await said(['<b>Hi</b>'])).toEqual({ shown: ['<b>Hi</b>'], text: '<b>Hi</b>' });
+  });
+});
+
 describe('a server with a key', () => {
   const KEY = 'sk-or-v1-abcdef1234567890';
   it('keeps the key in the key store, not beside the address, and sends it', async () => {
@@ -186,10 +225,17 @@ describe('the list of servers', () => {
     let models = { data: [] };
     const { host } = hostWith(() => json(200, models));
     await expect(host.addEndpoint({ label: 'LM Studio', base: 'http://localhost:1234/v1' })).rejects.toThrow(/lists no models/);
+    models = null;
+    await expect(host.addEndpoint({ label: 'LM Studio', base: 'http://localhost:1234/v1' })).rejects.toThrow('LM Studio sent an empty reply.');
     models = OLLAMA_MODELS;
     await host.addEndpoint({ label: 'LM Studio', base: 'http://localhost:1234/v1' });
     await expect(host.addEndpoint({ label: 'Again', base: 'http://localhost:1234/v1/' })).rejects.toThrow(/already added/);
     expect(host.providers().filter(p => p.custom)).toHaveLength(1);
+  });
+
+  it('says the address is wrong, not a model, where there is no list', async () => {
+    const { host } = hostWith(() => ({ ok: false, status: 404, text: async () => '<html><body>Not found</body></html>' }));
+    await expect(host.addEndpoint({ label: 'Web', base: 'http://localhost:3000' })).rejects.toThrow('Web has no list of models at this address. Check the address: it usually ends in /v1.');
   });
 
   it('lists every model of a router with several hundred, not only the first 300 by name', async () => {

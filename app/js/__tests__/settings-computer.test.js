@@ -56,6 +56,23 @@ describe('SettingsView — computer control', () => {
     expect(api.openPrivacy).toHaveBeenCalledWith('screen');
   });
 
+  it('is there without an account too: Code works signed out, and the switch is this computer\'s', async () => {
+    const api = computer({ enabled: true, accessibility: true, screen: 'granted' });
+    window.NiceDesktop = { platform: 'darwin', computer: api };
+    await mountView(SettingsView, { state: { user: null } });
+    await tick();
+    const sw = section().querySelector('#set-computer');
+    expect(section().hidden).toBe(false);
+    expect(sw.checked).toBe(true);
+    sw.checked = false;
+    sw.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick(); await tick();
+    expect(api.setEnabled).toHaveBeenCalledWith(false);
+    // The account's own settings still ask for a sign-in.
+    expect(document.querySelector('.app-empty h2').textContent).toBe('Sign in to open Settings');
+    expect(document.getElementById('set-notif')).toBeNull();
+  });
+
   it('on Windows, asks for no permissions and says which apps are out of reach', async () => {
     const api = computer({ enabled: true, accessibility: true, screen: 'granted', hotkey: 'Ctrl+Shift+F12' });
     window.NiceDesktop = { platform: 'win32', computer: api };

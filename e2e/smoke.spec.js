@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { appPolicy } from '../scripts/csp-hashes.js';
 import { test, expect, setTheme } from './test.js';
 import AxeBuilder from '@axe-core/playwright';
-import { onlyAt, notOnPhone } from './devices.js';
+import { chromiumOnly, onlyAt, notOnPhone } from './devices.js';
 
 /**
  * La Forge E2E Smoke Tests
@@ -55,6 +55,21 @@ async function navigateTo(page, hash, expectedTitle) {
     await page.waitForTimeout(1000);
   }
 }
+
+// Cloudflare adds its visit counter to every live page, a module script at the
+// end of the body. Where a firewall swallows that address the app stayed blank.
+test('the app starts though the visit counter never answers', async ({ page }) => {
+  let asked = false;
+  await page.route('https://static.cloudflareinsights.com/**', () => { asked = true; });
+  await page.route(/\/app\/(\?.*)?$/, async (route) => {
+    const res = await route.fetch();
+    const counter = '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" crossorigin="anonymous"></script>';
+    await route.fulfill({ response: res, body: (await res.text()).replace('</body>', counter + '</body>') });
+  });
+  await page.goto('./', { waitUntil: 'commit' });
+  await expect(page.locator('#nc-input')).toBeVisible({ timeout: 10000 });
+  expect([asked, await page.evaluate(() => document.readyState)]).toEqual([true, 'interactive']);
+});
 
 // ═══════════════════════════════════════════════════════════════════
 // Smoke Tests — verify the app loads and basic navigation works
@@ -243,6 +258,8 @@ test.describe('Smoke Tests', () => {
     await page.locator('[data-file="drawing"]').click();
     await page.locator('#te-draw').click();
     await expect(page.locator('#te-stage .tc-own')).toBeVisible();
+    // Nothing drawn past its edge shows over the page.
+    await expect(page.locator('#te-stage .tc-own')).toHaveCSS('overflow', 'hidden');
     await page.locator('[data-file="words"]').click();
     await src.fill('assistant: Skipper\ngreeting: Welcome aboard');
     await expect(page.locator('.te-app-hello')).toHaveText('Welcome aboard');
@@ -296,7 +313,9 @@ test.describe('Smoke Tests', () => {
     // The window's buttons are on screen, however small it is.
     await expect(look.locator('.tl-foot [data-add]')).toBeInViewport({ ratio: 1 });
     await look.locator('.tl-foot [data-add]').click();
-    await look.locator('.tl-foot .themes-use').click();
+    // Use takes its place, and the keyboard. A second press this soon is a double.
+    await expect(look.locator('.tl-foot .themes-use')).toBeFocused();
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => location.hash.startsWith('#/voice'));
     await page.evaluate(() => Router.navigate('#/'));
     await expect(page.locator('#nc-prompt')).toHaveCSS('border-top-color', 'rgb(155, 211, 106)');
@@ -472,6 +491,116 @@ test.describe('Accessibility', () => {
       .analyze();
     const critical = results.violations.filter(v => v.impact === 'critical');
     expect(critical).toHaveLength(0);
+  });
+
+  test('a page is said once, by its own name, which its tab has too', async ({ page }) => {
+    await waitForApp(page);
+    const [one, two] = await page.evaluate(() => ['Seeds to sow', 'Plan my week'].map((name) => {
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hello' });
+      ChatStore.renameChat(c.id, name);
+      return '#/chat/' + c.id;
+    }));
+    const go = async (hash, title) => {
+      await page.evaluate(() => {
+        window.__said = [];
+        window.__ears?.disconnect();
+        const ears = window.__ears = new MutationObserver((all) => all.forEach(m => { const t = m.target.textContent.trim(); if (t) window.__said.push(t); }));
+        document.querySelectorAll('[aria-live]:not([aria-live="off"])').forEach(n => ears.observe(n, { childList: true, characterData: true, subtree: true }));
+      });
+      await page.evaluate((h) => { location.hash = h; }, hash);
+      await expect(page).toHaveTitle(`${title} — La Forge`);
+      await page.waitForTimeout(400);
+      expect(await page.evaluate(() => window.__said)).toEqual([`Navigated to ${title}`]);
+    };
+    await go('#/usage', 'Usage');
+    await go(one, 'Seeds to sow');
+    await go(two, 'Plan my week');
+    await page.evaluate(() => ChatStore.renameChat(location.hash.split('/').pop(), 'Plan my month'));
+    await expect(page).toHaveTitle('Plan my month — La Forge');
+  });
+
+  test('what needs attention is said, and not by a dot alone', async ({ page }) => {
+    onlyAt('desktop');
+    await waitForApp(page);
+    const account = page.locator('#side-more-btn'), row = page.locator('#side-popover [data-view="connections"]');
+    await page.evaluate(() => State.set('mcp_connections', [{ id: 'c1', catalog_id: 'notion', name: 'Notion', status: 'error' }]));
+    await expect(account).toHaveAccessibleName(/, needs attention$/);
+    // Open, its button leaves it to the row.
+    await account.click();
+    await expect(row).toHaveAccessibleName(/^Connectors ?, needs attention$/);
+    await expect(account).not.toHaveAccessibleName(/needs attention/);
+    await page.evaluate(() => State.set('mcp_connections', []));
+    await expect(row).toHaveAccessibleName('Connectors');
+  });
+
+  test('a notice is read out in its own words, a failure at once', async ({ page }) => {
+    await waitForApp(page);
+    // A region is only read from if it was there before the words were.
+    await expect(page.locator('#notify-container')).toHaveAttribute('aria-live', 'polite');
+    await page.evaluate(() => {
+      window.__said = [];
+      new MutationObserver(() => window.__said.push(document.getElementById('sr-announcer').textContent)).observe(document.getElementById('sr-announcer'), { childList: true });
+      Notify.send({ title: 'Theme saved', message: 'It is on this device.', type: 'success' });
+      Notify.send({ title: 'Could not save', message: 'Try again.', type: 'error' });
+    });
+    await expect(page.getByRole('status').filter({ hasText: 'Theme saved' })).toContainText('It is on this device.');
+    await expect(page.getByRole('alert')).toContainText('Could not save');
+    await expect(page.getByRole('alert')).not.toContainText('Theme saved');
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__said.filter(Boolean))).toEqual([]);
+  });
+
+  // It painted white words on the light grey the light theme gives the page,
+  // and white on yellow where a theme's own ink on its accent is white.
+  test('high contrast can be read on a light theme', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await waitForApp(page);
+    await page.evaluate(() => document.documentElement.setAttribute('data-contrast', 'high'));
+    for (const [theme, hash, title] of [['nice', '#/', 'Chat'], ['nice', '#/docs', 'Documentation'], ['office', '#/models', 'Models']]) {
+      await setTheme(page, theme);
+      await navigateTo(page, hash, title);
+      await page.waitForFunction(() => !!Router.drawn());
+      const { violations } = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+      expect(violations.flatMap(v => v.nodes.map(n => `${title}: ${n.target} ${n.any[0]?.message || ''}`))).toEqual([]);
+    }
+  });
+
+  // Such a theme puts a color of its own in place of every fill.
+  test('what is on looks on in a Windows contrast theme', async ({ page }) => {
+    chromiumOnly('only Windows has contrast themes');
+    await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+    await page.route(/supabase\.co\//, route => route.abort());
+    await waitForApp(page);
+    await page.evaluate(() => { State.set('user', { id: 'contrast-e2e', email: 'contrast@e2e.test' }); State.set('guestMode', false); });
+    await navigateTo(page, '#/settings', 'Settings');
+    const sw = page.locator('.settings-switch:has(#set-high-contrast)');
+    const off = await sw.screenshot();
+    await sw.click();
+    const on = await sw.screenshot();
+    await sw.evaluate(e => { e.style.opacity = 0; });
+    const none = await sw.screenshot();
+    expect([on.equals(off), on.equals(none), off.equals(none)]).toEqual([false, false, false]);
+
+    const fill = (sel) => page.locator(sel).filter({ visible: true }).first().evaluate(e => getComputedStyle(e).backgroundColor);
+    for (const [hash, title, chosen, other] of [
+      ['#/models', 'Models', '.vault-kind [aria-pressed="true"]', '.vault-kind [aria-pressed="false"]'],
+      ['#/connections', 'Connectors', '#mcp-view-grid', '#mcp-view-list'],
+      ['#/docs', 'Documentation', '.docs-nav-btn.active', '.docs-nav-btn:not(.active)'],
+    ]) {
+      await navigateTo(page, hash, title);
+      expect(await fill(chosen), title).not.toBe(await fill(other));
+    }
+    // A dot has nothing but its color to say what it says.
+    await navigateTo(page, '#/settings', 'Settings');
+    const dot = await page.evaluate(() => {
+      const d = document.querySelector('.app-sidebar .nav-alert-dot');
+      const c = getComputedStyle(Object.assign(d, { hidden: false }));
+      return { dot: c.backgroundColor, page: getComputedStyle(document.body).backgroundColor };
+    });
+    expect(dot.dot).not.toBe(dot.page);
+    await page.keyboard.press('ControlOrMeta+k');
+    expect(await fill('.cmd-result.selected')).not.toBe(await fill('.cmd-result:not(.selected)'));
   });
 
   test('ARIA landmarks exist', async ({ page }) => {
@@ -698,9 +827,11 @@ test.describe('Sign-in page', () => {
     expect(signIn).toHaveLength(6);
     const tall = await page.evaluate(() => matchMedia('(pointer: coarse)').matches) ? 44 : 40;
     expect(signIn.every(x => x.h === tall && x.round)).toBe(true);
-    // The other accounts are one row of logos, each still named.
-    const row = await Promise.all(['Google', 'Microsoft', 'GitHub'].map(n => page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first().boundingBox()));
-    expect(new Set(row.map(x => x.y)).size).toBe(1);
+    // The other accounts are one row of logos, each still named. Read at one
+    // instant, as the opening menu may still be moving the page.
+    for (const n of ['Google', 'Microsoft', 'GitHub']) await expect(page.getByRole('button', { name: 'Continue with ' + n, includeHidden: true }).first()).toBeAttached();
+    const row = await page.locator('#form-signin [data-oauth]').evaluateAll(list => list.map(x => x.getBoundingClientRect().top));
+    expect(new Set(row).size).toBe(1);
     if (phone) await page.keyboard.press('Escape');
     // A forgotten password starts from the email typed here.
     await page.locator('#si-forgot-btn').dispatchEvent('click');
@@ -838,6 +969,8 @@ test.describe('Dashboard', () => {
     await row.locator('.side-ship-more').click();
     await menu.getByRole('menuitem', { name: 'Remove from list' }).click();
     await expect(names).toHaveText(['site', 'x" onmouseover="window.__pwned=1 <b>']);
+    // The keyboard is on the folder that took its place.
+    await expect(page.locator('#side-ships .side-ship-more[data-folder="f3"]')).toBeFocused();
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
     await navigateTo(page, '#/', 'Chat');
     await expect(page.locator('#side-ships .side-group-hdr h2')).toHaveText(['Projects', 'Chats']);

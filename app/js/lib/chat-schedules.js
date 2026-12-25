@@ -25,9 +25,10 @@ const ChatSchedules = (() => {
   const DELIVER_EVERY = 120000;
   const LOOKBACK_DAYS = 30;
   const SEEN_MAX = 2000;
-  const PAGE = 200;              // finished runs asked for in one read
+  const PAGE = 200;              // runs asked for in one read
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const RUN_FIELDS = 'id,schedule_id,status,manual,prompt,model,reply,error,steps,cost_micros,tokens_in,tokens_out,queued_at,finished_at';
+  const LINE_FIELDS = 'id,schedule_id,status,error,cost_micros,queued_at,finished_at'; // what the page says of a run
 
   let _timer = 0;
   let _started = false;
@@ -39,6 +40,16 @@ const ChatSchedules = (() => {
   /** The device's time zone, which a schedule keeps: "Europe/London". */
   function timeZone() {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+  }
+
+  /** A zone in words: "Tokyo time". */
+  const zoneLabel = (tz) => String(tz).includes('/') ? `${tz.split('/').pop().replace(/_/g, ' ')} time` : String(tz);
+
+  /** Whether the clock reads the same in both, now and half a year on. One
+   *  zone can go by two names. */
+  function sameClock(a, b) {
+    const now = Date.now(), read = (tz) => [0, 182].map(d => new Date(now + d * 86400000).toLocaleString('en-US', { timeZone: tz })).join();
+    try { return a === b || read(a) === read(b); } catch { return false; }
   }
 
   /* ── When ──
@@ -69,11 +80,12 @@ const ChatSchedules = (() => {
     catch { return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`; }
   }
 
-  /** "Every day at 8:00 AM", "Weekdays at 8:00 AM", "Mondays at 8:00 AM". */
-  function describe(cron) {
+  /** "Every day at 8:00 AM", "Weekdays at 8:00 AM", "Mondays at 8:00 AM", with
+   *  its time zone when that is not this device's: "…, Tokyo time". */
+  function describe(cron, tz) {
     const w = whenOf(cron);
     if (!w) return 'On a schedule of its own';
-    const at = timeLabel(w.hour, w.minute);
+    const at = timeLabel(w.hour, w.minute) + (tz && !sameClock(tz, timeZone()) ? `, ${zoneLabel(tz)}` : '');
     if (w.every === 'day') return `Every day at ${at}`;
     if (w.every === 'weekdays') return `Weekdays at ${at}`;
     return `${DAYS[w.day]}s at ${at}`;
@@ -125,24 +137,42 @@ const ChatSchedules = (() => {
     const c = _client();
     if (!c) throw new Error('Sign in to change scheduled chats.');
     const { error } = await c.from(TABLE).delete().eq('id', id);
-    if (error) throw _err(error, 'It could not be deleted.');
+    if (error) throw _err(error, 'Try again in a moment.');
   }
 
   async function runNow(id) {
     const c = _client();
     if (!c || !_userId()) throw new Error('Sign in to run a scheduled chat.');
     const { data, error } = await c.rpc('run_chat_schedule_now', { p_schedule_id: id });
-    if (error) throw _err(error, 'It could not start.');
+    if (error) throw _err(error, 'Try again in a moment.');
     return data;
   }
 
-  /** The account's latest runs, newest first. */
-  async function runs(limit = 100) {
+  /** When this month began, as the server counts what a schedule spent in it. */
+  function monthStart() {
+    const now = new Date();
+    return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  }
+
+  /** All the runs of this month, newest first, then the last one of each of
+   *  `ids` that has none in it. */
+  async function runs(ids = []) {
     const c = _client();
     if (!c || !_userId()) return [];
-    const { data, error } = await c.from(RUNS).select(RUN_FIELDS).order('queued_at', { ascending: false }).limit(limit);
-    if (error) throw _err(error, 'Runs could not load.');
-    return data || [];
+    const read = async (which) => {
+      const { data, error } = await which(c.from(RUNS).select(LINE_FIELDS).order('queued_at', { ascending: false }).order('id', { ascending: false }));
+      if (error) throw _err(error, 'Runs could not load.');
+      return data || [];
+    };
+    const since = new Date(monthStart()).toISOString(), got = new Map();
+    for (let from = 0, last = PAGE; last === PAGE; from += PAGE) {
+      const some = await read(q => q.gte('queued_at', since).range(from, from + PAGE - 1));
+      // By id: a run that starts meanwhile moves the rest on by one.
+      some.forEach(r => got.set(r.id, r));
+      last = some.length;
+    }
+    const now = [...got.values()], none = ids.filter(id => !now.some(r => r.schedule_id === id));
+    return now.concat(...await Promise.all(none.map(id => read(q => q.eq('schedule_id', id).limit(1)))));
   }
 
   /* ── Answers into chats ── */
@@ -154,6 +184,10 @@ const ChatSchedules = (() => {
   function _keepSeen(uid, set) {
     try { localStorage.setItem(_seenKey(uid), JSON.stringify([...set].slice(-SEEN_MAX))); } catch { /* next time */ }
   }
+
+  // Put in while the device had no room: they are in this page only, so they
+  // count as put in here and not at the next start.
+  const _unkept = new Set();
 
   /** Puts the finished runs not yet here into their chats; how many it put. */
   function deliver() {
@@ -176,7 +210,7 @@ const ChatSchedules = (() => {
           .order('finished_at', { ascending: false }).order('id', { ascending: false })
           .range(from, from + PAGE - 1);
         if (error || !Array.isArray(data) || _userId() !== uid) return 0;
-        const news = data.filter(run => !seen.has(run.id) && !got.has(run.id));
+        const news = data.filter(run => !seen.has(run.id) && !_unkept.has(run.id) && !got.has(run.id));
         news.forEach(run => { got.add(run.id); fresh.push(run); });
         if (!news.length || data.length < PAGE) break;
       }
@@ -185,9 +219,13 @@ const ChatSchedules = (() => {
       for (const run of fresh.reverse()) {
         const s = run.chat_schedules || { id: run.schedule_id, title: 'Scheduled chat' };
         if (ChatStore.addScheduledRun(s, run)) put++;
-        seen.add(run.id);
+        _unkept.add(run.id);
       }
-      if (fresh.length) _keepSeen(uid, seen);
+      if (_unkept.size && !ChatStore.unsaved()) {
+        _unkept.forEach(id => seen.add(id));
+        _unkept.clear();
+        _keepSeen(uid, seen);
+      }
       return put;
     })().catch(() => 0).finally(() => { _delivering = null; });
     return _delivering;
@@ -206,14 +244,14 @@ const ChatSchedules = (() => {
 
   function _reset() {
     clearInterval(_timer);
-    _timer = 0; _delivering = null;
+    _timer = 0; _delivering = null; _unkept.clear();
     if (_started && typeof State !== 'undefined' && State.off) State.off('user', _onUser);
     _started = false;
   }
 
   return {
     MAX, TITLE_MAX, PROMPT_MAX, CAP_DEFAULT, CAP_MAX, DAYS,
-    timeZone, cronFor, whenOf, describe, timeLabel,
+    timeZone, zoneLabel, sameClock, cronFor, whenOf, describe, timeLabel, monthStart,
     list, save, remove, runNow, runs, deliver, start, _reset,
   };
 })();
