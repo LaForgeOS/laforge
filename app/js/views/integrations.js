@@ -317,10 +317,11 @@ const IntegrationsView = (() => {
   }
 
   /* ── Card Renderers ──────────────────────────────────────────── */
+  // Each button's name says its app: "Connect" alone is on every card.
   function _renderActionButton(mcp, conn, size) {
     const sizeCls = size === 'xs' ? 'btn-xs' : 'btn-sm';
     if (mcp.comingSoon) {
-      return `<button class="btn ${sizeCls}" disabled>Coming soon</button>`;
+      return `<button class="btn ${sizeCls}" aria-label="${mcp.name}: coming soon" disabled>Coming soon</button>`;
     }
     if (_pending()) {
       return `<button class="btn ${sizeCls}" disabled>${_loadFailed ? 'Unavailable' : 'Loading…'}</button>`;
@@ -328,12 +329,12 @@ const IntegrationsView = (() => {
     if (conn && conn.status === 'error') {
       const baseTip = 'The OAuth token for this connection was rejected by the provider. Click to re-authorize.';
       const tip = conn.last_error ? `${baseTip}\n\nGateway: ${conn.last_error}` : baseTip;
-      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button>`;
+      return `<button class="btn ${sizeCls} btn-danger mcp-reconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="Reconnect ${mcp.name}" title="${Utils.escAttr(tip)}"><span class="status-dot dot-r"></span> Reconnect</button>`;
     }
     if (conn) {
-      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls)}`;
+      return `<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="${mcp.id}" data-conn-id="${conn.id}" aria-label="${mcp.name}: connected. Disconnect"><span class="status-dot dot-g"></span> Connected</button>${_renderToolsButton(conn, sizeCls)}`;
     }
-    return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}">Connect</button>`;
+    return `<button class="btn ${sizeCls} btn-primary mcp-connect-btn" data-catalog-id="${mcp.id}" aria-label="Connect ${mcp.name}">Connect</button>`;
   }
 
   function _renderMcpCards(catalog, mcps, viewMode) {
@@ -354,7 +355,7 @@ const IntegrationsView = (() => {
       if (viewMode === 'list') {
         return `<div class="intg-list-row ${listMod}" data-cat="${mcp.cat}">
           <div class="intg-list-icon"><svg class="intg-list-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
-          <span class="intg-list-name">${mcp.name}${errored ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>` : ''}</span>
+          <span class="intg-list-name" role="heading" aria-level="2">${mcp.name}${errored ? ` <span class="mcp-error-badge" title="${Utils.escAttr(errorBadgeTip)}">Reconnect</span>` : ''}</span>
           <span class="intg-list-desc">${_descFor(mcp, conn)}</span>
           ${_renderActionButton(mcp, conn, 'xs')}
         </div>`;
@@ -379,7 +380,7 @@ const IntegrationsView = (() => {
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon"><svg class="mcp-catalog-icon-svg"><use href="#icon-${mcp.icon}"/></svg></div>
           <div class="mcp-catalog-info">
-            <span class="mcp-catalog-name">${mcp.name}${errorBadge || scopeBadge}</span>
+            <span class="mcp-catalog-name" role="heading" aria-level="2">${mcp.name}${errorBadge || scopeBadge}</span>
             <span class="mcp-catalog-desc">${_descFor(mcp, conn)}</span>
           </div>
         </div>
@@ -413,15 +414,16 @@ const IntegrationsView = (() => {
 
   function _renderCustomActions(conn, sizeCls) {
     const id = Utils.escAttr(conn.id);
+    const name = Utils.escAttr(_customName(conn));
     const tools = (conn.available_tools || []).length;
     // Chats offer a connection only once it has tools, and nothing else
     // asks a server that listed none. The gateway reaches a server by its
     // saved row, so a signed-out row has no one to ask. Not disabled while
     // it asks: the cards are redrawn, and a disabled button drops the focus.
     const asking = _discovering.has(conn.id);
-    const find = tools || !_isPersistedId(conn.id) ? '' : `<button type="button" class="btn ${sizeCls} mcp-discover-btn" data-conn-id="${id}"${asking ? ' aria-disabled="true"' : ''}>${asking ? 'Asking…' : 'Find tools'}</button>`;
+    const find = tools || !_isPersistedId(conn.id) ? '' : `<button type="button" class="btn ${sizeCls} mcp-discover-btn" data-conn-id="${id}" aria-label="${asking ? `Asking ${name} for its tools` : `Find tools for ${name}`}"${asking ? ' aria-disabled="true"' : ''}>${asking ? 'Asking…' : 'Find tools'}</button>`;
     const state = conn.status === 'error' ? '<span class="status-dot dot-r"></span> Disconnect' : '<span class="status-dot dot-g"></span> Connected';
-    return `${find}<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="" data-conn-id="${id}">${state}</button>${_renderToolsButton(conn, sizeCls)}`;
+    return `${find}<button class="btn ${sizeCls} mcp-disconnect-btn" data-catalog-id="" data-conn-id="${id}" aria-label="${conn.status === 'error' ? `Disconnect ${name}` : `${name}: connected. Disconnect`}">${state}</button>${_renderToolsButton(conn, sizeCls)}`;
   }
 
   function _renderCustomCards(rows, viewMode) {
@@ -433,7 +435,7 @@ const IntegrationsView = (() => {
       if (viewMode === 'list') {
         return `<div class="intg-list-row intg-list-row--connected" data-custom="${Utils.escAttr(conn.id)}">
           <div class="intg-list-icon">${icon('intg-list-icon-svg')}</div>
-          <span class="intg-list-name">${name}</span>
+          <span class="intg-list-name" role="heading" aria-level="2">${name}</span>
           <span class="intg-list-desc">${desc}${tools.length ? '' : ' · No tools yet'}</span>
           ${_renderCustomActions(conn, 'btn-xs')}
         </div>`;
@@ -442,7 +444,7 @@ const IntegrationsView = (() => {
         <div class="mcp-catalog-top">
           <div class="mcp-catalog-icon">${icon('mcp-catalog-icon-svg')}</div>
           <div class="mcp-catalog-info">
-            <span class="mcp-catalog-name">${name}${_renderScopeBadge(tools, conn)}</span>
+            <span class="mcp-catalog-name" role="heading" aria-level="2">${name}${_renderScopeBadge(tools, conn)}</span>
             <span class="mcp-catalog-desc">${desc}</span>
           </div>
         </div>
