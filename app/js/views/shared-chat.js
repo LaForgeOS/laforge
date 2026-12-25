@@ -18,8 +18,8 @@ const SharedChatView = (() => {
     const files = m.files.length
       ? `<div class="nc-msg-files">${m.files.map(n => `<span class="nc-file"><span class="nc-file-name">${_esc(n)}</span></span>`).join('')}</div>`
       : '';
-    if (m.role === 'user') return `<div class="nc-msg nc-msg-user">${files}${m.text ? `<div class="nc-bubble">${_esc(m.text)}</div>` : ''}</div>`;
-    return `<div class="nc-msg nc-msg-assistant"><div class="nc-who">${_esc(m.model ? _label(m.model) : 'Model')}</div><div class="nc-md">${_md(m.text)}</div></div>`;
+    if (m.role === 'user') return `<div class="nc-msg nc-msg-user">${files}${m.text ? `<div class="nc-bubble" dir="auto">${_esc(m.text)}</div>` : ''}</div>`;
+    return `<div class="nc-msg nc-msg-assistant"><div class="nc-who">${_esc(m.model ? _label(m.model) : 'Model')}</div><div class="nc-md" dir="auto">${_md(m.text)}</div></div>`;
   }
 
   function _paint() {
