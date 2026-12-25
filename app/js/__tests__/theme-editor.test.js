@@ -577,6 +577,17 @@ describe('a reactor from a description', () => {
     expect([$('[data-reactor="own"]'), $('#te-describe').value]).toEqual([null, 'a jellyfish']);
   });
 
+  it('takes a double click on Draw it as one, though Stop is there for the second', () => {
+    begin();
+    ReactorMaker.make = vi.fn((o) => { got = o; return new Promise(() => {}); });
+    const press = (sel, detail) => $(sel).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    type('#te-describe', 'a jellyfish');
+    press('#te-make', 1); press('#te-stop', 2);
+    expect([$('.te-made').textContent, got.shouldStop()]).toEqual(['Drawing…', false]);
+    press('#te-stop', 1);
+    expect([$('.te-made').textContent, got.shouldStop()]).toEqual(['Stopped.', true]);
+  });
+
   it('asks for a sign-in, and says so when offline or out of credit', async () => {
     begin();
     type('#te-describe', 'a jellyfish');

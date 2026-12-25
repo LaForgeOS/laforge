@@ -82,6 +82,23 @@ describe('the library', () => {
     expect(CustomThemes.get(t.id).lib).toBeUndefined();
   });
 
+  it('takes a double click on Add, or on its card, as one', async () => {
+    const press = (node, detail) => node.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    await open();
+    press($('.tcg-name'), 1); press($('.tl-look'), 2);
+    expect($('.tl-look')).not.toBeNull();
+    press($('.tl-look [data-add]'), 1); press($('.tl-look .themes-use'), 2);
+    expect([CustomThemes.list().length, Theme.current(), go.mock.calls.length, !!$('.tl-look')]).toEqual([1, 'nice-dark', 0, true]);
+    press($('.tl-look'), 1);
+    expect($('.tl-look')).toBeNull();
+    CustomThemes.remove(CustomThemes.list()[0].id);
+    await open();
+    press($('.tcg [data-add]'), 1); press($('.tcg .themes-use'), 2);
+    expect([Theme.current(), go.mock.calls.length]).toEqual(['nice-dark', 0]);
+    press($('.tcg .themes-use'), 1);
+    expect([Theme.current(), go.mock.calls.at(-1)[0]]).toEqual([CustomThemes.list()[0].id, '#/voice?start=tap']);
+  });
+
   it('draws nothing a stranger slipped in', async () => {
     db.library_themes_page = () => [
       { no: 103, made_by: '<img src=x onerror=alert(1)>', theme: theme('<script>alert(1)</script>', { id: 'nice', lib: { no: 1 }, desc: '"><img src=x>', reactor: 'own', drawing: '<svg><script>alert(1)</script><circle r="5" onload="alert(1)"/></svg>', css: '.menu { background: url(//x.test) }', card: { picture: 'https://x.test/a.png' }, colors: { accent: 'url(//x.test)' } }) },

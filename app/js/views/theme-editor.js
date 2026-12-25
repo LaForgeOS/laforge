@@ -1068,7 +1068,8 @@ const ThemeEditorView = (() => {
         _act();
       } else if (b.id === 'te-make') _make(false);
       else if (b.id === 'te-new-one') _make(true);
-      else if (b.id === 'te-stop') _stopMaking();
+      // The second click of a double on Draw it lands on Stop, in its place.
+      else if (b.id === 'te-stop') { if (e.detail < 2) _stopMaking(); }
       else if (b.id === 'te-before') _goBack();
       else if (b.dataset.reactor) {
         _now.t.reactor = b.dataset.reactor;
