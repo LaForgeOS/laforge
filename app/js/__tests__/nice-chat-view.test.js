@@ -2604,6 +2604,9 @@ describe('NiceChatView effort', () => {
     send();
     await flush();
     expect(ChatStore.messages(c.id)[5]).toMatchObject({ status: 'error', costMicros: 4200, tokensIn: 300, tokensOut: 220 });
+    const cost = [...el.querySelectorAll('.nc-msg-assistant')].at(-1).querySelector('.nc-cost');
+    expect(cost.textContent).toBe('520 tokens · 300 in · 220 out');
+    expect(cost.title).toBe('$0.0042 from your credit');
   });
 
   it('shows what a stopped reply cost, once its call comes back, and never on a retry that took its place', async () => {

@@ -126,6 +126,19 @@ describe('AgentExecutor streaming', () => {
     expect(turn.text).toMatch(/cut off/);
   });
 
+  it('hands back what a reply that broke down before its first word was charged', async () => {
+    seen = [];
+    globalThis.fetch = vi.fn(async () => sse([
+      ev('meta', { hold: 'h-0' }),
+      ev('error', { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }),
+      ev('cost', { type: 'cost', cost: COST }),
+    ]));
+    const turn = await chat().send('Hi');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(turn.error).toBeTruthy();
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST }]);
+  });
+
   it('reads a stream sent with CRLF line ends', async () => {
     seen = [];
     globalThis.fetch = vi.fn(async () => sse([delta('ok').replace(/\n/g, '\r\n')]));
@@ -224,6 +237,29 @@ describe('AgentExecutor streaming, stopped: the cost of what it wrote', () => {
       expect(turn.stopped).toBe(true);
       expect(turn.calls[0].cost).toBeUndefined();
       expect(book.calls.length).toBe(5);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('reads the charge of a reply whose connection broke, too', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+    try {
+      const book = ledger([[{ amount_micros: -1600, tokens_in: 12, tokens_out: 40, tokens_cached: 0, tokens_thinking: 0, searches: 0 }]]);
+      Object.assign(globalThis.SB.client, { from: book.from });
+      let n = 0;
+      const body = new ReadableStream({
+        pull(c) { if (n++) c.error(new TypeError('network error')); else c.enqueue(enc.encode(ev('meta', { hold: 'h-4' }) + delta('Part'))); },
+      });
+      globalThis.fetch = vi.fn(async () => new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+      const p = AgentExecutor.converse(
+        { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
+        { tools: [], maxSteps: 1, onDelta: () => {} },
+      ).send('Hi');
+      await vi.advanceTimersByTimeAsync(6000);
+      const turn = await p;
+      expect(turn.error).toBeTruthy();
+      expect(turn.text).toMatch(/cut off/);
+      expect(turn.calls[0].cost).toEqual(COST);
+      expect(book.calls[0].filters).toEqual({ type: 'charge', hold_id: 'h-4' });
     } finally { vi.useRealTimers(); }
   });
 

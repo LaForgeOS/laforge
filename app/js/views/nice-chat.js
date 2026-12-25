@@ -1709,7 +1709,8 @@ const NiceChatView = (() => {
   // their provider's bill.
   function _costHTML(m, model) {
     // A stopped reply shows what it cost too: it pays for what it wrote.
-    if (m.status && m.status !== 'stopped') return '';
+    // So does one that failed once it, or a step before it, was charged.
+    if (m.status && m.status !== 'stopped' && !(m.status === 'error' && m.costMicros)) return '';
     // In tokens: all it used, then what went in and what came out. What
     // that came to in dollars is the tip, and on the Usage page.
     let text = '', tip = 'What this reply cost from your credit';
