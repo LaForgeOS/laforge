@@ -842,6 +842,31 @@ describe('NiceChatView', () => {
     expect(said(history[3])).toContain('memo.mp3 is not sent again.');
   });
 
+  it('keeps a question about a picture apart from the next, sent while another tab still answers it', async () => {
+    const c = ChatStore.createChat();
+    mount('/chat/' + c.id, { id: c.id });
+    await addFile(new File(['x'], 'red.png', { type: 'image/png' }));
+    type('What is this?');
+    send();
+    await flush();
+    const reply = ChatStore.messages(c.id)[1];
+    ChatStore.updateMessage(c.id, reply.id, { status: 'pending', text: '' });
+    type('From the second tab');
+    send();
+    await flush();
+    // It went as "[object Object],[object Object]", for which a model was paid.
+    expect(calls[1].prompt).toBe('From the second tab');
+    const [first, between] = calls[1].opts.history;
+    expect(first.content.map(p => p.type)).toEqual(['text', 'image_url']);
+    expect(between).toEqual({ role: 'assistant', content: '[This message has no reply yet.]' });
+    // Two in plain words go as one, as before.
+    ChatStore.updateMessage(c.id, ChatStore.messages(c.id)[3].id, { status: 'pending', text: '' });
+    type('And a third');
+    send();
+    await flush();
+    expect(calls[2].prompt).toBe('From the second tab\n\nAnd a third');
+  });
+
   it('does not send a file again when its message got no answer: it may be why', async () => {
     const c = ChatStore.createChat();
     mount('/chat/' + c.id, { id: c.id });
@@ -2301,6 +2326,9 @@ describe('NiceChatView chat header and menu', () => {
 
   it('copies the chat as Markdown', async () => {
     const { c } = seed();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Draw it' });
+    const drawn = ChatStore.addMessage(c.id, { role: 'assistant', text: '', status: 'pending', model: 'gemini-2-5-flash-image' });
+    ChatStore.updateMessage(c.id, drawn.id, { status: null, images: [{ name: 'rocket.png' }] });
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     mount('/chat/' + c.id, { id: c.id });
@@ -2311,6 +2339,7 @@ describe('NiceChatView chat header and menu', () => {
     expect(md).toContain('# Plan it');
     expect(md).toContain('**You:**\n\nPlan the launch');
     expect(md).toMatch(/\*\*Gemini[^*]*:\*\*\n\nStep one/);
+    expect(md).toMatch(/\*\*You:\*\*\n\nDraw it\n\n\*\*[^*]+:\*\*\n\n_A picture was made here\._$/);
     expect(mocks.Notify.send).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Copied the chat as Markdown' }));
   });
 
@@ -4158,6 +4187,24 @@ describe('NiceChatView, temporary chats and read aloud', () => {
       tell(40);
       btn().click();
       tell(50);
+      expect(btn().textContent).toBe('Read aloud');
+    });
+
+    it('fetches no voice for a language it cannot say, and tells of one that nothing here can', async () => {
+      globalThis.LocalVoice = { loaded: () => false, load: vi.fn(async () => {}), tongue: (t) => (/[ぁ-ん]/.test(t) ? 'ja' : '') };
+      onTestFinished(() => { delete globalThis.LocalVoice; });
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'こんにちは。' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = () => el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      btn().click();
+      expect(btn().textContent).toBe('Stop reading');
+      expect(LocalVoice.load).not.toHaveBeenCalled();
+      expect(spoken).toEqual(['こんにちは。']);
+      const opts = CoreVoice.speak.mock.calls.at(-1)[1];
+      opts.onError('language'); opts.onEnd();
+      expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'No voice for this language', message: 'This device has none that can read it aloud.' }));
       expect(btn().textContent).toBe('Read aloud');
     });
 

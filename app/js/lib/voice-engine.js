@@ -20,7 +20,7 @@
      onError(code, detail)
                       'mic-blocked' | 'mic-missing' | 'speech-unreachable' | 'no-reply'
                       | 'voice-credit' | 'voice-signed-out' | 'voice-blocked'
-                      | 'voice-unavailable' | 'voice-cut'
+                      | 'voice-unavailable' | 'voice-cut' | 'voice-language'
                       | whatever opts.ask reported as its error, with why (its detail)
      stopAsk()        called to abandon a reply being thought of
 
@@ -138,7 +138,10 @@ const VoiceEngine = (() => {
       const level = s.muted ? 0 : Math.min(1, Math.sqrt(sum / buf.length) * 5);
       _tell(s, 'onLevel', level);
       if (s.state === 'listening' && typeof CoreReactor !== 'undefined') (CoreReactor.follow || CoreReactor.setVol)(level);
-      if (s.state !== 'speaking' || s.muted) { s.loudSince = 0; return; }
+      // The device's own voice is not taken out of what the microphone
+      // hears, as the app's is: it would interrupt itself.
+      const byDevice = typeof LocalVoice !== 'undefined' && LocalVoice.byDevice && LocalVoice.byDevice();
+      if (s.state !== 'speaking' || s.muted || byDevice) { s.loudSince = 0; return; }
       if (level < BARGE_LEVEL) { s.loudSince = 0; return; }
       if (!s.loudSince) s.loudSince = now;
       else if (now - s.loudSince >= BARGE_MS) interrupt();

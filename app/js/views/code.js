@@ -616,7 +616,7 @@ const CodeView = (() => {
           <div class="sr-only" id="code-tasks-status" role="status"></div>
           <form class="code-prompt" id="code-prompt">
             <div class="nc-files" id="code-files">${_attachHTML()}</div>
-            <textarea id="code-input" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">
+            <textarea id="code-input" dir="auto" rows="1" placeholder="${_attr('Ask Code to do something in ' + _ws.name)}" aria-label="Message Code">
 ${_esc(_draft)}</textarea>
             <div class="code-prompt-bar">
               <div class="code-prompt-opts">
@@ -1945,7 +1945,7 @@ ${_esc(_draft)}</textarea>
   }
 
   function _msgHTML(m) {
-    if (m.role === 'user') return `<div class="code-msg code-msg-user"><span class="sr-only">You said: </span>${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files${m.text ? '' : ' is-alone'}" role="group" aria-label="Attached">${m.files.map(_sentFileHTML).join('')}</span>` : ''}</div>`;
+    if (m.role === 'user') return `<div class="code-msg code-msg-user" dir="auto"><span class="sr-only" dir="ltr">You said: </span>${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files${m.text ? '' : ' is-alone'}" role="group" aria-label="Attached">${m.files.map(_sentFileHTML).join('')}</span>` : ''}</div>`;
     if (m.role === 'note') {
       return m.error
         ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`
@@ -1958,7 +1958,7 @@ ${_esc(_draft)}</textarea>
       const shot = m.image && SHOT_URL.test(m.image) ? `<img class="code-step-shot" src="${_attr(m.image)}" alt="${_attr('Screenshot: ' + (m.detail || 'the page').split('\n')[0])}">` : '';
       return `<details class="code-msg code-step" data-status="${_attr(m.status || 'ok')}"${shot ? ' open' : ''}><summary><span class="status-dot ${dot}" aria-hidden="true"></span><span class="code-step-title">${_esc(label)}</span>${sr}</summary>${shot}${m.detail ? `<pre class="code-step-out">${_esc(m.detail)}</pre>` : ''}</details>`;
     }
-    return `<div class="code-msg code-msg-assistant">${_withCopy(_md(m.text))}</div>`;
+    return `<div class="code-msg code-msg-assistant" dir="auto">${_withCopy(_md(m.text))}</div>`;
   }
 
   const _threadBox = () => _el && _el.querySelector('#code-thread');

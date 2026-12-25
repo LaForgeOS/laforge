@@ -61,6 +61,7 @@ const VoiceView = (() => {
     'voice-credit': 'Not enough credit for the voice. The reply is on screen.',
     'voice-signed-out': 'The voice could not be played. The reply is on screen.',
     'voice-unavailable': 'The voice could not be played. The reply is on screen.',
+    'voice-language': 'This device has no voice for that language. The reply is on screen.',
     'voice-cut': 'The voice stopped early. The reply is in the chat.',
     'voice-blocked': 'The browser is holding the sound back. Tap the screen once, then say it again. The reply is on screen.',
   };

@@ -1,7 +1,9 @@
 /**
  * ChatShare (lib/chat-share.js) and SharedChatView: a chat as a link.
  * Pinned:
- *   - the link holds the finished messages, with files by name only,
+ *   - the link holds the finished messages, with files by name only, a word
+ *     where a picture was, and a reply's web sources,
+ *   - a chat the page that opens it would cut is not made a link at all,
  *   - it reads back the same, compressed or not, and a broken link reads as none,
  *   - the shared page shows it read-only and escapes what it holds,
  *   - "Continue this chat" copies it into the reader's chats.
@@ -38,6 +40,31 @@ describe('ChatShare', () => {
       { r: 'u', x: 'Shorter' },
       { r: 'a', x: 'Half way\n\n_Stopped._' },
     ] });
+  });
+
+  it('says where a picture was made, and lists a reply\'s web sources', () => {
+    const { m } = ChatShare.pack(chat, [
+      { role: 'user', text: 'A wide picture of a fox' },
+      { role: 'assistant', text: '', model: 'gemini-2-5-flash-image', images: [{ name: 'fox.png' }] },
+      { role: 'assistant', text: 'Two of them.', images: [{ name: 'a.png' }, { name: 'b.png' }] },
+      { role: 'assistant', text: 'It rains.', sources: [{ url: 'https://example.com/a?b=<c>', title: 'The [wet] news' }, { url: 'https://example.org/' }] },
+    ]);
+    expect(m.map(x => x.x)).toEqual([
+      'A wide picture of a fox',
+      '_A picture was made here._',
+      'Two of them.\n\n_2 pictures were made here._',
+      'It rains.\n\nSources:\n- [The wet news](<https://example.com/a?b=%3Cc%3E>)\n- [https://example.org/](<https://example.org/>)',
+    ]);
+  });
+
+  it('makes no link of a chat whose reader would get only a part of it', async () => {
+    const many = (n) => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'Message ' + (i + 1) }));
+    const { url } = await ChatShare.link(chat, many(400));
+    expect((await ChatShare.decode(url.split('#/shared/')[1])).messages.at(-1).text).toBe('Message 400');
+    expect(await ChatShare.link(chat, many(401))).toEqual({ error: 'too-long' });
+    const long = await ChatShare.link(chat, [{ role: 'user', text: 'x'.repeat(200000) }]);
+    expect((await ChatShare.decode(long.url.split('#/shared/')[1])).messages[0].text).toHaveLength(200000);
+    expect(await ChatShare.link(chat, [{ role: 'user', text: 'x'.repeat(200001) }])).toEqual({ error: 'too-long' });
   });
 
   it('reads a link back as it was made, and a broken one as nothing', async () => {
@@ -94,7 +121,10 @@ describe('SharedChatView', () => {
     expect(el.querySelector('.nc-msg-user .sr-only').textContent).toBe('They said: ');
     expect(el.querySelector('img')).toBeNull();
     expect(el.querySelector('#nc-input')).toBeNull();
+    // Pressed twice, as on a double-click, it is still one copy.
     el.querySelector('[data-act="continue"]').click();
+    el.querySelector('[data-act="continue"]').click();
+    expect(ChatStore.chats()).toHaveLength(1);
     const [mine] = ChatStore.chats();
     expect(mine.title).toBe('<b>Plan</b>');
     expect(ChatStore.messages(mine.id).map(m => m.role + ':' + m.text)).toEqual(['user:<img src=x onerror=alert(1)>', 'assistant:Fine']);

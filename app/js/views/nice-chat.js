@@ -739,8 +739,9 @@ const NiceChatView = (() => {
     const now = _speaking = { id, wait: '', heard: false };
     // A voice made on this device is fetched the first time it is wanted,
     // which takes a while: the button says so, and how far along it is.
+    // For a language it cannot say it is not fetched: the device's own is used.
     if (typeof CoreVoice !== 'undefined' && CoreVoice.canSpeak() && CoreVoice.isLocal && CoreVoice.isLocal()
-      && typeof LocalVoice !== 'undefined' && LocalVoice.loaded && !LocalVoice.loaded()) {
+      && typeof LocalVoice !== 'undefined' && LocalVoice.loaded && !LocalVoice.loaded() && !(LocalVoice.tongue && LocalVoice.tongue(text))) {
       const wait = (pct) => {
         if (_speaking !== now || now.heard) return;
         const says = `Getting the voice ready… ${Math.round(pct)}%`;
@@ -775,6 +776,7 @@ const NiceChatView = (() => {
           if ((failed === 'unavailable' || failed === 'signed-out' || failed === 'credit' || (failed === 'cut' && !now.heard)) && browser()) { _paintReading(); return; }
           if (failed === 'cut') _tell('The voice stopped early', 'Press Read aloud to hear it again.');
           if (failed === 'blocked') _tell('The browser kept it quiet', 'Press Read aloud again to hear it.');
+          if (failed === 'language') _tell('No voice for this language', 'This device has none that can read it aloud.');
           done();
         },
       });
@@ -1122,14 +1124,14 @@ const NiceChatView = (() => {
       const files = (m.files || []).length
         ? `<div class="nc-msg-files">${m.files.map(f => `<span class="nc-file">${_fileIcon(f.kind)}<span class="nc-file-name">${_esc(f.name)}</span></span>`).join('')}</div>`
         : '';
-      const bubble = m.text ? `<div class="nc-bubble">${_esc(m.text)}</div>` : '';
+      const bubble = m.text ? `<div class="nc-bubble" dir="auto">${_esc(m.text)}</div>` : '';
       // Written by the conductor, not typed here: it says so.
       if (m.from === 'conductor' && typeof Conductor !== 'undefined') {
         return `<div class="nc-msg nc-msg-user nc-msg-conductor" data-id="${_attr(m.id)}"><div class="nc-from">${Utils.icon('sparkle', 'icon-xs')}<span>${_esc(Conductor.name())} asked</span></div>${bubble}</div>`;
       }
       if (!pane && _editing && _editing.chatId === chat.id && _editing.id === m.id) {
         return `<div class="nc-msg nc-msg-user nc-msg-editing" data-id="${_attr(m.id)}">${files}
-          <textarea class="nc-edit-text" aria-label="Edit your message" rows="3">${_esc(_editing.text)}</textarea>
+          <textarea class="nc-edit-text" dir="auto" aria-label="Edit your message" rows="3">${_esc(_editing.text)}</textarea>
           <div class="nc-edit-acts"><button type="button" class="btn btn-sm" data-act="edit-cancel">Cancel</button><button type="button" class="btn btn-sm btn-primary" data-act="edit-send">Send</button></div>
         </div>`;
       }
@@ -1149,17 +1151,17 @@ const NiceChatView = (() => {
     const steps = shown.length ? `<ul class="nc-steps" aria-label="What it looked at">${shown.map(_stepHTML).join('')}</ul>` : '';
     const retry = pane ? '' : `<button type="button" class="nc-retry" data-act="retry" data-id="${_attr(m.id)}">Retry</button>`;
     let body;
-    if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live">${_md(_liveText(m.id))}</div>`;
+    if (m.status === 'pending' && _liveText(m.id)) body = `<div class="nc-md is-live" dir="auto">${_md(_liveText(m.id))}</div>`;
     else if (m.status === 'pending') body = `<p class="nc-working"><span class="status-dot dot-a" aria-hidden="true"></span>Thinking…</p>`;
     else if (m.status === 'stopped') {
       // Stopped by the user, or (cut) by a connection that broke part-way.
       body = String(m.text || '').trim()
-        ? `<div class="nc-md">${_md(m.text)}</div><p class="nc-note nc-stopped">${m.cut ? _esc(BROKE_NOTE) : 'Stopped'}</p>${retry}`
+        ? `<div class="nc-md" dir="auto">${_md(m.text)}</div><p class="nc-note nc-stopped">${m.cut ? _esc(BROKE_NOTE) : 'Stopped'}</p>${retry}`
         : `<p class="nc-note">${m.cut ? _esc(BROKE_NOTE) : 'Stopped.'}</p>${retry}`;
     }
     else if (m.status === 'error') body = `<p class="nc-note"><span class="status-dot dot-r" aria-hidden="true"></span>${_esc(m.text || 'Something went wrong.')}</p>${retry}`;
-    else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md">${_md(m.text)}</div>` : ''}`;
-    else body = `<div class="nc-md">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
+    else if ((m.images || []).length) body = `${_imagesHTML(m)}${String(m.text || '').trim() ? `<div class="nc-md" dir="auto">${_md(m.text)}</div>` : ''}`;
+    else body = `<div class="nc-md" dir="auto">${_codeActs(_md(m.text), m, pane)}</div>${_searchHTML(m)}`;
     // Read aloud, under a finished reply in words.
     const done = !m.status || m.status === 'stopped';
     const read = done && String(m.text || '').trim() && _canRead() ? _readActHTML(m) : '';
@@ -1918,7 +1920,7 @@ const NiceChatView = (() => {
       <form class="nc-prompt${_draftText(_place()) || (_files[_place()] || []).length ? ' is-open' : ''}" id="nc-prompt" autocomplete="off">
         <div class="nc-files" id="nc-files">${_filesHTML()}</div>
         <label class="sr-only" for="nc-input">Message</label>
-        <textarea class="nc-input" id="nc-input" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
+        <textarea class="nc-input" id="nc-input" dir="auto" rows="1" placeholder="${_attr(where)}">${_esc(_draftText(_place()))}</textarea>
         <div class="nc-toolbar">
           <input type="file" id="nc-file" multiple hidden>
           <button type="button" class="nc-btn nc-more" id="nc-more" aria-haspopup="true" aria-expanded="false" aria-controls="nc-menu" aria-label="Add files and tools" title="Add files and tools">${Utils.icon('plus', 'icon-sm')}</button>
@@ -2995,17 +2997,15 @@ const NiceChatView = (() => {
       const text = [m.text, named].filter(Boolean).join('\n\n') + pages;
       out.push({ role: m.role, content: sending.length ? AttachmentUtils.buildUserContent(text, sending) : text });
     }
-    // A user turn whose reply failed or stopped leaves two user turns in a
-    // row; providers want them to alternate, so the earlier ones merge.
+    // A user turn with no reply yet (another tab is on it) leaves two user
+    // turns in a row; providers want them to alternate, so they merge. One
+    // with files stays a turn of its own: a question goes as plain text.
     const merged = [];
-    const parts = (c) => Array.isArray(c) ? c : [{ type: 'text', text: c }];
     out.forEach(m => {
       const last = merged[merged.length - 1];
-      if (last && last.role === m.role) {
-        last.content = typeof last.content === 'string' && typeof m.content === 'string'
-          ? last.content + '\n\n' + m.content
-          : [...parts(last.content), ...parts(m.content)];
-      } else merged.push({ ...m });
+      if (!last || last.role !== m.role) merged.push({ ...m });
+      else if (typeof last.content === 'string' && typeof m.content === 'string') last.content += '\n\n' + m.content;
+      else merged.push({ role: 'assistant', content: '[This message has no reply yet.]' }, { ...m });
     });
     return merged;
   }
@@ -4415,11 +4415,10 @@ const NiceChatView = (() => {
       if (m.status === 'pending') continue;
       const who = m.role === 'user' ? 'You' : _label(m.model || _chatModel(chat));
       const files = (m.files || []).map(f => f.name).join(', ');
-      const said = String(m.text || '').trim();
+      const said = [String(m.text || '').trim(), ChatShare.extras(m)].filter(Boolean).join('\n\n');
       const ended = m.cut ? `_${BROKE_NOTE}_` : '_Stopped._';
       const body = m.status === 'stopped' ? (said ? said + '\n\n' + ended : ended) : said;
-      const sources = (m.sources || []).map(c => `- [${(c.title || c.url).replace(/[[\]]/g, '')}](<${c.url.replace(/[<>]/g, encodeURIComponent)}>)`).join('\n');
-      out.push(`**${who}:**${files ? ` _(${files})_` : ''}\n\n${body}${sources ? `\n\nSources:\n${sources}` : ''}`);
+      out.push(`**${who}:**${files ? ` _(${files})_` : ''}\n\n${body}`);
     }
     return out.join('\n\n');
   }

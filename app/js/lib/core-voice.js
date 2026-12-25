@@ -11,7 +11,8 @@
    'speaking' and reads the clip's level. What comes after (listening
    again, idle) is the caller's: pass onEnd, which fires on a natural end,
    an error, a refusal and an explicit stop() alike. onError(reason) says
-   why nothing played: 'credit', 'signed-out', 'blocked' or 'unavailable'.
+   why nothing played: 'credit', 'signed-out', 'blocked', 'unavailable', or
+   'language' (LocalVoice: no voice on the device speaks it).
 
    A theme whose voice is made on the device (provider 'phonon') is
    spoken by LocalVoice, with the same hooks and nothing sent anywhere.

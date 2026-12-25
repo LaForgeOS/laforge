@@ -5740,7 +5740,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 .monitor-table-wrap { overflow-x:auto; margin:10px 0; }
 .monitor-table { border-collapse:collapse; font-size:.92em; line-height:var(--lh-snug); }
 /* Words stay whole in a cell (the reply around it breaks anywhere): a table too wide for its column scrolls. */
-.monitor-table :is(th, td) { padding:6px 10px; border:1px solid var(--border); text-align:left; vertical-align:top; overflow-wrap:normal; word-break:normal; }
+.monitor-table :is(th, td) { padding:6px 10px; border:1px solid var(--border); text-align:start; vertical-align:top; overflow-wrap:normal; word-break:normal; }
 .monitor-table :is(th, .monitor-inline-code) { white-space:nowrap; }
 .monitor-table th { font-weight:var(--fw-medium); background:var(--bg-alt, var(--surface)); }
 .monitor-table .monitor-td-center { text-align:center; }
@@ -5756,8 +5756,12 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
   background:var(--bg-alt); border:1px solid var(--border); border-radius:3px;
   padding:1px 5px; font-family:var(--font-b); font-size:.82em;
 }
+/* Arabic and Hebrew: a message follows its own writing (dir="auto"), a
+   paragraph the one it is in, and code always reads from the left. */
+:is(.code-msg-assistant, .nc-md) p { unicode-bidi:plaintext; }
+:is(.code-msg-assistant, .nc-md) :is(pre, .monitor-inline-code) { direction:ltr; unicode-bidi:isolate; }
 /* A quote in a reply (a model quoting another's words). */
-.monitor-quote { margin:6px 0; padding:2px 0 2px 12px; border-left:3px solid var(--border); color:var(--text-muted); }
+.monitor-quote { margin:6px 0; padding-block:2px; padding-inline-start:12px; border-inline-start:3px solid var(--border); color:var(--text-muted); }
 li > .monitor-quote { margin:4px 0 2px; }
 .nc-md > p:empty, .monitor-quote > p:empty { display:none; }
 .monitor-quote > :is(p, ul, ol, pre, .nc-code, .monitor-table-wrap):not(:first-child) { margin-top:.6em; }
@@ -12349,7 +12353,7 @@ body.preview-active .nice-ai {
 .code-thread-empty { margin:auto; max-width:360px; text-align:center; color:var(--text-muted); font-size:var(--text-sm); line-height:var(--lh-base); }
 .code-msg { max-width:760px; color:var(--text); font-size:var(--text-base); line-height:var(--lh-base); overflow-wrap:anywhere; }
 .code-msg pre { overflow-x:auto; }
-.code-msg :is(ol, ul) { padding-left:1.5em; }
+.code-msg :is(ol, ul) { padding-inline-start:1.5em; }
 .code-msg-user {
   align-self:flex-end; max-width:80%; padding:10px 14px; border-radius:calc(var(--radius) * 1.2);
   background:var(--surface); white-space:pre-wrap;
@@ -13217,7 +13221,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-md > :first-child { margin-top:0; }
 .nc-md > :last-child { margin-bottom:0; }
 .nc-md pre { overflow-x:auto; }
-.nc-md :is(ol, ul) { padding-left:1.5em; }
+.nc-md :is(ol, ul) { padding-inline-start:1.5em; }
 .nc-working, .nc-note { display:flex; align-items:center; gap:8px; margin:0; color:var(--text-muted); font-size:var(--text-sm); text-wrap:balance; }
 /* Under the text a reply had when it was stopped. */
 .nc-stopped { margin-top:var(--space-sm); font-size:var(--text-xs); }
@@ -13533,7 +13537,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
 .nc-sources-label:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .nc-sources[open] > .nc-sources-label { margin-bottom:4px; }
 /* The pixel font's numbers are wide: room for them left of the list. */
-:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc :is(.nc-md, .nc-sources) ol { padding-left:3em; }
+:is([data-font="pixel"], [data-theme="16bit"]:where(:not([data-font="picked"]))) .nc :is(.nc-md, .nc-sources) ol { padding-inline-start:3em; }
 .nc-sources-list { margin:0; padding-left:1.5em; display:flex; flex-direction:column; gap:2px; color:var(--text-muted); font-size:var(--text-xs); line-height:var(--lh-snug); }
 .nc-sources-list li { min-width:0; overflow-wrap:anywhere; }
 .nc .nc-sources-list a { color:var(--link, var(--text)); }
@@ -13618,7 +13622,7 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   /* The answer: room between its parts, and, in NICE's own conversation,
      another model's words in full ink. */
   .nc-thread .nc-md > * + * { margin-top:.9em; }
-  .nc-thread .nc-md :is(ul, ol) { padding-left:1.25em; }
+  .nc-thread .nc-md :is(ul, ol) { padding-inline-start:1.25em; }
   .nc-thread .nc-md li + li { margin-top:.45em; }
   .nc-conductor .nc-thread .monitor-quote { margin-inline:0; padding:0; border:0; color:var(--text); }
   .nc-thread .nc-md > p:empty:first-child + .monitor-quote { margin-top:0; }

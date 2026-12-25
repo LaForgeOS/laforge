@@ -451,6 +451,8 @@ describe('VoiceView, when a turn goes wrong', () => {
     expect(status().classList.contains('is-problem')).toBe(true);
     fail('busy');
     expect(status().textContent).toMatch(/already on its way/);
+    fail('voice-language');
+    expect(status().textContent).toBe('This device has no voice for that language. The reply is on screen.');
   });
 
   // It asked to hear it again whatever had happened: with no connection, a

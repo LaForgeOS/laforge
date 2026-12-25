@@ -6,6 +6,8 @@
  *   - onStart fires at the first sound and onEnd once the last has played,
  *   - stop() ends it at once, and a failure says so; either way onEnd fires once,
  *   - a theme with provider 'phonon' is spoken here and nothing goes to a server,
+ *   - writing the model cannot spell is said by the device's own voice for
+ *     that language, or not at all, and said so,
  *   - a character's voice is shaped from the catalog: played lower or higher
  *     (pitch) and through a machine's sheen (fx), and Delamain's is one.
  */
@@ -152,6 +154,103 @@ describe('LocalVoice.speak', () => {
     await LocalVoice.speak('   ', {}, { onEnd, onError });
     expect(onError).toHaveBeenCalledTimes(2);
     expect(onEnd).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('LocalVoice, writing the model cannot spell', () => {
+  // As a Mac's browser lists them: novelty voices first, then a language's own.
+  const mac = [
+    { name: 'Eddy (Japanese (Japan))', lang: 'ja-JP', localService: true }, { name: 'Google 日本語', lang: 'ja-JP', localService: false }, { name: 'Kyoko', lang: 'ja-JP', localService: true },
+    { name: 'Eddy (Chinese (Taiwan))', lang: 'zh-TW', localService: true }, { name: 'Meijia', lang: 'zh-TW', localService: true }, { name: 'Tingting', lang: 'zh-CN', localService: true },
+    { name: 'Lesya', lang: 'uk_UA', localService: true }, { name: 'Milena', lang: 'ru-RU', localService: true }, { name: 'Majed', lang: 'ar-001', localService: true },
+  ];
+  let voices, said, synth;
+  beforeEach(() => {
+    voices = mac; said = [];
+    synth = window.speechSynthesis = Object.assign(new EventTarget(), { getVoices: () => voices, speak: (u) => said.push(u), cancel: vi.fn() });
+    globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  });
+  afterEach(() => { LocalVoice.stop(); delete window.speechSynthesis; delete globalThis.SpeechSynthesisUtterance; vi.unstubAllGlobals(); vi.useRealTimers(); });
+  const hooks = () => { const told = []; return { told, onStart: () => told.push('start'), onError: (why) => told.push(why), onEnd: () => told.push('end') }; };
+
+  it('knows which language a text is in by its letters, the user\'s own first where two share them', () => {
+    for (const [text, lang] of [
+      ['Good afternoon. 你好 means hello.', ''], ['Très bien, à bientôt !', ''], ['12:30, 45 %', ''], ['', ''],
+      ['こんにちは。明日の天気は晴れです。', 'ja'], ['東京都庁舎 展望室 入場無料 ご案内', 'ja'], ['今天天气很好，我们去公园吧。', 'zh-CN'], ['오늘 날씨가 좋네요.', 'ko'],
+      ['Сегодня хорошая погода.', 'ru'], ['مرحبا، كيف حالك؟', 'ar'], ['आज मौसम अच्छा है।', 'hi'], ['Καλημέρα σας.', 'el'], ['שלום, מה שלומך?', 'he'], ['สวัสดีครับ', 'th'], ['ខ្ញុំសុខសប្បាយទេ។', 'km'],
+    ]) expect(LocalVoice.tongue(text), text).toBe(lang);
+    vi.stubGlobal('navigator', { languages: ['en-US', 'uk-UA', 'zh-TW'] });
+    expect(LocalVoice.tongue('Сьогодні гарна погода.')).toBe('uk-UA');
+    expect(LocalVoice.tongue('今天天氣很好。')).toBe('zh-TW');
+    expect(LocalVoice.tongue('こんにちは。')).toBe('ja');
+  });
+
+  it('is said by the device\'s own voice for the language, with nothing made or fetched', async () => {
+    const h = hooks();
+    LocalVoice.speak('こんにちは。明日の天気は晴れです。', { voice: 'Harper', speed: 1.1 }, h);
+    await flush();
+    expect(said.map(u => [u.text, u.voice.name, u.lang])).toEqual([['こんにちは。明日の天気は晴れです。', 'Kyoko', 'ja-JP']]);
+    expect([loads, tts.calls.length]).toEqual([0, 0]);
+    expect(LocalVoice.byDevice()).toBe(true);
+    said[0].onstart();
+    expect(LocalVoice.isSpeaking()).toBe(true);
+    said[0].onend();
+    expect(h.told).toEqual(['start', 'end']);
+    expect([LocalVoice.isSpeaking(), LocalVoice.byDevice()]).toEqual([false, false]);
+
+    // An Android phone writes a language its own way.
+    vi.stubGlobal('navigator', { languages: ['uk-UA'] });
+    LocalVoice.speak('Сьогодні гарна погода.', {}, hooks());
+    await flush();
+    expect(said.at(-1).voice.name).toBe('Lesya');
+
+    // English with a word of it is the model's still.
+    LocalVoice.speak('Good afternoon. 你好 means hello.', { voice: 'Harper' }, hooks());
+    await flush();
+    expect(tts.calls.map(c => c.voice)).toEqual(['Harper']);
+    expect(said).toHaveLength(2);
+  });
+
+  it('stops at once, and waits for the list of voices where it comes late', async () => {
+    voices = [];
+    const h = hooks();
+    LocalVoice.speak('Привет.', {}, h);
+    await flush();
+    expect(said).toEqual([]);
+    voices = mac;
+    synth.dispatchEvent(new Event('voiceschanged'));
+    await flush();
+    expect(said.map(u => u.voice.name)).toEqual(['Milena']);
+    said[0].onstart();
+    synth.cancel.mockClear();
+    LocalVoice.stop();
+    expect(synth.cancel).toHaveBeenCalledTimes(1);
+    said[0].onerror({ error: 'canceled' });
+    expect(h.told).toEqual(['start', 'end']);
+  });
+
+  it('says so where the device has no voice for it, or its voice never starts', async () => {
+    voices = mac.filter(v => !/^ja/.test(v.lang) || !v.localService);
+    const none = hooks();
+    LocalVoice.speak('こんにちは。', {}, none);
+    await flush();
+    expect(none.told).toEqual(['language', 'end']);
+    expect([said.length, loads]).toEqual([0, 0]);
+
+    vi.useFakeTimers();
+    voices = mac;
+    const never = hooks();
+    LocalVoice.speak('こんにちは。', {}, never);
+    await flush();
+    expect(said).toHaveLength(1);
+    vi.advanceTimersByTime(6000);
+    expect(never.told).toEqual(['language', 'end']);
+
+    delete window.speechSynthesis;
+    const nothing = hooks();
+    LocalVoice.speak('こんにちは。', {}, nothing);
+    await flush();
+    expect(nothing.told).toEqual(['language', 'end']);
   });
 });
 
