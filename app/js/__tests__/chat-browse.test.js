@@ -153,6 +153,26 @@ describe('BrowserTools.fetchPage', () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(said).toBe('The page took too long to load.');
   });
+
+  // The panel showed the server's answer as it came: 'Browser proxy error
+  // (500): {"error":"Fetch failed"}', or a page of HTML.
+  it('says why a page could not be read in words, not in code', async () => {
+    const said = async (status, body) => {
+      globalThis.fetch = vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
+      return window.BrowserTools.fetchPage('https://p.test/' + Math.random()).then(() => null, (e) => e.message);
+    };
+    expect(await said(500, { error: 'error sending request for url (https://p.test/): client error (Connect): dns error' })).toBe('The site did not answer.');
+    expect(await said(500, { error: 'The signal has been aborted' })).toBe('The page took too long to load.');
+    expect(await said(502, '<html><body>502 Bad Gateway</body></html>')).toBe('The site did not answer.');
+    expect(await said(401, { error: 'Unauthorized' })).toBe('Sign in again to read pages.');
+    expect(await said(200, { url: 'https://p.test/a.pdf', text: '', error: 'Unsupported content-type: application/pdf; charset=binary' })).toBe('It is a file (application/pdf), not a page.');
+    expect(await said(200, '<html>')).toBe('The site did not answer.');
+    // What the server says for people stays as it said it.
+    expect(await said(400, { error: 'Too many redirects' })).toBe('Too many redirects');
+    expect(await said(403, { error: 'Enter your sign-in code to go on.' })).toBe('Enter your sign-in code to go on.');
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    await expect(window.BrowserTools.fetchPage('https://p.test/')).rejects.toThrow("Couldn't reach La Forge. Check your connection and try again.");
+  });
 });
 
 describe('BrowserTools.search', () => {
