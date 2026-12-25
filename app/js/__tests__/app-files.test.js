@@ -35,6 +35,16 @@ describe('files the app points to exist', () => {
   });
 });
 
+describe('the installed app\'s shortcuts', () => {
+  it('call a page what the app\'s own menu calls it', () => {
+    const { shortcuts } = JSON.parse(readFileSync(join(APP, 'manifest.json'), 'utf8'));
+    const page = new DOMParser().parseFromString(readFileSync(join(APP, 'index.html'), 'utf8'), 'text/html');
+    const inMenu = shortcuts.map(s => [s, page.querySelector(`.side-popover-item[href="${s.url.replace('/app/', '')}"]`)]).filter(([, a]) => a);
+    expect(inMenu.length).toBeGreaterThan(0);
+    for (const [s, a] of inMenu) expect([s.name, s.short_name]).toEqual([a.textContent.trim(), a.textContent.trim()]);
+  });
+});
+
 // On a first visit nothing is kept yet: a dropped connection left the bare
 // page, dark and empty, with nothing on it that said why.
 describe('the page, when the app\'s script does not arrive', () => {
