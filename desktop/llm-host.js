@@ -1156,7 +1156,17 @@ async function _plainChat(fetchFn, p, auth, model, body) {
   if (_toolsOnResponses(p, model, body)) {
     return _responsesReply(await _request(fetchFn, p.base + '/responses', { ...auth, body: _responsesBody(p, model, body) }), p, model);
   }
-  return _openaiReply(await _request(fetchFn, p.base + '/chat/completions', { ...auth, body: _openaiBody(p, model, body) }), p, model);
+  const req = _openaiBody(p, model, body);
+  const ask = () => _request(fetchFn, p.base + '/chat/completions', { ...auth, body: req });
+  let reply;
+  try { reply = await ask(); } catch (e) {
+    // DeepSeek refuses a conversation with turns it has no reasoning for, as
+    // another model's, while it thinks. So it does without.
+    if (p.id !== 'deepseek' || e.status !== 400 || !/reasoning_content/.test(e.message)) throw e;
+    req.thinking = { type: 'disabled' };
+    reply = await ask();
+  }
+  return _openaiReply(reply, p, model);
 }
 
 /* ── Streaming ─────────────────────────────────────────────────────── */
