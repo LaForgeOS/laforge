@@ -16,6 +16,7 @@ const mocks = installViewMocks();
 loadModule('lib/markdown.js');
 loadModule('lib/chat-store.js');
 loadModule('lib/chat-share.js');
+loadModule('lib/chat-image.js');
 loadModule('views/shared-chat.js');
 
 const chat = { title: 'Launch plan' };
@@ -144,7 +145,7 @@ describe('SharedChatView', () => {
 
   it('draws the pictures, the sources and the end of a reply as a chat does', async () => {
     const data = await ChatShare.encode(chat, [
-      { role: 'assistant', text: '', images: [{ name: 'fox.png' }] },
+      { role: 'assistant', text: '', model: ChatImage.MODEL, images: [{ name: 'fox.png' }] },
       { role: 'assistant', text: 'It rains.', sources: [{ url: 'https://example.com/wet_(news)?q=a)b', title: 'The [wet] news' }] },
       { role: 'assistant', text: 'Half a li', status: 'stopped', cut: true },
       { role: 'assistant', text: 'Busy. Try again.', status: 'error' },
@@ -153,6 +154,7 @@ describe('SharedChatView', () => {
     await SharedChatView.render(el, { data });
     expect([...el.querySelectorAll('.nc-md')].map(n => n.textContent)).toEqual(['A picture was made here.', 'It rains.Sources:The wet news', 'Half a liThe reply was cut off before it finished.', 'This reply failed.']);
     expect([...el.querySelectorAll('.nc-md a')].map(a => a.href)).toEqual(['https://example.com/wet_%28news%29?q=a%29b']);
+    expect(el.querySelector('.nc-who').textContent).toBe('Gemini 2.5 Flash Image');
     SharedChatView.destroy();
   });
 

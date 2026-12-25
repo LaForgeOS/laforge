@@ -11,7 +11,7 @@ const SharedChatView = (() => {
   let _seq = 0;
 
   const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const _label = (id) => (typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id) || 'Model';
+  const _label = (id) => (typeof ChatImage !== 'undefined' && id === ChatImage.MODEL ? ChatImage.LABEL : typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(id) : id) || 'Model';
   const _md = (t) => (typeof Markdown !== 'undefined' && Markdown.render ? Markdown.render(t) : `<p>${_esc(t)}</p>`);
 
   function _msgHTML(m) {
