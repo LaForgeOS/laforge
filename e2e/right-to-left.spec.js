@@ -54,4 +54,6 @@ test('a chat in Arabic is laid out from the right, and one in English from the l
   await expect(page.locator('#nc-input')).toHaveCSS('direction', 'rtl');
   await page.fill('#nc-input', 'Thank you');
   await expect(page.locator('#nc-input')).toHaveCSS('direction', 'ltr');
+  // Worked out for the box as one: line by line, a very long message lags.
+  await expect(page.locator('#nc-input')).toHaveCSS('unicode-bidi', 'isolate');
 });
