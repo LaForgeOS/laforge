@@ -726,7 +726,7 @@ describe('opened by its address, before the account is known', () => {
 
   it('waits for the account, then for Start, in place of asking someone signed in to sign in', async () => {
     await open();
-    expect([status(), start().hidden]).toEqual(['', true]);
+    expect([status(), start().hidden]).toEqual(['Loading…', true]);
     State.set('user', { id: 'u1', email: 'ben@test.com' });
     expect([status(), start().hidden, el.querySelector('.voice-view').dataset.state]).toEqual(['', false, 'ready']);
     // Nobody pressed anything yet: the microphone is off.

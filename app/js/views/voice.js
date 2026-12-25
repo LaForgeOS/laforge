@@ -206,7 +206,8 @@ const VoiceView = (() => {
     // follow the account: this may be drawn before it is known, and one that
     // can't be checked offline stays in after all.
     function offer(user) {
-      if (_run !== run || (user === undefined && Utils.hasAuthSession())) return;
+      if (_run !== run) return;
+      if (user === undefined && Utils.hasAuthSession()) { _say('Loading…'); return; }
       _say(user ? '' : ERRORS['signed-out']);
       _showStart(true);
       _mark(user ? 'ready' : 'off');
