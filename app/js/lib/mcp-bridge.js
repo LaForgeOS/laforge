@@ -169,6 +169,8 @@ const McpBridge = (() => {
                 input: { type: 'object', description: 'Tool-specific input parameters' },
               },
             },
+            // Whether it asks first: by its name and by what its server says of it.
+            sideEffect: ToolRegistry.isSideEffect(toolId, def.annotations),
             // A tool whose own schema has a parameter called "input" takes
             // its arguments as they come; see _createExecutor.
             execute: _createExecutor(conn.id, toolName, !!(def.inputSchema && def.inputSchema.properties && Object.prototype.hasOwnProperty.call(def.inputSchema.properties, 'input'))),
@@ -244,7 +246,7 @@ const McpBridge = (() => {
     if (data?.tools && Array.isArray(connections) && connections.some(c => c.id === connectionId)) {
       const toolDefs = {};
       data.tools.forEach(t => {
-        toolDefs[t.name] = { description: t.description || '', inputSchema: t.inputSchema || {} };
+        toolDefs[t.name] = { description: t.description || '', inputSchema: t.inputSchema || {}, ...(t.annotations ? { annotations: t.annotations } : {}) };
       });
       const updated = connections.map(c => c.id === connectionId
         ? { ...c, available_tools: data.tools.map(t => t.name), tool_definitions: toolDefs, status: 'connected' }

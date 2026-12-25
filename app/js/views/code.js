@@ -991,17 +991,6 @@ ${_esc(_draft)}</textarea>
     const input = _el.querySelector('#code-input');
     if (input) input.focus();
   }
-  // A photo is read without the place it was taken.
-  async function _readFile(file, asText) {
-    const from = asText ? file : await AttachmentUtils.withoutPlace(file);
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-      if (asText) r.readAsText(from); else r.readAsDataURL(from);
-    });
-  }
-
   // Files the user picked, dropped or pasted: images and text files. Code
   // keeps each turn in the conversation it sends with every step, where
   // only images are trimmed as it grows (AgentExecutor), so a PDF or a
@@ -1009,30 +998,26 @@ ${_esc(_draft)}</textarea>
   // place at once, before it is read, so the count holds across quick
   // drops; one removed, or left behind by a folder change, while it reads
   // is dropped.
-  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
   async function _addFiles(list) {
     const max = AttachmentUtils.MAX_COUNT;
     const reads = [];
     for (const file of list) {
       if (_attach.length >= max) { _addMsg({ role: 'note', temp: true, text: `Up to ${max} files go with a message. Send these first, or remove one to add another.` }); break; }
       const kind = AttachmentUtils.classify(file);
-      // An image of a kind every provider reads. Another kind (SVG, HEIC)
-      // would stay in the kept turns and fail each later call.
-      const ok = kind === 'text' || (kind === 'image' && IMAGE_TYPES.includes(String(file.type).toLowerCase()));
-      if (!ok) { _addMsg({ role: 'note', temp: true, text: `${file.name} can't go with a message in Code. PNG, JPEG, WebP and GIF images and text files can.` }); continue; }
+      if (kind !== 'text' && kind !== 'image') { _addMsg({ role: 'note', temp: true, text: `${file.name} can't go with a message in Code. Images and text files can.` }); continue; }
       const cap = AttachmentUtils.maxBytes(kind);
       if (file.size > cap) { _addMsg({ role: 'note', temp: true, text: `${file.name} is too large. Files like this can be up to ${Math.round(cap / 1048576)} MB.` }); continue; }
       const f = { id: 'a' + (++_attachSeq), kind, name: file.name || (kind === 'image' ? 'Pasted image' : 'File'), reading: true };
       _attach.push(f);
-      reads.push(_readFile(file, kind === 'text').then((data) => {
-        if (kind === 'text') f.text = data; else f.dataUrl = data;
+      reads.push(AttachmentUtils.read(file).then(({ name, ...data }) => {
+        Object.assign(f, data, name && { name });
         delete f.reading;
       }, () => {
         // Said only of a file still wanted: not of one removed, or left
         // behind by a folder change, while it was read.
         const wanted = _attach.includes(f);
         _attach = _attach.filter(x => x !== f);
-        if (wanted) _addMsg({ role: 'note', temp: true, text: `${f.name} could not be read. Try adding it again.` });
+        if (wanted) _addMsg({ role: 'note', temp: true, text: `${f.name} could not be read. ${AttachmentUtils.unreadHint(file)}` });
       }).then(() => _paintAttach()));
     }
     _paintAttach();

@@ -240,6 +240,22 @@ describe('ToolRegistry', () => {
       }
     });
 
+    it('counts a connector tool as a write unless its name or its server says it only reads', () => {
+      const writes = (name, hints) => ToolRegistry.isSideEffect('mcp:x:' + name, hints);
+      for (const name of ['manage_crm_objects', 'd1_database_query', 'transitionJiraIssue', 'finalize_invoice', 'change_item_column_values',
+        'request_copilot_review', 'pause_project', 'label_message', 'toggle_list_visibility']) {
+        expect(writes(name), name).toBe(true);
+      }
+      expect(writes('board_insights')).toBe(true);
+      expect(writes('board_insights', { readOnlyHint: true })).toBe(false);
+      expect(writes('list_things', { readOnlyHint: false })).toBe(true);
+      expect(writes('list_things', { destructiveHint: true })).toBe(true);
+      // A name that says it writes is believed over a server that says it doesn't.
+      expect(writes('delete_things', { readOnlyHint: true })).toBe(true);
+      // La Forge's own tools are known, whatever their names.
+      expect(ToolRegistry.isSideEffect('calculator')).toBe(false);
+    });
+
     it('defaults surfaces to agent-only when omitted', () => {
       ToolRegistry.register({ id: 'surf-default', name: 'Surf Default', execute: async () => 'ok' });
       expect(ToolRegistry.get('surf-default').surfaces).toEqual(['agent']);

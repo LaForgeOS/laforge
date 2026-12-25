@@ -27,14 +27,15 @@ const ContextMeter = (() => {
      provider reported its input, `after` being that reply and anything
      since, as messages; draft: the new user message. A reported figure
      counts only for the model now picked (another counts differently);
-     otherwise the whole conversation is estimated. */
-  function measure({ model, history = [], reported = null, draft = null }) {
+     otherwise the whole conversation is estimated. left: the start of the
+     conversation stays behind, for want of room. */
+  function measure({ model, history = [], reported = null, draft = null, left = false }) {
     const window = windowFor(model);
     if (!window) return null;
     const exact = !!(reported && reported.inputTokens > 0 && reported.model === model);
     const rest = exact ? (reported.after || []) : history;
     const used = (exact ? reported.inputTokens : 0) + _est([...rest, ...(draft ? [draft] : [])]);
-    return { used, window, ratio: used / window, exact };
+    return { used, window, ratio: used / window, exact, ...(left ? { left } : {}) };
   }
 
   /** 'ok', 'busy' (past 80%) or 'stop' (past 95%). */
@@ -50,10 +51,10 @@ const ContextMeter = (() => {
     return String(Math.round(n));
   }
 
-  /** "79% full", or "under 1% full". */
+  /** "79% full", or "under 1% full", and whether older messages stay behind. */
   function full(m) {
     const pct = Math.min(999, Math.round(m.ratio * 100));
-    return `${pct < 1 ? 'under 1' : pct}% full`;
+    return `${pct < 1 ? 'under 1' : pct}% full${m.left ? ', older messages left out' : ''}`;
   }
 
   /** "Context 79% full · 375k of 475k tokens", "about" when estimated: the

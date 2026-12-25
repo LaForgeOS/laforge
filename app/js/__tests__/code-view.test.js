@@ -4253,11 +4253,18 @@ describe('CodeView attachments', () => {
   it('says why a file can\'t go: its type, its size, or too many', async () => {
     const { el } = await ready();
     await pick(el, [file('app.exe', 'application/x-msdownload')]);
-    expect(lastNote(el)).toBe('app.exe can\'t go with a message in Code. PNG, JPEG, WebP and GIF images and text files can.');
-    // An image the providers don't all read would fail every later call from the kept turns.
-    await pick(el, [file('logo.svg', 'image/svg+xml'), file('photo.heic', 'image/heic')]);
+    expect(lastNote(el)).toBe('app.exe can\'t go with a message in Code. Images and text files can.');
+    // An image the providers don't all read would fail every later call from
+    // the kept turns: it goes drawn as one they do, or not at all.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage() {} });
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+    await pick(el, [file('logo.svg', 'image/svg+xml')]);
+    expect(names(el)).toEqual(['logo.png']);
+    el.querySelector('#code-files [data-unattach]').click();
+    vi.spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValueOnce(new Error('EncodingError'));
+    await pick(el, [file('photo.heic', 'image/heic')]);
     expect(names(el)).toEqual([]);
-    expect(lastNote(el)).toContain('photo.heic can\'t go with a message in Code');
+    expect(lastNote(el)).toBe('photo.heic could not be read. Save it as a PNG or JPEG and add that.');
     await pick(el, [file('a.webp', 'image/webp'), file('b.gif', 'image/gif'), file('c.jpg', 'image/jpeg')]);
     expect(names(el)).toEqual(['a.webp', 'b.gif', 'c.jpg']);
     while (el.querySelector('#code-files [data-unattach]')) el.querySelector('#code-files [data-unattach]').click();
@@ -4298,7 +4305,7 @@ describe('CodeView attachments', () => {
     const { el, send } = await ready();
     const reads = [];
     const Real = globalThis.FileReader;
-    globalThis.FileReader = class { readAsText() { reads.push(this); } readAsDataURL() { reads.push(this); } };
+    globalThis.FileReader = class { readAsArrayBuffer() { reads.push(this); } };
     try {
       const picker = el.querySelector('#code-file');
       Object.defineProperty(picker, 'files', { configurable: true, value: [file('slow.txt', 'text/plain'), file('bad.txt', 'text/plain')] });
@@ -4310,7 +4317,7 @@ describe('CodeView attachments', () => {
       expect(send).not.toHaveBeenCalled();
       expect(lastNote(el)).toBe('A file is still being read. Send again in a moment.');
       expect(el.querySelector('#code-input').value).toBe('read it');
-      reads[0].result = 'hello'; reads[0].onload();
+      reads[0].result = new TextEncoder().encode('hello').buffer; reads[0].onload();
       reads[1].error = new Error('gone'); reads[1].onerror();
       await flush();
       expect(names(el)).toEqual(['slow.txt']);
