@@ -137,6 +137,7 @@ const Utils = (() => {
   /** Central localStorage key registry — prevents typos and enables grep */
   const KEYS = {
     theme: 'ns-theme',
+    themeAuto: 'ns-theme-auto', // Match system (Theme, nice.js)
     font: 'ns-font',
     enabledModels: 'nice-enabled-models',
     auditLog: 'nice-audit-log',

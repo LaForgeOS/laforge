@@ -75,6 +75,14 @@ describe('SettingsView: Clear', () => {
     expect(root.hasAttribute('data-contrast')).toBe(false);
   });
 
+  it('stops following the system, so the look is the one a new device has', async () => {
+    localStorage.setItem('ns-theme-auto', '1');
+    await mountView(SettingsView, { state: { user: USER } });
+    await click('btn-clear-cache');
+    expect(localStorage.getItem('ns-theme-auto')).toBeNull();
+    expect(Utils.KEYS.themeAuto).toBe('ns-theme-auto');
+  });
+
   it('removes the look and High Contrast with the rest, and keeps the chats and the themes made here', async () => {
     localStorage.setItem(Utils.KEYS.myThemes, '[{"id":"my-harbor"}]');
     await mountView(SettingsView, { state: { user: USER } });

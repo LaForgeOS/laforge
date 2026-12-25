@@ -563,7 +563,7 @@ const SettingsView = (() => {
     // The look and the settings kept on this device, back to their defaults.
     document.getElementById('btn-clear-cache')?.addEventListener('click', async () => {
       if (!await Confirm.ask({ title: 'Reset the look and settings?', message: 'The theme, font, notifications and High Contrast on this device go back to their defaults. The themes you made, your chats and account stay.', confirm: 'Reset', danger: true })) return;
-      [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.font, Utils.KEYS.guiSettings].forEach(k => localStorage.removeItem(k));
+      [Utils.KEYS.settings, Utils.KEYS.theme, Utils.KEYS.themeAuto, Utils.KEYS.font, Utils.KEYS.guiSettings].forEach(k => localStorage.removeItem(k));
       contrastOff();
       // Apply the defaults now, as the next start would. With only the keys
       // removed the old theme and font stayed on screen until then, while
