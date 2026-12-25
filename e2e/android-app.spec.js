@@ -162,9 +162,10 @@ test('a ticked box looks different from an empty one, in light and dark', async 
     const tick = page.locator('#am-si-remember');
     await expect(tick).toBeVisible();
     const fill = () => tick.evaluate((n) => [getComputedStyle(n).backgroundColor, getComputedStyle(n, '::after').borderBottomColor]);
-    await tick.setChecked(true);
+    await expect(tick).toBeChecked();
     const [on, mark] = await fill();
-    await tick.setChecked(false);
+    await tick.press('Space'); // two taps this quick, one in each window, are a double
+    await expect(tick).not.toBeChecked();
     const [off] = await fill();
     expect(on, id).not.toBe(off);
     expect(mark, id).not.toBe(on);
