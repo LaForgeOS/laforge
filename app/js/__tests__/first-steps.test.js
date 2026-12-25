@@ -54,12 +54,12 @@ describe('what the repository says about itself', () => {
     const look = (dir) => {
       for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
         const p = dir + '/' + e.name;
-        if (e.isDirectory()) { if (!/vendor|assets/.test(e.name)) look(p); continue; }
+        if (e.isDirectory()) { if (!/^(vendor|assets|node_modules|dist|www)$/.test(e.name)) look(p); continue; }
         if (!/\.(js|css|html)$/.test(e.name) || p.endsWith('first-steps.test.js')) continue;
         for (const [doc] of read(p).matchAll(/\bCLAUDE\.md\b|\bdocs\/[\w-]+\.md\b/g)) if (!fs.existsSync(path.join(ROOT, doc))) lost.push(p + ': ' + doc);
       }
     };
-    look('app');
+    ['app', 'public', 'site', 'desktop', 'mobile', 'workers', 'scripts', 'e2e'].forEach(look);
     expect(lost).toEqual([]);
   });
 

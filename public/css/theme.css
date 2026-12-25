@@ -6,7 +6,6 @@
 
 /* ─────────────────────────────────────────────────────────────────
    MODULE: TYPOGRAPHY TOKENS (shared across all themes)
-   SSOT — see CLAUDE.md → Typography System for full rules.
    Minor-third ratio (1.2×). Use tokens, never raw font-size.
 ───────────────────────────────────────────────────────────────── */
 :root {
@@ -37,8 +36,7 @@
 
   /* Card-scoped typography — visual artifacts, not prose.
      Use these tokens ONLY inside blueprint-card / blueprint-tile /
-     agent-card / spaceship-card selectors. Floor is 8px.
-     See CLAUDE.md → Typography System → Card exemption. */
+     agent-card / spaceship-card selectors. Floor is 8px. */
   --card-text-name:    1.1rem;    /* primary card title */
   --card-text-name-sm: 0.875rem;  /* secondary card title */
   --card-text-stat:    0.875rem;  /* stat value */
@@ -226,7 +224,7 @@ html:not([data-theme]),
   box-shadow: 0 4px 16px rgba(0,0,0,0.08);
 }
 
-/* Buttons — soft command. Sentence case + tokens per CLAUDE.md.
+/* Buttons — soft command. Sentence case + tokens.
    Action buttons aren't overlines, so they drop the uppercase + caps
    tracking the eyebrow labels use. */
 :is([data-theme="nice"],[data-theme="nice-dark"]) .btn {
