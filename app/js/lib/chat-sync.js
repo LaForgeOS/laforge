@@ -429,6 +429,27 @@ const ChatSync = (() => {
     return _writeState(uid, { pulled: null, items: {}, on: true, born: _born() });
   }
 
+  /** Whether the account holds anything synced, from this device or another. */
+  async function hasCopy() {
+    const c = _client();
+    if (!c || !_userId()) return false;
+    try {
+      const { data, error } = await c.from(TABLE).select('item_id').eq('deleted', false).limit(1);
+      return !error && !!data && data.length > 0;
+    } catch { return false; }
+  }
+
+  /** Takes the account's copy away, its files first: while they can't go the
+      rows stay, and with them the offer to remove it. Nothing on a device
+      changes. Not while this one syncs, or it would send it all again.
+      False when some of it is left. */
+  async function removeCopy() {
+    const uid = _userId(), c = _client();
+    if (!uid || !c || enabled()) return false;
+    if (typeof FileSync !== 'undefined' && !await FileSync.clear()) return false;
+    try { return !(await c.from(TABLE).delete().eq('user_id', uid)).error; } catch { return false; }
+  }
+
   // Asking a device once: an account that syncs on another device is asked,
   // on a device where sync is off, whether this one should sync too. The
   // answer is kept on the device, so it is asked once; Settings › Chats
@@ -660,7 +681,7 @@ const ChatSync = (() => {
     _started = false;
   }
 
-  return { start, sync, enabled, setEnabled, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
+  return { start, sync, enabled, setEnabled, hasCopy, removeCopy, offerOnce, clears, forget, hash, merge, mergeProject, mergeMemory, TABLE, _reset };
 })();
 
 if (typeof window !== 'undefined') window.ChatSync = ChatSync;

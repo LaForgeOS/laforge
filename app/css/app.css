@@ -5433,6 +5433,7 @@ button.themes-change { min-height:0; border:0; background:none; font-family:var(
 }
 .settings-danger-actions { display:flex; gap:.6rem; justify-content:flex-end; margin-top:.4rem; }
 
+.settings-row[hidden] { display:none; }
 .settings-row {
   display:flex; align-items:center; justify-content:space-between; gap:14px;
   padding:10px 0; border-bottom:1px solid var(--border);

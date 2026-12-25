@@ -309,6 +309,33 @@ describe('ChatSync', () => {
     });
   });
 
+  describe('the copy in the account, once sync is off', () => {
+    it('can be taken away: every row and file of this account, and nothing on the device', async () => {
+      const c = ChatStore.createChat({});
+      await ChatSync.sync();
+      table.rows.set('chat:other', { user_id: 'u2', kind: 'chat', item_id: 'other', data: {}, deleted: false, updated_at: '2026-12-09T12:00:00Z' });
+      const clear = vi.fn(async () => true);
+      vi.stubGlobal('FileSync', { tidy: () => {}, clear });
+      try {
+        // Not from a device that would send it all again.
+        expect(await ChatSync.removeCopy()).toBe(false);
+        ChatSync.setEnabled(false);
+        expect(await ChatSync.hasCopy()).toBe(true);
+        // The files go first: if they can't, the rows stay, and so does the offer.
+        clear.mockResolvedValueOnce(false);
+        expect(await ChatSync.removeCopy()).toBe(false);
+        expect(table.rows.size).toBe(2);
+        expect(await ChatSync.removeCopy()).toBe(true);
+        expect([...table.rows.keys()]).toEqual(['chat:other']);
+        expect(ChatStore.chat(c.id)).toBeTruthy();
+        // Turned on again, it is a copy like the first.
+        ChatSync.setEnabled(true);
+        await ChatSync.sync();
+        expect(table.rows.has('chat:' + c.id)).toBe(true);
+      } finally { vi.unstubAllGlobals(); }
+    });
+  });
+
   // Safari, and every browser on an iPhone or iPad, clears a site's storage
   // after a week of browsing without a visit. With sync off that was every
   // chat, and nothing said so.

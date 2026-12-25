@@ -68,12 +68,20 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Sync chats with your account</span>
-              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, they are kept only in this ${Utils.here()}, for this account, and your other devices don't have them.${ChatSync.clears ? ' ' + ChatSync.clears() : ''}</span>
+              <span class="settings-row-desc">Your projects, chats and memory notes are kept in your account too, so your other devices with this on have them, with the files you send, the pictures NICE makes and the files you add to a project. Off, new ones are kept only in this ${Utils.here()}, for this account, and your other devices don't have them.${ChatSync.clears ? ' ' + ChatSync.clears() : ''}</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-chat-sync" ${ChatSync.enabled() ? 'checked' : ''} aria-label="Sync chats with your account" />
               <span class="settings-slider"></span>
             </label>
+          </div>
+          <!-- Off, while the account still holds what was synced: _bindChatCopy -->
+          <div class="settings-row" id="settings-chat-copy" hidden>
+            <div class="settings-row-info">
+              <span class="settings-row-name">Copy in your account</span>
+              <span class="settings-row-desc">What you synced before is still there.</span>
+            </div>
+            <button type="button" class="btn btn-sm" aria-label="Remove the copy in your account">Remove</button>
           </div>
         </div>` : ''}
 
@@ -443,13 +451,37 @@ const SettingsView = (() => {
     window.addEventListener('focus', onFocus);
   }
 
+  // With sync off, what was synced before stays in the account until it is
+  // removed here.
+  function _bindChatCopy(el) {
+    const row = el.querySelector('#settings-chat-copy');
+    if (!row || !ChatSync.hasCopy) return () => {};
+    const show = async () => {
+      const there = !ChatSync.enabled() && await ChatSync.hasCopy();
+      row.hidden = !there || ChatSync.enabled();
+    };
+    row.querySelector('button').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (!await Confirm.ask({ title: 'Remove the copy in your account?', message: 'Your chats stay on the devices that have them. Turn sync off on your other devices first, or they send theirs again.', confirm: 'Remove', danger: true })) return;
+      btn.disabled = true;
+      const gone = await ChatSync.removeCopy();
+      btn.disabled = false;
+      if (gone) row.hidden = true;
+      else Notify.send({ title: 'Copy not removed', message: 'Some of it may be left. Try again.', type: 'error' });
+    });
+    show();
+    return show;
+  }
+
   function _bindEvents(el) {
     _bindMemory(el);
     _bindComputer(el);
     // The box shows what sync is: when the choice could not be saved
     // (ChatSync says so itself), it goes back.
+    const showCopy = _bindChatCopy(el);
     el.querySelector('#set-chat-sync')?.addEventListener('change', (e) => {
       if (!ChatSync.setEnabled(e.target.checked)) e.target.checked = ChatSync.enabled();
+      showCopy();
     });
     // Done: settings save on change, so this just returns the user to the
     // NICE chat.

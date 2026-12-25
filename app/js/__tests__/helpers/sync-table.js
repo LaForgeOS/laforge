@@ -5,6 +5,7 @@
  *     gives back only what it put in,
  *   - an update writes only where every filter holds, and gives back what it
  *     changed,
+ *   - a delete takes away every row its filters hold for,
  *   - text that is not valid (half an emoji, a NUL) is turned away (22P02),
  *     and with it the whole request, as is a row `refuse` names (23514).
  * `gate` holds each read until it is let go, `hold` each write. was() is the
@@ -61,6 +62,14 @@ export function syncTable() {
           const no = turnedAway(found.map(r => ({ ...r, ...patch })));
           if (no) return no;
           return { data: found.map(r => put({ ...r, ...patch })), error: null };
+        };
+        return api;
+      },
+      delete: () => {
+        run = async () => {
+          const found = [...t.rows.values()].filter(held);
+          found.forEach(r => t.rows.delete(name(r)));
+          return { data: null, error: null };
         };
         return api;
       },
