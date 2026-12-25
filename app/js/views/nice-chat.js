@@ -653,14 +653,18 @@ const NiceChatView = (() => {
   }
 
   // A note is told to every later chat, so text NICE read must not write or
-  // drop one by itself: once it has read anything this turn (a chat, a page,
-  // a file) the user is asked. On the voice screen nobody may be looking, so
-  // there NICE asks aloud, and does it after a yes.
+  // drop one by itself: with a chat, a page or a file in front of it the user
+  // is asked. On the voice screen nobody may be looking, so there NICE asks
+  // aloud, and does it after a yes.
+  const _askedAloud = new Set(); // chat ids whose next message is the answer
   async function _approveNote(chatId, ask, turn) {
     const note = Conductor.note(ask.tool, ask.input);
     if (!note || !note.text || !turn.read || typeof MemoryStore === 'undefined' || !MemoryStore.enabled()) return true;
     if (turn.stop || typeof Confirm === 'undefined') return false;
-    if (_spoken.has(chatId)) return { refuse: 'say this note to the user and ask if they want it. Do it only after they say yes.' };
+    if (_spoken.has(chatId)) {
+      _askedAloud.add(chatId);
+      return { refuse: 'say this note to the user and ask if they want it. Do it only after they say yes.' };
+    }
     const yes = await Confirm.ask({
       title: `Let ${Conductor.name()} ${note.drop ? 'forget' : 'remember'} this?`,
       message: note.text.replace(/\s+/g, ' ').slice(0, MemoryStore.ITEM_MAX), // as it is kept
@@ -3632,7 +3636,10 @@ const NiceChatView = (() => {
         if (!conductor && chat && chat.project_id) await _warmProjectMedia(ChatStore.project(chat.project_id));
         const media = conductor ? null : _projectMediaFor(chat, model);
         const sending = media && media.send.length ? [...media.send, ...(attachments || [])] : attachments;
-        turn.read = !!linked || !!(sending && sending.length);
+        // Files and pages of earlier messages go with this one again (_whole),
+        // so they count too, unless this is the answer to what NICE asked aloud.
+        const msgs = ChatStore.messages(chatId), at = msgs.findIndex(m => m.id === pending.id);
+        turn.read = msgs.slice(_askedAloud.delete(chatId) ? at - 1 : Math.max(0, at - NICE_TURNS), at).some(m => (m.files || []).length || (m.pages || []).length);
 
         const convo = AgentExecutor.converse(
           { id: null, name: conductor ? Conductor.name() : 'NICE', config: { llm_engine: model, system_prompt: conductor ? Conductor.systemPrompt({ voice: _spoken.has(chatId) }) + _memoryBlock() : _systemPrompt(search, chat, media) + (research ? RESEARCH_PROMPT : '') + (linkedTo ? _connectorsPrompt(linkedTo) : '') } },

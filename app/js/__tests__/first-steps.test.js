@@ -54,12 +54,12 @@ describe('what the repository says about itself', () => {
     const look = (dir) => {
       for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
         const p = dir + '/' + e.name;
-        if (e.isDirectory()) { if (!/vendor|assets/.test(e.name)) look(p); continue; }
+        if (e.isDirectory()) { if (!/^(vendor|assets|node_modules|dist|www)$/.test(e.name)) look(p); continue; }
         if (!/\.(js|css|html)$/.test(e.name) || p.endsWith('first-steps.test.js')) continue;
         for (const [doc] of read(p).matchAll(/\bCLAUDE\.md\b|\bdocs\/[\w-]+\.md\b/g)) if (!fs.existsSync(path.join(ROOT, doc))) lost.push(p + ': ' + doc);
       }
     };
-    look('app');
+    ['app', 'public', 'site', 'desktop', 'mobile', 'workers', 'scripts', 'e2e'].forEach(look);
     expect(lost).toEqual([]);
   });
 
@@ -92,6 +92,26 @@ describe('the commands in the README', () => {
     expect(page.status).toBe(200);
     expect(page.text).toContain('id="app-view"');
     for (const above of ['/', '/app']) expect(await get(`http://127.0.0.1:${port}${above}`)).toMatchObject({ status: 302, to: '/app/' });
+  });
+
+  it('npm run dev needs one free port, and says so when that one is taken', async () => {
+    const port = await freePort();
+    const start = () => spawn(process.execPath, ['scripts/dev-server.js'], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '' } });
+    const ended = (c) => new Promise((ok) => { let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; }); c.on('exit', (code) => ok({ code, out })); });
+    // Another program has the port above.
+    const other = http.createServer().on('error', () => {});
+    await new Promise((ok) => { other.listen(port + 1, '127.0.0.1', ok).on('error', ok); });
+    try {
+      child = start();
+      const end = ended(child);
+      await new Promise((ok) => child.stdout.once('data', ok));
+      // The page is told of a change through the same port.
+      const told = await Promise.race([end, new Promise((ok) => { const ws = new WebSocket(`ws://127.0.0.1:${port}`); ws.onopen = () => { ws.close(); ok('connected'); }; ws.onerror = () => ok('refused'); })]);
+      expect(told).toBe('connected');
+      const two = await ended(start());
+      expect(two.code).toBe(1);
+      expect(two.out).toBe(`[dev-server] Port ${port} is taken. Stop what uses it, or set PORT to another.\n`);
+    } finally { other.close(); }
   });
 
   it('every script runs on Windows too, where NAME=value before a command is an error', () => {
