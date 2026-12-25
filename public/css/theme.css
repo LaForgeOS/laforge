@@ -1847,6 +1847,11 @@ html:not([data-theme]),
 [data-theme="grid"] .side-link.active {
   animation:tron-energy-pulse 4s ease-in-out infinite;
 }
+/* In a window nobody is using (is-behind: nice.js) all of GRID stands still:
+   moving, it keeps half a processor core busy. */
+[data-theme="grid"].is-behind :is(#tron-grid, .tron-dot, .btn-primary, .side-link.active),
+[data-theme="grid"].is-behind :is(body, .bg-grid, #tron-city, #tron-cycles, .app-main, .app-view-content)::before,
+[data-theme="grid"].is-behind :is(body, .bg-grid, #tron-cycles, .app-main, .app-view-content)::after { animation-play-state:paused; }
 
 /* ── 5. Card Edge-Lit Borders — TRON circuit lines ── */
 [data-theme="grid"] .blueprint-card {
@@ -3633,6 +3638,9 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   border-top:1px solid rgba(0,229,255,0.08);
   animation:jv-ticker 25s linear infinite;
 }
+/* As GRID, it stands still in a window nobody is using. */
+[data-theme="jarvis"].is-behind .side-header::after,
+[data-theme="jarvis"].is-behind .btn-primary { animation-play-state:paused; }
 
 /* ── 6. Translucent glass panels — clean edges ── */
 [data-theme="jarvis"] .widget-card::after { content:''; display:none; }
@@ -4109,6 +4117,10 @@ html.nice-call-mode .hud-alert-container { visibility:hidden; }
   background:repeating-linear-gradient(-45deg, #ff2d6f 0 4px, rgba(255,45,111,0.15) 4px 8px);
   animation:cp-hazard-scroll 1.5s linear infinite;
 }
+/* As GRID, it stands still in a window nobody is using. */
+[data-theme="cyberpunk"].is-behind :is(.btn-primary, .bp-type-tab.active, .app-hdr-title),
+[data-theme="cyberpunk"].is-behind :is(.app-main, .side-header, .bg-grid)::after,
+[data-theme="cyberpunk"].is-behind .bg-grid::before { animation-play-state:paused; }
 
 /* ── 15. Circuit-Line Sidebar + Wet Reflection ── */
 [data-theme="cyberpunk"] .app-sidebar {
