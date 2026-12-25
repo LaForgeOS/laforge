@@ -474,6 +474,33 @@ test.describe('Accessibility', () => {
     expect(critical).toHaveLength(0);
   });
 
+  test('a page is said once, by its own name, which its tab has too', async ({ page }) => {
+    await waitForApp(page);
+    const [one, two] = await page.evaluate(() => ['Seeds to sow', 'Plan my week'].map((name) => {
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hello' });
+      ChatStore.renameChat(c.id, name);
+      return '#/chat/' + c.id;
+    }));
+    const go = async (hash, title) => {
+      await page.evaluate(() => {
+        window.__said = [];
+        window.__ears?.disconnect();
+        const ears = window.__ears = new MutationObserver((all) => all.forEach(m => { const t = m.target.textContent.trim(); if (t) window.__said.push(t); }));
+        document.querySelectorAll('[aria-live]:not([aria-live="off"])').forEach(n => ears.observe(n, { childList: true, characterData: true, subtree: true }));
+      });
+      await page.evaluate((h) => { location.hash = h; }, hash);
+      await expect(page).toHaveTitle(`${title} — La Forge`);
+      await page.waitForTimeout(400);
+      expect(await page.evaluate(() => window.__said)).toEqual([`Navigated to ${title}`]);
+    };
+    await go('#/usage', 'Usage');
+    await go(one, 'Seeds to sow');
+    await go(two, 'Plan my week');
+    await page.evaluate(() => ChatStore.renameChat(location.hash.split('/').pop(), 'Plan my month'));
+    await expect(page).toHaveTitle('Plan my month — La Forge');
+  });
+
   test('what needs attention is said, and not by a dot alone', async ({ page }) => {
     onlyAt('desktop');
     await waitForApp(page);

@@ -125,6 +125,21 @@ const Router = (() => {
     };
   }
 
+  /* What the open page is called, in the tab, the browser's history and for
+     a screen reader. A view whose pages have names of their own (a chat's)
+     gives them in nameOf(params), and calls retitle when one changes. */
+  let _params = {};
+  const _nameOf = (view) => (view.nameOf && view.nameOf(_params)) || view.title || 'La Forge';
+  function _entitle(name) {
+    const srTitle = document.getElementById('app-page-title');
+    if (srTitle && srTitle.textContent !== name) srTitle.textContent = name;
+    const tab = `${name} — La Forge`;
+    if (document.title !== tab) document.title = tab;
+  }
+  function retitle() {
+    if (_currentView) _entitle(_nameOf(_currentView));
+  }
+
   /* Render the matched view (or the not-found page). `again` is the page
      that is up drawn once more. */
   function _render(again) {
@@ -151,23 +166,22 @@ const Router = (() => {
       State.destroyScoped();
     }
 
-    // The screen-reader title (nice.js and Favorites read it on hashchange)
-    // changes now; the visible header changes with the view (_drawHead).
-    const title = view.title || 'La Forge';
-    const srTitle = document.getElementById('app-page-title');
-    if (srTitle) srTitle.textContent = title;
-    document.title = `${title} — La Forge`;
+    // The tab and the screen-reader title change now; the visible header
+    // changes with the view (_drawHead).
+    _params = params;
+    const title = _nameOf(view);
+    _entitle(title);
 
-    // Announce route change to screen readers
+    // Announce route change to screen readers: a page drawn again is none.
     const announcer = document.getElementById('sr-announcer');
-    if (announcer) announcer.textContent = 'Navigated to ' + title;
+    if (announcer && !again) announcer.textContent = 'Navigated to ' + title;
 
     // Update active states in sidebar + tab bar
     _updateNav(p);
 
-    // Audit log: record navigation
+    // Audit log: record navigation, without the name of a chat
     if (typeof AuditLog !== 'undefined') {
-      AuditLog.log('navigation', { path: Utils.loggedPath('#' + p), description: 'Navigated to ' + title });
+      AuditLog.log('navigation', { path: Utils.loggedPath('#' + p), description: 'Navigated to ' + (view.title || 'La Forge') });
     }
 
     // Render new view with error boundary + transition
@@ -348,5 +362,5 @@ const Router = (() => {
     _render();
   }
 
-  return { on, navigate, path, query, hashQuery, init, refresh, focusPage, syncNav, drawn, headActions };
+  return { on, navigate, path, query, hashQuery, init, refresh, retitle, focusPage, syncNav, drawn, headActions };
 })();
