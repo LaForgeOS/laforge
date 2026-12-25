@@ -12,13 +12,13 @@ if (!window.matchMedia) window.matchMedia = () => ({ matches: false, addEventLis
 if (!globalThis.CSS) globalThis.CSS = { escape: v => String(v) };
 loadModule('lib/cselect.js');
 
-function mountAt(top) {
+function mountAt(top, tall = 120) {
   document.body.innerHTML = CSelect.html('cs', 'Model', [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], 'a');
   const root = document.getElementById('cs');
   const trigger = root.querySelector('.bp-cselect-trigger');
   const menu = root.querySelector('.bp-cselect-menu');
   trigger.getBoundingClientRect = () => ({ top, bottom: top + 30, left: 100, right: 200, width: 100, height: 30 });
-  Object.defineProperty(menu, 'offsetHeight', { configurable: true, get: () => (menu.hidden ? 0 : 120) });
+  Object.defineProperty(menu, 'offsetHeight', { configurable: true, get: () => (menu.hidden ? 0 : Math.min(tall, parseInt(menu.style.maxHeight, 10) || tall)) });
   Object.defineProperty(menu, 'offsetWidth', { configurable: true, get: () => 160 });
   CSelect.mount('cs', () => {});
   trigger.click();
@@ -67,6 +67,21 @@ describe('CSelect', () => {
   it('opens above a trigger at the foot of the screen', () => {
     const menu = mountAt(740);
     expect(menu.style.top).toBe(740 - 4 - 120 + 'px');
+  });
+
+  it('fitting neither above nor below, takes the larger of the two rooms and is as tall as that', () => {
+    // A phone held sideways: the trigger in the middle of 330px.
+    const height = (value) => Object.defineProperty(window, 'innerHeight', { configurable: true, value });
+    height(330);
+    const menu = mountAt(170, 320);
+    // Above 170 - 12, below 330 - 200 - 12.
+    expect(menu.style.maxHeight).toBe('158px');
+    expect(menu.style.top).toBe('8px');
+    // Turned upright, it is whole again.
+    height(800);
+    window.dispatchEvent(new Event('resize'));
+    expect(menu.style.maxHeight).toBe('');
+    expect(menu.style.top).toBe('204px');
   });
 
   it('runs a head row without closing, greys disabled options and swaps options in place', () => {

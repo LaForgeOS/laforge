@@ -11,7 +11,9 @@ import { SIZES, form, onlyAt } from './devices.js';
  *   - a quote in a reply has its bar,
  *   - the chat's menu shows no keyboard letters,
  *   - Documentation has room for its text beside an open menu,
- *   - search, which fills a phone's screen, has a button that closes it.
+ *   - search, which fills a phone's screen, has a button that closes it,
+ *   - on a phone held sideways, the lists over the message box stay on the
+ *     screen and scroll.
  */
 test.beforeEach(async ({ page }) => {
   await page.route(/supabase\.co\//, (route) => route.abort());
@@ -128,4 +130,24 @@ test('search has a button that closes it', async ({ page }) => {
   await expect(close.getByText('ESC')).toBeHidden();
   await close.click();
   await expect(page.locator('#cmd-palette')).not.toHaveClass(/open/);
+});
+
+const SIDEWAYS = { width: 740, height: 340 };
+
+test('held sideways, the list of models is on the screen, to its end', async ({ page }) => {
+  await start(page, 'phone');
+  await page.setViewportSize(SIDEWAYS);
+  await page.locator('#nc-input').click();
+  await page.locator('#nc-model .bp-cselect-trigger').click();
+  const menu = await box(page, '#nc-model .bp-cselect-menu');
+  expect(menu.y).toBeGreaterThanOrEqual(0);
+  expect(menu.y + menu.height).toBeLessThanOrEqual(SIDEWAYS.height);
+  // More than the filter row over it.
+  expect(menu.height).toBeGreaterThan(120);
+  const left = await page.locator('#nc-model .bp-cselect-list').evaluate(async (l) => {
+    l.scrollTop = l.scrollHeight;
+    await new Promise(r => setTimeout(r, 200));
+    return Math.round(l.scrollHeight - l.clientHeight - l.scrollTop);
+  });
+  expect(left).toBeLessThanOrEqual(1);
 });

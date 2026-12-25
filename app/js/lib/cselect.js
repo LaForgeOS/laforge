@@ -123,7 +123,7 @@ const CSelect = (() => {
       if (_inSheet && _sheetMQ.matches) {
         // Let CSS place it; drop any inline coords a prior desktop layout set,
         // since the stale min-width forced the sheet body to overflow.
-        menu.style.top = menu.style.left = menu.style.right = menu.style.minWidth = '';
+        menu.style.top = menu.style.left = menu.style.right = menu.style.minWidth = menu.style.maxHeight = '';
         return;
       }
       const r = trigger.getBoundingClientRect();
@@ -131,10 +131,16 @@ const CSelect = (() => {
       menu.style.minWidth = r.width + 'px';
       const menuW = Math.max(r.width, menu.offsetWidth || r.width);
       // Below the trigger, unless it would run off the bottom and fits above
-      // (a prompt bar at the foot of the screen).
-      const h = menu.offsetHeight || 0;
-      const room = window.innerHeight - 8;
-      const up = r.bottom + 4 + h > room && r.top - 4 - h >= 8;
+      // (a prompt bar at the foot of the screen). Fitting neither way (a
+      // phone held sideways), it goes where there is more room and is as
+      // tall as that, and its list scrolls.
+      menu.style.maxHeight = '';
+      const above = r.top - 12;
+      const below = window.innerHeight - r.bottom - 12;
+      let h = menu.offsetHeight || 0;
+      const up = h > below && above > below;
+      const room = up ? above : below;
+      if (h > room) { h = Math.max(0, room); menu.style.maxHeight = h + 'px'; }
       menu.style.top = (up ? r.top - 4 - h : r.bottom + 4) + 'px';
       // Lined up with the trigger's left edge, or its right edge when that
       // runs off the screen, and always kept on screen: a menu wider than
