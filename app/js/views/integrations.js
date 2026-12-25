@@ -139,10 +139,10 @@ const IntegrationsView = (() => {
             </div>
             <p class="integrations-stats">${_statsHTML()}</p>
             <div class="intg-view-toggle">
-              <button class="bp-rarity-btn active" data-view="grid" id="mcp-view-grid" title="Grid view">
+              <button class="bp-rarity-btn active" data-view="grid" id="mcp-view-grid" title="Grid view" aria-pressed="true">
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
               </button>
-              <button class="bp-rarity-btn" data-view="list" id="mcp-view-list" title="List view">
+              <button class="bp-rarity-btn" data-view="list" id="mcp-view-list" title="List view" aria-pressed="false">
                 <svg class="icon icon-sm" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
               </button>
             </div>
@@ -771,8 +771,11 @@ const IntegrationsView = (() => {
   }
 
   function _toggleViewBtns(section) {
-    _bar?.querySelector(`#${section}-view-grid`)?.classList.toggle('active', _mcpView === 'grid');
-    _bar?.querySelector(`#${section}-view-list`)?.classList.toggle('active', _mcpView === 'list');
+    for (const view of ['grid', 'list']) {
+      const b = _bar?.querySelector(`#${section}-view-${view}`);
+      b?.classList.toggle('active', _mcpView === view);
+      b?.setAttribute('aria-pressed', String(_mcpView === view));
+    }
   }
 
   /* ── MCP Actions ──────────────────────────────────────────────── */

@@ -25,6 +25,15 @@ beforeEach(() => {
 });
 const grid = () => el.querySelector('#intg-mcp-grid');
 
+it('Connectors says whether its grid or its list is on', () => {
+  const on = () => ['grid', 'list'].map(v => el.querySelector('#mcp-view-' + v).getAttribute('aria-pressed'));
+  expect(on()).toEqual(['true', 'false']);
+  el.querySelector('#mcp-view-list').click();
+  expect(on()).toEqual(['false', 'true']);
+  el.querySelector('#mcp-view-grid').click();
+  expect(on()).toEqual(['true', 'false']);
+});
+
 describe.each(['grid', 'list'])('Connectors, read out in the %s view', (view) => {
   beforeEach(() => el.querySelector('#mcp-view-' + view).click());
 
