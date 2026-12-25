@@ -1862,7 +1862,7 @@ html:not([data-theme]),
 /* In a window nobody is using (is-behind: nice.js) all of GRID stands still:
    moving, it keeps half a processor core busy. */
 [data-theme="grid"].is-behind :is(#tron-grid, .tron-dot, .btn-primary, .side-link.active),
-[data-theme="grid"].is-behind :is(body, .bg-grid, #tron-city, #tron-cycles, .app-main, .app-view-content)::before,
+[data-theme="grid"].is-behind :is(body, .bg-grid, #tron-grid, #tron-city, #tron-cycles, .app-main, .app-view-content)::before,
 [data-theme="grid"].is-behind :is(body, .bg-grid, #tron-cycles, .app-main, .app-view-content)::after { animation-play-state:paused; }
 
 /* ── 5. Card Edge-Lit Borders — TRON circuit lines ── */
