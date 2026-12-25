@@ -405,10 +405,20 @@ const CodeView = (() => {
       const named = gone.slice(0, 3).map(t => '"' + t + '"').join(', ') + (gone.length > 3 ? ` and ${gone.length - 3} more` : '');
       Notify.send({ title: gone.length === 1 ? 'Older conversation removed' : 'Older conversations removed', message: `Code had no more room for ${named}. The files are as they were.`, type: 'info' });
     }
+    if (r.saved) _flushSoon();
     if (!r.saved && !_saveFailed) {
       _saveFailed = true;
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Conversation not saved', message: 'This computer is out of storage for La Forge, so this conversation will be gone after a reload.', type: 'error' });
     }
+  }
+
+  // The files Code changes are on disk at once; its conversation is too, a
+  // moment later, so a crash does not take what was said about them.
+  let _flushTimer = 0;
+  function _flushSoon() {
+    const host = _host();
+    if (_flushTimer || !host || !host.flush) return;
+    _flushTimer = setTimeout(() => { _flushTimer = 0; host.flush().catch(() => {}); }, 2000);
   }
 
   const _sessionTitle = () => (_session && _session.title) || 'New session';
@@ -1077,10 +1087,10 @@ ${_esc(_draft)}</textarea>
     const input = _el && _el.querySelector('#code-input');
     if (!input) return;
     const text = say || input.value.trim();
-    if (!text || _busyNow()) return;
-    const model = _modelNow();
     // The go-ahead takes no files: what is picked waits for the next message.
     const files = say ? [] : _attach;
+    if ((!text && !files.length) || _busyNow()) return;
+    const model = _modelNow();
     if (files.some(f => f.reading)) {
       _addMsg({ role: 'note', temp: true, text: 'A file is still being read. Send again in a moment.' });
       return;
@@ -1108,7 +1118,7 @@ ${_esc(_draft)}</textarea>
         ? CodeTools.IDS.filter(id => _computerOn || !CodeTools.COMPUTER_IDS.includes(id)) : [];
       _convoComputer = _computerOn;
       _convo = AgentExecutor.converse(_convoBlueprint, {
-        tools, maxSteps: MAX_STEPS, keepToolTurns: true,
+        tools, maxSteps: MAX_STEPS, keepToolTurns: true, needsTools: 'Code',
         ...(_restored && _restored.length ? { history: _restored } : {}),
         approvalMode: 'review',
         onApprovalNeeded: (req) => _ask(req, gen),
@@ -1148,7 +1158,7 @@ ${_esc(_draft)}</textarea>
     // So does the user having cleared the task list: the agent may still
     // hold it, from its own calls or from a reopened session's prompt.
     const clearedNote = _tasksCleared ? TASKS_CLEARED_NOTE : '';
-    const out = text + (files.length ? '\n\n(Attached: ' + files.map(f => f.name).join(', ') + ')' : '') + (planNote ? '\n\n' + planNote : '') + (clearedNote ? '\n\n' + clearedNote : '');
+    const out = [text, files.length ? '(Attached: ' + files.map(f => f.name).join(', ') + ')' : '', planNote, clearedNote].filter(Boolean).join('\n\n');
     // A stop of computer control holds until the user's next message.
     const computer = _convoComputer && _computer();
     if (computer) computer.resume().catch(() => {});
@@ -1226,7 +1236,7 @@ ${_esc(_draft)}</textarea>
     // left there.
     if (back) {
       _setBox(text);
-      _addMsg({ role: 'note', temp: true, text: 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : tooLong ? '.' : ', to send again.') }, false);
+      _addMsg({ role: 'note', temp: true, text: !text ? 'Add the files again to send them.' : 'Your message is back in the box' + (files.length ? ', without its files: add them again to send them.' : tooLong ? '.' : ', to send again.') }, false);
     }
     _paintSend();
     _paintWorking();
@@ -1322,11 +1332,18 @@ ${_esc(_draft)}</textarea>
   // A turn at work counts as use, so the idle sign-out waits for it; a
   // question waiting for the user does not, so a device left alone with
   // one still signs out (IdleTimeout).
+  // The desktop app hears of the whole turn, a question included: it asks
+  // before it quits in the middle of one.
   let _idleRelease = null;
+  let _saidWorking = false;
   function _syncIdle() {
     const working = _busyNow() && !_pending;
     if (working && !_idleRelease && typeof IdleTimeout !== 'undefined' && IdleTimeout.hold) _idleRelease = IdleTimeout.hold();
     else if (!working && _idleRelease) { _idleRelease(); _idleRelease = null; }
+    if (_busyNow() === _saidWorking) return;
+    _saidWorking = _busyNow();
+    const host = _host();
+    if (host && host.working) host.working(_saidWorking).catch(() => {});
   }
 
   // A question now waits (`p`), or none does (null).
@@ -1926,7 +1943,7 @@ ${_esc(_draft)}</textarea>
   }
 
   function _msgHTML(m) {
-    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files" role="group" aria-label="Attached">${m.files.map(_sentFileHTML).join('')}</span>` : ''}</div>`;
+    if (m.role === 'user') return `<div class="code-msg code-msg-user">${_esc(m.text)}${(m.files || []).length ? `<span class="code-msg-files${m.text ? '' : ' is-alone'}" role="group" aria-label="Attached">${m.files.map(_sentFileHTML).join('')}</span>` : ''}</div>`;
     if (m.role === 'note') {
       return m.error
         ? `<div class="code-msg code-msg-note code-msg-error"><span class="status-dot dot-r" aria-hidden="true"></span><span>${_esc(m.text)}</span></div>`
@@ -2779,6 +2796,7 @@ ${_esc(_draft)}</textarea>
 
   function _resetAll() {
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
+    if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = 0; }
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (typeof BrowserPanel !== 'undefined') BrowserPanel._reset();
     _resetForFolder(null);

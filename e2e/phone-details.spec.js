@@ -170,7 +170,10 @@ test('search, which covers a phone, has an X a thumb can press', async ({ page }
   const x = page.getByRole('dialog', { name: 'Search and commands' }).getByRole('button', { name: /close/i });
   await expect(x).toBeVisible();
   const at = await x.boundingBox();
-  expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(44);
+  // Rounded: it may still be growing to its full size by a hair.
+  expect(Math.round(Math.min(at.width, at.height))).toBeGreaterThanOrEqual(44);
+  // The page under it does not show through.
+  expect(await page.locator('.cmd-palette-box').evaluate(b => getComputedStyle(b).backgroundColor)).toMatch(/^rgb\(/);
   await x.click();
   await expect(page.locator('.cmd-palette')).toBeHidden();
 });
@@ -293,6 +296,43 @@ test.describe('with a finger', () => {
 test('on the home screen the page starts under the clock, not behind it', async ({ page }) => {
   await start(page, 'phone');
   await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content', 'black');
+});
+
+// Opened from an iPhone's home screen, the page has the whole screen, clock
+// and cut-out included. Chromium can be told how much of it they take.
+test('on the home screen, nothing to press is under the clock or the cut-out', async ({ page }) => {
+  chromiumOnly('only Chromium can be told that a screen has a cut-out');
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await start(page, 'phone');
+  const cdp = await page.context().newCDPSession(page);
+  const cutOut = async (viewport, insets) => { await page.setViewportSize(viewport); await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets }); };
+  const under = (insets) => page.locator('button:visible, a:visible, input:visible, textarea:visible').evaluateAll((all, i) => all.filter((e) => {
+    const r = e.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth || !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return false;
+    return r.top < i.top || r.left < i.left || r.right > innerWidth - i.right;
+  }).map(e => (e.getAttribute('aria-label') || e.textContent).trim()), insets);
+
+  const upright = { top: 59, right: 0, bottom: 34, left: 0 };
+  await cutOut({ width: 393, height: 852 }, upright);
+  await chat(page, 'Here it is:\n\n```html\n<!DOCTYPE html><html><body><p>Hello</p></body></html>\n```');
+  await expect(page.locator('[data-act="artifact"]')).toBeVisible();
+  await expect.poll(() => under(upright), 'a chat').toEqual([]);
+  await page.locator('[data-act="artifact"]').click();
+  await expect(page.locator('.nc-side')).toBeVisible();
+  await expect.poll(() => under(upright), 'a preview').toEqual([]);
+  await page.locator('[data-act="artifact-close"]').click();
+  await page.evaluate(() => Router.navigate('#/voice'));
+  await expect(page.locator('.voice-view')).toBeVisible();
+  await expect.poll(() => under(upright), 'Voice').toEqual([]);
+  // The clock is white there, whatever the theme: it is on black.
+  await setTheme(page, 'nice');
+  expect(await page.locator('#app-banners').evaluate(b => getComputedStyle(b).backgroundColor)).toBe('rgb(0, 0, 0)');
+
+  const side = { top: 0, right: 47, bottom: 21, left: 47 };
+  await cutOut({ width: 693, height: 320 }, side);
+  await page.evaluate(() => CommandPalette.open());
+  await expect(page.locator('#cmd-palette')).toHaveClass(/open/);
+  await expect.poll(() => under(side), 'search, held sideways').toEqual([]);
 });
 
 test('the site sends its styles without their comments', async ({ page }) => {

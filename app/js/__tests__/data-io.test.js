@@ -56,6 +56,16 @@ describe('DataIO', () => {
     } finally { save.mockRestore(); note.mockRestore(); }
   });
 
+  it('says nothing in the desktop app, whose own Save window can be closed without the page hearing', async () => {
+    const save = vi.spyOn(Utils, 'saveFile').mockResolvedValue(true), note = vi.spyOn(Notify, 'send').mockImplementation(() => {});
+    window.NiceDesktop = { isDesktop: true };
+    try {
+      await DataIO.exportData();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(note).not.toHaveBeenCalled();
+    } finally { delete window.NiceDesktop; save.mockRestore(); note.mockRestore(); }
+  });
+
   it('leaves Code\'s saved conversations and drafts, and unsent chat text, out of an export', async () => {
     localStorage.setItem(Utils.KEYS.codeSessions, '{"v":1,"folders":{"/Users/me/project":[]}}');
     localStorage.setItem(Utils.KEYS.codeDrafts, '{"/Users/me/project":{"text":"half typed","at":1}}');

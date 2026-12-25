@@ -2773,19 +2773,23 @@ const NICE = (() => {
       document.documentElement.classList.add('desktop-mac');
       _followWinZoom();
     }
-    // The phone and tablet app draws the page under the status bar. The
-    // banner stack, which the layout already sits below, takes the status
-    // bar's height (app.css), so it's there even with no banner showing.
-    if (typeof NativeApp !== 'undefined' && NativeApp.isApp()) {
-      document.documentElement.classList.add('native-app', 'native-' + NativeApp.platform());
-      // The status bar's icons read against the theme, not the phone's mode.
-      NativeApp.matchBars();
-      document.addEventListener('nice:theme-change', NativeApp.matchBars);
-      NativeApp.followBack();
+    // The phone and tablet app draws the page under the status bar, and so
+    // does the website put on an iPhone's home screen. The banner stack,
+    // which the layout already sits below, takes the status bar's height
+    // (app.css), so it's there even with no banner showing.
+    const inApp = typeof NativeApp !== 'undefined' && NativeApp.isApp();
+    if (inApp || navigator.standalone) {
+      document.documentElement.classList.add('native-app', inApp ? 'native-' + NativeApp.platform() : 'home-screen');
+      if (inApp) {
+        // The status bar's icons read against the theme, not the phone's mode.
+        NativeApp.matchBars();
+        document.addEventListener('nice:theme-change', NativeApp.matchBars);
+        NativeApp.followBack();
+      }
       _bannerStack();
       _updateBannerHeight();
       // A pairing code scanned with the Camera opens the app with it.
-      if (typeof RemoteView !== 'undefined') RemoteView.listen();
+      if (inApp && typeof RemoteView !== 'undefined') RemoteView.listen();
     }
     // Remote: the desktop app pairs phones and listens for them; the phone
     // app works a paired computer. The account menu offers it on both.

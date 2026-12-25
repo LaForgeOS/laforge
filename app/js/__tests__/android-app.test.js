@@ -11,10 +11,11 @@
  *   - its version and build number come from the release workflow,
  *   - it is told when the connection goes and comes back,
  *   - it starts dark, with no white behind the page, and starts the page
- *     again when Android ends it.
+ *     again when Android ends it,
+ *   - the README names what its build needs, by the project's own numbers.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -95,6 +96,18 @@ describe('The Android app', () => {
     const main = read(`${ANDROID}/src/main/java/com/laforgeos/app/MainActivity.java`);
     expect(main).toContain('bridge.addWebViewListener(new PageLost());');
     expect(main).toMatch(/onRenderProcessGone\(WebView webView, RenderProcessGoneDetail detail\) \{\s+recreate\(\);\s+return true;/);
+  });
+
+  it('has what its build needs in the README', () => {
+    const readme = read('README.md');
+    const sdk = read('mobile/android/variables.gradle').match(/compileSdkVersion = (\d+)/)[1];
+    const java = read(`${ANDROID}/capacitor.build.gradle`).match(/sourceCompatibility JavaVersion\.VERSION_(\d+)/)[1];
+    const node = JSON.parse(read('mobile/package.json')).engines.node.match(/\d+/)[0];
+    for (const need of ['npm run android', `Android SDK ${sdk}`, `Java ${java}`, `Node ${node}`, '`mobile/`']) expect(readme).toContain(need);
+  });
+
+  it('has none of the template\'s sample tests, one of which asked for another app\'s name', () => {
+    for (const kind of ['test', 'androidTest']) expect(existsSync(resolve(ROOT, ANDROID, 'src', kind, 'java/com/getcapacitor')), kind).toBe(false);
   });
 
   it('takes its version and build number from the release workflow', () => {

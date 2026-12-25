@@ -28,7 +28,10 @@ const SettingsView = (() => {
             : '<a href="#/profile" class="btn btn-primary btn-sm">Sign in</a>'}
         </div>
       </div>
+      ${_computerApi() ? '<div class="settings-wrap"><div class="settings-section" id="settings-computer" hidden></div></div>' : ''}
     `;
+    // This computer's own switch, not the account's: Code works signed out.
+    _bindComputer(el);
     el.querySelector('[data-auth-prompt]')?.addEventListener('click', () => {
       AuthModal.open('Sign in to open Settings');
     });

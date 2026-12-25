@@ -62,7 +62,15 @@ describe('AttachmentUtils.classify', () => {
   it('returns null for unsupported binaries', () => {
     expect(AttachmentUtils.classify(fakeFile('macro.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))).toBeNull();
     expect(AttachmentUtils.classify(fakeFile('archive.zip', 'application/zip'))).toBeNull();
-    expect(AttachmentUtils.classify(fakeFile('unknown.xyz', ''))).toBeNull();
+  });
+
+  it('takes a file that nothing speaks for as text, up to the size of one: reading it will say', () => {
+    for (const name of ['Dockerfile', 'Makefile', 'LICENSE', 'README', 'yarn.lock', '.eslintrc', '.env.local', 'notes.ipynb', 'run.bat']) {
+      expect(AttachmentUtils.classify(fakeFile(name, '')), name).toBe('text');
+    }
+    expect(AttachmentUtils.classify({ ...fakeFile('disk.xyz', ''), size: AttachmentUtils.CAPS.text + 1 })).toBeNull();
+    // A Go project's file, which browsers take for a kind of music.
+    expect(AttachmentUtils.classify(fakeFile('go.mod', 'audio/mod'))).toBe('text');
   });
 
   it('returns null for missing file', () => {
@@ -309,6 +317,17 @@ describe('AttachmentUtils.read', () => {
     expect((await AttachmentUtils.read(file(new Uint8Array([0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72])))).text).toBe('M\u00fcller');
     expect((await AttachmentUtils.read(file(new Uint8Array([0xff, 0xfe, 0x4d, 0, 0xfc, 0])))).text).toBe('M\u00fc');
     expect((await AttachmentUtils.read(file(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])))).text).toBe('a');
+  });
+
+  it('reads a file with no known ending when it is text, and turns it away when it is not', async () => {
+    const plain = (name, body) => new File([body], name);
+    expect(await AttachmentUtils.read(plain('Dockerfile', 'FROM node:24\n'))).toEqual({ name: 'Dockerfile', text: 'FROM node:24\n' });
+    expect((await AttachmentUtils.read(plain('README', new Uint8Array([0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72])))).text).toBe('M\u00fcller');
+    expect((await AttachmentUtils.read(plain('README', new Uint8Array([0xff, 0xfe, 0x4d, 0, 0xfc, 0])))).text).toBe('M\u00fc');
+    const program = plain('a.out', new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0]));
+    await expect(AttachmentUtils.read(program)).rejects.toThrow();
+    expect(AttachmentUtils.unreadHint(program)).toBe('It is not a text file.');
+    expect(AttachmentUtils.unreadHint(plain('notes.txt', ''))).toBe('Try adding it again.');
   });
 
   it('gives a picture every model reads as it is', async () => {

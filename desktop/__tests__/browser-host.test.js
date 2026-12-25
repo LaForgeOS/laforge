@@ -644,6 +644,24 @@ describe('createBrowser', () => {
     expect(b.console()).toEqual([]);
   });
 
+  it('hands a right-click in the page to the app for its menu, but not one of a pick', async () => {
+    const onMenu = vi.fn();
+    b = createBrowser({ win: f.win, WebContentsView: f.WebContentsView, session: f.session, notify: f.notify, zoom: () => 1, onMenu });
+    await b.open('example.com');
+    b.place({ x: 0, y: 0, width: 100, height: 100 });
+    const c = f.views[0].webContents;
+    const params = { selectionText: 'some words' };
+    c.emit('context-menu', {}, params);
+    expect(onMenu).toHaveBeenCalledWith(c, params);
+    c.answer = (code) => (code.includes('pagePick') ? new Promise(() => {}) : true);
+    const picking = b.pick();
+    await Promise.resolve();
+    c.emit('context-menu', {}, params);
+    expect(onMenu).toHaveBeenCalledTimes(1);
+    await b.cancelPick();
+    await picking;
+  });
+
   it('closes its page when destroyed', async () => {
     await b.open('example.com');
     const v = f.views[0];

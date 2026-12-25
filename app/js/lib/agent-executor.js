@@ -444,7 +444,7 @@ const AgentExecutor = (() => {
       try {
         llmResponse = await _callLLM(
           agentBlueprint, systemPrompt, conversationMessages, spaceshipId, toolsSchema,
-          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped }
+          { webSearch: !!(opts && opts.webSearch), effort: (opts && opts.effort) || null, onDelta: opts && opts.onDelta, onMeta: opts && opts.onMeta, shouldStop: stopped, needsTools: opts && opts.needsTools }
         );
       } catch (err) {
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
@@ -1164,7 +1164,7 @@ const AgentExecutor = (() => {
 
     const apiMessages = [{ role: 'system', content: systemPrompt }, ...messages];
     const primaryModel = llmConfig.model || 'gemini-2-5-flash';
-    const requestBody = {
+    let requestBody = {
       model:          primaryModel,
       messages:       _fitWindow(_prepToolImages(apiMessages, primaryModel), primaryModel, toolsSchema),
       temperature:    llmConfig.temperature || 0.3,
@@ -1213,6 +1213,19 @@ const AgentExecutor = (() => {
     try {
       const shouldStop = callOpts && typeof callOpts.shouldStop === 'function' ? callOpts.shouldStop : null;
       let { data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop);
+
+      // Whether a model on the user's own server takes tools, only that
+      // server knows. One that doesn't is asked again without them, like a
+      // noTools model above. Where tools are the whole point (needsTools),
+      // the user is told instead.
+      const said = ownKey && error && requestBody.tools ? String(error.message || '') : '';
+      const cannot = /not support (tools|function)|support tool use/i.test(said);
+      if (callOpts && callOpts.needsTools) {
+        if (cannot) throw new Error(`${OwnKeys.label(engine)} can't use tools, which ${callOpts.needsTools} needs. Pick another model.`);
+      } else if (cannot || /tools? (param|choice) requires/i.test(said)) {
+        requestBody = { ...requestBody, tools: undefined };
+        ({ data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop));
+      }
 
       // Walk LLMConfig.fallbackChain on retryable errors (503/429/404 — see
       // _isRetryableError). Stops on success, non-retryable error, or cap.
@@ -1770,6 +1783,8 @@ const AgentExecutor = (() => {
    *     _stepCap); false ends the turn (`stopped`, `costDeclined`)
    *   - keepToolTurns: keep each turn's tool calls and results in the
    *     history, not only its answer
+   *   - needsTools: who can't do without tools ('Code'); a model that takes
+   *     none then ends the turn with words that say so
    *   - shouldStop: () => bool; true calls the turn off before its next
    *     model call or tool (the result comes back with `stopped: true`)
    * @returns {Object} Conversation controller with send(), history(), reset()

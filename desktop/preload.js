@@ -90,6 +90,10 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     kill: (id) => call('code:kill', id),
     /** Call off a run by its tag before it has an id; it then never starts. */
     cancel: (tag) => call('code:cancel', tag),
+    /** Whether a turn of the agent's is under way: the app asks before it quits in the middle of one. */
+    working: (on) => call('code:working', on),
+    /** Has what the page stored written to disk now, not when the browser gets to it. */
+    flush: () => call('code:flush'),
     /** Live output of running commands: fn({ id, tag, stream: 'start'|'stdout'|'stderr', data, truncated? }), `tag` as passed to run() as a string of at most 200 characters (or null). Returns an unsubscribe. */
     onRunData: (fn) => {
       const listener = (_e, d) => fn(d);

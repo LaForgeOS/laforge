@@ -123,10 +123,28 @@ describe('the download page', () => {
   });
 });
 
+describe('removing the app', () => {
+  it('leaves the chats, and the download page says in which folder', () => {
+    expect(load().nsis.deleteAppDataOnUninstall).toBe(false);
+    const page = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'site', 'download.html'), 'utf8');
+    const { name } = require('../package.json');
+    expect(page).toContain(`<code>~/Library/Application Support/${name}</code>`);
+    expect(page).toContain(`<code>%APPDATA%\\${name}</code>`);
+  });
+});
+
 describe('laforge:// in the built app', () => {
   it('declares the laforge scheme, so macOS and Linux send its links to La Forge', () => {
     const c = load();
     const schemes = [].concat(c.protocols || []).flatMap(p => p.schemes || []);
     expect(schemes).toContain('laforge');
+  });
+
+  // main.js registers the links itself on Windows, so the uninstaller has to
+  // be told; an update runs the old version's uninstaller too.
+  it('leaves no link to a program that is gone on Windows, and keeps it through an update', () => {
+    const script = require('fs').readFileSync(require('path').join(__dirname, '..', 'build', load().nsis.include || 'installer.nsh'), 'utf8');
+    const steps = script.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith(';'));
+    expect(steps).toEqual(['!macro customUnInstall', '${ifNot} ${isUpdated}', 'DeleteRegKey HKCU "Software\\Classes\\laforge"', '${endIf}', '!macroend']);
   });
 });

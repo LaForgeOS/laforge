@@ -14,7 +14,9 @@ import { SIZES, form } from './devices.js';
  *     Image, Connectors); a tool picked shuts it and shows as a chip beside
  *     the plus, and the chip turns it off; Escape shuts it; Files opens the
  *     file picker,
- *   - no button in the prompt is outlined (the context ring is a ring).
+ *   - no button in the prompt is outlined (the context ring is a ring),
+ *   - with two tools on, their icons lie over nothing and can be pressed: on
+ *     a phone they have a line of their own.
  */
 
 test.beforeEach(async ({ page }) => {
@@ -145,4 +147,59 @@ test('puts the text over one quiet row on a desktop, the tools in the plus\'s me
   await rowUnderText(page, '#nc-send');
   await page.locator('#nc-input').fill('');
   await menu(page);
+});
+
+// Which of the prompt's buttons lie over another, or take a press meant for it.
+const tangled = (page) => page.locator('#nc-prompt button:visible').evaluateAll((all) => {
+  const bs = all.filter(b => !b.closest('.nc-menu, .bp-cselect-menu')).map(b => ({ b, r: b.getBoundingClientRect() }));
+  const out = [];
+  for (const [i, x] of bs.entries()) {
+    const hit = document.elementFromPoint(x.r.x + x.r.width / 2, x.r.y + x.r.height / 2);
+    if (!x.b.contains(hit)) out.push(`${x.b.id || x.b.dataset.for || x.b.className} is under something`);
+    for (const y of bs.slice(i + 1)) {
+      if (Math.min(x.r.right, y.r.right) - Math.max(x.r.left, y.r.left) > 1 && Math.min(x.r.bottom, y.r.bottom) - Math.max(x.r.top, y.r.top) > 1) out.push(`${x.b.id || x.b.dataset.for} lies over ${y.b.id || y.b.className}`);
+    }
+  }
+  return out;
+});
+const twoToolsOn = async (page) => {
+  for (const id of ['#nc-browse', '#nc-research']) {
+    await page.locator('#nc-more').click();
+    await page.locator(id).click();
+  }
+  await expect(page.locator('#nc-on .nc-chip')).toHaveCount(2);
+  await page.locator('#nc-input').click();
+};
+
+test('gives two tools a line of their own on a phone', async ({ page }) => {
+  test.skip(!!form() && form() !== 'phone', 'checks the phone layout');
+  await open(page, 'phone');
+  await twoToolsOn(page);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect.poll(() => tangled(page), String(width)).toEqual([]);
+    expect((await box(page, '#nc-on')).y).toBeLessThan((await box(page, '#nc-more')).y);
+    expect((await box(page, '#nc-model-wrap .bp-cselect-label')).width).toBeGreaterThan(40);
+  }
+});
+
+test('keeps the tools clear of the model beside a preview', async ({ page }) => {
+  test.skip(!!form() && form() !== 'desktop', 'checks the desktop layout');
+  await open(page, 'desktop');
+  await page.evaluate(() => {
+    State.set('user', { id: 'prompt-e2e', email: 'prompt@e2e.test' }); State.set('guestMode', false);
+    const c = ChatStore.createChat();
+    ChatStore.addMessage(c.id, { role: 'user', text: 'Go on' });
+    ChatStore.addMessage(c.id, { role: 'assistant', text: 'Here:\n\n```html\n<!DOCTYPE html><html><body><p>Hello</p></body></html>\n```' });
+    Router.navigate('#/chat/' + c.id);
+  });
+  await page.locator('[data-act="artifact"]').click();
+  await expect(page.locator('.nc-side')).toBeVisible();
+  await twoToolsOn(page);
+  for (const width of [1440, 1280, 1024, 820]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => tangled(page), String(width)).toEqual([]);
+  }
+  await page.locator('#nc-on .nc-chip').first().click();
+  await expect.poll(() => tangled(page), 'one tool').toEqual([]);
 });

@@ -450,8 +450,11 @@ async function _request(fetchFn, url, { method = 'GET', headers = {}, body, key,
     _failNoAnswer(e, label, key);
   }
   if (!res.ok) throw _errorFor(res.status, text, key, label);
-  try { return JSON.parse(text); }
+  let reply;
+  try { reply = JSON.parse(text); }
   catch { fail('EPROVIDER', label + ' sent a reply that is not JSON.'); }
+  if (!reply) fail('EPROVIDER', label + ' sent an empty reply.');
+  return reply;
 }
 
 function _authHeaders(p, key) {
@@ -523,7 +526,11 @@ async function _listModels(fetchFn, p, key, timeoutMs = LIST_TIMEOUT_MS) {
         && !/(tts|image|embedding|live|native-audio)/.test(m.name))
       .map(m => ({ id: m.name.slice('models/'.length), label: m.displayName || m.name.slice('models/'.length) }));
   } else {
-    const r = await _request(fetchFn, p.base + '/models', auth);
+    const r = await _request(fetchFn, p.base + '/models', auth).catch((e) => {
+      // No model was asked for: something else answers at this address.
+      if (e.code === 'ENOMODEL') fail('EPROVIDER', p.label + ' has no list of models at this address. Check the address: it usually ends in /v1.', e.status);
+      throw e;
+    });
     models = (Array.isArray(r.data) ? r.data : Array.isArray(r.models) ? r.models : [])
       .map(m => ({ id: m && (m.id || m.name), label: m && (m.id || m.name) }))
       .filter(m => typeof m.id === 'string' && (!p.chatModel || p.chatModel(m.id)));
@@ -1064,8 +1071,21 @@ async function chat(fetchFn, store, request, endpoints, { signal } = {}) {
       return { ...(await _plainChat(fetchFn, p, auth, model, body)), web_search: { note: 'failed' } };
     }
   }
-  return _plainChat(fetchFn, p, auth, model, body);
+  const reply = await _plainChat(fetchFn, p, auth, model, body);
+  const said = p.custom && reply.content[0];
+  if (said && said.type === 'text') {
+    said.text = said.text.replace(THINKING, '');
+    if (!said.text) reply.content.shift();
+  }
+  return reply;
 }
+
+/* Some models write their thinking into the reply, as <think>…</think>
+   before the answer. The makers' own servers keep it apart; one of the
+   user's own may pass it on. One never closed is left: the answer may be
+   in it. */
+const THINKING = /^\s*<think>[\s\S]*?<\/think>\s*/;
+const _mayThink = (start) => { const t = start.trimStart(); return t.startsWith('<think>') ? !t.includes('</think>') : '<think>'.startsWith(t); };
 
 async function _plainChat(fetchFn, p, auth, model, body) {
   if (p.kind === 'anthropic') {
@@ -1158,9 +1178,21 @@ async function _openStream(fetchFn, url, { headers = {}, body, key, label, signa
 /* One provider's stream, read into a reply in nice-ai's shape. onText gets
    each new piece of the answer (not thinking). A stream that ends without
    the provider's finish, or carries an error, throws ECUTOFF. */
-async function _readStream(kind, res, { onText, signal, label, key, model }) {
+async function _readStream(kind, res, { onText, signal, label, key, model, custom }) {
   let text = '', stop = null, inTok = 0, outTok = 0, finished = false, version = null;
-  const add = (t) => { if (typeof t === 'string' && t) { text += t; if (onText) onText(t); } };
+  // On a server of the user's own, the start waits until it is no thinking.
+  let start = custom ? '' : null;
+  const add = (t) => {
+    if (typeof t !== 'string' || !t) return;
+    if (start !== null) {
+      start += t;
+      t = _mayThink(start) ? '' : start.replace(THINKING, '');
+      if (!t) return;
+      start = null;
+    }
+    text += t;
+    if (onText) onText(t);
+  };
   const cut = (why) => fail('ECUTOFF', 'The reply was cut off' + (why ? ': ' + _redact(why, key) : '.'));
   try {
     for await (const { event, data } of _events(res, signal)) {
@@ -1211,6 +1243,8 @@ async function _readStream(kind, res, { onText, signal, label, key, model }) {
   }
   if (signal && signal.aborted) fail('ESTOPPED', 'Stopped.');
   if (!finished) cut();
+  // It ended while it still waited.
+  if (start) { const rest = start.replace(THINKING, ''); start = null; add(rest); }
   const max = stop === 'max_tokens' || stop === 'length' || stop === 'MAX_TOKENS';
   return { content: text ? [{ type: 'text', text }] : [], stop_reason: max ? 'max_tokens' : 'end_turn', usage: { input_tokens: inTok, output_tokens: outTok }, model: version || model };
 }
@@ -1226,7 +1260,7 @@ async function chatStream(fetchFn, store, request, { onText, signal } = {}, endp
   if (p.kind === 'anthropic') res = await _openStream(fetchFn, p.base + '/messages', { ...opts, body: _anthropicBody(model, body, { streamed: true }) });
   else if (p.kind === 'gemini') res = await _openStream(fetchFn, p.base + '/models/' + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', { ...opts, body: _geminiBody(body, model, { streamed: true }) });
   else res = await _openStream(fetchFn, p.base + '/chat/completions', { ...opts, body: _openaiBody(p, model, body, { streamed: true }) });
-  return _readStream(p.kind, res, { onText, signal, label: p.label, key, model });
+  return _readStream(p.kind, res, { onText, signal, label: p.label, key, model, custom: p.custom });
 }
 
 /* ── The host the IPC handlers call ────────────────────────────────── */

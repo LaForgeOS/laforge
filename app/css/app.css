@@ -4980,7 +4980,7 @@ html:not([data-theme]) .app-main,
 .themes-end { display:flex; flex-direction:column; align-items:center; gap:6px; }
 .themes-end:not(:has(button, p:not([hidden]))) { display:none; }
 button.themes-change { min-height:0; border:0; background:none; font-family:var(--font-b); font-weight:inherit; letter-spacing:normal; text-transform:none; cursor:pointer; }
-.font-picker.tl-look { width:min(860px, calc(100vw - 32px)); height:min(680px, calc(100dvh - 32px)); max-height:none; }
+.font-picker.tl-look { width:min(860px, calc(100vw - 32px - 2*max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)))); height:min(680px, calc(100dvh - 32px)); max-height:none; }
 .tl-look .font-head h2 { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tl-look .font-head small { margin-left:8px; color:var(--text-muted); font-size:var(--text-sm); font-weight:400; }
 .tl-look > .te-tabs { align-self:center; margin:4px 0 14px; }
@@ -6390,6 +6390,8 @@ html[data-theme] .nice-ai-input:focus-visible {
    theme it takes the page's gray, not a white band over it, and goes white
    with the menu when that is open. */
 :is(html:not([data-theme]), [data-theme="nice"]).native-app body:not(:has(.app-sidebar.open)) .app-banners:empty { background:var(--app-surface, var(--bg)); }
+/* From the home screen the clock is white in every theme: it is on black. */
+.home-screen .app-banners { background:#000 !important; }
 .native-app .app-sidebar { padding-top:0; }
 /* The sides. The page asks to fill the whole screen (viewport-fit=cover),
    so on a phone turned on its side, in Safari as in the app, it runs under
@@ -7798,7 +7800,10 @@ h2 + .te-part { margin-top:0; }
     max-width:100vw; width:100vw; margin:0;
     border-radius:0;
     max-height:100vh; max-height:100dvh;
-    height:100vh; height:100dvh; padding-top:env(safe-area-inset-top, 0px);
+    height:100vh; height:100dvh;
+    padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    /* The panel's tone over the page's own colour: nothing under it shows through. */
+    background-color:var(--bg); background-image:linear-gradient(var(--panel-bg), var(--panel-bg));
     display:flex; flex-direction:column;
   }
   .cmd-palette-results { flex:1; min-height:0; max-height:none; padding-bottom:env(safe-area-inset-bottom, 0px); }
@@ -12354,6 +12359,7 @@ body.preview-active .nice-ai {
 }
 /* The files a message went with: chips under its text, as the prompt shows them. */
 .code-msg-files { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; white-space:normal; }
+.code-msg-files.is-alone { margin-top:0; }
 .code-msg-note, .code-msg-working { color:var(--text-muted); font-size:var(--text-sm); }
 /* A note that something failed: ink, with the stop dot centred on its
    first line (the note may wrap). */
@@ -13421,6 +13427,28 @@ html.voice-on [data-theme="jarvis"].jv-pp-reactor .jv-arc-reactor, html.voice-on
   .nc-ctx-word { display:none; }
   .nc-ctx-text { transition:none; }
   .nc-pick:has(.nc-ctx:hover, .nc-ctx:focus-visible) .nc-effort { display:none; }
+  /* The tools that are on are icons there, as on a phone. */
+  .nc-chip > span, .nc-chip-x { display:none; }
+  .nc-chip { width:32px; padding:0; justify-content:center; }
+}
+/* Beside a preview it can be as narrow as a phone's: there too, two tools or
+   more take a line of their own, not the model's place. */
+@media (min-width:901px) {
+  @container nc-dock (max-width:440px) {
+    .nc-on { flex-shrink:0; }
+    .nc-toolbar:has(.nc-chip + .nc-chip) { flex-wrap:wrap; }
+    .nc-on:has(.nc-chip + .nc-chip) { order:0; flex:0 0 100%; }
+    .nc-on:has(.nc-chip + .nc-chip) ~ .nc-toolbar-gap { display:none; }
+    .nc-on:has(.nc-chip + .nc-chip) ~ .nc-pick { flex:1 1 0; justify-content:center; margin:0 4px; }
+  }
+}
+/* Narrower still (an upright iPad), one tool does too. */
+@container nc-dock (max-width:270px) {
+  .nc-toolbar { flex-wrap:wrap; }
+  .nc-on { order:0; flex:0 0 100%; }
+  .nc-toolbar-gap { display:none; }
+  .nc-pick { flex:1 1 0; justify-content:center; }
+  .nc-model .bp-cselect-trigger { padding:0 6px; }
 }
 .nc-btn {
   display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;

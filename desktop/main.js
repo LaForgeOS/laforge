@@ -3,7 +3,7 @@
  * Lightweight wrapper loading the NICE web app locally.
  */
 
-const { app, BrowserWindow, WebContentsView, Tray, Menu, Notification, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard, powerMonitor } = require('electron');
+const { app, BrowserWindow, WebContentsView, Tray, Menu, nativeImage, protocol, session, shell, ipcMain, dialog, safeStorage, desktopCapturer, screen, globalShortcut, systemPreferences, clipboard, powerMonitor } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +15,7 @@ const { createBrowser } = require('./browser-host');
 const { createRecentFolders } = require('./recent-folders');
 const { createPtyHost } = require('./pty-host');
 const { createUpdateCheck, isNewer, DOWNLOAD_URL } = require('./update-check');
-const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage } = require('./app-menu');
+const { menuTemplate, contextMenuTemplate, updateMessage, autoUpdateMessage, reportLink } = require('./app-menu');
 const { createAutoUpdate } = require('./auto-update');
 const { createComputerHost, createHelper } = require('./computer-host');
 const { createBar, HOTKEY_LABEL } = require('./computer-bar');
@@ -252,6 +252,18 @@ function _keepWindow(win) {
   } catch { /* not kept this time: the next window opens where the last kept one was */ }
 }
 
+// The menu a right-click opens on a page, the app's own or one in Code's
+// browser: Copy, Paste, spelling, links (app-menu.js).
+function _contextMenu(win, contents, params) {
+  const template = contextMenuTemplate(params, {
+    replace: (word) => contents.replaceMisspelling(word),
+    learn: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+    open: (url) => { if (EXTERNAL.test(url)) shell.openExternal(url); },
+    copy: (text) => clipboard.writeText(text),
+  });
+  if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+}
+
 function createWindow() {
   let displays = [];
   try { displays = screen.getAllDisplays(); } catch { /* no screen to read: the usual window */ }
@@ -307,6 +319,7 @@ function createWindow() {
   const contentsId = contents.id;
   // Code's browser goes with the page too: a new page starts with none.
   AppProtocol.stopWhenPageGoes(contents, () => {
+    working.delete(contentsId);
     const ws = workspaces.get(contentsId);
     if (ws) ws.killAll();
     terminals.killAll(contentsId);
@@ -314,16 +327,28 @@ function createWindow() {
     _closeComputer(contentsId);
   });
 
-  // A right-click's menu: Copy, Paste, spelling, links (app-menu.js).
   const win = mainWindow;
-  contents.on('context-menu', (e, params) => {
-    const template = contextMenuTemplate(params, {
-      replace: (word) => contents.replaceMisspelling(word),
-      learn: (word) => contents.session.addWordToSpellCheckerDictionary(word),
-      open: (url) => { if (EXTERNAL.test(url)) shell.openExternal(url); },
-      copy: (text) => clipboard.writeText(text),
-    });
-    if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+  contents.on('context-menu', (e, params) => _contextMenu(win, contents, params));
+
+  // A page that dies (out of memory, say) leaves an empty window that
+  // nothing in the app brings back, so it is started again. One that dies
+  // again soon after is asked about: it could go round for ever.
+  let diedAt = 0;
+  contents.on('render-process-gone', (e, { reason }) => {
+    if (_quitting || reason === 'clean-exit') return;
+    const again = Date.now() - diedAt < 60000;
+    diedAt = Date.now();
+    const start = () => { if (!win.isDestroyed()) contents.reload(); };
+    // Not from inside the event: the page is still being cleared away.
+    if (!again) { setImmediate(start); return; }
+    _messageBox(win, {
+      type: 'error',
+      message: 'La Forge stopped working',
+      detail: 'Your chats and files are kept.',
+      buttons: ['Reload', 'Quit'],
+      defaultId: 0,
+      cancelId: 0,
+    }).then(({ response }) => { if (response === 1) app.quit(); else start(); }, () => {});
   });
 
   // Show when ready (prevents white flash). Maximized here and not when the
@@ -355,14 +380,16 @@ function createWindow() {
   // (Cmd+W, the red button) therefore only puts it away: the page lives on,
   // and with it Code's run, a reply on its way and the terminals. The Dock,
   // the menu bar icon and a second start show it again. It closes for good
-  // when La Forge quits. Elsewhere closing the window quits the app.
+  // when La Forge quits. Elsewhere closing the window quits the app, so it
+  // asks there as quitting does (_asksFirst).
   // Computer control does not live on: the apps the user allowed were
   // allowed "until you reload or close La Forge", and with no window on
   // screen nothing but the bar would say the mouse and keyboard are still
   // in use. It ends here, as it did when closing destroyed the page; what
   // the page asks for next starts with no app allowed.
   win.on('close', (e) => {
-    if (process.platform !== 'darwin' || _quitting || _installing) return;
+    if (_quitting || _installing) return;
+    if (process.platform !== 'darwin') { _asksFirst(e); return; }
     e.preventDefault();
     _closeComputer(contentsId);
     // Hidden while full screen, a window leaves its black Space behind.
@@ -378,6 +405,7 @@ function createWindow() {
     clearTimeout(keepSoon);
     clearInterval(storeTimer);
     for (const left of ['suspend', 'lock-screen']) powerMonitor.off(left, keepStore);
+    working.delete(contentsId);
     const ws = workspaces.get(contentsId);
     if (ws) _retire(ws);
     workspaces.delete(contentsId);
@@ -414,6 +442,36 @@ function _retire(ws) {
 function _killEverything() {
   for (const ws of [...workspaces.values(), ...retired]) ws.killAll({ hard: true });
   terminals.killAll();
+}
+
+/* Quitting ends what Code is doing part way, so it is asked about first.
+   The page says when a turn is under way: a model at work between two
+   commands counts too, and only the page knows of it. */
+const working = new Set();   // webContents ids
+let _quitAgreed = false;
+let _quitAsked = false;
+
+// Holds back a quit, or the close that leads to one, until the user agrees.
+function _asksFirst(e) {
+  if (!working.size || _quitAgreed || _installing) return false;
+  e.preventDefault();
+  if (_quitAsked) return true;
+  _quitAsked = true;
+  _bringForward();
+  _messageBox(mainWindow, {
+    type: 'question',
+    message: 'Code is still working',
+    detail: 'If you quit now, it stops part way.',
+    buttons: ['Quit', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  }).then(({ response }) => {
+    _quitAsked = false;
+    if (response !== 0) return;
+    _quitAgreed = true;
+    app.quit();
+  }, () => { _quitAsked = false; });
+  return true;
 }
 
 function _fromApp(event) {
@@ -687,6 +745,15 @@ handle('code:run', async (event, command, opts) => {
     onData: (d) => { if (!sender.isDestroyed()) sender.send('code:run-data', { ...d, tag }); },
   });
 });
+// A turn of Code's has started (true) or ended: quitting asks in between.
+handle('code:working', (event, on) => {
+  if (on === true) working.add(event.sender.id); else working.delete(event.sender.id);
+  return true;
+});
+// What the page stored (Code's conversations) goes to disk now. The browser
+// puts that off, by half a minute when a lot is written, and a crash or a
+// forced quit in the meantime would take it.
+handle('code:flush', (event) => { event.sender.session.flushStorageData(); return true; });
 handle('code:kill', (event, id) => _workspace(event).kill(id));
 handle('code:cancel', (event, tag) => {
   const t = runTag(tag);
@@ -792,6 +859,9 @@ function _browser(event) {
       zoom: () => (sender.isDestroyed() ? 1 : sender.getZoomFactor()),
       notify: (state) => { if (!sender.isDestroyed()) sender.send('browser:state', state); },
       onPickKey: () => { if (!sender.isDestroyed()) sender.send('browser:pick-key'); },
+      // Its Copy and Paste act on whatever has the keyboard, which a
+      // right-click does not give the page on every system.
+      onMenu: (page, params) => { page.focus(); _contextMenu(win, page, params); },
     });
     browsers.set(sender.id, b);
   }
@@ -1045,17 +1115,6 @@ function navigateTo(hash) {
   mainWindow.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(safeHash)};`).catch(() => {});
 }
 
-// Desktop notifications bridge
-function showDesktopNotification(title, body) {
-  if (Notification.isSupported()) {
-    const notif = new Notification({ title, body });
-    notif.show();
-    notif.on('click', () => {
-      if (mainWindow) mainWindow.show();
-    });
-  }
-}
-
 // App lifecycle
 // The menu bar (app-menu.js), on Mac and Windows alike. On the Mac the
 // first menu carries the app's name: Electron's own would say
@@ -1130,6 +1189,7 @@ function setAppMenu() {
       shortcuts: () => _page("typeof Keyboard !== 'undefined' && Keyboard.showHelp && Keyboard.showHelp()"),
       docs: () => navigateTo('#/docs'),
       open: (url) => shell.openExternal(url),
+      report: () => shell.openExternal(reportLink({ platform: process.platform, version: app.getVersion(), system: process.getSystemVersion() })),
       checkUpdates: () => { _checkForUpdates().catch(() => {}); },
       about: _about,
       reload: () => { if (mainWindow) mainWindow.webContents.reload(); },
@@ -1157,8 +1217,11 @@ app.whenReady().then(() => {
 });
 
 // From here on the Mac window's close is for good (see createWindow).
-app.on('before-quit', () => { _quitting = true; });
-app.on('before-quit', _killEverything);
+app.on('before-quit', (e) => {
+  if (_asksFirst(e)) return;
+  _quitting = true;
+  _killEverything();
+});
 app.on('will-quit', _killEverything);
 app.on('will-quit', () => {
   for (const id of [...computers.keys()]) _closeComputer(id);
