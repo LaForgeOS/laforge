@@ -48,6 +48,20 @@ describe('what the repository says about itself', () => {
     expect(read('README.md')).toContain('npx playwright install');
     expect(read('README.md')).toContain('xcode-select --install');
   });
+
+  it('points to no document that is not here', () => {
+    const lost = [];
+    const look = (dir) => {
+      for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+        const p = dir + '/' + e.name;
+        if (e.isDirectory()) { if (!/vendor|assets/.test(e.name)) look(p); continue; }
+        if (!/\.(js|css|html)$/.test(e.name) || p.endsWith('first-steps.test.js')) continue;
+        for (const [doc] of read(p).matchAll(/\bCLAUDE\.md\b|\bdocs\/[\w-]+\.md\b/g)) if (!fs.existsSync(path.join(ROOT, doc))) lost.push(p + ': ' + doc);
+      }
+    };
+    look('app');
+    expect(lost).toEqual([]);
+  });
 });
 
 describe('the commands in the README', () => {

@@ -59,8 +59,8 @@ const Utils = (() => {
   }
 
   /** Sentence-case a status / id-like string. "active" → "Active", "google-drive" → "Google Drive".
-      Use this instead of `text-transform: capitalize` (banned per CLAUDE.md typography rules) so
-      that hyphens and underscores in source ids become real word breaks in the display label. */
+      Use this instead of `text-transform: capitalize`, so that hyphens and
+      underscores in source ids become real word breaks in the display label. */
   function titleCase(s) {
     if (s == null) return '';
     return String(s).split(/[\s_-]+/).filter(Boolean)
