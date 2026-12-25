@@ -521,7 +521,7 @@ const ThemesView = (() => {
     box.addEventListener('close', close);
     box.addEventListener('click', async (e) => {
       const b = e.target.closest('button');
-      if (b && b.dataset.themeId && Utils.secondPress(e)) return; // of a double on Add
+      if (b && b.dataset.themeId && Utils.pressCount(e) > 1) return; // of a double on Add
       if (e.target === box || (b && b.matches('.font-close'))) { close(); return; }
       if (!b) return;
       if (b.dataset.tab) show(b.dataset.tab);
@@ -713,7 +713,7 @@ const ThemesView = (() => {
       const shelf = e.target.closest('[data-shelf]');
       if (shelf) { _load(el, shelf.dataset.shelf === 'more'); return; }
       const away = e.target.closest('[data-away]');
-      if (away) { if (!Utils.secondPress(e)) _takeOut(el, away); return; } // the next one moves into its place
+      if (away) { if (Utils.pressCount(e) !== 2) _takeOut(el, away); return; } // the next one moves into its place
       const look = e.target.closest('[data-look]'), add = e.target.closest('[data-add]');
       if (look) { _open(el, look.dataset.look); return; }
       if (add) { _add(el, add.dataset.add); return; }
@@ -721,7 +721,7 @@ const ThemesView = (() => {
       // Anywhere on a card picks it, as its button does; a row has only the button.
       const card = e.target.closest('.tcg[data-theme-card]');
       const use = e.target.closest('.themes-use[data-theme-id]');
-      if (use && Utils.secondPress(e)) return; // of a double on Add
+      if (use && Utils.pressCount(e) > 1) return; // of a double on Add
       if (card && !use && deck && deck.bring(card)) return;
       // One of the library's is looked at first.
       if (card && !use && _tab !== 'yours') { _open(el, card.dataset.themeCard); return; }

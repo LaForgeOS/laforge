@@ -1083,7 +1083,7 @@ const ThemeEditorView = (() => {
       } else if (b.id === 'te-make') _make(false);
       else if (b.id === 'te-new-one') _make(true);
       // The second click of a double on Draw it lands on Stop, in its place.
-      else if (b.id === 'te-stop') { if (!Utils.secondPress(e)) _stopMaking(); }
+      else if (b.id === 'te-stop') { if (Utils.pressCount(e) < 2) _stopMaking(); }
       else if (b.id === 'te-before') _goBack();
       else if (b.dataset.reactor) {
         _now.t.reactor = b.dataset.reactor;
@@ -1110,7 +1110,7 @@ const ThemeEditorView = (() => {
       else if (b.id === 'te-voice') _voices();
       else if (b.id === 'te-undo') _onUndo();
       // It moves into the place of Undo changes, which goes once pressed.
-      else if (b.id === 'te-delete') { if (!Utils.secondPress(e)) _onDelete(); }
+      else if (b.id === 'te-delete') { if (Utils.pressCount(e) < 2) _onDelete(); }
       else if (b.id === 'te-more-btn' || b.id === 'te-card-more-btn') {
         const open = b.getAttribute('aria-expanded') !== 'true';
         if (b.id === 'te-more-btn') _more = open; else _moreCard = open;
