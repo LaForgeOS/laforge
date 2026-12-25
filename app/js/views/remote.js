@@ -519,7 +519,8 @@ const RemoteView = (() => {
     }
     const can = _canSend();
     const input = _el.querySelector('#remote-input');
-    input.disabled = !can;
+    // Someone typing finishes the sentence; Send waits for the computer.
+    input.disabled = !can && document.activeElement !== input;
     input.placeholder = can ? 'Ask Code on your computer…' : '';
     const busy = !!(_snap && _snap.busy);
     const btns = _el.querySelector('.remote-prompt-btn');
