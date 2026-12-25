@@ -469,8 +469,9 @@ main li { text-wrap: pretty; }
 }
 .repo li { display: grid; grid-template-columns: 6.4em minmax(0, 1fr); align-items: baseline; }
 
-/* A place the page jumped to takes focus without a ring; it is not a control. */
-main [tabindex="-1"]:focus { outline: none; }
+/* A place the page jumped to, or a menu pressed beside its links, takes focus
+   without a ring; neither is a control. */
+main [tabindex="-1"]:focus, .panel:focus { outline: none; }
 
 /* ── The phone header ───────────────────────────────────────────────────
    The menu button is three lines that cross into an X while the sheet is

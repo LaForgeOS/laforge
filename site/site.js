@@ -61,17 +61,20 @@
     top.classList.toggle('panel-open', !!keep);
   };
   items.forEach(function (item) {
-    var trigger = item.querySelector('.menu-trigger');
+    var trigger = item.querySelector('.menu-trigger'), panel = item.querySelector('.panel');
     trigger.setAttribute('role', 'button');
     trigger.setAttribute('aria-expanded', 'false');
     trigger.addEventListener('click', function (e) {
       e.preventDefault();
       var open = !item.classList.contains('open');
       shut(open ? item : null);
-      // In a low window the panel scrolls: it opens at its top every time.
-      if (open) item.querySelector('.panel').scrollTop = 0;
       item.classList.toggle('open', open);
       trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (!open) return;
+      // In a low window the panel scrolls: it opens at its top every time,
+      // and Firefox's Tab key goes to its links, not to the panel first.
+      panel.scrollTop = 0;
+      if (panel.scrollHeight > panel.clientHeight) panel.tabIndex = -1;
     });
     // A button answers to the space bar; a link by itself would not.
     trigger.addEventListener('keydown', function (e) { if (e.key === ' ') { e.preventDefault(); trigger.click(); } });
