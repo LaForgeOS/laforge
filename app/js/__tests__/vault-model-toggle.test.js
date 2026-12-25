@@ -83,6 +83,26 @@ describe('VaultView model toggle', () => {
     expect(mocks.Notify.send).toHaveBeenCalledWith(expect.objectContaining({ title: 'Model off' }));
   });
 
+  it('keeps a model turned on in another tab when this one turns on a second', async () => {
+    const [a, b] = ModelCatalog.MODEL_CATALOG.filter((m) => !TokenConfig.isFreeModel(m.id)).map((m) => m.id);
+    const real = globalThis.LLMConfig;
+    loadModule('lib/llm-config.js');
+    try {
+      const { el } = await mount();
+      const elsewhere = JSON.stringify({ [a]: true, [b]: false });
+      localStorage.setItem(Utils.KEYS.enabledModels, elsewhere);
+      window.dispatchEvent(new StorageEvent('storage', { key: Utils.KEYS.enabledModels, newValue: elsewhere }));
+      // The switch here follows, and so does its card.
+      expect(toggleFor(el, a).checked).toBe(true);
+      expect(toggleFor(el, a).closest('.vault-model-card').classList.contains('active')).toBe(true);
+      fireChange(toggleFor(el, b), true);
+      expect(JSON.parse(localStorage.getItem(Utils.KEYS.enabledModels))).toEqual({ [a]: true, [b]: true });
+      // A list that can't be read changes nothing here.
+      for (const newValue of ['{', 'null', null]) window.dispatchEvent(new StorageEvent('storage', { key: Utils.KEYS.enabledModels, newValue }));
+      expect(mocks.State.get('enabled_models')).toEqual({ [a]: true, [b]: true });
+    } finally { globalThis.LLMConfig = real; }
+  });
+
   it('marks the model card active in sync with the toggle', async () => {
     const { el } = await mount();
     const cb = toggleFor(el, paidModel().id);
