@@ -1948,7 +1948,7 @@ const NICE = (() => {
   // the token balance. The service worker also drops the API answers it
   // kept for reading offline (sw.js files them under the account).
   function _teardownAccount() {
-    if (typeof Notify !== 'undefined' && Notify.teardownRealtime) Notify.teardownRealtime();
+    if (typeof Notify !== 'undefined' && Notify.forget) Notify.forget();
     if (_tokenBalanceSub) {
       try { SB.client.removeChannel(_tokenBalanceSub); } catch { /* already gone */ }
       _tokenBalanceSub = null;

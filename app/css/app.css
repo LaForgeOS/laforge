@@ -9302,6 +9302,7 @@ body:has(> .auth-modal-overlay.open) .app-main:is(*, #_)::before, body:has(> .au
 .alerts-list { display:flex; flex-direction:column; gap:1px; }
 .alerts-empty { text-align:center; padding:48px 16px; color:var(--text-muted); }
 .alerts-empty p { margin:4px 0; }
+.alerts-empty .btn { margin-top:8px; }
 .alerts-item {
   display:flex; gap:12px; padding:12px; border-bottom:1px solid var(--border);
   cursor:pointer; transition:background .15s;

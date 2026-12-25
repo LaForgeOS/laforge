@@ -17,7 +17,25 @@ const AlertsView = (() => {
   };
 
   function render(el) {
+    _draw(el);
+    // They are read after a page opened by its address is drawn, and new
+    // ones come while it is open.
+    State.onScoped('notifications', () => { if (!_quiet) _draw(el); });
+    State.onScoped('user', () => { if (State.get('notifications') === undefined) _draw(el); });
+  }
+
+  let _quiet = false; // up while an alert pressed here is marked read
+  // Notify has them: undefined until they are read, null when they could not be.
+  function _none() {
+    const user = State.get('user');
+    if (State.get('notifications') === null) return '<p>Alerts could not load.</p><p><button type="button" class="btn btn-sm" id="alerts-again">Try again</button></p>';
+    if (State.get('notifications') === undefined && (user || (user === undefined && Utils.hasAuthSession()))) return '<p>Loading…</p>';
+    return '<p>No alerts yet.</p><p class="text-muted">Alerts about your chats, scheduled chats and account show up here.</p>';
+  }
+
+  function _draw(el) {
     const notifs = State.get('notifications') || [];
+    const open = [...el.querySelectorAll('.alerts-item.open')].map(i => i.dataset.id);
 
     el.innerHTML = `
       <div class="alerts-view">
@@ -25,7 +43,7 @@ const AlertsView = (() => {
           ${notifs.some(n => !n.read) ? '<button class="btn btn-sm" id="alerts-mark-all">Mark all read</button>' : ''}
         </div>
         <div class="alerts-list" id="alerts-list">
-          ${notifs.length ? notifs.map(n => _renderItem(n)).join('') : '<div class="alerts-empty"><p>No alerts yet.</p><p class="text-muted">Alerts about your chats, scheduled chats and account show up here.</p></div>'}
+          ${notifs.length ? notifs.map(n => _renderItem(n)).join('') : `<div class="alerts-empty">${_none()}</div>`}
         </div>
       </div>
     `;
@@ -34,20 +52,27 @@ const AlertsView = (() => {
     // read-state persists across reloads (the badge no longer re-lights).
     document.getElementById('alerts-mark-all')?.addEventListener('click', () => {
       if (typeof Notify !== 'undefined') Notify.markAllRead();
-      render(el);
+    });
+    el.querySelector('#alerts-again')?.addEventListener('click', () => {
+      State.set('notifications', undefined);
+      Notify.load();
     });
 
     // A click opens a long alert in full and marks it read. The list isn't
-    // drawn again, so the alert stays open.
+    // drawn again.
     el.querySelectorAll('.alerts-item').forEach(item => {
       const msg = item.querySelector('.alerts-item-msg');
       if (msg && msg.scrollHeight > msg.clientHeight + 1) item.classList.add('alerts-item--long');
+      if (open.includes(item.dataset.id)) item.classList.add('alerts-item--long', 'open');
       item.addEventListener('click', () => {
         if (item.classList.contains('alerts-item--long')) item.classList.toggle('open');
-        if (!item.classList.contains('unread')) return;
-        item.classList.remove('unread');
-        if (typeof Notify !== 'undefined') Notify.markRead(item.dataset.id);
-        if (!el.querySelector('.alerts-item.unread')) document.getElementById('alerts-mark-all')?.remove();
+        if (item.classList.contains('unread')) {
+          item.classList.remove('unread');
+          _quiet = true;
+          if (typeof Notify !== 'undefined') Notify.markRead(item.dataset.id);
+          _quiet = false;
+          if (!el.querySelector('.alerts-item.unread')) document.getElementById('alerts-mark-all')?.remove();
+        }
       });
     });
   }

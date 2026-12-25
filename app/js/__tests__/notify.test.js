@@ -431,6 +431,28 @@ describe('Notify — realtime sync', () => {
     expect(State.get('notifications')[0].read).toBe(true);
   });
 
+  it('keeps nothing of an account that is out: not its alerts, nor their count on the app\'s icon', async () => {
+    navigator.setAppBadge = vi.fn(async () => {}); navigator.clearAppBadge = vi.fn(async () => {});
+    SB.db = () => ({ list: async () => [{ id: 's1', type: 'system', title: 'X', message: '', read: false, created_at: new Date().toISOString() }], create: async () => ({}), update: async () => ({}) });
+    await Notify.load({ id: 'u1' });
+    expect(navigator.setAppBadge).toHaveBeenCalledWith(1);
+    Notify.forget();
+    expect(State.get('notifications')).toBeUndefined();
+    expect(navigator.clearAppBadge).toHaveBeenCalled();
+    expect(unsubArg).toEqual({ __chan: 'notifications' });
+    delete navigator.setAppBadge; delete navigator.clearAppBadge;
+  });
+
+  it('tells alerts that could not be read from none, and keeps what was said meanwhile', async () => {
+    SB.db = () => ({ list: async () => { throw new Error('500'); }, create: async () => ({}), update: async () => ({}) });
+    State.set('notifications', undefined);
+    await Notify.load({ id: 'u1' });
+    expect(State.get('notifications')).toBeNull();
+    Notify.send({ title: 'Saved', message: '' });
+    await Notify.load({ id: 'u1' });
+    expect(State.get('notifications').map(n => n.title)).toEqual(['Saved']);
+  });
+
   it('teardownRealtime unsubscribes the active channel', async () => {
     await Notify.load({ id: 'u1' });
     Notify.teardownRealtime();

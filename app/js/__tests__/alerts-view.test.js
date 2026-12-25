@@ -42,6 +42,45 @@ describe('AlertsView', () => {
     expect(Notify.markRead).toHaveBeenCalledTimes(1);
   });
 
+  const alert = (id, over = {}) => ({ id, type: 'system', read: true, title: 'Alert ' + id, message: 'm', created_at: new Date().toISOString(), ...over });
+  const titles = () => [...el.querySelectorAll('.alerts-item-title')].map(t => t.textContent);
+
+  it('says Loading… until they are read, and shows one that comes while it is open', () => {
+    State.set('user', { id: 'u1' });
+    AlertsView.render(el);
+    expect(el.textContent.trim()).toBe('Loading…');
+    State.set('notifications', [alert('1')]);
+    expect(titles()).toEqual(['Alert 1']);
+    // The one being read stays open.
+    el.querySelector('.alerts-item').classList.add('alerts-item--long', 'open');
+    State.set('notifications', [alert('2'), alert('1')]);
+    expect(titles()).toEqual(['Alert 2', 'Alert 1']);
+    expect([...el.querySelectorAll('.alerts-item')].map(i => i.classList.contains('open'))).toEqual([false, true]);
+    expect(el.querySelectorAll('.alerts-item')[1].classList.contains('alerts-item--long')).toBe(true);
+    State.set('notifications', []);
+    expect(el.textContent).toContain('No alerts yet.');
+  });
+
+  it('waits for the account too when it is opened by its address, and for nothing signed out', () => {
+    const session = vi.spyOn(Utils, 'hasAuthSession').mockReturnValue(true);
+    AlertsView.render(el);
+    expect(el.textContent.trim()).toBe('Loading…');
+    State.set('user', null);
+    expect(el.textContent).toContain('No alerts yet.');
+    session.mockRestore();
+  });
+
+  it('says so when they could not be read, and tries again', () => {
+    State.set('user', { id: 'u1' });
+    globalThis.Notify.load = vi.fn();
+    State.set('notifications', null);
+    AlertsView.render(el);
+    expect(el.querySelector('.alerts-empty').textContent.trim()).toMatch(/^Alerts could not load\.\s*Try again$/);
+    el.querySelector('#alerts-again').click();
+    expect(el.textContent.trim()).toBe('Loading…');
+    expect(Notify.load).toHaveBeenCalledTimes(1);
+  });
+
   it('opens a long alert in full on click, and closes it on the next', () => {
     State.set('notifications', [{ id: 'n2', type: 'system', read: true, title: 'Long', message: 'x '.repeat(500), created_at: new Date().toISOString() }]);
     AlertsView.render(el);

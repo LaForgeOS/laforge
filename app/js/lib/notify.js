@@ -212,7 +212,10 @@ const Notify = (() => {
         State.set('notifications', rows);
         _updateBadge();
       }
-    } catch (e) { /* best-effort; the session-only store still works */ }
+    } catch (e) {
+      // null: they could not be read. What was said meanwhile stays.
+      if (!State.get('notifications')) State.set('notifications', null);
+    }
     // Go live: stream inserts/updates so the badge and Alerts stay current
     // across tabs and devices without a reload. Runs even if the hydrate
     // above failed.
@@ -267,6 +270,13 @@ const Notify = (() => {
       SB.realtime.unsubscribe(_rtChannel);
     }
     _rtChannel = null;
+  }
+
+  /** The account is out: its alerts go, and their count on the app's icon. */
+  function forget() {
+    _teardownRealtime();
+    State.set('notifications', undefined);
+    _updateBadge();
   }
 
   /** Mark one notification read in State + Supabase and refresh the badge. */
@@ -354,5 +364,5 @@ const Notify = (() => {
   // A toast and nothing else: not stored, not counted, not pushed.
   const toast = (title, message, type = 'system') => _showToast(title, message, type);
 
-  return { init, requestPermission, send, toast, load, markRead, markAllRead, teardownRealtime: _teardownRealtime, subscribePush, updateBadge: _updateBadge };
+  return { init, requestPermission, send, toast, load, markRead, markAllRead, teardownRealtime: _teardownRealtime, forget, subscribePush, updateBadge: _updateBadge };
 })();
