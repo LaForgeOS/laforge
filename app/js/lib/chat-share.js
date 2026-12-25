@@ -55,7 +55,8 @@ const ChatShare = (() => {
       if (!text && !files.length) continue;
       m.push({
         r: x.role === 'user' ? 'u' : 'a',
-        x: x.status === 'stopped' ? (text ? text + '\n\n_Stopped._' : '_Stopped._') : x.status === 'error' ? '_This reply failed._' : text,
+        x: x.status === 'stopped' ? [text, x.cut ? '_The reply was cut off before it finished._' : '_Stopped._'].filter(Boolean).join('\n\n')
+          : x.status === 'error' ? '_This reply failed._' : text,
         ...(x.role === 'assistant' && x.model ? { md: String(x.model) } : {}),
         ...(files.length ? { f: files } : {}),
       });

@@ -23,6 +23,7 @@ const messages = [
   { role: 'assistant', text: 'Step **one**', model: 'claude-5-5-haiku' },
   { role: 'user', text: 'Shorter' },
   { role: 'assistant', text: 'Half way', status: 'stopped' },
+  { role: 'assistant', text: 'And then', status: 'stopped', cut: true },
   { role: 'assistant', text: '', status: 'pending' },
 ];
 
@@ -39,6 +40,7 @@ describe('ChatShare', () => {
       { r: 'a', x: 'Step **one**', md: 'claude-5-5-haiku' },
       { r: 'u', x: 'Shorter' },
       { r: 'a', x: 'Half way\n\n_Stopped._' },
+      { r: 'a', x: 'And then\n\n_The reply was cut off before it finished._' },
     ] });
   });
 
@@ -77,6 +79,7 @@ describe('ChatShare', () => {
       { role: 'assistant', text: 'Step **one**', model: 'claude-5-5-haiku', files: [] },
       { role: 'user', text: 'Shorter', model: null, files: [] },
       { role: 'assistant', text: 'Half way\n\n_Stopped._', model: null, files: [] },
+      { role: 'assistant', text: 'And then\n\n_The reply was cut off before it finished._', model: null, files: [] },
     ]);
     expect(await ChatShare.decode(data.slice(0, 12))).toBeNull();
     expect(await ChatShare.decode('x' + data.slice(1))).toBeNull();
