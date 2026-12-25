@@ -779,12 +779,18 @@ const NiceChatView = (() => {
     if (typeof VoiceEngine !== 'undefined' && VoiceEngine.speakable) return VoiceEngine.speakable(text, READ_MAX);
     return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_~#|`>]/g, '').replace(/\s+/g, ' ').trim().slice(0, READ_MAX);
   }
-  function _readAloud(chatId, id) {
+  async function _readAloud(chatId, id) {
     if (_speaking && _speaking.id === id) { _stopReading(); return; }
     _stopReading();
     const m = ChatStore.messages(chatId).find(x => x.id === id);
     const text = m && m.role === 'assistant' ? _readable(m.text) : '';
     if (!text) return;
+    // A voice that costs credit says its price first, once.
+    if (_paidVoice() && CoreVoice.agree) {
+      const here = location.hash;
+      if (CoreVoice.prime) CoreVoice.prime();
+      if (!(await CoreVoice.agree()) || location.hash !== here) return;
+    }
     const now = _speaking = { id, wait: '', heard: false };
     // A voice made on this device is fetched the first time it is wanted,
     // which takes a while: the button says so, and how far along it is.

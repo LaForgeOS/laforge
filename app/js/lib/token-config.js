@@ -275,9 +275,20 @@ const TokenConfig = (() => {
   const VOICES = { 'eleven_flash_v2_5': 0.04, 'eleven_multilingual_v2': 0.08, 'eleven_v3': 0.08 };
   const isVoice = (model) => Object.keys(VOICES).includes(model);
 
-  /** What a voice costs, "$0.08 per 1,000 characters", or null for another model. */
+  /** What a voice costs, in $ per 1,000 characters, or null for another model. */
+  function voicePrice(model) {
+    return isVoice(model) ? _raisedVoice[model] || VOICES[model] * MARKUP : null;
+  }
+
+  /** The same for people: "$0.08 per 1,000 characters". */
   function voiceRate(model) {
-    return isVoice(model) ? `${_rate(VOICES[model] * MARKUP)} per 1,000 characters` : null;
+    return isVoice(model) ? `${_rate(voicePrice(model))} per 1,000 characters` : null;
+  }
+
+  // What nice-tts said a voice costs now, where that is more (see raiseRate).
+  const _raisedVoice = {};
+  function raiseVoice(model, price) {
+    if (isVoice(model) && Number(price) > voicePrice(model)) _raisedVoice[model] = Number(price);
   }
 
   /* ── Text tokens, for people ──────────────────────────────── */
@@ -374,7 +385,7 @@ const TokenConfig = (() => {
 
   return {
     POOLS, MODELS, MARKUP,
-    getModel, poolFor, isFreeModel, pricingFor, rateFor, raiseRate, costMicros, ratePair, longRate, rateLabel, isVoice, voiceRate,
+    getModel, poolFor, isFreeModel, pricingFor, rateFor, raiseRate, costMicros, ratePair, longRate, rateLabel, isVoice, voicePrice, voiceRate, raiseVoice,
     EFFORT_LEVELS, effortLevels, effortDefault,
     availableMicros, defaultEnabledModels,
     charsPerToken, estimateInputTokens, estimateMicros, shortMessageMicros, formatDollars, formatTokens, summarizeUsage, tokensFor, IN_SHARE,

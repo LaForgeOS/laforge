@@ -332,8 +332,16 @@ describe('text tokens beside dollars', () => {
   it('knows a voice: its price by the characters, and no reply', () => {
     // Twice what ElevenLabs asks: $0.04 and $0.08 (nice-tts's PER_1000).
     expect(['eleven_flash_v2_5', 'eleven_v3', 'gpt-5-mini', 'toString', undefined].map(TokenConfig.voiceRate)).toEqual(['$0.08 per 1,000 characters', '$0.16 per 1,000 characters', null, null, null]);
+    expect(['eleven_flash_v2_5', 'eleven_v3', 'gpt-5-mini'].map(TokenConfig.voicePrice)).toEqual([0.08, 0.16, null]);
     const rows = [{ type: 'charge', model: 'eleven_v3', amount_micros: -48_000 }, { type: 'charge', model: 'grok-4-3', amount_micros: -2_000, tokens_in: 100, tokens_out: 100 }];
     expect(TokenConfig.summarizeUsage(rows)).toEqual({ tokensIn: 100, tokensOut: 100, micros: 50_000, replies: 1, lastModel: 'grok-4-3' });
+  });
+
+  it('shows what a voice costs now, where the server says it is more', () => {
+    TokenConfig.raiseVoice('eleven_multilingual_v2', 0.2);
+    expect(TokenConfig.voiceRate('eleven_multilingual_v2')).toBe('$0.20 per 1,000 characters');
+    for (const [model, price] of [['eleven_multilingual_v2', 0.1], ['eleven_multilingual_v2', 'dear'], ['gpt-5-mini', 1]]) TokenConfig.raiseVoice(model, price);
+    expect([TokenConfig.voicePrice('eleven_multilingual_v2'), TokenConfig.voicePrice('gpt-5-mini')]).toEqual([0.2, null]);
   });
 
   it('says about how many tokens credit buys at a 3:1 mix of input to output', () => {

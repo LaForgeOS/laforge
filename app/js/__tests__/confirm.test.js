@@ -38,6 +38,23 @@ describe('Confirm.ask', () => {
     await expect(p).resolves.toBe(false);
   });
 
+  it('tells being closed with no answer from the second button, for who asks', async () => {
+    const ask = () => Confirm.ask({ dismissed: null });
+    let p = ask();
+    answer('no');
+    await expect(p).resolves.toBe(false);
+    p = ask();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await expect(p).resolves.toBeNull();
+    p = ask();
+    box().click();
+    await expect(p).resolves.toBeNull();
+    p = ask();
+    location.hash = '#/elsewhere';
+    window.dispatchEvent(new Event('hashchange'));
+    await expect(p).resolves.toBeNull();
+  });
+
   it('has one button when there is nothing to ask, only to tell', async () => {
     const p = Confirm.ask({ title: 'Your account is deleted', confirm: 'Close', cancel: '' });
     const all = [...box().querySelectorAll('button')];
@@ -85,10 +102,17 @@ describe('Confirm.ask', () => {
     document.body.appendChild(btn);
     btn.focus();
     const focus = vi.spyOn(btn, 'focus');
+    document.dispatchEvent(new Event('pointerdown'));
     const p = Confirm.ask({ unasked: true });
     answer('no');
     await p;
-    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: false });
+    // Answered by key, it is framed again there (Safari leaves the frame out).
+    const q = Confirm.ask({});
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    answer('yes');
+    await q;
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true, focusVisible: true });
     btn.remove();
   });
 

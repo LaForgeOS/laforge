@@ -9,7 +9,10 @@
  *   - the list groups the model's voices, marks the one in use, and a click
  *     keeps it and plays a line in it,
  *   - a character's own voice heads its theme's list; one from a provider
- *     is kept without being played, since it costs credit,
+ *     is kept without being played, since it costs credit, and its price
+ *     is on it: picked there, nothing is asked,
+ *   - else the price is asked about before the conversation starts; closed
+ *     with no answer, the screen waits for Start,
  *   - the microphone is off while the list is open, and back as it was after,
  *   - picking the theme's own voice keeps nothing, so it follows the theme,
  *   - the centerpiece is put back over the stage when the menu opens or
@@ -246,6 +249,7 @@ describe('VoiceView, choosing the voice', () => {
     expect(LocalVoice.speak).not.toHaveBeenCalled();
     expect(LocalVoice.stop).toHaveBeenCalled();
     expect(el.querySelector('#voice-status').textContent).toBe('HAL 9000 uses credit, so it is not played here.');
+    expect(localStorage.getItem(Utils.KEYS.voicePrice('u1'))).toBe('0.08'); // its price was on the button
     expect(el.querySelector('#voice-pick').textContent).toBe('HAL 9000');
     expect(options[0].getAttribute('aria-pressed')).toBe('true');
   });
@@ -615,6 +619,49 @@ describe('VoiceView, its controls', () => {
     engine.opts.onState('listening');
     expect(start.hidden).toBe(true);
     expect(mute.hidden).toBe(false);
+  });
+});
+
+describe('the price of a voice from credit', () => {
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  let answer;
+  beforeEach(() => {
+    theme(HAL, 'hal-9000');
+    CoreVoice._reset();
+    globalThis.Confirm = { ask: vi.fn(() => new Promise(r => { answer = r; })) };
+  });
+  afterEach(() => { delete globalThis.Confirm; });
+
+  it('is asked about before the conversation starts, which goes on in the voice picked', async () => {
+    await open();
+    expect(Confirm.ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Use the HAL 9000 voice?' }));
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+    answer(false); await tick();
+    expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('#voice-pick').textContent).toBe('Miles');
+  });
+
+  it('left unanswered, waits for Start and is asked about again', async () => {
+    await open();
+    const start = el.querySelector('#voice-start');
+    answer(null); await tick();
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
+    expect(start.hidden).toBe(false);
+    start.click();
+    expect(Confirm.ask).toHaveBeenCalledTimes(2);
+    answer(true); await tick();
+    expect(VoiceEngine.start).toHaveBeenCalledTimes(1);
+    // Taken: the next time it starts at once.
+    await open(); await tick();
+    expect(Confirm.ask).toHaveBeenCalledTimes(2);
+    expect(VoiceEngine.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts nothing on a screen that was left meanwhile', async () => {
+    await open();
+    VoiceView.destroy();
+    answer(true); await tick();
+    expect(VoiceEngine.start).not.toHaveBeenCalled();
   });
 });
 

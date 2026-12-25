@@ -4631,6 +4631,33 @@ describe('NiceChatView, temporary chats and read aloud', () => {
       mocks.Router.navigate('#/');
       expect(CoreVoice.stop).toHaveBeenCalled();
     });
+
+    it('asks about the price of a character voice first, and reads nothing when that is closed or the chat was left', async () => {
+      CoreVoice.isLocal = () => false;
+      CoreVoice.getConfig = () => ({ provider: 'elevenlabs', model: 'eleven_flash_v2_5', label: 'HAL 9000' });
+      let reply;
+      CoreVoice.agree = vi.fn(() => new Promise(r => { reply = r; }));
+      const c = ChatStore.createChat();
+      ChatStore.addMessage(c.id, { role: 'user', text: 'Hi' });
+      const r = ChatStore.addMessage(c.id, { role: 'assistant', text: 'Good afternoon.' });
+      mount('/chat/' + c.id, { id: c.id });
+      const btn = () => el.querySelector(`.nc-msg-assistant[data-id="${r.id}"] [data-act="speak"]`);
+      btn().click();
+      expect(CoreVoice.prime).toHaveBeenCalled(); // at the tap itself: later is too late for a phone
+      expect(btn().textContent).toBe('Read aloud');
+      reply(false); await settle();
+      expect(CoreVoice.speak).not.toHaveBeenCalled();
+      btn().click(); reply(true); await settle();
+      expect(spoken).toEqual(['Good afternoon.']);
+      expect(btn().textContent).toBe('Stop reading');
+      btn().click();
+      btn().click();
+      const at = window.location.hash;
+      window.location.hash = '#/elsewhere';
+      onTestFinished(() => { window.location.hash = at; });
+      reply(true); await settle();
+      expect(spoken).toHaveLength(1);
+    });
   });
 });
 
