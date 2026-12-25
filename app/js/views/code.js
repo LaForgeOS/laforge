@@ -683,7 +683,7 @@ ${_esc(_draft)}</textarea>
     form.addEventListener('click', (e) => { if (Utils.pressCount(e) > 1 && e.target.closest('#code-send')) e.preventDefault(); });
     el.querySelector('#code-files').addEventListener('click', (e) => {
       const x = e.target.closest('[data-unattach]');
-      if (!x) return;
+      if (!x || Utils.pressCount(e) === 2) return; // the next one moves into its place
       _attach = _attach.filter(f => f.id !== x.dataset.unattach);
       _paintAttach();
       input.focus();

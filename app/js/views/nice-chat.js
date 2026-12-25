@@ -2118,6 +2118,7 @@ const NiceChatView = (() => {
     }
     const btn = e.target.closest('[data-act]');
     if (!btn || !_el.contains(btn)) return;
+    if (['pfile-x', 'unfile'].includes(btn.dataset.act) && Utils.pressCount(e) === 2) return; // the next file moves into its place
     // A button in a pane beside the conductor acts on that pane's chat.
     const pane = btn.closest('[data-pane]');
     const chatId = pane ? pane.dataset.pane : (_route && _route.id);
