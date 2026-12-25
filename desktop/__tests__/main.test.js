@@ -21,7 +21,7 @@ function startApp({ platform = process.platform, packaged = false, switches = nu
   const windows = [];
   let nextId = 1;
   class FakeContents extends EventEmitter {
-    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn() }; }
+    constructor() { super(); this.id = nextId++; this.mainFrame = { url: 'nice://app/app/' }; this.sent = []; this.session = { addWordToSpellCheckerDictionary: vi.fn(), flushStorageData: vi.fn() }; }
     replaceMisspelling = vi.fn();
     reload = vi.fn();
     setWindowOpenHandler(fn) { this.openWindow = fn; }
@@ -783,6 +783,14 @@ describe('the main process', () => {
       expect(t.main()).toHaveLength(0);
       t.restore();
     });
+  });
+
+  it('puts what the page has stored on disk when it asks, so a crash cannot take it', async () => {
+    t = startApp();
+    await t.ready();
+    expect(await t.invoke('code:flush')).toEqual({ ok: true, value: true });
+    expect(t.main()[0].webContents.session.flushStorageData).toHaveBeenCalledTimes(1);
+    t.restore();
   });
 
   describe('when the page dies', () => {

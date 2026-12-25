@@ -69,6 +69,7 @@ function fakeHost(files = {}, { ws: folder, links = [], truncated = [] } = {}) {
     }),
     kill: vi.fn(async () => true),
     cancel: vi.fn(async () => true),
+    flush: vi.fn(async () => true),
     onRunData: vi.fn((fn) => { listeners.add(fn); return () => listeners.delete(fn); }),
     emit: (d) => listeners.forEach(fn => fn(d)),
   };
@@ -3849,6 +3850,27 @@ describe('CodeView sessions', () => {
     expect(history.map(h => h.role)).toEqual(['user', 'assistant']);
     expect(history[1].content).toContain('ended before it was answered');
     expect(history[1].content).toContain('Edit a.js');
+  });
+
+  it('has the app put a saved conversation on disk a moment later, once for steps in a row', async () => {
+    const m = slowModel();
+    const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      submitPrompt(el, 'Rename greet');
+      await vi.advanceTimersByTimeAsync(0);
+      const step = () => m.opts().onStep({ action: 'read_file', actionInput: { path: 'a.js' }, observation: '{"content":"x"}' });
+      step(); step();
+      expect(host.flush).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(host.flush).toHaveBeenCalledTimes(1);
+      // Nothing new, nothing written.
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(host.flush).toHaveBeenCalledTimes(1);
+      step();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(host.flush).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
   });
 
   it('won\'t switch sessions while Code is working', async () => {

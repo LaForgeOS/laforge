@@ -738,6 +738,10 @@ handle('code:working', (event, on) => {
   if (on === true) working.add(event.sender.id); else working.delete(event.sender.id);
   return true;
 });
+// What the page stored (Code's conversations) goes to disk now. The browser
+// puts that off, by half a minute when a lot is written, and a crash or a
+// forced quit in the meantime would take it.
+handle('code:flush', (event) => { event.sender.session.flushStorageData(); return true; });
 handle('code:kill', (event, id) => _workspace(event).kill(id));
 handle('code:cancel', (event, tag) => {
   const t = runTag(tag);

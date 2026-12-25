@@ -406,10 +406,20 @@ const CodeView = (() => {
       const named = gone.slice(0, 3).map(t => '"' + t + '"').join(', ') + (gone.length > 3 ? ` and ${gone.length - 3} more` : '');
       Notify.send({ title: gone.length === 1 ? 'Older conversation removed' : 'Older conversations removed', message: `Code had no more room for ${named}. The files are as they were.`, type: 'info' });
     }
+    if (r.saved) _flushSoon();
     if (!r.saved && !_saveFailed) {
       _saveFailed = true;
       if (typeof Notify !== 'undefined') Notify.send({ title: 'Conversation not saved', message: 'This computer is out of storage for La Forge, so this conversation will be gone after a reload.', type: 'error' });
     }
+  }
+
+  // The files Code changes are on disk at once; its conversation is too, a
+  // moment later, so a crash does not take what was said about them.
+  let _flushTimer = 0;
+  function _flushSoon() {
+    const host = _host();
+    if (_flushTimer || !host || !host.flush) return;
+    _flushTimer = setTimeout(() => { _flushTimer = 0; host.flush().catch(() => {}); }, 2000);
   }
 
   const _sessionTitle = () => (_session && _session.title) || 'New session';
@@ -2802,6 +2812,7 @@ ${_esc(_draft)}</textarea>
 
   function _resetAll() {
     if (_draftTimer) { clearTimeout(_draftTimer); _draftTimer = 0; }
+    if (_flushTimer) { clearTimeout(_flushTimer); _flushTimer = 0; }
     if (_webPane) { _webPane.unmount(); _webPane = null; }
     if (typeof BrowserPanel !== 'undefined') BrowserPanel._reset();
     _resetForFolder(null);
