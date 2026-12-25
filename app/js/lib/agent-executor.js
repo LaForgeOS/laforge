@@ -460,7 +460,7 @@ const AgentExecutor = (() => {
         );
       } catch (err) {
         // A reply that broke after it was charged for is one of the calls.
-        if (err && err.cost) calls.push({ model: err.answeredBy, downgraded: false, cost: err.cost });
+        if (err && err.call) calls.push(err.call);
         if (stopped()) return { finalAnswer: null, stepsUsed: stepIdx, stopped: true, calls };
         // The calls before this one were made (and charged): they go back too.
         return { finalAnswer: null, stepsUsed: stepIdx, error: err.message || String(err), calls };
@@ -1292,7 +1292,9 @@ const AgentExecutor = (() => {
           || (typeof error === 'string' ? error : null)
           || _coerceErrorMessage(error && error.message)
           || 'Edge function error');
-        throw error.cost ? Object.assign(failed, { cost: error.cost, answeredBy: prevModel }) : failed;
+        // One that broke part way was charged for what it wrote.
+        if (error.cost) failed.call = { model: prevModel, downgraded: false, cost: error.cost };
+        throw failed;
       }
       if (!data || data.error) throw new Error(data?.error || 'Empty response');
 
@@ -1432,7 +1434,8 @@ const AgentExecutor = (() => {
      (an error event, a broken read, after text or before any) comes back
      as a final error, never retried or handed to a fallback: each new
      attempt would be charged again. A reply cut off part way is an error
-     too, not a finished reply. */
+     too, not a finished reply, and so is one that ends with no
+     message_stop: the provider broke off. */
   const FIRST_READ_MS = 1500;
   // After Stop, how long to look for the charge nice-ai writes when it
   // settles the stopped reply (ms between reads, about 4.5s in all).
@@ -1507,7 +1510,7 @@ const AgentExecutor = (() => {
     }, 250) : null;
     // It says what the reply was charged: the provider bills what it read.
     const final = (message) => ({ data: null, error: { message, final: true, ...(meta.cost ? { cost: meta.cost } : {}) } });
-    let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null, broke = false;
+    let buf = '', text = '', stop = 'end_turn', inTok = 0, outTok = 0, failure = null;
     const meta = {};
     const handle = (raw) => {
       let event = 'message', data = '';
@@ -1576,22 +1579,22 @@ const AgentExecutor = (() => {
       // (its meta), and Stop wins from here.
       if (!stopped && shouldStop && shouldStop()) stopped = true;
     } catch (err) {
-      if (!stopped) { failure = failure || (err && err.message) || 'The reply was cut off.'; broke = true; }
+      if (!stopped) failure = failure || (err && err.message) || 'The reply was cut off.';
     } finally {
       if (stopTimer) clearInterval(stopTimer);
     }
-    // Stopped by the caller, or its connection broke: a reply in dollars is
-    // still charged for what it used (nice-ai settles it when the stream is
-    // cut), so read that charge to show it. A reply moved to the free model
+    // Stopped by the caller, or broken off: a reply in dollars is still
+    // charged for what it used (nice-ai settles it when the stream is cut),
+    // so read that charge to show it. A reply moved to the free model
     // (nice-ai's auto_downgrade only ever moves to it) is priced free;
     // nothing to read.
-    if ((stopped || broke) && !meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
+    if ((stopped || !ended) && !meta.cost && !meta.downgraded && typeof meta.hold === 'string') {
       const read = _settledCost(meta.hold);
       const cost = await (stopped ? read : Promise.race([read, new Promise(r => setTimeout(() => r(null), BROKE_WAIT_MS))]));
       if (cost) meta.cost = cost;
     }
     if (!stopped && failure) return final(text ? `The reply was cut off: ${failure}` : failure);
-    if (!stopped && !ended && !text) return final('The model sent back an empty reply.');
+    if (!stopped && !ended) return final(text ? 'The reply was cut off before it finished.' : 'The model sent back an empty reply.');
     // Stopped or whole: what arrived, for the caller to drop or keep.
     return {
       data: {

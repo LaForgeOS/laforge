@@ -26,6 +26,7 @@ function sse(events, { status = 200, json = null } = {}) {
 }
 const ev = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 const delta = (text) => ev('content_block_delta', { type: 'content_block_delta', delta: { type: 'text_delta', text } });
+const END = ev('message_stop', { type: 'message_stop' });
 
 let savedSB, savedFetch, requests;
 beforeEach(() => {
@@ -80,7 +81,7 @@ describe('AgentExecutor streaming', () => {
 
   it('reads the normalized stream other providers send', async () => {
     seen = [];
-    globalThis.fetch = vi.fn(async () => sse([delta('A'), delta('B'), ev('usage', { type: 'usage', usage: { input_tokens: 3, output_tokens: 2 } })]));
+    globalThis.fetch = vi.fn(async () => sse([delta('A'), delta('B'), ev('usage', { type: 'usage', usage: { input_tokens: 3, output_tokens: 2 } }), END]));
     const turn = await chat('grok-4-3').send('Hi');
     expect(turn.text).toBe('AB');
   });
@@ -139,9 +140,21 @@ describe('AgentExecutor streaming', () => {
     expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST }]);
   });
 
+  // The provider broke off: the words and the cost come, and no word that
+  // this was all. Half a sentence passed for the whole answer.
+  it('calls a reply that just ends cut off too, and says what it cost', async () => {
+    seen = [];
+    globalThis.fetch = vi.fn(async () => sse([delta('Half a rep'), ev('cost', { type: 'cost', cost: COST })]));
+    const turn = await chat().send('Hi');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    expect(turn.error).toBeTruthy();
+    expect(turn.text).toMatch(/cut off/);
+    expect(turn.calls).toEqual([{ model: 'claude-4-7-opus', downgraded: false, cost: COST }]);
+  });
+
   it('reads a stream sent with CRLF line ends', async () => {
     seen = [];
-    globalThis.fetch = vi.fn(async () => sse([delta('ok').replace(/\n/g, '\r\n')]));
+    globalThis.fetch = vi.fn(async () => sse([(delta('ok') + END).replace(/\n/g, '\r\n')]));
     const turn = await chat('grok-4-3').send('Hi');
     expect(turn.text).toBe('ok');
   });
@@ -338,7 +351,7 @@ describe('AgentExecutor streaming, meta in pieces', () => {
 describe('AgentExecutor streaming, meta for the caller', () => {
   it("hands nice-ai's meta to onMeta before the text", async () => {
     const seen = [];
-    globalThis.fetch = vi.fn(async () => sse([ev('meta', { effort: { level: 'low' } }), delta('Hi')]));
+    globalThis.fetch = vi.fn(async () => sse([ev('meta', { effort: { level: 'low' } }), delta('Hi'), END]));
     await AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'claude-4-7-opus', system_prompt: 'x' } },
       { tools: [], maxSteps: 1, onMeta: (m) => seen.push(['meta', m]), onDelta: (t) => seen.push(['text', t]) },
@@ -356,7 +369,7 @@ describe('AgentExecutor billing by real tokens', () => {
 
   it('sends no cap and reads the cost from a stream\'s last event', async () => {
     let sent;
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok'), ev('cost', { type: 'cost', cost: COST })]); });
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok'), END, ev('cost', { type: 'cost', cost: COST })]); });
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {} }).send('Hi');
     expect(sent.max_charge).toBeUndefined();
     expect(turn.calls[0].cost).toEqual(COST);
@@ -376,7 +389,7 @@ describe('AgentExecutor billing by real tokens', () => {
 
   it('does not ask under 5¢', async () => {
     const onCostAsk = vi.fn(async () => true);
-    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    globalThis.fetch = vi.fn(async () => sse([delta('ok'), END]));
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send('Hi');
     expect(onCostAsk).not.toHaveBeenCalled();
     expect(turn.text).toBe('ok');
@@ -384,7 +397,7 @@ describe('AgentExecutor billing by real tokens', () => {
 
   it('asks before a step estimated over 5¢, in micros, and Continue sends it', async () => {
     const onCostAsk = vi.fn(async () => true);
-    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    globalThis.fetch = vi.fn(async () => sse([delta('ok'), END]));
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk }).send(LONG);
     expect(onCostAsk).toHaveBeenCalledTimes(1);
     const asked = onCostAsk.mock.calls[0][0];
@@ -406,7 +419,7 @@ describe('AgentExecutor billing by real tokens', () => {
   });
 
   it('with no one to ask, a long step goes out (the chat shows its estimate itself)', async () => {
-    globalThis.fetch = vi.fn(async () => sse([delta('ok')]));
+    globalThis.fetch = vi.fn(async () => sse([delta('ok'), END]));
     const turn = await AgentExecutor.converse(opus(), { tools: [], maxSteps: 1, onDelta: () => {} }).send(LONG);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     expect(turn.text).toBe('ok');
@@ -415,7 +428,7 @@ describe('AgentExecutor billing by real tokens', () => {
   it('never asks about a free model', async () => {
     const onCostAsk = vi.fn(async () => true);
     let sent;
-    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok')]); });
+    globalThis.fetch = vi.fn(async (url, init) => { sent = JSON.parse(init.body); return sse([delta('ok'), END]); });
     await AgentExecutor.converse(
       { id: null, name: 'NICE', config: { llm_engine: 'gemini-2-5-flash', system_prompt: 'x' } },
       { tools: [], maxSteps: 1, onDelta: () => {}, onCostAsk },
