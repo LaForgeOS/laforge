@@ -3852,25 +3852,14 @@ describe('CodeView sessions', () => {
     expect(history[1].content).toContain('Edit a.js');
   });
 
-  it('has the app put a saved conversation on disk a moment later, once for steps in a row', async () => {
+  it('has the app put the conversation on disk at every step, so a crash cannot take it', async () => {
     const m = slowModel();
     const { host, el } = await openWorkspace({ 'a.js': 'x' }, {}, user);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    try {
-      submitPrompt(el, 'Rename greet');
-      await vi.advanceTimersByTimeAsync(0);
-      const step = () => m.opts().onStep({ action: 'read_file', actionInput: { path: 'a.js' }, observation: '{"content":"x"}' });
-      step(); step();
-      expect(host.flush).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(host.flush).toHaveBeenCalledTimes(1);
-      // Nothing new, nothing written.
-      await vi.advanceTimersByTimeAsync(60000);
-      expect(host.flush).toHaveBeenCalledTimes(1);
-      step();
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(host.flush).toHaveBeenCalledTimes(2);
-    } finally { vi.useRealTimers(); }
+    submitPrompt(el, 'Rename greet');
+    await vi.waitFor(() => expect(m.opts()).toBeTruthy());
+    const n = host.flush.mock.calls.length;
+    m.opts().onStep({ action: 'read_file', actionInput: { path: 'a.js' }, observation: '{"content":"x"}' });
+    expect(host.flush).toHaveBeenCalledTimes(n + 1);
   });
 
   it('won\'t switch sessions while Code is working', async () => {

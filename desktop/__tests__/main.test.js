@@ -798,11 +798,24 @@ describe('the main process', () => {
     });
   });
 
-  it('puts what the page has stored on disk when it asks, so a crash cannot take it', async () => {
+  it('puts what the page has stored on disk within two seconds, once for all of it, so a crash cannot take it', async () => {
     t = startApp();
     await t.ready();
-    expect(await t.invoke('code:flush')).toEqual({ ok: true, value: true });
-    expect(t.main()[0].webContents.session.flushStorageData).toHaveBeenCalledTimes(1);
+    const { flushStorageData } = t.main()[0].webContents.session;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      expect(await t.invoke('code:flush')).toEqual({ ok: true, value: true });
+      await t.invoke('code:flush');
+      expect(flushStorageData).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(flushStorageData).toHaveBeenCalledTimes(1);
+      // Nothing new, nothing written.
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(flushStorageData).toHaveBeenCalledTimes(1);
+      await t.invoke('code:flush');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(flushStorageData).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
     t.restore();
   });
 
