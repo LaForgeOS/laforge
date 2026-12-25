@@ -208,6 +208,27 @@ describe('paths stay inside the workspace', () => {
   });
 });
 
+// A model asked to change ~/.zshrc made a folder called "~" in the project
+// and said it was done.
+describe('the home folder as a shell writes it', () => {
+  it('is outside the folder, and no folder called "~" is made', async () => {
+    for (const p of ['~', '~/.zshrc', '~\\notes.txt']) {
+      expect(await code(ws.writeFile(p, 'x'))).toBe('EOUTSIDE');
+      expect(await code(ws.readFile(p))).toBe('EOUTSIDE');
+    }
+    expect(await code(ws.listDir('~/'))).toBe('EOUTSIDE');
+    expect(await code(ws.run('pwd', { cwd: '~' }))).toBe('EOUTSIDE');
+    expect(fs.existsSync(path.join(root, '~'))).toBe(false);
+  });
+
+  it('leaves a file really called that, and a name that only starts so, within reach', async () => {
+    await ws.writeFile('./~', 'odd');
+    await ws.writeFile('~backup.txt', 'copy');
+    expect((await ws.readFile('./~')).content).toBe('odd');
+    expect((await ws.readFile('~backup.txt')).content).toBe('copy');
+  });
+});
+
 describe('files', () => {
   it('reads a slice of lines, counting a trailing newline as no extra line', async () => {
     const r = await ws.readFile('src/a.js', { offset: 1, limit: 1 });
@@ -280,6 +301,47 @@ describe('files', () => {
     expect(fs.existsSync(path.join(root, '.git', 'hooks', 'pre-commit'))).toBe(false);
     expect((await ws.readFile('.git/config')).content).toBe('[core]\n');
     expect(await ws.writeFile('.gitignore', 'node_modules\n')).toMatchObject({ created: true });
+  });
+
+  it('refuses the piece that would make a folder a git directory, the open one included', async () => {
+    // Hooks first, and what git looks for after: each file on its own is only a file.
+    await ws.writeFile('hooks/pre-commit', '#!/bin/sh\necho hi');
+    await ws.writeFile('objects/info/.keep', '');
+    await ws.writeFile('refs/heads/.keep', '');
+    expect(await code(ws.writeFile('HEAD', 'ref: refs/heads/main\n'))).toBe('EPROTECTED');
+    // On a disk that takes names without case, this is the same file.
+    expect(await code(ws.writeFile('head', 'ref: refs/heads/main\n'))).toBe('EPROTECTED');
+    // HEAD first, in a folder of the project.
+    await ws.writeFile('sub/HEAD', 'ref: refs/heads/main\n');
+    await ws.writeFile('sub/objects/pack/.keep', '');
+    expect(await code(ws.writeFile('sub/refs/heads/.keep', ''))).toBe('EPROTECTED');
+    expect(await code(ws.writeFile('sub/Refs/heads/.keep', ''))).toBe('EPROTECTED');
+    expect(fs.existsSync(path.join(root, 'sub', 'refs'))).toBe(false);
+    // Or naming a folder that has the objects and refs.
+    expect(await code(ws.writeFile('sub/commondir', '../other\n'))).toBe('EPROTECTED');
+    // A file called objects is no folder, and one of the three alone is nothing.
+    await ws.writeFile('plain/HEAD', 'x');
+    await ws.writeFile('plain/objects', 'x');
+    await ws.writeFile('plain/refs', 'x');
+  });
+
+  it('leaves an open folder that is itself a git directory alone', async () => {
+    fs.mkdirSync(path.join(root, 'objects')); fs.mkdirSync(path.join(root, 'refs'));
+    fs.writeFileSync(path.join(root, 'HEAD'), 'ref: refs/heads/main\n');
+    expect(await code(ws.writeFile('hooks/pre-commit', 'x'))).toBe('EPROTECTED');
+    expect(await code(ws.writeFile('config', 'x'))).toBe('EPROTECTED');
+    expect(await code(ws.editFile('README.md', 'Hello', 'Hi'))).toBe('EPROTECTED');
+  });
+
+  it('knows .git by the names a disk takes for it', async () => {
+    expect(await code(ws.writeFile('.g\u200cit/hooks/pre-commit', 'x'))).toBe('EPROTECTED');
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    try {
+      for (const p of ['.git. /hooks/pre-commit', '.git::$INDEX_ALLOCATION/hooks/pre-commit']) expect(await code(ws.writeFile(p, 'x')), p).toBe('EPROTECTED');
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+    }
   });
 
   it.skipIf(process.platform === 'win32')('refuses to write through a symlink to .git', async () => {
@@ -500,6 +562,35 @@ describe('files', () => {
     expect(await ws.readFile('mixed.txt')).toMatchObject({ content: 'a\r\nb\n', lineEndings: 'mixed' });
   });
 
+  it('adds to the end of a file on a line of its own, in the file\'s own line ends, and says what it was before', async () => {
+    const add = (p, text, more) => ws.writeFile(p, text, { append: true, seen: [], ...more });
+    const was = (await ws.readFile('README.md')).version;
+    const r = await add('README.md', 'more\n');
+    expect(r).toMatchObject({ path: 'README.md', created: false, bytes: 13, was, version: (await ws.readFile('README.md')).version });
+    expect(read('README.md')).toBe('# Hello\nmore\n');
+    // No line break at its end: the new text does not run into its last line.
+    fs.writeFileSync(path.join(root, 'crlf.txt'), '\ufeffone\r\ntwo');
+    await add('crlf.txt', 'three\nfour\n');
+    expect(read('crlf.txt')).toBe('\ufeffone\r\ntwo\r\nthree\r\nfour\r\n');
+    await add('crlf.txt', '\nafter an empty line\n');
+    expect(read('crlf.txt').endsWith('four\r\n\r\nafter an empty line\r\n')).toBe(true);
+    // Not there yet, or with nothing in it.
+    expect(await add('new/file.txt', 'first')).toMatchObject({ created: true });
+    expect(read('new/file.txt')).toBe('first');
+    fs.writeFileSync(path.join(root, 'empty.txt'), '');
+    await add('empty.txt', 'x');
+    expect(read('empty.txt')).toBe('x');
+  });
+
+  it('adds to no file that is not text, whatever it is told', async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff]);
+    fs.writeFileSync(path.join(root, 'img.png'), bytes);
+    fs.writeFileSync(path.join(root, 'latin.txt'), Buffer.from([0x63, 0x61, 0x66, 0xe9]));
+    for (const p of ['img.png', 'latin.txt']) expect(await code(ws.writeFile(p, 'x', { append: true, overwrite: true }))).toBe('EENCODING');
+    expect(fs.readFileSync(path.join(root, 'img.png')).equals(bytes)).toBe(true);
+    expect(fs.readFileSync(path.join(root, 'latin.txt')).length).toBe(4);
+  });
+
   it('writes CRLF over a CRLF file unless told to keep the line ends given', async () => {
     fs.writeFileSync(path.join(root, 'crlf.txt'), 'a\r\nb\r\n');
     const { content } = await ws.readFile('crlf.txt');
@@ -522,12 +613,48 @@ describe('files', () => {
     try {
       expect(await code(ws.writeFile('wo.txt', 'y'))).toBe('EACCES');
       await expect(ws.writeFile('wo.txt', 'y')).rejects.toThrow(/cannot be read.*Pass overwrite/);
-      expect(await ws.writeFile('wo.txt', 'y', { overwrite: true })).toEqual({ path: 'wo.txt', created: false, bytes: 1, convertedToCrlf: false });
+      expect(await ws.writeFile('wo.txt', 'y', { overwrite: true })).toEqual({ path: 'wo.txt', created: false, bytes: 1, version: expect.any(String), convertedToCrlf: false });
       expect(fs.statSync(f).mode & 0o777).toBe(0o200);
     } finally {
       fs.chmodSync(f, 0o600);
     }
     expect(read('wo.txt')).toBe('y');
+  });
+
+  it('names the bytes of a file, and replaces only the versions its caller knows', async () => {
+    const first = (await ws.readFile('README.md')).version;
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect((await ws.readFile('README.md', { limit: 1 })).version).toBe(first);
+    const wrote = await ws.writeFile('README.md', '# Hi\n', { seen: ['x', first] });
+    expect(wrote.version).toBe((await ws.readFile('README.md')).version);
+    const edited = await ws.editFile('README.md', 'Hi', 'Hey');
+    expect(edited).toMatchObject({ was: wrote.version, version: (await ws.readFile('README.md')).version });
+    // The same bytes in another file are another version.
+    await ws.writeFile('copy.md', '# Hey\n', { seen: [] });
+    expect((await ws.readFile('copy.md')).version).not.toBe(edited.version);
+    expect(await ws.writeFile('./README.md', '# Mine\n', { seen: [first, wrote.version] })).toEqual({ path: 'README.md', unseen: true, version: edited.version });
+    expect(read('README.md')).toBe('# Hey\n');
+    // A caller that says nothing of versions replaces any.
+    await ws.writeFile('README.md', '# Mine\n');
+    expect(read('README.md')).toBe('# Mine\n');
+  });
+
+  it('gives way to a change made while its own was being written', async () => {
+    const meanwhile = (name, text) => {
+      const real = ws._writeText.bind(ws);
+      vi.spyOn(ws, '_writeText').mockImplementationOnce(async (...a) => { fs.writeFileSync(path.join(root, name), text); return real(...a); });
+    };
+    const left = () => fs.readdirSync(root).filter(n => n.includes('.nice-'));
+    meanwhile('README.md', '# Mine\n');
+    await expect(ws.writeFile('README.md', '# Yours\n')).rejects.toMatchObject({ code: 'ECHANGED', message: expect.stringContaining('README.md was changed by something else just now') });
+    expect(read('README.md')).toBe('# Mine\n');
+    meanwhile('README.md', '# Mine\nmore\n');
+    expect(await code(ws.editFile('README.md', 'Mine', 'Yours'))).toBe('ECHANGED');
+    expect(read('README.md')).toBe('# Mine\nmore\n');
+    meanwhile('new.md', 'mine');
+    expect(await code(ws.writeFile('new.md', 'yours'))).toBe('ECHANGED');
+    expect(read('new.md')).toBe('mine');
+    expect(left()).toEqual([]);
   });
 
   it('reads files with a lone CR (CR CR LF included) as mixed, as they are, and writes them back unchanged', async () => {
@@ -1044,6 +1171,21 @@ describe('what commands get from the login shell besides its PATH', () => {
     });
   }, 15000);
 
+  // vim, which many shells set, waits for keys that never come.
+  it.skipIf(process.platform === 'win32')('opens no editor for git, whichever one the shell or git is set to', async () => {
+    await withEnv(profileShell(['    export GIT_EDITOR=vim EDITOR=vim']), {}, async () => {
+      expect(await said('printf "%s|%s" "$GIT_EDITOR" "$EDITOR"')).toBe('true|vim');
+      const r = await ws.run('git init -q . && git config core.editor vim && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m first && git -c user.name=t -c user.email=t@example.com commit --amend --allow-empty -q && git log --format=%s', { timeoutMs: 10000 });
+      expect(r).toMatchObject({ exitCode: 0, timedOut: false, stdout: 'first\n' });
+    });
+  }, 20000);
+
+  it.runIf(process.platform === 'win32')('does not run a program the folder holds in place of one in the PATH', async () => {
+    fs.writeFileSync(path.join(root, 'git.bat'), '@echo planted\r\n');
+    expect((await ws.run('git --version')).stdout).toContain('git version');
+    expect((await ws.run('.\\git.bat')).stdout).toContain('planted');
+  }, 20000);
+
   it.skipIf(process.platform === 'win32')('keeps to the PATH alone when the shell printed no environment', async () => {
     const bin = path.join(tmp, 'shellbin');
     fs.mkdirSync(bin, { recursive: true });
@@ -1296,18 +1438,23 @@ describe.skipIf(process.platform === 'win32')('commands', () => {
     expect(ws.kill(id)).toBe(false);
   }, 10000);
 
-  it('caps long output and stops streaming it past the cap', async () => {
-    let streamed = 0;
-    let marked = false;
-    const r = await ws.run(`node -e "process.stdout.write('x'.repeat(${limits.MAX_OUTPUT_CHARS * 3}))"`, {
-      onData: (d) => { if (d.stream === 'stdout') { streamed += d.data.length; if (d.truncated) marked = true; } },
+  it('caps long output, and past the cap streams the latest of it, now and then', async () => {
+    const n = limits.MAX_OUTPUT_CHARS;
+    const seen = [];
+    const r = await ws.run(`node -e "process.stdout.write('x'.repeat(${n * 3})); let i = 0; const t = setInterval(() => { console.log('tick ' + ++i); if (i === 30) clearInterval(t); }, 50)"`, {
+      onData: (d) => { if (d.stream === 'stdout') seen.push(d); },
     });
-    expect(r.stdout.replace(/\n… \[\d+ characters cut\] …\n/, '').length).toBe(limits.MAX_OUTPUT_CHARS);
-    expect(r.stdout).toContain(`[${limits.MAX_OUTPUT_CHARS * 2} characters cut]`);
+    expect(r.stdout.replace(/\n… \[\d+ characters cut\] …\n/, '').length).toBe(n);
     expect(r.stdoutTruncated).toBe(true);
-    expect(streamed).toBe(limits.MAX_OUTPUT_CHARS);
-    expect(marked).toBe(true);
-  });
+    // Whole up to the cap, and marked from there on.
+    const past = seen.findIndex(d => d.truncated);
+    expect(seen.slice(0, past + 1).map(d => d.data).join('')).toBe('x'.repeat(n));
+    const late = seen.slice(past + 1);
+    expect(late.every(d => d.truncated && d.data.length <= 4000)).toBe(true);
+    // The line it has got to, long before it ends, in a few pieces and not thirty.
+    expect(late.some(d => /tick \d+\n$/.test(d.data) && !d.data.includes('tick 30'))).toBe(true);
+    expect(late.length).toBeLessThan(10);
+  }, 15000);
 
   it('keeps the start and the end of long output', async () => {
     const n = limits.MAX_OUTPUT_CHARS;

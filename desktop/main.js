@@ -643,7 +643,7 @@ handle('code:workspace', (event) => _describe(workspaces.get(event.sender.id)));
 handle('code:read', async (event, p, opts) => (await _workspaceThere(event)).readFile(p, opts || {}));
 handle('code:write', async (event, p, content, opts) => {
   const o = opts || {};
-  return (await _workspaceThere(event)).writeFile(p, content, { overwrite: o.overwrite, lineEndings: o.lineEndings });
+  return (await _workspaceThere(event)).writeFile(p, content, { overwrite: o.overwrite, lineEndings: o.lineEndings, seen: o.seen, append: o.append });
 });
 handle('code:edit', async (event, p, oldText, newText, opts) => (await _workspaceThere(event)).editFile(p, oldText, newText, opts || {}));
 // list() takes where to list on from (a count of entries), for a folder

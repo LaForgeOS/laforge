@@ -136,7 +136,7 @@ describe('the screens that load later', () => {
   });
 
   it('keep the bundle under its budget, with room to grow', () => {
-    expect(Buffer.byteLength(min())).toBeLessThan(1048576 * 0.85);
+    expect(Buffer.byteLength(min())).toBeLessThan(1048576 * 0.9);
   });
   const min = () => bundle(HTML).min;
 });

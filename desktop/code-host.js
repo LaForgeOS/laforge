@@ -11,7 +11,10 @@
  * file without following a symlink at the last step. Writes make missing
  * folders one at a time, checking where each one really is before making
  * the next, and go to a temporary file renamed into place, so they never
- * write through a symlink. Nothing is written inside a git directory. A
+ * write through a symlink. Nothing is written inside a git directory, and
+ * no write makes one. A read gives a file's version, a name for its exact
+ * bytes; a write that says which versions its caller knows replaces none
+ * other, and no change goes over one made since the file was read. A
  * file that is not exact UTF-8 text is not replaced from text unless the
  * caller says overwrite. A file whose lines all end in CRLF reads with LF
  * line ends, and writes put CRLF back whatever its encoding (edits take
@@ -50,12 +53,15 @@ const { Worker, MessageChannel, receiveMessageOnPort } = require('worker_threads
 const MAX_READ_BYTES = 2 * 1024 * 1024;   // files larger than this are refused
 const MAX_WRITE_BYTES = 10 * 1024 * 1024; // content larger than this is refused
 const MAX_LINE_CHARS = 2000;              // longer lines come back cut, with a marker
+const CUT_MARK = ' … [line cut at ' + MAX_LINE_CHARS + ' characters]';
 const MAX_OUTPUT_CHARS = 30000;           // per stream, per command
 const DEFAULT_TIMEOUT_MS = 120000;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 600000;
 const KILL_GRACE_MS = 2000;               // SIGTERM, then SIGKILL after this
 const CLOSE_GRACE_MS = 500;               // after exit, wait this long for output to drain
+const LIVE_LATEST_MS = 400;               // live output past MAX_OUTPUT_CHARS comes this often
+const LIVE_LATEST_CHARS = 4000;           // and holds this much of the latest
 const MAX_LIST_ENTRIES = 1000;
 const MAX_SEARCH_MATCHES = 200;
 const MAX_SEARCH_MATCHES_CAP = 1000;
@@ -215,11 +221,20 @@ function _within(promise, ms, fallback) {
 }
 
 /* A folder git uses as its directory under another name than .git: a bare
-   repository, or one a .git symlink points to. */
-async function _isGitDir(dir) {
-  const st = (n) => fsp.stat(path.join(dir, n)).catch(() => null);
-  const [head, objects, refs] = await Promise.all([st('HEAD'), st('objects'), st('refs')]);
-  return !!(head && head.isFile() && objects && objects.isDirectory() && refs && refs.isDirectory());
+   repository, or one a .git symlink points to. Or one that would be, once
+   it holds `made`, a file or a folder of that (lower case) name. Git asks
+   for a HEAD, and for objects and refs, there or where commondir says. */
+async function _isGitDir(dir, made = '', madeFile = false) {
+  const has = (n, folder) => (made === n.toLowerCase() && madeFile !== folder)
+    || fsp.stat(path.join(dir, n)).then((st) => (folder ? st.isDirectory() : st.isFile()), () => false);
+  const [head, common, objects, refs] = await Promise.all([has('HEAD', false), has('commondir', false), has('objects', true), has('refs', true)]);
+  return head && (common || (objects && refs));
+}
+
+/* Text that holds the mark of a cut line came from a read, not from the
+   file: written back, the rest of that line would be lost. */
+function _refuseCut(text, was) {
+  if (text.includes(CUT_MARK) && !was.includes(CUT_MARK)) throw new CodeHostError('EINVAL', `The text has "${CUT_MARK.trim()}" in it, which stands for the rest of a long line and is not in the file. Leave that line as it is, and change only the parts around it.`);
 }
 
 function _isInside(root, target) {
@@ -272,11 +287,19 @@ function _cutAt(s, n) {
   return s.slice(0, c >= 0xd800 && c <= 0xdbff ? n - 1 : n);
 }
 
+// The last `n` characters, never starting with half of a pair.
+function _lastOf(s, n) {
+  if (s.length <= n) return s;
+  const from = s.length - n;
+  const c = s.charCodeAt(from);
+  return s.slice(c >= 0xdc00 && c <= 0xdfff ? from + 1 : from);
+}
+
 /* One output stream of a command. The result keeps all of it up to
    MAX_OUTPUT_CHARS; past that, its first and last halves with a marker
    between them saying how much was cut. Live output (onLive) is the first
-   MAX_OUTPUT_CHARS characters, then one call with truncated set: the tail
-   is only known at the end. */
+   MAX_OUTPUT_CHARS characters whole; from then on, with truncated set, the
+   latest of it a few times a second, so a long run still shows where it is. */
 function _capture(onLive) {
   const half = MAX_OUTPUT_CHARS / 2;
   let head = '';
@@ -285,6 +308,12 @@ function _capture(onLive) {
   let headOpen = true;
   let live = 0;
   let liveOpen = true;
+  let latest = '';
+  let latestTimer = null;
+  const later = (s) => {
+    latest = _lastOf(latest + s, LIVE_LATEST_CHARS);
+    if (!latestTimer) latestTimer = setTimeout(() => { latestTimer = null; const t = latest; latest = ''; onLive(t, true); }, LIVE_LATEST_MS);
+  };
   const cut = () => total - head.length - tail.length;
   return {
     push(s) {
@@ -294,7 +323,8 @@ function _capture(onLive) {
         live += part.length;
         if (part.length < s.length) liveOpen = false;
         if (part || !liveOpen) onLive(part, !liveOpen);
-      }
+        if (!liveOpen) later(s.slice(part.length));
+      } else later(s);
       let rest = s;
       if (headOpen) {
         const part = _cutAt(s, half - head.length);
@@ -304,19 +334,15 @@ function _capture(onLive) {
       }
       if (!rest) return;
       tail += rest;
-      const room = MAX_OUTPUT_CHARS - head.length;
-      if (tail.length > room) {
-        let from = tail.length - room;
-        const c = tail.charCodeAt(from);
-        if (c >= 0xdc00 && c <= 0xdfff) from++;
-        tail = tail.slice(from);
-      }
+      tail = _lastOf(tail, MAX_OUTPUT_CHARS - head.length);
     },
     text() {
       const n = cut();
       return n > 0 ? head + '\n… [' + n + ' characters cut] …\n' + tail : head + tail;
     },
     truncated() { return cut() > 0; },
+    /** The command is over: its answer says the rest. */
+    end() { clearTimeout(latestTimer); latestTimer = null; },
   };
 }
 
@@ -464,6 +490,12 @@ function _commandEnv(pathVar) {
   if (_loginEnv) take(_loginEnv, LOOKUP_SHELL_OWN);
   env.PATH = pathVar;
   if (process.platform === 'darwin' && !env.LC_ALL && !env.LC_CTYPE && !env.LANG) env.LANG = MAC_LOCALE;
+  // An editor git opens has no terminal to draw in here: the command would
+  // wait in it until its time is up. git takes its message as it stands.
+  env.GIT_EDITOR = 'true';
+  // cmd.exe looks for a program in the folder it is in before it looks in
+  // the PATH: a git.bat in the project would run as git.
+  if (process.platform === 'win32') env.NoDefaultCurrentDirectoryInExePath = '1';
   return env;
 }
 
@@ -577,6 +609,9 @@ class Workspace {
   async resolve(p) {
     if (typeof p !== 'string') throw new CodeHostError('EINVAL', 'Path must be a string.');
     if (p.includes('\0')) throw new CodeHostError('EINVAL', 'Path contains a NUL byte.');
+    // The home folder, as a shell writes it. Taken as a name it would make a
+    // folder called "~" here. (A file really called that is ./~.)
+    if (/^~($|[\\/])/.test(p)) throw new CodeHostError('EOUTSIDE', 'Path is outside the workspace: ' + p);
     const abs = path.resolve(this.root, p || '.');
     if (!_isInside(this.root, abs)) {
       // The same folder can be written more than one way: a Windows short
@@ -600,21 +635,48 @@ class Workspace {
   /* Nothing is written inside a git directory, at any depth: a hook or a
      config entry there turns into a command the next time git runs.
      Refused when the path as asked for or its real path (`abs`) has a .git
-     folder in it, compared without case as the Mac's disk does, and when
-     the real path lies in a git directory named otherwise (a bare
-     repository, or the one a symlinked .git points to, as Android's repo
-     tool lays out). */
+     folder in it, compared as disks do: without case, without the dots and
+     spaces Windows drops from a name's end or the characters a Mac's older
+     disks (HFS+) leave out of one. Refused too when the real path lies in a
+     git directory named otherwise (a bare repository, the one a symlinked
+     .git points to, as Android's repo tool lays out, or the open folder
+     itself), and when the write would make a folder one, by adding the last
+     piece: the hooks could have been put there before. */
   async _refuseGit(abs, p) {
     const win = process.platform === 'win32';
-    const named = (q) => path.relative(this.root, q).split(path.sep).some((s) => {
-      const n = s.toLowerCase();
-      return (win ? n.replace(/[. ]+$/, '') : n) === '.git';
-    });
+    const name = (s) => {
+      const n = s.toLowerCase().replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '');
+      return win ? n.replace(/:.*$/, '').replace(/[. ]+$/, '') : n;
+    };
+    const named = (q) => path.relative(this.root, q).split(path.sep).some((s) => name(s) === '.git');
     let hit = named(path.resolve(this.root, p || '.')) || named(abs);
-    for (let d = path.dirname(abs); !hit && d !== this.root && _isInside(this.root, d); d = path.dirname(d)) {
-      hit = await _isGitDir(d);
+    for (let d = abs; !hit && d !== this.root;) {
+      const made = name(path.basename(d)), file = d === abs;
+      d = path.dirname(d);
+      hit = await _isGitDir(d, made, file);
     }
     if (hit) throw new CodeHostError('EPROTECTED', 'Code does not change files inside a git directory: ' + p);
+  }
+
+  /* A file's version: a name for exactly these bytes at this path. */
+  _version(abs, bytes) {
+    return crypto.createHash('sha256').update(this.rel(abs) + '\0').update(bytes).digest('hex').slice(0, 32);
+  }
+
+  /* The version of the file at `abs` as it is now: null for no file there,
+     '' for one that can't be read or is too large to be looked at. */
+  async _versionNow(abs, p) {
+    try {
+      const { fh } = await this._open(abs, p);
+      try {
+        const buf = await _readUpTo(fh, MAX_WRITE_BYTES + 1);
+        return buf.length > MAX_WRITE_BYTES ? '' : this._version(abs, buf);
+      } finally {
+        await fh.close();
+      }
+    } catch (e) {
+      return e.code === 'ENOENT' ? null : '';
+    }
   }
 
   /* Open `abs` for reading without following a symlink at the last step
@@ -650,7 +712,7 @@ class Workspace {
       if (buf.length > MAX_READ_BYTES) throw tooBig(buf.length);
       if (buf.includes(0)) throw new CodeHostError('EBINARY', 'Binary file: ' + p);
       const text = buf.toString('utf8');
-      return { text, exact: Buffer.from(text, 'utf8').equals(buf), ends: _lineEnds(buf), mode: st.mode };
+      return { text, exact: Buffer.from(text, 'utf8').equals(buf), ends: _lineEnds(buf), mode: st.mode, version: this._version(abs, buf) };
     } finally {
       await fh.close();
     }
@@ -659,19 +721,20 @@ class Workspace {
   /* An existing file about to be replaced from text: why that would lose
      bytes (problem, null when it is exact UTF-8 with no NUL) and, when it
      has no NUL and is not too large to check, how its bytes end its lines,
-     valid UTF-8 or not. */
+     valid UTF-8 or not. Its version, '' when it is too large. */
   async _inspect(abs, p) {
     const { fh, st } = await this._open(abs, p);
     try {
-      const big = { problem: `it is over ${MAX_WRITE_BYTES} bytes, too large to check`, lineEnds: null };
+      const big = { problem: `it is over ${MAX_WRITE_BYTES} bytes, too large to check`, lineEnds: null, buf: '', version: '' };
       if (st.size > MAX_WRITE_BYTES) return big;
       const buf = await _readUpTo(fh, MAX_WRITE_BYTES + 1);
       if (buf.length > MAX_WRITE_BYTES) return big;
-      if (buf.includes(0)) return { problem: 'it contains NUL bytes', lineEnds: null };
+      const version = this._version(abs, buf);
+      if (buf.includes(0)) return { problem: 'it contains NUL bytes', lineEnds: null, buf, version };
       const lineEnds = _lineEnds(buf).kind;
       const bom = _hasBom(buf);
-      if (!Buffer.from(buf.toString('utf8'), 'utf8').equals(buf)) return { problem: 'it is not valid UTF-8', lineEnds, bom };
-      return { problem: null, lineEnds, bom };
+      if (!Buffer.from(buf.toString('utf8'), 'utf8').equals(buf)) return { problem: 'it is not valid UTF-8', lineEnds, bom, buf, version };
+      return { problem: null, lineEnds, bom, buf, version };
     } finally {
       await fh.close();
     }
@@ -704,8 +767,10 @@ class Workspace {
      existing file must be writable, and keeps its permission bits, set
      with fchmod so the umask cannot drop any; setuid and setgid are not
      carried onto new content. Owner, extended attributes and Finder tags
-     are not kept. */
-  async _writeText(abs, content, mode, p) {
+     are not kept. `was` is the version the change was made for (null for
+     no file, '' for one that could not be looked at): the last thing
+     before the rename is to see that it is still what is there. */
+  async _writeText(abs, content, mode, p, was) {
     const dir = path.dirname(abs);
     if (mode != null) {
       try {
@@ -733,6 +798,7 @@ class Workspace {
         now = await _whereNow(fh);
         await fh.close();
       }
+      if (await this._versionNow(abs, p) !== was) throw new CodeHostError('ECHANGED', p + ' was changed by something else just now, so nothing was written. Read it again, then make your change.');
       await _rename(tmp, abs);
       placed = true;
     } finally {
@@ -769,11 +835,12 @@ class Workspace {
    * CRLF and no CR stands alone, valid UTF-8 or not: the content then comes
    * back with LF, and writeFile and editFile put CRLF back. 'mixed' (some
    * CRLF and some LF, or any lone CR, CR CR LF included) comes back as it
-   * is, CRs included, and writeFile leaves its line ends alone.
+   * is, CRs included, and writeFile leaves its line ends alone. `version`
+   * names the bytes read; writeFile takes the versions its caller knows.
    */
   async readFile(p, { offset = 0, limit = 0 } = {}) {
     const abs = await this.resolve(p);
-    const { text: withMark, exact, ends } = await this._readText(abs, p);
+    const { text: withMark, exact, ends, version } = await this._readText(abs, p);
     // A byte-order mark is not part of the text: it comes back as `bom`,
     // and writeFile puts it back.
     const bom = withMark.charCodeAt(0) === 0xfeff;
@@ -791,11 +858,11 @@ class Workspace {
     const slice = lines.slice(start, end).map((l) => {
       if (l.length <= MAX_LINE_CHARS) return l;
       cut = true;
-      return _cutAt(l, MAX_LINE_CHARS) + ' … [line cut at ' + MAX_LINE_CHARS + ' characters]';
+      return _cutAt(l, MAX_LINE_CHARS) + CUT_MARK;
     });
     // The content is exactly the lines asked for, with the file's final newline when they reach the end.
     const content = slice.join('\n') + (endsWithNewline && end === total && slice.length ? '\n' : '');
-    return { path: this.rel(abs), content, encoding: exact ? 'utf8' : 'lossy', exact, lineEndings, totalLines: total, startLine: start + 1, endLine: end, linesCut: cut, ...(bom ? { bom: true } : {}) };
+    return { path: this.rel(abs), content, encoding: exact ? 'utf8' : 'lossy', exact, lineEndings, totalLines: total, startLine: start + 1, endLine: end, linesCut: cut, version, ...(bom ? { bom: true } : {}) };
   }
 
   /**
@@ -807,6 +874,14 @@ class Workspace {
    * is 'keep'. A file that starts with a byte-order mark keeps it (keptBom):
    * readFile leaves the mark out of the text, and some Windows tools read
    * the file wrongly without it.
+   *
+   * `seen` lists the versions the caller has all of. A text file that is
+   * there in any other is left as it is, and the answer says so: { path,
+   * unseen: true, version }. Without it, any file is replaced.
+   *
+   * With `append`, the text goes at the end of the file, on a line of its
+   * own, and what is there stays: only over exact UTF-8 text, whatever the
+   * other options say. `was` is then the version the file was in before.
    */
   /* Changes to one file run one after another: two at once would each
      read the file as it was, and the second to finish would undo the first. */
@@ -824,7 +899,7 @@ class Workspace {
 
   writeFile(p, content, opts) { return this._oneAtATime(p, () => this._writeFile(p, content, opts)); }
 
-  async _writeFile(p, content, { overwrite = false, lineEndings = null } = {}) {
+  async _writeFile(p, content, { overwrite = false, lineEndings = null, seen = null, append = false } = {}) {
     if (typeof content !== 'string') throw new CodeHostError('EINVAL', 'Content must be a string.');
     const tooBig = (n) => new CodeHostError('ETOOBIG', `Content is ${n} bytes; the limit is ${MAX_WRITE_BYTES}.`);
     if (Buffer.byteLength(content, 'utf8') > MAX_WRITE_BYTES) throw tooBig(Buffer.byteLength(content, 'utf8'));
@@ -838,6 +913,9 @@ class Workspace {
     }
     let text = content;
     let keptBom = false;
+    let was = null;
+    let had = '';
+    const adding = _flag(append) && !!existing;
     if (existing) {
       if (existing.isDirectory()) throw new CodeHostError('EISDIR', 'Is a folder: ' + p);
       if (!existing.isFile()) throw new CodeHostError('ENOTFILE', 'Not a regular file: ' + p);
@@ -846,21 +924,31 @@ class Workspace {
         checked = await this._inspect(abs, p);
       } catch (e) {
         if (e.code !== 'EACCES' && e.code !== 'EPERM') throw e;
+        if (adding) throw new CodeHostError('EACCES', `Not adding to ${p}: it cannot be read.`);
         if (!_flag(overwrite)) throw new CodeHostError('EACCES', `Not replacing ${p}: it cannot be read, so it cannot be checked first. Pass overwrite to replace it anyway.`);
-        checked = { problem: null, lineEnds: null, bom: false };
+        checked = { problem: null, lineEnds: null, bom: false, buf: '', version: '' };
       }
       const { problem, lineEnds } = checked;
+      was = checked.version;
+      had = checked.buf;
+      if (problem && adding) throw new CodeHostError('EENCODING', `Not adding to ${p}: ${problem}.`);
       if (problem && !_flag(overwrite)) throw new CodeHostError('EENCODING', `Not replacing ${p}: ${problem}, so text written over it would lose bytes. Pass overwrite to replace it anyway.`);
+      if (!problem && was && !adding && Array.isArray(seen) && !seen.includes(was)) return { path: this.rel(abs), unseen: true, version: was };
       if (lineEnds === 'crlf' && lineEndings !== 'keep') text = content.replace(/\r?\n/g, '\r\n');
-      if (checked.bom && text.charCodeAt(0) !== 0xfeff) { text = '\ufeff' + text; keptBom = true; }
+      if (adding) {
+        const before = had.toString('utf8');
+        const broken = before.replace(/^\ufeff/, '') && !/[\r\n]$/.test(before) && !/^[\r\n]/.test(text);
+        text = before + (broken ? (lineEnds === 'crlf' ? '\r\n' : '\n') : '') + text;
+      } else if (checked.bom && text.charCodeAt(0) !== 0xfeff) { text = '\ufeff' + text; keptBom = true; }
     }
+    _refuseCut(text, had);
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > MAX_WRITE_BYTES) throw tooBig(bytes);
     const dir = await this._makeFolders(path.dirname(abs), p);
     const target = path.join(dir, path.basename(abs));
     if (target !== abs) await this._refuseGit(target, p);
-    await this._writeText(target, text, existing ? existing.mode : null, p);
-    return { path: this.rel(target), created: !existing, bytes, convertedToCrlf: text.replace(/^\ufeff/, '') !== content.replace(/^\ufeff/, ''), ...(keptBom ? { keptBom: true } : {}) };
+    await this._writeText(target, text, existing ? existing.mode : null, p, was);
+    return { path: this.rel(target), created: !existing, bytes, version: this._version(target, text), convertedToCrlf: !adding && text.replace(/^\ufeff/, '') !== content.replace(/^\ufeff/, ''), ...(keptBom ? { keptBom: true } : {}), ...(adding ? { was } : {}) };
   }
 
   /**
@@ -870,7 +958,8 @@ class Workspace {
    * stray LFs, both texts are taken with CRLF line ends (oldText is also
    * tried as it is), and old text that ends in the CR of a line end keeps
    * that line end CRLF, so no bare LF goes into a CRLF line. A file with a
-   * real mix of line ends is matched as it is.
+   * real mix of line ends is matched as it is. `was` and `version` are the
+   * file's versions before and after.
    */
   editFile(p, oldText, newText, opts) { return this._oneAtATime(p, () => this._editFile(p, oldText, newText, opts)); }
 
@@ -880,7 +969,7 @@ class Workspace {
     if (oldText === newText) throw new CodeHostError('EINVAL', 'Old and new text are the same.');
     const abs = await this.resolve(p);
     await this._refuseGit(abs, p);
-    const { text: before, exact, ends, mode } = await this._readText(abs, p);
+    const { text: before, exact, ends, mode, version: was } = await this._readText(abs, p);
     if (!exact) throw new CodeHostError('EENCODING', 'Not a UTF-8 text file; editing it would change bytes elsewhere: ' + p);
     let forms = [oldText];
     let to = newText;
@@ -909,8 +998,9 @@ class Workspace {
     after += before.slice(at);
     if (after === before) throw new CodeHostError('EINVAL', 'The edit changes nothing.');
     if (Buffer.byteLength(after) > MAX_READ_BYTES) throw new CodeHostError('ETOOBIG', 'The edited file would pass the size limit.');
-    await this._writeText(abs, after, mode, p);
-    return { path: this.rel(abs), replacements: all ? hits.length : 1, before, after };
+    _refuseCut(after, before);
+    await this._writeText(abs, after, mode, p, was);
+    return { path: this.rel(abs), replacements: all ? hits.length : 1, before, after, was, version: this._version(abs, after) };
   }
 
   /**
@@ -1078,6 +1168,8 @@ class Workspace {
         rec.settled = true;
         this._running--;
         clearTimeout(rec.timer);
+        stdout.end();
+        stderr.end();
         // Whatever the command left running in its group is stopped with it.
         const lingering = this._groupAlive(rec);
         if (lingering) this._stop(rec);

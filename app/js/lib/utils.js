@@ -448,5 +448,16 @@ const Utils = (() => {
     else link.addEventListener('load', apply, { once: true });
   }
 
-  return { esc, escAttr, safeUrl, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
+  /* Says under a box that holds more than it shows how much there is to
+     scroll to: what is asked about must not seem to end where its box does. */
+  function sayMore(box) {
+    if (!box || box.scrollHeight <= box.clientHeight + 4) return;
+    const lines = box.textContent.replace(/\n$/, '').split('\n').length;
+    const note = document.createElement('p');
+    note.className = 'code-ask-note code-ask-more';
+    note.textContent = lines > 1 ? `Scroll to read all ${lines.toLocaleString('en-US')} lines.` : 'Scroll to read all of it.';
+    box.insertAdjacentElement('afterend', note);
+  }
+
+  return { esc, escAttr, safeUrl, sayMore, publicOrigin, here, loggedPath, dropKeys, makeRoom, holdRoom, freeRoom, hasRoom, bigStore, saveFile, dataUrlBlob, timeAgo, formatDate, formatDateTime, icon, titleCase, initials, sanitizeCallsign, hasAuthSession, settlePage, keepPageSettled, holdFocus, plainError, isNetworkError, useWebFonts, KEYS };
 })();

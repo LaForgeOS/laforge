@@ -77,9 +77,9 @@ contextBridge.exposeInMainWorld('NiceDesktop', {
     forgetRecent: (id) => call('code:forget-recent', id),
     revealRecent: (id) => call('code:reveal-recent', id),
     workspace: () => call('code:workspace'),
-    /** Resolves to { content, lineEndings: 'crlf'|'lf'|'mixed', … }; a CRLF file's content comes back with LF. */
+    /** Resolves to { content, version, lineEndings: 'crlf'|'lf'|'mixed', … }; a CRLF file's content comes back with LF. */
     read: (path, opts) => call('code:read', path, opts),
-    /** opts.overwrite replaces an existing file that is not exact UTF-8 text, which is otherwise refused (EENCODING). Over a CRLF file, LF is written as CRLF unless opts.lineEndings is 'keep'. */
+    /** opts.overwrite replaces an existing file that is not exact UTF-8 text, which is otherwise refused (EENCODING). Over a CRLF file, LF is written as CRLF unless opts.lineEndings is 'keep'. opts.seen: the versions the caller knows; a text file in any other is not written over, and { unseen: true } comes back. opts.append adds the text at the end instead. */
     write: (path, content, opts) => call('code:write', path, content, opts),
     edit: (path, oldText, newText, opts) => call('code:edit', path, oldText, newText, opts),
     /** Resolves to { path, entries: [{ name, type }], truncated }. opts.offset: how many entries to skip, to list on where a long folder was cut (truncated says more remain). */
