@@ -31,11 +31,11 @@ const Confirm = (() => {
           </div>
         </div>
       </div>`;
-    document.body.appendChild(overlay);
+    Utils.toFront(overlay);
 
     return new Promise((resolve) => {
       const finish = (yes) => {
-        if (!overlay.isConnected) return;
+        if (!_open || _open.overlay !== overlay) return;
         overlay.remove();
         document.removeEventListener('keydown', onKey, true);
         stay();

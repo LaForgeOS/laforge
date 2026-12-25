@@ -147,8 +147,8 @@ const Notify = (() => {
       container = document.createElement('div');
       container.id = 'notify-container';
       container.className = 'notify-container';
-      document.body.appendChild(container);
     }
+    Utils.toFront(container);
 
     container.appendChild(toast);
 

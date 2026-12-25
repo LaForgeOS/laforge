@@ -33,6 +33,24 @@ describe('Notify', () => {
     expect(container.querySelectorAll('.notify-toast').length).toBe(2);
   });
 
+  it('shows over a window that is open, and stays on the page when that closes', () => {
+    Notify.send({ title: 'Before', message: 'The window opened after this one.' });
+    const box = document.createElement('dialog');
+    box.setAttribute('open', '');
+    document.body.appendChild(box);
+    Notify.send({ title: 'Not added', message: 'You have 50 themes.' });
+    const says = () => [...document.querySelectorAll('.notify-toast-title')].map(t => t.textContent);
+    expect(box.querySelectorAll('.notify-toast')).toHaveLength(2);
+    // The pages take their window away as they close it.
+    box.removeAttribute('open');
+    box.remove();
+    box.dispatchEvent(new Event('close'));
+    expect(says()).toEqual(['Before', 'Not added']);
+    expect(document.getElementById('notify-container').parentNode).toBe(document.body);
+    Notify.send({ title: 'After', message: 'And one more.' });
+    expect(says()).toEqual(['Before', 'Not added', 'After']);
+  });
+
   it('still shows the message in the app with Push Notifications off', () => {
     // The switch is about alerts from the system; a failed save must still be said.
     localStorage.setItem('nice-settings', JSON.stringify({ notifications: false }));
