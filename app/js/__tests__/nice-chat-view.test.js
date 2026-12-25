@@ -212,6 +212,27 @@ describe('NiceChatView', () => {
     expect(Utils.KEYS.chatUnsent('u1')).toBe('nice-chat-unsent-u1');
   });
 
+  it('keeps a long one too, and lets the oldest go when they come to too much', () => {
+    const again = (at, params) => { NiceChatView.destroy(); el.remove(); NiceChatView._resetForTest(); mount(at, params); return el.querySelector('#nc-input').value; };
+    const pasted = (n, ch) => (ch + ' ').repeat(n / 2);
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    onTestFinished(() => clock.mockRestore());
+    mount('/');
+    type(pasted(150000, 'a'));
+    expect(again('/')).toBe(pasted(150000, 'a'));
+    const [one, two] = ['One', 'Two'].map(name => ChatStore.createProject(name));
+    now += 1000;
+    again('/project/' + one.id, { id: one.id });
+    type(pasted(150000, 'b'));
+    now += 1000;
+    again('/project/' + two.id, { id: two.id });
+    type(pasted(150000, 'c'));
+    expect(again('/project/' + two.id, { id: two.id })).toBe(pasted(150000, 'c'));
+    expect(again('/project/' + one.id, { id: one.id })).toBe(pasted(150000, 'b'));
+    expect(again('/')).toBe('');
+  });
+
   // Typed signed out and not sent: it follows the chats to the account
   // that signs in, where the account has nothing typed of its own.
   it('gives a message typed signed out to the account that signs in', () => {

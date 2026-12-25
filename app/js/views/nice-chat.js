@@ -309,8 +309,9 @@ const NiceChatView = (() => {
      it is kept on this device too (Utils.KEYS.chatUnsent, one record per
      account, by place) until it is sent or emptied. It is the device's
      alone: a backup leaves it out (DataIO). */
-  const UNSENT_MAX = 20000;   // characters: one longer is not kept, as half a message would be worse
-  const UNSENT_PLACES = 20;   // the places typed in longest ago go first
+  const UNSENT_MAX = 200000;  // characters: one longer is not kept, as half a message would be worse
+  const UNSENT_ALL = 400000;  // of every place together, and
+  const UNSENT_PLACES = 20;   // so many places: those typed in longest ago go first
   const _unsentKey = () => { const u = State.get('user'); return Utils.KEYS.chatUnsent(u && u.id); };
   const _dk = (place) => _unsentKey() + ' ' + place;
   function _readUnsent(key) {
@@ -339,7 +340,11 @@ const NiceChatView = (() => {
     const keep = !!t.trim() && t.length <= UNSENT_MAX;
     if (keep ? (all[place] && all[place].text === t) : !all[place]) return;
     if (keep) all[place] = { text: t, at: Date.now() }; else delete all[place];
-    for (const old of Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(UNSENT_PLACES)) delete all[old];
+    let size = 0;
+    Object.keys(all).sort((a, b) => all[b].at - all[a].at).forEach((p, i) => {
+      size += all[p].text.length;
+      if (i >= UNSENT_PLACES || size > UNSENT_ALL) delete all[p];
+    });
     try {
       if (Object.keys(all).length) localStorage.setItem(key, JSON.stringify(all));
       else localStorage.removeItem(key);
