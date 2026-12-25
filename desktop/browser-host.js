@@ -877,7 +877,7 @@ function _guestSession(session) {
  * tells the page what changed; Electron's WebContentsView and session come
  * in so tests can stand in for them.
  */
-function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey }) {
+function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey, onMenu }) {
   let view = null;
   let shown = false;
   let lastBounds = null;
@@ -1136,6 +1136,9 @@ function createBrowser({ win, WebContentsView, session, notify, zoom, onPickKey 
       const mod = process.platform === 'darwin' ? (input.meta && !input.control) : (input.control && !input.meta);
       if (mod && String(input.key).toLowerCase() === 's') { e.preventDefault(); onPickKey(); }
     });
+    // A right-click: the app makes its menu, as for its own page. One that
+    // is part of a pick is the pick's.
+    c.on('context-menu', (e, params) => { if (onMenu && !_picking) onMenu(c, params); });
     // A page has arrived (the main frame's): the address bar follows it again.
     c.on('did-navigate', (e, url, code) => { arrivals++; lastStatus = Number.isInteger(code) ? code : null; pendingUrl = null; _tell(); });
     c.on('did-fail-load', (e, code, desc, url, isMainFrame) => {

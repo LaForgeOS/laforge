@@ -840,6 +840,20 @@ describe('the main process', () => {
       expect(t.popups).toHaveLength(0);
       t.restore();
     });
+
+    it('offers the same on a page in Code\'s browser, and has Copy act on that page', async () => {
+      let made = null;
+      t = startApp({ modules: { './browser-host': { createBrowser: (o) => { made = o; return { read: async () => ({}), destroy() {} }; } } } });
+      await t.ready();
+      await t.invoke('browser:read');
+      const page = { focus: vi.fn() };
+      made.onMenu(page, { linkURL: 'https://example.com/a', selectionText: 'a', isEditable: false, editFlags: { canCopy: true } });
+      expect(said(t.popups.at(-1))).toEqual(['Open Link in Browser', 'Copy Link', 'separator', 'copy']);
+      expect(t.popups.at(-1).options).toEqual({ window: t.main()[0] });
+      // Copy is the system's own item: it acts on what has the keyboard.
+      expect(page.focus).toHaveBeenCalledTimes(1);
+      t.restore();
+    });
   });
 
   it('hands the browser where to read on from, and nothing else the page sends with it', async () => {

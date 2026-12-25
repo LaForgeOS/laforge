@@ -251,6 +251,18 @@ function _keepWindow(win) {
   } catch { /* not kept this time: the next window opens where the last kept one was */ }
 }
 
+// The menu a right-click opens on a page, the app's own or one in Code's
+// browser: Copy, Paste, spelling, links (app-menu.js).
+function _contextMenu(win, contents, params) {
+  const template = contextMenuTemplate(params, {
+    replace: (word) => contents.replaceMisspelling(word),
+    learn: (word) => contents.session.addWordToSpellCheckerDictionary(word),
+    open: (url) => { if (EXTERNAL.test(url)) shell.openExternal(url); },
+    copy: (text) => clipboard.writeText(text),
+  });
+  if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
+}
+
 function createWindow() {
   let displays = [];
   try { displays = screen.getAllDisplays(); } catch { /* no screen to read: the usual window */ }
@@ -313,17 +325,8 @@ function createWindow() {
     _closeComputer(contentsId);
   });
 
-  // A right-click's menu: Copy, Paste, spelling, links (app-menu.js).
   const win = mainWindow;
-  contents.on('context-menu', (e, params) => {
-    const template = contextMenuTemplate(params, {
-      replace: (word) => contents.replaceMisspelling(word),
-      learn: (word) => contents.session.addWordToSpellCheckerDictionary(word),
-      open: (url) => { if (EXTERNAL.test(url)) shell.openExternal(url); },
-      copy: (text) => clipboard.writeText(text),
-    });
-    if (template.length) Menu.buildFromTemplate(template).popup({ window: win });
-  });
+  contents.on('context-menu', (e, params) => _contextMenu(win, contents, params));
 
   // Show when ready (prevents white flash). Maximized here and not when the
   // window is made: maximize() shows a window that is not yet on screen.
@@ -780,6 +783,9 @@ function _browser(event) {
       zoom: () => (sender.isDestroyed() ? 1 : sender.getZoomFactor()),
       notify: (state) => { if (!sender.isDestroyed()) sender.send('browser:state', state); },
       onPickKey: () => { if (!sender.isDestroyed()) sender.send('browser:pick-key'); },
+      // Its Copy and Paste act on whatever has the keyboard, which a
+      // right-click does not give the page on every system.
+      onMenu: (page, params) => { page.focus(); _contextMenu(win, page, params); },
     });
     browsers.set(sender.id, b);
   }
