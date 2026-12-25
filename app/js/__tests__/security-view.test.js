@@ -5,6 +5,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { installViewMocks, loadModule, mountView } from './helpers/view-harness.js';
 
 const mocks = installViewMocks();
@@ -107,11 +110,56 @@ describe('SecurityView', () => {
     expect(el.querySelector('#sec-connections').textContent).toContain('No apps connected');
   });
 
+  it('says when the connections could not be read, with a way to try again', async () => {
+    let waits = false;
+    const tryAgain = vi.fn(() => { waits = false; });
+    vi.stubGlobal('McpBridge', { failed: () => waits, tryAgain, FAILED: 'nice:connections-failed' });
+    const { el } = await mount({ user: USER });
+    document.body.append(el);
+    const apps = () => el.querySelector('[data-body="connections"]').textContent.replace(/\s+/g, ' ').trim();
+    const fail = () => { waits = true; document.dispatchEvent(new CustomEvent('nice:connections-failed')); };
+    expect(apps()).toBe('Loading your connections…');
+    fail();
+    expect(apps()).toBe('Your connections did not load Try again');
+    expect(document.activeElement.id).not.toBe('sec-apps-again'); // comes by itself: takes no focus
+    el.querySelector('#sec-apps-again').focus();
+    fail(); // a try of its own, meanwhile
+    expect(document.activeElement.id).toBe('sec-apps-again');
+    el.querySelector('#sec-apps-again').click();
+    expect(tryAgain).toHaveBeenCalledTimes(1);
+    expect(apps()).toBe('Loading your connections…');
+    fail();
+    expect(document.activeElement.id).toBe('sec-apps-again');
+    mocks.State.set('mcp_connections', []);
+    expect(apps()).toContain('No apps connected');
+    el.remove();
+  });
+
+  it('does not say the chats are in the account while the newest are not', async () => {
+    let behind = 'Your newest chats are only on this device. The last copy was 2 hours ago, and La Forge keeps trying.';
+    vi.stubGlobal('ChatSync', { enabled: () => true, behind: () => behind, EVENT: 'nice:chat-synced' });
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    const data = () => el.querySelector('#sec-data').textContent;
+    expect(data()).toContain(behind);
+    expect(data()).not.toContain('saved in this browser and in your account');
+    behind = '';
+    document.dispatchEvent(new CustomEvent('nice:chat-synced'));
+    expect(data()).toContain('saved in this browser and in your account');
+  });
+
   it('stops listening once it is destroyed', async () => {
     const { el } = await mount({ user: USER, mcp_connections: [] });
     SecurityView.destroy();
     mocks.State.set('mcp_connections', [{ id: 'a', name: 'GitHub', status: 'connected' }]);
     expect(el.textContent).not.toContain('GitHub');
+  });
+
+  it('calls the phone app an app, not a browser', async () => {
+    vi.stubGlobal('NativeApp', { isApp: () => true });
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    const data = el.querySelector('#sec-data').textContent;
+    expect(data).toContain('saved in this app');
+    expect(data).not.toContain('browser');
   });
 
   it('on the website, says own keys and Code live in the desktop app', async () => {
@@ -192,7 +240,17 @@ describe('SecurityView', () => {
     const { el } = await mount({ user: USER, mcp_connections: [] });
     const code = el.querySelector('#sec-code').textContent;
     expect(code).toContain('reads the pages in its browser');
-    expect(code).toContain('Bypass permissions covers everything');
+  });
+
+  it('calls the permission modes what Code\'s own menu calls them', async () => {
+    stubOwnKeys([]);
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    const code = el.querySelector('#sec-code').textContent;
+    const menu = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../views/code.js'), 'utf8');
+    for (const [name, said] of [['Full access', 'Full access covers everything.'], ['Ask first', 'go back to Ask first when']]) {
+      expect(menu).toContain(`label: '${name}'`);
+      expect(code).toContain(said);
+    }
   });
 
   it('turns the sign-out button back on and says why when it fails', async () => {
@@ -277,6 +335,26 @@ describe('SecurityView', () => {
     await flush();
     expect(Confirm.ask).not.toHaveBeenCalled();
     expect(TwoStep.newCodes).toHaveBeenCalled();
+  });
+
+  it('two-step sign-in: the keyboard stays on the button that was pressed, or the one in its place', async () => {
+    let on = true;
+    vi.stubGlobal('Confirm', { ask: vi.fn(async () => { document.activeElement.blur(); return true; }) }); // a button that is off loses it
+    vi.stubGlobal('TwoStep', {
+      EVENT: 'nice:two-step', factor: vi.fn(async () => (on ? { id: 'f1' } : null)), openSetup: vi.fn(),
+      turnOff: vi.fn(async () => { on = false; document.dispatchEvent(new CustomEvent('nice:two-step')); }),
+      recoveryStatus: vi.fn(async () => ({ left: 9, total: 10 })), newCodes: vi.fn(async () => ['X']), showCodes: vi.fn(async () => {}),
+    });
+    const { el } = await mount({ user: USER, mcp_connections: [] });
+    await flush(); await flush();
+    for (const [id, then] of [['sec-codes-btn', 'New codes'], ['sec-two-step-btn', 'Turn on']]) {
+      const btn = el.querySelector('#' + id);
+      btn.focus(); btn.click();
+      await flush(); await flush();
+      expect(document.activeElement).toBe(el.querySelector('#' + id));
+      expect(document.activeElement).not.toBe(btn);
+      expect(document.activeElement.textContent).toBe(then);
+    }
   });
 
   it('recovery codes: a failed check says so and leaves two-step shown as on', async () => {

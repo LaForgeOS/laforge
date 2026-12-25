@@ -84,6 +84,7 @@ describe('TwoStep.openSetup', () => {
     await submit();
     expect(mfa.challengeAndVerify).not.toHaveBeenCalled();
     expect(document.querySelector('.two-step-error').textContent).toContain('6-digit');
+    document.querySelector('[data-cancel]').click();
   });
 
   it('cancelling removes the unfinished setup', async () => {
@@ -92,6 +93,40 @@ describe('TwoStep.openSetup', () => {
     document.querySelector('[data-cancel]').click();
     expect(document.getElementById('two-step-setup')).toBeNull();
     expect(mfa.unenroll).toHaveBeenCalledWith({ factorId: 'new' });
+  });
+
+  it('is cancelled by Escape, and by leaving the page', async () => {
+    const mfa = stubMfa();
+    const up = () => document.getElementById('two-step-setup');
+    await TwoStep.openSetup();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(up()).toBeNull();
+    expect(mfa.unenroll).toHaveBeenCalledTimes(1);
+
+    await TwoStep.openSetup();
+    location.hash = '#/models';
+    window.dispatchEvent(new Event('hashchange'));
+    expect(up()).toBeNull();
+    expect(mfa.unenroll).toHaveBeenCalledTimes(2);
+
+    // Turned on, there is nothing left to cancel.
+    await TwoStep.openSetup();
+    type('123456');
+    await submit();
+    location.hash = '#/';
+    window.dispatchEvent(new Event('hashchange'));
+    expect(mfa.unenroll).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the keyboard back to the button that was pressed, which was off while the server answered', async () => {
+    stubMfa();
+    document.body.innerHTML = '<button id="on">Turn on</button>';
+    const btn = document.getElementById('on');
+    btn.disabled = true;
+    await TwoStep.openSetup(btn);
+    btn.disabled = false;
+    document.querySelector('[data-cancel]').click();
+    expect(document.activeElement).toBe(btn);
   });
 
   it('escapes the setup key', async () => {
@@ -132,6 +167,23 @@ describe('recovery codes', () => {
     await submit(); await flush();
     expect(document.getElementById('two-step-codes')).toBeNull();
     expect(Notify.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning', message: expect.stringContaining('Security') }));
+  });
+
+  it('saves the codes the way the device can, and says when it could not', async () => {
+    const before = globalThis.Utils.saveFile;
+    const saveFile = globalThis.Utils.saveFile = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('no'));
+    const p = TwoStep.showCodes(['AAAA-BBBB']);
+    const note = document.querySelector('#two-step-codes .two-step-error');
+    document.querySelector('[data-download]').click();
+    await flush();
+    expect(saveFile).toHaveBeenCalledWith('la-forge-recovery-codes.txt', expect.any(Blob));
+    expect(note.textContent).toBe('');
+    document.querySelector('[data-download]').click();
+    await flush();
+    expect(note.textContent).toBe('Could not save. Copy the codes and keep them somewhere safe.');
+    globalThis.Utils.saveFile = before;
+    document.querySelector('[data-done]').click();
+    await p;
   });
 
   it('escapes the codes', async () => {
@@ -223,12 +275,17 @@ describe('TwoStep.ask', () => {
   });
 
   it('keeps the dialog open and says why when a code is wrong', async () => {
-    stubMfa({ challengeAndVerify: vi.fn(async () => ({ data: null, error: new Error('Invalid TOTP code entered') })) });
+    let error = Object.assign(new Error('Invalid TOTP code entered'), { code: 'mfa_verification_failed' });
+    stubMfa({ challengeAndVerify: vi.fn(async () => ({ data: null, error })) });
     const p = TwoStep.ask(session);
     type('000000');
     await submit();
     expect(document.getElementById('two-step-ask')).toBeTruthy();
-    expect(document.querySelector('.two-step-error').textContent).toBe('Invalid TOTP code entered');
+    expect(document.querySelector('.two-step-error').textContent).toBe('That code did not work. Try the newest one.');
+    // Not the code's fault: said so, in plain words.
+    error = new Error('Failed to fetch');
+    await submit();
+    expect(document.querySelector('.two-step-error').textContent).toMatch(/^Couldn't reach La Forge/);
     document.querySelector('[data-signout]').click();
     await expect(p).resolves.toBe(false);
   });

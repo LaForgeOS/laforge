@@ -19,7 +19,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * browser tab (Custom Tabs: Chrome, which the app can't read into). When the
  * provider sends the browser back to the app's address (com.laforgeos.app://…),
  * Android opens the app with it (the intent filter in AndroidManifest.xml) and
- * the page gets that address, with the session in it.
+ * the page gets that address, with a code in it that only the page can use.
  *
  * From the page: Capacitor.nativePromise('WebAuth', 'start', { url, callbackScheme })
  * resolves { url }, or rejects with code "CANCELED" when the person comes back

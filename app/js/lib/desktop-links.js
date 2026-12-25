@@ -66,8 +66,10 @@ const DesktopLinks = (() => {
     if (link.kind === 'auth' && _waiter) {
       const w = _waiter;
       _waiter = null;
-      if (link.code) w.resolve(link.code);
-      else w.reject(new Error(link.error || "Sign-in didn't finish. Try again."));
+      if (link.code) { w.resolve(link.code); return; }
+      // What the link gives as the reason may be any web page's words.
+      console.warn('[DesktopLinks] sign-in not finished:', link.error);
+      w.reject(new Error("Sign-in didn't finish. Try again."));
     }
   }
 

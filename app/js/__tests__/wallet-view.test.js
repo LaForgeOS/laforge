@@ -257,6 +257,20 @@ describe('WalletView', () => {
       expect([...el.querySelectorAll('.wallet-pack[aria-pressed="true"]')].map(b => b.dataset.dollars)).toEqual(['10']);
     });
 
+    it('has the amount picked before signing in still picked after, once', async () => {
+      sessionStorage.setItem('nice-buy', '50');
+      const { el } = await mountView(WalletView, { state: { user: null } });
+      expect(el.querySelector('#wallet-buy').textContent).toBe('Add $25 of credit');
+      State.set('token_balance', BAL());
+      State.set('user', USER); // signed in in the window over the page
+      await new Promise(r => setTimeout(r, 0));
+      expect(el.querySelector('#wallet-buy').textContent).toBe('Add $50 of credit');
+      expect(TokenConfig.BUY_STOPS[Number(el.querySelector('#wallet-slider').value)]).toBe(50);
+      expect(el.querySelector('.wallet-balance .wallet-big').textContent).toBe('$0.00');
+      const again = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
+      expect(again.el.querySelector('#wallet-buy').textContent).toBe('Add $25 of credit');
+    });
+
     it('buys the slider\'s amount once per click', async () => {
       const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL() } });
       const buy = el.querySelector('#wallet-buy');
@@ -304,12 +318,29 @@ describe('WalletView', () => {
       expect(rows[0].children[2].textContent).toBe('');
       expect(rows.at(-1).children[1].textContent).toBe('$16 / $80');
       expect(rows.at(-1).children[2].textContent).toBe(`about ${TokenConfig.formatDollars(25_600)} a short message`);
+      // Beside the tokens, what is charged by the piece.
+      expect(el.querySelector('.wallet-prices').parentElement.textContent).toContain('Each web search on a paid model adds 1 to 3 cents. A picture is about 8 cents.');
       const costs = rows.map(r => {
         const m = ModelCatalog.MODEL_CATALOG.find(x => x.name === r.children[0].textContent);
         return LLMConfig.listCost(m.id);
       });
       expect(costs).toEqual([...costs].sort((x, y) => x - y));
     });
+  });
+
+  it('shows the balance and the prices in the phone apps, and sells nothing', async () => {
+    vi.stubGlobal('NativeApp', { isApp: () => true });
+    try {
+      const { el } = await mountView(WalletView, { state: { user: USER, token_balance: BAL(12_500_000) } });
+      expect(el.querySelector('.wallet-big').textContent).toBe('$12.50');
+      expect(el.querySelector('.wallet-prices')).not.toBeNull();
+      expect(el.querySelector('#wallet-transactions')).not.toBeNull();
+      expect(el.querySelector('#wallet-slider, #wallet-buy, [data-action="buy-more"], .wallet-pack')).toBeNull();
+      expect(el.textContent).not.toMatch(/add credit/i);
+      const { el: out } = await mountView(WalletView, { state: { user: null, token_balance: BAL(0) } });
+      expect(out.textContent).toContain('Sign in to see your balance here.');
+      expect(out.textContent).not.toMatch(/add credit/i);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('shows the self-host banner when the paywall is disabled', async () => {
@@ -376,6 +407,27 @@ describe('WalletView', () => {
         globalThis.SB.client = null;
       }
     };
+
+    it('offers to try again when the history could not load, and keeps the button for a keyboard', async () => {
+      await withLedger(async (el) => {
+        const again = () => el.querySelector('#wallet-transactions button');
+        const used = () => el.querySelector('#wallet-used').textContent;
+        const settled = async () => { await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0)); };
+        expect(el.textContent).toContain('Could not load your history.');
+        expect(used()).toBe('Could not load');
+        expect(again().textContent).toBe('Try again');
+        again().focus(); again().click();
+        expect(used()).toBe('…');
+        await settled();
+        expect(document.activeElement).toBe(again());
+        globalThis.SB.client = fakeLedger(LEDGER);
+        again().click();
+        await settled();
+        expect(again()).toBeNull();
+        expect(el.querySelector('#wallet-transactions').textContent).toContain('$10.00');
+        expect(used()).toContain('$');
+      }, null);
+    });
 
     it('prices tokens left at the shared usage, never the page\'s own read', async () => {
       // The page's read says Sonnet last; the account's (State) says Luna.
@@ -582,6 +634,51 @@ describe('WalletView', () => {
         globalThis.SB.client = null;
         WalletView.destroy();
       }
+    });
+
+    describe('and the balance itself', () => {
+      let el;
+      const ticks = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setTimeout(r, 0)); };
+      const open = async (rows, state) => {
+        globalThis.SB.client = fakeLedger(rows);
+        localStorage.setItem('sb-test-auth-token', '{"access_token":"x"}');
+        ({ el } = await mountView(WalletView, { state: { user: USER, ...state } }));
+        await ticks();
+      };
+      const says = () => ['.wallet-balance .wallet-big', '#wallet-used', '#wallet-meter-caption', '.wallet-balance-pace', '#wallet-low'].map(q => { const n = el.querySelector(q); return n.hidden ? '' : n.textContent.trim(); });
+      afterEach(() => { WalletView.destroy(); globalThis.SB.client = null; delete globalThis.NICE; localStorage.removeItem('sb-test-auth-token'); vi.useRealTimers(); });
+
+      it('is not $0.00 when it could not be read: it says so, asks again, and shows what comes', async () => {
+        globalThis.NICE = { readBalance: vi.fn() };
+        await open(OPUS_DAYS(), { balance_read: false });
+        expect(says()).toEqual(['Could not load', '$0.30', '', '', '']);
+        expect(NICE.readBalance).toHaveBeenCalledTimes(1);
+        State.set('token_balance', BAL(24_350_000));
+        expect(says()).toEqual(['$24.35', '$0.30', '99% left, after $0.30 used in the last 30 days.', expect.stringContaining('At this pace'), '']);
+      });
+
+      it('is $0.00 at once for someone who never bought any', async () => {
+        const began = Date.now();
+        await open([], { balance_read: true });
+        expect(Date.now() - began).toBeLessThan(1500);
+        expect(says().slice(0, 2)).toEqual(['$0.00', 'No usage yet']);
+      });
+
+      it('lands with its purchase while the page is open, and leaves more of the history open', async () => {
+        await open([], { balance_read: true });
+        expect(el.querySelector('#wallet-transactions').textContent).toContain('No purchases yet.');
+        const bought = { id: 'b1', type: 'topup', amount_micros: 50_000_000, model: null, metadata: {}, created_at: new Date().toISOString() };
+        globalThis.SB.client = fakeLedger([bought]);
+        vi.useFakeTimers();
+        State.set('token_balance', BAL(50_000_000));
+        expect(says()).toEqual(['$50.00', 'No usage yet', '', 'Nothing spent in the last 30 days.', '']);
+        await vi.advanceTimersByTimeAsync(600);
+        const row = el.querySelector('.wallet-tx-row');
+        expect(row.textContent).toContain('+$50.00');
+        State.set('token_balance', BAL(49_000_000)); // a reply: nothing new in the history
+        await vi.advanceTimersByTimeAsync(600);
+        expect(el.querySelector('.wallet-tx-row')).toBe(row);
+      });
     });
 
     it("never shows one account's pace or models to the next, or to a guest", async () => {

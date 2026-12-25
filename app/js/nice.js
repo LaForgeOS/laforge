@@ -1656,12 +1656,6 @@ const NICE = (() => {
   }
 
   /* ── Header user info (Name) ── */
-  let _planUserId = null;   // the account whose subscription has finished loading
-  document.addEventListener('nice:subscription-change', (e) => {
-    _planUserId = e.detail?.userId || null;
-    _updateHeaderUser();
-  });
-
   function _updateHeaderUser() {
     const user = State.get('user');
     const nameEl = document.getElementById('hdr-username');
@@ -1670,14 +1664,6 @@ const NICE = (() => {
     const name = String(meta.display_name || user?.email?.split('@')[0] || '');
     nameEl.textContent = name || Terminology.label('account');
 
-    // The plan shows only once this account's subscription has loaded, so it
-    // never reads "Free" for a paying user or carries over from another account.
-    const planEl = document.getElementById('side-account-plan');
-    if (planEl) {
-      // No plans since 2026-12-03: the menu's Credit row shows the balance.
-      planEl.textContent = '';
-      planEl.hidden = true;
-    }
     const idEl = document.getElementById('side-menu-id');
     if (idEl) idEl.textContent = user?.email || 'Sign in';
     const logout = document.getElementById('btn-logout');
@@ -1780,18 +1766,6 @@ const NICE = (() => {
   function _initAuth() {
     const _isDevMode = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
-    // Ephemeral session: if "Remember me" was unchecked, sign out on new browser session
-    if (localStorage.getItem(Utils.KEYS.ephemeralSession) === '1' && !sessionStorage.getItem(Utils.KEYS.ephemeralSession)) {
-      localStorage.removeItem(Utils.KEYS.ephemeralSession);
-      // The page's own doing, like signOut above, so the listener keeps
-      // quiet: the client can show the stored account for a moment first,
-      // and the "You are signed out" toast would greet the launch. The
-      // client reports before this call settles; after that the quiet is
-      // over, whether or not anything ended.
-      _askedOut = true;
-      SB.auth.signOut().catch(() => {}).then(() => { _askedOut = false; });
-    }
-
     // Loads the signed-in account's MCP connections into State up front (the
     // Mission Composer and agents read them before Integrations is ever
     // opened) and drops them when the account changes.
@@ -1801,6 +1775,10 @@ const NICE = (() => {
     // (TwoStep.gate). Holding back an account that was already in also stops
     // what was streaming for it.
     const twoStep = typeof TwoStep !== 'undefined';
+    const saySignedOut = () => {
+      State.set('guestMode', true);
+      if (typeof AuthModal !== 'undefined') AuthModal.open('You are signed out. Sign in again to see your chats.', { show: true });
+    };
     const hold = () => {
       if (State.get('user')) _teardownAccount();
       State.set('user', null);
@@ -1815,8 +1793,17 @@ const NICE = (() => {
     let sawInitial = false;
     const restored = Utils.hasAuthSession() && !/[#&?]access_token=/.test(location.href);
 
+    // Opened an hour or more after it was last used, the client first gets a
+    // new token, and without a connection tries for half a minute. The account
+    // kept here is shown meanwhile, as it is within the hour: the page said
+    // "No chats yet". The check below puts it right.
+    const early = restored && SB.auth.runOut ? SB.auth.runOut() : null;
+    if (early && !(twoStep && TwoStep.needsCode(early))) { known = early.user.id; State.set('user', early.user); }
+
     SB.auth.onAuthChange((user, session, event) => {
       if (event === 'INITIAL_SESSION') sawInitial = true;
+      // No token yet, which is not signed out: that comes as SIGNED_OUT.
+      if (event === 'INITIAL_SESSION' && !user && early && State.get('user')) return;
       if (twoStep) {
         const g = TwoStep.gate(user ? session : null, event);
         if (g.hold) { hold(); return; }
@@ -1842,19 +1829,18 @@ const NICE = (() => {
           // which used to throw the user onto a new chat each time the window
           // was shown again.)
           const ret = _authPopReturn();
+          // Credit too, unless they signed in to buy (Subscription.buyCredit).
           const utility = /^#\/(settings|security|profile|billing|usage|wallet|theme-editor)\b/;
-          const dest = (ret && !utility.test(ret)) ? ret : '#/';
+          let buying = false;
+          try { buying = ret === '#/billing' && !!sessionStorage.getItem('nice-buy'); } catch { /* storage off */ }
+          const dest = (ret && (buying || !utility.test(ret))) ? ret : '#/';
           if (location.hash !== dest) location.hash = dest;
         }
         _loadTokenBalance(user);
         _loadAdminFlag(user);
-        // Load subscription + auto-enable entitled models. Settings view
-        // also calls this, but the app needs it up front so the prompt
-        // panel's model dropdown populates with the user's paid-tier
-        // models the moment they land on any view.
-        if (typeof Subscription !== 'undefined' && Subscription.init) {
-          Subscription.init().catch(() => {}).then(() => document.dispatchEvent(new CustomEvent('nice:subscription-change', { detail: { userId: user.id } })));
-        }
+        // An account's first sign-in here switches every model on, before
+        // any view lists them.
+        if (typeof Subscription !== 'undefined' && Subscription.init) Subscription.init();
         if (typeof Notify !== 'undefined') Notify.subscribePush().catch(() => {});
         // Hydrate the notification store from Supabase so the Alerts page and
         // PWA badge survive a reload (the store was previously session-only).
@@ -1866,17 +1852,14 @@ const NICE = (() => {
         // and with nothing said that reads as chats lost. Say what happened,
         // in the sign-in window.
         if (event === 'SIGNED_OUT') {
-          if (before && !_askedOut) {
-            State.set('guestMode', true);
-            if (typeof AuthModal !== 'undefined') AuthModal.open('You are signed out. Sign in again to see your chats.', { show: true });
-          }
+          if (before && !_askedOut) saySignedOut();
           _askedOut = false;
         }
       }
       // Handle session expiry — prompt re-login
       if (event === 'TOKEN_REFRESHED' && !user) {
         if (typeof Notify !== 'undefined') {
-          Notify.send({ title: 'Session Expired', message: 'Please sign in again to continue.', type: 'warning' });
+          Notify.send({ title: 'Session expired', message: 'Please sign in again to continue.', type: 'warning' });
         }
         if (typeof AuthModal !== 'undefined') AuthModal.open('Your session expired. Please sign in again.', { show: true });
       }
@@ -1912,8 +1895,10 @@ const NICE = (() => {
         if (!user || (now && now.id !== user.id)) return;
         if (now) return;
       }
+      const before = State.get('user');
       State.set('user', user);
       if (user) { _loadTokenBalance(user); _loadAdminFlag(user); }
+      else if (before && !_askedOut) { _teardownAccount(); saySignedOut(); }
     };
     check().then(settle).catch(() => {
       State.set('user', null);
@@ -1971,6 +1956,7 @@ const NICE = (() => {
       _tokenBalanceSub = null;
     }
     State.set('token_balance', null);
+    State.set('balance_read', null);
     State.set('credit_usage', null);
     clearTimeout(_usageTimer);
     _usageSeq++; // a read still in flight belongs to the old account
@@ -2021,9 +2007,13 @@ const NICE = (() => {
   let _usageUser = null;
   async function _loadTokenBalance(user) {
     if (!user || !SB.isReady()) return;
-    // Another account's usage must not price this one's balance meanwhile.
+    // Another account's usage must not price this one's balance meanwhile,
+    // nor its balance stand here: an account that never bought credit has no
+    // row to put in its place.
     if (_usageUser !== user.id) {
+      State.set('balance_read', null);
       State.set('credit_usage', null);
+      State.set('token_balance', null);
       clearTimeout(_usageTimer);
       // The balance feed listens for one account only.
       if (_tokenBalanceSub) {
@@ -2038,16 +2028,21 @@ const NICE = (() => {
       // held_micros }. A user who never bought credit has no row; the
       // realtime subscription below fills State when a purchase creates it,
       // and a missing row reads as $0.00 (TokenConfig.availableMicros).
-      const { data } = await SB.client
+      // balance_read: null until it is read, false when it could not be,
+      // which is not $0.00 (WalletView.creditLeft).
+      const { data, error } = await SB.client
         .from('credit_balances')
         .select('balance_micros, held_micros, lifetime_purchased_micros, updated_at')
         .eq('user_id', user.id)
         .maybeSingle();
       // The account may have been held back for its code meanwhile.
       if ((State.get('user') || {}).id !== user.id) return;
+      if (error) throw error;
       if (data) State.set('token_balance', data);
+      State.set('balance_read', true);
     } catch (err) {
       console.warn('[NICE] Failed to load token balance:', err.message);
+      if (!State.get('balance_read')) State.set('balance_read', false);
     }
 
     // Subscribe to realtime balance updates (e.g. after Stripe webhook credits)
@@ -2304,7 +2299,7 @@ const NICE = (() => {
         State.set('user', null);
         window.location.hash = '#/profile';
         if (typeof Notify !== 'undefined') {
-          Notify.send({ title: 'Session Expired', message: 'You were signed out due to inactivity.', type: 'system' });
+          Notify.send({ title: 'Session expired', message: 'You were signed out due to inactivity.', type: 'system' });
         }
       },
     });
@@ -2317,7 +2312,7 @@ const NICE = (() => {
     overlay.className = 'modal-overlay';
     overlay.innerHTML = `
       <div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="idle-title" aria-describedby="idle-text" style="max-width:400px;text-align:center;">
-        <div class="modal-hdr"><h3 class="modal-title" id="idle-title">Session Expiring</h3></div>
+        <div class="modal-hdr"><h3 class="modal-title" id="idle-title">Session expiring</h3></div>
         <div class="modal-body">
           <p id="idle-text" style="margin-bottom:16px;">Your session will expire in 5 minutes due to inactivity.</p>
           <button class="btn btn-primary btn-sm" id="idle-dismiss-btn">I'm still here</button>
@@ -2457,7 +2452,23 @@ const NICE = (() => {
     const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
     const guest = isDemo || !State.get('user');
     State.set('guestMode', guest);
-    if (guest && !isDemo) _offerSignIn();
+    if (!_sayRefused() && guest && !isDemo) _offerSignIn();
+  }
+
+  // An email link that has run out, or a provider that turned someone away,
+  // comes back with the reason in the address (#error=…&error_code=…), and
+  // nothing else says it. Kept as the page loads; the address is then cleared.
+  const _cameBack = location.href;
+  function _sayRefused(href = _cameBack) {
+    if (!/[#&?]error_description=/.test(href)) return false;
+    const code = (href.match(/[#&?]error_code=(\w+)/) || href.match(/[#&?]error=(\w+)/) || [])[1];
+    const why = code === 'otp_expired' ? 'That link has run out or was already used. Sign in, or press Forgot password? for a new one.'
+      : code === 'access_denied' ? 'Sign-in was stopped before it finished. Try again.'
+        : "Sign-in didn't finish. Try again, or use another way.";
+    history.replaceState(null, '', location.pathname + '#/');
+    if (State.get('user')) Notify.toast("The link didn't work", why);
+    else AuthModal.open(why, { show: true });
+    return true;
   }
 
   // Someone signed out gets the sign-in window as the app opens: once a
@@ -2587,12 +2598,10 @@ const NICE = (() => {
   /* Seed State.enabled_models synchronously at boot so consumers that
      resolve models early (llm-config's capability-downgrade guard,
      mission-runner, the prompt-panel dropdown) never observe `undefined`
-     during the async window before Subscription.init() lands. Reads the
-     user's saved toggles from localStorage; if absent, falls back to the
-     free-only default via the TokenConfig SSOT. Subscription.init() still
-     runs later and *widens* this additively as entitlements resolve, so a
-     paid user's premium models light up once their subscription loads.
-     Decouples first-paint model access from the subscription module. */
+     before the sign-in is read. Reads the user's saved toggles from
+     localStorage; if absent, falls back to every model on (the TokenConfig
+     SSOT). Subscription.init() switches them all on once more for an
+     account that has not had that yet. */
   function _hydrateEnabledModels() {
     if (typeof State === 'undefined') return;
     if (State.get('enabled_models')) return; // already seeded this session
@@ -2668,6 +2677,7 @@ const NICE = (() => {
         NativeApp.matchBars();
         document.addEventListener('nice:theme-change', NativeApp.matchBars);
         NativeApp.followBack();
+        NativeApp.finishSignIn();
       }
       _bannerStack();
       _updateBannerHeight();
@@ -2804,7 +2814,7 @@ const NICE = (() => {
 
   // _initAuth, _removeBanner, _syncOffline and _offerSignIn are here for
   // the tests.
-  return { init, openModal, closeModal, guardWrite, signOut, newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth, _removeBanner, _syncOffline, _offerSignIn };
+  return { init, openModal, closeModal, guardWrite, signOut, readBalance: () => _loadTokenBalance(State.get('user')), newChat: () => NiceChatView.newChat(null), _trapFocus, _initAuth, _removeBanner, _syncOffline, _offerSignIn, _sayRefused };
 })();
 
 /* ── Boot ──

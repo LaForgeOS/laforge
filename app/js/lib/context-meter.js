@@ -5,7 +5,8 @@
    the window. After a reply whose provider reported its input, that
    figure plus the reply and the new draft (estimated); before one, the
    whole conversation estimated (TokenConfig.estimateInputTokens, about
-   four characters a token) and labelled as approximate.
+   four characters a token, a file by what it holds) and labelled as
+   approximate.
    The tokens here are the model's text tokens, not La Forge's balance.
 ═══════════════════════════════════════════════════════════════════ */
 const ContextMeter = (() => {
@@ -19,7 +20,7 @@ const ContextMeter = (() => {
     return m && Number.isFinite(m.context) && m.context > 0 ? m.context : 0;
   }
 
-  const _est = (messages) => (typeof TokenConfig !== 'undefined' && TokenConfig.estimateInputTokens ? TokenConfig.estimateInputTokens(messages) : 0);
+  const _est = (messages, model) => (typeof TokenConfig !== 'undefined' && TokenConfig.estimateInputTokens ? TokenConfig.estimateInputTokens(messages, model) : 0);
 
   /* What the next message would put in the window.
      history: the conversation as it will be sent ({ role, content });
@@ -34,7 +35,7 @@ const ContextMeter = (() => {
     if (!window) return null;
     const exact = !!(reported && reported.inputTokens > 0 && reported.model === model);
     const rest = exact ? (reported.after || []) : history;
-    const used = (exact ? reported.inputTokens : 0) + _est([...rest, ...(draft ? [draft] : [])]);
+    const used = (exact ? reported.inputTokens : 0) + _est([...rest, ...(draft ? [draft] : [])], model);
     return { used, window, ratio: used / window, exact, ...(left ? { left } : {}) };
   }
 

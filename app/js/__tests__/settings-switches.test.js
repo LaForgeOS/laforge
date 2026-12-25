@@ -343,3 +343,12 @@ describe('Settings with storage full', () => {
     expect(Notify.send).not.toHaveBeenCalled();
   });
 });
+
+// The phone apps sell nothing: the button opens the Credit page, and says no more.
+describe('Settings: Credit', () => {
+  it.each([[true, 'Add credit'], [false, 'Open']])('with buying %s, the button says %s', async (canBuy, says) => {
+    vi.stubGlobal('Subscription', { ...globalThis.Subscription, canBuy: () => canBuy });
+    const { el } = await mountView(SettingsView, { state: { user: USER } });
+    expect(el.querySelector('#btn-buy-tokens-settings').textContent.trim()).toBe(says);
+  });
+});

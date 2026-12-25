@@ -126,10 +126,10 @@ const TwoStep = (() => {
   let _returnTo = null;
   let _returnId = '';
 
-  function _open(id, title, body) {
+  function _open(id, title, body, from = document.activeElement) {
     document.getElementById(id)?.remove();
-    _returnTo = document.activeElement;
-    _returnId = (_returnTo && _returnTo.id) || '';
+    _returnTo = from;
+    _returnId = (from && from.id) || '';
     document.body.insertAdjacentHTML('beforeend', `
       <div class="modal-overlay open two-step-overlay" id="${id}">
         <div class="modal-box two-step-box" role="dialog" aria-modal="true" aria-labelledby="${id}-title">
@@ -180,14 +180,9 @@ const TwoStep = (() => {
         try { await navigator.clipboard.writeText(text); note.textContent = 'Copied.'; }
         catch { note.textContent = 'Could not copy. Select the codes and copy them yourself.'; }
       });
-      dlg.querySelector('[data-download]').addEventListener('click', () => {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-        a.download = 'la-forge-recovery-codes.txt';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      dlg.querySelector('[data-download]').addEventListener('click', async () => {
+        try { await Utils.saveFile('la-forge-recovery-codes.txt', new Blob([text], { type: 'text/plain' })); }
+        catch { note.textContent = 'Could not save. Copy the codes and keep them somewhere safe.'; }
       });
       const done = dlg.querySelector('[data-done]');
       done.addEventListener('click', () => { _close(dlg); resolve(); });
@@ -214,14 +209,17 @@ const TwoStep = (() => {
       try { await run(input.value); }
       catch (x) {
         submit.disabled = false;
-        err.textContent = (x && x.message) || 'That code did not work. Try the newest one.';
+        const wrong = 'That code did not work. Try the newest one.';
+        err.textContent = x && x.code === 'mfa_verification_failed' ? wrong : Utils.plainError(x, wrong);
         input.select();
       }
     });
   }
 
-  /* Turn on: scan the QR code (or type the setup key), then confirm one code. */
-  async function openSetup() {
+  /* Turn on: scan the QR code (or type the setup key), then confirm one code.
+     `from` is the button pressed: it is off while the server answers, and
+     has lost the keyboard by the time the window opens. */
+  async function openSetup(from) {
     const s = await start();
     const dlg = _open('two-step-setup', 'Turn on two-step sign-in', `
       <form class="two-step-form" novalidate>
@@ -233,10 +231,15 @@ const TwoStep = (() => {
           <button type="button" class="btn btn-sm" data-cancel>Cancel</button>
           <button type="submit" class="btn btn-sm btn-primary">Turn on</button>
         </div>
-      </form>`);
-    dlg.querySelector('[data-cancel]').addEventListener('click', () => { _close(dlg); _mfa()?.unenroll({ factorId: s.id }).catch(() => {}); });
+      </form>`, from);
+    // Escape and leaving the page are Cancel too.
+    const cancel = () => { stay(); _close(dlg); _mfa()?.unenroll({ factorId: s.id }).catch(() => {}); };
+    const stay = Utils.onLeave(cancel);
+    dlg.querySelector('[data-cancel]').addEventListener('click', cancel);
+    dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
     _wire(dlg, async (code) => {
       await finish(s.id, code);
+      stay();
       _close(dlg);
       let codes = [];
       try { codes = await newCodes(); } catch { /* told below */ }
@@ -308,7 +311,7 @@ const TwoStep = (() => {
           settle(true);
           if (typeof Notify !== 'undefined') Notify.send({ title: 'Two-step sign-in is off', message: 'You used a recovery code. Turn two-step sign-in on again in Security.', type: 'warning' });
         } catch (x) {
-          rErr.textContent = (x && x.message) || 'That recovery code did not work.';
+          rErr.textContent = Utils.plainError(x, 'That recovery code did not work.');
           // A spent code can't be used again: leave reloading as the way on.
           if (x && x.spent) { rInput.disabled = true; recoverForm.querySelector('[data-back]').disabled = true; return; }
           rSubmit.disabled = false;

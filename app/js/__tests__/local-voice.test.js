@@ -12,7 +12,7 @@
  *     (pitch) and through a machine's sheen (fx), and Delamain's is one.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -389,6 +389,23 @@ describe('CoreVoice, once credit for a provider\'s voice has run out', () => {
   });
   afterEach(() => { globalThis.Theme = realTheme; globalThis.fetch = realFetch; globalThis.SB = realSB; });
   const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setTimeout(r, 0)); };
+
+  it('asks for the voice again once there is more credit, and not before', async () => {
+    hal({ provider: 'elevenlabs', voice: 'hal', spare: 'Harper' });
+    CoreVoice._reset();
+    const credit = (dollars) => State.set('token_balance', { balance_micros: dollars * 1e6 });
+    onTestFinished(() => { State.set('token_balance', null); CoreVoice._reset(); });
+    credit(1);
+    globalThis.fetch = vi.fn(async () => ({ status: 402, ok: false }));
+    const say = async () => { CoreVoice.speak('Good evening, Dave.', {}); await settle(); CoreVoice.stop(); };
+    await say();
+    credit(0.5); // spent on a chat since
+    await say();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    credit(50);
+    await say();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
 
   // One page load: the refusal is remembered until the next, so the steps run in order.
   it('speaks that reply and the next in the theme\'s free stand-in, and says so once', async () => {

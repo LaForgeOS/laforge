@@ -63,6 +63,12 @@ describe('what the repository says about itself', () => {
     expect(lost).toEqual([]);
   });
 
+  it('names no customer\'s account in the database\'s history', () => {
+    const dir = path.join(ROOT, 'supabase/migrations');
+    const named = fs.readdirSync(dir).filter(f => /\b(cus|sub)_[A-Za-z0-9]{14,}|INSERT INTO public\.profiles \(id, is_admin\)/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+    expect(named).toEqual([]);
+  });
+
   it('carries the licenses of what it borrowed, and claims no one else\'s name', () => {
     const text = read('app/vendor/THIRD-PARTY.txt');
     expect(text).toContain('Copyright (c) 2017-present Drifty Co.');

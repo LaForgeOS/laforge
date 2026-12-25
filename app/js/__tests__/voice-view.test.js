@@ -476,6 +476,16 @@ describe('VoiceView, when a turn goes wrong', () => {
     expect(status().textContent).toBe('No reply came back. Say it again.');
   });
 
+  it('counts talking as being there, and a noise with no words as not', async () => {
+    vi.stubGlobal('IdleTimeout', { use: vi.fn() });
+    onTestFinished(() => vi.unstubAllGlobals());
+    await open();
+    engine.opts.onHeard('');
+    expect(IdleTimeout.use).not.toHaveBeenCalled();
+    engine.opts.onHeard('what is next');
+    expect(IdleTimeout.use).toHaveBeenCalledTimes(1);
+  });
+
   it('puts listening back once the user speaks again', async () => {
     await open();
     fail('no-reply');

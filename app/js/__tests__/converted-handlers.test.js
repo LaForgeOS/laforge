@@ -4,6 +4,7 @@ import { installViewMocks, loadModule, mountView } from './helpers/view-harness.
 // The inline on*= handlers these views had are now listeners (the desktop
 // app's CSP refuses inline handlers). These tests click through them.
 installViewMocks();
+loadModule('lib/auth-modal.js');
 loadModule('views/profile.js');
 
 const flush = () => new Promise(r => setTimeout(r, 0));

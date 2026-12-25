@@ -398,6 +398,29 @@ describe('McpBridge.watchAccount — connections belong to one account', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('tells when a load failed, and tries again when asked', async () => {
+    const heard = vi.fn();
+    document.addEventListener(McpBridge.FAILED, heard);
+    try {
+      listImpl = async () => { throw new Error('Bad gateway'); };
+      expect(McpBridge.failed()).toBe(false);
+      State.set('user', { id: 'u1' });
+      expect(McpBridge.failed()).toBe(false); // still asking
+      await flush();
+      expect(McpBridge.failed()).toBe(true);
+      expect(heard).toHaveBeenCalledTimes(1);
+      listImpl = async () => [row('a')];
+      McpBridge.tryAgain();
+      expect(McpBridge.failed()).toBe(false);
+      await flush();
+      expect(listCalls).toHaveLength(2);
+      expect(State.get('mcp_connections')).toEqual([row('a')]);
+      McpBridge.tryAgain(); // nothing left to try
+      await flush();
+      expect(listCalls).toHaveLength(2);
+    } finally { document.removeEventListener(McpBridge.FAILED, heard); }
+  });
+
   it('stops the timer when the user signs out', async () => {
     vi.useFakeTimers();
     try {

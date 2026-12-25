@@ -1189,7 +1189,9 @@ ${_esc(_draft)}</textarea>
           : 'The model sent back an empty reply. Send your message again, or pick another model.' });
       }
       // Stopped by the model's length limit, not because it was done.
-      if (turn && turn.cutOff) _addMsg({ role: 'note', text: 'This reply reached the model\'s length limit and stops part-way. Send "continue" for the rest.' });
+      if (turn && turn.cutOff) _addMsg({ role: 'note', text: turn.cutOff === 'credit'
+        ? 'Your credit ran out part-way through this reply. Add credit for the rest.'
+        : 'This reply reached the model\'s length limit and stops part-way. Send "continue" for the rest.' });
       // Every step used: the text above is where things stand, not an end.
       if (turn && turn.maxStepsReached) _addMsg({ role: 'note', text: `Code used all ${MAX_STEPS} steps of this turn and is not finished. Send "continue" to let it go on.` });
       // Told, in a turn that is kept: not said again.

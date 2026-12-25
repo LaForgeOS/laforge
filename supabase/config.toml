@@ -368,29 +368,14 @@ deno_version = 2
 # JWT validation so ES256 tokens from the new Supabase signing keys don't
 # get rejected at the gateway. Each listed function validates the user
 # internally via `supabase.auth.getUser()` against GoTrue (which handles
-# ES256 natively), or is intentionally public (blueprint-search uses RLS).
+# ES256 natively).
 [functions.nice-ai]
-verify_jwt = false
-
-[functions.nice-media]
 verify_jwt = false
 
 [functions.nice-tts]
 verify_jwt = false
 
 [functions.mcp-gateway]
-verify_jwt = false
-
-[functions.blueprint-search]
-verify_jwt = false
-
-[functions.community-submit]
-verify_jwt = false
-
-[functions.stripe-portal]
-verify_jwt = false
-
-[functions.stripe-subscribe]
 verify_jwt = false
 
 # Checkout for token packs (2026-12-03); validates the user itself.
@@ -438,29 +423,12 @@ verify_jwt = false
 [functions.stripe-webhook]
 verify_jwt = false
 
-# Headless mission executor. Invoked server-to-server by the drain_mission_runs
-# pg_cron job (via pg_net) with the EXECUTOR_DRAIN_SECRET shared secret in the
-# Authorization header — never a user JWT — so the gateway must not demand one.
-# The function checks the drain secret itself and uses its injected service key
-# for the on_behalf_of calls to nice-ai / mcp-gateway.
-[functions.mission-executor]
-verify_jwt = false
-
 # Provider model-freshness checker. Invoked server-to-server by the
 # model_watch_tick() pg_cron job (via pg_net) with the vault-held
 # model_watch_secret as the bearer — never a user JWT — so the gateway must
 # not demand one. The function matches the bearer against the same vault
 # secret (MODEL_WATCH_SECRET env fallback) to authenticate the caller.
 [functions.model-watch]
-verify_jwt = false
-
-# Community blueprint auto-reviewer. Invoked server-to-server by the
-# _community_review_dispatch() trigger (via pg_net) with the vault-held
-# community_review_service_key as the bearer — never a user JWT, and the
-# rotated key is an sb_secret_ string the gateway can't parse as a JWT — so
-# the gateway must not demand one. The function matches the bearer against
-# that same vault secret to authenticate the caller.
-[functions.community-review]
 verify_jwt = false
 
 # OAuth flows: POST /start checks the caller's ES256 JWT itself (the gateway
@@ -496,8 +464,6 @@ verify_jwt = false
 [functions.cf-builds-oauth]
 verify_jwt = false
 [functions.sentry-oauth]
-verify_jwt = false
-[functions.zapier-oauth]
 verify_jwt = false
 [functions.airtable-oauth]
 verify_jwt = false

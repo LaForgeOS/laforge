@@ -246,7 +246,7 @@ const AgentExecutor = (() => {
     // its app's name in front (_offeredName).
     //
     // The model sees each tool under a function name every provider takes
-    // (_callName): letters, digits, _ and - only, so "Web Search" goes out
+    // (_callName): letters, digits, _ and - only, so "Code Generator" goes out
     // as Web_Search. A display name with a space made every provider refuse
     // the whole call.
     const seenNames = new Set();
@@ -321,8 +321,8 @@ const AgentExecutor = (() => {
      given it. ToolRegistry.resolve also matches aliases and fuzzy names
      across every registered tool, so its answer counts only inside the set,
      and a name the model was shown wins over a registry alias for it (the
-     built-in "search" alias points at web-search, not a connected tool
-     called "search"). */
+     built-in "summary" alias points at summarize, not a connected tool
+     called "summary"). */
   function _allowedToolId(requested, allowedTools) {
     if (!requested || typeof requested !== 'string' || !allowedTools) return null;
     // The names the model was shown come first: one may match another
@@ -405,13 +405,13 @@ const AgentExecutor = (() => {
     const size = ContextMeter.windowFor(modelId);
     if (!size) return messages;
     const budget = size * _FIT_AT;
-    if (TokenConfig.estimateSendTokens(messages, { tools }) <= budget) return messages;
+    if (TokenConfig.estimateSendTokens(messages, { tools, model: modelId, fit: true }) <= budget) return messages;
     const out = messages.slice();
     const holding = [];
     out.forEach((m, i) => { if (m && Array.isArray(m.content) && m.content.some(p => p && p.type === 'tool_result')) holding.push(i); });
     for (const i of holding.slice(0, Math.max(0, holding.length - _FIT_KEEP))) {
       out[i] = { ...out[i], content: out[i].content.map(p => (p && p.type === 'tool_result' && String(typeof p.content === 'string' ? p.content : JSON.stringify(p.content || '')).length > _RESULT_GONE.length ? { ...p, content: _RESULT_GONE } : p)) };
-      if (TokenConfig.estimateSendTokens(out, { tools }) <= budget) break;
+      if (TokenConfig.estimateSendTokens(out, { tools, model: modelId, fit: true }) <= budget) break;
     }
     return out;
   }
@@ -759,8 +759,9 @@ const AgentExecutor = (() => {
       steps.push(step);
       if (onStep) onStep(step);
 
-      // A reply that ran into its length limit is not finished, whatever it looks like.
-      return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.stopReason === 'max_tokens' ? { cutOff: true } : {}), ...(llmResponse.search ? { search: llmResponse.search } : {}) };
+      // A reply that ran into its length limit is not finished, whatever it
+      // looks like. 'credit': the limit was what the balance could pay for.
+      return { finalAnswer, stepsUsed: stepIdx, calls, ...(llmResponse.stopReason === 'max_tokens' ? { cutOff: llmResponse.limitedByCredit ? 'credit' : true } : {}), ...(llmResponse.search ? { search: llmResponse.search } : {}) };
     }
 
     // The steps are used up and the last thing in the conversation is a
@@ -1229,6 +1230,10 @@ const AgentExecutor = (() => {
     try {
       const shouldStop = callOpts && typeof callOpts.shouldStop === 'function' ? callOpts.shouldStop : null;
       let { data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop);
+      if (!ownKey && error && error.context && error.context.status === 401) {
+        if (!await _renewSession()) throw new Error('Your sign-in has ended. Sign in again, then press Retry.');
+        ({ data, error } = await _invokeWithBackoff(requestBody, streamOpts, shouldStop));
+      }
 
       // Whether a model on the user's own server or key takes tools, only
       // that server knows. One that doesn't is asked again without them,
@@ -1294,9 +1299,15 @@ const AgentExecutor = (() => {
         if (error.context && typeof error.context.json === 'function') {
           try { body = await error.context.json(); } catch { /* not JSON */ }
         }
-        if (body && typeof Subscription !== 'undefined' && Subscription.creditPage) body.error = Subscription.creditPage(body.error);
+        if (body && typeof Subscription !== 'undefined' && Subscription.creditPage) body.error = Subscription.creditPage(body.error, body.code);
         if (body && body.code && typeof Subscription !== 'undefined' && Subscription.handleBillingError) {
           Subscription.handleBillingError(body);
+        }
+        // Signed out from another device: asked who this is, the server says
+        // so, and the sign-in window opens (nice.js). The reply says it too.
+        if (body && body.error === 'Unauthorized' && error.context.status === 401 && typeof SB !== 'undefined' && SB.auth && SB.auth.checkUser) {
+          SB.auth.checkUser().catch(() => {});
+          body.error = 'Your sign-in had ended. Sign in and try again.';
         }
         // body.error can be a nested object ({message, code, details}) when an
         // upstream provider error gets forwarded as-is. `new Error(obj)` would
@@ -1351,6 +1362,8 @@ const AgentExecutor = (() => {
       return {
         content:    rawContent,
         stopReason: data.stop_reason || 'end_turn',
+        // The balance paid for a shorter reply than this one could be.
+        limitedByCredit: !!data.limited_by_credit,
         model:      data.model || llmConfig.model,
         answeredBy,
         nativeTools,
@@ -1462,8 +1475,10 @@ const AgentExecutor = (() => {
   // dead. Counted in ticks: a computer that slept has not been waiting.
   const QUIET_TICK_MS = 5000, QUIET_TICKS = 12;
   // After Stop, how long to look for the charge nice-ai writes when it
-  // settles the stopped reply (ms between reads, about 4.5s in all).
-  const SETTLE_WAITS = [300, 500, 800, 1200, 1700];
+  // settles the stopped reply (ms between reads). It comes at once, but for
+  // an answer that followed a long think: nice-ai listens on for up to 20s
+  // for the count of what that used.
+  const SETTLE_WAITS = [300, 500, 800, 1200, 1700, 7000, 11500];
   // The longest a reply whose connection broke waits for that charge before
   // the user hears that it broke.
   const BROKE_WAIT_MS = 1000;
@@ -1638,6 +1653,7 @@ const AgentExecutor = (() => {
         ...(meta.downgraded ? { downgraded: meta.downgraded } : {}),
         ...(meta.effort !== undefined ? { effort: meta.effort } : {}),
         ...(meta.cost ? { cost: meta.cost } : {}),
+        ...(meta.limited_by_credit ? { limited_by_credit: true } : {}),
       },
       error: null,
     };
@@ -1783,6 +1799,18 @@ const AgentExecutor = (() => {
     return typeof ToolRegistry !== 'undefined' && typeof ToolRegistry.isSideEffect === 'function'
       ? ToolRegistry.isSideEffect(toolId, hints)
       : false;
+  }
+
+  /* The server turned the sign-in away: renewed, as only its key may have
+     run out. One the sign-in service won't renew is over (ended on another
+     device), so it goes here too, and the sign-in window opens (nice.js,
+     SIGNED_OUT). */
+  async function _renewSession() {
+    const auth = typeof SB !== 'undefined' && SB.client && SB.client.auth;
+    if (!auth || !auth.refreshSession) return false;
+    const { error } = await auth.refreshSession().catch((e) => ({ error: e }));
+    if (error && error.status >= 400 && error.status < 500) await auth.signOut({ scope: 'local' }).catch(() => {});
+    return !error;
   }
 
   /* ── Coerce an unknown error value into a useful string ──
@@ -2026,7 +2054,7 @@ const AgentExecutor = (() => {
           steps_used: loop.stepsUsed,
           total_tokens: tokensRef.value,
         });
-        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls ? { calls: loop.calls } : {}), ...(loop.cutOff ? { cutOff: true } : {}), ...(loop.search ? { search: loop.search } : {}) };
+        const turnResult = { text: loop.finalAnswer, steps, done: true, totalTokens, duration: Date.now() - startMs, ...(loop.calls ? { calls: loop.calls } : {}), ...(loop.cutOff ? { cutOff: loop.cutOff } : {}), ...(loop.search ? { search: loop.search } : {}) };
         if (opts.onTurn) opts.onTurn(turnResult);
         return turnResult;
       }

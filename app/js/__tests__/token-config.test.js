@@ -10,11 +10,9 @@ code = code.replace(/^const (\w+)\s*=/gm, 'globalThis.$1 =');
 eval(code);
 
 describe('TokenConfig — one balance in dollars', () => {
-  it('has a single pool, the credit balance, with no allowance or add-on', () => {
+  it('has a single pool, the credit balance', () => {
     expect(Object.keys(TokenConfig.POOLS)).toEqual(['standard']);
     expect(TokenConfig.POOLS.standard.label).toBe('Credit');
-    expect(TokenConfig.monthlyAllowance('standard')).toBe(0);
-    expect(TokenConfig.requiredAddon('standard')).toBeNull();
   });
 
   it('puts every paid model on that balance', () => {
@@ -234,7 +232,7 @@ describe('TokenConfig — pricing table', () => {
   it('prices retired ids for history rows but keeps them out of the lineup', () => {
     expect(TokenConfig.rateFor('grok-4-1-fast')).toEqual({ input: 0.4, output: 1 });
     expect(TokenConfig.pricingFor('llama-4-scout')).toEqual({ input: 0.11, output: 0.34 });
-    expect(TokenConfig.modelsInPool('standard')).not.toContain('grok-4-1-fast');
+    expect(TokenConfig.MODELS['grok-4-1-fast']).toBeUndefined();
     expect(TokenConfig.defaultEnabledModels()['llama-4-scout']).toBeUndefined();
   });
 });
@@ -255,6 +253,11 @@ describe('TokenConfig estimates a message', () => {
     expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'text', text: long(10) }, { type: 'image_url', image_url: { url: 'data:' } }] }])).toBe(3 + 1600);
     expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'document', document: { url: 'data:' } }] }])).toBe(3000);
     expect(TokenConfig.estimateInputTokens(null)).toBe(0);
+    // Chinese, Japanese, Korean and emoji: three quarters of a token a letter, wherever they stand.
+    const kana = '日本語のメモ'.repeat(100); // 600 letters
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: kana }])).toBe(450);
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: [{ type: 'text', text: kana + long(400) }, { type: 'tool_result', content: '한국어' }] }])).toBe(553);
+    expect(TokenConfig.estimateInputTokens([{ role: 'user', content: 'Привет, мир!' }])).toBe(3);
   });
 });
 

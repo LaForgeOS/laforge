@@ -447,6 +447,9 @@ const NiceChatView = (() => {
   // first (once per message), as a long retry does: the descriptions are
   // easy to miss, and go again with each step.
   let _quoteOk = null;
+  // So does a long PDF or recording that costs over it by itself. A chat is
+  // asked about once, and again when it would cost twice what was agreed to.
+  const _filesOk = new Map();
   function _connections() {
     const rows = State.get('mcp_connections');
     return Array.isArray(rows) ? rows.filter(c => c && c.status === 'connected' && _toolCount(c)) : [];
@@ -1668,6 +1671,16 @@ const NiceChatView = (() => {
      the conversation it would send (the same history the send builds), its
      text and files, and room for a long reply (TokenConfig.estimateMicros). null
      when it costs nothing here (free, or on the user's own key). */
+  // A picked file as the count takes it: what it holds decides (FileTokens).
+  const _mediaPart = ({ kind, dataUrl: url }) => (kind === 'image' ? { type: 'image_url', image_url: { url } } : { type: 'document', document: { url } });
+  // What a chat's PDFs and recordings, and those picked now, cost with one message.
+  function _filesCost(model, chatId, files) {
+    if (!LLMConfig.cost(model) || typeof TokenConfig === 'undefined') return 0;
+    const long = (parts) => parts.filter(p => p.type === 'document' || p.type === 'media');
+    const sent = chatId ? _history(chatId, null, null, model).flatMap(m => (Array.isArray(m.content) ? long(m.content) : [])) : [];
+    const content = [...sent, ...long((files || []).filter(f => f.kind !== 'text').map(_mediaPart))];
+    return content.length ? TokenConfig.costMicros(model, TokenConfig.estimateInputTokens([{ role: 'user', content }], model), 0) : 0;
+  }
   function _quoteFor(chatId, model, text, files) {
     return _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
   }
@@ -1681,12 +1694,11 @@ const NiceChatView = (() => {
     const named = (files || []).length ? `\n\n(Attached: ${files.map(f => f.name).join(', ')})` : '';
     const parts = [{ type: 'text', text: String(text || '') + named }];
     for (const f of files || []) {
-      if (f.kind === 'image') parts.push({ type: 'image_url', image_url: { url: '' } });
-      else if (f.kind === 'text') parts.push({ type: 'text', text: 'Attached file `' + f.name + '`:\n```\n' + String(f.text || '') + '\n```' });
-      else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
+      if (f.kind === 'text') parts.push({ type: 'text', text: 'Attached file `' + f.name + '`:\n```\n' + String(f.text || '') + '\n```' });
+      else parts.push(_mediaPart(f));
     }
     // And the project's images and PDFs, which go with it too.
-    for (const f of _projectMediaFor(ch, model).send) parts.push(f.kind === 'image' ? { type: 'image_url', image_url: { url: '' } } : { type: 'document' });
+    for (const f of _projectMediaFor(ch, model).send) parts.push(_mediaPart(f));
     // With the system prompt the send gives it (_systemPrompt), as that chat
     // is now: web search on and a model that searches. The send's built
     // prompt (PromptBuilder) adds a date and a name line, about 25 tokens,
@@ -1717,11 +1729,7 @@ const NiceChatView = (() => {
     const text = input ? input.value : _draftText(_place());
     const files = _files[_place()] || [];
     const parts = [{ type: 'text', text }];
-    for (const f of files) {
-      if (f.kind === 'image') parts.push({ type: 'image_url', image_url: { url: '' } });
-      else if (f.kind === 'text') parts.push({ type: 'text', text: String(f.text || '') });
-      else parts.push({ type: f.kind === 'pdf' ? 'document' : 'media' });
-    }
+    for (const f of files) parts.push(f.kind === 'text' ? { type: 'text', text: String(f.text || '') } : _mediaPart(f));
     // The connectors' tool descriptions take room too, unless the count a
     // reply reported (which had them) stands for them.
     const tools = _isConductor(chat) || (reported && reported.model === model) ? [] : _connectorSchemas(chat);
@@ -1825,15 +1833,15 @@ const NiceChatView = (() => {
     // A stopped reply shows what it cost too: it pays for what it wrote.
     // So does one that failed once it, or a step before it, was charged.
     if (m.status && m.status !== 'stopped' && !(m.status === 'error' && m.costMicros)) return '';
-    // In tokens: all it used, then what went in and what came out. What
-    // that came to in dollars is the tip, and on the Usage page.
+    // In tokens: all it used, then what went in and what came out, and
+    // what that came to in dollars.
     let text = '', tip = 'What this reply cost from your credit';
     if (typeof m.costMicros === 'number') {
       const n = (v) => TokenConfig.formatTokens(v);
       const total = typeof m.tokensIn === 'number' ? m.tokensIn + (m.tokensOut || 0) : 0;
       const used = total ? `${n(total)} ${total === 1 ? 'token' : 'tokens'} · ${n(m.tokensIn)} in · ${n(m.tokensOut || 0)} out` : '';
       if (m.costMicros) {
-        text = used || TokenConfig.formatDollars(m.costMicros);
+        text = (used ? used + ' · ' : '') + TokenConfig.formatDollars(m.costMicros);
         tip = `${TokenConfig.formatDollars(m.costMicros)} from your credit`;
       } else {
         text = used ? used + ' · Free' : 'Free';
@@ -2879,9 +2887,9 @@ const NiceChatView = (() => {
     if (cant) { _tell(`${_label(model)} can't read ${cant}`, 'Pick a model that can, or remove the file.'); return; }
     let chatId = _route.kind === 'chat' ? _route.id : null;
     const here = chatId ? ChatStore.chat(chatId) : null;
+    const key = place + '\n' + text;
     // A picture uses no tools.
     if (!_isConductor(here) && !_imageOn(here) && _pickedConnectors(here).length && typeof Confirm !== 'undefined' && Confirm.ask) {
-      const key = place + '\n' + text;
       const micros = _quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId);
       if (micros && micros > TokenConfig.ESTIMATE_LINE_MICROS && _quoteOk !== key) {
         // On a dear model it can be the reply that costs, not the descriptions.
@@ -2890,6 +2898,15 @@ const NiceChatView = (() => {
           .then((ok) => { if (!ok || !_el || _place() !== place) return; _quoteOk = key; _submit(); });
         return;
       }
+    }
+    const theirs = _imageOn(here) ? 0 : _filesCost(model, chatId, files);
+    if (theirs > TokenConfig.ESTIMATE_LINE_MICROS && theirs > 2 * (_filesOk.get(chatId) || 0) && _quoteOk !== key && typeof Confirm !== 'undefined' && Confirm.ask) {
+      const cost = TokenConfig.formatDollars(_quoteOn(model, chatId ? _history(chatId, null, null, model) : [], text, files, chatId));
+      const pdfs = files.filter(f => f.kind === 'pdf').length;
+      const again = files.length && !pdfs ? '' : ` The ${pdfs > 1 ? 'latest ' : ''}PDF goes with each later question too, so those cost about as much.`;
+      Confirm.ask({ title: !files.length ? "Send with this chat's PDF?" : files.length > 1 ? 'Send these files?' : 'Send this file?', message: `It costs about ${cost} on ${_label(model)}.${again}`, confirm: 'Send' })
+        .then((ok) => { if (!ok || !_el || _place() !== place) return; _quoteOk = key; _submit(); });
+      return;
     }
     _quoteOk = null;
     _setDraft(place, '');
@@ -2917,6 +2934,7 @@ const NiceChatView = (() => {
     // A chat opened empty (New chat) keeps the model its first message went
     // to, so it doesn't follow the model picked later in another chat.
     else if (!ChatStore.chat(chatId)?.model) ChatStore.setChatModel(chatId, model);
+    if (theirs) _filesOk.set(chatId, Math.max(theirs, _filesOk.get(chatId) || 0));
     const sent = ChatStore.addMessage(chatId, { role: 'user', text, files: files.map(f => ({ name: f.name, kind: f.kind })) });
     if (sent && files.length) _keepFiles(chatId, sent.id, files);
     _reply(chatId, model, null);
@@ -3067,8 +3085,8 @@ const NiceChatView = (() => {
     let from = nice ? Math.max(0, turns.length - NICE_TURNS) : 0;
     const rest = nice ? [] : [{ role: 'system', content: _systemPrompt(false, chat) }];
     const room = (ContextMeter.windowFor(model) || UNKNOWN_WINDOW) * ContextMeter.BUSY_AT;
-    let over = TokenConfig.estimateSendTokens([...rest, ...turns.slice(from)], { tools: nice ? [] : _connectorSchemas(chat) }) - room;
-    while (over > 0 && from < turns.length) over -= TokenConfig.estimateInputTokens([turns[from++]]);
+    let over = TokenConfig.estimateSendTokens([...rest, ...turns.slice(from)], { tools: nice ? [] : _connectorSchemas(chat), model, fit: true }) - room;
+    while (over > 0 && from < turns.length) over -= TokenConfig.estimateInputTokens([turns[from++]], model);
     // The last turn is the message being answered: it always goes.
     if (from) from = Math.max(0, Math.min(Math.ceil(from / CUT_STEP) * CUT_STEP, turns.length - 1));
     const kept = turns.slice(from);
@@ -3129,7 +3147,10 @@ const NiceChatView = (() => {
   }
 
   function _browseTitle(model) {
-    return _canSearch(model) ? 'Search the web' : 'Search the web (this model can\'t search, so it answers from what it knows)';
+    if (!_canSearch(model)) return 'Search the web (this model can\'t search, so it answers from what it knows)';
+    // By the piece, on top of the reply's tokens: nice-ai's SEARCH_FEE, times 2.
+    const paid = typeof TokenConfig !== 'undefined' && TokenConfig.rateFor(LLMConfig.resolve ? LLMConfig.resolve(model) : model);
+    return 'Search the web' + (paid ? '. Each search adds 1 to 3 cents.' : '');
   }
 
   function _paintBrowse(model) {
@@ -3138,6 +3159,11 @@ const NiceChatView = (() => {
   }
 
   const CUT_NOTE = 'This reply reached the model\'s length limit and stops part-way. Say "continue" for the rest.';
+  // The balance paid for this much of it and no more.
+  const CREDIT_NOTE = 'Your credit ran out part-way through this reply. Add credit for the rest.';
+  const CREDIT_EMPTY = 'Your credit ran out before this reply began. Add credit, or pick a free model.';
+  // The phone apps sell none, so they don't say to add some.
+  const _creditSays = (t) => (typeof Subscription !== 'undefined' && Subscription.creditPage ? Subscription.creditPage(t) : t);
   // All of the limit went before a word was written (on thinking, mostly):
   // the same again would go, and be charged, the same way.
   const _cutEmpty = (chat, model, effort) => {
@@ -3182,7 +3208,7 @@ const NiceChatView = (() => {
     }
     if (m.insteadOf && m.model) out += `<p class="nc-note nc-search-note nc-instead">${_esc(_label(m.insteadOf))} was unavailable, so ${_esc(_label(m.model))} answered.</p>`;
     if (m.searchNote && SEARCH_NOTES[m.searchNote]) out += `<p class="nc-note nc-search-note">${_esc(SEARCH_NOTES[m.searchNote])}</p>`;
-    if (m.cut && !m.status) out += `<p class="nc-note nc-cut-note">${_esc(CUT_NOTE)}</p>`;
+    if (m.cut && !m.status) out += `<p class="nc-note nc-cut-note">${_esc(m.cut === 'credit' ? _creditSays(CREDIT_NOTE) : CUT_NOTE)}</p>`;
     return out;
   }
 
@@ -3701,6 +3727,8 @@ const NiceChatView = (() => {
     // What the conductor's web searches cost and cited goes with its reply.
     const searched = _conducting && _conducting.turn === turn ? { extra: _conducting.extra, sources: _conducting.sources } : researched;
     if (_conducting && _conducting.turn === turn) _conducting = null;
+    // However the reply ended, it says all of what was charged for it.
+    const cost = () => _withSearches(_priced(model, result && result.calls), searched);
 
     if (_turns.get(chatId) === turn) _turns.delete(chatId);
     // What this turn had streamed in: a reply that breaks keeps it.
@@ -3715,7 +3743,7 @@ const NiceChatView = (() => {
       if (_stoppedBy.get(pending.id) === turn) {
         _stoppedBy.delete(pending.id);
         const m = result && ChatStore.chat(chatId) ? ChatStore.messages(chatId).find(x => x.id === pending.id) : null;
-        const priced = m ? _priced(model, result.calls) : {};
+        const priced = m ? cost() : {};
         if (m && m.status === 'stopped' && (typeof priced.costMicros === 'number' || typeof priced.tokensIn === 'number')) ChatStore.updateMessage(chatId, pending.id, priced);
       }
       return;
@@ -3726,25 +3754,25 @@ const NiceChatView = (() => {
     if (_leaving && failed) return;
     const why = failure ? (failure.message || String(failure))
       : result && result.error ? String(result.text || '').replace(/^Error:\s*/, '')
-      : result && result.cutOff ? _cutEmpty(ChatStore.chat(chatId), model, effort)
+      : result && result.cutOff ? (result.cutOff === 'credit' ? _creditSays(CREDIT_EMPTY) : _cutEmpty(ChatStore.chat(chatId), model, effort))
       : 'The model sent back an empty reply.';
     if (result && result.stopped) {
       // The calls made before Stop were charged: the reply says so.
-      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || ''), ..._priced(model, result.calls) });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: String(result.text || ''), ...cost() });
     } else if (failed && _ownKey(model) && why.trim() === HOST_STOPPED) {
       // The desktop app stopped it, and nobody pressed Stop: it ends the
       // requests of a page that is going (a reload) before the page hears
       // it is going, so _leaving is not set yet. A stop, not a failure:
       // the reply keeps what it had, as the next load would have left it.
-      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: partial, ..._priced(model, result && result.calls) });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: partial, ...cost() });
     } else if (failed && partial.trim()) {
       // It broke part-way (the connection dropped, the server restarted,
       // the computer slept): what had arrived stays, as it does on Stop,
       // marked as cut off.
-      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: partial, cut: true, ..._priced(model, result && result.calls) });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'stopped', text: partial, cut: true, ...cost() });
     } else if (failed || !String(result.text || '').trim()) {
       // So were the steps before one that failed.
-      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: _failureText(why, model), ..._priced(model, result && result.calls) });
+      ChatStore.updateMessage(chatId, pending.id, { status: 'error', text: _failureText(why, model), ...cost() });
     } else {
       const found = result.search || {};
       const sources = searched && searched.sources.length ? searched.sources : Array.isArray(found.citations) ? found.citations : [];
@@ -3752,8 +3780,8 @@ const NiceChatView = (() => {
       const note = found.note || (chat && chat.browse && !chat.research && !search ? 'unsupported' : null);
       const steps = (ChatStore.messages(chatId).find(m => m.id === pending.id) || {}).steps || [];
       ChatStore.updateMessage(chatId, pending.id, {
-        status: null, text: result.text, cut: !!result.cutOff,
-        ..._withSearches(_priced(model, result.calls), searched),
+        status: null, text: result.text, cut: result.cutOff,
+        ...cost(),
         ..._reported(result.calls),
         insteadOf: _insteadOf(model, result.calls),
         sources, suggest: found.suggestions || null, searchNote: note,

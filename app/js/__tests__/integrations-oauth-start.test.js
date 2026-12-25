@@ -278,6 +278,20 @@ describe('IntegrationsView claiming a desktop sign-in', () => {
     expect(lastToast()).toMatchObject({ title: 'Connection failed', message: 'Could not finish connecting Stripe, please try again.' });
   });
 
+  it('says which of Google\'s boxes were left unticked, and what to do when all were', async () => {
+    session = { access_token: 'jwt-abc' };
+    const connectorClaim = vi.fn(async () => { rows = [{ id: 'r1', catalog_id: 'google-calendar', status: 'connected' }]; return { missing: 'gmail,drive' }; });
+    window.NiceDesktop = { isDesktop: true, connectorClaim };
+    await IntegrationsView.desktopConnected('google', CLAIM);
+    expect(lastToast()).toMatchObject({ title: 'Google connected', message: 'Connected without Gmail and Drive: their boxes were not ticked. To add them, disconnect Google Workspace and connect it again.' });
+    connectorClaim.mockResolvedValue(true);
+    await IntegrationsView.desktopConnected('google', CLAIM);
+    expect(lastToast()).toMatchObject({ title: 'Google connected', message: 'Your Google account is now linked.' });
+    connectorClaim.mockRejectedValue({ code: 'ENOTHING' });
+    await IntegrationsView.desktopConnected('google', CLAIM);
+    expect(lastToast()).toMatchObject({ title: 'Not connected', message: 'No box was ticked on Google\'s page. Connect again and tick the ones La Forge may read.', type: 'error' });
+  });
+
   it('says a sign-in declined at the provider did not connect, and claims nothing', async () => {
     const connectorClaim = vi.fn();
     window.NiceDesktop = { isDesktop: true, connectorClaim };

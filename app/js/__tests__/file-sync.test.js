@@ -109,6 +109,14 @@ describe('FileSync', () => {
     expect(objects.has('u1/older.0.json')).toBe(true);
   });
 
+  it('goes by the server\'s clock when it lets go, not by one that is a day ahead', async () => {
+    globalThis.SB.now = () => Date.now() - 1.5 * DAY;
+    objects.set('u1/new.0.json', { body: JSON.stringify(NOTE), at: Date.now() - 1.5 * DAY - 60 * 1000 });
+    objects.set('u1/old.0.json', { body: JSON.stringify(NOTE), at: Date.now() - 3 * DAY });
+    await FileSync.tidy(true);
+    expect(removed).toEqual(['u1/old.0.json']);
+  });
+
   it('takes every file of this account out of the account when asked, and can send them up again', async () => {
     for (let i = 0; i < 1250; i++) objects.set(`u1/m${i}.0.json`, { body: '{}', at: Date.now() });
     objects.set('u2/theirs.0.json', { body: '{}', at: Date.now() });

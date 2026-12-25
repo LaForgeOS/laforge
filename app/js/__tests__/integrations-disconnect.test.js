@@ -788,6 +788,27 @@ describe('IntegrationsView cards follow the loaded connections', () => {
     window.location.hash = before;
   });
 
+  it('says what to do when Google was given only some of its boxes, none, or a no', async () => {
+    State.set('user', { id: 'u1' });
+    listImpl = async () => [{ id: UUID, name: 'Google Calendar', catalog_id: 'google-calendar', status: 'connected' }];
+    const ours = IntegrationsView;
+    const back = async (query) => {
+      loadScriptGlobal('views/integrations.js');
+      seed([]);
+      Notify.send.mockClear();
+      window.location.hash = '#/connections?' + query;
+      IntegrationsView.render(el());
+      await flush();
+      return Notify.send.mock.calls.map(c => c[0].message);
+    };
+    try {
+      expect(await back('google_connected=true&google_missing=gmail,drive')).toEqual(['Connected without Gmail and Drive: their boxes were not ticked. To add them, disconnect Google Workspace and connect it again.']);
+      expect(await back('google_connected=true&google_missing=<b>x</b>')).toEqual(['Your Google account is now linked.']);
+      expect(await back('google_error=nothing_ticked')).toEqual(['No box was ticked on Google\'s page. Connect again and tick the ones La Forge may read.']);
+      expect(await back('cf_browser_error=declined')).toEqual(['Signing in to Cloudflare Browser didn\'t finish. Connect it again when you\'re ready.']);
+    } finally { globalThis.IntegrationsView = ours; window.location.hash = ''; }
+  });
+
   it('fetches again on return from a provider sign-in and shows the new row', async () => {
     State.set('user', { id: 'u1' });
     seed([]);

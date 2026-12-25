@@ -1,81 +1,18 @@
 /* ═══════════════════════════════════════════════════════════════════
-   NICE — Subscription Management
-   Two-plan model: Free → Pro ($9.99/mo) with optional add-ons.
-     - Pro = run a fleet (Free is one active spaceship), 1,000 standard
-       tokens/month
-     - Claude add-on = +500 claude tokens/mo, unlocks Sonnet 5.5 / Opus 5.5
-     - Premium add-on = +500 premium tokens/mo, unlocks GPT-6.2 Astra,
-       GPT-6.2 Sol, Gemini 4 Carbon
-   Self-hosters can disable the paywall entirely by setting
+   NICE — Credit: adding it, and what is said when it runs out
+   There are no plans: every model is open to everyone and is paid from
+   one balance in dollars (token-config.js). This file starts the checkout
+   that adds credit, puts the server's "not enough credit" into words, and
+   switches a new account's models on.
+   Self-hosters can turn billing off by setting
      window.NICE_CONFIG = { paywallEnabled: false }
-   in their HTML — every user is then treated as a full Pro subscriber
-   with every add-on, no billing infrastructure required.
+   in their HTML; the Credit page then says so, and its buttons do nothing.
 ═══════════════════════════════════════════════════════════════════ */
 
 const Subscription = (() => {
 
-  /* ── Plan Definitions ──
-     `ships` and `desc` read the spaceship noun from Terminology at access
-     time ("project" in the default look), so they follow the theme. */
-  const _shipWord = (opts) => Terminology.label('spaceship', Object.assign({ lowercase: true }, opts));
-  const PLANS = {
-    free: {
-      id: 'free',
-      price: 0,
-      get ships() { return `1 ${_shipWord()}`; },
-      label: 'Free',
-      icon: '',
-      color: '#94a3b8',
-      get desc() { return `Gemini 3.5 Flash-Lite. One active ${_shipWord()} with every ${Terminology.label('crew', { lowercase: true })} slot.`; },
-    },
-    pro: {
-      id: 'pro',
-      price: 9.99,
-      get ships() { return `Unlimited ${_shipWord({ plural: true })}`; },
-      label: 'Pro',
-      icon: '',
-      color: '#f59e0b',
-      get desc() { return `Run as many ${_shipWord({ plural: true })} as you need at once. 1,000 standard tokens a month. All non-flagship models.`; },
-    },
-  };
-
-  /* ── Add-on Definitions ── */
-  const ADDONS = {
-    claude: {
-      id: 'claude',
-      price: 9.99,
-      label: 'Claude',
-      icon: '',
-      color: '#cd7f32',
-      desc: '500 Claude tokens/month. Unlocks Claude Sonnet 5.5 and Opus 5.5.',
-    },
-    premium: {
-      id: 'premium',
-      price: 9.99,
-      label: 'Premium',
-      icon: '',
-      color: '#10b981',
-      desc: '500 Premium tokens/month. Unlocks GPT-6.2 Astra, GPT-6.2 Sol, Gemini 4 Carbon.',
-    },
-  };
-
-  /* ── Backward-compat plan aliases (legacy → new) ──
-     Any historical plan name maps down to free | pro. */
-  const PLAN_ALIASES = {
-    scout: 'free', explorer: 'free', pilot: 'free',
-    frigate: 'pro', cruiser: 'pro', captain: 'pro', dreadnought: 'pro', flagship: 'pro',
-    starpass: 'pro',
-  };
-  // Legacy alias kept so external callers don't break
-  const PLAN_TIERS = PLANS;
-
-  /* ── State ── */
-  let _subscription = null;
-
-  /* ── Self-hoster bypass ──
-     If window.NICE_CONFIG.paywallEnabled === false, every user is
-     treated as a Pro subscriber with every add-on. No billing,
-     no gates, no upgrade prompts. */
+  /* Self-hosters: window.NICE_CONFIG.paywallEnabled === false means
+     nothing is sold here (wallet.js says so). */
   function _paywallEnabled() {
     if (typeof window === 'undefined') return true;
     const cfg = window.NICE_CONFIG;
@@ -83,202 +20,17 @@ const Subscription = (() => {
     return cfg.paywallEnabled !== false;
   }
 
-  /* ── Subscription Queries ──
-     A user can have multiple subscription rows — one per Stripe
-     subscription. Pro is one row, each add-on is its own row (each
-     Payment Link creates a separate Stripe subscription). This
-     function fetches all rows and aggregates them into one synthetic
-     subscription shape: plan=pro if any row is pro+active; addons is
-     the union of active addons; status reflects the most-permissive
-     active state. */
-
-  /** Raw rows, keyed by subscription id. Useful for views that need to
-      enumerate every subscription (e.g. settings, admin). */
-  let _subscriptionRows = [];
-
-  async function getSubscription() {
-    if (!_paywallEnabled()) {
-      _subscription = { plan: 'pro', status: 'active', addons: ['claude', 'premium'], current_period_end: null };
-      _subscriptionRows = [_subscription];
-      return _subscription;
-    }
-    if (typeof SB === 'undefined' || !SB.isReady()) return _fallback();
-
-    // Read the user directly from the Supabase session rather than
-    // State.user. On page reload the auth session restore is async:
-    // calling views may run before State.user is populated, which
-    // would otherwise poison the subscription cache with a `free`
-    // fallback. getSession() awaits the restore, so this call reflects
-    // reality.
-    let user = null;
-    try {
-      const { data } = await SB.client.auth.getSession();
-      user = data?.session?.user ?? null;
-    } catch { /* ignore */ }
-    if (!user) {
-      user = typeof State !== 'undefined' ? State.get('user') : null;
-    }
-    if (!user) return _fallback();
-
-    try {
-      const { data } = await SB.client
-        .from('subscriptions')
-        .select('*')
-        .eq('user_id', user.id);
-      const rows = Array.isArray(data) ? data : (data ? [data] : []);
-      _subscriptionRows = rows;
-      _subscription = _aggregate(rows);
-      return _subscription;
-    } catch {
-      return _fallback();
-    }
-  }
-
-  /** Aggregate multiple subscription rows into one synthetic view.
-      Callers that need per-row detail should read getSubscriptionRows. */
-  function _aggregate(rows) {
-    if (!Array.isArray(rows) || rows.length === 0) return _fallback();
-    // Only active-ish rows contribute to plan + addons.
-    const liveRows = rows.filter((r) => {
-      const s = r.status || 'active';
-      return s === 'active' || s === 'trialing';
-    });
-    let plan = 'free';
-    const addonsSet = new Set();
-    for (const r of liveRows) {
-      if ((r.plan || 'free') === 'pro') plan = 'pro';
-      // Normalize add-on identity on read. The entitlement check matches
-      // against lowercase pool keys from TokenConfig, so a webhook that
-      // writes 'Claude' or ' claude ' would otherwise silently revoke a
-      // paying customer's models.
-      if (Array.isArray(r.addons)) {
-        for (const a of r.addons) {
-          if (typeof a !== 'string') continue;
-          const norm = a.trim().toLowerCase();
-          if (norm) addonsSet.add(norm);
-        }
-      }
-    }
-    // Surface the REAL dominant status, most-permissive first. A trialing row
-    // must NOT be relabeled 'active': isPro() grants paid access only on an
-    // 'active' status, so a trial stays on the free tier until it converts.
-    // An active row still outranks a separate past_due (dunning) row, so a
-    // past_due add-on can't downgrade a paid, active Pro.
-    let status;
-    if (rows.some((r) => r.status === 'active')) status = 'active';
-    else if (rows.some((r) => r.status === 'trialing')) status = 'trialing';
-    else if (rows.some((r) => r.status === 'past_due')) status = 'past_due';
-    else status = rows[0].status || 'canceled';
-    // Earliest current_period_end across live rows — conservative.
-    let currentPeriodEnd = null;
-    for (const r of liveRows) {
-      if (!r.current_period_end) continue;
-      if (!currentPeriodEnd || r.current_period_end < currentPeriodEnd) {
-        currentPeriodEnd = r.current_period_end;
-      }
-    }
-    return {
-      plan,
-      status,
-      addons: Array.from(addonsSet),
-      current_period_end: currentPeriodEnd,
-    };
-  }
-
-  function getSubscriptionRows() {
-    return _subscriptionRows.slice();
-  }
-
-  function _fallback() {
-    return { plan: 'free', status: 'active', addons: [], current_period_end: null };
-  }
-
-  function getCurrentPlan() {
-    if (!_paywallEnabled()) return 'pro';
-    if (_subscription) {
-      const plan = _subscription.plan || 'free';
-      return PLAN_ALIASES[plan] || plan;
-    }
-    const legacy = typeof Utils !== 'undefined' && Utils.KEYS ? localStorage.getItem(Utils.KEYS.plan) : null;
-    if (legacy) return PLAN_ALIASES[legacy] || legacy;
-    return 'free';
-  }
-
-  function getPlanTier(planId) {
-    const id = PLAN_ALIASES[planId] || planId || 'free';
-    return PLANS[id] || PLANS.free;
-  }
-
-  /** Return the current user's add-ons array. Always includes both
-      add-ons when the paywall is disabled. */
-  function getAddons() {
-    if (!_paywallEnabled()) return ['claude', 'premium'];
-    if (_subscription && Array.isArray(_subscription.addons)) return _subscription.addons.slice();
-    return [];
-  }
-
-  /** True when the user is on Pro: a paid plan AND an active status.
-      Trialing subscriptions are intentionally excluded — a trial grants no
-      paid access until it converts to 'active' (see _aggregate, which now
-      surfaces the real status instead of a synthetic 'active'). */
-  function isPro() {
-    if (!_paywallEnabled()) return true;
-    return getCurrentPlan() === 'pro' && (_subscription?.status || 'active') === 'active';
-  }
-
-  /** Backward-compat alias for isPro(). */
-  function isActive() { return isPro(); }
-
-  /** True when the user has a specific add-on enabled. */
-  function hasAddon(addonId) {
-    if (!_paywallEnabled()) return true;
-    if (typeof addonId !== 'string') return false;
-    return getAddons().includes(addonId.trim().toLowerCase());
-  }
-
-  /** Number of spaceships a user can run active at once. Free = 1,
-      Pro = unlimited. This is Pro's tangible capacity perk. Owned ships
-      hydrated from user_spaceships always load (Blueprints._loadUserCreations
-      bypasses activateShip) — this only caps NEW activations. */
-  function getActiveShipLimit() {
-    return isPro() ? Infinity : 1;
-  }
-
-  /** Backward-compat — slot count was previously an override, now
-      it's the actual count. Returning it unchanged is equivalent. */
-  function canUseShipClass() { return true; }
-
-
-  /* ── Stripe Integration ── */
-
-  /** Attach the user's id + email to a Stripe payment link so the
-      webhook can map the resulting subscription back to the right
-      Supabase user without an email-only lookup. Every call that opens
-      a live Stripe URL must go through this. */
-  function _withUserRef(url, user) {
-    if (!url || !user) return url;
-    try {
-      const parsed = new URL(url);
-      if (user.id)    parsed.searchParams.set('client_reference_id', user.id);
-      if (user.email) parsed.searchParams.set('prefilled_email', user.email);
-      return parsed.toString();
-    } catch {
-      return url;
-    }
-  }
-
   /** Send the user to Stripe Checkout in the CURRENT tab. Full-navigation
-      (not a new tab) keeps the whole flow in one tab and matches
-      openBillingPortal: Stripe's success_url returns to a fresh app load,
-      where init() re-fetches the subscription + token balance, so the
-      purchase reflects without any cross-tab refresh machinery. */
-  function _openPaymentLink(url) {
+      (not a new tab) keeps the whole flow in one tab: Stripe's success_url
+      returns to a fresh app load, which reads the balance again, so the
+      purchase shows without any cross-tab refresh machinery. */
+  function _openCheckout(url) {
     if (!url) return;
     try {
       const h = new URL(url).hostname;
-      // Test-mode Payment Links + Checkout Sessions resolve on the account's
-      // custom billing domain (billing.nicespaceship.ai), same as the portal.
-      if (!(h.endsWith('.stripe.com') || h === 'buy.stripe.com' || h === 'checkout.stripe.com' || h === 'billing.stripe.com' || h === 'billing.nicespaceship.ai')) {
+      // Test-mode Checkout Sessions open on the account's custom billing
+      // domain (billing.nicespaceship.ai).
+      if (!(h.endsWith('.stripe.com') || h === 'billing.nicespaceship.ai')) {
         throw new Error('Unexpected redirect domain: ' + h);
       }
       window.location.href = url;
@@ -289,10 +41,23 @@ const Subscription = (() => {
     }
   }
 
-  /** The server's messages call the Credit page by its old name, Billing. */
-  function creditPage(text) {
-    return typeof text === 'string' ? text.replace(/\bBilling page\b/g, 'Credit page') : text;
+  /** The phone apps sell no credit: Apple and Google allow only their own
+      payment there, and no word that sends people elsewhere to pay. */
+  function canBuy() { return !(typeof NativeApp !== 'undefined' && NativeApp.isApp()); }
+
+  /** The server's messages call the Credit page by its old name, Billing.
+      And they ask anyone out of free messages to add credit: someone who
+      has some only needs a paid model. Where nothing is sold, what a message
+      says of adding credit is left out: "…, or switch to a free model"
+      stays, as a sentence. */
+  function creditPage(text, code) {
+    if (code === 'free_limit' && _hasCredit()) return "You've used your free messages for today. Pick a paid model to go on with your credit, or come back later.";
+    if (typeof text !== 'string') return text;
+    const said = text.replace(/\bBilling page\b/g, 'Credit page');
+    if (canBuy()) return said;
+    return said.replace(/\bAdd credit\b.*?(?:, or (\w)|\.(?=\s|$))/g, (_, w) => (w ? w.toUpperCase() : '')).trim();
   }
+  const _hasCredit = () => typeof TokenConfig !== 'undefined' && TokenConfig.availableMicros(State.get('token_balance')) > 0;
 
   // The refusals that credit ends (nice-ai's 402s, an older server's too).
   // Any other code, such as a changed price, a two-step code still owed or
@@ -312,16 +77,12 @@ const Subscription = (() => {
     // _shared/free-limit.ts); credit is still the way on.
     const freeLimit = body.code === 'free_limit';
     const title   = freeLimit ? 'Free messages used up' : 'Not enough credit';
-    const message = creditPage(body.error) || (freeLimit
+    const message = creditPage(body.error || (freeLimit
       ? "You've used your free messages for today. Add credit on the Credit page to keep going with any model, or come back later."
-      : "You're out of credit. Add credit on the Credit page, or switch to a free model.");
-    const action  = 'Add credit';
+      : "You're out of credit. Add credit on the Credit page, or switch to a free model."), body.code);
     // Persistent, with a way to act on it: Credit, where credit is added.
-    Notify.send({
-      title, message, type: 'budget_alert', persistent: true,
-      actionLabel: action,
-      undo: () => { if (typeof Router !== 'undefined') Router.navigate('/billing'); },
-    });
+    const add = canBuy() && !(freeLimit && _hasCredit()) ? { actionLabel: 'Add credit', undo: () => { if (typeof Router !== 'undefined') Router.navigate('/billing'); } } : {};
+    Notify.send({ title, message, type: 'budget_alert', persistent: true, ...add });
     return true;
   }
 
@@ -343,135 +104,22 @@ const Subscription = (() => {
     // model instead.
     const name = typeof LLMConfig !== 'undefined' && LLMConfig.label ? LLMConfig.label(downgraded.from) : downgraded.from;
     const title = 'Switched to a free model';
-    const message = `Your balance didn't cover ${name}, so a free model answered. Add credit on the Credit page to use ${name} again.`;
+    const message = creditPage(`Your balance didn't cover ${name}, so a free model answered. Add credit on the Credit page to use ${name} again.`);
     Notify.send({ title, message, type: 'budget_alert' });
     return true;
-  }
-
-  /** Try the consolidated `stripe-subscribe` edge function. Resolves to a
-      Stripe Checkout/Portal URL on success, or null to signal "fall back to
-      the per-product Payment Link". Times out after 6s and swallows every
-      error so a missing, slow, or failing function never blocks the user —
-      the Payment-Link fallback always works. One subscription with items
-      (vs one Stripe sub per Payment Link) is the root-cause fix for the
-      multi-row past_due bug class. */
-  async function _tryStripeSubscribe(body) {
-    if (typeof SB === 'undefined' || !SB.isReady || !SB.isReady()) return null;
-    // Tell the function which Stripe mode to run in (test coexists with live).
-    const mode = (typeof StripeConfig !== 'undefined' && StripeConfig.activeMode) ? StripeConfig.activeMode() : 'live';
-    try {
-      const { data, error } = await Promise.race([
-        SB.client.functions.invoke('stripe-subscribe', { body: { ...body, mode } }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000)),
-      ]);
-      if (error) throw error;
-      return (data && data.url) || null;
-    } catch {
-      return null;
-    }
-  }
-
-  async function subscribe(planId) {
-    // Normalize legacy plan names (cruiser, flagship, captain, …) down to
-    // free | pro before any Stripe lookup, matching getCurrentPlan/getPlanTier.
-    // Without this an upgrade path passing a legacy class name dies with
-    // "No Stripe product for <legacy>".
-    planId = PLAN_ALIASES[planId] || planId;
-    const user = typeof State !== 'undefined' ? State.get('user') : null;
-    if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to subscribe.', type: 'warning' });
-      return;
-    }
-
-    // stripe-subscribe (one Customer + one Subscription with items) is the only
-    // checkout path. The old per-product Payment-Link fallback is retired: it
-    // minted a separate customer + subscription per link (the multi-row past_due
-    // bug class #715/#797 set out to kill) AND silently masked a broken edge
-    // function. When #797's CORS regression dropped the function for a day, the
-    // fallback quietly fragmented billing instead of surfacing the failure. A
-    // visible, retryable error is the correct failure mode.
-    const url = await _tryStripeSubscribe({ planId, userId: user.id, email: user.email });
-    if (url) { _openPaymentLink(url); return; }
-
-    if (typeof Notify !== 'undefined') {
-      Notify.send({
-        title: 'Checkout unavailable',
-        message: 'We could not start checkout. Please try again in a moment.',
-        type: 'error',
-        actionLabel: 'Retry',
-        undo: () => subscribe(planId),
-      });
-    }
-  }
-
-  /** Add or remove an add-on. addonId is 'claude' or 'premium'. */
-  async function setAddon(addonId, enabled) {
-    const user = typeof State !== 'undefined' ? State.get('user') : null;
-    if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to manage add-ons.', type: 'warning' });
-      return;
-    }
-
-    // Removal always goes through the billing portal (Stripe's cancel UI).
-    if (!enabled) {
-      return openBillingPortal();
-    }
-
-    // Add-ons sit on top of Pro — you can't buy one without the base plan.
-    // The Wallet hides the Add button for non-Pro, but setAddon is exported and
-    // reachable (command palette, deep link, a stale render), and a standalone
-    // add-on subscription would orphan on a free account. Guard the add path.
-    // (The server must enforce this too; this is the client half.)
-    if (!isPro()) {
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'NICE Pro required', message: 'Subscribe to NICE Pro before adding ' + addonId + ' models.', type: 'warning' });
-      }
-      return;
-    }
-
-    // Add: stripe-subscribe adds an item to the existing subscription. As with
-    // subscribe(), the Payment-Link fallback is retired: a standalone add-on
-    // Payment Link would orphan the add-on on its own customer + subscription,
-    // re-fragmenting exactly what the consolidated path fixed. Fail visibly.
-    const url = await _tryStripeSubscribe({ action: 'addon_add', addonId, userId: user.id, email: user.email });
-    if (url) { _openPaymentLink(url); return; }
-
-    if (typeof Notify !== 'undefined') {
-      Notify.send({
-        title: 'Checkout unavailable',
-        message: 'We could not add the ' + addonId + ' add-on. Please try again in a moment.',
-        type: 'error',
-        actionLabel: 'Retry',
-        undo: () => setAddon(addonId, true),
-      });
-    }
-  }
-
-  /** Open a top-up pack checkout (one-time payment). Caller passes the
-      StripeConfig.TOP_UPS id ('standard-boost' etc.). The webhook
-      credits the right pool on completion. */
-  function buyTopUp(topUpId) {
-    const user = typeof State !== 'undefined' ? State.get('user') : null;
-    if (!user) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign In Required', message: 'Sign in to add credit.', type: 'warning' });
-      return;
-    }
-    const cfg = typeof StripeConfig !== 'undefined' ? StripeConfig.getTopUp(topUpId) : null;
-    if (!cfg?.paymentLinkUrl) {
-      if (typeof Notify !== 'undefined') Notify.send({ title: 'Top-up Error', message: 'No Stripe product for ' + topUpId, type: 'error' });
-      return;
-    }
-    _openPaymentLink(_withUserRef(cfg.paymentLinkUrl, user));
   }
 
   /** Add `dollars` of La Forge credit (whole dollars, $5 to $1,000), with
       its volume bonus (TokenConfig.bonusCents). The stripe-tokens function
       prices the purchase itself and returns a Stripe Checkout URL; the
       webhook credits the balance once it's paid. Resolves false when it
-      couldn't start. */
+      couldn't start, or where nothing is sold (canBuy). */
   async function buyCredit(dollars) {
+    if (!canBuy() || !_paywallEnabled()) return false;
     const user = typeof State !== 'undefined' ? State.get('user') : null;
     if (!user) {
+      // Signed in, they come back to Credit with the amount still picked.
+      try { sessionStorage.setItem('nice-buy', String(dollars)); } catch { /* storage off */ }
       if (typeof AuthModal !== 'undefined' && AuthModal.open) AuthModal.open();
       else if (typeof Notify !== 'undefined') Notify.send({ title: 'Sign in to add credit', message: 'Sign in first, then add credit.', type: 'warning' });
       return false;
@@ -482,7 +130,8 @@ const Subscription = (() => {
     try {
       const { data, error } = await SB.client.functions.invoke('stripe-tokens', { body: { dollars, mode } });
       if (error || !data || !data.url) throw error || new Error('no checkout');
-      _openPaymentLink(data.url);
+      try { sessionStorage.setItem('nice-bought', String(dollars)); } catch { /* storage off */ }
+      _openCheckout(data.url);
       return true;
     } catch {
       if (typeof Notify !== 'undefined') Notify.send({ title: "Couldn't start checkout", message: 'Try again in a moment.', type: 'error' });
@@ -490,174 +139,49 @@ const Subscription = (() => {
     }
   }
 
-  /** Legacy: kept for the upgrade modal in case it's still wired through
-      a per-spaceship class upgrade path. New code should use subscribe(). */
-  async function upgradeSpaceship(planId, spaceshipId, fromClass) {
-    return subscribe(planId);
-  }
+  /* ── The models a new account starts with ──
+     Every model is open to everyone, so an account gets them all switched
+     on once. After that its own switches stand: the key says it was done.
+     (Its name and value are from the days of plans; an account last seen
+     under one gets every model once too.) */
+  const _MODELS_ON_KEY = 'nice-subscription-last-entitlement';
+  const _MODELS_ON = 'tokens';
 
-  async function openBillingPortal(prefer) {
-    if (typeof SB === 'undefined' || !SB.isReady()) return;
-    const session = await SB.client.auth.getSession();
-    const accessToken = session?.data?.session?.access_token;
-    if (!accessToken) {
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Billing Error', message: 'Sign in first.', type: 'error' });
-      }
-      return;
-    }
-
-    // Raw fetch instead of supabase-js `functions.invoke` so we can
-    // surface the real error body on non-2xx. The wrapper otherwise
-    // collapses everything to "Edge Function returned a non-2xx
-    // status code", which hides the Stripe error text.
-    const body = {};
-    if (prefer === 'pro' || prefer === 'claude' || prefer === 'premium') {
-      body.prefer = prefer;
-    }
-    // Route the portal session to the same Stripe mode the rest of billing
-    // runs in (test coexists with live). Without this an admin in test mode
-    // opens a live portal for a customer that doesn't exist in live, and it
-    // fails. The function falls back to live when the field is absent.
-    body.mode = (typeof StripeConfig !== 'undefined' && StripeConfig.activeMode) ? StripeConfig.activeMode() : 'live';
-    try {
-      const res = await fetch('https://zacllshbgmnwsmliteqx.supabase.co/functions/v1/stripe-portal', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(body),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(payload?.error || `HTTP ${res.status}`);
-      }
-      const url = payload?.url;
-      if (!url) throw new Error('No portal URL returned.');
-      const h = new URL(url).hostname;
-      // Stripe serves the billing portal from a custom domain
-      // (billing.nicespaceship.ai) when one is configured, so trust it
-      // alongside Stripe's own hosts. Without this the portal never opens.
-      if (!(h.endsWith('.stripe.com') || h === 'billing.nicespaceship.ai')) {
-        throw new Error('Unexpected redirect domain: ' + h);
-      }
-      window.location.href = url;
-    } catch (err) {
-      if (typeof Notify !== 'undefined') {
-        Notify.send({ title: 'Billing Error', message: err.message || 'Failed to open billing portal', type: 'error' });
-      }
-    }
-  }
-
-  /* ── Auto-enable models on entitlement change ──
-     When a user's subscription or add-on unlocks new pools, flip the
-     corresponding models on in `enabled_models` so they show up in
-     the chat + prompt-panel dropdowns without a manual trip to
-     Vault. Purely additive — we never toggle a model OFF here, so
-     an explicit user disable is preserved.
-     Tracked via a per-entitlement fingerprint in localStorage so
-     subsequent reloads at the same entitlement state don't override
-     later user toggles. */
-  const _AUTO_ENABLE_KEY = 'nice-subscription-last-entitlement';
-
-  function _autoEnableEntitled() {
+  function _switchModelsOn() {
     if (typeof TokenConfig === 'undefined' || !TokenConfig.MODELS) return;
-    // One token balance since 2026-12-03: every model is open to everyone,
-    // so the fingerprint is the same for all. An account last seen under a
-    // plan (or never) gets every model switched on once; after that its own
-    // switches stand.
-    const fingerprint = 'tokens';
+    const key = (typeof Utils !== 'undefined' && Utils.KEYS && Utils.KEYS.enabledModels) || 'nice-enabled-models';
+    let done = null;
+    try { done = localStorage.getItem(_MODELS_ON_KEY); } catch { /* storage off */ }
 
-    let previous = null;
-    try { previous = localStorage.getItem(_AUTO_ENABLE_KEY); } catch { /* ignore */ }
+    // State is empty on a fresh page load; what was saved is not.
+    let models = typeof State !== 'undefined' ? State.get('enabled_models') : null;
+    if (!models) {
+      try { models = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* storage off, or not JSON */ }
+    }
+    models = models || {};
 
-    // Always hydrate the starting set from State or localStorage.
-    // State is in-memory and empty on a fresh page load; localStorage
-    // survives reloads. Without this, a returning user whose fingerprint
-    // already matches ends up with State.enabled_models undefined
-    // because we'd short-circuit before writing State, even though
-    // localStorage had the entitlement map intact.
-    let current = null;
-    if (typeof State !== 'undefined') current = State.get('enabled_models');
-    if (!current) {
+    if (done !== _MODELS_ON) {
+      models = { ...models, ...TokenConfig.defaultEnabledModels() };
       try {
-        const key = (typeof Utils !== 'undefined' && Utils.KEYS && Utils.KEYS.enabledModels) || 'nice-enabled-models';
-        const saved = localStorage.getItem(key);
-        if (saved) current = JSON.parse(saved);
-      } catch { /* ignore */ }
+        localStorage.setItem(key, JSON.stringify(models));
+        localStorage.setItem(_MODELS_ON_KEY, _MODELS_ON);
+      } catch { /* storage off */ }
     }
-    current = current || {};
-
-    // Entitlement unchanged → sync State from whatever we hydrated and
-    // exit without stomping the user's explicit toggles.
-    if (previous === fingerprint) {
-      if (typeof State !== 'undefined') State.set('enabled_models', current);
-      return;
-    }
-
-    // Entitlement widened (or first run) — expand with newly-entitled models.
-    const next = { ...current };
-    for (const [modelId, meta] of Object.entries(TokenConfig.MODELS)) {
-      // Free models are always enabled.
-      if (!meta || meta.pool === null) {
-        next[modelId] = true;
-        continue;
-      }
-      next[modelId] = true;
-    }
-
-    if (typeof State !== 'undefined') State.set('enabled_models', next);
-    try {
-      const key = (typeof Utils !== 'undefined' && Utils.KEYS && Utils.KEYS.enabledModels) || 'nice-enabled-models';
-      localStorage.setItem(key, JSON.stringify(next));
-      localStorage.setItem(_AUTO_ENABLE_KEY, fingerprint);
-    } catch { /* ignore */ }
+    if (typeof State !== 'undefined') State.set('enabled_models', models);
   }
 
-  /* ── Init ── */
-
+  /** Called when someone has signed in (nice.js). */
   async function init() {
-    await getSubscription();
-    _autoEnableEntitled();
-  }
-
-  /** Re-fetch the subscription from the server and re-apply entitled-model
-      enablement. Public helper to resync billing state without a full reload. */
-  async function refresh() {
-    await getSubscription();
-    _autoEnableEntitled();
-    return _subscription;
+    _switchModelsOn();
   }
 
   return {
-    PLANS,
-    PLAN_TIERS,
-    PLAN_ALIASES,
-    ADDONS,
     init,
-    refresh,
-    getSubscription,
-    getSubscriptionRows,
-    getCurrentPlan,
-    getPlanTier,
-    getAddons,
-    getActiveShipLimit,
-    isPro,
-    isActive,
-    hasAddon,
-    canUseShipClass,
-    subscribe,
-    setAddon,
-    buyTopUp,
     buyCredit,
-    upgradeSpaceship,
-    openBillingPortal,
     handleBillingError,
+    canBuy,
     creditPage,
     handleDowngrade,
     paywallEnabled: _paywallEnabled,
-    _aggregate,
-    _tryStripeSubscribe,
   };
 })();

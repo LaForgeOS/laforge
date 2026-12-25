@@ -68,3 +68,50 @@ describe('when an account is out', () => {
     }
   });
 });
+
+describe('when another account takes its place in this tab', () => {
+  it('shows no balance of the one before, also when the new one never bought credit', async () => {
+    const load = src.match(/\n  async function _loadTokenBalance\(user\) \{\n[\s\S]*?\n  \}\n/)[0];
+    const kept = { user: { id: 'bob' }, token_balance: { balance_micros: 777_770_000 }, credit_usage: { rows: 3 } };
+    const State = { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } };
+    const none = { select: () => none, eq: () => none, maybeSingle: async () => ({ data: null }) };
+    const channel = { on: () => channel, subscribe: () => channel };
+    const SB = { isReady: () => true, client: { from: () => none, removeChannel: vi.fn(), channel: () => channel } };
+    const run = new Function('State', 'SB', `
+      let _tokenBalanceSub = null, _usageTimer = 0, _usageUser = 'anna';
+      const _loadCreditUsage = () => {}, _reloadCreditUsageSoon = () => {};
+      ${load}
+      return _loadTokenBalance({ id: 'bob' });
+    `);
+    await run(State, SB);
+    expect(kept.token_balance).toBeNull();
+    expect(kept.credit_usage).toBeNull();
+  });
+});
+
+describe('reading the balance', () => {
+  it('knows none ever bought from one that could not be read', async () => {
+    const load = src.match(/\n  async function _loadTokenBalance\(user\) \{\n[\s\S]*?\n  \}\n/)[0];
+    const kept = { user: { id: 'u1' } };
+    const State = { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } };
+    const channel = { on: () => channel, subscribe: () => channel };
+    let answer;
+    const q = { select: () => q, eq: () => q, maybeSingle: async () => answer };
+    const SB = { isReady: () => true, client: { from: () => q, removeChannel: vi.fn(), channel: () => channel } };
+    const read = async (a) => {
+      answer = a;
+      await new Function('State', 'SB', 'console', `
+        let _tokenBalanceSub = null, _usageTimer = 0, _usageUser = 'u1';
+        const _loadCreditUsage = () => {}, _reloadCreditUsageSoon = () => {};
+        ${load}
+        return _loadTokenBalance({ id: 'u1' });
+      `)(State, SB, { warn: vi.fn() });
+      return [kept.balance_read, kept.token_balance];
+    };
+    expect(await read({ data: null, error: { message: 'down' } })).toEqual([false, undefined]);
+    expect(await read({ data: null, error: null })).toEqual([true, undefined]);
+    const row = { balance_micros: 5, held_micros: 0 };
+    expect(await read({ data: row, error: null })).toEqual([true, row]);
+    expect(await read({ data: null, error: { message: 'down' } })).toEqual([true, row]); // the one it has stays
+  });
+});

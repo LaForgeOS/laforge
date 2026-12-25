@@ -32,12 +32,9 @@ CREATE INDEX IF NOT EXISTS profiles_is_admin_idx
   ON public.profiles (id)
   WHERE is_admin = true;
 
--- Bootstrap the first admin. The user id is the real account the app
--- signs into; updating an existing profile is idempotent, and the
--- INSERT path covers the case where no profiles row exists yet.
-INSERT INTO public.profiles (id, is_admin)
-VALUES ('022a9fe5-3d6a-4663-b81a-774cbca37b8a', true)
-ON CONFLICT (id) DO UPDATE SET is_admin = true, updated_at = now();
+-- The first admin was set here by the account's id. It ran once and is left
+-- out now. In a database of your own, set yours from the SQL console:
+--   UPDATE public.profiles SET is_admin = true WHERE id = '<your user id>';
 
 
 -- ── Admin moderation RPCs ────────────────────────────────────────────
