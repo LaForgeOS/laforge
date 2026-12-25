@@ -7,7 +7,9 @@
    reduced motion the page just jumps.
 
    The menu's panels. Each of the three names opens a panel of links under
-   the bar; another name, a link, Escape or a click elsewhere closes it.
+   the bar; another name, a link, Escape or a click elsewhere closes it,
+   and so does the Tab key once it moves on past the panel, or a window
+   that turns narrow.
 
    The phone menu. On a wide screen the header's
    links sit in a row and need no script. On a phone the three-line button
@@ -51,12 +53,16 @@
   });
   // The three names in the menu each open a panel of links. Without this
   // script each name is a plain link to its page.
-  var items = Array.prototype.slice.call(top.querySelectorAll('.menu-item'));
+  var items = Array.prototype.slice.call(top.querySelectorAll('.menu-item')), sheet = top.querySelector('.menu');
   shut = function (keep) {
     items.forEach(function (item) {
       if (item === keep) return;
       item.classList.remove('open');
       item.querySelector('.menu-trigger').setAttribute('aria-expanded', 'false');
+      // The panel takes a moment to fade. Its links are out of the Tab key's
+      // reach at once, but it still takes the second press of a double
+      // click, which would go to the page behind.
+      item.querySelector('.panel-in').inert = true;
     });
     top.classList.toggle('panel-open', !!keep);
   };
@@ -66,10 +72,14 @@
     trigger.setAttribute('aria-expanded', 'false');
     trigger.addEventListener('click', function (e) {
       e.preventDefault();
-      var open = !item.classList.contains('open');
+      var open = !item.classList.contains('open'), was = trigger.getBoundingClientRect().top;
       shut(open ? item : null);
       item.classList.toggle('open', open);
       trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      item.querySelector('.panel-in').inert = !open;
+      // On a phone a list may just have closed above the name you pressed:
+      // the sheet scrolls along, so the name stays in sight.
+      sheet.scrollTop += trigger.getBoundingClientRect().top - was;
       if (!open) return;
       // In a low window the panel scrolls: it opens at its top every time,
       // and Firefox's Tab key goes to its links, not to the panel first.
@@ -88,10 +98,15 @@
     shut();
     open.focus();
   }, true);
-  // The sheet has no place on a wide screen.
+  // The sheet has no place on a wide screen, and a panel none on a narrow
+  // one: its list would lie over the page, unseen, and take its presses.
   var wide = window.matchMedia('(min-width: 901px)');
-  var onWide = function () { if (wide.matches) setOpen(false); };
-  if (wide.addEventListener) wide.addEventListener('change', onWide);
+  if (wide.addEventListener) wide.addEventListener('change', function () { setOpen(false); });
+  // Left open there, a panel would lie over what the Tab key comes to next.
+  document.addEventListener('focusin', function (e) {
+    var open = top.querySelector('.menu-item.open');
+    if (wide.matches && open && !open.contains(e.target) && e.target.matches(':focus-visible')) shut();
+  });
 })();
 
 (function () {
@@ -117,9 +132,10 @@
   var arrive = function (target, hash) {
     if (location.hash !== hash) history.pushState(null, '', hash);
     target.scrollIntoView({ behavior: 'instant', block: 'start' });
-    // Keyboard and screen reader users land where the page did.
+    // Keyboard and screen reader users land where the page did, unless they
+    // have opened a menu since: it would close.
     if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-    target.focus({ preventScroll: true });
+    if (!document.querySelector('.menu-item.open')) target.focus({ preventScroll: true });
   };
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

@@ -1628,11 +1628,12 @@
     }
   ];
 
-  var timers = [];
+  var timers = [], faded = [];
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
   function clear() {
     timers.forEach(clearTimeout); timers = [];
     [askEl, stepsEl].forEach(function (el) { if (el.getAnimations) el.getAnimations().forEach(function (a) { a.cancel(); }); });
+    faded = [];
     if (map) { map.packets = []; map.on = {}; }
     ids.forEach(function (id) { labels[id].classList.remove('on'); });
   }
@@ -1667,7 +1668,9 @@
   }
 
   var scene = 0, running = false, seen = true;
-  function hush() { [askEl, stepsEl].forEach(function (el) { if (el.animate) el.animate({ opacity: [1, 0] }, { duration: 380, easing: 'ease-in', fill: 'forwards' }); }); }
+  // Both fades are held on to until clear() undoes them. An older Chrome forgets a finished one that nothing holds,
+  // and the words would never come back.
+  function hush() { [askEl, stepsEl].forEach(function (el) { if (el.animate) faded.push(el.animate({ opacity: [1, 0] }, { duration: 380, easing: 'ease-in', fill: 'forwards' })); }); }
   function play() {
     var s = SCENES[scene];
     clear();
