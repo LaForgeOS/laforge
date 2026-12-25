@@ -187,7 +187,7 @@ describe('Connectors: adding a custom server', () => {
     expect(card.querySelector('.mcp-disconnect-btn').textContent.trim()).toBe('Disconnect');
     expect(card.querySelector('.dot-g')).toBeNull();
     expect(card.textContent).toContain('Could not be reached');
-    expect(connected()).toContain('0 connected');
+    expect(connected()).toBe('0 connected·0 tools·1 not reached');
     el.querySelector('#mcp-view-list').click();
     expect(cardFor('My Tools Server').textContent).toContain('Could not be reached');
     el.querySelector('#mcp-view-grid').click();

@@ -281,15 +281,17 @@ const IntegrationsView = (() => {
     const wait = _pending();
     const num = (n) => (wait ? '…' : n);
     // As the cards show them: Google's three rows are one connection.
-    const cards = [...MCP_CATALOG.map(m => _cardConn(m, mcps)).filter(Boolean), ..._customConns(mcps)];
-    const errors = cards.filter(m => m.status === 'error').length;
+    const cards = MCP_CATALOG.map(m => _cardConn(m, mcps)).filter(Boolean), own = _customConns(mcps);
+    const count = (list, status) => list.filter(m => m.status === status).length;
     const tools = mcps.reduce((sum, c) => sum + (c.available_tools || []).length, 0);
     if (!wait && !mcps.length) return '';
     const stat = (n, label) => `<span class="intg-stat"><span class="intg-stat-num">${n}</span> ${label}</span>`;
+    const bad = (n, label, tip) => (n ? `<span class="intg-stat" title="${tip}"><span class="status-dot dot-r"></span><span class="intg-stat-num">${n}</span> ${label}</span>` : '');
     return [
-      stat(num(cards.filter(m => m.status === 'connected').length), 'connected'),
+      stat(num(count([...cards, ...own], 'connected')), 'connected'),
       stat(num(tools), tools === 1 ? 'tool' : 'tools'),
-      errors ? `<span class="intg-stat" title="The provider rejected these connections' sign-in. Click Reconnect on the card to sign in again."><span class="status-dot dot-r"></span><span class="intg-stat-num">${errors}</span> to reconnect</span>` : '',
+      bad(count(cards, 'error'), 'to reconnect', 'The provider rejected these connections\' sign-in. Click Reconnect on the card to sign in again.'),
+      bad(count(own, 'error'), 'not reached', 'These servers of your own didn\'t answer. Click Find tools on the card to try again.'),
     ].filter(Boolean).join('<span class="intg-stat-sep" aria-hidden="true">·</span>');
   }
 
