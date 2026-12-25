@@ -16,11 +16,13 @@
   <meta property="og:description" content="The open-source AI workspace. Read the code, bring your own models, and let NICE put them to work together.">
   <meta property="og:url" content="https://laforgeos.com/">
   <meta property="og:image" content="https://laforgeos.com/assets/laforge-icon-512.png">
+  <script src="/preflight.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script src="/site.js" defer></script>
   <link rel="stylesheet" href="/theme-cores.css">
   <script src="/theme-cores.js" defer></script>
   <script src="/home.js" defer></script>
+  <script src="/flight.js" defer></script>
 </head>
 <body class="home">
   <a class="skip" href="#main">Skip to content</a>
@@ -154,7 +156,8 @@
 
   <main id="main">
     <!-- The hero: the case in a line under an arch of models passing light.
-         home.js draws the picture; with reduced motion it holds still. -->
+         flight.js draws the picture. Where that doesn't run, home.js draws
+         one here, and with reduced motion it holds still. -->
     <section class="hero">
       <canvas class="hero-field" aria-hidden="true"></canvas>
       <div class="hero-copy">
@@ -168,7 +171,8 @@
     </section>
 
     <!-- The page: one row to a subject, a few words beside a picture in
-         light (home.js). Each picture is decoration; the words carry it. -->
+         light (flight.js, or home.js where that doesn't run). Each picture
+         is decoration; the words carry it. -->
     <section class="feature" id="open">
       <div class="feature-copy" data-reveal="fade">
         <h2>Read every line.</h2>
@@ -187,9 +191,9 @@
       </div>
       <figure class="graph" data-graph>
         <div class="graph-map" aria-hidden="true">
-          <!-- home.js draws the map in light on the canvas and moves each
-               name with its model. Without it the names stand where
-               style.css puts them (.n-1 and so on). -->
+          <!-- The map is drawn in light, and each name moves with its model
+               (flight.js, or home.js where that doesn't run). Without them
+               the names stand where style.css puts them (.n-1 and so on). -->
           <canvas class="graph-field"></canvas>
           <b class="core-name">NICE</b>
           <span class="node n-1" data-node="claude"><i class="mk"></i>Claude Opus 5.5</span>

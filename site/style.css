@@ -48,7 +48,12 @@
 * { box-sizing: border-box; }
 /* Without the script a link to a place on the page glides there; with it (site.js) the page fades instead. */
 html:not(.js) { scroll-behavior: smooth; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--head) + 24px); background: var(--bg); }
+html { --clear: calc(var(--head) + 24px); -webkit-text-size-adjust: 100%; scroll-padding-top: var(--clear); background: var(--bg); }
+/* What a link or the keyboard brings you to stays clear of the bar. Moving
+   along the bar itself must not scroll the page, so while you are in it the
+   places a link can lead to keep that distance themselves. */
+html:has(.top :focus) { --clear: 0px; }
+main, main section, main [id], .foot { scroll-margin-top: calc(var(--head) + 24px - var(--clear)); }
 html.nav-lock { overflow: hidden; }
 body {
   margin: 0;
@@ -311,7 +316,8 @@ main > section + section { margin-top: var(--gap); }
 .foot-col a { text-decoration: none; color: var(--text); transition: color .15s; }
 .foot-col a:hover { color: var(--mist); }
 .foot-base { margin-top: 72px; padding-top: 28px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 16px 14px; color: var(--mist); }
-.foot-base img { width: 22px; opacity: .9; }
+/* The mark is black on a device in light mode, and this page never is. */
+.foot-base img { width: 22px; filter: brightness(0) invert(1); opacity: .9; }
 .foot-legal { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .foot-legal a { display: inline-block; padding-block: 4px; color: var(--mist); text-decoration: none; transition: color .15s; }
 .foot-legal a:hover { color: var(--text); }
@@ -382,6 +388,15 @@ main > section + section { margin-top: var(--gap); }
   .log-steps code { min-width: 0; }
   .row { grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; font-size: 14px; }
   .row > span { padding: 14px 0; }
+}
+/* What you ask NICE takes a third line here. */
+@media (max-width: 374px) {
+  .log { height: 325px; }
+  .log-ask { height: calc(3 * 1.6em + 12px); }
+}
+@media (min-width: 901px) and (max-width: 980px) {
+  .log { height: 271px; }
+  .log-ask { height: calc(3 * 1.6em + 12px); }
 }
 @media (max-width: 360px) {
   .top-in { gap: 8px; }
@@ -508,6 +523,17 @@ main [tabindex="-1"]:focus { outline: none; }
   .js .top .menu { display: flex; flex-direction: column; }
   .js .top .menu-actions { display: grid; gap: 10px; margin-top: auto; padding-top: 40px; }
   .js .top .menu-actions .btn { justify-content: center; }
+}
+/* While something fixed touches the bottom edge, Safari on an iPhone lays a
+   black strip under its bar, and that stays for as long as the tab is open:
+   the front page's picture would end at the bar. So there the sheet stops
+   just short of the edge, and the page behind it goes dark. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 900px) {
+    .js .top .menu { bottom: 10px; padding-bottom: 38px; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+    html.nav-lock main, html.nav-lock .foot { visibility: hidden; transition: visibility 0s linear .5s; }
+    html.nav-lock .sky { opacity: 0; transition: opacity .5s ease; }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .js .top .menu, .js .top .menu-list > li, .js .top .menu-actions { transition: none !important; transform: none; }
@@ -840,3 +866,117 @@ html:not(.js) .theme-chips, html:not(.js) .themes-stage { display: none; }
 .hero-copy { transform-origin: 50% 30%; }
 /* A faint sheen crosses each window as it turns, as on glass. */
 .js .feature .term, .js .feature .log { background: linear-gradient(105deg, transparent 34%, rgba(200, 205, 255, .075) 48%, rgba(200, 205, 255, .03) 56%, transparent 68%) var(--sheen, 50%) 0 / 260% 100% no-repeat, rgba(255, 255, 255, .015); }
+
+/* ── The flight ─────────────────────────────────────────────────────────
+   On the home page one picture lies behind everything (flight.js), and its
+   lights rebuild themselves for each row. Every row then stands still in the
+   middle of the screen for a while (--stay) before the next one follows.
+   preflight.js puts `flight` on the page where this runs; without it the
+   rows and their own pictures stand as above. flight.js sets --rest, the
+   room above a part while it stands, --under, the room below it, and
+   --room, how tall a picture may be under its words. On paper the page
+   keeps its rows, with every word there from the start and without glows
+   or the names of lights that nobody draws. */
+@media print {
+  .sky-hold, .tag, .flight .graph-map, .flight .map-key { display: none; }
+  .feature .term, .feature .log { box-shadow: inset 0 0 0 1px var(--line); }
+  .timeline li::after { animation: none !important; }
+  .js [data-reveal], .js .feature-copy[data-reveal] > *, .js .term-lines li, .js .acronym span { opacity: 1 !important; transform: none !important; transition: none !important; animation: none !important; }
+}
+@media screen {
+  /* A row fills the screen, so a link to it goes to its very top. */
+  .flight main > section { scroll-margin-top: calc(0px - var(--clear)); }
+  .sky { position: fixed; z-index: 0; inset: 0 0 auto; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; opacity: 0; transition: opacity 1.4s ease; }
+  .sky.on { opacity: 1; }
+  .sky-rule { position: absolute; visibility: hidden; width: 0; height: 100vh; height: 100svh; }
+  /* Safari on an iPhone cuts a fixed picture off at its bar, but one that
+     scrolls runs under it. So there the picture lies on the page, 64px longer
+     than the screen, and a scroll timeline carries it along. Safari does that
+     without a tremble from 26.4, the first version with grid lanes. */
+  @supports (-webkit-touch-callout: none) and (animation-timeline: scroll()) and (display: grid-lanes) {
+    @media (max-width: 600px) {
+      .flight body { position: relative; }
+      .sky-hold { position: absolute; z-index: 0; inset: 0; overflow: clip; pointer-events: none; }
+      /* The page ends above Safari's bar, so its last picture goes dark before that. */
+      .sky-hold::after { content: ""; position: absolute; inset: auto 0 0; height: 76px; background: linear-gradient(transparent, #000 88%); }
+      .sky { --below: 64px; position: absolute; height: calc(100lvh + 64px); animation: sky-ride linear both; animation-timeline: scroll(root); animation-range: 0px 40000px; }
+    }
+  }
+  @keyframes sky-ride { from { transform: translateY(0); } to { transform: translateY(40000px); } }
+  .flight main, .flight .foot { position: relative; z-index: 1; }
+  /* Words and lights fade out as they reach the bar. */
+  .top::after { content: ""; position: absolute; inset: 100% 0 auto; height: 30px; background: linear-gradient(#000, transparent); pointer-events: none; }
+  .top.panel-open::after, .top.nav-open::after { content: none; }
+  .flight .hero-field, .flight .final-field, .flight .feature .light { display: none; }
+  .flight main > section + section { margin-top: 0; }
+  .flight .hero { min-height: calc(100svh - var(--head)); padding-top: clamp(96px, 21svh, 260px); padding-bottom: 0; }
+  .flight .feature { --stay: 45svh; --rest: 22svh; --under: 22svh; height: calc(100svh + var(--stay)); grid-template-rows: minmax(0, 1fr); align-items: start; perspective: none; }
+  .flight .feature > * { grid-row: 1; position: sticky; top: var(--rest); margin-block: var(--rest) var(--under); }
+  .flight #nice { --stay: 80svh; } .flight #code { --stay: 70svh; } .flight #themes { --stay: 240svh; }
+  .flight .term, .flight .log, .flight .themes-stage { will-change: auto; }
+  .flight .themes-stage { width: min(100%, 480px); }
+  /* Names that flight.js moves with the lights they belong to. */
+  .tag { position: absolute; left: 0; top: 0; white-space: nowrap; font: 500 12.5px/1.2 var(--mono); color: rgba(255, 255, 255, .8); text-shadow: 0 0 10px #000, 0 0 3px #000; pointer-events: none; will-change: transform; }
+  .flight .feature .pic { position: sticky; }
+  .flight .pricing { min-height: 100svh; padding-block: calc(var(--head) + 7svh) 34svh; }
+  .flight .final { align-content: start; min-height: 100svh; padding-top: calc(var(--head) + 48svh); }
+  /* The page ends in the forge's embers, so its foot leaves them room. */
+  .flight .foot { padding-top: 0; padding-bottom: 30svh; }
+  @media (min-width: 901px) {
+    .flight #nice > * { grid-column: 1; }
+    .flight #nice .graph-map { max-width: calc((100svh - 290px) * 1.1538); justify-self: center; }
+  }
+  /* In a low window the models' names would lie on the key under the map. */
+  @media (min-width: 901px) and (max-height: 860px) {
+    .flight #nice .graph-map { max-width: calc((100svh - 330px) * 1.1538); }
+    .flight #nice .map-key { margin-top: 0; }
+  }
+  /* And in a very low one the map is so small that its words shrink with it. */
+  @media (min-width: 901px) and (max-height: 620px) {
+    .flight .node { font-size: clamp(10px, 10px + (100svh - 560px) / 24, 12.5px); }
+    .flight .core-name { font-size: min(2vw, 20px); }
+  }
+  @media (max-width: 900px) {
+    .flight .feature > * { grid-column: 1; }
+    .flight .feature > :last-child { max-width: none; }
+    .flight .feature > .pic { aspect-ratio: auto; height: var(--room, 42svh); }
+    .flight .themes-stage { width: min(100%, var(--room, 360px), 420px); }
+    .flight .feature > .term { max-width: 560px; }
+    .flight #nice .graph-map { max-width: calc(var(--room, 100vw) * 1.1538); justify-self: center; }
+  }
+  @media (max-width: 620px) {
+    .flight .hero { padding-top: clamp(28px, 6svh, 56px); }
+    .tag { font-size: 11px; }
+  }
+  /* From page to page the picture goes along: the wall of code draws in to the
+     ball on the open source page, which has code inside, and out again on the
+     way back. The bar stays where it is. An iPhone cuts these passages off at
+     Safari's bars, so a phone just changes page. */
+  @media (min-width: 621px) and (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    .top { view-transition-name: bar; }
+    .sky, .pic-open { view-transition-name: picture; }
+    /* Light added to light, so the picture never covers the words. */
+    ::view-transition-group(picture) { mix-blend-mode: screen; animation-duration: .9s; animation-timing-function: cubic-bezier(.6, 0, .2, 1); }
+    ::view-transition-old(picture), ::view-transition-new(picture) { width: 100%; height: 100%; object-fit: cover; animation-duration: .9s; }
+    ::view-transition-old(root) { animation-duration: .35s; }
+    ::view-transition-new(root) { animation-duration: .6s; animation-delay: .3s; }
+  }
+  /* Where a row is too tall for the screen, its words go by and what they are
+     about stands alone. */
+  .flight .feature.halts { height: auto; grid-template-rows: auto calc(var(--tall) + var(--stay)); row-gap: 28px; padding-top: max(16svh, var(--head) + 24px); }
+  .flight .feature.halts > :first-child { position: relative; top: 0; margin-block: 0; }
+  .flight .feature.halts > :last-child { grid-row: 2; margin-top: 0; }
+  /* What is too tall even for that goes by as well. */
+  .flight .feature.flows { height: auto; grid-template-rows: none; row-gap: 28px; padding-block: max(16svh, var(--head) + 24px) 22svh; }
+  .flight .feature.flows > * { position: relative; top: 0; margin-block: 0; grid-row: auto; }
+  /* Until flight.js has measured the rows, words and picture stand one under
+     the other wherever they would lie on each other. */
+  .flight #nice:not([style]) { height: auto; min-height: calc(100svh + var(--stay)); grid-template-rows: none; align-content: start; row-gap: 28px; padding-top: max(12svh, var(--head) + 24px); }
+  .flight #nice:not([style]) > * { position: relative; top: 0; margin-block: 0; grid-row: auto; }
+  .flight #nice:not([style]) .graph-map { visibility: hidden; }
+  @media (max-width: 900px) {
+    .flight .feature:not([style]) { height: auto; min-height: calc(100svh + var(--stay)); grid-template-rows: none; align-content: start; row-gap: 28px; padding-top: max(12svh, var(--head) + 24px); }
+    .flight .feature:not([style]) > * { position: relative; top: 0; margin-block: 0; grid-row: auto; }
+  }
+}
