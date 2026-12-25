@@ -672,6 +672,11 @@ describe('RemoteView on the computer', () => {
       State.set('user', { id: 'u2' });
       RemoteView.render(el);
       expect(names()).toEqual(['Their iPad', 'From before']);
+      // A double press removes one: the next has its place by the second.
+      const press = (detail) => q('[data-forget]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+      document.body.appendChild(el);
+      press(1); press(2);
+      expect(RemoteHost.forget.mock.calls).toEqual([['b']]);
       State.set('user', null);
       RemoteView.render(el);
       expect(names()).toEqual([]);

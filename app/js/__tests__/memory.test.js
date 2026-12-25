@@ -189,6 +189,17 @@ describe('Settings → Memory', () => {
     sw.dispatchEvent(new Event('change'));
     expect(MemoryStore.enabled()).toBe(false);
   });
+
+  it('forgets one note by a double press, not the next, which moves into its place', async () => {
+    ['One', 'Two', 'Three'].forEach(text => MemoryStore.add(text, 'user'));
+    const { el } = await mountView(SettingsView, { state: { user: { id: 'u1', email: 'u@e.test' } } });
+    document.body.appendChild(el);
+    for (const [detail, left] of [[1, 2], [2, 2]]) {
+      el.querySelector('[data-memory-remove]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+      expect(MemoryStore.list()).toHaveLength(left);
+    }
+    el.remove();
+  });
 });
 
 describe('NICE and memory', () => {
