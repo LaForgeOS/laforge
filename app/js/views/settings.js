@@ -136,7 +136,7 @@ const SettingsView = (() => {
           <div class="settings-row">
             <div class="settings-row-info">
               <span class="settings-row-name">Push notifications</span>
-              <span class="settings-row-desc">Alerts when you're in another app, as long as La Forge is open.</span>
+              <span class="settings-row-desc">${PUSH_SAYS}</span>
             </div>
             <label class="settings-switch">
               <input type="checkbox" id="set-notif" ${settings.notifications ? 'checked' : ''} aria-label="Push notifications" />
@@ -707,6 +707,7 @@ const SettingsView = (() => {
     } catch (e) { /* leave unchecked (opt-in default) on read failure */ }
   }
 
+  const PUSH_SAYS = "Alerts when you're in another app, as long as La Forge is open.";
   // On only when it is on here and the browser lets them through. The phone
   // apps have none, so the row goes.
   function _paintPush() {
@@ -716,7 +717,7 @@ const SettingsView = (() => {
     if (typeof Notification === 'undefined') { row.remove(); return; }
     box.checked = _getSettings().notifications && Notification.permission === 'granted';
     row.querySelector('.settings-row-desc').textContent = Notification.permission === 'denied'
-      ? 'Your browser blocks these. Allow them in its site settings.' : "Receive La Forge's alerts on this device.";
+      ? 'Your browser blocks these. Allow them in its site settings.' : PUSH_SAYS;
   }
 
   // The credit left, in dollars (billing by real tokens), once it is known:

@@ -110,7 +110,6 @@ describe('CommandPalette NICE chats and projects', () => {
   });
 
   it('opens what is picked on Enter, but not on the Enter that takes a Japanese word', () => {
-    document.body.innerHTML = '<div id="cmd-palette"><input id="cmd-input"><div id="cmd-results"></div></div>';
     CommandPalette.init();
     CommandPalette.open();
     const went = vi.spyOn(Router, 'navigate').mockImplementation(() => {});

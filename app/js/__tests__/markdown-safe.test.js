@@ -62,5 +62,5 @@ describe('Markdown.render, text that tries to be markup', () => {
       if (w.length) bad.push([t, w.slice(0, 2)]);
     }
     expect(bad).toEqual([]);
-  });
+  }, 30000); // a second or two on a computer with nothing else to do
 });

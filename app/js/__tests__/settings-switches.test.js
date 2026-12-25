@@ -265,7 +265,7 @@ describe('Settings: Push notifications', () => {
     browser('default', 'granted');
     const { box, says } = await open();
     expect(box.checked).toBe(false);
-    expect(says()).toBe("Receive La Forge's alerts on this device.");
+    expect(says()).toBe("Alerts when you're in another app, as long as La Forge is open.");
     await flip(box, true);
     expect(Notify.requestPermission).toHaveBeenCalledTimes(1);
     expect(Notify.subscribePush).toHaveBeenCalledTimes(1);
