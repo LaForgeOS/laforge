@@ -551,7 +551,7 @@ describe('VoiceView, its controls', () => {
       expect(asked()).toEqual({ preventScroll: true, focusVisible: false });
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       await open();
-      expect(asked()).toEqual({ preventScroll: true });
+      expect(asked()).toEqual({ preventScroll: true, focusVisible: true });
     } finally { focus.mockRestore(); }
   });
 
