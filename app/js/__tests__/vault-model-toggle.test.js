@@ -56,6 +56,15 @@ describe('VaultView render', () => {
   });
 });
 
+describe('VaultView signed out', () => {
+  it('draws the switches of the models it has locked as off', async () => {
+    const all = Object.fromEntries(ModelCatalog.MODEL_CATALOG.map((m) => [m.id, true]));
+    const { el } = await mountView(VaultView, { state: { user: null, enabled_models: all } });
+    const on = [...el.querySelectorAll('.vault-toggle input')].filter((cb) => cb.checked).map((cb) => cb.dataset.model);
+    expect(on.sort()).toEqual(ModelCatalog.MODEL_CATALOG.filter((m) => TokenConfig.isFreeModel(m.id)).map((m) => m.id).sort());
+  });
+});
+
 describe('VaultView model toggle', () => {
   // The per-model grid renders inside the Advanced section (collapsed/`hidden`
   // by default); listeners bind at render time regardless of visibility, and

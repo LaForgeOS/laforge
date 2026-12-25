@@ -403,7 +403,7 @@ const VaultView = (() => {
     const docs = ModelCatalog.docsUrl ? ModelCatalog.docsUrl(model.id) : null;
     const open = ModelCatalog.isOpen && ModelCatalog.isOpen(model.id);
     const toggle = `<label class="vault-toggle">
-            <input type="checkbox" ${isOn ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
+            <input type="checkbox" ${isOn && available ? 'checked' : ''} ${(isFree || !available) ? 'disabled' : ''} data-model="${model.id}" aria-label="${Utils.escAttr(model.name)}">
             <span class="vault-toggle-slider"></span>
           </label>`;
     if (view === 'list') {
