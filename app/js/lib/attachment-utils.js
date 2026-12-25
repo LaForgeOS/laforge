@@ -82,7 +82,8 @@ const AttachmentUtils = (() => {
 
   function classify(file) {
     if (!file) return null;
-    return _said(file) || (!file.type && file.size <= CAPS.text ? 'text' : null);
+    const untold = !file.type || file.type === 'application/octet-stream';
+    return _said(file) || (untold && file.size <= CAPS.text ? 'text' : null);
   }
 
   function maxBytes(kind) {
