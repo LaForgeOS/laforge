@@ -664,7 +664,11 @@ const SettingsView = (() => {
       try {
         if (typeof SB === 'undefined' || !SB.isReady()) throw new Error('Not connected. Try again.');
         if (navigator.onLine === false) throw new Error("You're offline. Try again when you're back online.");
-        const { error } = await SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } });
+        // The server gives up after 150 seconds: past that no answer is coming.
+        const { error } = await Promise.race([
+          SB.functions.invoke('delete-account', { body: { confirm: 'DELETE' } }),
+          new Promise(r => setTimeout(r, 180000, { error: {} })),
+        ]);
         if (error) throw new Error(await _whyNotDeleted(error));
         // Out of the page first: the account is gone, so the sign-out below
         // is the page's own doing and "Sign in again to see your chats" is
@@ -684,7 +688,10 @@ const SettingsView = (() => {
         try { localStorage.clear(); } catch { /* ignore */ }
         location.href = '/';
       } catch (err) {
-        if (delError) delError.textContent = err.message || 'Could not delete your account. Try again.';
+        const why = err.message || 'Could not delete your account. Try again.';
+        if (delError) delError.textContent = why;
+        // Gone to another page meanwhile: said there.
+        if (!delModal.isConnected && typeof Notify !== 'undefined') Notify.send({ title: 'Delete account', message: why, type: 'error' });
         setDeleting(false);
       }
     });

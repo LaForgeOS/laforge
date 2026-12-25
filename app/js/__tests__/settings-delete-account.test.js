@@ -316,6 +316,42 @@ describe('SettingsView — account-deletion submit', () => {
   });
 });
 
+describe('SettingsView — a delete that ends without a word', () => {
+  const press = () => { type(els().input, 'DELETE'); els().form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); };
+
+  it('gives the window back when no answer ever comes', async () => {
+    mocks.SB.isReady = () => true;
+    mocks.SB.functions = { invoke: vi.fn(() => new Promise(() => {})) };
+    await mount();
+    const { modal, btn, error, openBtn, cancel } = els();
+    openBtn.click();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      press();
+      // The server's own limit is 150 seconds.
+      await vi.advanceTimersByTimeAsync(160000);
+      expect(btn.textContent).toBe('Deleting…');
+      await vi.advanceTimersByTimeAsync(60000);
+    } finally { vi.useRealTimers(); }
+    expect(error.textContent).toBe('La Forge did not answer. Reload the page to see if your account is still there.');
+    expect(btn.disabled).toBe(false);
+    cancel.click();
+    expect(modal.classList.contains('open')).toBe(false);
+  });
+
+  it('says why it failed on the page the person went to meanwhile', async () => {
+    mocks.SB.isReady = () => true;
+    let answer;
+    mocks.SB.functions = { invoke: vi.fn(() => new Promise((r) => { answer = r; })) };
+    await mount();
+    press();
+    document.body.innerHTML = '';
+    answer({ data: null, error: answered(500, { error: "Couldn't delete your files. Your account is unchanged; try again." }) });
+    await vi.waitFor(() => expect(mocks.Notify.send).toHaveBeenCalledTimes(1));
+    expect(mocks.Notify.send.mock.calls[0][0]).toMatchObject({ title: 'Delete account', message: "Couldn't delete your files. Your account is unchanged; try again.", type: 'error' });
+  });
+});
+
 describe('SettingsView — the Delete account window with the keyboard', () => {
   it('has the keyboard, and Escape shuts and empties it', async () => {
     await mount();
