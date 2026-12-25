@@ -1888,7 +1888,7 @@ const NiceChatView = (() => {
       // ⌘/Ctrl+Enter saves, Escape puts the box away.
       instr.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); _saveInstructions(); }
-        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _editInstructions(false); }
+        else if (e.key === 'Escape' && !Utils.composing(e)) { e.preventDefault(); e.stopPropagation(); _editInstructions(false); }
       });
     }
     const form = _el.querySelector('#nc-prompt');
@@ -2062,7 +2062,7 @@ const NiceChatView = (() => {
     // Escape puts the edit away.
     if (e.target && e.target.classList && e.target.classList.contains('nc-edit-text')) {
       if (Utils.enterSends(e)) { e.preventDefault(); _resend(); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); _endEdit(); }
+      else if (e.key === 'Escape' && !Utils.composing(e)) { e.preventDefault(); e.stopPropagation(); _endEdit(); }
       return;
     }
     if (!e.target || e.target.id !== 'nc-side-url' || e.key !== 'Escape') return;

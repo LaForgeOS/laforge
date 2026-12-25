@@ -283,6 +283,9 @@ describe('NiceChatView', () => {
     expect(box().value).toBe('Prices in pounds.\nKeep it short.');
     box().value = 'Changed';
     box().dispatchEvent(new Event('input'));
+    // An Escape that drops a half-made Japanese word is not for the box.
+    box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+    expect(box().value).toBe('Changed');
     box().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(ChatStore.project(p.id).instructions).toBe('Prices in pounds.\nKeep it short.');
     act('instr-edit').click();
@@ -2795,7 +2798,10 @@ describe('NiceChatView effort', () => {
     const box = el.querySelector('.nc-edit-text');
     expect(document.activeElement).toBe(box);
     expect(box.value).toBe('Name a cafe');
-    // Escape puts it away unchanged, with Edit focused again.
+    // Escape puts it away unchanged, with Edit focused again; but not the
+    // Escape that drops a half-made Japanese word.
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+    expect(el.querySelector('.nc-edit-text')).toBe(box);
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(el.querySelector('.nc-edit-text')).toBeNull();
     expect(document.activeElement).toBe(el.querySelector(`.nc-msg[data-id="${q.id}"] [data-act="edit"]`));
